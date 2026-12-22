@@ -110,6 +110,7 @@ const PRIVILEGED_TOP_KEYS = [
   "rename",
   "archive",
   "markDone",
+  "folderOf",
   "pathOf",
   "workspaces",
   "pickFolder",

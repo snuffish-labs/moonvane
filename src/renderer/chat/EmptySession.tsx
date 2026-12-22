@@ -1,21 +1,91 @@
-// An empty session (CT10, board CT-state-empty): a sky over the message box, and under it what to start with and the
-// ground. ChatColumn puts its log and message box between the two parts, so the box keeps its focus and draft when the
-// first message turns the sky into a chat.
+// An empty session (CT10, board CT-state-empty): a sky over the message box, and under it what to start with, what to go
+// on with and the ground. ChatColumn puts its log and message box between the two parts, so the box keeps its focus and
+// draft when the first message turns the sky into a chat.
 
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import type { LastSession, SessionFolder } from "../../session-folder.js";
+import { Button } from "../../ui/components/Button.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
 import { CRESCENT_PATH, PIVOT, VANE_PATH } from "../../ui/spark-geometry.js";
-import { folderName, shortPath } from "../window/sessions.js";
+import { plainText } from "../history/plain-text.js";
+import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import "./empty.css";
 
 /** What the window gives an empty session. */
 export interface EmptyActions {
   /** The session's folder. */
   cwd: string;
+  read: () => Promise<SessionFolder>;
+  /** Opens Review where the uncommitted files show. */
+  onReview: () => void;
+  /** Goes on with a past session, as History's Reopen does, and shows it; rejects with why it couldn't. */
+  onContinue: (sessionId: string) => Promise<void>;
+}
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/**
+ * The session's folder, read once `ready`, and again when the view is shown again or the window gets the focus back:
+ * the user may have committed or gone on with a session meanwhile. What was read stays until the new read is in.
+ */
+export function useSessionFolder(read: EmptyActions["read"], ready: boolean, visible: boolean) {
+  const [state, setState] = useState<SessionFolder | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const newest = useRef(0);
+  const refresh = useCallback(() => {
+    newest.current += 1;
+    const mine = newest.current;
+    read().then(
+      (folder) => {
+        if (mine !== newest.current) return;
+        setState(folder);
+        setError(null);
+      },
+      (err: unknown) => mine === newest.current && setError(errorText(err)),
+    );
+  }, [read]);
+  useEffect(() => {
+    if (!ready) return;
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [ready, refresh]);
+  const wasVisible = useRef(visible);
+  useEffect(() => {
+    const back = visible && !wasVisible.current;
+    wasVisible.current = visible;
+    if (back && ready) refresh();
+  }, [visible, ready, refresh]);
+  return { state, error };
 }
 
 type Star = readonly [x: number, y: number, r: number];
 
-/** The sky's specks; places in its 700 × 480 drawing. */
+/** The six newest sessions, joined up, the newest last; places in the sky's 700 × 480 drawing. */
+const JOINED: readonly Star[] = [
+  [48, 104, 3],
+  [104, 52, 3.5],
+  [164, 92, 3],
+  [224, 44, 4],
+  [290, 112, 3.5],
+  [352, 72, 5],
+];
+/** The sessions before those, clear of the line and the newest one's name. */
+const LOOSE: readonly Star[] = [
+  [72, 132, 2],
+  [130, 20, 2],
+  [196, 134, 2],
+  [24, 36, 2],
+  [262, 24, 2],
+  [142, 148, 2],
+  [330, 130, 2],
+  [186, 18, 2],
+  [22, 140, 2],
+  [248, 142, 2],
+  [392, 112, 2],
+  [76, 14, 2],
+];
+/** The sky's own specks, there without any session. */
 const DUST: readonly Star[] = [
   [356, 8, 1.5],
   [293, 156, 1],
@@ -26,12 +96,15 @@ const DUST: readonly Star[] = [
   [18, 464, 1.5],
 ];
 
-function Sky() {
+const stars = (list: readonly Star[], className: string) =>
+  list.map(([cx, cy, r]) => <circle key={`${cx}-${cy}`} className={className} cx={cx} cy={cy} r={r} />);
+
+function Sky({ earlier }: { earlier: number }) {
+  const joined = JOINED.slice(-Math.min(earlier, JOINED.length) || JOINED.length);
+  const newest = joined.at(-1);
   return (
     <svg className="kd-sky-picture" viewBox="0 0 700 480" aria-hidden="true" focusable="false">
-      {DUST.map(([cx, cy, r]) => (
-        <circle key={`${cx}-${cy}`} className="kd-sky-dust" cx={cx} cy={cy} r={r} />
-      ))}
+      {stars(DUST, "kd-sky-dust")}
       <circle className="kd-sky-disc" cx={548} cy={138} r={125} />
       {Array.from({ length: 24 }, (_, i) => i * 15).map((turn) => (
         <path
@@ -46,19 +119,38 @@ function Sky() {
         <path className="kd-spark-moon" d={VANE_PATH} />
         <circle className="kd-spark-star" {...PIVOT} />
       </g>
+      {earlier > 0 && newest && (
+        <g>
+          <path className="kd-sky-line" d={`M${joined.map(([x, y]) => `${x} ${y}`).join("L")}`} />
+          {stars(joined.slice(0, -1), "kd-sky-star")}
+          {stars(LOOSE.slice(0, Math.max(0, earlier - JOINED.length)), "kd-sky-star")}
+          <circle className="kd-sky-newest" cx={newest[0]} cy={newest[1]} r={newest[2]} />
+          <circle className="kd-sky-ring" cx={newest[0]} cy={newest[1]} r={11.5} />
+        </g>
+      )}
     </svg>
   );
 }
 
-/** Over the message box: the Crescent Vane as the moon, and the question. */
-export function EmptySky({ cwd }: EmptyActions) {
+/** Over the message box: the Crescent Vane as the moon, a star for each earlier session, and the question. */
+export function EmptySky({ cwd, folder }: { cwd: string; folder: SessionFolder | null }) {
   return (
     <div className="kd-sky">
-      <Sky />
+      <Sky earlier={folder?.earlier ?? 0} />
+      {folder?.last && (
+        <div className="kd-sky-name" aria-hidden="true">
+          <p>
+            <strong>{folder.last.title}</strong> <span>{ageOf(Math.max(0, Date.now() - folder.last.at))}</span>
+          </p>
+        </div>
+      )}
       <h2 className="kd-sky-question">
         What’s next in <span>{folderName(cwd)}?</span>
       </h2>
-      <p className="kd-sky-path">{shortPath(cwd)}</p>
+      <p className="kd-sky-path">
+        {shortPath(cwd)}
+        {folder?.branch && ` on ${folder.branch}`}
+      </p>
     </div>
   );
 }
@@ -89,14 +181,75 @@ const STARTERS: readonly { label: string; text: string; drawing: ReactNode }[] =
   },
 ];
 
-/** Under the message box: the starters and the ground. */
-export function EmptyMore({ onStarter }: { onStarter: (text: string) => void }) {
+/** The last session's mark and words: its result, unless its last turn didn't finish. */
+function lastWords({ result, end }: LastSession): { mark: ReactNode; words: string } {
+  if (end === "error") return { mark: <span className="kd-tool-x">✗</span>, words: "Ended with an error." };
+  if (end === "stopped") return { mark: <StatusRing state="idle" size={16} />, words: "You stopped it." };
+  return { mark: <StatusRing state={end ?? "idle"} size={16} />, words: result ? plainText(result) : "" };
+}
+
+function EmptyRow({ mark, title, children }: { mark: ReactNode; title: string; children: ReactNode }) {
+  return (
+    <li>
+      <span className="kd-empty-row-mark" aria-hidden="true">
+        {mark}
+      </span>
+      <strong>{title}</strong>
+      {children}
+    </li>
+  );
+}
+
+function LastRow({ last, onContinue }: { last: LastSession; onContinue: EmptyActions["onContinue"] }) {
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { mark, words } = lastWords(last);
+  const age = ageOf(Math.max(0, Date.now() - last.at));
+  const open = () => {
+    setOpening(true);
+    setError(null);
+    onContinue(last.sessionId)
+      .catch((err: unknown) => setError(`Couldn't continue the session: ${errorText(err)}`))
+      .finally(() => setOpening(false));
+  };
+  return (
+    <EmptyRow mark={mark} title={last.title}>
+      <span className="kd-empty-row-detail">
+        {words && <span className="kd-empty-row-words">{words}</span>}
+        <span>{age === "now" ? "just now" : `${age} ago`}</span>
+      </span>
+      <Button variant="secondary" aria-label={`Continue ${last.title}`} disabled={opening} onClick={open}>
+        Continue
+      </Button>
+      {error && (
+        <p className="kd-empty-error" role="alert">
+          {error}
+        </p>
+      )}
+    </EmptyRow>
+  );
+}
+
+function filesText({ uncommitted, files }: SessionFolder): string {
+  const names = files.map(folderName).join(", ");
+  return uncommitted > files.length ? `${names} and ${uncommitted - files.length} more` : names;
+}
+
+/** Under the message box: the starters, what the folder has to go on with, and the ground. */
+export function EmptyMore(props: {
+  folder: SessionFolder | null;
+  error: string | null;
+  onStarter: (text: string) => void;
+  onReview: () => void;
+  onContinue: EmptyActions["onContinue"];
+}) {
+  const { folder, error } = props;
   return (
     <>
       <div className="kd-empty-more">
         <div className="kd-starters">
           {STARTERS.map(({ label, text, drawing }) => (
-            <button key={label} type="button" className="kd-starter" onClick={() => onStarter(text)}>
+            <button key={label} type="button" className="kd-starter" onClick={() => props.onStarter(text)}>
               <svg width={72} height={38} viewBox="0 0 72 38" aria-hidden="true" focusable="false">
                 {drawing}
               </svg>
@@ -105,6 +258,36 @@ export function EmptyMore({ onStarter }: { onStarter: (text: string) => void }) 
             </button>
           ))}
         </div>
+        {[
+          ["", error],
+          ["'s changes", folder?.gitError],
+          ["'s sessions", folder?.sessionsError],
+        ].map(
+          ([part, why]) =>
+            why && (
+              <p key={part} className="kd-empty-error" role="alert">
+                Couldn't read this folder{part}: {why}
+              </p>
+            ),
+        )}
+        {folder && (folder.last || folder.uncommitted > 0) && (
+          <ul className="kd-empty-rows" aria-label="In this folder">
+            {folder.last && <LastRow key={folder.last.sessionId} last={folder.last} onContinue={props.onContinue} />}
+            {folder.uncommitted > 0 && (
+              <EmptyRow
+                mark="±"
+                title={`${folder.uncommitted} ${folder.uncommitted === 1 ? "file" : "files"} not committed`}
+              >
+                <span className="kd-empty-row-detail">
+                  <span className="kd-empty-row-words">{filesText(folder)}</span>
+                </span>
+                <Button variant="secondary" aria-label="Review the files not committed" onClick={props.onReview}>
+                  Review
+                </Button>
+              </EmptyRow>
+            )}
+          </ul>
+        )}
       </div>
       <svg className="kd-ground" viewBox="0 0 700 134" preserveAspectRatio="none" aria-hidden="true" focusable="false">
         <path className="kd-ground-far" d="M0 22Q87.5-22 175 22T350 22T525 22T700 22V134H0Z" />

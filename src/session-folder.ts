@@ -1,0 +1,104 @@
+// What an empty session shows of its folder (CT10): the branch and files git has, and the earlier sessions Claude Code
+// kept there. No Electron import, so tests read real folders.
+
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { gitStatus } from "@moonvane/core/git-feeds";
+import { STEERED_FLAG, type StoredSession, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
+import type { UIMessage } from "@tanstack/ai";
+
+/** The folder's newest earlier session: the first paragraph of Claude's last answer, and how its last turn ended. */
+export type LastSession = {
+  sessionId: string;
+  title: string;
+  /** When it last ran, in ms since the epoch. */
+  at: number;
+  result: string | null;
+  end: TurnEnd | null;
+};
+
+export type SessionFolder = {
+  /** Null outside git, and on a detached HEAD. */
+  branch: string | null;
+  /** How many files aren't committed, and the first few of their paths; none outside git. */
+  uncommitted: number;
+  files: string[];
+  /** Why git couldn't be read; absent when it could, and outside git. */
+  gitError?: string;
+  /** How many sessions Claude Code has kept in this folder, without the archived ones and those open now. */
+  earlier: number;
+  last: LastSession | null;
+  /** Why the sessions, or the last one's conversation, couldn't be read; absent when they could. */
+  sessionsError?: string;
+};
+
+/** Where the earlier sessions come from: those kept for a folder, and one's messages. */
+type ReadSessions = {
+  sessions: (dir: string) => Promise<StoredSession[]>;
+  conversation: (sessionId: string) => Promise<UIMessage[]>;
+};
+
+/** The uncommitted files an empty session names; the rest are counted. */
+const NAMED_FILES = 3;
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+const inGit = (dir: string): boolean => existsSync(join(dir, ".git")) || (dirname(dir) !== dir && inGit(dirname(dir)));
+
+/** The first paragraph of Claude's last words in a stored conversation's last turn, and how that turn ended. */
+export function lastResult(messages: readonly UIMessage[]): Pick<LastSession, "result" | "end"> {
+  const start = messages.findLastIndex((m) => m.role === "user" && !m.metadata?.[STEERED_FLAG]);
+  const turn = messages.slice(Math.max(start, 0));
+  const words = turn
+    .filter((m) => m.role === "assistant")
+    .flatMap((m) => m.parts.flatMap((p) => (p.type === "text" && p.content.trim() ? [p.content.trim()] : [])))
+    .at(-1);
+  const info = turn[0]?.metadata?.[TURN_FLAG] as TurnInfo | undefined;
+  return { result: words?.split(/\n\s*\n/)[0] ?? null, end: info?.end ?? null };
+}
+
+async function readGit(dir: string): Promise<Pick<SessionFolder, "branch" | "uncommitted" | "files">> {
+  const status = inGit(dir) ? await gitStatus(dir) : null;
+  return {
+    branch: status?.branch ?? null,
+    uncommitted: status?.changed ?? 0,
+    files: status?.files.slice(0, NAMED_FILES).map((f) => f.path) ?? [],
+  };
+}
+
+async function readSessions(
+  cwd: string,
+  dir: string,
+  leftOut: readonly string[],
+  read: ReadSessions,
+): Promise<Pick<SessionFolder, "earlier" | "last" | "sessionsError">> {
+  const earlier = (await read.sessions(dir))
+    .filter((s) => (s.cwd === dir || s.cwd === cwd) && !leftOut.includes(s.sessionId))
+    .sort((a, b) => b.lastModified - a.lastModified);
+  const newest = earlier[0];
+  if (!newest) return { earlier: 0, last: null };
+  const last = { sessionId: newest.sessionId, title: newest.title, at: newest.lastModified };
+  return read.conversation(newest.sessionId).then(
+    (messages) => ({ earlier: earlier.length, last: { ...last, ...lastResult(messages) } }),
+    // It can still be named and continued without its result.
+    (err) => ({ earlier: earlier.length, last: { ...last, result: null, end: null }, sessionsError: errorText(err) }),
+  );
+}
+
+/**
+ * Reads `cwd`, without the sessions in `leftOut`. Git and the sessions are read apart, so one that fails says why
+ * beside what the other found; rejects only when the folder is gone.
+ */
+export async function sessionFolder(
+  cwd: string,
+  leftOut: readonly string[],
+  read: ReadSessions,
+): Promise<SessionFolder> {
+  // Claude Code keeps a session under its folder's real path, and a link's own parents say nothing of git.
+  const dir = realpathSync(cwd);
+  const [git, sessions] = await Promise.all([
+    readGit(dir).catch((err) => ({ branch: null, uncommitted: 0, files: [], gitError: errorText(err) })),
+    readSessions(cwd, dir, leftOut, read).catch((err) => ({ earlier: 0, last: null, sessionsError: errorText(err) })),
+  ]);
+  return { ...git, ...sessions };
+}

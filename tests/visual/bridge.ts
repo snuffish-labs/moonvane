@@ -13,6 +13,7 @@ import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { MoonVaneBridge, PastSession } from "../../src/ipc.js";
 import type { PhaseDone } from "../../src/phase-checks.js";
 import type { PastPlan, PlanView } from "../../src/plans.js";
+import type { SessionFolder } from "../../src/session-folder.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import type { Workspace } from "../../src/workspaces.js";
 
@@ -32,6 +33,8 @@ export type BridgeData = {
   preview?: SessionPreview;
   /** What a session's vc says as the window connects to it (its hello, usage and the rest), by session id. */
   said?: Record<string, unknown[]>;
+  /** What an empty session shows of its folder; without, no git and no earlier session. */
+  folder?: SessionFolder;
   /** The handoff main writes for any session; without one, Hand off is refused. */
   handoff?: WrittenHandoff;
   /** What an earlier phase answers Ask phase N with; without one, the question is refused. */
@@ -102,6 +105,7 @@ export function installBridge(data: BridgeData): void {
     rename: refused,
     archive: refused,
     markDone: refused,
+    folderOf: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     workspaces: {
       on: (fn) => {
         // Without workspaces of its own, each session has a row, as a launch from an older file gives.

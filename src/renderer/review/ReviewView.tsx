@@ -122,8 +122,8 @@ type Loaded =
   | { state: "error"; message: string }
   | { state: "ready"; files: FileDiff[]; scope: ReviewScope; round: number };
 
-/** What the session asked Review to show: This turn, or one file among all the session changed. */
-export type ReviewAsk = "turn" | { path: string };
+/** What the session asked Review to show: This turn, what isn't committed, or one file among all it changed. */
+export type ReviewAsk = "turn" | "uncommitted" | { path: string };
 
 type ReviewProps = {
   sessionId: string;
@@ -186,15 +186,20 @@ export function ReviewView(props: ReviewProps) {
   // The file a mockup asked for, until it is found in the diffs, or the read it asked for doesn't have it.
   const [goTo, setGoTo] = useState<string | null>(null);
 
-  // An ask switches the scope; drafts and viewed marks stay. For a file the diff reads again, since this view may have
-  // stayed behind the session while Claude changed it.
+  // The next read was asked for: in the scope it shows, the view keeps its diffs meanwhile, and with them a comment
+  // being written.
+  const keepDiffs = useRef(false);
+
+  // An ask switches the scope; drafts and viewed marks stay. But for This turn the diff reads again, since this view may
+  // have stayed behind the session while Claude changed it.
   useEffect(() => {
     if (!ask) return;
     if (ask === "turn") setScope("turn");
     else {
-      setScope("session");
+      setScope(ask === "uncommitted" ? "uncommitted" : "session");
       setRound((n) => n + 1);
-      setGoTo(ask.path);
+      if (ask !== "uncommitted") setGoTo(ask.path);
+      keepDiffs.current = true;
     }
     onAskShown?.();
   }, [ask, onAskShown]);
@@ -223,11 +228,10 @@ export function ReviewView(props: ReviewProps) {
     setDraftsNow(next);
   };
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `goTo` says only how this read shows; it never starts one.
   useEffect(() => {
     let current = true;
-    // Asked for a file in the scope it shows, the view keeps its diffs meanwhile, and with them a comment being written.
-    const keep = goTo !== null;
+    const keep = keepDiffs.current;
+    keepDiffs.current = false;
     setLoaded((was) => (keep && was.state === "ready" && was.scope === scope ? was : { state: "loading" }));
     diff(sessionId, scope).then(
       (files) => current && setLoaded({ state: "ready", files, scope, round }),

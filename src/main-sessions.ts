@@ -6,6 +6,8 @@ import { claudeSources, defaultModel } from "@moonvane/core/default-model";
 import { hunkOf } from "@moonvane/core/diff";
 import { buildSdkEnv, loadToken } from "@moonvane/core/env";
 import {
+  folderHistory,
+  historyMessages,
   historyPreview,
   historySession,
   listHistory,
@@ -22,6 +24,7 @@ import { FIND_MAX } from "./main-settings.js";
 import type { Plans } from "./plans.js";
 import { repositoryOf } from "./repository.js";
 import type { ReviewScope, Reviews } from "./review.js";
+import { sessionFolder } from "./session-folder.js";
 import type { Sessions } from "./sessions.js";
 import type { OpenAt } from "./settings.js";
 import { setupChecks } from "./setup-checks.js";
@@ -40,6 +43,7 @@ const SESSION_RESTART = "session:restart";
 const SESSION_RENAME = "session:rename";
 const SESSION_ARCHIVE = "session:archive";
 const SESSION_DONE = "session:done";
+const SESSION_FOLDER = "session:folder";
 /** The sidebar's workspaces (plan M8). */
 const WORKSPACES_LIST = "workspaces:list";
 const WORKSPACE_MOVE = "workspace:move";
@@ -235,6 +239,8 @@ export interface MainSessionsDeps<
   listHistory?: () => Promise<StoredSession[]>;
   searchHistory?: typeof searchHistory;
   historyPreview?: typeof historyPreview;
+  historyMessages?: typeof historyMessages;
+  folderHistory?: typeof folderHistory;
   historySession?: typeof historySession;
   readDefaultModel?: () => Promise<string | null>;
   readSurfaceHistory?: typeof summarizeSurfaceHistory;
@@ -288,6 +294,8 @@ export function serveSessions<
   const readHistory = deps.listHistory ?? listHistory;
   const searchPast = deps.searchHistory ?? searchHistory;
   const previewPast = deps.historyPreview ?? historyPreview;
+  const readPast = deps.historyMessages ?? historyMessages;
+  const readFolder = deps.folderHistory ?? folderHistory;
   const findPast = deps.historySession ?? historySession;
   const readSurfaces = deps.readSurfaceHistory ?? summarizeSurfaceHistory;
 
@@ -361,6 +369,16 @@ export function serveSessions<
   handle(SESSION_DONE, (arg) => {
     const { id, done } = parseDoneArg(arg);
     sessions.markDone(id, done);
+  });
+  handle(SESSION_FOLDER, async (id) => {
+    const sessionId = idOf(id);
+    const session = sessions.list().find((s) => s.id === sessionId);
+    if (!session) throw new Error(`No session ${sessionId}`);
+    const open = sessions.open().flatMap((s) => s.resume ?? []);
+    return sessionFolder(session.cwd, [...settings.archivedSessions(), ...open], {
+      sessions: readFolder,
+      conversation: readPast,
+    });
   });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id) => {

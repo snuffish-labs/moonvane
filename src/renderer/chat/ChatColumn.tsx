@@ -8,7 +8,7 @@ import { PhaseDoneFor } from "../handoff/PhaseDoneCard.js";
 import type { ChatSlotProps } from "../session/types.js";
 import { ChatLog } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
-import { type EmptyActions, EmptyMore, EmptySky } from "./EmptySession.js";
+import { type EmptyActions, EmptyMore, EmptySky, useSessionFolder } from "./EmptySession.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
 import { Subagents } from "./Subagents.js";
 import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
@@ -54,6 +54,7 @@ export function ChatColumn(
   const [asking, setAsking] = useState<number | null>(null);
   const [stageSession, setStageSession] = useState<string | null>(null);
   const isEmpty = messages.length === 0 && !props.working;
+  const folder = useSessionFolder(props.empty.read, isEmpty && (props.live || props.stopped), props.visible);
   // A starter goes on in the message box, so each one moves the focus there.
   const [startersUsed, setStartersUsed] = useState(0);
   const columnRef = useRef<HTMLDivElement>(null);
@@ -83,7 +84,7 @@ export function ChatColumn(
           {...(props.onItsOwn ? { onStop: () => props.onStop(false), onEdit: () => props.onStop(true) } : {})}
         />
       )}
-      {isEmpty && <EmptySky cwd={props.empty.cwd} />}
+      {isEmpty && <EmptySky cwd={props.empty.cwd} folder={folder.state} />}
       <FileLinkContext.Provider value={handleOpenFile}>
         <SurfaceTitles.Provider value={titles}>
           <ChatLog
@@ -149,10 +150,14 @@ export function ChatColumn(
       />
       {isEmpty && (
         <EmptyMore
+          folder={folder.state}
+          error={folder.error}
           onStarter={(text) => {
             props.setDraft(text);
             setStartersUsed((n) => n + 1);
           }}
+          onReview={props.empty.onReview}
+          onContinue={props.empty.onContinue}
         />
       )}
     </div>

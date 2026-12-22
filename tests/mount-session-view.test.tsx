@@ -14,7 +14,13 @@ import type { ChatSlot, SessionViewHandle, StartingSlot } from "../src/renderer/
 import { Starting } from "../src/renderer/window/Starting.js";
 import "./setup-ui-sdk.js";
 
-const empty = { cwd: "/work/shop" };
+/** The folder of a session with nothing in it yet: no git, no earlier session. */
+const empty = {
+  cwd: "/work/shop",
+  read: async () => ({ branch: null, uncommitted: 0, files: [], earlier: 0, last: null }),
+  onReview: () => undefined,
+  onContinue: async () => undefined,
+};
 const chat: ChatSlot = (props) => (
   <ChatColumn
     {...props}
