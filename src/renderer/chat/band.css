@@ -32,12 +32,12 @@
   border-radius: var(--radius-0);
   background: none;
 }
-/* An answer presses in, whether or not the rest may move. */
-.kd-band .kd-button:active {
+/* An answer presses in, and Stop does, whether or not the rest may move. */
+:is(.kd-band, .kd-turn-state) .kd-button:active {
   transform: scale(0.96);
 }
 /* Where the button stood before it pressed in still takes the click. */
-.kd-band .kd-button:active::before {
+:is(.kd-band, .kd-turn-state) .kd-button:active::before {
   position: absolute;
   inset: -5%;
   content: "";
