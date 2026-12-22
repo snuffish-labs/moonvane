@@ -212,6 +212,13 @@ export class SessionViews {
     return () => this.ownStoppers.delete(fn);
   }
 
+  /** Session `id`'s conversation, for the review drawn in its place (RS3). */
+  client(id: string): SessionClient {
+    const view = this.views.get(id);
+    if (!view) throw new Error(`No session ${id}`);
+    return view.session;
+  }
+
   /** Sends `text` to session `id` as the message box does: while a turn runs, it waits in the box's queue. */
   sendChat(id: string, text: string): void {
     this.running(id).session.sendChat(text);

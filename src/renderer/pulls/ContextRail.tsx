@@ -1,6 +1,6 @@
 import type { Chapter, InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
 import { useFileInView } from "../review/in-view.js";
 import { ageOf } from "../window/sessions.js";
@@ -24,6 +24,8 @@ export function useRail(files: FileDiff[], room: { narrow: boolean; cramped: boo
   const inView = useFileInView(files);
   return {
     toggle: () => setPicked(!hidden),
+    /** Whether there is room for it and ⌘\ didn't hide it. */
+    shown: !hidden && !room.narrow,
     /** The file in view, whether the rail shows or not. */
     current: inView.file,
     /** The file it follows; none while it is hidden or the review is narrow. */
@@ -73,13 +75,15 @@ type Props = {
   onGo: (path: string, line: number) => void;
   /** A thread's card: show the thread under its line. */
   onThread: (id: number) => void;
+  /** Ask Claude's conversation in a review session (RS3), under what Claude read of the file. */
+  ask: ReactNode;
 };
 
 /**
  * The context rail beside the diffs (board V-PR, plan RX11): what Claude's first read says about the file in view, its
  * chapter's checks to tick, where its names are used in the rest of the pull request, and its threads.
  */
-export function ContextRail({ file, files, firstRead, threads, now, ticked, onTick, onGo, onThread }: Props) {
+export function ContextRail({ file, files, firstRead, threads, now, ticked, onTick, onGo, onThread, ask }: Props) {
   if (!file) return null;
   const read = firstRead?.state === "read" ? firstRead.read : null;
   const chapter: Chapter | undefined = read?.chapters?.find((c) => c.paths.includes(file.path));
@@ -99,6 +103,7 @@ export function ContextRail({ file, files, firstRead, threads, now, ticked, onTi
           <p className="kd-pull-rail-text">{why}</p>
         </section>
       )}
+      {ask}
       {checks.length > 0 && (
         <section aria-label="What to check">
           <h4 className="kd-pull-rail-head">What to check</h4>

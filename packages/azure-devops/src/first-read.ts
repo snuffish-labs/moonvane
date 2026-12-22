@@ -176,6 +176,11 @@ export function firstReadRequest(cwd: string, ask: FirstReadAsk): ReadOnlyReques
   };
 }
 
+const GIVEN = "You have already given it a first read. This is what you found, so you don't need to read it all again.";
+
+/** Whether a message in a review session is its first read, which the user didn't write. */
+export const isFirstReadContext = (text: string): boolean => text.includes(`\n${GIVEN}\n`);
+
 /**
  * A first read as a review session's first message (RS2), so Claude starts out knowing it and doesn't read again. Its
  * first line names the session in Claude Code's history.
@@ -190,7 +195,8 @@ export function firstReadContext(pull: { id: number; title: string; source: stri
     `!${pull.id} ${pull.title.replace(/\s+/g, " ")}`,
     "",
     `I'm reviewing this pull request, from ${pull.source} into ${pull.target}. The working folder is its source branch.`,
-    "You have already given it a first read. This is what you found, so you don't need to read it all again.",
+    GIVEN,
+    "When you point at code, write its path from the repository's root and the line, as src/app.ts:12, so I can go there.",
     "",
     "Summary:",
     read.summary,

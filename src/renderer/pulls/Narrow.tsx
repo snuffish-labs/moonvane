@@ -28,15 +28,14 @@ function roomOf(width: number | null): Room {
 
 /**
  * The review's room, and whether the window itself is below 960px, kept current as the window or its pane is resized.
- * `onCross` hears that the layout is about to turn narrow or back, with what has the focus in the review. The parts it
+ * `onCross` hears that the room is about to change, with what has the focus in the review. The parts it
  * takes away are drawn again elsewhere or not at all, so the focus goes to the same box in its new place, else the review.
  */
-function useRoom(root: RefObject<HTMLElement | null>, onCross: (narrow: boolean, at: Element | null) => void) {
+function useRoom(root: RefObject<HTMLElement | null>, onCross: (to: Room, at: Element | null) => void) {
   const [room, setRoom] = useState(() => roomOf(null));
   const [small, setSmall] = useState(() => roomOf(null) === "narrow");
-  const narrow = room === "narrow";
-  const latest = useRef({ narrow, onCross });
-  latest.current = { narrow, onCross };
+  const latest = useRef({ room, onCross });
+  latest.current = { room, onCross };
   const held = useRef<Element | null>(null);
   // Before the first paint, so a review in a pane doesn't show wide first.
   useLayoutEffect(() => {
@@ -46,9 +45,9 @@ function useRoom(root: RefObject<HTMLElement | null>, onCross: (narrow: boolean,
       // A session that isn't shown has no width: it keeps the layout it had.
       if (el.offsetWidth === 0) return;
       const next = roomOf(el.offsetWidth);
-      if ((next === "narrow") !== latest.current.narrow) {
+      if (next !== latest.current.room) {
         held.current = el.contains(document.activeElement) ? document.activeElement : null;
-        latest.current.onCross(next === "narrow", held.current);
+        latest.current.onCross(next, held.current);
       }
       setRoom(next);
       setSmall(roomOf(null) === "narrow");
@@ -58,7 +57,7 @@ function useRoom(root: RefObject<HTMLElement | null>, onCross: (narrow: boolean,
     resized.observe(el);
     return () => resized.disconnect();
   }, [root]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `narrow` is what took the focused part away.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `room` is what took the focused part away.
   useLayoutEffect(() => {
     const was = held.current;
     held.current = null;
@@ -66,7 +65,7 @@ function useRoom(root: RefObject<HTMLElement | null>, onCross: (narrow: boolean,
     const boxes = [...(root.current?.querySelectorAll<HTMLElement>("input, textarea") ?? [])];
     const again = typing(was) && boxes.find((b) => b.getAttribute("aria-label") === was.getAttribute("aria-label"));
     (again || root.current)?.focus({ preventScroll: true });
-  }, [root, narrow]);
+  }, [root, room]);
   return { room, small };
 }
 
@@ -85,10 +84,10 @@ export function useNarrowReview(
   // The thread the sheet shows, by id: Show in Files picks it; null, the first.
   const [sheet, setSheet] = useState<number | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const { room, small } = useRoom(root, (toNarrow, at) => {
+  const { room, small } = useRoom(root, (to, at) => {
     setWalkOpen(false);
-    setAskOpen(toNarrow && (written.asking || at?.closest(".kd-ask") != null));
-    if (!toNarrow || written.replying === null) return;
+    setAskOpen((was) => to !== "wide" && (was || written.asking || at?.closest(".kd-ask") != null));
+    if (to !== "narrow" || written.replying === null) return;
     setSheet(written.replying);
     setSheetOpen(true);
   });
@@ -107,8 +106,9 @@ export function useNarrowReview(
     setSheet,
     sheetOpen,
     setSheetOpen,
-    ask: () => {
-      setAskOpen(narrow);
+    /** `beside`: Ask Claude has a place beside the diffs, so no sheet opens. */
+    ask: (beside: boolean) => {
+      setAskOpen(!beside);
       focusAsk();
     },
     /** The threads drawn under their lines: none while narrow, when they sit in the sheet instead. */
@@ -192,10 +192,10 @@ function WalkOver(props: { onClose: () => void; onLeave: () => void; children: R
   );
 }
 
-/** Ask Claude in a narrow review: a sheet under the diffs, while open. Esc closes it from its box too, which keeps keys. */
-export function AskSheet(props: { narrow: boolean; open: boolean; onClose: () => void; children: ReactNode }) {
+/** Ask Claude without a place beside the diffs: a sheet under them, while open. Esc closes it from its box too, which keeps keys. */
+export function AskSheet(props: { open: boolean; onClose: () => void; children: ReactNode }) {
   const { onClose, children } = props;
-  if (!props.narrow || !props.open) return null;
+  if (!props.open) return null;
   return (
     <section
       className="kd-pull-sheet kd-pull-ask-sheet"

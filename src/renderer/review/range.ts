@@ -184,6 +184,15 @@ function selectedRange(diffs: HTMLElement): Spot | null {
   return first && last ? between(first, last) : null;
 }
 
+/** The lines `review` has selected in its diffs, or picked with ⇧↑ and ⇧↓ or for a comment; null with none. */
+export function selectedLines(review: Element | null): Spot | null {
+  const diffs = review?.querySelector<HTMLElement>(".kd-review-diffs");
+  if (!diffs) return null;
+  const picked = [...diffs.querySelectorAll<HTMLElement>(`${ROW}[data-range]`)].map(spotOfRow);
+  const [first, last] = [picked.at(0), picked.at(-1)];
+  return selectedRange(diffs) ?? (first && last ? between(first, last) : null);
+}
+
 /**
  * C: a comment on the lines selected in `diffs`, or with none, what the + in focus comments on. False when the key isn't
  * C or there is neither.

@@ -1,0 +1,309 @@
+// Ask Claude in a review session (RS3): the session's own conversation beside the review, in the context rail while it
+// shows, else in a sheet under the diffs. Each question is a turn, so Claude remembers the ones before it.
+
+import { isFirstReadContext } from "@moonvane/azure-devops/protocol";
+import type { UIMessage } from "@tanstack/ai";
+import {
+  type ComponentProps,
+  memo,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { Button } from "../../ui/components/Button.js";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { Spark } from "../../ui/components/Spark.js";
+import { FilePlaceContext, type OpenFileHandler, ReplyMarkdown } from "../chat/Markdown.js";
+import { groupTurns, type Turn, toolInput, toolResults, toolStatus } from "../chat/turn.js";
+import { turnParts } from "../chat/turn-steps.js";
+import { SessionNote } from "../chat/UserMessage.js";
+import { isMac, modKey } from "../keys.js";
+import { linesOf, type Spot } from "../review/comments.js";
+import { selectedLines } from "../review/range.js";
+import type { SessionClient } from "../session/session-client.js";
+import { AskClaude } from "./AskClaude.js";
+import type { useRail } from "./ContextRail.js";
+import type { Place } from "./GoTo.js";
+import type { useNarrowReview } from "./Narrow.js";
+import { questionOf, questionText } from "./question.js";
+
+/** The question being written and the lines it is about, kept by the review while the chat moves or closes. */
+export function useQuestion() {
+  const [text, setText] = useState("");
+  const [about, setAbout] = useState<Spot | null>(null);
+  return { text, setText, about, setAbout };
+}
+
+/**
+ * Where Ask Claude shows: a session's conversation in the context rail while that shows, else in the sheet, which also
+ * holds the one-shot box in a narrow review.
+ */
+export function useAskPlaces(props: {
+  root: RefObject<HTMLElement | null>;
+  claude: SessionClient | undefined;
+  rail: ReturnType<typeof useRail>;
+  narrow: ReturnType<typeof useNarrowReview>;
+  /** The lines selected in the diffs as it opens. */
+  onAbout: (lines: Spot) => void;
+  leaveZen: () => void;
+  /** Shows the walkthrough, whose foot holds the one-shot box. */
+  showTree: () => void;
+}) {
+  const { root, claude, rail, narrow, onAbout, leaveZen, showTree } = props;
+  const open = () => {
+    const lines = selectedLines(root.current);
+    if (lines) onAbout(lines);
+    if (!claude) showTree();
+    leaveZen();
+    narrow.ask(rail.shown);
+  };
+  return {
+    inSheet: narrow.askOpen && (narrow.narrow || (claude !== undefined && rail.file === undefined)),
+    open,
+    /** At the walkthrough's foot: the one-shot box, or while no rail shows the conversation, a way to it. */
+    atFoot: (box: ReactNode): ReactNode => {
+      if (!claude) return box;
+      if (rail.shown) return null;
+      return (
+        <span>
+          <Button variant="secondary" kbd={modKey(isMac(), "L")} onClick={open}>
+            Ask Claude
+          </Button>
+        </span>
+      );
+    },
+    /** In the context rail: the session's conversation, a section among the file's. */
+    inRail: (box: ReactNode): ReactNode =>
+      claude && (
+        <div className="kd-pull-rail-ask">
+          <h4 className="kd-pull-rail-head">
+            <Spark size={12} />
+            Ask Claude
+          </h4>
+          {box}
+        </div>
+      ),
+    toggleRail: () => {
+      rail.toggle();
+      // Its box moves between the rail and the sheet, and the focus goes with it.
+      const asking = claude && !narrow.narrow && document.activeElement?.closest(".kd-ask");
+      if (asking) narrow.ask(!rail.shown);
+    },
+  };
+}
+
+/** Goes to a line Claude cites, in a file the pull request changes: Files shows no other. */
+export const changedOnly =
+  (files: readonly { path: string }[], go: (place: Place) => void): OpenFileHandler =>
+  (path, line) => {
+    if (!files.some((f) => f.path === path)) throw new Error("this pull request doesn't change it");
+    go({ path, line });
+  };
+
+const textOf = (m: UIMessage) => m.parts.flatMap((p) => (p.type === "text" ? [p.content] : [])).join("\n");
+
+const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+
+/** What Claude does until it writes: a review session has only Read, Grep and Glob. */
+function doingNow(turn: Turn): string {
+  const results = toolResults(turn.rest);
+  const calls = turn.rest.flatMap((m) => m.parts.filter((p) => p.type === "tool-call"));
+  const call = calls.findLast((c) => toolStatus(c, results, true) === "running");
+  const { file_path, pattern } = call ? toolInput(call) : {};
+  if (call?.name === "Read" && text(file_path)) return `Claude is reading ${nameOf(text(file_path))}.`;
+  if (call && text(pattern)) return `Claude is searching for ${text(pattern)}.`;
+  return "Claude is reading the branch.";
+}
+
+/** One question, with the lines it is about as a link back to them. */
+function Question({ message, onGo }: { message: UIMessage; onGo: OpenFileHandler }) {
+  const { about, question } = questionOf(textOf(message));
+  return (
+    <div className="kd-ask-asked">
+      {about && (
+        <button type="button" className="kd-ask-about" title={about.path} onClick={() => onGo(about.path, about.line)}>
+          {nameOf(about.path)}:{linesOf(about)}
+        </button>
+      )}
+      <p className="kd-ask-question">{question}</p>
+    </div>
+  );
+}
+
+type AskedProps = { turn: Turn; live: boolean; onGo: OpenFileHandler };
+
+/** One turn: the question, then what Claude wrote, what it is doing, or why it ended early. */
+const AskedTurn = memo(function AskedTurn(props: AskedProps) {
+  const { turn, live, onGo } = props;
+  const { shown } = turnParts(turn.rest, turn.info?.error);
+  const last = turn.rest.at(-1)?.parts.at(-1);
+  return (
+    <li>
+      {turn.user && <Question message={turn.user} onGo={onGo} />}
+      {shown.map((s) => {
+        if (s.kind === "text") return <ReplyMarkdown key={s.key} source={s.text} onOpenFile={onGo} />;
+        if (s.kind !== "note") return null;
+        // A question sent into the running turn stands where Claude read it.
+        if (s.message.role === "user") return <Question key={s.key} message={s.message} onGo={onGo} />;
+        return <SessionNote key={s.key} message={s.message} />;
+      })}
+      {live && last?.type !== "text" && <p className="kd-pulls-note">{doingNow(turn)}</p>}
+      {turn.info?.end === "stopped" && <p className="kd-pulls-note">You stopped it.</p>}
+      {turn.info?.error !== undefined && (
+        <p className="kd-pulls-error" role="alert">
+          Claude couldn't answer: {turn.info.error}
+        </p>
+      )}
+    </li>
+  );
+}, sameAsked);
+
+/** `groupTurns` makes every turn anew; one whose messages didn't change isn't drawn again as another streams. */
+function sameAsked(prev: AskedProps, next: AskedProps): boolean {
+  return (
+    prev.live === next.live &&
+    prev.onGo === next.onGo &&
+    prev.turn.user === next.turn.user &&
+    prev.turn.info === next.turn.info &&
+    prev.turn.rest.length === next.turn.rest.length &&
+    prev.turn.rest.every((m, i) => m === next.turn.rest[i])
+  );
+}
+
+/** The conversation, kept at its end as an answer streams in unless you scrolled up. */
+function Turns({ turns, busy, onGo }: { turns: Turn[]; busy: boolean; onGo: OpenFileHandler }) {
+  const list = useRef<HTMLOListElement>(null);
+  const atEnd = useRef(true);
+  useLayoutEffect(() => {
+    if (list.current && atEnd.current) list.current.scrollTop = list.current.scrollHeight;
+  });
+  if (turns.length === 0) return null;
+  return (
+    <ol
+      ref={list}
+      className="kd-ask-turns"
+      onScroll={({ currentTarget: el }) => {
+        atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+      }}
+    >
+      {turns.map((t, i) => (
+        <AskedTurn key={t.user?.id ?? t.rest[0]?.id} turn={t} live={busy && i === turns.length - 1} onGo={onGo} />
+      ))}
+    </ol>
+  );
+}
+
+type ReviewChatProps = {
+  claude: SessionClient;
+  /** Its session isn't running, which the banner over the review says; the conversation stays. */
+  stopped: boolean | undefined;
+  question: ReturnType<typeof useQuestion>;
+  /** Goes to a line in Files; throws when it can't. */
+  onGo: OpenFileHandler;
+};
+
+/** Ask Claude in a review session: the conversation, then the box (⌘L), whose question carries the lines selected. */
+function ReviewChat(props: ReviewChatProps) {
+  const { claude, stopped, onGo } = props;
+  const { text: written, setText, about, setAbout } = props.question;
+  const { state, messages, queue } = useSyncExternalStore(claude.subscribe, claude.getSnapshot);
+  // The first read the session was given is no question of yours, so it shows nowhere.
+  const asked = messages.filter((m) => m.role !== "user" || !isFirstReadContext(textOf(m)));
+  const turns = groupTurns(asked);
+  const error = state.error ?? state.authError;
+
+  const send = () => {
+    const question = written.trim();
+    if (!question || stopped) return;
+    claude.sendChat(questionText(question, about));
+    setText("");
+    setAbout(null);
+  };
+
+  return (
+    <FilePlaceContext.Provider value="Files">
+      <section className="kd-ask" aria-label="Ask Claude">
+        <Turns turns={turns} busy={state.busy} onGo={onGo} />
+        {queue.map((q) => (
+          <div key={q.id} className="kd-ask-queued">
+            <p className="kd-ask-question">{questionOf(q.text).question}</p>
+            <span className="kd-pulls-note">Goes in when Claude finishes</span>
+            <Button variant="secondary" onClick={() => claude.sendQueuedNow(q.id)}>
+              Send now
+            </Button>
+          </div>
+        ))}
+        {error && (
+          <p className="kd-pulls-error" role="alert">
+            {error}
+          </p>
+        )}
+        {state.busy && (
+          <span>
+            <Button variant="secondary" onClick={() => claude.send({ type: "interrupt" })}>
+              Stop
+            </Button>
+          </span>
+        )}
+        {about && (
+          <span className="kd-ask-lines">
+            <span>
+              About{" "}
+              <code title={about.path}>
+                {nameOf(about.path)}:{linesOf(about)}
+              </code>
+            </span>
+            <Button variant="quiet" aria-label="Remove the lines from the question" onClick={() => setAbout(null)}>
+              Remove
+            </Button>
+          </span>
+        )}
+        <label
+          className="kd-ask-box"
+          // Before the press lets the selection in the diffs go.
+          onPointerDown={(e) => {
+            const lines = selectedLines(e.currentTarget.closest(".kd-pull-review"));
+            if (lines) setAbout(lines);
+          }}
+        >
+          <input
+            className="kd-ask-input"
+            aria-label="Ask Claude about this PR"
+            placeholder="Ask Claude about this PR…"
+            value={written}
+            disabled={stopped}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              // The review's own ⌘ keys still act; its letters (V, A, E, X, N) are typed here.
+              if (!e.metaKey && !e.ctrlKey) e.stopPropagation();
+              if (e.key === "Escape") e.currentTarget.blur();
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                e.stopPropagation();
+                send();
+              }
+            }}
+          />
+          <Kbd keys={modKey(isMac(), "L")} />
+        </label>
+      </section>
+    </FilePlaceContext.Provider>
+  );
+}
+
+/** Ask Claude: the session's conversation, or without a session a box that answers one question at a time. */
+export function AskBox({
+  claude,
+  stopped,
+  question,
+  onGo,
+  ...oneShot
+}: Omit<ReviewChatProps, "claude"> & { claude: SessionClient | undefined } & ComponentProps<typeof AskClaude>) {
+  if (claude) return <ReviewChat claude={claude} stopped={stopped} question={question} onGo={onGo} />;
+  return <AskClaude {...oneShot} />;
+}

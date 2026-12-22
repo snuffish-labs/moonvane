@@ -597,6 +597,79 @@ describe("a review session", () => {
     expect(errors).toEqual([]);
   }, 30_000);
 
+  it.each(["dark", "light"] as const)(
+    "keeps Ask Claude's conversation in the rail, and in a sheet without it (%s)",
+    async (mode) => {
+      const said = (content: string) => ({ type: "text" as const, content });
+      const readPay = {
+        type: "tool-call" as const,
+        id: "r1",
+        name: "Read",
+        arguments: "",
+        input: { file_path: "/Users/me/pull-clones/contoso/r-web-shop-pr-1482/src/pay.ts" },
+        state: "input-complete" as const,
+      };
+      const hello = {
+        type: "hello",
+        context: { cwd: "/Users/me/pull-clones/contoso/r-web-shop-pr-1482", forkOf: null, sessionId: null },
+        auth: "subscription",
+        threadId: "review",
+        messages: [
+          { id: "u1", role: "user", parts: [said("About `src/a.ts`, line 1:\n\nWhat happens on the third failure?")] },
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [
+              said(
+                "The order is marked **failed** and nothing tells the shopper:\n\n- `src/a.ts:1` caps the tries at 3.\n- `src/b.ts:1` gives up without a word.",
+              ),
+            ],
+          },
+          { id: "u2", role: "user", parts: [said("Is there a test for it?")] },
+          { id: "a2", role: "assistant", parts: [readPay] },
+        ],
+        cards: [],
+        openScreens: [],
+        busy: true,
+        handover: null,
+        stopped: false,
+      };
+      const { page, errors } = await open({
+        sessions: [ordinary, ...(data.review ? [data.review] : [])],
+        said: { "2": [hello] },
+      });
+      await page.emulateMedia({ colorScheme: mode });
+      await row(page).click();
+      const review = page.getByRole("region", { name: "Review !1482", exact: true });
+      const chat = page.getByRole("region", { name: "Ask Claude", exact: true });
+      await page.getByRole("complementary", { name: "Context" }).getByText("Claude is reading pay.ts.").waitFor();
+      const theme = mode === "dark" ? "mocha" : "latte";
+      await page.screenshot({ path: resolve(shots, `review-chat-rail-${theme}.png`) });
+      await page.addScriptTag({ content: axe.source });
+      // A link to a line is named "Open src/a.ts line 1", in every chat, where it reads src/a.ts:1.
+      const rules = { rules: { "label-content-name-mismatch": { enabled: false } } };
+      const found = (await page.evaluate(`axe.run(".kd-pull-rail", ${JSON.stringify(rules)})`)) as axe.AxeResults;
+      expect(found.violations.map((v) => v.id)).toEqual([]);
+      // A line it cites opens in Files.
+      await chat.getByRole("button", { name: "Open src/b.ts line 1 in Files" }).first().click();
+      await page.waitForFunction(
+        () => document.activeElement?.closest(".kd-review-file")?.getAttribute("aria-label") === "src/b.ts",
+      );
+      await page.keyboard.press("Meta+\\");
+      await page.getByRole("complementary", { name: "Context" }).waitFor({ state: "detached" });
+      await page.keyboard.press("Meta+l");
+      await page.keyboard.type("And the refund?");
+      await review.getByRole("region", { name: "Ask Claude about this PR" }).waitFor();
+      await page.screenshot({ path: resolve(shots, `review-chat-sheet-${theme}.png`) });
+      await page.setViewportSize({ width: 900, height: 680 });
+      expect(await chat.getByRole("textbox").inputValue()).toBe("And the refund?");
+      await page.screenshot({ path: resolve(shots, `review-chat-narrow-${theme}.png`) });
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    30_000,
+  );
+
   it("lays itself out for the pane it is in, not for the window", async () => {
     const pane = (session: string) => ({ kind: "pane" as const, id: `p${session}`, tabs: [session], active: session });
     const { page, errors } = await open({
