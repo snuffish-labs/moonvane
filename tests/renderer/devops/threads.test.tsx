@@ -94,6 +94,7 @@ function View(props: {
     organizations: vi.fn(),
     comment: vi.fn(),
     check: vi.fn(),
+    history: vi.fn(),
   };
   return (
     <DevOpsView

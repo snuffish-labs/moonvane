@@ -1,6 +1,14 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import type { CriteriaCheck, NearItem, Work, WorkItemDetails, WorkItemPerson } from "@moonvane/azure-devops/protocol";
+import type {
+  CriteriaCheck,
+  ItemChange,
+  ItemHistory,
+  NearItem,
+  Work,
+  WorkItemDetails,
+  WorkItemPerson,
+} from "@moonvane/azure-devops/protocol";
 import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
@@ -225,6 +233,39 @@ const CHECK: CriteriaCheck = {
   ],
 };
 
+const mikael: WorkItemPerson = { name: "Mikael R." };
+const save = (id: number, by: WorkItemPerson, days: number, did: Partial<ItemChange>): ItemChange => ({
+  ...{ id, by, at: ago(days), fields: [], links: [] },
+  ...did,
+});
+const sprintIs = (from: string, to: string) => ({ field: "iteration path", before: from, after: to });
+/** What was changed on board item-history. */
+const HISTORY: ItemHistory = {
+  before: null,
+  changes: [
+    save(23, you, 0, { fields: [{ field: "state", before: "New", after: "Active" }] }),
+    save(22, mikael, 3, { links: [{ kind: "file", name: "decline-codes.xlsx" }] }),
+    save(21, you, 3.2, { links: [{ kind: "pull", name: "1493" }] }),
+    save(20, jonas, 4, { commented: true }),
+    save(19, anna, 4.2, {
+      fields: [
+        {
+          field: "acceptance criteria",
+          before: "- The customer is charged once per order\n- One email",
+          after: "- The customer is never charged twice\n- One email",
+        },
+      ],
+    }),
+    save(18, you, 5, { fields: [{ field: "remaining work", before: "12", after: "8" }] }),
+    save(17, you, 5.1, { links: tasks.map((t) => ({ kind: "task" as const, name: String(t.id) })) }),
+    save(16, anna, 8, { fields: [sprintIs("Payments\\Sprint 52", "Payments\\Sprint 51")] }),
+    save(15, anna, 9, { fields: [{ field: "title", before: "Retry payments", after: story.title }] }),
+    ...Array.from({ length: 14 }, (_, i) =>
+      save(14 - i, anna, 10 + i, i === 13 ? { created: true } : { commented: true }),
+    ),
+  ],
+};
+
 const work: Work = {
   state: "synced",
   at: ago(0),
@@ -267,6 +308,7 @@ it.each([
       work,
       items: Object.fromEntries(Object.values(ITEMS).map((item) => [item.id, item])),
       checks: { 9012: CHECK },
+      histories: { 9012: HISTORY },
       diffs: [],
     };
     const wrong: string[] = [];
@@ -322,6 +364,9 @@ it.each([
     await unchecked.getByRole("button", { name: story.title }).click();
     await unchecked.getByRole("button", { name: /^Check the criteria/ }).waitFor();
     await shoot(unchecked, "item-unchecked");
+    await unchecked.keyboard.press("h");
+    await unchecked.getByRole("button", { name: "Show 13 older changes" }).waitFor();
+    await shoot(unchecked, "item-history");
     await unchecked.close();
     expect(wrong).toEqual([]);
   },

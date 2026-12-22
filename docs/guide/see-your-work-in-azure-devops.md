@@ -54,6 +54,8 @@ shows what its parent item has to make true, and the tasks beside it.
 Click a task or the item it is part of to open that one. **Esc** goes back to where you came from. ⌘R reads the
 item again. To change anything, press **Open in Azure DevOps**.
 
+Press **H** to see who changed what in the item, newest first. **Show older changes** goes further back, and H hides it.
+
 ## Check the acceptance criteria
 
 When an item has a list of acceptance criteria and an open pull request, press **Check the criteria** (C) on its page.

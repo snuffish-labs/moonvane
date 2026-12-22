@@ -20,6 +20,7 @@ export type {
   SuggestedComment,
 } from "./first-read.js";
 export { isFirstReadContext, signalsOf } from "./first-read.js";
+export type { FieldChange, ItemChange, ItemHistory, LinkChange } from "./history.js";
 export type {
   ItemComment,
   ItemPull,

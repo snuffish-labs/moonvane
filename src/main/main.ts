@@ -11,6 +11,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import {
   AzureDevOps,
+  beforeOf,
   criteriaToCheck,
   moreOf,
   type PullSession,
@@ -207,6 +208,7 @@ const BUILDS_CHANGED = "builds:changed";
 const ITEM_KNOWN = "item:known";
 const ITEM_READ = "item:read";
 const ITEM_CHECK = "item:check";
+const ITEM_HISTORY = "item:history";
 const ITEM_ORGANIZATIONS = "item:organizations";
 const ITEM_PICTURE = "item:picture";
 const ITEM_COMMENT = "item:comment";
@@ -1232,6 +1234,7 @@ app.whenReady().then(async () => {
       const { pull, criteria } = criteriaToCheck(check);
       return devOps.checkCriteria(workItemKeyOf(check), pull, criteria);
     });
+    handle(ITEM_HISTORY, (item) => devOps.history(workItemKeyOf(item), beforeOf(item)));
     handle(ITEM_ORGANIZATIONS, () => devOps.organizations());
     handle(SEARCH_FIND, (search) => devOps.findItems(searchOf(search)));
     handle(SEARCH_MORE, (more) => devOps.moreItems(moreOf(more)));

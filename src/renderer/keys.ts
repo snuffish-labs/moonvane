@@ -263,6 +263,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "Esc", name: "Leave the work item for what it was opened from" },
         { keys: "C", name: "Have Claude check a work item's acceptance criteria against its pull request" },
         { keys: "D", name: "Show or hide a work item's details, in a narrow window" },
+        { keys: "H", name: "Show or hide a work item's history, on its page" },
         { keys: "U", name: "Write your stand-up, in My work" },
         { keys: "O", name: "Open the log of the failed build, in My work" },
         { keys: "L / H", name: "Show an item's tasks or failed build under it, or close it, in Sprint and My work" },
