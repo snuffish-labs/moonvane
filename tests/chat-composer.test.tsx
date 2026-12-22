@@ -37,6 +37,7 @@ function Box({ history = [], start = "", focus = 0, stopped = false, queued = []
       disabled={stopped}
       stopped={stopped}
       oneLine={false}
+      errors={[]}
       queued={queued}
       onSendNow={sentNow}
       commands={commands}

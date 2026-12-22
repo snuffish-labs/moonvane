@@ -229,16 +229,6 @@ function MountedSession({
                   </Button>
                 </div>
               )}
-              {attachError && (
-                <p className="kd-stage-alert" role="alert">
-                  {attachError}
-                </p>
-              )}
-              {snap.state.error && (
-                <p className="kd-stage-alert" role="alert">
-                  {snap.state.error}
-                </p>
-              )}
               {chat({
                 inlineSurfaces: (
                   <InlineSurfaceList
@@ -264,6 +254,7 @@ function MountedSession({
                         setDraft(extractText(m));
                       }
                     : undefined,
+                errors: [attachError, snap.state.error].filter((e) => e !== null),
                 commands: snap.state.commands,
                 history,
                 queued: snap.queue.map((q) => ({ id: q.id, text: q.text })),

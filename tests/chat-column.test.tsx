@@ -65,6 +65,7 @@ function column(
       messages={[{ id: "u1", role: "user", parts: [{ type: "text", content: "Map this folder" }] }]}
       busy={false}
       working={false}
+      errors={[]}
       queued={[]}
       sendQueuedNow={vi.fn()}
       live={true}
@@ -315,6 +316,7 @@ describe("ChatColumn", () => {
             ]}
             busy={false}
             working={false}
+            errors={[]}
             queued={[]}
             sendQueuedNow={vi.fn()}
             live={true}
