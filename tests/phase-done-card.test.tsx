@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import type { PhaseDone } from "../src/phase-checks.js";
-import { PhaseDoneCard, PhaseDoneFor } from "../src/renderer/handoff/PhaseDoneCard.js";
+import { PhaseDoneCard } from "../src/renderer/handoff/PhaseDoneCard.js";
 
 afterEach(cleanup);
 
@@ -71,24 +71,5 @@ describe("the Phase done card", () => {
     const write = screen.getByRole("button", { name: /^Write the handoff/ });
     expect(write.textContent).toBe("Write the handoffCtrl↵");
     expect(document.body.textContent).not.toContain("⌘");
-  });
-
-  it("comes when a phase ends and goes for Keep going here or Compact instead, until the next phase", () => {
-    let push: (d: PhaseDone | null) => void = () => {};
-    const onCompact = vi.fn();
-    const watch = (fn: (d: PhaseDone | null) => void) => {
-      push = fn;
-      fn(null);
-      return () => {};
-    };
-    render(<PhaseDoneFor watch={watch} onWrite={vi.fn()} onCompact={onCompact} />);
-    expect(screen.queryByRole("region")).toBeNull();
-    act(() => push(done));
-    fireEvent.click(screen.getByRole("button", { name: "Keep going here" }));
-    expect(screen.queryByRole("region")).toBeNull();
-    act(() => push({ ...done, phase: 3, name: "Checkout UI" }));
-    fireEvent.click(screen.getByRole("button", { name: "Compact instead" }));
-    expect(onCompact).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("region")).toBeNull();
   });
 });

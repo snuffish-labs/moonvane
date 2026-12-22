@@ -2,8 +2,17 @@
 // stopped and restarted here. Owns the single-parse `HostMsg` seam and stale-child guard; no Electron import, so tests
 // drive it directly.
 
+import { existsSync } from "node:fs";
+import type { Pull } from "@moonvane/azure-devops/protocol";
 import { type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@moonvane/core/protocol";
+import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import type { HandoffLink } from "./handoffs.js";
+
+/**
+ * The teammate's pull request a review session is for (decision 0050): what names it in Azure DevOps, and what its row
+ * says before the inbox has synced.
+ */
+export type ReviewPull = Pick<Pull, "organization" | "repositoryId" | "id" | "title" | "repository" | "source">;
 
 /** A session as saved in `open-sessions.json` and passed to `Sessions.bringBack` on the next launch. */
 export type OpenSession = {
@@ -19,6 +28,10 @@ export type OpenSession = {
   handoff: HandoffLink | null;
   /** The user marked its work finished (Mark done). */
   done: boolean;
+  /** It runs with `--read-only` on every start, since it may have ended before core could mark it. */
+  readOnly: boolean;
+  /** The pull request it reviews; null for any other session. */
+  pull: ReviewPull | null;
 };
 
 export type SessionInfo = {
@@ -40,6 +53,10 @@ export type SessionInfo = {
   handoff?: HandoffLink;
   /** The user marked its work finished (Mark done, ⌘D), kept across restarts and launches; absent until then. */
   done?: true;
+  /** It can only read (decision 0050), on every start; absent for any other session. */
+  readOnly?: true;
+  /** The teammate's pull request it reviews, kept across restarts and launches; absent for any other session. */
+  pull?: ReviewPull;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -49,6 +66,8 @@ export type SessionStart = {
   /** The model it starts on (a Claude Code alias); null is the user's own. */
   model: string | null;
   from: string | null;
+  /** Read tools only, and none of the folder's settings. */
+  readOnly: boolean;
 };
 
 /** The part of a session host process `Sessions` uses (a `SessionPool` handle or a test fake). */
@@ -60,6 +79,14 @@ export type SessionProcess = {
   on(event: "message", fn: (data: unknown) => void): unknown;
   on(event: "exit", fn: (code: number) => void): unknown;
   kill(): boolean;
+};
+
+/** Where Claude may work, as the Azure DevOps feature knows it. */
+export type ReadRules = {
+  /** Whether a folder holds a teammate's branch, where only a read-only session may start. */
+  isTeammates(cwd: string): boolean;
+  /** Whether Settings lets Claude read code in the pull request's repository. */
+  mayRead(pull: ReviewPull): boolean;
 };
 
 export type SessionEvents = {
@@ -104,11 +131,33 @@ function marked(done: boolean): { done?: true } {
   return done ? { done } : {};
 }
 
+/** What a session starts with unless its caller says otherwise. */
+const FRESH: Omit<OpenSession, "cwd"> = {
+  resume: null,
+  mode: null,
+  model: null,
+  title: null,
+  handoff: null,
+  done: false,
+  readOnly: false,
+  pull: null,
+};
+
+const samePull = (a: ReviewPull | undefined, b: ReviewPull) =>
+  a?.organization === b.organization && a.repositoryId === b.repositoryId && a.id === b.id;
+
+/** Whether a session may only read: it did before, or it goes on from one core marked. */
+function isReadOnly(start: { readOnly?: boolean; resume: string | null }, from: string | null): boolean {
+  return start.readOnly === true || [start.resume, from].some((id) => id !== null && isMarkedReadOnly(id));
+}
+
 /** Why a session's start failed: it was stopped (archived) on purpose, or its process ended with `stderr`. */
 function notReady(id: string, stopped: boolean, stderr: string, code: number): Error {
   if (stopped) return new Error(`Session ${id} was stopped before it was ready`);
   return new Error(stderr.trim() || `session host exited (${code}) before it was ready`);
 }
+
+const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** Characters of a process's stderr kept to explain why it stopped. */
 const ERROR_TAIL = 2000;
@@ -125,6 +174,7 @@ export class Sessions {
     /** Forks a session's process in `cwd`; with `resume`, that Claude Code session goes on in place. */
     private fork: (cwd: string, start: SessionStart, id: string) => SessionProcess,
     private events: SessionEvents,
+    private rules: ReadRules,
   ) {}
 
   list(): SessionInfo[] {
@@ -160,7 +210,42 @@ export class Sessions {
     model: string | null = null,
     handoff: HandoffLink | null = null,
   ): Promise<string> {
-    return this.begin(cwd, { mode, model }, resume, null, title, handoff, false).ready;
+    return this.begin({ ...FRESH, cwd, mode, resume, title, model, handoff }, null);
+  }
+
+  /**
+   * Start review: the session reviewing `pull`, or a new read-only one in `cwd`, listed at once and started when
+   * `checkout` has put the pull request's branch there. A stopped one starts again the same way. `ready` resolves once
+   * it runs, and rejects with why it doesn't.
+   */
+  review(cwd: string, pull: ReviewPull, checkout: () => Promise<unknown>): { id: string; ready: Promise<void> } {
+    const open = [...this.entries.values()].find((e) => samePull(e.info.pull, pull));
+    // One that was stopped but hasn't exited yet still holds its conversation.
+    if (open && (open.child || open.info.state !== "stopped")) {
+      // Stopped while its branch was checked out: it starts after all.
+      if (!open.child) open.stopping = false;
+      return { id: open.info.id, ready: Promise.resolve() };
+    }
+    const entry = open ?? this.register({ ...FRESH, cwd, readOnly: true, pull }, null);
+    const { exitCode: _code, error: _error, ...info } = entry.info;
+    // The profile moved since: Claude Code keeps a conversation by its folder, so a new one starts there.
+    if (info.cwd !== cwd) entry.resume = null;
+    entry.info = { ...info, cwd, state: "starting", startedAt: Date.now() };
+    entry.stopping = false;
+    this.changed();
+    return { id: info.id, ready: this.spawnAfter(entry, checkout) };
+  }
+
+  private async spawnAfter(entry: Entry, checkout: () => Promise<unknown>): Promise<void> {
+    try {
+      await checkout();
+      if (entry.stopping) throw notReady(entry.info.id, true, "", 0);
+    } catch (err) {
+      entry.info = { ...entry.info, state: "stopped", ...(entry.stopping ? {} : { error: errorOf(err) }) };
+      this.changed();
+      throw err;
+    }
+    await this.spawn(entry);
   }
 
   /**
@@ -170,7 +255,7 @@ export class Sessions {
    */
   bringBack(saved: OpenSession[]): { id: string; cwd: string; ready: Promise<string> }[] {
     if (saved.length === 0) return [];
-    const batch = saved.map((s) => this.register(s.cwd, s, s.resume, null, s.title, s.handoff, s.done));
+    const batch = saved.map((s) => this.register(s, null));
     this.batching = true;
     try {
       return batch.map((entry) => ({
@@ -189,18 +274,11 @@ export class Sessions {
    * `from`'s conversation and goes on as a session of its own, leaving `from` as it was.
    */
   continueFrom(cwd: string, from: string): Promise<string> {
-    return this.begin(cwd, { mode: null, model: null }, null, from, null, null, false).ready;
+    return this.begin({ ...FRESH, cwd }, from);
   }
 
-  private register(
-    cwd: string,
-    { mode, model }: Pick<SessionStart, "mode" | "model">,
-    resume: string | null,
-    from: string | null,
-    title: string | null,
-    handoff: HandoffLink | null,
-    done: boolean,
-  ): Entry {
+  private register(start: OpenSession, from: string | null): Entry {
+    const { cwd, resume, mode, model, title, handoff, done, readOnly, pull } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
       info: {
@@ -211,6 +289,8 @@ export class Sessions {
         ...titled(title),
         ...(handoff ? { handoff } : {}),
         ...marked(done),
+        ...(readOnly ? { readOnly } : {}),
+        ...(pull ? { pull } : {}),
       },
       child: null,
       stopping: false,
@@ -223,17 +303,25 @@ export class Sessions {
     return entry;
   }
 
-  private begin(
-    cwd: string,
-    start: Pick<SessionStart, "mode" | "model">,
-    resume: string | null,
-    from: string | null,
-    title: string | null,
-    handoff: HandoffLink | null,
-    done: boolean,
-  ): { id: string; ready: Promise<string> } {
-    const entry = this.register(cwd, start, resume, from, title, handoff, done);
-    return { id: entry.info.id, ready: this.spawn(entry).then(() => entry.info.id) };
+  private async begin(start: OpenSession, from: string | null): Promise<string> {
+    // Refused before it is listed: a row for it would only fail again, at each launch too.
+    this.refuse(start.cwd, isReadOnly(start, from));
+    const entry = this.register(start, from);
+    await this.spawn(entry);
+    return entry.info.id;
+  }
+
+  /** Throws when a session in `cwd` could write to a teammate's pull request. */
+  private refuse(cwd: string, readOnly: boolean): void {
+    if (readOnly || !this.rules.isTeammates(cwd)) return;
+    throw new Error(`${cwd} holds a teammate's pull request, so only a review that can't write starts there.`);
+  }
+
+  /** Stops the reviews Settings no longer lets Claude read, as when code reading was turned off. */
+  stopUnreadable(): void {
+    for (const { info } of this.entries.values()) {
+      if (info.state !== "stopped" && info.pull && !this.rules.mayRead(info.pull)) void this.stop(info.id);
+    }
   }
 
   /** The sessions a launch would bring back: starting, running, or stopped unexpectedly (crashed). */
@@ -246,6 +334,8 @@ export class Sessions {
       title: e.info.title ?? null,
       handoff: e.info.handoff ?? null,
       done: e.info.done === true,
+      readOnly: e.info.readOnly === true,
+      pull: e.info.pull ?? null,
     }));
   }
 
@@ -339,6 +429,8 @@ export class Sessions {
    */
   async restart(id: string): Promise<void> {
     const entry = this.entry(id);
+    // A review waiting for its branch starts once that is there; a second start now would run in half a checkout.
+    if (!entry.child && entry.info.state === "starting") throw new Error(`Session ${id} is still starting`);
     if (entry.child) await this.stop(id);
     if (this.entries.get(id) !== entry) throw new Error(`Session ${id} was archived`);
     await this.spawn(entry);
@@ -359,20 +451,21 @@ export class Sessions {
   }
 
   private spawn(entry: Entry): Promise<void> {
-    const { id, cwd, title, task, handoff, done } = entry.info;
+    const { exitCode: _code, error: _error, ...info } = entry.info;
+    const { id, cwd } = info;
     entry.stopping = false;
-    entry.info = {
-      id,
-      cwd,
-      state: "starting",
-      startedAt: Date.now(),
-      ...titled(title ?? null),
-      ...(task === undefined ? {} : { task }),
-      ...(handoff === undefined ? {} : { handoff }),
-      ...marked(done === true),
-    };
+    entry.info = { ...info, state: "starting", startedAt: Date.now() };
     let child: SessionProcess;
     try {
+      // Kept from then on: a copy of a marked session has no mark of its own until it has an id.
+      if (isReadOnly({ ...info, resume: entry.resume }, entry.from)) entry.info.readOnly = true;
+      this.refuse(cwd, entry.info.readOnly === true);
+      if (info.pull && !this.rules.mayRead(info.pull)) {
+        throw new Error(`Settings › Accounts has Claude read no code in ${info.pull.repository}.`);
+      }
+      if (info.pull && !existsSync(cwd)) {
+        throw new Error(`The branch of !${info.pull.id} isn't checked out any more. Start review checks it out again.`);
+      }
       // Once it has a session of its own, a restart resumes that, not the one it started from.
       child = this.fork(
         cwd,
@@ -381,11 +474,12 @@ export class Sessions {
           mode: entry.mode,
           model: entry.model,
           from: entry.resume ? null : entry.from,
+          readOnly: entry.info.readOnly === true,
         },
         id,
       );
     } catch (err) {
-      entry.info = { ...entry.info, state: "stopped", error: err instanceof Error ? err.message : String(err) };
+      entry.info = { ...entry.info, state: "stopped", error: errorOf(err) };
       this.changed();
       return Promise.reject(err);
     }
@@ -444,6 +538,8 @@ export class Sessions {
     // A change too, though the list looks the same: main saves which Claude Code session to resume.
     if (msg.type === "session" && msg.id !== entry.resume) {
       entry.resume = msg.id;
+      // Rewound to before its first message, it starts afresh rather than from the copy it began as.
+      if (msg.id === null) entry.from = null;
       // The sheet's model only starts it: the session menu may change it later, which main doesn't see.
       entry.model = null;
       this.changed();

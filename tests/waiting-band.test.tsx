@@ -23,9 +23,26 @@ describe("WaitingBand", () => {
 
   function band() {
     const answer = vi.fn();
-    const props = { since: undefined, answer, onReview: vi.fn(), onHandOff: vi.fn() };
+    const compact = vi.fn();
+    const props = {
+      since: undefined,
+      answer,
+      onReview: vi.fn(),
+      onHandOff: vi.fn(),
+      children: (
+        <button type="button" onClick={compact}>
+          Compact instead
+        </button>
+      ),
+    };
     const { container, rerender } = render(<WaitingBand {...props} cards={[first, second]} />);
-    return { answer, container, next: () => rerender(<WaitingBand {...props} cards={[second]} />) };
+    return {
+      answer,
+      container,
+      compact,
+      next: () => rerender(<WaitingBand {...props} cards={[second]} />),
+      last: () => rerender(<WaitingBand {...props} cards={[]} />),
+    };
   }
   const allow = (detail: number) => fireEvent.click(screen.getByRole("button", { name: "Allow" }), { detail });
 
@@ -40,6 +57,17 @@ describe("WaitingBand", () => {
     act(() => vi.advanceTimersByTime(500));
     allow(1);
     expect(answer).toHaveBeenLastCalledWith("2", { decision: "allow" });
+  });
+
+  it("doesn't let a double-click on Allow pick a way on from Phase done", () => {
+    const { compact, last } = band();
+    last();
+    const button = screen.getByRole("button", { name: "Compact instead" });
+    fireEvent.click(button, { detail: 2 });
+    expect(compact).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(500));
+    fireEvent.click(button, { detail: 1 });
+    expect(compact).toHaveBeenCalledTimes(1);
   });
 
   it("shows the next card from its top when the last one was scrolled", () => {

@@ -57,13 +57,13 @@ Review tab.
 
 ## When a phase is done
 
-When the plan file ticks every box of this session's phase, or Claude says the phase is done, the chat shows the
-**Phase done** card. MoonVane checks the phase itself rather than taking Claude's word: the plan ticks it, the last test
+When the plan file ticks every box of this session's phase, or Claude says the phase is done, **Phase done** shows over the
+chat's message box. MoonVane checks the phase itself rather than taking Claude's word: the plan ticks it, the last test
 run in the session passed, nothing is left uncommitted, and whether a pull request is open from the branch. A check
 that fails has a ✗. If Claude says it's done before the boxes are ticked, the card updates when they are.
 
-![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card in the chat with MoonVane's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done.png#gh-dark-mode-only)
-![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card in the chat with MoonVane's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done-latte.png#gh-light-mode-only)
+![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card over the message box with MoonVane's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done.png#gh-dark-mode-only)
+![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card over the message box with MoonVane's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done-latte.png#gh-light-mode-only)
 
 - **Write the handoff** (⌘↵ while the card has focus) opens the handoff sheet, as
   [hand off to a new session](hand-off-to-a-new-session.md) says.

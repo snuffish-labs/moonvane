@@ -447,6 +447,11 @@ export type PullsBridge = {
    */
   fix(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<string>;
   /**
+   * Start review of a teammate's pull request: the id of its read-only session (decision 0050), a new one or the one it
+   * has, which may still be starting. Null when Settings has Claude read no code in the repository.
+   */
+  review(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<string | null>;
+  /**
    * The fix branch of your own pull request against its branch on Azure DevOps, fetched afresh (plan M6, YP4): the
    * commits to push and how many it lacks; null when no fix has started.
    */
@@ -484,6 +489,8 @@ export type PullsBridge = {
   reply(pull: Pick<Pull, "organization" | "repositoryId" | "id">, reply: PostReply): Promise<void>;
   /** The comment threads people wrote on a pull request in the inbox (slice 3, T1); rejects with why. */
   threads(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<PullThread[]>;
+  /** The picture an `avatar` in the inbox or a thread names, as a data URL; rejects when Azure DevOps gives none. */
+  avatar(avatar: string): Promise<string>;
   /** The pushes to a pull request in the inbox, oldest first, with the one you reviewed marked (IT1). */
   iterations(pull: Pick<Pull, "organization" | "repositoryId" | "id">): Promise<PullIteration[]>;
   /**

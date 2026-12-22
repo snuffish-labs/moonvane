@@ -194,6 +194,19 @@ describe("pasted images", () => {
     expect(sent).toHaveBeenCalledWith("");
   });
 
+  it("sends a ! line to Claude while an image is attached, and says so", async () => {
+    render(<Box start="! npm test" />);
+    expect(screen.getByRole("button", { name: /^Run/ })).toBeTruthy();
+    paste([png()]);
+    await screen.findByRole("button", { name: "View Pasted image 1" });
+    expect(screen.queryByText(/Shell mode/)).toBeNull();
+    expect(screen.queryByText("! shell")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Send/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove pasted image 1" }));
+    expect(screen.getByText(/Shell mode/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Run/ })).toBeTruthy();
+  });
+
   it("attaches dropped images", async () => {
     const { container } = render(<Box />);
     const frame = container.querySelector(".kd-composer");

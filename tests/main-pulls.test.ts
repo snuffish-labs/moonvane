@@ -151,6 +151,7 @@ describe("servePulls IPC handlers", () => {
       diff: vi.fn(async () => []),
       lines: vi.fn(async () => ["line 1"]),
       threads: vi.fn(async () => []),
+      avatar: vi.fn(async () => "data:image/png;base64,AA=="),
       fixState: vi.fn(async () => ({ branch: "feat/x", ahead: 0, behind: 0, dirty: false })),
       push: vi.fn(async () => ({ pushed: true })),
       reReview: vi.fn(async () => {}),
@@ -161,6 +162,7 @@ describe("servePulls IPC handlers", () => {
       bringIn: vi.fn(async () => ({ merged: true })),
       reply: vi.fn(async () => {}),
       fix: vi.fn(async () => checkoutDir),
+      review: vi.fn<() => { cwd: string } | null>(() => ({ cwd: checkoutDir })),
       iterations: vi.fn(async () => []),
       readPush: vi.fn(async () => ({ summary: "ok", threads: [] })),
       ask: vi.fn(async () => ({ answer: "yes", suggestion: null })),
@@ -169,6 +171,7 @@ describe("servePulls IPC handlers", () => {
     const repoFileLink = vi.fn(() => "antigravity://file/repo/src/a.ts:10");
     const repoCheckouts = vi.fn(() => ({ "contoso/repo-1": checkoutDir }));
     const openExternal = vi.fn(async () => {});
+    const startReview = vi.fn(() => "7");
 
     servePulls<FakeEvent>({
       ipcMain: {
@@ -183,6 +186,7 @@ describe("servePulls IPC handlers", () => {
       fromPanel: (e) => e.role === "panel",
       devOps: real ?? (devOps as never),
       knownFolders,
+      startReview,
       repoFileLink,
       repoCheckouts,
       openExternal,
@@ -199,7 +203,18 @@ describe("servePulls IPC handlers", () => {
       return fn(e, ...args);
     };
 
-    return { root, checkoutDir, knownFolders, devOps, repoFileLink, repoCheckouts, openExternal, invoke, invokeRaw };
+    return {
+      root,
+      checkoutDir,
+      knownFolders,
+      devOps,
+      startReview,
+      repoFileLink,
+      repoCheckouts,
+      openExternal,
+      invoke,
+      invokeRaw,
+    };
   }
 
   it("enforces page/panel authorization on pulls:comments", () => {
@@ -208,6 +223,19 @@ describe("servePulls IPC handlers", () => {
     expect(h.invokeRaw("pulls:comments", makeEvent("panel"))).toEqual([]);
     expect(() => h.invokeRaw("pulls:comments", makeEvent("settings"))).toThrow(/only for MoonVane's page/);
     expect(() => h.invokeRaw("pulls:comments", makeEvent("other"))).toThrow(/only for MoonVane's page/);
+  });
+
+  it("starts a review session for a pull request Claude may read, and none for one it may not", () => {
+    const h = setupPulls();
+    expect(h.invoke("pulls:review", VALID_PULL_KEY)).toBe("7");
+    expect(h.devOps.review).toHaveBeenCalledWith(VALID_PULL_KEY);
+    expect(h.startReview).toHaveBeenCalledWith({ cwd: h.checkoutDir });
+    // The page can't start a session that writes there: main never handed it the folder.
+    expect(() => h.knownFolders.check(h.checkoutDir, h.root)).toThrow(/isn't a folder you picked/);
+    h.startReview.mockClear();
+    h.devOps.review.mockReturnValue(null);
+    expect(h.invoke("pulls:review", VALID_PULL_KEY)).toBeNull();
+    expect(h.startReview).not.toHaveBeenCalled();
   });
 
   it("validates payloads at the edge and hands pulls:fix checkout to KnownFolders", async () => {
@@ -246,6 +274,12 @@ describe("servePulls IPC handlers", () => {
     expect(() => h.knownFolders.check(h.checkoutDir, h.root)).toThrow();
     expect(await h.invoke("pulls:fix", VALID_PULL_KEY)).toBe(h.checkoutDir);
     expect(h.knownFolders.check(h.checkoutDir, h.root)).toBe(h.checkoutDir);
+
+    // An avatar is only ever a name in Azure DevOps, never an address or a path.
+    expect(await h.invoke("pulls:avatar", "contoso/aad.QW5h")).toBe("data:image/png;base64,AA==");
+    expect(h.devOps.avatar).toHaveBeenCalledWith({ organization: "contoso", descriptor: "aad.QW5h" });
+    for (const bad of [42, "contoso", "contoso/..", "contoso/../x", "https://elsewhere.example/a.png"])
+      expect(() => h.invoke("pulls:avatar", bad)).toThrow(/named by its organization and descriptor/);
 
     // Remaining pull-key operations forward cleanly.
     await h.invoke("pulls:threads", VALID_PULL_KEY);
@@ -299,6 +333,7 @@ describe("servePulls IPC handlers", () => {
         throw new Error("Claude reads nothing here");
       },
       readSettings: () => ({ readCode: false, neverRead: {} }),
+      reviewFolders: () => [],
       fetch: async (url) =>
         String(url).includes("/profiles/me")
           ? Response.json({ id: "u-me", displayName: "Sam", emailAddress: "sam@shop.example", publicAlias: "sam" })

@@ -8,6 +8,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +19,7 @@ import {
   checkoutFix,
   checkoutPull,
   fixState,
+  inPullWorktree,
   type PullCheckout,
   pruneCheckouts,
   pushFix,
@@ -85,6 +87,19 @@ describe("MoonVane's clones of teammates' pull requests", () => {
     const tree = await checkoutPull(root, pull(null), "Bearer secret", origin.dir);
     expect(git(tree, "rev-parse", "HEAD")).toBe(git(origin.dir, "rev-parse", "HEAD"));
     expect(readFileSync(join(root, "shop", "r1", ".git", "config"), "utf8")).not.toContain("secret");
+  });
+
+  it("knows a teammate's worktree from any other folder, also through a link and once it is gone", () => {
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const tree = join(root, "shop", "r1-pr-7");
+    mkdirSync(join(tree, "src"), { recursive: true });
+    mkdirSync(join(root, "shop", "r1-fix-7"));
+    const link = join(mkdtempSync(join(tmpdir(), "kd-link-")), "mine");
+    symlinkSync(tree, link);
+    for (const path of [tree, join(tree, "src"), link, join(root, "shop", "r1-pr-8")])
+      expect(inPullWorktree(root, path), path).toBe(true);
+    for (const path of [root, join(root, "shop", "r1"), join(root, "shop", "r1-fix-7"), join(root, "..", "x-pr-7")])
+      expect(inPullWorktree(root, path), path).toBe(false);
   });
 
   it("removes the worktrees of pull requests that left the inbox", async () => {
