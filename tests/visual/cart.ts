@@ -139,7 +139,7 @@ export function cartHello(now: number, running: boolean) {
     ),
     { id: "a3", role: "assistant", parts: last },
   ];
-  return hello(messages, running);
+  return { ...hello(messages, running), subagents: [explorer(last, now, running)] };
 }
 
 /** What the session says on connecting for the board of your side: your words, a failed command and a reply. */
@@ -168,6 +168,30 @@ export const printed = (id: string, output: string, exitCode: number): UIMessage
   parts: [said(output)],
   metadata: { vcBash: { command: "npm run lint", output, exitCode, timedOut: false } },
 });
+
+/** The subagent the last turn asked: a minute in while the turn runs, else done. */
+function explorer(parts: Part[], now: number, running: boolean) {
+  const call = parts.find((p) => p.type === "tool-call" && p.name === "Agent");
+  const startedAt = now - 64_000;
+  return {
+    id: "explorer",
+    toolUseId: call?.type === "tool-call" ? call.id : null,
+    parentId: null,
+    description: "Find every place that shows money",
+    agentType: "Explore",
+    prompt: null,
+    status: running ? "running" : "completed",
+    background: running,
+    startedAt,
+    endedAt: running ? null : startedAt + 130_000,
+    tokens: 18_400,
+    toolUses: 9,
+    summary: null,
+    result: running ? null : "It found 6.",
+    steps: [{ kind: "tool", id: "grep", name: "Grep", detail: "formatMoney", status: running ? "running" : "done" }],
+    droppedSteps: 0,
+  };
+}
 
 function hello(messages: UIMessage[], busy = false) {
   return {

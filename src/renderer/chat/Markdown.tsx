@@ -429,7 +429,7 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
   return onOpenFile ? <FileLinkContext.Provider value={onOpenFile}>{body}</FileLinkContext.Provider> : body;
 });
 
-/** A finished turn's title: the short first paragraph of its last reply (`opensWithResult`). */
+/** A finished turn's title: the short first paragraph of its last reply (`openingResult`). */
 export const ResultLine = memo(function ResultLine({ source }: { source: string }) {
   const options = useContext(FileLinkContext) ? REPLY_WITH_LINKS : REPLY;
   const doc = parseMarkdown(source, options);

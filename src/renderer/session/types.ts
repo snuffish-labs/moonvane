@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 /** A pasted image waiting to go with the next message. */
 export type SlotAttachment = { id: string; mimeType: string; data: string };
 
-/** The session's subagents, for MoonVane's bar and panel. */
+/** The session's subagents, for the chat's receipts and the panel. */
 export interface SubagentSlot {
   list: readonly SubagentInfo[];
   stop: ((id: string) => void) | undefined;
@@ -33,6 +33,8 @@ export interface ChatSlotProps {
   history: string[];
   queued: readonly { id: string; text: string }[];
   sendQueuedNow: (id: string) => void;
+  /** Why an image or a request didn't go through, shown until the user does something else. */
+  errors: readonly string[];
   attachments: SlotAttachment[];
   attach: (files: File[]) => void;
   removeAttachment: (id: string) => void;

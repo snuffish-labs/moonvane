@@ -58,6 +58,7 @@ function Chat({ messages, live, empty }: Pick<ChatSlotProps, "messages" | "live"
       subagents={subagents}
       handoff={undefined}
       onItsOwn={false}
+      errors={[]}
       empty={empty}
     />
   );

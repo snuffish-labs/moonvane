@@ -141,6 +141,12 @@ function sorted(name: string): Sorted {
   return { kind: AGENT_TOOLS.has(name) ? "asked" : "ran", read };
 }
 
+/** The calls that asked a subagent, each of which has a row in its turn's receipt. */
+export function subagentCalls(messages: readonly UIMessage[]): ReadonlySet<string> {
+  const parts = messages.flatMap((m) => m.parts);
+  return new Set(parts.flatMap((p) => (p.type === "tool-call" && AGENT_TOOLS.has(p.name) ? [p.id] : [])));
+}
+
 const count = (n: number, noun: string, many = `${noun}s`) => `${n} ${n === 1 ? noun : many}`;
 
 /** The surface a call opened or patched, its title where the call names one. */
@@ -213,7 +219,7 @@ function rowsOf(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome
 }
 
 /** At most six rows, in order: those that failed or still run always, then the newest. */
-function atMostSix(rows: Row[]): { rows: Row[]; more: number } {
+export function atMostSix(rows: Row[]): { rows: Row[]; more: number } {
   if (rows.length <= MAX_ROWS) return { rows, more: 0 };
   const must = rows.filter((r) => r.failed > 0 || r.status === "running");
   const room = Math.max(0, MAX_ROWS - must.length);
@@ -253,9 +259,10 @@ function ran(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome): 
   return { kind: "ran", head, aside: "", lines: null, names: "", ...atMostSix(rowsOf(calls, outcome)) };
 }
 
+/** All its rows: which to leave out waits for how the agents do, as one can outlive its call (`AskedRows`). */
 function asked(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome): Group {
   const head = calls.length === 1 ? "Asked a subagent" : `Asked ${calls.length} subagents`;
-  return { kind: "asked", head, aside: "", lines: null, names: "", ...atMostSix(rowsOf(calls, outcome)) };
+  return { kind: "asked", head, aside: "", lines: null, names: "", rows: rowsOf(calls, outcome), more: 0 };
 }
 
 /** Files as a count with the first names; only what failed, stopped or still runs has a row of its own. */
