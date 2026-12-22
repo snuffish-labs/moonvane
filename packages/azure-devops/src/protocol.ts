@@ -162,6 +162,8 @@ export type SyncReply =
       failures: SyncFailure[];
       /** What each organization's sync found on the way, for main's log: who you are there, what was read. */
       trace: string[];
+      /** How long Azure DevOps asks to be left alone from now, in milliseconds. */
+      wait: number;
     }
   | {
       type: "worked";
@@ -169,6 +171,8 @@ export type SyncReply =
       failures: SyncFailure[];
       /** Whether any organization could be read; if not, `failures` say why. */
       answered: boolean;
+      /** How long Azure DevOps asks to be left alone from now, in milliseconds. */
+      wait: number;
     };
 
 /** What a state means, whatever the team calls it. Completed and Removed items aren't listed. */
@@ -192,25 +196,34 @@ export type WorkItemRow = {
   url: string;
 };
 
+/** What a failed read of your work items says beside the last good ones. */
+export type WorkTrouble = {
+  /** Why the latest read failed. */
+  error: string;
+  /** Whether that was Azure DevOps refusing the kept sign-in. */
+  signInRefused: boolean;
+  /** Whether that was having no network. */
+  offline: boolean;
+  /** When they are read again, ISO; null when only a new start would. */
+  next: string | null;
+};
+
 /** Your open work items as main keeps them, the ones changed last first. */
 export type Work =
   | { state: "signed-out" }
   /** Signed in, and no read has answered yet. */
   | { state: "syncing" }
   /** No read has worked yet, and why the last one didn't. */
-  | { state: "failed"; error: string; signInRefused: boolean }
-  | {
+  | ({ state: "failed" } & WorkTrouble)
+  | ({
       state: "synced";
-      /** When the last good read answered, ISO. */
+      /** When the last good read answered, ISO; maybe before this launch, from the copy in the profile. */
       at: string;
       items: WorkItemRow[];
       /** Organizations whose items are missing, with why. */
       failures: SyncFailure[];
-      /** Why the latest read failed after that one, or null; `items` are the last good ones meanwhile. */
-      error: string | null;
-      /** Whether that error was Azure DevOps refusing the kept sign-in. */
-      signInRefused: boolean;
-    };
+      /** `error` is null while the latest read is the one shown; `items` are the last good ones otherwise. */
+    } & (WorkTrouble | { error: null; signInRefused: false; offline: false; next: null }));
 
 /** Whether a token has a right; `unknown` when Azure DevOps couldn't be asked. */
 export type RightState = "has" | "missing" | "unknown";

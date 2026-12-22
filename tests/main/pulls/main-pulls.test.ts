@@ -382,7 +382,7 @@ describe("servePulls IPC handlers", () => {
     await devOps.signIn({ kind: "token", token: "good" });
     sync.emit("message", { type: "ready" });
     await vi.waitFor(() => expect(sync.postMessage).toHaveBeenCalled());
-    sync.emit("message", { type: "synced", pulls: [samplePull({ head })], failures: [], trace: [] });
+    sync.emit("message", { type: "synced", pulls: [samplePull({ head })], failures: [], trace: [], wait: 0 });
     await vi.waitFor(() => expect(devOps.state().state).toBe("synced"));
     expect(await h.invoke("pulls:definitions", ask)).toEqual({
       state: "found",

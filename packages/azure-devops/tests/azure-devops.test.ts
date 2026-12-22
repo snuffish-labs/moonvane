@@ -8,6 +8,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -137,7 +138,7 @@ function devOps(
   return { d, profile, signIns, states, warnings, asked, hosts, children, reviewFolders };
 }
 
-const synced = (pulls: Pull[]) => ({ type: "synced", pulls, failures: [], trace: [] });
+const synced = (pulls: Pull[]) => ({ type: "synced", pulls, failures: [], trace: [], wait: 0 });
 
 /** Your own pull request: you are its author, and Ana reviews it. */
 const yourPull = (id: number): Pull => ({
@@ -1514,7 +1515,7 @@ describe("your work items", () => {
   it("come beside the pull requests, whose answer they don't wait for, and go at Sign out", async () => {
     const { d, child, told } = await reading();
     expect(child.work[0]).toEqual({ type: "work", auth: basic("good"), organizations: ["shop"] });
-    child.reply({ type: "worked", items: [item(20)], failures: [], answered: true });
+    child.reply({ type: "worked", items: [item(20)], failures: [], answered: true, wait: 0 });
     expect(ids(d.workState())).toEqual([20]);
     expect(d.state().state).toBe("syncing");
     await d.signOut();
@@ -1523,8 +1524,14 @@ describe("your work items", () => {
 
   it("say why the first read failed, and are read again on Try again", async () => {
     const { d, child } = await reading();
-    child.reply({ type: "worked", items: [], failures: [failure("shop")], answered: false });
-    expect(d.workState()).toEqual({ state: "failed", error: "503", signInRefused: false });
+    child.reply({ type: "worked", items: [], failures: [failure("shop")], answered: false, wait: 0 });
+    expect(d.workState()).toEqual({
+      state: "failed",
+      error: "503",
+      signInRefused: false,
+      offline: false,
+      next: expect.any(String),
+    });
     d.readWorkNow();
     expect(d.workState()).toEqual({ state: "syncing" });
     await vi.waitFor(() => expect(child.work).toHaveLength(2));
@@ -1532,7 +1539,7 @@ describe("your work items", () => {
 
   it("are none, not failed, when one organization has none and another can't be read", async () => {
     const { d, child } = await reading();
-    child.reply({ type: "worked", items: [], failures: [failure("club")], answered: true });
+    child.reply({ type: "worked", items: [], failures: [failure("club")], answered: true, wait: 0 });
     expect(d.workState()).toMatchObject({ state: "synced", items: [], failures: [failure("club")] });
   });
 
@@ -1545,15 +1552,176 @@ describe("your work items", () => {
 
   it("stay when an organization, or the whole read, fails later", async () => {
     const { d, child, children } = await reading();
-    child.reply({ type: "worked", items: [item(20), item(18, "club")], failures: [], answered: true });
-    child.reply({ type: "worked", items: [item(19)], failures: [failure("club")], answered: true });
+    child.reply({ type: "worked", items: [item(20), item(18, "club")], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "worked", items: [item(19)], failures: [failure("club")], answered: true, wait: 0 });
     expect(ids(d.workState())).toEqual([19, 18]);
     expect(d.workState()).toMatchObject({ failures: [failure("club")], error: null });
-    child.reply({ type: "worked", items: [], failures: [failure("shop"), failure("club")], answered: false });
+    child.reply({ type: "worked", items: [], failures: [failure("shop"), failure("club")], answered: false, wait: 0 });
     expect(ids(d.workState())).toEqual([19, 18]);
     expect(d.workState()).toMatchObject({ error: "503" });
     children.at(-1)?.emit("exit", 1);
     expect(ids(d.workState())).toEqual([19, 18]);
     expect(d.workState()).toMatchObject({ error: expect.stringContaining("stopped (exit code 1)") });
+  });
+
+  it("keep the time they were read when nothing answers later, and say when the next try is", async () => {
+    const { d, child } = await reading();
+    child.reply({ type: "worked", items: [item(20)], failures: [], answered: true, wait: 0 });
+    const good = d.workState();
+    const before = Date.now();
+    child.reply({ type: "worked", items: [], failures: [failure("shop")], answered: false, wait: 40_000 });
+    const now = d.workState();
+    expect(now).toEqual({ ...good, failures: [], error: "503", next: expect.any(String) });
+    const next = now.state === "synced" ? Date.parse(now.next ?? "") - before : 0;
+    expect(next).toBeGreaterThanOrEqual(40_000);
+    expect(next).toBeLessThan(45_000);
+  });
+
+  describe("kept in the profile", () => {
+    /** Azure DevOps, which a test can take off the network or have refuse the sign-in. */
+    function network() {
+      const net: { state: "up" | "down" | "refusing"; id: string } = { state: "up", id: "me" };
+      const get = (async (url: string | URL | Request, init?: RequestInit) => {
+        if (net.state === "down") {
+          throw new TypeError("fetch failed", { cause: Object.assign(new Error("no DNS"), { code: "ENOTFOUND" }) });
+        }
+        if (net.state === "refusing") return new Response("", { status: 401 });
+        if (!String(url).includes("/profiles/me")) return devOpsFetch(url, init);
+        return Response.json({ id: net.id, displayName: "Sam", emailAddress: "", publicAlias: "sam" });
+      }) as typeof fetch;
+      return { net, get };
+    }
+
+    /** One launch that read item 20, then a second one in the same profile, started as `change` says. */
+    async function relaunched(change: (net: ReturnType<typeof network>["net"], file: string) => void) {
+      const { net, get } = network();
+      const first = devOps(get);
+      const file = join(first.profile, "devops-work.json");
+      await first.d.signIn({ kind: "token", token: "good" });
+      const child = await first.asked();
+      await vi.waitFor(() => expect(child.work).toHaveLength(1));
+      child.reply({ type: "worked", items: [item(20)], failures: [], answered: true, wait: 0 });
+      const work = first.d.workState();
+      await vi.waitFor(() => expect(existsSync(file)).toBe(true));
+      first.d.stop();
+      change(net, file);
+      const next = devOps(get, undefined, first.profile);
+      const told: Work[] = [];
+      next.d.onWork((w) => told.push(w));
+      await next.d.start();
+      return { ...next, net, file, work, told };
+    }
+
+    it("go at Sign out, and so does the sign-in, when the pull request list can't be deleted", async () => {
+      const { d, file, profile, signIns } = await relaunched(() => {});
+      // rm refuses a folder.
+      rmSync(join(profile, "pull-list.json"), { force: true });
+      mkdirSync(join(profile, "pull-list.json"));
+      await expect(d.signOut()).rejects.toThrow("pull-list.json");
+      expect(existsSync(file)).toBe(false);
+      expect(await signIns.read()).toBeNull();
+    });
+
+    it("show at a launch without network, with the time they were read", async () => {
+      const { d, children, work } = await relaunched((net) => {
+        net.state = "down";
+      });
+      expect(d.workState()).toEqual(work);
+      children[0]?.reply({ type: "ready" });
+      await vi.waitFor(() =>
+        expect(d.workState()).toMatchObject({
+          ...work,
+          offline: true,
+          error: expect.any(String),
+          next: expect.any(String),
+        }),
+      );
+    });
+
+    it("stay when the sign-in has run out, and when the same person signs in again", async () => {
+      const { d, children, net, work, told } = await relaunched((n) => {
+        n.state = "refusing";
+      });
+      children[0]?.reply({ type: "ready" });
+      await vi.waitFor(() => expect(d.workState()).toMatchObject({ signInRefused: true, offline: false }));
+      expect(ids(d.workState())).toEqual([20]);
+      net.state = "up";
+      await d.signIn({ kind: "token", token: "good" });
+      expect(d.workState()).toEqual(work);
+      expect(told.map(ids)).not.toContain("syncing");
+    });
+
+    it("go at Sign out, and when someone else signs in", async () => {
+      const out = await relaunched(() => undefined);
+      await out.d.signOut();
+      expect(existsSync(out.file)).toBe(false);
+
+      const other = await relaunched((net) => {
+        net.id = "ana";
+      });
+      await other.d.signIn({ kind: "token", token: "good" });
+      expect(existsSync(other.file)).toBe(false);
+      expect(other.d.workState()).toEqual({ state: "syncing" });
+    });
+
+    it("go when the kept sign-in turns out to be someone else's", async () => {
+      const { d, children, file } = await relaunched((net) => {
+        net.id = "ana";
+      });
+      expect(ids(d.workState())).toEqual([20]);
+      children[0]?.reply({ type: "ready" });
+      await vi.waitFor(() => expect(d.workState()).toEqual({ state: "syncing" }));
+      await vi.waitFor(() => expect(existsSync(file)).toBe(false));
+    });
+
+    it("are never kept as someone else's when the sign-in changed while they were read", async () => {
+      const { d, children, net, file } = await relaunched(() => undefined);
+      const child = children[0] as FakeChild;
+      child.reply({ type: "ready" });
+      await vi.waitFor(() => expect([child.work.length, child.sent.length]).toEqual([1, 1]));
+      child.reply(synced([pull(1)]));
+      await vi.waitFor(() => expect(d.state().state).toBe("synced"));
+      net.id = "ana";
+      // A sync follows a vote, and is asked for as Ana.
+      await d.post(keyOf(1), { comments: [], settles: [], vote: "approve" }).catch(() => undefined);
+      await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+      child.reply({ type: "worked", items: [item(21)], failures: [], answered: true, wait: 0 });
+      expect(d.workState()).toEqual({ state: "syncing" });
+      await vi.waitFor(() => expect(child.work).toHaveLength(2));
+      expect(existsSync(file)).toBe(false);
+    });
+
+    it("don't come back when you sign out while a launch reads the copy", async () => {
+      const { get } = network();
+      const first = await relaunched(() => undefined);
+      const next = devOps(get, undefined, first.profile);
+      const starting = next.d.start();
+      await next.d.signOut();
+      await starting;
+      expect(next.d.workState()).toEqual({ state: "signed-out" });
+      expect(next.children).toHaveLength(0);
+    });
+
+    it("go at a launch that finds no sign-in", async () => {
+      const { d, file, signIns } = await relaunched(() => undefined);
+      d.stop();
+      await signIns.clear();
+      await d.start();
+      expect(existsSync(file)).toBe(false);
+    });
+
+    it("say so when the copy is broken and nothing else can be shown", async () => {
+      const { d, children } = await relaunched((net, file) => {
+        net.state = "down";
+        writeFileSync(file, "{");
+      });
+      children[0]?.reply({ type: "ready" });
+      await vi.waitFor(() =>
+        expect(d.workState()).toMatchObject({
+          state: "failed",
+          error: expect.stringContaining("devops-work.broken.json"),
+        }),
+      );
+    });
   });
 });

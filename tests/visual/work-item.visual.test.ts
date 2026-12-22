@@ -194,6 +194,8 @@ const work: Work = {
   failures: [],
   error: null,
   signInRefused: false,
+  offline: false,
+  next: null,
 };
 
 const SIZES = [
