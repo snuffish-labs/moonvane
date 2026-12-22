@@ -227,7 +227,9 @@ main sends that list before it answers the start, but a busy machine can deliver
 surfaces open beside the chat in `SurfaceStage`, and are Claude's default for any answer that can be shown
 ([decision 0051](decisions/0051-show-answers-by-default.md)); inline surfaces anchor inside `ChatLog` and collapse into expandable
 answered pills once resolved. `SessionHub` appends surface snapshots and outcomes to
-`~/.moonvane/surfaces/<sessionId>.jsonl` so reopening a session or inspecting History replays past surfaces natively. A
+`~/.moonvane/surfaces/<sessionId>.jsonl` so inspecting History replays past surfaces natively, and a resumed session
+opens those that were open when it ended, as they last were. One that waited no longer blocks Claude; your answer goes
+as a message. A
 surface can name feeds, such as `git.status`, that the session host reads on a timer and pushes into its data without a
 turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). For `azdo.prChecks` it asks main, which answers from
 the PR inbox. `process.task` shows the background tasks Claude Code reports to the session host.
