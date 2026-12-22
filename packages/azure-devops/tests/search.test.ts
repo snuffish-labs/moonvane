@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { KnownToItems } from "../src/item.js";
-import { findWork, moreOf, moreWork } from "../src/search.js";
+import type { WorkSearch } from "../src/protocol.js";
+import { findWork, moreOf, moreWork, searchOf } from "../src/search.js";
 
 type Item = { id: number; type?: string; title?: string; state?: string; parent?: number; who?: string };
 
@@ -52,8 +53,8 @@ function azure(items: Item[], bugStates: Record<string, string> = { New: "Propos
     });
   }) as unknown as typeof fetch;
   const known = nothingKnown();
-  const find = (words: string, signal = new AbortController().signal) =>
-    findWork(TEAM, words, "Basic x", get, known, signal);
+  const find = (words: string, signal = new AbortController().signal, view: Partial<WorkSearch> = {}) =>
+    findWork(TEAM, { words, order: "created", done: false, ...view }, "Basic x", get, known, signal);
   return { find, get, queries, batches };
 }
 
@@ -157,4 +158,20 @@ it("takes only a project and up to 200 numbers from the window", () => {
   expect(moreOf(ask)).toEqual(ask);
   expect(() => moreOf({ ...ask, ids: ["1"] })).toThrow("at most 200 numbers");
   expect(() => moreOf({ ...ask, ids: Array.from({ length: 201 }, (_, i) => i) })).toThrow("at most 200 numbers");
+});
+
+it("lists done ones too when asked, and what moved last first", async () => {
+  const { find, queries } = azure([{ id: 1, state: "Closed" }]);
+  const { signal } = new AbortController();
+  expect(await find("", signal, { done: true, order: "changed" })).toMatchObject({ total: 1, old: 1 });
+  expect(queries[0]).toBe(
+    "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project ORDER BY [System.ChangedDate] DESC",
+  );
+});
+
+it("takes only a search it knows from the window", () => {
+  const search = { words: "refund", order: "changed", done: false };
+  expect(searchOf({ ...search, more: 1 })).toEqual(search);
+  for (const bad of [null, { ...search, words: 1 }, { ...search, order: "id" }, { ...search, done: "yes" }])
+    expect(() => searchOf(bad)).toThrow("A search has its words");
 });

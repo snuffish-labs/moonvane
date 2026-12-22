@@ -351,7 +351,15 @@ export type FoundItem = NearItem & {
   url: string;
 };
 
-/** What a search in a project found, newest first: the first items, and the numbers of the rest. */
+/** What to look for in a project: items with all of `words`, or with none, the open ones and with `done` the rest too. */
+export type WorkSearch = {
+  words: string;
+  /** By when they were made or last changed, the latest first. */
+  order: "created" | "changed";
+  done: boolean;
+};
+
+/** What a search in a project found: the first items, and the numbers of the rest in the same order. */
 export type FoundWork = {
   team: Team;
   /** At most 19,999, which is all Azure DevOps gives numbers for. */
@@ -361,6 +369,9 @@ export type FoundWork = {
   items: FoundItem[];
   rest: number[];
 };
+
+/** What a search answers: null until you follow a team; `refused` as for a {@link SprintRead}. */
+export type SearchRead = FoundWork | { refused: string } | null;
 
 /** A team in Azure DevOps whose sprint you can follow (plan DO3). */
 export type Team = { organization: string; projectId: string; project: string; id: string; name: string };

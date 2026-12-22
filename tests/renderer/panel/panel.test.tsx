@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { NewComment } from "@moonvane/azure-devops/protocol";
+import type { Discussion, NewComment } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
@@ -38,7 +38,12 @@ function panel(
   waiting: Waiting[],
   problem = "",
   took = true,
-  extra: { comments?: NewComment[]; pushes?: WaitingPush[]; sessionOf?: (id: string) => PanelSession | undefined } = {},
+  extra: {
+    comments?: NewComment[];
+    mentions?: Discussion[];
+    pushes?: WaitingPush[];
+    sessionOf?: (id: string) => PanelSession | undefined;
+  } = {},
 ) {
   const props = { answer: vi.fn(async () => took), onOpen: vi.fn() };
   render(<Panel waiting={waiting} problem={problem} {...extra} {...props} />);
@@ -140,6 +145,21 @@ describe("the menu-bar answer panel", () => {
     expect(screen.getByText("1 comment waiting")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /!42 · Mina/ }));
     expect(onOpen).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it("lists the mentions on work items, counts them, and opens the one you click in Needs you", () => {
+    const mention: Discussion = {
+      ...{ organization: "shop", project: "Payments", id: 9012, type: "Task", title: "Retry", comments: [], url: "" },
+      waits: "you",
+      with: { name: "Anna L." },
+      comment: { id: 1, author: { name: "Anna L." }, text: "In which language?", created: "2026-12-20T09:00:00Z" },
+      mention: "new",
+    };
+    const pushes = [{ sessionId: "2", name: "Retry payments", push: { iteration: 3, answered: 2, threads: 4 } }];
+    const { onOpen } = panel([], "", true, { mentions: [mention], pushes, comments: [prComment(1)] });
+    expect(screen.getByText("1 push, 1 mention and 1 comment waiting")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /#9012 · Anna L\..*In which language\?/ }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("mention:shop/9012/1");
   });
 
   it("lists the pushes to your reviews, counts them, and opens the review on a click", () => {

@@ -1,7 +1,7 @@
 // The menu-bar answer panel's page (plan M2, N3b2): a third entry of MoonVane's renderer build, served as
 // app://kladler/panel.html.
 
-import type { NewComment } from "@moonvane/azure-devops/protocol";
+import type { Discussion, NewComment } from "@moonvane/azure-devops/protocol";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../ui/fonts.js";
@@ -11,7 +11,7 @@ import "../chat/chat.css";
 import "./panel-page.css";
 import "./panel.css";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
-import type { Waiting } from "../../shared/cards.js";
+import { newMentions, type Waiting } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
 import { nameOf, shortPath, waitingPushes } from "../window/sessions.js";
 import { Panel } from "./Panel.js";
@@ -19,11 +19,20 @@ import { Panel } from "./Panel.js";
 function App() {
   const [waiting, setWaiting] = useState<readonly Waiting[]>([]);
   const [comments, setComments] = useState<readonly NewComment[]>([]);
+  const [mentions, setMentions] = useState<readonly Discussion[]>([]);
   const [sessions, setSessions] = useState<readonly SessionInfo[]>([]);
   const [problem, setProblem] = useState("");
   useEffect(() => bridge().needsYou.onQueue(setWaiting), []);
   useEffect(
     () => bridge().pulls.onComments(setComments, (err) => setProblem(`Couldn't read PR comments: ${err.message}`)),
+    [],
+  );
+  useEffect(
+    () =>
+      bridge().discussions.onChange(
+        (read) => setMentions(newMentions(read)),
+        (err) => setProblem(`Couldn't read your mentions: ${err.message}`),
+      ),
     [],
   );
   useEffect(() => bridge().sessions(setSessions), []);
@@ -35,6 +44,7 @@ function App() {
     <Panel
       waiting={waiting}
       pushes={waitingPushes(sessions)}
+      mentions={mentions}
       comments={comments}
       sessionOf={sessionOf}
       // The window isn't there to undo in, so the answer leaves now, as a notification's does.

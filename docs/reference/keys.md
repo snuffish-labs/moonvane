@@ -170,7 +170,9 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | D | Show or hide a work item's details, in a narrow window |
 | L / H | Show an item's tasks under it, or close them, in Sprint |
 | [ / ] | Go to the sprint before or after, in Sprint |
-| ⌘R | Read your work, the sprint or the open work item from Azure DevOps again |
+| / | Go to the find field, in All items |
+| V | Pick the order and whether done items show, in All items |
+| ⌘R | Read your work, the sprint, all items or the open work item from Azure DevOps again |
 
 ## Space
 
