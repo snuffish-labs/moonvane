@@ -282,6 +282,7 @@ export function installBridge(data: BridgeData): void {
       onChange: off,
       onFind: off,
       set: refused,
+      follow: refused,
       about: refused,
       removeRule: refused,
       forgetFolder: refused,
@@ -297,7 +298,7 @@ export function installBridge(data: BridgeData): void {
       projects: async () => [],
       setProject: refused,
       claude: { account: refused, setToken: refused, clearToken: refused },
-      devOps: { account: refused, signIn: refused, signOut: refused },
+      devOps: { account: refused, signIn: refused, signOut: refused, teams: refused },
     },
     work: {
       onChange: (fn) => {
@@ -306,6 +307,7 @@ export function installBridge(data: BridgeData): void {
       },
       readNow: refused,
     },
+    items: { known: async () => null, read: refused, picture: refused },
     pulls: {
       onChange: (fn) => {
         fn(inbox);
@@ -319,6 +321,8 @@ export function installBridge(data: BridgeData): void {
       definitions: async (_pull, name) => data.definitions?.[name] ?? refused(),
       pushRead: async () => data.pushRead ?? refused(),
       post: refused,
+      viewed: async () => [],
+      markViewed: async () => undefined,
       own: async () => pullSession(data.own),
       review: async () => pullSession(data.review),
       reply: refused,

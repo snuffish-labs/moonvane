@@ -20,9 +20,9 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | --- | --- | --- |
 | `frame` | `kit` (`kladler`, `wireframe`, `minimal`), `width`, `theme` (`auto`, `light`, `dark`), `source` | Device or mockup container; toolbar adds Fit/360/768/1280 viewport and Mocha/Latte toggles. `source` links it to the code it mocks up (see [Source links](#slots-persistence-and-replies)). |
 | `vstack` | | Vertical stack. |
-| `hstack` | `wrap` | Horizontal stack. |
-| `grid` | `cols` | Multi-column CSS grid (clamped to 1 to 6 columns). |
-| `split` | `ratio` | Two-column split container. |
+| `hstack` | `wrap` | Horizontal stack. It wraps when its parts don't fit; in a `frame` only with `wrap=true`. |
+| `grid` | `cols` | Multi-column CSS grid (clamped to 1 to 6 columns). It has fewer columns where each would be under 200px, but not in a `frame`. |
+| `split` | `ratio` | Two-column split container. Its parts stack when it is 560px wide or less, but not in a `frame`. |
 | `bar` | `pos` (`top`, `bottom`) | Toolbar strip inside a frame or card. |
 | `card` | `title`, `subtitle`, `owner` | Titled surface box; supports double-click title editing when `editable=true`. `owner` makes it a subagent's [section](#shared-surfaces). |
 | `tabs` | `bind`, `items` | Leaf. Bound to a `$ui.*` variable. The arrow keys, Home and End move between them. |

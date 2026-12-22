@@ -1,3 +1,4 @@
+import type { TeamChoices } from "@moonvane/azure-devops/protocol";
 import type { Project, SettingsSnapshot } from "../../src/shared/ipc.js";
 import { DEFAULT_SETTINGS } from "../../src/shared/settings.js";
 
@@ -31,9 +32,17 @@ const projects: Project[] = [
   },
 ];
 
+const shop = { organization: "contoso", projectId: "p1", project: "shop" };
+const teams: TeamChoices["teams"] = [
+  { ...shop, id: "t1", name: "Payments", yours: { sprint: "Sprint 51", people: 6 } },
+  { ...shop, id: "t2", name: "Checkout", yours: { sprint: "Sprint 51", people: 5 } },
+  { ...shop, id: "t3", name: "Platform", yours: { sprint: null, people: 4 } },
+];
+
 /** Main's side of `window.moonvane` for the Settings page: these answers, and nothing changes. */
 export const settingsStub = `(() => {
   const settings = ${JSON.stringify(settings)};
+  const teams = ${JSON.stringify(teams)};
   const projects = ${JSON.stringify(projects)}.map((p) => ({ ...p, lastUsed: Date.now() - 3600000, sessions: 1 }));
   window.moonvane = {
     settings: {
@@ -54,7 +63,16 @@ export const settingsStub = `(() => {
         setToken: async () => ({ state: "signed-out" }),
         clearToken: async () => ({ state: "signed-out" }),
       },
-      devOps: { account: async () => ({ state: "signed-out" }) },
+      devOps: {
+        account: async () => ({
+          state: "signed-in",
+          via: "token",
+          account: { id: "u-sam", name: "Sam Lind", email: "", organizations: ["contoso"] },
+          sync: null,
+          stops: false,
+        }),
+        teams: async () => ({ teams, failures: [] }),
+      },
     },
   };
 })()`;

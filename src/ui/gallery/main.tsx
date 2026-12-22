@@ -571,6 +571,7 @@ const pullSample = (
   source: `feature/${id}`,
   target: "main",
   head: "abc123",
+  conflicts: false,
   reviewers: [
     { id: "me", name: "Sam K", vote, required: true },
     { id: "jonas", name: "Jonas B", vote: 5, required: false },
@@ -582,9 +583,15 @@ const pullSample = (
     build: "passed",
     policies: { passed: 1, required: 2 },
     list: [
-      { id: "Build", name: "Build", state: "passed", blocking: true },
-      { id: "Work item linking", name: "Work item linking", state: "passed", blocking: false },
-      { id: "Minimum number of reviewers", name: "Minimum number of reviewers", state: "failed", blocking: true },
+      { id: "Build", name: "Build", about: "build", state: "passed", blocking: true },
+      { id: "Work item linking", name: "Work item linking", about: "other", state: "passed", blocking: false },
+      {
+        id: "Minimum number of reviewers",
+        name: "Minimum number of reviewers",
+        about: "votes",
+        state: "failed",
+        blocking: true,
+      },
     ],
   },
   url: `https://dev.azure.com/contoso/Shop/_git/web-shop/pullrequest/${id}`,
@@ -1704,6 +1711,84 @@ flowchart LR
                 hstack gap=sm {
                   button label="Allow once" variant=primary kbd="1" on-click=emit("allow")
                   button label="Deny" variant=danger kbd="2" on-click=emit("deny")
+                }
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
+          data={{
+            open: [{ title: "Move the refund endpoint to v2", owner: "Kim", files: 12 }],
+            done: [{ title: "Move the orders list to v2, with paging", owner: "Ola", files: 7 }],
+          }}
+          dsl={`
+            surface "cards" title="Cards and layout" slot=stage wait=false {
+              grid cols=2 {
+                card id="api" title="API" subtitle="3 endpoints left" {
+                  progress value=3 max=8 label="Endpoints"
+                  list {
+                    row icon=check tone=ok title="orders.list"
+                    row icon=circle title="orders.refund"
+                  }
+                }
+                card id="web" title="Web" subtitle="Finished" {
+                  progress value=8 max=8 label="Pages"
+                  text "Every page reads from v2."
+                  card title="A card in a card" {
+                    text "It has no ground of its own."
+                  }
+                }
+              }
+              disclosure title="Why not a database trigger?" open=true {
+                text "It hides the write from the code that reads it, and tests can't see it."
+              }
+              disclosure title="What happens on failure?" {
+                text "The write is tried again."
+              }
+              popover id="menu" {
+                row title="Rename" kbd="F2"
+                row title="Archive" on-click=emit("archive")
+              }
+              split ratio=0.4 {
+                vstack {
+                  text "Before" role=heading
+                  text "One handler per route"
+                }
+                vstack {
+                  text "After" role=heading
+                  text "One handler, a table of routes"
+                }
+              }
+              divider
+              bar {
+                text "3 of 11 left" role=muted
+                spacer
+                button "Pause" variant=ghost
+              }
+              hstack {
+                button "Move the next endpoint" variant=primary
+                button "Skip orders.refund"
+                button "Open the plan"
+              }
+              hstack {
+                vstack {
+                  text "Open" role=heading
+                  table from=$data.open
+                }
+                vstack {
+                  text "Done" role=heading
+                  table from=$data.done
+                }
+              }
+              frame width=360 source="src/renderer/window/Sidebar.tsx:40" {
+                bar {
+                  text "Workspaces" role=heading
+                  spacer
+                  button icon=plus variant=primary label="New"
+                }
+                hstack pad=sm {
+                  badge "3 active" tone=accent
+                  badge "1 waiting" tone=warn
                 }
               }
             }

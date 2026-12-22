@@ -381,6 +381,12 @@ const pastPlan: PastPlan = {
   error: null,
 };
 
+/** Starts the review of !1482, which the review boards show; another one is first in the list. */
+async function startReview(page: Page) {
+  await page.locator(".kd-pulls-main").getByRole("button", { name: "Checkout: retry failed card payments" }).click();
+  await page.getByRole("button", { name: "Start review" }).click();
+}
+
 /** The V-PRs board's pull requests: three wait on you, one you reviewed, one yours. */
 function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" | "group">): InboxPull {
   return {
@@ -395,6 +401,7 @@ function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" | "group
     source: "feature/payment-retry",
     target: "main",
     head: "abc123",
+    conflicts: false,
     reviewers: [
       { id: "me", name: "You", vote: 0, required: false },
       { id: "jonas", name: "Jonas B.", vote: 5, required: false },
@@ -406,9 +413,15 @@ function pull(over: Partial<InboxPull> & Pick<InboxPull, "id" | "title" | "group
       build: "passed",
       policies: { passed: 2, required: 3 },
       list: [
-        { id: "Build", name: "Build", state: "passed", blocking: true },
-        { id: "Work item linking", name: "Work item linking", state: "passed", blocking: true },
-        { id: "Minimum number of reviewers", name: "Minimum number of reviewers", state: "failed", blocking: true },
+        { id: "Build", name: "Build", about: "build", state: "passed", blocking: true },
+        { id: "Work item linking", name: "Work item linking", about: "other", state: "passed", blocking: true },
+        {
+          id: "Minimum number of reviewers",
+          name: "Minimum number of reviewers",
+          about: "votes",
+          state: "failed",
+          blocking: true,
+        },
       ],
     },
     url: `https://dev.azure.com/contoso/web/_git/web-shop/pullrequest/${over.id}`,
@@ -458,6 +471,10 @@ const pulls: InboxPull[] = [
     about: { description: "", workItems: [], titlesError: null },
     title: "Upgrade Node to 22 in pipelines",
     group: "updated",
+    reviewers: [
+      { id: "me", name: "You", vote: -5, required: false },
+      { id: "jonas", name: "Jonas B.", vote: 5, required: false },
+    ],
     author: { id: "sara", name: "Sara K." },
     repository: "infra",
     source: "chore/node22",
@@ -470,6 +487,10 @@ const pulls: InboxPull[] = [
     about: { description: "", workItems: [], titlesError: null },
     title: "Order history: infinite scroll",
     group: "reviewed",
+    reviewers: [
+      { id: "me", name: "You", vote: 10, required: false },
+      { id: "jonas", name: "Jonas B.", vote: 0, required: false },
+    ],
     author: { id: "mikael", name: "Mikael R." },
     source: "mr/order-scroll",
     created: new Date(now - 48 * HOUR).toISOString(),
@@ -481,6 +502,11 @@ const pulls: InboxPull[] = [
     about: { description: "", workItems: [], titlesError: null },
     title: "Account header: split layout",
     group: "yours",
+    reviewers: [
+      { id: "anna", name: "Anna L.", vote: -5, required: false },
+      { id: "jonas", name: "Jonas B.", vote: 0, required: false },
+    ],
+    toWorkThrough: 3,
     author: { id: "me", name: "You" },
     repository: "shop-web",
     source: "claude/account-header",
@@ -866,7 +892,7 @@ const rangeData: BridgeData = {
 };
 /** Opens !1482's webhook in Split, where the PRD-Range boards draw it. */
 async function openWebhook(p: Page) {
-  await p.getByRole("button", { name: "Start review" }).click();
+  await startReview(p);
   await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
   await p.getByRole("button", { name: "Split" }).click();
   await p.keyboard.press("Meta+p");
@@ -1172,7 +1198,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "V-PR",
     keys: ["Meta+Shift+p"],
     open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
+      await startReview(p);
       // The rail repeats the thread's text in its card; below 960px there is no rail and the thread waits in a sheet.
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
     },
@@ -1182,7 +1208,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PRD-Session",
     keys: ["Meta+Shift+p"],
     open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
+      await startReview(p);
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
       await p.getByText(/^Reviewing · 0 of 5 files/).waitFor();
     },
@@ -1214,7 +1240,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "F-GoTo",
     keys: ["Meta+Shift+p"],
     open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
+      await startReview(p);
       await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
       await p.keyboard.press("Meta+p");
       await p.keyboard.type("retry");
@@ -1258,7 +1284,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+Shift+p"],
     // The board opens the second chapter.
     open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
+      await startReview(p);
       await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
       await p.keyboard.press("Shift+C");
       await p.keyboard.press("]");
@@ -1285,7 +1311,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PRD-Threads",
     keys: ["Meta+Shift+p"],
     open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
+      await startReview(p);
       await p.getByRole("tab", { name: /^Threads · / }).click();
       await p.getByText("Backoff of 1, 2, 4 minutes feels short").first().waitFor();
     },
@@ -1394,7 +1420,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PRD-Iterations",
     keys: ["Meta+Shift+p"],
     open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
+      await startReview(p);
       await p.getByRole("tab", { name: /^Iterations · / }).click();
       await p.getByRole("region", { name: "Files changed" }).getByText("src/payments/retryPolicy.ts").waitFor();
     },
@@ -1431,7 +1457,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PRD-Overview",
     keys: ["Meta+Shift+p"],
     open: async (p) => {
-      await p.getByRole("button", { name: "Start review" }).click();
+      await startReview(p);
       await p.getByRole("tab", { name: "Overview" }).click();
       for (let step = 1; step < 4; step++) await p.keyboard.press("j");
       await p.locator(".kd-tour-code .kd-code").first().waitFor();

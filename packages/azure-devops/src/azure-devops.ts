@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { blobLines, cacheRepo, withGenerated } from "@moonvane/core/diff";
+import { isGenerated } from "@moonvane/core/generated";
 import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
 import { type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
@@ -24,8 +25,9 @@ import { type PushRange, pullDiff, withLineEnds } from "./diff.js";
 import { askEnd, endKey, type PullEnd, type PullEnds, readEnds, writeEnds } from "./ends.js";
 import { type FirstRead, type FirstReadAsk, firstReadContext, firstReadOf, firstReadRequest } from "./first-read.js";
 import { FirstReads } from "./first-reads.js";
-import { Unreachable } from "./get.js";
+import { SignInRefused, Unreachable } from "./get.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
+import { itemPicture, type KnownToItems, readItem, type WorkItemDetails, type WorkItemKey } from "./item.js";
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { readable } from "./never-read.js";
 import {
@@ -46,6 +48,7 @@ import type {
   NewComment,
   Pull,
   SyncFailure,
+  TeamChoices,
   Work,
 } from "./protocol.js";
 import {
@@ -77,12 +80,17 @@ import {
   worktreeDir,
 } from "./pull-clones.js";
 import { heeding } from "./retry-after.js";
+import { readTeams } from "./sprint.js";
 import { type Asked, DevOpsSync, type SyncChild, type Synced, type Worked } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
+import { type ViewedFile, ViewedFiles, viewedKey } from "./viewed.js";
 import { type WorkCopy, workCopyFile } from "./work-copy.js";
 
 /** The kept sign-in: `signInFile` over Electron's `safeStorage` in main. */
 type SignInStore = ReturnType<typeof signInFile>;
+
+/** What an opened item is kept by. */
+const itemAt = ({ organization, id }: WorkItemKey) => `${organization}/${id}`;
 
 /** What this needs of main's log. `error` logs and returns the message as the user sees it, with its error id. */
 type DevOpsLog = { info(text: string): void; warn(text: string): void; error(context: string, err: unknown): string };
@@ -142,6 +150,11 @@ export class AzureDevOps {
   private workAsked: string | null = null;
   /** Why this launch had no copy to show, said beside a read that fails before any good one. */
   private copyLost: string | null = null;
+  /** The items opened since sign-in as last read, by `itemAt`, each with which read it came from. */
+  private readonly items = new Map<string, { item: WorkItemDetails; read: number }>();
+  private itemReads = 0;
+  /** What reads of items share. Each sign-in has its own, so a read from the one before never fills this one's. */
+  private known: KnownToItems = { states: new Map(), you: new Map() };
   /** What you voted on and its head then, for the inbox's groups and the push your vote was on. */
   private readonly seenFile: string;
   /** Where MoonVane's clones of teammates' repositories and their PR worktrees live (decision 0012). */
@@ -163,12 +176,16 @@ export class AzureDevOps {
   private fresh: NewComment[] = [];
   /** The threads to work through on each of your own pull requests, by `commentsKey`, as of the last sync's read. */
   private workThrough = new Map<string, number>();
+  /** The files you marked viewed in each pull request. */
+  private readonly viewed: ViewedFiles;
+  /** The files to read in a pull request at a head, by `viewedKey`, as its last whole diff had them. */
+  private readonly toRead = new Map<string, { head: string | null; files: ViewedFile[] }>();
 
   constructor(
     private readonly deps: {
       /**
-       * The profile folder, where pull-reviews.json, pull-comments.json, first-reads.json, pull-blobs and pull-clones
-       * are kept.
+       * The profile folder, where pull-reviews.json, pull-comments.json, pull-viewed.json, first-reads.json, pull-blobs
+       * and pull-clones are kept.
        */
       profile: string;
       signIns: SignInStore;
@@ -188,6 +205,7 @@ export class AzureDevOps {
     this.endsFile = join(deps.profile, "pull-ends.json");
     this.clones = join(deps.profile, "pull-clones");
     this.workCopy = workCopyFile(join(deps.profile, "devops-work.json"));
+    this.viewed = new ViewedFiles(join(deps.profile, "pull-viewed.json"));
     this.firstReads = new FirstReads(
       join(deps.profile, "first-reads.json"),
       (pull) =>
@@ -222,6 +240,7 @@ export class AzureDevOps {
     } catch (err) {
       this.deps.log.error("reading pull-ends.json", err);
     }
+    await this.viewed.load().catch((err: unknown) => this.deps.log.error("reading pull-viewed.json", err));
     // Before the first sync: until it, no pull request can be opened, and nothing else touches the clones.
     await repairCheckouts(this.clones).catch((err: unknown) => this.deps.log.error("repairing PR worktrees", err));
     const signIn = await this.deps.signIns.read().catch(() => undefined);
@@ -289,10 +308,20 @@ export class AzureDevOps {
       else await this.dropWork({ state: "syncing" });
       await this.deps.signIns.write(signIn);
     } finally {
+      // An item opened before it was kept was read with the sign-in before.
+      this.forgetItems();
       // A sign-in that couldn't be kept leaves the one before, which syncs again.
       this.sync.start();
     }
     return { state: "signed-in", via: signIn.kind, account, sync: null, stops: forEveryOrganization(signIn) };
+  }
+
+  /** The teams you can follow, in every organization the sign-in reaches. */
+  async teams(): Promise<TeamChoices> {
+    const signIn = await this.keptSignIn();
+    const auth = await authHeader(signIn);
+    const { organizations } = await whoAmI(signIn, auth, this.deps.fetch);
+    return readTeams(organizations, auth, this.deps.fetch);
   }
 
   async signOut(): Promise<void> {
@@ -309,12 +338,19 @@ export class AzureDevOps {
     this.me = null;
     this.syncAuth = null;
     this.avatars.clear();
+    this.forgetItems();
     this.fresh = [];
     this.workThrough = new Map();
+    this.toRead.clear();
     this.nextSteps.clear();
     this.pushReads.clear();
     this.set(next, false);
     this.firstReads.stop();
+  }
+
+  private forgetItems(): void {
+    this.items.clear();
+    this.known = { states: new Map(), you: new Map() };
   }
 
   /** The PR inbox (plan M3, R3), each pull request with its first read, and your own with its threads to work through. */
@@ -327,6 +363,7 @@ export class AzureDevOps {
         ...p,
         firstRead: this.firstReads.stateOf(p),
         toWorkThrough: p.group === "yours" ? (this.workThrough.get(commentsKey(p)) ?? null) : null,
+        ...this.viewedOf(p),
       })),
     };
   }
@@ -363,6 +400,33 @@ export class AzureDevOps {
     else void this.sync.sync("work");
   }
 
+  /** A work item as it was last read, to show while it is read again; null when it wasn't yet. */
+  knownItem(key: WorkItemKey): WorkItemDetails | null {
+    return this.items.get(itemAt(key))?.item ?? null;
+  }
+
+  /** A work item with all its page shows, read now (plan DO4). */
+  async item(key: WorkItemKey): Promise<WorkItemDetails> {
+    const { known } = this;
+    const read = ++this.itemReads;
+    const item = await readItem(key, await this.auth(), this.deps.fetch, known);
+    // Neither a read for another account nor one that a newer read has overtaken is kept.
+    if (this.known === known && (this.items.get(itemAt(key))?.read ?? 0) < read)
+      this.items.set(itemAt(key), { item, read });
+    return item;
+  }
+
+  /** A picture in a work item's text as a data URL; one outside the organization's attachments is refused. */
+  async itemPicture(organization: string, src: string): Promise<string> {
+    try {
+      return await itemPicture(organization, src, this.syncAuth ?? (await this.auth()), this.deps.fetch);
+    } catch (err) {
+      // The Azure CLI's token lasts an hour, so the last sync's may have run out while the computer slept.
+      if (!(err instanceof SignInRefused)) throw err;
+      return itemPicture(organization, src, await this.auth(), this.deps.fetch);
+    }
+  }
+
   /** New reviewer comments on your own pull requests, oldest first per pull request. */
   comments(): NewComment[] {
     return this.fresh;
@@ -381,12 +445,65 @@ export class AzureDevOps {
 
   /** The pull request's changed files, or those of the pushes in `range`. */
   async diff(key: PullKey, range: PushRange | null) {
+    const turn = this.turn;
     const { pull, auth } = await this.signed(key);
-    const files = await pullDiff(pull, range, auth, this.deps.fetch, await this.blobs());
+    const changed = await pullDiff(pull, range, auth, this.deps.fetch, await this.blobs());
     // The diff needs no checkout, so it doesn't wait for one; where a read made one, its .gitattributes say which files
     // are generated. Its .git file comes first, so a worktree still being added counts as none.
     const tree = worktreeDir(this.clones, pull);
-    return existsSync(join(tree, ".git")) ? withGenerated(tree, files) : files;
+    const files = existsSync(join(tree, ".git")) ? await withGenerated(tree, changed) : changed;
+    if (!range && this.turn === turn) {
+      const toRead = files.filter((f) => !isGenerated(f)).map(({ path, blob }) => ({ path, blob }));
+      this.toRead.set(viewedKey(pull), { head: pull.head, files: toRead });
+      if (this.viewed.of(pull).length > 0) this.tell(null);
+    }
+    return files;
+  }
+
+  /** The files you marked viewed in a pull request, each with the version you saw. */
+  viewedFiles(key: PullKey): ViewedFile[] {
+    return this.viewed.of(this.pull(key));
+  }
+
+  /** You marked a file viewed, or not any more; rejects when that couldn't be kept for the next launch. */
+  async markViewed(key: PullKey, file: ViewedFile, on: boolean): Promise<void> {
+    const kept = this.viewed.mark(this.pull(key), file, on);
+    this.tell(null);
+    try {
+      await kept;
+    } catch (err) {
+      throw new Error(this.deps.log.error("keeping the files you viewed", err));
+    }
+  }
+
+  /** How far you are through a pull request's files to read; nothing while you marked none or its files aren't known. */
+  private viewedOf(pull: Pull): Pick<InboxPull, "viewed"> {
+    const marks = new Map(this.viewed.of(pull).map((f) => [f.path, f.blob]));
+    const toRead = this.toRead.get(viewedKey(pull));
+    if (marks.size === 0 || !toRead || toRead.head !== pull.head) return {};
+    // A deleted file's blob is null, which a file without a mark must not match.
+    const seen = toRead.files.filter((f) => marks.has(f.path) && marks.get(f.path) === f.blob).length;
+    return { viewed: { seen, files: toRead.files.length } };
+  }
+
+  /**
+   * After each good sync: forgets the marks on pull requests that are gone, and reads the files of those you have
+   * started on, once per push, so the inbox's count is right before you open them.
+   */
+  private async countViewed({ pulls, failures }: Extract<Held, { state: "synced" }>): Promise<void> {
+    const open = new Set(pulls.map(viewedKey));
+    // A pull request may be missing only because its organization, or your teams there, couldn't be read.
+    const isOpen = (key: string) => open.has(key) || failures.some((f) => key.startsWith(`${f.organization}/`));
+    for (const key of this.toRead.keys()) if (!isOpen(key)) this.toRead.delete(key);
+    await this.viewed.keepOnly(isOpen);
+    for (const pull of pulls) {
+      if (this.viewed.of(pull).length === 0 || this.toRead.get(viewedKey(pull))?.head === pull.head) continue;
+      await this.diff(pull, null).catch((err: unknown) =>
+        this.deps.log.warn(
+          `azure devops: couldn't count the files you viewed in !${pull.id}: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      );
+    }
   }
 
   /** A blob's lines, from those a diff kept. */
@@ -410,11 +527,15 @@ export class AzureDevOps {
     return pullThreads(pull, auth, this.deps.fetch);
   }
 
-  /** A person's picture as a data URL, in an organization the inbox has a pull request from; why it failed is logged. */
+  /** A person's picture as a data URL, in an organization a pull request or an opened item is from; why it failed is logged. */
   async avatar(ref: ReturnType<typeof avatarRefOf>): Promise<string> {
     const { inbox, syncAuth } = this;
-    if (!syncAuth || inbox.state !== "synced" || !inbox.pulls.some((p) => p.organization === ref.organization))
-      throw new Error("No pull request in the inbox is from that person's organization");
+    const pulls = inbox.state === "synced" ? inbox.pulls : [];
+    if (
+      !syncAuth ||
+      ![...pulls, ...[...this.items.values()].map(({ item }) => item)].some((p) => p.organization === ref.organization)
+    )
+      throw new Error("Nothing read from Azure DevOps is from that person's organization");
     const at = `${ref.organization}/${ref.descriptor}`;
     const known = this.avatars.get(at);
     if (known !== undefined) return known;
@@ -818,6 +939,9 @@ export class AzureDevOps {
     this.wantReads(this.inbox);
     this.findNewComments(this.inbox.pulls.filter((p) => p.group === "yours")).catch((err: unknown) =>
       this.deps.log.error("reading new comments on your pull requests", err),
+    );
+    this.countViewed(this.inbox).catch((err: unknown) =>
+      this.deps.log.error("forgetting the files you viewed in closed pull requests", err),
     );
     pruneCheckouts(this.clones, this.inbox.pulls, this.deps.reviewFolders()).catch((err: unknown) =>
       this.deps.log.error("removing old PR worktrees", err),

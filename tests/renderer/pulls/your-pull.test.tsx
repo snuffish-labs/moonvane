@@ -39,6 +39,7 @@ const pull = (over: Partial<InboxPull> = {}): InboxPull => ({
   source: "feature/admin-col",
   target: "main",
   head: "abc",
+  conflicts: false,
   reviewers: [
     { id: "jonas", name: "Jonas B", vote: -5, required: true },
     { id: "anna", name: "Anna L", vote: 0, required: false },

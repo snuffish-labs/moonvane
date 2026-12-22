@@ -11,6 +11,7 @@ import {
   rangeOf,
   readReply,
   signInOf,
+  viewedMarkOf,
 } from "@moonvane/azure-devops";
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } from "@moonvane/core/protocol";
@@ -59,6 +60,8 @@ const PULLS_READ_AGAIN = "pulls:read-again";
 const PULLS_ITERATIONS = "pulls:iterations";
 const PULLS_PUSH_READ = "pulls:push-read";
 const PULLS_POST = "pulls:post";
+const PULLS_VIEWED = "pulls:viewed";
+const PULLS_MARK_VIEWED = "pulls:mark-viewed";
 
 /** The Needs you queue's invoke channels (src/shared/ipc.ts's NeedsYouBridge; written in src/preload/preload.cts too). */
 const NEEDS_YOU_GET = "needs-you:get";
@@ -162,6 +165,8 @@ export interface ServePullsDeps<HandleEvent> {
     | "iterations"
     | "readPush"
     | "post"
+    | "viewedFiles"
+    | "markViewed"
   >;
   /** Shows or starts the read-only session of a pull request `devOps.review` found; its id. */
   startReview: (found: NonNullable<ReturnType<AzureDevOps["review"]>>) => string;
@@ -225,6 +230,11 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
     const { key, range } = parsePushReadArg(value);
     return devOps.readPush(key, range);
   });
+  handle(PULLS_VIEWED, (value) => devOps.viewedFiles(pullKeyOf(value)));
+  handle(PULLS_MARK_VIEWED, (value) => {
+    const { key, file, on } = viewedMarkOf(value);
+    return devOps.markViewed(key, file, on);
+  });
   handle(PULLS_POST, async (value) => {
     const key = pullKeyOf(value);
     const outcome = await devOps.post(key, postOf(value));
@@ -240,7 +250,7 @@ export interface ServeDevOpsDeps<HandleEvent> {
     handle(channel: string, listener: (e: HandleEvent, ...args: unknown[]) => unknown): void;
   };
   fromSettings: (e: HandleEvent) => boolean;
-  devOps: Pick<AzureDevOps, "account" | "signIn" | "signOut">;
+  devOps: Pick<AzureDevOps, "account" | "signIn" | "signOut" | "teams">;
 }
 
 /** Settings › Accounts: only the Settings window signs in and out, and it never sees the token again. */
@@ -258,6 +268,10 @@ export function serveDevOps<HandleEvent>(deps: ServeDevOpsDeps<HandleEvent>): vo
   ipcMain.handle("devops:sign-out", (e) => {
     if (!fromSettings(e)) throw new Error("devops:sign-out is only for the Settings window");
     return devOps.signOut();
+  });
+  ipcMain.handle("devops:teams", (e) => {
+    if (!fromSettings(e)) throw new Error("devops:teams is only for the Settings window");
+    return devOps.teams();
   });
 }
 

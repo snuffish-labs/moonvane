@@ -18,6 +18,15 @@ export type {
   SuggestedComment,
 } from "./first-read.js";
 export { isFirstReadContext, signalsOf } from "./first-read.js";
+export type {
+  ItemComment,
+  ItemPull,
+  NearItem,
+  RichText,
+  WorkItemDetails,
+  WorkItemKey,
+  WorkItemPerson,
+} from "./item.js";
 export type { PullIteration } from "./iterations.js";
 export type { InboxRepo } from "./never-read.js";
 export type { PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
@@ -35,6 +44,7 @@ export type {
 export { NEXT_STEPS, newsOf } from "./pull-ask.js";
 export type { FixState, Unpushed } from "./pull-clones.js";
 export type { PullThread, ThreadStatus } from "./threads.js";
+export type { ViewedFile } from "./viewed.js";
 export type { DevOpsAccount, DevOpsSignIn };
 
 /** Main asks for one read, of the pull requests or of your work items: how to sign in, and where to look. */
@@ -48,14 +58,20 @@ export type SyncRequest = {
 /** A reviewer's vote, as Azure DevOps counts it. */
 export type Vote = 10 | 5 | 0 | -5 | -10;
 
-/** `avatar` names a person's picture for `pulls.avatar`, `organization/descriptor`; absent when Azure DevOps links none. */
-export type Reviewer = { id: string; name: string; avatar?: string; vote: Vote; required: boolean };
+/** `declined`: they said they won't review it, so their vote isn't waited for. `avatar` names a person's picture for `pulls.avatar`, `organization/descriptor`; absent when Azure DevOps links none. */
+export type Reviewer = { id: string; name: string; avatar?: string; vote: Vote; required: boolean; declined?: true };
 
 /**
  * One branch policy that applies to a pull request, by the name Azure DevOps gives it, and where it stands. Two can
- * share a name, never an `id`.
+ * share a name, never an `id`. `about` says whether it asks for a build, for reviewers' votes or for something else.
  */
-export type Policy = { id: string; name: string; state: "passed" | "failed" | "running"; blocking: boolean };
+export type Policy = {
+  id: string;
+  name: string;
+  about: "build" | "votes" | "other";
+  state: "passed" | "failed" | "running";
+  blocking: boolean;
+};
 
 /**
  * A pull request's build and branch policies: the build policies' outcome together (none when the branch has no build
@@ -100,6 +116,8 @@ export type Pull = {
   target: string;
   /** The source branch's latest commit: when it moves, the pull request changed. Null until Azure DevOps has one. */
   head: string | null;
+  /** Whether it conflicts with its target. Null while Azure DevOps hasn't checked, or couldn't. */
+  conflicts: boolean | null;
   reviewers: Reviewer[];
   checks: Checks;
   stats: PullStats;
@@ -237,8 +255,15 @@ export type FirstReadState =
 /**
  * A pull request in the inbox; `firstRead` is null when none is kept or coming, as for your own. `toWorkThrough` is
  * how many open reviewer threads your own pull request has; null for a teammate's, or before its threads were read.
+ * `viewed` is how many of its files to read you have viewed as they are now; absent when you marked none, or while its
+ * files at this head aren't read yet.
  */
-export type InboxPull = Pull & { group: InboxGroup; firstRead: FirstReadState | null; toWorkThrough: number | null };
+export type InboxPull = Pull & {
+  group: InboxGroup;
+  firstRead: FirstReadState | null;
+  toWorkThrough: number | null;
+  viewed?: { seen: number; files: number };
+};
 
 /** The PR inbox as main keeps it. */
 export type Inbox =
@@ -259,3 +284,12 @@ export type Inbox =
       /** True when Azure DevOps refused the kept sign-in and the user needs to sign in again. */
       signInRefused?: boolean;
     };
+
+/** A team in Azure DevOps whose sprint you can follow (plan DO3). */
+export type Team = { organization: string; projectId: string; project: string; id: string; name: string };
+
+/** A team to pick. `yours` when you are in it: its current sprint, null when it works without, and its size, or why not. */
+export type TeamChoice = Team & { yours: { sprint: string | null; people: number } | { error: string } | null };
+
+/** The teams you can follow, and the organizations whose teams couldn't be read, with why. */
+export type TeamChoices = { teams: TeamChoice[]; failures: { organization: string; error: string }[] };

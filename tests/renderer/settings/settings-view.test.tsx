@@ -475,6 +475,8 @@ describe("the Settings window", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "devops" } });
     expect(screen.getByRole("heading", { name: "Accounts", level: 1 })).toBeTruthy();
     expect(screen.getByText("The Azure DevOps sign-in")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "your team" } });
+    expect(screen.getByRole("heading", { name: "Accounts", level: 1 })).toBeTruthy();
   });
 
   it("opts a repo out from the inbox's repos, and reads one again", async () => {
