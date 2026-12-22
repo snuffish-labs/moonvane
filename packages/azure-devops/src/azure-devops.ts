@@ -36,11 +36,21 @@ import {
   itemPicture,
   type KnownToItems,
   linkedPull,
+  PullClosed,
   readItem,
   type WorkItemDetails,
   type WorkItemKey,
   yourId,
 } from "./item.js";
+import {
+  commentsIn,
+  draftOf,
+  draftRequest,
+  type ReplyDraft,
+  type Summary,
+  summaryOf,
+  summaryRequest,
+} from "./item-words.js";
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { KeptInbox } from "./kept-inbox.js";
 import { KEPT_ITEMS, type KnownItem } from "./known-items.js";
@@ -167,6 +177,7 @@ export type PullSession = { pull: InboxPull; cwd: string; checkout: () => Promis
 const notYours = (id: number) => `!${id} isn't yours: only your own pull requests are worked on here`;
 
 const NO_READING = "Settings › Accounts has Claude read no code in this repository";
+const NO_DISCUSSIONS = "Settings › Accounts has Claude read no discussions";
 
 const NO_TROUBLE = { error: null, signInRefused: false, offline: false, next: null } as const;
 
@@ -253,6 +264,8 @@ export class AzureDevOps {
   /** Claude's checks of items' criteria running now, by what each was asked, and the worktree each reads. */
   private readonly criteriaChecks = new Map<string, Promise<CriteriaCheck>>();
   private readonly checking = new Set<{ tree: string }>();
+  /** What Claude is writing about items' discussions now, by what each was asked. */
+  private readonly aboutDiscussions = new Map<string, Promise<ReplyDraft | Summary>>();
   /** What reads of items share. Each sign-in has its own, so a read from the one before never fills this one's. */
   private known: KnownToItems = { states: new Map(), you: new Map() };
   /** The search on its way, which the next one ends. */
@@ -309,7 +322,12 @@ export class AzureDevOps {
       /** Forks Claude's read-only host (decision 0007) in a pull request's worktree. */
       forkHost: (cwd: string) => HostProcess;
       /** Settings › Accounts' Code in PRs and branches, Per-repo opt out and team, as they are now. */
-      readSettings: () => { readCode: boolean; neverRead: Record<string, string>; team: Team | null };
+      readSettings: () => {
+        readCode: boolean;
+        readDiscussions: boolean;
+        neverRead: Record<string, string>;
+        team: Team | null;
+      };
       /** The folders of the open review sessions, whose worktrees stay when their pull requests leave the inbox. */
       reviewFolders: () => readonly string[];
       fetch: typeof fetch;
@@ -771,40 +789,124 @@ export class AzureDevOps {
   }
 
   private async askCriteria(key: WorkItemKey, pullId: number, criteria: string[]): Promise<CriteriaCheck> {
-    const { turn } = this;
     const account = this.whose();
+    const check = await this.askLinked(key, pullId, async ({ cwd, files, pull, head }) => {
+      const ask = { id: pullId, title: pull.title, source: pull.source, files, criteria };
+      const found = await this.askRead(criteriaRequest(cwd, ask), (output) => criteriaOf(output, cwd, criteria));
+      return { at: new Date().toISOString(), pull: pullId, repositoryId: pull.repositoryId, head, criteria: found };
+    });
+    const known = this.items.get(itemAt(key));
+    if (known?.account === account) this.items.set(itemAt(key), { ...known, check });
+    this.keepCopy();
+    return check;
+  }
+
+  /** Has Claude read the branch of an open pull request that an opened item links. Its answer goes to who asked only. */
+  private async askLinked<T>(
+    key: WorkItemKey,
+    pullId: number,
+    ask: (
+      at: Awaited<ReturnType<AzureDevOps["worktree"]>> & { pull: Awaited<ReturnType<typeof linkedPull>>; head: string },
+    ) => Promise<T>,
+  ): Promise<T> {
     const linked = this.knownItem(key)?.item.pulls.find((p) => p.id === pullId);
     if (!linked || "error" in linked) throw new Error(`!${pullId} isn't among the item's pull requests`);
     const { organization } = key;
     const { repositoryId } = linked;
     if (!this.mayRead({ organization, repositoryId })) throw new Error(NO_READING);
-    const auth = await this.auth();
-    const pull = await linkedPull({ organization, repositoryId, id: pullId }, auth, this.deps.fetch);
-    // It may not be in the inbox, whose sync removes the worktrees of others.
-    const reading = { tree: worktreeDir(this.clones, pull) };
-    this.checking.add(reading);
-    try {
-      const { cwd, files } = await this.worktree(pull, null, auth);
-      const head = await headOf(cwd);
-      // The clone may have taken minutes, and Settings can say no meanwhile.
-      if (!this.mayRead(pull)) throw new Error(NO_READING);
-      const ask = { id: pullId, title: pull.title, source: pull.source, files, criteria };
-      const found = await this.askRead(criteriaRequest(cwd, ask), (output) => criteriaOf(output, cwd, criteria));
-      const check = { at: new Date().toISOString(), pull: pullId, repositoryId, head, criteria: found };
-      // The Azure CLI can be signed in as someone else without a new turn.
-      if (this.turn !== turn || this.whose() !== account)
-        throw new Error("The Azure DevOps sign-in changed while Claude read the criteria.");
-      if (!this.mayRead(pull)) throw new Error(NO_READING);
-      // A first read shares the worktree, and moves it to what was pushed since.
-      if ((await headOf(cwd)) !== head)
-        throw new Error(`!${pullId} got new commits while Claude read it. Check the criteria again.`);
-      const known = this.items.get(itemAt(key));
-      if (known?.account === account) this.items.set(itemAt(key), { ...known, check });
-      this.keepCopy();
-      return check;
-    } finally {
-      this.checking.delete(reading);
-    }
+    return this.forYou(async () => {
+      const auth = await this.auth();
+      const pull = await linkedPull({ organization, repositoryId, id: pullId }, auth, this.deps.fetch);
+      // It may not be in the inbox, whose sync removes the worktrees of others.
+      const reading = { tree: worktreeDir(this.clones, pull) };
+      this.checking.add(reading);
+      try {
+        const { cwd, files } = await this.worktree(pull, null, auth);
+        const head = await headOf(cwd);
+        // The clone may have taken minutes, and Settings can say no meanwhile.
+        if (!this.mayRead(pull)) throw new Error(NO_READING);
+        const answer = await ask({ cwd, files, pull, head });
+        if (!this.mayRead(pull)) throw new Error(NO_READING);
+        // A first read shares the worktree, and moves it to what was pushed since.
+        if ((await headOf(cwd)) !== head)
+          throw new Error(`!${pullId} got new commits while Claude read it. Ask Claude again.`);
+        return answer;
+      } finally {
+        this.checking.delete(reading);
+      }
+    });
+  }
+
+  /** What Claude answers, unless someone else is signed in by then: the Azure CLI does that without a new turn. */
+  private async forYou<T>(ask: () => Promise<T>): Promise<T> {
+    const { turn } = this;
+    const account = this.whose();
+    const answer = await ask();
+    if (this.turn !== turn || this.whose() !== account)
+      throw new Error("The Azure DevOps sign-in changed while Claude read.");
+    return answer;
+  }
+
+  /**
+   * Claude drafts your reply to the discussion of an opened item (plan DO15), from the item and, when it links an open
+   * pull request that Claude may read, its code. Nothing is sent. The same asked again while it runs is that one.
+   */
+  draftReply(key: WorkItemKey): Promise<ReplyDraft> {
+    return this.aboutDiscussion(key, null, async (item): Promise<ReplyDraft> => {
+      // The newest, whose code is the current try.
+      const pull = item.pulls
+        .toSorted((a, b) => b.id - a.id)
+        .find(
+          (p) => !("error" in p) && p.status === "active" && this.mayRead({ ...p, organization: key.organization }),
+        );
+      const draft = (cwd: string, source: string | null) =>
+        this.askRead(draftRequest(cwd, item, source), (output) => draftOf(output, cwd, item));
+      const alone = () => this.askAlone("reply", (cwd) => draft(cwd, null));
+      if (!pull) return alone();
+      return this.askLinked(key, pull.id, ({ cwd, pull: { source } }) => draft(cwd, source)).catch((err: unknown) => {
+        // It was merged since the item was read, and the discussion is still there to answer.
+        if (err instanceof PullClosed) return alone();
+        throw err;
+      });
+    });
+  }
+
+  /** Claude sums up the discussion of an opened item, up to and with the comment `upTo` (plan DO15). */
+  sumUp(key: WorkItemKey, upTo: number): Promise<Summary> {
+    return this.aboutDiscussion(key, upTo, (item) =>
+      this.askAlone("summary", (cwd) =>
+        this.askRead(summaryRequest(cwd, item, upTo), (output) => summaryOf(output, upTo)),
+      ),
+    );
+  }
+
+  /** One ask of Claude about the discussion of an opened item, joined while it runs, and none where Settings says no. */
+  private async aboutDiscussion<T extends ReplyDraft | Summary>(
+    key: WorkItemKey,
+    upTo: number | null,
+    ask: (item: WorkItemDetails) => Promise<T>,
+  ): Promise<T> {
+    const refuse = () => {
+      if (!this.deps.readSettings().readDiscussions) throw new Error(NO_DISCUSSIONS);
+    };
+    refuse();
+    const item = this.knownItem(key)?.item;
+    if (!item) throw new Error(`#${key.id} has to be read again first`);
+    const comments = commentsIn(item);
+    // Claude would answer your own words, as someone else's.
+    if (item.failed && !comments.some((c) => c.author.you))
+      throw new Error(`Azure DevOps may not have said which comments are yours: ${item.failed}`);
+    const at = JSON.stringify([itemAt(key), upTo, comments, this.turn]);
+    const running = this.aboutDiscussions.get(at) as Promise<T> | undefined;
+    if (running !== undefined) return running;
+    const answer = this.forYou(() => ask(item))
+      .then((said) => {
+        refuse();
+        return said;
+      })
+      .finally(() => this.aboutDiscussions.delete(at));
+    this.aboutDiscussions.set(at, answer);
+    return answer;
   }
 
   /**

@@ -112,6 +112,8 @@ function show(
     comment: vi.fn(),
     states: vi.fn(),
     move: vi.fn(),
+    draft: vi.fn(),
+    sumUp: vi.fn(),
     check: vi.fn((_: unknown, __: unknown) => new Promise<CriteriaCheck>(() => {})),
     history: vi.fn((_: unknown, __: number | null) => new Promise<ItemHistory>(() => {})),
     split: vi.fn(),

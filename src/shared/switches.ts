@@ -5,7 +5,8 @@
  * that opens while the window is out of sight shows as a notification. `dockBadge`: the waiting count on the app icon. `statusRing`: the Spark in the menu bar.
  * `countScreens`: a screen that waits for the user's pick counts in Needs you, its badge and its alerts.
  * `readCode`: Claude reads the code of pull requests that wait on you (the first read, in MoonVane's own clone).
- * `readDiscussions`: a session from a work item gets what people wrote under it (plan DO10).
+ * `readDiscussions`: Claude gets what people wrote under a work item: in a session from it (plan DO10), for a draft reply and for a
+ * summary (DO15).
  * `vimKeys`: Space, f, :, j/k and gg/G act in normal mode (decision 0016). `modeChip`: the status bar's NORMAL, INSERT…
  * chip. `listWrap`: j on a list's last row goes to its first, k on its first to its last.
  */

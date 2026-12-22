@@ -374,7 +374,7 @@ describe("servePulls IPC handlers", () => {
       forkHost: () => {
         throw new Error("Claude reads nothing here");
       },
-      readSettings: () => ({ readCode: false, neverRead: {}, team: null }),
+      readSettings: () => ({ readCode: false, readDiscussions: false, neverRead: {}, team: null }),
       reviewFolders: () => [],
       fetch: async (url) =>
         String(url).includes("/profiles/me")
