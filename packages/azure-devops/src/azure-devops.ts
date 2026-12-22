@@ -61,6 +61,7 @@ import {
   checkoutFix,
   checkoutPull,
   fixState,
+  inPullWorktree,
   pruneCheckouts,
   pushFix,
   repairCheckouts,
@@ -355,6 +356,26 @@ export class AzureDevOps {
     this.deps.log.info(
       `azure devops: asked ${pull.reviewers.length} reviewers for a new look at ${pull.organization} !${pull.id}`,
     );
+  }
+
+  /**
+   * A teammate's pull request to review in a session (decision 0050): the folder its worktree has, and what puts its
+   * branch there. Null when Settings › Accounts has Claude read no code in its repository, so no session may start.
+   */
+  review(key: PullKey): { pull: InboxPull; cwd: string; checkout: () => Promise<string> } | null {
+    const pull = this.pull(key);
+    if (pull.group === "yours") throw new Error(`!${pull.id} is yours: only a teammate's is reviewed in a session`);
+    if (!this.mayRead(pull)) return null;
+    const checkout = async () => {
+      const { pull: now, auth } = await this.signed(key);
+      return checkoutPull(this.clones, now, auth);
+    };
+    return { pull, cwd: worktreeDir(this.clones, pull), checkout };
+  }
+
+  /** Whether a folder holds a teammate's branch, where no session that writes may start. */
+  isTeammates(folder: string): boolean {
+    return inPullWorktree(this.clones, folder);
   }
 
   // Only your own pull request: a fix session commits there, and only Push (not this) sends anything back.

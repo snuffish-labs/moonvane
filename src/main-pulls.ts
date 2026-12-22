@@ -45,6 +45,7 @@ const PULLS_LINES = "pulls:lines";
 const PULLS_DEFINITIONS = "pulls:definitions";
 const PULLS_THREADS = "pulls:threads";
 const PULLS_FIX = "pulls:fix";
+const PULLS_REVIEW = "pulls:review";
 const PULLS_REPLY = "pulls:reply";
 const PULLS_FIX_STATE = "pulls:fix-state";
 const PULLS_PUSH = "pulls:push";
@@ -155,12 +156,15 @@ export interface ServePullsDeps<HandleEvent> {
     | "bringIn"
     | "reply"
     | "fix"
+    | "review"
     | "iterations"
     | "readPush"
     | "ask"
     | "post"
   >;
   knownFolders: Pick<KnownFolders, "hand">;
+  /** Shows or starts the read-only session of a pull request `devOps.review` found; its id. */
+  startReview: (found: NonNullable<ReturnType<AzureDevOps["review"]>>) => string;
   repoFileLink: MainSettings["repoFileLink"];
   repoCheckouts: () => MainSettings["current"]["repoCheckouts"];
   openExternal: (url: string) => Promise<void>;
@@ -168,8 +172,18 @@ export interface ServePullsDeps<HandleEvent> {
 
 /** The PR inbox for MoonVane's page; the pushes on `pulls:changed` follow. Each value is checked here, at the edge. */
 export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void {
-  const { ipcMain, handle, fromPage, fromPanel, devOps, knownFolders, repoFileLink, repoCheckouts, openExternal } =
-    deps;
+  const {
+    ipcMain,
+    handle,
+    fromPage,
+    fromPanel,
+    devOps,
+    knownFolders,
+    startReview,
+    repoFileLink,
+    repoCheckouts,
+    openExternal,
+  } = deps;
 
   handle(PULLS_GET, () => devOps.state());
   handle(PULLS_DIFF, (value) => devOps.diff(pullKeyOf(value), rangeIn(value)));
@@ -195,6 +209,10 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
     const cwd = await devOps.fix(pullKeyOf(value));
     knownFolders.hand([cwd]);
     return cwd;
+  });
+  handle(PULLS_REVIEW, (value) => {
+    const found = devOps.review(pullKeyOf(value));
+    return found && startReview(found);
   });
   handle(PULLS_ITERATIONS, (value) => devOps.iterations(pullKeyOf(value)));
   handle(PULLS_PUSH_READ, (value) => {

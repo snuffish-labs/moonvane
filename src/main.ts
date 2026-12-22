@@ -249,10 +249,15 @@ async function refreshDockMenu(): Promise<void> {
   if (process.platform !== "darwin" || !app.dock) return;
   const gen = ++dockMenuGen;
   try {
-    const recent = recentFolders(await listHistory(), existsSync, DOCK_RECENT_FOLDERS);
+    const own = (await listHistory()).filter((s) => !devOps.isTeammates(s.cwd));
+    const recent = recentFolders(own, existsSync, DOCK_RECENT_FOLDERS);
     if (gen !== dockMenuGen) return;
     knownFolders.hand(recent.map((f) => f.path));
-    const folders = dockFolders(sessions?.list().map((s) => s.cwd) ?? [], recent, DOCK_RECENT_FOLDERS);
+    const folders = dockFolders(
+      sessions?.list().flatMap((s) => (s.readOnly ? [] : s.cwd)) ?? [],
+      recent,
+      DOCK_RECENT_FOLDERS,
+    );
     app.dock.setMenu(Menu.buildFromTemplate(dockMenuTemplate(dockMenuFor(folders))));
   } catch (err) {
     log.warn(`couldn't refresh the Dock menu: ${err instanceof Error ? err.message : String(err)}`);
@@ -478,6 +483,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         reportError("A session stopped", withErrorId(info.error ?? "", id));
       },
     },
+    (cwd) => devOps.isTeammates(cwd),
   );
   return all;
 }
@@ -1023,6 +1029,7 @@ app.whenReady().then(async () => {
       first,
       workspaceStore,
       knownFolders,
+      isTeammates: (cwd) => devOps.isTeammates(cwd),
       reviews,
       plans,
       flushNeedsYou: (id) => needsYou.flush(QUIT_FLUSH_MS, id),
@@ -1103,6 +1110,15 @@ app.whenReady().then(async () => {
       fromPanel,
       devOps,
       knownFolders,
+      startReview: ({ pull, cwd, checkout }) => {
+        const { organization, repositoryId, id: number, title, repository, source } = pull;
+        const about = { organization, repositoryId, id: number, title, repository, source };
+        const { id, ready } = all.review(cwd, about, checkout);
+        const failed = showFailure(`Claude couldn't start in the review of !${number}`, `starting session ${id}`);
+        // Archived or quit while it started: that is no failure to show.
+        ready.catch((err: unknown) => quitting || !all.list().some((s) => s.id === id) || failed(err));
+        return id;
+      },
       repoFileLink: (repoKey, path, line) => settingsStore.repoFileLink(repoKey, path, line),
       repoCheckouts: () => settingsStore.current.repoCheckouts,
       openExternal: (url) => shell.openExternal(url),

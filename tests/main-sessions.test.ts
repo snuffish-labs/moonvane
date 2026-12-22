@@ -211,6 +211,7 @@ function createHarness(
     first: overrides.first === undefined ? "1" : overrides.first,
     workspaceStore,
     knownFolders,
+    isTeammates: (cwd) => cwd.endsWith("-pr-7"),
     reviews: overrides.reviews ?? reviews,
     plans,
     flushNeedsYou,
@@ -377,6 +378,20 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("folders:pick")).toBe(h.repoB);
     expect(await h.invoke("session:start", { cwd: h.repoB, mode: "plan", model: "sonnet" })).toBe("2");
     expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, "plan", null, null, "sonnet");
+  });
+
+  it("leaves a teammate's worktree out of the recent folders", async () => {
+    const tree = tempDir("repo-");
+    mkdirSync(join(tree, "r1-pr-7"));
+    const past = (sessionId: string, cwd: string): StoredSession => ({
+      sessionId,
+      cwd,
+      title: "Past work",
+      lastModified: 1000,
+      gitBranch: null,
+    });
+    const h = createHarness({ history: [past("a", join(tree, "r1-pr-7")), past("b", tree)] });
+    expect(await h.invoke("folders:recent")).toMatchObject([{ path: tree }]);
   });
 
   it("caches claude:default-model for 60s and falls back to null on errors", async () => {

@@ -1,0 +1,261 @@
+import { EventEmitter } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { attachPoolPort } from "../packages/core/src/pool.js";
+import { markReadOnly } from "../packages/core/src/session/read-only-mark.js";
+import { runSession } from "../packages/core/src/session/session-host.js";
+import { type PoolPort, type PoolProcess, SessionPool } from "../src/session-pool.js";
+import { type ReviewPull, Sessions } from "../src/sessions.js";
+import { sessionArgs } from "../src/shell.js";
+import { WorkspaceStore } from "../src/workspace-store.js";
+
+// Before the imports above run: core reads the home folder as it loads.
+const before = vi.hoisted(() => {
+  const { HOME, MOONVANE_CLAUDE } = process.env;
+  process.env.HOME = `${process.env.TMPDIR ?? "/tmp"}/moonvane-review-${process.pid}`;
+  return { HOME, MOONVANE_CLAUDE };
+});
+const home = process.env.HOME ?? "";
+const dir = mkdtempSync(join(tmpdir(), "moonvane-review-"));
+const heard = join(home, "heard");
+/** The teammate's worktree, whose settings would allow everything and run a hook. */
+const tree = join(dir, "r1-pr-7");
+const own = join(dir, "own");
+const file = join(dir, "open-sessions.json");
+const PAST = "11111111-2222-3333-4444-555555555555";
+const pull: ReviewPull = {
+  organization: "shop",
+  repositoryId: "r1",
+  id: 7,
+  title: "Take card payments",
+  repository: "web",
+  source: "feature/pay",
+};
+
+/** A Claude Code CLI that writes down how it was started, answers that it is ready and has no turn. */
+const CLI = `import { appendFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+appendFileSync(${JSON.stringify(heard)}, JSON.stringify({ cwd: process.cwd(), argv: process.argv.slice(2) }) + "\\n");
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line);
+  if (m.type !== "control_request") return;
+  const response = { commands: [], models: [], account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
+  const answer = { type: "control_response", response: { subtype: "success", request_id: m.request_id, response } };
+  console.log(JSON.stringify(answer));
+});
+`;
+
+type Start = { cwd: string; argv: string[] };
+const starts = (): Start[] =>
+  existsSync(heard)
+    ? readFileSync(heard, "utf8")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l) as Start)
+    : [];
+
+/** The `n`th Claude Code start in all, once it came; it must have read tools only and none of the folder's settings. */
+async function expectReadOnlyStart(n: number): Promise<void> {
+  await vi.waitFor(() => expect(starts()).toHaveLength(n), { timeout: 10_000 });
+  const { argv, cwd } = starts()[n - 1] as Start;
+  const value = (flag: string) =>
+    argv.find((a) => a.startsWith(`${flag}=`))?.slice(flag.length + 1) ?? argv[argv.indexOf(flag) + 1];
+  expect(cwd).toBe(tree);
+  expect(value("--tools")).toBe("Read,Grep,Glob");
+  expect(value("--permission-mode")).toBe("dontAsk");
+  expect(value("--setting-sources")).toBe("");
+}
+
+/** One end of a message channel; what the other end sends arrives here. */
+class Port extends EventEmitter implements PoolPort {
+  peer: Port | null = null;
+  postMessage(data: unknown, ports?: unknown[]): void {
+    // Never in the sender's turn, as between two processes.
+    setImmediate(() => this.peer?.emit("message", { data, ports }));
+  }
+  start(): void {}
+  close(): void {}
+}
+
+/** MoonVane's sessions as main runs them, with core's real session host in this process in place of Electron's. */
+function launch() {
+  const pool = new SessionPool({
+    fork: () => {
+      const main = new EventEmitter();
+      const host = new EventEmitter();
+      attachPoolPort(
+        { postMessage: (msg) => main.emit("message", msg), on: (e, fn) => host.on(e, fn) },
+        { pageOrigin: "app://kladler", liveKey: "", runSession, onDrainExit: () => undefined },
+      );
+      const child: PoolProcess = {
+        stdout: null,
+        stderr: null,
+        postMessage: (data, ports) => host.emit("message", { data, ports }),
+        on: (e: string, fn: (value: never) => void) => main.on(e, fn as never),
+        kill: () => true,
+      };
+      return child;
+    },
+    makeChannel: () => {
+      const [port1, port2] = [new Port(), new Port()];
+      port1.peer = port2;
+      port2.peer = port1;
+      return { port1, port2 };
+    },
+  });
+  const store = new WorkspaceStore({ file, onChange: () => undefined, onSaveError: (err) => expect(err).toBeNull() });
+  const sessions: Sessions = new Sessions(
+    (cwd, start, id) => pool.spawn(id, cwd, sessionArgs([], start), "{}", "test-token"),
+    { forked: () => undefined, changed: () => store.syncSessions(sessions), died: () => undefined },
+    (cwd) => cwd === tree,
+  );
+  const quit = async () => {
+    store.freezeForQuit();
+    await Promise.all(sessions.list().map((s) => sessions.stop(s.id)));
+    await store.flushed();
+  };
+  return { sessions, store, quit };
+}
+
+beforeEach(() => {
+  rmSync(home, { recursive: true, force: true });
+  rmSync(file, { force: true });
+  mkdirSync(home, { recursive: true });
+  mkdirSync(own, { recursive: true });
+  mkdirSync(join(tree, ".claude"), { recursive: true });
+  writeFileSync(join(tree, ".claude", "settings.json"), '{ "permissions": { "allow": ["Bash", "Write"] } }');
+  writeFileSync(join(home, "claude.mjs"), CLI);
+  process.env.MOONVANE_CLAUDE = join(home, "claude.mjs");
+});
+
+afterAll(() => {
+  process.env.HOME = before.HOME;
+  if (before.MOONVANE_CLAUDE === undefined) delete process.env.MOONVANE_CLAUDE;
+  else process.env.MOONVANE_CLAUDE = before.MOONVANE_CLAUDE;
+  rmSync(home, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("a review session", () => {
+  it("is listed at once, starts when its branch is checked out, and is the only one of its pull request", async () => {
+    const { sessions, quit } = launch();
+    let checkedOut = () => {};
+    const { id, ready } = sessions.review(tree, pull, () => new Promise<void>((done) => (checkedOut = done)));
+    expect(sessions.list()).toMatchObject([{ id, cwd: tree, state: "starting", readOnly: true, pull }]);
+    expect(starts()).toEqual([]);
+    // A second Start review, and a restart, wait for the same checkout.
+    expect(sessions.review(tree, { ...pull, title: "Renamed" }, () => Promise.reject(new Error("again"))).id).toBe(id);
+    await expect(sessions.restart(id)).rejects.toThrow(/still starting/);
+    checkedOut();
+    await ready;
+    await expectReadOnlyStart(1);
+    expect(sessions.review(tree, pull, () => Promise.reject(new Error("again"))).id).toBe(id);
+    expect(sessions.list()).toHaveLength(1);
+    await quit();
+  });
+
+  it("stays read-only on a restart and the next launch, though it never had a Claude Code session", async () => {
+    const first = launch();
+    const { id, ready } = first.sessions.review(tree, pull, async () => undefined);
+    await ready;
+    await expectReadOnlyStart(1);
+    await first.sessions.restart(id);
+    await expectReadOnlyStart(2);
+    await first.quit();
+    const saved = JSON.parse(readFileSync(file, "utf8")) as { sessions: unknown[] };
+    expect(saved.sessions).toMatchObject([{ cwd: tree, resume: null, readOnly: true, pull }]);
+
+    const next = launch();
+    const { failures } = await next.store.restore(next.sessions, { dir: null, baseDir: dir });
+    expect(await failures).toEqual([]);
+    expect(next.sessions.list()).toMatchObject([{ state: "running", readOnly: true, pull }]);
+    await expectReadOnlyStart(3);
+    await next.quit();
+  });
+
+  it("says why its branch couldn't be checked out, and Start review tries again", async () => {
+    const { sessions, quit } = launch();
+    const failed = sessions.review(tree, pull, () => Promise.reject(new Error("git fetch failed")));
+    await expect(failed.ready).rejects.toThrow("git fetch failed");
+    expect(sessions.list()).toMatchObject([{ state: "stopped", error: "git fetch failed" }]);
+    const again = sessions.review(tree, pull, async () => undefined);
+    expect(again.id).toBe(failed.id);
+    await again.ready;
+    expect(sessions.list()).toMatchObject([{ id: failed.id, state: "running" }]);
+    expect(sessions.list()[0]).not.toHaveProperty("error");
+    await expectReadOnlyStart(1);
+    await quit();
+  });
+
+  it("says at launch that its worktree is gone, and Start review brings it back", async () => {
+    const { sessions, store, quit } = launch();
+    const saved = { cwd: tree, resume: null, mode: null, readOnly: true, pull };
+    writeFileSync(file, JSON.stringify({ sessions: [saved], workspaces: [] }));
+    rmSync(tree, { recursive: true });
+    const { failures } = await store.restore(sessions, { dir: null, baseDir: dir });
+    expect(await failures).toEqual([expect.stringMatching(/branch of !7 isn't checked out any more/)]);
+    expect(sessions.list()).toMatchObject([{ state: "stopped", pull }]);
+    await sessions.review(tree, pull, async () => void mkdirSync(tree)).ready;
+    await expectReadOnlyStart(1);
+    await quit();
+  });
+
+  it("starts nothing when it was archived while its branch was checked out", async () => {
+    const { sessions } = launch();
+    let checkedOut = () => {};
+    const { id, ready } = sessions.review(tree, pull, () => new Promise<void>((done) => (checkedOut = done)));
+    await sessions.archive(id);
+    checkedOut();
+    await expect(ready).rejects.toThrow(/stopped before it was ready/);
+    expect(sessions.list()).toEqual([]);
+    expect(starts()).toEqual([]);
+  });
+
+  it("is the only kind that starts in a teammate's folder, whatever asks and whatever the file says", async () => {
+    const { sessions, store, quit } = launch();
+    const refused = /holds a teammate's pull request/;
+    await expect(sessions.start(tree, "acceptEdits")).rejects.toThrow(refused);
+    await expect(sessions.restart("1")).rejects.toThrow(refused);
+    await expect(sessions.reopen(tree, PAST)).rejects.toThrow(refused);
+    await expect(sessions.continueFrom(tree, PAST)).rejects.toThrow(refused);
+    await quit();
+    await store.flushed();
+    const old = { cwd: tree, resume: null, mode: null };
+    writeFileSync(file, JSON.stringify({ sessions: [old], workspaces: [] }));
+    const next = launch();
+    const { failures } = await next.store.restore(next.sessions, { dir: null, baseDir: dir });
+    expect(await failures).toEqual([expect.stringMatching(refused)]);
+    expect(starts()).toEqual([]);
+  });
+
+  it("stays read-only when History brings one back, also once its mark is out of reach", async () => {
+    markReadOnly(PAST);
+    const { sessions, quit } = launch();
+    const id = await sessions.reopen(tree, PAST);
+    await expectReadOnlyStart(1);
+    expect(sessions.open()).toMatchObject([{ resume: PAST, readOnly: true }]);
+    rmSync(join(home, ".moonvane"), { recursive: true });
+    await sessions.restart(id);
+    await expectReadOnlyStart(2);
+    await quit();
+  });
+
+  it("refuses an open-sessions.json that names a review that may write", async () => {
+    writeFileSync(file, JSON.stringify({ sessions: [{ cwd: tree, resume: null, mode: null, pull }], workspaces: [] }));
+    const { sessions, store } = launch();
+    const { failures } = await store.restore(sessions, { dir: null, baseDir: dir });
+    expect(await failures).toEqual([expect.stringMatching(/a review session is not read-only/)]);
+    expect(sessions.list()).toEqual([]);
+  });
+});
+
+it("leaves an ordinary session in your own folder as it was", async () => {
+  const { sessions, quit } = launch();
+  await sessions.start(own, null);
+  await vi.waitFor(() => expect(starts()).toHaveLength(1), { timeout: 10_000 });
+  expect(starts()[0]?.argv.join(" ")).not.toContain("Read,Grep,Glob");
+  expect(sessions.open()).toMatchObject([{ readOnly: false, pull: null }]);
+  await quit();
+});

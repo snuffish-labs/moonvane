@@ -77,6 +77,7 @@ sending to the page, which listens with `on`.
 | `pulls:threads` | ask | `pulls.threads(pull)` | The comment threads people wrote on it. |
 | `pulls:reply` | ask | `pulls.reply(pull, reply)` | Your reply in a reviewer's thread on your own pull request, resolving it if asked; posted only on Reply. Rejects with what went out. Refused for a pull request that isn't yours. |
 | `pulls:fix` | ask | `pulls.fix(pull)` | Your own pull request's branch checked out for a fix session: a worktree of MoonVane's clone on a local branch, with no remote; its folder. Refused for a pull request that isn't yours. |
+| `pulls:review` | ask | `pulls.review(pull)` | Start review of a teammate's pull request: the id of its read-only session ([decision 0050](../decisions/0050-review-is-a-read-only-session.md)), the one it has or a new one in its worktree, which may still be starting; null when Settings has Claude read no code in the repository. Refused for your own. |
 | `pulls:fix-state` | ask | `pulls.fixState(pull)` | Your own pull request's fix branch against its branch on Azure DevOps, fetched afresh: the commits to push and how many it lacks; null before a fix starts. |
 | `pulls:push` | ask | `pulls.push(pull)` | Pushes the fix branch to the pull request's branch, never forced; rejects when that branch moved since. |
 | `pulls:bring-in` | ask | `pulls.bringIn(pull)` | Merges commits pushed to the pull request's branch from elsewhere into the fix branch; a conflict is undone and rejects. |

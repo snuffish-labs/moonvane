@@ -4,9 +4,9 @@
 // Electron import, so tests use real git.
 
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { mkdir, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import type { Pull } from "./protocol.js";
 
 /** What finds a pull request's branch: where its repository lives and which commit to check out. */
@@ -82,6 +82,19 @@ export const repoDir = (root: string, p: PullCheckout) => join(root, p.organizat
 /** The pull request's worktree for Claude's reads; it is there once a read has checked it out. */
 export const worktreeDir = (root: string, p: PullCheckout) =>
   join(root, p.organization, `${p.repositoryId}-pr-${p.id}`);
+
+/** A path as the disk has it, so a link or another spelling can't hide where it leads; as given when it is gone. */
+const onDisk = (path: string) => (existsSync(path) ? realpathSync.native(path) : resolve(path));
+
+/** Whether a folder is, or is in, a pull request's worktree: a teammate's code, unlike a fix worktree's. */
+export function inPullWorktree(root: string, path: string): boolean {
+  const within = (from: string, to: string) => {
+    const [org, tree = ""] = relative(from, to).split(sep);
+    return org !== ".." && /-pr-\d+$/.test(tree);
+  };
+  return within(resolve(root), resolve(path)) || within(onDisk(root), onDisk(path));
+}
+
 const fixDir = (root: string, p: PullCheckout) => join(root, p.organization, `${p.repositoryId}-fix-${p.id}`);
 
 /** Where the clone keeps the tip of a pull request's branch, as last fetched. */

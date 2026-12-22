@@ -22,6 +22,8 @@ const A: OpenSession = {
   title: null,
   handoff: null,
   done: false,
+  readOnly: false,
+  pull: null,
 };
 
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -89,6 +91,7 @@ function harness(file = join(tempDir(), "open-sessions.json")) {
       },
       died: () => {},
     },
+    () => false,
   );
 
   return { file, store, sessions, forked, changes, saveErrors, errors, changedCalls: () => changedCalls };
@@ -103,9 +106,39 @@ describe("WorkspaceStore", () => {
     const dir = tempDir();
     const file = join(dir, "open-sessions.json");
     const savedSessions: OpenSession[] = [
-      { cwd: "/work/a", resume: ID, mode: "plan", model: "sonnet", title: "Fix the login", handoff: null, done: true },
-      { cwd: "/work/b", resume: null, mode: null, model: null, title: null, handoff: link, done: false },
-      { cwd: "/work/c", resume: null, mode: "acceptEdits", model: null, title: null, handoff: null, done: false },
+      {
+        cwd: "/work/a",
+        resume: ID,
+        mode: "plan",
+        model: "sonnet",
+        title: "Fix the login",
+        handoff: null,
+        done: true,
+        readOnly: false,
+        pull: null,
+      },
+      {
+        cwd: "/work/b",
+        resume: null,
+        mode: null,
+        model: null,
+        title: null,
+        handoff: link,
+        done: false,
+        readOnly: false,
+        pull: null,
+      },
+      {
+        cwd: "/work/c",
+        resume: null,
+        mode: "acceptEdits",
+        model: null,
+        title: null,
+        handoff: null,
+        done: false,
+        readOnly: false,
+        pull: null,
+      },
     ];
     const savedWorkspaces = [
       {

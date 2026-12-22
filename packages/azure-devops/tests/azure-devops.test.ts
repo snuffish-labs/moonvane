@@ -629,6 +629,27 @@ describe("Claude's reads of a pull request", () => {
     expect(firstReadsOf(t.d)).toEqual({ 2: "read", 3: "reading" });
   });
 
+  it("gives a teammate's pull request's worktree to review in, and names it as a teammate's", async () => {
+    const { head } = origin();
+    const { d, profile } = await syncedWith(
+      [{ ...pull(1), head }, yourPull(2)],
+      readsFetch(() => []),
+      { readCode: true, neverRead: {} },
+    );
+    const found = d.review(keyOf(1));
+    const tree = join(profile, "pull-clones", "shop", "r1-pr-1");
+    expect(found).toMatchObject({ cwd: tree, pull: { id: 1, title: "PR 1" } });
+    expect(await found?.checkout()).toBe(tree);
+    expect(git(tree, "rev-parse", "HEAD")).toBe(head);
+    expect(d.isTeammates(tree)).toBe(true);
+    expect(() => d.review(keyOf(2))).toThrow("!2 is yours");
+  });
+
+  it("gives none to review in while Settings has Claude read no code there", async () => {
+    const { d } = await syncedWith([pull(1)]);
+    expect(d.review(keyOf(1))).toBeNull();
+  });
+
   it("refuses every read with code reading off or the repository opted out, and stops the first reads", async () => {
     const { head } = origin();
     const reading = { readCode: true, neverRead: {} };
