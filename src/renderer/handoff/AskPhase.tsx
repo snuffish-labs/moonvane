@@ -1,8 +1,11 @@
 // Ask phase N (plan M4 HO3c, board I · 3 The next session starts lean, the "Asked phase 2's session" block): one
-// question to a fork of the session that wrote the handoff, its answer shown here with Add to this chat and Dismiss.
+// question to a fork of the session that wrote the handoff. It is a turn of its own at the chat's end: your question on
+// your side, the answer on the other with Add to this chat and Dismiss.
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { ReplyMarkdown } from "../chat/Markdown.js";
+import { HandoffIcon } from "./HandoffBanner.js";
 
 type Step =
   | { step: "asking" }
@@ -35,67 +38,75 @@ export function AskPhase(props: {
     );
   };
 
+  const asking = state.step === "asking";
+  // The answer is taller than what stood there while it was read; seen, it stays in view, and else moves nothing.
+  const turn = useRef<HTMLElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each step has its own height.
+  useLayoutEffect(() => {
+    const at = turn.current?.getBoundingClientRect();
+    const log = turn.current?.parentElement?.getBoundingClientRect();
+    if (at && log && at.top < log.bottom && at.bottom > log.top) turn.current?.scrollIntoView({ block: "nearest" });
+  }, [state.step]);
+
   return (
-    <fieldset aria-label={`Answer from phase ${phase}`} className="kd-handoff-ask">
-      <div className="kd-handoff-ask-head">
-        <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-handoff-ask-icon">
-          <circle cx="3.5" cy="8" r="2" fill="none" />
-          <circle cx="12.5" cy="8" r="2" fill="none" />
-          <path d="M5.5 8h5" />
-        </svg>
-        <b>{state.step === "asking" ? `Ask phase ${phase}'s session` : `Asked phase ${phase}'s session`}</b>
-        <span>a fork · session {phase} stays as it was</span>
+    <section ref={turn} aria-label={`Answer from phase ${phase}`} className="kd-turn kd-phase-ask">
+      <div className="kd-turn-mine">
+        <div className="kd-turn-stick">
+          <h3 className="kd-phase-ask-to">
+            <HandoffIcon />
+            {asking ? `Ask phase ${phase}'s session` : `Asked phase ${phase}'s session`}
+          </h3>
+          {asking ? (
+            <form
+              className="kd-phase-ask-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (question.trim()) send(question.trim());
+              }}
+            >
+              <input
+                className="kd-phase-ask-input"
+                aria-label={`Question for phase ${phase}`}
+                placeholder={`What should phase ${phase} tell you?`}
+                // biome-ignore lint/a11y/noAutofocus: the field opens because the user pressed Ask phase N.
+                autoFocus
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") onClose();
+                }}
+              />
+              <div className="kd-phase-ask-actions">
+                <Button variant="secondary" type="submit" disabled={!question.trim()}>
+                  Ask
+                </Button>
+                <Button variant="quiet" onClick={onClose}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <p className="kd-phase-ask-words">{state.question}</p>
+          )}
+        </div>
       </div>
-      {state.step === "asking" ? (
-        <form
-          className="kd-handoff-ask-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (question.trim()) send(question.trim());
-          }}
-        >
-          <input
-            className="kd-handoff-ask-input"
-            aria-label={`Question for phase ${phase}`}
-            placeholder={`What should phase ${phase} tell you?`}
-            // biome-ignore lint/a11y/noAutofocus: the field opens because the user pressed Ask phase N.
-            autoFocus
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") onClose();
-            }}
-          />
-          <div className="kd-handoff-ask-actions">
-            <Button variant="secondary" type="submit" disabled={!question.trim()}>
-              Ask
-            </Button>
-            <Button variant="quiet" onClick={onClose}>
-              Cancel
-            </Button>
+      <div className="kd-turn-claude">
+        <p className="kd-phase-ask-from">
+          <strong>Phase {phase}</strong> <span>a fork · session {phase} stays as it was</span>
+        </p>
+        {state.step === "waiting" && <p role="status">Phase {phase} is reading…</p>}
+        {state.step === "answered" && (
+          <div className="kd-msg kd-read">
+            <ReplyMarkdown source={state.answer} />
           </div>
-        </form>
-      ) : (
-        <>
-          <p className="kd-handoff-ask-line">
-            <span>You:</span> {state.question}
+        )}
+        {state.step === "failed" && (
+          <p className="kd-sheet-error" role="alert">
+            {state.error}
           </p>
-          {state.step === "waiting" && (
-            <p className="kd-handoff-ask-line kd-handoff-ask-wait" role="status">
-              Phase {phase} is reading…
-            </p>
-          )}
-          {state.step === "answered" && (
-            <p className="kd-handoff-ask-line">
-              <span>Phase {phase}:</span> {state.answer}
-            </p>
-          )}
-          {state.step === "failed" && (
-            <p className="kd-handoff-ask-line kd-sheet-error" role="alert">
-              {state.error}
-            </p>
-          )}
-          <div className="kd-handoff-ask-actions">
+        )}
+        {!asking && (
+          <div className="kd-phase-ask-actions">
             {state.step === "answered" && (
               <Button
                 variant="secondary"
@@ -116,8 +127,8 @@ export function AskPhase(props: {
               Dismiss
             </Button>
           </div>
-        </>
-      )}
-    </fieldset>
+        )}
+      </div>
+    </section>
   );
 }

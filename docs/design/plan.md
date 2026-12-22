@@ -988,7 +988,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT7.** What waits on you, and phase done, in a band over the message box
   ([#943](https://github.com/snuffish-labs/moonvane/issues/943)).
 
-- **CT8.** Older turns fold, and coming back lands on the newest
+- ✓ **CT8.** Older turns fold, and coming back lands on the newest
   ([#944](https://github.com/snuffish-labs/moonvane/issues/944)).
 
 - ✓ **CT9.** An error and a stop show in the turn they ended

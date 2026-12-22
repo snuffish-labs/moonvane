@@ -137,6 +137,8 @@ interface ChatLogProps {
   waiting: { since: number | undefined; what: string } | null;
   /** Surfaces drawn in the conversation, and the Phase done card, on Claude's side after the newest turn. */
   cards: ReactNode;
+  /** The turn in which you ask an earlier phase's session, after the newest. */
+  asked?: ReactNode;
 }
 
 /**
@@ -264,6 +266,7 @@ export function ChatLog(props: ChatLogProps) {
             </Fragment>
           );
         })}
+        {props.asked}
         {/* Its own row, so a card keeps what is typed in it when a new turn starts above. */}
         <div className="kd-turn kd-turn-tail">
           <div className="kd-turn-mine" />

@@ -48,17 +48,17 @@ CLAUDE.md and your settings load again and the context holds little more than th
 Claude to read the handoff and the files under *read first*. The window shows the new session; the one that wrote the
 handoff stays open and in History. If the new session can't start, the sheet says why and stays open.
 
-The new session's chat starts with a banner: which phase's handoff it started from, the file, about how many tokens it
+A strip over the new session's chat says which phase's handoff it started from, the file, about how many tokens it
 is, and when. Press **Open** to read the handoff again; it opens in the sheet without anything to edit, and **Close**
 (Esc) closes it.
 
-![Phase 3's new session: the banner Started from the phase 2 handoff with Open and Ask phase 2, Claude's first reply, and below it phase 2's answer to a question with Add to this chat and Dismiss; the context meter reads 1%](images/next-phase.png#gh-dark-mode-only)
-![Phase 3's new session: the banner Started from the phase 2 handoff with Open and Ask phase 2, Claude's first reply, and below it phase 2's answer to a question with Add to this chat and Dismiss; the context meter reads 1%](images/next-phase-latte.png#gh-light-mode-only)
+![Phase 3's new session: the strip Started from the phase 2 handoff with Open and Ask phase 2, Claude's first reply, and under it a turn with a question on the left and phase 2's answer on the right, with Add to this chat and Dismiss; the context meter reads 1%](images/next-phase.png#gh-dark-mode-only)
+![Phase 3's new session: the strip Started from the phase 2 handoff with Open and Ask phase 2, Claude's first reply, and under it a turn with a question on the left and phase 2's answer on the right, with Add to this chat and Dismiss; the context meter reads 1%](images/next-phase-latte.png#gh-light-mode-only)
 
 ## Ask the earlier phase
 
-When the handoff leaves something out, press **Ask phase N** on the banner, type your question and press **Ask**.
+When the handoff leaves something out, press **Ask phase N** on the strip, type your question and press **Ask**.
 MoonVane asks a copy of the session that wrote the handoff, which can read files but not change them, so that
-session stays as it was. The answer shows under the banner. **Add to this chat** sends the question and its answer
-into this session, so Claude knows it too; **Dismiss** drops it. If the copy can't answer, the block says why, with
+session stays as it was. Your question and the answer show as a turn of their own at the end of the chat. **Add to this chat** sends the question and its answer
+into this session, so Claude knows it too; **Dismiss** drops it. If the copy can't answer, the turn says why, with
 **Try again**.

@@ -1470,6 +1470,94 @@ describe("older turns (CT8)", () => {
   );
 });
 
+describe("a session started from a handoff (CT8)", () => {
+  it.each([700, 448])(
+    "keeps the strip on top and the earlier phase's answer in view in a chat %i wide, with no serious or critical axe issues",
+    async (width) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme: "dark",
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const data: BridgeData = {
+        past,
+        sessions: [
+          {
+            id: "1",
+            title: "Cart total rounding",
+            cwd: "/Users/me/work/shop-web",
+            state: "running",
+            startedAt: now,
+            handoff: {
+              file: "/Users/me/work/shop-web/docs/handoffs/2-to-3.md",
+              phase: 2,
+              tokens: 2100,
+              from: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
+              at: now - 3 * 60_000,
+            },
+          },
+        ],
+        waiting: [],
+        inbox: { state: "signed-out" },
+        diffs: [],
+        answer:
+          "Three: `card_declined`, `requires_action` and `network`.\n\nOnly `network` is retried.\n\n- Once\n- Then again",
+        said: { "1": [scrolledHello(now, false)] },
+      };
+      await page.addInitScript(installBridge, data);
+      await page.addInitScript((w) => {
+        document.addEventListener("DOMContentLoaded", () => {
+          const style = document.createElement("style");
+          style.textContent = `.kd-column { flex: none; width: ${w}px; height: 784px; }`;
+          document.head.append(style);
+        });
+      }, width);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+1");
+      const log = page.locator(".kd-chat:visible");
+      const strip = page.locator(".kd-handoff-banner:visible");
+      /** The part is whole inside the log. */
+      const inView = (selector: string) =>
+        log.evaluate((el, at) => {
+          const part = el.querySelector(at)?.getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          return !!part && part.top >= box.top - 1 && part.bottom <= box.bottom + 1;
+        }, selector);
+
+      // Asked from among the older turns, the field comes into view, and so does the taller answer.
+      await log.evaluate((el) => el.scrollTo(0, 0));
+      await strip.getByRole("button", { name: "Ask phase 2" }).click();
+      await expect.poll(() => inView(".kd-phase-ask-input")).toBe(true);
+      await page.keyboard.type("Which error kinds can confirm() throw?");
+      await page.keyboard.press("Enter");
+      await log.getByRole("button", { name: "Add to this chat" }).waitFor();
+      await expect.poll(() => inView(".kd-phase-ask")).toBe(true);
+      expect(await strip.isVisible()).toBe(true);
+      expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(await log.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+      await page.addScriptTag({ content: axe.source });
+      for (const colorScheme of ["dark", "light"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({
+          path: resolve(shots, `ask-phase-${width}-${colorScheme === "dark" ? "mocha" : "latte"}.png`),
+        });
+        const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+        const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+        expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+      }
+
+      // Added, the exchange is your next message, and its turn is gone.
+      await log.getByRole("button", { name: "Add to this chat" }).click();
+      await log.getByText("I asked phase 2's session: Which error kinds can confirm() throw?").waitFor();
+      expect(await log.locator(".kd-phase-ask").count()).toBe(0);
+      await page.close();
+    },
+  );
+});
+
 describe("the message box on your side (CT6)", () => {
   // The chat's width on the boards, forced on the column: the box and what stands over it follow it, not the window.
   it.each([448, 700])(
@@ -1712,6 +1800,11 @@ describe("the message box in a short chat (issues 981 and 999)", () => {
     expect((answers?.y ?? 0) - (command?.y ?? 0)).toBeGreaterThan(24);
     expect((answers?.y ?? 0) + (answers?.height ?? 0)).toBeLessThanOrEqual(top + (slot?.height ?? 0));
   };
+  /** In a short or narrow chat the handoff strip is a button high, with its buttons beside the words. */
+  const expectStripInLine = async (page: Page, width: number, height: number) => {
+    if (height > 480 && width > 540) return;
+    expect((await page.locator(".kd-handoff-banner").boundingBox())?.height).toBeLessThan(48);
+  };
   /** A session at work, with the card and a handoff banner unless nothing waits. */
   const running = (waits: string): BridgeData => {
     const cards = waits === "nothing" ? [] : [card];
@@ -1782,6 +1875,7 @@ describe("the message box in a short chat (issues 981 and 999)", () => {
         expect((await box.boundingBox())?.height).toBeCloseTo(160, 0);
         expect((await queued.boundingBox())?.height).toBeGreaterThanOrEqual(48);
       } else {
+        await expectStripInLine(page, width, height);
         if (height <= 480) await expectOneLine(queued);
         await expectAsks(page);
       }

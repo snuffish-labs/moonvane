@@ -73,7 +73,7 @@ that fails has a ✗. If Claude says it's done before the boxes are ticked, the 
 What happens next is Settings › Sessions' **At the end of a phase**:
 
 - **Start the next on its own** (the default): MoonVane writes the handoff and starts the next phase from it, and the
-  window shows that new session. Its banner at the top has **Stop**, which ends it and keeps the handoff, and **Edit**,
+  window shows that new session. The strip over its chat has **Stop**, which ends it and keeps the handoff, and **Edit**,
   which ends it and opens the handoff in the sheet so you can change it and start again.
 - **Ask**: the handoff sheet opens, as Write the handoff does.
 - **Off**: only the card.
