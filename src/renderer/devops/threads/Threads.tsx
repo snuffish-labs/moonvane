@@ -11,11 +11,17 @@ import { ReadPicture, RichText } from "../item/RichText.js";
 import { isOurs, type OpenItem, Person } from "../item/WorkItemPage.js";
 import { threadKey } from "../place.js";
 import { ageSince, agoSince } from "../when.js";
-import { dayOf, groupThreads, itemOf, standing } from "./words.js";
+import { dayOf, groupThreads, itemOf, standing, waitsForYou } from "./words.js";
 import "./threads.css";
 
 /** The row last moved to, by `threadKey`, which is kept while its item is open. */
-type Picks = { picked: string | null; onPick: (key: string) => void; onOpen: (item: OpenItem) => void };
+type Picks = {
+  picked: string | null;
+  onPick: (key: string) => void;
+  onOpen: (item: OpenItem) => void;
+  /** Not now to the mention that waits, or that taken back. */
+  onSetAside: (thread: Discussion, aside: boolean) => void;
+};
 
 function Row(props: { thread: Discussion; now: number; picked: boolean; onPick: () => void; onOpen: () => void }) {
   const { thread, now, picked, onPick, onOpen } = props;
@@ -70,7 +76,8 @@ function Comment({ comment, now }: { comment: ItemComment; now: number }) {
 }
 
 /** The comment that waits for you, standing out from the rest. */
-function Waiting({ thread, comment, now }: { thread: Discussion; comment: ItemComment; now: number }) {
+function Waiting(props: { thread: Discussion; comment: ItemComment; now: number; onNotNow: () => void }) {
+  const { thread, comment, now, onNotNow } = props;
   return (
     <li className="kd-thread-waits">
       <p className="kd-item-said-head">
@@ -82,6 +89,9 @@ function Waiting({ thread, comment, now }: { thread: Discussion; comment: ItemCo
         </span>
       </p>
       <RichText text={comment.text} />
+      <Button variant="secondary" kbd="X" onClick={onNotNow}>
+        Not now
+      </Button>
     </li>
   );
 }
@@ -117,11 +127,12 @@ function Picked(props: {
   thread: Discussion;
   now: number;
   onOpen: () => void;
+  onSetAside: () => void;
   /** Gives the picked row the focus back. */
   onRest: () => void;
   said: RefObject<HTMLUListElement | null>;
 }) {
-  const { thread, now, onOpen, onRest, said } = props;
+  const { thread, now, onOpen, onSetAside, onRest, said } = props;
   const atEnd = useEnd(said, thread.comments);
   return (
     // Once the press is over, wherever it ends: focus that moves as it starts would undo the marking of text.
@@ -137,6 +148,11 @@ function Picked(props: {
             #{thread.id}, {standing(thread)}
           </p>
         </div>
+        {thread.mention === "aside" && (
+          <Button variant="quiet" kbd="X" onClick={onSetAside}>
+            Put back
+          </Button>
+        )}
         <Button variant="secondary" kbd="↵" onClick={onOpen}>
           Open the item
         </Button>
@@ -144,8 +160,8 @@ function Picked(props: {
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so it can take the focus. */}
       <ul ref={said} className="kd-thread-comments" aria-label="Discussion" tabIndex={0} onScroll={atEnd}>
         {thread.comments.map((c) =>
-          thread.waits === "you" && c.id === thread.comment.id ? (
-            <Waiting key={c.id} thread={thread} comment={c} now={now} />
+          waitsForYou(thread) && c.id === thread.comment.id ? (
+            <Waiting key={c.id} thread={thread} comment={c} now={now} onNotNow={onSetAside} />
           ) : (
             <Comment key={c.id} comment={c} now={now} />
           ),
@@ -157,27 +173,35 @@ function Picked(props: {
 
 const PAGES: Record<string, number> = { PageDown: 0.8, PageUp: -0.8 };
 
-/** N, PgUp and PgDn. `at` is the picked row's place among the `waiting` rows that wait for you, -1 for another. */
+/** N, X, PgUp and PgDn. `at` is the picked row's place among the `waiting` rows that wait for you, -1 for another. */
 function useKeys(
   root: RefObject<HTMLElement | null>,
   said: RefObject<HTMLElement | null>,
   at: number,
   waiting: number,
+  onSetAside: (() => void) | null,
 ) {
   // On the window: the focus can be in the discussion, which scrolls.
   useEffect(() => {
+    const keys: Record<string, (() => void) | null> = {
+      // The ones that wait for you are the first rows.
+      n: () => {
+        if (waiting > 0) root.current?.querySelectorAll<HTMLElement>(".kd-thread-title")[(at + 1) % waiting]?.focus();
+      },
+      x: onSetAside,
+    };
     const onKey = (e: KeyboardEvent) => {
       const page = PAGES[e.key];
-      if ((e.key !== "n" && !page) || !isOurs(e, root.current)) return;
+      const act = page ? () => said.current?.scrollBy({ top: page * said.current.clientHeight }) : keys[e.key];
+      if (!act || !isOurs(e, root.current)) return;
       e.preventDefault();
-      if (page) said.current?.scrollBy({ top: page * said.current.clientHeight });
-      // The ones that wait for you are the first rows.
-      else if (waiting > 0)
-        root.current?.querySelectorAll<HTMLElement>(".kd-thread-title")[(at + 1) % waiting]?.focus();
+      // The next one takes the place of the one set aside, so X held down would set them all aside.
+      if (e.repeat && e.key === "x") return;
+      act();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [root, said, at, waiting]);
+  }, [root, said, at, waiting, onSetAside]);
 }
 
 function Group({ title, icon, children }: { title: string; icon?: ReactNode; children: ReactNode[] }) {
@@ -194,7 +218,7 @@ function Group({ title, icon, children }: { title: string; icon?: ReactNode; chi
 }
 
 export function Threads(props: Picks & { threads: readonly Discussion[]; now: number; items: ItemsBridge }) {
-  const { threads, now, items, picked, onPick, onOpen } = props;
+  const { threads, now, items, picked, onPick, onOpen, onSetAside } = props;
   const { you, others, quiet } = groupThreads(threads);
   const [unfolded, setUnfolded] = useState<boolean | null>(null);
   // The picked one opens the group as it goes quiet, also after you folded it, so it stays beside the list.
@@ -211,7 +235,15 @@ export function Threads(props: Picks & { threads: readonly Discussion[]; now: nu
   const said = useRef<HTMLUListElement>(null);
   const organization = shown?.organization ?? "";
   const readPicture = useCallback((src: string) => items.picture(organization, src), [items, organization]);
-  useKeys(root, said, shown ? you.indexOf(shown) : -1, you.length);
+  const at = shown ? you.indexOf(shown) : -1;
+  const setAside = () => {
+    if (!shown) return;
+    // The next that waits takes its place; the last one stays picked, among the quiet ones.
+    const next = you[at + 1] ?? you[at - 1];
+    if (at >= 0 && next) onPick(threadKey(next));
+    onSetAside(shown, at >= 0);
+  };
+  useKeys(root, said, at, you.length, at >= 0 || shown?.mention === "aside" ? setAside : null);
   // A read can move the focused row to another group, which draws it anew: the picked row takes the focus back.
   const focused = useRef<Element | null>(null);
   useEffect(() => {
@@ -258,6 +290,7 @@ export function Threads(props: Picks & { threads: readonly Discussion[]; now: nu
             now={now}
             onOpen={() => onOpen(itemOf(shown))}
             onRest={() => root.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true })}
+            onSetAside={setAside}
             said={said}
           />
         </ReadPicture>

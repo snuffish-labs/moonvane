@@ -57,6 +57,7 @@ import type {
   NewComment,
   Pull,
   SearchRead,
+  SetAside,
   SprintRead,
   SyncFailure,
   SyncProgress,
@@ -580,6 +581,23 @@ export class AzureDevOps {
   readDiscussionsNow(): void {
     if (this.discussions.state === "failed") this.setDiscussions({ state: "syncing" });
     this.readNow("discussions", this.discussions.state === "signed-out");
+  }
+
+  /** Not now to the mention that waits in a discussion, or that taken back; rejects when it couldn't be kept. */
+  async setAside({ organization, id, comment, aside }: SetAside): Promise<void> {
+    const read = this.discussions;
+    const items = read.state === "synced" ? read.items : [];
+    const at = items.findIndex((d) => d.organization === organization && d.id === id && d.comment.id === comment);
+    const found = items[at];
+    // A read has brought an answer or a later mention since the window showed this one.
+    if (read.state !== "synced" || !found) throw new Error(`#${id} has changed since. Look at it again.`);
+    const { discussion, written } = this.mentions.setAside(found, aside);
+    this.setDiscussions({ ...read, items: items.with(at, discussion) });
+    try {
+      await written;
+    } catch (err) {
+      throw new Error(this.deps.log.error("keeping what you set aside", err));
+    }
   }
 
   buildsState(): Builds {

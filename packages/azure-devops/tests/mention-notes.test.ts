@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { MentionNotes } from "../src/mention-notes.js";
+import { MentionNotes, setAsideOf } from "../src/mention-notes.js";
 import type { ReadDiscussion } from "../src/protocol.js";
 
 const file = () => join(mkdtempSync(join(tmpdir(), "kd-mentions-")), "devops-mentions.json");
@@ -38,6 +38,14 @@ async function opened(path: string) {
   const notes = new MentionNotes(path);
   await notes.load();
   return notes;
+}
+
+/** The one discussion a read gives, as the window has it when you press Not now. */
+async function only(notes: MentionNotes, read: ReadDiscussion) {
+  await notes.ask("me", ["shop"], FIRST);
+  const [d] = notes.read([read]).items;
+  if (!d) throw new Error("no discussion");
+  return d;
 }
 
 const LATER = new Date("2026-12-21T09:00:00Z");
@@ -101,6 +109,43 @@ it("still tells of mentions while the file can't be read, and leaves the file al
   expect(await told(notes, [item(1, [1])])).toEqual({ items: [[1, "new"]], added: [1] });
 });
 
+it("keeps a mention aside across a restart, until a later one comes or you take it back", async () => {
+  const path = file();
+  const notes = new MentionNotes(path);
+  const { discussion, written: kept } = notes.setAside(await only(notes, item(1, [1])), true);
+  expect(discussion.mention).toBe("aside");
+  await kept;
+  const after = await opened(path);
+  expect(await told(after, [item(1, [1])])).toEqual({ items: [[1, "aside"]], added: [] });
+  expect(await told(after, [item(1, [1, 2])])).toEqual({ items: [[1, "new"]], added: [1] });
+  // What it was before Not now.
+  expect(after.setAside(discussion, false).discussion.mention).toBe("new");
+});
+
+it("says that Not now isn't kept while the file can't be read, and leaves the file alone", async () => {
+  const path = file();
+  mkdirSync(path);
+  const notes = new MentionNotes(path);
+  await expect(notes.load()).rejects.toThrow("EISDIR");
+  await expect(told(notes, [item(1, [1])])).resolves.toMatchObject({ added: [1] });
+  const { discussion, written: kept } = notes.setAside(await only(notes, item(1, [1])), true);
+  expect(discussion.mention).toBe("aside");
+  await expect(kept).rejects.toThrow("until MoonVane quits");
+});
+
+it("takes only a named mention from the window, and whether to set it aside", () => {
+  const what = { organization: "shop", id: 1, comment: 5, aside: true };
+  expect(setAsideOf({ ...what, more: 1 })).toEqual(what);
+  for (const wrong of [null, { ...what, id: "1" }, { ...what, comment: 1.5 }, { ...what, aside: "yes" }])
+    expect(() => setAsideOf(wrong)).toThrow();
+});
+
+it("reads a file from before Not now", async () => {
+  const path = file();
+  writeFileSync(path, JSON.stringify({ account: "me", since: { shop: FIRST.toISOString() }, told: ["shop/1/1"] }));
+  expect(await told(await opened(path), [item(1, [1])], LATER)).toEqual({ items: [[1, "new"]], added: [] });
+});
+
 it("starts over for another account", async () => {
   const notes = new MentionNotes(file());
   await told(notes, []);
@@ -113,6 +158,7 @@ it.each([
   ["an organization without a time", '{"account":"me","since":{"shop":3},"told":[]}'],
   ["a time that isn't one", '{"account":"me","since":{"shop":"soon"},"told":[]}'],
   ["a list that isn't one", '{"account":"me","since":{},"told":3}'],
+  ["a list aside that isn't one", '{"account":"me","since":{},"told":[],"aside":3}'],
 ])("sets %s aside and starts over", async (_, text) => {
   const path = file();
   writeFileSync(path, text);

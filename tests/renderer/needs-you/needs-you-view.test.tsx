@@ -65,6 +65,7 @@ function NeedsYou(
     | "mac"
     | "mentions"
     | "onOpenItem"
+    | "onNotNow"
     | "pushes"
     | "comments"
     | "onOpenComment"
@@ -75,6 +76,7 @@ function NeedsYou(
     onReopen?: (claudeSession: string) => void;
     mentions?: Discussion[];
     onOpenItem?: (d: Discussion) => void;
+    onNotNow?: (d: Discussion) => void;
     pushes?: WaitingPush[];
     comments?: NewComment[];
     onOpenComment?: (c: NewComment) => void;
@@ -93,6 +95,7 @@ function NeedsYou(
       mac
       mentions={[]}
       onOpenItem={() => undefined}
+      onNotNow={() => undefined}
       pushes={[]}
       comments={[]}
       onOpenComment={() => undefined}
@@ -489,6 +492,7 @@ describe("the window's side of the outbox", () => {
 function Queue(props: {
   mentions: Discussion[];
   queue: Waiting[];
+  onNotNow?: (d: Discussion) => void;
   onOpenItem?: (d: Discussion) => void;
   onShowSession?: () => void;
 }) {
@@ -530,6 +534,20 @@ describe("mentions on work items (plan DO8)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Open the item/ }));
     expect(onOpenItem).toHaveBeenLastCalledWith(second);
     expect(onShowSession).not.toHaveBeenCalled();
+  });
+
+  it("take Not now, by its key or its button", () => {
+    const onNotNow = vi.fn();
+    render(<Queue mentions={[first, second]} queue={[question]} onNotNow={onNotNow} />);
+    // On a session's card the key does nothing.
+    fireEvent.keyDown(window, { key: "x" });
+    expect(onNotNow).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "x" });
+    expect(onNotNow).toHaveBeenCalledExactlyOnceWith(first);
+    // The next one takes its place, not the oldest card.
+    fireEvent.click(screen.getByRole("button", { name: /^Not now/ }));
+    expect(onNotNow).toHaveBeenLastCalledWith(second);
   });
 
   it("are what the DevOps chip shows", () => {

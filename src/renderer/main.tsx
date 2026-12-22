@@ -41,7 +41,15 @@ import "./home/home.css";
 import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
-import type { Discussions, Inbox, InboxPull, NewComment, Work, WorkItemKey } from "@moonvane/azure-devops/protocol";
+import type {
+  Discussion,
+  Discussions,
+  Inbox,
+  InboxPull,
+  NewComment,
+  Work,
+  WorkItemKey,
+} from "@moonvane/azure-devops/protocol";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
@@ -1322,6 +1330,10 @@ function App({ views }: { views: SessionViews }) {
   const vim = useVimKeys(setNotice);
   useWorkingSpinner(setNotice);
   const mentions = newMentions(discussions);
+  const setAside = ({ organization, id, comment }: Discussion, aside: boolean) =>
+    void bridge()
+      .discussions.setAside({ organization, id, comment: comment.id, aside })
+      .catch((err: unknown) => setNotice(`Couldn't set #${id} aside: ${errorText(err)}`));
   const pushes = waitingPushes(sessions.map((s) => s.info));
   // The decision History opens on from the palette. Each ask counts up, so an open History starts over on it.
   const [openDecision, setOpenDecision] = useState<{ ask: number; decision: PastDecision | null }>({
@@ -1718,6 +1730,7 @@ function App({ views }: { views: SessionViews }) {
             <DevOpsView
               work={work}
               discussions={discussions}
+              onSetAside={setAside}
               now={now}
               sprint={bridge().sprint}
               search={bridge().search}
@@ -1761,9 +1774,10 @@ function App({ views }: { views: SessionViews }) {
         <NeedsYou
           pushes={pushes}
           mentions={mentions}
-          onOpenItem={({ organization, id, title }) => {
-            setWorkAt((was) => ({ ...was, tab: "threads", thread: threadKey({ organization, id }) }));
-            setWorkOpen([{ organization, id, title }]);
+          onNotNow={(d) => setAside(d, true)}
+          onOpenItem={(d) => {
+            setWorkAt((was) => ({ ...was, tab: "threads", thread: threadKey(d) }));
+            setWorkOpen([{ organization: d.organization, id: d.id, title: d.title }]);
             setPicked(DEVOPS);
           }}
           comments={comments}

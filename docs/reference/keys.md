@@ -73,6 +73,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | 1–9 | Pick a question's option |
 | ⇧R | Pick the recommended option |
 | U | Undo the last answer while it waits to send |
+| X | Not now, to a mention |
 | / | Go to the filters |
 
 ## PRs
@@ -171,6 +172,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | S | Start a session from the work item in the list, or go to the one that is open |
 | ⇥ / ⇧⇥ | Step between My work, Sprint, Threads and All items |
 | N | Go to the next discussion that waits for you, in Threads |
+| X | Say Not now to the discussion that waits for you, or take that back, in Threads |
 | PgUp / PgDn | Scroll the picked discussion, in Threads |
 | Esc | Leave the work item for what it was opened from |
 | D | Show or hide a work item's details, in a narrow window |

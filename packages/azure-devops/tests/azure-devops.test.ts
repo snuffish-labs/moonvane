@@ -2170,6 +2170,20 @@ describe("your discussions", () => {
     });
   });
 
+  it("say at once what you set aside, and refuse one that a read has replaced", async () => {
+    const { d, child } = await reading();
+    const it = discussion(20);
+    const said = { id: 1, author: it.with, created: it.comment.created, edited: false, mentionsYou: true } as const;
+    const items = [{ ...it, comments: [{ ...said, text: { format: "markdown", text: "@Sam Now?" } as const }] }];
+    child.reply({ type: "discussed", items, failures: [], answered: true, wait: 0 });
+    const kept = d.setAside({ organization: "shop", id: 20, comment: 1, aside: true });
+    expect(d.discussionsState()).toMatchObject({ items: [{ id: 20, mention: "aside" }] });
+    await kept;
+    await expect(d.setAside({ organization: "shop", id: 20, comment: 9, aside: true })).rejects.toThrow(
+      "#20 has changed since",
+    );
+  });
+
   it("say why the first read failed, and are read again on Try again", async () => {
     const { d, child } = await reading();
     child.reply({ type: "discussed", items: [], failures: [failure("shop")], answered: false, wait: 0 });

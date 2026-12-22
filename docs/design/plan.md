@@ -1148,7 +1148,7 @@ Read only:
 - **DO7.** Show the sprint as a board
   ([#1126](https://github.com/snuffish-labs/moonvane/issues/1126)).
 
-- **DO8.** Show discussions that wait for me
+- ✓ **DO8.** Show discussions that wait for me
   ([#1127](https://github.com/snuffish-labs/moonvane/issues/1127)).
 
 - ✓ **DO9.** Search all items, and open one by number in ⌘K

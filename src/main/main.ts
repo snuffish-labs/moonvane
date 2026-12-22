@@ -15,6 +15,7 @@ import {
   type PullSession,
   pictureOf,
   searchOf,
+  setAsideOf,
   signInFile,
   workItemKeyOf,
 } from "@moonvane/azure-devops";
@@ -193,6 +194,7 @@ const WORK_READ = "work:read";
 const DISCUSSIONS_GET = "discussions:get";
 const DISCUSSIONS_CHANGED = "discussions:changed";
 const DISCUSSIONS_READ = "discussions:read";
+const DISCUSSIONS_SET_ASIDE = "discussions:set-aside";
 
 /** One work item's page (src/shared/ipc.ts's ItemsBridge; written in src/preload/preload.cts too). */
 const ITEM_KNOWN = "item:known";
@@ -1202,6 +1204,7 @@ app.whenReady().then(async () => {
       return devOps.discussionsState();
     });
     handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());
+    handle(DISCUSSIONS_SET_ASIDE, (what) => devOps.setAside(setAsideOf(what)));
     handle(ITEM_KNOWN, (item) => devOps.knownItem(workItemKeyOf(item)));
     handle(ITEM_READ, (item) => devOps.item(workItemKeyOf(item)));
     handle(ITEM_ORGANIZATIONS, () => devOps.organizations());
