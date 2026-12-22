@@ -55,9 +55,10 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
-import { workCount, workWords } from "./devops/groups.js";
+import { type SprintWords, workCount, workWords } from "./devops/groups.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { useOpenItems } from "./devops/open-items.js";
+import { DEVOPS_START } from "./devops/place.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
@@ -1240,8 +1241,10 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => views.onContinue(continuePast), [views, continuePast]);
   const inbox = useInbox(setNotice);
   const work = useWork(setNotice);
+  const [workAt, setWorkAt] = useState(DEVOPS_START);
+  const [sprintWords, setSprintWords] = useState<SprintWords | null>(null);
   const [workOpen, setWorkOpen] = useOpenItems(work);
-  const workSays = workWords(work, workOpen);
+  const workSays = workWords(work, workOpen, sprintWords);
   const [reviewTab, setReviewTab] = useState(false);
   const setReviewing = useCallback(
     (open: boolean) => {
@@ -1336,7 +1339,7 @@ function App({ views }: { views: SessionViews }) {
   jump.current = land;
   useEffect(() => bridge().needsYou.onJump((id) => jump.current(id)), []);
   useEffect(() => bridge().needsYou.onChime(chime), []);
-  // From the palette: over what is open in DevOps, so Esc goes to My work.
+  // From the palette: over what is open in DevOps, so Esc goes to the tab behind it.
   const openItem = useCallback(
     ({ organization, id, title }: OpenItem) => {
       setWorkOpen([{ organization, id, title }]);
@@ -1650,9 +1653,14 @@ function App({ views }: { views: SessionViews }) {
             <DevOpsView
               work={work}
               now={now}
+              sprint={bridge().sprint}
+              onSprint={setSprintWords}
+              onError={setNotice}
               items={bridge().items}
               open={workOpen}
               onOpen={setWorkOpen}
+              at={workAt}
+              onAt={setWorkAt}
               onSignIn={openSettings}
               onReadNow={() =>
                 void bridge()

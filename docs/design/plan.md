@@ -1133,7 +1133,7 @@ Read only:
 - ✓ **DO2.** Show my work from Azure DevOps
   ([#1121](https://github.com/snuffish-labs/moonvane/issues/1121)).
 
-- **DO3.** Show the sprint as a list, with a team picker
+- ✓ **DO3.** Show the sprint as a list, with a team picker
   ([#1122](https://github.com/snuffish-labs/moonvane/issues/1122)).
 
 - **DO4.** Open a work item in MoonVane

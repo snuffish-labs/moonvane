@@ -1,6 +1,13 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Inbox, InboxPull, StateCategory, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import type {
+  Inbox,
+  InboxPull,
+  SprintCategory,
+  SprintRead,
+  StateCategory,
+  WorkItemRow,
+} from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { Card } from "@moonvane/core/protocol";
 import { parseAndValidateSurface } from "@moonvane/dsl";
@@ -100,6 +107,15 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
     keys: ["Meta+Shift+d"],
     open: (p) => p.getByRole("heading", { name: "3 in progress, 1 to start next" }).waitFor(),
   },
+  {
+    name: "devops-sprint",
+    keys: ["Meta+Shift+d"],
+    open: async (p) => {
+      await p.getByRole("tab", { name: "Sprint" }).click();
+      await p.getByRole("button", { name: "Open Saved cards for returning customers here" }).click();
+      await p.getByRole("region", { name: "Doing" }).waitFor();
+    },
+  },
   { name: "history", keys: ["Meta+y"], open: (p) => p.getByRole("heading", { name: "History" }).waitFor() },
   {
     name: "history-decision",
@@ -143,6 +159,47 @@ const workItem = (id: number, type: string, state: string, category: StateCatego
   changed: new Date(now - hours * 3_600_000).toISOString(),
   url: `https://dev.azure.com/shop/Payments/_workitems/edit/${id}`,
 });
+
+/** A sprint item or task, last changed `days` ago. */
+const sprintWork = (id: number, title: string, category: SprintCategory, days: number, name: string | null) => ({
+  id,
+  type: "User Story",
+  title,
+  state: { proposed: "New", inProgress: "Active", resolved: "In review", finished: "Closed" }[category],
+  category,
+  assigned: name === null ? null : { name, me: name === "Sam Nord" },
+  changed: new Date(now - days * 24 * 3_600_000).toISOString(),
+  blocked: id === 9033,
+  url: `https://dev.azure.com/shop/Payments/_workitems/edit/${id}`,
+});
+
+const sprint: SprintRead = {
+  team: { organization: "shop", projectId: "p1", project: "shop", id: "t1", name: "Payments" },
+  sprint: {
+    id: "s51",
+    name: "Sprint 51",
+    start: "2027-01-11",
+    finish: "2027-01-22",
+    days: { gone: 5, all: 10 },
+    stillBefore: new Date(now - 3 * 24 * 3_600_000).toISOString().slice(0, 10),
+    items: [
+      {
+        ...sprintWork(9055, "Alert on-call when the retry queue stands still", "inProgress", 6, "Anna Lind"),
+        tasks: [],
+      },
+      {
+        ...sprintWork(9031, "Saved cards for returning customers", "inProgress", 0, "Sam Nord"),
+        tasks: [
+          sprintWork(9032, "Keep the card's last four digits", "finished", 1, "Sam Nord"),
+          sprintWork(9033, "Ask before a card is saved", "inProgress", 0, "Anna Lind"),
+          sprintWork(9034, "Remove a saved card", "resolved", 0, "Sam Nord"),
+          sprintWork(9035, "Say when a card has expired", "proposed", 2, null),
+        ],
+      },
+      { ...sprintWork(9001, "Upgrade to Node 22 in every pipeline", "finished", 2, "Anna Lind"), tasks: [] },
+    ],
+  },
+};
 
 beforeAll(async () => {
   server = await preview({
@@ -197,6 +254,7 @@ describe.each([
         offline: false,
         next: null,
       },
+      sprint,
       diffs: [],
     };
     await page.addInitScript(installBridge, data);
