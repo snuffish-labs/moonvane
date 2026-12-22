@@ -129,11 +129,14 @@ it.each([
     }
     const results = (await window.evaluate("axe.run(document)")) as axe.AxeResults;
     expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
-    // ⌘J walks the mentions too, and ↵ opens the item.
+    // ⌘J walks the mentions too, and ↵ opens the item with Threads behind it.
     await window.keyboard.press("Meta+j");
     await window.getByRole("heading", { name: /^Can I clean the logs/ }).waitFor();
     await window.keyboard.press("Enter");
     await window.getByRole("region", { name: "#9052" }).waitFor();
+    await window.keyboard.press("Escape");
+    await window.getByRole("tab", { name: "Threads, 3", selected: true }).waitFor();
+    await window.getByRole("region", { name: /^Refund webhook/ }).waitFor();
     await window.close();
   },
 );

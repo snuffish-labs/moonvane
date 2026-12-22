@@ -11,7 +11,7 @@ import { modKey, typing } from "../../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../../list/ListGroup.js";
 import { Avatar } from "../../pulls/Avatar.js";
 import { useNear } from "../../review/near.js";
-import { type SprintWords, sprintOf } from "../groups.js";
+import { sprintOf, type TabWords } from "../groups.js";
 import type { OpenItem } from "../item/WorkItemPage.js";
 import type { AllAt } from "../place.js";
 import { Reading } from "../Reading.js";
@@ -158,7 +158,7 @@ export function readOf(search: Search): ReadAt {
 }
 
 /** What the breadcrumb and the status bar say while the tab shows. */
-export function allWords(search: Search): SprintWords {
+export function allWords(search: Search): TabWords {
   const crumb = "All items";
   if (search.state !== "found")
     return { crumb, status: search.state === "reading" ? "Reading all items…" : "Not read" };

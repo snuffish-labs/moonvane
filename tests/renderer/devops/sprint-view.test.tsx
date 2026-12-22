@@ -147,7 +147,7 @@ async function show(...answers: (SprintRead | Error)[]) {
       pushLooks(looks);
     }),
   };
-  const words = { onSprint: vi.fn(), onError: vi.fn(), onSignIn: vi.fn() };
+  const words = { onWords: vi.fn(), onError: vi.fn(), onSignIn: vi.fn() };
   const claude = { sessions: [], onStart: vi.fn(), onSession: vi.fn() };
   const items = {
     known: async () => null,
@@ -159,6 +159,7 @@ async function show(...answers: (SprintRead | Error)[]) {
   const view = (work: Work) => (
     <View
       work={work}
+      discussions={{ state: "syncing" }}
       now={NOW}
       items={items}
       claude={claude}
@@ -187,7 +188,7 @@ const groups = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.t
 const row = (name: string) => screen.getByRole("button", { name }).closest("li") as HTMLElement;
 
 it("shows what stands still, what moves and, on one line, what is done", async () => {
-  const { onSprint } = await show(readOf(sprint()));
+  const { onWords } = await show(readOf(sprint()));
   expect(groups()).toEqual(["One item hasn’t moved for six days", "Standing still, 1", "Moving, 1"]);
   // The item's task moved after it did.
   expect(row("Item 1").textContent).toContain("Nothing moved for 6 days");
@@ -195,7 +196,7 @@ it("shows what stands still, what moves and, on one line, what is done", async (
   // Without tasks, its state by the team's own word.
   expect(row("Item 2").textContent).toContain("Doing");
   expect(screen.getByText("6 of 10")).toBeTruthy();
-  expect(onSprint).toHaveBeenLastCalledWith({ crumb: "Sprint 51", status: "Sprint 51, 1 of 3 items done" });
+  expect(onWords).toHaveBeenLastCalledWith({ crumb: "Sprint 51", status: "Sprint 51, 1 of 3 items done" });
 
   fireEvent.click(screen.getByRole("button", { name: "1 done" }));
   expect(groups()).toContain("Done, 1");
@@ -257,8 +258,8 @@ it("says when a sprint has no items, a team no sprints, and that no team is pick
   await show(readOf(null));
   expect(screen.getByText(/Payments doesn't work in sprints/)).toBeTruthy();
   cleanup();
-  const { onSignIn, onSprint, push } = await show({ team: null, sprints: [], sprint: null }, readOf(sprint()));
-  expect(onSprint).toHaveBeenLastCalledWith({ crumb: "Sprint", status: "No team followed" });
+  const { onSignIn, onWords, push } = await show({ team: null, sprints: [], sprint: null }, readOf(sprint()));
+  expect(onWords).toHaveBeenLastCalledWith({ crumb: "Sprint", status: "No team followed" });
   fireEvent.click(screen.getByRole("button", { name: /Open Settings/ }));
   // With no argument: main can't take the click's event.
   expect(onSignIn).toHaveBeenCalledWith();
@@ -376,11 +377,11 @@ it("opens a task from the picture of who has it", async () => {
 
 it("goes to the sprint before and after with [ and ], and says how a past one went", async () => {
   const past = sprint({ ...name(50), items: [item(1, 12, finished), item(2, 12, finished), item(3, 12)] });
-  const { read, onSprint } = await show(readOf(sprint()), readOf(past), readOf(sprint()));
+  const { read, onWords } = await show(readOf(sprint()), readOf(past), readOf(sprint()));
   fireEvent.keyDown(document.body, { key: "[" });
   // It is named at once; its items come when they are read, and never another sprint's under its name.
   expect(screen.getByText("Reading Sprint 50 from Azure DevOps…")).toBeTruthy();
-  expect(onSprint).toHaveBeenLastCalledWith({ crumb: "Sprint 50", status: "Reading Sprint 50…" });
+  expect(onWords).toHaveBeenLastCalledWith({ crumb: "Sprint 50", status: "Reading Sprint 50…" });
   expect(await screen.findByText("Sprint 50 finished two of three items")).toBeTruthy();
   expect(read).toHaveBeenLastCalledWith("s50");
   expect(groups()).toEqual(["Sprint 50 finished two of three items", "Not finished, 1", "Done, 2"]);

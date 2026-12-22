@@ -13,10 +13,19 @@ export const START: Place = { sprint: null, picked: null, open: new Set(), doneS
 /** What All items looks for, and the row last moved to by its item's number. */
 export type AllAt = WorkSearch & { picked: number | null };
 
-/** DevOps' tab, and where you are in its sprint and in All items. The window keeps it while another view shows, as it does the open item. */
-export type DevOpsAt = { tab: "work" | "sprint" | "all"; place: Place; all: AllAt };
+export const threadKey = (d: { organization: string; id: number }) => `${d.organization}/${d.id}`;
+
+/** The view's tabs. */
+export type DevOpsTab = "work" | "sprint" | "threads" | "all";
+
+/**
+ * DevOps' tab, where you are in its sprint and in All items, and the discussion picked in Threads, by `threadKey`. The
+ * window keeps it while another view shows, as it does the open item.
+ */
+export type DevOpsAt = { tab: DevOpsTab; place: Place; thread: string | null; all: AllAt };
 export const DEVOPS_START: DevOpsAt = {
   tab: "work",
   place: START,
+  thread: null,
   all: { words: "", order: "created", done: false, picked: null },
 };
