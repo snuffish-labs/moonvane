@@ -2,6 +2,8 @@
 // shows, else in a sheet under the diffs. Each question is a turn, so Claude remembers the ones before it.
 
 import { isFirstReadContext } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
+import { SUGGEST_COMMENT_TOOL } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import {
   type ComponentProps,
@@ -24,7 +26,7 @@ import {
   type OpenFileHandler,
   ReplyMarkdown,
 } from "../chat/Markdown.js";
-import { groupTurns, type Turn, toolInput, toolResults, toolStatus } from "../chat/turn.js";
+import { groupTurns, type Turn, toolInput, toolOutputs, toolResults, toolStatus } from "../chat/turn.js";
 import { turnParts } from "../chat/turn-steps.js";
 import { SessionNote } from "../chat/UserMessage.js";
 import { isMac, modKey } from "../keys.js";
@@ -34,6 +36,7 @@ import type { SessionClient } from "../session/session-client.js";
 import { AskClaude } from "./AskClaude.js";
 import type { useRail } from "./ContextRail.js";
 import type { Place } from "./GoTo.js";
+import { type AskedComment, suggestionKey } from "./handled-suggestions.js";
 import type { useNarrowReview } from "./Narrow.js";
 import { questionOf, questionText } from "./question.js";
 
@@ -117,6 +120,46 @@ const textOf = (m: UIMessage) => m.parts.flatMap((p) => (p.type === "text" ? [p.
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
+/** The comments Claude suggested in these messages, each once; a call the tool refused, or hasn't answered, is none. */
+function commentsIn(messages: readonly UIMessage[]): AskedComment[] {
+  const results = toolResults(messages);
+  const outputs = toolOutputs(messages);
+  const found = new Map<string, AskedComment>();
+  for (const p of messages.flatMap((m) => m.parts)) {
+    if (p.type !== "tool-call" || p.name !== SUGGEST_COMMENT_TOOL || results.get(p.id) !== "done") continue;
+    const { path, line, text: said } = toolInput(p);
+    if (typeof path !== "string" || typeof line !== "number" || typeof said !== "string") continue;
+    const head = /, commit ([0-9a-f]{40})\./.exec(outputs.get(p.id) ?? "")?.[1] ?? null;
+    const comment = { path, line, text: said.trim(), head };
+    found.set(suggestionKey(comment), comment);
+  }
+  return [...found.values()];
+}
+
+const NONE: AskedComment[] = [];
+
+/** What Claude suggested in the session's conversation: the same list until it suggests more, as an answer streams. */
+export function useAskedComments(claude: SessionClient | undefined): AskedComment[] {
+  const last = useRef(NONE);
+  return useSyncExternalStore(claude?.subscribe ?? nothing, () => {
+    const now = claude ? commentsIn(claude.getSnapshot().messages) : NONE;
+    const idOf = (c: AskedComment) => `${c.head} ${suggestionKey(c)}`;
+    const before = last.current.map(idOf);
+    const same = now.length === before.length && now.every((c, i) => idOf(c) === before[i]);
+    if (!same) last.current = now;
+    return last.current;
+  });
+}
+const nothing = () => () => undefined;
+
+/** The files the whole pull request changes and still has, by path: as last read while Files shows some pushes only (not `whole`). */
+export function useChanged(files: readonly FileDiff[] | null, whole: boolean): ReadonlySet<string> | null {
+  const last = useRef<{ files: readonly FileDiff[]; paths: ReadonlySet<string> } | null>(null);
+  if (files && whole && files !== last.current?.files)
+    last.current = { files, paths: new Set(files.filter((f) => f.status !== "deleted").map((f) => f.path)) };
+  return last.current?.paths ?? null;
+}
+
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /** What Claude does until it writes: a review session has only Read, Grep and Glob. */
@@ -154,11 +197,11 @@ function Question({ message }: { message: UIMessage }) {
   );
 }
 
-type AskedProps = { turn: Turn; live: boolean };
+type AskedProps = { turn: Turn; live: boolean; changed: ReadonlySet<string> | null };
 
 /** One turn: the question, then what Claude wrote, what it is doing, or why it ended early. */
 const AskedTurn = memo(function AskedTurn(props: AskedProps) {
-  const { turn, live } = props;
+  const { turn, live, changed } = props;
   const { shown } = turnParts(turn.rest, turn.info?.error);
   const last = turn.rest.at(-1)?.parts.at(-1);
   return (
@@ -171,6 +214,18 @@ const AskedTurn = memo(function AskedTurn(props: AskedProps) {
         if (s.message.role === "user") return <Question key={s.key} message={s.message} />;
         return <SessionNote key={s.key} message={s.message} />;
       })}
+      {commentsIn(turn.rest).map((c) => (
+        <LinkErrors key={suggestionKey(c)}>
+          <p className="kd-pulls-note">
+            Suggested a comment on{" "}
+            <FileRefButton path={c.path} line={String(c.line)}>
+              {nameOf(c.path)}:{c.line}
+            </FileRefButton>
+            {/* A comment there has no place in the review, so its words stand here. */}
+            {changed?.has(c.path) === false && `, a file this pull request doesn't change: ${c.text}`}
+          </p>
+        </LinkErrors>
+      ))}
       {live && last?.type !== "text" && <p className="kd-pulls-note">{doingNow(turn)}</p>}
       {turn.info?.end === "stopped" && <p className="kd-pulls-note">You stopped it.</p>}
       {turn.info?.error !== undefined && (
@@ -186,6 +241,7 @@ const AskedTurn = memo(function AskedTurn(props: AskedProps) {
 function sameAsked(prev: AskedProps, next: AskedProps): boolean {
   return (
     prev.live === next.live &&
+    prev.changed === next.changed &&
     prev.turn.user === next.turn.user &&
     prev.turn.info === next.turn.info &&
     prev.turn.rest.length === next.turn.rest.length &&
@@ -194,7 +250,7 @@ function sameAsked(prev: AskedProps, next: AskedProps): boolean {
 }
 
 /** The conversation, kept at its end as an answer streams in unless you scrolled up. */
-function Turns({ turns, busy }: { turns: Turn[]; busy: boolean }) {
+function Turns({ turns, busy, changed }: { turns: Turn[]; busy: boolean; changed: AskedProps["changed"] }) {
   const list = useRef<HTMLOListElement>(null);
   const atEnd = useRef(true);
   useLayoutEffect(() => {
@@ -210,7 +266,7 @@ function Turns({ turns, busy }: { turns: Turn[]; busy: boolean }) {
       }}
     >
       {turns.map((t, i) => (
-        <AskedTurn key={t.user?.id ?? t.rest[0]?.id} turn={t} live={busy && i === turns.length - 1} />
+        <AskedTurn key={t.user?.id ?? t.rest[0]?.id} turn={t} live={busy && i === turns.length - 1} changed={changed} />
       ))}
     </ol>
   );
@@ -223,6 +279,8 @@ type ReviewChatProps = {
   question: ReturnType<typeof useQuestion>;
   /** Goes to a line in Files; throws when it can't. */
   onGo: OpenFileHandler;
+  /** The files the pull request changes; null until they are read. */
+  changed: ReadonlySet<string> | null;
 };
 
 /** Ask Claude in a review session: the conversation, then the box (⌘L), whose question carries the lines selected. */
@@ -255,7 +313,7 @@ function ReviewChat(props: ReviewChatProps) {
     <FileLinkContext.Provider value={onGo}>
       <FilePlaceContext.Provider value="Files">
         <section className="kd-ask" aria-label="Ask Claude">
-          <Turns turns={turns} busy={busy} />
+          <Turns turns={turns} busy={busy} changed={props.changed} />
           {queue.map((q) => (
             <div key={q.id} className="kd-ask-queued">
               <p className="kd-ask-question">{questionOf(q.text).question}</p>
@@ -337,8 +395,9 @@ export function AskBox({
   stopped,
   question,
   onGo,
+  changed,
   ...oneShot
 }: Omit<ReviewChatProps, "claude"> & { claude: SessionClient | undefined } & ComponentProps<typeof AskClaude>) {
-  if (claude) return <ReviewChat claude={claude} stopped={stopped} question={question} onGo={onGo} />;
+  if (claude) return <ReviewChat claude={claude} stopped={stopped} question={question} onGo={onGo} changed={changed} />;
   return <AskClaude {...oneShot} />;
 }

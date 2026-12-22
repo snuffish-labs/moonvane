@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-21
 - **Amends:** [0012. Claude's first read of a teammate's PR runs in Klådler's own clone](0012-pr-clones.md)
+- **Amended by:** [0052. A read-only session can suggest a comment](0052-a-review-can-suggest-a-comment.md)
 
 ## Context
 
