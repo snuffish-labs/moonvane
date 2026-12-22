@@ -58,6 +58,17 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
     await surf.screenshot({ path: resolve(shots, `surface-links-${mode}.png`) });
   });
 
+  it.each(["mocha", "latte"] as const)("draws every icon in rows and buttons at its size in %s", async (mode) => {
+    const { locator: surf, selector } = surfaceIn(mode, "Folder layout");
+    await surf.scrollIntoViewIfNeeded();
+    const widths = (icons: Locator) =>
+      icons.evaluateAll((all) => all.map((icon) => icon.getBoundingClientRect().width));
+    expect(await widths(surf.locator(".kd-surf-row svg"))).toEqual(Array(8).fill(16));
+    expect(await widths(surf.locator(".kd-button svg"))).toEqual([14, 14]);
+    await expectNoSeriousAxe(selector);
+    await surf.screenshot({ path: resolve(shots, `surface-layout-${mode}.png`) });
+  });
+
   it.each(["mocha", "latte"] as const)("fits each diagram label inside its node in %s", async (mode) => {
     const { locator: surf, selector } = surfaceIn(mode, "Release flow");
     await surf.scrollIntoViewIfNeeded();

@@ -1510,6 +1510,30 @@ export async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
         />
         <SurfaceRenderer
           dsl={`
+            surface "folder-layout" title="Folder layout" slot=stage wait=false {
+              text "What else changes" role=heading
+              list id="also" {
+                row icon="file-code" title="Import paths" subtitle="Every ./x.js and ../../x.js that points at a moved file; about 75 test files import ../src/x.js"
+                row icon="flask-conical" title="Tests that name paths" subtitle="The packaging, main-windows and preload tests check dist/preload.cjs and src/preload.cts"
+                row icon="book-open" title="Docs" subtitle="docs/architecture.md, docs/reference/ipc.md, profile.md and settings.md; old decision records only where a link would break"
+                row icon="workflow" title="CI" subtitle=".github/workflows/package.yml names a moved path"
+                row icon="check" title="Untouched" subtitle="The vite configs, tsconfig.build.json, electron-builder.yml, scripts/ and packages/"
+              }
+              text "Open points" role=heading
+              list id="open" {
+                row id="q-tests" icon="help-circle" title="1. Tests: mirror src/ under tests/, or put each test beside its file?" subtitle="Recommend mirroring: packages/* keep tests/, and the build configs need no change."
+                row id="q-keys" icon="help-circle" title="2. key-map.ts and feedback.ts import node, but the renderer takes constants from them" subtitle="Splitting their pure parts into shared/ would let a test enforce what the renderer may import. Recommend: split in a follow-up PR."
+                row id="q-prefix" icon="help-circle" title="3. Drop the main- prefixes?" subtitle="main/pulls/main-pulls.ts says main twice. Recommend keeping the names in this PR."
+              }
+              hstack {
+                button "Open the plan" icon="external-link" variant=outline on-click=open-file("docs/design/plan.md")
+                button "Copy the list" icon="copy" variant=ghost on-click=copy("Import paths, tests, docs, CI")
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
+          dsl={`
             surface "diagrams" title="Release flow" slot=stage wait=false {
               diagram id="flow" label="How a pull request ships" """
 flowchart TD

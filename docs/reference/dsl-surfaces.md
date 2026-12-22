@@ -36,7 +36,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | --- | --- | --- |
 | `text` | `role` (`title`, `heading`, `body`, `muted`, `mono`), `value` | Leaf. Supports double-click copy editing when `editable=true`. |
 | `badge` | `label`, `value` | Leaf. Compact status tag. |
-| `icon` | `name` | Leaf. Named glyph from MoonVane's surface icon set. |
+| `icon` | `name` | Leaf. An icon from [Lucide](https://lucide.dev/icons), as are `button`'s and `row`'s `icon`. `packages/dsl/src/icons.ts` lists the names, which Claude is told; any other name shows a plain dot. |
 | `button` | `label`, `icon`, `variant` (`primary`, `outline`, `ghost`, `danger`), `kbd`, `tooltip`, `disabled`, `on-click`, `href` | Leaf. Supports double-click label editing when `editable=true`. `href` opens a web page (see [Links](#links)). |
 | `input` | `bind`, `label`, `placeholder`, `multiline` | Leaf. Text field bound to `$ui.*`. |
 | `toggle` | `bind`, `label` | Leaf. Boolean switch bound to `$ui.*`. |
