@@ -110,9 +110,27 @@ interface ComposerProps {
   mac?: boolean;
 }
 
+function Hint({ shell, imageless }: { shell: boolean; imageless: boolean }) {
+  return (
+    <div className="kd-composer-hint">
+      {shell ? (
+        <span>Shell mode. Runs in the session folder, and Claude sees the output.</span>
+      ) : (
+        <>
+          <span>/ commands</span>
+          {imageless && <span>! shell</span>}
+          <span className="kd-composer-hint-wide">↑ earlier messages</span>
+          <span>paste images</span>
+        </>
+      )}
+    </div>
+  );
+}
+
 /**
  * The message box, in a band on your colour under the chat. Enter and Send send, Shift+Enter or ⌘/Ctrl+Enter adds a line, and so does Enter inside an open ```
- * block. `/` at the start opens the command menu; `!` at the start runs the line in the session's shell.
+ * block. `/` at the start opens the command menu; `!` at the start runs the line in the session's shell,
+ * unless an image is attached.
  */
 export function Composer(props: ComposerProps) {
   const {
@@ -141,7 +159,9 @@ export function Composer(props: ComposerProps) {
     recall.forget();
     onSend(value);
   };
-  const shell = /^\s*!/.test(value);
+  // A line with an image goes to Claude as a message, `!` or not.
+  const imageless = attachments.length === 0;
+  const shell = imageless && /^\s*!/.test(value);
 
   useEffect(() => {
     const el = box.current;
@@ -293,18 +313,7 @@ export function Composer(props: ComposerProps) {
           value && <p className="kd-composer-stopped">{stopped}</p>
         ) : (
           <div className="kd-composer-foot">
-            <div className="kd-composer-hint">
-              {shell ? (
-                <span>Shell mode. Runs in the session folder, and Claude sees the output.</span>
-              ) : (
-                <>
-                  <span>/ commands</span>
-                  <span>! shell</span>
-                  <span className="kd-composer-hint-wide">↑ earlier messages</span>
-                  <span>paste images</span>
-                </>
-              )}
-            </div>
+            <Hint shell={shell} imageless={imageless} />
             <Button
               variant="primary"
               kbd="↵"
