@@ -1,0 +1,16 @@
+import type { Card } from "@moonvane/core/protocol";
+import { lasted, shortName } from "./turn.js";
+
+/** `5 min`; nothing in the first minute, or where the start isn't known. */
+export function waitedFor(since: number | undefined, now: number): string {
+  return since === undefined || now - since < 60_000 ? "" : lasted(now - since);
+}
+
+/** What Claude waits for, as your side of the turn says it; no card means an open surface. */
+export function waitsFor(card: Card | undefined): string {
+  if (!card) return "with a surface";
+  if (card.kind === "question") return "with a question";
+  if (card.kind === "trust") return "to load this folder's settings";
+  if (card.kind === "compact") return "to hand off or compact";
+  return card.tool === "Bash" ? "to run a command" : `to use ${shortName(card.tool)}`;
+}

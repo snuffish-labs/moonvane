@@ -91,6 +91,8 @@ interface ComposerProps {
   disabled: boolean;
   /** The session has ended: the box says so. */
   stopped: boolean;
+  /** Something waits on the user over the box: it goes to one line, without its hints. */
+  oneLine: boolean;
   /** Messages sent while Claude works, oldest first, waiting over the box for the turn to end. */
   queued: readonly { id: string; text: string }[];
   /** Send now on a queued message: it goes into the running turn instead of after it. */
@@ -108,6 +110,26 @@ interface ComposerProps {
   /** Changes when the box should take focus with the caret at the end (⌘L); 0 never focuses. */
   focusSignal: number;
   mac?: boolean;
+}
+
+function Queued(props: { messages: ComposerProps["queued"]; onSendNow: (id: string) => void }) {
+  if (props.messages.length === 0) return null;
+  return (
+    <ul className="kd-queued" aria-label="Queued messages">
+      {props.messages.map((q) => (
+        <li key={q.id}>
+          <span className="kd-queued-text">
+            <span className="kd-queued-label">Queued, goes in when Claude finishes</span>
+            {/* Only a message of images has no text. */}
+            <span className="kd-queued-words">{q.text || "Pasted images"}</span>
+          </span>
+          <Button variant="secondary" onClick={() => props.onSendNow(q.id)}>
+            Send now
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /**
@@ -210,23 +232,15 @@ export function Composer(props: ComposerProps) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: dropping images is a pointer shortcut; pasting does the same from the keyboard.
     <div className="kd-composer" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-      {props.queued.length > 0 && (
-        <ul className="kd-queued" aria-label="Queued messages">
-          {props.queued.map((q) => (
-            <li key={q.id}>
-              <span className="kd-queued-text">
-                <span className="kd-queued-label">Queued, goes in when Claude finishes</span>
-                {/* Only a message of images has no text. */}
-                <span className="kd-queued-words">{q.text || "Pasted images"}</span>
-              </span>
-              <Button variant="secondary" onClick={() => props.onSendNow(q.id)}>
-                Send now
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div ref={setFrame} className="kd-composer-frame" data-shell={shell || undefined} data-stopped={props.stopped}>
+      <Queued messages={props.queued} onSendNow={props.onSendNow} />
+      <div
+        ref={setFrame}
+        className="kd-composer-frame"
+        data-shell={shell || undefined}
+        data-stopped={props.stopped}
+        // Shell mode says in words what will happen, and images need their row.
+        data-line={(props.oneLine && !shell && !props.stopped && attachments.length === 0) || undefined}
+      >
         {props.stopped && !value ? (
           <p className="kd-composer-stopped">{stopped}</p>
         ) : (
