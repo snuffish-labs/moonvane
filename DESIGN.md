@@ -453,11 +453,20 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
   most `--chat-text` wide, in the comment Markdown. Its head is a caps label with a quiet Show all at the right when the
   text is longer than its first lines. Details, in the right column, is a caps label, the tags as the inbox's tags, the
   branches in mono, a link per work item and the age in `--fg-2` mono.
+- With a walkthrough in the first read, its lead is the tab's first line (`--text-lg`, 600, under a caps *Claude's
+  summary*), and the steps come under a hairline: a list `--option-min` wide and the open step beside it, one column in
+  a narrow review. A row has the step's number in a `--space-6` ring, its title, its file in `--fg-2` mono and what to
+  look at. The open row is `--surface-high` with a `--line-control` border, its ring filled `--primary`.
+- What to look at is three bars and words, never colour alone: *likely bug* fills three in `--error`, *worth asking* two
+  in `--waiting`. On `--surface-high` both take `--fg`, since the tones fall under AA there. The open step repeats it in
+  a box on `--error-surface` or `--waiting-surface`.
+- The step's code is a box on `--surface-raised` under its path and Comment (C): the diff's own rows with one number a
+  line, wrapped as in Files. Claude's notes sit under their line on `--pick-surface`, in the text font.
 
 ### PR picture
 
-- A teammate PR's Overview tab (board *PRD-Overview*) shows a picture of what the PR does, in a row of its own under
-  the boxes: centred, `--pr-picture` wide at 2:1 on a 240 × 120 grid, `--space-3` above from the column's gap, no
+- A teammate PR's Overview tab (board *PRD-Overview*) without a walkthrough shows a picture of what the PR does, in
+  a row of its own under the boxes: centred, `--pr-picture` wide at 2:1 on a 240 × 120 grid, `--space-3` above from the column's gap, no
   frame. It is decorative (`aria-hidden`, `focusable="false"`): the summary says what the PR does.
 - Drawn as the [empty pictures](#empty-state) are: `--line-frame` strokes 1.5 units wide with round ends and joins,
   filled ends in `--line-frame`, the still Spark on a `--pick-surface` halo at the top centre (about (120, 24)). Never

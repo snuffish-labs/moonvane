@@ -24,6 +24,7 @@ import { isMac, modKey, typing } from "../keys.js";
 import { lastLine, linesOf, type Spot, suggestionOf } from "../review/comments.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import {
+  type FileComments,
   type FileDiffHandle,
   FileDiffView,
   isChanged,
@@ -462,7 +463,9 @@ export function PullReview({
     );
   }, [readYours, organization, repositoryId, id, head]);
   // The box, its buttons and a draft's Discard go away when used; the review keeps the focus, so Esc and V still work.
-  const refocus = () => root.current?.focus({ preventScroll: true });
+  // Overview's own section takes the focus there: its keys (J, K, C) are not the review's.
+  const refocus = () =>
+    (root.current?.querySelector<HTMLElement>(".kd-overview") ?? root.current)?.focus({ preventScroll: true });
   // Keeps the drafts without moving the focus, which stays in Finish review when it removes one.
   const keepDrafts = (next: PullDraft[]) => {
     try {
@@ -486,6 +489,11 @@ export function PullReview({
   // Read again only when the branch moves, not on every sync that hands over a new copy of the same pull request.
   // The pushes compared in Files (plan M3 IT3), from the Iterations tab's Open in Files; null: every change.
   const [range, setRange] = useState<PushRange | null>(null);
+  // Overview is about the whole pull request, and its steps' line numbers are the head's: it ends a comparison.
+  const openTab = (to: ReviewTab) => {
+    if (to === "overview") setRange(null);
+    setTab(to);
+  };
   const loaded = useLoad(
     () => diff({ organization, repositoryId, id }, ...rangeArgs(range)),
     `${key}@${head} ${rangeKey(range)}`,
@@ -528,6 +536,7 @@ export function PullReview({
     if (!goToDraft(root.current, jumping)) root.current?.focus({ preventScroll: true });
     setJumping(null);
   }, [tab, lens, jumping]);
+  const [step, setStep] = useStep(head);
   const diffViews = useRef(new Map<string, FileDiffHandle>());
   const jump = useRef<Place | null>(null);
   // ⌘P: the palette over this pull request. The file it went to stays open and drawn there, even one marked viewed.
@@ -610,6 +619,17 @@ export function PullReview({
     ...suggestions.placed.map((c) => ({ kind: "suggestion" as const, path: c.path, line: c.line, removed: false })),
     ...drafts.filter((d) => d.thread === undefined && d.head === head).map((d) => ({ ...d, kind: "draft" as const })),
   ];
+  const commentsOn = (path: string, on: PullDraft[]): FileComments => ({
+    drafts: on,
+    writing: writing?.path === path ? writing : null,
+    onWrite: setWriting,
+    onAdd: (d) => {
+      setDrafts([...drafts, { ...d, head }]);
+      setWriteSpot(null);
+    },
+    onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
+    suggestedNote: "the author can apply it in Azure DevOps",
+  });
   const openMarkdownFile = openWithError(openInCheckout, setDraftError);
   const notesAt = (spot: Spot, linesAt: (from: number, to: number) => string[] | null) => (
     <>
@@ -692,7 +712,7 @@ export function PullReview({
   // ⇥ and ⇧⇥ step the tabs. The tab shown may unmount the element with focus, so the review takes it and Tab keeps
   // stepping.
   const onTabKey = (e: KeyboardEvent) => {
-    if (!typing(e.target) && stepTabs(e, REVIEW_TABS, tab, setTab)) refocus();
+    if (!typing(e.target) && stepTabs(e, REVIEW_TABS, tab, openTab)) refocus();
     else onKeyDown(e);
   };
 
@@ -829,7 +849,7 @@ export function PullReview({
           </header>
           <ReviewTabs
             tab={tab}
-            onTab={setTab}
+            onTab={openTab}
             files={files.length}
             threads={countOf(talk)}
             iterations={countOf(pushes)}
@@ -851,7 +871,24 @@ export function PullReview({
         />
       )}
       {tab === "overview" && (
-        <OverviewTab pull={pull} files={files} viewed={totalSeen} drafts={drafts.length} now={now} onShow={show} />
+        <OverviewTab
+          pull={pull}
+          files={files}
+          viewed={totalSeen}
+          drafts={drafts.length}
+          now={now}
+          step={step}
+          onStep={setStep}
+          lines={lines}
+          commentsOn={(path) =>
+            commentsOn(
+              path,
+              drafts.filter((d) => isOn(d, path, head)),
+            )
+          }
+          mac={mac}
+          onShow={(path, line) => goTo.to({ path, line: line ?? null })}
+        />
       )}
       {tab === "threads" && (
         <ThreadsTab
@@ -947,17 +984,10 @@ export function PullReview({
                       narrow.inline(all).some((t) => t.path === f.path && underOf(t) !== undefined) ||
                       drafts.some((d) => d.path === f.path && inlineDraft(d))
                     }
-                    comments={{
-                      drafts: drafts.filter((d) => d.path === f.path && inlineDraft(d)),
-                      writing: writing?.path === f.path ? writing : null,
-                      onWrite: setWriting,
-                      onAdd: (d) => {
-                        setDrafts([...drafts, { ...d, head }]);
-                        setWriteSpot(null);
-                      },
-                      onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
-                      suggestedNote: "the author can apply it in Azure DevOps",
-                    }}
+                    comments={commentsOn(
+                      f.path,
+                      drafts.filter((d) => d.path === f.path && inlineDraft(d)),
+                    )}
                     {...(openInCheckout ? { onOpen: (line: number | null) => openInCheckout(f.path, line) } : {})}
                     split={split}
                     viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}
@@ -1024,7 +1054,7 @@ export function PullReview({
           setJumping(to);
         }}
         refocus={refocus}
-        keys={keysOf(tab, chapters !== null, lens, focusOn, mac, zen.on)}
+        keys={keysOf(tab, { chapters: chapters !== null, steps: hasSteps(pull) }, lens, focusOn, mac, zen.on)}
       />
     </section>
   );
@@ -1075,9 +1105,27 @@ function whereSettled(threads: PullThread[], s: PostSettle): string {
   return t ? placeOf(t.path, t.line) : `thread ${s.thread}`;
 }
 
+/** The walkthrough's open step (plan WO3), kept while another tab is shown; a new push has other steps. */
+function useStep(head: string | null): [number, (at: number) => void] {
+  const [step, setStep] = useState({ head, at: 0 });
+  return [step.head === head ? step.at : 0, (at) => setStep({ head, at })];
+}
+
+/** Whether a draft is a comment on this file as this push has it. */
+const isOn = (d: PullDraft, path: string, head: string | null) =>
+  d.path === path && d.thread === undefined && d.head === head;
+
+const hasSteps = (pull: InboxPull) => pull.firstRead?.state === "read" && pull.firstRead.read.walk !== null;
+
 /** The keys the Overview tab answers to (board PRD-Overview). */
-const overviewKeys = (mac: boolean): [string, string][] => [
-  ["↵", "riskiest file"],
+const overviewKeys = (mac: boolean, steps: boolean): [string, string][] => [
+  ...(steps
+    ? ([
+        ["J K", "step"],
+        ["↵", "Files"],
+        ["C", "comment"],
+      ] satisfies [string, string][])
+    : ([["↵", "riskiest file"]] satisfies [string, string][])),
   [modKey(mac, "↵", true), "finish review"],
   ["Esc", "pull requests"],
 ];
@@ -1095,27 +1143,27 @@ const ITERATION_KEYS: [string, string][] = [
 /** The keys the foot lists for the tab shown. */
 function keysOf(
   tab: ReviewTab,
-  chapters: boolean,
+  has: { chapters: boolean; steps: boolean },
   lens: "files" | "chapters",
   focus: FocusOn,
   mac: boolean,
   zen: boolean,
 ): [string, string][] {
-  const keys = keysIn(tab, chapters, lens, focus, mac);
+  const keys = keysIn(tab, has, lens, focus, mac);
   // In zen mode Esc leaves zen before it leaves the review.
   return zen ? keys.map(([k, what]) => [k, k === "Esc" ? "leave zen" : what]) : keys;
 }
 
 function keysIn(
   tab: ReviewTab,
-  chapters: boolean,
+  has: { chapters: boolean; steps: boolean },
   lens: "files" | "chapters",
   focus: FocusOn,
   mac: boolean,
 ): [string, string][] {
-  if (tab === "overview") return overviewKeys(mac);
+  if (tab === "overview") return overviewKeys(mac, has.steps);
   if (tab === "threads") return threadKeys(mac);
-  return tab === "iterations" ? ITERATION_KEYS : keysFor(chapters, lens, focus, mac);
+  return tab === "iterations" ? ITERATION_KEYS : keysFor(has.chapters, lens, focus, mac);
 }
 
 /** The keys the Threads tab answers to (board PRD-Threads). */

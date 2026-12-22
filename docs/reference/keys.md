@@ -116,7 +116,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | A | Add the suggestion to your review |
 | E | Edit the suggestion before you add it |
 | X | Discard the suggestion; in Threads, resolve the thread |
-| C | Comment on the lines selected in the diff, or picked from a line's + |
+| C | Comment on the lines selected in the diff or picked from a line's +, or on Overview's step |
 | ⇧↑ / ⇧↓ | Pick more lines to comment on, from a line's + |
 | ⌘G | Suggest a change to the new lines, in a comment box |
 | ↵ | Comment on the line, from its +; open the file, from the walkthrough |
@@ -138,8 +138,8 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | zc / zo | Fold or open the change the focus is in |
 | ⇧Z | Zen mode: hide the sidebar, the file tree and the context rail, or show them again |
 | [ / ] | Step through the filters, in Threads |
-| ↵ | In Chapters, read the chapter; in Overview, start with the riskiest file |
-| J / K | Move through the threads, or the pushes in Iterations |
+| ↵ | In Chapters, read the chapter; in Overview, open the step in Files |
+| J / K | Move through the threads, the pushes in Iterations, or the steps in Overview |
 | R | Reply to the thread, in Threads |
 | ↵ | Show the thread in Files, in Threads; open the pushes in Files, in Iterations |
 | F / T | Pick the pushes to compare from and to, in Iterations |

@@ -452,7 +452,7 @@ export function ReviewView(props: ReviewProps) {
 }
 
 /** A file's draft comments and the one being written; a read-only diff (a teammate's pull request) has none. */
-type FileComments = {
+export type FileComments = {
   drafts: DraftComment[];
   writing: Spot | null;
   onWrite: (spot: Spot | null) => void;
@@ -524,7 +524,7 @@ function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDr
 }
 
 /** How far a line's wrapped rows sit in: 4ch past its own indentation (a tab to the next of the browser's 8ch stops). */
-function hangOf(text: string): string {
+export function hangOf(text: string): string {
   let indent = 0;
   for (const c of text) {
     if (c === " ") indent++;
@@ -1194,7 +1194,7 @@ function FileState({ file }: { file: FileDiff }) {
 }
 
 /** A line's draft comments and the box being written on it. */
-function Drafts({
+export function Drafts({
   comments,
   spot,
   picked,
