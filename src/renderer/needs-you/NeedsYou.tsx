@@ -229,13 +229,21 @@ function OpenBody(props: {
   skip: (() => void) | null;
   answer: (item: Waiting, answer: QueueAnswer) => void;
   onOpenItem: (mention: Discussion) => void;
+  onNotNow: (item: MentionEntry) => void;
   onShowSession: (sessionId: string) => void;
   onHandOff: (sessionId: string) => void;
 }) {
-  const { item, skip, onOpenItem, ...rest } = props;
+  const { item, skip, onOpenItem, onNotNow, ...rest } = props;
   if ("build" in item) return <BuildView build={item.build} skip={skip} />;
   if ("mention" in item)
-    return <MentionView mention={item.mention} onOpen={() => onOpenItem(item.mention)} skip={skip} />;
+    return (
+      <MentionView
+        mention={item.mention}
+        onOpen={() => onOpenItem(item.mention)}
+        onNotNow={() => onNotNow(item)}
+        skip={skip}
+      />
+    );
   return <OpenAskBody item={item} skip={skip} {...rest} />;
 }
 
@@ -243,6 +251,7 @@ function OpenBody(props: {
 const MENTION_LEGEND: [string[], string][] = [
   [["J", "K"], "move"],
   [["S"], "skip"],
+  [["X"], "not now"],
   [["↵"], "open the item"],
 ];
 
@@ -338,6 +347,8 @@ interface NeedsYouProps {
   buildsTrouble: string | null;
   /** Opens a mention's work item. */
   onOpenItem: (mention: Discussion) => void;
+  /** Not now: the mention leaves Needs you, and stays in DevOps' Threads. */
+  onNotNow: (mention: Discussion) => void;
   /** Answered cards still in the outbox, oldest first. */
   sending: readonly Waiting[];
   /** Settings › Needs you & alerts › Order: how main ordered `queue`. */
@@ -416,6 +427,7 @@ export function NeedsYou(props: NeedsYouProps) {
     builds,
     buildsTrouble,
     onOpenItem,
+    onNotNow,
     sending,
     order = "least-sure",
     said,
@@ -463,6 +475,16 @@ export function NeedsYou(props: NeedsYouProps) {
   const skip = () => {
     if (after && after !== current) onOpen(after.card.id);
   };
+  const setAside = useCallback(
+    (item: Entry & { mention: Discussion }) => {
+      // The next card takes its place, for the last one the one before; without it the oldest would open.
+      const at = shown.indexOf(item);
+      const next = shown[at + 1] ?? shown[at - 1];
+      if (next) onOpen(next.card.id);
+      onNotNow(item.mention);
+    },
+    [shown, onOpen, onNotNow],
+  );
   useEffect(() => {
     if (covered) return;
     const inList = (t: EventTarget | null) => t instanceof Element && t.closest("[data-nav-list]") !== null;
@@ -481,6 +503,7 @@ export function NeedsYou(props: NeedsYouProps) {
     };
     // ↵ opens the open card's session, or a mention's item; on a button, a field or an option, Enter stays theirs.
     if (current) keys["build" in current ? "o" : "Enter"] = () => goTo(current);
+    if (current && "mention" in current) keys.x = () => setAside(current);
     const onKey = (e: KeyboardEvent) => {
       const act = keys[e.key];
       if (
@@ -506,7 +529,7 @@ export function NeedsYou(props: NeedsYouProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shown, current, after, newest, onOpen, undo, covered, goTo]);
+  }, [shown, current, after, newest, onOpen, undo, covered, goTo, setAside]);
   return (
     <section ref={section} className="kd-needs" aria-labelledby="kd-needs-title">
       <header className="kd-needs-head">
@@ -603,6 +626,7 @@ export function NeedsYou(props: NeedsYouProps) {
                 skip={shown.length > 1 ? skip : null}
                 answer={answer}
                 onOpenItem={onOpenItem}
+                onNotNow={setAside}
                 onShowSession={onShowSession}
                 onHandOff={onHandOff}
               />

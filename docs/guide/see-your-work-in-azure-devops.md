@@ -27,7 +27,7 @@ the item you are on also shows beside the list.
 ## Read an item
 
 The item's page has its description, acceptance criteria, tasks and discussion. Beside them stand its state, sprint, the
-item it is part of, branches, pull requests and attachments; in a narrow window, **Details** (D) shows those. A task also
+item it is part of, its sessions, branches, pull requests and attachments; in a narrow window, **Details** (D) shows those. A task also
 shows what its parent item has to make true, and the tasks beside it.
 
 Click a task or the item it is part of to open that one. **Esc** goes back to where you came from. ⌘R reads the
@@ -35,15 +35,16 @@ item again. To change anything, press **Open in Azure DevOps**.
 
 ## Start a session from an item
 
-1. Press S on the item in **My work**, **Sprint** or **All items**. Or press ⌘K, find it by its words or by `#` and its
-   number, and press ⌘↵.
+1. Press S on the item in **My work**, **Sprint** or **All items**, or **Start with Claude** (S) on its page. Or press
+   ⌘K, find it by its words or by `#` and its number, and press ⌘↵.
 2. Check what Claude gets to read, listed under the message box: the item, what it belongs to, its discussion, branches
    and pull requests. Press **×** to leave a part out.
 3. Pick the folder if MoonVane asks for it. It remembers the folder for the project's next item.
 4. Change the message if you like, and press **Send** (↵).
 
 The session takes the item's title as its name, and its row in the sidebar shows the item's number. While it is open, the
-item's mark in the lists shows how the session is doing, and S goes to it.
+item's mark in the lists shows how the session is doing, and S goes to it. The item's page lists its sessions in the
+sidebar, done ones too.
 
 Claude gets no way to change anything in Azure DevOps. To never give it discussions, turn off **Discussions** in
 Settings › Accounts.
@@ -80,6 +81,9 @@ Press ⇥ until **Threads** shows, or click it. It lists the discussions that me
 J and K move through the list and show the whole discussion beside it, with what waits for you marked. N goes to the next
 one that waits for you, PgUp and PgDn scroll the discussion, and ↵ opens the item. Azure DevOps remembers a mention for 30
 days; after that, only discussions on your own items show here.
+
+Press X for **Not now** when a discussion can wait: it goes to the quiet ones, until someone mentions you there again.
+Pick it there and press X to put it back. Nobody else sees this.
 
 A new mention also shows in [Needs you](answer-from-needs-you.md), and alerts like a card.
 

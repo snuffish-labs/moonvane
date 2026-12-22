@@ -103,6 +103,10 @@
 .kd-needs-actions[data-spread] {
   justify-content: space-between;
 }
+.kd-needs-actions[data-spread] > span {
+  display: flex;
+  gap: var(--space-2);
+}
 .kd-needs-said-to-you {
   margin: 0;
   font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);

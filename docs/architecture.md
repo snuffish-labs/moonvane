@@ -326,7 +326,7 @@ OS shows behind a narrow adapter from main:
   only where one press is a whole answer: Allow and Deny on an approval, or the options of a single question with at
   most four. Clicking opens the window (Needs you for a mention or a PR comment, the review for a push); `Alerts` tracks the notifications
   together, closing a card's notice when it leaves or enters the outbox, a push's once its session is opened, a
-  comment's once its pull request is seen, a mention's once it is answered, a failed build's once a later one passes, and every notice on main-window focus or quit.
+  comment's once its pull request is seen, a mention's once it is answered or set aside, a failed build's once a later one passes, and every notice on main-window focus or quit.
 
 - **Dock.** One waiting count (cards, pushes, mentions, failed builds and PR comments) drives the badge, the Dock icon and the Status ring. The Dock
   icon shows the most urgent state: waiting, then done (a turn ended while no MoonVane window was focused), then
@@ -531,8 +531,10 @@ time while it waits for you, so an edited or deleted mention stops waiting.
 
 **New mentions.** `mention-notes.ts` keeps in `devops-mentions.json` when each organization was first asked for its
 discussions. A mention written before that is `old`; one written later is `new` until you answer it. The file also has the
-ones already told of, so `onDiscussions` names each once, also after a restart. Main passes the new ones to `Alerts`, and
-the window and the menu-bar panel take them from the discussions (`newMentions` in `src/shared/cards.ts`).
+ones already told of, so `onDiscussions` names each once, also after a restart. Not now (`setAside`) keeps a mention among
+the quiet ones until a later one comes; it is kept in the same file and never sent to Azure DevOps. Main passes the new
+ones to `Alerts`, and the window and the menu-bar panel take them from the discussions (`newMentions` in
+`src/shared/cards.ts`).
 
 **One work item.** Opening an item reads it straight from main (`item.ts`), as a pull request's threads are: its text,
 discussion, tasks, pull requests and attachments, of which all but the text fail alone. Main keeps each opened item until

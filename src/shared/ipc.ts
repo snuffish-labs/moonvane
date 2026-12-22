@@ -27,6 +27,7 @@ import type {
   PushRange,
   PushRead,
   SearchRead,
+  SetAside,
   SprintRead,
   Team,
   TeamChoices,
@@ -495,6 +496,8 @@ export type DiscussionsBridge = {
   onChange(fn: (discussions: Discussions) => void, onError: (err: Error) => void): () => void;
   /** Reads them now, unless a read is on its way; `onChange` gives the answer. */
   readNow(): Promise<void>;
+  /** Not now to a mention, or that taken back, kept in the profile only; `onChange` gives what waits then. */
+  setAside(what: SetAside): Promise<void>;
 };
 
 /** The failed builds on your branches (plan DO17). */

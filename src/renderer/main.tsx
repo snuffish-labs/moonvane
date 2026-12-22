@@ -43,6 +43,7 @@ import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
 import type {
   Builds,
+  Discussion,
   Discussions,
   Inbox,
   InboxPull,
@@ -63,7 +64,7 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
-import { openSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
+import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { useOpenItems } from "./devops/open-items.js";
 import { DEVOPS_START, threadKey } from "./devops/place.js";
@@ -1342,6 +1343,10 @@ function App({ views }: { views: SessionViews }) {
   const mentions = newMentions(discussions);
   const buildsRead = useBuilds(setNotice);
   const builds = waitingBuilds(buildsRead);
+  const setAside = ({ organization, id, comment }: Discussion, aside: boolean) =>
+    void bridge()
+      .discussions.setAside({ organization, id, comment: comment.id, aside })
+      .catch((err: unknown) => setNotice(`Couldn't set #${id} aside: ${errorText(err)}`));
   const pushes = waitingPushes(sessions.map((s) => s.info));
   // The decision History opens on from the palette. Each ask counts up, so an open History starts over on it.
   const [openDecision, setOpenDecision] = useState<{ ask: number; decision: PastDecision | null }>({
@@ -1738,13 +1743,14 @@ function App({ views }: { views: SessionViews }) {
             <DevOpsView
               work={work}
               discussions={discussions}
+              onSetAside={setAside}
               now={now}
               sprint={bridge().sprint}
               search={bridge().search}
               onWords={setTabWords}
               onError={setNotice}
               items={bridge().items}
-              claude={{ sessions: openSessions(entries), onStart: startItem, onSession: setPicked }}
+              claude={{ sessions: allSessions(entries), onStart: startItem, onSession: setPicked }}
               open={workOpen}
               onOpen={setWorkOpen}
               at={workAt}
@@ -1783,9 +1789,10 @@ function App({ views }: { views: SessionViews }) {
           mentions={mentions}
           builds={builds}
           buildsTrouble={buildsTrouble(buildsRead)}
-          onOpenItem={({ organization, id, title }) => {
-            setWorkAt((was) => ({ ...was, tab: "threads", thread: threadKey({ organization, id }) }));
-            setWorkOpen([{ organization, id, title }]);
+          onNotNow={(d) => setAside(d, true)}
+          onOpenItem={(d) => {
+            setWorkAt((was) => ({ ...was, tab: "threads", thread: threadKey(d) }));
+            setWorkOpen([{ organization: d.organization, id: d.id, title: d.title }]);
             setPicked(DEVOPS);
           }}
           comments={comments}

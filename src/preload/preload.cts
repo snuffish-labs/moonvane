@@ -177,6 +177,7 @@ const bridge: MoonVaneBridge = {
   discussions: {
     onChange: (fn, onError) => subscribe("discussions:changed", "discussions:get", fn, onError),
     readNow: () => ipcRenderer.invoke("discussions:read"),
+    setAside: (what) => ipcRenderer.invoke("discussions:set-aside", what),
   },
   items: {
     known: (item) => ipcRenderer.invoke("item:known", item),

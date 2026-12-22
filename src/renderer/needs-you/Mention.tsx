@@ -11,8 +11,13 @@ export const mentionEntry = (mention: Discussion): MentionEntry => ({
 });
 
 /** The open mention: the item, what was said, and the way to it. An answer is written on the item in Azure DevOps. */
-export function MentionView(props: { mention: Discussion; onOpen: () => void; skip: (() => void) | null }) {
-  const { mention, onOpen, skip } = props;
+export function MentionView(props: {
+  mention: Discussion;
+  onOpen: () => void;
+  onNotNow: () => void;
+  skip: (() => void) | null;
+}) {
+  const { mention, onOpen, onNotNow, skip } = props;
   return (
     <>
       <p className="kd-card-note">{mention.title}</p>
@@ -21,11 +26,16 @@ export function MentionView(props: { mention: Discussion; onOpen: () => void; sk
         <Button variant="quiet" kbd="↵" onClick={onOpen}>
           Open the item
         </Button>
-        {skip && (
-          <Button variant="secondary" kbd="S" onClick={skip}>
-            Skip
+        <span>
+          <Button variant="secondary" kbd="X" onClick={onNotNow}>
+            Not now
           </Button>
-        )}
+          {skip && (
+            <Button variant="secondary" kbd="S" onClick={skip}>
+              Skip
+            </Button>
+          )}
+        </span>
       </div>
     </>
   );

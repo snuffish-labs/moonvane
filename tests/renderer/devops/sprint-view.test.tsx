@@ -160,6 +160,7 @@ async function show(...answers: (SprintRead | Error)[]) {
     <View
       work={work}
       discussions={{ state: "syncing" }}
+      onSetAside={() => {}}
       now={NOW}
       items={items}
       claude={claude}

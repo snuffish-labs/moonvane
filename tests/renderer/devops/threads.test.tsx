@@ -78,13 +78,18 @@ const none: Work = {
 
 const never = () => new Promise<never>(() => {});
 
-function View({ discussions, onReadNow }: { discussions: Discussions; onReadNow: () => void }) {
+function View(props: {
+  discussions: Discussions;
+  onReadNow: () => void;
+  onSetAside?: (thread: Discussion, aside: boolean) => void;
+}) {
+  const { discussions, onReadNow, onSetAside = () => {} } = props;
   const [open, setOpen] = useState<readonly OpenItem[]>([]);
   const [at, setAt] = useState(DEVOPS_START);
   const items = { known: async () => null, read: never, start: vi.fn(), picture: vi.fn(), organizations: vi.fn() };
   return (
     <DevOpsView
-      {...{ discussions, open, at, items, onReadNow }}
+      {...{ discussions, open, at, items, onReadNow, onSetAside }}
       work={none}
       now={NOW}
       onOpen={setOpen}
@@ -138,7 +143,10 @@ it("shows the row you move to beside the list, with the comment that waits for y
   const pane = screen.getByRole("region", { name: "Item 1" });
   expect(within(pane).getByText("#1, Anna L. asks you")).toBeTruthy();
   const comments = within(pane).getAllByRole("listitem");
-  expect(comments.map((c) => c.textContent)).toEqual(["SNYouMon 21Done", "Anna L. asks you2h agoIn which language?"]);
+  expect(comments.map((c) => c.textContent)).toEqual([
+    "SNYouMon 21Done",
+    "Anna L. asks you2h agoIn which language?Not nowX",
+  ]);
   fireEvent.focus(row("Item 3"));
   expect(screen.getByText("#3, you asked Anna L.")).toBeTruthy();
 });
@@ -218,6 +226,42 @@ it("opens the item with ↵ and comes back to its row; a click only picks it", (
   expect(row("ThreadsEsc")).toBeTruthy();
   press("Escape");
   expect(document.activeElement).toBe(row("Item 4"));
+});
+
+/** The view as main keeps it: what is set aside comes back so. */
+function Kept() {
+  const [all, setAll] = useState(ALL);
+  const onSetAside = ({ id }: Discussion, aside: boolean) =>
+    setAll((was) => was.map((d) => (d.id === id ? { ...d, mention: aside ? "aside" : "old" } : d)));
+  return <View discussions={read(all)} onReadNow={() => {}} onSetAside={onSetAside} />;
+}
+
+it("puts a discussion among the quiet ones with X, goes to the next that waits, and takes it back with X", () => {
+  render(<Kept />);
+  fireEvent.click(screen.getByRole("tab", { name: "Threads, 2" }));
+  press("x");
+  expect(screen.getByRole("tab", { name: "Threads, 1" })).toBeTruthy();
+  expect(document.activeElement).toBe(row("Item 4"));
+  // X still held down.
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "x", repeat: true });
+  expect(screen.getByRole("tab", { name: "Threads, 1" })).toBeTruthy();
+  expect(row("2 quietNobody waits for anybody").getAttribute("aria-expanded")).toBe("false");
+  // The last one has no next, so it stays, and says where it went.
+  fireEvent.click(screen.getByRole("button", { name: /^Not now/ }));
+  expect(screen.getByText("#4, Anna L. mentioned you, set aside")).toBeTruthy();
+  expect(document.activeElement).toBe(row("Item 4"));
+  press("x");
+  expect(screen.getByRole("tab", { name: "Threads, 1" })).toBeTruthy();
+  expect(screen.getByText("#4, Anna L. mentioned you")).toBeTruthy();
+});
+
+it("has nothing to set aside where nobody waits for you", () => {
+  const onSetAside = vi.fn();
+  render(<View discussions={read(ALL.slice(1, 3))} onReadNow={vi.fn()} onSetAside={onSetAside} />);
+  fireEvent.click(screen.getByRole("tab", { name: "Threads" }));
+  press("x");
+  expect(onSetAside).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: /^Not now/ })).toBeNull();
 });
 
 it("says why the mentions are missing over what could be read, and tries again", () => {

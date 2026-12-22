@@ -910,6 +910,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         builds={[]}
         buildsTrouble={null}
         onOpenItem={() => undefined}
+        onNotNow={() => undefined}
         pushes={[]}
         comments={[]}
         onOpenComment={() => undefined}

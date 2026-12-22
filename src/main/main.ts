@@ -15,6 +15,7 @@ import {
   type PullSession,
   pictureOf,
   searchOf,
+  setAsideOf,
   signInFile,
   workItemKeyOf,
 } from "@moonvane/azure-devops";
@@ -193,6 +194,7 @@ const WORK_READ = "work:read";
 const DISCUSSIONS_GET = "discussions:get";
 const DISCUSSIONS_CHANGED = "discussions:changed";
 const DISCUSSIONS_READ = "discussions:read";
+const DISCUSSIONS_SET_ASIDE = "discussions:set-aside";
 
 /** The failed builds on your branches (src/shared/ipc.ts's BuildsBridge; written in src/preload/preload.cts too). */
 const BUILDS_GET = "builds:get";
@@ -1215,6 +1217,7 @@ app.whenReady().then(async () => {
       return devOps.buildsState();
     });
     handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());
+    handle(DISCUSSIONS_SET_ASIDE, (what) => devOps.setAside(setAsideOf(what)));
     handle(ITEM_KNOWN, (item) => devOps.knownItem(workItemKeyOf(item)));
     handle(ITEM_READ, (item) => devOps.item(workItemKeyOf(item)));
     handle(ITEM_ORGANIZATIONS, () => devOps.organizations());
