@@ -5,7 +5,7 @@ import { BookOpen, Check, ExternalLink, GitBranch } from "lucide-react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { Avatar } from "./Avatar.js";
-import { newsOf, policyLines, readLine, reviewersOf, saysOf } from "./detail.js";
+import { newsOf, policyLines, readLine, reviewersOf, saysOf, yourComments } from "./detail.js";
 import { Bars } from "./FoundCells.js";
 import { closerLook } from "./found.js";
 import type { NextStep } from "./NextStep.js";
@@ -94,6 +94,7 @@ function WorkItemLink({ pull, item }: { pull: InboxPull; item: WorkItem }) {
 /** Who has voted, what the policies say, and where it is, a line each; its branch where there is room. */
 function Facts({ pull, branch }: { pull: InboxPull; branch: boolean }) {
   const items = "error" in pull.about ? [] : pull.about.workItems;
+  const yours = pull.group === "yours" ? null : yourComments(pull);
   return (
     <ul className="kd-pull-facts">
       {reviewersOf(pull).map((r) => (
@@ -117,6 +118,12 @@ function Facts({ pull, branch }: { pull: InboxPull; branch: boolean }) {
           <span className="kd-pull-fact">{text}</span>
         </li>
       ))}
+      {yours && (
+        <li data-tone={yours.failed ? "error" : undefined}>
+          <StatusRing state={yours.failed ? "error" : "idle"} size={14} />
+          <span className="kd-pull-fact">{yours.text}</span>
+        </li>
+      )}
       {"error" in pull.stats && (
         <li data-tone="error">
           <StatusRing state="error" size={14} />

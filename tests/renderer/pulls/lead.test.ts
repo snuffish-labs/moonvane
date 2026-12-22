@@ -49,6 +49,13 @@ const mine = (id: number, over: Partial<InboxPull> = {}) =>
 const lead = (...pulls: InboxPull[]) => leadOf(byNext(pulls, NOW), [], true);
 
 describe("the sentence over the pull requests", () => {
+  it("says how many of your comments the first one's push answered", () => {
+    const answered = (n: number, all: number) =>
+      lead(pull(1, { group: "updated", comments: { open: 1, yours: { answered: n, all } } })).sub;
+    expect(answered(3, 4)).toBe("Mikael has pushed, and three of your four comments are answered.");
+    expect(answered(1, 1)).toBe("Mikael has pushed, and your comment is answered.");
+  });
+
   it("says what to review next and why, then what is wrong with your own", () => {
     expect(
       lead(pull(1, { group: "updated" }), pull(2), mine(3, { conflicts: true }), mine(4, { toWorkThrough: 2 })),

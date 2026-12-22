@@ -119,6 +119,10 @@
 .kd-pull-step > .kd-button {
   position: relative;
 }
+.kd-pull-comments {
+  color: var(--fg);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
 .kd-pull-build {
   display: grid;
   place-items: center start;
@@ -281,7 +285,7 @@
   margin-top: var(--space-4);
 }
 /* Its initials say who it is where there is no room for the name. */
-@container (max-width: 900px) {
+@container (max-width: 1100px) {
   .kd-pull-author > :last-child {
     display: none;
   }

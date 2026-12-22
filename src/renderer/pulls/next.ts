@@ -73,8 +73,31 @@ const buildFailed = (p: InboxPull) => mustPass(p).some((c) => c.about === "build
 /** Those whose vote counts: not who wrote it, whom Azure DevOps also lets vote, nor who declined to review. */
 export const voters = (p: InboxPull) => p.reviewers.filter((r) => r.id !== p.author.id && !r.declined);
 
-/** Reasons in fewer words, where a row has more to say after them. */
-const SHORT: Partial<Record<Why, string>> = { pushed: "New push", "last-vote": "Your vote is left" };
+/** How many of your comments are answered, once one is. Azure DevOps doesn't say by which push, or whether you settled it yourself. */
+export function answersOf({ comments }: InboxPull): { answered: number; all: number } | null {
+  return "error" in comments || comments.yours.answered === 0 ? null : comments.yours;
+}
+
+/** The push in fewer words, where a row has more to say after them. */
+function shortPush(p: InboxPull): string {
+  const answers = answersOf(p);
+  return answers ? `${answers.answered} of ${answers.all} answered` : "New push";
+}
+
+/** The reason of a review in fewer words. */
+function shortly({ why, text }: Reason, p: InboxPull): string {
+  if (why === "pushed") return shortPush(p);
+  return why === "last-vote" ? "Your vote is left" : text;
+}
+
+/** A push since the last review, `whose` it was: in fewer words where how far you have `read` follows. */
+function newPush(p: InboxPull, whose: string, read: string): string {
+  if (read) return `${shortPush(p)}${read}`;
+  const answers = answersOf(p);
+  if (answers?.all === 1) return "Your comment is answered";
+  if (answers) return `${answers.answered} of your ${answers.all} comments answered`;
+  return `New push since ${whose} review`;
+}
 
 /** A teammate's pull request whose review is yours to do. */
 function toReview(p: InboxPull, now: number): Place {
@@ -82,15 +105,14 @@ function toReview(p: InboxPull, now: number): Place {
   const pushed = p.group === "updated";
   // Started, not finished: how far you are, as PullReview counts it.
   const read = p.viewed ? `, ${p.viewed.seen} of ${p.viewed.files} read` : "";
-  const said = (why: Why, text: string) => (read ? `${SHORT[why] ?? text}${read}` : text);
   if (p.askedAs !== p.me) {
-    if (pushed) return place(3, "team", read ? `New push${read}` : "New push since your team's review");
+    if (pushed) return place(3, "team", newPush(p, "your team's", read));
     return place(3, "team", `Asks your team${read}`);
   }
-  if (pushed) return place(0, "pushed", said("pushed", "New push since your review"));
+  if (pushed) return place(0, "pushed", newPush(p, "your", read));
   const others = voters(p).filter((r) => r.id !== p.askedAs);
   if (others.length > 0 && others.every((r) => r.vote > 0))
-    return place(1, "last-vote", said("last-vote", "Only your vote is missing"));
+    return place(1, "last-vote", read ? `Your vote is left${read}` : "Only your vote is missing");
   return place(2, "waited", `${waited(p.created, now)}${read}`);
 }
 
@@ -223,7 +245,7 @@ function inStack({ item, on, under }: Stacked<Placed>): NextPull {
     return { ...entry, reason: plain(`Review !${on.id} first`, "stacked") };
   // How far you are says more, and the ones that build on it stand right under it.
   if (under === 0 || pull.viewed) return entry;
-  const text = `${SHORT[reason.why] ?? reason.text}, ${under} more ${under === 1 ? "builds" : "build"} on it`;
+  const text = `${shortly(reason, pull)}, ${under} more ${under === 1 ? "builds" : "build"} on it`;
   return { ...entry, reason: { ...reason, text } };
 }
 
