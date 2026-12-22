@@ -1,0 +1,73 @@
+/* The pull requests as one list (boards PL-*): what only they have, on top of the shared list in groups. */
+.kd-pull-lead {
+  margin: 0;
+  font: 700 var(--text-lead) / var(--leading-lead) var(--font-ui);
+}
+.kd-pull-author {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-pull-author > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-pull-why {
+  display: block;
+  overflow: hidden;
+  color: var(--fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-pull-why[data-quiet] {
+  color: var(--fg-2);
+}
+.kd-pull-why[data-tone="error"] {
+  color: var(--error);
+}
+.kd-pull-why[data-tone="success"] {
+  color: var(--success);
+}
+.kd-pull-why[data-tone]:not([data-quiet]) {
+  font-weight: 600;
+}
+.kd-pull-why > svg {
+  width: var(--ring-sm);
+  height: var(--ring-sm);
+  margin-right: var(--space-1);
+  vertical-align: middle;
+  stroke-width: var(--stroke-4);
+}
+.kd-pull-votes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-half);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-pull-build {
+  display: grid;
+  place-items: center start;
+}
+.kd-pull-build > svg:not(.kd-ring) {
+  width: var(--ring-md);
+  height: var(--ring-md);
+  color: var(--fg);
+}
+.kd-pull-build > .kd-pull-running {
+  color: var(--working);
+}
+.kd-pull-running > circle {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: var(--ring-stroke);
+}
+.kd-pull-running > path {
+  fill: currentcolor;
+}
+/* Its initials say who it is where there is no room for the name. */
+@container (max-width: 900px) {
+  .kd-pull-author > :last-child {
+    display: none;
+  }
+}

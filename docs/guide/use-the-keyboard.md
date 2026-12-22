@@ -53,8 +53,8 @@ To go to a session, type `session` and its name, or letters from it. Each comman
 
 ## Look up a key
 
-![The Keyboard shortcuts sheet open on the Session tab: a search field for every scope, the tabs Everywhere, Needs you, Session, Screen, PR review, DevOps and After Space, and each key with what it does](images/shortcuts.png#gh-dark-mode-only)
-![The Keyboard shortcuts sheet open on the Session tab: a search field for every scope, the tabs Everywhere, Needs you, Session, Screen, PR review, DevOps and After Space, and each key with what it does](images/shortcuts-latte.png#gh-light-mode-only)
+![The Keyboard shortcuts sheet open on the Session tab: a search field for every scope, the tabs Everywhere, Needs you, PRs, Session, Screen, PR review, DevOps and Space, and each key with what it does](images/shortcuts.png#gh-dark-mode-only)
+![The Keyboard shortcuts sheet open on the Session tab: a search field for every scope, the tabs Everywhere, Needs you, PRs, Session, Screen, PR review, DevOps and Space, and each key with what it does](images/shortcuts-latte.png#gh-light-mode-only)
 
 Press `?`. The sheet opens on the tab for the view behind it. Type to search every tab at once; Tab and ⇧Tab step
 through the tabs. **Keyboard settings** opens Settings › Keyboard.

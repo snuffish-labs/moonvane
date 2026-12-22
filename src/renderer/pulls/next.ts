@@ -13,8 +13,25 @@ export const NEXT_GROUPS = [
 ] as const;
 export type NextGroup = (typeof NEXT_GROUPS)[number]["group"];
 
+/** What a reason is about, for the sentence over the list. */
+export type Why =
+  /* Yours to review. */
+  | "pushed"
+  | "last-vote"
+  | "waited"
+  | "team"
+  /* Yours to fix. */
+  | "conflict"
+  | "build"
+  | "comments"
+  | "against"
+  | "policy"
+  | "reviewers"
+  /* Nothing for you to do but merge or wait. */
+  | "rest";
+
 /** Why a pull request stands where it does. */
-export type Reason = { text: string; tone: "error" | "success" | null };
+export type Reason = { why: Why; text: string; tone: "error" | "success" | null };
 
 /** Where a pull request stands: its group, its place there (lower first), and why; null for a draft with no news. */
 type Place = { group: NextGroup; rank: number; reason: Reason | null };
@@ -24,13 +41,12 @@ export type NextPull = { pull: InboxPull; group: NextGroup; reason: Reason | nul
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-const plain = (text: string): Reason => ({ text, tone: null });
-const bad = (text: string): Reason => ({ text, tone: "error" });
-const good = (text: string): Reason => ({ text, tone: "success" });
+const plain = (text: string, why: Why = "rest"): Reason => ({ why, text, tone: null });
+const bad = (text: string, why: Why = "rest"): Reason => ({ why, text, tone: "error" });
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** A person's first name, also from "Lind, Anna", and a team's own name from Azure DevOps' "[Shop]\Web". */
-function shortName(name: string): string {
+export function shortName(name: string): string {
   if (name.startsWith("[")) return name.slice(name.lastIndexOf("\\") + 1);
   const first = name.includes(",") ? name.slice(name.indexOf(",") + 1).trim() : name;
   return first.split(" ")[0] || name;
@@ -48,17 +64,17 @@ const mustPass = (p: InboxPull) => ("error" in p.checks ? [] : p.checks.list.fil
 const buildFailed = (p: InboxPull) => mustPass(p).some((c) => c.about === "build" && c.state === "failed");
 
 /** Those whose vote counts: not who wrote it, whom Azure DevOps also lets vote, nor who declined to review. */
-const voters = (p: InboxPull) => p.reviewers.filter((r) => r.id !== p.author.id && !r.declined);
+export const voters = (p: InboxPull) => p.reviewers.filter((r) => r.id !== p.author.id && !r.declined);
 
 /** A teammate's pull request whose review is yours to do. */
 function toReview(p: InboxPull, now: number): Place {
-  const place = (rank: number, text: string): Place => ({ group: "review", rank, reason: plain(text) });
+  const place = (rank: number, why: Why, text: string): Place => ({ group: "review", rank, reason: plain(text, why) });
   const pushed = p.group === "updated";
-  if (p.askedAs !== p.me) return place(3, pushed ? "New push since your team's review" : "Asks your team");
-  if (pushed) return place(0, "New push since your review");
+  if (p.askedAs !== p.me) return place(3, "team", pushed ? "New push since your team's review" : "Asks your team");
+  if (pushed) return place(0, "pushed", "New push since your review");
   const others = voters(p).filter((r) => r.id !== p.askedAs);
-  if (others.length > 0 && others.every((r) => r.vote > 0)) return place(1, "Only your vote is missing");
-  return place(2, waited(p.created, now));
+  if (others.length > 0 && others.every((r) => r.vote > 0)) return place(1, "last-vote", "Only your vote is missing");
+  return place(2, "waited", waited(p.created, now));
 }
 
 /** What a teammate's pull request waits for after your vote. */
@@ -86,15 +102,18 @@ function theirs(p: InboxPull, now: number): Place {
 
 /** What stops your own pull request until you do something, the hardest stop first. */
 function stopped(p: InboxPull): { rank: number; reason: Reason } | null {
-  if (p.conflicts) return { rank: 0, reason: bad(`Conflicts with ${p.target}`) };
-  if (buildFailed(p)) return { rank: 1, reason: bad("Build failed") };
-  if (p.toWorkThrough) return { rank: 2, reason: plain(`${count(p.toWorkThrough, "comment")} to answer`) };
+  if (p.conflicts) return { rank: 0, reason: bad(`Conflicts with ${p.target}`, "conflict") };
+  if (buildFailed(p)) return { rank: 1, reason: bad("Build failed", "build") };
+  if (p.toWorkThrough) return { rank: 2, reason: plain(`${count(p.toWorkThrough, "comment")} to answer`, "comments") };
   const no = voters(p).find((r) => r.vote < 0);
   if (no)
-    return { rank: 3, reason: plain(`${shortName(no.name)} ${no.vote === -10 ? "rejected it" : "waits for you"}`) };
+    return {
+      rank: 3,
+      reason: plain(`${shortName(no.name)} ${no.vote === -10 ? "rejected it" : "waits for you"}`, "against"),
+    };
   const rule = mustPass(p).find((c) => c.about === "other" && c.state === "failed");
-  if (rule) return { rank: 4, reason: bad(`${rule.name} fails`) };
-  if (voters(p).length === 0) return { rank: 5, reason: plain("No reviewers yet") };
+  if (rule) return { rank: 4, reason: bad(`${rule.name} fails`, "policy") };
+  if (voters(p).length === 0) return { rank: 5, reason: plain("No reviewers yet", "reviewers") };
   return null;
 }
 
@@ -117,7 +136,7 @@ function onItsWay(p: InboxPull): Place {
   if (required.length > 0) return others(missingVotes(required));
   if (!enough || !approved) {
     if (left.length > 0) return others(missingVotes(left));
-    return { group: "stuck", rank: 5, reason: plain("Needs one more reviewer") };
+    return { group: "stuck", rank: 5, reason: plain("Needs one more reviewer", "reviewers") };
   }
   // What isn't known never looks like a pass.
   if ("error" in p.checks) return others("Approved, but the checks couldn't be read");
@@ -126,7 +145,11 @@ function onItsWay(p: InboxPull): Place {
     return others(waits.about === "build" ? "Approved, the build is running" : `Approved, waits for ${waits.name}`);
   if (p.toWorkThrough === null) return others("Approved, comments not read yet");
   if (p.conflicts === null) return others("Approved, not checked for conflicts yet");
-  return { group: "ready", rank: 0, reason: good(p.checks.build === "passed" ? "Approved, build passed" : "Approved") };
+  return {
+    group: "ready",
+    rank: 0,
+    reason: { why: "rest", text: p.checks.build === "passed" ? "Approved, build passed" : "Approved", tone: "success" },
+  };
 }
 
 function yours(p: InboxPull): Place {

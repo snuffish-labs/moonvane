@@ -1,54 +1,90 @@
-// A list in groups (DevOps board parts, plan DO2): each group's heading with its count, then its rows on one tile. The
+// A list in groups (DESIGN.md "List in groups"): each group's heading with its count, then its rows on one tile. The
 // columns are the list's own: a view names them in its `columns`, and every group of it lines up. A row can hold more
-// than its title and cells, so a pull request's row fits too.
+// than its title and cells, so a pull request's row and a work item's fit alike.
 
-import { type ReactNode, useId } from "react";
+import { ChevronRight } from "lucide-react";
+import { type ComponentProps, createContext, type MouseEvent, type ReactNode, useContext, useId, useRef } from "react";
+import { ContextMenu } from "../../ui/components/Menu.js";
 import "./list.css";
 
 /** What a cell shows, which says how it is set: words, a number in mono at the right, or an action. */
 export type Column = {
   name: string;
-  /** Its width as a grid track, such as `64px`. */
+  /** Its width as a grid track, such as `64px`; `narrow` in a list under 900 px and `ultra` from 1500 px. */
   width: string;
+  narrow?: string;
+  ultra?: string;
   numeric?: boolean;
-  /** Left out when the list is narrower than 960 px. */
+  /** Left out when the list is narrower than 900 px, or than 1500 px. */
   wideOnly?: boolean;
+  ultraOnly?: boolean;
+  /** Its name isn't written over it: what it holds says it. */
+  quiet?: boolean;
 };
 
 /** The grid tracks of `columns`, after the row's icon and its title. */
-const tracks = (columns: readonly Column[]) => `var(--ring-md) minmax(0, 1fr) ${columns.map((c) => c.width).join(" ")}`;
+const tracks = (widths: readonly string[]) => `var(--ring-md) minmax(34%, 1fr) ${widths.join(" ")}`;
 
-export function GroupedList(props: { columns: readonly Column[]; children: ReactNode }) {
-  const { columns, children } = props;
+/** Whether the list wraps its titles. */
+const Roomy = createContext(false);
+
+export function GroupedList(props: {
+  columns: readonly Column[];
+  /** A long title wraps instead of being cut, with more room between the groups. */
+  roomy?: boolean;
+  children: ReactNode;
+}) {
+  const { columns, roomy, children } = props;
   const style = {
-    "--kd-list-columns": tracks(columns),
-    "--kd-list-narrow": tracks(columns.filter((c) => !c.wideOnly)),
+    "--kd-list-columns": tracks(columns.filter((c) => !c.ultraOnly).map((c) => c.width)),
+    "--kd-list-narrow": tracks(columns.filter((c) => !c.wideOnly && !c.ultraOnly).map((c) => c.narrow ?? c.width)),
+    "--kd-list-ultra": tracks(columns.map((c) => c.ultra ?? c.width)),
   } as React.CSSProperties;
   return (
-    <div className="kd-list" style={style} data-nav-list=".kd-list-title">
-      {children}
+    <div className="kd-list" data-roomy={roomy} style={style} data-nav-list=".kd-list-title">
+      <Roomy value={roomy ?? false}>{children}</Roomy>
     </div>
   );
 }
+
+const shown = (c: Column) => ({
+  "data-numeric": c.numeric,
+  "data-wide-only": c.wideOnly,
+  "data-ultra-only": c.ultraOnly,
+});
 
 /** A group: `heads` are the columns' names, which only the list's first group shows. */
 export function ListGroup(props: {
   title: string;
   count: number;
   heads: readonly Column[] | null;
+  /** What stands before the title, such as a ring that says the group waits on you. */
+  icon?: ReactNode;
+  /** Folds the group to its `ListFold` line; without it the group is always open. */
+  onFold?: () => void;
   children: ReactNode;
 }) {
-  const { title, count, heads, children } = props;
+  const { title, count, heads, icon, onFold, children } = props;
   const id = useId();
+  const words = `${title}, ${count}`;
   return (
     <section className="kd-list-group" aria-labelledby={id}>
       <div className="kd-list-head">
+        <span className="kd-list-mark">
+          {onFold ? <ChevronRight className="kd-list-chevron" data-open="" aria-hidden="true" /> : icon}
+        </span>
         <h2 id={id} className="kd-list-caps">
-          {title}, {count}
+          {onFold ? (
+            <button type="button" aria-expanded="true" onClick={onFold}>
+              {words}
+            </button>
+          ) : (
+            words
+          )}
         </h2>
         {heads?.map((c) => (
-          <span key={c.name} data-numeric={c.numeric} data-wide-only={c.wideOnly}>
-            {c.name}
+          <span key={c.name} {...shown(c)}>
+            {!c.quiet && c.name}
           </span>
         ))}
       </div>
@@ -57,41 +93,115 @@ export function ListGroup(props: {
   );
 }
 
+/** Groups folded to a line each, on one tile. */
+export function ListFolds({ children }: { children: ReactNode }) {
+  return <ul className="kd-list-rows">{children}</ul>;
+}
+
+/** A folded group: how many it holds, and what matters in it. */
+export function ListFold(props: {
+  title: string;
+  note: string;
+  picked: boolean;
+  onFocus: () => void;
+  onOpen: () => void;
+}) {
+  const { title, note, picked, onFocus, onOpen } = props;
+  return (
+    <li>
+      <div className="kd-list-row kd-list-fold">
+        <ChevronRight className="kd-list-chevron" aria-hidden="true" />
+        <span className="kd-list-name">
+          <button
+            type="button"
+            className="kd-list-title"
+            aria-expanded="false"
+            tabIndex={picked ? 0 : -1}
+            data-view-focus={picked || undefined}
+            onFocus={onFocus}
+            onClick={onOpen}
+          >
+            {title}
+          </button>
+          <span className="kd-list-note">{note}</span>
+        </span>
+      </div>
+    </li>
+  );
+}
+
 /** One row: `cells` in the order of the list's columns. Its title is a button that the whole row answers to. */
 export function ListRow(props: {
   icon: ReactNode;
   title: string;
-  /** Its number as Azure DevOps writes it, such as `!1482`. */
+  /** Its number as Azure DevOps writes one, such as `!1482`. */
   number: string;
-  onOpen: () => void;
   /** The row that Tab lands on, and that has focus as the view opens. */
   picked: boolean;
   onFocus: () => void;
+  onOpen: () => void;
   columns: readonly Column[];
+  /** Undefined for a column the row has nothing for: in the first one, the title takes its room. */
   cells: readonly ReactNode[];
+  /** Its right-click menu. */
+  menu?: Pick<ComponentProps<typeof ContextMenu>, "top" | "groups">;
 }) {
-  const { icon, title, number, onOpen, picked, onFocus, columns, cells } = props;
-  return (
-    <li className="kd-list-row">
-      {icon}
-      <span className="kd-list-name">
-        <button
-          type="button"
-          className="kd-list-title"
-          onClick={onOpen}
-          tabIndex={picked ? 0 : -1}
-          data-view-focus={picked || undefined}
-          onFocus={onFocus}
-        >
+  const { icon, title, number, picked, onFocus, onOpen, columns, cells, menu } = props;
+  const id = useId();
+  const focus = {
+    // Its name is the title; the number and the cells follow it, for who hears the row instead of seeing it.
+    "aria-describedby": [`${id}n`, ...cells.map((_, i) => `${id}${i}`)].join(" "),
+    "aria-current": picked || undefined,
+    tabIndex: picked ? 0 : -1,
+    "data-view-focus": picked || undefined,
+    onFocus,
+  };
+  const name = useRef<HTMLButtonElement>(null);
+  const onCell = (e: MouseEvent) => {
+    if (!(e.target instanceof Element && e.target.closest("[title]"))) return;
+    // A click made here doesn't focus the title as the pointer's own does, and the row's keys act where the focus is.
+    name.current?.focus();
+    name.current?.click();
+  };
+  const spans = cells[0] === undefined;
+  // A button is a box of its own: once its title wraps, only a number inside it follows the last word.
+  const wraps = useContext(Roomy);
+  const numbered = (
+    // Inside the button it is hidden there: it describes the button, and would be read twice.
+    <span id={`${id}n`} className="kd-list-number" aria-hidden={wraps || undefined}>
+      {number}
+    </span>
+  );
+  const row = (
+    <>
+      <span className="kd-list-mark">{icon}</span>
+      <span className="kd-list-name" data-spans={spans || undefined}>
+        <button ref={name} type="button" className="kd-list-title" title={title} onClick={onOpen} {...focus}>
           {title}
-        </button>{" "}
-        <span className="kd-list-number">{number}</span>
+          {wraps && <> {numbered}</>}
+        </button>
+        {!wraps && numbered}
       </span>
-      {columns.map((c, i) => (
-        <span key={c.name} className="kd-list-cell" data-numeric={c.numeric} data-wide-only={c.wideOnly}>
-          {cells[i]}
-        </span>
-      ))}
+      {columns.map(
+        (c, i) =>
+          !(spans && i === 0) && (
+            // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, by key too; a cell with a tooltip stands over it and hands its click on.
+            <span key={c.name} id={`${id}${i}`} className="kd-list-cell" onClick={onCell} {...shown(c)}>
+              {cells[i]}
+            </span>
+          ),
+      )}
+    </>
+  );
+  return (
+    <li data-picked={picked || undefined}>
+      {menu ? (
+        <ContextMenu className="kd-list-row" {...menu}>
+          {row}
+        </ContextMenu>
+      ) : (
+        <div className="kd-list-row">{row}</div>
+      )}
     </li>
   );
 }

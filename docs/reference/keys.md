@@ -75,6 +75,14 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | U | Undo the last answer while it waits to send |
 | / | Go to the filters |
 
+## PRs
+
+| Keys | Does |
+| --- | --- |
+| ↵ | Start the review, or work through the comments on your own |
+| N | Go to the next one to review |
+| L / H | Open a folded group, or fold the group |
+
 ## Session
 
 | Keys | Does |
@@ -159,7 +167,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | D | Show or hide a work item's details, in a narrow window |
 | ⌘R | Read your work, or the open work item, from Azure DevOps again |
 
-## After Space
+## Space
 
 | Keys | Does |
 | --- | --- |

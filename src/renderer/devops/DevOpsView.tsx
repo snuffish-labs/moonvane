@@ -139,7 +139,7 @@ function MyWork(props: Rows & { items: readonly WorkItemRow[]; now: number }) {
           </p>
         )}
       </div>
-      <GroupedList columns={COLUMNS}>
+      <GroupedList columns={COLUMNS} roomy>
         {groups.map((g, at) => (
           <ListGroup key={g.title} title={g.title} count={g.items.length} heads={at === 0 ? COLUMNS : null}>
             {g.items.map((i) => (
