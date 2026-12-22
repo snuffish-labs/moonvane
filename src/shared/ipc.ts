@@ -58,7 +58,7 @@ import type { ClaudeDefaults, ProjectOverrides, RuleList } from "../main/setting
 import type { ClaudeAccountState } from "../main/settings/claude-token.js";
 import type { PastAsk, Waiting } from "./cards.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
-import type { OpenAt, QueueOrder, Settings, WorkingSpinner } from "./settings.js";
+import type { OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner } from "./settings.js";
 import type { Switch } from "./switches.js";
 import type { Target, Workspace } from "./workspaces.js";
 
@@ -468,6 +468,10 @@ export type SprintBridge = {
   teams(): Promise<TeamChoices>;
   /** Follows a team, as Settings › Accounts' Your team does. */
   follow(team: Team): Promise<void>;
+  /** Calls `fn` with how each team's sprints show now and after each change; returns an unsubscribe. */
+  onLooks(fn: (looks: Settings["sprintLooks"]) => void, onError: (err: Error) => void): () => void;
+  /** Remembers how the sprints of a team show, by its "organization/team id"; `onLooks` gives it back. */
+  look(team: string, look: SprintLook): Promise<void>;
 };
 
 /** Your open work items for the main window (plan DO2); main answers only MoonVane's page. */

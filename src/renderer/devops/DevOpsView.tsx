@@ -4,6 +4,7 @@
 import type { Team, Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ItemsBridge, SprintBridge } from "../../shared/ipc.js";
+import type { Settings, SprintLook } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -18,6 +19,7 @@ import { Reading } from "./Reading.js";
 import { sprintKey } from "./sprint/SprintNav.js";
 import { SprintBand, SprintHead, SprintPage, sprintWords } from "./sprint/SprintTab.js";
 import { useSprint } from "./sprint/useSprint.js";
+import { FIRST_LOOK, viewKey } from "./sprint/ViewMenu.js";
 import { TypeIcon } from "./TypeIcon.js";
 import { WorkBand } from "./WorkBand.js";
 import { ageSince, agoSince } from "./when.js";
@@ -148,6 +150,21 @@ function Body({ work, now, rows, ...actions }: Actions & { work: Work; now: numb
 const TABS = ["work", "sprint"] as const;
 type Tab = DevOpsAt["tab"];
 
+/** How the sprint of the team shows, as you last picked for that team. */
+function useLook(sprint: SprintBridge, team: Team | null, onError: (message: string) => void) {
+  const [looks, setLooks] = useState<Settings["sprintLooks"]>({});
+  useEffect(
+    () => sprint.onLooks(setLooks, (err) => onError(`Couldn't read how your sprints show: ${err.message}`)),
+    [sprint, onError],
+  );
+  const key = `${team?.organization}/${team?.id}`;
+  const onLook = (look: SprintLook) =>
+    void sprint
+      .look(key, look)
+      .catch((err: unknown) => onError(`Couldn't remember how the sprint shows: ${errorText(err)}`));
+  return { look: looks[key] ?? FIRST_LOOK, onLook };
+}
+
 export function DevOpsView(
   props: Actions & {
     work: Work;
@@ -223,12 +240,13 @@ export function DevOpsView(
       const { current } = view;
       if (e.defaultPrevented || typing(e.target) || !(e.target instanceof Node) || !current) return;
       if (!current.contains(e.target) && !e.target.contains(current)) return;
-      if (inSprint && sprintKey(e, state, goTo)) return;
+      if (inSprint && (sprintKey(e, state, goTo) || viewKey(e, current))) return;
       stepTabs(e, TABS, tab, setTab);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [readable, tab, setTab, inSprint, state, goTo]);
+  const { look, onLook } = useLook(sprint, team, onError);
   const follow = (to: Team) =>
     void sprint.follow(to).catch((err: unknown) => onError(`Couldn't follow ${to.name}: ${errorText(err)}`));
   const names: Record<Tab, string> = {
@@ -296,6 +314,8 @@ export function DevOpsView(
             now={now}
             place={place}
             onPlace={(change) => onAt((was) => ({ ...was, place: change(was.place) }))}
+            look={look}
+            onLook={onLook}
             onOpen={(next) => onOpen([next])}
             onReadNow={readSprint}
             onGoTo={goTo}

@@ -872,6 +872,7 @@ const settingsStore = new MainSettings({
     workingSpinner: (spinner) => win?.webContents.send(SPINNER_CHANGED, spinner),
     vimKeys: (vim) => win?.webContents.send(VIM_CHANGED, vim),
     team: (team) => win?.webContents.send("sprint:team-changed", team),
+    sprintLooks: (looks) => win?.webContents.send("sprint:looks-changed", looks),
     repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
   },
   onSettingsChanged: () => {

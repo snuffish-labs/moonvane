@@ -297,6 +297,8 @@ export function serveSprint(deps: {
   });
   handle("sprint:teams", () => devOps.teams());
   handle("sprint:follow", (team) => settings.set("team", team));
+  handle("sprint:looks", () => settings.current.sprintLooks);
+  handle("sprint:look", (team, look) => settings.set("sprintLook", { team, look }));
 }
 
 export interface ServeClaudeAccountDeps<HandleEvent> {

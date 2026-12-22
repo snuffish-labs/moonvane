@@ -12,10 +12,11 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
+import type { Settings, SprintLook } from "../../../src/shared/settings.js";
 
 afterEach(cleanup);
 // jsdom has none, and an opened menu scrolls to its first item.
@@ -95,9 +96,15 @@ function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen" |
   return <DevOpsView {...props} open={open} onOpen={setOpen} at={at} onAt={setAt} />;
 }
 
+let looks: Settings["sprintLooks"] = {};
+beforeEach(() => {
+  looks = {};
+});
+
 /** DevOps with its Sprint tab open. `answers` are what Azure DevOps says to each read, the last one from then on. */
 async function show(...answers: (SprintRead | Error)[]) {
   const first = answers[0];
+  let pushLooks: (all: typeof looks) => void = () => {};
   let push: (team: Team | null) => void = () => {};
   const teams = vi.fn(
     async (): Promise<TeamChoices> => ({
@@ -123,6 +130,15 @@ async function show(...answers: (SprintRead | Error)[]) {
     read,
     teams,
     follow: vi.fn(async (team: Team) => push(team)),
+    onLooks: (fn: typeof pushLooks) => {
+      pushLooks = fn;
+      fn(looks);
+      return () => {};
+    },
+    look: vi.fn(async (team: string, look: SprintLook) => {
+      looks = { ...looks, [team]: look };
+      pushLooks(looks);
+    }),
   };
   const words = { onSprint: vi.fn(), onError: vi.fn(), onSignIn: vi.fn() };
   const items = {
@@ -392,4 +408,61 @@ it("says which sprint couldn't be read, and lets you go to another", async () =>
   expect(screen.queryByRole("button", { name: "Item 1" })).toBeNull();
   fireEvent.keyDown(document.body, { key: "[" });
   expect(await screen.findByRole("button", { name: "Item 1" })).toBeTruthy();
+});
+
+/** Picks an item of the View menu, which V opens and which stays open for more of what it shows. */
+async function pick(role: "menuitemradio" | "menuitemcheckbox", name: string | RegExp) {
+  if (!screen.queryByRole("menu", { hidden: true })) fireEvent.keyDown(document.body, { key: "v" });
+  const menu = await screen.findByRole("menu", { hidden: true });
+  await act(async () => void fireEvent.click(within(menu).getByRole(role, { name, hidden: true })));
+}
+const ANA = { name: "Ana Lind", me: false };
+const SAM = { name: "Sam Nord", me: true };
+
+it("groups the sprint by person or type, and is the same after a restart and in another sprint", async () => {
+  const items = [
+    item(1, 0),
+    item(2, 7, { assigned: ANA, type: "Bug" }),
+    item(4, 0, { assigned: SAM }),
+    item(3, 8, finished),
+  ];
+  await show(readOf(sprint({ items })));
+  await pick("menuitemradio", "Person");
+  expect(groups()).toEqual(["One item hasn’t moved for seven days", "Sam Nord, 1", "Ana Lind, 1", "Nobody, 1"]);
+  expect(row("Item 2").textContent).toContain("Nothing moved for 7 days");
+  expect(screen.getByRole("button", { name: "1 done" })).toBeTruthy();
+  await pick("menuitemradio", "Type");
+  expect(groups().slice(1)).toEqual(["Bug, 1", "User Story, 2"]);
+  cleanup();
+
+  const past = sprint({ ...name(50), items: [item(1, 12, finished), item(2, 12)] });
+  await show(readOf(sprint({ items })), readOf(past));
+  expect(groups().slice(1)).toEqual(["Bug, 1", "User Story, 2"]);
+  fireEvent.keyDown(document.body, { key: "[" });
+  expect(await screen.findByText("Sprint 50 finished one of two items")).toBeTruthy();
+  expect(groups().slice(1)).toEqual(["User Story, 2"]);
+  fireEvent.keyDown(document.body, { key: "v" });
+  expect(await screen.findByText("Not finished, done")).toBeTruthy();
+  // Whose they are is asked only of the current sprint.
+  expect(screen.queryByRole("menuitemcheckbox", { name: "Only mine", hidden: true })).toBeNull();
+});
+
+it("hides the done items or all but bugs, and says when that hides everything", async () => {
+  await show(readOf(sprint()));
+  await pick("menuitemcheckbox", "Done items");
+  expect(screen.queryByRole("button", { name: "1 done" })).toBeNull();
+  expect(screen.getByRole("button", { name: /Group by progress, filtered/ })).toBeTruthy();
+  await pick("menuitemcheckbox", "Only mine");
+  expect(screen.getByRole("radio", { name: "Mine", checked: true })).toBeTruthy();
+  await pick("menuitemcheckbox", "Bugs only");
+  expect(screen.getByText("The View menu hides every item of yours in Sprint 51.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show them all" }));
+  expect(await screen.findByRole("button", { name: "Item 2" })).toBeTruthy();
+});
+
+it("says when it can't remember how the sprint shows", async () => {
+  const { look, onError } = await show(readOf(sprint()));
+  look.mockRejectedValueOnce(new Error("The disk is full."));
+  await pick("menuitemradio", "Type");
+  expect(onError).toHaveBeenCalledWith("Couldn't remember how the sprint shows: The disk is full.");
 });

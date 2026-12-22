@@ -61,7 +61,14 @@ function show(work: Work, read: (key: WorkItemKey) => Promise<WorkItemDetails> =
       work={work}
       now={NOW}
       items={items}
-      sprint={{ onTeam: () => () => {}, read: never, teams: never, follow: never }}
+      sprint={{
+        onTeam: () => () => {},
+        read: never,
+        teams: never,
+        follow: never,
+        onLooks: () => () => {},
+        look: never,
+      }}
       onSprint={() => {}}
       onError={() => {}}
       onReadNow={onReadNow}

@@ -79,6 +79,12 @@ export type HlPanes = (typeof HL_PANES)[number];
 /** The usage percentages the footer's meters can warn at; the Settings row offers these and Off. */
 export const USAGE_WARNINGS = [50, 80, 90] as const;
 
+/** What a sprint's items are grouped by; progress is what stands still, moves and is done. */
+export const SPRINT_GROUPS = ["progress", "person", "type"] as const;
+export type SprintGroup = (typeof SPRINT_GROUPS)[number];
+/** How a team's sprints show: DevOps' View menu. */
+export type SprintLook = { group: SprintGroup; mine: boolean; done: boolean; bugsOnly: boolean };
+
 export type Settings = {
   /** System follows the OS; Mocha and Latte pin the whole app, vc's panes and screens included. */
   theme: Theme;
@@ -129,6 +135,8 @@ export type Settings = {
   itemFolders: Record<string, string>;
   /** The Azure DevOps team whose sprint you follow (plan DO3); null until you pick one in Settings › Accounts. */
   team: Team | null;
+  /** How each team's sprints show (plan DO6), by "organization/team id"; a team without one shows as at first. */
+  sprintLooks: Record<string, SprintLook>;
   /** Claude Code sessions archived in History (plan M2 H2): it hides them until restored; their transcripts stay. */
   archivedSessions: string[];
   /** Settings › Vim's Hint letters. */
@@ -181,6 +189,7 @@ export const DEFAULT_SETTINGS: Settings = {
   repoCheckouts: {},
   itemFolders: {},
   team: null,
+  sprintLooks: {},
   systemJump: true,
   notifications: true,
   dockBadge: true,
@@ -230,6 +239,7 @@ export async function readSettings(file: string): Promise<Settings> {
     repoCheckouts = {},
     itemFolders = {},
     team = null,
+    sprintLooks = {},
     usageWarning = DEFAULT_SETTINGS.usageWarning,
     undoWindow = DEFAULT_SETTINGS.undoWindow,
     phaseEnd = DEFAULT_SETTINGS.phaseEnd,
@@ -266,6 +276,7 @@ export async function readSettings(file: string): Promise<Settings> {
     repoCheckouts: repoCheckoutsOf(repoCheckouts, file),
     itemFolders: itemFoldersOf(itemFolders, file),
     team: team === null ? null : teamOf(team),
+    sprintLooks: sprintLooksOf(sprintLooks, file),
     usageWarning: usageWarningOf(usageWarning),
     undoWindow: undoWindowOf(undoWindow),
     phaseEnd: phaseEndOf(phaseEnd),
@@ -305,6 +316,11 @@ export function changeOf(key: unknown, value: unknown, now: Settings): Partial<S
   const numbered = numberOf(key, value);
   if (numbered) return numbered;
   if (key === "team") return { team: teamOf(value) };
+  if (key === "sprintLook") {
+    const { team, look } = isObject(value) ? value : {};
+    if (typeof team !== "string") throw new Error("How a sprint shows needs its team");
+    return { sprintLooks: { ...now.sprintLooks, [team]: sprintLookOf(look) } };
+  }
   if (key === "phaseEnd") return { phaseEnd: phaseEndOf(value) };
   const removed = removalOf(key, value, now);
   if (removed) return removed;
@@ -441,6 +457,20 @@ function teamOf(value: unknown): Team {
     throw new Error("A team must have its organization, project, id and name");
   }
   return { organization, projectId, project, id, name };
+}
+
+function sprintLookOf(value: unknown): SprintLook {
+  const { group, mine, done, bugsOnly } = isObject(value) ? value : {};
+  const known = SPRINT_GROUPS.find((g) => g === group);
+  if (!known || typeof mine !== "boolean" || typeof done !== "boolean" || typeof bugsOnly !== "boolean") {
+    throw new Error("How a sprint shows must have what it is grouped by, and mine, done and bugsOnly as true or false");
+  }
+  return { group: known, mine, done, bugsOnly };
+}
+
+function sprintLooksOf(value: unknown, file: string): Record<string, SprintLook> {
+  if (!isObject(value)) throw new Error(`${file}: "sprintLooks" is not a map of team to how its sprints show`);
+  return Object.fromEntries(Object.entries(value).map(([team, look]) => [team, sprintLookOf(look)]));
 }
 
 function repoCheckoutsOf(value: unknown, file: string): Record<string, string> {

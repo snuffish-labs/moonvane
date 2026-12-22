@@ -2,6 +2,7 @@
 
 import type { Team } from "@moonvane/azure-devops/protocol";
 import type { SprintBridge } from "../../../shared/ipc.js";
+import type { SprintLook } from "../../../shared/settings.js";
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { modKey } from "../../keys.js";
@@ -84,11 +85,10 @@ export function SprintBand(props: { state: SprintState; now: number; onRetry: ()
   return <WorkBand work={work} {...rest} />;
 }
 
-/** Another sprint starts from its first row, and in the same team for whom you last picked. */
+/** Another sprint starts from its first row. */
 function placeIn(team: string, sprint: string, place: Place): Place {
   const at = `${team}/${sprint}`;
-  if (place.sprint === at) return place;
-  return { ...START, sprint: at, mine: place.mine && place.sprint?.startsWith(`${team}/`) === true };
+  return place.sprint === at ? place : { ...START, sprint: at };
 }
 
 export function SprintPage(props: {
@@ -96,12 +96,14 @@ export function SprintPage(props: {
   now: number;
   place: Place;
   onPlace: (change: (was: Place) => Place) => void;
+  look: SprintLook;
+  onLook: (look: SprintLook) => void;
   onOpen: (item: OpenItem) => void;
   onReadNow: () => void;
   onGoTo: (id: string) => void;
   onSettings: () => void;
 }) {
-  const { state, now, place, onPlace, onOpen, onReadNow, onGoTo, onSettings } = props;
+  const { state, now, place, onPlace, look, onLook, onOpen, onReadNow, onGoTo, onSettings } = props;
   const { read, error } = state;
   const fix = error?.refused ? (
     <Button variant="secondary" kbd={modKey(mac, ",")} onClick={onSettings}>
@@ -141,6 +143,9 @@ export function SprintPage(props: {
         key={team.id}
         nav={<SprintNav sprints={read.sprints} at={at} onGoTo={onGoTo} />}
         sprint={here}
+        team={team.name}
+        look={look}
+        onLook={onLook}
         now={now}
         place={placeIn(team.id, at.id, place)}
         onPlace={(change) =>
