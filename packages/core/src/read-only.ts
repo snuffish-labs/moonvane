@@ -6,6 +6,8 @@ import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { assertSubscription } from "./env.js";
 import { isObject } from "./json-file.js";
 
+export { isMarkedReadOnly } from "./session/read-only-mark.js";
+
 export type ReadQuery = (params: { prompt: string; options: Options }) => AsyncIterable<SDKMessage>;
 
 /** Main's message to the read-only host process for one query. */

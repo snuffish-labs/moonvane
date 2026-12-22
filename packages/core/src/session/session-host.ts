@@ -58,8 +58,9 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     model: null,
     resume: null,
     fork: null,
-    // Looked for anywhere, so a flag before it that lost its value can't take it and hand out write tools.
-    readOnly: argv.includes("--read-only"),
+    // Looked for anywhere, so a flag before it that lost its value can't take it and hand out write tools; in any form,
+    // since `--read-only=…` ignored would do the same.
+    readOnly: argv.some((arg) => arg.split("=")[0] === "--read-only"),
   };
   for (let i = 0; i < argv.length; i += 1) {
     const raw = argv[i] ?? "";
@@ -236,6 +237,17 @@ function createSessionAgent(
   feature: Feature,
   onAgentExit: (err?: Error) => void,
 ): Agent {
+  const keepId = (sessionId: string) => {
+    try {
+      // Before main hears the id, so nothing can resume it unmarked.
+      if (boot.readOnly) markReadOnly(sessionId);
+    } catch (err) {
+      agent.close();
+      onAgentExit(err instanceof Error ? err : new Error(String(err)));
+      return;
+    }
+    hub.setSessionId(sessionId);
+  };
   const agent = new Agent(
     {
       claudePath: claudePath(),
@@ -254,20 +266,10 @@ function createSessionAgent(
     {
       onReady: (sessionId) => {
         hub.setAuth("subscription");
-        if (sessionId) hub.setSessionId(sessionId);
+        if (sessionId) keepId(sessionId);
       },
       onChunk: (chunk) => hub.onAgentChunk(chunk),
-      onSessionId: (sessionId) => {
-        try {
-          // Before main hears the id, so nothing can resume it unmarked.
-          if (boot.readOnly) markReadOnly(sessionId);
-        } catch (err) {
-          agent.close();
-          onAgentExit(err instanceof Error ? err : new Error(String(err)));
-          return;
-        }
-        hub.setSessionId(sessionId);
-      },
+      onSessionId: keepId,
       onAuthFailed: (err) => {
         hub.setAuth("failed", err.message);
         hub.notice(`Claude Code could not sign in: ${err.message}`);

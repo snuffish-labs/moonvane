@@ -17,5 +17,10 @@ export function markReadOnly(sessionId: string): void {
 
 /** Throws when the marks can't be read, so a session never gets write tools because its mark was out of reach. */
 export function isMarkedReadOnly(sessionId: string): boolean {
-  return SESSION_ID.test(sessionId) && statSync(join(marksDir(), sessionId), { throwIfNoEntry: false }) !== undefined;
+  const dir = marksDir();
+  const marks = statSync(dir, { throwIfNoEntry: false });
+  if (!marks) return false;
+  // Node reports a file inside a file as missing, which would read as unmarked.
+  if (!marks.isDirectory()) throw new Error(`Can't tell which sessions are read-only: ${dir} isn't a folder`);
+  return SESSION_ID.test(sessionId) && statSync(join(dir, sessionId), { throwIfNoEntry: false }) !== undefined;
 }

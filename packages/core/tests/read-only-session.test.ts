@@ -167,6 +167,24 @@ describe("a read-only session", () => {
     expect(heard()[0]?.argv).not.toContain("dontAsk");
   }, 30_000);
 
+  it("doesn't resume when the marks can't be read, since it may have been read-only", async () => {
+    mkdirSync(join(home, ".moonvane"));
+    writeFileSync(marks, "a file where the folder goes");
+    const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const session = spawn(["--resume", ID]);
+    await new Promise((r) => setTimeout(r, 500));
+    session.stop();
+    err.mockRestore();
+    expect(heard()).toEqual([]);
+  });
+
+  it("takes --read-only=true as --read-only", async () => {
+    const session = spawn(["--read-only=true"]);
+    await turn(session, "Read it");
+    session.stop();
+    expectReadOnly();
+  }, 30_000);
+
   it("stops rather than run on when it can't be marked, and main never hears an id to resume", async () => {
     mkdirSync(join(home, ".moonvane"));
     writeFileSync(marks, "a file where the folder goes");

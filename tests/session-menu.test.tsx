@@ -73,6 +73,12 @@ describe("the session menu", () => {
     expect(screen.getByText("Read-only: a teammate's pull request")).toBeTruthy();
   });
 
+  it("offers no way from a read-only session to one with every tool in its folder", () => {
+    menu(true, { mode: "dontAsk", readOnly: true });
+    expect(screen.getByRole("button", { name: /^Hand off/ })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Run as phases…" })).toHaveProperty("disabled", true);
+  });
+
   it("under Default with no Default row, offers the running model's efforts, as vc allows them", () => {
     const models = [
       {

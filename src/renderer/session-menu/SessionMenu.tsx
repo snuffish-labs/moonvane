@@ -216,12 +216,12 @@ export function SessionMenu(props: {
           <Button
             variant="quiet"
             kbd={modKey(mac, "H", true)}
-            disabled={props.starting}
+            disabled={props.starting || settings.readOnly}
             onClick={closing(props.onHandOff)}
           >
             Hand off…
           </Button>
-          <Button variant="quiet" onClick={closing(props.onRunPlan)}>
+          <Button variant="quiet" disabled={settings.readOnly} onClick={closing(props.onRunPlan)}>
             Run as phases…
           </Button>
         </div>

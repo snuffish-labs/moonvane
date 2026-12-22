@@ -23,7 +23,9 @@ The read becomes a lasting session. It still only reads, and still works in Moon
   Claude Code's permissions. It shows no trust card, and trust remembered for the folder doesn't count.
 - **Core remembers which sessions are read-only**, by Claude Code session id in `~/.moonvane/read-only/`. A resume or a
   fork of one is read-only whether or not the caller says so, so History can't bring one back with write tools. A
-  session that can't be marked stops.
+  session that can't be marked stops, and nothing resumes while the marks can't be read.
+- **It can't hand off or run a plan as phases.** Both start an ordinary session in the same folder, and a handoff would
+  carry what the branch told Claude into a session that can write.
 - **The review is the session's own view**, not a new kind of pane tab, so every tab stays a session
   ([0026](0026-workspaces.md)).
 - **The session starts at Start review**, with the first read the sync already made as its first turn.
