@@ -142,7 +142,14 @@ export type SyncReply =
 /** The Azure DevOps sign-in as Settings › Accounts shows it (plan M3, R1): who it is, never the token. */
 export type DevOpsState =
   | { state: "signed-out" }
-  | { state: "signed-in"; via: DevOpsSignIn["kind"]; account: DevOpsAccount; sync: DevOpsSyncNote | null }
+  | {
+      state: "signed-in";
+      via: DevOpsSignIn["kind"];
+      account: DevOpsAccount;
+      sync: DevOpsSyncNote | null;
+      /** A token for all accessible organizations, which Microsoft stops on 2027-01-27. */
+      stops: boolean;
+    }
   /** `via` is null when the kept sign-in itself can't be read. */
   | { state: "error"; via: DevOpsSignIn["kind"] | null; error: string };
 

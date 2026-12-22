@@ -5,10 +5,13 @@
 import { execFile } from "node:child_process";
 import { rm } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import { getJson, type Json, SignInRefused } from "./get.js";
+import { DevOpsRefused, getJson, type Json, SignInRefused } from "./get.js";
 
-/** How MoonVane signs in to Azure DevOps. */
-export type DevOpsSignIn = { kind: "token"; token: string } | { kind: "cli" };
+/**
+ * How MoonVane signs in to Azure DevOps. A token is for one organization. One kept before DO1 has none: it is for *All
+ * accessible organizations*, which Microsoft stops on 2027-01-27.
+ */
+export type DevOpsSignIn = { kind: "token"; token: string; organization?: string } | { kind: "cli" };
 
 /** Who the sign-in is, and the organizations it reaches. */
 export type DevOpsAccount = { id: string; name: string; email: string; organizations: string[] };
@@ -28,7 +31,7 @@ export function signInFile(file: string, crypt: Crypt) {
       const data = await readJsonFile(file);
       if (data === undefined) return null;
       if (!isObject(data)) throw new Error(`${file} is not an Azure DevOps sign-in`);
-      const { kind, token } = data;
+      const { kind, token, organization } = data;
       if (kind === "cli") return { kind };
       if (kind === "token" && typeof token === "string") {
         // The keychain key is named after the app, so a token kept before the rename to MoonVane may not decrypt.
@@ -37,7 +40,7 @@ export function signInFile(file: string, crypt: Crypt) {
             `The saved Azure DevOps token can't be decrypted (${err instanceof Error ? err.message : String(err)}). Sign in again in Settings › Accounts.`,
           );
         });
-        return { kind, token: result };
+        return { kind, token: result, ...(typeof organization === "string" ? { organization } : {}) };
       }
       throw new Error(`${file} is not an Azure DevOps sign-in`);
     },
@@ -49,7 +52,7 @@ export function signInFile(file: string, crypt: Crypt) {
       }
       const data =
         signIn.kind === "token"
-          ? { kind: "token", token: (await crypt.encryptStringAsync(signIn.token)).toString("base64") }
+          ? { ...signIn, token: (await crypt.encryptStringAsync(signIn.token)).toString("base64") }
           : { kind: "cli" };
       // Readable by this user only.
       await writeJsonAtomic(file, data, 0o600);
@@ -58,14 +61,23 @@ export function signInFile(file: string, crypt: Crypt) {
   };
 }
 
+/** An organization's name as Azure DevOps allows it: letters, digits and hyphens. */
+const ORGANIZATION = /^[a-z0-9][a-z0-9-]*$/i;
+
 /** A sign-in from the Settings page, checked where it enters main. */
 export function signInOf(value: unknown): DevOpsSignIn {
   if (typeof value === "object" && value !== null) {
-    const { kind, token } = value as Record<string, unknown>;
+    const { kind, token, organization } = value as Record<string, unknown>;
     if (kind === "cli") return { kind };
-    if (kind === "token" && typeof token === "string" && token.trim() !== "") return { kind, token: token.trim() };
+    if (kind === "token" && typeof token === "string" && token.trim() !== "" && typeof organization === "string") {
+      const name = organization.trim();
+      if (!ORGANIZATION.test(name)) {
+        throw new Error(`"${name}" isn't an organization's name. Write only the name, as in dev.azure.com/name.`);
+      }
+      return { kind, token: token.trim(), organization: name };
+    }
   }
-  throw new Error("A sign-in is a personal access token or the Azure CLI's sign-in");
+  throw new Error("A sign-in is a personal access token and its organization, or the Azure CLI's sign-in");
 }
 
 /** Azure DevOps' own resource id: the CLI's token for it is the one its REST API takes. */
@@ -116,22 +128,68 @@ export async function authHeader(signIn: DevOpsSignIn, runAz?: Run): Promise<str
 const PROFILE = "https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1";
 const ACCOUNTS = "https://app.vssps.visualstudio.com/_apis/accounts";
 
-const SIGN_IN_REFUSED =
-  "Azure DevOps refused the sign-in. A token needs All accessible organizations, with Code (Read & write), Build (Read), Identity (Read) and Work Items (Read).";
+const RIGHTS = "Code (Read & write), Build (Read), Identity (Read) and Work Items (Read)";
 
-/** One GET to Azure DevOps, as JSON, with the PAT scopes named when sign-in is refused. */
-async function accountJson(url: string, auth: string, fetcher: typeof fetch): Promise<Json> {
+/** One GET to Azure DevOps, as JSON; `refused` is what to say when it refuses the sign-in. */
+async function accountJson(url: string, auth: string, fetcher: typeof fetch, refused: string): Promise<Json> {
   try {
     return await getJson(url, auth, fetcher);
   } catch (err) {
-    if (err instanceof SignInRefused) throw new Error(SIGN_IN_REFUSED);
+    if (err instanceof SignInRefused) throw new Error(`Azure DevOps refused the sign-in. ${refused}`);
     throw err;
   }
 }
 
-/** Who `auth` signs in as, and the organizations they are a member of, A to Z. */
-export async function whoAmI(auth: string, get: typeof fetch = fetch): Promise<DevOpsAccount> {
-  const { id, displayName, emailAddress, publicAlias } = await accountJson(PROFILE, auth, get);
+/** Who `signIn` is, and the organizations it reaches; `auth` is its Authorization header. */
+export function whoAmI(signIn: DevOpsSignIn, auth: string, get: typeof fetch = fetch): Promise<DevOpsAccount> {
+  return signIn.kind === "token" && signIn.organization !== undefined
+    ? whoIn(signIn.organization, auth, get)
+    : whoEverywhere(signIn.kind, auth, get);
+}
+
+/** Who a token for one organization signs in as: it is refused outside `dev.azure.com/<organization>`. */
+async function whoIn(organization: string, auth: string, get: typeof fetch): Promise<DevOpsAccount> {
+  const base = `https://dev.azure.com/${encodeURIComponent(organization)}`;
+  const refused = `A token needs to be made for ${organization}, with ${RIGHTS}.`;
+  const { authenticatedUser: user } = await accountJson(`${base}/_apis/connectionData`, auth, get, refused).catch(
+    (err: unknown) => {
+      if (err instanceof DevOpsRefused && err.status === 404) {
+        throw new Error(`Azure DevOps has no organization named ${organization}.`);
+      }
+      throw err;
+    },
+  );
+  if (!isObject(user) || typeof user.id !== "string" || typeof user.providerDisplayName !== "string") {
+    throw new Error("Azure DevOps didn't say who the sign-in is");
+  }
+  const account =
+    isObject(user.properties) && isObject(user.properties.Account) ? user.properties.Account.$value : null;
+  const projects = await accountJson(`${base}/_apis/projects?$top=1&api-version=7.1`, auth, get, refused);
+  return {
+    id: user.id,
+    name: user.providerDisplayName,
+    email: typeof account === "string" ? account : "",
+    organizations: [ownSpelling(organization, projects.value)],
+  };
+}
+
+/**
+ * The organization's name as Azure DevOps spells it, from a project's address. It takes any casing, but the
+ * repositories Claude may never read, and your votes, are kept by the name.
+ */
+function ownSpelling(typed: string, projects: unknown): string {
+  const first: unknown = Array.isArray(projects) ? projects[0] : null;
+  const name = isObject(first) && typeof first.url === "string" ? new URL(first.url).pathname.split("/")[1] : undefined;
+  return name?.toLowerCase() === typed.toLowerCase() ? name : typed;
+}
+
+/** Who the Azure CLI or a token for every organization signs in as, and the organizations they are in, A to Z. */
+async function whoEverywhere(kind: DevOpsSignIn["kind"], auth: string, get: typeof fetch): Promise<DevOpsAccount> {
+  const refused =
+    kind === "token"
+      ? "Tokens for All accessible organizations stop working on 27 January 2027. Sign out, and sign in with a token for one organization."
+      : "Run az login, then try again.";
+  const { id, displayName, emailAddress, publicAlias } = await accountJson(PROFILE, auth, get, refused);
   if (typeof id !== "string" || typeof displayName !== "string" || typeof publicAlias !== "string") {
     throw new Error("Azure DevOps sent a profile without a name");
   }
@@ -139,6 +197,7 @@ export async function whoAmI(auth: string, get: typeof fetch = fetch): Promise<D
     `${ACCOUNTS}?memberId=${encodeURIComponent(publicAlias)}&api-version=7.1`,
     auth,
     get,
+    refused,
   );
   if (!Array.isArray(value)) throw new Error("Azure DevOps sent no list of organizations");
   const organizations = value

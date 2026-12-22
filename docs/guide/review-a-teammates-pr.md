@@ -6,11 +6,13 @@ drafts; only you post. You need an Azure DevOps account and a pull request that 
 ## Sign in once
 
 1. Open Settings › Accounts (⌘,).
-2. Sign in with a personal access token, or with the Azure CLI if `az` is signed in on this computer.
+2. Sign in with your organization's name and a personal access token made for it, or with the Azure CLI if `az` is
+   signed in on this computer. The Azure CLI reaches every organization you are in.
 
 A token needs Code (Read & write) to post your review, Identity (Read) to find pull requests that ask one of your
 teams, and Work Items (Read) to show the titles of linked work items. MoonVane keeps the token encrypted with your system's keychain, and refuses to keep it
-without one. It syncs your pull requests then, and every 5 minutes after.
+without one. A token made for *All accessible organizations* stops working on 27 January 2027, and Settings says so if you
+use one. It syncs your pull requests then, and every 5 minutes after.
 
 ## Pick a pull request
 
