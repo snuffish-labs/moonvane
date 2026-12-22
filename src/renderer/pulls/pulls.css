@@ -1525,6 +1525,49 @@
   padding-top: var(--space-4);
   border-top: var(--rule) solid var(--line);
 }
+/* With room for three columns (Overview.tsx): the description beside the summary, and every step open. */
+.kd-overview-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.kd-overview[data-columns] .kd-overview-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-8);
+}
+.kd-overview[data-columns] .kd-overview-main {
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-8);
+}
+.kd-tour-columns {
+  display: grid;
+  /* 30% keeps it at three columns however wide the pane is: code reads better wide than narrow. */
+  grid-template-columns: repeat(auto-fit, minmax(max(var(--dialog), 30%), 1fr));
+  align-items: start;
+  gap: var(--space-8);
+  margin-bottom: var(--space-6);
+}
+.kd-tour-columns > .kd-tour {
+  padding-top: var(--space-4);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-tour-columns > .kd-tour[data-current] {
+  border-top-color: var(--primary);
+}
+.kd-tour-title > button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .kd-tour-steps > ol {
   display: flex;
   flex-direction: column;
@@ -1566,7 +1609,8 @@
   font-size: var(--text-sm);
   font-weight: 700;
 }
-.kd-tour-pick[aria-current] .kd-tour-no {
+.kd-tour-pick[aria-current] .kd-tour-no,
+.kd-tour-title > button[aria-current] .kd-tour-no {
   border-color: var(--primary);
   background: var(--primary);
   color: var(--on-primary);
@@ -1638,10 +1682,12 @@
   overflow: hidden;
   container-type: inline-size;
 }
+.kd-tour-file > code {
+  margin-right: auto;
+}
 .kd-tour-file {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-3);
   border-bottom: var(--rule) solid var(--line);
