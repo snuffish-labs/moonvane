@@ -239,6 +239,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       title: "DevOps",
       rows: [
         { keys: "↵", name: "Open the work item" },
+        { keys: "S", name: "Start a session from the work item in the list, or go to the one that is open" },
         { keys: "Esc", name: "Leave the work item for what it was opened from" },
         { keys: "D", name: "Show or hide a work item's details, in a narrow window" },
         { keys: "L / H", name: "Show an item's tasks under it, or close them, in Sprint" },

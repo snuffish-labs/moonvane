@@ -12,6 +12,7 @@ Sign in once in Settings › Accounts (⌘,), as the first section of
 
 Press ⇧⌘D, or **DevOps** in the sidebar, which counts your open items. They come in groups:
 
+- **With Claude.** A session you started from it is open. Press S to go to it.
 - **In progress.** You or someone else started it.
 - **Next.** Nobody has started it.
 - **Waiting for others.** Your part is done, and it waits to be tested or closed.
@@ -33,13 +34,15 @@ item again. To change anything, press **Open in Azure DevOps**.
 
 ## Start a session from an item
 
-1. Press ⌘K, find the item by its words or by `#` and its number, and press ⌘↵.
+1. Press S on the item in **My work**, **Sprint** or **All items**. Or press ⌘K, find it by its words or by `#` and its
+   number, and press ⌘↵.
 2. Check what Claude gets to read, listed under the message box: the item, what it belongs to, its discussion, branches
    and pull requests. Press **×** to leave a part out.
 3. Pick the folder if MoonVane asks for it. It remembers the folder for the project's next item.
 4. Change the message if you like, and press **Send** (↵).
 
-The session takes the item's title as its name, and its row in the sidebar shows the item's number.
+The session takes the item's title as its name, and its row in the sidebar shows the item's number. While it is open, the
+item's mark in the lists shows how the session is doing, and S goes to it.
 
 Claude gets no way to change anything in Azure DevOps. To never give it discussions, turn off **Discussions** in
 Settings › Accounts.

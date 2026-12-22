@@ -161,6 +161,7 @@ export function SprintPage(props: {
             return { ...now, ...change(now) };
           })
         }
+        organization={team.organization}
         onOpen={({ id, title }) => onOpen({ organization: team.organization, id, title })}
       >
         {error ? (

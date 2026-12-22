@@ -18,6 +18,7 @@ import { Reading } from "../Reading.js";
 import type { ReadAt } from "../sprint/SprintTab.js";
 import { TypeIcon } from "../TypeIcon.js";
 import { ageSince, agoSince } from "../when.js";
+import { ItemMark, useStartKey } from "../with-claude.js";
 import type { Search } from "./useSearch.js";
 import { ORDERS, ViewMenu } from "./ViewMenu.js";
 import "./search.css";
@@ -109,6 +110,7 @@ function Found(props: {
   onOpen: (item: OpenItem) => void;
 }) {
   const { asked, work, more, now, picked, onPick, onMore, onOpen } = props;
+  const startKey = useStartKey();
   const shown = work.items.find((i) => i.id === picked) ?? work.items[0];
   return (
     <>
@@ -117,7 +119,11 @@ function Found(props: {
           {work.items.map((i) => (
             <ListRow
               key={i.id}
-              icon={<TypeIcon type={i.type} />}
+              icon={
+                <ItemMark item={i}>
+                  <TypeIcon type={i.type} />
+                </ItemMark>
+              }
               title={i.title}
               number={`#${i.id}`}
               onOpen={() => {
@@ -126,6 +132,7 @@ function Found(props: {
               }}
               picked={i === shown}
               onFocus={() => onPick(i.id)}
+              onKeyDown={startKey(i)}
               columns={COLUMNS}
               cells={[
                 i.parent?.title ?? "No parent",

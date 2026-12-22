@@ -125,6 +125,7 @@ async function show(...answers: (SprintRead | Error)[]) {
     follow: vi.fn(async (team: Team) => push(team)),
   };
   const words = { onSprint: vi.fn(), onError: vi.fn(), onSignIn: vi.fn() };
+  const claude = { sessions: [], onStart: vi.fn(), onSession: vi.fn() };
   const items = {
     known: async () => null,
     read: () => new Promise<never>(() => {}),
@@ -137,6 +138,7 @@ async function show(...answers: (SprintRead | Error)[]) {
       work={work}
       now={NOW}
       items={items}
+      claude={claude}
       search={{ find: vi.fn(), more: vi.fn() }}
       sprint={calls}
       onReadNow={vi.fn()}
@@ -153,6 +155,7 @@ async function show(...answers: (SprintRead | Error)[]) {
   return {
     ...calls,
     ...words,
+    ...claude,
     push: (team: Team) => act(async () => push(team)),
     work: (w: Work) => rerender(view(w)),
   };
@@ -400,4 +403,18 @@ it("says which sprint couldn't be read, and lets you go to another", async () =>
   expect(screen.queryByRole("button", { name: "Item 1" })).toBeNull();
   fireEvent.keyDown(document.body, { key: "[" });
   expect(await screen.findByRole("button", { name: "Item 1" })).toBeTruthy();
+});
+
+it("starts a session from an item or a task with the focus on S", async () => {
+  const { onStart } = await show(readOf(sprint()));
+  const title = screen.getByRole("button", { name: "Item 1" });
+  fireEvent.keyDown(title, { key: "s" });
+  expect(onStart).toHaveBeenLastCalledWith({ organization: TEAM.organization, id: 1 });
+  fireEvent.keyDown(title, { key: "l" });
+  // The chevron has the focus after a click on it.
+  fireEvent.keyDown(screen.getByRole("button", { name: "Close Item 1 here" }), { key: "s" });
+  expect(onStart).toHaveBeenCalledTimes(2);
+  fireEvent.keyDown(within(row("Item 1")).getByRole("button", { name: "Item 12" }), { key: "s" });
+  expect(onStart).toHaveBeenCalledTimes(3);
+  expect(onStart).toHaveBeenLastCalledWith({ organization: TEAM.organization, id: 12 });
 });
