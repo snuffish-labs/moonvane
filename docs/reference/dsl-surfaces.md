@@ -97,6 +97,10 @@ helpers `count()`, `empty()`, `contains()` and `lower()`. Variable roots are `$d
 | `surface_patch` | Applies a `patch` block (`data /path = val`, `set @id.prop val`, `append @id { ... }`, `replace @id { ... }`, `remove @id`) and emits `moonvane.surface.patch` and RFC-6902 `STATE_DELTA`. |
 | `surface_close` | Closes an open surface and emits `moonvane.surface.close`. |
 
+The tools are always in Claude's view (`alwaysLoad`), never behind tool search. `SURFACE_PROMPT` tells Claude to open a
+surface for every answer that can be shown, also when nobody asked for one
+([decision 0051](../decisions/0051-show-answers-by-default.md)).
+
 A patched surface passes the same checks as an opened one, after each op but the `data` ones. If any op breaks it,
 `surface_patch` returns the diagnostics, with their lines in the patch, and changes nothing: not the surface, its `$data`,
 the session's log or what the user sees. An op whose target isn't there is skipped and named in the result, and the rest

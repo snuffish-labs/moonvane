@@ -870,10 +870,11 @@ async function startReview(
 
 /** Every review session's review that was shown once, each drawn in its session's box on the stage. */
 function Reviews({
+  views,
   sessions,
   session,
   ...rest
-}: { sessions: readonly SessionSnapshot[]; session: string | null } & Pick<
+}: { views: SessionViews; sessions: readonly SessionSnapshot[]; session: string | null } & Pick<
   ComponentProps<typeof ReviewSession>,
   "inbox" | "now" | "onReviewing" | "onBack" | "onStart" | "wrap"
 >) {
@@ -888,6 +889,7 @@ function Reviews({
                 {...pullCalls}
                 {...rest}
                 id={info.id}
+                claude={views.client(info.id)}
                 pull={info.pull}
                 stopped={info.state === "stopped" ? (info.error ?? "") : null}
                 el={reviewIn}
@@ -1415,6 +1417,7 @@ function App({ views }: { views: SessionViews }) {
             }}
           >
             <Reviews
+              views={views}
               sessions={sessions}
               session={session}
               inbox={inbox}
