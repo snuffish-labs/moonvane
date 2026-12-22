@@ -106,7 +106,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "?", name: "Show keyboard shortcuts" },
         {
           keys: "⇥ / ⇧⇥",
-          name: "Step through the tabs: the palette, the shortcuts sheet, the pull requests and a pull request's review",
+          name: "Step through the tabs: the palette, the shortcuts sheet, DevOps, the pull requests and a pull request's review",
         },
         { keys: "⇧F10 / Menu", name: "Open the right-click menu for the focused row" },
         { keys: "Esc", name: "Leave the text field" },
@@ -233,7 +233,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "↵", name: "Open the work item" },
         { keys: "Esc", name: "Leave the work item for what it was opened from" },
         { keys: "D", name: "Show or hide a work item's details, in a narrow window" },
-        { keys: modKey(mac, "R"), name: "Read your work, or the open work item, from Azure DevOps again" },
+        { keys: "L / H", name: "Show an item's tasks under it, or close them, in Sprint" },
+        { keys: modKey(mac, "R"), name: "Read your work, the sprint or the open work item from Azure DevOps again" },
       ],
     },
     {

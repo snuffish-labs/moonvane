@@ -1,17 +1,24 @@
 // DevOps (⇧⌘D, plan DO2): your open work items in Azure DevOps, by what they need from you (board my-work). Nothing
 // here writes to Azure DevOps; a row opens the item's page.
 
-import type { Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
-import { useEffect, useRef, useState } from "react";
-import type { ItemsBridge } from "../../shared/ipc.js";
+import type { Team, Work, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ItemsBridge, SprintBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
-import { modKey } from "../keys.js";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { modKey, typing } from "../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
-import { ageOf } from "../window/sessions.js";
-import { groupWork, headline, sprintOf } from "./groups.js";
+import { stepTabs } from "../tabs.js";
+import { errorText } from "../window/actions.js";
+import { groupWork, headline, type SprintWords, sprintOf } from "./groups.js";
 import { type OpenItem, WorkItemPage } from "./item/WorkItemPage.js";
+import type { DevOpsAt } from "./place.js";
+import { Reading } from "./Reading.js";
+import { SprintHead, SprintPage, sprintWords } from "./sprint/SprintTab.js";
+import { useSprint } from "./sprint/useSprint.js";
 import { TypeIcon } from "./TypeIcon.js";
+import { ageSince, agoSince } from "./when.js";
 import "./devops.css";
 
 const mac = navigator.userAgent.includes("Macintosh");
@@ -23,13 +30,6 @@ const COLUMNS: readonly Column[] = [
 ];
 
 const keyOf = (i: WorkItemRow) => `${i.organization}/${i.id}`;
-
-const ageSince = (iso: string, now: number) => ageOf(Math.max(0, now - Date.parse(iso)));
-
-function agoSince(iso: string, now: number): string {
-  const age = ageSince(iso, now);
-  return age === "now" ? "just now" : `${age} ago`;
-}
 
 function readWhen(work: Work, now: number): string | null {
   if (work.state === "signed-out") return null;
@@ -103,23 +103,6 @@ function ReadErrors({ work, ...actions }: Actions & { work: Extract<Work, { stat
   ));
 }
 
-/** The rows' places while the first read is on its way; nothing moves. */
-function Reading() {
-  return (
-    <div className="kd-work-page">
-      <p className="kd-work-note">Reading your work from Azure DevOps…</p>
-      {[2, 5].map((rows) => (
-        <div key={rows} className="kd-work-bones" aria-hidden="true">
-          {Array.from({ length: rows }, (_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the bars are all alike and never move.
-            <span key={i} />
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** The row last moved to, by `keyOf`, which is kept while an item is open; and what opens a row's item. */
 type Rows = { picked: string | null; onPick: (key: string) => void; onOpen: (item: OpenItem) => void };
 
@@ -139,7 +122,7 @@ function MyWork(props: Rows & { items: readonly WorkItemRow[]; now: number }) {
           </p>
         )}
       </div>
-      <GroupedList columns={COLUMNS}>
+      <GroupedList columns={COLUMNS} roomy>
         {groups.map((g, at) => (
           <ListGroup key={g.title} title={g.title} count={g.items.length} heads={at === 0 ? COLUMNS : null}>
             {g.items.map((i) => (
@@ -175,7 +158,7 @@ function Body({ work, now, rows, ...actions }: Actions & { work: Work; now: numb
         </Button>
       </EmptyState>
     );
-  if (work.state === "syncing") return <Reading />;
+  if (work.state === "syncing") return <Reading what="your work" />;
   if (work.state === "failed")
     return (
       <EmptyState scene="signed-out" line={`Couldn't read your work, and nothing was read before. ${work.error}`}>
@@ -187,33 +170,96 @@ function Body({ work, now, rows, ...actions }: Actions & { work: Work; now: numb
   return <MyWork items={work.items} now={now} {...rows} />;
 }
 
+const TABS = ["work", "sprint"] as const;
+type Tab = DevOpsAt["tab"];
+
 export function DevOpsView(
   props: Actions & {
     work: Work;
     now: number;
+    sprint: SprintBridge;
+    /** The sprint's words while it shows; null for My work, and as the view goes. */
+    onSprint: (words: SprintWords | null) => void;
+    onError: (message: string) => void;
     items: ItemsBridge;
     /** The item whose page shows in place of the list, last, after those it was opened from. */
     open: readonly OpenItem[];
     onOpen: (open: readonly OpenItem[]) => void;
+    at: DevOpsAt;
+    onAt: (change: (was: DevOpsAt) => DevOpsAt) => void;
   },
 ) {
-  const { work, now, items, open, onOpen, onReadNow, onSignIn } = props;
+  const { work, now, onReadNow, onSignIn, sprint, onSprint, onError, items, open, onOpen, at, onAt } = props;
+  const { tab, place } = at;
+  const setTab = useCallback((to: Tab) => onAt((was) => ({ ...was, tab: to })), [onAt]);
   const [picked, onPick] = useState<string | null>(null);
   const item = open.at(-1);
   const readable = work.state !== "signed-out";
+  const inSprint = tab === "sprint" && readable;
+  // A new sign-in reads your work from the start.
+  const signed = readable && work.state !== "syncing";
+  const {
+    state,
+    team,
+    readNow: readSprint,
+  } = useSprint({
+    bridge: sprint,
+    shown: inSprint,
+    signed,
+    onError,
+  });
+  const readShown = inSprint ? readSprint : onReadNow;
   // On the window: with no row to focus, the focus is outside this view. An open item has the key for itself.
   useEffect(() => {
     if (!readable || item) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "r" || !(mac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey) return;
       e.preventDefault();
-      onReadNow();
+      readShown();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [readable, item, onReadNow]);
-  // The page that had focus is gone, so focus goes back to the row it was opened from.
+  }, [readable, item, readShown]);
+
+  const { crumb, status } = sprintWords(state);
+  useEffect(() => {
+    onSprint(inSprint ? { crumb, status } : null);
+    return () => onSprint(null);
+  }, [inSprint, crumb, status, onSprint]);
+
+  // The tab shown before took its rows with it, so the focus goes to the new one's.
   const view = useRef<HTMLElement>(null);
+  const before = useRef(tab);
+  useEffect(() => {
+    if (tab === before.current) return;
+    before.current = tab;
+    (view.current?.querySelector<HTMLElement>("[data-view-focus]") ?? view.current)?.focus({ preventScroll: true });
+  }, [tab]);
+  // The sprint's rows come after the focus did, or after a button that is gone took it with it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a read brings the rows, and takes away Try again.
+  useEffect(() => {
+    if (!inSprint || (document.activeElement !== view.current && document.activeElement !== document.body)) return;
+    view.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
+  }, [inSprint, state]);
+  // On the window as above; the window's own area takes the focus when the view has no row for it.
+  useEffect(() => {
+    if (!readable) return;
+    const onKey = (e: KeyboardEvent) => {
+      const { current } = view;
+      if (e.defaultPrevented || typing(e.target) || !(e.target instanceof Node) || !current) return;
+      if (!current.contains(e.target) && !e.target.contains(current)) return;
+      stepTabs(e, TABS, tab, setTab);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [readable, tab, setTab]);
+  const follow = (to: Team) =>
+    void sprint.follow(to).catch((err: unknown) => onError(`Couldn't follow ${to.name}: ${errorText(err)}`));
+  const names: Record<Tab, string> = {
+    work: work.state === "synced" ? `My work, ${work.items.length}` : "My work",
+    sprint: "Sprint",
+  };
+  // The page that had focus is gone, so focus goes back to the row it was opened from.
   const wasOpen = useRef(false);
   useEffect(() => {
     if (wasOpen.current && !item) view.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
@@ -225,7 +271,7 @@ export function DevOpsView(
       <WorkItemPage
         key={`${item.organization}/${item.id}`}
         item={item}
-        from={from ? `#${from.id}` : "My work"}
+        from={from ? `#${from.id}` : inSprint ? crumb : "My work"}
         items={items}
         now={now}
         onBack={() => onOpen(open.slice(0, -1))}
@@ -234,21 +280,56 @@ export function DevOpsView(
     );
   return (
     <section ref={view} className="kd-work" aria-label="DevOps" tabIndex={-1}>
-      <Head work={work} now={now} />
-      <div className="kd-work-tabs" role="tablist" aria-label="DevOps">
-        <button type="button" role="tab" aria-selected="true">
-          My work{work.state === "synced" && `, ${work.items.length}`}
-        </button>
-      </div>
-      {work.state === "synced" && <ReadErrors work={work} onReadNow={onReadNow} onSignIn={onSignIn} />}
-      <div className="kd-work-main" role="tabpanel" aria-label="My work">
-        <Body
-          work={work}
+      {inSprint ? (
+        <SprintHead
+          key={String(signed)}
+          state={state}
+          team={team}
           now={now}
-          rows={{ picked, onPick, onOpen: (next) => onOpen([next]) }}
-          onReadNow={onReadNow}
-          onSignIn={onSignIn}
+          bridge={sprint}
+          onFollow={follow}
+          onSettings={() => onSignIn()}
         />
+      ) : (
+        <Head work={work} now={now} />
+      )}
+      <div className="kd-work-tabs">
+        <div role="tablist" aria-label="DevOps">
+          {TABS.map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={t === (inSprint ? "sprint" : "work")}
+              onClick={() => setTab(t)}
+            >
+              {names[t]}
+            </button>
+          ))}
+        </div>
+        <Kbd keys="⇥" />
+      </div>
+      {!inSprint && work.state === "synced" && <ReadErrors work={work} onReadNow={onReadNow} onSignIn={onSignIn} />}
+      <div className="kd-work-main" role="tabpanel" aria-label={inSprint ? "Sprint" : "My work"}>
+        {inSprint ? (
+          <SprintPage
+            state={state}
+            now={now}
+            place={place}
+            onPlace={(change) => onAt((was) => ({ ...was, place: change(was.place) }))}
+            onOpen={(next) => onOpen([next])}
+            onReadNow={readSprint}
+            onSettings={() => onSignIn()}
+          />
+        ) : (
+          <Body
+            work={work}
+            now={now}
+            rows={{ picked, onPick, onOpen: (next) => onOpen([next]) }}
+            onReadNow={onReadNow}
+            onSignIn={onSignIn}
+          />
+        )}
       </div>
     </section>
   );

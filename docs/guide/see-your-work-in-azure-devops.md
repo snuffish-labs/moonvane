@@ -1,6 +1,6 @@
 # See your work in Azure DevOps
 
-See the work items assigned to you, what is under way and what comes next, without leaving MoonVane. MoonVane only
+See the work items assigned to you, and how your team's sprint goes, without leaving MoonVane. MoonVane only
 reads them: nothing in Azure DevOps changes.
 
 ## Sign in
@@ -31,7 +31,21 @@ shows what its parent item has to make true, and the tasks beside it.
 Click a task or the item it is part of to open that one. **Esc** goes back to where you came from. ⌘R reads the
 item again. To change anything, press **Open in Azure DevOps**.
 
+## Follow your team's sprint
+
+Press ⇥ for the **Sprint** tab. The first time, pick your team in Settings › Accounts; later, switch in the menu beside
+the team's name. The token needs the right Project and Team (Read).
+
+The sentence on top says how the sprint goes, and the items come in groups:
+
+- **Standing still.** Neither the item nor its tasks changed for three whole working days.
+- **Moving.** Someone changed it since.
+- **Done.** One line, until you open it.
+
+MoonVane leaves out weekends and the team's days off, and it doesn't use hours. Press L to see an item's tasks and H to
+close them. **Mine** shows only the items you have, or have a task of.
+
 ## When it can't be read
 
-MoonVane reads your work every 5 minutes. When a read fails, the last items stay and a strip above them says why.
+MoonVane reads your work every 5 minutes, and the sprint when you open it. When a read fails, the last items stay and a strip above them says why.
 Press **Try again** (⌘R), or **Sign in again** when Azure DevOps no longer takes your sign-in.

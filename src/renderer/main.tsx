@@ -55,8 +55,9 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
-import { workCount, workWords } from "./devops/groups.js";
+import { type SprintWords, workCount, workWords } from "./devops/groups.js";
 import { useOpenItems } from "./devops/open-items.js";
+import { DEVOPS_START } from "./devops/place.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
 import { Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
@@ -1199,8 +1200,10 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => views.onContinue(continuePast), [views, continuePast]);
   const inbox = useInbox(setNotice);
   const work = useWork(setNotice);
+  const [workAt, setWorkAt] = useState(DEVOPS_START);
+  const [sprintWords, setSprintWords] = useState<SprintWords | null>(null);
   const [workOpen, setWorkOpen] = useOpenItems(work);
-  const workSays = workWords(work, workOpen);
+  const workSays = workWords(work, workOpen, sprintWords);
   const [reviewTab, setReviewTab] = useState(false);
   const setReviewing = useCallback(
     (open: boolean) => {
@@ -1590,9 +1593,14 @@ function App({ views }: { views: SessionViews }) {
             <DevOpsView
               work={work}
               now={now}
+              sprint={bridge().sprint}
+              onSprint={setSprintWords}
+              onError={setNotice}
               items={bridge().items}
               open={workOpen}
               onOpen={setWorkOpen}
+              at={workAt}
+              onAt={setWorkAt}
               onSignIn={openSettings}
               onReadNow={() =>
                 void bridge()
