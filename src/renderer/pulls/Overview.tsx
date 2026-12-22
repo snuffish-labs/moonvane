@@ -1,13 +1,13 @@
 import type { Chapter, FirstRead, InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { type KeyboardEvent, useEffect, useRef } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import type { FileComments, Viewed } from "../review/ReviewView.js";
 import { backToWriting } from "../review/range.js";
 import { Description } from "./About.js";
 import { OverviewSide, startOf } from "./OverviewSide.js";
-import { StepFoot, StepList, StepView } from "./Steps.js";
+import { StepColumns, StepFoot, StepList, StepView } from "./Steps.js";
 
 /** What a chapter changes: its files' lines added and removed, as the review's diff counts them. */
 function linesOf(chapter: Chapter, files: FileDiff[]) {
@@ -99,12 +99,32 @@ function ReadBody(props: { read: FirstRead | null; files: FileDiff[]; onShow: (p
   );
 }
 
+/** The width the tab needs to open every step at once: three code columns, their gaps and the right column. */
+const COLUMNS_FROM = 2040;
+
+/** Whether the tab has that room, by its own width, so a review in a pane goes by the pane. */
+function useColumns(root: RefObject<HTMLElement | null>): boolean {
+  const [columns, setColumns] = useState(false);
+  // Before the first paint, so a wide window doesn't show the narrower layout first.
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    // A session that isn't shown has no width: it keeps the layout it had.
+    const measure = () => el.offsetWidth > 0 && setColumns(el.offsetWidth >= COLUMNS_FROM);
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(el);
+    return () => resized.disconnect();
+  }, [root]);
+  return columns;
+}
+
 /**
  * The Overview tab of a pull request's review (board PRD-Overview, plan WO3): what the pull request does in a sentence,
  * its description, and Claude's walkthrough of it step by step, beside your review so far, the policies and the
  * reviewers. J and K step, ↵ opens the step's lines in Files and C drafts a comment on them; S starts with the
  * riskiest file or goes on where you left off. A read without steps shows where to look (its suggested comments) and
- * what changed by chapter, and there ↵ starts.
+ * what changed by chapter, and there ↵ starts. With room for three columns every step is open at once (plan WO4).
  */
 export function OverviewTab(props: {
   pull: InboxPull;
@@ -131,6 +151,7 @@ export function OverviewTab(props: {
   const open = walk?.steps[at];
   const first = startOf(pull, files, viewed)?.path ?? files[0]?.path;
   const root = useRef<HTMLElement>(null);
+  const columns = useColumns(root);
   useEffect(() => root.current?.focus(), []);
   // The review's keys go on from the step, not from the row or button that opened it.
   const goTo = (to: number) => {
@@ -149,7 +170,7 @@ export function OverviewTab(props: {
         k: () => goTo(Math.max(at - 1, 0)),
         s: start,
         // The step's own button, which knows the lines it shows.
-        c: () => root.current?.querySelector<HTMLButtonElement>(".kd-tour-file button")?.click(),
+        c: () => root.current?.querySelector<HTMLButtonElement>(".kd-tour[data-current] .kd-tour-file button")?.click(),
       }),
   };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -163,20 +184,41 @@ export function OverviewTab(props: {
     act();
   };
   return (
-    <section ref={root} className="kd-overview" aria-label="Overview tab" tabIndex={-1} onKeyDown={onKeyDown}>
+    <section
+      ref={root}
+      className="kd-overview"
+      aria-label="Overview tab"
+      data-columns={(columns && walk !== null) || undefined}
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+    >
       <div className="kd-overview-main">
-        {walk ? (
-          <header>
-            <h2 className="kd-pulls-caps">Claude's summary</h2>
-            <p className="kd-overview-summary" data-lead="">
-              {walk.lead}
-            </p>
-          </header>
-        ) : (
-          <ReadHead read={read} />
+        <div className="kd-overview-top">
+          {walk ? (
+            <header>
+              <h2 className="kd-pulls-caps">Claude's summary</h2>
+              <p className="kd-overview-summary" data-lead="">
+                {walk.lead}
+              </p>
+            </header>
+          ) : (
+            <ReadHead read={read} />
+          )}
+          <Description pull={pull} />
+        </div>
+        {walk && open && columns && (
+          <StepColumns
+            steps={walk.steps}
+            at={at}
+            files={files}
+            lines={lines}
+            commentsOn={commentsOn}
+            mac={mac}
+            onAt={goTo}
+            onOpen={(s) => onShow(s.path, s.from)}
+          />
         )}
-        <Description pull={pull} />
-        {walk && open ? (
+        {walk && open && !columns && (
           <div className="kd-tour-body">
             <StepList steps={walk.steps} at={at} files={files} onAt={goTo} />
             <div className="kd-tour-open">
@@ -192,9 +234,8 @@ export function OverviewTab(props: {
               <StepFoot steps={walk.steps} at={at} onAt={goTo} onOpen={showStep} />
             </div>
           </div>
-        ) : (
-          <ReadBody read={read} files={files} onShow={onShow} />
         )}
+        {!walk && <ReadBody read={read} files={files} onShow={onShow} />}
       </div>
       <OverviewSide
         pull={pull}

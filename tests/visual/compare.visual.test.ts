@@ -1970,6 +1970,35 @@ describe("the session menu beside its board", () => {
   );
 });
 
+// The Overview's board is 1440 wide; on an ultrawide screen it lays itself out in columns, which has no board render.
+describe("the Overview on an ultrawide screen", () => {
+  it.each(["dark", "light"] as const)(
+    "opens every step in three columns (%s)",
+    async (colorScheme) => {
+      const overview = BOARDS.find((b) => b.board === "PRD-Overview");
+      if (!overview) throw new Error("No PRD-Overview board to take the data from");
+      const page = await browser.newPage({
+        viewport: { width: 3440, height: 1440 },
+        colorScheme,
+        reducedMotion: "reduce",
+      });
+      await page.addInitScript(installBridge, overview.data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Control+Shift+p");
+      await overview.open(page);
+      const boxes = await page
+        .locator(".kd-tour")
+        .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().left));
+      expect(boxes).toHaveLength(6);
+      expect(new Set(boxes).size).toBe(3);
+      await page.screenshot({ path: resolve(out, "build", `PRD-Overview-ultrawide-${colorScheme}.png`) });
+      await page.close();
+    },
+    60_000,
+  );
+});
+
 // The canvas draws the narrow review in Mocha only, as a 900×680 window at 60,40 on its 1440×900 board.
 describe("the narrow review beside its board", () => {
   it("writes F-Narrow-pr beside its board", async () => {

@@ -131,6 +131,45 @@ async function open({ read = () => Promise.resolve(FILE), pushes = [], diff = [p
 const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
 const step = (no: number) => screen.getByRole("article", { name: `Step ${no}` });
 
+describe("the walkthrough on a wide screen", () => {
+  const wide = (width: number) => vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(width);
+  afterEach(() => vi.restoreAllMocks());
+
+  it("opens every step at once, and only with room for three columns", async () => {
+    wide(2039);
+    await open();
+    expect(screen.queryByRole("article", { name: "Step 2" })).toBeNull();
+    cleanup();
+    wide(2040);
+    const { overview } = await open();
+    expect(step(1).textContent).toContain("likely bugA paid order");
+    expect(step(2).textContent).toContain("worth askingHow long?");
+    expect(screen.queryByRole("navigation", { name: "Steps" })).toBeNull();
+    expect(overview.textContent).toContain("1 more file isn't in these steps.");
+  });
+
+  it("steps, comments and opens Files from the current step", async () => {
+    wide(3000);
+    await open();
+    const current = () => screen.getByRole("button", { current: "step" }).textContent;
+    expect(current()).toContain("The card is charged");
+    await waitFor(() => expect(step(2).textContent).toContain("last()"));
+    press("j");
+    expect(current()).toContain("It waits");
+    press("c");
+    const box = screen.getByRole("textbox", { name: "Comment on src/pay.ts lines 4–7" });
+    expect(step(2).contains(box)).toBe(true);
+    fireEvent.keyDown(box, { key: "Escape" });
+    // A step's own Comment makes it the current one.
+    fireEvent.click(within(step(1)).getByRole("button", { name: "Comment" }));
+    expect(current()).toContain("The card is charged");
+    expect(within(step(1)).getByRole("textbox")).toBeTruthy();
+    fireEvent.keyDown(within(step(1)).getByRole("textbox"), { key: "Escape" });
+    press("Enter");
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Comment on line 3"));
+  });
+});
+
 describe("Overview's right column", () => {
   const side = () => screen.getByRole("complementary", { name: "Your review" });
 
