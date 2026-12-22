@@ -186,7 +186,7 @@ describe("agent.ts buildOptions", () => {
 });
 
 describe("agent.ts read-only session", () => {
-  it("has only the read tools, no settings, no MCP and dontAsk, whatever else the session was given", () => {
+  it("has only the read tools and the one that suggests a comment, no settings and dontAsk, whatever else the session was given", () => {
     const o = buildOptions(
       config({
         readOnly: true,
@@ -199,7 +199,7 @@ describe("agent.ts read-only session", () => {
     );
     expect(o).toMatchObject({
       tools: ["Read", "Grep", "Glob"],
-      allowedTools: ["Read", "Grep", "Glob"],
+      allowedTools: ["Read", "Grep", "Glob", "mcp__moonvane_review__suggest_comment"],
       settingSources: [],
       strictMcpConfig: true,
       permissionMode: "dontAsk",
@@ -212,7 +212,9 @@ describe("agent.ts read-only session", () => {
       resume: "11111111-2222-3333-4444-555555555555",
       model: "opus",
     });
-    for (const k of ["canUseTool", "mcpServers", "hooks", "plugins", "persistSession"]) expect(o).not.toHaveProperty(k);
+    for (const k of ["canUseTool", "hooks", "plugins", "persistSession"]) expect(o).not.toHaveProperty(k);
+    // None of the feature's servers.
+    expect(Object.keys(o.mcpServers ?? {})).toEqual(["moonvane_review"]);
   });
 });
 

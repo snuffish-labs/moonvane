@@ -9,6 +9,7 @@ import {
   SurfaceBroker,
   summarizeSurfaceHistory,
 } from "../src/index.js";
+import { appendStage, readShownSurfaces, readStage } from "../src/surfaces/history-store.js";
 
 const SESSION_A = "11111111-2222-3333-4444-555555555555";
 const SESSION_B = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
@@ -92,8 +93,9 @@ describe("surface history persistence and rehydration", () => {
     expect(summary.decisions[0]?.replyDsl).toContain('pick "bucket"');
   });
 
+  // One clock for all, as a session resumed later has later times.
+  let now = 1_700_000_000_000;
   const recorder = (dir: string) => {
-    let now = 1_700_000_000_000;
     return new SurfaceBroker(
       { onChunk: () => undefined, onRecord: (rec) => void appendSurfaceRecord(SESSION_A, rec, dir) },
       () => (now += 1000),
@@ -169,6 +171,48 @@ describe("surface history persistence and rehydration", () => {
     });
     const snap = resumed.snapshot()[0];
     expect(snap?.previousSurface?.id).toBe("rate-limit");
+  });
+
+  it("reopens a kept stage as it was: who asked, order, revision and the version before", async () => {
+    const dir = makeTempDir();
+    const broker = recorder(dir);
+    await broker.open({ dsl: 'surface "plan" { text "One" }', wait: false });
+    broker.reply("plan", 'reply "plan" { note "Shorter" }');
+    const asker = { kind: "subagent" as const, id: "t1", label: "Explore" };
+    // `replaces` only as the tool's argument, not in the DSL.
+    await broker.open({ dsl: 'surface "plan-v2" { text "Two" }', wait: false, replaces: "plan", asker });
+    void broker.open({ dsl: 'surface "ask" { text "Which?" }', wait: true });
+    appendStage(SESSION_A, broker.stage(), dir);
+    broker.cancel("stopped");
+
+    const resumed = recorder(dir);
+    resumed.rehydrate(readShownSurfaces(SESSION_A, dir));
+    resumed.reopen(readStage(SESSION_A, dir));
+    expect(resumed.snapshot().map((s) => [s.id, s.summary.wait, s.asker.kind])).toEqual([
+      ["plan", false, "main"],
+      ["plan-v2", false, "subagent"],
+      ["ask", false, "main"],
+    ]);
+    expect(resumed.snapshot()[1]).toMatchObject({
+      previousSurface: { id: "plan" },
+      previousReply: { surfaceId: "plan", note: "Shorter" },
+    });
+
+    // Closing what nobody changed doesn't move it up in History.
+    const at = () => summarizeSurfaceHistory(dir).screens.map((s) => s.at);
+    const before = at();
+    resumed.cancel("stopped");
+    expect(at()).toEqual(before);
+
+    // After a crash the log lacks the last patch, so closing the reopened surface records it.
+    await broker.open({ dsl: 'surface "ci" { text "Run" }', wait: false });
+    broker.patch('patch "ci" { data /done = 9 }');
+    appendStage(SESSION_A, broker.stage(), dir);
+    const afterCrash = recorder(dir);
+    afterCrash.rehydrate(readShownSurfaces(SESSION_A, dir));
+    afterCrash.reopen(readStage(SESSION_A, dir));
+    afterCrash.cancel("stopped");
+    expect(summarizeSurfaceHistory(dir).screens.find((s) => s.surfaceId === "ci")?.data).toEqual({ done: 9 });
   });
 
   it("buffers SessionHub surface records until sessionId arrives and rejects invalid session IDs", async () => {

@@ -5,6 +5,9 @@ import type { SuggestedComment } from "@moonvane/azure-devops/protocol";
 
 const STORE = "kladler.pullSuggestions";
 
+/** A comment Claude suggested in the conversation, and the commit its line is in; null when its answer named none. */
+export type AskedComment = SuggestedComment & { head: string | null };
+
 /** A suggestion's identity within one push's first read. */
 export const suggestionKey = (c: SuggestedComment) => `${c.path}:${c.line}:${c.text}`;
 

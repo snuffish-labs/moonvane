@@ -33,7 +33,7 @@ import {
   surfacePatchChunk,
   surfaceStateDeltaChunk,
 } from "./agui-events.js";
-import type { ShownSurface, SurfaceHistoryRecord, SurfaceRecordStatus } from "./history-store.js";
+import type { ShownSurface, StageSurface, SurfaceHistoryRecord, SurfaceRecordStatus } from "./history-store.js";
 
 export type SurfaceOpenInput = {
   dsl: string;
@@ -85,6 +85,8 @@ type LiveEntry = {
   retiredIds: ReadonlySet<string>;
   asker: PendingAsker;
   openedAt: number;
+  /** Opened again when the session was resumed. */
+  reopened?: true;
   waiting: boolean;
   resolve?: (res: SurfaceOpenResult) => void;
 };
@@ -158,6 +160,8 @@ export class SurfaceBroker {
   private live = new Map<string, LiveEntry>();
   /** Each surface's last tree and `$data`, so a revision can show and diff what the one it replaces showed. */
   private history = new Map<string, { surface: DslNode; data: JsonObject }>();
+  /** The revision of each surface that the log had when the session was resumed. */
+  private recordedRevs = new Map<string, number>();
   private lastReplies = new Map<string, SurfaceReply>();
   /** The replies that went to Claude as messages, not as a tool call's answer. */
   private sentAsMessage = new WeakSet<SurfaceReply>();
@@ -194,6 +198,7 @@ export class SurfaceBroker {
   rehydrate(records: readonly ShownSurface[]): void {
     for (const rec of records) {
       this.history.set(rec.id, { surface: rec.surface, data: rec.data });
+      if (rec.rev !== undefined) this.recordedRevs.set(rec.id, rec.rev);
       // The reply goes to the renderer as `previousReply`, so it is parsed again from its DSL, not trusted from disk.
       const parsed = rec.replyDsl ? parseReply(rec.replyDsl) : null;
       if (parsed?.reply && parsed.diagnostics.length === 0) this.lastReplies.set(rec.id, parsed.reply);
@@ -251,6 +256,42 @@ export class SurfaceBroker {
       this.events.onChunk(surfaceOpenChunk(toSnapshotItem(entry), this.now()));
       this.events.onFeeds?.(entry.id, surfaceFeeds(entry.surface));
       this.emitRecord(entry, "open");
+    }
+  }
+
+  /** What is on the stage, for `reopen` when the session is resumed. */
+  stage(): StageSurface[] {
+    return [...this.live.values()].map((e) => ({
+      id: e.id,
+      rev: e.rev,
+      dsl: e.dsl,
+      surface: e.surface,
+      data: e.data,
+      ...(e.previousSurface ? { previousSurface: e.previousSurface } : {}),
+      ...(e.previousData ? { previousData: e.previousData } : {}),
+      ...(e.previousReply ? { previousReplyDsl: serializeReply(e.previousReply) } : {}),
+      retiredIds: [...e.retiredIds],
+      asker: e.asker,
+      openedAt: e.openedAt,
+    }));
+  }
+
+  /** Opens a stage kept before the session was resumed. No tool call waits for its surfaces. */
+  reopen(stage: readonly StageSurface[]): void {
+    for (const { previousReplyDsl, retiredIds, ...kept } of stage) {
+      const previousReply = previousReplyDsl ? parseReply(previousReplyDsl).reply : null;
+      const entry: LiveEntry = {
+        ...kept,
+        ...(previousReply ? { previousReply } : {}),
+        summary: { ...extractSurfaceSummary(kept.surface), wait: false },
+        retiredIds: new Set(retiredIds),
+        reopened: true,
+        waiting: false,
+      };
+      this.live.set(entry.id, entry);
+      this.remember(entry);
+      this.events.onChunk(surfaceOpenChunk(toSnapshotItem(entry), this.now()));
+      this.events.onFeeds?.(entry.id, surfaceFeeds(entry.surface));
     }
   }
 
@@ -553,7 +594,8 @@ export class SurfaceBroker {
     if (!entry) return;
     this.live.delete(id);
     this.events.onFeeds?.(id, []);
-    this.emitRecord(entry, status, { picks });
+    // Looking at an old session's surface doesn't make it new in History, which has it unless a crash cut that short.
+    if (!entry.reopened || this.recordedRevs.get(id) !== entry.rev) this.emitRecord(entry, status, { picks });
     this.events.onChunk(surfaceCloseChunk({ id, status, picks }, this.now()));
     if (entry.waiting) {
       this.events.onWaitingClosed?.(id, { status, picks });

@@ -255,6 +255,8 @@ In a surface or a patch, `stat label="Open" value=$data.open tone=ok` becomes th
 - **Persistence.** `SessionHub` appends surface snapshots and outcomes to `~/.moonvane/surfaces/<sessionId>.jsonl`
   (override with `MOONVANE_SURFACES_DIR`, `packages/core/src/surfaces/history-store.ts`). Reopening a session rehydrates
   closed surface history; History (`src/renderer/history/HistoryView.tsx`) replays recorded surfaces in read-only mode.
+  When a turn or the session ends it also keeps what is on the stage there, and a resumed session opens the stage as it
+  was last kept.
 - **Copy DSL.** The stage, under the surface, and History's preview copy a surface as source (`printSurface`,
   `packages/dsl/src/print.ts`): as it is now, with its patches, not as Claude first wrote it. Its `$data` comes first as
   a `# $data:` comment, without what its live feeds filled in. `replaces` is left out, since it names a surface of that

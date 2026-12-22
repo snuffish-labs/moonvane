@@ -491,9 +491,17 @@ export class SurfaceStore {
     if (name === SURFACE_EVENTS.SNAPSHOT && isObject(value) && Array.isArray(value.surfaces)) {
       this.clearCoalesceTimer();
       const valid = value.surfaces.filter(isSnapshotItem);
-      this.commit(valid, this.snap.activeId, this.snap.activePinnedId, null, this.buildPatchingIds(), [
-        ...this.snap.history,
-      ]);
+      const waits = valid.some((s) => s.summary.wait);
+      const newestFirst = valid.filter((s) => s.summary.slot === "stage").sort((a, b) => b.openedAt - a.openedAt);
+      const newest = newestFirst.find((s) => s.asker.kind === "main") ?? newestFirst[0];
+      this.commit(
+        valid,
+        this.snap.activeId ?? (waits ? null : (newest?.id ?? null)),
+        this.snap.activePinnedId,
+        null,
+        this.buildPatchingIds(),
+        [...this.snap.history],
+      );
       return true;
     }
     if (name === SURFACE_EVENTS.OPEN && isSnapshotItem(value)) {

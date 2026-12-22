@@ -480,7 +480,7 @@ describe("a review session", () => {
     draft: false,
     source: "feature/payment-retry",
     target: "main",
-    head: "abc123",
+    head: "abc123".padEnd(40, "0"),
     reviewers: [],
     stats: { files: 2, added: 2, removed: 0 },
     checks: { build: "passed", policies: { passed: 0, required: 0 }, list: [] },
@@ -625,6 +625,28 @@ describe("a review session", () => {
               ),
             ],
           },
+          { id: "u3", role: "user", parts: [said("Worth a comment?")] },
+          {
+            id: "a3",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-call",
+                id: "s1",
+                name: "mcp__moonvane_review__suggest_comment",
+                arguments: "",
+                input: { path: "src/b.ts", line: 1, text: "Should the shopper hear that the payment failed?" },
+                state: "input-complete",
+              },
+              {
+                type: "tool-result",
+                toolCallId: "s1",
+                content: `A draft for the reviewer at src/b.ts:1, commit ${waiting.head}. It isn't posted.`,
+                state: "complete",
+              },
+              said("Yes, on the give-up."),
+            ],
+          },
           { id: "u2", role: "user", parts: [said("Is there a test for it?")] },
           { id: "a2", role: "assistant", parts: [readPay] },
         ],
@@ -650,6 +672,8 @@ describe("a review session", () => {
       const rules = { rules: { "label-content-name-mismatch": { enabled: false } } };
       const found = (await page.evaluate(`axe.run(".kd-pull-rail", ${JSON.stringify(rules)})`)) as axe.AxeResults;
       expect(found.violations.map((v) => v.id)).toEqual([]);
+      // What Claude suggested stands at its line, folded until you open it.
+      await page.getByRole("region", { name: "Claude's suggestion on line 1" }).waitFor();
       // A line it cites opens in Files.
       await chat.getByRole("button", { name: "Open src/b.ts line 1 in Files" }).first().click();
       await page.waitForFunction(

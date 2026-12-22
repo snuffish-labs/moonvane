@@ -23,7 +23,7 @@ import {
 import { SurfaceController } from "../surfaces/controller.js";
 import { SURFACE_MCP_TOOLS } from "../surfaces/feature.js";
 import { MainFeeds, readFeed } from "../surfaces/feeds.js";
-import type { SurfaceHistoryRecord } from "../surfaces/history-store.js";
+import type { StageSurface, SurfaceHistoryRecord } from "../surfaces/history-store.js";
 import { Tabs } from "../tabs.js";
 import { Transcript } from "../transcript.js";
 import { AgentStatus, type AuthState } from "./agent-status.js";
@@ -94,6 +94,8 @@ export type SessionHubOptions = {
   onHostMsg?: (msg: HostMsg) => void;
   onClientsChanged?: (count: number) => void;
   onRewind?: (messageId: string) => Promise<void>;
+  /** Keeps the session's stage when a turn or the session ends, for when it is resumed. */
+  onStage?: (sessionId: string, stage: readonly StageSurface[]) => void;
   /** Persists closed/answered surface records once `context.sessionId` is known. */
   onSurfaceRecord?: (sessionId: string, record: Omit<SurfaceHistoryRecord, "sessionId">) => void;
 };
@@ -156,6 +158,8 @@ export class SessionHub {
   private bashRun: AbortController | null = null;
   private held: { text: string; runId: string | undefined; images: ImageInput[] }[] = [];
   private subagentCalls = new Map<string, string>();
+  /** Which session's surfaces at which revisions `onStage` got last; null before any were kept. */
+  private keptStage: string | null = null;
   private pendingSurfaceRecords: Omit<SurfaceHistoryRecord, "sessionId">[] = [];
   private clock: Clock;
 
@@ -290,6 +294,26 @@ export class SessionHub {
     if (this.busy === busy) return;
     this.busy = busy;
     this.broadcast({ type: "busy", busy });
+    if (!busy) this.keepStage();
+  }
+
+  /** Keeps the stage for a resume, when it changed: after each turn, so a crash loses at most the running one's. */
+  private keepStage(): void {
+    const sid = this.opts.context.sessionId;
+    // The end itself closes the surfaces, so what was kept just before it stands.
+    if (!sid || !this.opts.onStage || this.stopped) return;
+    const stage = this.surfaces.broker.stage();
+    const key = [sid, ...stage.map((s) => `${s.id}@${s.openedAt}:${s.rev}`)].join("\n");
+    if (key === this.keptStage || (stage.length === 0 && this.keptStage === null)) return;
+    this.keptStage = key;
+    this.opts.onStage(sid, stage);
+  }
+
+  /** Opens the stage kept before the session was resumed. */
+  reopenStage(stage: readonly StageSurface[]): void {
+    this.surfaces.broker.reopen(stage);
+    // The log has one, so an empty stage is kept from here on too.
+    this.keptStage = "";
   }
 
   setUsage(update: UsageUpdate): void {
@@ -392,6 +416,7 @@ export class SessionHub {
   }
 
   onAgentExit(error?: Error): void {
+    this.keepStage();
     this.stopped = true;
     this.setBusy(false);
     settle("stopped", this.cards, this.surfaces.broker);
@@ -409,7 +434,9 @@ export class SessionHub {
 
   /** Resets the hub for a fresh or rewound session. */
   reset(context: SessionContext, history: UIMessage[] = []): void {
+    this.keepStage();
     settle("switch", this.cards, this.surfaces.broker);
+    this.keptStage = null;
     this.agent = null;
     this.opts.context = context;
     this.threadId = randomUUID();
