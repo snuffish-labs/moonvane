@@ -1,6 +1,8 @@
 import type { Inbox, InboxPull, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
 import { type ComponentProps, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReviewPull } from "../../sessions.js";
+import { Button } from "../../ui/components/Button.js";
+import { isMac, modKey } from "../keys.js";
 import type { SessionClient } from "../session/session-client.js";
 import { unpushedWords } from "../window/sessions.js";
 import type { Reviewing } from "./count.js";
@@ -50,12 +52,14 @@ export function OwnPull({
   shown,
   asReviewer,
   thread,
+  times,
   yours,
   claude,
   stopped,
   ended,
   unpushed,
   onDiscard,
+  onArchive,
   onStart,
   onReviewing,
   onBack,
@@ -69,6 +73,8 @@ export function OwnPull({
   asReviewer: boolean;
   /** The thread Needs you asked for; null for the first card. */
   thread: number | null;
+  /** Changes when it is opened again, which starts the author view over. */
+  times: number;
   yours: YoursActions;
   claude: SessionClient;
   /** Why its session stopped, empty when nothing says why; null while it runs or starts. */
@@ -78,6 +84,7 @@ export function OwnPull({
   unpushed: Unpushed | null;
   /** Drops the drafts on it once it ended, and archives its session. */
   onDiscard: (id: string) => void;
+  onArchive: (id: string) => void;
   /** Opens the pull request again, which starts the stopped session. */
   onStart: (pull: InboxPull) => void;
   onReviewing: (id: string, r: Reviewing | null) => void;
@@ -102,6 +109,11 @@ export function OwnPull({
         {ended && left && (
           <p className="kd-pulls-note">Its session: {left}. That stays in its folder when you archive it.</p>
         )}
+        {ended && (
+          <Button variant="secondary" kbd={modKey(isMac(), "⌫")} onClick={() => onArchive(id)}>
+            Archive
+          </Button>
+        )}
       </Missing>
     );
   return (
@@ -123,6 +135,7 @@ export function OwnPull({
         />
       ) : (
         <YourPull
+          key={times}
           pull={read.pull}
           threads={calls.threads}
           actions={yours}

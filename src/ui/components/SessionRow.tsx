@@ -13,6 +13,8 @@ interface SessionRowProps {
   plan?: boolean;
   /** A review session's row (RS2): its name starts with the pull request's icon, and how far it is shows whole. */
   pull?: boolean;
+  /** Your own pull request's session: what it says shows whole too. */
+  own?: boolean;
   selected: boolean;
   /** The row's shortcut for the first nine rows: "⌘1" on a Mac, "Ctrl1" elsewhere, packed as vc's key chips are. */
   kbd?: string;
@@ -35,7 +37,7 @@ export function PullIcon() {
 
 /** Three lines in the sidebar: name, status and age, project path. */
 export function SessionRow(props: SessionRowProps) {
-  const { name, state, status, age, path, plan, pull, selected, kbd, onSelect, onKeyDown } = props;
+  const { name, state, status, age, path, plan, pull, own, selected, kbd, onSelect, onKeyDown } = props;
   return (
     <button
       type="button"
@@ -57,7 +59,7 @@ export function SessionRow(props: SessionRowProps) {
         {name}
       </span>
       {kbd && <Kbd keys={kbd} />}
-      <span className="kd-session-status" data-wrap={pull || undefined}>
+      <span className="kd-session-status" data-wrap={pull || own || undefined}>
         {pull ? status : `${status} · ${age}`}
       </span>
       <span className="kd-session-path">{path}</span>

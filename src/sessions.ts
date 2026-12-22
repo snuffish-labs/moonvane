@@ -549,7 +549,7 @@ export class Sessions {
 
   /**
    * Notes on each pull request's session how the pull request ended, as `endOf` says, once per sync (`syncedAt`), and
-   * what your own never pushed (`unpushed`). The window then archives it, unless something in it never went out.
+   * what your own never pushed (`unpushed`). The window then archives a review, unless something in it never went out.
    */
   noteEnds(
     syncedAt: string,
@@ -579,12 +579,6 @@ export class Sessions {
         this.changed();
       });
     }
-  }
-
-  /** New comments came on your own pull requests: their sessions aren't done any more. */
-  commented(pulls: readonly PullId[]): void {
-    for (const { info } of this.entries.values())
-      if (info.done && pulls.some((p) => samePull(info.own, p))) this.markDone(info.id, false);
   }
 
   /** Finish review sent the review of `pull`: its session, if it has one, is marked done until the next push. */

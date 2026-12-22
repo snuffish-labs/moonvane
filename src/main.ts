@@ -945,7 +945,6 @@ devOps.onChange((inbox, added) => {
     win?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
     panel?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
     alerts.onCommentsChanged(comments, added);
-    sessions?.commented(added.map((c) => ({ ...c, id: c.pull })));
   }
 });
 

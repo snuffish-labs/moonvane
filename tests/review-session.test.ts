@@ -576,15 +576,10 @@ describe("a review session", () => {
 describe("the session of your own pull request", () => {
   const none = async () => undefined;
 
-  it("isn't done once a comment comes, and says what it never pushed when its pull request ends", async () => {
+  it("says what it never pushed when its pull request ends", async () => {
     const { sessions, quit } = launch();
-    const { id, ready } = sessions.own(own, pull, none);
+    const { ready } = sessions.own(own, pull, none);
     await ready;
-    sessions.markDone(id, true);
-    sessions.commented([{ ...pull, id: 8 }]);
-    expect(sessions.list()).toMatchObject([{ done: true }]);
-    sessions.commented([pull]);
-    expect(sessions.list()[0]).not.toHaveProperty("done");
     const settled = () => new Promise((r) => setImmediate(r));
     const unpushed = vi.fn(async (): Promise<Unpushed | null> => ({ commits: 2, files: 0 }));
     // Open still, though the inbox lacks it.

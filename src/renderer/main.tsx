@@ -425,12 +425,12 @@ function useSeenPush(shown: SessionInfo | undefined, onError: (message: string) 
   }, [waits, onError]);
 }
 
-/** Archives each session whose pull request ended with nothing of yours left unsent, once; the others say what is. */
-function useEndedReviews(sessions: readonly SessionSnapshot[], shown: string | null, notice: (text: string) => void) {
+/** Archives each review whose pull request ended with nothing of yours left unsent, once; the others ask in their view. */
+function useEndedReviews(sessions: readonly SessionSnapshot[], notice: (text: string) => void) {
   const gone = useRef(new Set<string>());
   useEffect(() => {
     const check = () => {
-      for (const info of spent(sessions, shown)) {
+      for (const info of spent(sessions)) {
         if (!info.ended || gone.current.has(info.id)) continue;
         gone.current.add(info.id);
         archiveEnded(info, info.ended, notice);
@@ -439,7 +439,7 @@ function useEndedReviews(sessions: readonly SessionSnapshot[], shown: string | n
     check();
     // The last draft can go without a change to the sessions: discarded, or sent as the pull request ended.
     return onDrafts(check);
-  }, [sessions, shown, notice]);
+  }, [sessions, notice]);
 }
 
 /** The sessions shown, most recent first, so the palette can offer the one shown before this one first. */
@@ -913,7 +913,12 @@ function usePullShown(
  * The session whose own pull request opened, and how. It stands `over` the chat, or is kept behind it: a review is as
  * you left it when you come back from answering Claude in the chat.
  */
-type OwnOpen = OpenAt & { session: string; over: boolean };
+type OwnOpen = OpenAt & {
+  session: string;
+  over: boolean;
+  /** Counts the opens, so asking for another thread draws the author view anew, on it. */
+  times: number;
+};
 
 /** Your own pull request, over the chat of the session that works on it, until another session or view shows. */
 function useOwnPull(selected: string | null) {
@@ -923,10 +928,11 @@ function useOwnPull(selected: string | null) {
   /** The breadcrumb's Pull request: the review if that is where you were, else the author view. */
   const back = (session: string) =>
     setOwnPull((open) => ({
-      ...{ session, thread: null, over: true },
+      ...{ session, thread: null, over: true, times: open?.times ?? 0 },
       asReviewer: open?.session === session && open.asReviewer,
     }));
-  const openOwnPull = useCallback((session: string, at: OpenAt) => setOwnPull({ session, ...at, over: true }), []);
+  const openOwnPull = (session: string, at: OpenAt) =>
+    setOwnPull((open) => ({ session, ...at, over: true, times: (open?.times ?? 0) + 1 }));
   return { ownPull, toChat, back, openOwnPull };
 }
 
@@ -1059,7 +1065,7 @@ function OwnPullOver({
   notice: (text: string) => void;
 } & Omit<
   ComponentProps<typeof OwnPull>,
-  "id" | "pull" | "shown" | "asReviewer" | "thread" | "claude" | "stopped" | "ended" | "unpushed" | "onStart"
+  "id" | "pull" | "shown" | "asReviewer" | "thread" | "times" | "claude" | "stopped" | "ended" | "unpushed" | "onStart"
 >) {
   const box = useRef<HTMLDivElement>(null);
   const over = open?.over ?? false;
@@ -1087,6 +1093,7 @@ function OwnPullOver({
             shown={open.over}
             asReviewer={open.asReviewer}
             thread={open.thread}
+            times={open.times}
             claude={views.client(open.session)}
             stopped={info.state === "stopped" ? (info.error ?? "") : null}
             ended={info.ended}
@@ -1113,22 +1120,16 @@ function App({ views }: { views: SessionViews }) {
   const known = useRef(sessions);
   known.current = sessions;
   const { ownPull, toChat, back, openOwnPull } = useOwnPull(selected);
-  const came = useRef(comments);
-  came.current = comments;
   // A session picked anywhere (a row, ⌘1–9, Needs you, the palette) is the one its workspace shows and focuses.
   const setPicked = useCallback(
-    (id: string) => {
-      // One that needs you for a reviewer's comment opens on it, not on its chat.
-      const thread = commentedThread(known.current, id, came.current);
-      if (thread !== null) openOwnPull(id, { asReviewer: false, thread });
+    (id: string) =>
       pick(id, {
         sessions: known.current.map((s) => s.info.id),
         show: setShown,
         activate: bridge().workspaces.activate,
         onError: setNotice,
-      });
-    },
-    [setShown, setNotice, openOwnPull],
+      }),
+    [setShown, setNotice],
   );
   const last = useLastSession(selected, views, setPicked);
   const visited = useVisited(selected);
@@ -1269,7 +1270,7 @@ function App({ views }: { views: SessionViews }) {
   const drag = useSessionDrag(moveTo);
   const shown = sessions.find((s) => s.info.id === selected);
   useSeenPush(shown?.info, setNotice);
-  useEndedReviews(sessions, selected, setNotice);
+  useEndedReviews(sessions, setNotice);
   // With its drafts gone, an ended review is archived as any other is.
   const discardReview = (id: string) => {
     const info = infoOf(id);
@@ -1281,7 +1282,7 @@ function App({ views }: { views: SessionViews }) {
       setNotice(`Couldn't discard the drafts: ${errorText(err)}`);
       return;
     }
-    // Your own doesn't go by itself while it is shown, or holds commits.
+    // Your own doesn't go by itself.
     if (info?.own) archive(info, setNotice);
   };
   const [renaming, setRenaming] = useState<SessionInfo | null>(null);
@@ -1383,6 +1384,18 @@ function App({ views }: { views: SessionViews }) {
     };
     return openOwn(pull, show, setNotice);
   };
+  // A row that needs you for a reviewer's comment opens on it, not on its chat. A review you left there comes back as it
+  // was, with what you were typing; it lists the comment too.
+  const pickRow = (id: string) => {
+    const thread = commentedThread(sessions, id, comments);
+    setPicked(id);
+    if (thread === null) return;
+    if (ownPull?.session !== id || !ownPull.asReviewer) return openOwnPull(id, { asReviewer: false, thread });
+    back(id);
+    const own = infoOf(id)?.own;
+    if (own)
+      yours.seen(own).catch((err: unknown) => setNotice(`Needs you may still list its comments: ${errorText(err)}`));
+  };
   const backToPulls = ({ organization, id }: ReviewPull) => {
     setPullRow(`${organization}/${id}`);
     setPicked(PULLS);
@@ -1398,7 +1411,7 @@ function App({ views }: { views: SessionViews }) {
       pullsCrumb={pullWords.crumb}
       zen={pullWords.zen}
       selected={selected}
-      onSelect={setPicked}
+      onSelect={pickRow}
       onNext={() => next()}
       onNew={() => {
         setNotice(null);
@@ -1574,6 +1587,7 @@ function App({ views }: { views: SessionViews }) {
         now={now}
         yours={yours}
         onDiscard={discardReview}
+        onArchive={rowActions.archive}
         onReviewing={onReviewing}
         onBack={backToPulls}
         wrap={vim.listWrap}

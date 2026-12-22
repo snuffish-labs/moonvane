@@ -76,9 +76,8 @@ The clone has no remote, so the session can't push. Only you can, as the next se
 When a reviewer writes a new comment, the session's row in the sidebar says **Needs you** and how many are new. Pick it
 to open the pull request on the first one.
 
-Once the pull request is completed or abandoned, its session is archived when you look at something else, and History
-keeps its conversation. A session with commits you never pushed, or changes it never committed, stays, and its row says
-so. They stay in its folder when you archive it yourself.
+Once the pull request is completed or abandoned, the row says so, and what the session never pushed or committed.
+Archive the session (⌘⌫) when you no longer need it: History keeps its conversation, and its commits stay in its folder.
 
 ## Reply
 

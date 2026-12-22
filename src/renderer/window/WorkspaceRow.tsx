@@ -145,6 +145,7 @@ export function WorkspaceRow({
           path={only.path}
           plan={only.earlierPhases !== undefined}
           pull={only.pull === true}
+          own={only.own === true}
           selected={current}
           {...(kbd ? { kbd } : {})}
           onSelect={() => onSelect(only.id)}

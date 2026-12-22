@@ -196,9 +196,12 @@ export function pushFix(root: string, p: PullCheckout, auth: string, remote = re
       throw new Error(
         `${p.source} moved on Azure DevOps since: ${state.behind === 1 ? "1 new commit" : `${state.behind} new commits`}. Bring them in before pushing`,
       );
-    await git(fixDir(root, p), ["push", "--quiet", remote, `HEAD:refs/heads/${p.source}`], signedIn(auth, remote));
+    const tree = fixDir(root, p);
+    // The session can commit while this runs, and that isn't pushed.
+    const head = (await git(tree, ["rev-parse", "HEAD"])).trim();
+    await git(tree, ["push", "--quiet", remote, `${head}:refs/heads/${p.source}`], signedIn(auth, remote));
     // Azure DevOps has them now, and nothing may fetch the branch again before the pull request ends.
-    await git(fixDir(root, p), ["update-ref", pullRef(p), "HEAD"]);
+    await git(tree, ["update-ref", pullRef(p), head]);
   });
 }
 
@@ -211,7 +214,7 @@ export function unpushed(root: string, p: Named): Promise<Unpushed> {
     const tree = fixDir(root, p);
     if (!existsSync(tree)) return { commits: 0, files: 0 };
     const commits = Number(await git(tree, ["rev-list", "--count", `${pullRef(p)}..HEAD`]));
-    const changed = await git(tree, ["status", "--porcelain"]);
+    const changed = await git(tree, ["status", "--porcelain", "--untracked-files=all"]);
     return { commits, files: changed.split("\n").filter(Boolean).length };
   });
 }
