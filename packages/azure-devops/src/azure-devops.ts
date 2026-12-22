@@ -431,7 +431,8 @@ export class AzureDevOps {
 
   /** The items of a search's `rest` with these numbers. */
   async moreItems({ ids, ...project }: ReturnType<typeof moreOf>): Promise<FoundItem[]> {
-    return moreWork(project, ids, await this.auth(), this.deps.fetch, this.known);
+    const { known } = this;
+    return moreWork(project, ids, await this.auth(), this.deps.fetch, known);
   }
 
   /** A picture in a work item's text as a data URL; one outside the organization's attachments is refused. */

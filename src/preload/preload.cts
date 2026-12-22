@@ -168,7 +168,7 @@ const bridge: MoonVaneBridge = {
   },
   search: {
     find: (words) => ipcRenderer.invoke("search:find", words),
-    more: ({ organization, project }, ids) => ipcRenderer.invoke("search:more", { organization, project, ids }),
+    more: ({ organization, projectId }, ids) => ipcRenderer.invoke("search:more", { organization, projectId, ids }),
   },
   pulls: {
     onChange: (fn, onError) => subscribe("pulls:changed", "pulls:get", fn, onError),

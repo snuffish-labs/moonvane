@@ -9,7 +9,7 @@ const API = "api-version=7.1";
 /** Work items per request: Azure DevOps refuses more. */
 const BATCH = 200;
 /** A query with more answers than this is refused, unless it asks for only this many. */
-const MOST = 19_999;
+export const MOST = 19_999;
 
 const FIELDS = [
   "System.TeamProject",

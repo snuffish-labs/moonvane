@@ -8,7 +8,7 @@ const TEAM = { organization: "shop", projectId: "p1", project: "Payments", id: "
 const nothingKnown = (): KnownToItems => ({ states: new Map(), you: new Map() });
 
 /** Azure DevOps with `items` in shop's project Payments, giving their numbers for every query. */
-function azure(items: Item[]) {
+function azure(items: Item[], bugStates: Record<string, string> = { New: "Proposed", Closed: "Completed" }) {
   const queries: string[] = [];
   const batches: number[][] = [];
   const get = (async (url: string, init: RequestInit) => {
@@ -18,7 +18,7 @@ function azure(items: Item[]) {
         Object.entries(all).map(([name, category]) => ({ name, category }));
       return Response.json({
         value: [
-          { name: "Bug", states: states({ New: "Proposed", Closed: "Completed" }) },
+          { name: "Bug", states: states(bugStates) },
           { name: "Dev's task", states: states({ Closed: "InProgress", Shipped: "Completed" }) },
         ],
       });
@@ -26,7 +26,7 @@ function azure(items: Item[]) {
     if (url.includes("/connectionData")) return Response.json({ authenticatedUser: { id: "me" } });
     const body = JSON.parse(String(init.body)) as { query: string; ids: number[] };
     if (url.includes("/wiql?")) {
-      expect(url).toContain("https://dev.azure.com/shop/Payments/_apis/wit/wiql?");
+      expect(url).toContain("https://dev.azure.com/shop/p1/_apis/wit/wiql?$top=19999&");
       queries.push(body.query);
       return Response.json({ workItems: items.map(({ id }) => ({ id })) });
     }
@@ -37,7 +37,7 @@ function azure(items: Item[]) {
         return {
           id,
           fields: {
-            "System.TeamProject": "Payments",
+            "System.TeamProject": "Billing",
             "System.WorkItemType": item?.type ?? "Bug",
             "System.Title": item?.title ?? `Item ${id}`,
             "System.State": item?.state ?? "New",
@@ -67,6 +67,24 @@ it("lists what is open, whatever the types call their finished states, newest fi
   expect(queries[0]).toContain("([System.WorkItemType] <> 'Dev''s task' OR [System.State] <> 'Shipped')");
   expect(queries[0]).not.toContain("'Dev''s task' OR [System.State] <> 'Closed'");
   expect(queries[0]).toMatch(/ORDER BY \[System\.CreatedDate\] DESC$/);
+});
+
+it("leaves out a finished state the team added since the last search", async () => {
+  const bugStates: Record<string, string> = { New: "Proposed", Closed: "Completed" };
+  const { find, queries } = azure([{ id: 1 }, { id: 2, state: "Verified" }], bugStates);
+  await find("item 1");
+  bugStates.Verified = "Completed";
+  await find("");
+  expect(queries.at(-2)).toContain("([System.WorkItemType] <> 'Bug' OR [System.State] <> 'Verified')");
+});
+
+it("goes by the project's id, and names it as it is called now", async () => {
+  const { find } = azure([{ id: 1 }]);
+  // The team was followed when the project was called Payments.
+  expect((await find("")).items[0]).toMatchObject({
+    project: "Billing",
+    url: "https://dev.azure.com/shop/Billing/_workitems/edit/1",
+  });
 });
 
 it("counts the open ones that are more than a year old", async () => {
@@ -135,7 +153,7 @@ it("stops when you type on", async () => {
 });
 
 it("takes only a project and up to 200 numbers from the window", () => {
-  const ask = { organization: "shop", project: "Payments", ids: [1, 2] };
+  const ask = { organization: "shop", projectId: "p1", ids: [1, 2] };
   expect(moreOf(ask)).toEqual(ask);
   expect(() => moreOf({ ...ask, ids: ["1"] })).toThrow("at most 200 numbers");
   expect(() => moreOf({ ...ask, ids: Array.from({ length: 201 }, (_, i) => i) })).toThrow("at most 200 numbers");

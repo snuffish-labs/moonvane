@@ -475,7 +475,7 @@ export type SearchBridge = {
    */
   find(words: string): Promise<FoundWork | null>;
   /** The items with these numbers of a search's `rest`, at most 200. */
-  more(project: Pick<Team, "organization" | "project">, ids: readonly number[]): Promise<FoundItem[]>;
+  more(project: Pick<Team, "organization" | "projectId">, ids: readonly number[]): Promise<FoundItem[]>;
 };
 
 /** Teammates' pull requests for the main window (plan M3, R3); main answers only MoonVane's page. */

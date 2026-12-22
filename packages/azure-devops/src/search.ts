@@ -5,7 +5,7 @@ import { isObject } from "@moonvane/core/json-file";
 import { type Json, postJson } from "./get.js";
 import { isText, type KnownToItems, personOf, yourId } from "./item.js";
 import type { FoundItem, FoundWork, Team } from "./protocol.js";
-import { listOf, type States, statesOf, textOf } from "./work.js";
+import { categories, listOf, MOST, type States, statesOf, textOf } from "./work.js";
 
 const API = "api-version=7.1";
 /** Items read at once: Azure DevOps refuses more. */
@@ -14,6 +14,7 @@ const PAGE = 200;
 const LARGEST = 2 ** 31 - 1;
 
 const FIELDS = [
+  "System.TeamProject",
   "System.WorkItemType",
   "System.Title",
   "System.State",
@@ -24,14 +25,14 @@ const FIELDS = [
   "System.AssignedTo",
 ];
 
-/** The project to look in. */
-type WorkScope = Pick<Team, "organization" | "project">;
+/** The project to look in, by its id: its name can change after you follow the team. */
+type WorkScope = Pick<Team, "organization" | "projectId">;
 
 /** The items the window asks for next, checked where it enters main. */
 export function moreOf(value: unknown): WorkScope & { ids: number[] } {
-  if (isObject(value) && isText(value.organization) && isText(value.project) && Array.isArray(value.ids)) {
-    const { organization, project, ids } = value;
-    if (ids.length <= PAGE && ids.every((id) => Number.isSafeInteger(id))) return { organization, project, ids };
+  if (isObject(value) && isText(value.organization) && isText(value.projectId) && Array.isArray(value.ids)) {
+    const { organization, projectId, ids } = value;
+    if (ids.length <= PAGE && ids.every((id) => Number.isSafeInteger(id))) return { organization, projectId, ids };
   }
   throw new Error(`More items are asked for by their project and at most ${PAGE} numbers`);
 }
@@ -68,8 +69,8 @@ function conditionsOf(words: string, states: States): string[] {
 }
 
 const statesIn = (scope: WorkScope, auth: string, get: typeof fetch, known: KnownToItems["states"]) => {
-  const key = `${scope.organization}/${scope.project}`;
-  const reading = known.get(key) ?? statesOf(baseOf(scope), scope.project, auth, get);
+  const key = `${scope.organization}/${scope.projectId}`;
+  const reading = known.get(key) ?? statesOf(baseOf(scope), scope.projectId, auth, get);
   known.set(key, reading);
   // One that failed is asked again with the next search.
   reading.catch(() => known.delete(key));
@@ -91,9 +92,9 @@ export async function moreWork(
   known: KnownToItems,
 ): Promise<FoundItem[]> {
   if (ids.length === 0) return [];
-  const { organization } = scope;
-  const [states, you, items] = await Promise.all([
-    statesIn(scope, auth, get, known.states),
+  const { organization, projectId } = scope;
+  const categoryOf = categories(organization, baseOf(scope), auth, get, known.states);
+  const [you, items] = await Promise.all([
     yourId(organization, auth, get, known.you),
     fieldsOf(scope, ids, FIELDS, auth, get),
   ]);
@@ -103,36 +104,39 @@ export async function moreWork(
   }
   const read = parents.size > 0 ? await fieldsOf(scope, [...parents], ["System.Title"], auth, get) : new Map();
   const titles = new Map([...items, ...read]);
-  return ids.flatMap((id) => {
+  const found: FoundItem[] = [];
+  for (const id of ids) {
     const fields = items.get(id);
-    if (!fields) return [];
+    if (!fields) continue;
+    const project = textOf(fields, "System.TeamProject");
     const type = textOf(fields, "System.WorkItemType");
     const state = textOf(fields, "System.State");
     const parent = fields["System.Parent"];
     const title = typeof parent === "number" ? titles.get(parent)?.["System.Title"] : undefined;
-    return {
+    found.push({
       organization,
-      project: scope.project,
+      project,
       id,
       type,
       title: textOf(fields, "System.Title"),
       state,
-      category: states.get(`${type}/${state}`) ?? null,
+      category: (await categoryOf(projectId, `${type}/${state}`)) ?? null,
       sprint: textOf(fields, "System.IterationPath"),
       created: textOf(fields, "System.CreatedDate"),
       changed: textOf(fields, "System.ChangedDate"),
-      url: `${baseOf(scope)}/${encodeURIComponent(scope.project)}/_workitems/edit/${id}`,
+      url: `${baseOf(scope)}/${encodeURIComponent(project)}/_workitems/edit/${id}`,
       parent: typeof parent === "number" && typeof title === "string" ? { id: parent, title } : null,
       assigned: personOf({ organization, you }, fields["System.AssignedTo"]),
-    };
-  });
+    });
+  }
+  return found;
 }
 
 /** The numbers of the project's items that `where` holds for, newest first. */
 async function idsWhere(scope: WorkScope, where: readonly string[], auth: string, get: typeof fetch) {
   const all = ["[System.TeamProject] = @project", ...where].join(" AND ");
   const query = `SELECT [System.Id] FROM WorkItems WHERE ${all} ORDER BY [System.CreatedDate] DESC`;
-  const url = `${baseOf(scope)}/${encodeURIComponent(scope.project)}/_apis/wit/wiql?${API}`;
+  const url = `${baseOf(scope)}/${encodeURIComponent(scope.projectId)}/_apis/wit/wiql?$top=${MOST}&${API}`;
   const answer = await postJson(url, { query }, auth, get);
   if (!isObject(answer) || !Array.isArray(answer.workItems)) throw new Error("Azure DevOps sent no work items");
   return answer.workItems.flatMap((w) => (isObject(w) && typeof w.id === "number" ? w.id : []));
@@ -154,11 +158,18 @@ export async function findWork(
     yourId(team.organization, auth, fetcher, known.you),
   ]);
   signal.throwIfAborted();
-  const where = conditionsOf(words, states);
-  const [ids, old] = await Promise.all([
-    idsWhere(team, where, auth, get),
-    words.trim() === "" ? idsWhere(team, [...where, "[System.CreatedDate] < @Today - 365"], auth, get) : null,
-  ]);
-  const items = await moreWork(team, ids.slice(0, PAGE), auth, get, known);
-  return { team, total: ids.length, old: old?.length ?? null, items, rest: ids.slice(PAGE) };
+  const find = async (states: States): Promise<FoundWork> => {
+    const where = conditionsOf(words, states);
+    const [ids, old] = await Promise.all([
+      idsWhere(team, where, auth, get),
+      words.trim() === "" ? idsWhere(team, [...where, "[System.CreatedDate] < @Today - 365"], auth, get) : null,
+    ]);
+    const items = await moreWork(team, ids.slice(0, PAGE), auth, get, known);
+    return { team, total: ids.length, old: old?.length ?? null, items, rest: ids.slice(PAGE) };
+  };
+  const found = await find(states);
+  if (words.trim() !== "") return found;
+  // An item in a state the project didn't have before made the states be read again: that one may be a finished one.
+  const now = await statesIn(team, auth, fetcher, known.states);
+  return now === states ? found : find(now);
 }

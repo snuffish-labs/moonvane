@@ -414,7 +414,7 @@ describe("preload pullKey unpacking", () => {
     void env.bridge.search.more(team, [9012]);
     expect(env.invokeCalls.at(-1)).toEqual({
       channel: "search:more",
-      args: [{ organization: "shop", project: "Payments", ids: [9012] }],
+      args: [{ organization: "shop", projectId: "p1", ids: [9012] }],
     });
     void env.bridge.pulls.avatar("org/aad.QW5h");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:avatar", args: ["org/aad.QW5h"] });

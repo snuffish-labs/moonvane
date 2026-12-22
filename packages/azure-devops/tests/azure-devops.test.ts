@@ -1569,6 +1569,7 @@ describe("a search of all items", () => {
   const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
   const reading = { readCode: false, neverRead: {} };
   const fields = {
+    "System.TeamProject": "Payments",
     "System.WorkItemType": "Task",
     "System.Title": "Retry",
     "System.State": "Doing",
@@ -1577,6 +1578,8 @@ describe("a search of all items", () => {
     "System.ChangedDate": "2026-01-20T08:00:00Z",
   };
 
+  const types = { value: [{ name: "Task", states: [{ name: "Doing", category: "InProgress" }] }] };
+
   /** Signed in to Azure DevOps, whose queries for a project `query` answers. */
   async function following(query: (init?: RequestInit) => Response | Promise<Response>, follows: Reading) {
     const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -1584,8 +1587,8 @@ describe("a search of all items", () => {
       (async (input, init) => {
         const url = String(input);
         if (url.includes("/shop/_apis/connectionData")) return Response.json({ authenticatedUser: { id: "me" } });
-        if (url.includes("/workitemtypes?")) return Response.json({ value: [] });
-        if (url.includes("/shop/Payments/_apis/wit/wiql?")) return query(init);
+        if (url.includes("/workitemtypes?")) return Response.json(types);
+        if (url.includes("/shop/p1/_apis/wit/wiql?")) return query(init);
         if (url.includes("/workitemsbatch?")) return Response.json({ value: [{ id: 9012, fields }] });
         if (url.includes("MemberAvatars")) return new Response(PNG, { headers: { "content-type": "image/png" } });
         return devOpsFetch(input, init);

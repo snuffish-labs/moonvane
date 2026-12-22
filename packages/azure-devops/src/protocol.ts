@@ -300,6 +300,7 @@ export type FoundItem = NearItem & {
 /** What a search in a project found, newest first: the first items, and the numbers of the rest. */
 export type FoundWork = {
   team: Team;
+  /** At most 19,999, which is all Azure DevOps gives numbers for. */
   total: number;
   /** How many are more than a year old; null for a search by words. */
   old: number | null;
