@@ -222,7 +222,8 @@ main sends that list before it answers the start, but a busy machine can deliver
 
 **Native DSL surfaces.** Claude opens, patches and closes interactive views over AG-UI using `@moonvane/dsl`
 ([DSL surfaces](reference/dsl-surfaces.md), [decision 0033](decisions/0033-agui-dsl-surfaces.md)). Stage and pane
-surfaces open beside the chat in `SurfaceStage`; inline surfaces anchor inside `ChatLog` and collapse into expandable
+surfaces open beside the chat in `SurfaceStage`, and are Claude's default for any answer that can be shown
+([decision 0051](decisions/0051-show-answers-by-default.md)); inline surfaces anchor inside `ChatLog` and collapse into expandable
 answered pills once resolved. `SessionHub` appends surface snapshots and outcomes to
 `~/.moonvane/surfaces/<sessionId>.jsonl` so reopening a session or inspecting History replays past surfaces natively. A
 surface can name feeds, such as `git.status`, that the session host reads on a timer and pushes into its data without a

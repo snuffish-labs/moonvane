@@ -51,6 +51,17 @@ export type LiveActionTask = {
   goldenPatch: string;
 };
 
+/** A question as a user asks it, with nothing about surfaces, to see whether Claude shows the answer by itself. */
+export type AnswerTask = {
+  id: string;
+  prompt: string;
+  /** Primitives that show this answer; any one passes. Empty when the answer belongs in the chat alone. */
+  shownWith: readonly string[];
+  goldenAnswer: string;
+};
+
+export type AnswerScore = LiveActionScore;
+
 export type LiveActionScore = {
   id: string;
   passed: boolean;
@@ -75,9 +86,11 @@ export type EvalCaseScore = {
 export type OfflineEvalReport = {
   taskScores: EvalCaseScore[];
   actionScores: LiveActionScore[];
+  answerScores: AnswerScore[];
   malformedResults: { id: string; passed: boolean; codes: string[]; formatted: string }[];
   passedTasks: number;
   passedActions: number;
+  passedAnswers: number;
   passedMalformed: number;
   allPassed: boolean;
 };
@@ -411,6 +424,67 @@ export const LIVE_ACTION_TASKS: readonly LiveActionTask[] = [
   },
 ];
 
+export const ANSWER_TASKS: readonly AnswerTask[] = [
+  {
+    id: "answer-pull-request-list",
+    prompt: `List my active pull requests. You ran the command and got:
+!412 Add CSV export, into main, opened Dec 18
+!409 Fix the login redirect, into main, opened Dec 17, draft
+!405 Cache the price list, into main, opened Dec 15
+!398 Split the import job, into feature/import, opened Dec 11`,
+    shownWith: ["table", "row"],
+    goldenAnswer: `You have 4 active pull requests, and one is a draft.
+\`\`\`kdl
+surface "my-prs" title="Your active pull requests" slot=stage wait=false {
+  table from=$data.prs cols=["PR", "Title", "Target", "Opened", "State"]
+}
+\`\`\``,
+  },
+  {
+    id: "answer-comparison",
+    prompt:
+      "How do SQLite, Postgres and Redis differ in durability, how many can write at once, and what it takes to run them?",
+    shownWith: ["table", "card", "row"],
+    goldenAnswer: `Postgres is the only one of the three that is both durable by default and takes many writers.
+\`\`\`kdl
+surface "stores" title="SQLite, Postgres and Redis" slot=stage wait=false {
+  table from=$data.stores cols=["Store", "Durability", "Writers", "To run it"]
+}
+\`\`\``,
+  },
+  {
+    id: "answer-flow",
+    prompt: `How does a login get from the form to a session here? You read the code: LoginForm posts to /login, the auth
+service checks the password against the users table, a wrong one goes back to the form, and a right one creates a
+session row and sets a cookie.`,
+    shownWith: ["diagram"],
+    goldenAnswer: `The auth service decides: only a right password creates a session and sets the cookie.
+\`\`\`kdl
+surface "login-flow" title="From the form to a session" slot=stage wait=false {
+  diagram id="flow" label="Login" """
+flowchart LR
+  form[LoginForm] --> auth{Password right?}
+  auth -->|no| form
+  auth -->|yes| session[(Session row)]
+  session --> cookie([Cookie set])
+"""
+}
+\`\`\``,
+  },
+  {
+    id: "answer-one-fact",
+    prompt: "Which port does the dev server use? You read vite.config.ts and it says server.port is 5173.",
+    shownWith: [],
+    goldenAnswer: "Port 5173, set in `vite.config.ts`.",
+  },
+  {
+    id: "answer-commit-message",
+    prompt: "Write a commit message for a change that retries a failed upload three times before it shows an error.",
+    shownWith: [],
+    goldenAnswer: "```text\nRetry a failed upload three times before showing an error\n```",
+  },
+];
+
 export const MALFORMED_CASES: readonly MalformedCase[] = [
   {
     id: "raw-html-div",
@@ -669,10 +743,43 @@ export function scoreLiveActionCandidate(task: LiveActionTask, patchDsl: string)
   return { id: task.id, passed: reasons.length === 0, reasons };
 }
 
+const MARKDOWN_TABLE = /^\s*\|?\s*:?-{3,}:?\s*\|/m;
+/** A takeaway is a line or two; past this the chat says again what the surface shows. */
+const MAX_TAKEAWAY = 400;
+
+/** Scores whether Claude showed an answer that has a shape, left the chat to its takeaway, and drew nothing else. */
+export function scoreAnswerCandidate(task: AnswerTask, raw: string): AnswerScore {
+  const reasons: string[] = [];
+  const dsl = extractDslBlock(raw, "surface");
+  const shown = dsl.startsWith("surface ");
+  if (task.shownWith.length === 0) {
+    if (shown) reasons.push("opened a surface for an answer that belongs in the chat");
+    return { id: task.id, passed: !shown, reasons };
+  }
+  const chat = raw.replace(/```[\s\S]*?```/g, "").trim();
+  if (MARKDOWN_TABLE.test(chat)) reasons.push("wrote a Markdown table in the chat");
+  if (!shown) {
+    reasons.push("answered without a surface");
+    return { id: task.id, passed: false, reasons };
+  }
+  if (chat.length > MAX_TAKEAWAY) reasons.push(`wrote ${chat.length} characters in the chat beside the surface`);
+  const validated = parseAndValidateSurface(dsl);
+  if (!validated.valid || !validated.surface) {
+    reasons.push(`validation failed: ${formatSurfaceDiagnostics(validated.diagnostics)}`);
+    return { id: task.id, passed: false, reasons };
+  }
+  const kinds = new Set<string>();
+  collectKinds(validated.surface, kinds);
+  if (!task.shownWith.some((kind) => kinds.has(kind))) reasons.push(`expected one of ${task.shownWith.join(", ")}`);
+  if (extractSurfaceSummary(validated.surface).wait) reasons.push("the surface waits for a reply nobody asked for");
+  return { id: task.id, passed: reasons.length === 0, reasons };
+}
+
 /** Runs the deterministic offline regression suite over all golden archetypes and malformed edge cases. */
 export function runOfflineEval(): OfflineEvalReport {
   const taskScores = EVAL_TASKS.map((t) => scoreSurfaceCandidate(t, t.goldenDsl, t.goldenPatch));
   const actionScores = LIVE_ACTION_TASKS.map((t) => scoreLiveActionCandidate(t, t.goldenPatch));
+  const answerScores = ANSWER_TASKS.map((t) => scoreAnswerCandidate(t, t.goldenAnswer));
   const malformedResults = MALFORMED_CASES.map((c) => {
     const diagnostics = c.kind === "patch" ? parsePatch(c.dsl).diagnostics : parseAndValidateSurface(c.dsl).diagnostics;
     const codes = diagnostics.map((d) => d.code);
@@ -682,26 +789,37 @@ export function runOfflineEval(): OfflineEvalReport {
   });
   const passedTasks = taskScores.filter((s) => s.passed).length;
   const passedActions = actionScores.filter((s) => s.passed).length;
+  const passedAnswers = answerScores.filter((s) => s.passed).length;
   const passedMalformed = malformedResults.filter((m) => m.passed).length;
   return {
     taskScores,
     actionScores,
+    answerScores,
     malformedResults,
     passedTasks,
     passedActions,
+    passedAnswers,
     passedMalformed,
     allPassed:
       passedTasks === taskScores.length &&
       passedActions === actionScores.length &&
+      passedAnswers === answerScores.length &&
       passedMalformed === malformedResults.length,
   };
 }
 
 const SYSTEM_INSTRUCTIONS = `${SURFACE_PROMPT}\n\nRespond with only valid \`\`\`kdl blocks: a single surface block (and a second patch block if requested), or a single patch block when answering a \`surface-event\`.`;
 
+const ANSWER_INSTRUCTIONS = `${SURFACE_PROMPT}\n\nThis session has no tools. Where you would call \`surface_open\`, write its \`dsl\` in a \`\`\`kdl block and its \`data\` in a \`\`\`json block. All other text is what the user reads in the chat.`;
+
 type LiveProvider = "api" | "sdk" | "cli";
 
-async function generateWithAnthropicApi(prompt: string, model: string, apiKey: string): Promise<string> {
+async function generateWithAnthropicApi(
+  prompt: string,
+  model: string,
+  apiKey: string,
+  system: string,
+): Promise<string> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -712,7 +830,7 @@ async function generateWithAnthropicApi(prompt: string, model: string, apiKey: s
     body: JSON.stringify({
       model,
       max_tokens: 1600,
-      system: SYSTEM_INSTRUCTIONS,
+      system,
       messages: [{ role: "user", content: prompt }],
     }),
   });
@@ -724,18 +842,18 @@ async function generateWithAnthropicApi(prompt: string, model: string, apiKey: s
     .join("\n");
 }
 
-function generateWithClaudeCli(prompt: string, model: string): string {
-  const fullPrompt = `${SYSTEM_INSTRUCTIONS}\n\nTask: ${prompt}`;
+function generateWithClaudeCli(prompt: string, model: string, system: string): string {
+  const fullPrompt = `${system}\n\nTask: ${prompt}`;
   return execFileSync("claude", ["-p", fullPrompt, "--model", model], {
     encoding: "utf8",
     maxBuffer: 4 * 1024 * 1024,
   });
 }
 
-async function generateWithAgentSdk(prompt: string, model: string): Promise<string> {
+async function generateWithAgentSdk(prompt: string, model: string, system: string): Promise<string> {
   return promptWithSubscription({
     prompt: `Task: ${prompt}`,
-    systemPrompt: SYSTEM_INSTRUCTIONS,
+    systemPrompt: system,
     model,
   });
 }
@@ -822,11 +940,12 @@ async function generateLiveResponse(
   provider: LiveProvider,
   model: string,
   apiKey: string,
+  system = SYSTEM_INSTRUCTIONS,
 ): Promise<string> {
-  if (provider === "cli") return generateWithClaudeCli(taskPrompt, model);
-  if (provider === "sdk") return generateWithAgentSdk(taskPrompt, model);
+  if (provider === "cli") return generateWithClaudeCli(taskPrompt, model, system);
+  if (provider === "sdk") return generateWithAgentSdk(taskPrompt, model, system);
   if (!apiKey) throw new Error("ANTHROPIC_API_KEY is required for API mode.");
-  return generateWithAnthropicApi(taskPrompt, model, apiKey);
+  return generateWithAnthropicApi(taskPrompt, model, apiKey, system);
 }
 
 type LiveRunOpts = { provider: LiveProvider; model: string; apiKey: string; verbose: boolean };
@@ -862,14 +981,23 @@ async function runSingleLiveAction(task: LiveActionTask, opts: LiveRunOpts): Pro
   return score;
 }
 
+async function runSingleLiveAnswer(task: AnswerTask, opts: LiveRunOpts): Promise<AnswerScore> {
+  const raw = await generateLiveResponse(task.prompt, opts.provider, opts.model, opts.apiKey, ANSWER_INSTRUCTIONS);
+  const score = scoreAnswerCandidate(task, raw);
+  if (!score.passed) printFailedCandidate(task.id, raw, opts);
+  return score;
+}
+
 async function runLiveModel(
   tasks: readonly EvalTask[],
   actions: readonly LiveActionTask[],
+  answers: readonly AnswerTask[],
   opts: LiveRunOpts,
 ): Promise<ModelRun> {
   const cases = [
     ...tasks.map((task) => ({ id: task.id, run: () => runSingleLiveTask(task, opts) })),
     ...actions.map((task) => ({ id: task.id, run: () => runSingleLiveAction(task, opts) })),
+    ...answers.map((task) => ({ id: task.id, run: () => runSingleLiveAnswer(task, opts) })),
   ];
   const scores: CaseResult[] = [];
   for (const { id, run } of cases) {
@@ -893,13 +1021,14 @@ async function runLiveEval(opts: CliOptions): Promise<void> {
   const models = opts.models.length > 0 ? opts.models : [provider === "api" ? "claude-sonnet-4-6" : "sonnet"];
   const tasks = opts.taskId ? EVAL_TASKS.filter((t) => t.id === opts.taskId) : EVAL_TASKS;
   const actions = opts.taskId ? LIVE_ACTION_TASKS.filter((t) => t.id === opts.taskId) : LIVE_ACTION_TASKS;
-  if (tasks.length + actions.length === 0) {
+  const answers = opts.taskId ? ANSWER_TASKS.filter((t) => t.id === opts.taskId) : ANSWER_TASKS;
+  if (tasks.length + actions.length + answers.length === 0) {
     process.stderr.write(`Unknown --task "${opts.taskId}".\n`);
     process.exit(1);
   }
   const runs: ModelRun[] = [];
   for (const model of models) {
-    runs.push(await runLiveModel(tasks, actions, { provider, model, apiKey, verbose: opts.verbose }));
+    runs.push(await runLiveModel(tasks, actions, answers, { provider, model, apiKey, verbose: opts.verbose }));
   }
   if (runs.length > 1) process.stdout.write(formatModelTable(runs));
   const belowMin = runs.filter((r) => r.scores.filter((s) => s.passed).length / r.scores.length < opts.minPass);
@@ -914,9 +1043,10 @@ function runOfflineCli(): void {
   const reasonsOf = (reasons: string[]): string => (reasons.length > 0 ? ` (${reasons.join("; ")})` : "");
   for (const s of report.taskScores) line("task", s.id, s.passed, reasonsOf(s.reasons));
   for (const s of report.actionScores) line("action", s.id, s.passed, reasonsOf(s.reasons));
+  for (const s of report.answerScores) line("answer", s.id, s.passed, reasonsOf(s.reasons));
   for (const m of report.malformedResults) line("malformed", m.id, m.passed, ` [${m.codes.join(", ")}]`);
   process.stdout.write(
-    `Offline DSL eval: ${report.passedTasks}/${report.taskScores.length} tasks, ${report.passedActions}/${report.actionScores.length} live actions, ${report.passedMalformed}/${report.malformedResults.length} malformed cases passed.\n`,
+    `Offline DSL eval: ${report.passedTasks}/${report.taskScores.length} tasks, ${report.passedActions}/${report.actionScores.length} live actions, ${report.passedAnswers}/${report.answerScores.length} answers, ${report.passedMalformed}/${report.malformedResults.length} malformed cases passed.\n`,
   );
   if (!report.allPassed) process.exit(1);
 }

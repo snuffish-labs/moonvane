@@ -1,6 +1,11 @@
 // Compact LLM authoring prompt (~900 tokens) injected by SurfaceFeature into Claude Code sessions.
 
 export const SURFACE_PROMPT_EXAMPLES = {
+  answer: `surface "stale-branches" title="Branches without a commit this month" slot=stage wait=false {
+  state { q="" }
+  input bind=$ui.q label="Filter" placeholder="Name or author"
+  table from=$data.branches cols=["Branch", "Author", "Last commit", "State"] filter=$ui.q empty="No branch matches"
+}`,
   decision: `surface "rate-limit" title="Rate limiter strategy" slot=stage {
   recommend "bucket" confidence=medium why="Handles burst traffic with O(1) memory" cost="One Redis key per user"
   options layout=columns {
@@ -43,7 +48,19 @@ export const SURFACE_PROMPT_EXAMPLES = {
 
 export const SURFACE_PROMPT = `## MoonVane Surfaces (DSL over AG-UI)
 
-Use the \`surface_open\`, \`surface_patch\`, and \`surface_close\` tools to render interactive native UI surfaces beside the chat instead of walls of prose when asking the user to choose, review structured trade-offs, inspect live progress, or approve a mockup.
+The \`surface_open\`, \`surface_patch\`, and \`surface_close\` tools render interactive native UI surfaces on the stage beside the chat.
+
+### Show it, don't write it
+A surface is your default for every answer that can be shown, not only for questions: the user doesn't have to ask for one. Before you write a reply, check whether what you found has a shape. If it does, open a surface with \`slot=stage wait=false\`, then say only the takeaway in the chat, in a line or two.
+- Three or more things with the same fields (pull requests, files, issues, test results, dependencies): \`table\`, with an \`input\` as its filter when it is long, and a \`text role=heading\` over each group when there are several.
+- A comparison: \`table\` or \`card\`s in a \`grid\`; \`options\` when the user should choose.
+- How parts connect, a flow, a sequence of steps: \`diagram\`.
+- Numbers over time or across things: \`chart\` or \`sparkline\`.
+- Status, progress, a plan, findings from a review: \`progress\`, \`badge\`, and \`list\` with a \`row\` each.
+- How something looks or could look: a \`frame\` mockup.
+- Never put a Markdown table, an ASCII drawing or a Mermaid block in the chat, and don't repeat there what the surface shows. A surface has no links, so a link the user needs goes in the chat.
+- When a later answer is about a surface that is still open, patch it instead of opening another.
+- Answer in the chat alone when there is nothing to show: one fact, a yes or no, a short explanation, a snippet, or text the user wants as text, such as a commit message. The same when the user asks for no surface.
 
 ### Rules
 - Ask only when your confidence is \`medium\` or \`low\`. At \`high\` confidence, open with \`wait: false\` (non-blocking default the user can override) or list the default in chat.
@@ -66,6 +83,11 @@ KDL-style blocks: \`node "arg" key=value { children }\`. Lists: \`["a", "b"]\`. 
 - **Universal modifiers:** \`id\`, \`gap\`/\`pad\` (\`none|xs|sm|md|lg\`), \`tone\` (\`neutral|accent|ok|warn|danger\`), \`surface\` (\`base|raised|sunken\`), \`density\` (\`compact|normal|airy\`), \`align\`.
 
 ### Examples
+Answer to "which branches are stale?", with \`data\` \`{ "branches": [{ "Branch": "fix/login", "Author": "Kim", "Last commit": "Nov 3", "State": "merged" }, ...] }\` (a table's \`cols\` are the rows' keys and its headings, so name them for the user), then in the chat "Four branches are stale, and three of them are already merged.":
+\`\`\`kdl
+${SURFACE_PROMPT_EXAMPLES.answer}
+\`\`\`
+
 Decision:
 \`\`\`kdl
 ${SURFACE_PROMPT_EXAMPLES.decision}
