@@ -124,6 +124,8 @@ const view = (
       lines={() => Promise.resolve([])}
       threads={threads}
       post={() => Promise.reject(new Error("nothing posts here"))}
+      merge={() => Promise.reject(new Error("nothing merges here"))}
+      onMergeFailed={() => undefined}
       open={null}
       onOpened={() => undefined}
       yours={{
@@ -681,6 +683,8 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
         lines={() => Promise.resolve([])}
         threads={() => Promise.resolve(THREADS)}
         post={() => Promise.reject(new Error("no"))}
+        merge={() => Promise.reject(new Error("nothing merges here"))}
+        onMergeFailed={() => undefined}
         open={{ key: "contoso/2102", thread: 2 }}
         onOpened={() => undefined}
         yours={{

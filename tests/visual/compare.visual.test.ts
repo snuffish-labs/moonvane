@@ -1223,6 +1223,12 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   },
   { board: "PL-own", keys: ["Meta+Shift+p"], open: openOwn, data: listData },
   {
+    board: "PL-merge",
+    keys: ["Meta+Shift+p"],
+    open: (p) => p.getByRole("button", { name: /^Merge…/ }).click(),
+    data: listData,
+  },
+  {
     board: "PL-folds",
     keys: ["Meta+Shift+p"],
     open: async (p) => {

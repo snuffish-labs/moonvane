@@ -214,36 +214,50 @@ export function PullList(props: {
   onTogether: (pulls: InboxPull[]) => void;
   /** The open row's body. */
   body: (entry: NextPull) => ReactElement;
+  /** What to do about a row next, where a button does it; it takes the place of what Claude read. */
+  step: (entry: NextPull) => ReactElement | null;
   menu: (entry: NextPull) => readonly (readonly MenuAction[])[];
 }) {
-  const { entries, toReview, now, picked, onPick, folds, onFold, room, opened, onOpen, onTogether, body, menu } = props;
+  const { entries, toReview, now, picked, onPick, folds, onFold, room, opened, onOpen, onTogether, body, step, menu } =
+    props;
   const { lead, sub } = leadOf(entries, toReview);
   const groups = NEXT_GROUPS.map((g) => ({ ...g, rows: entries.filter((e) => e.group === g.group) })).filter(
     (g) => g.rows.length > 0,
   );
   const folded = groups.filter((g) => isFolded(g.group, entries, folds, room));
   const open = groups.filter((g) => !folded.includes(g));
-  const cells = ({ pull, group, reason }: NextPull): ReactNode[] => [
-    // In a group of only your own, saying so on every row is noise.
-    group === "review" || group === "others" || group === "deps" ? <Author key="author" pull={pull} /> : undefined,
-    // An update that passed, and is new to you, has nothing to say but where it goes.
-    group === "deps" && !reason ? (
-      pull.repository
-    ) : (
-      <Why
-        key="why"
-        reason={reason}
-        quiet={folding(group) && group !== "deps"}
-        viewed={group === "review" || group === "deps" ? pull.viewed : undefined}
-      />
-    ),
-    pull.repository,
-    <ToRead key="to-read" pull={pull} />,
-    <Found key="found" read={pull.firstRead} />,
-    <Build key="build" checks={pull.checks} />,
-    <Votes key="votes" pull={pull} />,
-    ageOf(Math.max(0, now - Date.parse(pull.created))),
-  ];
+  const cells = (entry: NextPull): ReactNode[] => {
+    const { pull, group, reason } = entry;
+    const next = step(entry);
+    return [
+      // In a group of only your own, saying so on every row is noise.
+      group === "review" || group === "others" || group === "deps" ? <Author key="author" pull={pull} /> : undefined,
+      // An update that passed, and is new to you, has nothing to say but where it goes.
+      group === "deps" && !reason ? (
+        pull.repository
+      ) : (
+        <Why
+          key="why"
+          reason={reason}
+          quiet={folding(group) && group !== "deps"}
+          viewed={group === "review" || group === "deps" ? pull.viewed : undefined}
+        />
+      ),
+      pull.repository,
+      // The next step spans both columns of what Claude read (pull-list.css).
+      next ? (
+        <span key="step" className="kd-pull-step">
+          {next}
+        </span>
+      ) : (
+        <ToRead key="to-read" pull={pull} />
+      ),
+      next ? null : <Found key="found" read={pull.firstRead} />,
+      <Build key="build" checks={pull.checks} />,
+      <Votes key="votes" pull={pull} />,
+      ageOf(Math.max(0, now - Date.parse(pull.created))),
+    ];
+  };
   const batch = together(entries);
   const row = (entry: NextPull) => {
     const p = entry.pull;

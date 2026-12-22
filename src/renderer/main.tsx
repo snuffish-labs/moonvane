@@ -155,7 +155,7 @@ const reviewOpen = bridge().review.open;
 const spendByDay = bridge().spendByDay;
 const appErrors = bridge().errors;
 /** What a pull request's review asks of main, in Pull requests and in a review session. */
-const { diff, iterations, pushRead, lines, definitions, threads, post, readAgain } = bridge().pulls;
+const { diff, iterations, pushRead, lines, definitions, threads, post, readAgain, merge } = bridge().pulls;
 const pullCalls = { diff, iterations, pushRead, lines, definitions, threads, post, readAgain };
 
 /** What a session asked its Review tab to show, until that view has switched. */
@@ -1632,6 +1632,8 @@ function App({ views }: { views: SessionViews }) {
               now={now}
               onSignIn={openSettings}
               {...calls}
+              merge={merge}
+              onMergeFailed={setNotice}
               startReview={openPullSession}
               row={pullRow}
               open={openPull}

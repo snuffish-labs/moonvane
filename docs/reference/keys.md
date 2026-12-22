@@ -81,6 +81,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | --- | --- |
 | ↵ | Start the review, or work through the comments on your own |
 | N | Go to the next one to review |
+| M | Merge your own that is ready, once you confirm it |
 | L / H | Open the row or folded group, or close the row, then fold its group |
 
 ## Session
