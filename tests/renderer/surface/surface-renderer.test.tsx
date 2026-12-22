@@ -46,6 +46,46 @@ surface "sidebar-header" title="Sidebar Header" slot=stage wait=true {
 `;
 
 describe("SurfaceRenderer", () => {
+  it("sets the paths in a sentence in the code font, and leaves words, products and web addresses alone", () => {
+    const marked = (text: string) => {
+      const { container } = render(<SurfaceRenderer dsl={`surface "p" title="P" { text ${JSON.stringify(text)} }`} />);
+      expect(container.querySelector(".kd-surf-text")?.textContent).toBe(text);
+      return [...container.querySelectorAll(".kd-surf-path")].map((p) => p.textContent);
+    };
+    expect(marked("Handlers in src/api/orders.ts keep ../x.js, scripts/ and settings.md.")).toEqual([
+      "src/api/orders.ts",
+      "../x.js",
+      "scripts/",
+      "settings.md",
+    ]);
+    expect(marked("Node.js and/or a 1/2 share, see https://example.com/a.js or me@example.com. Done.")).toEqual([]);
+  });
+
+  it("gives a badge the tone its word has when Claude gave none, and a glyph beside the colour", () => {
+    render(
+      <SurfaceRenderer
+        dsl={`surface "p" title="P" { hstack { badge "passed"\n badge "failed" tone=warn\n badge "draft" } list { row title="CI" badge="Failed" } }`}
+      />,
+    );
+    const looks = (word: string) => {
+      const badge = screen.getByText(word);
+      return [badge.getAttribute("data-tone"), badge.querySelector("svg") !== null];
+    };
+    expect(looks("passed")).toEqual(["ok", true]);
+    expect(looks("failed")).toEqual(["warn", true]);
+    expect(looks("draft")).toEqual([null, false]);
+    expect(looks("Failed")).toEqual(["danger", true]);
+  });
+
+  it("keeps a row's own control out of what the row does", () => {
+    const onAction = vi.fn();
+    const row = 'row title="Deploy" on-click=emit("open") { button label="Stop" on-click=emit("stop") }';
+    render(<SurfaceRenderer dsl={`surface "p" title="P" { list { ${row} } }`} onAction={onAction} />);
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    fireEvent.click(screen.getByRole("button", { name: "Deploy" }));
+    expect(onAction.mock.calls.map(([name]) => name)).toEqual(["stop", "open"]);
+  });
+
   it("runs local $ui prototype interactivity (tabs, toggle, when) without calling the agent", () => {
     const onAction = vi.fn();
     render(<SurfaceRenderer dsl={MOCKUP_DSL} onAction={onAction} />);

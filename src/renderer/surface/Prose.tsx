@@ -1,0 +1,28 @@
+import type { ReactNode } from "react";
+
+const EXT = "tsx?|jsx?|mjs|cjs|cts|mts|json|md|ya?ml|css|html|sh|py|cs|sql|toml";
+
+/**
+ * A file or folder in a sentence: a path that ends in `/`, or a name with an extension code uses. Not part of a web
+ * address, and not a product named like a file (Node.js).
+ */
+const PATH = new RegExp(
+  `(?<![\\w/.:@-])(?![A-Z]\\w*\\.js\\b)(?:(?:~|\\.{1,2})?/)?(?:[\\w@.*-]+/)*(?:[\\w@.*-]+/(?=[\\s,;:)]|\\.?$)|[\\w@*-][\\w@.*-]*\\.(?:${EXT})(?![\\w-]))`,
+  "g",
+);
+
+/** Text with the paths in it set in the code font; the rest as it is. */
+export function Prose({ text }: { text: string }): ReactNode {
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const m of text.matchAll(PATH)) {
+    out.push(
+      text.slice(at, m.index),
+      <span key={m.index} className="kd-surf-path">
+        {m[0]}
+      </span>,
+    );
+    at = m.index + m[0].length;
+  }
+  return [...out, text.slice(at)];
+}

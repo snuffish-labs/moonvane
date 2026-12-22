@@ -1393,6 +1393,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
                   row id="s1" icon=check tone=ok title="Lexer and streaming parser" badge="done"
                   row id="s2" icon=spark tone=accent title="Native SurfaceRenderer" badge="running"
                   row id="s3" icon=alert tone=warn title="Component gallery check" badge="queued"
+                  row id="s4" title="Read how a surface streams" subtitle="docs/reference/dsl-surfaces.md, then ask what is unclear" on-click=emit("read")
                 }
               }
             }

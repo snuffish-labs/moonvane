@@ -287,6 +287,15 @@
 }
 
 /* Text & badges */
+.kd-surf-text {
+  max-width: var(--chat-text);
+  overflow-wrap: anywhere;
+}
+/* Smaller than the text around it, since the code font runs wide. */
+.kd-surf-path {
+  font-family: var(--font-mono);
+  font-size: 0.93em;
+}
 .kd-surf-text[data-role="title"] {
   font-size: var(--text-lg);
   font-weight: 600;
@@ -315,6 +324,9 @@
 .kd-surf-badge {
   display: inline-flex;
   align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 0 var(--space-2);
   min-height: var(--pill-h);
   border-radius: var(--radius-full);
@@ -325,8 +337,6 @@
 }
 .kd-surf-badge[data-tone="accent"] {
   background: var(--pick-surface);
-  color: var(--fg);
-  border: var(--rule) solid var(--accent);
 }
 .kd-surf-badge[data-tone="ok"] {
   background: var(--done-surface);
@@ -348,7 +358,7 @@
   stroke-width: var(--stroke-icon);
 }
 /* Beside a button's label or in a badge, which are set smaller. */
-.kd-button > .kd-surf-icon {
+:is(.kd-button, .kd-surf-badge) > .kd-surf-icon {
   width: var(--icon-sm);
   height: var(--icon-sm);
 }
@@ -441,73 +451,130 @@
   background: var(--surface-raised);
 }
 
-.kd-surf-row-wrap {
-  display: flex;
-  align-items: center;
-}
-
+/* A row: what it is, how it stands, then its own controls. All of it is the target when it does something. */
 .kd-surf-row {
+  position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: var(--rule) solid var(--line);
-  box-sizing: border-box;
-  width: 100%;
-  text-align: left;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
 }
-.kd-surf-row:last-child {
-  border-bottom: none;
+:is(.kd-surf-row, .kd-surf-each-item) + .kd-surf-row,
+:is(.kd-surf-row, .kd-surf-each-item) + .kd-surf-each-item > .kd-surf-row:first-child {
+  border-top: var(--rule) solid var(--line);
 }
-
-.kd-surf-row-interactive {
+/* Its controls go under it once it has less than this beside them. */
+.kd-surf-row-main {
+  display: flex;
+  flex: 1 1 var(--tab-max);
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--control-md);
+  padding: 0;
   border: none;
-  background: transparent;
+  background: none;
   color: var(--fg);
   font: inherit;
-  cursor: pointer;
-}
-.kd-surf-row-interactive:hover {
-  background: var(--pick-surface);
-}
-a.kd-surf-row-interactive {
+  text-align: start;
   text-decoration: none;
 }
-a.kd-surf-row-interactive .kd-surf-row-title,
-.kd-surf-link {
-  color: var(--accent);
-  text-decoration: underline;
+.kd-surf-row[data-clicks] > .kd-surf-row-main {
+  cursor: pointer;
 }
-/* --accent on the hovered row's --pick-surface is too faint in Latte. */
-a.kd-surf-row-interactive:hover .kd-surf-row-title {
-  color: var(--fg);
+.kd-surf-row[data-clicks] > .kd-surf-row-main:focus-visible {
+  outline: none;
+}
+.kd-surf-row[data-clicks] > .kd-surf-row-main::after {
+  content: "";
+  position: absolute;
+  inset: var(--rule) calc(-1 * var(--space-2));
+  border-radius: var(--radius-2);
+}
+.kd-surf-row[data-clicks]:hover > .kd-surf-row-main::after {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+.kd-surf-row[data-clicks] > .kd-surf-row-main:focus-visible::after {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+/* Over the row's own target. */
+.kd-surf-row > :is(.kd-surf-row-beside, .kd-surf-pin) {
+  position: relative;
+  z-index: var(--z-raised);
 }
 .kd-surf-row-beside {
   display: flex;
-  flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  padding: 0 var(--space-3);
+  margin-left: auto;
 }
-:is(a.kd-surf-row-interactive, .kd-surf-link):focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
+
+/* A column of its own, kept in a row without an icon when its list has one, so the titles start in line. */
+.kd-surf-row-icon,
+.kd-surf-list:has(.kd-surf-row-icon) .kd-surf-row-main:not(:has(> .kd-surf-row-icon))::before {
+  content: "";
+  flex: none;
+  width: var(--control-md);
+}
+.kd-surf-row-icon {
+  display: grid;
+  height: var(--control-md);
+  align-self: flex-start;
+  place-items: center;
+  border-radius: var(--radius-2);
+  background: var(--surface-high);
+}
+.kd-surf-row[data-tone="accent"] > .kd-surf-row-main > .kd-surf-row-icon {
+  background: var(--pick-surface);
+}
+.kd-surf-row[data-tone="ok"] > .kd-surf-row-main > .kd-surf-row-icon {
+  background: var(--done-surface);
+  color: var(--done);
+}
+.kd-surf-row[data-tone="warn"] > .kd-surf-row-main > .kd-surf-row-icon {
+  background: var(--waiting-surface);
+  color: var(--waiting);
+}
+.kd-surf-row[data-tone="danger"] > .kd-surf-row-main > .kd-surf-row-icon {
+  background: var(--error-surface);
+  color: var(--error);
 }
 
 .kd-surf-row-body {
   display: flex;
-  flex-direction: column;
   flex: 1 1 auto;
+  flex-direction: column;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
-
 .kd-surf-row-title {
-  color: var(--fg);
+  font-weight: 600;
 }
-
 .kd-surf-row-sub {
   color: var(--fg-2);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
+}
+.kd-surf-row-last {
+  white-space: nowrap;
+}
+.kd-surf-row-last > .kd-surf-icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin-left: var(--space-1);
+  color: var(--fg-2);
+  vertical-align: text-bottom;
+}
+
+.kd-surf-link {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.kd-surf-link:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 
 .kd-surf-btn-wrap[data-danger="true"] .kd-button {
@@ -753,17 +820,31 @@ a.kd-surf-row-interactive:hover .kd-surf-row-title {
   z-index: var(--z-raised);
 }
 /* A flex row would put it over its first item, and one after a text or button could fall past the frame's edge. */
-.kd-surf-frame :is(.kd-surf-bar, .kd-surf-row, .kd-surf-row-wrap),
+.kd-surf-frame :is(.kd-surf-bar, .kd-surf-row),
 .kd-surf-frame :is(.kd-surf-card-head, .kd-surf-code-head, .kd-surf-flow-head, .kd-surf-option-head),
 .kd-surf-frame :is(.kd-surf-text, .kd-surf-btn-wrap, .kd-surf-disclosure-wrap) {
   position: relative;
 }
-.kd-surf-frame :is(.kd-surf-bar, .kd-surf-row, .kd-surf-row-wrap) > .kd-surf-pin,
+.kd-surf-frame :is(.kd-surf-bar, .kd-surf-row) > .kd-surf-pin,
 .kd-surf-frame :is(.kd-surf-card-head, .kd-surf-code-head, .kd-surf-flow-head, .kd-surf-option-head) > .kd-surf-pin {
   inset: auto 0 0 auto;
 }
 .kd-surf-frame :is(.kd-surf-text, .kd-surf-btn-wrap, .kd-surf-disclosure-wrap) > .kd-surf-pin {
   inset: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) auto auto;
+}
+/* A mockup draws an app: its rows keep the inset of that app's list, and its badges and icons only what they say. */
+.kd-surf-frame .kd-surf-row {
+  padding-inline: var(--space-3);
+}
+.kd-surf-frame .kd-surf-row[data-clicks] > .kd-surf-row-main::after {
+  inset: 0;
+  border-radius: 0;
+}
+.kd-surf-frame .kd-surf-row-icon {
+  background: none;
+}
+.kd-surf-frame .kd-surf-badge > .kd-surf-icon {
+  display: none;
 }
 .kd-surf-frame > .kd-surf-pin {
   margin: 0;
@@ -1403,6 +1484,9 @@ a.kd-surf-row-interactive:hover .kd-surf-row-title {
 .kd-surf-recommend:where(:not(.kd-surf-frame *)) {
   padding: var(--space-4);
   border-radius: var(--radius-3);
+}
+.kd-surf-list:where(:not(.kd-surf-frame *)) {
+  padding: var(--space-1) var(--space-4);
 }
 /* A tile never holds a tile: what is nested loses its ground, and code sinks instead. */
 :where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-option, .kd-surf-approval, .kd-surf-list)

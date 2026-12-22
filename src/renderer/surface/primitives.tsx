@@ -17,11 +17,13 @@ import {
 import { type CSSProperties, type MouseEvent, type ReactNode, useContext, useEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { Badge } from "./Badge.js";
 import { ChartNode } from "./ChartNode.js";
 import { DiagramNode } from "./DiagramNode.js";
 import { ShikiCodeNode, SparklineNode, TableNode } from "./data-primitives.js";
 import { FramePins, pinHandlers } from "./FramePins.js";
 import { Icon } from "./Icon.js";
+import { Prose } from "./Prose.js";
 import { SectionWorker } from "./SectionWorker.js";
 import { SurfaceLink } from "./SurfaceLink.js";
 import { SourceReviewContext } from "./source-review-context.js";
@@ -352,8 +354,10 @@ function TextNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
           hint="Double-click to edit copy"
           onStartEdit={() => setLocalEditing(true)}
         />
-      ) : (
+      ) : role === "mono" ? (
         display
+      ) : (
+        <Prose text={display} />
       )}
       <CommentPin nodeId={node.id} ctx={ctx} />
     </span>
@@ -605,49 +609,61 @@ function RowNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const kbd = strOf(node.props.kbd);
   const action = node.props["on-click"];
 
+  const href = linkOf(node, ctx);
+  const clicks = Boolean(action || href);
+
   const content = (
     <>
-      {icon && <Icon name={icon} />}
-      <span className="kd-surf-row-body">
-        <span className="kd-surf-row-title">{title}</span>
-        {subtitle && <span className="kd-surf-row-sub">{subtitle}</span>}
-      </span>
-      {badge && (
-        <span className="kd-surf-badge" data-tone={resolvedStrOf(node.props.tone, scope)}>
-          {badge}
+      {icon && (
+        <span className="kd-surf-row-icon">
+          <Icon name={icon} />
         </span>
       )}
+      <span className="kd-surf-row-body">
+        <span className="kd-surf-row-title">{href ? <LinkTitle title={title} /> : <Prose text={title} />}</span>
+        {subtitle && (
+          <span className="kd-surf-row-sub">
+            <Prose text={subtitle} />
+          </span>
+        )}
+      </span>
+      {badge && <Badge tone={resolvedStrOf(node.props.tone, scope)}>{badge}</Badge>}
       {kbd && <Kbd keys={kbd} />}
+      {action && !href && !badge && !kbd && node.children.length === 0 && <Icon name="chevron-right" />}
     </>
   );
 
-  const href = linkOf(node, ctx);
-  const children = renderChildren(node.children, ctx);
-  if (action || href) {
-    return (
-      <div className="kd-surf-row-wrap" {...nodeAttrs(node, ctx)}>
-        {href ? (
-          <SurfaceLink className="kd-surf-row kd-surf-row-interactive" href={href}>
-            {content}
-          </SurfaceLink>
-        ) : (
-          <button type="button" className="kd-surf-row kd-surf-row-interactive" onClick={() => runAction(action, ctx)}>
-            {content}
-            {children}
-          </button>
-        )}
-        {/* Beside the link: a click on a control in the row is the control's, not the page's. */}
-        {href && node.children.length > 0 && <span className="kd-surf-row-beside">{children}</span>}
-        <CommentPin nodeId={node.id} ctx={ctx} />
-      </div>
-    );
-  }
   return (
-    <div className="kd-surf-row" {...nodeAttrs(node, ctx)}>
-      {content}
-      {children}
+    <div className="kd-surf-row" data-clicks={clicks || undefined} {...nodeAttrs(node, ctx)}>
+      {href ? (
+        <SurfaceLink className="kd-surf-row-main" href={href}>
+          {content}
+        </SurfaceLink>
+      ) : action ? (
+        <button type="button" className="kd-surf-row-main" onClick={() => runAction(action, ctx)}>
+          {content}
+        </button>
+      ) : (
+        <div className="kd-surf-row-main">{content}</div>
+      )}
+      {/* Beside what the row does: a click on a control in it is the control's. */}
+      {node.children.length > 0 && <span className="kd-surf-row-beside">{renderChildren(node.children, ctx)}</span>}
       <CommentPin nodeId={node.id} ctx={ctx} />
     </div>
+  );
+}
+
+/** A title that opens a web page, with the mark for it kept on the last word's line. */
+function LinkTitle({ title }: { title: string }) {
+  const last = title.lastIndexOf(" ") + 1;
+  return (
+    <>
+      {title.slice(0, last)}
+      <span className="kd-surf-row-last">
+        {title.slice(last)}
+        <Icon name="external-link" />
+      </span>
+    </>
   );
 }
 
@@ -996,9 +1012,9 @@ function BadgeNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
     ? resolveValue(node.props.value, scope)
     : (resolvedStrOf(node.props.label, scope) ?? resolvedStrOf(node.args[0], scope));
   return (
-    <span className="kd-surf-badge" {...nodeAttrs(node, ctx)}>
+    <Badge {...nodeAttrs(node, ctx)} tone={resolvedStrOf(node.props.tone, scope)}>
       {String(val ?? "")}
-    </span>
+    </Badge>
   );
 }
 
