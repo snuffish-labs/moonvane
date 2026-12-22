@@ -45,6 +45,10 @@ The sentence on top says how the sprint goes, and the items come in groups:
 MoonVane leaves out weekends and the team's days off, and it doesn't use hours. Press L to see an item's tasks and H to
 close them. **Mine** shows only the items you have, or have a task of.
 
+Press **[** for the sprint before and **]** for the one after, or pick any of them in the menu on the sprint's name. A
+past sprint says how many of its items were finished. A coming one says which items aren't ready: they have no tasks yet,
+or nothing says when they are done.
+
 ## When it can't be read
 
 MoonVane reads your work every 5 minutes, and the sprint when you open it. When a read fails, the last items stay and a strip above them says why.

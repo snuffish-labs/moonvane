@@ -11,9 +11,10 @@ import { type Place, START } from "../place.js";
 import { Reading } from "../Reading.js";
 import { agoSince } from "../when.js";
 import { sprintStatus } from "./progress.js";
+import { SprintNav } from "./SprintNav.js";
 import { SprintView } from "./SprintView.js";
 import { TeamMenu } from "./TeamMenu.js";
-import type { SprintState } from "./useSprint.js";
+import { nameAt, type SprintState } from "./useSprint.js";
 
 const mac = navigator.userAgent.includes("Macintosh");
 
@@ -23,7 +24,11 @@ function readWhen({ read, reading, error, at }: SprintState, now: number): strin
 }
 
 /** What the breadcrumb and the status bar say while the tab shows. */
-export function sprintWords({ read, reading }: SprintState): SprintWords {
+export function sprintWords(state: SprintState): SprintWords {
+  const { read, reading } = state;
+  const at = nameAt(state);
+  if (at && at.id !== read?.sprint?.id)
+    return { crumb: at.name, status: reading ? `Reading ${at.name}…` : `Couldn't read ${at.name}` };
   if (read?.sprint) return { crumb: read.sprint.name, status: sprintStatus(read.sprint) };
   if (!read) return { crumb: "Sprint", status: reading ? "Reading the sprint…" : "Nothing read yet" };
   return { crumb: "Sprint", status: read.team ? "No sprint" : "No team followed" };
@@ -46,6 +51,11 @@ export function SprintHead(props: {
       </header>
     );
   const [organization, project, name] = [team.organization, team.projectId, team.name].map(encodeURIComponent);
+  // Without a sprint's path, Azure DevOps shows the current one.
+  const path =
+    nameAt(state)
+      ?.path.split("\\")
+      .map((p) => `/${encodeURIComponent(p)}`) ?? [];
   return (
     <header className="kd-work-head">
       <h1 className="kd-work-title">{team.name}</h1>
@@ -54,7 +64,7 @@ export function SprintHead(props: {
       <a
         className="kd-button"
         data-variant="secondary"
-        href={`https://dev.azure.com/${organization}/${project}/_sprints/taskboard/${name}`}
+        href={`https://dev.azure.com/${organization}/${project}/_sprints/taskboard/${name}${path.join("")}`}
         target="_blank"
         rel="noreferrer"
       >
@@ -64,8 +74,12 @@ export function SprintHead(props: {
   );
 }
 
-/** Another sprint starts from its first row. */
-const placeIn = (sprint: string, place: Place): Place => (place.sprint === sprint ? place : { ...START, sprint });
+/** Another sprint starts from its first row, and in the same team for whom you last picked. */
+function placeIn(team: string, sprint: string, place: Place): Place {
+  const at = `${team}/${sprint}`;
+  if (place.sprint === at) return place;
+  return { ...START, sprint: at, mine: place.mine && place.sprint?.startsWith(`${team}/`) === true };
+}
 
 export function SprintPage(props: {
   state: SprintState;
@@ -74,9 +88,10 @@ export function SprintPage(props: {
   onPlace: (change: (was: Place) => Place) => void;
   onOpen: (item: OpenItem) => void;
   onReadNow: () => void;
+  onGoTo: (id: string) => void;
   onSettings: () => void;
 }) {
-  const { state, now, place, onPlace, onOpen, onReadNow, onSettings } = props;
+  const { state, now, place, onPlace, onOpen, onReadNow, onGoTo, onSettings } = props;
   const { read, error } = state;
   const fix = error?.refused ? (
     <Button variant="secondary" kbd={modKey(mac, ",")} onClick={onSettings}>
@@ -104,9 +119,15 @@ export function SprintPage(props: {
         </Button>
       </EmptyState>
     );
+  const at = nameAt(state);
+  if (!at)
+    return (
+      <EmptyState scene="sessions" line={`${team.name} doesn't work in sprints, so there is no sprint to show.`} />
+    );
+  const here = sprint?.id === at.id ? sprint : null;
   return (
     <>
-      {error && (
+      {here && error && (
         <div className="kd-work-error" role="alert">
           <p>
             <strong>Couldn't read the sprint again, so this is from before.</strong> {error.text}
@@ -114,23 +135,28 @@ export function SprintPage(props: {
           {fix}
         </div>
       )}
-      {sprint ? (
-        <SprintView
-          key={`${team.id}/${sprint.id}`}
-          sprint={sprint}
-          now={now}
-          place={placeIn(`${team.id}/${sprint.id}`, place)}
-          onPlace={(change) =>
-            onPlace((was) => {
-              const now = placeIn(`${team.id}/${sprint.id}`, was);
-              return { ...now, ...change(now) };
-            })
-          }
-          onOpen={({ id, title }) => onOpen({ organization: team.organization, id, title })}
-        />
-      ) : (
-        <EmptyState scene="sessions" line={`${team.name} doesn't work in sprints, so there is no sprint to show.`} />
-      )}
+      <SprintView
+        key={team.id}
+        nav={<SprintNav sprints={read.sprints} at={at} onGoTo={onGoTo} />}
+        sprint={here}
+        now={now}
+        place={placeIn(team.id, at.id, place)}
+        onPlace={(change) =>
+          onPlace((was) => {
+            const now = placeIn(team.id, at.id, was);
+            return { ...now, ...change(now) };
+          })
+        }
+        onOpen={({ id, title }) => onOpen({ organization: team.organization, id, title })}
+      >
+        {error ? (
+          <EmptyState scene="signed-out" line={`Couldn't read ${at.name}. ${error.text}`}>
+            {fix}
+          </EmptyState>
+        ) : (
+          <Reading what={at.name} />
+        )}
+      </SprintView>
     </>
   );
 }

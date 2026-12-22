@@ -312,15 +312,27 @@ export type SprintWork = {
 };
 
 /** A row of the sprint: a story, a bug or a task that belongs to none, with its tasks. */
-export type SprintItem = SprintWork & { tasks: SprintWork[] };
+export type SprintItem = SprintWork & {
+  tasks: SprintWork[];
+  /** What keeps an item of a coming sprint from being ready, null for nothing; other sprints don't ask. */
+  missing?: "tasks" | "criteria" | null;
+};
 
-/** A team's sprint, its items in the backlog's order. */
-export type Sprint = {
+/** One of a team's sprints. */
+export type SprintName = {
   id: string;
   name: string;
+  /** Its place in the project, such as `Payments\\Sprint 51`. */
+  path: string;
   /** Its first and last day, `YYYY-MM-DD`; null when the team gave it no dates. */
   start: string | null;
   finish: string | null;
+  /** `current` is the one the team is in; between two, the coming one, and after them all, the last. */
+  when: "past" | "current" | "coming";
+};
+
+/** A team's sprint, its items in the backlog's order. */
+export type Sprint = SprintName & {
   /** Its working days before today and in all; null without dates. */
   days: { gone: number; all: number } | null;
   /** The day before which an item's last move means that it stands still, `YYYY-MM-DD`. */
@@ -330,7 +342,7 @@ export type Sprint = {
 
 /**
  * The sprint of the team you follow. `team` is null until you pick one, and when the sign-in doesn't reach its
- * organization; `sprint` is null for a team without sprints. `refused` says so when Azure DevOps no longer takes the
+ * organization; `sprint` is null for a team without sprints, and `sprints` are all of them, the first one first. `refused` says so when Azure DevOps no longer takes the
  * sign-in, which only a new one fixes.
  */
-export type SprintRead = { team: Team | null; sprint: Sprint | null } | { refused: string };
+export type SprintRead = { team: Team | null; sprints: SprintName[]; sprint: Sprint | null } | { refused: string };

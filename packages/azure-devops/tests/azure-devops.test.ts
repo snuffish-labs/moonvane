@@ -1208,7 +1208,7 @@ describe("new reviewer comments on your own pull requests", () => {
 it("reads no sprint for a team in an organization the sign-in doesn't reach", async () => {
   const { d } = await syncedWith([], devOpsFetch);
   const team = { organization: "elsewhere", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
-  expect(await d.sprint(team)).toEqual({ team: null, sprint: null });
+  expect(await d.sprint(team, null)).toEqual({ team: null, sprints: [], sprint: null });
 });
 
 it("says when Azure DevOps refuses the sign-in for the sprint, and fails for the rest", async () => {
@@ -1218,9 +1218,9 @@ it("says when Azure DevOps refuses the sign-in for the sprint, and fails for the
   const { d } = await syncedWith([], fetcher);
   const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
   status = 401;
-  expect(await d.sprint(team)).toEqual({ refused: expect.stringContaining("refused the sign-in") });
+  expect(await d.sprint(team, null)).toEqual({ refused: expect.stringContaining("refused the sign-in") });
   status = 503;
-  await expect(d.sprint(team)).rejects.toThrow(/503/);
+  await expect(d.sprint(team, null)).rejects.toThrow(/503/);
 });
 
 describe("people's pictures", () => {
@@ -1266,7 +1266,7 @@ describe("people's pictures", () => {
         : pictures.fetcher(url, init)) as typeof fetch;
     const { d } = await syncedWith([], fetcher);
     await expect(d.avatar(ANA)).rejects.toThrow(/Nothing read from Azure DevOps/);
-    expect(await d.sprint(team)).toEqual({ team, sprint: null });
+    expect(await d.sprint(team, null)).toEqual({ team, sprints: [], sprint: null });
     expect(await d.avatar(ANA)).toMatch(/^data:image\/png/);
     await d.signOut();
     await expect(d.avatar(ANA)).rejects.toThrow(/Nothing read from Azure DevOps/);

@@ -301,17 +301,17 @@ export class AzureDevOps {
     return readTeams(organizations, auth, this.deps.fetch);
   }
 
-  /** The followed team's current sprint; no team when it is in an organization the sign-in doesn't reach. */
-  async sprint(team: Team): Promise<SprintRead> {
+  /** A sprint of the followed team, the current one for null; no team when the sign-in doesn't reach its organization. */
+  async sprint(team: Team, id: string | null): Promise<SprintRead> {
     const { turn } = this;
     try {
       const signIn = await this.keptSignIn();
       const auth = await authHeader(signIn);
       const { organizations } = await whoAmI(signIn, auth, this.deps.fetch);
-      if (!organizations.includes(team.organization)) return { team: null, sprint: null };
-      const sprint = await readSprint(team, localDay(new Date()), auth, this.deps.fetch);
+      if (!organizations.includes(team.organization)) return { team: null, sprints: [], sprint: null };
+      const read = await readSprint(team, id, localDay(new Date()), auth, this.deps.fetch);
       if (this.turn === turn) this.sprintFrom = { organization: team.organization, auth };
-      return { team, sprint };
+      return { team, ...read };
     } catch (err) {
       const refused = err instanceof Error ? err.message : String(err);
       if (isSignInRefused(refused)) return { refused };

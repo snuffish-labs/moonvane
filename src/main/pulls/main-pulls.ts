@@ -287,9 +287,10 @@ export function serveSprint(deps: {
 }): void {
   const { handle, devOps, settings } = deps;
   handle("sprint:team", () => settings.current.team);
-  handle("sprint:read", async (): Promise<SprintRead> => {
+  handle("sprint:read", async (id): Promise<SprintRead> => {
+    if (id !== null && typeof id !== "string") throw new Error("sprint:read needs a sprint's id, or null");
     const { team } = settings.current;
-    return team ? devOps.sprint(team) : { team: null, sprint: null };
+    return team ? devOps.sprint(team, id) : { team: null, sprints: [], sprint: null };
   });
   handle("sprint:teams", () => devOps.teams());
   handle("sprint:follow", (team) => settings.set("team", team));

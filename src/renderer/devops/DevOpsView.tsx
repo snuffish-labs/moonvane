@@ -15,6 +15,7 @@ import { groupWork, headline, type SprintWords, sprintOf } from "./groups.js";
 import { type OpenItem, WorkItemPage } from "./item/WorkItemPage.js";
 import type { DevOpsAt } from "./place.js";
 import { Reading } from "./Reading.js";
+import { sprintKey } from "./sprint/SprintNav.js";
 import { SprintHead, SprintPage, sprintWords } from "./sprint/SprintTab.js";
 import { useSprint } from "./sprint/useSprint.js";
 import { TypeIcon } from "./TypeIcon.js";
@@ -202,6 +203,7 @@ export function DevOpsView(
     state,
     team,
     readNow: readSprint,
+    goTo,
   } = useSprint({
     bridge: sprint,
     shown: inSprint,
@@ -248,11 +250,12 @@ export function DevOpsView(
       const { current } = view;
       if (e.defaultPrevented || typing(e.target) || !(e.target instanceof Node) || !current) return;
       if (!current.contains(e.target) && !e.target.contains(current)) return;
+      if (inSprint && sprintKey(e, state, goTo)) return;
       stepTabs(e, TABS, tab, setTab);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [readable, tab, setTab]);
+  }, [readable, tab, setTab, inSprint, state, goTo]);
   const follow = (to: Team) =>
     void sprint.follow(to).catch((err: unknown) => onError(`Couldn't follow ${to.name}: ${errorText(err)}`));
   const names: Record<Tab, string> = {
@@ -319,6 +322,7 @@ export function DevOpsView(
             onPlace={(change) => onAt((was) => ({ ...was, place: change(was.place) }))}
             onOpen={(next) => onOpen([next])}
             onReadNow={readSprint}
+            onGoTo={goTo}
             onSettings={() => onSignIn()}
           />
         ) : (

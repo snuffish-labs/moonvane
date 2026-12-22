@@ -484,7 +484,7 @@ The Settings window sends a token once and never gets one back.
 main when the list opens, and keeps the one you follow as `team` in `settings.json`. It stays there at sign-out; a sign-in
 that doesn't reach its organization asks for a team again.
 
-**The sprint.** The window asks main for the followed team's current sprint (`sprint:read`), and `sprint.ts` reads it
+**The sprint.** The window asks main for a sprint of the followed team, the current one first (`sprint:read`), and `sprint.ts` reads it
 from Azure DevOps each time. Which types are tasks, and what each state means, comes from the team's backlog settings, so
 a bug nests as a task only in a team that says it is one. Working days leave out the team's days off. No hours are read.
 

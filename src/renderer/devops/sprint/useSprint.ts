@@ -1,21 +1,27 @@
-import type { SprintRead, Team } from "@moonvane/azure-devops/protocol";
+import type { SprintName, SprintRead, Team } from "@moonvane/azure-devops/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SprintBridge } from "../../../shared/ipc.js";
 import { errorText } from "../../window/actions.js";
 
-/** The followed team's sprint as last read: `read` is null until one read worked, `error` says why the latest didn't. */
+/** A sprint of the followed team as last read: `read` is null until one read worked, `error` says why the latest didn't. */
 export type SprintState = {
   read: Exclude<SprintRead, { refused: string }> | null;
+  /** The sprint you went to; null for the current one. What was read may still be another. */
+  wanted: string | null;
   at: string;
   reading: boolean;
   /** `refused`: only a new sign-in helps. */
   error: { text: string; refused: boolean } | null;
 };
 
-const START: SprintState = { read: null, at: "", reading: true, error: null };
+const START: SprintState = { read: null, wanted: null, at: "", reading: true, error: null };
+
+/** The sprint you are at, by its name in the team's list; undefined until a read gave the list. */
+export const nameAt = ({ read, wanted }: SprintState): SprintName | undefined =>
+  read?.sprints.find((s) => s.id === (wanted ?? read.sprint?.id));
 
 /**
- * The team you follow, and its sprint: read when `shown`, again after another team is picked, and when asked with
+ * The team you follow, and a sprint of it, the current one until you go to another with `goTo`: read when `shown`, again after another team is picked, and when asked with
  * `readNow`. `signed` turns false between two sign-ins, and one account's sprint isn't kept for the next.
  */
 export function useSprint(props: {
@@ -34,6 +40,7 @@ export function useSprint(props: {
   );
   // Only the latest read counts: one for the team or the account before may answer after it.
   const latest = useRef(0);
+  const wanted = useRef<string | null>(null);
   const readNow = useCallback(() => {
     latest.current += 1;
     const turn = latest.current;
@@ -41,18 +48,27 @@ export function useSprint(props: {
     const failed = (text: string, refused: boolean) =>
       settle((was) => ({ ...was, reading: false, error: { text, refused } }));
     setState((was) => ({ ...was, reading: true }));
-    bridge.read().then(
+    bridge.read(wanted.current).then(
       (read) => {
         if ("refused" in read) failed(read.refused, true);
-        else settle(() => ({ read, at: new Date().toISOString(), reading: false, error: null }));
+        else settle((was) => ({ ...was, read, at: new Date().toISOString(), reading: false, error: null }));
       },
       (err: unknown) => failed(errorText(err), false),
     );
   }, [bridge]);
+  const goTo = useCallback(
+    (id: string) => {
+      wanted.current = id;
+      setState((was) => ({ ...was, wanted: id, error: null }));
+      readNow();
+    },
+    [readNow],
+  );
   const followed = team === undefined ? undefined : `${team?.organization}/${team?.id}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: another team or account makes what was read stale.
   useEffect(() => {
     latest.current += 1;
+    wanted.current = null;
     setState(START);
   }, [signed, followed]);
   const ready = shown && signed && followed !== undefined;
@@ -61,5 +77,5 @@ export function useSprint(props: {
     if (ready) readNow();
   }, [ready, followed, readNow]);
   // What was read knows better: a team in an organization the sign-in doesn't reach is none.
-  return { state, team: state.read ? state.read.team : (team ?? null), readNow };
+  return { state, team: state.read ? state.read.team : (team ?? null), readNow, goTo };
 }

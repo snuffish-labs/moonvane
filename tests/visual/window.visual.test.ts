@@ -4,6 +4,7 @@ import type {
   Inbox,
   InboxPull,
   SprintCategory,
+  SprintName,
   SprintRead,
   StateCategory,
   WorkItemRow,
@@ -173,13 +174,25 @@ const sprintWork = (id: number, title: string, category: SprintCategory, days: n
   url: `https://dev.azure.com/shop/Payments/_workitems/edit/${id}`,
 });
 
-const sprint: SprintRead = {
+const sprintName = (n: number, start: string, finish: string, when: SprintName["when"]): SprintName => ({
+  id: `s${n}`,
+  name: `Sprint ${n}`,
+  path: `shop\\Sprint ${n}`,
+  start,
+  finish,
+  when,
+});
+const inNow = sprintName(51, "2027-01-11", "2027-01-22", "current");
+
+const sprint: Exclude<SprintRead, { refused: string }> = {
   team: { organization: "shop", projectId: "p1", project: "shop", id: "t1", name: "Payments" },
+  sprints: [
+    sprintName(50, "2026-12-28", "2027-01-08", "past"),
+    inNow,
+    sprintName(52, "2027-01-25", "2027-02-05", "coming"),
+  ],
   sprint: {
-    id: "s51",
-    name: "Sprint 51",
-    start: "2027-01-11",
-    finish: "2027-01-22",
+    ...inNow,
     days: { gone: 5, all: 10 },
     stillBefore: new Date(now - 3 * 24 * 3_600_000).toISOString().slice(0, 10),
     items: [
