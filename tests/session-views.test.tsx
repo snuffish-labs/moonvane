@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import "./setup-ui-sdk.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../src/sessions.js";
 

@@ -1,6 +1,6 @@
 import type { PostSettle, PullIteration, PullThread, PushRange, PushRead } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -501,14 +501,14 @@ export type ReviewTab = "overview" | "files" | "threads" | "iterations";
  * The review's tab, and Show in Files: switching to Files and bringing a file into view once the files are drawn.
  * `goTo` is how a file is brought into view.
  */
-export function useTabs(goTo: (path: string) => void) {
+export function useTabs(root: RefObject<HTMLElement | null>, goTo: (root: HTMLElement | null, path: string) => void) {
   const [tab, setTab] = useState<ReviewTab>("files");
   const [showing, setShowing] = useState<string | null>(null);
   useEffect(() => {
     if (tab !== "files" || showing === null) return;
-    goTo(showing);
+    goTo(root.current, showing);
     setShowing(null);
-  }, [tab, showing, goTo]);
+  }, [root, tab, showing, goTo]);
   const show = (path: string) => {
     setTab("files");
     setShowing(path);
@@ -517,9 +517,9 @@ export function useTabs(goTo: (path: string) => void) {
   const [asking, setAsking] = useState(false);
   useEffect(() => {
     if (tab !== "files" || !asking) return;
-    document.querySelector<HTMLInputElement>(".kd-ask-input")?.focus();
+    root.current?.querySelector<HTMLInputElement>(".kd-ask-input")?.focus();
     setAsking(false);
-  }, [tab, asking]);
+  }, [root, tab, asking]);
   const ask = () => {
     setTab("files");
     setAsking(true);

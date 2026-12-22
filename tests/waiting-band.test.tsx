@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import "./setup-ui-sdk.js";
 import type { ApprovalCard } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

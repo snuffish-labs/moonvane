@@ -48,6 +48,8 @@ export type BridgeData = {
   pullLines?: string[];
   /** What main finds for a name, for the peek in a pull request's review. */
   definitions?: Record<string, Definitions>;
+  /** The review session main starts for a pull request, listed from then on; without one, Claude may not read it. */
+  review?: SessionInfo | undefined;
   /** Teammates' threads on any pull request opened; none without. */
   threads?: PullThread[];
   /** Claude's next steps on your own pull request; none without. */
@@ -80,6 +82,13 @@ export function installBridge(data: BridgeData): void {
   };
   // Where main's next workspaces go, for a move with `moved` to send.
   let pushWorkspaces: (rows: Workspace[]) => void = () => {};
+  let pushSessions: (list: SessionInfo[]) => void = () => {};
+  const ownRows = (): Workspace[] =>
+    sessions.map((s) => ({
+      id: `w${s.id}`,
+      root: { kind: "pane", id: `p${s.id}`, tabs: [s.id], active: s.id },
+      focus: s.id,
+    }));
   let openFeedback: ((shot: string, folder: string, repo: string) => void) | null = null;
   const bridge: MoonVaneBridge = {
     connect: (id) => {
@@ -89,6 +98,7 @@ export function installBridge(data: BridgeData): void {
       window.postMessage({ type: "moonvane:session-port", port: port2 }, location.origin, [port2]);
     },
     sessions: (fn) => {
+      pushSessions = fn;
       fn(sessions);
       return () => {};
     },
@@ -105,12 +115,7 @@ export function installBridge(data: BridgeData): void {
     workspaces: {
       on: (fn) => {
         // Without workspaces of its own, each session has a row, as a launch from an older file gives.
-        const rows = sessions.map((s) => ({
-          id: `w${s.id}`,
-          root: { kind: "pane" as const, id: `p${s.id}`, tabs: [s.id], active: s.id },
-          focus: s.id,
-        }));
-        fn(data.workspaces ?? rows);
+        fn(data.workspaces ?? ownRows());
         pushWorkspaces = fn;
         return () => {};
       },
@@ -266,7 +271,15 @@ export function installBridge(data: BridgeData): void {
       ask: refused,
       post: refused,
       fix: refused,
-      review: async () => null,
+      review: async () => {
+        if (!data.review) return null;
+        const { id } = data.review;
+        // Asked again, main shows the session there is.
+        if (!sessions.some((s) => s.id === id)) sessions.push(data.review);
+        pushSessions([...sessions]);
+        pushWorkspaces(data.workspaces ?? ownRows());
+        return id;
+      },
       reply: refused,
       fixState: async () => null,
       push: refused,

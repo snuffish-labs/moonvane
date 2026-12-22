@@ -183,8 +183,8 @@ describe("scopeOf", () => {
     [null, null, false, false, "Everywhere"],
     ["1", "1", false, false, "Session"],
     ["1", "1", true, false, "Screen and changes"],
-    // A pull request left open behind a session doesn't take the session's keys.
-    ["1", "1", false, true, "Session"],
+    // A review session.
+    ["1", "1", false, true, "Pull request review"],
   ])("selected %s, session %s, reviewing %s, pull %s gives %s", (selected, shown, reviewing, pull, scope) => {
     expect(scopeOf(selected, shown, reviewing, pull)).toBe(scope);
   });
