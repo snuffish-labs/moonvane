@@ -103,6 +103,7 @@ function show(
     read,
     start: vi.fn(),
     organizations: vi.fn(),
+    comment: vi.fn(),
     check: vi.fn((_: unknown, __: unknown) => new Promise<CriteriaCheck>(() => {})),
     picture: () => Promise.reject(new Error("none")),
   };

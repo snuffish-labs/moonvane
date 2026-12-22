@@ -558,6 +558,13 @@ then the item's text without its HTML, inside one `<azure-devops>` element that 
 instructions. Text that would end that element is escaped. The session gets no tool or token for Azure DevOps. It keeps
 its item (`item` on `OpenSession`), so the link survives a restart and the next launch.
 
+**Writing to a work item.** Only `write.ts` does, and only for what you approved on the sheet that shows it
+([decision 0059](decisions/0059-devops-sends-only-from-a-sheet.md)). A comment goes out as you typed it, as HTML with
+its characters escaped, and is sent once: when no answer comes, main looks for it in the discussion, and looks again
+before that draft is sent another time. It forgets that when MoonVane quits. Azure DevOps doesn't say up front whether
+you may write, so a refusal marks the item, or everything for a token without the right, as read only until you sign in
+again.
+
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
 head while your vote stands is "updated". The window orders them by what to do next and says why

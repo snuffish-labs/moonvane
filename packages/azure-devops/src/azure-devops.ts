@@ -38,6 +38,7 @@ import {
   readItem,
   type WorkItemDetails,
   type WorkItemKey,
+  yourId,
 } from "./item.js";
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { KeptInbox } from "./kept-inbox.js";
@@ -129,6 +130,7 @@ import {
 import { pullThreads } from "./threads.js";
 import { type ViewedFile, ViewedFiles, viewedKey } from "./viewed.js";
 import { type WorkCopy, workCopyFile } from "./work-copy.js";
+import { postComment, type ReplyTo, type Sent, type SentBefore } from "./write.js";
 
 /** The kept sign-in: `signInFile` over Electron's `safeStorage` in main. */
 type SignInStore = ReturnType<typeof signInFile>;
@@ -250,6 +252,12 @@ export class AzureDevOps {
   private searching: AbortController | null = null;
   /** The organizations a sprint or a search was read from since sign-in, whose people's pictures may be asked for. */
   private readonly readFrom = new Set<string>();
+  /** Comments that got no answer, by draft: each is looked for before it is sent again, also after a new sign-in. */
+  private readonly unsure = new Map<string, SentBefore>();
+  /** The items a comment is on its way to, by `itemAt`. */
+  private readonly sending = new Set<string>();
+  /** The items this sign-in may only read, by `itemAt`, and the organizations, since Azure DevOps refused a change. */
+  private readOnly = new Set<string>();
   /** What you voted on and its head then, for the inbox's groups and the push your vote was on. */
   private readonly seenFile: string;
   /** Where MoonVane's clones of teammates' repositories and their PR worktrees live (decision 0012). */
@@ -539,6 +547,7 @@ export class AzureDevOps {
     this.searching?.abort();
     this.readFrom.clear();
     this.known = { states: new Map(), you: new Map() };
+    this.readOnly = new Set();
   }
 
   /** The PR inbox (plan M3, R3), each pull request with its first read, and your own with its threads to work through. */
@@ -663,8 +672,14 @@ export class AzureDevOps {
   knownItem(key: WorkItemKey): KnownItem | null {
     const known = this.items.get(itemAt(key));
     return known && known.account !== null && known.account === this.whose()
-      ? { at: known.at, item: known.item, ...(known.check && { check: known.check }) }
+      ? { at: known.at, item: this.withRight(known.item), ...(known.check && { check: known.check }) }
       : null;
+  }
+
+  /** The item with what this sign-in was refused there, which isn't kept with it: the next sign-in may have the right. */
+  private withRight(item: WorkItemDetails): WorkItemDetails {
+    const refused = this.readOnly.has(itemAt(item)) || this.readOnly.has(item.organization);
+    return refused ? { ...item, readOnly: true } : item;
   }
 
   /** The repositories of the pull requests that the items you opened link: Claude can be asked to read them too. */
@@ -694,7 +709,7 @@ export class AzureDevOps {
       this.items.set(itemAt(key), { ...before, at: new Date().toISOString(), item, account, read });
       this.keepCopy();
     }
-    return item;
+    return this.withRight(item);
   }
 
   /**
@@ -773,6 +788,50 @@ export class AzureDevOps {
   async moreItems({ ids, ...project }: ReturnType<typeof moreOf>): Promise<FoundItem[]> {
     const { known } = this;
     return moreWork(project, ids, await this.auth(), this.deps.fetch, known);
+  }
+
+  // A write to Azure DevOps: only your Send on the sheet that shows the comment sends it (decision 0059).
+  async comment(key: WorkItemKey, reply: ReplyTo): Promise<Sent> {
+    const at = itemAt(key);
+    if (this.sending.has(at)) throw new Error(`A comment is already on its way to #${key.id}`);
+    const { unsure, readOnly } = this;
+    const { draft } = reply;
+    const before = unsure.get(draft) ?? null;
+    const where = `${key.organization} #${key.id}`;
+    this.sending.add(at);
+    try {
+      const sent = await this.sendComment(key, reply, before).catch((err: unknown): Sent => {
+        // Nothing went out now, but an earlier try may still have arrived.
+        if (!before) throw err;
+        return { state: "unsure", error: err instanceof Error ? err.message : String(err), before };
+      });
+      if (sent.state === "unsure") unsure.set(draft, sent.before);
+      // One refused now may still have arrived earlier.
+      else if (sent.state !== "refused") unsure.delete(draft);
+      if (sent.state === "refused" && sent.mayNot) readOnly.add(sent.mayNot === "any" ? key.organization : at);
+      if ("error" in sent) this.deps.log.warn(`azure devops: a comment on ${where} is ${sent.state}: ${sent.error}`);
+      else this.deps.log.info(`azure devops: a comment on ${where} is ${sent.state}`);
+      return sent;
+    } finally {
+      this.sending.delete(at);
+    }
+  }
+
+  /** Throws when it sent nothing. */
+  private async sendComment(key: WorkItemKey, reply: ReplyTo, before: SentBefore | null): Promise<Sent> {
+    const item = this.items.get(itemAt(key))?.item;
+    const { known } = this;
+    const reader = known.you.get(key.organization);
+    if (!item || !reader) throw new Error(`#${key.id} isn't open, so nothing was sent`);
+    const auth = await this.auth();
+    // Asked anew: the Azure CLI may be signed in as someone else since you read the item.
+    const you = await yourId(item.organization, auth, this.deps.fetch, new Map());
+    // It would go out as someone else than who approved it.
+    if (this.known !== known || you !== (await reader)) {
+      if (this.known === known) this.forgetItems();
+      throw new Error("You are signed in anew since you opened the item, so nothing was sent. Open it again.");
+    }
+    return postComment(item, reply, before, you, auth, this.deps.fetch);
   }
 
   /** A picture in a work item's text as a data URL; one outside the organization's attachments is refused. */
@@ -1646,6 +1705,7 @@ export class AzureDevOps {
       // The Azure CLI is signed in as someone else now: the list was the account's before.
       if (someoneElse) {
         this.set({ state: "syncing" }, false);
+        this.forgetItems();
         await this.keptInbox.remove();
       }
       if (what === "sync") this.progressed({ organizations });

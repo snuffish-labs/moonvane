@@ -187,6 +187,8 @@ const bridge: MoonVaneBridge = {
     picture: (organization, src) => ipcRenderer.invoke("item:picture", { organization, src }),
     start: ({ organization, project, repositoryId }) =>
       ipcRenderer.invoke("item:start", { organization, project, repositoryId }),
+    comment: (item, reply) =>
+      ipcRenderer.invoke("item:comment", { organization: item.organization, id: item.id, ...reply }),
   },
   search: {
     find: (search) => ipcRenderer.invoke("search:find", search),

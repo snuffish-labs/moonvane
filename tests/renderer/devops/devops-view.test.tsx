@@ -104,6 +104,7 @@ const ITEMS = {
   start: vi.fn(),
   picture: vi.fn(),
   organizations: vi.fn(),
+  comment: vi.fn(),
   check: vi.fn(),
 };
 
@@ -123,6 +124,7 @@ function show(
     start: vi.fn(),
     picture: vi.fn(),
     organizations: vi.fn(),
+    comment: vi.fn(),
     check: vi.fn(),
   };
   render(
@@ -264,6 +266,7 @@ function showBeside(work: Work) {
     start: vi.fn(),
     picture: vi.fn(),
     organizations: vi.fn(),
+    comment: vi.fn(),
     check: vi.fn(),
   };
   const view = (now: Work) => (
