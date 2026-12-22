@@ -360,7 +360,7 @@ function SyncLine({ inbox, now }: { inbox: Extract<Inbox, { state: "synced" }>; 
 }
 
 /** An error as a banner at the top of the view (board F-States): what broke, then what still works and why. */
-function Banner({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+export function Banner({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <div className="kd-pulls-banner" role="alert">
       <span className="kd-pulls-banner-dot" aria-hidden="true" />

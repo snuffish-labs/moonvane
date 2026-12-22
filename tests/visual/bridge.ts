@@ -49,7 +49,7 @@ export type BridgeData = {
   /** What main finds for a name, for the peek in a pull request's review. */
   definitions?: Record<string, Definitions>;
   /** The review session main starts for a pull request, listed from then on; without one, Claude may not read it. */
-  review?: SessionInfo;
+  review?: SessionInfo | undefined;
   /** Teammates' threads on any pull request opened; none without. */
   threads?: PullThread[];
   /** Claude's next steps on your own pull request; none without. */

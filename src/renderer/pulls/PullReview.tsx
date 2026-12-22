@@ -410,7 +410,7 @@ export function PullReview({
   // A draft Finish review's Jump asked for, shown once Files draws it.
   const [jumping, setJumping] = useState<PostComment | PostSettle | null>(null);
   // The review's tab (board PRD-Threads): the files, or every thread in one list.
-  const { tab, setTab, show, ask: askClaude } = useTabs(goToFile);
+  const { tab, setTab, show, ask: askClaude } = useTabs(root, goToFile);
   // Below 960px (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of beside them.
   const narrow = useNarrowReview(askClaude);
   const asked = useAskTurns();
@@ -481,6 +481,7 @@ export function PullReview({
   const lensOf = useChapters(chapters, files, () => refocus());
   const { lens, listed } = lensOf;
   const peek = usePeek({
+    root,
     pull: { organization, repositoryId, id },
     find: definitions,
     files,
@@ -502,7 +503,7 @@ export function PullReview({
   const checks = useChecks(key, setDraftError);
   useEffect(() => {
     if (tab !== "files" || lens !== "files" || jumping === null) return;
-    if (!goToDraft(jumping)) root.current?.focus({ preventScroll: true });
+    if (!goToDraft(root.current, jumping)) root.current?.focus({ preventScroll: true });
     setJumping(null);
   }, [tab, lens, jumping]);
   const diffViews = useRef(new Map<string, FileDiffHandle>());
@@ -517,7 +518,7 @@ export function PullReview({
       if (line !== null) motions.unfold(path);
       setTab("files");
     },
-    go: (place, keep) => goToPlace(place, keep, diffViews.current.get(place.path), jump),
+    go: (place, keep) => goToPlace(root.current, place, keep, diffViews.current.get(place.path), jump),
   });
   const isFolded = (f: FileDiff) => goTo.folded(f.path, isViewed(viewed, f));
   // Only the files shown count: a chapter's files alone after Read this chapter, so what the others hold goes above.
@@ -729,7 +730,7 @@ export function PullReview({
       onSplit={setSplit}
       narrowed={narrowedBy(lensOf.chapter, range, pull.target, () => setRange(null))}
       onPick={(path) => {
-        goToFile(path);
+        goToFile(root.current, path);
         narrow.setWalkOpen(false);
       }}
       ask={narrow.wide(askBox)}
@@ -928,8 +929,8 @@ export function PullReview({
                 now={now}
                 ticked={checks.ticked}
                 onTick={checks.toggle}
-                onGo={goToLine}
-                onThread={goToThread}
+                onGo={(path, line) => goToLine(root.current, path, line)}
+                onThread={(id) => goToThread(root.current, id)}
               />,
             )}
             <ThreadSheet
@@ -957,6 +958,7 @@ export function PullReview({
       {peek.view}
       {goTo.palette({ files, chapters, current: rail.current, lines })}
       <PostFoot
+        active={active}
         pull={pull}
         drafts={drafts}
         sendable={sendable}
@@ -1095,11 +1097,15 @@ function useReport(
 const toView = (read: Loading<FileDiff[]>, range: PushRange | null) =>
   read.state === "ready" && range === null ? read.value.filter((f) => !isGenerated(f)).length : null;
 
-/** Gives the review the focus as it opens, if the window's keys act on it; later the window moves the focus. */
-function useFocusOnOpen(root: RefObject<HTMLElement | null>, active: boolean): void {
+/**
+ * Gives a review the focus as it opens, if the window's keys act on it and the focus is nowhere in particular: a review
+ * session's opens when a sync ends, which may be while you type in a sheet. Later the window moves the focus.
+ */
+export function useFocusOnOpen(root: RefObject<HTMLElement | null>, active: boolean): void {
   // biome-ignore lint/correctness/useExhaustiveDependencies: only as it opens.
   useEffect(() => {
-    if (active) root.current?.focus();
+    const at = document.activeElement;
+    if (active && (at === null || at.contains(root.current))) root.current?.focus();
   }, []);
 }
 
@@ -1211,16 +1217,17 @@ function ReviewTabs(props: {
 }
 
 /** Brings a file of the diffs into view and gives it the focus, so V marks it. */
-function goToFile(path: string) {
-  const file = labelled(document, ".kd-review-file", path);
+/** The review `root`, not the page, is searched: other review sessions stay in the page, hidden or beside this one. */
+function goToFile(root: HTMLElement | null, path: string) {
+  const file = labelled(root, ".kd-review-file", path);
   file?.scrollIntoView?.({ block: "start" });
   file?.focus({ preventScroll: true });
 }
 
 /** A use from the context rail: its line, when its file draws it (not viewed, near enough to be drawn), else the file. */
-function goToLine(path: string, line: number) {
-  goToFile(path);
-  const file = labelled(document, ".kd-review-file", path);
+function goToLine(root: HTMLElement | null, path: string, line: number) {
+  goToFile(root, path);
+  const file = labelled(root, ".kd-review-file", path);
   labelled(file, ".kd-review-add", `Comment on line ${line}`)?.scrollIntoView?.({ block: "center" });
 }
 
@@ -1229,10 +1236,16 @@ function goToLine(path: string, line: number) {
  * top. A line the diff hides is gone to from there, once its file's `view` has opened the gap; the top is where the
  * file says so if it can't. With `keep` the palette stays open and keeps the focus.
  */
-function goToPlace(going: Place, keep: boolean, view: FileDiffHandle | undefined, jump: RefObject<Place | null>) {
+function goToPlace(
+  root: HTMLElement | null,
+  going: Place,
+  keep: boolean,
+  view: FileDiffHandle | undefined,
+  jump: RefObject<Place | null>,
+) {
   const { path, line } = going;
   jump.current = going;
-  const file = labelled(document, ".kd-review-file", path);
+  const file = labelled(root, ".kd-review-file", path);
   const plus = () => labelled(file, ".kd-review-add", `Comment on line ${line}`);
   const show = (at: HTMLElement | undefined, block: ScrollLogicalPosition) => {
     at?.scrollIntoView?.({ block });
@@ -1249,8 +1262,8 @@ function goToPlace(going: Place, keep: boolean, view: FileDiffHandle | undefined
 }
 
 /** A thread's card in the context rail: the thread, under its line or above the files, wherever it is drawn. */
-function goToThread(id: number) {
-  const thread = labelled(document, ".kd-pull-thread", `Thread ${id}`);
+function goToThread(root: HTMLElement | null, id: number) {
+  const thread = labelled(root, ".kd-pull-thread", `Thread ${id}`);
   thread?.scrollIntoView?.({ block: "center" });
   thread?.querySelector("button")?.focus({ preventScroll: true });
 }
@@ -1262,17 +1275,17 @@ const labelled = (within: ParentNode | null | undefined, selector: string, label
  * Brings a draft from Finish review into view (Jump): a reply or a thread state at its thread, a comment at its line
  * with its file focused, so V marks it. One that waits above the files shows there. False when there is nothing to show.
  */
-function goToDraft(to: PostComment | PostSettle): boolean {
-  const thread = to.thread === undefined ? undefined : labelled(document, ".kd-pull-thread", `Thread ${to.thread}`);
+function goToDraft(root: HTMLElement | null, to: PostComment | PostSettle): boolean {
+  const thread = to.thread === undefined ? undefined : labelled(root, ".kd-pull-thread", `Thread ${to.thread}`);
   if (thread || !("path" in to)) {
     thread?.scrollIntoView?.({ block: "center" });
     return false;
   }
-  const file = labelled(document, ".kd-review-file", to.path);
+  const file = labelled(root, ".kd-review-file", to.path);
   const line = labelled(file, ".kd-review-add", `Comment on line ${lastLine(to)}${to.removed ? ", removed" : ""}`);
   // A comment whose line isn't drawn (its file viewed, or outside the chapter or pushes shown) waits in Your other
   // drafts; a thread not under a shown line is drawn above the files, so the lookup above finds it there.
-  const other = document.querySelector<HTMLElement>('[aria-label="Your other drafts"]');
+  const other = root?.querySelector<HTMLElement>('[aria-label="Your other drafts"]');
   (line ?? other ?? file)?.scrollIntoView?.({ block: line ? "center" : "start" });
   file?.focus({ preventScroll: true });
   return file !== undefined;
@@ -1352,6 +1365,7 @@ type Posting = { vote: PostVote | null };
 
 /** The review's foot: the keys it answers to, and Finish review while open. */
 function PostFoot({
+  active,
   keys,
   settles,
   onSettled,
@@ -1366,6 +1380,8 @@ function PostFoot({
   onJump,
   refocus,
 }: {
+  /** Whether the review shows with the window's keys: Finish review covers the window, so it waits until it does. */
+  active: boolean;
   pull: InboxPull;
   drafts: PullDraft[];
   /** The drafts Post sends; the rest wait in Your other drafts. */
@@ -1393,7 +1409,7 @@ function PostFoot({
           </span>
         ))}
       </footer>
-      {posting && (
+      {active && posting && (
         <PostSheet
           pull={pull}
           picked={posting.vote}

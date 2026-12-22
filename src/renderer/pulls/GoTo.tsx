@@ -255,7 +255,7 @@ export function useGoTo(props: {
     /** Forgets `path`, as when it is marked viewed there. */
     leave: (path: string) => at === path && setAt(null),
     palette: (of: Omit<Parameters<typeof GoTo>[0], "onGo" | "onClose">) =>
-      open && <GoTo {...of} onGo={onGo} onClose={() => setOpen(false)} />,
+      active && open && <GoTo {...of} onGo={onGo} onClose={() => setOpen(false)} />,
   };
 }
 

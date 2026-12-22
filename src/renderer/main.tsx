@@ -66,6 +66,7 @@ import { usePastRecords } from "./palette/records.js";
 import { ReadAvatar } from "./pulls/Avatar.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { fixMessage } from "./pulls/fix-message.js";
+import { samePull } from "./pulls/same-pull.js";
 import { dispatchSurfaceCommand } from "./session/surface-commands.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
@@ -164,7 +165,8 @@ function startIn(path: string, started: (id: string) => void, notice: (message: 
 
 /** The status bar's word for a shown session main can't reach yet; its process may be gone, as its row also says. */
 function connection(shown: SessionSnapshot | undefined): string | null {
-  if (!shown || shown.connected) return null;
+  // A review goes on without its session, and says itself when that has stopped.
+  if (!shown || shown.connected || shown.info.pull) return null;
   return shown.unreachable ? "Can't reach the session" : "Connecting…";
 }
 
@@ -835,14 +837,24 @@ function usePullShown(
 
 /** Start review of a teammate's pull request: shows its session, and answers whether there is one. */
 async function startReview(
-  { organization, repositoryId, id }: InboxPull,
+  { organization, repositoryId, repository, id }: InboxPull,
+  sessions: readonly SessionSnapshot[],
   show: (session: string) => void,
   notice: (text: string) => void,
 ): Promise<boolean> {
   try {
     const session = await bridge().pulls.review({ organization, repositoryId, id });
-    if (session !== null) show(session);
-    return session !== null;
+    if (session !== null) {
+      show(session);
+      return true;
+    }
+    // Claude may no longer read the code. A session from before keeps the review: two views of one pull request would
+    // each keep its drafts over the other's.
+    const before = sessions.find(({ info: { pull } }) => pull && samePull(pull, { organization, repositoryId, id }));
+    if (!before) return false;
+    show(before.info.id);
+    notice(`Settings › Accounts has Claude read no code in ${repository}, so its session stays stopped.`);
+    return true;
   } catch (err) {
     notice(`Couldn't start a session for the review of !${id}: ${errorText(err)}`);
     return false;
@@ -856,7 +868,7 @@ function Reviews({
   ...rest
 }: { sessions: readonly SessionSnapshot[]; session: string | null } & Pick<
   ComponentProps<typeof ReviewSession>,
-  "inbox" | "now" | "onReviewing" | "onBack" | "wrap"
+  "inbox" | "now" | "onReviewing" | "onBack" | "onStart" | "wrap"
 >) {
   return (
     <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
@@ -870,6 +882,7 @@ function Reviews({
                 {...rest}
                 id={info.id}
                 pull={info.pull}
+                stopped={info.state === "stopped" ? (info.error ?? "") : null}
                 el={reviewIn}
                 shown={info.id === session}
               />
@@ -1201,7 +1214,7 @@ function App({ views }: { views: SessionViews }) {
               now={now}
               onSignIn={openSettings}
               {...pullCalls}
-              startReview={(pull) => startReview(pull, setPicked, setNotice)}
+              startReview={(pull) => startReview(pull, sessions, setPicked, setNotice)}
               row={pullRow}
               open={openPull}
               onOpened={() => setOpenPull(null)}
@@ -1387,6 +1400,7 @@ function App({ views }: { views: SessionViews }) {
                 setPullRow(`${organization}/${id}`);
                 setPicked(PULLS);
               }}
+              onStart={(pull) => void startReview(pull, sessions, setPicked, setNotice)}
               wrap={vim.listWrap}
             />
           </StageArea>

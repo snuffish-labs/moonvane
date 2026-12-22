@@ -11,6 +11,15 @@
 .kd-pulls:focus {
   outline: none;
 }
+/* A review session: what stopped or can't be read, over its review. */
+.kd-pull-session {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.kd-pull-session > .kd-review {
+  flex: 1;
+}
 /* A review session whose pull request left the inbox: why, and the way back. */
 .kd-pull-missing {
   display: flex;

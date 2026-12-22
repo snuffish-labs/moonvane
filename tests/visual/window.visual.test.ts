@@ -626,12 +626,20 @@ describe("a review session", () => {
   }, 30_000);
 
   it("opens the review in Pull requests when Claude may not read the code", async () => {
-    const { review: _none, ...unread } = data;
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, userAgent: MAC });
-    await page.addInitScript(installBridge, unread);
-    await page.goto(url);
+    const { page } = await open({ review: undefined });
     await start(page);
     expect(await page.locator(".kd-sidebar .kd-session").count()).toBe(1);
+    await page.close();
+  }, 30_000);
+
+  it("shows the stopped session of a pull request Claude may no longer read, so its drafts have one place", async () => {
+    const stopped: SessionInfo[] = data.review ? [{ ...data.review, state: "stopped" }] : [];
+    const { page } = await open({ review: undefined, sessions: [ordinary, ...stopped] });
+    await start(page);
+    await row(page).and(page.locator("[aria-current]")).waitFor();
+    await page
+      .getByText("Settings › Accounts has Claude read no code in web-shop, so its session stays stopped.")
+      .waitFor();
     await page.close();
   }, 30_000);
 });
