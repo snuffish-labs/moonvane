@@ -279,15 +279,15 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 
 ### Phase done card
 
-- In the chat, after Claude's last message, when the plan file ticks this session's phase (board I · *1*): a
-  `--rule` `--pick` border on `--pick-surface`, `--radius-2`, padding `--space-3`. Its head: a 14px done status ring,
-  "Phase N · name is done" `--text-base` weight 600, and "checked by MoonVane" in mono `--text-xs` `--fg-2` at the
-  right.
-- MoonVane's checks as `--text-sm` lines, each led by ✓, or ✗ in `--error`: the plan file ticks the phase, the last
-  test run, nothing left uncommitted (with the open pull request on the same line), and the pull request on its own
-  line when it isn't open. A check that couldn't run has no line.
+- When the plan file ticks this session's phase (board *CT-state-phase*), it stands in the chat's
+  [band over the message box](#what-waits-on-you), on `--done-surface` with a 2px `--done` rule on top. A card that
+  waits on you goes first, since it stops Claude. Its head: a 14px done ring, "Phase N · name is done" in
+  `--text-sm` weight 600, and "checked by MoonVane" in mono `--text-xs` `--fg-2` at the right.
+- MoonVane's checks as `--text-base` lines, each led by ✓ in `--done`, or ✗ in `--error`: the plan file ticks the
+  phase, the last test run, nothing left uncommitted (with the open pull request on the same line), and the pull
+  request on its own line when it isn't open. A check that couldn't run has no line.
 - A `--text-sm` `--fg-2` note on the tokens the session holds, then a primary **Write the handoff** with its ⌘↵ chip,
-  a secondary **Keep going here** and a quiet **Compact instead**.
+  a secondary **Keep going here** and a quiet **Compact instead**, from the left.
 
 ### Tokens by phase
 
@@ -397,6 +397,7 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 - The receipt: on top of Claude's side, under the result line or what it is doing, what the turn did in up to four groups, always in this order: Changed, Ran, Asked, Read. An empty group is left out. Each stands under a `--line-frame` rule, `--space-3` in, its head `--text-base` weight 700 with counts beside it in mono `--text-xs` `--fg-2`; one more rule closes the receipt. It follows its own width: one column under 400px, two up to 720px, then a column per group, Ran 1.4 times as wide.
 - A receipt's rows: mono `--text-xs` in `--fg-2`, cut with an ellipsis, after a 12px mark: `✓` in `--done`, `✗` in `--error`, the idle ring when stopped, the still Spark while running (the turn's Working holds the region's one spinner). What it came to stands at the right: a file's lines (`+18` in `--done`, `−2` in `--error`, all files' beside Changed), a test run's count ("212 passed", "2 failed") or "exit code 1" in the mark's colour, else "failed" or "stopped" in words. A count that can't be read is left out. A changed file has a mark only when it isn't done, and opens on a click. What a subagent was asked is `--text-sm` in the UI font and wraps. Read is a line of the first three names, with rows only for what isn't done. At most six rows, then "n more" (`--accent`, `--text-sm` weight 600); one that failed or still runs is never left out.
 - Every step: "All 17 steps, in order" under the receipt, `--accent` in `--text-base` weight 600, opens the list and folds it again ("Fold the 17 steps"). A step stands between `--line` rules, `--space-2` in: the mark, its verb in `--text-base` in a column `--space-16` wide, and what it was on in mono `--text-xs`, cut at 120 characters. What Claude thought ("Thought"), and a line it wrote on its way to a later text ("Said"), stand where they happened, without italics.
+- What you answered to a question stands where Claude asked it: `✓` in `--done`, "You answered" in `--text-sm` `--fg-2` and the answer in `--fg` weight 600, between `--line-frame` rules, `--space-2` in. Several answers are parted by `·`.
 - The user's message: `--text-md` / `--leading-base` weight 600 on their side, as typed (line breaks kept), only their ``` blocks as code blocks, which scroll inside the side. A `! <cmd>` message is mono `--text-sm` / `--leading-base` weight 600. Pasted images stand `--space-4` under the words, thumbnails with a `--line-frame` edge, `--radius-2`, that open the image viewer, a dialog sized to the image.
 - A link or a button in the text on the user's side (Details, "2 more paragraphs") is `--fg` and underlined: `--accent` on `--pick-surface` is 4.01:1 in Latte.
 - A `! <cmd>` result stands under its command on the user's side: mono `--text-xs` / `--leading-base` in `--fg` on `--surface-raised`, 1px `--line-control` edge, `--radius-1`, inset `--space-2` `--space-3`; "(no output)" when empty. Past `--output-h` the output scrolls. A failure adds `✗` and its reason (exit code, stopped, did not finish) in `--error`, and the edge turns `--error`.
@@ -410,7 +411,7 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 - The sides follow the chat's own width, not the window's. In a chat 540px wide or less the user's side moves on top of Claude's, inset `--space-3` `--space-4`.
 - The user's side sticks to the top while a long answer scrolls, so how the turn goes and Stop stay in view. It is never taller than the chat (half of it when the chat is narrow): past that, their words scroll inside it.
 - The user's words show their first paragraph, at most 8 lines (2 in a narrow chat); an underlined `--text-base` weight 600 button under them opens the rest ("2 more paragraphs", or "Show all") and folds it again ("Show less").
-- What waits on you isn't in the log but in [a band under it](#what-waits-on-you); Phase done comes after the newest turn, on Claude's side. The log follows new output only while the reader is within 48px of the bottom.
+- What waits on you and Phase done aren't in the log but in [a band under it](#what-waits-on-you). The log follows new output only while the reader is within 48px of the bottom.
 - An empty chat offers starter chips as secondary buttons, on Claude's side.
 - The user's message has Rewind to here (secondary) and Copy (quiet, in `--fg`), `--space-2` apart, in a row under its words on hover or focus, always under a coarse pointer. Under a `! <cmd>` with output they lie over the top of the output instead, on `--pick-surface`. "Copied your message", or why it couldn't, stands under them.
 - While a turn runs, under the user's words behind a `--line-frame` rule: the 16px working Spark (the chat's one spinner), "Working" in `--text-base` weight 600, the time since the turn started, and Stop (secondary, `Esc`), which wraps under them where the side is narrow. On top of Claude's side, in `--text-xl` weight 600: what it is doing, in the command's own description where it has one ("Running the tests"), else "Running Bash", "Writing" or "Thinking".

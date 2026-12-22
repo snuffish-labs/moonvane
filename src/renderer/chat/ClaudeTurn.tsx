@@ -1,6 +1,7 @@
 import type { UIMessage } from "@tanstack/ai";
 import { memo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { Answered } from "./Answered.js";
 import { CodePreview, ReplyMarkdown } from "./Markdown.js";
 import { outcomeOf } from "./outcome.js";
 import { Receipt, Steps } from "./Receipt.js";
@@ -75,13 +76,11 @@ export const ClaudeTurn = memo(function ClaudeTurn({ messages, results, live, re
     <>
       {calls.length > 0 && <Receipt groups={receiptGroups(calls, outcome)} onMore={() => setOpen(true)} />}
       {steps.length > 0 && <Steps steps={steps} outcome={outcome} open={open} onOpen={setOpen} />}
-      {shown.map((s) =>
-        s.kind === "note" ? (
-          <SessionNote key={s.key} message={s.message} />
-        ) : (
-          <Reply key={s.key} text={s.text} final={s.last && !live} titled={result === s.key} />
-        ),
-      )}
+      {shown.map((s) => {
+        if (s.kind === "note") return <SessionNote key={s.key} message={s.message} />;
+        if (s.kind === "answers") return <Answered key={s.key} answers={s.answers} />;
+        return <Reply key={s.key} text={s.text} final={s.last && !live} titled={result === s.key} />;
+      })}
     </>
   );
 }, sameTurn);

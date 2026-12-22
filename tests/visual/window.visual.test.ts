@@ -8,6 +8,7 @@ import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PastAsk, Waiting } from "../../src/cards.js";
 import type { PastDecision, PastSession } from "../../src/ipc.js";
+import type { PhaseDone } from "../../src/phase-checks.js";
 import { type BridgeData, installBridge } from "./bridge.js";
 import { cartHello, printed, yoursHello } from "./cart.js";
 
@@ -971,12 +972,21 @@ describe("what waits on you, over the message box (CT7)", () => {
       },
     },
   };
+  const phaseDone: PhaseDone = {
+    phase: 2,
+    name: "Receipts",
+    file: "docs/plan.md",
+    ticked: true,
+    tests: { command: "npm test", passed: false, count: 212, at: now - 60_000 },
+    uncommitted: 0,
+    pull: { number: 48, url: "https://github.com/acme/shop/pull/48" },
+    tokens: 612_000,
+  };
   // The chat's width on the boards, forced on the column: the band follows it, not the window.
-  it.each(Object.keys(cards).flatMap((name) => [448, 700].map((width) => [name, width] as const)))(
+  it.each([...Object.keys(cards), "phase"].flatMap((name) => [448, 700].map((width) => [name, width] as const)))(
     "keeps the answers of a %s in view at %i, in at most 60%% of the chat",
     async (name, width) => {
       const card = cards[name];
-      if (!card) throw new Error(`no card ${name}`);
       const page = await browser.newPage({
         viewport: { width: 1440, height: 900 },
         colorScheme: "dark",
@@ -988,10 +998,11 @@ describe("what waits on you, over the message box (CT7)", () => {
         sessions: [
           { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
         ],
-        waiting: [{ sessionId: "1", since: now - 5 * 60_000, card }],
+        waiting: card ? [{ sessionId: "1", since: now - 5 * 60_000, card }] : [],
         inbox: { state: "signed-out" },
         diffs: [],
-        said: { "1": [{ ...cartHello(now, true), cards: [card] }] },
+        said: { "1": [{ ...cartHello(now, card !== undefined), cards: card ? [card] : [] }] },
+        phasesDone: card ? {} : { "1": phaseDone },
       };
       await page.addInitScript(installBridge, data);
       await page.goto(url);
