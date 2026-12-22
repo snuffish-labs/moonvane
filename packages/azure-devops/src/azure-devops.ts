@@ -45,9 +45,9 @@ import type {
   Definitions,
   DevOpsState,
   DevOpsSyncNote,
+  Discussions,
   FoundItem,
   FoundWork,
-  Discussions,
   Inbox,
   InboxPull,
   NewComment,
@@ -169,6 +169,8 @@ export class AzureDevOps {
   private readonly askedAs = new Map<Asked, string>();
   /** The discussions that concern you (plan DO8). */
   private discussions: Discussions = { state: "signed-out" };
+  /** Whose they are, once read. */
+  private discussionsOf: string | null = null;
   private readonly discussionListeners: ((discussions: Discussions) => void)[] = [];
   /** Why this launch had no copy to show, said beside a read that fails before any good one. */
   private copyLost: string | null = null;
@@ -403,6 +405,7 @@ export class AzureDevOps {
     this.nextSteps.clear();
     this.pushReads.clear();
     this.set(next, false);
+    this.discussionsOf = null;
     this.setDiscussions(next);
     this.firstReads.stop();
   }
@@ -1255,13 +1258,10 @@ export class AzureDevOps {
       this.setDiscussions(this.discussionsFailed(failure.error, next));
       return;
     }
+    this.discussionsOf = this.me;
     const last = this.discussions.state === "synced" ? this.discussions.items : [];
-    // Also after a part of one failed: which discussions that left out isn't known.
-    const kept = last.filter(
-      (d) =>
-        failures.some((f) => f.organization === d.organization) &&
-        !items.some((i) => i.organization === d.organization && i.id === d.id),
-    );
+    // Where only a part failed, the reader has put the ones it knew back itself.
+    const kept = last.filter((d) => failures.some((f) => !f.partial && f.organization === d.organization));
     const all = [...items, ...kept].sort((a, b) => b.comment.created.localeCompare(a.comment.created));
     this.setDiscussions({ state: "synced", at: at.toISOString(), items: all, failures, ...NO_TROUBLE });
   }
@@ -1281,13 +1281,14 @@ export class AzureDevOps {
       if (this.turn === turn) this.sync.hold(heed.wait());
     });
     this.me = id;
-    const before = this.askedAs.get(what);
     this.askedAs.set(what, id);
     if (this.turn === turn) {
-      // What the account before read isn't this one's to see.
-      if (what === "discussions" && before !== undefined && before !== id) this.setDiscussions({ state: "syncing" });
       this.syncAuth = auth;
-      // The Azure CLI may be signed in as someone else since the copy was written.
+      // The Azure CLI may be signed in as someone else since these were read.
+      if (this.discussionsOf !== null && this.discussionsOf !== id) {
+        this.discussionsOf = null;
+        this.setDiscussions({ state: "syncing" });
+      }
       if (this.workOf !== null && this.workOf !== id) await this.dropWork({ state: "syncing" });
     }
     return { type: what, auth, organizations };

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { type KnownDiscussions, plainText, readDiscussions, waiting } from "../src/discussions.js";
+import { type KnownDiscussions, nothingKnown, plainText, readDiscussions, waiting } from "../src/discussions.js";
 import type { ItemComment } from "../src/item.js";
 
 const YOU = "11111111-1111-1111-1111-111111111111";
@@ -66,7 +66,7 @@ function azure(items: Item[], refuses: (url: string, wiql: string) => boolean = 
   return { get, asked };
 }
 
-const read = (get: typeof fetch, known: KnownDiscussions = new Map(), organizations = ["shop"]) =>
+const read = (get: typeof fetch, known: KnownDiscussions = nothingKnown(), organizations = ["shop"]) =>
   readDiscussions(organizations, "Basic x", get, known, new Map());
 
 it("tells who waits for whom, and shows the comment that says so", async () => {
@@ -116,7 +116,7 @@ it("tells who waits for whom, and shows the comment that says so", async () => {
 it("stops waiting when the mention is edited away or deleted, though the item's date stays", async () => {
   const item: Item = { id: 1, mentioned: true, said: [[ANNA, `@<${YOU}> now?`, "markdown"]] };
   const { get } = azure([item]);
-  const known: KnownDiscussions = new Map();
+  const known = nothingKnown();
   expect((await read(get, known)).items[0]?.waits).toBe("you");
   item.said = [[ANNA, "Never mind"]];
   expect((await read(get, known)).items[0]?.waits).toBe("nobody");
@@ -125,7 +125,7 @@ it("stops waiting when the mention is edited away or deleted, though the item's 
 it("reads a discussion again only when its item changed, or it waits for you", async () => {
   const quiet: Item = { id: 1, said: [[ANNA, "Started"]] };
   const { get, asked } = azure([quiet, { id: 2, mentioned: true, said: [[ANNA, `@<${YOU}>?`, "markdown"]] }]);
-  const known: KnownDiscussions = new Map();
+  const known = nothingKnown();
   const comments = () =>
     asked
       .splice(0)
@@ -141,9 +141,21 @@ it("reads a discussion again only when its item changed, or it waits for you", a
 });
 
 it("says so when Azure DevOps refuses the mentions, and still gives your own items' discussions", async () => {
-  const { get } = azure([{ id: 1, said: [[ANNA, "Started"]] }], (_, wiql) => wiql.includes("@RecentMentions"));
-  const { items, failures, answered } = await read(get);
-  expect(items).toHaveLength(1);
+  let down = false;
+  const { get } = azure(
+    [
+      { id: 1, said: [[ANNA, "Started"]] },
+      { id: 2, mentioned: true, said: [[ANNA, `@<${YOU}>?`, "markdown"]] },
+    ],
+    (_, wiql) => down && wiql.includes("@RecentMentions"),
+  );
+  const known = nothingKnown();
+  await read(get, known);
+  down = true;
+  expect((await read(get)).items.map((d) => d.id)).toEqual([1]);
+  const { items, failures, answered } = await read(get, known);
+  // The ones it named last time still concern you.
+  expect(items.map((d) => d.id)).toEqual([2, 1]);
   expect(answered).toBe(true);
   expect(failures).toMatchObject([{ partial: true, error: expect.stringContaining("didn't say who mentioned you") }]);
 });
@@ -156,9 +168,55 @@ it("leaves out your items in a finished state of the team's own, unless they men
   expect((await read(get)).items.map((d) => d.id)).toEqual([2]);
 });
 
-it("takes the question mark of an address for no question", async () => {
-  const { get } = azure([{ id: 1, said: [[YOU, "Done, see https://example.com/web?path=/a"]] }]);
-  expect((await read(get)).items[0]?.waits).toBe("nobody");
+it.each([
+  ["nobody", "Done, see https://example.com/web?path=/a"],
+  ["others", "Can you look at https://example.com/spec?"],
+  ["others", `Over to you (@<${ANNA}>)`],
+  ["nobody", "Installed @azure/identity instead"],
+] as const)("has %s waiting after you wrote: %s", async (waits, text) => {
+  const { get } = azure([{ id: 1, said: [[YOU, text, "markdown"]] }]);
+  expect((await read(get)).items[0]?.waits).toBe(waits);
+});
+
+it("finds a mention edited into a comment, though the item's date stays", async () => {
+  const item: Item = { id: 1, said: [[ANNA, "Started"]] };
+  const { get } = azure([item]);
+  const known = nothingKnown();
+  expect((await read(get, known)).items[0]?.waits).toBe("nobody");
+  item.said = [[ANNA, `Started, @<${YOU}>`, "markdown"]];
+  item.mentioned = true;
+  expect((await read(get, known)).items[0]?.waits).toBe("you");
+});
+
+it("keeps the discussions of a project whose states can't be read, and says so", async () => {
+  const { get } = azure([{ id: 1, said: [[ANNA, "Started"]] }], (url) => url.includes("/workitemtypes"));
+  const { items, failures } = await read(get);
+  expect(items.map((d) => d.id)).toEqual([1]);
+  expect(failures).toMatchObject([{ partial: true, error: expect.stringContaining("states of Payments") }]);
+});
+
+it("fails an organization of which no discussion can be read", async () => {
+  const { get } = azure([{ id: 1, said: [[ANNA, "Started"]] }], (url) => url.includes("/comments"));
+  const { failures, answered } = await read(get);
+  expect(answered).toBe(false);
+  expect(failures).toMatchObject([{ partial: false }]);
+});
+
+it("fails an organization when the network goes while its discussions are read, also with some read before", async () => {
+  const quiet: Item = { id: 1, said: [[ANNA, "Started"]] };
+  const { get } = azure([quiet, { id: 2, said: [[ANNA, "Done"]] }]);
+  const known = nothingKnown();
+  await read(get, known);
+  quiet.changed = 1;
+  const cut = ((url: string, init?: RequestInit) =>
+    url.includes("/comments")
+      ? Promise.reject(
+          new TypeError("fetch failed", { cause: Object.assign(new Error("no DNS"), { code: "ENOTFOUND" }) }),
+        )
+      : get(url, init)) as typeof fetch;
+  const { failures, answered } = await read(cut, known);
+  expect(answered).toBe(false);
+  expect(failures).toMatchObject([{ partial: false, error: "MoonVane can't reach Azure DevOps" }]);
 });
 
 it("never tells someone else who waits for the account before", async () => {
@@ -169,7 +227,7 @@ it("never tells someone else who waits for the account before", async () => {
     (url) => down && url.includes("/comments"),
     () => who,
   );
-  const known: KnownDiscussions = new Map();
+  const known = nothingKnown();
   await read(get, known);
   who = ANNA;
   down = true;
@@ -180,7 +238,7 @@ it("names a discussion that can't be read, and keeps what was read before", asyn
   let down = false;
   const item: Item = { id: 1, said: [[ANNA, "Started"]] };
   const { get } = azure([item, { id: 2, said: [[ANNA, "Done?"]] }], (url) => down && url.includes("/1/comments"));
-  const known: KnownDiscussions = new Map();
+  const known = nothingKnown();
   await read(get, known);
   down = true;
   item.changed = 1;
@@ -191,7 +249,7 @@ it("names a discussion that can't be read, and keeps what was read before", asyn
 
 it("names an organization that failed, and still gives the others' discussions", async () => {
   const { get } = azure([{ id: 1, said: [[ANNA, "Started"]] }]);
-  const { items, failures, answered } = await read(get, new Map(), ["down", "shop"]);
+  const { items, failures, answered } = await read(get, nothingKnown(), ["down", "shop"]);
   expect([items.length, answered]).toEqual([1, true]);
   expect(failures).toMatchObject([{ organization: "down", partial: false }]);
 });

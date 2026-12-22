@@ -2,7 +2,7 @@
 // whom. Read in the sync process. No Electron import, so tests pass `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
-import { type Json, postJson } from "./get.js";
+import { type Json, postJson, SignInRefused, Unreachable } from "./get.js";
 import { commentsOf, type ItemComment, yourId } from "./item.js";
 import type { Discussion, SyncFailure } from "./protocol.js";
 import { categories, listOf, type States, textOf } from "./work.js";
@@ -31,8 +31,14 @@ const MENTIONS = query("[System.Id] IN (@RecentMentions)");
 const MINE = query(`[System.AssignedTo] = @Me AND [System.CommentCount] > 0
   AND [System.State] NOT IN ('Closed', 'Done', 'Completed', 'Removed')`);
 
-/** Each discussion as it was when its item last changed, kept between reads. */
-export type KnownDiscussions = Map<string, { version: string; discussion: Discussion | null }>;
+/** What is kept between reads. */
+export type KnownDiscussions = {
+  /** Each discussion as it was when its item last changed. */
+  read: Map<string, { version: string; discussion: Discussion | null }>;
+  /** The items that mentioned you when an organization last said, by it and your id there. */
+  mentioned: Map<string, unknown[]>;
+};
+export const nothingKnown = (): KnownDiscussions => ({ read: new Map(), mentioned: new Map() });
 
 const reason = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -61,10 +67,12 @@ export function plainText({ format, text }: ItemComment["text"]): string {
 }
 
 /** Whether a comment wants an answer: it asks, or names someone. */
-const asks = ({ text }: ItemComment) =>
+const asks = ({ text, mentions }: ItemComment) =>
+  mentions === true ||
   plainText(text)
-    .replace(/https?:\/\/\S+/g, "")
-    .includes("?") || /data-vss-mention=|(?:^|\s)@\S/.test(text.text);
+    // A question mark inside an address asks nothing; one after it does.
+    .replace(/https?:\/\/\S+?(?=[?!.,)]*(?:\s|$))/g, "")
+    .includes("?");
 
 /** Who waits, and the comment that says so: the last one that mentions you since you wrote, else the last one. */
 export function waiting(comments: readonly ItemComment[]): Pick<Discussion, "waits" | "with" | "comment"> | null {
@@ -95,17 +103,24 @@ async function organizationDiscussions(
     return answer.workItems.filter(isObject).map((w) => w.id);
   };
   let missing: string | null = null;
+  /** Why the first discussion that couldn't be read wasn't. */
+  let unread: unknown;
   // Asked each time: the Azure CLI may be signed in as someone else since the last read.
   const you = await yourId(organization, auth, get, new Map());
   const mentioned = await idsOf(MENTIONS).catch((err: unknown): unknown[] => {
     missing = `Azure DevOps didn't say who mentioned you: ${reason(err)}`;
-    return [];
+    return known.mentioned.get(`${organization} ${you}`) ?? [];
   });
+  known.mentioned.set(`${organization} ${you}`, mentioned);
   const categoryOf = categories(organization, base, auth, get, states);
   const finished = async ({ fields }: Json) => {
     if (!isObject(fields)) return false;
     const state = `${textOf(fields, "System.WorkItemType")}/${textOf(fields, "System.State")}`;
-    return (await categoryOf(textOf(fields, "System.TeamProject"), state)) === "finished";
+    const project = textOf(fields, "System.TeamProject");
+    const category = await categoryOf(project, state).catch((err: unknown) => {
+      missing ??= `Which states of ${project} are finished couldn't be read: ${reason(err)}`;
+    });
+    return category === "finished";
   };
   // Mentions first: they are what must not be left out, also on a finished item.
   const ids = [...new Set([...mentioned, ...(await idsOf(MINE))])];
@@ -121,14 +136,23 @@ async function organizationDiscussions(
     if (typeof item.id !== "number") throw new Error("Azure DevOps sent a work item without a number");
     const { id } = item;
     const key = `${organization}/${id}`;
-    const version = `${you} ${textOf(fields, "System.ChangedDate")} ${fields["System.CommentCount"]}`;
-    const last = known.get(key);
+    // An edit that adds a mention may leave the date and the count as they were.
+    const version = [
+      you,
+      textOf(fields, "System.ChangedDate"),
+      fields["System.CommentCount"],
+      mentioned.includes(id),
+    ].join(" ");
+    const last = known.read.get(key);
     // Who waits was worked out for whoever was signed in then.
     const before = last?.version.startsWith(`${you} `) ? last : undefined;
     // An edit may leave the item's date as it was, so what waits for you is read each time.
     if (before?.version === version && before.discussion?.waits !== "you") return before.discussion;
     const project = textOf(fields, "System.TeamProject");
     const comments = await commentsOf(project, id, { organization, auth, get, you }).catch((err: unknown) => {
+      // Every other one would fail the same way.
+      if (err instanceof SignInRefused || err instanceof Unreachable) throw err;
+      unread ??= err;
       missing ??= `The discussion on #${id} couldn't be read: ${reason(err)}`;
       return null;
     });
@@ -145,7 +169,7 @@ async function organizationDiscussions(
       ...found,
       url: `${base}/${encodeURIComponent(project)}/_workitems/edit/${id}`,
     };
-    known.set(key, { version, discussion });
+    known.read.set(key, { version, discussion });
     return discussion;
   };
   const discussions: Discussion[] = [];
@@ -153,6 +177,7 @@ async function organizationDiscussions(
     const read = await Promise.all(items.slice(i, i + TOGETHER).map(discussionOf));
     discussions.push(...read.filter((d) => d !== null));
   }
+  if (discussions.length === 0 && unread !== undefined) throw unread;
   return { discussions, missing };
 }
 

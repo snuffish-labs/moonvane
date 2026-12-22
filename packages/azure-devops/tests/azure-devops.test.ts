@@ -1822,8 +1822,8 @@ describe("your discussions", () => {
   const failure = (organization: string) => ({ organization, error: "503", partial: false });
   const ids = (d: Discussions) => (d.state === "synced" ? d.items.map((i) => i.id) : d.state);
 
-  async function reading() {
-    const t = devOps();
+  async function reading(fetcher?: typeof fetch) {
+    const t = devOps(fetcher);
     const told: Discussions["state"][] = [];
     t.d.onDiscussions((discussions) => told.push(discussions.state));
     await t.d.signIn({ kind: "token", token: "good" });
@@ -1858,16 +1858,29 @@ describe("your discussions", () => {
     expect(d.discussionsState()).toMatchObject({ error: "503" });
   });
 
-  it("stay when Azure DevOps leaves some out, and are the new ones where it sent both", async () => {
+  it("are the ones the read gives where it says that only a part is missing", async () => {
     const { d, child } = await reading();
     const items = [discussion(20), discussion(18)];
     child.reply({ type: "discussed", items, failures: [], answered: true, wait: 0 });
     const failures = [{ ...failure("shop"), partial: true }];
-    const newer = { ...discussion(18), title: "Renamed" };
-    child.reply({ type: "discussed", items: [newer], failures, answered: true, wait: 0 });
-    expect(d.discussionsState()).toMatchObject({ items: [{ id: 20 }, { id: 18, title: "Renamed" }] });
-    child.reply({ type: "discussed", items: [newer], failures: [], answered: true, wait: 0 });
+    child.reply({ type: "discussed", items: [discussion(18)], failures, answered: true, wait: 0 });
     expect(ids(d.discussionsState())).toEqual([18]);
+  });
+
+  it("go as soon as any read finds someone else signed in", async () => {
+    let id = "me";
+    const { d, child } = await reading((async (url: string | URL | Request, init?: RequestInit) =>
+      String(url).includes("/profiles/me")
+        ? Response.json({ id, displayName: "Sam", emailAddress: "", publicAlias: "sam" })
+        : devOpsFetch(url, init)) as typeof fetch);
+    child.reply(synced([pull(1)]));
+    await vi.waitFor(() => expect(d.state().state).toBe("synced"));
+    child.reply({ type: "discussed", items: [discussion(20)], failures: [], answered: true, wait: 0 });
+    id = "ana";
+    // A sync of the pull requests follows a vote.
+    await d.post(keyOf(1), { comments: [], settles: [], vote: "approve" }).catch(() => undefined);
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+    expect(d.discussionsState()).toEqual({ state: "syncing" });
   });
 
   it("say why the first read failed, and are read again on Try again", async () => {

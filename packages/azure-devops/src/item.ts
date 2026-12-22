@@ -39,6 +39,8 @@ export type ItemComment = {
   /** ISO time. */
   created: string;
   edited: boolean;
+  /** It names someone, maybe you. */
+  mentions?: true;
   mentionsYou?: true;
 };
 
@@ -213,16 +215,16 @@ function withNames(text: string, rendered: unknown): string {
   return text.replace(/@<([\da-f-]{36})>/gi, (_, id: string) => `@${names.get(id.toLowerCase()) ?? "someone"}`);
 }
 
-/** Whether a comment names `you`: by a link in HTML, by the id alone in Markdown. */
-const mentions = (text: string, you: string | null) =>
-  you !== null &&
-  [...text.matchAll(/data-vss-mention="version:2\.0,([\da-f-]{36})"|@<([\da-f-]{36})>/gi)].some(
-    ([, html, markdown]) => (html ?? markdown)?.toLowerCase() === you.toLowerCase(),
+/** The ids of who a comment names: by a link in HTML, by the id alone in Markdown. */
+const mentionsOf = (text: string) =>
+  [...text.matchAll(/data-vss-mention="version:2\.0,([\da-f-]{36})"|@<([\da-f-]{36})>/gi)].map(([, html, markdown]) =>
+    (html ?? markdown)?.toLowerCase(),
   );
 
 function commentOf(r: CommentReader, c: Json): ItemComment | null {
   if (c.isDeleted === true || typeof c.id !== "number" || typeof c.text !== "string") return null;
   const created = typeof c.createdDate === "string" ? c.createdDate : "";
+  const mentions = mentionsOf(c.text);
   return {
     id: c.id,
     author: personOf(r, c.createdBy) ?? { name: "Someone" },
@@ -232,7 +234,8 @@ function commentOf(r: CommentReader, c: Json): ItemComment | null {
         : { format: "html", text: c.text },
     created,
     edited: typeof c.modifiedDate === "string" && c.modifiedDate !== created,
-    ...(mentions(c.text, r.you) && { mentionsYou: true }),
+    ...(mentions.length > 0 && { mentions: true }),
+    ...(r.you !== null && mentions.includes(r.you.toLowerCase()) && { mentionsYou: true }),
   };
 }
 
