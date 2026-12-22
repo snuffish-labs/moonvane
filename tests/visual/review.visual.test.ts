@@ -6,7 +6,7 @@ import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BridgeData, installBridge } from "./bridge.js";
+import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 
 /**
  * A teammate's pull request's diffs in the built window, measured in Chromium: what jsdom, which lays nothing out, can't
@@ -206,7 +206,7 @@ async function openReview(colorScheme: "dark" | "light", errors: string[]): Prom
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(installBridge, data);
   await page.goto(url);
-  await page.evaluate("document.fonts.ready");
+  await windowReady(page);
   await page.keyboard.press("Meta+Shift+p");
   await page.getByRole("button", { name: "Start review" }).click();
   await page.getByRole("article", { name: WIDE }).getByText("step11();").waitFor();

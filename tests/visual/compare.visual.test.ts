@@ -14,7 +14,7 @@ import type { PhaseDone } from "../../src/phase-checks.js";
 import type { PastPlan } from "../../src/plans.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { SessionInfo } from "../../src/sessions.js";
-import { type BridgeData, installBridge } from "./bridge.js";
+import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, phaseHello as cartPhaseHello, endedHello, scrolledHello, yoursHello } from "./cart.js";
 import { settingsStub } from "./settings-bridge.js";
 
@@ -1725,7 +1725,7 @@ describe.each([
       page.on("pageerror", (e) => errors.push(e.message));
       await page.addInitScript(installBridge, data);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       for (const key of keys) await page.keyboard.press(key);
       await open(page);
       // Each pane scrolls on its own: the page itself never scrolls past the window's bottom edge.
@@ -1772,7 +1772,7 @@ describe("the empty session beside its board", () => {
         folder: cartFolder(now),
       } satisfies BridgeData);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.keyboard.press("Meta+1");
       await page.getByRole("button", { name: "Continue Cart total rounding" }).waitFor();
       await page.addStyleTag({ content: ".kd-column { flex: none; width: 700px; height: 784px; }" });
@@ -1909,7 +1909,7 @@ describe("the chat's states beside their boards", () => {
       };
       await page.addInitScript(installBridge, data);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.keyboard.press("Meta+1");
       await open(page);
       const shots: Buffer[] = [];
@@ -1961,7 +1961,7 @@ describe("the session menu beside its board", () => {
         said: { "3": [menuHello] },
       } satisfies BridgeData);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.keyboard.press("Meta+3");
       await page.getByRole("button", { name: /Model, effort and mode/ }).click();
       await page.getByRole("button", { name: /^Back to CLI/ }).waitFor();
@@ -1991,7 +1991,7 @@ describe("the Overview on an ultrawide screen", () => {
       });
       await page.addInitScript(installBridge, overview.data);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.keyboard.press("Control+Shift+p");
       await overview.open(page);
       const boxes = await page
@@ -2021,7 +2021,7 @@ describe("the narrow review beside its board", () => {
     page.on("pageerror", (e) => errors.push(e.message));
     await page.addInitScript(installBridge, review.data);
     await page.goto(url);
-    await page.evaluate("document.fonts.ready");
+    await windowReady(page);
     for (const key of review.keys) await page.keyboard.press(key);
     await review.open(page);
     const shot = await page.screenshot({ path: resolve(out, "build", "F-Narrow-pr-mocha.png") });
@@ -2055,7 +2055,7 @@ describe("the chat in a narrow window beside its board", () => {
       page.on("pageerror", (e) => errors.push(e.message));
       await page.addInitScript(installBridge, wide.data);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       for (const key of wide.keys) await page.keyboard.press(key);
       await wide.open(page);
       const build = await page.screenshot();
@@ -2223,7 +2223,7 @@ describe("the mocha-only boards beside the build", () => {
       page.on("pageerror", (e) => errors.push(e.message));
       await page.addInitScript(installBridge, data);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       for (const key of keys) await page.keyboard.press(key);
       await open(page);
       const build = await page.screenshot({ path: resolve(out, "build", `${board}-mocha.png`) });

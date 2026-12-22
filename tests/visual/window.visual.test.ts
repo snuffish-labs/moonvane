@@ -12,7 +12,7 @@ import type { PastAsk, Waiting } from "../../src/cards.js";
 import type { PastDecision, PastSession } from "../../src/ipc.js";
 import type { PhaseDone } from "../../src/phase-checks.js";
 import type { SessionInfo } from "../../src/sessions.js";
-import { type BridgeData, installBridge } from "./bridge.js";
+import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
 
 /**
@@ -170,7 +170,7 @@ describe.each([
     const spilled: string[] = [];
     for (const view of VIEWS) {
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       for (const key of view.keys) await page.keyboard.press(key);
       await view.open(page);
       spilled.push(...(await spilledButtons(page)).map((b) => `${view.name}: ${b}`));
@@ -271,7 +271,7 @@ describe("a workspace laid out in panes", () => {
       page.on("pageerror", (e) => errors.push(e.message));
       await page.addInitScript(installBridge, splitData());
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       // The split's row, once main's workspaces have come: before them, each session has a row of its own.
       await page.getByRole("button", { name: /webhooks \+2/ }).waitFor();
       await page.keyboard.press("Meta+1");
@@ -352,7 +352,7 @@ describe("a workspace laid out in panes", () => {
       };
       await page.addInitScript(installBridge, { ...data, moved: [moved] });
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.getByRole("button", { name: /webhooks \+2/ }).waitFor();
       await page.keyboard.press("Meta+1");
       await page.getByRole("region", { name: "webhooks pane" }).waitFor();
@@ -407,7 +407,7 @@ describe("dragging a session", () => {
       page.on("pageerror", (e) => errors.push(e.message));
       await page.addInitScript(installBridge, splitData());
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.getByRole("button", { name: /webhooks \+2/ }).waitFor();
       await page.keyboard.press("Meta+1");
       const target = page.getByRole("region", { name: "payment-api pane" });
@@ -1387,7 +1387,7 @@ describe("a past decision picked in the palette", () => {
     };
     await page.addInitScript(installBridge, data);
     await page.goto(url);
-    await page.evaluate("document.fonts.ready");
+    await windowReady(page);
     const focused = () => page.evaluate(() => document.activeElement?.querySelector(".kd-history-name")?.textContent);
     const pick = async (query: string) => {
       await page.keyboard.press("Meta+k");
@@ -1480,7 +1480,7 @@ describe("Needs you's Earlier list", () => {
       const data: BridgeData = { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [], earlier };
       await page.addInitScript(installBridge, data);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.keyboard.press("Meta+0");
       const list = page.getByRole("region", { name: "Earlier" });
       await list.waitFor();
@@ -1542,7 +1542,7 @@ describe("a surface in Needs you", () => {
       const data: BridgeData = { past, sessions: [], waiting, inbox: { state: "signed-out" }, diffs: [] };
       await page.addInitScript(installBridge, data);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.keyboard.press("Meta+0");
       const card = page.getByRole("region", { name: "PR !19654 – reviewer feedback" });
       await card.waitFor();
@@ -1634,7 +1634,7 @@ describe("the chat in two sides", () => {
     };
     await page.addInitScript(installBridge, data);
     await page.goto(url);
-    await page.evaluate("document.fonts.ready");
+    await windowReady(page);
     await page.keyboard.press("Meta+1");
     await page.addStyleTag({ content: `.kd-chat { flex-basis: auto; width: ${width}px; }` });
     const answer = page.locator(".kd-turn").first().locator(".kd-turn-claude");
@@ -1678,7 +1678,7 @@ describe("the chat in two sides", () => {
     };
     await page.addInitScript(installBridge, data);
     await page.goto(url);
-    await page.evaluate("document.fonts.ready");
+    await windowReady(page);
     await page.keyboard.press("Meta+1");
     await page.getByRole("button", { name: /^Stop ?Esc/ }).waitFor();
     await page.addStyleTag({ content: `.kd-chat { flex-basis: auto; width: ${width}px; }` });
@@ -1757,7 +1757,7 @@ describe("older turns (CT8)", () => {
         });
       }, width);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.keyboard.press("Meta+1");
       const log = page.locator(".kd-chat:visible");
       const top = () => log.evaluate((el) => el.scrollTop);
@@ -1874,7 +1874,7 @@ describe("a session started from a handoff (CT8)", () => {
         });
       }, width);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.keyboard.press("Meta+1");
       const log = page.locator(".kd-chat:visible");
       const strip = page.locator(".kd-handoff-banner:visible");
@@ -1941,7 +1941,7 @@ describe("the message box on your side (CT6)", () => {
       };
       await page.addInitScript(installBridge, data);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.keyboard.press("Meta+1");
       await page.getByRole("button", { name: /^Stop ?Esc/ }).waitFor();
       await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: 784px; }` });
@@ -2017,7 +2017,7 @@ describe("an empty session (CT10)", () => {
       };
       await page.addInitScript(installBridge, data);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.keyboard.press("Meta+1");
       await page.getByRole("heading", { name: "What’s next in shop-web?" }).waitFor();
       if (has === "full") await page.getByRole("button", { name: "Continue Cart total rounding" }).waitFor();
@@ -2208,7 +2208,7 @@ describe("the message box in a short chat (issues 981 and 999)", () => {
       });
       await page.addInitScript(installBridge, running(waits));
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.keyboard.press("Meta+1");
       const box = page.getByRole("textbox", { name: "Message Claude" });
       const queued = page.getByRole("list", { name: "Queued messages" });
@@ -2303,7 +2303,7 @@ describe("your side of the chat", () => {
     };
     await page.addInitScript(installBridge, data);
     await page.goto(url);
-    await page.evaluate("document.fonts.ready");
+    await windowReady(page);
     await page.keyboard.press("Meta+1");
     await page.getByRole("button", { name: "View Image 1" }).waitFor();
     await openOlder(page);
@@ -2368,7 +2368,7 @@ describe("the dialogs the chat opens", () => {
     };
     await page.addInitScript(installBridge, data);
     await page.goto(url);
-    await page.evaluate("document.fonts.ready");
+    await windowReady(page);
     await page.keyboard.press("Meta+1");
     const shoot = async (name: string) => {
       for (const mode of ["mocha", "latte"] as const) {
@@ -2477,7 +2477,7 @@ describe("what waits on you, over the message box (CT7)", () => {
       };
       await page.addInitScript(installBridge, data);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.keyboard.press("Meta+1");
       const band = page.locator(".kd-band-slot");
       await band.locator(".kd-band").waitFor();
@@ -2720,7 +2720,7 @@ describe("a session that is starting", () => {
       page.on("pageerror", (e) => errors.push(e.message));
       await page.addInitScript(installBridge, data);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.keyboard.press("Meta+1");
       const view = page.locator("[data-session='1'] .kd-session-view");
       const card = view.locator(".kd-starting");
@@ -2830,7 +2830,7 @@ describe("a session that is starting", () => {
       page.on("pageerror", (e) => errors.push(e.message));
       await page.addInitScript(installBridge, planned);
       await page.goto(url);
-      await page.evaluate("document.fonts.ready");
+      await windowReady(page);
       await page.keyboard.press("Meta+1");
       const view = page.locator("[data-session='1'] .kd-session-view");
       const card = view.locator(".kd-starting");
