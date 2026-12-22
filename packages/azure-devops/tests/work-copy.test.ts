@@ -28,7 +28,7 @@ const work = {
   url: "",
 };
 const name = { id: "s1", name: "Sprint 1", path: "shop", start: null, finish: null, when: "current" as const };
-const task = { ...work, id: 2, assigned: { name: "Ana", me: false }, blocked: false };
+const task = { ...work, id: 2, assigned: { name: "Ana", me: false }, blocked: false, column: "To do" };
 const sprint = {
   at,
   read: {
@@ -38,7 +38,8 @@ const sprint = {
       ...name,
       days: null,
       stillBefore: "2026-01-15",
-      items: [{ ...work, assigned: null, blocked: false, tasks: [task], epic: null }],
+      columns: [{ name: "To do", done: false }],
+      items: [{ ...work, assigned: null, blocked: false, column: null, tasks: [task], epic: null }],
     },
   },
 };
@@ -107,6 +108,13 @@ it("leaves out an opened item that isn't whole, and keeps the others", async () 
   // One from before opened items were kept.
   writeFileSync(path, JSON.stringify({ ...copy, opened: undefined }));
   expect(await workCopyFile(path).read()).toEqual({ ...copy, opened: [] });
+});
+
+it("reads a copy from before the taskboard was, without its sprint", async () => {
+  const { path } = file();
+  const before = { ...sprint, read: { ...sprint.read, sprint: { ...sprint.read.sprint, columns: undefined } } };
+  writeFileSync(path, JSON.stringify({ ...copy, sprint: before }));
+  expect(await workCopyFile(path).read()).toEqual({ ...copy, sprint: null });
 });
 
 it.each([

@@ -36,6 +36,7 @@ const work = (id: number, daysAgo: number, over: Partial<SprintWork> = {}): Spri
   assigned: null,
   changed: new Date(2027, 0, 19 - daysAgo, 9).toISOString(),
   blocked: false,
+  column: null,
   url: `https://dev.azure.com/shop/_workitems/edit/${id}`,
   ...over,
 });
@@ -68,6 +69,7 @@ const sprint = (over: Partial<Sprint> = {}): Sprint => ({
   ...name(51),
   days: { gone: 6, all: 10 },
   stillBefore: "2027-01-14",
+  columns: [],
   items: ITEMS,
   ...over,
 });

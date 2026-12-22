@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SprintItem, Team } from "../src/protocol.js";
+import type { Sprint, SprintItem, Team } from "../src/protocol.js";
 import { readSprint, readTeams, sprintDays, stillBefore } from "../src/sprint.js";
 
 const TEAM: Team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Payments Team" };
@@ -28,8 +28,12 @@ type Shop = {
   offBefore?: { start: string; end: string }[];
   /** Days off in Sprint 49. */
   offLongAgo?: { start: string; end: string }[];
+  /** The team's own taskboard, each column with the task states it takes, and where the tasks are on it. */
+  board?: [name: string, states: string[]][];
+  placed?: Record<number, string>;
 };
 
+const BUG_STATES = ["New", "Triage", "Active", "Fixed", "Closed"];
 const CRITERIA = "Microsoft.VSTS.Common.AcceptanceCriteria";
 const NOW = { name: "Sprint 51", frame: "current", start: "2027-01-11T00:00:00Z", finish: "2027-01-22T00:00:00Z" };
 
@@ -58,11 +62,35 @@ function azure(shop: Shop, asked: number[][] = []) {
         taskBacklog: { workItemTypes: (shop.tasks ?? ["Task"]).map((name) => ({ name })) },
         workItemTypeMappedStates: (shop.types ?? ["Story", "Bug", "Task"]).map((t) => ({
           workItemTypeName: t,
-          states: STATES,
+          states: t === "Bug" ? { ...STATES, Triage: "Proposed", Fixed: "Completed" } : STATES,
         })),
       }),
     ],
     [/\/iterations\/.*\/workitems\?/, () => ({ workItemRelations: items.map((i) => ({ target: { id: i.id } })) })],
+    [
+      /\/taskboardcolumns\?/,
+      () => ({
+        isCustomized: shop.board !== undefined,
+        isValid: true,
+        // Azure DevOps promises no order but the columns' own.
+        columns: (shop.board ?? [])
+          .map(([name, states], order) => ({
+            name,
+            order,
+            mappings: states.map((state) => ({ workItemType: "Task", state })),
+          }))
+          .reverse(),
+      }),
+    ],
+    [
+      /\/taskboardworkitems\//,
+      () => ({ value: Object.entries(shop.placed ?? {}).map(([id, column]) => ({ workItemId: Number(id), column })) }),
+    ],
+    [/\/workitemtypes\/Bug\/states\?/, () => ({ value: BUG_STATES.map((name) => ({ name })) })],
+    [
+      /\/workitemtypes\/Task\/states\?/,
+      () => ({ value: [...Object.keys(STATES), "Removed"].map((name) => ({ name })) }),
+    ],
     [/\/connectionData$/, () => ({ authenticatedUser: { id: "me" } })],
     [
       /\/workitemsbatch\?/,
@@ -111,6 +139,62 @@ const STORY_AND_BUG: Item[] = [
   { id: 3, type: "Task", parent: 2 },
   { id: 4, type: "Task", parent: 1 },
 ];
+
+describe("the taskboard", () => {
+  const columnsOf = (sprint: Sprint) => sprint.columns.map((c) => (c.done ? `${c.name} ✓` : c.name));
+  const places = (sprint: Sprint) =>
+    Object.fromEntries(sprint.items.flatMap((i) => [i, ...i.tasks]).map((w) => [w.id, w.column]));
+
+  it("has the states of the tasks as its columns when the team made none, each task in its own", async () => {
+    const items: Item[] = [
+      { id: 1, type: "Story" },
+      { id: 2, type: "Task", parent: 1, state: "Ready for test" },
+      { id: 3, type: "Task" },
+    ];
+    const sprint = await sprintOf({ items });
+    expect(columnsOf(sprint)).toEqual(["New", "Active", "Ready for test", "Closed ✓"]);
+    expect(places(sprint)).toEqual({ 1: null, 2: "Ready for test", 3: "Active" });
+  });
+
+  it("adds the states only bugs have when the team counts them as tasks", async () => {
+    const sprint = await sprintOf({ items: STORY_AND_BUG, tasks: ["Task", "Bug"] });
+    expect(columnsOf(sprint)).toEqual(["New", "Triage", "Active", "Ready for test", "Closed ✓", "Fixed ✓"]);
+  });
+
+  it("has the team's own columns, and tells two of the same state apart", async () => {
+    const sprint = await sprintOf({
+      items: [
+        { id: 1, type: "Task" },
+        { id: 2, type: "Task" },
+      ],
+      board: [
+        ["Ready", ["New"]],
+        ["Building", ["Active"]],
+        ["Code review", ["Active", "Ready for test"]],
+        ["Released", ["Closed"]],
+      ],
+      placed: { 1: "Building", 2: "Code review" },
+    });
+    expect(columnsOf(sprint)).toEqual(["Ready", "Building", "Code review", "Released ✓"]);
+    expect(places(sprint)).toEqual({ 1: "Building", 2: "Code review" });
+  });
+
+  it("gives a task that no column holds one by its state, before what is done", async () => {
+    const sprint = await sprintOf({
+      items: [
+        { id: 1, type: "Task", state: "Ready for test" },
+        { id: 2, type: "Task", state: "Closed" },
+      ],
+      board: [
+        ["Ready", ["New"]],
+        ["Released", ["Closed"]],
+      ],
+      placed: { 2: "Released" },
+    });
+    expect(columnsOf(sprint)).toEqual(["Ready", "Ready for test", "Released ✓"]);
+    expect(places(sprint)).toEqual({ 1: "Ready for test", 2: "Released" });
+  });
+});
 
 describe("a sprint's items", () => {
   it("nest a bug's tasks under the bug when bugs count as requirements", async () => {
