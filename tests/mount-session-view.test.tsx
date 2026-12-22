@@ -22,6 +22,7 @@ const chat: ChatSlot = (props) => (
     onOpenHandoff={() => undefined}
     askPhase={() => Promise.reject(new Error("This session has no handoff"))}
     watchPhases={() => () => undefined}
+    watchWaits={() => () => undefined}
     onWriteHandoff={() => undefined}
     onItsOwn={false}
     onStop={() => undefined}

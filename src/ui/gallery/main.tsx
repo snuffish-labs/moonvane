@@ -10,6 +10,7 @@ import "../../renderer/chat/reading.css";
 import "../../renderer/chat/turn.css";
 import "../../renderer/chat/composer.css";
 import "../../renderer/chat/mine.css";
+import "../../renderer/chat/band.css";
 import "../../renderer/window/window.css";
 import "../../renderer/review/review.css";
 import "../../renderer/home/home.css";
@@ -244,6 +245,7 @@ function GalleryComposer(props: { start: string; stopped?: boolean; queued?: { i
         }}
         onEscape={() => false}
         disabled={stopped}
+        oneLine={false}
         stopped={stopped}
         queued={queued}
         onSendNow={() => undefined}
@@ -1091,6 +1093,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             ["Map this folder", "/vc:explain "],
           ]}
           onStarter={() => undefined}
+          waiting={null}
           cards={null}
         />
         <ChatLog
@@ -1101,6 +1104,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onRewind={() => undefined}
           starters={[]}
           onStarter={() => undefined}
+          waiting={null}
           cards={null}
         />
       </div>
@@ -1595,6 +1599,7 @@ function GalleryNativeSession() {
             onOpenHandoff={() => undefined}
             askPhase={async () => ""}
             watchPhases={() => () => undefined}
+            watchWaits={() => () => undefined}
             onWriteHandoff={() => undefined}
             onItsOwn={false}
             onStop={() => undefined}

@@ -17,6 +17,7 @@ import {
   turnResult,
 } from "./turn.js";
 import { isYours, SessionNote, UserMessage } from "./UserMessage.js";
+import { useWaited } from "./WaitingBand.js";
 
 /** Text that stops changing this long is done; the turn is then wrapping up (hooks, bookkeeping). */
 const QUIET_MS = 2500;
@@ -83,6 +84,19 @@ function Working({ since, onStop }: { since: number; onStop: () => void }) {
   );
 }
 
+/** Under your words while Claude waits for you: since when, and what for. */
+function WaitsForYou({ since, what }: { since: number | undefined; what: string }) {
+  return (
+    <div className="kd-turn-state">
+      <StatusRing state="waiting" size={16} />
+      <span className="kd-turn-state-text">
+        <strong>Waiting for you</strong>
+        <span className="kd-turn-time">{[useWaited(since), what].filter(Boolean).join(", ")}</span>
+      </span>
+    </div>
+  );
+}
+
 /** Under your words once the turn is over: how it ended, when and after how long. */
 function Ending({ info }: { info: TurnInfo }) {
   const ending = turnEnding(info, Date.now());
@@ -114,7 +128,9 @@ interface ChatLogProps {
   /** An empty chat's starter chips: a label, and what it puts in the message box. */
   starters: readonly (readonly [label: string, text: string])[];
   onStarter: (text: string) => void;
-  /** The session's cards waiting for an answer, on Claude's side after the newest turn. */
+  /** What the running turn waits for you with, and since when; null while nothing does. */
+  waiting: { since: number | undefined; what: string } | null;
+  /** Surfaces drawn in the conversation, and the Phase done card, on Claude's side after the newest turn. */
   cards: ReactNode;
 }
 
@@ -132,7 +148,8 @@ export function ChatLog(props: ChatLogProps) {
   useEffect(() => {
     if (busy) setBusySince(Date.now());
   }, [busy]);
-  const running = working ? (turns.findLast((t) => t.info && t.info.endedAt === undefined) ?? turns.at(-1)) : undefined;
+  const open = busy ? (turns.findLast((t) => t.info && t.info.endedAt === undefined) ?? turns.at(-1)) : undefined;
+  const running = working ? open : undefined;
   const end = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
@@ -180,6 +197,7 @@ export function ChatLog(props: ChatLogProps) {
               </div>
             )}
             {isRunning && <Working since={t.info?.startedAt ?? busySince} onStop={props.onStop} />}
+            {props.waiting && t === open && <WaitsForYou {...props.waiting} />}
             {t.info && <Ending info={t.info} />}
           </div>
         </div>
