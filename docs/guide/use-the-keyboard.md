@@ -8,11 +8,11 @@ Ctrl stands in for ⌘.
 ## Know which mode the keys are in
 
 The status bar's left end names the mode. **INSERT** means focus is in a text field, so keys type. **NORMAL** means
-single keys act. Picking a view puts focus in it: the open card, the first or picked row, or the message box.
+single keys act. Picking a view puts focus in it: the open card, or the first or picked row. A session opens in
+NORMAL: press ⌘L, or Space then M, to type in its message box. New session (⌘N) starts in its box.
 
 - Press Esc to leave a text field. Settings › Vim's **Leave a text field** adds a second way out: J then K, J twice,
-  or Ctrl-[. An Esc pressed while a session is still drawing keeps you in normal mode: its message box doesn't take
-  focus when it appears.
+  or Ctrl-[.
 - In normal mode, J and K move through a list, and gg and G go to its first and last row.
 
 ## Open a view with Space
