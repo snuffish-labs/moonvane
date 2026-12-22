@@ -222,7 +222,25 @@ describe("an empty session", () => {
     const { onContinue } = await empty(Promise.resolve(FULL));
     onContinue.mockRejectedValueOnce(new Error("The folder is gone"));
     fireEvent.click(screen.getByRole("button", { name: "Continue Cart total rounding" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't continue the session: The folder is gone");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't continue Cart total rounding: The folder is gone",
+    );
+  });
+
+  it("still says why a session couldn't be continued when a read took its row away while it was starting", async () => {
+    const { read, onContinue } = await empty(Promise.resolve(FULL));
+    let fail: (err: Error) => void = () => {};
+    onContinue.mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        fail = reject;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Continue Cart total rounding" }));
+    read.mockResolvedValueOnce({ ...FULL, last: null });
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(screen.queryByRole("button", { name: "Continue Cart total rounding" })).toBeNull();
+    await act(async () => fail(new Error("It never got ready")));
+    expect(screen.getByRole("alert").textContent).toBe("Couldn't continue Cart total rounding: It never got ready");
   });
 
   it("says which part of the folder couldn't be read, beside what could", async () => {

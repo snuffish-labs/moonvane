@@ -200,32 +200,18 @@ function EmptyRow({ mark, title, children }: { mark: ReactNode; title: string; c
   );
 }
 
-function LastRow({ last, onContinue }: { last: LastSession; onContinue: EmptyActions["onContinue"] }) {
-  const [opening, setOpening] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+function LastRow({ last, opening, onContinue }: { last: LastSession; opening: boolean; onContinue: () => void }) {
   const { mark, words } = lastWords(last);
   const age = ageOf(Math.max(0, Date.now() - last.at));
-  const open = () => {
-    setOpening(true);
-    setError(null);
-    onContinue(last.sessionId)
-      .catch((err: unknown) => setError(`Couldn't continue the session: ${errorText(err)}`))
-      .finally(() => setOpening(false));
-  };
   return (
     <EmptyRow mark={mark} title={last.title}>
       <span className="kd-empty-row-detail">
         {words && <span className="kd-empty-row-words">{words}</span>}
         <span>{age === "now" ? "just now" : `${age} ago`}</span>
       </span>
-      <Button variant="secondary" aria-label={`Continue ${last.title}`} disabled={opening} onClick={open}>
+      <Button variant="secondary" aria-label={`Continue ${last.title}`} disabled={opening} onClick={onContinue}>
         Continue
       </Button>
-      {error && (
-        <p className="kd-empty-error" role="alert">
-          {error}
-        </p>
-      )}
     </EmptyRow>
   );
 }
@@ -244,6 +230,17 @@ export function EmptyMore(props: {
   onContinue: EmptyActions["onContinue"];
 }) {
   const { folder, error } = props;
+  // Kept here, not in the row: a session that is starting counts as open, so the next read takes its row away.
+  const [opening, setOpening] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const goOn = ({ sessionId, title }: LastSession) => {
+    setOpening(true);
+    setRefused(null);
+    props
+      .onContinue(sessionId)
+      .catch((err: unknown) => setRefused(`Couldn't continue ${title}: ${errorText(err)}`))
+      .finally(() => setOpening(false));
+  };
   return (
     <>
       <div className="kd-empty-more">
@@ -270,9 +267,16 @@ export function EmptyMore(props: {
               </p>
             ),
         )}
+        {refused && (
+          <p className="kd-empty-error" role="alert">
+            {refused}
+          </p>
+        )}
         {folder && (folder.last || folder.uncommitted > 0) && (
           <ul className="kd-empty-rows" aria-label="In this folder">
-            {folder.last && <LastRow key={folder.last.sessionId} last={folder.last} onContinue={props.onContinue} />}
+            {folder.last && (
+              <LastRow last={folder.last} opening={opening} onContinue={() => folder.last && goOn(folder.last)} />
+            )}
             {folder.uncommitted > 0 && (
               <EmptyRow
                 mark="±"
