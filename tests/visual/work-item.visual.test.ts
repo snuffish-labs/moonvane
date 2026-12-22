@@ -198,6 +198,12 @@ const work: Work = {
   next: null,
 };
 
+const session = (id: string, title: string, done?: true) => ({
+  ...{ id, title, cwd: "/Users/me/work/shop-api", mode: null, model: null, state: "running" as const, startedAt: now },
+  item: { organization: "shop", project: "Payments", id: 9012, title: story.title },
+  ...(done && { done }),
+});
+
 const SIZES = [
   { width: 900, height: 812 },
   { width: 1440, height: 900 },
@@ -213,7 +219,7 @@ it.each([
     const data: BridgeData = {
       past: [],
       decisions: "[]",
-      sessions: [],
+      sessions: [session("1", "Retry worker", true), session("2", "Stop retries on cancel")],
       waiting: [],
       inbox: { state: "signed-out" },
       work,

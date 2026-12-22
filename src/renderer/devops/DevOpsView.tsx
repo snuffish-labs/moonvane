@@ -392,15 +392,17 @@ export function DevOpsView(
   const from = open.at(-2);
   if (item)
     return (
-      <WorkItemPage
-        key={`${item.organization}/${item.id}`}
-        item={item}
-        from={from ? `#${from.id}` : (crumb ?? "My work")}
-        items={items}
-        now={now}
-        onBack={() => onOpen(open.slice(0, -1))}
-        onOpen={(next) => onOpen([...open, next])}
-      />
+      <Claude value={props.claude}>
+        <WorkItemPage
+          key={`${item.organization}/${item.id}`}
+          item={item}
+          from={from ? `#${from.id}` : (crumb ?? "My work")}
+          items={items}
+          now={now}
+          onBack={() => onOpen(open.slice(0, -1))}
+          onOpen={(next) => onOpen([...open, next])}
+        />
+      </Claude>
     );
   return (
     <section ref={view} className="kd-work" aria-label="DevOps" tabIndex={-1}>

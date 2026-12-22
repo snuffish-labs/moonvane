@@ -55,7 +55,7 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
-import { openSessions, type SprintWords, workCount, workWords } from "./devops/groups.js";
+import { allSessions, type SprintWords, workCount, workWords } from "./devops/groups.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { useOpenItems } from "./devops/open-items.js";
 import { DEVOPS_START } from "./devops/place.js";
@@ -1722,7 +1722,7 @@ function App({ views }: { views: SessionViews }) {
               onSprint={setSprintWords}
               onError={setNotice}
               items={bridge().items}
-              claude={{ sessions: openSessions(entries), onStart: startItem, onSession: setPicked }}
+              claude={{ sessions: allSessions(entries), onStart: startItem, onSession: setPicked }}
               open={workOpen}
               onOpen={setWorkOpen}
               at={workAt}

@@ -11,14 +11,17 @@ import { GitBranch, GitPullRequest, Paperclip } from "lucide-react";
 import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
+import { Kbd } from "../../../ui/components/Kbd.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
 import { modKey, typing, windowKey } from "../../keys.js";
 import { Avatar } from "../../pulls/Avatar.js";
 import { errorText } from "../../window/actions.js";
 import { ageOf } from "../../window/sessions.js";
+import { sessionsOf } from "../groups.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
 import { when } from "../WorkBand.js";
+import { StartButton, useClaude, useStart } from "../with-claude.js";
 import { listOf, ReadPicture, RichText } from "./RichText.js";
 import "./item.css";
 
@@ -212,6 +215,25 @@ function PullLine({ pull }: { pull: ItemPull }) {
 const sizeOf = (bytes: number) =>
   bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
 
+/** The sessions that were started from the item, done ones too; each opens. */
+function Sessions({ item }: { item: WorkItemKey }) {
+  const { sessions, onSession } = useClaude();
+  const had = sessionsOf(item, sessions);
+  if (had.length === 0) return null;
+  return (
+    <Section title="Sessions">
+      {had.map((s) => (
+        <button key={s.id} type="button" className="kd-item-line kd-item-link" onClick={() => onSession(s.id)}>
+          <StatusRing state={s.ring} size={14} />
+          <span>{s.name}</span>
+          <span className="kd-sr-only">{s.status}</span>
+          <span className="kd-item-note">{s.age}</span>
+        </button>
+      ))}
+    </Section>
+  );
+}
+
 function Details({ item, onOpen }: { item: WorkItemDetails; onOpen: (item: OpenItem) => void }) {
   const { related, branches, pulls, morePulls, attachments } = item;
   const [, ...sprint] = item.sprint.split("\\");
@@ -247,6 +269,7 @@ function Details({ item, onOpen }: { item: WorkItemDetails; onOpen: (item: OpenI
           <p className="kd-item-note">Nothing</p>
         )}
       </Section>
+      <Sessions item={item} />
       {(branches.length > 0 || pulls.length > 0) && (
         <Section title="Code">
           {branches.map((name) => (
@@ -284,7 +307,7 @@ function Details({ item, onOpen }: { item: WorkItemDetails; onOpen: (item: OpenI
 
 function PartOf({ parent, onOpen }: { parent: NearItem; onOpen: (item: OpenItem) => void }) {
   return (
-    <button type="button" className="kd-item-line kd-item-parent" onClick={() => onOpen(openOf(parent))}>
+    <button type="button" className="kd-item-line kd-item-link" onClick={() => onOpen(openOf(parent))}>
       <TypeIcon type={parent.type} />
       <span>
         #{parent.id} {parent.title}
@@ -339,9 +362,9 @@ function Body(props: { item: WorkItemDetails; now: number; onOpen: (item: OpenIt
 
 const mac = navigator.userAgent.includes("Macintosh");
 
-/** The page's own keys: ones pressed in it, or with the focus nowhere, but not in a dialog, a menu or a text field. */
+/** The page's own keys: ones pressed in it, or with the focus nowhere, but not held down, in a dialog, a menu or a text field. */
 function isOurs(e: KeyboardEvent, page: HTMLElement | null): boolean {
-  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
+  if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
   if (typing(e.target) || !(e.target instanceof Element)) return false;
   if (e.target.closest("dialog, [role=dialog], [role=menu]")) return false;
   return e.target === document.body || page?.contains(e.target) === true;
@@ -391,6 +414,7 @@ function ItemBody(props: {
             {item && (
               <>
                 <div className="kd-item-fold">
+                  <StartButton item={item} />
                   <span>{item.state}</span>
                   <span>{item.assigned ? nameOf(item.assigned) : "Nobody"}</span>
                   <InDevOps item={item} />
@@ -404,6 +428,7 @@ function ItemBody(props: {
           </div>
           {item && (
             <aside className="kd-item-rail" aria-label="Details" data-open={details}>
+              <StartButton item={item} />
               <Details item={item} onOpen={props.onOpen} />
             </aside>
           )}
@@ -444,22 +469,22 @@ export function WorkItemPage(props: {
   const shown = useItem(props.item, items);
   const { item, again } = shown;
   const [details, setDetails] = useState(false);
+  const start = useStart();
   const root = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
   useEffect(() => main.current?.focus(), []);
   // On the window: a button that goes away once pressed, such as Try again, leaves the focus nowhere.
   useEffect(() => {
+    const keys = { Escape: onBack, d: () => setDetails((shown) => !shown), s: () => start(props.item) };
     const onKey = (e: KeyboardEvent) => {
       if (windowKey(e, mac) === "r") again();
-      else if (!isOurs(e, root.current)) return;
-      else if (e.key === "Escape") onBack();
-      else if (e.key === "d") setDetails((shown) => !shown);
+      else if (isOurs(e, root.current) && Object.hasOwn(keys, e.key)) keys[e.key as keyof typeof keys]();
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [again, onBack]);
+  });
   return (
     <section ref={root} className="kd-item" aria-label={`#${props.item.id}`}>
       <header className="kd-item-head">
@@ -474,6 +499,16 @@ export function WorkItemPage(props: {
         id={props.item}
         onDetails={() => setDetails(!details)}
       />
+      <footer className="kd-work-foot">
+        <span>
+          <Kbd keys="S" />
+          start with Claude
+        </span>
+        <span>
+          <Kbd keys="Esc" />
+          back
+        </span>
+      </footer>
     </section>
   );
 }
