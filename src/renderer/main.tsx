@@ -30,6 +30,7 @@ import "./chat/reading.css";
 import "./chat/turn.css";
 import "./chat/composer.css";
 import "./chat/mine.css";
+import "./chat/band.css";
 import "./chat/receipt.css";
 import "./window/window.css";
 import "./needs-you/needs-you.css";
