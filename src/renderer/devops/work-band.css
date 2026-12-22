@@ -1,0 +1,37 @@
+/* The band between the DevOps view's tabs and its content (boards offline, error, expired). */
+
+.kd-work-band {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-6);
+  border-bottom: var(--rule) solid var(--line);
+  background: var(--surface-high);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-work-band[data-tone="error"] {
+  background: var(--error-surface);
+}
+.kd-work-band > svg {
+  flex: none;
+}
+.kd-work-band p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.kd-work-band strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-work-band .kd-button {
+  flex: none;
+}
+@container (max-width: 860px) {
+  .kd-work-band {
+    padding-inline: var(--space-4);
+  }
+}
