@@ -3,6 +3,7 @@
 
 import type { PullStats, SyncReply } from "./protocol.js";
 import { requestOf, syncPulls } from "./pulls.js";
+import { readWork, type States } from "./work.js";
 
 /** Electron's `process.parentPort` in a utilityProcess; Node's own types don't have it. */
 type ParentPort = {
@@ -15,12 +16,18 @@ if (!port) throw new Error("The Azure DevOps sync runs only as MoonVane's utilit
 
 /** Sizes by pull request and push across syncs in this process; `syncPulls` drops closed PRs and older pushes. */
 const sizes = new Map<string, PullStats>();
+/** What each project's states mean, across reads in this process. */
+const states = new Map<string, Promise<States>>();
 
-// Main asks again only after an answer, so syncs never overlap. A request that isn't one is main's bug: it throws, the
-// process dies, and main logs that and starts another.
+// Main asks for each kind again only after its answer, so two of a kind never overlap. A request that isn't one is
+// main's bug: it throws, the process dies, and main logs that and starts another.
 port.on("message", ({ data }) => {
   const req = requestOf(data);
-  // syncPulls doesn't reject: each organization's failure comes back in the reply.
-  void syncPulls(req, fetch, sizes).then((reply) => port.postMessage(reply));
+  // Neither rejects: each organization's failure comes back in the reply.
+  if (req.type === "work")
+    void readWork(req.organizations, req.auth, fetch, states).then((read) =>
+      port.postMessage({ type: "worked", ...read }),
+    );
+  else void syncPulls(req, fetch, sizes).then((reply) => port.postMessage(reply));
 });
 port.postMessage({ type: "ready" });
