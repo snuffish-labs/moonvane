@@ -1,9 +1,9 @@
-/* The pull request inbox (docs/design/README.md, "Pull requests inbox"): the groups in a centred column, and the
-   picked pull request's preview beside it at the PR preview width. */
+/* The pull request inbox (docs/design/README.md, "Pull requests inbox"): the list of pull requests, and in a
+   wide window the picked one beside it. */
 .kd-pulls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--pr-preview);
-  /* The head, then one row no taller than the stage, so the list and the preview each scroll inside it. */
+  grid-template-columns: minmax(0, 1fr);
+  /* The head, then one row no taller than the stage, so the list and what is beside it each scroll inside it. */
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
 }
@@ -47,7 +47,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* Board PL-list: one bar across the list and the preview. */
+/* Board PL-list: one bar across the view. */
 .kd-pulls-head {
   display: flex;
   grid-column: 1 / -1;
@@ -70,7 +70,7 @@
   box-sizing: border-box;
   overflow-y: auto;
 }
-/* The keys the list answers to, across the list and the preview. */
+/* The keys the list answers to, across the view. */
 .kd-pulls-foot {
   display: flex;
   flex-wrap: wrap;
@@ -161,69 +161,13 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.kd-pulls-preview {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-  min-height: 0;
-  padding: var(--space-4);
-  box-sizing: border-box;
-  border-left: var(--rule) solid var(--line);
-  background: var(--surface-raised);
-  overflow-y: auto;
-}
-.kd-pulls-preview .kd-pulls-meta {
-  white-space: normal;
-}
 .kd-pulls-preview-title {
   margin: 0;
   font: 700 var(--text-xl) / var(--leading-xl) var(--font-ui);
 }
-.kd-pulls-preview-head {
-  margin: var(--space-2) 0 0;
-  color: var(--fg-2);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
-  font-weight: 600;
-}
-.kd-pulls-by {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--fg-2);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-}
-/* Claude's first read is a framed block, as on the board. */
-.kd-pulls-read {
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: var(--rule) solid var(--line);
-  border-radius: var(--radius-2);
-  background: var(--surface);
-}
-.kd-pulls-read-head {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-  font-weight: 600;
-}
-.kd-pulls-read-head > span {
-  color: var(--accent);
-}
 .kd-pulls-reviewers {
   align-self: stretch;
   gap: var(--space-2);
-}
-.kd-pulls-summary {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
 }
 .kd-pulls-order {
   display: flex;
@@ -269,8 +213,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-top: auto;
-  padding-top: var(--space-4);
 }
 .kd-pulls-actions > a {
   text-decoration: none;
@@ -2108,17 +2050,6 @@
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 
-/* The inbox below 1200px: the preview under the list, whose rows need the width. */
-@media (max-width: 1199px) {
-  .kd-pulls {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto;
-  }
-  .kd-pulls-preview {
-    border-left: 0;
-    border-top: var(--rule) solid var(--line);
-  }
-}
 /* The inbox's head and your own pull request below 960px: one column. */
 @media (max-width: 959px) {
   .kd-pulls-head {
