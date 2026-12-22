@@ -21,6 +21,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const HEAD = "a".repeat(40);
 const pull = (id: number): InboxPull => ({
   organization: "contoso",
   project: "Shop",
@@ -34,7 +35,7 @@ const pull = (id: number): InboxPull => ({
   draft: false,
   source: `feature/${id}`,
   target: "main",
-  head: "abc",
+  head: HEAD,
   reviewers: [],
   stats: { files: 1, added: 1, removed: 0 },
   checks: { build: "passed", policies: { passed: 0, required: 0 }, list: [] },
@@ -393,13 +394,59 @@ describe("Ask Claude in a review session", () => {
     { type: "TOOL_CALL_RESULT", toolCallId, messageId: `r-${toolCallId}`, ...result },
   ];
 
+  const made = { content: `A draft for the reviewer at package.json:2, commit ${HEAD}. It isn't posted.` };
+
+  it("keeps a suggestion from before a push above the files, and a draft made of it out of Post", async () => {
+    const { claude, starts, say, ends } = running();
+    await open({ claude, inbox: synced([{ ...pull(1), head: "b".repeat(40) }]) });
+    ask("Worth a comment?");
+    starts();
+    say(...suggests("s1", { path: "package.json", line: 2, text: "Is this name free?" }, made));
+    ends();
+    const above = within(screen.getByRole("region", { name: "Claude's other suggestions" }));
+    expect(above.getByText(/suggested before the latest push/)).toBeTruthy();
+    fireEvent.click(above.getByRole("button", { name: /^Add to my review/ }));
+    expect(screen.getByText(/written before the latest push/)).toBeTruthy();
+    // Finish review counts what it would post.
+    expect(screen.getByRole("button", { name: /^Finish review/ }).textContent).not.toMatch(/1/);
+  });
+
+  it("shows a suggestion on a file the pull request doesn't change only in the conversation, in words", async () => {
+    const { claude, starts, say, ends } = running();
+    await open({ claude });
+    ask("Worth a comment?");
+    starts();
+    say(...suggests("s1", { path: "src/caller.ts", line: 2, text: "Handle null here?" }, made));
+    ends();
+    expect(chat().getByText(/a file this pull request doesn't change: Handle null here\?/)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: /^Claude's suggestion/ })).toBeNull();
+  });
+
+  it("doesn't bring back a suggestion the first read made too, once handled, after a push", async () => {
+    const comment = { path: "package.json", line: 2, text: "Is this name free?" };
+    const read = { summary: "", order: [], comments: [comment], chapters: null, signals: null, scene: null, props: [] };
+    const { claude, starts, say, ends } = running();
+    const view = await open({ claude, inbox: synced([{ ...pull(1), firstRead: { state: "read", read } }]) });
+    ask("Worth a comment?");
+    starts();
+    say(...suggests("s1", comment, made));
+    ends();
+    const [only, ...more] = screen.getAllByRole("region", { name: "Claude's suggestion on line 2" });
+    expect(more).toEqual([]);
+    act(() => only?.focus());
+    fireEvent.keyDown(only as Element, { key: "x" });
+    view.rerender(<Box {...base(1)} claude={claude} inbox={synced([{ ...pull(1), head: "b".repeat(40) }])} />);
+    await act(async () => undefined);
+    expect(screen.queryByRole("region", { name: /^Claude's suggestion/ })).toBeNull();
+  });
+
   it("shows a comment Claude suggests as a draft at its line, which only A adds to your review", async () => {
     const post = vi.fn(() => Promise.reject(new Error("No post")));
     const { claude, starts, say, writes, ends, kept } = running();
     const view = await open({ claude, post });
     ask("Worth a comment?");
     starts();
-    say(...suggests("s1", { path: "package.json", line: 2, text: "Is this name free?" }, { content: "Shown." }));
+    say(...suggests("s1", { path: "package.json", line: 2, text: "Is this name free?" }, made));
     // One the tool refused is no suggestion.
     say(
       ...suggests(

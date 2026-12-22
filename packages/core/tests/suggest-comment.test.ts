@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { whyNoComment } from "../src/suggest-comment.js";
+import { git } from "../src/diff.js";
+import { takenAs, whyNoComment } from "../src/suggest-comment.js";
 
 const dir = mkdtempSync(join(tmpdir(), "moonvane-suggest-"));
 const cwd = join(dir, "clone");
@@ -14,6 +15,14 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 describe("a suggested comment's place", () => {
   it("takes a line of a file in the folder", () => {
     expect(whyNoComment(cwd, { path: "src/app.ts", line: 2, text: "Why?" })).toBeNull();
+  });
+
+  it("answers with the commit the line is in, which the window reads", async () => {
+    await git(cwd, ["init", "--quiet"]);
+    const who = ["-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false"];
+    await git(cwd, [...who, "commit", "--quiet", "--allow-empty", "-m", "one"]);
+    const head = (await git(cwd, ["rev-parse", "HEAD"])).trim();
+    expect(await takenAs(cwd, { path: "src/app.ts", line: 2 })).toContain(`src/app.ts:2, commit ${head}.`);
   });
 
   it.each([
