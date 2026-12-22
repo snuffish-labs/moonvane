@@ -165,13 +165,16 @@ export function settingSourcesFor(trusted: boolean): SettingSource[] {
  * A read-only session's options (decision 0050). It has no feature, since MoonVane's own MCP tools aren't read tools,
  * and no `canUseTool`, so nothing it may not do can become a card for the user to allow.
  */
+/** The window makes `path:line` a link only when the path starts at the session's folder. */
+const CITE_LINES = "When you point at code, write its path from the working folder and its line, as in src/app.ts:12.";
+
 function readOnlyOptionsFor(cfg: AgentConfig): Options {
   return {
     pathToClaudeCodeExecutable: cfg.claudePath,
     env: cfg.env,
     cwd: cfg.cwd,
     includePartialMessages: true,
-    systemPrompt: { type: "preset", preset: "claude_code" },
+    systemPrompt: { type: "preset", preset: "claude_code", append: CITE_LINES },
     ...startOptions(cfg),
     ...READ_ONLY_OPTIONS,
   };

@@ -93,7 +93,7 @@ export function ReviewSession({
   onBack: (pull: ReviewPull) => void;
 } & Omit<
   ComponentProps<typeof PullReview>,
-  "pull" | "syncedAt" | "active" | "onReviewing" | "onBack" | "readYours" | "openFile"
+  "pull" | "syncedAt" | "active" | "stopped" | "onReviewing" | "onBack" | "readYours" | "openFile"
 >) {
   const reviewing = useCallback((r: Reviewing | null) => onReviewing(id, r), [onReviewing, id]);
   const why = unread(inbox, pull);
@@ -120,6 +120,7 @@ export function ReviewSession({
           pull={read.pull}
           syncedAt={read.at}
           active={shown}
+          stopped={stopped !== null}
           onReviewing={reviewing}
           readYours={undefined}
           onBack={back}

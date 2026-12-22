@@ -31,6 +31,9 @@ export type OpenFileHandler = (path: string, line: number | null) => Promise<voi
 /** Provides an open-in-Antigravity handler to nested Markdown replies and comments when a session or checkout is known. */
 export const FileLinkContext = createContext<OpenFileHandler | undefined>(undefined);
 
+/** Where the handler opens a file, for a link's name and its error. */
+export const FilePlaceContext = createContext("Antigravity");
+
 /** Where a link says why it couldn't open: the nearest `LinkErrors` around it. */
 const LinkErrorContext = createContext<(error: string | null) => void>(() => undefined);
 
@@ -319,6 +322,7 @@ export function FileRefButton({
   children?: ReactNode;
 }) {
   const open = useContext(FileLinkContext);
+  const place = useContext(FilePlaceContext);
   const showError = useContext(LinkErrorContext);
   if (!open || !path) return code ? <code>{children}</code> : children;
   const parsed = line ? Number.parseInt(line, 10) : null;
@@ -328,13 +332,13 @@ export function FileRefButton({
     <button
       type="button"
       className={code ? "kd-file-link kd-file-link-code" : "kd-file-link"}
-      aria-label={`Open ${label} in Antigravity`}
-      title={`Open ${label} in Antigravity`}
+      aria-label={`Open ${label} in ${place}`}
+      title={`Open ${label} in ${place}`}
       onClick={(e) => {
         e.stopPropagation();
         showError(null);
-        Promise.resolve(open(path, validLine)).catch((err: unknown) =>
-          showError(`Couldn't open ${path} in Antigravity: ${err instanceof Error ? err.message : String(err)}`),
+        new Promise<void>((done) => done(open(path, validLine))).catch((err: unknown) =>
+          showError(`Couldn't open ${path} in ${place}: ${err instanceof Error ? err.message : String(err)}`),
         );
       }}
     >
