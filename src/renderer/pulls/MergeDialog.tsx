@@ -11,9 +11,10 @@ import { isMac, modKey } from "../keys.js";
 import "./merge-dialog.css";
 
 /** A pull request of yours that is ready to merge: what the dialog says of it, and its commit. */
-export type MergePull = Pick<InboxPull, "id" | "title" | "source" | "target" | "reviewers" | "checks" | "about"> & {
-  head: string;
-};
+export type MergePull = Pick<
+  InboxPull,
+  "id" | "title" | "repository" | "source" | "target" | "conflicts" | "reviewers" | "checks" | "about"
+> & { head: string };
 
 const listed = (names: string[]) => new Intl.ListFormat("en").format(names);
 
@@ -100,6 +101,12 @@ export function MergeDialog(props: {
                   <li>
                     <Check size={14} aria-hidden="true" />
                     Build passed
+                  </li>
+                )}
+                {pull.conflicts === false && (
+                  <li>
+                    <Check size={14} aria-hidden="true" />
+                    Merges cleanly with {pull.target} in {pull.repository}
                   </li>
                 )}
               </ul>

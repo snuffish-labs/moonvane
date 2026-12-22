@@ -14,7 +14,9 @@ const pull = (over: Partial<MergePull> = {}): MergePull => ({
   title: "Receipt email: show VAT per line",
   source: "feature/9047-vat-lines",
   target: "main",
+  repository: "webshop",
   head: HEAD,
+  conflicts: false,
   reviewers: [reviewer("Sara K", 10), reviewer("Mikael R", 5), reviewer("Jonas B", 0)],
   checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
   about: { description: "", workItems: [{ id: 9047, title: "VAT per line on the receipt" }], titlesError: null },
@@ -48,6 +50,13 @@ describe("the merge dialog", () => {
     expect(box("Delete the branch feature/9047-vat-lines").checked).toBe(true);
     expect(box("Also close task #9047").checked).toBe(false);
     expect(merge).not.toHaveBeenCalled();
+  });
+
+  it("says it merges cleanly only when Azure DevOps has checked", async () => {
+    const { dialog } = await open();
+    expect(dialog.textContent).toContain("Merges cleanly with main in webshop");
+    cleanup();
+    expect((await open(pull({ conflicts: null }))).dialog.textContent).not.toContain("Merges cleanly");
   });
 
   it("merges with what is ticked, and closes once it is merged", async () => {
