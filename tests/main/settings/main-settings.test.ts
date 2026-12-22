@@ -76,6 +76,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   const spinners: WorkingSpinner[] = [];
   const vims: VimKeys[] = [];
   const teams: unknown[] = [];
+  const sprintLooks: unknown[] = [];
   const repoCheckouts: Record<string, string>[] = [];
   const target = fakeLookTarget();
   let dark = true;
@@ -114,6 +115,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
       workingSpinner: (s) => spinners.push(s),
       vimKeys: (v) => vims.push(v),
       team: (t) => teams.push(t),
+      sprintLooks: (l) => sprintLooks.push(l),
       repoCheckouts: (c) => repoCheckouts.push(c),
     },
     onSettingsChanged,
@@ -145,6 +147,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     spinners,
     vims,
     teams,
+    sprintLooks,
     repoCheckouts,
     onSettingsChanged,
     onQueueSettingsChanged,
@@ -249,6 +252,14 @@ describe("MainSettings", () => {
     await h.store.set("team", team);
     await h.store.set("theme", "mocha");
     expect(h.teams).toEqual([team]);
+  });
+
+  it("tells the main window how each team's sprints show after a change", async () => {
+    const h = harness();
+    const look = { group: "person", mine: false, done: true, bugsOnly: false };
+    await h.store.set("sprintLook", { team: "shop/t1", look });
+    await h.store.set("theme", "mocha");
+    expect(h.sprintLooks).toEqual([{ "shop/t1": look }]);
   });
 
   it("protects a broken keys.json from rebind overwrites until resetKeys restores defaults", async () => {

@@ -197,10 +197,12 @@ const sprint: Exclude<SprintRead, { refused: string }> = {
     items: [
       {
         ...sprintWork(9055, "Alert on-call when the retry queue stands still", "inProgress", 6, "Anna Lind"),
+        epic: null,
         tasks: [],
       },
       {
         ...sprintWork(9031, "Saved cards for returning customers", "inProgress", 0, "Sam Nord"),
+        epic: null,
         tasks: [
           sprintWork(9032, "Keep the card's last four digits", "finished", 1, "Sam Nord"),
           sprintWork(9033, "Ask before a card is saved", "inProgress", 0, "Anna Lind"),
@@ -208,7 +210,11 @@ const sprint: Exclude<SprintRead, { refused: string }> = {
           sprintWork(9035, "Say when a card has expired", "proposed", 2, null),
         ],
       },
-      { ...sprintWork(9001, "Upgrade to Node 22 in every pipeline", "finished", 2, "Anna Lind"), tasks: [] },
+      {
+        ...sprintWork(9001, "Upgrade to Node 22 in every pipeline", "finished", 2, "Anna Lind"),
+        epic: null,
+        tasks: [],
+      },
     ],
   },
 };

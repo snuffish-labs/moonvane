@@ -406,6 +406,8 @@ export type SprintWork = {
 /** A row of the sprint: a story, a bug or a task that belongs to none, with its tasks. */
 export type SprintItem = SprintWork & {
   tasks: SprintWork[];
+  /** The title of the epic above it, or of what is on top where a team has no epics; null when nothing is above it. */
+  epic: string | null;
   /** What keeps an item of a coming sprint from being ready, null for nothing; other sprints don't ask. */
   missing?: "tasks" | "criteria" | null;
 };
