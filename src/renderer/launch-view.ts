@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
 import type { OpenAt } from "../settings.js";
 import { HOME, NEEDS_YOU } from "./window/Window.js";
 
@@ -27,7 +27,7 @@ export function launchPick(
 export function useLaunchView(p: {
   sessions: readonly { id: string; cwd: string }[];
   unpicked: boolean;
-  pick: (id: string) => void;
+  pick: Dispatch<SetStateAction<string | null>>;
   /** The folder of the session shown now, or null. */
   shownCwd: string | null;
   readOpenAt: () => Promise<OpenAt>;
@@ -56,6 +56,7 @@ export function useLaunchView(p: {
     const id = launchPick(openAt, sessions, lastCwd);
     if (id === null) return;
     done.current = true;
-    pick(id);
+    // A notification's click can pick one after the draw `unpicked` is from, before this runs.
+    pick((now) => now ?? id);
   }, [openAt, sessions, unpicked, pick, lastCwd]);
 }

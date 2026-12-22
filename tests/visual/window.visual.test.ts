@@ -1059,6 +1059,7 @@ describe("a review session", () => {
     const jump = (id: string | null) =>
       page.evaluate((to) => (window as unknown as { jump: (id: string | null) => void }).jump(to), id);
     const shown = page.getByRole("region", { name: "Review !1482", exact: true });
+    await page.waitForFunction("window.jump");
     // A card waits too, and the push still opens its own review.
     await jump("2");
     await shown.waitFor();
