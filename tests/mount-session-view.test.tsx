@@ -150,6 +150,15 @@ describe("the mounted session view's message box", () => {
     expect(box().value).toBe("one");
   });
 
+  it("steps past clicks and replies on surfaces to the message before them", async () => {
+    const { hub } = await mount();
+    act(() => hub.submit("Show me a fact"));
+    act(() => hub.submit('surface-event "random-stage" { action "another-fact" }'));
+    act(() => hub.submit('reply "random-stage" { note "nice" }'));
+    press(box(), "ArrowUp");
+    expect(box().value).toBe("Show me a fact");
+  });
+
   it("rewinds to one of the user's messages and puts its text back in the box", async () => {
     const onRewind = vi.fn(async () => undefined);
     const { hub, agent, sent } = await mount({ onRewind });

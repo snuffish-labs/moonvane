@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { Button } from "../../ui/components/Button.js";
 import { bridge } from "../bridge.js";
 import { useAttachments } from "../chat/images.js";
+import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
 import { InlineSurfaceList, SurfaceStage } from "./SurfaceStage.js";
@@ -130,7 +131,9 @@ function MountedSession({
     for (const m of snap.messages) {
       if (m.role !== "user") continue;
       const text = extractText(m);
-      if (text && out[out.length - 1] !== text) out.push(text);
+      // A click or reply on a surface is DSL the user never wrote.
+      if (!text || parseSurfaceChatMessage(text)) continue;
+      if (out[out.length - 1] !== text) out.push(text);
     }
     return out;
   }, [snap.messages]);
