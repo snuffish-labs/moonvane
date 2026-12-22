@@ -3,6 +3,8 @@ import type { NearItem, WorkItemDetails } from "@moonvane/azure-devops/protocol"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js";
+import { Claude } from "../../../src/renderer/devops/with-claude.js";
+import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 
 afterEach(cleanup);
 
@@ -78,7 +80,17 @@ const full: WorkItemDetails = {
 
 /** The day before, so the page says the date too. */
 const READ = new Date(NOW - 24 * 3_600_000).toISOString();
-function show(read: () => Promise<WorkItemDetails>, known: WorkItemDetails | null = null) {
+const session = (id: string, name: string, over: Partial<SessionEntry> = {}): SessionEntry => ({
+  ...{ id, name, ring: "working", status: "Working", age: "12m", path: "~/shop", item: KEY },
+  ...over,
+});
+
+function show(
+  read: () => Promise<WorkItemDetails>,
+  known: WorkItemDetails | null = null,
+  sessions: SessionEntry[] = [],
+) {
+  const claude = { sessions, onStart: vi.fn(), onSession: vi.fn() };
   const onBack = vi.fn();
   const onOpen = vi.fn();
   const items = {
@@ -89,16 +101,18 @@ function show(read: () => Promise<WorkItemDetails>, known: WorkItemDetails | nul
     picture: () => Promise.reject(new Error("none")),
   };
   render(
-    <WorkItemPage
-      item={{ ...KEY, title: "Search is slow" }}
-      from="My work"
-      items={items}
-      now={NOW}
-      onBack={onBack}
-      onOpen={onOpen}
-    />,
+    <Claude value={claude}>
+      <WorkItemPage
+        item={{ ...KEY, title: "Search is slow" }}
+        from="My work"
+        items={items}
+        now={NOW}
+        onBack={onBack}
+        onOpen={onOpen}
+      />
+    </Claude>,
   );
-  return { onBack, onOpen };
+  return { onBack, onOpen, ...claude };
 }
 const loaded = (item: WorkItemDetails) => show(async () => item);
 const headings = () => screen.getAllByRole("heading").map((h) => h.textContent);
@@ -245,6 +259,40 @@ describe("the work item page", () => {
       other.remove();
     }
     expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it("starts a session from the item on S and with its button, once for a held key", async () => {
+    const { onStart } = loaded(thin);
+    await screen.findByText("This item is only a title so far.");
+    expect(screen.queryByRole("heading", { name: "Sessions" })).toBeNull();
+    fireEvent.keyDown(document.body, { key: "s" });
+    fireEvent.keyDown(document.body, { key: "s", repeat: true });
+    expect(onStart).toHaveBeenCalledExactlyOnceWith(KEY);
+    const details = screen.getByRole("complementary", { name: "Details" });
+    fireEvent.click(within(details).getByRole("button", { name: /^Start with Claude/ }));
+    expect(onStart).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists the item's sessions, newest first and done ones too, and goes to the open one on S", async () => {
+    const { onStart, onSession } = show(async () => thin, null, [
+      session("a", "Retry worker", { done: true, age: "3d" }),
+      session("b", "Stop retries"),
+      session("c", "Another item's", { item: { ...KEY, id: 1 } }),
+      session("d", "Try again", { stopped: true }),
+    ]);
+    const list = (await screen.findByRole("heading", { name: "Sessions" })).parentElement as HTMLElement;
+    const rows = within(list).getAllByRole("button");
+    expect(rows.map((b) => b.textContent)).toEqual([
+      "Try againWorking12m",
+      "Stop retriesWorking12m",
+      "Retry workerWorking3d",
+    ]);
+    fireEvent.click(rows[2] as HTMLElement);
+    expect(onSession).toHaveBeenLastCalledWith("a");
+    expect(screen.getAllByRole("button", { name: /^Go to the session/ })).toHaveLength(2);
+    fireEvent.keyDown(document.body, { key: "s" });
+    expect(onSession).toHaveBeenLastCalledWith("b");
+    expect(onStart).not.toHaveBeenCalled();
   });
 
   it("goes back on Esc, and opens the details on D where they are folded", async () => {

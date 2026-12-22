@@ -168,7 +168,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | Keys | Does |
 | --- | --- |
 | ↵ | Open the work item |
-| S | Start a session from the work item in the list, or go to the one that is open |
+| S | Start a session from the work item, or go to the one that is open |
 | ⇥ / ⇧⇥ | Step between My work, Sprint, Threads and All items |
 | N | Go to the next discussion that waits for you, in Threads |
 | PgUp / PgDn | Scroll the picked discussion, in Threads |

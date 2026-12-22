@@ -5,13 +5,17 @@ import type { OpenItem } from "./item/WorkItemPage.js";
 /** An item that nobody has changed for this long is asked about apart from the rest. */
 const UNTOUCHED = 30 * 24 * 60 * 60_000;
 
-/** The sessions that run or are starting and aren't marked done, those of a plan's earlier phases too. */
-export const openSessions = (entries: readonly SessionEntry[]): SessionEntry[] =>
-  entries.flatMap((e) => [...(e.earlierPhases ?? []), e]).filter((e) => !e.done && (!e.stopped || e.starting === true));
+/** Every session of the sidebar's rows, oldest first in each: those of a plan's earlier phases stand newest first. */
+export const allSessions = (entries: readonly SessionEntry[]): SessionEntry[] =>
+  entries.flatMap((e) => [...(e.earlierPhases ?? []).toReversed(), e]);
 
-/** The session that is open for an item, the newest one. */
-export const sessionFor = ({ organization, id }: WorkItemKey, sessions: readonly SessionEntry[]) =>
-  sessions.findLast((s) => s.item?.id === id && s.item.organization === organization);
+/** The sessions started from an item, the newest first. */
+export const sessionsOf = ({ organization, id }: WorkItemKey, sessions: readonly SessionEntry[]) =>
+  sessions.filter((s) => s.item?.id === id && s.item.organization === organization).toReversed();
+
+/** The session that is open for an item, the newest one: it runs or is starting, and isn't marked done. */
+export const sessionFor = (item: WorkItemKey, sessions: readonly SessionEntry[]) =>
+  sessionsOf(item, sessions).find((s) => !s.done && (!s.stopped || s.starting === true));
 
 export type WorkGroup = { title: string; items: WorkItemRow[] };
 

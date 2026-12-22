@@ -1154,7 +1154,7 @@ Read only:
 - ✓ **DO9.** Search all items, and open one by number in ⌘K
   ([#1128](https://github.com/snuffish-labs/moonvane/issues/1128)).
 
-- **DO10.** Start a session from a work item
+- ✓ **DO10.** Start a session from a work item
   ([#1129](https://github.com/snuffish-labs/moonvane/issues/1129)).
 
 Sending, always after an approval:

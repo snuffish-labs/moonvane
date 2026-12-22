@@ -246,7 +246,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       title: "DevOps",
       rows: [
         { keys: "↵", name: "Open the work item" },
-        { keys: "S", name: "Start a session from the work item in the list, or go to the one that is open" },
+        { keys: "S", name: "Start a session from the work item, or go to the one that is open" },
         { keys: "⇥ / ⇧⇥", name: "Step between My work, Sprint, Threads and All items" },
         { keys: "N", name: "Go to the next discussion that waits for you, in Threads" },
         { keys: "PgUp / PgDn", name: "Scroll the picked discussion, in Threads" },

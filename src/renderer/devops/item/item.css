@@ -233,6 +233,10 @@
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
 }
+.kd-item-rail > .kd-button {
+  flex: none;
+  justify-content: space-between;
+}
 .kd-item-facts {
   display: flex;
   flex-direction: column;
@@ -258,7 +262,7 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.kd-item-line > svg {
+.kd-item-line > :is(svg, .kd-ring) {
   flex: none;
   width: 14px;
   height: 14px;
@@ -274,13 +278,13 @@
   white-space: nowrap;
 }
 .kd-item-line a,
-.kd-item-parent > span {
+.kd-item-link > span:not(.kd-item-note) {
   color: var(--fg);
   text-decoration: underline;
   text-decoration-color: var(--line-control);
   text-underline-offset: var(--space-half);
 }
-.kd-item-parent {
+.kd-item-link {
   padding: 0;
   border: 0;
   background: none;
@@ -333,6 +337,9 @@
     overflow: visible;
     border-left: 0;
     border-bottom: var(--rule) solid var(--line);
+  }
+  .kd-item-rail > .kd-button {
+    display: none;
   }
   .kd-item-rail[data-open="false"] {
     display: none;

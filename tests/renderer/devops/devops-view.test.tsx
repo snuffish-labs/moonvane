@@ -13,7 +13,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DevOpsView, MyWork } from "../../../src/renderer/devops/DevOpsView.js";
-import { groupWork, headline, openSessions, sessionFor, workWords } from "../../../src/renderer/devops/groups.js";
+import {
+  allSessions,
+  groupWork,
+  headline,
+  sessionFor,
+  sessionsOf,
+  workWords,
+} from "../../../src/renderer/devops/groups.js";
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
@@ -404,7 +411,7 @@ it("lists items with an open session first, by what the session does, which open
     session("c", { item: { organization: "other", id: 1 } }),
     session("d"),
   ];
-  const { onStart, onSession } = show(read([item(1, 1), item(2, 2)]), never, never, openSessions(open));
+  const { onStart, onSession } = show(read([item(1, 1), item(2, 2)]), never, never, allSessions(open));
   expect(screen.getByRole("heading", { name: "1 with Claude, 1 in progress" })).toBeTruthy();
   const [first] = screen.getAllByRole("region").slice(1);
   expect(within(first as HTMLElement).getByRole("heading").textContent).toBe("With Claude, 1");
@@ -419,9 +426,16 @@ it("lists items with an open session first, by what the session does, which open
 
 it("counts a session that is starting, and a plan's earlier phase, as open", () => {
   const phase = session("a", { item: { organization: "shop", id: 1 } });
-  const open = openSessions([session("b", { stopped: true, starting: true, earlierPhases: [phase] })]);
+  const open = allSessions([session("b", { stopped: true, starting: true, earlierPhases: [phase] })]);
   expect(sessionFor({ organization: "shop", id: 1 }, open)?.id).toBe("a");
   expect(sessionFor({ organization: "shop", id: 2 }, open)?.id).toBe("b");
+});
+
+it("goes to the newest of a plan's earlier phases that is still open", () => {
+  const phases = [session("2"), session("1")];
+  const all = allSessions([session("3", { done: true, earlierPhases: phases })]);
+  expect(sessionsOf({ organization: "shop", id: 2 }, all).map((s) => s.id)).toEqual(["3", "2", "1"]);
+  expect(sessionFor({ organization: "shop", id: 2 }, all)?.id).toBe("2");
 });
 
 it("keeps the focus on a row that moves to another group as its session starts", () => {

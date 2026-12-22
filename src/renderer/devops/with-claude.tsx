@@ -1,8 +1,9 @@
-// The sessions you work on items in, as DevOps' lists show them (plan DO10): S on a row starts one from its
+// The sessions you work on items in, as DevOps' lists and pages show them (plan DO10): S starts one from its
 // item, or goes to the one that is open.
 
 import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { createContext, type KeyboardEvent, type ReactNode, useContext } from "react";
+import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import type { SessionEntry } from "../window/Window.js";
 import { sessionFor } from "./groups.js";
@@ -21,17 +22,35 @@ export function useClaude(): WithClaude {
   return claude;
 }
 
-/** What S does on a row: goes to the session that is open for its item, else prepares one. */
-export function useStartKey() {
+/** Goes to the session that is open for an item, else prepares one. */
+export function useStart() {
   const { sessions, onStart, onSession } = useClaude();
-  return ({ organization, id }: WorkItemKey) =>
-    (e: KeyboardEvent) => {
-      if (e.key !== "s" || e.repeat || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-      e.preventDefault();
-      const session = sessionFor({ organization, id }, sessions);
-      if (session) onSession(session.id);
-      else onStart({ organization, id });
-    };
+  return ({ organization, id }: WorkItemKey) => {
+    const session = sessionFor({ organization, id }, sessions);
+    if (session) onSession(session.id);
+    else onStart({ organization, id });
+  };
+}
+
+/** S on a row. */
+export function useStartKey() {
+  const start = useStart();
+  return (item: WorkItemKey) => (e: KeyboardEvent) => {
+    if (e.key !== "s" || e.repeat || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    start(item);
+  };
+}
+
+/** The item page's first button, which does what S does. */
+export function StartButton({ item }: { item: WorkItemKey }) {
+  const start = useStart();
+  const open = sessionFor(item, useClaude().sessions);
+  return (
+    <Button variant="primary" kbd="S" onClick={() => start(item)}>
+      {open ? "Go to the session" : "Start with Claude"}
+    </Button>
+  );
 }
 
 /** An item's mark in a list: the ring of the session that is open for it, else `children`, which are read out beside the ring. */
