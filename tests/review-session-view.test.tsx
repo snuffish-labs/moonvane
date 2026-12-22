@@ -2,6 +2,7 @@
 import { EventEmitter } from "node:events";
 import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { connectTab, type FileDiff, SessionHub } from "@moonvane/core";
+import { SUGGEST_COMMENT_TOOL } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
@@ -384,6 +385,47 @@ describe("Ask Claude in a review session", () => {
     expect(chat().queryByRole("button", { name: "Stop" })).toBeNull();
     expect(chat().getByText("Not sent: Claude isn't running")).toBeTruthy();
     expect(chat().getByRole<HTMLButtonElement>("button", { name: "Send now" }).disabled).toBe(true);
+  });
+
+  const suggests = (toolCallId: string, input: object, result: object) => [
+    { type: "TOOL_CALL_START", toolCallId, toolCallName: SUGGEST_COMMENT_TOOL },
+    { type: "TOOL_CALL_END", toolCallId, input },
+    { type: "TOOL_CALL_RESULT", toolCallId, messageId: `r-${toolCallId}`, ...result },
+  ];
+
+  it("shows a comment Claude suggests as a draft at its line, which only A adds to your review", async () => {
+    const post = vi.fn(() => Promise.reject(new Error("No post")));
+    const { claude, starts, say, writes, ends, kept } = running();
+    const view = await open({ claude, post });
+    ask("Worth a comment?");
+    starts();
+    say(...suggests("s1", { path: "package.json", line: 2, text: "Is this name free?" }, { content: "Shown." }));
+    // One the tool refused is no suggestion.
+    say(
+      ...suggests(
+        "s2",
+        { path: "package.json", line: 9, text: "Nowhere." },
+        { content: "No line 9", state: "output-error" },
+      ),
+    );
+    writes("Yes.");
+    ends();
+    const file = within(screen.getByRole("article", { name: "package.json" }));
+    const draft = file.getByRole("region", { name: "Claude's suggestion on line 2" });
+    expect(screen.queryByRole("region", { name: "Claude's suggestion on line 9" })).toBeNull();
+    expect(chat().getByRole("button", { name: "Open package.json line 2 in Files" })).toBeTruthy();
+    expect(screen.getByText("Your review: 0 comments drafted")).toBeTruthy();
+    draft.focus();
+    fireEvent.keyDown(draft, { key: "a" });
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
+    expect(post).not.toHaveBeenCalled();
+    view.unmount();
+
+    // Brought back, also after a push, what you handled stays handled.
+    const pushed = { ...pull(1), head: "def" };
+    await open({ claude: running(kept()).claude, inbox: synced([pushed]) });
+    expect(chat().getByText("Worth a comment?")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: /^Claude's suggestion/ })).toBeNull();
   });
 
   it("moves to a sheet with what you typed when ⌘\\ hides the rail, and Esc closes it", async () => {

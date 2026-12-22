@@ -1,7 +1,8 @@
 // Ask Claude in a review session (RS3): the session's own conversation beside the review, in the context rail while it
 // shows, else in a sheet under the diffs. Each question is a turn, so Claude remembers the ones before it.
 
-import { isFirstReadContext } from "@moonvane/azure-devops/protocol";
+import { isFirstReadContext, type SuggestedComment } from "@moonvane/azure-devops/protocol";
+import { SUGGEST_COMMENT_TOOL } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import {
   type ComponentProps,
@@ -34,6 +35,7 @@ import type { SessionClient } from "../session/session-client.js";
 import { AskClaude } from "./AskClaude.js";
 import type { useRail } from "./ContextRail.js";
 import type { Place } from "./GoTo.js";
+import { suggestionKey } from "./handled-suggestions.js";
 import type { useNarrowReview } from "./Narrow.js";
 import { questionOf, questionText } from "./question.js";
 
@@ -117,6 +119,36 @@ const textOf = (m: UIMessage) => m.parts.flatMap((p) => (p.type === "text" ? [p.
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
+/** The comments Claude suggested in these messages, each once; a call the tool refused, or hasn't answered, is none. */
+function commentsIn(messages: readonly UIMessage[]): SuggestedComment[] {
+  const results = toolResults(messages);
+  const found = new Map<string, SuggestedComment>();
+  for (const p of messages.flatMap((m) => m.parts)) {
+    if (p.type !== "tool-call" || p.name !== SUGGEST_COMMENT_TOOL || results.get(p.id) !== "done") continue;
+    const { path, line, text: said } = toolInput(p);
+    if (typeof path !== "string" || typeof line !== "number" || typeof said !== "string") continue;
+    const comment = { path, line, text: said.trim() };
+    found.set(suggestionKey(comment), comment);
+  }
+  return [...found.values()];
+}
+
+const NONE: SuggestedComment[] = [];
+
+/** What Claude suggested in the session's conversation: the same list until it suggests more, as an answer streams. */
+export function useAskedComments(claude: SessionClient | undefined): SuggestedComment[] {
+  const last = useRef(NONE);
+  return useSyncExternalStore(claude?.subscribe ?? nothing, () => {
+    const now = claude ? commentsIn(claude.getSnapshot().messages) : NONE;
+    const same =
+      now.length === last.current.length &&
+      now.every((c, i) => suggestionKey(c) === suggestionKey(last.current[i] ?? c));
+    if (!same) last.current = now;
+    return last.current;
+  });
+}
+const nothing = () => () => undefined;
+
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /** What Claude does until it writes: a review session has only Read, Grep and Glob. */
@@ -171,6 +203,16 @@ const AskedTurn = memo(function AskedTurn(props: AskedProps) {
         if (s.message.role === "user") return <Question key={s.key} message={s.message} />;
         return <SessionNote key={s.key} message={s.message} />;
       })}
+      {commentsIn(turn.rest).map((c) => (
+        <LinkErrors key={suggestionKey(c)}>
+          <p className="kd-pulls-note">
+            Suggested a comment on{" "}
+            <FileRefButton path={c.path} line={String(c.line)}>
+              {nameOf(c.path)}:{c.line}
+            </FileRefButton>
+          </p>
+        </LinkErrors>
+      ))}
       {live && last?.type !== "text" && <p className="kd-pulls-note">{doingNow(turn)}</p>}
       {turn.info?.end === "stopped" && <p className="kd-pulls-note">You stopped it.</p>}
       {turn.info?.error !== undefined && (

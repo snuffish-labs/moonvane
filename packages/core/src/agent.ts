@@ -23,11 +23,13 @@ import {
   type ModelOption,
   type RateLimit,
   type SlashCommandInfo,
+  SUGGEST_COMMENT_TOOL,
   type SubagentInfo,
   type UsageInfo,
 } from "./protocol.js";
 import { READ_ONLY_OPTIONS } from "./read-only.js";
 import { SubagentTracker } from "./subagents.js";
+import { suggestCommentServer } from "./suggest-comment.js";
 
 /** A plain string, or image blocks followed by the text when the user pasted images. */
 export function userContent(text: string, images: ImageInput[]): SDKUserMessage["message"]["content"] {
@@ -177,6 +179,8 @@ function readOnlyOptionsFor(cfg: AgentConfig): Options {
     systemPrompt: { type: "preset", preset: "claude_code", append: CITE_LINES },
     ...startOptions(cfg),
     ...READ_ONLY_OPTIONS,
+    mcpServers: suggestCommentServer(cfg.cwd),
+    allowedTools: [...READ_ONLY_OPTIONS.allowedTools, SUGGEST_COMMENT_TOOL],
   };
 }
 

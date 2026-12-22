@@ -12,8 +12,35 @@ const isPlain = (e: KeyboardEvent) =>
   !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) &&
   (e.target as Element).closest("input, textarea, [contenteditable]") === null;
 
+/** Which suggestions of one source you handled, kept under `at`. */
+function useHandled(at: string, onError: (message: string) => void) {
+  const [handled, setHandled] = useState<Set<string>>(() => new Set());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again only for another pull request or push.
+  useEffect(() => {
+    try {
+      setHandled(readHandled(at));
+    } catch (err) {
+      onError(`Couldn't read which suggestions you handled: ${errorText(err)}`);
+    }
+  }, [at]);
+  return {
+    left: (comments: readonly SuggestedComment[]) => comments.filter((c) => !handled.has(suggestionKey(c))),
+    add: (c: SuggestedComment) => {
+      const next = new Set(handled).add(suggestionKey(c));
+      try {
+        writeHandled(at, next);
+      } catch (err) {
+        onError(`Couldn't keep which suggestions you handled: ${errorText(err)}`);
+      }
+      setHandled(next);
+    },
+  };
+}
+
 type Options = {
   pull: InboxPull;
+  /** What Claude suggested in the review session's conversation (RS3), offered after its first read's. */
+  asked: readonly SuggestedComment[];
   /** The pull request's key, as its drafts are kept by. */
   pullKey: string;
   /** Whether the diff is read: until then nobody knows which lines show, so none goes above. */
@@ -28,27 +55,19 @@ type Options = {
 };
 
 /**
- * Claude's suggested comments from its first read of this push (plan M3 T4b), as dashed drafts only you see: under
+ * Claude's suggested comments, from its first read of this push (plan M3 T4b) and the conversation, as dashed drafts only you see: under
  * their line, or above the files when the diff doesn't show it. Each one is added to your drafts (A), edited first (E)
  * or discarded (X); N goes to the next. Under its line, one shows folded until it is current (plan RX10), and a Spark in
- * the gutter marks the line. Handled ones don't come back for this push.
+ * the gutter marks the line. Handled ones don't come back.
  */
-export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError, refocus }: Options) {
-  const at = `${pullKey}@${pull.head}`;
-  const [handled, setHandledNow] = useState<Set<string>>(() => new Set());
+export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, onError, refocus }: Options) {
+  const ofRead = useHandled(`${pullKey}@${pull.head}`, onError);
+  // The conversation outlives a push, so what you handled there does too.
+  const ofChat = useHandled(`${pullKey}#chat@`, onError);
   const [current, setCurrent] = useState<string | null>(null);
   // Where the last handled one stood: the one after it is there now, and N goes on from it.
   const [resume, setResume] = useState(0);
   const [editing, setEditing] = useState<{ key: string; text: string } | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read again only for another pull request or push.
-  useEffect(() => {
-    try {
-      setHandledNow(readHandled(at));
-    } catch (err) {
-      onError(`Couldn't read which suggestions you handled: ${errorText(err)}`);
-    }
-  }, [at]);
-
   // The focus brought the folded line into view; the card it unfolds to is taller.
   // biome-ignore lint/correctness/useExhaustiveDependencies: another current suggestion is why it scrolls.
   useLayoutEffect(() => {
@@ -56,15 +75,11 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError, 
     document.activeElement?.closest("[data-suggestion]")?.scrollIntoView?.({ block: "nearest" });
   }, [current]);
 
-  const offered =
-    pull.firstRead?.state === "read" ? pull.firstRead.read.comments.filter((c) => !handled.has(suggestionKey(c))) : [];
+  const read = pull.firstRead?.state === "read" ? pull.firstRead.read.comments : [];
+  const known = new Set(read.map(suggestionKey));
+  const fromChat = asked.filter((c) => !known.has(suggestionKey(c)));
+  const offered = [...ofRead.left(read), ...ofChat.left(fromChat)];
   const handle = (c: SuggestedComment) => {
-    const next = new Set(handled).add(suggestionKey(c));
-    try {
-      writeHandled(at, next);
-    } catch (err) {
-      onError(`Couldn't keep which suggestions you handled: ${errorText(err)}`);
-    }
     // Its card goes, and the focus would go with it to the page, where the review's keys don't work. Its file takes the
     // focus, so V and the motions go on from here.
     const inFocus = document.activeElement?.closest<HTMLElement>("[data-suggestion]");
@@ -74,7 +89,7 @@ export function useSuggestions({ pull, pullKey, ready, isShown, onAdd, onError, 
       else refocus();
     }
     setResume(offered.indexOf(c));
-    setHandledNow(next);
+    (fromChat.includes(c) ? ofChat : ofRead).add(c);
     setEditing(null);
   };
   const add = (c: SuggestedComment) => {

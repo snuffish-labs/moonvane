@@ -58,6 +58,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0049. A definition is found by searching the PR's clone, not by a language server](0049-search-the-clone-for-definitions.md) | Accepted | 2026-12-21 |
 | [0050. A teammate's pull request review is a read-only session](0050-review-is-a-read-only-session.md) | Accepted | 2026-12-21 |
 | [0051. Claude shows an answer on the stage when it can be shown](0051-show-answers-by-default.md) | Accepted | 2026-12-22 |
+| [0051. A read-only session can suggest a comment](0051-a-review-can-suggest-a-comment.md) | Accepted | 2026-12-22 |
 
 ## Adding a record
 

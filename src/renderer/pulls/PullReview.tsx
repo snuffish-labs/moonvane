@@ -50,7 +50,7 @@ import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
 import { usePeek } from "./Peek.js";
 import { FinishReview, PostSheet, type SheetSettle } from "./PostSheet.js";
-import { AskBox, changedOnly, useAskPlaces, useQuestion } from "./ReviewChat.js";
+import { AskBox, changedOnly, useAskedComments, useAskPlaces, useQuestion } from "./ReviewChat.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
 import { openWithError, placeOf, type ReviewTab, ThreadsTab, useRepoOpener, useSettles, useTabs } from "./Threads.js";
@@ -588,6 +588,7 @@ export function PullReview({
   });
   const suggestions = useSuggestions({
     pull,
+    asked: useAskedComments(claude),
     pullKey: key,
     ready: loaded.state !== "loading",
     isShown: (path, line) => shown.get(spotKey(path, line, false)) === spotKey(path, line, false),
