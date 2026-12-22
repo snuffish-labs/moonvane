@@ -8,7 +8,7 @@ import type {
   WorkItemRow,
   WorkTrouble,
 } from "@moonvane/azure-devops/protocol";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
@@ -256,7 +256,10 @@ it("finds in All items, and comes back from an item to the same words and row", 
   const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "Find by words or number" });
   fireEvent.change(field, { target: { value: "refund" } });
   await screen.findByRole("heading", { name: "2 items with “refund”" });
-  expect(onSprint).toHaveBeenLastCalledWith({ crumb: "All items", status: "2 items with “refund”" });
+  // The window hears about it in an effect, which comes after the heading shows.
+  await waitFor(() =>
+    expect(onSprint).toHaveBeenLastCalledWith({ crumb: "All items", status: "2 items with “refund”" }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Refund 2" }));
   const asked = find.mock.calls.length;
   fireEvent.keyDown(document.body, { key: "Escape" });
