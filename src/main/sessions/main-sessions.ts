@@ -238,6 +238,8 @@ export interface MainSessionsDeps<
     readDiscussions: () => boolean;
     itemFolder: (project: Pick<SessionItem, "organization" | "project">) => string | null;
     rememberItemFolder: (item: SessionItem, folder: string) => void;
+    /** Settings' local checkout of a repository, by "organization/repository id". */
+    checkoutOf: (repository: string) => string | null;
   };
   sessionHostPath: () => string;
   home: string;
@@ -400,10 +402,14 @@ export function serveSessions<
     return id;
   });
   handle(ITEM_START, (at): ItemStart => {
-    const { organization, project } = recordOf(at);
+    const { organization, project, repositoryId } = recordOf(at);
     if (typeof organization !== "string" || typeof project !== "string")
       throw new Error("A project has an organization and a name");
-    const last = settings.itemFolder({ organization, project });
+    // A project can have many repositories, so its last folder may hold another one than the build's.
+    const last =
+      typeof repositoryId === "string"
+        ? settings.checkoutOf(`${organization}/${repositoryId}`)
+        : settings.itemFolder({ organization, project });
     const folder = last !== null && existsSync(last) ? last : null;
     if (folder !== null) knownFolders.hand([folder]);
     return { folder, discussions: settings.readDiscussions() };

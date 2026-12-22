@@ -43,7 +43,7 @@ export function useHomeDraft() {
   const [model, setModel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
-  /** The work item the session is for, with what Claude gets to read of it (plan DO10). */
+  /** The work item or failed build the session is for, with what Claude gets to read of it (plan DO10). */
   const [from, setFrom] = useState<ItemDraft | null>(null);
   const images = useAttachments(setError);
   const [focusSignal, setFocusSignal] = useState(0);
@@ -86,7 +86,7 @@ export function useHomeDraft() {
       focus,
       clear,
       from,
-      status: from && `from #${from.item.id}`,
+      status: from && `from ${from.name}`,
       setFrom,
       forget,
       startFrom,
@@ -325,7 +325,7 @@ export function Home(props: HomeProps) {
           folder={state}
           draft={draft.message}
           loaded
-          start={draft.from ? `Start #${draft.from.item.id}` : undefined}
+          start={draft.from ? `${draft.from.item ? "Start" : "Fix"} ${draft.from.name}` : undefined}
         />
         <Composer
           oneLine={false}

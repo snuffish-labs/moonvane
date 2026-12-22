@@ -516,13 +516,13 @@ export type ItemsBridge = {
   picture(organization: string, src: string): Promise<string>;
   /** The organizations the sign-in reaches, where an item with a number may be. */
   organizations(): Promise<string[]>;
-  /** What a session from an item of the project starts with. */
-  start(project: Pick<SessionItem, "organization" | "project">): Promise<ItemStart>;
+  /** What a session from an item of the project starts with, or from a build of one of its repositories. */
+  start(at: Pick<SessionItem, "organization" | "project"> & { repositoryId?: string }): Promise<ItemStart>;
 };
 
 /**
- * `folder`: where a session was last started from an item of the same project; null before the first, or when it is
- * gone. `discussions`: Settings' say on whether Claude reads what people wrote under an item.
+ * `folder`: for a build, its repository's local checkout in Settings; for an item, where a session was last started from
+ * one of the same project. Null when there is none, or it is gone. `discussions`: Settings' say on whether Claude reads what people wrote under an item.
  */
 export type ItemStart = { folder: string | null; discussions: boolean };
 

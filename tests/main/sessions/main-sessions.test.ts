@@ -166,6 +166,7 @@ function createHarness(
     readDiscussions: vi.fn(() => true),
     itemFolder: vi.fn((_at: Pick<SessionItem, "organization" | "project">): string | null => null),
     rememberItemFolder: vi.fn(),
+    checkoutOf: vi.fn((_repository: string): string | null => null),
   };
   const historyList: StoredSession[] = overrides.history ?? [
     {
@@ -420,6 +421,13 @@ describe("serveSessions IPC handlers", () => {
     expect(() => h.invoke("item:start", { organization: "shop" })).toThrow("a name");
     h.settings.itemFolder.mockReturnValue(join(h.repoB, "gone"));
     expect(h.invoke("item:start", item)).toMatchObject({ folder: null });
+    // A failed build starts in its repository's checkout, never in the folder of another repository in the project.
+    h.settings.itemFolder.mockReturnValue(h.repoB);
+    expect(h.invoke("item:start", { ...item, repositoryId: "r1" })).toMatchObject({ folder: null });
+    h.settings.checkoutOf.mockReturnValue(h.repoA);
+    expect(h.invoke("item:start", { ...item, repositoryId: "r1" })).toMatchObject({ folder: h.repoA });
+    expect(h.settings.checkoutOf).toHaveBeenLastCalledWith("shop/r1");
+    expect(h.invoke("item:start", item)).toMatchObject({ folder: h.repoB });
     await expect(h.invoke("session:start", { cwd: h.repoB, item: { id: 9108 } })).rejects.toThrow(
       "named by its organization",
     );

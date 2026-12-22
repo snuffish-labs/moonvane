@@ -2,7 +2,7 @@
 
 /** A part of the context as home lists it, with what the message says of it. */
 export type ContextPart = {
-  kind: "item" | "parent" | "discussion" | "branch" | "pull";
+  kind: "item" | "parent" | "discussion" | "branch" | "pull" | "cause" | "log";
   name: string;
   detail: string;
   text: string;
