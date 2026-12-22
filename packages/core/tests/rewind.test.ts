@@ -20,7 +20,8 @@ const project = join(dir, "project");
 
 /**
  * A Claude Code CLI that keeps its conversation in a transcript as the real one does, and answers every message.
- * "hang" is never answered, and "approve" leaves plan mode as an approved plan does.
+ * "hang" is never answered, "approve" leaves plan mode as an approved plan does, and surface DSL is opened or patched
+ * with the surface tools before the answer.
  */
 const CLI = `import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -36,11 +37,18 @@ appendFileSync(process.env.HOME + "/starts", JSON.stringify({ from, mode, model:
 const entries = from ? readFileSync(folder + "/" + from + ".jsonl", "utf8").trim().split("\\n").map((l) => JSON.parse(l)) : [];
 const say = (m) => console.log(JSON.stringify(m));
 const keep = (type, uuid, message) => {
-  entries.push({ type, uuid, parentUuid: entries.at(-1)?.uuid ?? null, isSidechain: false, cwd: process.cwd(), timestamp: new Date().toISOString(), message });
+  entries.push({ type, uuid, parentUuid: entries.findLast((e) => e.message)?.uuid ?? null, isSidechain: false, cwd: process.cwd(), timestamp: new Date().toISOString(), message });
   writeFileSync(folder + "/" + id + ".jsonl", entries.map((e) => JSON.stringify({ ...e, sessionId: id })).join("\\n") + "\\n");
 };
-createInterface({ input: process.stdin }).on("line", (line) => {
+let toolDone = null;
+const useTool = (name, dsl) => {
+  const message = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { dsl } } };
+  say({ type: "control_request", request_id: randomUUID(), request: { subtype: "mcp_message", server_name: "kladler_ui", message } });
+  return new Promise((resolve) => { toolDone = resolve; });
+};
+createInterface({ input: process.stdin }).on("line", async (line) => {
   const m = JSON.parse(line);
+  if (m.type === "control_response") return toolDone?.();
   if (m.type === "control_request" && m.request.subtype === "get_context_usage") {
     say({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "unknown" } });
   } else if (m.type === "control_request") {
@@ -52,6 +60,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     say({ type: "system", subtype: "init", permissionMode: mode, apiKeySource: "none", session_id: id, model: "opus" });
     keep("user", m.uuid, m.message);
     if (m.message.content === "hang") return;
+    const tool = /^(surface|patch) "/.exec(m.message.content)?.[1];
+    if (tool) await useTool(tool === "surface" ? "surface_open" : "surface_patch", m.message.content);
     const message = { id: randomUUID(), role: "assistant", model: "opus", content: [{ type: "text", text: "Answer to " + m.message.content }] };
     const uuid = randomUUID();
     keep("assistant", uuid, message);
@@ -70,7 +80,12 @@ const starts = (): Start[] =>
         .map((l) => JSON.parse(l) as Start)
     : [];
 
-type Shown = { type: string; messages?: UIMessage[]; chunk?: { type: string; messages?: UIMessage[] } };
+type SurfaceEvent = { id: string; surface?: unknown; data?: unknown };
+type Shown = {
+  type: string;
+  messages?: UIMessage[];
+  chunk?: { type: string; name?: string; value?: SurfaceEvent; messages?: UIMessage[] };
+};
 
 function session(argv: string[] = []) {
   const main = new EventEmitter();
@@ -108,11 +123,22 @@ function session(argv: string[] = []) {
     messages()
       .map((m) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join(""))
       .filter(Boolean);
+  /** The `$data` of each open surface, as a tab that started over at the last hello has it. */
+  const surfaces = () => {
+    const open: Record<string, unknown> = {};
+    for (const { chunk } of shown.slice(shown.findLastIndex((m) => m.type === "hello"))) {
+      if (!chunk?.name?.startsWith("moonvane.surface.") || !chunk.value) continue;
+      if (chunk.name.endsWith(".close")) delete open[chunk.value.id];
+      else open[chunk.value.id] = chunk.value.data;
+    }
+    return open;
+  };
   const wait = (check: () => void) => vi.waitFor(check, { timeout: 10_000 });
   return {
     posted,
     shown,
     words,
+    surfaces,
     send,
     wait,
     ids: () => posted.flatMap((m) => (m.type === "session" ? [m.id] : [])),
@@ -198,6 +224,33 @@ describe("a rewind", () => {
     expect(starts()[3]?.from).toBeUndefined();
     expect(s.ids().at(-1)).toBeNull();
     expect(s.words()).toEqual([expect.stringContaining("Rewound")]);
+    await s.stop();
+  }, 30_000);
+
+  it("opens the surfaces that were open at the message again, as they were then", async () => {
+    const s = session();
+    const open = 'surface "plan" wait=false { text "Plan" }';
+    await s.turn(open);
+    await s.turn('patch "plan" { data /step = 1 }');
+    await s.turn('patch "plan" { data /step = 2 }');
+    await s.turn('surface "late" wait=false { text "Late" }');
+    await s.turn("last");
+    expect(s.surfaces()).toEqual({ plan: { step: 2 }, late: {} });
+
+    s.rewind('surface "late" wait=false { text "Late" }');
+    await s.wait(() => expect(starts()).toHaveLength(2));
+    expect(s.surfaces()).toEqual({ plan: { step: 2 } });
+
+    // Its message got a new id in the first rewind.
+    s.rewind('patch "plan" { data /step = 2 }');
+    await s.wait(() => expect(starts()).toHaveLength(3));
+    expect(s.surfaces()).toEqual({ plan: { step: 1 } });
+    await s.turn('patch "plan" { data /step = 5 }');
+    expect(s.surfaces()).toEqual({ plan: { step: 5 } });
+
+    s.rewind(open);
+    await s.wait(() => expect(starts()).toHaveLength(4));
+    expect(s.surfaces()).toEqual({});
     await s.stop();
   }, 30_000);
 

@@ -477,6 +477,7 @@ export class SessionHub {
     // "Send now" on a queued message: into the running turn. With no turn running it is an ordinary send.
     if (msg.now === true && this.busy && this.agent.steer) {
       const id = randomUUID();
+      this.surfaces.broker.checkpoint(id);
       this.agent.steer(checked.value, images.value, id);
       this.transcript.addSteered(checked.value, images.value, id);
       this.broadcastSnapshot();
@@ -527,6 +528,7 @@ export class SessionHub {
     const id = randomUUID();
     const ctl = new AbortController();
     this.bashRun = ctl;
+    this.surfaces.broker.checkpoint(id);
     this.transcript.addBashCommand(command, id);
     this.broadcastSnapshot();
     this.setBusy(true);
@@ -547,6 +549,7 @@ export class SessionHub {
   submit(text: string, runId?: string, images: ImageInput[] = []): void {
     if (!this.agent) throw new Error("no agent");
     const id = randomUUID();
+    this.surfaces.broker.checkpoint(id);
     this.agent.send(text, runId, images, id);
     this.transcript.addUser(text, images, id);
     if (this.openTurns.length === 0) this.transcript.startTurn(id, this.clock.now());

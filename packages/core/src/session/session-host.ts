@@ -278,9 +278,11 @@ async function rewound(hub: SessionHub, messageId: string, cwd: string, trusted:
   const fork = next.resumeAt ? await forkAt(from, next.resumeAt, stored, cwd) : null;
   // Again, after the reads: a message sent meanwhile stops the rewind rather than get lost in it.
   hub.rewindTarget(messageId);
+  const idOf = fork?.idOf ?? new Map<string, string>();
   return {
     sessionId: fork?.sessionId ?? null,
-    history: next.history.map((m) => ({ ...m, id: fork?.idOf.get(m.id) ?? m.id })),
+    idOf,
+    history: next.history.map((m) => ({ ...m, id: idOf.get(m.id) ?? m.id })),
     notice: next.notice,
   };
 }
@@ -378,7 +380,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     running.retire();
     l.compact.reset();
     hub.reset({ cwd: boot.cwd, sessionId: next.sessionId, forkOf: null }, next.history);
-    hub.surfaces.broker.forget();
+    hub.surfaces.broker.rewindTo(messageId, next.idOf);
     l.host.postMessage({ type: "session", id: next.sessionId });
     hub.setProjectSettings(trusted);
     if (next.notice) hub.notice(next.notice);
