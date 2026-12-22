@@ -107,7 +107,8 @@ export function inPullWorktree(root: string, path: string): boolean {
   return within(resolve(root), resolve(path)) || within(onDisk(root), onDisk(path));
 }
 
-const fixDir = (root: string, p: PullCheckout) => join(root, p.organization, `${p.repositoryId}-fix-${p.id}`);
+/** Your own pull request's worktree, where its session commits; it is there once it was checked out. */
+export const fixDir = (root: string, p: PullCheckout) => join(root, p.organization, `${p.repositoryId}-fix-${p.id}`);
 
 /** Where the clone keeps the tip of a pull request's branch, as last fetched. */
 export const pullRef = (p: PullCheckout) => `refs/kladler/pulls/${p.id}`;
@@ -132,20 +133,29 @@ export function checkoutPull(root: string, p: PullCheckout, auth: string, remote
 
 /**
  * Your own pull request's source branch in a worktree for fixing it (plan M6, YP3; decision 0023): a local branch of
- * the same name at the PR's head, which a fix session commits on. A second fix reuses the worktree as it is, so commits
- * not pushed yet stay. The clone has no remote, so nothing in the worktree can push.
+ * the same name at the PR's head, which its session commits on. Checked out again, it moves on to what was pushed since,
+ * unless it holds commits or changes of its own: those stay, for Bring them in to merge. The clone has no remote, so nothing in the worktree can push.
  */
 export function checkoutFix(root: string, p: PullCheckout, auth: string, remote = remoteOf(p)): Promise<string> {
   return inRepo(repoDir(root, p), async () => {
     const tree = fixDir(root, p);
-    if (existsSync(tree)) return tree;
     const { repo, commit } = await fetchPull(root, p, auth, remote);
+    if (existsSync(tree)) {
+      const ref = pullRef(p);
+      const ahead = (await git(tree, ["rev-list", "--count", `${ref}..HEAD`])).trim() !== "0";
+      const changed = (await git(tree, ["status", "--porcelain"])).trim() !== "";
+      if (!ahead && !changed) await git(tree, ["merge", "--quiet", "--ff-only", ref]);
+      return tree;
+    }
     // A fix worktree deleted by hand still holds its branch until git forgets it.
     await git(repo, ["worktree", "prune"]);
-    const branch = (await git(repo, ["branch", "--list", p.source])).trim() !== "";
+    // Another pull request from the same branch has it in its own worktree, and git holds a branch in one only.
+    const held = (await git(repo, ["worktree", "list", "--porcelain"])).split("\n");
+    const name = held.includes(`branch refs/heads/${p.source}`) ? `${p.source}-${p.id}` : p.source;
+    const branch = (await git(repo, ["branch", "--list", name])).trim() !== "";
     // A branch left by an earlier fix worktree keeps its commits; a new one starts at the PR's head.
-    if (branch) await git(repo, ["worktree", "add", "--quiet", tree, p.source]);
-    else await git(repo, ["worktree", "add", "--quiet", "-b", p.source, tree, commit]);
+    if (branch) await git(repo, ["worktree", "add", "--quiet", tree, name]);
+    else await git(repo, ["worktree", "add", "--quiet", "-b", name, tree, commit]);
     return tree;
   });
 }

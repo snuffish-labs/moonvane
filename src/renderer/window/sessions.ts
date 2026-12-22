@@ -56,9 +56,13 @@ export function folderName(cwd: string): string {
   return cwd.split("/").filter(Boolean).at(-1) ?? cwd;
 }
 
-/** A session's name: its pull request's for a review, else the one the user gave it, else what Claude Code says it is about, else its folder's. */
-export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task" | "pull">): string {
+/**
+ * A session's name: its pull request's for a review, else the one the user gave it, else that of your own pull request it
+ * works on, else what Claude Code says it is about, else its folder's.
+ */
+export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task" | "pull" | "own">): string {
   if (info.pull) return `!${info.pull.id} ${info.pull.title}`;
+  if (info.own && !info.title) return `!${info.own.id} ${info.own.title}`;
   return info.title ?? info.task ?? folderName(info.cwd);
 }
 
@@ -86,6 +90,9 @@ export function rowStatus(
 export const waitingPushes = (sessions: readonly SessionInfo[]): WaitingPush[] =>
   sessions.flatMap((s) => (s.push ? [{ sessionId: s.id, name: nameOf(s), push: s.push }] : []));
 
+/** Where a pull request's session works, in place of its worktree's path. */
+export const branchPath = (pull: ReviewPull) => `${pull.repository} @ ${pull.source}`;
+
 /** What a review session's row says as it is, instead of how far its review is. */
 const REVIEW_STATES = ["Stopped", "Starting", ...Object.values(ENDED)];
 
@@ -101,7 +108,7 @@ export function reviewRow(row: SessionEntry, pull: ReviewPull, open: Reviewing |
   return {
     ...row,
     pull: true,
-    path: `${pull.repository} @ ${pull.source}`,
+    path: branchPath(pull),
     status:
       REVIEW_STATES.includes(row.status) || row.ring === "waiting"
         ? row.status

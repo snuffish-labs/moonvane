@@ -17,6 +17,7 @@ import {
 } from "@moonvane/core/diff";
 import { lastCommit } from "@moonvane/core/git-feeds";
 import { sessionEditorLink } from "./editor.js";
+import type { SessionInfo } from "./sessions.js";
 
 /** This turn, Since my review, Whole session, Branch vs main, or Not committed. */
 export type ReviewScope = "turn" | "review" | "session" | "branch" | "uncommitted";
@@ -33,6 +34,12 @@ function pointOf(cwd: string): Promise<Point> {
     (err: unknown): Point => ({ error: err instanceof Error ? err : new Error(String(err)) }),
   );
 }
+
+/**
+ * Whether a session's folder can be kept as its start: a read-only one changes nothing to review, and your own pull
+ * request's folder is there only once its branch was checked out.
+ */
+export const hasStart = (s: SessionInfo): boolean => !s.readOnly && (!s.own || s.state === "running");
 
 export class Reviews {
   private sessions = new Map<

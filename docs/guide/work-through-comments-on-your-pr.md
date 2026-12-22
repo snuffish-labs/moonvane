@@ -8,14 +8,14 @@ need to be signed in to Azure DevOps, as the first section of
 ```mermaid
 flowchart LR
   Thread["A reviewer's thread"] --> Suggest["Claude suggests<br/>a next step"]
-  Suggest -->|"Fix in a session,<br/>Fix it"| Fix["A session on your branch<br/>commits the fix"]
+  Suggest -->|"Fix in a session,<br/>Fix it"| Fix["Its session on your branch<br/>commits the fix"]
   Suggest -->|"Reply, Push back"| Reply["You edit Claude's draft<br/>and post it"]
   Fix --> Push["Push n commits:<br/>fetch first, never forced"]
   Push --> Ask["Ask for re-review:<br/>one comment to every reviewer"]
   Reply --> Ask
 ```
 
-Three steps reach Azure DevOps: posting a reply, Push and Ask for re-review. A fix session's commits stay in
+Three steps reach Azure DevOps: posting a reply, Push and Ask for re-review. The session's commits stay in
 MoonVane's own clone until you push them.
 
 ## Open your pull request
@@ -24,6 +24,13 @@ A reviewer's new comment shows in Needs you (⌘0) under *Your pull requests*, a
 the pull request on that thread.
 
 You can also press ⇧⌘P, pick **Mine**, pick the pull request and press **Work through comments** (↵).
+
+Your pull request has one session, which MoonVane starts on its branch the first time you open it. It has a row in the
+sidebar, named for the pull request. Click its name in the title bar to go to the chat with Claude, and **Pull request**
+there to come back. Opening the pull request again shows the same session.
+
+If Settings › Accounts has Claude read no code in the repository, there is no session. You can still read the comments
+and reply.
 
 To read your own changes as a reviewer would, press **Start review** beside it instead: the pull request opens in
 the same review as a teammate's, as [Review a teammate's pull request](review-a-teammates-pr.md) describes. When
@@ -47,8 +54,8 @@ has one button, which follows the suggestion. Press ↵ on the picked card to us
 
 | Button | Does |
 | --- | --- |
-| Fix in a session | Starts a session on your branch with the thread as its first message. |
-| Fix it | Starts the same kind of session, asked for only the one-line change. |
+| Fix in a session | Sends the thread to the pull request's session, to fix on your branch. |
+| Fix it | Sends it to the same session, asked for only the one-line change. |
 | Reply | Opens a reply box with Claude's draft in it. |
 | Push back | Opens the box for a reply that disagrees, with Claude's draft. |
 
@@ -56,8 +63,9 @@ Press R on any card to reply, whatever its suggestion.
 
 ## Fix in a session
 
-**Fix in a session** checks your branch out in MoonVane's own clone, in a worktree of its own, and starts a session
-there ([decision 0023](../decisions/0023-fixes-on-your-own-pr.md)). The session commits its changes. The card then
+**Fix in a session** sends the thread to the pull request's session and shows its chat. While Claude works on another
+comment, the message waits its turn. The session runs on your branch in MoonVane's own clone, in a worktree of its own
+([decision 0054](../decisions/0054-your-own-pull-request-is-one-session.md)), and commits its changes. The card then
 says how the session is going: working, waiting on you or done. Its button opens the session.
 
 The clone has no remote, so the session can't push. Only you can, as the next section says.
@@ -72,7 +80,7 @@ If posting fails, the box keeps your text and says whether the reply went out.
 
 ## Push the fixes
 
-Under the reviewers, *When you are done* lists the commits your fix sessions made.
+Under the reviewers, *When you are done* lists the commits the session made.
 
 1. Press **Push *n* commits**. MoonVane fetches your branch first and pushes without force.
 2. If someone pushed to the branch on Azure DevOps since, Push waits and says how many commits you lack. Press

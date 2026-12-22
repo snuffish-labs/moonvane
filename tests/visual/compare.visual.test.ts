@@ -1610,6 +1610,13 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
         error: null,
       },
       diffs: [],
+      own: {
+        id: "own",
+        cwd: "/Users/me/pull-clones/contoso/r-web-shop-fix-1507",
+        state: "running",
+        startedAt: now,
+        own: yourPull,
+      },
       threads: yourThreads,
       suggestions: [
         {

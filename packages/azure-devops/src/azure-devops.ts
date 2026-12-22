@@ -67,6 +67,7 @@ import {
   bringInFix,
   checkoutFix,
   checkoutPull,
+  fixDir,
   fixState,
   inPullWorktree,
   pruneCheckouts,
@@ -96,6 +97,11 @@ const unread = (failures: SyncFailure[]) => failures.filter((f) => !f.partial).m
 
 /** Claude's read of a push, and the open threads it was asked about. */
 type ReadPush = { read: PushRead; threads: AskThread[] };
+
+/** A pull request to open in a session: the folder its worktree has, and what puts its branch there. */
+export type PullSession = { pull: InboxPull; cwd: string; checkout: () => Promise<string> };
+
+const notYours = (id: number) => `!${id} isn't yours: only your own pull requests are worked on here`;
 
 const NO_READING = "Settings › Accounts has Claude read no code in this repository";
 
@@ -409,7 +415,7 @@ export class AzureDevOps {
    * A teammate's pull request to review in a session (decision 0050): the folder its worktree has, and what puts its
    * branch there. Null when Settings › Accounts has Claude read no code in its repository, so no session may start.
    */
-  review(key: PullKey): { pull: InboxPull; cwd: string; checkout: () => Promise<string> } | null {
+  review(key: PullKey): PullSession | null {
     const pull = this.pull(key);
     if (pull.group === "yours") throw new Error(`!${pull.id} is yours: only a teammate's is reviewed in a session`);
     if (!this.mayRead(pull)) return null;
@@ -534,12 +540,22 @@ export class AzureDevOps {
       }));
   }
 
-  // Only your own pull request: a fix session commits there, and only Push (not this) sends anything back.
-  async fix(key: PullKey): Promise<string> {
-    const { pull, auth } = await this.yours(key);
-    const cwd = await checkoutFix(this.clones, pull, auth);
-    this.deps.log.info(`azure devops: fix worktree for ${pull.organization} !${pull.id} in ${cwd}`);
-    return cwd;
+  /**
+   * Your own pull request to work on in a session (decision 0054): the folder of its fix worktree, and what checks its
+   * branch out there. The session commits there, and only Push (not this) sends anything back. Null when Settings ›
+   * Accounts has Claude read no code in its repository, so no session may start.
+   */
+  own(key: PullKey): PullSession | null {
+    const pull = this.pull(key);
+    if (pull.group !== "yours") throw new Error(notYours(pull.id));
+    if (!this.mayRead(pull)) return null;
+    const checkout = async () => {
+      const { pull: now, auth } = await this.yours(key);
+      const cwd = await checkoutFix(this.clones, now, auth);
+      this.deps.log.info(`azure devops: fix worktree for ${now.organization} !${now.id} in ${cwd}`);
+      return cwd;
+    };
+    return { pull, cwd: fixDir(this.clones, pull), checkout };
   }
 
   async fixState(key: PullKey) {
@@ -794,8 +810,7 @@ export class AzureDevOps {
   /** Your own pull request in the inbox, and the sign-in for its fix branch's git commands. */
   private async yours(key: PullKey) {
     const { pull, auth } = await this.signed(key);
-    if (pull.group !== "yours")
-      throw new Error(`!${pull.id} isn't yours: only your own pull requests are worked on here`);
+    if (pull.group !== "yours") throw new Error(notYours(pull.id));
     return { pull, auth };
   }
 

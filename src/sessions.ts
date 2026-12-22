@@ -9,8 +9,8 @@ import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import type { HandoffLink } from "./handoffs.js";
 
 /**
- * The teammate's pull request a review session is for (decision 0050): what names it in Azure DevOps, and what its row
- * says before the inbox has synced.
+ * The pull request a session is for, a teammate's it reviews (decision 0050) or your own it works on (decision 0054):
+ * what names it in Azure DevOps, and what its row says before the inbox has synced.
  */
 export type ReviewPull = Pick<Pull, "organization" | "repositoryId" | "id" | "title" | "repository" | "source">;
 
@@ -32,6 +32,8 @@ export type OpenSession = {
   readOnly: boolean;
   /** The pull request it reviews; null for any other session. */
   pull: ReviewPull | null;
+  /** Your own pull request it works on; null for any other session. */
+  own: ReviewPull | null;
   /** The commit of the pull request's branch its conversation knows; null until it knows one. */
   head: string | null;
   /** The push that waits for you to open the session; null for none. */
@@ -61,6 +63,8 @@ export type SessionInfo = {
   readOnly?: true;
   /** The teammate's pull request it reviews, kept across restarts and launches; absent for any other session. */
   pull?: ReviewPull;
+  /** Your own pull request it works on, kept across restarts and launches; absent for any other session. */
+  own?: ReviewPull;
   /** A push came to that pull request, and you haven't opened the session since. */
   push?: ReviewPush;
   /** Claude is reading a push for it now. */
@@ -171,6 +175,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   done: false,
   readOnly: false,
   pull: null,
+  own: null,
   head: null,
   push: null,
 };
@@ -265,13 +270,41 @@ export class Sessions {
     resume: string | null = null,
   ): { id: string; ready: Promise<void> } {
     const open = [...this.entries.values()].find((e) => samePull(e.info.pull, pull));
+    return this.bringUp(open, { ...FRESH, cwd, resume, readOnly: true, pull }, checkout);
+  }
+
+  /**
+   * Opening your own pull request: the session that works on `pull`, or a new one in `cwd`, an ordinary one that can
+   * edit. One already in that folder, such as one History reopened, becomes the pull request's. It starts, and starts
+   * again, as `review` says.
+   */
+  own(cwd: string, pull: ReviewPull, checkout: () => Promise<unknown>): { id: string; ready: Promise<void> } {
+    const all = [...this.entries.values()];
+    // Of several there, one that runs: a stopped one started beside it would edit the same files.
+    const here = all.filter((e) => e.info.cwd === cwd);
+    const running = here.findLast((e) => e.child || e.info.state !== "stopped");
+    const open = all.find((e) => samePull(e.info.own, pull)) ?? running ?? here.at(-1);
+    if (open && !open.info.own) {
+      open.info = { ...open.info, own: pull };
+      this.changed();
+    }
+    return this.bringUp(open, { ...FRESH, cwd, own: pull }, checkout);
+  }
+
+  /** The pull request session `open`, or a new one as `start` says, running once `checkout` has put its branch there. */
+  private bringUp(
+    open: Entry | undefined,
+    start: OpenSession,
+    checkout: () => Promise<unknown>,
+  ): { id: string; ready: Promise<void> } {
     // One that was stopped but hasn't exited yet still holds its conversation.
     if (open && (open.child || open.info.state !== "stopped")) {
       // Stopped while its branch was checked out: it starts after all.
       if (!open.child) open.stopping = false;
       return { id: open.info.id, ready: Promise.resolve() };
     }
-    const entry = open ?? this.register({ ...FRESH, cwd, resume, readOnly: true, pull }, null);
+    const { cwd, resume } = start;
+    const entry = open ?? this.register(start, null);
     const { exitCode: _code, error: _error, ...info } = entry.info;
     // The profile moved since: Claude Code keeps a conversation by its folder, so a new one starts there.
     if (info.cwd !== cwd) entry.resume = null;
@@ -324,7 +357,7 @@ export class Sessions {
   }
 
   private register(start: OpenSession, from: string | null): Entry {
-    const { cwd, resume, mode, model, title, handoff, done, readOnly, pull, head, push } = start;
+    const { cwd, resume, mode, model, title, handoff, done, readOnly, pull, own, head, push } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
       info: {
@@ -337,6 +370,7 @@ export class Sessions {
         ...marked(done),
         ...(readOnly ? { readOnly } : {}),
         ...(pull ? { pull } : {}),
+        ...(own ? { own } : {}),
         ...(push ? { push } : {}),
       },
       child: null,
@@ -451,10 +485,11 @@ export class Sessions {
     this.changed();
   }
 
-  /** Stops the reviews Settings no longer lets Claude read, as when code reading was turned off. */
+  /** Stops the pull requests' sessions Settings no longer lets Claude read, as when code reading was turned off. */
   stopUnreadable(): void {
     for (const { info } of this.entries.values()) {
-      if (info.state !== "stopped" && info.pull && !this.rules.mayRead(info.pull)) void this.stop(info.id);
+      const pull = info.pull ?? info.own;
+      if (info.state !== "stopped" && pull && !this.rules.mayRead(pull)) void this.stop(info.id);
     }
   }
 
@@ -470,6 +505,7 @@ export class Sessions {
       done: e.info.done === true,
       readOnly: e.info.readOnly === true,
       pull: e.info.pull ?? null,
+      own: e.info.own ?? null,
       head: e.head,
       push: e.info.push ?? null,
     }));
@@ -626,11 +662,13 @@ export class Sessions {
       // Kept from then on: a copy of a marked session has no mark of its own until it has an id.
       if (isReadOnly({ ...info, resume: entry.resume }, entry.from)) entry.info.readOnly = true;
       this.refuse(cwd, entry.info.readOnly === true);
-      if (info.pull && !this.rules.mayRead(info.pull)) {
-        throw new Error(`Settings › Accounts has Claude read no code in ${info.pull.repository}.`);
+      const pull = info.pull ?? info.own;
+      if (pull && !this.rules.mayRead(pull)) {
+        throw new Error(`Settings › Accounts has Claude read no code in ${pull.repository}.`);
       }
-      if (info.pull && !existsSync(cwd)) {
-        throw new Error(`The branch of !${info.pull.id} isn't checked out any more. Start review checks it out again.`);
+      if (pull && !existsSync(cwd)) {
+        const again = info.pull ? "Start review checks" : "Opening it in Pull requests checks";
+        throw new Error(`The branch of !${pull.id} isn't checked out any more. ${again} it out again.`);
       }
       // Once it has a session of its own, a restart resumes that, not the one it started from.
       child = this.fork(

@@ -49,7 +49,7 @@ const VOTE: Record<Reviewer["vote"], { text: string; tone?: "success" | "waiting
  * on its own (plan M6).
  */
 export type YoursActions = {
-  /** Starts a fix session on the PR's branch with the thread as its first message (YP3); resolves with its id. */
+  /** Sends the thread to the pull request's session to fix (YP3), once it runs; resolves with the session's id. */
   fix: (pull: InboxPull, thread: PullThread, oneLine: boolean) => Promise<string>;
   /** You opened the pull request (YP8): its comments so far are seen, and Needs you stops listing them. */
   seen: (pull: Ref) => Promise<void>;
@@ -94,7 +94,7 @@ const ORDER: Record<ThreadSuggestion["step"], number> = { fix: 0, answer: 1, "pu
 type Suggesting =
   { state: "reading" } | { state: "ready"; by: Map<number, ThreadSuggestion> } | { state: "none"; why: string };
 
-/** A thread's fix session (YP3): starting, running under a session id, or why it couldn't start. */
+/** A thread's fix (YP3): on its way to the session, asked for in it, or why it couldn't be. */
 type Fix = { state: "starting" } | { state: "started"; session: string } | { state: "failed"; error: string };
 // Kept while the page lives, by pull request and thread, so going back to the inbox and opening the PR again keeps them.
 const fixesByThread = new Map<string, Fix>();
@@ -207,7 +207,11 @@ export function YourPull(props: {
     return step ? ACT_OF[step] : "fix";
   };
 
-  const fixOf = (t: PullThread) => fixesByThread.get(fixKey(pull, t)) ?? null;
+  // A session that is gone took its fixes with it: the thread can be sent to the next one.
+  const fixOf = (t: PullThread) => {
+    const kept = fixesByThread.get(fixKey(pull, t)) ?? null;
+    return kept?.state === "started" && actions.ringOf(kept.session) === null ? null : kept;
+  };
   const setFix = (t: PullThread, fix: Fix) => {
     fixesByThread.set(fixKey(pull, t), fix);
     setFixes((n) => n + 1);
@@ -317,8 +321,7 @@ export function YourPull(props: {
               </div>
               {open.length > 0 && (
                 <p className="kd-yours-lede">
-                  {ledeOf(suggesting)} Fixes run in a session on {pull.source}; nothing is pushed or posted until you
-                  say so.
+                  {ledeOf(suggesting)} Fixes go to its session; nothing is pushed or posted until you say so.
                 </p>
               )}
               <YoursAlerts seenError={seenError} openError={openError} />
@@ -573,11 +576,10 @@ function Card(props: {
   );
 }
 
-/** How a card's fix session is going, from its ring: at work, waiting on you, or done (its turn ended). */
+/** How the session a card's fix went to is going, from its ring: at work, waiting on you, or done (its turn ended). */
 function sessionNote(ring: RingState | null): string {
-  if (ring === null) return "the fix session has ended";
   if (ring === "working") return "working in a session";
-  if (ring === "waiting") return "the fix session waits on you";
+  if (ring === "waiting") return "the session waits on you";
   return "done in session";
 }
 

@@ -21,7 +21,6 @@ import { FEEDBACK_REPO, fileIssue, ghToken, type IssueParts, sendFeedback } from
 import type { Log } from "./log.js";
 import type { MainSettings } from "./main-settings.js";
 import type { NeedsYou } from "./needs-you.js";
-import type { KnownFolders } from "./shell.js";
 import type { spendFile } from "./spend.js";
 
 /** Non-modal runtime error banners (src/ipc.ts's ErrorsBridge; written in src/preload.cts too). */
@@ -46,7 +45,7 @@ const PULLS_LINES = "pulls:lines";
 const PULLS_DEFINITIONS = "pulls:definitions";
 const PULLS_THREADS = "pulls:threads";
 const PULLS_AVATAR = "pulls:avatar";
-const PULLS_FIX = "pulls:fix";
+const PULLS_OWN = "pulls:own";
 const PULLS_REVIEW = "pulls:review";
 const PULLS_REPLY = "pulls:reply";
 const PULLS_FIX_STATE = "pulls:fix-state";
@@ -158,16 +157,17 @@ export interface ServePullsDeps<HandleEvent> {
     | "suggest"
     | "bringIn"
     | "reply"
-    | "fix"
+    | "own"
     | "review"
     | "iterations"
     | "readPush"
     | "ask"
     | "post"
   >;
-  knownFolders: Pick<KnownFolders, "hand">;
   /** Shows or starts the read-only session of a pull request `devOps.review` found; its id. */
   startReview: (found: NonNullable<ReturnType<AzureDevOps["review"]>>) => string;
+  /** Shows or starts the session that works on your own pull request `devOps.own` found; its id. */
+  startOwn: (found: NonNullable<ReturnType<AzureDevOps["own"]>>) => string;
   /** A review went out whole, vote and all. */
   reviewSent: (pull: PullKey) => void;
   repoFileLink: MainSettings["repoFileLink"];
@@ -183,8 +183,8 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
     fromPage,
     fromPanel,
     devOps,
-    knownFolders,
     startReview,
+    startOwn,
     reviewSent,
     repoFileLink,
     repoCheckouts,
@@ -212,10 +212,9 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
   handle(PULLS_SUGGEST, (value) => devOps.suggest(pullKeyOf(value)));
   handle(PULLS_BRING_IN, (value) => devOps.bringIn(pullKeyOf(value)));
   handle(PULLS_REPLY, (value) => devOps.reply(pullKeyOf(value), readReply(value)));
-  handle(PULLS_FIX, async (value) => {
-    const cwd = await devOps.fix(pullKeyOf(value));
-    knownFolders.hand([cwd]);
-    return cwd;
+  handle(PULLS_OWN, (value) => {
+    const found = devOps.own(pullKeyOf(value));
+    return found && startOwn(found);
   });
   handle(PULLS_REVIEW, (value) => {
     const found = devOps.review(pullKeyOf(value));

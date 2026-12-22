@@ -47,7 +47,7 @@ import type { PhaseNext, WrittenHandoff } from "../handoffs.js";
 import type { PastDecision } from "../ipc.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../key-map.js";
 import type { PlanView } from "../plans.js";
-import type { SessionInfo } from "../sessions.js";
+import type { ReviewPull, SessionInfo } from "../sessions.js";
 import { DEFAULT_SETTINGS, type QueueOrder, vimOf } from "../settings.js";
 import type { SetupCheck } from "../setup-checks.js";
 import { dividers, resize, type Target, type Workspace } from "../workspaces.js";
@@ -71,7 +71,9 @@ import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts } from "./pulls/drafts.js";
 import { forget, spent } from "./pulls/ended.js";
 import { fixMessage } from "./pulls/fix-message.js";
+import type { OpenAt } from "./pulls/PullsView.js";
 import { samePull } from "./pulls/same-pull.js";
+import type { YoursActions } from "./pulls/YourPull.js";
 import { dispatchSurfaceCommand } from "./session/surface-commands.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { type SessionSnapshot, SessionViews } from "./session-views.js";
@@ -95,6 +97,7 @@ import { type PaneIntent, placeKey } from "./window/pane-keys.js";
 import type { RowActions } from "./window/row-menu.js";
 import {
   ageOf,
+  branchPath,
   folderName,
   nameOf,
   oneRowEach,
@@ -113,6 +116,7 @@ const FeedbackView = lazy(async () => ({ default: (await import("./feedback/Feed
 const HandoffSheet = lazy(async () => ({ default: (await import("./handoff/HandoffSheet.js")).HandoffSheet }));
 const HistoryView = lazy(async () => ({ default: (await import("./history/HistoryView.js")).HistoryView }));
 const Palette = lazy(async () => ({ default: (await import("./palette/Palette.js")).Palette }));
+const OwnPull = lazy(async () => ({ default: (await import("./pulls/OwnPull.js")).OwnPull }));
 const PullsView = lazy(async () => ({ default: (await import("./pulls/PullsView.js")).PullsView }));
 const ReviewSession = lazy(async () => ({ default: (await import("./pulls/ReviewSession.js")).ReviewSession }));
 const RenameSheet = lazy(async () => ({ default: (await import("./session-menu/RenameSheet.js")).RenameSheet }));
@@ -490,7 +494,8 @@ function useRows(
         stopped: s.info.state !== "running",
         starting: s.starting,
       };
-      return s.info.pull ? reviewRow(row, s.info.pull, reviews.get(s.info.id)) : row;
+      if (s.info.pull) return reviewRow(row, s.info.pull, reviews.get(s.info.id));
+      return s.info.own ? { ...row, path: branchPath(s.info.own) } : row;
     }),
     plans,
   );
@@ -876,16 +881,86 @@ function usePullShown(
   pullOpen: Reviewing | null,
   inbox: Inbox,
   reviewTab: boolean,
+  ownPull: OwnOpen | null,
 ) {
   const shown = sessions.find((s) => s.info.id === selected)?.info;
   const pullShown = shown?.pull !== undefined;
   const openReview = shown ? (reviews.get(shown.id) ?? null) : pullOpen;
   const words = pullsWords(openReview, inbox);
   // Until the session's review is drawn, its row's words say what it does, not the inbox's.
-  const pullWords = pullShown && !openReview ? { ...words, status: null } : words;
+  const pullWords = shown && !openReview ? { ...words, status: null } : words;
   // It is itself a review, of a pull request: it has no Review tab.
-  const reviewing = reviewTab && !pullShown;
-  return { pullShown, openReview, pullWords, reviewing, review: shown ? reviewing : null };
+  const ownShown = shown?.own && ownPull?.session === shown.id ? { ...ownPull, pull: shown.own } : null;
+  const reviewing = reviewTab && !pullShown && !ownShown;
+  return {
+    pullShown,
+    openReview,
+    pullWords,
+    reviewing,
+    review: shown ? reviewing : null,
+    ownShown,
+    // The session's own view is behind its Review tab, or behind your pull request it works on.
+    covered: reviewing || ownShown !== null,
+    tab: ownShown ? ("Pull request" as const) : reviewing ? ("Review" as const) : ("Session" as const),
+    pullView: shown?.own ? ownShown !== null : null,
+  };
+}
+
+/** The session that shows your own pull request in place of its chat, and how it opened. */
+type OwnOpen = OpenAt & { session: string };
+
+/** Your own pull request, over the chat of the session that works on it, until another session or view shows. */
+function useOwnPull(selected: string | null) {
+  const [ownPull, setOwnPull] = useState<OwnOpen | null>(null);
+  useEffect(() => setOwnPull((open) => (open?.session === selected ? open : null)), [selected]);
+  return [ownPull, setOwnPull] as const;
+}
+
+/** The session of your own pull request, started if it has none; null when Settings has Claude read no code there. */
+const ownSession = ({ organization, repositoryId, id }: InboxPull) =>
+  bridge().pulls.own({ organization, repositoryId, id });
+
+/** Opening your own pull request: shows its session, and answers whether there is one. */
+async function openOwn(
+  pull: InboxPull,
+  show: (session: string) => void,
+  notice: (text: string) => void,
+): Promise<boolean> {
+  try {
+    const session = await ownSession(pull);
+    if (session !== null) show(session);
+    return session !== null;
+  } catch (err) {
+    notice(`Couldn't start a session for !${pull.id}: ${errorText(err)}`);
+    return false;
+  }
+}
+
+/** What the author view of your own pull request does: a fix goes to its session, which `showChat` then shows. */
+function yoursActions(
+  views: SessionViews,
+  sessions: readonly SessionSnapshot[],
+  showChat: (session: string) => void,
+  notice: (text: string) => void,
+): YoursActions {
+  const { seen, read, reply, fixState, push, bringIn, askReReview, suggest } = bridge().pulls;
+  return {
+    ...{ seen, read, reply, fixState, push, bringIn, askReReview, suggest },
+    fix: async (pull, thread, oneLine) => {
+      const id = await ownSession(pull);
+      if (id === null) throw new Error(`Settings › Accounts has Claude read no code in ${pull.repository}`);
+      showChat(id);
+      try {
+        await views.sendWhenRunning(id, fixMessage(pull, thread, oneLine));
+      } catch (err) {
+        notice(`The comment wasn't sent to the session: ${errorText(err)}`);
+        throw err;
+      }
+      return id;
+    },
+    ringOf: (id) => sessions.find((s) => s.info.id === id)?.ring ?? null,
+    onOpenSession: showChat,
+  };
 }
 
 /** Start review of a teammate's pull request: shows its session, and answers whether there is one. */
@@ -949,6 +1024,26 @@ function Reviews({
   );
 }
 
+/** Your own pull request over the chat of the session that works on it, while it is `open` there. */
+function OwnPullOver({
+  open,
+  ...rest
+}: { open: (OwnOpen & { pull: ReviewPull }) | null } & Omit<
+  ComponentProps<typeof OwnPull>,
+  "id" | "pull" | "asReviewer" | "thread"
+>) {
+  if (!open) return null;
+  return (
+    <div key={open.session} className="kd-window-review">
+      <Suspense fallback={null}>
+        <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
+          <OwnPull {...rest} id={open.session} pull={open.pull} asReviewer={open.asReviewer} thread={open.thread} />
+        </ReadAvatar>
+      </Suspense>
+    </div>
+  );
+}
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
@@ -984,11 +1079,19 @@ function App({ views }: { views: SessionViews }) {
   // An empty session's Continue: it shows a refusal beside the button.
   useEffect(() => views.onContinue(async (past) => setPicked(await bridge().history.reopen(past))), [views, setPicked]);
   const inbox = useInbox(setNotice);
-  const [reviewTab, setReviewing] = useState(false);
+  const [reviewTab, setReviewTab] = useState(false);
+  const [ownPull, setOwnPull] = useOwnPull(selected);
+  const setReviewing = useCallback(
+    (open: boolean) => {
+      setOwnPull(null);
+      setReviewTab(open);
+    },
+    [setOwnPull],
+  );
   // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
   const [pullOpen, setPullOpen] = useState<Reviewing | null>(null);
-  const pullState = usePullShown(sessions, selected, reviews, pullOpen, inbox, reviewTab);
-  const { pullShown, openReview, pullWords, reviewing, review } = pullState;
+  const pullState = usePullShown(sessions, selected, reviews, pullOpen, inbox, reviewTab, ownPull);
+  const { pullShown, openReview, pullWords, reviewing, review, ownShown, pullView, tab, covered } = pullState;
   // The row Esc goes back to in Pull requests, from a review session.
   const [pullRow, setPullRow] = useState<string | null>(null);
   // The session that asked for its Review tab, and at what, until that view has switched.
@@ -1001,7 +1104,7 @@ function App({ views }: { views: SessionViews }) {
         setReviewing(true);
         setAskReview({ id, ask });
       }),
-    [views, setPicked],
+    [views, setPicked, setReviewing],
   );
   // The session whose Review tab was last open: it stays mounted behind Session for scope and scroll; drafts persist in storage.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
@@ -1090,7 +1193,7 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => {
     if (reviewing) setReviewOpened(session);
   }, [reviewing, session]);
-  const stage = useStage(views, rows, session, reviewing);
+  const stage = useStage(views, rows, session, covered);
   // A session dropped on a pane, a row or its own row (WS4) is then the one shown, where it landed.
   const moveTo = useCallback(
     (id: string, to: Target) =>
@@ -1124,10 +1227,10 @@ function App({ views }: { views: SessionViews }) {
   // Back to CLI's confirmation is in the session's view, so a session not shown is shown first, out of its Review.
   const [backing, setBacking] = useState<string | null>(null);
   useEffect(() => {
-    if (backing === null || backing !== selected || reviewing) return;
+    if (backing === null || backing !== selected || covered) return;
     setBacking(null);
     backToCli(views, backing, setNotice);
-  }, [backing, selected, reviewing, views, setNotice]);
+  }, [backing, selected, covered, views, setNotice]);
   // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
   const onRename = () => shown && rename(shown.info.id);
   const onArchive = () => shown && archive(shown.info, setNotice);
@@ -1202,6 +1305,23 @@ function App({ views }: { views: SessionViews }) {
     },
     backKey: backKey(),
   };
+  const showChat = (id: string) => {
+    setReviewing(false);
+    setPicked(id);
+  };
+  const yours = yoursActions(views, sessions, showChat, setNotice);
+  const openPullSession = (pull: InboxPull, at: OpenAt) => {
+    if (pull.group !== "yours") return startReview(pull, sessions, setPicked, setNotice);
+    const show = (session: string) => {
+      setPicked(session);
+      setOwnPull({ session, ...at });
+    };
+    return openOwn(pull, show, setNotice);
+  };
+  const backToPulls = ({ organization, id }: ReviewPull) => {
+    setPullRow(`${organization}/${id}`);
+    setPicked(PULLS);
+  };
   const dropFolder = (folder: File) => startDropped(folder, setPicked, setNotice);
   const content = (
     <Window
@@ -1225,6 +1345,8 @@ function App({ views }: { views: SessionViews }) {
       onPalette={() => setOverlay("palette")}
       review={review}
       onReview={setReviewing}
+      pullView={pullView}
+      onPullView={() => session !== null && setOwnPull({ session, asReviewer: false, thread: null })}
       onTheme={() => switchTheme(setNotice)}
       onWindowControl={(action) => controlWindow(action, setNotice)}
       onSettings={() => void openSettings()}
@@ -1269,7 +1391,7 @@ function App({ views }: { views: SessionViews }) {
             done={shown.info.done === true}
             onMarkDone={onMarkDone}
             onArchive={onArchive}
-            onBackToCli={() => backToCli(views, shown.info.id, setNotice)}
+            onBackToCli={() => rowActions.backToCli(shown.info.id)}
             backKey={backKey()}
             onHandOff={onHandOff}
             starting={shown.starting}
@@ -1295,29 +1417,13 @@ function App({ views }: { views: SessionViews }) {
               now={now}
               onSignIn={openSettings}
               {...pullCalls}
-              startReview={(pull) => startReview(pull, sessions, setPicked, setNotice)}
+              startReview={openPullSession}
               row={pullRow}
               open={openPull}
               onOpened={() => setOpenPull(null)}
               onReviewing={setPullOpen}
               wrap={vim.listWrap}
-              yours={{
-                fix: async (pull, thread, oneLine) => {
-                  const id = await bridge().start(await bridge().pulls.fix(pull));
-                  started(id, fixMessage(pull, thread, oneLine));
-                  return id;
-                },
-                ringOf: (id) => sessions.find((s) => s.info.id === id)?.ring ?? null,
-                seen: bridge().pulls.seen,
-                read: bridge().pulls.read,
-                reply: bridge().pulls.reply,
-                fixState: bridge().pulls.fixState,
-                push: bridge().pulls.push,
-                bringIn: bridge().pulls.bringIn,
-                askReReview: bridge().pulls.askReReview,
-                suggest: bridge().pulls.suggest,
-                onOpenSession: setPicked,
-              }}
+              yours={yours}
             />
           </ReadAvatar>
         </Suspense>
@@ -1393,6 +1499,16 @@ function App({ views }: { views: SessionViews }) {
           </Suspense>
         </div>
       )}
+      <OwnPullOver
+        {...pullCalls}
+        open={ownShown}
+        inbox={inbox}
+        now={now}
+        yours={yours}
+        onReviewing={onReviewing}
+        onBack={backToPulls}
+        wrap={vim.listWrap}
+      />
       {selected === null && (
         <HomeView
           covered={starting}
@@ -1405,7 +1521,7 @@ function App({ views }: { views: SessionViews }) {
       {starting && <NewSession onClose={() => setStarting(false)} onError={setNotice} onStarted={started} />}
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
       <HandOffSheet handOff={handOff} notice={setNotice} onStarted={started} />
-      <Feedback view={viewName(selected, shown?.info, reviewing)} onSaved={setNotice} />
+      <Feedback view={viewName(selected, shown?.info, tab)} onSaved={setNotice} />
       <Overlays
         open={overlay}
         keys={vim.keys}
@@ -1451,7 +1567,7 @@ function App({ views }: { views: SessionViews }) {
         }}
       />
       {/* The shown session's view mounts in the stage; its Review tab and Needs you hide it. */}
-      <div className="kd-window-session" hidden={session === null || reviewing}>
+      <div className="kd-window-session" hidden={session === null || covered}>
         <StageStrip
           review={pullShown}
           split={stage !== null}
@@ -1488,10 +1604,7 @@ function App({ views }: { views: SessionViews }) {
               inbox={inbox}
               now={now}
               onReviewing={onReviewing}
-              onBack={({ organization, id }) => {
-                setPullRow(`${organization}/${id}`);
-                setPicked(PULLS);
-              }}
+              onBack={backToPulls}
               onDiscard={discardReview}
               onStart={(pull) => void startReview(pull, sessions, setPicked, setNotice)}
               wrap={vim.listWrap}

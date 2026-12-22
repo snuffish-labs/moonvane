@@ -9,7 +9,7 @@ import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { AzureDevOps, signInFile } from "@moonvane/azure-devops";
+import { AzureDevOps, type PullSession, signInFile } from "@moonvane/azure-devops";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
 import { listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
@@ -74,9 +74,9 @@ import { NeedsYou } from "./needs-you.js";
 import { Plans } from "./plans.js";
 import { pullChecks } from "./pull-checks.js";
 import { HostRegistry, QuitSequence } from "./quit.js";
-import { Reviews } from "./review.js";
+import { hasStart, Reviews } from "./review.js";
 import { KILL_MS, SessionPool } from "./session-pool.js";
-import { Sessions } from "./sessions.js";
+import { type ReviewPull, Sessions } from "./sessions.js";
 import {
   allowsPermission,
   appLogsDir,
@@ -282,14 +282,16 @@ const workspaceStore = new WorkspaceStore({
 });
 /** What sessions spent each day, for the usage popover. */
 const spend = spendFile(join(app.getPath("userData"), "spend.json"));
+const pullName = ({ id, title }: ReviewPull) => `!${id} ${title}`;
 /** Session display details for Needs you's Earlier history and the Status ring tray. */
 function sessionMeta(id: string): { sessionName: string; cwd: string; claudeSession: string | null } {
   const info = sessions?.list().find((s) => s.id === id);
   const cwd = info?.cwd ?? "";
   return {
     sessionName:
-      (info?.pull && `!${info.pull.id} ${info.pull.title}`) ??
+      (info?.pull && pullName(info.pull)) ??
       info?.title ??
+      (info?.own && pullName(info.own)) ??
       info?.task ??
       (cwd ? basename(cwd) : `Session ${id}`),
     cwd,
@@ -470,8 +472,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       },
       changed(list) {
         const activeIds = new Set(list.map((s) => s.id));
-        // A read-only session changes nothing to review.
-        for (const s of list) if (!s.readOnly) void reviews.track(s.id, s.cwd);
+        for (const s of list) if (hasStart(s)) void reviews.track(s.id, s.cwd);
         reviews.prune(activeIds);
         for (const id of describeGen.keys()) if (!activeIds.has(id)) describeGen.delete(id);
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
@@ -1038,15 +1039,21 @@ app.whenReady().then(async () => {
       ),
     );
     const isPage = (e: IpcMainEvent | IpcMainInvokeEvent) => fromPage(e, PAGE_URL);
-    const startReview = (found: NonNullable<ReturnType<typeof devOps.review>>, resume: string | null) => {
-      const { organization, repositoryId, id: number, title, repository, source } = found.pull;
-      const about = { organization, repositoryId, id: number, title, repository, source };
-      const { id, ready } = all.review(found.cwd, about, found.checkout, resume);
-      const failed = showFailure(`Claude couldn't start in the review of !${number}`, `starting session ${id}`);
+    const reviewPullOf = ({ pull }: PullSession): ReviewPull => {
+      const { organization, repositoryId, id, title, repository, source } = pull;
+      return { organization, repositoryId, id, title, repository, source };
+    };
+    const showStart = ({ id, ready }: { id: string; ready: Promise<void> }, what: string) => {
+      const failed = showFailure(`Claude couldn't start ${what}`, `starting session ${id}`);
       // Archived or quit while it started: that is no failure to show.
       ready.catch((err: unknown) => quitting || !all.list().some((s) => s.id === id) || failed(err));
       return id;
     };
+    const startReview = (found: PullSession, resume: string | null) =>
+      showStart(
+        all.review(found.cwd, reviewPullOf(found), found.checkout, resume),
+        `in the review of !${found.pull.id}`,
+      );
     const sessionsApi = serveSessions({
       ipcMain: ipc,
       handle,
@@ -1147,8 +1154,9 @@ app.whenReady().then(async () => {
       fromPage: isPage,
       fromPanel,
       devOps,
-      knownFolders,
       startReview: (found) => startReview(found, null),
+      startOwn: (found) =>
+        showStart(all.own(found.cwd, reviewPullOf(found), found.checkout), `on your pull request !${found.pull.id}`),
       reviewSent: (pull) => all.reviewSent(pull),
       repoFileLink: (repoKey, path, line) => settingsStore.repoFileLink(repoKey, path, line),
       repoCheckouts: () => settingsStore.current.repoCheckouts,

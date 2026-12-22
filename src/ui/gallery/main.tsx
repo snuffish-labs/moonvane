@@ -650,6 +650,8 @@ function WindowSample() {
         pulls={pullsCount(inboxSample)}
         pullsStatus={null}
         review={false}
+        pullView={null}
+        onPullView={() => undefined}
         onReview={() => undefined}
         onTheme={() => undefined}
         onSettings={() => undefined}

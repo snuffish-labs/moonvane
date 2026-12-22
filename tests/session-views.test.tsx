@@ -46,7 +46,8 @@ vi.mock("../src/renderer/session/session-client.js", () => ({
       id,
       open: () => calls.open++,
       close: () => calls.close++,
-      sendChat: (text: string) => sent.push({ id, type: "chat", text }),
+      sendChat: (text: string, _images: unknown[] = [], behind = false) =>
+        sent.push({ id, type: "chat", text, ...(behind ? { behind } : {}) }),
       send: (m: Record<string, unknown>) => {
         sent.push({ id, ...m });
         if (m.type === "send") return;
@@ -229,10 +230,23 @@ describe("SessionViews", () => {
     await Promise.all([unlisted, starting]);
     expect(sent).toEqual([
       { id: "1", type: "send", text: "Fix the login" },
-      { id: "1", type: "send", text: "And the logout" },
+      { id: "1", type: "chat", text: "And the logout", behind: true },
     ]);
     await views.sendFirst("1", "Thanks");
     expect(sent).toHaveLength(3);
+  });
+
+  it("sends to a starting session once it runs, and to a running one behind its turn", async () => {
+    const views = new SessionViews();
+    views.sync([info("1", "starting")]);
+    const first = views.sendWhenRunning("1", "Fix the login");
+    views.sync([info("1", "running")]);
+    await first;
+    await views.sendWhenRunning("1", "And the logout");
+    expect(sent).toEqual([
+      { id: "1", type: "send", text: "Fix the login" },
+      { id: "1", type: "chat", text: "And the logout" },
+    ]);
   });
 
   it("fails a first message when its session stops or leaves the list before it runs", async () => {

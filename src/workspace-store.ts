@@ -242,6 +242,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     done = false,
     readOnly = false,
     pull = null,
+    own = null,
     head = null,
     push = null,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
@@ -269,12 +270,13 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     done,
     readOnly,
     pull: pullOf(pull, file),
+    own: pullOf(own, file),
     head,
     push: pushOf(push, file),
   };
 }
 
-/** The pull request a session reviews (decision 0050); null for any other session. */
+/** The pull request a session reviews (decision 0050), or your own it works on (decision 0054); null for neither. */
 function pullOf(value: unknown, file: string): ReviewPull | null {
   if (value === null) return null;
   const { organization, repositoryId, id, title, repository, source } =
