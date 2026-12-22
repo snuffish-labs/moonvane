@@ -9,8 +9,11 @@ import {
   resolveVarPath,
   webAddress,
 } from "@moonvane/dsl";
-import { type MouseEvent, useMemo, useState } from "react";
+import { Copy, WrapText } from "lucide-react";
+import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
+import { copyText, ReportButton } from "../../ui/components/ReportButton.js";
 import { grammarOfFence, languageOf, type Token, useColouredText } from "../review/highlight.js";
 import { Badge } from "./Badge.js";
 import { Icon } from "./Icon.js";
@@ -336,9 +339,27 @@ function diffPrefixOf(line: string, isDiff: boolean): string {
   return line.startsWith("+") || line.startsWith("-") || line.startsWith(" ") ? (line[0] ?? "") : "";
 }
 
+/**
+ * The number a line shows: its place in the block, or in a diff its place in the new file, which its hunk's head gives.
+ * A line that isn't in the new file has none (one it removes, or git's own `\ No newline`), and a diff without hunk heads has none at all.
+ */
+function shownNumbers(lines: readonly string[], isDiff: boolean): (number | null)[] {
+  if (!isDiff) return lines.map((_, i) => i + 1);
+  let next: number | null = null;
+  return lines.map((line, i) => {
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(line);
+    // The next file's head ends the hunk. Its own count can't say so: a diff written by hand often has it wrong.
+    const head = line.startsWith("diff --git ") || (line.startsWith("--- ") && lines[i + 1]?.startsWith("+++ "));
+    if (hunk) next = Number(hunk[1]);
+    else if (head) next = null;
+    return next === null || hunk || /^[-\\]/.test(line) ? null : next++;
+  });
+}
+
 function CodeLineRow({
   raw,
   lineNum,
+  shownNum,
   isDiff,
   showLines,
   canCommentLines,
@@ -347,7 +368,9 @@ function CodeLineRow({
   onLineClick,
 }: {
   raw: string;
+  /** Its place in the block, which a comment on it names. */
   lineNum: number;
+  shownNum: number | null;
   isDiff: boolean;
   showLines: boolean;
   canCommentLines: boolean;
@@ -358,6 +381,7 @@ function CodeLineRow({
   const kind = isDiff ? diffKindOf(raw) : undefined;
   const prefix = diffPrefixOf(raw, isDiff);
   const interactiveNum = canCommentLines || Boolean(commentNote);
+  const name = shownNum === null ? `Comment on diff line ${lineNum}` : `Comment on line ${shownNum}`;
 
   return (
     <span className="kd-surf-code-line" data-diff-line={kind} data-commented={commentNote ? "true" : undefined}>
@@ -366,15 +390,15 @@ function CodeLineRow({
           <button
             type="button"
             className="kd-surf-line-num kd-surf-line-btn"
-            aria-label={`Comment on line ${lineNum}`}
-            title={commentNote ?? `Comment on line ${lineNum} (Shift+click for range)`}
+            aria-label={name}
+            title={commentNote ?? `${name} (Shift+click for range)`}
             onClick={(e) => onLineClick(lineNum, e)}
           >
-            {commentNote ? "●" : lineNum}
+            {commentNote ? "●" : (shownNum ?? "·")}
           </button>
         ) : (
           <span className="kd-surf-line-num" aria-hidden="true">
-            {lineNum}
+            {shownNum}
           </span>
         ))}
       {prefix && <span className="kd-surf-diff-sign">{prefix}</span>}
@@ -395,6 +419,183 @@ export function bodyOf(node: DslNode, scope: EvalScope): string {
   return typeof bound === "string" ? bound : JSON.stringify(bound, null, 2);
 }
 
+/** In Comment mode, a click on a line's number comments on it, and Shift and a click on the lines from the last one to it. */
+function useLineComments(node: DslNode, ctx: RenderCtx) {
+  const [anchorLine, setAnchorLine] = useState<number | null>(null);
+  const target = itemTargetOf(node.id, ctx);
+  const onLineClick = (lineNum: number, e: MouseEvent<HTMLButtonElement>) => {
+    if (!target || ctx.readOnly) return;
+    e.stopPropagation();
+    if (e.shiftKey && anchorLine !== null && anchorLine !== lineNum) {
+      const start = Math.min(anchorLine, lineNum);
+      const end = Math.max(anchorLine, lineNum);
+      ctx.state.setActiveCommentTarget(`${target}:${start}-${end}`);
+      return;
+    }
+    setAnchorLine(lineNum);
+    ctx.state.setActiveCommentTarget(`${target}:${lineNum}`);
+  };
+  return {
+    target,
+    canCommentLines: !ctx.readOnly && Boolean(target) && ctx.state.draft.mode === "comment",
+    onLineClick,
+  };
+}
+
+/** Whether lines are wider than the block (`wide`), and whether any goes on past its right edge as it is scrolled now (`runsOn`). */
+function useRunsOn(changes: unknown) {
+  const pre = useRef<HTMLPreElement>(null);
+  const [wide, setWide] = useState(false);
+  const [runsOn, setRunsOn] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new text or colours change the width without a resize.
+  useEffect(() => {
+    const el = pre.current;
+    if (!el) return;
+    const look = () => {
+      const past = el.scrollWidth - el.clientWidth;
+      setWide(past > 1);
+      setRunsOn(past - el.scrollLeft > 1);
+    };
+    look();
+    const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(look);
+    resized?.observe(el);
+    el.addEventListener("scroll", look, { passive: true });
+    return () => {
+      resized?.disconnect();
+      el.removeEventListener("scroll", look);
+    };
+  }, [changes]);
+  return { pre, wide, runsOn };
+}
+
+/** What a block is, when it says so: its file, or its language and, for a diff, how many lines come and go. */
+function CodeTitle({
+  file,
+  lang,
+  diff,
+}: {
+  file: string | undefined;
+  lang: string | null;
+  diff: readonly string[] | null;
+}) {
+  const count = (kind: DiffKind) => diff?.filter((line) => diffKindOf(line) === kind).length;
+  const { folder, name } = splitPath(file ?? "");
+  return (
+    <>
+      {file && <Icon name={diff ? "git-commit-horizontal" : "file-code"} />}
+      <span className="kd-surf-code-name" title={file}>
+        <span className="kd-surf-code-folder">{folder}</span>
+        <wbr />
+        {file ? name : (lang ?? (diff ? null : "Text"))}
+      </span>
+      {diff && (
+        <span className="kd-surf-code-counts">
+          <span data-diff-line="add">+{count("add")}</span> <span data-diff-line="del">−{count("del")}</span>
+        </span>
+      )}
+    </>
+  );
+}
+
+function CodeLines({
+  node,
+  ctx,
+  rawLines,
+  coloured,
+  showLines,
+}: {
+  node: DslNode;
+  ctx: RenderCtx;
+  rawLines: readonly string[];
+  coloured: ReturnType<typeof useColouredText>["lines"];
+  showLines: boolean;
+}) {
+  const isDiff = node.kind === "diff";
+  const shown = useMemo(() => shownNumbers(rawLines, isDiff), [rawLines, isDiff]);
+  const { target, canCommentLines, onLineClick } = useLineComments(node, ctx);
+  const { comments } = ctx.state.draft;
+  return rawLines.map((raw, i) => {
+    const lineNum = i + 1;
+    const commentKey = lineCommentMatch(comments, target, lineNum);
+    return (
+      <CodeLineRow
+        // biome-ignore lint/suspicious/noArrayIndexKey: 1-based line position is line identity
+        key={i}
+        raw={raw}
+        lineNum={lineNum}
+        shownNum={shown[i] ?? null}
+        isDiff={isDiff}
+        showLines={showLines && (canCommentLines || shown.some((n) => n !== null))}
+        canCommentLines={canCommentLines}
+        commentNote={commentKey ? comments[commentKey] : undefined}
+        tokens={coloured[i] ?? [{ text: diffPrefixOf(raw, isDiff) ? raw.slice(1) : raw }]}
+        onLineClick={onLineClick}
+      />
+    );
+  });
+}
+
+/** What a reader can do with the code: wrap its lines, when some don't fit (`wrap`), and copy it. */
+function CodeTools({ body, wrap }: { body: string; wrap: { on: boolean; toggle: () => void } | null }) {
+  return (
+    <span className="kd-surf-code-tools">
+      {wrap && (
+        <Button variant="quiet" aria-pressed={wrap.on} onClick={wrap.toggle}>
+          <WrapText className="kd-surf-icon" aria-hidden="true" />
+          Wrap
+        </Button>
+      )}
+      <ReportButton
+        label="Copy"
+        icon={<Copy className="kd-surf-icon" aria-hidden="true" />}
+        variant="quiet"
+        run={() => copyText(body, "Copied.", "the code")}
+      />
+    </span>
+  );
+}
+
+/** A block's code, line by line and in its colours. `lang` is the language it names, unless that is plain text. */
+function useCode(node: DslNode, scope: EvalScope) {
+  const file = strOf(node.props.file, scope);
+  const said = strOf(node.props.lang, scope);
+  const showLines = node.props.lines ? Boolean(resolveVal(node.props.lines, scope)) : true;
+  // The closing quotes of a body stand on a line of their own, which isn't a line of the code.
+  const body = bodyOf(node, scope).replace(/\n$/, "");
+  const isDiff = node.kind === "diff";
+
+  const rawLines = useMemo(() => body.split("\n"), [body]);
+  const highlightInput = useMemo(
+    () => (isDiff ? rawLines.map((line) => (diffPrefixOf(line, true) ? line.slice(1) : line)).join("\n") : body),
+    [isDiff, rawLines, body],
+  );
+  const grammar = resolveGrammar(said, file);
+  const { lines: coloured } = useColouredText(highlightInput, grammar);
+  return {
+    body,
+    file,
+    lang: said && !/^(text|txt|plain|plaintext)$/i.test(said) ? said : null,
+    grammar,
+    isDiff,
+    showLines,
+    rawLines,
+    coloured,
+  };
+}
+
+/** A block's head: what it is, then `tools`. In a mockup a plain block has neither, so only its `children`. */
+function CodeHead(props: { code: ReturnType<typeof useCode>; tools: ReactNode; children: ReactNode }) {
+  const { file, lang, isDiff, rawLines } = props.code;
+  if (!file && !lang && !isDiff && !props.tools) return props.children;
+  return (
+    <div className="kd-surf-code-head">
+      <CodeTitle file={file} lang={lang} diff={isDiff ? rawLines : null} />
+      {props.tools}
+      {props.children}
+    </div>
+  );
+}
+
 /**
  * Shiki Web Worker syntax-highlighted `code` and `diff` primitive with optional line numbers and line-range comments.
  * The body is the positional string, or else `value=` (often `$data.*`), so Claude can bind code it already holds.
@@ -412,68 +613,40 @@ export function ShikiCodeNode({
   attrs: Record<string, string | undefined>;
   headerPin: React.ReactNode;
 }) {
-  const file = strOf(node.props.file, scope);
-  const lang = strOf(node.props.lang, scope);
-  const showLines = node.props.lines ? Boolean(resolveVal(node.props.lines, scope)) : true;
-  const body = bodyOf(node, scope);
-  const isDiff = node.kind === "diff";
-  const [anchorLine, setAnchorLine] = useState<number | null>(null);
-
-  const rawLines = useMemo(() => body.split("\n"), [body]);
-  const highlightInput = useMemo(
-    () => (isDiff ? rawLines.map((line) => (diffPrefixOf(line, true) ? line.slice(1) : line)).join("\n") : body),
-    [isDiff, rawLines, body],
+  const code = useCode(node, scope);
+  const { body, file, grammar, isDiff, showLines, rawLines, coloured } = code;
+  const [wrap, setWrap] = useState(false);
+  const { pre, wide, runsOn } = useRunsOn(coloured);
+  const one = rawLines.length === 1 && !file && !isDiff;
+  // A line on its own always wraps.
+  const canWrap = !one && (wide || wrap);
+  // A mockup's code is part of the picture.
+  const tools = ctx.mockup ? null : (
+    <CodeTools body={body} wrap={canWrap ? { on: wrap, toggle: () => setWrap(!wrap) } : null} />
   );
-  const grammar = resolveGrammar(lang, file);
-  const { lines: coloured } = useColouredText(highlightInput, grammar);
-  const target = itemTargetOf(node.id, ctx);
-  const canCommentLines = !ctx.readOnly && Boolean(target) && ctx.state.draft.mode === "comment";
-
-  const handleLineClick = (lineNum: number, e: MouseEvent<HTMLButtonElement>) => {
-    if (!target || ctx.readOnly) return;
-    e.stopPropagation();
-    if (e.shiftKey && anchorLine !== null && anchorLine !== lineNum) {
-      const start = Math.min(anchorLine, lineNum);
-      const end = Math.max(anchorLine, lineNum);
-      ctx.state.setActiveCommentTarget(`${target}:${start}-${end}`);
-      return;
-    }
-    setAnchorLine(lineNum);
-    ctx.state.setActiveCommentTarget(`${target}:${lineNum}`);
-  };
 
   return (
-    <div className="kd-surf-code" data-kind={node.kind} {...attrs}>
-      {(file || lang || headerPin) && (
-        <div className="kd-surf-code-head">
-          <span>{file ?? lang ?? node.kind}</span>
+    <div className="kd-surf-code" data-kind={node.kind} data-one={one || undefined} {...attrs}>
+      {!one && (
+        <CodeHead code={code} tools={tools}>
           {headerPin}
-        </div>
+        </CodeHead>
       )}
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys. */}
-      <pre className="kd-surf-pre" tabIndex={0}>
+      <pre
+        ref={pre}
+        className="kd-surf-pre"
+        data-wrap={wrap || one || undefined}
+        data-runs-on={runsOn || undefined}
+        data-shell={(one && grammar === "bash" && !body.startsWith("$")) || undefined}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
+        tabIndex={0}
+      >
         <code>
-          {rawLines.map((raw, i) => {
-            const lineNum = i + 1;
-            const commentKey = lineCommentMatch(ctx.state.draft.comments, target, lineNum);
-            const fallbackText = diffPrefixOf(raw, isDiff) ? raw.slice(1) : raw;
-            return (
-              <CodeLineRow
-                // biome-ignore lint/suspicious/noArrayIndexKey: 1-based line position is line identity
-                key={i}
-                raw={raw}
-                lineNum={lineNum}
-                isDiff={isDiff}
-                showLines={showLines}
-                canCommentLines={canCommentLines}
-                commentNote={commentKey ? ctx.state.draft.comments[commentKey] : undefined}
-                tokens={coloured[i] ?? [{ text: fallbackText }]}
-                onLineClick={handleLineClick}
-              />
-            );
-          })}
+          <CodeLines node={node} ctx={ctx} rawLines={rawLines} coloured={coloured} showLines={showLines && !one} />
         </code>
       </pre>
+      {one && tools}
+      {one && headerPin}
     </div>
   );
 }
