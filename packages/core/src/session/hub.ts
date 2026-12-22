@@ -28,7 +28,7 @@ import { Tabs } from "../tabs.js";
 import { Transcript } from "../transcript.js";
 import { AgentStatus, type AuthState } from "./agent-status.js";
 import { bashContext, runShell, type ShellFn } from "./bash.js";
-import { checkImages, checkMessage, SESSION_CAPS } from "./caps.js";
+import { capResult, checkImages, checkMessage, SESSION_CAPS } from "./caps.js";
 import { AGENT_STOPPED, type HubCore, replyError, type SessionAgent, type SessionClient } from "./hub-core.js";
 import { type PendingAsker, settle } from "./pending-work.js";
 import {
@@ -111,7 +111,7 @@ function capChunk(chunk: StreamChunk): StreamChunk {
   if (chunk.type !== EventType.TOOL_CALL_RESULT) return chunk;
   const content = (chunk as { content?: unknown }).content;
   if (typeof content !== "string" || content.length <= SESSION_CAPS.value) return chunk;
-  return { ...chunk, content: `${content.slice(0, SESSION_CAPS.value)}…` } as StreamChunk;
+  return { ...chunk, content: capResult(content, SESSION_CAPS.value) } as StreamChunk;
 }
 
 function endOf(chunk: StreamChunk): TurnEnd {

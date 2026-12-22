@@ -16,6 +16,7 @@ import {
   type TurnEnd,
   type TurnInfo,
 } from "./protocol.js";
+import { capResult } from "./session/caps.js";
 
 /** Sessions the History panel lists, and the messages a preview or a switch loads. */
 const LIST_LIMIT = 300;
@@ -115,8 +116,6 @@ const unescapeTags = (s: string) => s.replace(/<\\\/(bash-input|bash-stdout|bash
 
 type Block = { type?: string; [k: string]: unknown };
 
-const cap = (s: string) => (s.length > OUTPUT_LIMIT ? `${s.slice(0, OUTPUT_LIMIT)}…` : s);
-
 function resultText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
@@ -137,7 +136,7 @@ function userPart(b: Block, open: UIMessage | null): MessagePart | null {
     open?.parts.push({
       type: "tool-result",
       toolCallId: String(b.tool_use_id ?? ""),
-      content: cap(resultText(b.content)),
+      content: capResult(resultText(b.content), OUTPUT_LIMIT),
       state: b.is_error ? "error" : "complete",
     });
     return null;
