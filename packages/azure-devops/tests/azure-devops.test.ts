@@ -1781,6 +1781,12 @@ describe("a search of all items", () => {
     expect(await d.avatar(person)).toMatch(/^data:image\/png/);
   });
 
+  it("by number is in every organization the sign-in reaches, once there is one", async () => {
+    await expect(devOps().d.organizations()).rejects.toThrow("not signed in");
+    const { d } = await following(one, reading);
+    expect(await d.organizations()).toEqual(expect.arrayContaining(["shop"]));
+  });
+
   it("ends when the next one starts, and at Sign out", async () => {
     const query = vi.fn(
       (init?: RequestInit) =>

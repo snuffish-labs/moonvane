@@ -56,6 +56,7 @@ import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { workCount, workWords } from "./devops/groups.js";
+import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { useOpenItems } from "./devops/open-items.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
@@ -581,7 +582,12 @@ function PaletteOverlay(props: {
   const records = usePastRecords(bridge().history, props.folder, props.onError);
   return (
     <Suspense fallback={null}>
-      <Palette items={paletteItems({ ...props.palette, records })} onClose={props.onClose} />
+      <Palette
+        items={paletteItems({ ...props.palette, records })}
+        devOps={bridge().items}
+        openItem={props.palette.openItem}
+        onClose={props.onClose}
+      />
     </Suspense>
   );
 }
@@ -1295,6 +1301,14 @@ function App({ views }: { views: SessionViews }) {
   jump.current = land;
   useEffect(() => bridge().needsYou.onJump((id) => jump.current(id)), []);
   useEffect(() => bridge().needsYou.onChime(chime), []);
+  // From the palette: over what is open in DevOps, so Esc goes to My work.
+  const openItem = useCallback(
+    ({ organization, id, title }: OpenItem) => {
+      setWorkOpen([{ organization, id, title }]);
+      setPicked(DEVOPS);
+    },
+    [setWorkOpen, setPicked],
+  );
   const homeDraft = useHomeDraft();
   // Every way to a new session: home, on `folder` or on the one it has.
   const openHome = (folder?: string) => {
@@ -1734,6 +1748,8 @@ function App({ views }: { views: SessionViews }) {
             setOpenPull({ key, thread: null });
             setPicked(PULLS);
           },
+          work,
+          openItem,
           openCard: (item) => {
             setOpenCard(item.card.id);
             setPicked(NEEDS_YOU);
