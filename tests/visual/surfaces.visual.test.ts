@@ -48,6 +48,16 @@ afterAll(async () => {
 });
 
 describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
+  it.each(["mocha", "latte"] as const)("draws links in a table, rows and buttons in %s", async (mode) => {
+    const { locator: surf, selector } = surfaceIn(mode, "Open pull requests");
+    await surf.scrollIntoViewIfNeeded();
+    expect(await surf.getByRole("link").count()).toBe(6);
+    // A row's own fill while pointed at is where its title is hardest to read.
+    await surf.locator("a.kd-surf-row").first().hover();
+    await expectNoSeriousAxe(selector);
+    await surf.screenshot({ path: resolve(shots, `surface-links-${mode}.png`) });
+  });
+
   it.each(["mocha", "latte"] as const)("fits each diagram label inside its node in %s", async (mode) => {
     const { locator: surf, selector } = surfaceIn(mode, "Release flow");
     await surf.scrollIntoViewIfNeeded();

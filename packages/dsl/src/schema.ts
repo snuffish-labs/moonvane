@@ -85,6 +85,7 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
       tooltip: { type: "string" },
       disabled: { type: "any" },
       "on-click": { type: "action" },
+      href: { type: "string" },
     },
     leaf: true,
   },
@@ -122,6 +123,7 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
       badge: { type: "string" },
       kbd: { type: "string" },
       "on-click": { type: "action" },
+      href: { type: "string" },
     },
   },
   code: {
@@ -140,6 +142,7 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
       filter: { type: "var" },
       empty: { type: "string" },
       limit: { type: "number" },
+      link: { type: "string" },
     },
     leaf: true,
   },
@@ -355,6 +358,24 @@ function validateSource(ctx: ValidateCtx, node: DslNode, spec: PrimitiveSpec): v
   }
 }
 
+/** `value` as the address of a web page a surface may link to, or null: only `https`, whoever wrote it. */
+export function webAddress(value: unknown): string | null {
+  return typeof value === "string" && /^https:\/\/[^\s/?#\\][^\s\\]*$/i.test(value) ? value : null;
+}
+
+/** A click does one thing: it opens the page, runs the action or edits the label. */
+function validateLink(ctx: ValidateCtx, node: DslNode, spec: PrimitiveSpec): void {
+  const { href, editable } = node.props;
+  if (!spec.props.href || !href) return;
+  const written = asTextValue(href);
+  if (written !== null && webAddress(written) === null) {
+    addDiag(ctx, "invalid-link", `Prop 'href' on <${node.kind}> must be a full https:// address`, node);
+  }
+  if (node.props["on-click"] || (editable?.kind === "boolean" && editable.value)) {
+    addDiag(ctx, "invalid-link", `<${node.kind}> can't have both 'href' and 'on-click' or 'editable'`, node);
+  }
+}
+
 function isFeedName(name: string | null): name is FeedName {
   return FEED_NAMES.some((f) => f === name);
 }
@@ -451,6 +472,7 @@ function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: 
     validateProp(ctx, node, key, val, spec);
   }
   validateSource(ctx, node, spec);
+  validateLink(ctx, node, spec);
   validateFeeds(ctx, node);
 
   if (spec.leaf && node.children.length > 0) {

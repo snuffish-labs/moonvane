@@ -7,11 +7,13 @@ import {
   type EvalScope,
   type JsonValue,
   resolveVarPath,
+  webAddress,
 } from "@moonvane/dsl";
 import { type MouseEvent, useMemo, useState } from "react";
 import { Code } from "../../ui/components/Diff.js";
 import { grammarOfFence, languageOf, type Token, useColouredText } from "../review/highlight.js";
 import { itemTargetOf, type RenderCtx } from "./primitives.js";
+import { SurfaceLink } from "./SurfaceLink.js";
 
 const MAX_TABLE_ROWS = 500;
 
@@ -52,11 +54,19 @@ function cellSortValue(row: JsonValue, col: string): number | string {
   return String(row ?? "").toLowerCase();
 }
 
-function inferColumns(rows: readonly JsonValue[], explicit: readonly string[]): string[] {
+/** The page a row's first cell with text opens: what the row holds under `key`, when that is a web address. */
+function rowLink(row: JsonValue, key: string | undefined): string | null {
+  return key === undefined || !row || typeof row !== "object" || Array.isArray(row) ? null : webAddress(row[key]);
+}
+
+const linkedCol = (row: JsonValue, cols: readonly string[]) => cols.find((col) => cellText(row, col) !== "");
+
+function inferColumns(rows: readonly JsonValue[], explicit: readonly string[], linkKey: string | undefined): string[] {
   if (explicit.length > 0) return [...explicit];
   const first = rows[0];
   if (first && typeof first === "object" && !Array.isArray(first)) {
-    return Object.keys(first);
+    const keys = Object.keys(first);
+    return keys.length > 1 ? keys.filter((key) => key !== linkKey) : keys;
   }
   return ["value"];
 }
@@ -106,9 +116,10 @@ export function TableNode({
   const allRows = Array.isArray(rawRows) ? rawRows : [];
   const limit = Math.max(1, Math.min(MAX_TABLE_ROWS, Number(resolveVal(node.props.limit, scope)) || MAX_TABLE_ROWS));
   const capped = allRows.slice(0, limit);
+  const linkKey = strOf(node.props.link, scope);
   const cols = useMemo(
-    () => inferColumns(capped, listStringsOf(node.props.cols, scope)),
-    [capped, node.props.cols, scope],
+    () => inferColumns(capped, listStringsOf(node.props.cols, scope), linkKey),
+    [capped, node.props.cols, scope, linkKey],
   );
 
   const sortBind = node.props.sort;
@@ -174,9 +185,21 @@ export function TableNode({
             visible.map((row, idx) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: table rows may be anonymous JSON records
               <tr key={idx}>
-                {cols.map((col) => (
-                  <td key={col}>{cellText(row, col)}</td>
-                ))}
+                {cols.map((col) => {
+                  const text = cellText(row, col);
+                  const href = col === linkedCol(row, cols) ? rowLink(row, linkKey) : null;
+                  return (
+                    <td key={col}>
+                      {href ? (
+                        <SurfaceLink className="kd-surf-link" href={href}>
+                          {text}
+                        </SurfaceLink>
+                      ) : (
+                        text
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             ))
           )}

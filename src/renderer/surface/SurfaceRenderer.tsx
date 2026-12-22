@@ -489,7 +489,9 @@ export function SurfaceRenderer({
         state.togglePick(choice.id, false);
         return;
       }
-      if (e.key === "Enter" && summary.recommended && !(e.target instanceof HTMLButtonElement)) {
+      // Enter on a button or link is that control's own.
+      const onControl = e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement;
+      if (e.key === "Enter" && summary.recommended && !onControl) {
         e.preventDefault();
         acceptRecommended();
       }

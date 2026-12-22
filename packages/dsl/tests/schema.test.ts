@@ -176,6 +176,35 @@ describe("parseAndValidateSurface", () => {
   });
 });
 
+describe("links", () => {
+  const codesOf = (body: string) =>
+    parseAndValidateSurface(`surface "s" title="S" { ${body} }`).diagnostics.map((d) => d.code);
+
+  it("takes an https address, written out or from data", () => {
+    expect(codesOf('row title="A" href="https://example.com/1"')).toEqual([]);
+    expect(codesOf('each in=$data.pulls { button label="Open" href=$item.url }')).toEqual([]);
+    expect(codesOf('table from=$data.pulls cols=["Title"] link="url"')).toEqual([]);
+  });
+
+  it.each([
+    "http://example.com",
+    "javascript:alert(1)",
+    "file:///etc/passwd",
+    "claude://x",
+    "example.com",
+    "https://",
+    "https:// a",
+    "",
+  ])("refuses '%s'", (address) => {
+    expect(codesOf(`row title="A" href="${address}"`)).toEqual(["invalid-link"]);
+  });
+
+  it("refuses a link that a click would also do something else on", () => {
+    expect(codesOf('button label="A" href="https://example.com" on-click=emit("a")')).toEqual(["invalid-link"]);
+    expect(codesOf('button label="A" href="https://example.com" editable=true')).toEqual(["invalid-link"]);
+  });
+});
+
 describe("feeds", () => {
   const open = (props: string) => parseAndValidateSurface(`surface "tree" title="Tree" ${props} { text "x" }`);
 
