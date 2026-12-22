@@ -174,6 +174,10 @@ const PHASE_NEXT = "phase:next";
 const FEEDBACK_OPEN = "feedback:open";
 const PULLS_CHANGED = "pulls:changed";
 const PULLS_COMMENTS_CHANGED = "pulls:comments-changed";
+/** Your open work items (src/shared/ipc.ts's WorkBridge; written in src/preload/preload.cts too). */
+const WORK_GET = "work:get";
+const WORK_CHANGED = "work:changed";
+const WORK_READ = "work:read";
 /** The Needs you queue's push channels (src/shared/ipc.ts's NeedsYouBridge; written in src/preload/preload.cts too). */
 const NEEDS_YOU_QUEUE = "needs-you:queue";
 const NEEDS_YOU_JUMP = "needs-you:jump";
@@ -947,6 +951,7 @@ devOps.onChange((inbox, added) => {
     alerts.onCommentsChanged(comments, added);
   }
 });
+devOps.onWork((work) => win?.webContents.send(WORK_CHANGED, work));
 
 const setMenu = (): void => windows.setMenu();
 
@@ -1153,6 +1158,8 @@ app.whenReady().then(async () => {
         diagnostics(currentVersions(), sessions?.list() ?? [], app.getPath("logs"), await readFile(log.path, "utf8")),
       log,
     });
+    handle(WORK_GET, () => devOps.workState());
+    handle(WORK_READ, () => devOps.readWorkNow());
     servePulls({
       ipcMain: ipc,
       handle,

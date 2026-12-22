@@ -1091,7 +1091,7 @@ look.
 - **TL5.** Redraw code, diffs and folder trees in surfaces
   ([#1100](https://github.com/snuffish-labs/moonvane/issues/1100)).
 
-- **TL6.** Redraw controls and progress in surfaces
+- ✓ **TL6.** Redraw controls and progress in surfaces
   ([#1101](https://github.com/snuffish-labs/moonvane/issues/1101)).
 
 - **TL7.** Redraw cards and layout in surfaces ([#1102](https://github.com/snuffish-labs/moonvane/issues/1102)).
@@ -1193,6 +1193,52 @@ With Claude:
 
 - **DO21.** Point out my tasks that nobody has touched
   ([#1140](https://github.com/snuffish-labs/moonvane/issues/1140)).
+
+## PL · Pull requests by what's next
+
+The Pull requests view says what to review next and why, and which of your own need something. Snuffish picked *A · By
+what's next* on [the canvas](https://claude.ai/artifact/3oL65aw6AgYM32nBZzwXVw) and approved the
+[build plan](https://claude.ai/artifact/5ZH5EaVjeiw3okqkLLjzBd) on 2026-12-22
+([decision 0060](../decisions/0060-pull-requests-by-whats-next.md)); tracking issue
+[#1143](https://github.com/snuffish-labs/moonvane/issues/1143). The boards are `PL-*` in [`boards/`](boards/README.md),
+and each issue names its own. PL1 to PL3 go in order. After them PL4, PL5, PL6 and PL9 (the list) can run beside PL8,
+PL10 and PL11 (the data behind it). PL7 comes after those, and PL12 last.
+
+- **PL1.** Say what to review next in the pull request inbox, and why
+  ([#1144](https://github.com/snuffish-labs/moonvane/issues/1144)).
+
+- **PL2.** Show the pull requests as one list with a sentence on top
+  ([#1145](https://github.com/snuffish-labs/moonvane/issues/1145)).
+
+- **PL3.** Open a pull request in place in the list
+  ([#1146](https://github.com/snuffish-labs/moonvane/issues/1146)).
+
+- **PL4.** Show what Claude found on each pull request row
+  ([#1147](https://github.com/snuffish-labs/moonvane/issues/1147)).
+
+- **PL5.** Show stacks in order, and dependency updates together
+  ([#1148](https://github.com/snuffish-labs/moonvane/issues/1148)).
+
+- **PL6.** Find, group, sort and filter the pull requests
+  ([#1149](https://github.com/snuffish-labs/moonvane/issues/1149)).
+
+- **PL7.** Start the next step on your own pull request from the list
+  ([#1150](https://github.com/snuffish-labs/moonvane/issues/1150)).
+
+- ✓ **PL8.** Remember which files of a pull request you have viewed
+  ([#1151](https://github.com/snuffish-labs/moonvane/issues/1151)).
+
+- **PL9.** Say what is going on when the pull requests aren't there
+  ([#1152](https://github.com/snuffish-labs/moonvane/issues/1152)).
+
+- **PL10.** Show the last pull request list at start
+  ([#1153](https://github.com/snuffish-labs/moonvane/issues/1153)).
+
+- **PL11.** Count the open comments on teammates' pull requests
+  ([#1154](https://github.com/snuffish-labs/moonvane/issues/1154)).
+
+- **PL12.** Merge your own approved pull request
+  ([#1155](https://github.com/snuffish-labs/moonvane/issues/1155)).
 
 ## Docs
 

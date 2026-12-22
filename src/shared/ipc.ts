@@ -21,6 +21,7 @@ import type {
   PushRead,
   ThreadSuggestion,
   ViewedFile,
+  Work,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, HandoffOutline, Hunk, StoredSurfaceDecision } from "@moonvane/core";
 import type {
@@ -430,7 +431,16 @@ export type MoonVaneBridge = {
   errors: ErrorsBridge;
   settings: SettingsBridge;
   pulls: PullsBridge;
+  work: WorkBridge;
   feedback: FeedbackBridge;
+};
+
+/** Your open work items for the main window (plan DO2); main answers only MoonVane's page. */
+export type WorkBridge = {
+  /** Calls `fn` with them now and after each read, `onError` if main can't be asked; returns an unsubscribe. */
+  onChange(fn: (work: Work) => void, onError: (err: Error) => void): () => void;
+  /** Reads them now, unless a read is on its way; `onChange` gives the answer. */
+  readNow(): Promise<void>;
 };
 
 /** Teammates' pull requests for the main window (plan M3, R3); main answers only MoonVane's page. */

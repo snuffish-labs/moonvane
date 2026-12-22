@@ -14,7 +14,15 @@ import {
   splitPathLine,
   webAddress,
 } from "@moonvane/dsl";
-import { type CSSProperties, type MouseEvent, type ReactNode, useContext, useEffect, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Badge } from "./Badge.js";
@@ -474,24 +482,114 @@ function TabsNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const bind = node.props.bind;
   const items = listStringsOf(node.props.items);
   const current = bind?.kind === "var" ? String(resolveVarPath(scope, bind.root, bind.path) ?? items[0] ?? "") : "";
+  const show = (item: string) => {
+    if (bind?.kind === "var" && bind.root === "ui") ctx.state.setUiKey(bind.path, item);
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const at = tabs.findIndex((tab) => tab === e.target);
+    const last = tabs.length - 1;
+    const next = { ArrowLeft: at > 0 ? at - 1 : last, ArrowRight: at < last ? at + 1 : 0, Home: 0, End: last }[e.key];
+    const item = next === undefined ? undefined : items[next];
+    if (next === undefined || item === undefined || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    tabs[next]?.focus();
+    show(item);
+  };
 
   return (
-    <div className="kd-surf-tabs" role="tablist" aria-label={node.id ?? "Tabs"} {...nodeAttrs(node, ctx)}>
+    <div
+      className="kd-surf-tabs"
+      role="tablist"
+      aria-label={node.id ?? "Tabs"}
+      onKeyDown={onKeyDown}
+      {...nodeAttrs(node, ctx)}
+    >
       {items.map((item) => (
         <button
           key={item}
           type="button"
           role="tab"
           aria-selected={current === item}
+          // The arrows go between them, so Tab stops at the one shown, or at each when none is.
+          tabIndex={current === item || !items.includes(current) ? 0 : -1}
           className="kd-surf-tab"
-          onClick={() => {
-            if (bind?.kind === "var" && bind.root === "ui") ctx.state.setUiKey(bind.path, item);
-          }}
+          onClick={() => show(item)}
         >
           {item}
         </button>
       ))}
     </div>
+  );
+}
+
+type FieldProps = {
+  node: DslNode;
+  ctx: RenderCtx;
+  label: string;
+  val: JsonValue | undefined;
+  setBound: (next: JsonValue) => void;
+};
+
+function SliderField({ node, ctx, label, val, setBound }: FieldProps) {
+  const min = numOf(node.props.min) ?? 0;
+  const max = numOf(node.props.max) ?? 100;
+  const step = numOf(node.props.step) ?? 1;
+  const num = typeof val === "number" ? val : min;
+  const share = max > min ? Math.min(1, Math.max(0, (num - min) / (max - min))) : 0;
+  return (
+    <label className="kd-surf-field" {...nodeAttrs(node, ctx)}>
+      <span className="kd-surf-field-label">
+        <span>{label}</span> <span className="kd-surf-mono">{num}</span>
+      </span>
+      <input
+        type="range"
+        className="kd-surf-slider"
+        style={{ "--share": share } as CSSProperties}
+        min={min}
+        max={max}
+        step={step}
+        value={num}
+        onChange={(e) => setBound(Number(e.target.value))}
+      />
+    </label>
+  );
+}
+
+/** A field whose label says it narrows something down starts with a magnifier. */
+const SEARCHES = /^(filter|find|search)\b/i;
+
+function TextField({ node, ctx, label, val, setBound }: FieldProps) {
+  const placeholder = strOf(node.props.placeholder);
+  if (boolOf(node.props.multiline)) {
+    return (
+      <label className="kd-surf-field" {...nodeAttrs(node, ctx)}>
+        <span className="kd-surf-field-label">{label}</span>
+        <textarea
+          className="kd-surf-input"
+          placeholder={placeholder}
+          value={String(val ?? "")}
+          onChange={(e) => setBound(e.target.value)}
+        />
+      </label>
+    );
+  }
+  // A mockup's field has only what Claude drew in it.
+  const searches = !ctx.mockup && SEARCHES.test(label);
+  return (
+    <label className="kd-surf-field" {...nodeAttrs(node, ctx)}>
+      <span className="kd-surf-field-label">{label}</span>
+      <span className="kd-surf-field-box" data-icon={searches ? "start" : undefined}>
+        {searches && <Icon name="search" />}
+        <input
+          type="text"
+          className="kd-surf-input"
+          placeholder={placeholder}
+          value={String(val ?? "")}
+          onChange={(e) => setBound(e.target.value)}
+        />
+      </span>
+    </label>
   );
 }
 
@@ -507,7 +605,14 @@ function ControlNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   if (node.kind === "toggle") {
     return (
       <label className="kd-surf-toggle" {...nodeAttrs(node, ctx)}>
-        <input type="checkbox" checked={Boolean(val)} onChange={(e) => setBound(e.target.checked)} />
+        <input
+          type="checkbox"
+          // biome-ignore lint/a11y/useAriaPropsForRole: a checkbox says whether it is on itself; aria-checked would say it twice.
+          role="switch"
+          className="kd-surf-switch"
+          checked={Boolean(val)}
+          onChange={(e) => setBound(e.target.checked)}
+        />
         <span>{label}</span>
       </label>
     );
@@ -517,68 +622,29 @@ function ControlNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
     return (
       <label className="kd-surf-field" {...nodeAttrs(node, ctx)}>
         <span className="kd-surf-field-label">{label}</span>
-        <select
-          className="kd-surf-select"
-          value={String(val ?? opts[0] ?? "")}
-          onChange={(e) => setBound(e.target.value)}
-        >
-          {opts.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt}
-            </option>
-          ))}
-        </select>
-      </label>
-    );
-  }
-  if (node.kind === "slider") {
-    const min = numOf(node.props.min) ?? 0;
-    const max = numOf(node.props.max) ?? 100;
-    const step = numOf(node.props.step) ?? 1;
-    const num = typeof val === "number" ? val : min;
-    return (
-      <label className="kd-surf-field" {...nodeAttrs(node, ctx)}>
-        <span className="kd-surf-field-label">
-          {label} <span className="kd-surf-mono">{num}</span>
+        <span className="kd-surf-field-box" data-icon="end">
+          <select
+            className="kd-surf-select"
+            value={String(val ?? opts[0] ?? "")}
+            onChange={(e) => setBound(e.target.value)}
+          >
+            {opts.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+          <Icon name="chevron-down" />
         </span>
-        <input
-          type="range"
-          min={min}
-          max={max}
-          step={step}
-          value={num}
-          onChange={(e) => setBound(Number(e.target.value))}
-        />
       </label>
     );
   }
-  const placeholder = strOf(node.props.placeholder);
-  if (boolOf(node.props.multiline)) {
-    return (
-      <label className="kd-surf-field" {...nodeAttrs(node, ctx)}>
-        <span className="kd-surf-field-label">{label}</span>
-        <textarea
-          className="kd-surf-input"
-          placeholder={placeholder}
-          value={String(val ?? "")}
-          onChange={(e) => setBound(e.target.value)}
-        />
-      </label>
-    );
-  }
-  return (
-    <label className="kd-surf-field" {...nodeAttrs(node, ctx)}>
-      <span className="kd-surf-field-label">{label}</span>
-      <input
-        type="text"
-        className="kd-surf-input"
-        placeholder={placeholder}
-        value={String(val ?? "")}
-        onChange={(e) => setBound(e.target.value)}
-      />
-    </label>
-  );
+  const field = { node, ctx, label, val, setBound };
+  return node.kind === "slider" ? <SliderField {...field} /> : <TextField {...field} />;
 }
+
+/** The most steps you can still count at a glance; more are a bar. */
+const MAX_STEPS = 12;
 
 function ProgressNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const scope = scopeOf(ctx);
@@ -588,15 +654,27 @@ function ProgressNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const max = typeof rawMax === "number" && rawMax > 0 ? rawMax : 100;
   const label = resolvedStrOf(node.props.label, scope) ?? resolvedStrOf(node.args[0], scope) ?? "Progress";
 
+  const stepped = max <= MAX_STEPS && Number.isInteger(max) && Number.isInteger(value);
+  const done = value >= max;
+
   return (
-    <div className="kd-surf-progress" {...nodeAttrs(node, ctx)}>
+    <div className="kd-surf-progress" data-done={done || undefined} {...nodeAttrs(node, ctx)}>
       <div className="kd-surf-progress-head">
-        <span>{label}</span>
-        <span className="kd-surf-mono">
-          {value}/{max}
+        <span className="kd-surf-progress-label">{label}</span>
+        <span className="kd-surf-progress-count">
+          {done && !ctx.mockup && <Icon name="check" />}
+          <strong>{value}</strong> of {max}
         </span>
       </div>
-      <progress className="kd-surf-progress-bar" value={value} max={max} aria-label={label} />
+      <progress
+        className="kd-surf-progress-bar"
+        data-steps={stepped ? max : undefined}
+        style={stepped ? ({ "--steps": max } as CSSProperties) : undefined}
+        value={value}
+        max={max}
+        aria-label={label}
+        aria-valuetext={`${value} of ${max}`}
+      />
     </div>
   );
 }

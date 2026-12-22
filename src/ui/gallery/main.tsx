@@ -1642,6 +1642,39 @@ flowchart LR
           `}
         />
         <SurfaceRenderer
+          data={{ moved: 3, read: 64, pages: 8, share: 2.5 }}
+          dsl={`
+            surface "controls" title="Controls" slot=stage wait=false {
+              state { q="", say="", passed=true, follow=false, density="Compact", floor=60, show="All", name="orders", tab="Failed", live=true, tries=0 }
+              input bind=$ui.q label="Filter suites" placeholder="Suite or folder"
+              input bind=$ui.say label="What should the message say?" multiline=true
+              toggle bind=$ui.passed label="Show passed suites"
+              toggle bind=$ui.follow label="Follow the log"
+              select bind=$ui.density label="Density" options=["Compact", "Comfortable"]
+              slider bind=$ui.floor label="Coverage floor" min=0 max=100
+              tabs id="show" bind=$ui.show items=["All", "Waiting", "Done"]
+              progress value=$data.moved max=8 label="Endpoints moved"
+              progress value=$data.read max=100 label="Files read"
+              progress value=$data.pages max=8 label="Pages moved"
+              card title="Rerun a job" subtitle="The same controls inside a tile" {
+                input bind=$ui.name label="Search jobs"
+                toggle bind=$ui.live label="Stream the log here while it runs, and keep the last thousand lines of it"
+                slider bind=$ui.tries label="Tries" min=0 max=5
+                tabs id="suites" bind=$ui.tab items=["Every suite", "Failed", "Slow", "Skipped on this branch"]
+                progress value=$data.share max=8 label="Hours of the eight the nightly run may take before the queue stops it"
+                hstack wrap=true {
+                  button "Rerun" icon="play" variant=primary kbd="⌘R" on-click=emit("rerun")
+                  button "Open log" icon="external-link" on-click=open-file("ci.log")
+                  button "Copy" variant=ghost on-click=copy("ci.log")
+                  button "Cancel the run" variant=danger on-click=emit("cancel")
+                  button "Delete" variant=danger disabled=true on-click=emit("delete")
+                }
+                button "Rerun every suite that failed on this branch since the last merge" on-click=emit("all")
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
           previousSurface={GALLERY_PREV_REVISION}
           previousData={{ usage: [12, 19, 25, 22, 28] }}
           previousReply={GALLERY_PREV_REPLY}
