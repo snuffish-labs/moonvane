@@ -491,6 +491,8 @@ export type ItemsBridge = {
   picture(organization: string, src: string): Promise<string>;
   /** What a session from an item of the project starts with. */
   start(project: Pick<SessionItem, "organization" | "project">): Promise<ItemStart>;
+  /** The organizations the sign-in reaches, where an item with a number may be. */
+  organizations(): Promise<string[]>;
 };
 
 /**

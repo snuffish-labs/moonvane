@@ -79,7 +79,13 @@ const full: WorkItemDetails = {
 function show(read: () => Promise<WorkItemDetails>, known: WorkItemDetails | null = null) {
   const onBack = vi.fn();
   const onOpen = vi.fn();
-  const items = { known: async () => known, read, start: vi.fn(), picture: () => Promise.reject(new Error("none")) };
+  const items = {
+    known: async () => known,
+    read,
+    start: vi.fn(),
+    organizations: vi.fn(),
+    picture: () => Promise.reject(new Error("none")),
+  };
   render(
     <WorkItemPage
       item={{ ...KEY, title: "Search is slow" }}

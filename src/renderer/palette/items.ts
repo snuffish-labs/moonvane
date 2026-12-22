@@ -1,8 +1,9 @@
 // The palette's items (plan M2 P1): what ⌘K can jump to or run, and the search over them.
 
-import type { Inbox } from "@moonvane/azure-devops/protocol";
+import type { Inbox, Work, WorkItemDetails, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { summaryOf, type Waiting } from "../../shared/cards.js";
 import type { PastDecision } from "../../shared/ipc.js";
+import type { OpenItem } from "../devops/item/WorkItemPage.js";
 import { fuzzyScore } from "../fuzzy.js";
 import { modKey } from "../keys.js";
 import { byNext } from "../pulls/next.js";
@@ -19,6 +20,7 @@ export const PALETTE_GROUPS = [
   "Sessions",
   "Screens and decisions",
   "Pull requests",
+  "Work items",
   "Commands",
   "Settings",
 ] as const;
@@ -34,6 +36,8 @@ export interface PaletteItem {
   tag?: string;
   /** A second, quieter line: the session a card is in, a session's state and folder, a setting's section. */
   detail?: string;
+  /** A work item's type, shown as its icon. Its row is one line, with `detail` at the end. */
+  type?: string;
   /** Other words that find the item, not shown. */
   keywords?: string;
   /** Lower-case prose that finds the item by its words as written, not shown: what a decision decided and why. */
@@ -45,6 +49,25 @@ export interface PaletteItem {
 
 /** Typed first, it keeps the search to pull requests, as Azure DevOps writes their ids (`!1482`). */
 export const PULLS_PREFIX = "!";
+/** The same for work items (`#` and its number). */
+export const ITEMS_PREFIX = "#";
+
+/** The one group that `query` keeps to, and the rest of it. */
+function scopeOf(query: string): { only: PaletteGroup | null; words: string } {
+  const typed = query.trimStart();
+  if (typed.startsWith(PULLS_PREFIX)) return { only: "Pull requests", words: typed.slice(PULLS_PREFIX.length) };
+  if (typed.startsWith(ITEMS_PREFIX)) return { only: "Work items", words: typed.slice(ITEMS_PREFIX.length) };
+  return { only: null, words: query };
+}
+
+/** Whether `query` keeps to work items. */
+export const itemsOnly = (query: string) => scopeOf(query).only === "Work items";
+
+/** The work item number that `query` asks for (`#` and its number), or null. */
+export function numberIn(query: string): number | null {
+  const number = Number(/^\s*#([1-9]\d{0,9})\s*$/.exec(query)?.[1]);
+  return number || null;
+}
 
 /**
  * How well `query` finds an item, or null when it doesn't: each word fuzzily in its tag, label, keywords or detail (see
@@ -64,15 +87,18 @@ function itemScore(item: PaletteItem, query: string): number | null {
 /**
  * The items `query` finds (see itemScore), best first: each group ranked
  * by score, and the groups by their best match. Ties keep the items' and the groups' own order, so an empty query
- * lists everything in group order. A query that starts with `!` finds only pull requests, by the rest of it.
+ * lists everything in group order. A query that starts with `!` finds only pull requests, and one with `#` only work
+ * items, by the rest of it.
  */
 export function findItems(items: readonly PaletteItem[], query: string): PaletteItem[] {
-  const pullsOnly = query.trimStart().startsWith(PULLS_PREFIX);
-  const words = pullsOnly ? query.trimStart().slice(PULLS_PREFIX.length) : query;
+  const { only, words } = scopeOf(query);
+  const number = numberIn(query);
   const scored = items.flatMap((item) => {
-    if (pullsOnly && item.group !== "Pull requests") return [];
+    if (only && item.group !== only) return [];
     const score = itemScore(item, words);
-    return score === null ? [] : [{ item, score }];
+    if (score === null) return [];
+    // The item with the number typed comes before those whose number only starts with it.
+    return [{ item, score: number !== null && item.tag === `#${number}` ? Number.MAX_SAFE_INTEGER : score }];
   });
   const groups = PALETTE_GROUPS.map((g) => scored.filter((s) => s.item.group === g).sort((a, b) => b.score - a.score));
   // Array sort is stable, so groups that match as well keep the palette's order.
@@ -86,12 +112,14 @@ export type PaletteTab = (typeof PALETTE_TABS)[number];
 
 /**
  * The tabs the palette offers for `found` (already searched): every tab until something is typed, but Pull requests
- * only once Azure DevOps has synced some, then All and each group with a match, with how many matches each lists.
+ * and Work items only once Azure DevOps has synced some, then All and each group with a match, with how many matches each lists.
  */
 export function paletteTabs(found: readonly PaletteItem[], query: string): { tab: PaletteTab; count: number | null }[] {
   if (!query.trim()) {
-    const pulls = found.some((item) => item.group === "Pull requests");
-    return PALETTE_TABS.filter((tab) => pulls || tab !== "Pull requests").map((tab) => ({ tab, count: null }));
+    const synced = (tab: PaletteTab) => found.some((item) => item.group === tab);
+    return PALETTE_TABS.filter((tab) => (tab !== "Pull requests" && tab !== "Work items") || synced(tab)).map(
+      (tab) => ({ tab, count: null }),
+    );
   }
   const groups = PALETTE_GROUPS.map((tab) => ({ tab, count: found.filter((item) => item.group === tab).length }));
   return [{ tab: "All", count: found.length }, ...groups.filter((g) => g.count > 0)];
@@ -152,6 +180,10 @@ export interface PaletteContext {
   inbox: Inbox;
   /** Opens a pull request, by `organization/id`, as the inbox's ↵ does. */
   openPull(key: string): void;
+  /** Your open work items in Azure DevOps, listed once they are read. */
+  work: Work;
+  /** Opens a work item's page in DevOps. */
+  openItem(item: OpenItem): void;
   /** Past sessions' screens and decisions. */
   records: readonly PastRecord[];
   /** Goes on with a past session, as History's Reopen does. */
@@ -183,9 +215,24 @@ function recentFirst(sessions: readonly SessionEntry[], visited: readonly string
   return [...sessions].sort((a, b) => rank(a) - rank(b));
 }
 
+/** A work item as the palette lists it: yours, or one read by its number, which may be anyone's. */
+export function workItem(item: WorkItemRow | WorkItemDetails, open: PaletteContext["openItem"]): PaletteItem {
+  const who = "assigned" in item && !item.assigned?.you ? (item.assigned?.name ?? "Nobody") : "You";
+  return {
+    id: `item-${item.organization}/${item.id}`,
+    group: "Work items",
+    tag: `#${item.id}`,
+    label: item.title,
+    detail: `${who}, ${item.state}`,
+    type: item.type,
+    keywords: item.type,
+    run: () => open(item),
+  };
+}
+
 /**
  * Every item the palette lists: the cards that wait, the sessions, open live surfaces and past sessions' screens and
- * decision records, the pull requests in the inbox, the window's commands with their keys, then every Settings row, which opens Settings searching for
+ * decision records, the pull requests in the inbox, your open work items, the window's commands with their keys, then every Settings row, which opens Settings searching for
  * that row.
  */
 export function paletteItems(c: PaletteContext): PaletteItem[] {
@@ -241,6 +288,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       run: () => c.openPull(key),
     };
   });
+  const work = c.work.state === "synced" ? c.work.items.map((i) => workItem(i, c.openItem)) : [];
   const command = (
     id: string,
     label: string,
@@ -331,6 +379,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     ...liveSurfaces,
     ...records,
     ...pulls,
+    ...work,
     // "new" is how docs/design/README.md says to start a session from the palette.
     command("new", "Start a session", modKey(c.mac, "N"), c.newSession, "new session"),
     command("needs-you", "Show Needs you", modKey(c.mac, "0"), () => c.select(NEEDS_YOU)),

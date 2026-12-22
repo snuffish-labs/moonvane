@@ -175,6 +175,7 @@ const bridge: MoonVaneBridge = {
   items: {
     known: (item) => ipcRenderer.invoke("item:known", item),
     read: (item) => ipcRenderer.invoke("item:read", item),
+    organizations: () => ipcRenderer.invoke("item:organizations"),
     picture: (organization, src) => ipcRenderer.invoke("item:picture", { organization, src }),
     start: ({ organization, project }) => ipcRenderer.invoke("item:start", { organization, project }),
   },
