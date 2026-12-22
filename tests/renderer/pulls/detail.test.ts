@@ -121,6 +121,16 @@ describe("what is new or in the way", () => {
     expect(quoted("Is this safe?", { ...waits, reviewers: [vote("me", "Sam K", 10)] })).toBeNull();
   });
 
+  it("says what is new to your team's review too", () => {
+    const team = { askedAs: "web", reviewers: [vote("web", "Web", -5)] };
+    const comments = { open: 1, yours: { answered: 0, all: 1, unanswered: "Is this safe?" } };
+    expect(news(pull({ group: "updated", comments, ...team }))).toEqual({
+      heading: "New since your team's review",
+      what: "Mikael has pushed",
+      more: "Not answered yet: “Is this safe?”",
+    });
+  });
+
   it("says Claude's read is on its way until it has one", () => {
     expect(news(pull({ firstRead: { state: "reading" } }))).toMatchObject({
       heading: "Claude's first read",

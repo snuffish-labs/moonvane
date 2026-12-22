@@ -29,7 +29,7 @@ import { askEnd, endKey, type PullEnd, type PullEnds, readEnds, writeEnds } from
 import { type FirstRead, type FirstReadAsk, firstReadContext, firstReadOf, firstReadRequest } from "./first-read.js";
 import { FirstReads } from "./first-reads.js";
 import { SignInRefused, Unreachable } from "./get.js";
-import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
+import { type GroupedPull, groupPulls, keepVote, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
 import { itemPicture, type KnownToItems, readItem, type WorkItemDetails, type WorkItemKey } from "./item.js";
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { KeptInbox } from "./kept-inbox.js";
@@ -45,6 +45,7 @@ import {
   postReply,
   postReReview,
   postReview,
+  VOTES,
 } from "./post.js";
 import type {
   BuildCause,
@@ -827,6 +828,10 @@ export class AzureDevOps {
       await postReview(pull, pull.me, comments, settles, vote, auth, this.deps.fetch);
       this.deps.log.info(
         `azure devops: posted ${comments.length} comments, ${settles.length} thread states and a vote on ${pull.organization} !${pull.id}`,
+      );
+      // It went out: failing here would have it posted twice.
+      await keepVote(this.seenFile, pull, VOTES[vote]).catch((err: unknown) =>
+        this.deps.log.error(`keeping which push of ${pull.organization} !${pull.id} you voted on`, err),
       );
       return { posted: comments.length, settled: settles.length, error: null, unsure: false };
     } catch (err) {

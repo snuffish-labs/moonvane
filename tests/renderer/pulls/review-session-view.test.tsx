@@ -199,7 +199,7 @@ describe("a review session's view", () => {
     expect(document.activeElement?.className).toContain("kd-ask-input");
   });
 
-  it("turns an open review to what's new, and back to every change, each time it is asked", async () => {
+  describe("asked by the list for what's new", () => {
     const push = (id: number, reviewed: boolean) => ({
       id,
       author: "Anna",
@@ -210,16 +210,91 @@ describe("a review session's view", () => {
       paths: ["package.json"],
       reviewed,
     });
-    const diff = vi.fn(async (_: unknown, _range?: { from: number; to: number }) => [changed]);
-    const props = { ...base(1), diff, iterations: async () => [push(1, true), push(2, false)] };
-    const view = render(<Box {...props} />);
-    await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
-    view.rerender(<Box {...props} asked={{ part: "new" }} />);
-    await waitFor(() => expect(diff).toHaveBeenLastCalledWith(expect.anything(), { from: 1, to: 2 }));
-    view.rerender(<Box {...props} asked={{ part: "whole" }} />);
-    await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
-    view.rerender(<Box {...props} asked={{ part: "new" }} />);
-    await waitFor(() => expect(diff).toHaveBeenLastCalledWith(expect.anything(), { from: 1, to: 2 }));
+    const line = { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, section: "" };
+    const edited: FileDiff = {
+      ...changed,
+      hunks: [
+        {
+          ...line,
+          lines: [
+            { kind: "del", old: 1, text: "[" },
+            { kind: "add", new: 1, text: "{" },
+          ],
+        },
+      ],
+    };
+    const NEW = { from: 1, to: 2 };
+    const setup = (iterations: Props["iterations"] = async () => [push(1, true), push(2, false)]) => {
+      const diff = vi.fn(async (_: unknown, _range?: { from: number; to: number }) => [edited]);
+      return { diff, props: { ...base(1), diff, iterations } };
+    };
+    const showsNew = (diff: ReturnType<typeof setup>["diff"]) =>
+      waitFor(() => expect(diff).toHaveBeenLastCalledWith(expect.anything(), NEW));
+
+    it("turns to it, and back to every change, each time it is asked", async () => {
+      const { diff, props } = setup();
+      const view = render(<Box {...props} />);
+      await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
+      view.rerender(<Box {...props} asked={{ part: "new" }} />);
+      await showsNew(diff);
+      view.rerender(<Box {...props} asked={{ part: "whole" }} />);
+      await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
+      view.rerender(<Box {...props} asked={{ part: "new" }} />);
+      await showsNew(diff);
+    });
+
+    it("waits until the comment you are writing is done, so its text stays", async () => {
+      const { diff, props } = setup();
+      const view = render(<Box {...props} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1" }));
+      const box = await screen.findByRole("textbox", { name: /^Comment on/ });
+      fireEvent.change(box, { target: { value: "Why a brace?" } });
+      view.rerender(<Box {...props} asked={{ part: "new" }} />);
+      expect((await screen.findByText(/once you are done with your comment/)).getAttribute("role")).toBe("status");
+      expect((box as HTMLTextAreaElement).value).toBe("Why a brace?");
+      expect(diff.mock.lastCall?.length).toBe(1);
+      fireEvent.click(screen.getByRole("button", { name: /^Cancel/ }));
+      await showsNew(diff);
+      expect(screen.queryByText(/once you are done with your comment/)).toBeNull();
+    });
+
+    it("reads the pushes again when they couldn't be read before, and drops the old error", async () => {
+      let fails = true;
+      const { diff, props } = setup(async () => {
+        if (fails) throw new Error("HTTP 500");
+        return [push(1, true), push(2, false)];
+      });
+      const view = render(<Box {...props} asked={{ part: "new" }} />);
+      expect((await screen.findByRole("alert")).textContent).toContain("HTTP 500");
+      fails = false;
+      view.rerender(<Box {...props} asked={{ part: "new" }} />);
+      await showsNew(diff);
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("says nothing about looking when a later push comes", async () => {
+      const { diff, props } = setup();
+      const asked = { part: "new" as const };
+      const view = render(<Box {...props} asked={asked} />);
+      await showsNew(diff);
+      const never = () => new Promise<never>(() => undefined);
+      const next = { ...pull(1), head: "b".repeat(40) };
+      view.rerender(<Box {...props} asked={asked} iterations={never} inbox={synced([next])} />);
+      expect(screen.queryByText(/^Looking for what's new/)).toBeNull();
+    });
+
+    it("takes no comment on a line removed since a push, which Azure DevOps counts otherwise", async () => {
+      const { diff, props } = setup();
+      const view = render(<Box {...props} asked={{ part: "new" }} />);
+      await showsNew(diff);
+      fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1, removed" }));
+      expect((await screen.findByRole("alert")).textContent).toContain("removed between two pushes");
+      expect(screen.queryByRole("textbox", { name: /^Comment on/ })).toBeNull();
+      view.rerender(<Box {...props} asked={{ part: "whole" }} />);
+      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1, removed" }));
+      expect(await screen.findByRole("textbox", { name: /^Comment on/ })).toBeTruthy();
+    });
   });
 
   it("keeps the review, and what is typed in it, while a sync can't read the organization", async () => {

@@ -106,7 +106,7 @@ function reviewNews(pull: InboxPull, what: string, why: Why | undefined): News {
   const coming = read === "queued" || read === "reading" ? COMING[read] : null;
   if (why === "pushed")
     return {
-      heading: "New since your review",
+      heading: pull.askedAs === pull.me ? "New since your review" : "New since your team's review",
       what: `${shortName(pull.author.name)} has pushed`,
       more: notAnswered(pull) ?? (coming ? `${coming}.` : readFirst(pull)),
     };
@@ -139,12 +139,17 @@ export function newsOf({ pull, group, reason }: NextPull): News {
     case "drafts":
       return { heading: "Still a draft", what, more: "Publish it in Azure DevOps when it is ready for review." };
     case "others":
-      return { heading: "What it waits for", what, more: reason?.why === "asked" ? notAnswered(pull) : null };
+      return {
+        heading: "What it waits for",
+        what,
+        more: reason?.why === "asked" || pull.group === "updated" ? notAnswered(pull) : null,
+      };
     case "deps":
       if (reason?.why === "pushed") return reviewNews(pull, what, "pushed");
       return { heading: "Dependency update", what: reason ? what : "Its build passed", more: readFirst(pull) };
     case "review":
-      return reviewNews(pull, what, reason?.why);
+      // A team's is ordered by who it asks, but what was pushed is the news.
+      return reviewNews(pull, what, pull.group === "updated" ? "pushed" : reason?.why);
   }
 }
 
