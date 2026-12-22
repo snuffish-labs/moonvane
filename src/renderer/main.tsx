@@ -1078,7 +1078,7 @@ function App({ views }: { views: SessionViews }) {
     >
       {selected === PULLS && (
         <Suspense fallback={null}>
-          <ReadAvatar value={bridge().pulls.avatar}>
+          <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
             <PullsView
               inbox={inbox}
               now={now}
