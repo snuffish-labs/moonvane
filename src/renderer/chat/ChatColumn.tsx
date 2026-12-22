@@ -11,6 +11,7 @@ import { Composer } from "./Composer.js";
 import { type EmptyActions, EmptyMore, EmptySky, useSessionFolder } from "./EmptySession.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
 import { Subagents } from "./Subagents.js";
+import { subagentCalls } from "./turn-steps.js";
 import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
 import { WaitingBand } from "./WaitingBand.js";
 import { waitsFor } from "./waiting.js";
@@ -46,6 +47,7 @@ export function ChatColumn(
 ) {
   const { busy, messages, stop, handoff, sessionId, onOpenFile, watchWaits } = props;
   const titles = useMemo(() => surfaceTitles(messages), [messages]);
+  const agentCalls = useMemo(() => subagentCalls(messages), [messages]);
   const [waits, setWaits] = useState<ReadonlyMap<string, number>>(new Map());
   useEffect(() => watchWaits(setWaits), [watchWaits]);
   const { phase, putAway } = usePhaseDone(props.watchPhases);
@@ -88,15 +90,17 @@ export function ChatColumn(
       {isEmpty && <EmptySky cwd={props.empty.cwd} folder={folder.state} />}
       <FileLinkContext.Provider value={handleOpenFile}>
         <SurfaceTitles.Provider value={titles}>
-          <ChatLog
-            messages={messages}
-            busy={busy}
-            working={props.working}
-            onStop={stop}
-            onRewind={props.rewind}
-            waiting={busy && !props.working ? { since, what: waitsFor(oldest) } : null}
-            cards={props.inlineSurfaces}
-          />
+          <Subagents slot={props.subagents} cards={props.cards} calls={agentCalls}>
+            <ChatLog
+              messages={messages}
+              busy={busy}
+              working={props.working}
+              onStop={stop}
+              onRewind={props.rewind}
+              waiting={busy && !props.working ? { since, what: waitsFor(oldest) } : null}
+              cards={props.inlineSurfaces}
+            />
+          </Subagents>
         </SurfaceTitles.Provider>
       </FileLinkContext.Provider>
       {handoff && asking !== null && (
@@ -108,7 +112,6 @@ export function ChatColumn(
           onClose={() => setAsking(null)}
         />
       )}
-      <Subagents slot={props.subagents} cards={props.cards} />
       <WaitingBand
         cards={props.cards}
         since={since}
@@ -143,6 +146,7 @@ export function ChatColumn(
         }}
         disabled={!props.live}
         stopped={props.stopped}
+        errors={props.errors}
         queued={props.queued}
         onSendNow={props.sendQueuedNow}
         commands={props.commands}

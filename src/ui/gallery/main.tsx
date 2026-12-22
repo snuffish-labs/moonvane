@@ -26,6 +26,7 @@ import { EMPTY_USAGE, type SubagentInfo } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { DEFAULT_KEY_MAP } from "../../key-map.js";
+import { AskedRows } from "../../renderer/chat/AskedRows.js";
 import { Approval, FolderTrust, Question } from "../../renderer/chat/Cards.js";
 import { ChatColumn } from "../../renderer/chat/ChatColumn.js";
 import { ChatLog } from "../../renderer/chat/ChatLog.js";
@@ -36,6 +37,7 @@ import { useAttachments } from "../../renderer/chat/images.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
 import { Subagents } from "../../renderer/chat/Subagents.js";
 import { toolResults } from "../../renderer/chat/turn.js";
+import type { Row } from "../../renderer/chat/turn-steps.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
 import { Home } from "../../renderer/home/Home.js";
 import { type Filter, NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
@@ -282,6 +284,7 @@ function GalleryComposer(props: { start: string; stopped?: boolean; queued?: { i
         disabled={stopped}
         oneLine={false}
         stopped={stopped}
+        errors={problem ? [problem] : []}
         queued={queued}
         onSendNow={() => undefined}
         commands={commands}
@@ -292,7 +295,6 @@ function GalleryComposer(props: { start: string; stopped?: boolean; queued?: { i
         onReplaceAttachment={(id, file) => void images.replace(id, file)}
         focusSignal={0}
       />
-      {problem && <p role="alert">{problem}</p>}
     </div>
   );
 }
@@ -331,11 +333,23 @@ function GalleryNewSession() {
   );
 }
 
+/** A receipt's row for the call that asked an agent. */
+const askedRow = ({ id, description }: SubagentInfo): Row => ({
+  key: id,
+  label: description,
+  status: "done",
+  path: null,
+  word: "",
+  lines: null,
+  done: 1,
+  failed: 0,
+});
+
 /** Two agents of one session: one still running, one done. */
 const galleryAgents: SubagentInfo[] = [
   {
     id: "a1",
-    toolUseId: null,
+    toolUseId: "a1",
     parentId: null,
     description: "Map the checkout flow",
     agentType: "Explore",
@@ -356,7 +370,7 @@ const galleryAgents: SubagentInfo[] = [
   },
   {
     id: "a2",
-    toolUseId: null,
+    toolUseId: "a2",
     parentId: null,
     description: "Find the auth code",
     agentType: "general-purpose",
@@ -1134,14 +1148,20 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <div className="gallery-chat">
         <Subagents
           cards={[{ id: "q", kind: "question", questions: [], agent: "a2" }]}
+          calls={new Set(galleryAgents.flatMap((a) => a.toolUseId ?? []))}
           slot={{
-            list: galleryAgents,
+            list: [
+              ...galleryAgents,
+              ...galleryAgents.slice(1).map((a) => ({ ...a, id: "a3", toolUseId: "a3", parentId: "a2" })),
+            ],
             stop: () => undefined,
             note: () => undefined,
             noteSent: null,
             overlay: (c) => c,
           }}
-        />
+        >
+          <AskedRows rows={galleryAgents.map(askedRow)} onMore={() => undefined} />
+        </Subagents>
       </div>
       <h2 className="gallery-caps">CARDS IN THE CHAT</h2>
       <div className="gallery-chat">

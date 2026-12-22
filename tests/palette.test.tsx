@@ -4,7 +4,7 @@ import type { FileDiff } from "@moonvane/core";
 import type { Card } from "@moonvane/core/protocol";
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HistoryBridge, PastDecision } from "../src/ipc.js";
+import type { HistoryBridge, PastDecision, PastSession } from "../src/ipc.js";
 import { findItems, type PaletteContext, paletteItems } from "../src/renderer/palette/items.js";
 import { Palette } from "../src/renderer/palette/Palette.js";
 import { pastRecords, usePastRecords } from "../src/renderer/palette/records.js";
@@ -32,6 +32,7 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     inbox: { state: "signed-out" },
     openPull: vi.fn(),
     reopen: vi.fn(),
+    openDecision: vi.fn(),
     openCard: vi.fn(),
     select: vi.fn(),
     newSession: vi.fn(),
@@ -42,6 +43,42 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     ...over,
   };
 }
+
+const past = (sessionId: string, title: string, cwd: string): PastSession => ({
+  sessionId,
+  title,
+  cwd,
+  lastModified: 1,
+  gitBranch: null,
+  screens: 0,
+  decisions: 1,
+  repository: cwd,
+});
+
+const decided = (sessionId: string, id: string, topic: string, over: Partial<PastDecision> = {}): PastDecision => ({
+  sessionId,
+  id,
+  topic,
+  date: "2026-12-16",
+  at: 1,
+  status: "active",
+  picked: [],
+  recommendation: null,
+  options: [],
+  comments: [],
+  note: "",
+  dsl: "",
+  surface: {
+    kind: "surface",
+    id: "s",
+    args: [],
+    props: {},
+    children: [],
+    span: { line: 1, col: 1, endLine: 1, endCol: 1 },
+  },
+  data: {},
+  ...over,
+});
 
 const pull = (id: number, title: string, group: InboxPull["group"] = "waiting"): InboxPull => ({
   organization: "contoso",
@@ -211,7 +248,7 @@ describe("the palette", () => {
     expect(none.find((i) => i.label === "Start a session")?.keys).toBe("CtrlN");
   });
 
-  it("lists past sessions' screens and decision records after the sessions, each reopening its session", () => {
+  it("lists past sessions' screens, which reopen their session, and decisions, which open in History", () => {
     const shop = {
       sessionId: "s-shop",
       title: "Pick the checkout layout",
@@ -222,6 +259,7 @@ describe("the palette", () => {
       decisions: 1,
       repository: "/w/shop",
     };
+    const cart = decided("s-shop", "0004", "Cart", { status: "superseded" });
     const records = pastRecords(
       [shop],
       [
@@ -229,7 +267,9 @@ describe("the palette", () => {
         // A session Claude Code no longer lists can't be reopened, so its screen isn't offered.
         { sessionId: "gone", file: "lost.html", at: 3 },
       ],
-      [{ sessionId: "s-shop", id: "0004", topic: "Cart", status: "superseded" } as PastDecision],
+      [cart, decided("gone", "0005", "Lost")],
+      [],
+      null,
     );
     const c = context({ records });
     const items = paletteItems(c).filter((i) => i.group === "Screens and decisions");
@@ -237,12 +277,71 @@ describe("the palette", () => {
       ["checkout-v2", "Pick the checkout layout"],
       ["0004 Cart (superseded)", "Pick the checkout layout"],
     ]);
-    items[1]?.run();
+    items[0]?.run();
     expect(c.reopen).toHaveBeenCalledWith("s-shop");
+    items[1]?.run();
+    expect(c.openDecision).toHaveBeenCalledWith(cart);
+    expect(c.reopen).toHaveBeenCalledOnce();
     expect(findItems(paletteItems(c), "cart").map((i) => i.label)).toEqual([
       "0004 Cart (superseded)",
       "Go to the next card that waits",
     ]);
+  });
+
+  it("finds a decision by what was decided and why, as written, after what is named so", () => {
+    const shop = past("s-shop", "Pick a limiter", "/w/shop-api");
+    const limiter = decided("s-shop", "rate", "Limits", {
+      picked: ["Token bucket"],
+      recommendation: { choice: "Token bucket", confidence: null, why: "Smooth bursts", cost: "One Redis key" },
+      options: [{ title: "Fixed window", pros: ["Trivial"], cons: ["Spikes at the edge"], picked: false }],
+      comments: ["Mind the clock skew"],
+      note: "Show it behind a flag",
+    });
+    const items = paletteItems(context({ records: pastRecords([shop], [], [limiter], [], null) }));
+    const found = (query: string) => findItems(items, query).map((i) => i.label);
+    for (const words of ["bucket", "fixed window", "trivial", "spikes", "smooth", "redis", "skew", "flag limits"]) {
+      expect([words, found(words)]).toEqual([words, ["rate Limits"]]);
+    }
+    // Its repository's name finds it; letters scattered through the prose don't.
+    expect(found("shop-api")).toEqual(["rate Limits"]);
+    // A session in that repository comes before its decisions.
+    const session = {
+      id: "3",
+      name: "Checkout",
+      ring: "idle" as const,
+      status: "Idle",
+      age: "now",
+      path: "/w/shop-api",
+    };
+    const both = paletteItems(context({ sessions: [session], records: pastRecords([shop], [], [limiter], [], null) }));
+    expect(findItems(both, "shop-api").map((i) => i.label)).toEqual(["Checkout", "rate Limits"]);
+    expect(found("btw")).toEqual([]);
+    // Commands named "Show …" come before a note that holds the word.
+    expect(found("show")[0]).toBe("Show Needs you");
+    expect(found("show").at(-1)).toBe("rate Limits");
+  });
+
+  it("lists the shown session's repository's decisions first, and none of an archived session", () => {
+    const sessions = [
+      past("s-dots", "Tidy up", "/w/dotfiles"),
+      past("s-shop", "Checkout", "/w/shop"),
+      { ...past("s-tree", "Limiter", "/w/trees/limiter"), repository: "/w/shop" },
+      past("s-old", "Old", "/w/shop"),
+    ];
+    const records = pastRecords(
+      sessions,
+      [{ sessionId: "s-dots", file: "shell.html", at: 9 }],
+      [
+        decided("s-dots", "1", "Shell"),
+        decided("s-old", "2", "Archived"),
+        decided("s-shop", "3", "Cart"),
+        decided("s-dots", "4", "Prompt"),
+      ],
+      ["s-old"],
+      // A worktree counts as the repository it was made from.
+      "/w/trees/limiter",
+    );
+    expect(records.map((r) => r.label)).toEqual(["3 Cart", "shell", "1 Shell", "4 Prompt"]);
   });
 
   it("reads past sessions' screens and records as it opens, and says when it can't", async () => {
@@ -260,12 +359,13 @@ describe("the palette", () => {
       list: vi.fn(async () => [shop]),
       screens: vi.fn(async () => [{ sessionId: "s-shop", file: "checkout-v2.html", at: 2 }]),
       decisions: vi.fn(async () => []),
+      archived: vi.fn(async () => []),
     } as unknown as HistoryBridge;
     const onError = vi.fn();
-    const { result } = renderHook(() => usePastRecords(history, onError));
+    const { result } = renderHook(() => usePastRecords(history, null, onError));
     await waitFor(() => expect(result.current.map((r) => r.label)).toEqual(["checkout-v2"]));
     const broken = { ...history, decisions: vi.fn(async () => Promise.reject(new Error("git is gone"))) };
-    renderHook(() => usePastRecords(broken as HistoryBridge, onError));
+    renderHook(() => usePastRecords(broken as HistoryBridge, null, onError));
     await waitFor(() => expect(onError).toHaveBeenCalledWith("Couldn't read past screens and decisions: git is gone"));
   });
 

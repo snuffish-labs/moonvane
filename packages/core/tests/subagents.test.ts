@@ -54,6 +54,14 @@ describe("server/agent/subagents.ts SubagentTracker", () => {
     expect(last()).toMatchObject({ id: "t2", parentId: "t1", name: "api" });
   });
 
+  it("keeps the call that started an agent when another call resumes it", () => {
+    const { tr, last } = tracker();
+    tr.handle(started());
+    tr.handle(msg({ type: "system", subtype: "task_notification", task_id: "t1", status: "completed" }));
+    tr.handle(started({ tool_use_id: "toolu_resume" }));
+    expect(last()).toMatchObject({ id: "t1", toolUseId: "toolu_a", status: "running" });
+  });
+
   it("ignores shell tasks, ambient tasks and task events for unknown ids", () => {
     const { tr, changes } = tracker();
     tr.handle(

@@ -86,6 +86,7 @@ function Chat({
       subagents={subagents}
       handoff={undefined}
       onItsOwn={false}
+      errors={[]}
       empty={empty}
     />
   );

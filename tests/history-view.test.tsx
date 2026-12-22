@@ -109,6 +109,12 @@ function fakeHistory(
   };
 }
 
+/** Moves the pointer onto `row`: its first event may be the list drawn under a still pointer, so it takes a second. */
+function pointAt(row: HTMLElement) {
+  fireEvent.mouseMove(row, { screenX: 1 });
+  fireEvent.mouseMove(row, { screenX: 2 });
+}
+
 const names = () => [...document.querySelectorAll(".kd-history-name")].map((n) => n.textContent);
 
 describe("History", () => {
@@ -219,7 +225,7 @@ describe("History", () => {
     expect(picked()).toEqual(["Fix the Safari export button"]);
     // The rows hold no buttons of their own: each is one target, Reopen.
     expect(document.querySelectorAll(".kd-history-item button")).toHaveLength(2);
-    fireEvent.mouseEnter(screen.getByRole("button", { name: /Tidy the dotfiles/ }));
+    pointAt(screen.getByRole("button", { name: /Tidy the dotfiles/ }));
     expect(picked()).toEqual(["Tidy the dotfiles"]);
     expect(pane.querySelector("h2")?.textContent).toBe("Tidy the dotfiles");
     fireEvent.click(screen.getByRole("button", { name: /^Reopen/ }));
@@ -301,7 +307,7 @@ describe("History", () => {
     );
     expect(pane().textContent).toContain("Tidy the dotfiles");
     // Back on the first: read once, not again.
-    fireEvent.mouseEnter(screen.getByRole("button", { name: /Fix the Safari export button/ }));
+    pointAt(screen.getByRole("button", { name: /Fix the Safari export button/ }));
     expect(pane().textContent).toContain("Started with");
     expect(history.preview).toHaveBeenCalledTimes(2);
   });
@@ -461,6 +467,90 @@ describe("History", () => {
     expect(pane).toContain("PickedToken bucketYour noteShip behind a flagYour commentsMind the clock skew");
   });
 
+  it("opens on the decision picked in the palette, with its replay, and keeps it under a still pointer", async () => {
+    const [api, dots] = sessions as [PastSession, PastSession];
+    const limiter = decided(api, "Rate limiter", 3);
+    const shell = decided(dots, "Shell", 4, { picked: ["zsh"], note: "Fast enough" });
+    const history = fakeHistory(
+      [],
+      [
+        { ...api, decisions: 1 },
+        { ...dots, decisions: 1 },
+      ],
+      [],
+      [limiter, shell],
+    );
+    let read: (decisions: PastDecision[]) => void = () => {};
+    vi.mocked(history.decisions).mockReturnValue(
+      new Promise((done) => {
+        read = done;
+      }),
+    );
+    const onOpened = vi.fn();
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={vi.fn()}
+        decision={shell}
+        onOpened={onOpened}
+      />,
+    );
+    // Until the decisions are read, nothing says that none match.
+    await screen.findByRole("radio", { name: "Decisions" });
+    expect(screen.queryByText(/No decision matches/)).toBeNull();
+    await act(async () => read([limiter, shell]));
+    expect(names()).toEqual(["Rate limiter", "Shell"]);
+    expect(onOpened).toHaveBeenCalledOnce();
+    const row = screen.getByRole("button", { name: /^Shell/ });
+    expect(document.activeElement).toBe(row);
+    const pane = () => screen.getByRole("complementary", { name: "Preview" }).textContent;
+    expect(pane()).toContain("Pickedzsh");
+    expect(pane()).toContain("Surface snapshot");
+    // The click in the palette leaves the pointer over another row, which the browser reports without a move.
+    const other = screen.getByRole("button", { name: /^Rate limiter/ });
+    fireEvent.mouseMove(other, { screenX: 1 });
+    expect(pane()).toContain("Pickedzsh");
+    fireEvent.mouseMove(other, { screenX: 2 });
+    expect(pane()).toContain("PickedToken bucket");
+    expect(history.reopen).not.toHaveBeenCalled();
+  });
+
+  it("leaves focus in the search when the user typed there before the decisions were read", async () => {
+    const api = { ...(sessions[0] as PastSession), decisions: 1 };
+    const limiter = decided(api, "Rate limiter", 3);
+    const history = fakeHistory([], [api], [], [limiter]);
+    let read: (decisions: PastDecision[]) => void = () => {};
+    vi.mocked(history.decisions).mockReturnValue(
+      new Promise((done) => {
+        read = done;
+      }),
+    );
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        start={vi.fn()}
+        onReopened={vi.fn()}
+        decision={limiter}
+      />,
+    );
+    await screen.findByRole("radio", { name: "Decisions" });
+    const box = screen.getByRole("searchbox");
+    box.focus();
+    fireEvent.change(box, { target: { value: "rat" } });
+    await act(async () => read([limiter]));
+    expect(names()).toEqual(["Rate limiter"]);
+    expect(document.activeElement).toBe(box);
+  });
+
   it("copies the shown decision as a decision record, and says when it couldn't", async () => {
     const [api] = sessions as [PastSession];
     render(
@@ -610,7 +700,7 @@ describe("History", () => {
     await waitFor(() => expect(names()).toHaveLength(2));
     // No filter to pick while nothing is archived and no session is shown.
     expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
-    fireEvent.mouseEnter(screen.getByRole("button", { name: /Tidy the dotfiles/ }));
+    pointAt(screen.getByRole("button", { name: /Tidy the dotfiles/ }));
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(names()).toEqual(["Fix the Safari export button"]));
     expect(history.archive).toHaveBeenCalledWith(sessions[1]?.sessionId, true);

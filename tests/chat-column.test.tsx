@@ -13,7 +13,7 @@ afterEach(cleanup);
 
 const agent: SubagentInfo = {
   id: "task1",
-  toolUseId: null,
+  toolUseId: "call1",
   parentId: null,
   description: "Find auth code",
   agentType: "Explore",
@@ -28,6 +28,16 @@ const agent: SubagentInfo = {
   result: null,
   steps: [],
   droppedSteps: 0,
+};
+
+/** Claude's call that asked the agent. */
+const asking = {
+  type: "tool-call" as const,
+  id: "call1",
+  name: "Agent",
+  arguments: "",
+  input: { description: "Find auth code" },
+  state: "input-complete" as const,
 };
 
 const approval = { id: "a", kind: "approval" as const, tool: "Edit", detail: "src/app.ts", rule: null };
@@ -65,9 +75,13 @@ function column(
   };
   render(
     <ChatColumn
-      messages={[{ id: "u1", role: "user", parts: [{ type: "text", content: "Map this folder" }] }]}
+      messages={[
+        { id: "u1", role: "user", parts: [{ type: "text", content: "Map this folder" }] },
+        { id: "a1", role: "assistant", parts: [asking] },
+      ]}
       busy={false}
       working={false}
+      errors={[]}
       queued={[]}
       sendQueuedNow={vi.fn()}
       live={true}
@@ -108,7 +122,7 @@ describe("ChatColumn", () => {
 
   it("shows the conversation with its cards, the subagents and the draft, and sends it", () => {
     const { send } = column();
-    for (const text of ["Map this folder", "Load this folder's settings?", "1 agent running"]) {
+    for (const text of ["Map this folder", "Load this folder's settings?", "Find auth code"]) {
       expect(screen.getByText(text)).toBeTruthy();
     }
     expect(box().value).toBe("next");
@@ -319,6 +333,7 @@ describe("ChatColumn", () => {
             ]}
             busy={false}
             working={false}
+            errors={[]}
             queued={[]}
             sendQueuedNow={vi.fn()}
             live={true}

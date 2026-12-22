@@ -85,7 +85,7 @@
   cursor: default;
 }
 .kd-history-row:hover,
-.kd-history-item[data-picked] > .kd-history-row {
+.kd-history-item[data-picked] .kd-history-row {
   background: var(--surface-high);
 }
 /* The menu area is the row's width. A right-click outlines the row its menu is open on, in --pick. */
