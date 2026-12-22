@@ -901,7 +901,7 @@ a later session doesn't argue them again. Each step is one PR.
 
 - ✓ **DL2.** Copy a past decision as a decision record ([#884](https://github.com/snuffish-labs/moonvane/issues/884)).
 
-- **DL3.** Open a past decision from the palette in History
+- ✓ **DL3.** Open a past decision from the palette in History
   ([#885](https://github.com/snuffish-labs/moonvane/issues/885)).
 
 ## LF · Live feeds
@@ -960,7 +960,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT4.** Claude's answer in reading size, with its result line on top
   ([#940](https://github.com/snuffish-labs/moonvane/issues/940)).
 
-- **CT5.** The receipt in place of tool lines
+- ✓ **CT5.** The receipt in place of tool lines
   ([#941](https://github.com/snuffish-labs/moonvane/issues/941)).
 
 - ✓ **CT6.** The message box and queued messages on your side

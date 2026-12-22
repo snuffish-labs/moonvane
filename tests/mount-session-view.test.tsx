@@ -235,18 +235,29 @@ describe("the mounted session view's keys", () => {
 });
 
 describe("the mounted session view's subagents and cards", () => {
+  /** Claude's call that asks the agent, and the agent at work. */
+  const start = (hub: SessionHub) => {
+    const of = { toolCallId: "call1", toolCallName: "Agent", timestamp: 0 };
+    act(() => {
+      hub.onAgentChunk({ type: "TOOL_CALL_START", ...of } as never);
+      hub.onAgentChunk({ type: "TOOL_CALL_END", ...of, input: { description: "Find auth code" } } as never);
+      hub.setSubagent(subagent);
+    });
+  };
+  const row = /^running: ?Find auth code/;
+
   /** Mounts, then has Claude start the agent, as it does mid-session. */
   const mountWithAgent = async () => {
     const mounted = await mount();
-    act(() => mounted.hub.setSubagent(subagent));
+    start(mounted.hub);
     return mounted;
   };
 
-  it("stops one agent from the bar, and sends a note about it with its pinned steps", async () => {
+  it("stops one agent from the receipt, and sends a note about it with its pinned steps", async () => {
     const { agent, sent } = await mountWithAgent();
     click("Stop Explore · Find auth code");
     expect(agent.stopTask).toHaveBeenCalledWith("task1");
-    click(/1 agent running/);
+    click(row);
     click("Pin");
     const note = screen.getByLabelText("Note to Claude about this agent");
     fireEvent.change(note, { target: { value: "skip the tests" } });
@@ -258,7 +269,7 @@ describe("the mounted session view's subagents and cards", () => {
   it("stops the agents, not Claude's turn, with ⌘. in the panel", async () => {
     const { hub, agent, sent } = await mountWithAgent();
     act(() => hub.setBusy(true));
-    click(/1 agent running/);
+    click(row);
     chord(screen.getByRole("dialog", { name: "Subagents" }), ".");
     expect(sent).toEqual([{ type: "stop-subagent", id: "task1" }]);
     expect(agent.interrupt).not.toHaveBeenCalled();
@@ -266,23 +277,22 @@ describe("the mounted session view's subagents and cards", () => {
 
   it("shows an agent starting, working and ending while connected", async () => {
     const { hub } = await mount();
-    expect(screen.queryByRole("button", { name: /agent running/ })).toBeNull();
-    act(() => hub.setSubagent(subagent));
-    const bar = screen.getByRole("button", { name: /1 agent running/ });
+    expect(screen.queryByRole("button", { name: row })).toBeNull();
+    start(hub);
     act(() =>
       hub.setSubagent({
         ...subagent,
         steps: [{ kind: "tool", id: "r", name: "Grep", detail: "login", status: "running" }],
       }),
     );
-    expect(bar.textContent).toContain("Grep · login");
+    expect(screen.getByRole("button", { name: row }).textContent).toContain("Grep · login");
     act(() => hub.setSubagent({ ...subagent, status: "completed", endedAt: 4_000 }));
-    expect(screen.queryByRole("button", { name: /agent running/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^done: ?Find auth code/ })).toBeTruthy();
   });
 
   it("clears the note and pinned steps once each note has reached Claude", async () => {
     await mountWithAgent();
-    click(/1 agent running/);
+    click(row);
     const note = screen.getByLabelText<HTMLTextAreaElement>("Note to Claude about this agent");
     for (const text of ["skip the tests", "and the docs"]) {
       click("Pin");

@@ -4,7 +4,8 @@ import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
-import { ChatLog, elapsed, phaseOf } from "../src/renderer/chat/ChatLog.js";
+import { ChatLog, phaseOf } from "../src/renderer/chat/ChatLog.js";
+import { elapsed } from "../src/renderer/chat/turn.js";
 import * as receiptMod from "../src/renderer/chat/turn-steps.js";
 
 beforeEach(() => vi.useFakeTimers({ toFake: ["setInterval", "Date"] }));
