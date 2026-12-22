@@ -99,6 +99,14 @@
   display: flex;
   justify-content: flex-end;
 }
+/* Board needs-you: the way to the item at the start, what moves on at the end. */
+.kd-needs-actions[data-spread] {
+  justify-content: space-between;
+}
+.kd-needs-said-to-you {
+  margin: 0;
+  font: 600 var(--text-lg) / var(--leading-lg) var(--font-ui);
+}
 .kd-needs-row {
   display: flex;
   align-items: center;
@@ -115,7 +123,8 @@
 .kd-needs-row:hover {
   background: var(--surface-high);
 }
-.kd-needs-row:focus-visible {
+.kd-needs-row:focus-visible,
+.kd-needs-open:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }

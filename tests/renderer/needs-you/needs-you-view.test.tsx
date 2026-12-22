@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { NewComment } from "@moonvane/azure-devops/protocol";
+import type { Discussion, NewComment } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -63,6 +63,8 @@ function NeedsYou(
     | "onHandOff"
     | "onNewSession"
     | "mac"
+    | "mentions"
+    | "onOpenItem"
     | "pushes"
     | "comments"
     | "onOpenComment"
@@ -71,6 +73,8 @@ function NeedsYou(
   > & {
     earlier?: PastAsk[];
     onReopen?: (claudeSession: string) => void;
+    mentions?: Discussion[];
+    onOpenItem?: (d: Discussion) => void;
     pushes?: WaitingPush[];
     comments?: NewComment[];
     onOpenComment?: (c: NewComment) => void;
@@ -87,6 +91,8 @@ function NeedsYou(
       onHandOff={() => undefined}
       onNewSession={() => undefined}
       mac
+      mentions={[]}
+      onOpenItem={() => undefined}
       pushes={[]}
       comments={[]}
       onOpenComment={() => undefined}
@@ -476,6 +482,66 @@ describe("the window's side of the outbox", () => {
     });
     expect(back).toBe(false);
     expect(late.onFailure).toHaveBeenCalledWith("Too late to undo: that answer has left.");
+  });
+});
+
+/** The view, opening whichever card it is told to. */
+function Queue(props: {
+  mentions: Discussion[];
+  queue: Waiting[];
+  onOpenItem?: (d: Discussion) => void;
+  onShowSession?: () => void;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  const rest = { sending: [], said: "", sessionName: name, answer: vi.fn(), undo: vi.fn() };
+  return <NeedsYou {...rest} {...props} open={open} onOpen={setOpen} />;
+}
+
+describe("mentions on work items (plan DO8)", () => {
+  const mention = (id: number, text: string): Discussion => ({
+    organization: "shop",
+    project: "Payments",
+    id,
+    type: "User Story",
+    title: "Retry declined card payments",
+    comments: [],
+    waits: "you",
+    with: { name: "Anna L." },
+    comment: { id: 7, author: { name: "Anna L." }, text, created: new Date(NOW - 2 * 3_600_000).toISOString() },
+    url: `https://dev.azure.com/shop/Payments/_workitems/edit/${id}`,
+    mention: "new",
+  });
+  const first = mention(9012, "In which language?");
+  const second = mention(9052, "Can I clean the logs?");
+
+  it("stand after the cards, and J, S and ↵ work on them as on a card", () => {
+    const onOpenItem = vi.fn();
+    const onShowSession = vi.fn();
+    render(
+      <Queue mentions={[first, second]} queue={[question]} onOpenItem={onOpenItem} onShowSession={onShowSession} />,
+    );
+    expect(screen.getByRole("button", { name: /Mention.*Anna L\.: In which language\?.*2h/ })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "j" });
+    expect(screen.getByRole("heading", { name: "In which language?" })).toBeTruthy();
+    expect(screen.getByText("Mention · #9012")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onOpenItem).toHaveBeenCalledExactlyOnceWith(first);
+    fireEvent.keyDown(window, { key: "s" });
+    fireEvent.click(screen.getByRole("button", { name: /^Open the item/ }));
+    expect(onOpenItem).toHaveBeenLastCalledWith(second);
+    expect(onShowSession).not.toHaveBeenCalled();
+  });
+
+  it("are what the DevOps chip shows", () => {
+    render(<Queue mentions={[first, second]} queue={[question]} />);
+    fireEvent.click(screen.getByRole("radio", { name: "DevOps 2" }));
+    expect(screen.queryByText("Which page first?")).toBeNull();
+    expect(screen.getByRole("heading", { name: "In which language?" })).toBeTruthy();
+  });
+
+  it("are something that needs you, with no card", () => {
+    render(<Queue mentions={[first, second]} queue={[]} />);
+    expect(screen.queryByText(/Nothing needs you/)).toBeNull();
   });
 });
 
