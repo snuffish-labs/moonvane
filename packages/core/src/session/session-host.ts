@@ -465,7 +465,15 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   opts.signal?.addEventListener("abort", () => void stop("aborted", 0), { once: true });
 
   const out = opts.stdout ?? ((s: string) => process.stdout.write(s));
-  connectHostPort(hub, opts.host, () => compact.plan());
+  // Main may send it as soon as the host is ready, before there is a Claude Code to tell.
+  let untold: string | null = null;
+  connectHostPort(hub, opts.host, {
+    plan: () => compact.plan(),
+    context: (text) => {
+      if (agent) agent.append(text);
+      else untold = text;
+    },
+  });
   out(`MoonVane session host ready in ${cwd}\n`);
 
   await hydrateHistory(hub, cwd, args);
@@ -505,6 +513,8 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     stopping: () => stopping,
     onCurrent: (running, onRewind) => {
       agent = running;
+      if (untold !== null) running.append(untold);
+      untold = null;
       rewind = onRewind;
     },
   });

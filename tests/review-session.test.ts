@@ -25,6 +25,9 @@ const tree = join(dir, "r1-pr-7");
 const own = join(dir, "own");
 const file = join(dir, "open-sessions.json");
 const PAST = "11111111-2222-3333-4444-555555555555";
+/** The Claude Code session the CLI below makes once it gets a message. */
+const TOLD = "66666666-7777-8888-9999-000000000000";
+const messages = join(home, "messages");
 const pull: ReviewPull = {
   organization: "shop",
   repositoryId: "r1",
@@ -34,12 +37,17 @@ const pull: ReviewPull = {
   source: "feature/pay",
 };
 
-/** A Claude Code CLI that writes down how it was started, answers that it is ready and has no turn. */
+/** A Claude Code CLI that writes down how it was started and each message it gets, which gives it a session id. */
 const CLI = `import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 appendFileSync(${JSON.stringify(heard)}, JSON.stringify({ cwd: process.cwd(), argv: process.argv.slice(2) }) + "\\n");
 createInterface({ input: process.stdin }).on("line", (line) => {
   const m = JSON.parse(line);
+  if (m.type === "user") {
+    appendFileSync(${JSON.stringify(messages)}, JSON.stringify(m) + "\\n");
+    console.log(JSON.stringify({ type: "system", subtype: "init", apiKeySource: "none", session_id: "${TOLD}", model: "opus" }));
+    return;
+  }
   if (m.type !== "control_request") return;
   const response = { commands: [], models: [], account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
   const answer = { type: "control_response", response: { subtype: "success", request_id: m.request_id, response } };
@@ -54,6 +62,16 @@ const starts = (): Start[] =>
         .trim()
         .split("\n")
         .map((l) => JSON.parse(l) as Start)
+    : [];
+
+/** The messages Claude Code got in all, each with whether Claude was asked to answer it. */
+const told = () =>
+  existsSync(messages)
+    ? readFileSync(messages, "utf8")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l) as { message: { content: string }; shouldQuery?: boolean })
+        .map((m) => ({ text: m.message.content, asked: m.shouldQuery !== false }))
     : [];
 
 /** The `n`th Claude Code start in all, once it came; it must have read tools only and none of the folder's settings. */
@@ -80,7 +98,7 @@ class Port extends EventEmitter implements PoolPort {
 }
 
 /** MoonVane's sessions as main runs them, with core's real session host in this process in place of Electron's. */
-function launch(reading = { on: true }) {
+function launch(reading = { on: true }, read: { text: string | null } = { text: null }) {
   const pool = new SessionPool({
     fork: () => {
       const main = new EventEmitter();
@@ -109,7 +127,11 @@ function launch(reading = { on: true }) {
   const sessions: Sessions = new Sessions(
     (cwd, start, id) => pool.spawn(id, cwd, sessionArgs([], start), "{}", "test-token"),
     { forked: () => undefined, changed: () => store.syncSessions(sessions), died: () => undefined },
-    { isTeammates: (cwd) => cwd === tree || cwd === `${tree}-moved`, mayRead: () => reading.on },
+    {
+      isTeammates: (cwd) => cwd === tree || cwd === `${tree}-moved`,
+      mayRead: () => reading.on,
+      reviewContext: () => read.text,
+    },
   );
   const quit = async () => {
     store.freezeForQuit();
@@ -241,6 +263,53 @@ describe("a review session", () => {
     rmSync(join(home, ".moonvane"), { recursive: true });
     await sessions.restart(id);
     await expectReadOnlyStart(2);
+    await quit();
+  });
+
+  it("starts out knowing the first read, without asking Claude anything, and isn't told again", async () => {
+    const read = { text: "!7 Take card payments" };
+    const first = launch({ on: true }, read);
+    const { id, ready } = first.sessions.review(tree, pull, async () => undefined);
+    await ready;
+    await vi.waitFor(() => expect(first.sessions.claudeSession(id)).toBe(TOLD), { timeout: 10_000 });
+    expect(told()).toEqual([{ text: read.text, asked: false }]);
+    first.sessions.tellFirstReads();
+    await first.sessions.restart(id);
+    await expectReadOnlyStart(2);
+    await first.quit();
+    const next = launch({ on: true }, read);
+    await (await next.store.restore(next.sessions, { dir: null, baseDir: dir })).failures;
+    await expectReadOnlyStart(3);
+    expect(starts()[2]?.argv.join(" ")).toContain(TOLD);
+    expect(next.sessions.open()).toMatchObject([{ resume: TOLD, pull }]);
+    await next.quit();
+    expect(told()).toHaveLength(1);
+  });
+
+  it("is told a first read the sync makes later, once", async () => {
+    const read: { text: string | null } = { text: null };
+    const { sessions, quit } = launch({ on: true }, read);
+    const { id, ready } = sessions.review(tree, pull, async () => undefined);
+    await ready;
+    sessions.tellFirstReads();
+    read.text = "!7 Take card payments";
+    sessions.tellFirstReads();
+    sessions.tellFirstReads();
+    await vi.waitFor(() => expect(sessions.claudeSession(id)).toBe(TOLD), { timeout: 10_000 });
+    expect(told()).toEqual([{ text: read.text, asked: false }]);
+    await quit();
+  });
+
+  it("goes on with a past review of its pull request from History, and shows the open one instead of a second", async () => {
+    const { sessions, quit } = launch({ on: true }, { text: "!7 Take card payments" });
+    const { id, ready } = sessions.review(tree, pull, async () => undefined, PAST);
+    await ready;
+    await expectReadOnlyStart(1);
+    expect(starts()[0]?.argv.join(" ")).toContain(PAST);
+    expect(sessions.open()).toMatchObject([{ resume: PAST, readOnly: true, pull }]);
+    expect(sessions.review(tree, pull, async () => undefined, TOLD).id).toBe(id);
+    expect(sessions.list()).toHaveLength(1);
+    expect(told()).toEqual([]);
     await quit();
   });
 

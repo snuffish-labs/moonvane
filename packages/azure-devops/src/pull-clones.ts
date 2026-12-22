@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { mkdir, readdir } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
+import type { PullKey } from "./inbox.js";
 import type { Pull } from "./protocol.js";
 
 /** What finds a pull request's branch: where its repository lives and which commit to check out. */
@@ -85,6 +86,17 @@ export const worktreeDir = (root: string, p: PullCheckout) =>
 
 /** A path as the disk has it, so a link or another spelling can't hide where it leads; as given when it is gone. */
 const onDisk = (path: string) => (existsSync(path) ? realpathSync.native(path) : resolve(path));
+
+/** The pull request whose worktree a folder is; null for any other folder. */
+export function pullOfWorktree(root: string, path: string): PullKey | null {
+  const of = (from: string, to: string) => {
+    const [organization, tree = "", ...below] = relative(from, to).split(sep);
+    const named = /^(.+)-pr-(\d+)$/.exec(tree);
+    if (!organization || organization === ".." || !named?.[1] || below.length > 0) return null;
+    return { organization, repositoryId: named[1], id: Number(named[2]) };
+  };
+  return of(resolve(root), resolve(path)) ?? of(onDisk(root), onDisk(path));
+}
 
 /** Whether a folder is, or is in, a pull request's worktree: a teammate's code, unlike a fix worktree's. */
 export function inPullWorktree(root: string, path: string): boolean {

@@ -21,7 +21,7 @@ import {
 } from "./comments.js";
 import { type DefinitionAsk, findDefinitions } from "./definitions.js";
 import { type PushRange, pullDiff, withLineEnds } from "./diff.js";
-import { type FirstRead, type FirstReadAsk, firstReadOf, firstReadRequest } from "./first-read.js";
+import { type FirstRead, type FirstReadAsk, firstReadContext, firstReadOf, firstReadRequest } from "./first-read.js";
 import { FirstReads } from "./first-reads.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
 import { isLatestPush, pullIterations } from "./iterations.js";
@@ -64,6 +64,7 @@ import {
   fixState,
   inPullWorktree,
   pruneCheckouts,
+  pullOfWorktree,
   pushFix,
   repairCheckouts,
   worktreeDir,
@@ -405,6 +406,21 @@ export class AzureDevOps {
     return inPullWorktree(this.clones, folder);
   }
 
+  /**
+   * The pull request a folder is the worktree of, as the inbox has it now: `pull` is null once it has left the inbox.
+   * Null for any other folder.
+   */
+  reviewedIn(folder: string): { key: PullKey; pull: InboxPull | null } | null {
+    const key = pullOfWorktree(this.clones, folder);
+    return key && { key, pull: this.find(key) ?? null };
+  }
+
+  /** What a review session's Claude is told first: the first read the sync made; null until there is one. */
+  reviewContext(key: PullKey): string | null {
+    const pull = this.find(key);
+    return pull?.firstRead?.state === "read" ? firstReadContext(pull, pull.firstRead.read) : null;
+  }
+
   // Only your own pull request: a fix session commits there, and only Push (not this) sends anything back.
   async fix(key: PullKey): Promise<string> {
     const { pull, auth } = await this.yours(key);
@@ -650,15 +666,17 @@ export class AzureDevOps {
     this.tell(added);
   }
 
+  private find(key: PullKey): InboxPull | undefined {
+    const inbox = this.state();
+    if (inbox.state !== "synced") return undefined;
+    return inbox.pulls.find(
+      (p) => p.organization === key.organization && p.repositoryId === key.repositoryId && p.id === key.id,
+    );
+  }
+
   /** A pull request the window names, found in the inbox: the window can only ask for one MoonVane synced. */
   private pull(key: PullKey): InboxPull {
-    const inbox = this.state();
-    const pull =
-      inbox.state === "synced"
-        ? inbox.pulls.find(
-            (p) => p.organization === key.organization && p.repositoryId === key.repositoryId && p.id === key.id,
-          )
-        : undefined;
+    const pull = this.find(key);
     if (!pull) throw new Error("That pull request isn't in the inbox any more");
     return pull;
   }

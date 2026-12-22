@@ -992,6 +992,36 @@ describe("a row's menu", () => {
     expect(row?.hasAttribute("data-open")).toBe(true);
   });
 
+  it("shows a review by its pull request, and offers no way on that isn't its review", async () => {
+    const review = stored(3, "!7 Take card payments", "/profile/pull-clones/shop/r1-pr-7", 1);
+    const { history, onReopened } = show(
+      fakeHistory(
+        [],
+        [
+          { ...review, gitBranch: "HEAD", review: { where: "web @ feature/pay" } },
+          { ...stored(4, "!9 Old one", "/profile/pull-clones/shop/r1-pr-9", 2), review: { where: null } },
+        ],
+      ),
+    );
+    const row = (await rowOf("!7 Take card payments")) as Element;
+    expect(row.textContent).toContain("web @ feature/pay");
+    expect(row.textContent).not.toMatch(/r1-pr-7|HEAD/);
+    expect((await rowOf("!9 Old one"))?.textContent).toContain("no longer in your inbox");
+    const preview = screen.getByRole("complementary", { name: "Preview" });
+    expect(
+      within(preview)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Reopen↵", "Archive"]);
+    rightClick(row);
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Reopen↵", "Archive"]);
+    fireEvent.keyDown(row, { key: "Enter", metaKey: true });
+    expect(history.continueFrom).not.toHaveBeenCalled();
+    fireEvent.click(item("Reopen"));
+    await waitFor(() => expect(onReopened).toHaveBeenCalledWith("3"));
+    expect(history.reopen).toHaveBeenCalledWith(review.sessionId);
+  });
+
   it("reopens and continues the row's own session, not the one the preview shows", async () => {
     const { history, onReopened } = show();
     const second = sessions[1]?.sessionId ?? "";

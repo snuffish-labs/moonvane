@@ -2,6 +2,7 @@
 // No Electron import: Electron APIs enter through narrow callbacks so unit tests exercise every handler directly.
 
 import { existsSync } from "node:fs";
+import type { AzureDevOps } from "@moonvane/azure-devops";
 import { claudeSources, defaultModel } from "@moonvane/core/default-model";
 import { hunkOf } from "@moonvane/core/diff";
 import { buildSdkEnv, loadToken } from "@moonvane/core/env";
@@ -188,6 +189,10 @@ export interface MainSessionsDeps<
   knownFolders: Pick<KnownFolders, "check" | "hand">;
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
   isTeammates: (cwd: string) => boolean;
+  /** The pull request a folder is the worktree of, and what the inbox has of it now; null for any other folder. */
+  reviewedIn: AzureDevOps["reviewedIn"];
+  /** Shows the review session of a pull request, or starts it on the past conversation `resume`; its id. */
+  reopenReview: (key: Parameters<AzureDevOps["review"]>[0], resume: string) => string;
   reviews: Pick<Reviews, "diff" | "changed" | "reviewed" | "lines" | "revert" | "editorLink">;
   plans: Pick<
     Plans,
@@ -259,6 +264,8 @@ export function serveSessions<
     workspaceStore,
     knownFolders,
     isTeammates,
+    reviewedIn,
+    reopenReview,
     reviews,
     plans,
     flushNeedsYou,
@@ -301,12 +308,23 @@ export function serveSessions<
     }
   };
 
+  /** A review session is named after its pull request, whose title its first message starts with. */
+  const reviewed = (s: StoredSession): Pick<PastSession, "title" | "review"> => {
+    const found = reviewedIn(s.cwd);
+    if (!found) return { title: s.title };
+    const { key, pull } = found;
+    if (pull) return { title: `!${pull.id} ${pull.title}`, review: { where: `${pull.repository} @ ${pull.source}` } };
+    const named = s.title.startsWith(`!${key.id} `) ? (s.title.split("\n")[0] ?? "") : `!${key.id}`;
+    return { title: named, review: { where: null } };
+  };
+
   const pastSessions = async (): Promise<PastSession[]> => {
     const past = await readHistory();
     const { counts } = readSurfaces();
     return past.map((s) => {
       const c = counts.get(s.sessionId);
-      return { ...s, screens: c?.screens ?? 0, decisions: c?.decisions ?? 0, repository: repositoryOf(s.cwd) };
+      const repository = repositoryOf(s.cwd);
+      return { ...s, ...reviewed(s), screens: c?.screens ?? 0, decisions: c?.decisions ?? 0, repository };
     });
   };
 
@@ -447,10 +465,13 @@ export function serveSessions<
   });
   handle(HISTORY_REOPEN, async (id) => {
     const past = await pastSession(id);
+    const review = reviewedIn(past.cwd);
+    if (review) return reopenReview(review.key, past.sessionId);
     return sessions.reopen(projectFolder(past.cwd, home), past.sessionId);
   });
   handle(HISTORY_CONTINUE, async (id) => {
     const past = await pastSession(id);
+    if (reviewedIn(past.cwd)) throw new Error("A pull request has one review session. Reopen goes on with it.");
     return sessions.continueFrom(projectFolder(past.cwd, home), past.sessionId);
   });
 

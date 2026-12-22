@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { StoredSession } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../src/log.js";
@@ -138,6 +139,8 @@ function createHarness(
     askPhase: vi.fn(async () => "answer"),
     past: vi.fn(async () => []),
   };
+  const inbox: { pull: InboxPull | null } = { pull: null };
+  const reopenReview = vi.fn(() => "6");
   const flushNeedsYou = vi.fn(async (id: string) => {
     callOrder.push(`flush:${id}`);
   });
@@ -212,6 +215,9 @@ function createHarness(
     workspaceStore,
     knownFolders,
     isTeammates: (cwd) => cwd.endsWith("-pr-7"),
+    reviewedIn: (cwd) =>
+      cwd.endsWith("-pr-7") ? { key: { organization: "shop", repositoryId: "r1", id: 7 }, pull: inbox.pull } : null,
+    reopenReview,
     reviews: overrides.reviews ?? reviews,
     plans,
     flushNeedsYou,
@@ -255,6 +261,8 @@ function createHarness(
   };
 
   return {
+    inbox,
+    reopenReview,
     home,
     repoA,
     repoB,
@@ -469,6 +477,23 @@ describe("serveSessions History channels", () => {
     rmSync(h.repoB, { recursive: true });
     await expect(h.invoke(channel, PAST)).rejects.toThrow(/does not exist/);
     expect(h.sessions[method]).not.toHaveBeenCalled();
+  });
+
+  it("names a review after its pull request, and reopens it as that pull request's one review", async () => {
+    const cwd = "/profile/pull-clones/shop/r1-pr-7";
+    const title = "!7 Take card payments\n\nI'm reviewing this pull request";
+    const h = createHarness({ history: [{ sessionId: PAST, cwd, title, lastModified: 1, gitBranch: "HEAD" }] });
+    // It left the inbox: its first message still has its name.
+    expect(await h.invoke("history:list")).toMatchObject([{ title: "!7 Take card payments", review: { where: null } }]);
+    h.inbox.pull = { id: 7, title: "Take cards", repository: "web", source: "feature/pay" } as InboxPull;
+    expect(await h.invoke("history:list")).toMatchObject([
+      { title: "!7 Take cards", review: { where: "web @ feature/pay" } },
+    ]);
+    expect(await h.invoke("history:reopen", PAST)).toBe("6");
+    expect(h.reopenReview).toHaveBeenCalledWith({ organization: "shop", repositoryId: "r1", id: 7 }, PAST);
+    await expect(h.invoke("history:continue", PAST)).rejects.toThrow(/one review session/);
+    expect(h.sessions.reopen).not.toHaveBeenCalled();
+    expect(h.sessions.continueFrom).not.toHaveBeenCalled();
   });
 
   it("searches the transcripts of the sessions the page names, and refuses a search it can't read", async () => {

@@ -563,6 +563,8 @@ describe("Claude's reads of a pull request", () => {
     expect(firstReadsOf(d)).toEqual({ 1: "reading", 2: null });
     hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: aRead });
     await vi.waitFor(() => expect(firstReadsOf(d)).toEqual({ 1: "read", 2: null }));
+    expect(d.reviewContext(keyOf(1))).toContain("Adds a.");
+    expect(d.reviewContext(keyOf(2))).toBeNull();
     // The read shows before its file is written.
     await vi.waitFor(() => {
       const kept = JSON.parse(readFileSync(join(profile, "first-reads.json"), "utf8"));
@@ -645,6 +647,9 @@ describe("Claude's reads of a pull request", () => {
     expect(git(tree, "rev-parse", "HEAD")).toBe(head);
     expect(d.isTeammates(tree)).toBe(true);
     expect(() => d.review(keyOf(2))).toThrow("!2 is yours");
+    expect(d.reviewedIn(tree)).toMatchObject({ key: { id: 1 }, pull: { title: "PR 1" } });
+    expect(d.reviewedIn(join(profile, "pull-clones", "shop", "r1-pr-9"))).toMatchObject({ key: { id: 9 }, pull: null });
+    expect(d.reviewedIn(profile)).toBeNull();
   });
 
   it("keeps the worktree a review session runs in when its pull request leaves the inbox", async () => {

@@ -922,6 +922,7 @@ const devOps = new AzureDevOps({
   },
 });
 devOps.onChange((inbox, added) => {
+  sessions?.tellFirstReads();
   win?.webContents.send(PULLS_CHANGED, inbox);
   // An empty list still changed the comments: opening a pull request saw some.
   if (added) {
@@ -1028,6 +1029,15 @@ app.whenReady().then(async () => {
       ),
     );
     const isPage = (e: IpcMainEvent | IpcMainInvokeEvent) => fromPage(e, PAGE_URL);
+    const startReview = (found: NonNullable<ReturnType<typeof devOps.review>>, resume: string | null) => {
+      const { organization, repositoryId, id: number, title, repository, source } = found.pull;
+      const about = { organization, repositoryId, id: number, title, repository, source };
+      const { id, ready } = all.review(found.cwd, about, found.checkout, resume);
+      const failed = showFailure(`Claude couldn't start in the review of !${number}`, `starting session ${id}`);
+      // Archived or quit while it started: that is no failure to show.
+      ready.catch((err: unknown) => quitting || !all.list().some((s) => s.id === id) || failed(err));
+      return id;
+    };
     const sessionsApi = serveSessions({
       ipcMain: ipc,
       handle,
@@ -1039,6 +1049,12 @@ app.whenReady().then(async () => {
       workspaceStore,
       knownFolders,
       isTeammates: (cwd) => devOps.isTeammates(cwd),
+      reviewedIn: (cwd) => devOps.reviewedIn(cwd),
+      reopenReview: (key, resume) => {
+        const found = devOps.review(key);
+        if (!found) throw new Error("Settings › Accounts has Claude read no code in its repository.");
+        return startReview(found, resume);
+      },
       reviews,
       plans,
       flushNeedsYou: (id) => needsYou.flush(QUIT_FLUSH_MS, id),
@@ -1119,15 +1135,7 @@ app.whenReady().then(async () => {
       fromPanel,
       devOps,
       knownFolders,
-      startReview: ({ pull, cwd, checkout }) => {
-        const { organization, repositoryId, id: number, title, repository, source } = pull;
-        const about = { organization, repositoryId, id: number, title, repository, source };
-        const { id, ready } = all.review(cwd, about, checkout);
-        const failed = showFailure(`Claude couldn't start in the review of !${number}`, `starting session ${id}`);
-        // Archived or quit while it started: that is no failure to show.
-        ready.catch((err: unknown) => quitting || !all.list().some((s) => s.id === id) || failed(err));
-        return id;
-      },
+      startReview: (found) => startReview(found, null),
       repoFileLink: (repoKey, path, line) => settingsStore.repoFileLink(repoKey, path, line),
       repoCheckouts: () => settingsStore.current.repoCheckouts,
       openExternal: (url) => shell.openExternal(url),
