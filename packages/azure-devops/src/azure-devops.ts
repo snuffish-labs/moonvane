@@ -29,6 +29,7 @@ import { SignInRefused } from "./get.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
 import { itemPicture, type KnownToItems, readItem, type WorkItemDetails, type WorkItemKey } from "./item.js";
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
+import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { readable } from "./never-read.js";
 import {
   PostError,
@@ -145,6 +146,8 @@ export class AzureDevOps {
   private readonly seenFile: string;
   /** Where MoonVane's clones of teammates' repositories and their PR worktrees live (decision 0012). */
   private readonly clones: string;
+  /** Your pull requests being merged now, by `endKey`: each merge is sent once. */
+  private readonly merging = new Set<string>();
   /** The search for a definition running now or last. */
   private search: AbortController | null = null;
   private readonly firstReads: FirstReads;
@@ -358,7 +361,7 @@ export class AzureDevOps {
     this.workListeners.push(fn);
   }
 
-  /** You pressed Try again: your work items are read now, unless a read is on its way. */
+  /** You pressed Try again: your work items are read now, or once more after the read on its way. */
   readWorkNow(): void {
     // Before any good read there is nothing to keep showing, so the view says it is reading.
     if (this.work.state === "failed") this.setWork({ state: "syncing" });
@@ -571,6 +574,25 @@ export class AzureDevOps {
     this.deps.log.info(
       `azure devops: asked ${pull.reviewers.length} reviewers for a new look at ${pull.organization} !${pull.id}`,
     );
+  }
+
+  // A write to Azure DevOps: only Merge in its dialog sends it, for your own pull request (decision 0061).
+  async merge(key: PullKey, ask: MergeAsk): Promise<MergeState> {
+    const at = endKey(key);
+    if (this.merging.has(at)) throw new Error(`!${key.id} is being merged already`);
+    this.merging.add(at);
+    try {
+      const { pull, auth } = await this.yours(key);
+      const state = await mergePull(pull, ask, auth, this.deps.fetch);
+      this.deps.log.info(`azure devops: ${state} ${pull.organization} !${pull.id} at ${ask.head}`);
+      return state;
+    } catch (err) {
+      throw new Error(this.deps.log.error(`merging ${key.organization} !${key.id}`, err));
+    } finally {
+      this.merging.delete(at);
+      // Merged, it leaves the inbox; refused for a new push, it gets the new head.
+      void this.sync.sync("sync");
+    }
   }
 
   /**

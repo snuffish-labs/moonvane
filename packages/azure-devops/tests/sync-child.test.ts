@@ -86,6 +86,21 @@ describe("the Azure DevOps sync", () => {
     expect(child.sent.filter((r) => r.type === "sync")).toHaveLength(1);
   });
 
+  it("syncs once more after one that was on its way when it was asked, since that one may have read too early", async () => {
+    const { s, children } = sync();
+    s.start();
+    const child = children[0] as FakeChild;
+    const asked = () => child.sent.filter((r) => r.type === "sync");
+    child.reply({ type: "ready" });
+    await s.sync("sync");
+    await s.sync("sync");
+    child.reply({ type: "synced", pulls: [], failures: [], trace: [] });
+    await vi.waitFor(() => expect(asked()).toHaveLength(2));
+    child.reply({ type: "synced", pulls: [], failures: [], trace: [] });
+    await vi.advanceTimersByTimeAsync(SYNC_EVERY - 1);
+    expect(asked()).toHaveLength(2);
+  });
+
   it("says why a request couldn't be made, and tries again later", async () => {
     let calls = 0;
     const { s, children, failed } = sync(async (what) => {
