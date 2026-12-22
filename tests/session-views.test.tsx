@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import "./setup-ui-sdk.js";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatColumn } from "../src/renderer/chat/ChatColumn.js";

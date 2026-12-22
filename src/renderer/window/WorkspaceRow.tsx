@@ -1,6 +1,6 @@
 import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { SessionRow } from "../../ui/components/SessionRow.js";
+import { PullIcon, SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import type { SessionDrag } from "./drag.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
@@ -55,6 +55,7 @@ function Words({ row, tag }: { row: WorkspaceEntry; tag: string }) {
   return (
     <span className="kd-workspace-words">
       <span className="kd-session-name">
+        {row.focus.pull && <PullIcon />}
         {row.focus.name} +{more} <span className="kd-workspace-tag">{tag}</span>
       </span>
       <span className="kd-session-status">{summaryOf(row.sessions)}</span>
@@ -143,6 +144,7 @@ export function WorkspaceRow({
           age={only.age}
           path={only.path}
           plan={only.earlierPhases !== undefined}
+          pull={only.pull === true}
           selected={current}
           {...(kbd ? { kbd } : {})}
           onSelect={() => onSelect(only.id)}
@@ -233,9 +235,12 @@ export function WorkspaceRow({
           >
             <StatusRing state={s.ring} size={14} />
             <span className="kd-workspace-words">
-              <span className="kd-session-name">{s.name}</span>
-              <span className="kd-session-status">
-                {s.status} · {s.age}
+              <span className="kd-session-name">
+                {s.pull && <PullIcon />}
+                {s.name}
+              </span>
+              <span className="kd-session-status" data-wrap={s.pull}>
+                {s.pull ? s.status : `${s.status} · ${s.age}`}
               </span>
               <span className="kd-session-path">{s.path}</span>
             </span>

@@ -22,6 +22,7 @@ import {
   inPullWorktree,
   type PullCheckout,
   pruneCheckouts,
+  pullOfWorktree,
   pushFix,
   remoteOf,
   repairCheckouts,
@@ -100,6 +101,18 @@ describe("MoonVane's clones of teammates' pull requests", () => {
       expect(inPullWorktree(root, path), path).toBe(true);
     for (const path of [root, join(root, "shop", "r1"), join(root, "shop", "r1-fix-7"), join(root, "..", "x-pr-7")])
       expect(inPullWorktree(root, path), path).toBe(false);
+  });
+
+  it("tells which pull request a worktree is of, also once it is gone, and none for any other folder", () => {
+    const root = mkdtempSync(join(tmpdir(), "kd-clones-"));
+    const link = join(mkdtempSync(join(tmpdir(), "kd-link-")), "clones");
+    symlinkSync(root, link);
+    const of7 = { organization: "shop", repositoryId: "r-pr-1", id: 7 };
+    expect(pullOfWorktree(root, join(root, "shop", "r-pr-1-pr-7"))).toEqual(of7);
+    expect(pullOfWorktree(link, join(link, "shop", "r-pr-1-pr-7"))).toEqual(of7);
+    for (const path of [root, join(root, "shop", "r1"), join(root, "shop", "r1-fix-7"), join(root, "..", "x-pr-7")])
+      expect(pullOfWorktree(root, path), path).toBeNull();
+    expect(pullOfWorktree(root, join(root, "shop", "r1-pr-7", "src"))).toBeNull();
   });
 
   it("removes the worktrees of pull requests that left the inbox", async () => {

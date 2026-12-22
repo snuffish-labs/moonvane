@@ -122,7 +122,9 @@ export type SurfaceOutcome = {
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text,
  * what a feed reads, or `plan` once the session runs a phase of a plan, so it holds its first automatic compact (plan HO4d).
  */
-export type MainMsg = AnswerMsg | SurfaceReplyMsg | FeedMsg | { type: "tab" } | { type: "plan" };
+export type MainMsg = AnswerMsg | SurfaceReplyMsg | FeedMsg | ContextMsg | { type: "tab" } | { type: "plan" };
+/** What Claude should know before its first turn: it joins the conversation, and Claude isn't asked to answer it. */
+export type ContextMsg = { type: "context"; text: string };
 /** What a feed main reads shows now, for the session host's `ask`. */
 export type FeedMsg = { type: "feed"; ask: number; value: Record<string, unknown> };
 /** An answer to an open card, from a notification. */
@@ -352,6 +354,13 @@ export function feedMsgOf(data: unknown): FeedMsg | null {
   return { type, ask, value: value as FeedMsg["value"] };
 }
 
+/** What main has a session know, checked where it enters the host; null for anything else. */
+export function contextMsgOf(data: unknown): ContextMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, text } = data as Record<string, unknown>;
+  return type === "context" && typeof text === "string" ? { type, text } : null;
+}
+
 /** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */
 export function poolMainMsgOf(data: unknown): PoolMainMsg | null {
   if (typeof data !== "object" || data === null) return null;
@@ -548,6 +557,8 @@ export type SlashCommandInfo = { name: string; description: string; argumentHint
 export type StoredSession = {
   sessionId: string;
   title: string;
+  /** What it was first told, cut short and on one line; none for a session Claude Code has no prompt of. */
+  firstPrompt?: string;
   cwd: string;
   lastModified: number;
   gitBranch: string | null;

@@ -66,7 +66,8 @@ it in new sessions.
 
 Right-click a session's row, or focus it and press ⇧F10, for **Reopen** (↵), **Continue in a new session** (⌘↵),
 **Back to CLI** and **Archive** (**Restore** under **Archived**). The menu acts on the row you clicked, even when the
-preview shows another, and a right-click does not move the preview.
+preview shows another, and a right-click does not move the preview. The review of a teammate's pull request only reopens
+or archives: a pull request has one review, and Claude can't write in it.
 
 **Archive** hides a session from History, and **Archived** lists it again with **Restore**. Its Claude Code
 conversation stays on disk either way.
