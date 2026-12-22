@@ -5,7 +5,7 @@ import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PastSession } from "../../src/ipc.js";
 import type { SessionInfo } from "../../src/sessions.js";
-import { type BridgeData, installBridge } from "./bridge.js";
+import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 
 /**
  * Runs axe-core over surfaces not yet covered by window/settings/gallery visual tests:
@@ -221,7 +221,7 @@ describe.each([
     page.on("pageerror", (e) => errors.push(e.message));
     await page.addInitScript(installBridge, { ...planData, feedbackShot: TINY_PNG });
     await page.goto(new URL("index.html", baseUrl).href);
-    await page.evaluate("document.fonts.ready");
+    await windowReady(page);
     const issues: string[] = [];
 
     // 1. PlanPane

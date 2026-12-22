@@ -9,6 +9,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { SessionPreview } from "@moonvane/core/protocol";
+import type { Page } from "playwright-core";
 import type { PastAsk, Waiting } from "../../src/cards.js";
 import type { WrittenHandoff } from "../../src/handoffs.js";
 import type { MoonVaneBridge, PastSession } from "../../src/ipc.js";
@@ -76,6 +77,12 @@ export type BridgeData = {
   feedbackShot?: string;
 };
 
+/** Waits until the window, opened with `installBridge`, has its fonts and hears keys: one pressed before that is lost. */
+export async function windowReady(page: Page): Promise<void> {
+  await page.evaluate("document.fonts.ready");
+  await page.waitForFunction("window.hearsKeys");
+}
+
 /** Runs in the page, so it names nothing outside itself; the type keeps it in step with the real bridge. */
 export function installBridge(data: BridgeData): void {
   const { past, sessions, waiting, inbox, diffs } = data;
@@ -83,6 +90,12 @@ export function installBridge(data: BridgeData): void {
   const refused = () => Promise.reject(new Error("The visual check's bridge doesn't do this"));
   // Each session's end of its port stays open, so the page sees its sessions connected, as a running app's are.
   const held: MessagePort[] = [];
+  // For `windowReady`. The window adds all its key listeners at once, after its first draw.
+  const listen = window.addEventListener.bind(window);
+  window.addEventListener = (type: string, fn: EventListenerOrEventListenerObject, options?: object | boolean) => {
+    listen(type, fn, options);
+    if (type === "keydown") (window as unknown as { hearsKeys: boolean }).hearsKeys = true;
+  };
   (window as unknown as { moves: unknown[] }).moves = [];
   (window as unknown as { seen: string[] }).seen = [];
   // What the window said to each session, by its id.
