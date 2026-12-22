@@ -1,6 +1,7 @@
 // A page of every component in both modes, for screenshots and /design-review. Not shipped in the app.
 import { StrictMode, useCallback, useState } from "react";
 import { createRoot } from "react-dom/client";
+import "@ui-sdk/core/web.css";
 import "../fonts.js";
 import "../tokens.css";
 import "../spark.css";
@@ -1427,6 +1428,37 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
                   button label="No page yet" href=$data.missing
                 }
               }
+            }
+          `}
+        />
+        <SurfaceRenderer
+          dsl={`
+            surface "code" title="Code" slot=stage wait=false {
+              code lang=ts file="src/retry.ts" """
+export async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
+  for (let i = 0; i < tries; i++) {
+    try { return await fn(); } catch (err) { if (i === tries - 1) throw err; }
+  }
+  throw new Error("unreachable");
+}
+"""
+              code lang=sh "npm run check && npm run test:smoke"
+              diff file="src/retry.ts" """
+@@ -12,4 +12,5 @@
+-export async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
++export async function retry<T>(fn: () => Promise<T>, tries = 4, delayMs = 200): Promise<T> {
+   for (let i = 0; i < tries; i++) {
++    await new Promise((r) => setTimeout(r, delayMs * (i + 1)));
+   }
+@@ -40,2 +41,2 @@
+-const LIMIT = 3;
++const LIMIT = 4;
+ export { retry };
+"""
+              code """
+Plain text of a few lines,
+without a language
+"""
             }
           `}
         />
