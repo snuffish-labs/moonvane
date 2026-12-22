@@ -429,6 +429,20 @@ describe("Sessions", () => {
     expect(died).toMatchObject([{ id: "1", state: "stopped", exitCode: 134, error: "out of memory" }]);
   });
 
+  it("says a session ended when its process says nothing, and brings it back at the next launch until you stop it", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    last().exit(134);
+    expect(sessions.list()).toMatchObject([{ error: "The session ended unexpectedly (exit code 134)" }]);
+    expect(sessions.openIds()).toEqual(["1"]);
+    const told = lists.length;
+    await sessions.stop("1");
+    expect(sessions.openIds()).toEqual([]);
+    expect(lists).toHaveLength(told + 1);
+  });
+
   it("restarts a session that died with its conversation where it was, in the mode it started with and on the user's own model", async () => {
     const { sessions, last, starts } = setup();
     const started = sessions.start("/work/a", "plan", null, null, "sonnet");
@@ -675,7 +689,7 @@ describe("Sessions", () => {
     vi.useFakeTimers();
     const { sessions, last, died } = setup();
     const started = sessions.start("/work/a", null);
-    const failed = expect(started).rejects.toThrow("vc didn't say it was ready within 60 s");
+    const failed = expect(started).rejects.toThrow("The session didn't say it was ready within 60 s");
     await vi.advanceTimersByTimeAsync(READY_MS);
     await failed;
     expect(last().killed).toBe(true);

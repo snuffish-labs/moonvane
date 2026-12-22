@@ -691,7 +691,7 @@ const readOnlyHosts = new HostRegistry();
 
 /** Forks a host module of MoonVane's build in `cwd`, for one ask, passing the active Claude token over IPC. */
 function forkHost(path: string, name: string, cwd: string): HostProcess {
-  if (!existsSync(path)) throw new Error(`${name} is not built: ${path} is missing. Run npm run vc:build.`);
+  if (!existsSync(path)) throw new Error(`${name} is not built: ${path} is missing. Run npm run build.`);
   const child = readOnlyHosts.track(utilityProcess.fork(path, [], { stdio: "pipe", serviceName: name, cwd }));
   return {
     get pid() {
@@ -1179,8 +1179,8 @@ app.whenReady().then(async () => {
       if (settingsStore.current.statusRing) panel ??= createPanel();
     });
   } catch (err) {
-    const id = log.error("starting vc", err);
-    reportError("MoonVane could not start vc", withErrorId(err instanceof Error ? err.message : String(err), id), {
+    const id = log.error("starting MoonVane", err);
+    reportError("MoonVane could not start", withErrorId(err instanceof Error ? err.message : String(err), id), {
       fatal: true,
     });
     app.quit();
