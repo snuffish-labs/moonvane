@@ -1,12 +1,9 @@
 import { type ReadQuery, runReadOnly } from "@moonvane/core/read-only";
 import { describe, expect, it } from "vitest";
 import {
-  answerOf,
   type PushReadAsk,
   pushReadOf,
   pushReadRequest,
-  type QuestionAsk,
-  questionReadRequest,
   suggestionsOf,
   type ThreadsAsk,
   threadsReadRequest,
@@ -54,11 +51,6 @@ async function runPushRead(a: PushReadAsk, query: ReadQuery) {
   return pushReadOf(done.structuredOutput, a);
 }
 
-async function runQuestion(a: QuestionAsk, query: ReadQuery) {
-  const done = await runReadOnly(questionReadRequest(CWD, a), cfg(query));
-  return answerOf(done.structuredOutput, a);
-}
-
 async function runSuggestions(a: ThreadsAsk, query: ReadQuery) {
   const done = await runReadOnly(threadsReadRequest(CWD, a), cfg(query));
   return suggestionsOf(done.structuredOutput, a);
@@ -100,50 +92,6 @@ describe("Claude's read of a push", () => {
     const stopped = { type: "result", subtype: "error_max_turns" } as unknown as Msg;
     await expect(runPushRead(ask, fake([init, stopped]).query)).rejects.toThrow(
       "Claude's read of the push stopped: error_max_turns",
-    );
-  });
-});
-
-const question: QuestionAsk = {
-  title: "Retry failed card payments",
-  author: "Ana",
-  source: "feature/retry",
-  target: "main",
-  files: [
-    { path: "src/retry.ts", status: "modified", added: 3, removed: 1 },
-    { path: "src/old.ts", status: "deleted", added: 0, removed: 9 },
-  ],
-  history: [{ question: "What does it retry?", answer: "Declined charges." }],
-  question: "Is the retry safe if the webhook lands mid-retry?",
-};
-
-describe("asking Claude about a pull request", () => {
-  it("reads only, and is told the files, what was asked before and the question", async () => {
-    const { query, asked } = fake([init, result({ answer: "No.", comment: null })]);
-    expect(await runQuestion(question, query)).toEqual({ answer: "No.", comment: null });
-    const { prompt, options } = asked[0] ?? { prompt: "", options: {} };
-    expect(options).toMatchObject({
-      persistSession: false,
-      settingSources: [],
-      tools: ["Read", "Grep", "Glob"],
-      permissionMode: "dontAsk",
-      maxTurns: 40,
-    });
-    expect(prompt).toContain("Q: What does it retry?\nA: Declined charges.");
-    expect(prompt).toContain("Question: Is the retry safe if the webhook lands mid-retry?");
-  });
-
-  it("keeps a suggested comment only on a line of a file the pull request keeps", async () => {
-    const answer = (comment: unknown) =>
-      runQuestion(question, fake([init, result({ answer: " Not quite. ", comment })]).query);
-    expect(await answer({ path: "src/retry.ts", line: 41, text: " Check the order first? " })).toEqual({
-      answer: "Not quite.",
-      comment: { path: "src/retry.ts", line: 41, text: "Check the order first?" },
-    });
-    expect((await answer({ path: "src/old.ts", line: 2, text: "Gone" })).comment).toBeNull();
-    expect((await answer({ path: "src/retry.ts", line: 0, text: "No line" })).comment).toBeNull();
-    await expect(runQuestion(question, fake([init, result({ answer: " ", comment: null })]).query)).rejects.toThrow(
-      "Claude's answer came back empty",
     );
   });
 });

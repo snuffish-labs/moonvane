@@ -22,13 +22,11 @@ export type { PullIteration } from "./iterations.js";
 export type { InboxRepo } from "./never-read.js";
 export type { PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
 export type {
-  Answer,
   AskThread,
   BranchNews,
   NextStep,
   PushRead,
   PushReadAsk,
-  QuestionAsk,
   ReviewPush,
   ThreadNote,
   ThreadSuggestion,

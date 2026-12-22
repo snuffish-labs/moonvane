@@ -1,5 +1,4 @@
 import type {
-  Answer,
   Definitions,
   Inbox,
   InboxGroup,
@@ -485,7 +484,6 @@ export function PullsView({
   diff,
   iterations,
   pushRead,
-  ask,
   lines,
   definitions,
   readAgain,
@@ -507,11 +505,6 @@ export function PullsView({
   diff: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, range?: PushRange) => Promise<FileDiff[]>;
   iterations: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullIteration[]>;
   pushRead: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, range: PushRange) => Promise<PushRead>;
-  ask: (
-    pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
-    question: string,
-    history: { question: string; answer: string }[],
-  ) => Promise<Answer>;
   lines: (blob: string) => Promise<string[]>;
   /** The bridge's `moonvane.pulls.readAgain`, for a first read that failed. */
   readAgain?: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<void>;
@@ -653,7 +646,6 @@ export function PullsView({
         diff={diff}
         iterations={iterations}
         pushRead={pushRead}
-        ask={ask}
         lines={lines}
         definitions={definitions}
         readAgain={readAgain}

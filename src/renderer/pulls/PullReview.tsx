@@ -1,5 +1,4 @@
 import type {
-  Answer,
   Chapter,
   Definitions,
   InboxPull,
@@ -38,8 +37,7 @@ import type { RulerNote } from "../review/ruler-marks.js";
 import type { SessionClient } from "../session/session-client.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
-import { useAskTurns } from "./AskClaude.js";
-import { isAskKey, useAskLines } from "./AskLines.js";
+import { useAskLines } from "./AskLines.js";
 import { Avatar } from "./Avatar.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
@@ -354,7 +352,6 @@ export function PullReview({
   diff,
   iterations,
   pushRead,
-  ask,
   claude,
   stopped,
   lines,
@@ -379,12 +376,10 @@ export function PullReview({
   iterations: (pull: Ref) => Promise<PullIteration[]>;
   /** The bridge's `moonvane.pulls.pushRead`: Claude's read of a push against another. */
   pushRead: (pull: Ref, range: PushRange) => Promise<PushRead>;
-  /** The review session's conversation, which ⌘L asks in (RS3); without a session, `ask` answers one at a time. */
+  /** The conversation of the pull request's session, which ⌘L asks in; without a session there is no one to ask. */
   claude?: SessionClient;
   /** The review session isn't running, so it takes no question. */
   stopped?: boolean | undefined;
-  /** The bridge's `moonvane.pulls.ask`: Claude's read-only answer to a question about the pull request. */
-  ask: (pull: Ref, question: string, history: { question: string; answer: string }[]) => Promise<Answer>;
   /** The bridge's `moonvane.pulls.lines`: a file's lines by blob id, for the unchanged lines between hunks. */
   lines: (blob: string) => Promise<string[]>;
   /** The bridge's `moonvane.pulls.definitions`, for the peek; without it no name can be looked up. */
@@ -442,14 +437,8 @@ export function PullReview({
   const { tab, setTab, show, ask: askClaude } = useTabs(root, goToFile);
   // Below 960px or in a narrow pane (board F-Narrow-pr): the walkthrough and Ask Claude open over the diffs instead of
   // beside them.
-  const asked = useAskTurns();
   const question = useQuestion();
-  const narrow = useNarrowReview(
-    root,
-    askClaude,
-    { asking: asked.text + question.text !== "", replying: replyTo },
-    claude !== undefined,
-  );
+  const narrow = useNarrowReview(root, askClaude, { asking: question.text !== "", replying: replyTo });
   const zen = useZen(key, narrow.small, active, () => refocus());
   // Show in Files: in a narrow review, the thread comes forward in the sheet too.
   const showThread = (path: string, thread?: number) => {
@@ -704,7 +693,6 @@ export function PullReview({
       zen.leave();
       lensOf.setLens("files");
     },
-    showTree: () => setTreeHidden(false),
   });
   // V: as in a session's review, the file the focus is in, else the first one not viewed yet. Escape: the inbox.
   const withMod = [
@@ -719,7 +707,7 @@ export function PullReview({
     },
     { is: isPostKey, act: () => setPosting({ vote: null }) },
     { is: isRailKey, act: asks.toggleRail },
-    { is: isAskKey, act: asks.open },
+    ...asks.keys,
   ];
   const onKeyDown = (e: KeyboardEvent) => {
     const act = withMod.find((k) => k.is(e))?.act;
@@ -801,18 +789,7 @@ export function PullReview({
       )}
     </>
   );
-  const askBox = (
-    <AskBox
-      claude={claude}
-      stopped={stopped}
-      question={question}
-      changed={changed}
-      onGo={onGo}
-      ask={(q, history) => ask({ organization, repositoryId, id }, q, history)}
-      onDraft={(c) => setDrafts([...drafts, { path: c.path, line: c.line, removed: false, text: c.text, head }])}
-      conversation={asked}
-    />
-  );
+  const askBox = <AskBox claude={claude} stopped={stopped} question={question} changed={changed} onGo={onGo} />;
   const walk = (
     <Walkthrough
       pull={pull}
@@ -831,7 +808,7 @@ export function PullReview({
         goToFile(root.current, path);
         narrow.setWalkOpen(false);
       }}
-      ask={narrow.wide(asks.atFoot(askBox))}
+      ask={narrow.wide(asks.atFoot)}
     />
   );
   return (
@@ -1099,7 +1076,14 @@ export function PullReview({
           jumpToDraft(to);
         }}
         refocus={refocus}
-        keys={keysOf(tab, { chapters: chapters !== null, stepped: steppedIn(pull) }, lens, focusOn, mac, zen.on)}
+        keys={keysOf(
+          tab,
+          { chapters: chapters !== null, stepped: steppedIn(pull), ask: claude !== undefined },
+          lens,
+          focusOn,
+          mac,
+          zen.on,
+        )}
       />
     </section>
   );
@@ -1205,7 +1189,7 @@ const ITERATION_KEYS: [string, string][] = [
 /** The keys the foot lists for the tab shown. */
 function keysOf(
   tab: ReviewTab,
-  has: { chapters: boolean; stepped: Stepped },
+  has: { chapters: boolean; stepped: Stepped; ask: boolean },
   lens: "files" | "chapters",
   focus: FocusOn,
   mac: boolean,
@@ -1218,14 +1202,14 @@ function keysOf(
 
 function keysIn(
   tab: ReviewTab,
-  has: { chapters: boolean; stepped: Stepped },
+  has: { chapters: boolean; stepped: Stepped; ask: boolean },
   lens: "files" | "chapters",
   focus: FocusOn,
   mac: boolean,
 ): [string, string][] {
   if (tab === "overview") return overviewKeys(mac, has.stepped);
   if (tab === "threads") return threadKeys(mac);
-  return tab === "iterations" ? ITERATION_KEYS : keysFor(has.chapters, lens, focus, mac);
+  return tab === "iterations" ? ITERATION_KEYS : keysFor(has, lens, focus, mac);
 }
 
 /** The keys the Threads tab answers to (board PRD-Threads). */
@@ -1469,8 +1453,14 @@ function focusOf(target: EventTarget): FocusOn {
 const ALL_KEYS: [string, string] = ["?", "all keys"];
 
 /** At most six keys for what has the focus on Files, ending with `?`, whose sheet lists them all. */
-function keysFor(chapters: boolean, lens: "files" | "chapters", focus: FocusOn, mac: boolean): [string, string][] {
+function keysFor(
+  has: { chapters: boolean; ask: boolean },
+  lens: "files" | "chapters",
+  focus: FocusOn,
+  mac: boolean,
+): [string, string][] {
   if (lens === "chapters") return [["[[ ]]", "chapter"], ["↵", "read chapter"], ["⇧C", "files"], ALL_KEYS];
+  const ask: [string, string][] = has.ask ? [[modKey(mac, "L"), "ask Claude"]] : [];
   const keys: Record<FocusOn, [string, string][]> = {
     suggestion: [
       ["A", "add"],
@@ -1478,23 +1468,17 @@ function keysFor(chapters: boolean, lens: "files" | "chapters", focus: FocusOn, 
       ["X", "discard"],
       ["N", "next"],
     ],
-    line: [
-      ["↵", "comment"],
-      ["⇧↑ ⇧↓", "more lines"],
-      ["V", "viewed"],
-      ["N", "next suggestion"],
-      [modKey(mac, "L"), "ask Claude"],
-    ],
+    line: [["↵", "comment"], ["⇧↑ ⇧↓", "more lines"], ["V", "viewed"], ["N", "next suggestion"], ...ask],
     files: [
       ["↵", "open"],
       ["V", "viewed"],
       [modKey(mac, "P"), "go to file"],
-      ...(chapters ? [["⇧C", "chapters"] as [string, string]] : []),
+      ...(has.chapters ? [["⇧C", "chapters"] as [string, string]] : []),
     ],
     diffs: [
       ["V", "viewed"],
       ["N", "next suggestion"],
-      [modKey(mac, "L"), "ask Claude"],
+      ...ask,
       [modKey(mac, "↵", true), "finish review"],
       ["Esc", "pull requests"],
     ],

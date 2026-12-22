@@ -11,6 +11,7 @@ import { firstReadContext } from "../packages/azure-devops/src/first-read.js";
 import { pushContext } from "../packages/azure-devops/src/pull-ask.js";
 import { draftsKey, onDrafts, writeDrafts, writeSettles } from "../src/renderer/pulls/drafts.js";
 import { forget, spent, unsentOf } from "../src/renderer/pulls/ended.js";
+import { OwnPull } from "../src/renderer/pulls/OwnPull.js";
 import { ReviewSession } from "../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../src/renderer/session/session-client.js";
 import { windowOf } from "./setup-ui-sdk.js";
@@ -96,7 +97,6 @@ const base = (id: number): Omit<Props, "el"> => ({
   diff: async () => [changed],
   iterations: async () => [],
   pushRead: () => Promise.reject(new Error("No read")),
-  ask: () => Promise.reject(new Error("No answer")),
   lines: async () => ["{", '  "name": "shop"', "}"],
   threads: async () => [],
   post: () => Promise.reject(new Error("No post")),
@@ -135,6 +135,8 @@ function running(before: UIMessage[] = []) {
     on: (event, fn) => tab.on(event, fn),
     start: () => undefined,
   });
+  const card = (kind: "approval") =>
+    act(() => hub.broadcast({ type: "card", card: { id: "c1", kind, tool: "Bash", detail: "npm test", rule: null } }));
   const say = (...chunks: Record<string, unknown>[]) =>
     act(() => {
       for (const c of chunks) hub.onAgentChunk({ threadId: "t", runId: "r", ...c } as never);
@@ -144,6 +146,7 @@ function running(before: UIMessage[] = []) {
     claude,
     agent,
     say,
+    card,
     /** Main tells the session of something, as of a push. */
     told: (text: string) => act(() => hub.addContext({ append: vi.fn() }, text)),
     /** What a restart would bring back. */
@@ -344,6 +347,16 @@ describe("Ask Claude about picked lines", () => {
     const chat = within(screen.getByRole("region", { name: "Ask Claude" }));
     expect(chat.getByText("package.json:1–2")).toBeTruthy();
     expect(chat.getByText("Why this name?")).toBeTruthy();
+  });
+
+  it("says that Claude waits for you, as in the conversation", async () => {
+    const { claude, starts, card } = running();
+    await open({ claude });
+    askLines();
+    ask("Does it pass?");
+    starts();
+    card("approval");
+    expect(within(under()).getByText("Claude waits for your answer in the session.")).toBeTruthy();
   });
 
   it("turns the answer into a draft on those lines with C", async () => {
@@ -777,5 +790,79 @@ describe("Ask Claude in a review session", () => {
     view.rerender(<Box {...base(1)} claude={claude} stopped="" />);
     expect(box().disabled).toBe(true);
     expect(chat().getByText("Is it safe?")).toBeTruthy();
+  });
+
+  it("can still be asked when the changes couldn't be read", async () => {
+    const { claude, agent } = running();
+    render(<Box {...base(1)} claude={claude} diff={() => Promise.reject(new Error("Other content"))} />);
+    await screen.findByText(/Couldn't read the changes/);
+    fireEvent.keyDown(await review(1), { key: "l", metaKey: true });
+    await waitFor(() => expect(document.activeElement).toBe(box()));
+    ask("What does it do?");
+    expect(agent.send).toHaveBeenCalled();
+  });
+
+  it("shows a reply to a surface and a picture in words, not as Claude got them", async () => {
+    const said = (id: string, parts: UIMessage["parts"]): UIMessage => ({ id, role: "user", parts });
+    const { claude } = running([
+      said("u1", [{ type: "text", content: 'reply "layout-1" {\n  pick "wide"\n}' }]),
+      { id: "a1", role: "assistant", parts: [{ type: "text", content: "Wide it is." }] },
+      said("u2", [{ type: "text", content: "" }]),
+      { id: "a2", role: "assistant", parts: [{ type: "text", content: "I see it." }] },
+    ]);
+    await open({ claude });
+    expect(chat().getByText("Your pick on layout-1")).toBeTruthy();
+    expect(chat().getByText("wide")).toBeTruthy();
+    expect(chat().queryByText(/^reply/)).toBeNull();
+    expect(chat().getByText("A picture")).toBeTruthy();
+  });
+
+  it("talks to the session of your own pull request, which also edits, asks you and can stop", async () => {
+    const { claude, agent, starts, say, card } = running();
+    const { ended: _ended, onDiscard: _discard, shown: _shown, onStart, ...rest } = base(1);
+    const nope = () => Promise.reject(new Error("not part of this test"));
+    const fixState = vi.fn(async () => ({ ahead: ["Widen the column"], behind: 0 }));
+    const own = (stopped: string | null) => (
+      <OwnPull
+        {...rest}
+        shown
+        inbox={synced([{ ...pull(1), group: "yours" }])}
+        claude={claude}
+        stopped={stopped}
+        onStart={onStart}
+        asReviewer
+        thread={null}
+        yours={{
+          ...{ fix: nope, reply: nope, push: nope, bringIn: nope, askReReview: nope, suggest: nope },
+          fixState,
+          seen: async () => undefined,
+          read: async () => undefined,
+          ringOf: () => null,
+          onOpenSession: vi.fn(),
+        }}
+      />
+    );
+    const view = render(own(null));
+    await within(await review(1)).findByRole("article", { name: "package.json" });
+    expect(document.querySelector(".kd-pull-keys")?.textContent).toContain("ask Claude");
+    // Files shows the pushed commit, and Claude reads its own.
+    expect(await screen.findByText("Its session has 1 commit you haven't pushed")).toBeTruthy();
+    fireEvent.keyDown(await review(1), { key: "l", metaKey: true });
+    await waitFor(() => expect(document.activeElement).toBe(box()));
+    ask("Rename it?");
+    expect(agent.send).toHaveBeenCalled();
+    starts();
+    say(
+      { type: "TOOL_CALL_START", toolCallId: "e", toolCallName: "Bash" },
+      { type: "TOOL_CALL_END", toolCallId: "e", input: { command: "npm test" } },
+    );
+    expect(chat().getByText("Claude is working on the branch.")).toBeTruthy();
+    card("approval");
+    expect(chat().getByText("Claude waits for your answer in the session.")).toBeTruthy();
+    view.rerender(own("Out of memory"));
+    expect(box().disabled).toBe(true);
+    expect(screen.getByText(/Out of memory/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+    expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
   });
 });

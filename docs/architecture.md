@@ -78,7 +78,7 @@ Each item is one concern, the files that own it, and the section below that expl
 
 - **PR clones.** `packages/azure-devops/src/pull-clones.ts`, `definitions.ts`. A local clone per teammate's repository; worktrees and fix branches; where a name is declared. [PR clones](#pr-clones)
 
-- **Claude on pull requests.** `packages/azure-devops` (`AzureDevOps`, `first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts`. First reads, questions, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests)
+- **Claude on pull requests.** `packages/azure-devops` (`AzureDevOps`, `first-read.ts`, `pull-ask.ts`, `first-reads.ts`); core's `host-ask.ts`, `read-only.ts`. First reads, push reads and next steps. [Claude on pull requests](#claude-on-pull-requests)
 
 - **Logs.** `src/log.ts`, `src/diagnostics.ts`, `src/error-banner.ts`. One log per process, error ids, non-modal runtime error banners and Copy diagnostics. [Logs and feedback](#logs-and-feedback)
 
@@ -549,10 +549,6 @@ settings through `readSettings()` at each read, and drops the queued first reads
   in `first-reads.json`; a failed one isn't tried again for that head until you press Read again (`pulls:read-again`) or restart. No sync reads your own pull
   requests: opening the review of one asks for its read (`pulls:read`), next in line, and it is read again at each
   push until sign-out or a restart.
-
-- **Ask Claude about this PR, without a session.** A review session's ⌘L is a turn in that session, over its own port
-  (`ReviewChat`). A review without one, such as your own pull request's, asks with one query that answers from the code
-  and may suggest a comment on a line. The window shows the suggestion as a draft only you see.
 
 - **Read a push.** What a push changed against an earlier one, and whether it answers each open thread, with a reply
   you could post. Kept in memory per pull request and range.

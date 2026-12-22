@@ -135,8 +135,8 @@ const reviewOpen = bridge().review.open;
 const spendByDay = bridge().spendByDay;
 const appErrors = bridge().errors;
 /** What a pull request's review asks of main, in Pull requests and in a review session. */
-const { diff, iterations, pushRead, ask, lines, definitions, threads, post, readAgain } = bridge().pulls;
-const pullCalls = { diff, iterations, pushRead, ask, lines, definitions, threads, post, readAgain };
+const { diff, iterations, pushRead, lines, definitions, threads, post, readAgain } = bridge().pulls;
+const pullCalls = { diff, iterations, pushRead, lines, definitions, threads, post, readAgain };
 
 /** What a session asked its Review tab to show, until that view has switched. */
 type AskReview = { id: string; ask: ReviewAsk } | null;
@@ -885,12 +885,14 @@ function usePullShown(
 ) {
   const shown = sessions.find((s) => s.info.id === selected)?.info;
   const pullShown = shown?.pull !== undefined;
-  const openReview = shown ? (reviews.get(shown.id) ?? null) : pullOpen;
+  const ownShown = shown?.own && ownPull?.session === shown.id && ownPull.over ? ownPull : null;
+  // A review of your own kept behind its session's chat says nothing meanwhile.
+  const drawn = pullShown || ownShown !== null;
+  const openReview = shown ? (drawn && reviews.get(shown.id)) || null : pullOpen;
   const words = pullsWords(openReview, inbox);
   // Until the session's review is drawn, its row's words say what it does, not the inbox's.
   const pullWords = shown && !openReview ? { ...words, status: null } : words;
   // It is itself a review, of a pull request: it has no Review tab.
-  const ownShown = shown?.own && ownPull?.session === shown.id ? { ...ownPull, pull: shown.own } : null;
   const reviewing = reviewTab && !pullShown && !ownShown;
   return {
     pullShown,
@@ -898,7 +900,6 @@ function usePullShown(
     pullWords,
     reviewing,
     review: shown ? reviewing : null,
-    ownShown,
     // The session's own view is behind its Review tab, or behind your pull request it works on.
     covered: reviewing || ownShown !== null,
     tab: ownShown ? ("Pull request" as const) : reviewing ? ("Review" as const) : ("Session" as const),
@@ -906,14 +907,25 @@ function usePullShown(
   };
 }
 
-/** The session that shows your own pull request in place of its chat, and how it opened. */
-type OwnOpen = OpenAt & { session: string };
+/**
+ * The session whose own pull request opened, and how. It stands `over` the chat, or is kept behind it: a review is as
+ * you left it when you come back from answering Claude in the chat.
+ */
+type OwnOpen = OpenAt & { session: string; over: boolean };
 
 /** Your own pull request, over the chat of the session that works on it, until another session or view shows. */
 function useOwnPull(selected: string | null) {
   const [ownPull, setOwnPull] = useState<OwnOpen | null>(null);
   useEffect(() => setOwnPull((open) => (open?.session === selected ? open : null)), [selected]);
-  return [ownPull, setOwnPull] as const;
+  const toChat = useCallback(() => setOwnPull((open) => open && { ...open, over: false }), []);
+  /** The breadcrumb's Pull request: the review if that is where you were, else the author view. */
+  const back = (session: string) =>
+    setOwnPull((open) => ({
+      ...{ session, thread: null, over: true },
+      asReviewer: open?.session === session && open.asReviewer,
+    }));
+  const openOwnPull = (session: string, at: OpenAt) => setOwnPull({ session, ...at, over: true });
+  return { ownPull, toChat, back, openOwnPull };
 }
 
 /** The session of your own pull request, started if it has none; null when Settings has Claude read no code there. */
@@ -1024,20 +1036,52 @@ function Reviews({
   );
 }
 
-/** Your own pull request over the chat of the session that works on it, while it is `open` there. */
+/** Your own pull request over the chat of the session that works on it, or its review kept behind that chat. */
 function OwnPullOver({
   open,
+  views,
+  sessions,
+  notice,
   ...rest
-}: { open: (OwnOpen & { pull: ReviewPull }) | null } & Omit<
+}: {
+  open: OwnOpen | null;
+  views: SessionViews;
+  sessions: readonly SessionSnapshot[];
+  notice: (text: string) => void;
+} & Omit<
   ComponentProps<typeof OwnPull>,
-  "id" | "pull" | "asReviewer" | "thread"
+  "id" | "pull" | "shown" | "asReviewer" | "thread" | "claude" | "stopped" | "onStart"
 >) {
-  if (!open) return null;
+  const box = useRef<HTMLDivElement>(null);
+  const over = open?.over ?? false;
+  useEffect(() => {
+    if (over) box.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
+  }, [over]);
+  const info = sessions.find((s) => s.info.id === open?.session)?.info;
+  if (!open || !info?.own || !(open.over || open.asReviewer)) return null;
+  const start = (pull: InboxPull) => {
+    ownSession(pull).then(
+      (id) =>
+        id ??
+        notice(`Settings › Accounts has Claude read no code in ${pull.repository}, so its session stays stopped.`),
+      (err: unknown) => notice(`Couldn't start the session of !${pull.id}: ${errorText(err)}`),
+    );
+  };
   return (
-    <div key={open.session} className="kd-window-review">
+    <div key={open.session} ref={box} className="kd-window-review" hidden={!open.over}>
       <Suspense fallback={null}>
         <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
-          <OwnPull {...rest} id={open.session} pull={open.pull} asReviewer={open.asReviewer} thread={open.thread} />
+          <OwnPull
+            {...rest}
+            id={open.session}
+            pull={info.own}
+            shown={open.over}
+            asReviewer={open.asReviewer}
+            thread={open.thread}
+            claude={views.client(open.session)}
+            stopped={info.state === "stopped" ? (info.error ?? "") : null}
+            onStart={start}
+          />
         </ReadAvatar>
       </Suspense>
     </div>
@@ -1080,18 +1124,18 @@ function App({ views }: { views: SessionViews }) {
   useEffect(() => views.onContinue(async (past) => setPicked(await bridge().history.reopen(past))), [views, setPicked]);
   const inbox = useInbox(setNotice);
   const [reviewTab, setReviewTab] = useState(false);
-  const [ownPull, setOwnPull] = useOwnPull(selected);
+  const { ownPull, toChat, back, openOwnPull } = useOwnPull(selected);
   const setReviewing = useCallback(
     (open: boolean) => {
-      setOwnPull(null);
+      toChat();
       setReviewTab(open);
     },
-    [setOwnPull],
+    [toChat],
   );
   // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
   const [pullOpen, setPullOpen] = useState<Reviewing | null>(null);
   const pullState = usePullShown(sessions, selected, reviews, pullOpen, inbox, reviewTab, ownPull);
-  const { pullShown, openReview, pullWords, reviewing, review, ownShown, pullView, tab, covered } = pullState;
+  const { pullShown, openReview, pullWords, reviewing, review, pullView, tab, covered } = pullState;
   // The row Esc goes back to in Pull requests, from a review session.
   const [pullRow, setPullRow] = useState<string | null>(null);
   // The session that asked for its Review tab, and at what, until that view has switched.
@@ -1314,7 +1358,7 @@ function App({ views }: { views: SessionViews }) {
     if (pull.group !== "yours") return startReview(pull, sessions, setPicked, setNotice);
     const show = (session: string) => {
       setPicked(session);
-      setOwnPull({ session, ...at });
+      openOwnPull(session, at);
     };
     return openOwn(pull, show, setNotice);
   };
@@ -1346,7 +1390,7 @@ function App({ views }: { views: SessionViews }) {
       review={review}
       onReview={setReviewing}
       pullView={pullView}
-      onPullView={() => session !== null && setOwnPull({ session, asReviewer: false, thread: null })}
+      onPullView={() => session !== null && back(session)}
       onTheme={() => switchTheme(setNotice)}
       onWindowControl={(action) => controlWindow(action, setNotice)}
       onSettings={() => void openSettings()}
@@ -1501,7 +1545,10 @@ function App({ views }: { views: SessionViews }) {
       )}
       <OwnPullOver
         {...pullCalls}
-        open={ownShown}
+        open={ownPull}
+        views={views}
+        sessions={sessions}
+        notice={setNotice}
         inbox={inbox}
         now={now}
         yours={yours}

@@ -176,7 +176,6 @@ const bridge: MoonVaneBridge = {
     threads: (pull) => ipcRenderer.invoke("pulls:threads", pullKey(pull)),
     avatar: (avatar) => ipcRenderer.invoke("pulls:avatar", avatar),
     iterations: (pull) => ipcRenderer.invoke("pulls:iterations", pullKey(pull)),
-    ask: (pull, question, history) => ipcRenderer.invoke("pulls:ask", { ...pullKey(pull), question, history }),
     pushRead: (pull, range) => ipcRenderer.invoke("pulls:push-read", { ...pullKey(pull), range }),
     post: (pull, comments, settles, vote) =>
       ipcRenderer.invoke("pulls:post", { ...pullKey(pull), comments, settles, vote }),
