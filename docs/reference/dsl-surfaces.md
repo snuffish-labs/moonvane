@@ -5,7 +5,7 @@ The primitives, actions, AG-UI events, tools, storage files and reply format for
 `packages/dsl/src/reply.ts`, `packages/core/src/surfaces/agui-events.ts`, `packages/core/src/surfaces/feature.ts` and
 `packages/core/src/surfaces/history-store.ts`.
 
-`tests/dsl-reference.test.ts` fails when `packages/dsl/src/schema.ts` adds or removes a primitive or action verb that
+`tests/docs/dsl-reference.test.ts` fails when `packages/dsl/src/schema.ts` adds or removes a primitive or action verb that
 this page doesn't match.
 
 ## Primitives
