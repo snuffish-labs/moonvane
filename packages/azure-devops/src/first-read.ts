@@ -26,6 +26,31 @@ export type ReadSignals = { minutes: number; likelyBugs: number; testsAdded: boo
  */
 export type Chapter = { title: string; story: string; note: string; paths: string[]; minutes: number };
 
+/** A note under one line of a step's code. */
+export type StepNote = { line: number; text: string };
+/** What to look at closely in a step: a likely bug, or a question for the author. */
+export type Remark = { kind: "bug" | "ask"; text: string };
+/**
+ * One step of the walkthrough (plan WO2): a few plain sentences about the lines `from` to `to` of a changed file as
+ * the pull request has it. Claude names the lines and never quotes them, so what the window shows is the real code.
+ */
+export type Step = {
+  title: string;
+  text: string;
+  path: string;
+  from: number;
+  to: number;
+  notes: StepNote[];
+  remark: Remark | null;
+};
+/** The pull request explained in order: what it does in a sentence or two, then its steps, at least one. */
+export type Walk = { lead: string; steps: Step[] };
+
+/** Most steps kept, and most lines and notes in one, so a walkthrough stays a few minutes' read. */
+const MAX_STEPS = 8;
+const MAX_LINES = 20;
+const MAX_NOTES = 3;
+
 /** The kit the Overview's picture is drawn from (DESIGN.md › PR picture): Claude picks words, MoonVane draws them. */
 const SCENES = [
   "guard",
@@ -62,8 +87,8 @@ export type PictureProp = { prop: (typeof PROPS)[number]; spot: (typeof SPOTS)[n
 /**
  * A summary for the inbox's preview, every changed file once in the order to review them with why, the comments
  * Claude would leave, which the review view offers as drafts only you see (plan M3 T4), the chapters that hold
- * every changed file once, and the Overview picture's scene and props. `signals` and `chapters` are null, `scene`
- * null and `props` empty in reads kept from before they were asked for.
+ * every changed file once, the Overview picture's scene and props, and the walkthrough. `signals`, `chapters` and `walk`
+ * are null, `scene` null and `props` empty in reads kept from before they were asked for.
  */
 export type FirstRead = {
   summary: string;
@@ -73,6 +98,7 @@ export type FirstRead = {
   chapters: Chapter[] | null;
   scene: Scene | null;
   props: PictureProp[];
+  walk: Walk | null;
 };
 
 /** A read of a pull request that runs longer than this is stopped and shown as failed. */
@@ -143,8 +169,57 @@ const SCHEMA = {
         required: ["prop", "spot"],
       },
     },
+    lead: {
+      type: "string",
+      description: "What changes for the people who use the product, in one or two plain sentences, at most 30 words.",
+    },
+    steps: {
+      type: "array",
+      description: `The pull request explained in ${MAX_STEPS} steps at most, in the order that makes it easiest to understand.`,
+      items: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "What happens in this step, in a few words." },
+          text: { type: "string", description: "One to three plain sentences: what the code does and why." },
+          path: { type: "string", description: "One changed file." },
+          from: { type: "integer", description: "The first line to show, in the file as the pull request has it." },
+          to: { type: "integer", description: `The last line to show, at most ${MAX_LINES} lines in all.` },
+          notes: {
+            type: "array",
+            description: `At most ${MAX_NOTES} short notes on lines between from and to; empty when the code speaks for itself.`,
+            items: {
+              type: "object",
+              properties: { line: { type: "integer" }, text: { type: "string", description: "One short sentence." } },
+              required: ["line", "text"],
+            },
+          },
+          remark: {
+            type: ["object", "null"],
+            description: "A likely bug, or something worth asking the author, in these lines; null when there is none.",
+            properties: {
+              kind: { type: "string", enum: ["bug", "ask"] },
+              text: { type: "string", description: "What goes wrong and when, or the question, in one sentence." },
+            },
+            required: ["kind", "text"],
+          },
+        },
+        required: ["title", "text", "path", "from", "to", "notes", "remark"],
+      },
+    },
   },
-  required: ["summary", "order", "comments", "minutes", "likelyBugs", "testsAdded", "chapters", "scene", "props"],
+  required: [
+    "summary",
+    "order",
+    "comments",
+    "minutes",
+    "likelyBugs",
+    "testsAdded",
+    "chapters",
+    "scene",
+    "props",
+    "lead",
+    "steps",
+  ],
 };
 
 function promptFor(ask: FirstReadAsk): string {
@@ -154,11 +229,15 @@ function promptFor(ask: FirstReadAsk): string {
     `from ${ask.source} into ${ask.target}. The working folder is the PR's source branch. Read the changed files and`,
     "what they touch, then write a short summary of what the PR does and where a reviewer should look closely, and",
     "list every changed file once in the order a reviewer should read them, with why. Then suggest comments the",
-    "reviewer could leave on specific lines: real problems or questions only, not style nits or praise. Last, say about",
+    "reviewer could leave on specific lines: real problems or questions only, not style nits or praise. Then say about",
     "how long a careful review takes, how many changes are likely bugs, and whether tests were added. Then split the",
     "PR into a few chapters to read one after another, so a big PR reads like a few small ones: put every changed",
     "file in exactly one chapter, and generated, lock and other mechanical files in a chapter of their own. Then pick",
     "the picture of the PR: the scene word that says best what it does, and up to three props for its own parts.",
+    "Last, walk the reviewer through the change as its author would at their desk: how it worked before if that helps,",
+    "then what the code does now, step by step, in the order things happen and not the order of the files. Write for",
+    "someone who hasn't seen this code. Show only the lines that matter, and leave out tests and mechanical files.",
+    "Check the line numbers in the files; don't guess them.",
     "Changed files:",
     files,
   ].join("\n");
@@ -190,6 +269,10 @@ export function firstReadContext(pull: { id: number; title: string; source: stri
     `${i + 1}. ${c.title}: ${c.story}${c.note ? ` Check: ${c.note}` : ""}`,
     ...c.paths.map((p) => `   - ${p}`),
   ]);
+  const steps = (read.walk?.steps ?? []).map(
+    (s, i) =>
+      `${i + 1}. ${s.title} (${s.path}:${s.from}-${s.to}): ${s.text}${s.remark ? ` ${s.remark.kind === "bug" ? "Likely bug" : "Worth asking"}: ${s.remark.text}` : ""}`,
+  );
   const comments = read.comments.map((c) => `- ${c.path}:${c.line}: ${c.text}`);
   return [
     `!${pull.id} ${pull.title.replace(/\s+/g, " ")}`,
@@ -200,6 +283,7 @@ export function firstReadContext(pull: { id: number; title: string; source: stri
     "Summary:",
     read.summary,
     ...(chapters.length > 0 ? ["", "Chapters, in the order to read them:", ...chapters] : []),
+    ...(steps.length > 0 ? ["", "The walkthrough you wrote, which I see:", ...steps] : []),
     ...(comments.length > 0 ? ["", "Comments you suggested, which only I see:", ...comments] : []),
   ].join("\n");
 }
@@ -316,6 +400,56 @@ function commentsOf(comments: unknown, ask?: FirstReadAsk): SuggestedComment[] {
     .map(({ path, line, text }) => ({ path, line, text: text.trim() }));
 }
 
+const isLine = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1;
+const isNote = (v: unknown): v is StepNote => isObject(v) && isLine(v.line) && typeof v.text === "string";
+const isRemark = (v: unknown): v is Remark =>
+  isObject(v) && (v.kind === "bug" || v.kind === "ask") && typeof v.text === "string";
+
+/** A step with only what a step holds, or null for one that can't be read or names lines backwards. */
+function stepOf(v: unknown): Step | null {
+  if (!isObject(v)) return null;
+  const { title, text, path, from, to, notes, remark } = v;
+  if (typeof title !== "string" || typeof text !== "string" || typeof path !== "string") return null;
+  if (!isLine(from) || !isLine(to) || to < from) return null;
+  return {
+    title: title.trim(),
+    text: text.trim(),
+    path,
+    from,
+    to: Math.min(to, from + MAX_LINES - 1),
+    notes: (Array.isArray(notes) ? notes : []).filter(isNote).map((n) => ({ line: n.line, text: n.text.trim() })),
+    remark: isRemark(remark) && remark.text.trim() !== "" ? { kind: remark.kind, text: remark.text.trim() } : null,
+  };
+}
+
+/**
+ * The walkthrough from Claude (`lead` and `steps` beside the rest of its answer: steps on files the pull request
+ * doesn't keep and notes outside their step are dropped, and none left gives null) or kept on disk (in `walk`, where
+ * every step must already be well-formed).
+ */
+function walkOf(o: Record<string, unknown>, ask?: FirstReadAsk): Walk | null {
+  if (!ask) {
+    if (o.walk === undefined || o.walk === null) return null;
+    const { lead, steps } = isObject(o.walk) ? o.walk : {};
+    const valid = (Array.isArray(steps) ? steps : []).map(stepOf).filter((s) => s !== null);
+    if (typeof lead !== "string" || !Array.isArray(steps) || valid.length !== steps.length)
+      throw new Error("Claude's first read has a walkthrough it can't read");
+    return { lead, steps: valid };
+  }
+  const kept = new Set(ask.files.filter((f) => f.status !== "deleted").map((f) => f.path));
+  const steps = (Array.isArray(o.steps) ? o.steps : [])
+    .map(stepOf)
+    .filter((s) => s !== null)
+    .filter((s) => kept.has(s.path) && s.title !== "" && s.text !== "")
+    .slice(0, MAX_STEPS)
+    .map((s) => ({
+      ...s,
+      notes: s.notes.filter((n) => n.text !== "" && n.line >= s.from && n.line <= s.to).slice(0, MAX_NOTES),
+    }));
+  const lead = typeof o.lead === "string" ? o.lead.trim() : "";
+  return lead !== "" && steps.length > 0 ? { lead, steps } : null;
+}
+
 /**
  * A first read checked at the boundary: from the read-only host's structured output (with `ask`, filtering against
  * the PR's changed files), or from `first-reads.json` on disk (without `ask`, rejecting malformed entries).
@@ -334,5 +468,6 @@ export function firstReadOf(output: unknown, ask?: FirstReadAsk): FirstRead {
     signals,
     chapters: chaptersOf(o.chapters, ask),
     ...pictureOf(o.scene, o.props),
+    walk: walkOf(o, ask),
   };
 }

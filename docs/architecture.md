@@ -521,8 +521,10 @@ settings through `readSettings()` at each read, and drops the queued first reads
 
 - **First read.** After each sync, the class reads the pull requests waiting on you whose head has no read yet, one
   at a time, and removes the worktrees of pull requests no longer open. A read is a summary, chapters that hold every
-  changed file once, the order to read the files in, suggested comments, and the scene and props of the Overview's
-  picture ([`DESIGN.md`](../DESIGN.md#pr-picture)). Reads are kept per pull request and head
+  changed file once, the order to read the files in, suggested comments, the scene and props of the Overview's
+  picture ([`DESIGN.md`](../DESIGN.md#pr-picture)), and a walkthrough: a lead and at most 8 steps, each a few
+  sentences about at most 20 lines of a changed file, with notes on lines and a likely bug or a question. Claude names
+  the lines and never quotes them, so the window can show the real code. Reads are kept per pull request and head
   in `first-reads.json`; a failed one isn't tried again for that head until a restart. No sync reads your own pull
   requests: opening the review of one asks for its read (`pulls:read`), next in line, and it is read again at each
   push until sign-out or a restart.

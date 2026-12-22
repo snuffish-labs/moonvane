@@ -397,6 +397,7 @@ const pulls: InboxPull[] = [
         chapters: null,
         scene: null,
         props: [],
+        walk: null,
       },
     },
   }),
@@ -528,6 +529,7 @@ const reviewedPull: InboxPull = pull({
       chapters: null,
       scene: null,
       props: [],
+      walk: null,
     },
   },
 });
@@ -584,6 +586,7 @@ To test: pay with the test card "declined once" and wait a minute.`,
               { prop: "card", spot: "left" },
               { prop: "arrow-back", spot: "right" },
             ],
+            walk: null,
           },
         }
       : null,

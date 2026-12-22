@@ -113,6 +113,7 @@ const pull: InboxPull = {
       chapters: null,
       scene: null,
       props: [],
+      walk: null,
     },
   },
 };
