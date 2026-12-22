@@ -265,6 +265,44 @@ describe("one work item", () => {
     expect([pulls[0]?.id, pulls.length, morePulls]).toEqual([3, 10, 2]);
   });
 
+  it("is shown with its other links when one is broken or names no pull request it can read", async () => {
+    const at = `${G(1)}%2F${G(2)}%2F`;
+    const answers = azure({
+      items: {
+        9012: {
+          fields: fields("Story", "Retry", "Active"),
+          relations: [
+            artifact("Branch", `Ref/${at}GBfix-100%`),
+            artifact("Pull Request", `PullRequestId/x%3Fy%2F..%2F5`),
+            artifact("Pull Request", `PullRequestId/${at}7`),
+          ],
+        },
+      },
+    });
+    const item = await readItem(KEY, "Basic x", answers.get, { states: new Map(), you: new Map() });
+    expect(item.branches).toEqual(["fix-100%"]);
+    expect([item.pulls.map((p) => p.id), item.morePulls]).toEqual([[7], 1]);
+    expect(answers.asked.filter((url) => url.includes("pullRequests"))).toHaveLength(1);
+  });
+
+  it("says someone is mentioned in Markdown text, where Azure DevOps sends no name", async () => {
+    const item = await read({
+      items: {
+        9012: {
+          fields: fields("Story", "Retry", "Active", { "System.Description": `Ask @<${G(8)}> first` }),
+          multilineFieldsFormat: { "System.Description": "markdown" },
+        },
+      },
+    });
+    expect(item.description).toEqual({ format: "markdown", text: "Ask @someone first" });
+  });
+
+  it.each([/workitemtypes/, /connectionData/])("is shown, and says why, when %s can't be read", async (down) => {
+    const items = { 9012: { fields: fields("Story", "Retry", "Active") } };
+    expect(await read({ items, down })).toMatchObject({ title: "Retry", failed: expect.stringContaining("503") });
+    expect(await read({ items })).toMatchObject({ category: "inProgress", failed: null });
+  });
+
   it("is shown without its discussion or tasks when only those can't be read", async () => {
     const items = { 9012: { fields: fields("Story", "Retry", "Active"), relations: [link("Forward", 9106)] } };
     const item = await read({ items, down: /comments|batch/ });
@@ -289,7 +327,7 @@ describe("one work item", () => {
     const items = { 9012: { fields: fields("Task", "Retry", "Doing", { "System.AssignedTo": sam }) } };
     const known = { states: new Map(), you: new Map() };
     const down = azure({ items, down: /connectionData/ });
-    await expect(readItem(KEY, "Basic x", down.get, known)).rejects.toThrow("503");
+    expect((await readItem(KEY, "Basic x", down.get, known)).assigned).toEqual({ name: "Sam" });
     expect((await readItem(KEY, "Basic x", azure({ items }).get, known)).assigned).toMatchObject({ you: true });
   });
 

@@ -24,6 +24,7 @@ import { type PushRange, pullDiff, withLineEnds } from "./diff.js";
 import { askEnd, endKey, type PullEnd, type PullEnds, readEnds, writeEnds } from "./ends.js";
 import { type FirstRead, type FirstReadAsk, firstReadContext, firstReadOf, firstReadRequest } from "./first-read.js";
 import { FirstReads } from "./first-reads.js";
+import { SignInRefused } from "./get.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
 import { itemPicture, type KnownToItems, readItem, type WorkItemDetails, type WorkItemKey } from "./item.js";
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
@@ -130,9 +131,11 @@ export class AzureDevOps {
   /** Your open work items (plan DO2). */
   private work: Work = { state: "signed-out" };
   private readonly workListeners: ((work: Work) => void)[] = [];
-  /** The items opened since sign-in as last read, by `itemAt`, and what their reads share. */
-  private readonly items = new Map<string, WorkItemDetails>();
-  private readonly known: KnownToItems = { states: new Map(), you: new Map() };
+  /** The items opened since sign-in as last read, by `itemAt`, each with which read it came from. */
+  private readonly items = new Map<string, { item: WorkItemDetails; read: number }>();
+  private itemReads = 0;
+  /** What reads of items share. Each sign-in has its own, so a read from the one before never fills this one's. */
+  private known: KnownToItems = { states: new Map(), you: new Map() };
   /** What you voted on and its head then, for the inbox's groups and the push your vote was on. */
   private readonly seenFile: string;
   /** Where MoonVane's clones of teammates' repositories and their PR worktrees live (decision 0012). */
@@ -249,6 +252,8 @@ export class AzureDevOps {
     try {
       await this.deps.signIns.write(signIn);
     } finally {
+      // An item opened before it was kept was read with the sign-in before.
+      this.forgetItems();
       // A sign-in that couldn't be kept leaves the one before, which syncs again.
       this.sync.start();
     }
@@ -268,9 +273,7 @@ export class AzureDevOps {
     this.me = null;
     this.syncAuth = null;
     this.avatars.clear();
-    this.items.clear();
-    this.known.states.clear();
-    this.known.you.clear();
+    this.forgetItems();
     this.fresh = [];
     this.workThrough = new Map();
     this.nextSteps.clear();
@@ -278,6 +281,11 @@ export class AzureDevOps {
     this.set(next, false);
     this.setWork(next);
     this.firstReads.stop();
+  }
+
+  private forgetItems(): void {
+    this.items.clear();
+    this.known = { states: new Map(), you: new Map() };
   }
 
   /** The PR inbox (plan M3, R3), each pull request with its first read, and your own with its threads to work through. */
@@ -328,20 +336,29 @@ export class AzureDevOps {
 
   /** A work item as it was last read, to show while it is read again; null when it wasn't yet. */
   knownItem(key: WorkItemKey): WorkItemDetails | null {
-    return this.items.get(itemAt(key)) ?? null;
+    return this.items.get(itemAt(key))?.item ?? null;
   }
 
   /** A work item with all its page shows, read now (plan DO4). */
   async item(key: WorkItemKey): Promise<WorkItemDetails> {
-    const { turn } = this;
-    const item = await readItem(key, await this.auth(), this.deps.fetch, this.known);
-    if (this.turn === turn) this.items.set(itemAt(key), item);
+    const { known } = this;
+    const read = ++this.itemReads;
+    const item = await readItem(key, await this.auth(), this.deps.fetch, known);
+    // Neither a read for another account nor one that a newer read has overtaken is kept.
+    if (this.known === known && (this.items.get(itemAt(key))?.read ?? 0) < read)
+      this.items.set(itemAt(key), { item, read });
     return item;
   }
 
   /** A picture in a work item's text as a data URL; one outside the organization's attachments is refused. */
   async itemPicture(organization: string, src: string): Promise<string> {
-    return itemPicture(organization, src, this.syncAuth ?? (await this.auth()), this.deps.fetch);
+    try {
+      return await itemPicture(organization, src, this.syncAuth ?? (await this.auth()), this.deps.fetch);
+    } catch (err) {
+      // The Azure CLI's token lasts an hour, so the last sync's may have run out while the computer slept.
+      if (!(err instanceof SignInRefused)) throw err;
+      return itemPicture(organization, src, await this.auth(), this.deps.fetch);
+    }
   }
 
   /** New reviewer comments on your own pull requests, oldest first per pull request. */
@@ -395,7 +412,10 @@ export class AzureDevOps {
   async avatar(ref: ReturnType<typeof avatarRefOf>): Promise<string> {
     const { inbox, syncAuth } = this;
     const pulls = inbox.state === "synced" ? inbox.pulls : [];
-    if (!syncAuth || ![...pulls, ...this.items.values()].some((p) => p.organization === ref.organization))
+    if (
+      !syncAuth ||
+      ![...pulls, ...[...this.items.values()].map(({ item }) => item)].some((p) => p.organization === ref.organization)
+    )
       throw new Error("Nothing read from Azure DevOps is from that person's organization");
     const at = `${ref.organization}/${ref.descriptor}`;
     const known = this.avatars.get(at);

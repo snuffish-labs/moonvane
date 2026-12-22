@@ -1171,11 +1171,14 @@ describe("a work item you open", () => {
   };
   const states = [{ name: "Doing", category: "InProgress" }];
 
-  /** Azure DevOps holding item 9012, whose title says how many times it was read. */
-  async function opened() {
+  const picture = () => new Response(PNG, { headers: { "content-type": "image/png" } });
+  type Answer = [part: string, answer: () => Response | Promise<Response>];
+
+  /** Azure DevOps holding item 9012, whose title says how many times it was read. `first` answers before the rest. */
+  async function opened(first: Answer[] = []) {
     let reads = 0;
-    const picture = () => new Response(PNG, { headers: { "content-type": "image/png" } });
-    const answers: [part: string, answer: () => Response][] = [
+    const answers: Answer[] = [
+      ...first,
       ["MemberAvatars", picture],
       ["/attachments/", picture],
       ["/shop/_apis/connectionData", () => Response.json({ authenticatedUser: { id: "me" } })],
@@ -1189,11 +1192,11 @@ describe("a work item you open", () => {
     }) as typeof fetch);
     await t.d.signIn({ kind: "token", token: "good" });
     await t.asked();
-    return t.d;
+    return t;
   }
 
   it("is known from its last read until the next one, and forgotten at Sign out", async () => {
-    const d = await opened();
+    const { d } = await opened();
     expect(d.knownItem(KEY)).toBeNull();
     expect((await d.item(KEY)).title).toBe("Read 1");
     expect(d.knownItem(KEY)?.title).toBe("Read 1");
@@ -1206,8 +1209,46 @@ describe("a work item you open", () => {
     await expect(d.item(KEY)).rejects.toThrow("not signed in");
   });
 
+  it("is known as its newest read has it, also when an older one ends later", async () => {
+    const slow = Promise.withResolvers<Response>();
+    const held = vi.fn(() => (held.mock.calls.length === 1 ? slow.promise : Response.json({ comments: [] })));
+    const { d } = await opened([["/comments?", held]]);
+    const older = d.item(KEY);
+    await vi.waitFor(() => expect(held).toHaveBeenCalled());
+    await d.item(KEY);
+    slow.resolve(Response.json({ comments: [] }));
+    expect((await older).title).toBe("Read 1");
+    expect(d.knownItem(KEY)?.title).toBe("Read 2");
+  });
+
+  it("knows who you are anew after you sign in as someone else while one is read", async () => {
+    let who = "me";
+    const mine = { ...fields, "System.Title": "Retry", "System.AssignedTo": { id: "other", displayName: "Sam" } };
+    const { d, signIns } = await opened([
+      ["/shop/_apis/connectionData", () => Response.json({ authenticatedUser: { id: who } })],
+      ["/workitems/9012?", () => Response.json({ rev: 1, fields: mine })],
+    ]);
+    // One read has the sign-in before, and goes on once the new one is kept.
+    const hold = holdReads(signIns);
+    const before = d.item(KEY);
+    hold.restore();
+    await d.signIn({ kind: "token", token: "good" });
+    hold.release();
+    await before;
+    expect(d.knownItem(KEY)).toBeNull();
+    who = "other";
+    expect((await d.item(KEY)).assigned).toEqual({ name: "Sam", you: true });
+  });
+
+  it("asks for a picture again when the last sync's sign-in has run out", async () => {
+    const asked = vi.fn(() => (asked.mock.calls.length === 1 ? new Response("", { status: 401 }) : picture()));
+    const { d } = await opened([["/attachments/", asked]]);
+    const src = "https://dev.azure.com/shop/_apis/wit/attachments/00000000-0000-4000-8000-000000000001";
+    expect(await d.itemPicture("shop", src)).toMatch(/^data:image\/png/);
+  });
+
   it("brings the pictures of its people and in its text, also without a pull request in its organization", async () => {
-    const d = await opened();
+    const { d } = await opened();
     await expect(d.avatar(ANA)).rejects.toThrow();
     await d.item(KEY);
     expect(await d.avatar(ANA)).toMatch(/^data:image\/png/);

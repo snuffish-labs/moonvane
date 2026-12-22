@@ -27,7 +27,7 @@ export type NearItem = WorkItemKey & {
   type: string;
   title: string;
   state: string;
-  /** Null when the project no longer has the state. */
+  /** Null when the project no longer has the state, or its states couldn't be read. */
   category: StateCategory | "finished" | null;
   assigned: WorkItemPerson | null;
 };
@@ -67,9 +67,11 @@ export type WorkItemDetails = NearItem & {
   branches: string[];
   /** The pull requests linked last. */
   pulls: ItemPull[];
-  /** How many more are linked. */
+  /** How many more are linked, with those whose link can't be read. */
   morePulls: number;
   attachments: { name: string; size: number | null; url: string }[];
+  /** Why `category` or who `you` are is missing, when Azure DevOps didn't say. */
+  failed: string | null;
   /** The item's page in Azure DevOps. */
   url: string;
 };
@@ -83,7 +85,8 @@ type Reader = {
   auth: string;
   get: typeof fetch;
   categoryOf: ReturnType<typeof categories>;
-  you: string;
+  /** Null when Azure DevOps didn't say. */
+  you: string | null;
 };
 
 const reason = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -118,7 +121,7 @@ function richTextOf(item: Json, field: string): RichText | null {
   const text = fieldsOf(item)[field];
   if (!isText(text)) return null;
   const formats = isObject(item.multilineFieldsFormat) ? item.multilineFieldsFormat : {};
-  return { format: formats[field] === "markdown" ? "markdown" : "html", text };
+  return formats[field] === "markdown" ? { format: "markdown", text: withNames(text, null) } : { format: "html", text };
 }
 
 async function nearOf(id: unknown, fields: Json, r: Reader): Promise<NearItem> {
@@ -186,7 +189,7 @@ async function relatedOf(item: Json, id: number, r: Reader): Promise<WorkItemDet
 
 const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
 
-/** A Markdown comment holds only the id of whom it mentions; Azure DevOps's own rendering has the name. */
+/** Markdown holds only the id of whom it mentions. Azure DevOps's own rendering has the name, but only comments have one. */
 function withNames(text: string, rendered: unknown): string {
   const names = new Map<string, string>();
   for (const [, id, name] of String(rendered ?? "").matchAll(
@@ -236,17 +239,28 @@ async function commentsOf(project: string, id: number, r: Reader): Promise<WorkI
   }
 }
 
+type GitLink = [project: string, repository: string, name: string];
+
+/** A name from a link; one that isn't encoded right is shown as it is. */
+function decoded(name: string): string {
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
 /** The parts of the links to this kind of Git thing, such as `vstfs:///Git/PullRequestId/<project>%2F<repo>%2F<id>`. */
-function gitLinks(item: Json, kind: string): [project: string, repository: string, name: string][] {
-  const prefix = `vstfs:///Git/${kind}/`.toLowerCase();
-  return relationsOf(item).flatMap(({ url }): [string, string, string][] => {
-    if (typeof url !== "string" || !url.toLowerCase().startsWith(prefix)) return [];
-    const [project, repository, ...name] = decodeURIComponent(url.slice(prefix.length)).split("/");
-    return project && repository && name.length > 0 ? [[project, repository, name.join("/")]] : [];
+function gitLinks(item: Json, kind: string): GitLink[] {
+  const id = "([\\da-f-]{36})(?:%2F|/)";
+  const parts = new RegExp(`^vstfs:///Git/${kind}/${id}${id}(.+)$`, "i");
+  return relationsOf(item).flatMap(({ url }): GitLink[] => {
+    const [, project, repository, name] = parts.exec(String(url)) ?? [];
+    return project && repository && name ? [[project, repository, decoded(name)]] : [];
   });
 }
 
-async function pullOf([project, repository, name]: [string, string, string], r: Reader): Promise<ItemPull> {
+async function pullOf([project, repository, name]: GitLink, r: Reader): Promise<ItemPull> {
   const id = Number(name);
   try {
     const at = [project, "_apis/git/repositories", repository, "pullRequests", id].join("/");
@@ -306,19 +320,27 @@ export async function readItem(
   get: typeof fetch,
   known: KnownToItems,
 ): Promise<WorkItemDetails> {
-  const you = await yourId(organization, auth, get, known.you);
-  const categoryOf = categories(organization, orgUrl(organization), auth, get, known.states);
+  let failed: string | null = null;
+  const orNull = (err: unknown) => {
+    failed = reason(err);
+    return null;
+  };
+  const you = await yourId(organization, auth, get, known.you).catch(orNull);
+  const lookUp = categories(organization, orgUrl(organization), auth, get, known.states);
+  const categoryOf: typeof lookUp = (...state) => lookUp(...state).catch((err) => orNull(err) ?? undefined);
   const r: Reader = { organization, auth, get, categoryOf, you };
   const item = await itemJson(id, r);
   const fields = fieldsOf(item);
   const project = textOf(fields, "System.TeamProject");
   if (typeof item.rev !== "number") throw new Error("Azure DevOps sent a work item without its revision");
-  const links = gitLinks(item, "PullRequestId");
+  const links = gitLinks(item, "PullRequestId").filter(([, , name]) => /^[1-9]\d*$/.test(name));
+  const linked = relationsOf(item).filter(({ url }) => /^vstfs:\/\/\/Git\/PullRequestId\//i.test(String(url))).length;
+  const read = links.slice(-PULLS);
   const [near, related, comments, pulls] = await Promise.all([
     nearOf(id, fields, r),
     relatedOf(item, id, r),
     commentsOf(project, id, r),
-    Promise.all(links.slice(-PULLS).map((link) => pullOf(link, r))),
+    Promise.all(read.map((link) => pullOf(link, r))),
   ]);
   const severity = fields["Microsoft.VSTS.Common.Severity"];
   const foundIn = fields["Microsoft.VSTS.Build.FoundIn"];
@@ -340,8 +362,9 @@ export async function readItem(
     // A branch's link has GB before its name, a tag's GT.
     branches: gitLinks(item, "Ref").flatMap(([, , name]) => (name.startsWith("GB") ? [name.slice(2)] : [])),
     pulls,
-    morePulls: Math.max(0, links.length - PULLS),
+    morePulls: linked - read.length,
     attachments: attachmentsOf(organization, item),
+    failed,
     url: `${orgUrl(organization)}/${encodeURIComponent(project)}/_workitems/edit/${id}`,
   };
 }
