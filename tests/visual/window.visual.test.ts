@@ -13,7 +13,7 @@ import type { PastDecision, PastSession } from "../../src/ipc.js";
 import type { PhaseDone } from "../../src/phase-checks.js";
 import type { SessionInfo } from "../../src/sessions.js";
 import { type BridgeData, installBridge } from "./bridge.js";
-import { cartFolder, cartHello, printed, yoursHello } from "./cart.js";
+import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
 
 /**
  * Opens the built main window (`npm run build`'s dist/renderer) in Chromium at 1440×900 with no session running and
@@ -1326,6 +1326,113 @@ describe("the chat in two sides", () => {
     expect(await stopInViewAfterLongAnswer(page)).toBe(true);
     await page.close();
   });
+});
+
+describe("older turns (CT8)", () => {
+  it.each([700, 448])(
+    "keep the reader's place in a chat %i wide, with no serious or critical axe issues",
+    async (width) => {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme: "dark",
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const sessions = ["Cart total rounding", "Search filters"].map((title, i) => ({
+        id: String(i + 1),
+        title,
+        cwd: "/Users/me/work/shop-web",
+        state: "running" as const,
+        startedAt: now,
+      }));
+      const data: BridgeData = {
+        past,
+        sessions,
+        waiting: [],
+        inbox: { state: "signed-out" },
+        diffs: [],
+        said: { "1": [scrolledHello(now, false)], "2": [cartHello(now, false)] },
+      };
+      await page.addInitScript(installBridge, data);
+      await page.addInitScript((w) => {
+        document.addEventListener("DOMContentLoaded", () => {
+          const style = document.createElement("style");
+          style.textContent = `.kd-column { flex: none; width: ${w}px; height: 784px; }`;
+          document.head.append(style);
+        });
+      }, width);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+1");
+      const log = page.locator(".kd-chat:visible");
+      const top = () => log.evaluate((el) => el.scrollTop);
+      /** Scrolls, and waits for the log to hear of it, a frame later. */
+      const scrollTo = (y: number) =>
+        log.evaluate(async (el, to) => {
+          el.scrollTo(0, to);
+          for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+        }, y);
+      /** How far the newest turn starts under the log's top. */
+      const start = () =>
+        log.evaluate((el) => {
+          const turn = el.querySelector(".kd-turn:not(.kd-turn-tail):nth-last-child(3)");
+          return Math.round((turn?.getBoundingClientRect().top ?? 0) - el.getBoundingClientRect().top);
+        });
+      await expect.poll(top).toBeGreaterThan(0);
+      // Two rows stand over it, whole.
+      const landed = await start();
+      expect(landed).toBeGreaterThan(80);
+      expect(landed).toBeLessThan(784 / 3);
+      const reachesTop = () =>
+        log.evaluate((el) =>
+          [...el.querySelectorAll(".kd-fold")].some(
+            (row) => Math.abs(row.getBoundingClientRect().top - el.getBoundingClientRect().top) < 1,
+          ),
+        );
+      expect(await reachesTop()).toBe(true);
+
+      // Left at the end, the session comes back at the newest turn's start.
+      await scrollTo(100_000);
+      await page.keyboard.press("Meta+2");
+      await page.keyboard.press("Meta+1");
+      await expect.poll(start).toBe(landed);
+      // Left among the older ones, with nothing new since, it comes back there.
+      await scrollTo(90);
+      await page.keyboard.press("Meta+2");
+      await page.keyboard.press("Meta+1");
+      await expect.poll(top).toBe(90);
+
+      // The keyboard opens a row and folds it again, which moves neither the focus nor the row.
+      const row = log.locator(".kd-fold").nth(2);
+      const y = async () => Math.round((await row.boundingBox())?.y ?? 0);
+      await row.focus();
+      const before = await y();
+      await page.keyboard.press("Enter");
+      await log.getByRole("button", { name: "Fold this turn" }).waitFor();
+      expect(await row.evaluate((el) => el === el.ownerDocument.activeElement)).toBe(true);
+      expect(await y()).toBe(before);
+      await page.addScriptTag({ content: axe.source });
+      for (const colorScheme of ["dark", "light"] as const) {
+        await page.emulateMedia({ colorScheme });
+        const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+        const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+        expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+      }
+      await page.keyboard.press("Enter");
+      expect(await y()).toBe(before);
+
+      // Sent from inside a long answer, a message folds it and comes into view.
+      await log.getByText("Your three orders").evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await scrollTo((await top()) - 1);
+      await page.locator(".kd-composer:visible").getByRole("textbox").fill("Thanks. Gift cards too?");
+      await page.keyboard.press("Enter");
+      await log.getByRole("button", { name: /^Fix it properly now/, expanded: false }).waitFor();
+      await expect
+        .poll(() => log.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight)))
+        .toBe(0);
+      await page.close();
+    },
+  );
 });
 
 describe("the message box on your side (CT6)", () => {

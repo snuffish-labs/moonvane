@@ -37,6 +37,7 @@ import { Composer } from "../../renderer/chat/Composer.js";
 import { type EmptyActions, EmptyMore, EmptySky, useSessionFolder } from "../../renderer/chat/EmptySession.js";
 import { useAttachments } from "../../renderer/chat/images.js";
 import { ReplyMarkdown } from "../../renderer/chat/Markdown.js";
+import { Missed, type News } from "../../renderer/chat/Missed.js";
 import { Subagents } from "../../renderer/chat/Subagents.js";
 import { toolResults } from "../../renderer/chat/turn.js";
 import type { Row } from "../../renderer/chat/turn-steps.js";
@@ -189,6 +190,14 @@ const endedEarly: UIMessage[] = (
   },
   { ...turn, id: `${end}-turn`, parts: turn.parts.slice(0, 5) },
 ]);
+
+/** What the newest turn comes to while you read older ones. */
+const missedNews: News[] = [
+  { ring: "done", what: "Done 10:19", detail: "The Live frame has its own origin." },
+  { ring: "waiting", what: "Waiting for you", detail: "to run a command" },
+  { ring: "error", what: "Ended with an error 10:11", detail: "Claude stopped halfway. The API was overloaded." },
+  { ring: "idle", what: "You stopped it 10:11", detail: "Stopped before an answer" },
+];
 
 const commands = [
   { name: "review", description: "Review the current diff", argumentHint: "" },
@@ -1159,6 +1168,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           busy
           working
           sent={0}
+          onMissed={() => undefined}
           onStop={() => undefined}
           onRewind={() => undefined}
           waiting={null}
@@ -1266,11 +1276,18 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             busy={false}
             working={false}
             sent={0}
+            onMissed={() => undefined}
             onStop={() => undefined}
             onRewind={() => undefined}
             waiting={null}
             cards={null}
           />
+        ))}
+      </div>
+      <h2 className="gallery-caps">THE STRIP UNDER OLDER TURNS</h2>
+      <div className="gallery-chat">
+        {missedNews.map((news) => (
+          <Missed key={news.ring} news={news} onJump={() => undefined} />
         ))}
       </div>
       <h2 className="gallery-caps">DSL SURFACES</h2>
