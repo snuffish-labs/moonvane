@@ -93,5 +93,8 @@ describe("the checks of a branch's pull requests", () => {
     await expect(pullChecks(cwd, { state: "signed-out" })).rejects.toThrow("Not signed in");
     await expect(pullChecks(cwd, { state: "syncing" })).rejects.toThrow("Waiting for the first sync");
     await expect(pullChecks(cwd, { state: "failed", error: "refused" })).rejects.toThrow("refused");
+    const kept = (error: string | null) => ({ ...synced([pull], error), kept: true }) as Inbox;
+    await expect(pullChecks(cwd, kept(null))).rejects.toThrow("Waiting for the first sync");
+    await expect(pullChecks(cwd, kept("offline"))).rejects.toThrow("offline");
   });
 });

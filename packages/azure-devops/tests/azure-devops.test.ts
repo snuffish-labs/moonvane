@@ -280,6 +280,17 @@ describe("the Azure DevOps feature", () => {
     next.d.readSettingsChanged();
     expect(next.hosts).toEqual([]);
 
+    for (const [what, run] of Object.entries({
+      post: () => next.d.post(keyOf(1), { comments: [], settles: [], vote: "approve" }),
+      review: async () => next.d.review(keyOf(1)),
+      own: async () => next.d.own(keyOf(1)),
+      suggest: () => next.d.suggest(keyOf(1)),
+      push: () => next.d.push(keyOf(1)),
+      reply: () => next.d.reply(keyOf(1), { thread: 1, text: "Done", resolve: false }),
+      readPush: () => next.d.readPush(keyOf(1), { from: 1, to: 2 }),
+    }))
+      await expect(run(), what).rejects.toThrow("hasn't synced your pull requests yet");
+
     // A sync that fails leaves it up, with why.
     const child = await next.asked();
     child.emit("exit", 1);
@@ -292,6 +303,51 @@ describe("the Azure DevOps feature", () => {
     await vi.waitFor(() => expect(third.d.state()).toMatchObject({ pulls: [{ id: 2 }] }));
     expect(third.d.state()).not.toHaveProperty("kept");
     expect(third.d.branchOf(keyOf(2))).toMatchObject({ head: "c1" });
+  });
+
+  it("reads your own pull request that you opened in the last list after the first sync, at its head then", async () => {
+    const { dir, head } = origin();
+    const reading = { readCode: true, neverRead: {} };
+    const first = await syncedWith(
+      [yourPull(1)],
+      readsFetch(() => []),
+      reading,
+    );
+    await vi.waitFor(() => expect(existsSync(join(first.profile, "pull-list.json"))).toBe(true));
+    first.d.stop();
+    const next = devOps(
+      readsFetch(() => []),
+      reading,
+      first.profile,
+    );
+    await next.d.start();
+    next.d.readYours(keyOf(1));
+    expect(firstReadsOf(next.d)).toEqual({ 1: null });
+    (await next.asked()).reply(synced([{ ...yourPull(1), head }]));
+    await vi.waitFor(() => expect(next.hosts).toHaveLength(1));
+    expect(git(next.hosts[0]?.cwd ?? "", "rev-parse", "HEAD")).toBe(git(dir, "rev-parse", "feature"));
+  });
+
+  it("keeps the last good list when a sync can't read an organization or can't be grouped", async () => {
+    const t = await syncedWith([pull(1), pull(2)]);
+    const file = join(t.profile, "pull-list.json");
+    const kept = () => JSON.parse(readFileSync(file, "utf8")).pulls.map((p: Pull) => p.id);
+    await vi.waitFor(() => expect(existsSync(file)).toBe(true));
+    const failures = [{ organization: "shop", error: "503", partial: false }];
+    t.children.at(-1)?.reply({ ...synced([]), failures });
+    await vi.waitFor(() => expect(t.d.state()).toMatchObject({ pulls: [] }));
+    t.d.stop();
+    expect(kept()).toEqual([1, 2]);
+
+    const next = devOps(undefined, undefined, t.profile);
+    await next.d.start();
+    // Your votes can't be kept, so the answer can't be grouped.
+    mkdirSync(join(t.profile, "pull-reviews.json.moonvane.tmp"));
+    (await next.asked()).reply(synced([pull(3)]));
+    await vi.waitFor(() =>
+      expect(next.d.state()).toMatchObject({ kept: true, error: expect.stringContaining("EISDIR") }),
+    );
+    expect(kept()).toEqual([1, 2]);
   });
 
   it("removes the last list when you sign out or in with another account, and when a launch finds you signed out", async () => {

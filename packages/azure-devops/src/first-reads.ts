@@ -119,6 +119,11 @@ export class FirstReads {
     this.#next();
   }
 
+  /** The same, once the next `want` says where its branch is now. */
+  askLater(pull: Grouped): void {
+    this.#asked.add(pullKey(pull));
+  }
+
   /** Read again, for a pull request whose read failed: it is read next. */
   again(pull: Grouped): void {
     if (this.#failed.get(pullKey(pull))?.head !== pull.head) return;
