@@ -75,6 +75,14 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | U | Undo the last answer while it waits to send |
 | / | Go to the filters |
 
+## Pull requests
+
+| Keys | Does |
+| --- | --- |
+| ↵ | Start the review, or work through the comments on your own |
+| N | Go to the next one to review |
+| L / H | Open a folded group, or fold the group |
+
 ## Session
 
 | Keys | Does |

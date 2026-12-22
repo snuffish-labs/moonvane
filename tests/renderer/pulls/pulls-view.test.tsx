@@ -13,7 +13,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { pullsCount, pullsStatus, pullsWords } from "../../../src/renderer/pulls/count.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
-import { readOpened } from "../../../src/renderer/pulls/opened.js";
 import { PullsView, sourceOf } from "../../../src/renderer/pulls/PullsView.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 
@@ -206,8 +205,6 @@ describe("the pull request inbox", () => {
     const review = screen.getByRole("region", { name: "Review !2" });
     expect(await within(review).findByRole("article", { name: "src/pay.ts" })).toBeTruthy();
     expect(onOpened).toHaveBeenCalled();
-    // Opened, so its row is no longer new.
-    expect([...readOpened()]).toEqual(["contoso/2"]);
     // Your own one with no thread left to work through opens the review, not the author view, as ↵ does.
     cleanup();
     render(
@@ -239,11 +236,17 @@ describe("the pull request inbox", () => {
       screen
         .getAllByRole("region")
         .filter((r) => r.closest(".kd-pulls-main"))
-        .map((g) => g.getAttribute("aria-label"));
-    const all = ["Review now", "Yours, needs you", "Yours, ready to merge", "Waiting for others", "Your drafts"];
+        .map((g) => g.querySelector("h2")?.textContent);
+    const all = [
+      "Review now, 2",
+      "Yours, needs you, 1",
+      "Yours, ready to merge, 1",
+      "Waiting for others, 1",
+      "Your drafts, 1",
+    ];
     expect(groups()).toEqual(all);
-    const rows = within(screen.getByRole("region", { name: "Review now" })).getAllByRole("button");
-    expect(rows.map((b) => b.querySelector(".kd-pulls-reason")?.textContent)).toEqual([
+    const rows = within(screen.getByRole("region", { name: "Review now, 2" })).getAllByRole("listitem");
+    expect(rows.map((li) => li.querySelector(".kd-pull-why")?.textContent)).toEqual([
       "New push since your review",
       "Waited 3 days",
     ]);
@@ -253,14 +256,14 @@ describe("the pull request inbox", () => {
       "success",
       null,
     ]);
-    const drafts = within(screen.getByRole("region", { name: "Your drafts" }));
-    expect(drafts.getByText("draft")).toBeTruthy();
-    expect(drafts.getByRole("button").querySelector(".kd-pulls-reason")).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Mine · 3" }));
-    expect(groups()).toEqual(["Yours, needs you", "Yours, ready to merge", "Your drafts"]);
-    fireEvent.click(screen.getByRole("radio", { name: "All active" }));
+    const drafts = within(screen.getByRole("region", { name: "Your drafts, 1" }));
+    expect(drafts.getByRole("listitem").querySelector(".kd-pull-why")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Yours, 3" }));
+    expect(groups()).toEqual(["Yours, needs you, 1", "Yours, ready to merge, 1", "Your drafts, 1"]);
+    fireEvent.click(screen.getByRole("radio", { name: "To review, 2" }));
+    expect(groups()).toEqual(["Review now, 2"]);
+    fireEvent.click(screen.getByRole("radio", { name: "Everything" }));
     expect(groups()).toEqual(all);
-    expect(screen.getByRole("radio", { name: "Assigned to me · 3" })).toBeTruthy();
     expect(screen.getByText("Azure DevOps · contoso/Shop · synced 2m ago")).toBeTruthy();
     cleanup();
     view(synced([], { at: "2026-12-16T11:59:40Z" }));
@@ -273,34 +276,115 @@ describe("the pull request inbox", () => {
     expect(pullsStatus({ state: "signed-out" })).toBeNull();
   });
 
-  it("steps the filter tabs with ⇥ and ⇧⇥, wrapping, with the focus on the list or the view", () => {
+  it("steps the tabs with ⇥ and ⇧⇥, wrapping, with the focus on the list or the view", () => {
     view(synced([pull(4, "yours", { author: { id: "me", name: "Sam K" } }), pull(1, "waiting")]));
-    const groups = () =>
-      screen
-        .getAllByRole("region")
-        .filter((r) => r.closest(".kd-pulls-main"))
-        .map((g) => g.getAttribute("aria-label"));
-    const inbox = screen.getByRole("region", { name: "Pull requests" });
-    expect(within(inbox.querySelector("header") as HTMLElement).getByText("⇥").tagName).toBe("KBD");
-    fireEvent.keyDown(screen.getByRole("button", { name: /Change 1/ }), { key: "Tab" });
-    expect(groups()).toEqual(["Waiting for others"]);
-    // The row that had focus is gone; the picked one under Mine takes it, so the next Tab still steps.
-    expect(document.activeElement?.textContent).toContain("Change 4");
-    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
-    expect(groups()).toEqual(["Review now", "Waiting for others"]);
-    expect(screen.getByRole("radio", { name: "All active" }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
-    expect(screen.getByRole("radio", { name: "Assigned to me · 1" }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });
-    expect(screen.getByRole("radio", { name: "All active" }).getAttribute("aria-checked")).toBe("true");
+    const tab = () => screen.getAllByRole("radio").find((r) => r.getAttribute("aria-checked") === "true");
+    const press = (shiftKey = false) => fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey });
+    const named = (name: string) => screen.getByRole("radio", { name });
+    act(() => screen.getByRole("button", { name: "Change 4" }).focus());
+    press();
+    expect(tab()).toBe(named("To review, 1"));
+    // The row that had focus is gone; the first of this tab takes it, so the next Tab still steps.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 1" }));
+    press();
+    expect(tab()).toBe(named("Yours, 1"));
+    press();
+    expect(tab()).toBe(named("Everything"));
+    press(true);
+    expect(tab()).toBe(named("Yours, 1"));
     cleanup();
     // A tab with no pull request leaves the focus on the view.
     view(synced([pull(1, "waiting")]));
-    fireEvent.keyDown(screen.getByRole("button", { name: /Change 1/ }), { key: "Tab" });
-    expect(screen.getByText("None here. All active shows them all.")).toBeTruthy();
+    act(() => screen.getByRole("button", { name: "Change 1" }).focus());
+    press(true);
+    expect(screen.getByText("You have no pull request open.")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "Pull requests" }));
-    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
-    expect(groups()).toEqual(["Review now"]);
+    press();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 1" }));
+  });
+
+  /** Seven that need nothing from you but one: enough for the rest to fold. */
+  const long = () => [
+    pull(1, "waiting"),
+    ...[2, 3, 4, 5].map((id) => pull(id, "reviewed")),
+    pull(6, "yours", { draft: true, created: "2026-12-04T10:00:00Z" }),
+    pull(7, "updated"),
+  ];
+
+  it("folds what needs nothing from you in a long list, and L, H and a click open and fold it", () => {
+    view(synced(long()));
+    const line = () => screen.getByRole("button", { name: "4 waiting for others" });
+    expect(screen.queryByRole("button", { name: "Change 2" })).toBeNull();
+    expect(line().closest("li")?.textContent).toContain("None of them is yours");
+    expect(screen.getByRole("button", { name: "1 draft of yours" }).closest("li")?.textContent).toContain(
+      "The oldest was opened 12d ago",
+    );
+    act(() => line().focus());
+    fireEvent.keyDown(line(), { key: "l" });
+    const second = screen.getByRole("button", { name: "Change 2" });
+    expect(document.activeElement).toBe(second);
+    fireEvent.keyDown(second, { key: "h" });
+    expect(document.activeElement).toBe(line());
+    fireEvent.click(line());
+    fireEvent.click(screen.getByRole("button", { name: "Waiting for others, 4" }));
+    expect(document.activeElement).toBe(line());
+    // A group that needs you never folds.
+    const first = screen.getByRole("button", { name: "Change 1" });
+    act(() => first.focus());
+    fireEvent.keyDown(first, { key: "h" });
+    expect(document.activeElement).toBe(first);
+    cleanup();
+    // In a short list there is nothing to win.
+    view(synced(long().slice(1)));
+    expect(screen.getByRole("button", { name: "Change 2" })).toBeTruthy();
+  });
+
+  it("unfolds the group of the pull request that a review came back from", () => {
+    render(<PullsView {...props()} inbox={synced(long())} row="contoso/3" />);
+    expect(screen.getByRole("button", { name: "Change 3" }).getAttribute("aria-current")).toBe("true");
+  });
+
+  it("keeps the group of the picked pull request open when a sync makes the list long or moves it there", () => {
+    const at = (pulls: InboxPull[]) => <PullsView {...props()} inbox={synced(pulls)} />;
+    const shown = render(at(long().slice(1)));
+    act(() => screen.getByRole("button", { name: "Change 3" }).focus());
+    shown.rerender(at(long()));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 3" }));
+    act(() => screen.getByRole("button", { name: "Change 1" }).focus());
+    expect(screen.getByRole("button", { name: "Change 3" })).toBeTruthy();
+    cleanup();
+    const voted = render(at(long()));
+    act(() => screen.getByRole("button", { name: "Change 1" }).focus());
+    voted.rerender(at([pull(1, "reviewed"), ...long().slice(1)]));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 1" }));
+  });
+
+  it("leaves ↵ to the folded group while one is picked, and picks a row from a cell with a tooltip", () => {
+    view(synced(long()));
+    const start = () => screen.getByRole("button", { name: /^Start review/ }).textContent;
+    expect(start()).toBe("Start review↵");
+    act(() => screen.getByRole("button", { name: "4 waiting for others" }).focus());
+    expect(start()).toBe("Start review");
+    const row = screen.getByRole("button", { name: "Change 1" });
+    fireEvent.click(within(row.closest("li") as HTMLElement).getByRole("img", { name: "Build passed" }));
+    expect(row.getAttribute("aria-current")).toBe("true");
+    // Its keys act where the focus is.
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("goes to the next one to review with N, around the end and from Yours", () => {
+    view(synced([pull(1, "waiting"), pull(2, "updated"), pull(3, "reviewed")]));
+    const press = () => fireEvent.keyDown(document.activeElement as Element, { key: "n" });
+    act(() => screen.getByRole("button", { name: "Change 3" }).focus());
+    press();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 2" }));
+    press();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 1" }));
+    press();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 2" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Yours, 0" }));
+    fireEvent.keyDown(screen.getByRole("region", { name: "Pull requests" }), { key: "n" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 2" }));
   });
 
   it("previews the first pull request, then the one clicked, with its reviewers' votes and a link to Azure DevOps", () => {
@@ -317,7 +401,7 @@ describe("the pull request inbox", () => {
     expect(within(preview).getByRole("heading", { name: "Change 1" })).toBeTruthy();
     expect([first.tabIndex, second.tabIndex]).toEqual([0, -1]);
     fireEvent.click(second);
-    expect(second.getAttribute("aria-pressed")).toBe("true");
+    expect(second.getAttribute("aria-current")).toBe("true");
     expect([first.tabIndex, second.tabIndex]).toEqual([-1, 0]);
     expect(within(preview).getByRole("heading", { name: "Paginate users" })).toBeTruthy();
     expect(within(preview).getByRole("link", { name: "Open in DevOps ↗" }).getAttribute("href")).toBe(
@@ -325,29 +409,24 @@ describe("the pull request inbox", () => {
     );
   });
 
-  it("previews the row J/K moves focus to, keeping it new until it is opened", () => {
+  it("previews the row J/K moves focus to", () => {
     view(synced([pull(1, "waiting"), pull(2, "waiting", { title: "Paginate users" })]));
     const preview = screen.getByRole("complementary", { name: "Preview" });
     const second = screen.getByRole("button", { name: /Paginate users/ });
     // The window's J/K focus the next row, as Window's listKey does.
     act(() => second.focus());
-    expect(second.getAttribute("aria-pressed")).toBe("true");
+    expect(second.getAttribute("aria-current")).toBe("true");
     expect(within(preview).getByRole("heading", { name: "Paginate users" })).toBeTruthy();
-    expect(within(second).getByText("new")).toBeTruthy();
-    fireEvent.click(second);
-    expect(within(second).queryByText("new")).toBeNull();
   });
 
-  it("shows each row's size, and why it can't be counted in the preview", () => {
+  it("says in the preview why the changes can't be counted", () => {
     view(
       synced([
         pull(1, "waiting"),
         pull(2, "waiting", { stats: { error: "Pull request 2 has no iteration to count yet" } }),
       ]),
     );
-    expect(within(screen.getByRole("button", { name: /Change 1/ })).getByText("+312 −48 · 9 files")).toBeTruthy();
     const second = screen.getByRole("button", { name: /Change 2/ });
-    expect(within(second).queryByText(/files/)).toBeNull();
     fireEvent.click(second);
     const preview = screen.getByRole("complementary", { name: "Preview" });
     expect(
@@ -355,7 +434,7 @@ describe("the pull request inbox", () => {
     ).toBeTruthy();
   });
 
-  it("tags each row with its build, and lists the policies or why the checks can't be read in the preview", () => {
+  it("shows each row's build and votes, and lists the policies or why the checks can't be read in the preview", () => {
     view(
       synced([
         pull(1, "waiting", {
@@ -381,8 +460,13 @@ describe("the pull request inbox", () => {
     );
     // Its author fixes a failed build, so it isn't the first one here.
     fireEvent.click(screen.getByRole("button", { name: /Change 1/ }));
-    expect(within(screen.getByRole("button", { name: /Change 1/ })).getByText("✕ build")).toBeTruthy();
-    expect(within(screen.getByRole("button", { name: /Change 2/ })).queryByText(/build/)).toBeNull();
+    const inRow = (name: string) => within(screen.getByRole("button", { name }).closest("li") as HTMLElement);
+    expect(inRow("Change 1").getByRole("img", { name: "Build failed" })).toBeTruthy();
+    expect(
+      inRow("Change 1").getByRole("img", { name: "You: no vote yet, Jonas B: approved with suggestions" }),
+    ).toBeTruthy();
+    expect(inRow("Change 2").queryByRole("img", { name: /^Build/ })).toBeNull();
+    expect(inRow("Change 3").getByTitle("Couldn't read the checks: 403")).toBeTruthy();
     const preview = screen.getByRole("complementary", { name: "Preview" });
     const policies = within(preview)
       .getAllByRole("listitem")
@@ -395,7 +479,7 @@ describe("the pull request inbox", () => {
     ]);
     fireEvent.click(screen.getByRole("button", { name: /Change 2/ }));
     expect(within(preview).getByText("No branch policies apply.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: /^Mine/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Yours/ }));
     fireEvent.click(screen.getByRole("button", { name: /Change 3/ }));
     expect(within(preview).getByText("Couldn't read the checks: 403")).toBeTruthy();
   });
@@ -407,25 +491,17 @@ describe("the pull request inbox", () => {
     const shown = render(at(synced([mine(0)])));
     act(() => screen.getByRole("button", { name: /Change 1/ }).focus());
     shown.rerender(at(synced([mine(2)])));
-    expect(within(screen.getByRole("region", { name: "Yours, needs you" })).getByRole("button")).toBe(
+    expect(within(screen.getByRole("region", { name: "Yours, needs you, 1" })).getByRole("button")).toBe(
       document.activeElement,
     );
   });
 
-  it("opens the first to review with Review next, or the picked row with Enter", () => {
-    view(synced([pull(3, "reviewed"), pull(1, "waiting"), pull(2, "updated")]));
-    fireEvent.click(screen.getByRole("button", { name: "Review next" }));
-    expect(screen.getByRole("region", { name: "Review !2" })).toBeTruthy();
-    cleanup();
+  it("opens the picked row with Enter", () => {
     view(synced([pull(3, "reviewed"), pull(2, "updated")]));
     const row = screen.getByRole("button", { name: /Change 3/ });
-    // The first Enter picks the row (a button's click); one on the picked row starts its review.
     fireEvent.click(row);
     fireEvent.keyDown(row, { key: "Enter" });
     expect(screen.getByRole("region", { name: "Review !3" })).toBeTruthy();
-    cleanup();
-    view(synced([pull(3, "reviewed"), pull(4, "yours")]));
-    expect(screen.queryByRole("button", { name: "Review next" })).toBeNull();
   });
 
   it("names the one project the pull requests come from, else how many, and says when a tab hides them all", () => {
@@ -433,24 +509,8 @@ describe("the pull request inbox", () => {
     expect(sourceOf([pull(1, "waiting"), pull(2, "yours", { project: "Infra" })])).toBe("2 projects");
     expect(sourceOf([])).toBeNull();
     view(synced([pull(1, "waiting")]));
-    fireEvent.click(screen.getByRole("radio", { name: "Mine · 0" }));
-    expect(screen.getByText("None here. All active shows them all.")).toBeTruthy();
-    cleanup();
-    view(synced([pull(1, "yours")]));
-    expect(screen.queryByRole("button", { name: "Review next" })).toBeNull();
-  });
-
-  it("tags a pull request that waits on you as new until you open it here, and remembers that", () => {
-    localStorage.removeItem("kladler.pullsOpened");
-    const inbox = synced([pull(1, "waiting"), pull(2, "waiting", { title: "Paginate users" }), pull(3, "reviewed")]);
-    view(inbox);
-    const fresh = () => screen.queryAllByText("new").map((t) => t.closest("button")?.textContent?.match(/!\d+/)?.[0]);
-    expect(fresh()).toEqual(["!1", "!2"]);
-    fireEvent.click(screen.getByRole("button", { name: /Paginate users/ }));
-    expect(fresh()).toEqual(["!1"]);
-    cleanup();
-    view(inbox);
-    expect(fresh()).toEqual(["!1"]);
+    fireEvent.click(screen.getByRole("radio", { name: "Yours, 0" }));
+    expect(screen.getByText("You have no pull request open.")).toBeTruthy();
   });
 
   it("asks you to sign in while signed out, and says while it reads or why it can't", () => {
@@ -527,7 +587,7 @@ describe("the pull request inbox", () => {
         post={noPost}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /!2/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Change 2/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
 
     const review = screen.getByRole("region", { name: "Review !2" });
@@ -587,7 +647,7 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(review, { key: "Escape" });
     expect(screen.getByRole("region", { name: "Pull requests" })).toBeTruthy();
     // Back on the row it came from, so J/K move through the list again.
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: /!2/ }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Change 2/ }));
   });
 
   it("shows Claude's first read in the preview: coming, reading, its summary and order, or why it failed", () => {
@@ -2330,7 +2390,7 @@ describe("the pull request inbox", () => {
       />,
     );
     expect(screen.queryByRole("region", { name: /^Review !/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /!3/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Change 3/ }));
     expect(screen.queryByRole("region", { name: /^Review !/ })).toBeNull();
   });
 
@@ -3301,11 +3361,11 @@ describe("posting a review", () => {
 describe("a pull request row's menu", () => {
   const rightClick = (el: Element) => fireEvent.contextMenu(el, { button: 2, clientX: 10, clientY: 10 });
   const item = (name: string) => screen.getByRole("menuitem", { name: new RegExp(`^${name}`) });
-  const rowOf = (id: number) => screen.getByRole("button", { name: new RegExp(`^!${id}`) }).closest("div");
+  const rowOf = (id: number) => screen.getByRole("button", { name: `Change ${id}` }).closest("div");
 
   it("is headed by the title and repository, and starts the review of the row it is on, which isn't picked", async () => {
     view(synced([pull(1, "waiting"), pull(2, "waiting")]));
-    expect(screen.getByRole("button", { name: /^!1/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Change 1" }).getAttribute("aria-current")).toBe("true");
     const row = rowOf(2);
     rightClick(row as Element);
     const menu = screen.getByRole("menu", { name: "Change 2" });
@@ -3313,7 +3373,7 @@ describe("a pull request row's menu", () => {
     expect(menu.querySelector(".kd-ctx-folder")?.textContent).toBe("web-shop !2");
     expect(row?.hasAttribute("data-open")).toBe(true);
     // A right-click is not a pick, and ↵ starts the picked row's review only: so no ↵ on this row.
-    expect(screen.getByRole("button", { name: /^!1/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Change 1" }).getAttribute("aria-current")).toBe("true");
     expect(
       within(menu)
         .getAllByRole("menuitem")

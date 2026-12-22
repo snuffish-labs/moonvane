@@ -17,7 +17,7 @@ export interface ShortcutGroup {
 
 /** A view's scope, which the `?` sheet opens on; After Space is a tab of its own that no view opens on. */
 export type ShortcutScope =
-  "Everywhere" | "Needs you" | "Session" | "Screen and changes" | "Pull request review" | "DevOps";
+  "Everywhere" | "Needs you" | "Pull requests" | "Session" | "Screen and changes" | "Pull request review" | "DevOps";
 
 /** A session key from vc's view, as `sessionShortcuts()` gives it. */
 export interface SessionKey extends Shortcut {
@@ -132,6 +132,14 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "⇧R", name: "Pick the recommended option" },
         { keys: "U", name: "Undo the last answer while it waits to send" },
         { keys: "/", name: "Go to the filters" },
+      ],
+    },
+    {
+      title: "Pull requests",
+      rows: [
+        { keys: "↵", name: "Start the review, or work through the comments on your own" },
+        { keys: "N", name: "Go to the next one to review" },
+        { keys: "L / H", name: "Open a folded group, or fold the group" },
       ],
     },
     {

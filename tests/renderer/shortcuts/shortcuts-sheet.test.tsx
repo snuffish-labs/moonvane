@@ -41,6 +41,7 @@ describe("the shortcuts sheet", () => {
     expect(screen.getAllByRole("radio").map((r) => r.closest("label")?.textContent)).toEqual([
       "Everywhere",
       "Needs you",
+      "Pull requests",
       "Session",
       "Screen and changes",
       "Pull request review",
@@ -116,13 +117,14 @@ describe("the shortcuts sheet", () => {
   });
 
   it("steps through the scopes with Tab and ⇧Tab in the search, wrapping, and shows the ⇥ chip", () => {
-    const dialog = sheet(true, vi.fn(), "Needs you");
+    const dialog = sheet(true, vi.fn(), "Pull requests");
     const find = within(dialog).getByRole("searchbox", { name: "Find a shortcut" });
     const picked = () => screen.getAllByRole("radio").find((r) => r.getAttribute("aria-checked") === "true");
     expect(within(dialog).getByText("⇥").tagName).toBe("KBD");
     fireEvent.keyDown(find, { key: "Tab" });
     expect(picked()).toBe(tab("Session"));
     expect(rowsOf("Session")).toContain("Rename the session ⌘R");
+    fireEvent.keyDown(find, { key: "Tab", shiftKey: true });
     fireEvent.keyDown(find, { key: "Tab", shiftKey: true });
     fireEvent.keyDown(find, { key: "Tab", shiftKey: true });
     expect(picked()).toBe(tab("Everywhere"));

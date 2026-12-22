@@ -18,37 +18,47 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
-import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
+import type { MenuAction } from "../../ui/components/Menu.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey, typing } from "../keys.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { Avatar } from "./Avatar.js";
 import type { Reviewing } from "./count.js";
-import { byNext, NEXT_GROUPS, type NextGroup, type NextPull } from "./next.js";
-import { readOpened, writeOpened } from "./opened.js";
+import { byNext, type NextGroup, type NextPull } from "./next.js";
+import { canFold, type Folds, foldKey, keyOf, type Line, linesOf, PullList, unfolded } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
 import { YourPull, type YoursActions } from "./YourPull.js";
 import "./pulls.css";
 
 const mac = navigator.userAgent.includes("Macintosh");
 
-/**
- * The inbox's filter tabs (board V-PRs): pull requests others asked you to review, yours, or every one. `counts` is
- * what the tab's number counts; Assigned to me still lists Yours below the others, as README's inbox has it.
- */
-const FILTERS = [
-  { value: "assigned", label: "Assigned to me", counts: (p: InboxPull) => p.group !== "yours", fits: () => true },
+/** The list's tabs (board PL-list): every pull request, those to review now, or your own. */
+const TABS = [
+  { value: "everything", label: "Everything", none: "", fits: () => true },
   {
-    value: "mine",
-    label: "Mine",
-    counts: (p: InboxPull) => p.group === "yours",
-    fits: (p: InboxPull) => p.group === "yours",
+    value: "review",
+    label: "To review",
+    none: "Nothing waits for your review.",
+    fits: (e: NextPull) => e.group === "review",
   },
-  // The board counts only the narrower tabs.
-  { value: "all", label: "All active", counts: null, fits: () => true },
+  {
+    value: "yours",
+    label: "Yours",
+    none: "You have no pull request open.",
+    fits: (e: NextPull) => e.pull.group === "yours",
+  },
 ] as const;
-type PullFilter = (typeof FILTERS)[number]["value"];
+type PullTab = (typeof TABS)[number]["value"];
+
+/** The keys the list answers to, at its foot. */
+const FOOT: readonly [keys: readonly string[], what: string][] = [
+  [["J", "K"], "next, previous"],
+  [["L", "H"], "open, fold a group"],
+  [["↵"], "review"],
+  [["N"], "next to review"],
+  [["⇥"], "switch list"],
+];
 
 /** A vote in Azure DevOps's own words. */
 const VOTES: Record<number, string> = {
@@ -58,26 +68,6 @@ const VOTES: Record<number, string> = {
   [-5]: "Waiting for author",
   [-10]: "Rejected",
 };
-
-/** A build's outcome as a row's tag; none for a branch with no build policy. */
-const BUILDS = {
-  passed: "✓ build",
-  failed: "✕ build",
-  running: "build running",
-  none: null,
-} as const;
-
-function BuildTag({ checks }: { checks: InboxPull["checks"] }) {
-  if ("error" in checks) return null;
-  const tag = BUILDS[checks.build];
-  return (
-    tag && (
-      <span className="kd-pulls-tag" data-build={checks.build}>
-        {tag}
-      </span>
-    )
-  );
-}
 
 /** A policy's mark in the preview's checklist, as on the board: a ticked ring once it passes, an empty one until. */
 const POLICY_RINGS = { passed: "done", running: "idle", failed: "idle" } as const;
@@ -101,9 +91,6 @@ function Checks({ checks }: { checks: InboxPull["checks"] }) {
   );
 }
 
-/** Pull request ids repeat across organizations, so a key names both. */
-const keyOf = (p: InboxPull) => `${p.organization}/${p.id}`;
-
 const ageSince = (iso: string, now: number) => ageOf(Math.max(0, now - Date.parse(iso)));
 
 /** "synced just now" under a minute (ageOf's "now"), else "synced 5m ago". */
@@ -111,15 +98,6 @@ function syncedWhen(at: string, now: number): string {
   const age = ageSince(at, now);
   return age === "now" ? "synced just now" : `synced ${age} ago`;
 }
-
-/** The ring a row's menu header wears: waiting on you, or not. */
-const MENU_RINGS: Record<NextGroup, RingState> = {
-  review: "waiting",
-  stuck: "waiting",
-  ready: "done",
-  others: "idle",
-  drafts: "idle",
-};
 
 /** The group of board B1 for a row: what the preview's primary button and its Start review beside it do. */
 function rowMenu(pull: InboxPull, picked: boolean, act: { onReview: () => void; onSelfReview: () => void }) {
@@ -130,88 +108,6 @@ function rowMenu(pull: InboxPull, picked: boolean, act: { onReview: () => void; 
     onSelect: act.onReview,
   };
   return [[first, ...(opensAuthorView(pull) ? [{ label: "Start review", onSelect: act.onSelfReview }] : [])]];
-}
-
-function Row(props: {
-  entry: NextPull;
-  now: number;
-  picked: boolean;
-  /** Waiting on you and not opened here yet. */
-  fresh: boolean;
-  /** J/K landed on the row: preview it, without marking it opened. */
-  onFocus: () => void;
-  onPick: () => void;
-  onReview: () => void;
-  onSelfReview: () => void;
-}) {
-  const { entry, now, picked, fresh, onFocus, onPick, onReview, onSelfReview } = props;
-  const { pull, group, reason } = entry;
-  // Enter on the picked row starts its review, as the preview's Start review ↵ says.
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Enter" || !picked || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-    e.preventDefault();
-    onReview();
-  };
-  // Focus picks the row, so J/K previews as it moves; only the picked row is in the Tab order, so Tab goes straight
-  // to the preview's link instead of picking every row on the way. The pointer never picks.
-  return (
-    <li>
-      <ContextMenu
-        className="kd-pulls-menu"
-        top={{
-          kind: "header",
-          ring: MENU_RINGS[group],
-          name: pull.title,
-          folder: `${pull.repository} !${pull.id}`,
-        }}
-        groups={rowMenu(pull, picked, { onReview, onSelfReview })}
-      >
-        <button
-          type="button"
-          className="kd-pulls-row"
-          aria-pressed={picked}
-          tabIndex={picked ? 0 : -1}
-          data-view-focus={picked || undefined}
-          onFocus={onFocus}
-          onClick={onPick}
-          onKeyDown={onKeyDown}
-        >
-          <Avatar name={pull.author.name} avatar={pull.author.avatar} />
-          <span className="kd-pulls-lines">
-            <span className="kd-pulls-line">
-              <span className="kd-pulls-id">!{pull.id}</span>
-              <span className="kd-pulls-name">{pull.title}</span>
-              {fresh && (
-                <span className="kd-pulls-tag" data-new="">
-                  new
-                </span>
-              )}
-              {pull.draft && <span className="kd-pulls-tag">draft</span>}
-              <span className="kd-pulls-age">{ageSince(pull.created, now)}</span>
-            </span>
-            <span className="kd-pulls-line">
-              <span className="kd-pulls-author">{pull.group === "yours" ? "You" : pull.author.name}</span>
-              {reason && (
-                <span className="kd-pulls-reason" data-tone={reason.tone ?? undefined}>
-                  {reason.text}
-                </span>
-              )}
-              <span className="kd-pulls-meta">
-                {pull.repository} · {pull.target} ← {pull.source}
-              </span>
-              {!("error" in pull.stats) && (
-                <span className="kd-pulls-size">
-                  +{pull.stats.added} −{pull.stats.removed} · {pull.stats.files}{" "}
-                  {pull.stats.files === 1 ? "file" : "files"}
-                </span>
-              )}
-              <BuildTag checks={pull.checks} />
-            </span>
-          </span>
-        </button>
-      </ContextMenu>
-    </li>
-  );
 }
 
 /** The first read's tags (board V-PRs): about how long a review takes, likely bugs, tests. */
@@ -263,8 +159,15 @@ function FirstReadPart({ firstRead }: { firstRead: InboxPull["firstRead"] }) {
   );
 }
 
-function Preview(props: { pull: InboxPull; now: number; onReview: () => void; onSelfReview: () => void }) {
-  const { pull, now, onReview, onSelfReview } = props;
+function Preview(props: {
+  pull: InboxPull;
+  now: number;
+  /** Its row is the picked line, so ↵ is its review; on a folded group ↵ opens that. */
+  picked: boolean;
+  onReview: () => void;
+  onSelfReview: () => void;
+}) {
+  const { pull, now, picked, onReview, onSelfReview } = props;
   return (
     <aside className="kd-pulls-preview" aria-label="Preview">
       <p className="kd-pulls-meta">
@@ -297,7 +200,7 @@ function Preview(props: { pull: InboxPull; now: number; onReview: () => void; on
       <Checks checks={pull.checks} />
       {"error" in pull.stats && <p className="kd-pulls-error">Couldn't count the changes: {pull.stats.error}</p>}
       <span className="kd-pulls-actions">
-        <Button variant="primary" kbd="↵" onClick={onReview}>
+        <Button variant="primary" {...(picked ? { kbd: "↵" } : {})} onClick={onReview}>
           {opensAuthorView(pull) ? "Work through comments" : "Start review"}
         </Button>
         {opensAuthorView(pull) && (
@@ -417,50 +320,95 @@ function SyncErrors({ inbox, onSignIn }: { inbox: Extract<Inbox, { state: "synce
   );
 }
 
-/** The view's head (board V-PRs): the title, the filter tabs with counts, where the list comes from, Review next. */
-function Head(props: {
-  inbox: Inbox;
-  all: InboxPull[];
-  now: number;
-  filter: PullFilter;
-  onFilter: (filter: PullFilter) => void;
-  next: InboxPull | undefined;
-  onReview: (pull: InboxPull) => void;
-}) {
-  const { inbox, all, now, filter, onFilter, next, onReview } = props;
+/** The view's head (board PL-list): the title, the tabs with how many each lists, and where the list comes from. */
+function Head(props: { inbox: Inbox; entries: NextPull[]; now: number; tab: PullTab; onTab: (tab: PullTab) => void }) {
+  const { inbox, entries, now, tab, onTab } = props;
   return (
     <header className="kd-pulls-head">
       <h1 className="kd-pulls-title">Pull requests</h1>
       {inbox.state === "synced" && (
-        <RadioGroup
-          className="kd-segmented"
-          aria-label="Show"
-          value={filter}
-          onValueChange={(v) => onFilter(FILTERS.find((f) => f.value === v)?.value ?? "assigned")}
-        >
-          {FILTERS.map((f) => (
-            // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-            <label key={f.value} className="kd-segment">
-              <Radio value={f.value} className="kd-sr-only" />
-              {f.counts ? `${f.label} · ${all.filter(f.counts).length}` : f.label}
-            </label>
-          ))}
-        </RadioGroup>
-      )}
-      {inbox.state === "synced" && <Kbd keys="⇥" />}
-      {inbox.state === "synced" && <SyncLine inbox={inbox} now={now} />}
-      {next && (
-        <Button variant="primary" onClick={() => onReview(next)}>
-          Review next
-        </Button>
+        <>
+          <RadioGroup
+            className="kd-segmented"
+            aria-label="Show"
+            value={tab}
+            onValueChange={(v) => onTab(TABS.find((t) => t.value === v)?.value ?? "everything")}
+          >
+            {TABS.map((t) => (
+              // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
+              <label key={t.value} className="kd-segment">
+                <Radio value={t.value} className="kd-sr-only" />
+                {t.value === "everything" ? t.label : `${t.label}, ${entries.filter(t.fits).length}`}
+              </label>
+            ))}
+          </RadioGroup>
+          <SyncLine inbox={inbox} now={now} />
+        </>
       )}
     </header>
   );
 }
 
+function Foot() {
+  return (
+    <footer className="kd-pulls-foot">
+      {FOOT.map(([keys, what]) => (
+        <span key={what}>
+          {keys.map((k) => (
+            <Kbd key={k} keys={k} />
+          ))}
+          {what}
+        </span>
+      ))}
+    </footer>
+  );
+}
+
+/** What stands over the list, or in its place: signed out, still reading, a sync that failed, no pull request. */
+function SyncState({ inbox, onSignIn }: { inbox: Inbox; onSignIn: () => void }) {
+  switch (inbox.state) {
+    case "signed-out":
+      return (
+        <EmptyState scene="signed-out" line="Sign in to Azure DevOps to see the pull requests you review and your own.">
+          <Button variant="secondary" kbd={modKey(mac, ",")} onClick={() => onSignIn()}>
+            Open Settings
+          </Button>
+        </EmptyState>
+      );
+    case "syncing":
+      return <p className="kd-pulls-note">Reading your pull requests from Azure DevOps…</p>;
+    case "failed":
+      return <FailedBanner inbox={inbox} onSignIn={onSignIn} />;
+    case "synced":
+      return (
+        <>
+          <SyncErrors inbox={inbox} onSignIn={onSignIn} />
+          {inbox.pulls.length === 0 && (
+            <EmptyState
+              scene="pulls"
+              line="No pull request waits on you, and you have none open. New ones show here as Azure DevOps syncs."
+            />
+          )}
+        </>
+      );
+  }
+}
+
+/** What a key does in the list on the line `at`, or null when it isn't the list's. */
+function listKey(e: KeyboardEvent, at: Line | undefined, only: boolean): "review" | "open" | "fold" | "next" | null {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;
+  if (e.key === "n") return "next";
+  if (!at) return null;
+  if (e.key === "l") return at.pull ? null : "open";
+  if (e.key === "h") return at.pull && canFold(at.group, only) ? "fold" : null;
+  // A click on a row previews it, so ↵ can't be the click that a button makes of it.
+  const onRow = e.target instanceof Element && e.target.closest(".kd-list-title") !== null;
+  return e.key === "Enter" && onRow && at.pull ? "review" : null;
+}
+
 /**
  * The pull request inbox (⇧⌘P, plan M3 R3): teammates' Azure DevOps pull requests you review, and your own, by what
- * to do next (plan PL1), with the picked one's reviewers beside the list.
+ * to do next (plan PL2), with the picked one's reviewers beside the list.
  */
 export function PullsView({
   inbox,
@@ -534,25 +482,25 @@ export function PullsView({
   const [reviewing, setReviewing] = useState<string | null>(null);
   // Your own pull request opens in the author view, unless you chose to read it as a reviewer does.
   const [asReviewer, setAsReviewer] = useState(false);
-  const [filter, setFilter] = useState<PullFilter>("assigned");
-  const [opened, setOpened] = useState(readOpened);
+  const [tab, setTab] = useState<PullTab>("everything");
   const entries = inbox.state === "synced" ? byNext(inbox.pulls, now) : [];
-  const all = entries.map((e) => e.pull);
-  const fits = FILTERS.find((f) => f.value === filter)?.fits ?? (() => true);
-  const listed = entries.filter((e) => fits(e.pull));
-  const pulls = listed.map((e) => e.pull);
-  const shown = pulls.find((p) => keyOf(p) === picked) ?? pulls[0];
-  const reviewed = all.find((p) => keyOf(p) === reviewing);
-  const next = entries.find((e) => e.group === "review")?.pull;
-  const open = (p: InboxPull) => {
-    setPicked(keyOf(p));
-    if (opened.has(keyOf(p))) return;
-    const next = new Set(opened).add(keyOf(p));
-    setOpened(next);
-    writeOpened(next, all.map(keyOf));
+  const [folded, setFolds] = useState<Folds>({});
+  const shownTab = TABS.find((t) => t.value === tab) ?? TABS[0];
+  const listed = entries.filter(shownTab.fits);
+  const only = tab !== "everything";
+  // A group that holds the picked pull request stays open, also when a sync moves it there or makes the list long.
+  const folds = { ...unfolded(entries, picked), ...folded };
+  const pick = (key: string) => {
+    setPicked(key);
+    setFolds({ ...folds, ...unfolded(entries, key) });
   };
+  const rows = linesOf(listed, folds, only);
+  // A sync can take the picked line away or fold it in: then the first line is the one.
+  const at = rows.find((l) => l.key === picked) ?? rows[0];
+  const shown = at?.pull ?? listed[0]?.pull;
+  const reviewed = entries.find((e) => keyOf(e.pull) === reviewing)?.pull;
   const show = (p: InboxPull, at: OpenAt) => {
-    open(p);
+    pick(keyOf(p));
     const here = () => {
       setReviewing(keyOf(p));
       setAsReviewer(at.asReviewer);
@@ -564,7 +512,7 @@ export function PullsView({
   const review = (p: InboxPull) => show(p, { asReviewer: !opensAuthorView(p), thread: null });
   const selfReview = (p: InboxPull) => show(p, { asReviewer: true, thread: null });
   // Needs you or the palette asked for a pull request: open it, once. Needs you's opens the author view on its thread;
-  // the palette's opens as ↵ on its row does, and no longer counts as new.
+  // the palette's opens as ↵ on its row does.
   const [startAt, setStartAt] = useState<number | null>(null);
   const asked = useRef(show);
   asked.current = show;
@@ -585,27 +533,51 @@ export function PullsView({
   useEffect(() => {
     if (reviewing !== null && !reviewed) setReviewing(null);
   }, [reviewing, reviewed]);
-  // ⇥ and ⇧⇥ step the filter tabs. The focused row may not fit the new tab, so focus goes to the picked row, or to the
-  // view while the tab lists none, where the next ⇥ still reaches it.
+  // ⇥ and ⇧⇥ step the tabs, L and H open and fold a group, N goes on to the next to review. Each can draw the focused
+  // line anew, so focus goes to the picked one, or to the view while the tab lists none, where the next ⇥ still
+  // reaches it.
   const view = useRef<HTMLElement>(null);
-  const [stepped, setStepped] = useState(0);
+  const [moved, setMoved] = useState(0);
   useEffect(() => {
-    if (stepped === 0) return;
-    (view.current?.querySelector<HTMLElement>("[data-view-focus]") ?? view.current)?.focus({ preventScroll: true });
-  }, [stepped]);
+    if (moved === 0) return;
+    (view.current?.querySelector<HTMLElement>("[data-view-focus]") ?? view.current)?.focus();
+  }, [moved]);
+  const goTo = (key: string) => {
+    pick(key);
+    setMoved((n) => n + 1);
+  };
+  const fold = (group: NextGroup, folded: boolean) => {
+    const first = listed.find((e) => e.group === group)?.pull;
+    goTo(folded || !first ? foldKey(group) : keyOf(first));
+    setFolds({ ...folds, [group]: folded });
+  };
+  const toNext = () => {
+    const keys = entries.filter((e) => e.group === "review").map((e) => keyOf(e.pull));
+    // From another line it is the first.
+    const next = keys[(keys.indexOf(at?.key ?? "") + 1) % keys.length];
+    if (next === undefined) return;
+    if (tab === "yours") setTab("everything");
+    goTo(next);
+  };
   const onKeyDown = (e: KeyboardEvent) => {
     if (inbox.state !== "synced" || typing(e.target)) return;
-    const values = FILTERS.map((f) => f.value);
-    if (stepTabs(e, values, filter, setFilter)) setStepped((n) => n + 1);
+    const values = TABS.map((t) => t.value);
+    if (stepTabs(e, values, tab, setTab)) return setMoved((n) => n + 1);
+    const act = listKey(e, at, only);
+    if (!act) return;
+    e.preventDefault();
+    if (act === "next" || !at) return toNext();
+    if (act === "review") return at.pull && review(at.pull);
+    fold(at.group, act === "fold");
   };
   // Leaving a review unmounts what had focus, and the window refocuses only when the view changes: put focus back on
   // the picked row, so J/K work again, unless the user already moved it somewhere.
   const list = useRef<HTMLDivElement>(null);
   // A sync can move the focused row to another group, which draws it anew: put the focus back on the picked row.
   const focused = useRef<Element | null>(null);
-  const onFocus = (p: InboxPull) => {
+  const onPick = (key: string) => {
     focused.current = document.activeElement;
-    setPicked(keyOf(p));
+    pick(key);
   };
   useEffect(() => {
     if (!focused.current || focused.current.isConnected || document.activeElement !== document.body) return;
@@ -656,59 +628,36 @@ export function PullsView({
     );
   return (
     <section ref={view} className="kd-pulls" aria-label="Pull requests" tabIndex={-1} onKeyDown={onKeyDown}>
-      <Head inbox={inbox} all={all} now={now} filter={filter} onFilter={setFilter} next={next} onReview={review} />
-      <div ref={list} className="kd-pulls-main" data-nav-list=".kd-pulls-row">
-        {inbox.state === "signed-out" && (
-          <EmptyState
-            scene="signed-out"
-            line="Sign in to Azure DevOps to see the pull requests you review and your own."
-          >
-            <Button variant="secondary" kbd={modKey(mac, ",")} onClick={() => onSignIn()}>
-              Open Settings
-            </Button>
-          </EmptyState>
-        )}
-        {inbox.state === "syncing" && <p className="kd-pulls-note">Reading your pull requests from Azure DevOps…</p>}
-        {inbox.state === "failed" && <FailedBanner inbox={inbox} onSignIn={onSignIn} />}
-        {inbox.state === "synced" && <SyncErrors inbox={inbox} onSignIn={onSignIn} />}
-        {inbox.state === "synced" && all.length === 0 && (
-          <EmptyState
-            scene="pulls"
-            line="No pull request waits on you, and you have none open. New ones show here as Azure DevOps syncs."
+      <Head inbox={inbox} entries={entries} now={now} tab={tab} onTab={setTab} />
+      <div ref={list} className="kd-pulls-main">
+        <SyncState inbox={inbox} onSignIn={onSignIn} />
+        {entries.length > 0 && listed.length === 0 && <p className="kd-pulls-note">{shownTab.none}</p>}
+        {listed.length > 0 && (
+          <PullList
+            entries={listed}
+            toReview={tab === "yours" ? entries.filter((e) => e.group === "review").length : 0}
+            now={now}
+            picked={at?.key ?? null}
+            onPick={onPick}
+            folds={folds}
+            onFold={fold}
+            only={only}
+            menu={({ pull: p }) =>
+              rowMenu(p, keyOf(p) === at?.key, { onReview: () => review(p), onSelfReview: () => selfReview(p) })
+            }
           />
         )}
-        {all.length > 0 && pulls.length === 0 && <p className="kd-pulls-note">None here. All active shows them all.</p>}
-        {NEXT_GROUPS.map(({ group, title }) => {
-          const rows = listed.filter((e) => e.group === group);
-          if (rows.length === 0) return null;
-          return (
-            <section key={group} className="kd-pulls-group" aria-label={title}>
-              <h2 className="kd-pulls-caps">{title}</h2>
-              <ul className="kd-pulls-list">
-                {rows.map((entry) => {
-                  const p = entry.pull;
-                  return (
-                    <Row
-                      key={keyOf(p)}
-                      entry={entry}
-                      now={now}
-                      picked={p === shown}
-                      fresh={entry.group === "review" && p.group === "waiting" && !opened.has(keyOf(p))}
-                      onFocus={() => onFocus(p)}
-                      onPick={() => open(p)}
-                      onReview={() => review(p)}
-                      onSelfReview={() => selfReview(p)}
-                    />
-                  );
-                })}
-              </ul>
-            </section>
-          );
-        })}
       </div>
       {shown && (
-        <Preview pull={shown} now={now} onReview={() => review(shown)} onSelfReview={() => selfReview(shown)} />
+        <Preview
+          pull={shown}
+          now={now}
+          picked={at?.pull === shown}
+          onReview={() => review(shown)}
+          onSelfReview={() => selfReview(shown)}
+        />
       )}
+      {listed.length > 0 && <Foot />}
     </section>
   );
 }

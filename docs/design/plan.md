@@ -1207,7 +1207,7 @@ PL10 and PL11 (the data behind it). PL7 comes after those, and PL12 last.
 - ✓ **PL1.** Say what to review next in the pull request inbox, and why
   ([#1144](https://github.com/snuffish-labs/moonvane/issues/1144)).
 
-- **PL2.** Show the pull requests as one list with a sentence on top
+- ✓ **PL2.** Show the pull requests as one list with a sentence on top
   ([#1145](https://github.com/snuffish-labs/moonvane/issues/1145)).
 
 - **PL3.** Open a pull request in place in the list

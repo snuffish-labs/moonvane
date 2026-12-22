@@ -1,0 +1,254 @@
+// The pull requests by what to do next, as one list (plan PL2, boards PL-*): a sentence on top, then the groups of
+// next.ts on shared columns. Groups that need nothing from you are folded to a line.
+
+import type { InboxPull, Vote } from "@moonvane/azure-devops/protocol";
+import { Check, X } from "lucide-react";
+import type { ReactNode } from "react";
+import type { MenuAction } from "../../ui/components/Menu.js";
+import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
+import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../list/ListGroup.js";
+import { ageOf } from "../window/sessions.js";
+import { Avatar } from "./Avatar.js";
+import { foldOf, leadOf } from "./lead.js";
+import { NEXT_GROUPS, type NextGroup, type NextPull, type Reason, shortName, voters } from "./next.js";
+import "./pull-list.css";
+
+const COLUMNS: readonly Column[] = [
+  { name: "Author", width: "80px", narrow: "var(--control-sm)", ultra: "120px", quiet: true },
+  { name: "Why", width: "minmax(0, 260px)", narrow: "minmax(0, 220px)", ultra: "300px" },
+  { name: "Repository", width: "110px", ultraOnly: true },
+  { name: "Build", width: "34px" },
+  { name: "Votes", width: "52px" },
+  { name: "Age", width: "28px", numeric: true, wideOnly: true },
+];
+
+/** The groups that need nothing from you, so they may be folded. */
+type Folding = "others" | "drafts";
+const folding = (group: NextGroup): group is Folding => group === "others" || group === "drafts";
+
+/** Up to this many pull requests, all of them show: a short list has nothing to win by folding. */
+const SHORT = 6;
+
+/** Which groups you opened or folded yourself; the others follow what the list holds. */
+export type Folds = Partial<Record<Folding, boolean>>;
+
+/** What a picked line is, besides a pull request's key: a folded group's. */
+export const foldKey = (group: NextGroup) => `fold:${group}`;
+
+/** Pull request ids repeat across organizations, so a key names both. */
+export const keyOf = (p: InboxPull) => `${p.organization}/${p.id}`;
+
+/** Whether a group can be folded: `only` is a tab that lists one kind, where nothing is in the way. */
+export const canFold = (group: NextGroup, only: boolean) => !only && folding(group);
+
+/** Whether a group is folded: as you left it, else when the list is long and something in it needs you more. */
+function isFolded(group: NextGroup, entries: NextPull[], folds: Folds, only: boolean): boolean {
+  if (only || !folding(group)) return false;
+  const needed = entries.some((e) => !folding(e.group));
+  return folds[group] ?? (entries.length > SHORT && (needed || group === "drafts"));
+}
+
+/** The folds that make sure the pull request with `key` shows. */
+export function unfolded(entries: NextPull[], key: string | null): Folds {
+  const group = entries.find((e) => keyOf(e.pull) === key)?.group;
+  return group && folding(group) ? { [group]: false } : {};
+}
+
+/** A line J and K stop at: a pull request, or a folded group. */
+export type Line = { key: string; group: NextGroup; pull: InboxPull | null };
+
+/** The lines as the list draws them: the open groups' rows, then the folded groups. */
+export function linesOf(entries: NextPull[], folds: Folds, only: boolean): Line[] {
+  const folded = (group: NextGroup) => isFolded(group, entries, folds, only);
+  return [
+    ...entries.filter((e) => !folded(e.group)).map((e) => ({ key: keyOf(e.pull), group: e.group, pull: e.pull })),
+    ...NEXT_GROUPS.filter((g) => folded(g.group) && entries.some((e) => e.group === g.group)).map((g) => ({
+      key: foldKey(g.group),
+      group: g.group,
+      pull: null,
+    })),
+  ];
+}
+
+const VOTES: Record<Vote, string> = {
+  10: "approved",
+  5: "approved with suggestions",
+  0: "no vote yet",
+  [-5]: "waits for the author",
+  [-10]: "rejected",
+};
+
+/** A vote's mark: ticked, crossed, on hold, or an empty ring until there is one. */
+function VoteMark({ vote }: { vote: Vote }) {
+  if (vote > 0) return <StatusRing state="done" size={14} />;
+  if (vote === -10) return <StatusRing state="error" size={14} />;
+  if (vote === 0) return <StatusRing state="idle" size={14} />;
+  return (
+    <svg className="kd-ring" data-state="idle" width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="8" r="6.25" />
+      <path d="M6.3 5.7v4.6M9.7 5.7v4.6" />
+    </svg>
+  );
+}
+
+/** As many marks as the column holds; more are counted. */
+const MARKS = 3;
+
+function Votes({ pull }: { pull: InboxPull }) {
+  const all = voters(pull);
+  const said = all.map((r) => `${r.id === pull.me ? "You" : r.name}: ${VOTES[r.vote]}`).join(", ");
+  const marks = all.length > MARKS ? all.slice(0, MARKS - 1) : all;
+  return (
+    <span className="kd-pull-votes" role="img" aria-label={said || "No reviewers"} title={said || undefined}>
+      {marks.map((r) => (
+        <VoteMark key={r.id} vote={r.vote} />
+      ))}
+      {marks.length < all.length && `+${all.length - marks.length}`}
+    </span>
+  );
+}
+
+const BUILDS = { passed: "Build passed", failed: "Build failed", running: "Build running" } as const;
+
+/** The build: a pass is quiet, since it asks nothing of you. */
+function Build({ checks }: { checks: InboxPull["checks"] }) {
+  if ("error" in checks) return <span title={`Couldn't read the checks: ${checks.error}`}>?</span>;
+  if (checks.build === "none") return null;
+  return (
+    <span className="kd-pull-build" role="img" aria-label={BUILDS[checks.build]} title={BUILDS[checks.build]}>
+      {checks.build === "passed" && <Check aria-hidden="true" />}
+      {checks.build === "failed" && <StatusRing state="error" size={14} />}
+      {checks.build === "running" && (
+        <svg className="kd-pull-running" width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.25" />
+          <path d="M8 4.2a3.8 3.8 0 0 1 0 7.6Z" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+function Why({ reason, quiet }: { reason: Reason | null; quiet: boolean }) {
+  if (!reason) return null;
+  return (
+    <span
+      className="kd-pull-why"
+      data-tone={reason.tone ?? undefined}
+      data-quiet={quiet || undefined}
+      title={reason.text}
+    >
+      {reason.tone === "error" && <X aria-hidden="true" />}
+      {reason.tone === "success" && <Check aria-hidden="true" />}
+      {reason.text}
+    </span>
+  );
+}
+
+const Author = ({ pull }: { pull: InboxPull }) => (
+  <span className="kd-pull-author" title={pull.author.name}>
+    <Avatar name={pull.author.name} avatar={pull.author.avatar} />
+    <span>{pull.group === "yours" ? "You" : shortName(pull.author.name)}</span>
+  </span>
+);
+
+/** The ring a row's menu header wears: waiting on you, or not. */
+const MENU_RINGS: Record<NextGroup, RingState> = {
+  review: "waiting",
+  stuck: "waiting",
+  ready: "done",
+  others: "idle",
+  drafts: "idle",
+};
+
+export function PullList(props: {
+  /** The list as next.ts orders it, narrowed to the shown tab. */
+  entries: NextPull[];
+  /** How many to review the shown tab leaves out. */
+  toReview: number;
+  now: number;
+  /** The picked line: a pull request's key, or a folded group's `foldKey`. */
+  picked: string | null;
+  onPick: (key: string) => void;
+  folds: Folds;
+  onFold: (group: NextGroup, folded: boolean) => void;
+  /** A tab that lists one kind is shown, so nothing is folded away. */
+  only: boolean;
+  menu: (entry: NextPull) => readonly (readonly MenuAction[])[];
+}) {
+  const { entries, toReview, now, picked, onPick, folds, onFold, only, menu } = props;
+  const { lead, sub } = leadOf(entries, toReview);
+  const groups = NEXT_GROUPS.map((g) => ({ ...g, rows: entries.filter((e) => e.group === g.group) })).filter(
+    (g) => g.rows.length > 0,
+  );
+  const folded = groups.filter((g) => isFolded(g.group, entries, folds, only));
+  const open = groups.filter((g) => !folded.includes(g));
+  const cells = ({ pull, group, reason }: NextPull): ReactNode[] => [
+    // In a group of only your own, saying so on every row is noise.
+    group === "review" || group === "others" ? <Author key="author" pull={pull} /> : undefined,
+    <Why key="why" reason={reason} quiet={folding(group)} />,
+    pull.repository,
+    <Build key="build" checks={pull.checks} />,
+    <Votes key="votes" pull={pull} />,
+    ageOf(Math.max(0, now - Date.parse(pull.created))),
+  ];
+  return (
+    <>
+      <div>
+        <h2 className="kd-pull-lead">{lead}</h2>
+        <p className="kd-pulls-note">{sub}</p>
+      </div>
+      <GroupedList columns={COLUMNS}>
+        {open.map(({ group, title, rows }, at) => (
+          <ListGroup
+            key={group}
+            title={title}
+            count={rows.length}
+            heads={at === 0 ? COLUMNS : null}
+            icon={(group === "review" || group === "stuck") && <StatusRing state="waiting" size={12} />}
+            {...(canFold(group, only) ? { onFold: () => onFold(group, true) } : {})}
+          >
+            {rows.map((entry) => {
+              const p = entry.pull;
+              const key = keyOf(p);
+              return (
+                <ListRow
+                  key={key}
+                  icon={null}
+                  title={p.title}
+                  number={`!${p.id}`}
+                  picked={key === picked}
+                  onFocus={() => onPick(key)}
+                  onOpen={() => onPick(key)}
+                  columns={COLUMNS}
+                  cells={cells(entry)}
+                  menu={{
+                    top: {
+                      kind: "header",
+                      ring: MENU_RINGS[group],
+                      name: p.title,
+                      folder: `${p.repository} !${p.id}`,
+                    },
+                    groups: menu(entry),
+                  }}
+                />
+              );
+            })}
+          </ListGroup>
+        ))}
+        {folded.length > 0 && (
+          <ListFolds>
+            {folded.map(({ group, rows }) => (
+              <ListFold
+                key={group}
+                {...foldOf(group as Folding, rows, now)}
+                picked={foldKey(group) === picked}
+                onFocus={() => onPick(foldKey(group))}
+                onOpen={() => onFold(group, false)}
+              />
+            ))}
+          </ListFolds>
+        )}
+      </GroupedList>
+    </>
+  );
+}

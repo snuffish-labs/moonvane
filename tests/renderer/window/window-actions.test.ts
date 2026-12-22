@@ -257,7 +257,7 @@ describe("scopeOf", () => {
     [NEEDS_YOU, null, false, false, "Needs you"],
     [DEVOPS, null, false, false, "DevOps"],
     [PULLS, null, false, true, "Pull request review"],
-    [PULLS, null, false, false, "Everywhere"],
+    [PULLS, null, false, false, "Pull requests"],
     [null, null, false, false, "Everywhere"],
     ["1", "1", false, false, "Session"],
     ["1", "1", true, false, "Screen and changes"],
