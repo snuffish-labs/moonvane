@@ -545,6 +545,10 @@ that order, and stops at the first failure, answering how much went out so the w
 Replies and Ask for re-review on your own pull requests go through the same module. After a Post or a Push the class
 asks for a sync, so the inbox shows the new vote or head. A personal access token needs Code (Read & write) for this.
 
+**Merging.** `merge.ts` completes your own pull request ([decision 0061](decisions/0061-merge-from-the-list.md)). It
+reads the pull request first and sends nothing when the branch has a commit the window didn't show. It sends the merge
+once, then looks for up to ten seconds until Azure DevOps says how it went. The class asks for a sync afterwards.
+
 **New comments on your pull requests.** After each good sync, the class reads the threads of your own pull requests
 and keeps the reviewers' comments you have seen in `pull-comments.json`; a pull request seen for the first time counts
 all its comments as seen. The rest are its `comments()`, and `onChange` names those a sync just added. A pull request

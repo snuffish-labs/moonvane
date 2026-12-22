@@ -158,6 +158,7 @@ describe("servePulls IPC handlers", () => {
       fixState: vi.fn(async () => ({ branch: "feat/x", ahead: 0, behind: 0, dirty: false })),
       push: vi.fn(async () => ({ pushed: true })),
       reReview: vi.fn(async () => {}),
+      merge: vi.fn(async () => "merged"),
       comments: vi.fn(() => []),
       seen: vi.fn(async () => {}),
       readYours: vi.fn(async () => {}),
@@ -281,6 +282,11 @@ describe("servePulls IPC handlers", () => {
     await h.invoke("pulls:re-review", { ...VALID_PULL_KEY, text: "Updated" });
     expect(h.devOps.reReview).toHaveBeenCalledWith(VALID_PULL_KEY, "Updated");
     expect(() => h.invoke("pulls:re-review", { ...VALID_PULL_KEY, text: " " })).toThrow(/needs some text/);
+
+    const merge = { head: "a".repeat(40), squash: true, deleteBranch: true, closeTasks: false };
+    expect(await h.invoke("pulls:merge", { ...VALID_PULL_KEY, ...merge })).toBe("merged");
+    expect(h.devOps.merge).toHaveBeenCalledExactlyOnceWith(VALID_PULL_KEY, merge);
+    expect(() => h.invoke("pulls:merge", { ...VALID_PULL_KEY, ...merge, head: "main" })).toThrow(/A merge needs/);
 
     await h.invoke("pulls:push-read", { ...VALID_PULL_KEY, range: { from: 1, to: 2 } });
     expect(h.devOps.readPush).toHaveBeenCalledWith(VALID_PULL_KEY, { from: 1, to: 2 });

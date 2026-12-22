@@ -41,6 +41,7 @@ function win(messages: readonly StatusMessage[] = said) {
       pulls={0}
       work={0}
       workStatus=""
+      workCrumb={null}
       pullsStatus={null}
       review={null}
       pullView={null}

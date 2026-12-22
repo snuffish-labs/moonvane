@@ -152,6 +152,10 @@ body,
   font-family: var(--font-mono);
   text-overflow: ellipsis;
 }
+/* A view's name is short, so what is open in it gives way instead. */
+.kd-crumb-place[data-own] {
+  flex: none;
+}
 .kd-crumb-title,
 .kd-crumb-back {
   overflow: hidden;
