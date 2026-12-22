@@ -7,13 +7,16 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import type { SprintLook } from "../../../shared/settings.js";
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
+import { Kbd } from "../../../ui/components/Kbd.js";
 import { Chevron, type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../../list/ListGroup.js";
-import { Avatar } from "../../pulls/Avatar.js";
 import type { Place } from "../place.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
+import { Board } from "./Board.js";
+import { asksFor } from "./keys.js";
 import { arranged, daysStill, doneOf, isBare, isYours, type Outlook, outlookOf, peopleOf } from "./progress.js";
+import { Blocked, Person, TaskCard } from "./TaskCard.js";
 import { ViewMenu } from "./ViewMenu.js";
 import "./sprint.css";
 
@@ -45,24 +48,6 @@ type At = {
 /** A chevron and the type's icon stand before the title. */
 const MARK = "calc(var(--ring-md) * 2 + var(--space-3))";
 
-/** L and → open a row in place, H and ← close it: which of the two `e` asks for, if any. */
-function asksFor(e: KeyboardEvent): "open" | "close" | null {
-  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;
-  if (e.key === "l" || e.key === "ArrowRight") return "open";
-  return e.key === "h" || e.key === "ArrowLeft" ? "close" : null;
-}
-
-function Person({ person }: { person: NonNullable<SprintWork["assigned"]> }) {
-  return (
-    <span className="kd-sprint-person" data-me={person.me || undefined} title={person.name}>
-      <Avatar name={person.name} avatar={person.avatar} />
-      <span className="kd-sr-only">{person.name}</span>
-    </span>
-  );
-}
-
-const Blocked = () => <span className="kd-sprint-blocked">✗ Blocked</span>;
-
 /** One piece for each task, the finished ones first. */
 function Strip({ tasks }: { tasks: readonly SprintWork[] }) {
   const order: readonly SprintCategory[] = ["finished", "resolved", "inProgress", "proposed"];
@@ -80,7 +65,6 @@ function Tasks(props: {
   onClose: () => void;
 }) {
   const { organization, tasks, onOpen, onClose } = props;
-  const startKey = useStartKey();
   const stages = STAGES.filter(([c]) => c !== "resolved" || tasks.some((t) => t.category === c));
   const onKey = (e: KeyboardEvent) => {
     const asked = asksFor(e);
@@ -104,28 +88,7 @@ function Tasks(props: {
             {here.length === 0 && <p className="kd-sprint-none">Nothing here</p>}
             <ul>
               {here.map((t) => (
-                <li key={t.id} className="kd-sprint-task" data-me={t.assigned?.me || undefined}>
-                  <ItemMark item={{ organization, id: t.id }}>
-                    <StateRing category={t.category} size={14} />
-                  </ItemMark>
-                  <div>
-                    <button
-                      type="button"
-                      className="kd-list-title"
-                      tabIndex={-1}
-                      onClick={() => onOpen(t)}
-                      onKeyDown={startKey({ organization, id: t.id })}
-                    >
-                      {t.title}
-                    </button>
-                    {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the title is the control, by key too; who has it stands over its cover for the tooltip, and hands its click on. */}
-                    <span className="kd-sprint-task-foot" onClick={() => onOpen(t)}>
-                      <span className="kd-list-number">#{t.id}</span>
-                      {t.blocked && <Blocked />}
-                      {t.assigned && <Person person={t.assigned} />}
-                    </span>
-                  </div>
-                </li>
+                <TaskCard key={t.id} organization={organization} task={t} onOpen={() => onOpen(t)} />
               ))}
             </ul>
           </section>
@@ -302,81 +265,125 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
   );
 }
 
-function Whose({ mine, onMine }: { mine: boolean; onMine: (mine: boolean) => void }) {
+/** Two views of one thing, side by side. */
+function Choice<V extends string>(props: {
+  label: string;
+  className?: string;
+  value: V;
+  options: readonly (readonly [V, string])[];
+  onChange: (value: V) => void;
+}) {
+  const { label, className = "", value, options, onChange } = props;
   return (
-    <RadioGroup
-      className="kd-segmented"
-      aria-label="Whose items"
-      value={mine ? "mine" : "everyone"}
-      onValueChange={(v) => onMine(v === "mine")}
+    <RadioGroup<V>
+      className={`kd-segmented ${className}`}
+      aria-label={label}
+      value={value}
+      onValueChange={(to) => to !== null && onChange(to)}
     >
-      {[
-        ["everyone", "Everyone"],
-        ["mine", "Mine"],
-      ].map(([value, label]) => (
+      {options.map(([to, name]) => (
         // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-        <label key={value} className="kd-segment">
-          <Radio value={value as string} className="kd-sr-only" />
-          {label}
+        <label key={to} className="kd-segment">
+          <Radio value={to} className="kd-sr-only" />
+          {name}
         </label>
       ))}
     </RadioGroup>
   );
 }
 
+/** What the current sprint alone offers: whose items show, and the list or the board. */
+function Choices({ look, onLook }: { look: SprintLook; onLook: (look: SprintLook) => void }) {
+  return (
+    <>
+      <Choice
+        label="Whose items"
+        value={look.mine ? "mine" : "everyone"}
+        options={[
+          ["everyone", "Everyone"],
+          ["mine", "Mine"],
+        ]}
+        onChange={(to) => onLook({ ...look, mine: to === "mine" })}
+      />
+      <Choice
+        label="How the sprint shows"
+        className="kd-sprint-mode"
+        value={look.mode}
+        options={[
+          ["items", "Items"],
+          ["board", "Board"],
+        ]}
+        onChange={(mode) => onLook({ ...look, mode })}
+      />
+      <Kbd keys="B" />
+    </>
+  );
+}
+
+type Looks = { sprint: Sprint; look: SprintLook; onLook: (look: SprintLook) => void; now: number };
+
+/** The sprint's items as `look` asks for them, or why there are none; `whole` is how it goes, before the look hides any. */
+function Shown(props: At & Looks & { items: SprintItem[]; whole: Outlook; mine: boolean; board: boolean }) {
+  const { sprint, look, onLook, now, items, whole, mine, board, ...at } = props;
+  if (sprint.items.length === 0)
+    return <EmptyState scene="sessions" line={`${sprint.name} has no items${sprint.when === "past" ? "" : " yet"}.`} />;
+  if (items.length === 0)
+    return (
+      <EmptyState scene="calm" line={`Nothing in ${sprint.name} is yours.`}>
+        <Button variant="secondary" onClick={() => onLook({ ...look, mine: false })}>
+          Show everyone’s
+        </Button>
+      </EmptyState>
+    );
+  if (board)
+    return <Board sprint={sprint} items={items} mine={mine} group={look.boardGroup} lead={whole.lead} {...at} />;
+  const outlook = arranged(whole, look);
+  if (isBare(outlook))
+    return (
+      <EmptyState scene="calm" line={`The View menu hides every item${mine ? " of yours" : ""} in ${sprint.name}.`}>
+        <Button variant="secondary" onClick={() => onLook({ ...look, done: true, bugsOnly: false })}>
+          Show them all
+        </Button>
+      </EmptyState>
+    );
+  return <Items key={sprint.id} sprint={sprint} items={items} outlook={outlook} now={now} {...at} />;
+}
+
 /** A sprint, or what its page says without one, under the row that goes to another. */
 export function SprintView(
-  props: At & {
-    nav: ReactNode;
-    sprint: Sprint | null;
-    /** The team's name, and how its sprints show. */
-    team: string;
-    look: SprintLook;
-    onLook: (look: SprintLook) => void;
-    now: number;
-    children: ReactNode;
-  },
+  props: At &
+    Omit<Looks, "sprint"> & {
+      nav: ReactNode;
+      sprint: Sprint | null;
+      /** The team's name: how its sprints show is remembered for it. */
+      team: string;
+      children: ReactNode;
+    },
 ) {
   const { nav, sprint, team, look, onLook, now, children, ...at } = props;
-  const setMine = (to: boolean) => onLook({ ...look, mine: to });
-  const all = sprint?.items ?? [];
-  const choice = sprint?.when === "current";
-  const mine = choice && look.mine;
-  const items = mine ? all.filter(isYours) : all;
+  const current = sprint?.when === "current";
+  const mine = current && look.mine;
+  const items = (sprint?.items ?? []).filter((i) => !mine || isYours(i));
   const whole = sprint && outlookOf(sprint, items, mine, now);
-  const outlook = whole && arranged(whole, look);
-  const hidden = items.length > 0 && outlook !== null && isBare(outlook);
   return (
     <div className="kd-work-page kd-sprint">
       <div className="kd-sprint-head">
         {nav}
-        {whole && all.length > 0 && (
+        {whole && sprint.items.length > 0 && (
           <>
-            {choice && <Whose mine={mine} onMine={setMine} />}
-            <ViewMenu look={look} onLook={onLook} team={team} outlook={whole} whose={choice} />
+            {current && <Choices look={look} onLook={onLook} />}
+            <ViewMenu look={look} onLook={onLook} team={team} outlook={whole} current={current} />
           </>
         )}
       </div>
-      {!sprint && children}
-      {sprint && all.length === 0 && (
-        <EmptyState scene="sessions" line={`${sprint.name} has no items${sprint.when === "past" ? "" : " yet"}.`} />
-      )}
-      {sprint && all.length > 0 && items.length === 0 && (
-        <EmptyState scene="calm" line={`Nothing in ${sprint.name} is yours.`}>
-          <Button variant="secondary" onClick={() => setMine(false)}>
-            Show everyone’s
-          </Button>
-        </EmptyState>
-      )}
-      {sprint && hidden && (
-        <EmptyState scene="calm" line={`The View menu hides every item${mine ? " of yours" : ""} in ${sprint.name}.`}>
-          <Button variant="secondary" onClick={() => onLook({ ...look, done: true, bugsOnly: false })}>
-            Show them all
-          </Button>
-        </EmptyState>
-      )}
-      {sprint && outlook && items.length > 0 && !hidden && (
-        <Items key={sprint.id} sprint={sprint} items={items} outlook={outlook} now={now} {...at} />
+      {whole ? (
+        <Shown
+          {...{ sprint, look, onLook, now, items, whole, mine }}
+          board={current && look.mode === "board"}
+          {...at}
+        />
+      ) : (
+        children
       )}
     </div>
   );

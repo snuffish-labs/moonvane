@@ -168,11 +168,19 @@ describe("MoonVane's settings", () => {
     const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Web" };
     expect(changeOf("team", { ...team, yours: null }, now)).toEqual({ team });
     expect(() => changeOf("team", { ...team, id: 7 }, now)).toThrow("A team must have");
-    const look = { group: "person", mine: true, done: false, bugsOnly: false } as const;
+    const before = { group: "person", mine: true, done: false, bugsOnly: false } as const;
+    const look = { ...before, mode: "board", boardGroup: "nothing" } as const;
     const sprintLooks = { "shop/t2": look };
     expect(changeOf("sprintLook", { team: "shop/t1", look }, { ...now, sprintLooks })).toEqual({
       sprintLooks: { "shop/t1": look, "shop/t2": look },
     });
+    // One from before the board came.
+    expect(changeOf("sprintLook", { team: "shop/t1", look: before }, now)).toEqual({
+      sprintLooks: { "shop/t1": { ...before, mode: "items", boardGroup: "item" } },
+    });
+    expect(() => changeOf("sprintLook", { team: "shop/t1", look: { ...look, mode: "map" } }, now)).toThrow(
+      "How a sprint shows must have",
+    );
     expect(() => changeOf("sprintLook", { team: "shop/t1", look: { ...look, group: "size" } }, now)).toThrow(
       "How a sprint shows must have",
     );

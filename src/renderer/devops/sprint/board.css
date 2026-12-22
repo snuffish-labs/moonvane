@@ -1,0 +1,110 @@
+/* The sprint as a board (docs/design/README.md, "DevOps"; boards sprint-board, sprint-board-scrum, sprint-board-custom).
+   Each column scrolls by itself, so the page doesn't. */
+.kd-work-page.kd-sprint:has(> .kd-board) {
+  max-width: none;
+  min-height: 0;
+}
+.kd-board-lead {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-board-lead > strong {
+  margin-right: var(--space-2);
+  color: var(--fg);
+}
+.kd-board {
+  display: flex;
+  flex: 1;
+  gap: var(--space-3);
+  min-height: 240px;
+}
+.kd-board > .kd-board-column,
+.kd-board > .kd-board-middle {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.kd-board:not([data-all], [data-middle="0"], [data-middle="1"]) > :first-child {
+  flex-grow: 1.25;
+}
+.kd-board-middle {
+  display: grid;
+  grid-auto-rows: minmax(160px, 1fr);
+  gap: var(--space-3);
+  overflow-y: auto;
+  border-radius: var(--radius-3);
+}
+.kd-board[data-middle="2"] > .kd-board-middle {
+  grid-template-rows: minmax(160px, 1.7fr) minmax(160px, 1fr);
+}
+.kd-board[data-wide] > .kd-board-middle {
+  display: contents;
+}
+.kd-board[data-wide] .kd-board-column {
+  flex: 1 1 0;
+}
+.kd-board[data-wide] > .kd-board-column {
+  flex-grow: 2;
+}
+.kd-board-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-2);
+  box-sizing: border-box;
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+}
+.kd-board-tasks {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.kd-board[data-wide] > .kd-board-column > .kd-board-tasks {
+  columns: 2;
+  column-gap: var(--space-3);
+}
+.kd-board-group {
+  break-inside: avoid;
+}
+.kd-board-group + .kd-board-group {
+  margin-top: var(--space-3);
+}
+.kd-board-group > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-board-of {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-half);
+  overflow: hidden;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-board-fold {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: var(--rail);
+  padding: var(--space-3) 0;
+  border: 0;
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-board-fold:hover {
+  background: var(--surface-high);
+}
+.kd-board-fold > :first-child {
+  writing-mode: vertical-rl;
+}

@@ -180,6 +180,8 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | C | Have Claude check a work item's acceptance criteria against its pull request |
 | D | Show or hide a work item's details, in a narrow window |
 | L / H | Show an item's tasks under it, or close them, in Sprint |
+| B | Show the sprint as a board, or as items, in Sprint |
+| H / L | Go to the column on the left or right, on the board |
 | [ / ] | Go to the sprint before or after, in Sprint |
 | V | Group the sprint and pick what it shows, in Sprint |
 | / | Go to the find field, in All items |

@@ -261,6 +261,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "C", name: "Have Claude check a work item's acceptance criteria against its pull request" },
         { keys: "D", name: "Show or hide a work item's details, in a narrow window" },
         { keys: "L / H", name: "Show an item's tasks under it, or close them, in Sprint" },
+        { keys: "B", name: "Show the sprint as a board, or as items, in Sprint" },
+        { keys: "H / L", name: "Go to the column on the left or right, on the board" },
         { keys: "[ / ]", name: "Go to the sprint before or after, in Sprint" },
         { keys: "V", name: "Group the sprint and pick what it shows, in Sprint" },
         { keys: "/", name: "Go to the find field, in All items" },

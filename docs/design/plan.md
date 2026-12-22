@@ -1145,7 +1145,7 @@ Read only:
 - ✓ **DO6.** Browse other sprints, and group and filter a sprint
   ([#1125](https://github.com/snuffish-labs/moonvane/issues/1125)).
 
-- **DO7.** Show the sprint as a board
+- ✓ **DO7.** Show the sprint as a board
   ([#1126](https://github.com/snuffish-labs/moonvane/issues/1126)).
 
 - ✓ **DO8.** Show discussions that wait for me

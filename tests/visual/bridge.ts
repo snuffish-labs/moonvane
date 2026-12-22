@@ -128,6 +128,7 @@ export function installBridge(data: BridgeData): void {
   // Where main's next workspaces go, for a move with `moved` to send.
   let pushWorkspaces: (rows: Workspace[]) => void = () => {};
   let pushSessions: (list: SessionInfo[]) => void = () => {};
+  let pushLooks: (looks: Settings["sprintLooks"]) => void = () => {};
   const ownRows = (): Workspace[] =>
     sessions.map((s) => ({
       id: `w${s.id}`,
@@ -328,9 +329,10 @@ export function installBridge(data: BridgeData): void {
       follow: refused,
       onLooks: (fn) => {
         fn(data.sprintLooks ?? {});
+        pushLooks = fn;
         return () => {};
       },
-      look: refused,
+      look: async (team, look) => pushLooks({ [team]: look }),
     },
     work: {
       onChange: (fn) => {

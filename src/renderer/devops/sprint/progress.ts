@@ -70,7 +70,7 @@ export type Outlook = {
   still: SprintItem[];
 };
 
-const count = (n: number) => `${inWords(n)} ${n === 1 ? "item" : "items"}`;
+export const count = (n: number) => `${inWords(n)} ${n === 1 ? "item" : "items"}`;
 
 function pastOutlook(name: string, items: SprintItem[]): Outlook {
   const done = items.filter((i) => i.category === "finished");
