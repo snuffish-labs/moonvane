@@ -39,6 +39,7 @@ import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { useAskLines } from "./AskLines.js";
 import { Avatar } from "./Avatar.js";
+import { type Asked, useAsked } from "./asked.js";
 import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
@@ -361,6 +362,7 @@ export function PullReview({
   readAgain,
   onBack,
   openFile,
+  asked = null,
   active = true,
   wrap = false,
 }: {
@@ -399,6 +401,8 @@ export function PullReview({
   onBack: () => void;
   /** Optional override for opening a file in Antigravity (otherwise wired from configured repo checkouts). */
   openFile?: (path: string, line: number | null) => Promise<void>;
+  /** What the list asked it to show: only what was pushed since your review, or every change. */
+  asked?: Asked | null;
   /** False in a review session that isn't the one shown: it takes no window keys, and no focus as it opens. */
   active?: boolean;
   /** Settings › Vim's Wrap at the ends: ]c and the other motions go round the ends of the diffs. */
@@ -542,6 +546,13 @@ export function PullReview({
     setTab("files");
   };
   const pushed = pushedSince(readyOr(pushes, []), opened);
+  const finding = useAsked({
+    asked,
+    pushes,
+    push: `${key}@${head}`,
+    show: openPushes,
+    onError: setDraftError,
+  });
   const [step, setStep] = useStep(pull, pushed);
   const jumpToDraft = (to: PostComment | PostSettle) => {
     lensOf.setLens("files");
@@ -924,6 +935,7 @@ export function PullReview({
         />
       )}
       <Notices
+        finding={finding}
         talk={talk.state === "error" ? talk.message : null}
         draftError={draftError}
         loaded={loaded}
@@ -1089,6 +1101,8 @@ export function PullReview({
  * files. The Threads tab lists those itself.
  */
 function Notices(props: {
+  /** Whether it still looks for what is new since your review. */
+  finding: boolean;
   talk: string | null;
   draftError: string | null;
   loaded: Loading<FileDiff[]>;
@@ -1097,9 +1111,14 @@ function Notices(props: {
   onFiles: boolean;
   above: ReactNode;
 }) {
-  const { talk, draftError, loaded, empty, onFiles, above } = props;
+  const { finding, talk, draftError, loaded, empty, onFiles, above } = props;
   return (
     <>
+      {finding && (
+        <p className="kd-review-note" role="status">
+          Looking for what's new since your review…
+        </p>
+      )}
       {talk !== null && (
         <p className="kd-review-error" role="alert">
           Couldn't read the comments: {talk}

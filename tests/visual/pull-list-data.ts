@@ -64,7 +64,16 @@ const ROWS: Row[] = [
     },
     about: { description: "", item: { id: 9033, title: "Order history is slow for shops with many orders" } },
     age: 2 * DAY,
-    over: { comments: { open: 1, yours: { answered: 3, all: 4 } } },
+    over: {
+      comments: {
+        open: 1,
+        yours: {
+          answered: 3,
+          all: 4,
+          unanswered: "What does the customer see when the next page fails to load?",
+        },
+      },
+    },
   },
   {
     id: 1482,
@@ -241,6 +250,12 @@ const ROWS: Row[] = [
     group: "reviewed",
     votes: { me: -5, anna: 0 },
     age: 4 * DAY,
+    over: {
+      comments: {
+        open: 2,
+        yours: { answered: 0, all: 2, unanswered: "Does this find an order by its last digits too?" },
+      },
+    },
   },
   {
     id: 1448,

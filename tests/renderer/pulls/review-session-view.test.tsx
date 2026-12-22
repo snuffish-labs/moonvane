@@ -199,6 +199,29 @@ describe("a review session's view", () => {
     expect(document.activeElement?.className).toContain("kd-ask-input");
   });
 
+  it("turns an open review to what's new, and back to every change, each time it is asked", async () => {
+    const push = (id: number, reviewed: boolean) => ({
+      id,
+      author: "Anna",
+      created: "2026-12-16T11:00:00Z",
+      head: `c${id}`,
+      commits: [],
+      files: 1,
+      paths: ["package.json"],
+      reviewed,
+    });
+    const diff = vi.fn(async (_: unknown, _range?: { from: number; to: number }) => [changed]);
+    const props = { ...base(1), diff, iterations: async () => [push(1, true), push(2, false)] };
+    const view = render(<Box {...props} />);
+    await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
+    view.rerender(<Box {...props} asked={{ part: "new" }} />);
+    await waitFor(() => expect(diff).toHaveBeenLastCalledWith(expect.anything(), { from: 1, to: 2 }));
+    view.rerender(<Box {...props} asked={{ part: "whole" }} />);
+    await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
+    view.rerender(<Box {...props} asked={{ part: "new" }} />);
+    await waitFor(() => expect(diff).toHaveBeenLastCalledWith(expect.anything(), { from: 1, to: 2 }));
+  });
+
   it("keeps the review, and what is typed in it, while a sync can't read the organization", async () => {
     const view = render(<Box {...base(1)} />);
     await within(await review(1)).findByRole("article", { name: "package.json" });

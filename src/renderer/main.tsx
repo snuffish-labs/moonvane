@@ -70,6 +70,7 @@ import { type Entry, entriesOf, type Filter, fits, landingCard, NeedsYou, nextCa
 import { useOutbox } from "./needs-you/outbox.js";
 import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./pulls/Avatar.js";
+import type { Asked } from "./pulls/asked.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { onDrafts } from "./pulls/drafts.js";
 import { forget, spent } from "./pulls/ended.js";
@@ -1156,13 +1157,22 @@ async function startReview(
   }
 }
 
+type PullAsk = Asked & { key: string };
+
 /** Every review session's review that was shown once, each drawn in its session's box on the stage. */
 function Reviews({
   views,
   sessions,
   session,
+  asked,
   ...rest
-}: { views: SessionViews; sessions: readonly SessionSnapshot[]; session: string | null } & Pick<
+}: {
+  views: SessionViews;
+  sessions: readonly SessionSnapshot[];
+  session: string | null;
+  /** What the list last asked a review to show, and of which pull request, by key. */
+  asked: PullAsk | null;
+} & Pick<
   ComponentProps<typeof ReviewSession>,
   "inbox" | "now" | keyof typeof pullCalls | "onReviewing" | "onBack" | "onStart" | "onDiscard" | "wrap"
 >) {
@@ -1178,6 +1188,7 @@ function Reviews({
                 id={info.id}
                 claude={views.client(info.id)}
                 pull={info.pull}
+                asked={asked?.key === keyOf(info.pull) ? asked : null}
                 stopped={info.state === "stopped" ? (info.error ?? "") : null}
                 ended={info.ended}
                 el={reviewIn}
@@ -1565,8 +1576,12 @@ function App({ views }: { views: SessionViews }) {
   };
   const steps = useStartStep(views, showChat, setNotice);
   const yours = yoursActions(views, sessions, showChat, setNotice);
+  const [pullAsk, setPullAsk] = useState<PullAsk | null>(null);
   const openPullSession = (pull: InboxPull, at: OpenAt) => {
-    if (pull.group !== "yours") return startReview(pull, sessions, setPicked, setNotice);
+    if (pull.group !== "yours") {
+      setPullAsk(at.part ? { key: keyOf(pull), part: at.part } : null);
+      return startReview(pull, sessions, setPicked, setNotice);
+    }
     const show = (session: string) => {
       setPicked(session);
       openOwnPull(session, at);
@@ -1935,6 +1950,7 @@ function App({ views }: { views: SessionViews }) {
               views={views}
               sessions={sessions}
               session={session}
+              asked={pullAsk}
               inbox={inbox}
               now={now}
               onReviewing={onReviewing}

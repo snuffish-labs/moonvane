@@ -18,16 +18,21 @@ import { VOTES, VoteMark } from "./PullList.js";
  */
 export const opensAuthorView = (pull: InboxPull) => pull.group === "yours" && pull.toWorkThrough !== 0;
 
+/** Whether its author has pushed since your review, so ↵ shows only that. */
+export const hasNews = (pull: InboxPull) => pull.group === "updated";
+
 /** What ↵ does, in words. */
 function opens({ pull, group }: NextPull): string {
   if (opensAuthorView(pull)) return "Work through comments";
+  if (hasNews(pull)) return "Review what's new";
   return (group === "review" || group === "deps") && pull.viewed ? "Go on reviewing" : "Start review";
 }
 
-type Acts = { onReview: () => void; onSelfReview: () => void; step: NextStep };
+type Acts = { onReview: () => void; onWhole: () => void; onSelfReview: () => void; step: NextStep };
 
 /** What it does, in a sentence, and what to do about it. `picked`: its row has the keys, so ↵ is its main button's. */
-function Says({ entry, picked, onReview, onSelfReview, step }: { entry: NextPull; picked: boolean } & Acts) {
+function Says({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & Acts) {
+  const { onReview, onWhole, onSelfReview, step } = acts;
   const { pull } = entry;
   const { by, text } = saysOf(pull);
   const line = readLine(pull.firstRead);
@@ -48,6 +53,11 @@ function Says({ entry, picked, onReview, onSelfReview, step }: { entry: NextPull
         <Button variant={first ? "secondary" : "primary"} {...(picked ? { kbd: "↵" } : {})} onClick={onReview}>
           {opens(entry)}
         </Button>
+        {hasNews(pull) && (
+          <Button variant="secondary" {...(picked ? { kbd: "A" } : {})} onClick={onWhole}>
+            Whole pull request
+          </Button>
+        )}
         {opensAuthorView(pull) && (
           <Button variant="secondary" onClick={onSelfReview}>
             Start review

@@ -94,9 +94,11 @@ export type PullStats = { files: number; added: number; removed: number } | { er
 
 /**
  * A pull request's comment threads: how many are open (on your own, those others started), and of the threads you
- * started how many were answered: resolved, or with someone else's word last. Or why Azure DevOps wouldn't say.
+ * started how many were answered: resolved, or with someone else's word last. `unanswered` is what you wrote last in the
+ * oldest of the others. Or why Azure DevOps wouldn't say.
  */
-export type PullComments = { open: number; yours: { answered: number; all: number } } | { error: string };
+export type PullComments =
+  { open: number; yours: { answered: number; all: number; unanswered?: string } } | { error: string };
 
 /** A work item a pull request links; `title` is null when Azure DevOps wouldn't give it. */
 export type WorkItem = { id: number; title: string | null };

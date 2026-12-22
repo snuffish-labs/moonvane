@@ -34,6 +34,7 @@ function threadOf(thread: Json) {
     lastBy: writerOf(last),
     open: status === "active" || status === "pending",
     settled: SETTLED.has(status),
+    lastWords: last.content,
   };
 }
 
@@ -41,11 +42,17 @@ function threadOf(thread: Json) {
 export function commentCounts(threads: Json[], { me, author }: Pick<Pull, "me" | "author">): PullComments {
   const said = threads.map(threadOf).filter((t) => t !== null);
   const yours = said.filter((t) => t.startedBy === me);
+  const left = yours.filter((t) => !t.settled && t.lastBy === me);
+  const words = left[0]?.lastWords;
   // On your own pull request, a thread you started is a note to the reviewers, as the author view leaves it out.
   const toYou = author.id === me ? said.filter((t) => t.startedBy !== me) : said;
   return {
     open: toYou.filter((t) => t.open).length,
-    yours: { answered: yours.filter((t) => t.settled || t.lastBy !== me).length, all: yours.length },
+    yours: {
+      answered: yours.length - left.length,
+      all: yours.length,
+      ...(typeof words === "string" && { unanswered: words }),
+    },
   };
 }
 
