@@ -356,7 +356,11 @@ describe("a review session", () => {
       const { sessions, quit, id, branch, pushed } = await reviewing();
       pushed("c1", "2");
       expect(branch.news).not.toHaveBeenCalled();
-      sessions.markDone(id, true);
+      // Another pull request's review changes nothing here; this one's marks the session done until the next push.
+      sessions.reviewSent({ ...pull, id: 8 });
+      expect(sessions.list()[0]).not.toHaveProperty("done");
+      sessions.reviewSent(pull);
+      expect(sessions.list()).toMatchObject([{ id, done: true }]);
       let answer = (_: BranchNews | null) => {};
       branch.news.mockImplementation(() => new Promise((done) => (answer = done)));
       pushed("c2", "3");

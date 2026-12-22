@@ -1,6 +1,7 @@
 // MoonVane: the shared, browser-safe card and Needs you data types and `summaryOf`. Main, the renderer, the answer
 // panel and IPC all import these without pulling Node or Electron into the browser bundle.
 
+import type { ReviewPush } from "@moonvane/azure-devops/protocol";
 import type { Card, WaitingScreen, WaitingSurface } from "@moonvane/core/protocol";
 
 /** A vc screen waiting for the user's pick, as Needs you holds it beside the cards. */
@@ -56,4 +57,15 @@ export function summaryOf(card: Ask): string {
   if (card.kind === "trust") return "Load this folder's settings?";
   if (card.kind === "compact") return "Hand off or compact?";
   return card.questions[0]?.question ?? "Question";
+}
+
+/** A push to the pull request a review session is for, which waits for you to open the session. */
+export type WaitingPush = { sessionId: string; name: string; push: ReviewPush };
+
+/** What a push that waits for you did: "push 3 answers 2 of 4 threads". */
+export function pushWords({ iteration, answered, threads }: ReviewPush): string {
+  if (answered === null) return `push ${iteration} came, and Claude couldn't read it`;
+  return threads === 0
+    ? `push ${iteration} came`
+    : `push ${iteration} answers ${answered} of ${threads} ${threads === 1 ? "thread" : "threads"}`;
 }

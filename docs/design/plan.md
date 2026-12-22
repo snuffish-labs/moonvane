@@ -888,7 +888,8 @@ review of a pull request becomes a session, with a row, a place in a workspace a
 
 - **RS4.** Pushes and the end of a pull request reach the session
   ([#789](https://github.com/snuffish-labs/moonvane/issues/789)). Built so far: a push joins the session's conversation,
-  and its row needs you.
+  its row needs you, Needs you lists it, counts it and alerts for it,
+  and Finish review marks the session done.
 
 - **RS5.** Your own PR as one session ([#790](https://github.com/snuffish-labs/moonvane/issues/790)).
 

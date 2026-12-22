@@ -254,7 +254,7 @@ export function trayMenuTemplate(
   entries: readonly TrayEntry[],
   platform: NodeJS.Platform,
   actions: {
-    jumpTo: (cardId: string | null) => void;
+    jumpTo: (id: string | null) => void;
     answerFromOutside: (sessionId: string, cardId: string, index: number) => void;
     showPanel: () => void;
     showWindow: () => void;
@@ -263,8 +263,8 @@ export function trayMenuTemplate(
   const items: MenuItemSpec[] = entries.map((e) => {
     // Off macOS a menu label's `&` marks a mnemonic, so `a && b` would read `a & b`.
     const label = platform === "darwin" ? e.label : e.label.replaceAll("&", "&&");
-    if (e.kind === "comment") {
-      return { label, click: () => actions.jumpTo(null) };
+    if (e.kind !== "card") {
+      return { label, click: () => actions.jumpTo(e.kind === "push" ? e.sessionId : null) };
     }
     return {
       label,
@@ -590,12 +590,13 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     this.main.focus();
   }
 
-  /** Brings the window forward from another app on Needs you, open on `cardId` or where ⌥⌘J lands. */
-  jumpTo(cardId: string | null): void {
+  /** Brings the window forward from another app on Needs you, open on the card `id` or where ⌥⌘J lands, or on the review
+   *  session `id` (a push to it waits). */
+  jumpTo(id: string | null): void {
     // Another app is in front: on macOS, focus() alone doesn't take the keys from it.
     if (this.deps.platform === "darwin") this.deps.focusApp();
     this.showWindow();
-    this.main?.webContents.send(this.deps.jumpChannel, cardId);
+    this.main?.webContents.send(this.deps.jumpChannel, id);
   }
 
   /** The menu-bar status ring: the Spark, the count of waiting items, and a menu to answer or open them while minimised. */
@@ -606,7 +607,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     this.tray.setToolTip(count > 0 ? `MoonVane · ${count} waiting` : "MoonVane · nothing waits");
     this.trayMenu = this.deps.menu.build(
       trayMenuTemplate(entries, this.deps.platform, {
-        jumpTo: (cardId) => this.jumpTo(cardId),
+        jumpTo: (id) => this.jumpTo(id),
         answerFromOutside: (sessionId, cardId, index) => this.deps.alerts.answerFromOutside(sessionId, cardId, index),
         showPanel: () => this.showPanel(),
         showWindow: () => this.showWindow(),

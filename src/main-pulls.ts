@@ -168,6 +168,8 @@ export interface ServePullsDeps<HandleEvent> {
   knownFolders: Pick<KnownFolders, "hand">;
   /** Shows or starts the read-only session of a pull request `devOps.review` found; its id. */
   startReview: (found: NonNullable<ReturnType<AzureDevOps["review"]>>) => string;
+  /** A review went out whole, vote and all. */
+  reviewSent: (pull: PullKey) => void;
   repoFileLink: MainSettings["repoFileLink"];
   repoCheckouts: () => MainSettings["current"]["repoCheckouts"];
   openExternal: (url: string) => Promise<void>;
@@ -183,6 +185,7 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
     devOps,
     knownFolders,
     startReview,
+    reviewSent,
     repoFileLink,
     repoCheckouts,
     openExternal,
@@ -228,7 +231,12 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
     const { question, history } = askOf(value);
     return devOps.ask(key, question, history);
   });
-  handle(PULLS_POST, (value) => devOps.post(pullKeyOf(value), postOf(value)));
+  handle(PULLS_POST, async (value) => {
+    const key = pullKeyOf(value);
+    const outcome = await devOps.post(key, postOf(value));
+    if (outcome.error === null) reviewSent(key);
+    return outcome;
+  });
   handle("pulls:open-file", (repoKey, path, line) => openExternal(repoFileLink(repoKey, path, line)));
   handle("pulls:repo-checkouts", () => repoCheckouts());
 }
@@ -374,7 +382,7 @@ export interface ServeNeedsYouDeps<HandleEvent extends FrameEvent> {
   needsYou: Pick<NeedsYou, "waiting" | "sending" | "earlier" | "answer" | "hold" | "undo" | "next">;
   queueOrder: () => MainSettings["current"]["queueOrder"];
   hidePanel: () => void;
-  jumpTo: (cardId: string | null) => void;
+  jumpTo: (id: string | null) => void;
   log: Log;
 }
 
@@ -405,10 +413,10 @@ export function serveNeedsYou<HandleEvent extends FrameEvent>(deps: ServeNeedsYo
   ipcMain.handle(NEEDS_YOU_EARLIER_GET, (e) =>
     fromPage(e) ? needsYou.earlier : refuse(e, "Needs you's earlier asks"),
   );
-  ipcMain.handle(NEEDS_YOU_OPEN, (e, cardId: unknown) => {
+  ipcMain.handle(NEEDS_YOU_OPEN, (e, id: unknown) => {
     if (!fromPanel(e)) return refuse(e, "opening the window");
     hidePanel();
-    jumpTo(typeof cardId === "string" ? cardId : null);
+    jumpTo(typeof id === "string" ? id : null);
   });
   ipcMain.handle(NEEDS_YOU_UNDO, (e, cardId: unknown) => {
     if (!fromPage(e)) return refuse(e, "an undo");
