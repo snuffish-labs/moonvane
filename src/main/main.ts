@@ -39,6 +39,7 @@ import {
   Tray,
   utilityProcess,
 } from "electron";
+import { newMentions } from "../shared/cards.js";
 import { dirFromArgv } from "./app/cli-launch.js";
 import { diagnostics, type Versions } from "./app/diagnostics.js";
 import { ErrorBannerQueue } from "./app/error-banner.js";
@@ -967,7 +968,11 @@ devOps.onChange((inbox, added) => {
   }
 });
 devOps.onWork((work) => win?.webContents.send(WORK_CHANGED, work));
-devOps.onDiscussions((discussions) => win?.webContents.send(DISCUSSIONS_CHANGED, discussions));
+devOps.onDiscussions((discussions, added) => {
+  win?.webContents.send(DISCUSSIONS_CHANGED, discussions);
+  panel?.webContents.send(DISCUSSIONS_CHANGED, discussions);
+  alerts.onMentionsChanged(newMentions(discussions), added);
+});
 
 const setMenu = (): void => windows.setMenu();
 
@@ -1178,7 +1183,10 @@ app.whenReady().then(async () => {
     });
     handle(WORK_GET, () => devOps.workState());
     handle(WORK_READ, () => devOps.readWorkNow());
-    handle(DISCUSSIONS_GET, () => devOps.discussionsState());
+    ipcMain.handle(DISCUSSIONS_GET, (e) => {
+      if (!isPage(e) && !fromPanel(e)) throw new Error(`${DISCUSSIONS_GET} is only for MoonVane's page`);
+      return devOps.discussionsState();
+    });
     handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());
     handle(ITEM_KNOWN, (item) => devOps.knownItem(workItemKeyOf(item)));
     handle(ITEM_READ, (item) => devOps.item(workItemKeyOf(item)));
