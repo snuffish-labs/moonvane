@@ -22,7 +22,7 @@ import { currentSessionContext, installStopHandlers, runInSessionContext, type S
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
 import { PERMISSION_MODES, type PermissionMode } from "../protocol.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
-import { appendSurfaceRecord, readSurfaceRecords } from "../surfaces/history-store.js";
+import { appendShownBefore, appendSurfaceRecord, readShownSurfaces } from "../surfaces/history-store.js";
 import { readSurfaceKit } from "../surfaces/kit.js";
 import { nextSession } from "../switch.js";
 import { connectHostPort, rememberedTrustOf } from "./host-port.js";
@@ -229,10 +229,7 @@ function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): Sessi
 async function hydrateHistory(hub: SessionHub, cwd: string, args: ParsedArgs): Promise<void> {
   const fromId = args.fork ?? args.resume;
   if (!fromId) return;
-  const surfaceRecords = readSurfaceRecords(fromId);
-  if (surfaceRecords.length > 0) {
-    hub.surfaces.broker.rehydrate(surfaceRecords);
-  }
+  hub.surfaces.broker.rehydrate(readShownSurfaces(fromId));
   const history = await historyMessages(fromId).catch(() => []);
   if (history.length === 0) return;
   hub.reset({ cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) }, history);
@@ -333,6 +330,7 @@ function createSessionAgent(
         if (sessionId) keepId(sessionId);
       }),
       onChunk: whileCurrent((chunk) => hub.onAgentChunk(chunk)),
+      onAnswered: whileCurrent(() => hub.onAnswered()),
       onSessionId: whileCurrent(keepId),
       onAuthFailed: whileCurrent((err) => {
         hub.setAuth("failed", err.message);
@@ -368,6 +366,18 @@ type Launcher = {
   onCurrent: (agent: Agent, rewind: (messageId: string) => Promise<void>) => void;
 };
 
+/** Keeps what the surfaces before a rewind showed in the log of the session it goes on in, for after a restart. */
+function keepShown(hub: SessionHub, sessionId: string | null): void {
+  const shown = hub.surfaces.broker.shown();
+  if (!sessionId || shown.length === 0) return;
+  try {
+    appendShownBefore(sessionId, shown);
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    hub.notice(`After a restart, revised surfaces won't show their earlier versions: ${why}`);
+  }
+}
+
 /** Starts the session's Claude Code, and another in its place for each rewind. */
 function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   const { hub, boot, trusted } = l;
@@ -389,6 +399,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     l.compact.reset();
     hub.reset({ cwd: boot.cwd, sessionId: next.sessionId, forkOf: null }, next.history);
     hub.surfaces.broker.rewindTo(messageId, next.idOf);
+    keepShown(hub, next.sessionId);
     l.host.postMessage({ type: "session", id: next.sessionId });
     hub.setProjectSettings(trusted);
     if (next.notice) hub.notice(next.notice);
@@ -475,7 +486,15 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   opts.signal?.addEventListener("abort", () => void stop("aborted", 0), { once: true });
 
   const out = opts.stdout ?? ((s: string) => process.stdout.write(s));
-  connectHostPort(hub, opts.host, () => compact.plan());
+  // Main may send it before there is a Claude Code to tell, or after one couldn't start: the next one is told.
+  let untold: string | null = null;
+  connectHostPort(hub, opts.host, {
+    plan: () => compact.plan(),
+    context: (text) => {
+      if (agent && !agent.isClosed) agent.append(text);
+      else untold = text;
+    },
+  });
   out(`MoonVane session host ready in ${cwd}\n`);
 
   await hydrateHistory(hub, cwd, args);
@@ -515,6 +534,8 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     stopping: () => stopping,
     onCurrent: (running, onRewind) => {
       agent = running;
+      if (untold !== null) running.append(untold);
+      untold = null;
       rewind = onRewind;
     },
   });

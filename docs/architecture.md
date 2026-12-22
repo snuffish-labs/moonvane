@@ -139,7 +139,13 @@ through its `spawn`, which refuses one that isn't read-only in a folder `AzureDe
 the one it has, or lists a new one at once and starts it when `AzureDevOps.review`'s checkout has put the branch in the
 pull request's worktree. The session keeps the pull request it is for. With Settings › Accounts' code reading off for the
 repository there is none, and turning it off stops the ones that run. Their worktrees stay when the pull request leaves
-the inbox, until the session is archived. The window doesn't ask for one yet.
+the inbox, until the session is archived.
+
+A review knows Claude's first read from the start, without reading again. Once its host is ready, and again as the inbox
+changes, `Sessions.tellFirstReads` sends the read as a `context` message to each review that has no conversation yet. The
+host appends it to the conversation without asking for an answer, so it costs no turn, and its first line, the pull
+request's id and title, names the session in History. `history:reopen` of a conversation from a pull request's worktree
+goes through the same `Sessions.review`, so it is read-only and still one per pull request; `history:continue` refuses it.
 
 **Bringing sessions back.** `WorkspaceStore` (`src/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
 folder, Claude Code session, mode, model, a name the user gave, whether it is marked done, whether it is read-only and
@@ -178,7 +184,9 @@ session up to the cut, or on a fresh one before the first message, and tells mai
 carry over; running subagents end. The surfaces that were open just before the message open again as they were then:
 `SurfaceBroker` keeps a checkpoint of them for each message you send. One that waited for an answer no longer blocks
 Claude; your answer goes as a message. The checkpoints live in memory, so a rewind to a message from before the
-session was resumed opens none. The whole conversation stays in History under the old
+session was resumed opens none. What the surfaces before the cut last showed and your answers on
+them go in the new session's surface log, so a revision still has them after a restart; History doesn't list them again.
+The whole conversation stays in History under the old
 session's id. Files that Claude changed stay as they are. A rewind that can't happen says why in the chat.
 
 ### The session port

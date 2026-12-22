@@ -5,6 +5,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
+import { EndedEarly, endedEarly } from "./EndedEarly.js";
 import { ResultLine } from "./Markdown.js";
 import {
   elapsed,
@@ -99,11 +100,7 @@ function Ending({ info }: { info: TurnInfo }) {
   if (!ending) return null;
   return (
     <div className="kd-turn-state">
-      {ending.end === "error" ? (
-        <span className="kd-tool-x">✗</span>
-      ) : (
-        <StatusRing state={ending.end === "done" ? "done" : "idle"} size={16} />
-      )}
+      <StatusRing state={ending.end === "stopped" ? "idle" : ending.end} size={16} />
       <span className="kd-turn-state-text">
         <strong>{ending.title}</strong>
         <span className="kd-turn-time">{ending.detail}</span>
@@ -195,11 +192,18 @@ export function ChatLog(props: ChatLogProps) {
           </div>
         </div>
         <div className="kd-turn-claude">
-          {(isRunning || claudes.length > 0) && <h3 className="kd-sr-only">Claude</h3>}
+          {(isRunning || claudes.length > 0 || endedEarly(t)) && <h3 className="kd-sr-only">Claude</h3>}
           {isRunning && <Now messages={messages} results={results} />}
           {result && <ResultLine source={result.source} />}
+          <EndedEarly turn={t} results={results} newest={t === turns.at(-1)} onRewind={props.onRewind} />
           {claudes.length > 0 && (
-            <ClaudeTurn messages={claudes} results={results} live={t === live} result={result?.key ?? null} />
+            <ClaudeTurn
+              messages={claudes}
+              results={results}
+              live={t === live}
+              result={result?.key ?? null}
+              info={t.info}
+            />
           )}
         </div>
       </div>

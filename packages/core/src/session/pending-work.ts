@@ -1,3 +1,5 @@
+import { STOPPED_WAITING } from "../protocol.js";
+
 /** Who asked for a pending screen: the main thread or a subagent. `name` is what its Agent call named it, if anything. */
 export type PendingAsker = { kind: "main" | "subagent"; id?: string; label?: string; name?: string };
 
@@ -17,7 +19,7 @@ export const PENDING_POLICY: Record<PendingEvent, { cards: string; screens: Scre
   // A screen no tool call waits for (wait: false, or brought back) is not part of the turn. A subagent's
   // screens close when the tracker reports it ended (a background one goes on).
   interrupt: {
-    cards: "The user stopped the turn.",
+    cards: STOPPED_WAITING,
     screens: { keepDetached: true, only: (a) => a.kind === "main" },
     restorable: false,
   },

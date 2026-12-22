@@ -138,6 +138,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={onReopened}
       />,
@@ -161,6 +162,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -191,6 +193,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={onReopened}
       />,
@@ -215,6 +218,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -247,6 +251,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -269,6 +274,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={onReopened}
       />,
@@ -289,6 +295,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -319,6 +326,7 @@ describe("History", () => {
         mac
         now={NOW}
         project="/Users/snuffish/dotfiles"
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -336,6 +344,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -360,6 +369,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -399,6 +409,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -445,6 +456,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -493,6 +505,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
         decision={shell}
@@ -536,6 +549,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
         decision={limiter}
@@ -559,6 +573,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -591,6 +606,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -616,6 +632,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         last={{ name: "Tidy up", open: openInLast }}
         start={start}
         onReopened={onReopened}
@@ -647,6 +664,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={tree.cwd}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -665,6 +683,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -692,6 +711,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -772,6 +792,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={onReopened}
       />,
@@ -851,6 +872,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={onReopened}
       />,
@@ -940,6 +962,7 @@ describe("History", () => {
         mac
         now={NOW}
         project={null}
+        synced
         start={vi.fn()}
         onReopened={vi.fn()}
       />,
@@ -962,7 +985,7 @@ describe("a row's menu", () => {
   const item = (name: string) => screen.getByRole("menuitem", { name: new RegExp(`^${name}`) });
   const rowOf = async (title: string) =>
     (await screen.findByRole("button", { name: new RegExp(title) })).closest("div");
-  const show = (history = fakeHistory(), onReopened = vi.fn()) => {
+  const show = (history = fakeHistory(), onReopened = vi.fn(), synced = true) => {
     render(
       <HistoryView
         handoff={handoffFake()}
@@ -970,6 +993,7 @@ describe("a row's menu", () => {
         mac
         now={NOW}
         project={null}
+        synced={synced}
         start={vi.fn()}
         onReopened={onReopened}
       />,
@@ -990,6 +1014,66 @@ describe("a row's menu", () => {
         .map((i) => i.textContent),
     ).toEqual(["Reopen↵", "Continue in a new session⌘↵", "Back to CLI", "Archive"]);
     expect(row?.hasAttribute("data-open")).toBe(true);
+  });
+
+  it("shows a review by its pull request, and offers no way on that isn't its review", async () => {
+    const review = stored(3, "!7 Take card payments", "/profile/pull-clones/shop/r1-pr-7", 1);
+    const { history, onReopened } = show(
+      fakeHistory(
+        [],
+        [
+          { ...review, gitBranch: "HEAD", review: { where: "web @ feature/pay" } },
+          {
+            ...stored(4, "!9 Old one", "/profile/pull-clones/shop/r1-pr-9", 2),
+            review: { where: "Pull request no longer in your inbox" },
+          },
+        ],
+      ),
+    );
+    const row = (await rowOf("!7 Take card payments")) as Element;
+    expect(row.textContent).toContain("web @ feature/pay");
+    expect(row.textContent).not.toMatch(/r1-pr-7|HEAD/);
+    const search = screen.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "web @" } });
+    expect(await rowOf("!7 Take card payments")).toBeTruthy();
+    expect(screen.queryByText("!9 Old one")).toBeNull();
+    fireEvent.change(search, { target: { value: "" } });
+    expect((await rowOf("!9 Old one"))?.textContent).toContain("no longer in your inbox");
+    const preview = screen.getByRole("complementary", { name: "Preview" });
+    expect(
+      within(preview)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Reopen↵", "Archive"]);
+    rightClick(row);
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Reopen↵", "Archive"]);
+    fireEvent.keyDown(row, { key: "Enter", metaKey: true });
+    expect(history.continueFrom).not.toHaveBeenCalled();
+    fireEvent.click(item("Reopen"));
+    await waitFor(() => expect(onReopened).toHaveBeenCalledWith("3"));
+    expect(history.reopen).toHaveBeenCalledWith(review.sessionId);
+  });
+
+  it("names the reviews again once Azure DevOps has synced", async () => {
+    const review = stored(3, "!7 Take cards", "/profile/pull-clones/shop/r1-pr-7", 1);
+    const history = fakeHistory([], [{ ...review, review: { where: "Azure DevOps hasn't synced yet" } }]);
+    const view = (synced: boolean) => (
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        synced={synced}
+        start={vi.fn()}
+        onReopened={vi.fn()}
+      />
+    );
+    const { rerender } = render(view(false));
+    expect((await rowOf("!7 Take cards"))?.textContent).toContain("hasn't synced yet");
+    history.list = vi.fn(async () => [{ ...review, review: { where: "web @ feature/pay" } }]);
+    rerender(view(true));
+    await waitFor(async () => expect((await rowOf("!7 Take cards"))?.textContent).toContain("web @ feature/pay"));
   });
 
   it("reopens and continues the row's own session, not the one the preview shows", async () => {

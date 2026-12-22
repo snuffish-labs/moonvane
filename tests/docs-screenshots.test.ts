@@ -11,7 +11,7 @@ const PICTURES = [
   ["new-session", "compare/build/C-new"],
   ["review", "compare/build/V-Review"],
   ["pr-inbox", "compare/build/V-PRs"],
-  ["pr-review", "compare/build/V-PR"],
+  ["pr-review", "compare/build/PRD-Session"],
   ["pr-chapters", "compare/build/PRV-Chapters"],
   ["pr-threads", "compare/build/PRD-Threads"],
   ["pr-iterations", "compare/build/PRD-Iterations"],

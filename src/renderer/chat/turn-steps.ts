@@ -42,9 +42,9 @@ function isRemark(parts: readonly Part[], at: number): boolean {
 }
 
 /** The key of the turn's newest text. */
-function newestText(messages: readonly UIMessage[]): string | null {
+function newestText(messages: readonly UIMessage[], error: string | undefined): string | null {
   for (const m of messages.toReversed()) {
-    const at = m.role === "assistant" ? m.parts.findLastIndex(written) : -1;
+    const at = m.role === "assistant" ? m.parts.findLastIndex((p) => written(p) && written(p) !== error) : -1;
     if (at >= 0) return `${m.id}:${at}`;
   }
   return null;
@@ -60,10 +60,11 @@ function stepOf(parts: readonly Part[], at: number, key: string, newest: string 
 
 /**
  * Splits a turn into its steps and what stands in the open. A passing remark is a step, where it happened; Claude's
- * newest text, and every other text, stays in the open. A question shows only what you answered, once you have.
+ * newest text, and every other text, stays in the open. A question shows only what you answered, once you have. `error`,
+ * what broke the turn, is in neither: Claude Code writes that as Claude's words too, and it has its own band.
  */
-export function turnParts(messages: readonly UIMessage[]): { steps: Step[]; shown: Shown[] } {
-  const newest = newestText(messages);
+export function turnParts(messages: readonly UIMessage[], error?: string): { steps: Step[]; shown: Shown[] } {
+  const newest = newestText(messages, error);
   const outputs = toolOutputs(messages);
   const steps: Step[] = [];
   const shown: Shown[] = [];
@@ -76,7 +77,7 @@ export function turnParts(messages: readonly UIMessage[]): { steps: Step[]; show
       const key = `${m.id}:${at}`;
       const step = stepOf(m.parts, at, key, newest);
       if (step) steps.push(step);
-      else if (part.type === "text" && written(part))
+      else if (part.type === "text" && written(part) && written(part) !== error)
         shown.push({ kind: "text", key, text: part.content, last: key === newest });
       else if (part.type === "tool-call") {
         const answers = answersOf(part, outputs.get(part.id) ?? "");
@@ -121,7 +122,7 @@ export interface Group {
 type ReadKind = "file" | "search" | "page";
 type Sorted = { kind: GroupKind; read: ReadKind | null };
 
-const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
+export const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 const READS = new Map<string, ReadKind>([
   ["Read", "file"],
   ["Grep", "search"],
