@@ -21,6 +21,7 @@ const pull: GroupedPull = {
   source: "feature",
   target: "main",
   head: null,
+  conflicts: null,
   reviewers: [{ id: "me", name: "Sam", vote: 0, required: true }],
   checks: { build: "passed", policies: { passed: 1, required: 1 }, list: [] },
   stats: { error: "No iteration yet" },
