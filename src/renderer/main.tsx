@@ -64,7 +64,7 @@ import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
 import { Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
-import type { ShortcutScope } from "./keys.js";
+import { type ShortcutScope, shortcutGroups } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
 import { type Entry, entriesOf, type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
@@ -606,9 +606,7 @@ function Overlays(props: {
     return (
       <Suspense fallback={null}>
         <ShortcutsSheet
-          mac={mac}
-          session={sessionShortcuts()}
-          keys={props.keys}
+          groups={shortcutGroups(mac, sessionShortcuts(), props.keys)}
           scope={scope}
           onKeyboardSettings={() => {
             onClose();

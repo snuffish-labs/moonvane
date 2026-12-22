@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { shortcutGroups } from "../../src/renderer/shortcuts/groups.js";
+import { shortcutGroups } from "../../src/renderer/keys.js";
 import { DEFAULT_KEY_MAP } from "../../src/shared/key-map.js";
 
 /** docs/reference/keys.md's tables: each `## heading` with its rows' keys and names. */
