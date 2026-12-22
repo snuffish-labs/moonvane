@@ -598,6 +598,7 @@ export class AzureDevOps {
 
   // A write to Azure DevOps: only Merge in its dialog sends it, for your own pull request (decision 0061).
   async merge(key: PullKey, ask: MergeAsk): Promise<MergeState> {
+    this.current(key);
     const at = endKey(key);
     if (this.merging.has(at)) throw new Error(`!${key.id} is being merged already`);
     this.merging.add(at);

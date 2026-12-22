@@ -288,6 +288,8 @@ describe("the Azure DevOps feature", () => {
       own: async () => next.d.own(keyOf(1)),
       suggest: () => next.d.suggest(keyOf(1)),
       push: () => next.d.push(keyOf(1)),
+      merge: () =>
+        next.d.merge(keyOf(1), { head: "a".repeat(40), squash: true, deleteBranch: true, closeTasks: false }),
       reply: () => next.d.reply(keyOf(1), { thread: 1, text: "Done", resolve: false }),
       readPush: () => next.d.readPush(keyOf(1), { from: 1, to: 2 }),
     }))
