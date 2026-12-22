@@ -20,15 +20,15 @@ const before = vi.hoisted(() => {
 });
 const home = process.env.HOME ?? "";
 const dir = mkdtempSync(join(tmpdir(), "moonvane-review-"));
-const heard = join(home, "heard");
 /** The teammate's worktree, whose settings would allow everything and run a hook. */
 const tree = join(dir, "r1-pr-7");
 const own = join(dir, "own");
 const file = join(dir, "open-sessions.json");
+/** The folder of a test's own Claude Code CLI: one that an earlier test quit before it was up still writes to its own. */
+let cli = "";
 const PAST = "11111111-2222-3333-4444-555555555555";
 /** The Claude Code session the CLI below makes once it gets a message. */
 const TOLD = "66666666-7777-8888-9999-000000000000";
-const messages = join(home, "messages");
 const pull: ReviewPull = {
   organization: "shop",
   repositoryId: "r1",
@@ -41,11 +41,11 @@ const pull: ReviewPull = {
 /** A Claude Code CLI that writes down how it was started and each message it gets, which gives it a session id. */
 const CLI = `import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-appendFileSync(${JSON.stringify(heard)}, JSON.stringify({ cwd: process.cwd(), argv: process.argv.slice(2) }) + "\\n");
+appendFileSync(import.meta.dirname + "/heard", JSON.stringify({ cwd: process.cwd(), argv: process.argv.slice(2) }) + "\\n");
 createInterface({ input: process.stdin }).on("line", (line) => {
   const m = JSON.parse(line);
   if (m.type === "user") {
-    appendFileSync(${JSON.stringify(messages)}, JSON.stringify(m) + "\\n");
+    appendFileSync(import.meta.dirname + "/messages", JSON.stringify(m) + "\\n");
     console.log(JSON.stringify({ type: "system", subtype: "init", apiKeySource: "none", session_id: "${TOLD}", model: "opus" }));
     return;
   }
@@ -58,8 +58,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 
 type Start = { cwd: string; argv: string[] };
 const starts = (): Start[] =>
-  existsSync(heard)
-    ? readFileSync(heard, "utf8")
+  existsSync(join(cli, "heard"))
+    ? readFileSync(join(cli, "heard"), "utf8")
         .trim()
         .split("\n")
         .map((l) => JSON.parse(l) as Start)
@@ -67,8 +67,8 @@ const starts = (): Start[] =>
 
 /** The messages Claude Code got in all, each with whether Claude was asked to answer it. */
 const told = () =>
-  existsSync(messages)
-    ? readFileSync(messages, "utf8")
+  existsSync(join(cli, "messages"))
+    ? readFileSync(join(cli, "messages"), "utf8")
         .trim()
         .split("\n")
         .map((l) => JSON.parse(l) as { message: { content: string }; shouldQuery?: boolean })
@@ -160,8 +160,9 @@ beforeEach(() => {
   mkdirSync(own, { recursive: true });
   mkdirSync(join(tree, ".claude"), { recursive: true });
   writeFileSync(join(tree, ".claude", "settings.json"), '{ "permissions": { "allow": ["Bash", "Write"] } }');
-  writeFileSync(join(home, "claude.mjs"), CLI);
-  process.env.MOONVANE_CLAUDE = join(home, "claude.mjs");
+  cli = mkdtempSync(join(dir, "cli-"));
+  writeFileSync(join(cli, "claude.mjs"), CLI);
+  process.env.MOONVANE_CLAUDE = join(cli, "claude.mjs");
 });
 
 afterAll(() => {
@@ -316,7 +317,7 @@ describe("a review session", () => {
   });
 
   it("keeps saying why Claude Code couldn't start when a first read comes later", async () => {
-    writeFileSync(join(home, "claude.mjs"), CLI.replace("CLAUDE_CODE_OAUTH_TOKEN", "none"));
+    writeFileSync(join(cli, "claude.mjs"), CLI.replace("CLAUDE_CODE_OAUTH_TOKEN", "none"));
     const read: { text: string | null } = { text: null };
     const { sessions, quit } = launch({ on: true }, read);
     await sessions.review(tree, pull, async () => undefined).ready;
@@ -464,7 +465,7 @@ describe("a review session", () => {
     it("tells of it again after a restart when Claude Code never got it", async () => {
       const { sessions, quit, id, branch, pushed } = await reviewing();
       // Refused at its start, that Claude Code ends, but not the session.
-      writeFileSync(join(home, "claude.mjs"), CLI.replace("CLAUDE_CODE_OAUTH_TOKEN", "none"));
+      writeFileSync(join(cli, "claude.mjs"), CLI.replace("CLAUDE_CODE_OAUTH_TOKEN", "none"));
       await sessions.restart(id);
       await expectReadOnlyStart(2);
       branch.news.mockResolvedValue(news);
@@ -472,7 +473,7 @@ describe("a review session", () => {
       await new Promise((done) => setTimeout(done, 500));
       expect(sessions.list()[0]).not.toHaveProperty("push");
       expect(sessions.open()).toMatchObject([{ head: "c1" }]);
-      writeFileSync(join(home, "claude.mjs"), CLI);
+      writeFileSync(join(cli, "claude.mjs"), CLI);
       await sessions.restart(id);
       await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ push }]), { timeout: 10_000 });
       await vi.waitFor(() => expect(told().at(-1)).toEqual({ text: news.text, asked: false }));
