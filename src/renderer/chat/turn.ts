@@ -133,7 +133,7 @@ export function turnResult(turn: Turn): { key: string; source: string } | null {
 const MINUTE = 60_000;
 
 /** `40 s`, `14 min`, `1 h 5 min`. */
-function lasted(ms: number): string {
+export function lasted(ms: number): string {
   if (ms < MINUTE) return `${Math.round(ms / 1000)} s`;
   const minutes = Math.round(ms / MINUTE);
   const hours = Math.floor(minutes / 60);

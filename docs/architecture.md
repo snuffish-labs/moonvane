@@ -441,6 +441,12 @@ diffs the trees the same way a session's review is diffed. Teammates' threads an
 way; the push your vote was on comes from `pull-reviews.json`. The class refuses a pull request the inbox doesn't hold,
 and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post.
 
+**Avatars.** The inbox and the threads name each person's picture by organization and descriptor, taken from the link
+Azure DevOps sends; the address itself is dropped, so the sign-in only goes to `dev.azure.com`. The window asks for a
+picture by that name (`avatar.ts`) and gets a data URL. Main keeps the pictures in memory until the sign-in changes,
+reads them with the last sync's Authorization header, since the Azure CLI takes a second to make one, and logs one
+that fails and asks again after the next sync. The window shows the person's initials meanwhile.
+
 **Posting.** Post sends the comments as new threads or replies, then the thread states you set, then your vote, in
 that order, and stops at the first failure, answering how much went out so the window keeps only the rest as drafts.
 Replies and Ask for re-review on your own pull requests go through the same module. After a Post or a Push the class

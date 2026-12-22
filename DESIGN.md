@@ -216,14 +216,16 @@ The set `/ds-make` builds first. All sizes come from the scales above.
 - `--surface-raised`, 1px `--line-control` edge, `--radius-2`, inset `--space-3`, vertical gap `--space-3`.
 - Header row: mono `--text-xs` label in `--fg-2`, optional ring at its left.
 - No shadow, no coloured left border.
-- Approval and trust cards in the chat: waiting ring and the question as the label (`Approve Bash?`), the command or
+- Approval and trust cards in Needs you and the menu-bar panel (the chat frames the same content as
+  [what waits on you](#what-waits-on-you)): waiting ring and the question as the label (`Approve Bash?`), the command or
   folder in a mono `--text-sm` box on `--surface` (`--radius-1`, scrolls past `--output-h`), a `--text-sm` `--fg-2`
   note, then the answers right-aligned with the primary (Allow, Trust) last. Deny… swaps the row for a note field,
   Back and Deny.
 
 ### Question card
 
-A card for an `AskUserQuestion` or an approval.
+A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat the same question stands in the
+[band over the message box](#what-waits-on-you).
 
 - Header: 14px waiting ring, then `QUESTION · <session>` in mono `--text-xs` weight 600, `--waiting`.
 - Question text: `--text-lg` weight 600, `--fg`.
@@ -374,6 +376,7 @@ A card for an `AskUserQuestion` or an approval.
 - Context rail (board V-PR, right of the diffs): `--inspector` wide, a `--rule` `--line` edge on its left, inset `--space-3`, its sections `--space-4` apart. It opens with the file's name in mono `--text-sm` 600. Each section's head is a small caps label in `--fg-2` (*This file · Claude's read* after a 12px still Spark, *What to check*, *Used in this PR*, *Threads on this file · n*), then `--text-sm` `--fg-2` text. A check is a checkbox (filled `--done`) and its item; ticked, the item goes `--fg-3` and struck through. A use is the file's name and `:line` in mono `--text-xs`, the line in `--fg-3` at the right. A thread is a compact card: `--surface-raised`, a `--rule` `--line` edge, `--radius-2`, `--space-2` in; the author in bold and its age in mono `--text-xs` `--fg-3`, then the first comment, at most three lines. ⌘\\ hides it. It starts hidden below 1280px, where the sidebar, the tree and the rail would leave the diffs too little room, and below 960px it isn't shown.
 - Generated group (boards V-Review and V-PR): the last thing in a file list, folded. A `--rule` dashed `--line-frame` edge, `--radius-2`, `--space-3` from the list's edges (none in the walkthrough, whose gap spaces it). Its summary, padded `--space-2` `--space-3`, reads "Generated · n files · n lines" in `--text-sm` 600 `--fg` after the disclosure triangle in `--fg-3`, with "Folded, not counted." under it in `--text-xs` `--fg-2`. Opened, it lists the files as the list above it does.
 - Comment thread: `--surface-raised`, 2px `--accent` left edge, author line in mono `--text-xs`.
+- Avatar (a person from Azure DevOps, in the pull request inbox and reviews): a `--control-sm` circle with their picture from Azure DevOps, cropped to fill it. Until it comes, and when there is none, the first letters of their first two names in `--text-xs` weight 600 `--on-primary` on `--accent`, or on `--fg-3` in your own pull request's threads and reviewers. Decorative: the name is beside it.
 - A teammate's pull request's header (board V-PR): `!id` in mono `--fg-3`, the title bold, the author's avatar and name, then at the right the review's progress and **Finish review**. The progress is a 16px ring, a `--ring-stroke` `--line` circle with an arc of `--done` over it for the share of files viewed, drawn from the top and decorative, then `12 of 30 viewed · ~18 min left` in mono `--text-sm` `--fg-2`, `--space-2` after the ring; below 960px it goes. Finish review is one primary split button ([decision 0035](docs/decisions/0035-finish-review.md)). Its main part holds the label, how many drafts it sends as a count (mono `--text-xs` weight 600, `--primary` on `--on-primary`, `--radius-full`, inline padding `--space-2`; none at 0) and its `⇧⌘↵` key chip. The ▾ part (inline padding `--space-2`) sits past a `--rule` `--primary-active` edge, the two sharing the button's `--radius-1` corners; it opens a [menu](#menu) of the four votes, under it and aligned to its right edge, `--space-1` below. No vote is ever shown picked there: a vote opens Finish review with it chosen. Below 960px the ▾ goes and the votes wait in the sheet.
 - Finish review (the sheet Finish review opens): a [dialog](#dialog) titled "Finish review · !id", then "Nothing goes to Azure DevOps until you post." in `--fg-2`. Under the label "n drafts", each comment, reply and resolve or won't fix is a row (1px `--line` edge, `--radius-1`, `--space-1` apart): its file:line in mono `--text-xs` `--fg-2` over its text in `--text-sm`, each cut to one line, then quiet Jump and Remove. Then the line on what goes, the votes as option rows, none picked unless picked from the ▾, and the primary send button saying what it posts ("Post 2 comments and vote").
 - The PR review below 960px (board F-Narrow-pr): one column. A bar above the diffs (`--space-2` `--space-4`, a `--line` rule under it) with the viewed count in mono `--fg-2` and secondary Files and Ask. The walkthrough opens over the diffs on `--surface`. The threads under lines and Ask Claude are sheets under the diffs: `--surface-raised`, a 1px `--line` edge, `--radius-2`, `--space-3` from the edges, at most half the height; the thread sheet's head is the first comment's avatar, author and `line n`, then "n of m threads ▴" in `--fg-2` at the right.
@@ -407,10 +410,11 @@ A card for an `AskUserQuestion` or an approval.
 - The sides follow the chat's own width, not the window's. In a chat 540px wide or less the user's side moves on top of Claude's, inset `--space-3` `--space-4`.
 - The user's side sticks to the top while a long answer scrolls, so how the turn goes and Stop stay in view. It is never taller than the chat (half of it when the chat is narrow): past that, their words scroll inside it.
 - The user's words show their first paragraph, at most 8 lines (2 in a narrow chat); an underlined `--text-base` weight 600 button under them opens the rest ("2 more paragraphs", or "Show all") and folds it again ("Show less").
-- The session's cards come after the newest turn, on Claude's side. The log follows new output only while the reader is within 48px of the bottom.
+- What waits on you isn't in the log but in [a band under it](#what-waits-on-you); Phase done comes after the newest turn, on Claude's side. The log follows new output only while the reader is within 48px of the bottom.
 - An empty chat offers starter chips as secondary buttons, on Claude's side.
 - The user's message has Rewind to here (secondary) and Copy (quiet, in `--fg`), `--space-2` apart, in a row under its words on hover or focus, always under a coarse pointer. Under a `! <cmd>` with output they lie over the top of the output instead, on `--pick-surface`. "Copied your message", or why it couldn't, stands under them.
 - While a turn runs, under the user's words behind a `--line-frame` rule: the 16px working Spark (the chat's one spinner), "Working" in `--text-base` weight 600, the time since the turn started, and Stop (secondary, `Esc`), which wraps under them where the side is narrow. On top of Claude's side, in `--text-xl` weight 600: what it is doing, in the command's own description where it has one ("Running the tests"), else "Running Bash", "Writing" or "Thinking".
+- While something waits on you, in the same place: a 16px waiting ring, "Waiting for you" in weight 600, and how long and what for under it ("5 min, to run a command", "2 min, with a question").
 - Once it is over, in the same place: a 16px ring (done, or idle for a stop; `✗` for an error), "Done in 14 min", "You stopped it" or "Ended with an error" in weight 600, and when under it (`10:19`, or `10:11, after 6 min`). The time says "yesterday" or the date when it wasn't today; a wait before Claude Code went on by itself doesn't count. Left out where the times aren't known.
 - A message sent while Claude works waits over the [message box](#message-box). Sent into the running turn, it joins the user's side of that turn.
 
@@ -449,6 +453,15 @@ A card for an `AskUserQuestion` or an approval.
   them all look alike. The words are checked where the read comes in (`firstReadOf`): an unknown prop or spot is
   dropped and the scene stays, an unknown scene word gives no picture. Nothing is shown as an error, since the picture
   is decorative.
+
+### What waits on you
+
+- A band across both sides of the chat, between the log and the message box, so it is in view wherever the log is scrolled: an approval, a question, folder trust, or hand off or compact. `--waiting-surface` with a 2px `--waiting` rule on top, inset as the message box. Nothing in it moves.
+- One at a time, oldest first. Its head: a 14px waiting ring, "Claude is waiting for you" (or "Claude has a question") in `--text-sm` weight 600, and at the right in mono `--text-xs` `--fg-2` how long it has waited, or the question's header (`Old receipts · 2 of 3`), then "2 more waiting".
+- Under it the question in `--text-lg` weight 600, the command or folder in a mono `--text-sm` box on `--surface-raised`, the note, then the answers: right-aligned with the primary last, a quiet one (Review this turn) or Remember at the left. Deny… swaps them for a note field, Back and Deny (`↵`).
+- A question's options and its Other field are on `--surface-raised`, two side by side, or one to a row in a chat 540px wide or less. The picked one's edge is `--primary`, two rules wide. They have no number chips: 1 to 9 pick in Needs you only.
+- At most 60% of the chat's height. Past that the band scrolls as one, and its answers stay at its bottom. The next card starts at its top, and for half a second takes no pointer click, so a double-click on Allow can't answer a card you haven't read.
+- While it shows, the message box is one line, with no hints; a stopped session, shell mode and waiting images keep the whole box.
 
 ### Message box
 

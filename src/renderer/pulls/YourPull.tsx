@@ -14,6 +14,7 @@ import type { RingState } from "../../ui/components/StatusRing.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey } from "../keys.js";
 import { FileDiffView } from "../review/ReviewView.js";
+import { Avatar } from "./Avatar.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
 import { openWithError, useRepoOpener } from "./Threads.js";
@@ -33,15 +34,6 @@ const isOpen = (t: PullThread) => t.status === "active" || t.status === "pending
 /** Where a thread is: its file and line, its file, or the whole pull request. */
 const placeOf = (t: PullThread) =>
   t.path === null ? "The pull request" : t.line ? `${t.path.slice(t.path.lastIndexOf("/") + 1)}:${t.line}` : t.path;
-
-/** "AL" for Anna Lind: the first letters of the first two words. */
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join("");
 
 /** A reviewer's vote in words, and its tone. */
 const VOTE: Record<Reviewer["vote"], { text: string; tone?: "success" | "waiting" | "error" }> = {
@@ -280,9 +272,7 @@ export function YourPull(props: {
         <span className="kd-pull-id">!{pull.id}</span>
         <h2 className="kd-pull-title">{pull.title}</h2>
         <span className="kd-pull-author">
-          <span className="kd-pulls-avatar" aria-hidden="true">
-            {initials(pull.author.name)}
-          </span>
+          <Avatar name={pull.author.name} avatar={pull.author.avatar} />
           You · {pull.target} ← {pull.source}
         </span>
         <a
@@ -365,9 +355,7 @@ export function YourPull(props: {
           <ul className="kd-yours-reviewers">
             {pull.reviewers.map((r) => (
               <li key={r.id} className="kd-yours-reviewer">
-                <span className="kd-pulls-avatar" aria-hidden="true">
-                  {initials(r.name)}
-                </span>
+                <Avatar name={r.name} avatar={r.avatar} />
                 <b>{r.name}</b>
                 <span className="kd-yours-vote" data-tone={VOTE[r.vote].tone}>
                   {VOTE[r.vote].text}
@@ -537,9 +525,7 @@ function Card(props: {
       aria-label={`${first.author} on ${placeOf(thread)}`}
       onClick={onPick}
     >
-      <span className="kd-pulls-avatar" aria-hidden="true">
-        {initials(first.author)}
-      </span>
+      <Avatar name={first.author} avatar={first.avatar} />
       <div className="kd-yours-said">
         <p className="kd-yours-who">
           <b>{first.author}</b>
