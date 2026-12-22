@@ -1,18 +1,19 @@
 // @vitest-environment jsdom
 
 import type { SubagentInfo } from "@moonvane/core/protocol";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatSlotProps } from "../src/renderer/session/types.js";
 import "./setup-ui-sdk.js";
 import type { HandoffLink } from "../src/handoffs.js";
+import type { PhaseDone } from "../src/phase-checks.js";
 import { ChatColumn } from "../src/renderer/chat/ChatColumn.js";
 
 afterEach(cleanup);
 
 const agent: SubagentInfo = {
   id: "task1",
-  toolUseId: null,
+  toolUseId: "call1",
   parentId: null,
   description: "Find auth code",
   agentType: "Explore",
@@ -29,9 +30,27 @@ const agent: SubagentInfo = {
   droppedSteps: 0,
 };
 
+/** Claude's call that asked the agent. */
+const asking = {
+  type: "tool-call" as const,
+  id: "call1",
+  name: "Agent",
+  arguments: "",
+  input: { description: "Find auth code" },
+  state: "input-complete" as const,
+};
+
+const approval = { id: "a", kind: "approval" as const, tool: "Edit", detail: "src/app.ts", rule: null };
+
 function column(
   props: Partial<
-    ChatSlotProps & { handoff: HandoffLink; askPhase: (question: string) => Promise<string>; onItsOwn: boolean }
+    ChatSlotProps & {
+      handoff: HandoffLink;
+      askPhase: (question: string) => Promise<string>;
+      onItsOwn: boolean;
+      watchPhases: (fn: (done: PhaseDone | null) => void) => () => void;
+      watchWaits: (fn: (since: ReadonlyMap<string, number>) => void) => () => void;
+    }
   > = {},
 ) {
   const handlers = {
@@ -49,10 +68,14 @@ function column(
     onItsOwn: false,
     onStop: vi.fn(),
     watchPhases: vi.fn(() => () => {}),
+    watchWaits: vi.fn(() => () => {}),
   };
   render(
     <ChatColumn
-      messages={[{ id: "u1", role: "user", parts: [{ type: "text", content: "Map this folder" }] }]}
+      messages={[
+        { id: "u1", role: "user", parts: [{ type: "text", content: "Map this folder" }] },
+        { id: "a1", role: "assistant", parts: [asking] },
+      ]}
       busy={false}
       working={false}
       queued={[]}
@@ -68,7 +91,7 @@ function column(
       starters={[]}
       cards={[
         { id: "t", kind: "trust", cwd: "/r", settings: { files: [], hooks: [], mcpServers: [], unreadable: [] } },
-        { id: "a", kind: "approval", tool: "Edit", detail: "src/app.ts", rule: null },
+        approval,
         {
           id: "q",
           kind: "question",
@@ -87,19 +110,111 @@ const box = () => screen.getByLabelText("Message Claude") as HTMLTextAreaElement
 
 describe("ChatColumn", () => {
   it("offers an approval's Review this turn, which asks for the session's Review tab", () => {
-    const { onReview } = column();
+    const { onReview } = column({ cards: [approval] });
     fireEvent.click(screen.getByRole("button", { name: "Review this turn" }));
     expect(onReview).toHaveBeenCalledTimes(1);
   });
 
   it("shows the conversation with its cards, the subagents and the draft, and sends it", () => {
     const { send } = column();
-    for (const text of ["Map this folder", "Load this folder's settings?", "Which page first?", "1 agent running"]) {
+    for (const text of ["Map this folder", "Load this folder's settings?", "Find auth code"]) {
       expect(screen.getByText(text)).toBeTruthy();
     }
     expect(box().value).toBe("next");
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(send).toHaveBeenCalledWith("next");
+  });
+
+  it("shows the oldest card alone in the band, says how many more wait, and moves on once it is answered", () => {
+    const trust = { files: [], hooks: [], mcpServers: [], unreadable: [] };
+    column({ cards: [approval, { id: "t", kind: "trust", cwd: "/r", settings: trust }, { id: "c", kind: "compact" }] });
+    expect(screen.getByRole("region", { name: "Approve Edit?" }).textContent).toContain("2 more waiting");
+    expect(screen.queryByText("Load this folder's settings?")).toBeNull();
+    cleanup();
+    column({ cards: [{ id: "t", kind: "trust", cwd: "/r", settings: trust }] });
+    expect(screen.getByRole("region", { name: "Load this folder's settings?" }).textContent).not.toContain(
+      "more waiting",
+    );
+  });
+
+  it("answers each kind of card from the band", () => {
+    const { answer } = column({ cards: [approval] });
+    fireEvent.click(screen.getByRole("button", { name: "Deny…" }));
+    expect(screen.getByRole("region", { name: "Deny Edit" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Deny/ }));
+    expect(answer).toHaveBeenCalledWith("a", { decision: "deny", note: "" });
+    cleanup();
+    const options = [
+      { label: "Leave them", description: "" },
+      { label: "Correct them", description: "" },
+    ];
+    const question = { question: "Old receipts?", header: "Receipts", multiSelect: false, options };
+    const asked = column({ cards: [{ id: "q", kind: "question", questions: [question] }] });
+    const group = screen.getByRole("group", { name: "Old receipts?" });
+    expect(group.textContent).toContain("Claude has a questionReceipts");
+    // 1 to 9 pick an option in Needs you only, so the chat shows no numbers and takes no digit.
+    expect(group.querySelectorAll(".kd-option .kd-kbd")).toHaveLength(0);
+    fireEvent.keyDown(window, { key: "1" });
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "Leave them" }).checked).toBe(false);
+    fireEvent.click(screen.getByRole("radio", { name: "Leave them" }));
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Leave them" }), { key: "Enter", metaKey: true });
+    expect(asked.answer).toHaveBeenCalledWith("q", { answers: { "Old receipts?": "Leave them" } });
+    cleanup();
+    const compact = column({ cards: [{ id: "c", kind: "compact" }] });
+    fireEvent.click(screen.getByRole("button", { name: "Hand off" }));
+    expect(compact.answer).toHaveBeenCalledWith("c", { compact: false });
+    expect(compact.onWriteHandoff).toHaveBeenCalled();
+  });
+
+  it("shows Phase done in the band, after what waits, until a way on is picked", () => {
+    let push: (d: PhaseDone | null) => void = () => {};
+    const watchPhases = (fn: (d: PhaseDone | null) => void) => {
+      push = fn;
+      return () => {};
+    };
+    const done: PhaseDone = {
+      phase: 2,
+      name: "Payment service",
+      file: "plan.md",
+      ticked: true,
+      tests: null,
+      uncommitted: 0,
+      pull: null,
+      tokens: null,
+    };
+    const { send } = column({ cards: [], watchPhases });
+    expect(screen.queryByRole("region", { name: /is done$/ })).toBeNull();
+    act(() => push(done));
+    expect(screen.getByRole("region", { name: "Phase 2 · Payment service is done" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep going here" }));
+    expect(screen.queryByRole("region", { name: /is done$/ })).toBeNull();
+    act(() => push({ ...done, phase: 3, name: "Checkout UI" }));
+    fireEvent.click(screen.getByRole("button", { name: "Compact instead" }));
+    expect(send).toHaveBeenCalledWith("/compact");
+    expect(screen.queryByRole("region", { name: /is done$/ })).toBeNull();
+    cleanup();
+    column({ cards: [approval], watchPhases });
+    act(() => push(done));
+    expect(screen.getByRole("region", { name: "Approve Edit?" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: /is done$/ })).toBeNull();
+  });
+
+  it("says on your side of the turn that Claude waits for you, since when and what for", () => {
+    const waits = new Map([["a", Date.now() - 5 * 60_000]]);
+    const watchWaits = (fn: (since: ReadonlyMap<string, number>) => void) => {
+      fn(waits);
+      return () => {};
+    };
+    const bash = { ...approval, tool: "Bash" };
+    column({ cards: [bash], busy: true, watchWaits });
+    const side = screen.getByText("Waiting for you").closest(".kd-turn-mine");
+    expect(side?.textContent).toContain("Waiting for you5 min, to run a command");
+    expect(screen.getByRole("region", { name: "Approve Bash?" }).textContent).toContain(
+      "Claude is waiting for you5 min",
+    );
+    cleanup();
+    column({ cards: [], busy: true, working: true });
+    expect(screen.queryByText("Waiting for you")).toBeNull();
   });
 
   it("answers a card with its id", () => {
@@ -241,6 +356,7 @@ describe("ChatColumn", () => {
             onItsOwn={false}
             onStop={vi.fn()}
             watchPhases={vi.fn(() => () => {})}
+            watchWaits={vi.fn(() => () => {})}
           />
         </div>,
       );

@@ -1,9 +1,9 @@
 // The conversation in turns, and how each went: a call's status and what it was on, the turn's result and its ending.
 // Pure, so the chat log, the receipt and the tests share it.
 
-import { STEERED_FLAG, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
+import { STEERED_FLAG, STOPPED_WAITING, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
-import { opensWithResult } from "./markdown-profiles.js";
+import { openingResult } from "./markdown-profiles.js";
 
 export type ToolCall = Extract<MessagePart, { type: "tool-call" }>;
 /** `idle`: the turn was over before the call was; `unfinished`: an error ended that turn. */
@@ -17,13 +17,13 @@ const MAX_DETAIL = 120;
 /** What the Claude Code adapter answers for a tool that hadn't when its run ended. */
 const UNANSWERED = JSON.stringify({ status: "interrupted" });
 
-/** What Claude Code answers for a call that a stop cut. */
+/** What Claude Code answers for a call that a stop cut, only where it writes that: a command can print the same words. */
 const CUT =
-  /\[Request interrupted by user|STOP what you are doing and wait for the user|Command was aborted before completion/;
+  /^(Exit code \d+\n)?\[Request interrupted by user|^The user doesn't want to .*STOP what you are doing and wait for the user|<error>Command was aborted before completion<\/error>\s*$/;
 
 function resultOf(p: Extract<MessagePart, { type: "tool-result" }>): "done" | "error" | "idle" {
   const content = typeof p.content === "string" ? p.content : "";
-  if (p.state === "error") return CUT.test(content) ? "idle" : "error";
+  if (p.state === "error") return content === STOPPED_WAITING || CUT.test(content) ? "idle" : "error";
   return content === UNANSWERED ? "idle" : "done";
 }
 
@@ -130,9 +130,9 @@ function lastPart(turn: Turn): { key: string; part: MessagePart } | null {
   return null;
 }
 
-/** Whether Claude was stopped before it had answered: it was at work, or still in its answer's first paragraph. */
+/** Whether Claude was stopped before any answer: at work, or still in the first paragraph of its first one. */
 export function stoppedBeforeAnswer(turn: Turn): boolean {
-  if (turn.info?.end !== "stopped") return false;
+  if (turn.info?.end !== "stopped" || turn.info.answered) return false;
   const part = lastPart(turn)?.part;
   return part?.type !== "text" || !/\n\s*\n/.test(part.content.trim());
 }
@@ -145,19 +145,24 @@ export function stoppedBeforeAnswer(turn: Turn): boolean {
 export function turnResult(turn: Turn): { key: string; source: string } | null {
   if (turn.info?.end !== "done") return null;
   const last = lastPart(turn);
-  if (last?.part.type !== "text" || !opensWithResult(last.part.content)) return null;
+  if (last?.part.type !== "text" || openingResult(last.part.content) === null) return null;
   return { key: last.key, source: last.part.content };
 }
 
 const MINUTE = 60_000;
 
 /** `40 s`, `14 min`, `1 h 5 min`. */
-function lasted(ms: number): string {
+export function lasted(ms: number): string {
   if (ms < MINUTE) return `${Math.round(ms / 1000)} s`;
   const minutes = Math.round(ms / MINUTE);
   const hours = Math.floor(minutes / 60);
   if (hours === 0) return `${minutes} min`;
   return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+}
+
+/** `42s`, then `3m 07s`. */
+export function elapsed(secs: number): string {
+  return secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, "0")}s`;
 }
 
 /** The time of day, with `yesterday` or the date when it wasn't today. */

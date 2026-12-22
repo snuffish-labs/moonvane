@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import type { Card } from "@moonvane/core/protocol";
 import { parseAndValidateSurface } from "@moonvane/dsl";
 import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
@@ -7,6 +8,7 @@ import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PastAsk, Waiting } from "../../src/cards.js";
 import type { PastDecision, PastSession } from "../../src/ipc.js";
+import type { PhaseDone } from "../../src/phase-checks.js";
 import { type BridgeData, installBridge } from "./bridge.js";
 import { cartHello, printed, yoursHello } from "./cart.js";
 
@@ -661,7 +663,10 @@ async function stopInViewAfterLongAnswer(page: Page): Promise<boolean> {
     });
   const chat = page.locator(".kd-chat");
   await chat.evaluate((log) => log.scrollTo(0, log.scrollHeight));
-  const [log, stop] = await Promise.all([chat.boundingBox(), page.getByRole("button", { name: /Stop/ }).boundingBox()]);
+  const [log, stop] = await Promise.all([
+    chat.boundingBox(),
+    page.getByRole("button", { name: /^Stop ?Esc/ }).boundingBox(),
+  ]);
   if (!log || !stop) throw new Error("Stop isn't shown");
   return stop.y >= log.y && stop.y + stop.height <= log.y + log.height;
 }
@@ -750,7 +755,7 @@ describe("the chat in two sides", () => {
     await page.goto(url);
     await page.evaluate("document.fonts.ready");
     await page.keyboard.press("Meta+1");
-    await page.getByRole("button", { name: /Stop/ }).waitFor();
+    await page.getByRole("button", { name: /^Stop ?Esc/ }).waitFor();
     await page.addStyleTag({ content: `.kd-chat { flex-basis: auto; width: ${width}px; }` });
     for (const mode of ["mocha", "latte"] as const) {
       await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
@@ -818,7 +823,7 @@ describe("the message box on your side (CT6)", () => {
       await page.goto(url);
       await page.evaluate("document.fonts.ready");
       await page.keyboard.press("Meta+1");
-      await page.getByRole("button", { name: /Stop/ }).waitFor();
+      await page.getByRole("button", { name: /^Stop ?Esc/ }).waitFor();
       await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: 784px; }` });
       const box = page.getByRole("textbox", { name: "Message Claude" });
       const shoot = async (name: string) => {
@@ -926,6 +931,173 @@ describe("your side of the chat", () => {
     await page.getByText(/^(Copied|Couldn't copy) your message/).waitFor();
     await page.close();
   });
+});
+
+describe("the dialogs the chat opens", () => {
+  it("fills the window with a code block but for a margin, and fits the image viewer to its image", async () => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      colorScheme: "dark",
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const value = await picture(page);
+    const data: BridgeData = {
+      past,
+      sessions: [
+        { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+      ],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: {
+        "1": [
+          yoursHello({
+            id: "u4",
+            role: "user",
+            parts: [
+              { type: "image", source: { type: "data", mimeType: "image/png", value } },
+              { type: "text", content: "```ts\nconst total = round(order);\n```" },
+            ],
+          }),
+        ],
+      },
+    };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await page.evaluate("document.fonts.ready");
+    await page.keyboard.press("Meta+1");
+    const shoot = async (name: string) => {
+      for (const mode of ["mocha", "latte"] as const) {
+        await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+        await page.screenshot({ path: resolve(shots, `${name}-${mode}.png`) });
+      }
+    };
+
+    await page
+      .locator(".kd-code-block", { hasText: "const total = round(order)" })
+      .last()
+      .getByRole("button", { name: /^Open/ })
+      .click();
+    const preview = page.getByRole("dialog", { name: "File preview" });
+    await preview.waitFor();
+    await shoot("code-preview");
+    // --space-8 (32px) on every side, and the bar runs from edge to edge inside the 1px frame.
+    expect(await preview.boundingBox()).toEqual({ x: 32, y: 32, width: 1376, height: 836 });
+    expect(await preview.locator(".kd-preview-bar").boundingBox()).toMatchObject({ x: 33, y: 33, width: 1374 });
+    await page.keyboard.press("Escape");
+    await preview.waitFor({ state: "hidden" });
+
+    await page.getByRole("button", { name: "View Image 1" }).click();
+    const viewer = page.getByRole("dialog", { name: "Image 1" });
+    await viewer.waitFor();
+    await shoot("image-viewer");
+    // The 320px image and the frame, with none of the library's padding between them.
+    expect((await viewer.boundingBox())?.width).toBe(322);
+    await page.close();
+  });
+});
+
+describe("what waits on you, over the message box (CT7)", () => {
+  const options = ["Leave them", "Correct on resend", "Correct them all", "Ask each customer"].map((label) => ({
+    label,
+    description: "They keep the amounts the customer saw.",
+  }));
+  const cards: Record<string, Card> = {
+    approval: {
+      id: "c",
+      kind: "approval",
+      tool: "Bash",
+      detail: "rm -rf .next && npm run build",
+      rule: "Bash(npm run build:*)",
+    },
+    long: { id: "c", kind: "approval", tool: "Bash", detail: "npm run build && \\\n".repeat(60), rule: null },
+    question: {
+      id: "c",
+      kind: "question",
+      questions: [
+        {
+          question: "What should happen to receipts you already sent?",
+          header: "Old receipts",
+          multiSelect: false,
+          options,
+        },
+      ],
+    },
+    trust: {
+      id: "c",
+      kind: "trust",
+      cwd: "/Users/me/work/shop-web",
+      settings: {
+        files: [".claude/settings.json", ".mcp.json"],
+        hooks: Array.from({ length: 25 }, (_, i) => ({
+          event: "PostToolUse",
+          matcher: "Edit",
+          command: `npm run format -- ${i}`,
+        })),
+        mcpServers: [{ name: "shop-db", run: "npx shop-db-mcp" }],
+        unreadable: [],
+      },
+    },
+  };
+  const phaseDone: PhaseDone = {
+    phase: 2,
+    name: "Receipts",
+    file: "docs/plan.md",
+    ticked: true,
+    tests: { command: "npm test", passed: false, count: 212, at: now - 60_000 },
+    uncommitted: 0,
+    pull: { number: 48, url: "https://github.com/acme/shop/pull/48" },
+    tokens: 612_000,
+  };
+  // The chat's width on the boards, forced on the column: the band follows it, not the window.
+  it.each([...Object.keys(cards), "phase"].flatMap((name) => [448, 700].map((width) => [name, width] as const)))(
+    "keeps the answers of a %s in view at %i, in at most 60%% of the chat",
+    async (name, width) => {
+      const card = cards[name];
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme: "dark",
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const data: BridgeData = {
+        past,
+        sessions: [
+          { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+        ],
+        waiting: card ? [{ sessionId: "1", since: now - 5 * 60_000, card }] : [],
+        inbox: { state: "signed-out" },
+        diffs: [],
+        said: { "1": [{ ...cartHello(now, card !== undefined), cards: card ? [card] : [] }] },
+        phasesDone: card ? {} : { "1": phaseDone },
+      };
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await page.evaluate("document.fonts.ready");
+      await page.keyboard.press("Meta+1");
+      const band = page.locator(".kd-band-slot");
+      await band.locator(".kd-band").waitFor();
+      await page.addStyleTag({ content: `.kd-column { flex: none; width: ${width}px; height: 784px; }` });
+      for (const mode of ["mocha", "latte"] as const) {
+        await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+        await page.locator(".kd-column").screenshot({ path: resolve(shots, `band-${name}-${width}-${mode}.png`) });
+      }
+      const seen = await band.evaluate((el) => {
+        const at = el.getBoundingClientRect();
+        const last = [...el.querySelectorAll("button")].at(-1)?.getBoundingClientRect();
+        return {
+          height: at.height,
+          wide: el.scrollWidth > el.clientWidth,
+          under: (last?.bottom ?? Infinity) - at.bottom,
+        };
+      });
+      expect(seen.height).toBeLessThanOrEqual(0.6 * 784 + 1);
+      expect(seen.wide).toBe(false);
+      expect(seen.under).toBeLessThanOrEqual(0);
+      await page.close();
+    },
+  );
 });
 
 describe("a session that is starting", () => {

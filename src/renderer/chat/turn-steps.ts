@@ -8,8 +8,9 @@ import {
   isSurfaceOpenToolName,
   isSurfacePatchToolName,
 } from "../session/surface-store.js";
+import { answersOf } from "./Answered.js";
 import { allLines, type Lines, type Outcome } from "./outcome.js";
-import { AGENT_TOOLS, shortName, type ToolCall, type ToolStatus, toolDetail, toolInput } from "./turn.js";
+import { AGENT_TOOLS, shortName, type ToolCall, type ToolStatus, toolDetail, toolInput, toolOutputs } from "./turn.js";
 
 /** One thing Claude did, in the order it happened. */
 export type Step =
@@ -17,9 +18,11 @@ export type Step =
   | { kind: "thinking"; key: string; text: string }
   | { kind: "remark"; key: string; text: string };
 
-/** What stands in the open under the receipt: Claude's text, `last` for its newest, and the session's notes. */
+/** What stands in the open under the receipt: Claude's text, `last` for its newest, your answers and the session's notes. */
 export type Shown =
-  { kind: "text"; key: string; text: string; last: boolean } | { kind: "note"; key: string; message: UIMessage };
+  | { kind: "text"; key: string; text: string; last: boolean }
+  | { kind: "answers"; key: string; answers: string[] }
+  | { kind: "note"; key: string; message: UIMessage };
 
 /** A longer text than this has something to say of its own, even on the way to a call. */
 const MAX_REMARK = 200;
@@ -57,11 +60,12 @@ function stepOf(parts: readonly Part[], at: number, key: string, newest: string 
 
 /**
  * Splits a turn into its steps and what stands in the open. A passing remark is a step, where it happened; Claude's
- * newest text, and every other text, stays in the open. The question card shows AskUserQuestion, so it is in neither.
- * Nor is `error`, what broke the turn: Claude Code writes that as Claude's words too, and it has its own band.
+ * newest text, and every other text, stays in the open. A question shows only what you answered, once you have. `error`,
+ * what broke the turn, is in neither: Claude Code writes that as Claude's words too, and it has its own band.
  */
 export function turnParts(messages: readonly UIMessage[], error?: string): { steps: Step[]; shown: Shown[] } {
   const newest = newestText(messages, error);
+  const outputs = toolOutputs(messages);
   const steps: Step[] = [];
   const shown: Shown[] = [];
   for (const m of messages) {
@@ -75,6 +79,10 @@ export function turnParts(messages: readonly UIMessage[], error?: string): { ste
       if (step) steps.push(step);
       else if (part.type === "text" && written(part) && written(part) !== error)
         shown.push({ kind: "text", key, text: part.content, last: key === newest });
+      else if (part.type === "tool-call") {
+        const answers = answersOf(part, outputs.get(part.id) ?? "");
+        if (answers.length > 0) shown.push({ kind: "answers", key, answers });
+      }
     });
   }
   return { steps, shown };
@@ -132,6 +140,12 @@ function sorted(name: string): Sorted {
   if (read) return { kind: "read", read };
   if (EDITS.has(name) || isSurface(name)) return { kind: "changed", read };
   return { kind: AGENT_TOOLS.has(name) ? "asked" : "ran", read };
+}
+
+/** The calls that asked a subagent, each of which has a row in its turn's receipt. */
+export function subagentCalls(messages: readonly UIMessage[]): ReadonlySet<string> {
+  const parts = messages.flatMap((m) => m.parts);
+  return new Set(parts.flatMap((p) => (p.type === "tool-call" && AGENT_TOOLS.has(p.name) ? [p.id] : [])));
 }
 
 const count = (n: number, noun: string, many = `${noun}s`) => `${n} ${n === 1 ? noun : many}`;
@@ -206,7 +220,7 @@ function rowsOf(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome
 }
 
 /** At most six rows, in order: those that failed or still run always, then the newest. */
-function atMostSix(rows: Row[]): { rows: Row[]; more: number } {
+export function atMostSix(rows: Row[]): { rows: Row[]; more: number } {
   if (rows.length <= MAX_ROWS) return { rows, more: 0 };
   const must = rows.filter((r) => r.failed > 0 || r.status === "running");
   const room = Math.max(0, MAX_ROWS - must.length);
@@ -246,9 +260,10 @@ function ran(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome): 
   return { kind: "ran", head, aside: "", lines: null, names: "", ...atMostSix(rowsOf(calls, outcome)) };
 }
 
+/** All its rows: which to leave out waits for how the agents do, as one can outlive its call (`AskedRows`). */
 function asked(calls: readonly ToolCall[], outcome: (call: ToolCall) => Outcome): Group {
   const head = calls.length === 1 ? "Asked a subagent" : `Asked ${calls.length} subagents`;
-  return { kind: "asked", head, aside: "", lines: null, names: "", ...atMostSix(rowsOf(calls, outcome)) };
+  return { kind: "asked", head, aside: "", lines: null, names: "", rows: rowsOf(calls, outcome), more: 0 };
 }
 
 /** Files as a count with the first names; only what failed, stopped or still runs has a row of its own. */

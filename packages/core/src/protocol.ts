@@ -62,7 +62,8 @@ export type HostMsg =
   | { type: "card"; card: Card }
   | { type: "card-closed"; id: string; outcome?: CardOutcome }
   | { type: "ready" }
-  | { type: "session"; id: string }
+  /** The Claude Code session a restart goes on with; null after a rewind to before the first message. */
+  | { type: "session"; id: string | null }
   | { type: "turn" }
   /** The turn ended: the session waits for the user's next message. */
   | { type: "idle" }
@@ -294,7 +295,7 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (t === "screens" || t === "screen" || t === "screen-closed") return screenMsgOf(m);
   if (t === "surfaces" || t === "surface" || t === "surface-closed") return surfaceMsgOf(m);
   if (SIMPLE_HOST_TYPES.has(t)) return { type: t as "ready" | "turn" | "idle" | "phase-done" };
-  if (t === "session" && typeof m.id === "string") return { type: "session", id: m.id };
+  if (t === "session" && (m.id === null || typeof m.id === "string")) return { type: "session", id: m.id };
   if (t === "spent") return spentOf(m.usd);
   if (t === "trust") return trustOf(m);
   return feedAskOf(m);
@@ -471,10 +472,20 @@ export const TURN_FLAG = "mvTurn";
  * A turn's times, in ms since the epoch. `endedAt` and `end` are missing while it runs. When Claude Code goes on by
  * itself after the end (a background task finished), `startedAt` moves, so the idle time between never counts.
  * `error` is the text of what broke the turn, which may be empty. It is missing when the session broke, not the turn:
- * Claude Code is gone, or the token was refused.
+ * Claude Code is gone, or the token was refused. `answered`: Claude finished an answer in it, whatever came after.
+ * `stored`: it was read from a stored session, so what happened to the files since isn't known.
  */
-export type TurnInfo = { startedAt: number; endedAt?: number; end?: TurnEnd; error?: string };
+export type TurnInfo = {
+  startedAt: number;
+  endedAt?: number;
+  end?: TurnEnd;
+  error?: string;
+  answered?: true;
+  stored?: true;
+};
 export type TurnEnd = "done" | "stopped" | "error";
+/** What Claude Code gets, and keeps as the call's result, for a call whose approval still waited when the user stopped the turn. */
+export const STOPPED_WAITING = "The user stopped the turn.";
 /** Metadata flag on a user message sent into a running turn: it belongs to that turn. */
 export const STEERED_FLAG = "mvSteered";
 export type BashResult = { command: string; output: string; exitCode: number | null; timedOut: boolean };

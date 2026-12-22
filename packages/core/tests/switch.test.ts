@@ -38,6 +38,9 @@ describe("nextSession", () => {
       trusted: true,
     });
     expect(nextSession(t, facts({ rewindAt: "u1" })).notice).toContain(`${"x".repeat(60)}…`);
+    const click = 'surface-event "random-stage" { action "another-fact" ui={"tab":"fact"} }';
+    const { notice } = nextSession({ ...t, text: click }, facts({ rewindAt: "u1" }));
+    expect(notice).toContain("Rewound to before your answer on a surface.");
   });
 
   it("fork: that session's folder, locked, the new origin, and asks for trust unless the folder was answered", () => {

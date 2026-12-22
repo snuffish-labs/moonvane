@@ -84,6 +84,7 @@ function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCo
   /** Each change: the inbox's state, and the comments a sync just added when the new comments changed. */
   const states: [Inbox["state"], NewComment[] | null][] = [];
   const warnings: string[] = [];
+  const reviewFolders: string[] = [];
   const d = new AzureDevOps({
     profile,
     signIns,
@@ -98,6 +99,7 @@ function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCo
       return child as unknown as HostProcess;
     },
     readSettings: () => reading,
+    reviewFolders: () => reviewFolders,
     fetch: fetcher,
     log: {
       info: () => undefined,
@@ -114,7 +116,7 @@ function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCo
     await vi.waitFor(() => expect(child.sent).toHaveLength(1));
     return child;
   };
-  return { d, profile, signIns, states, warnings, asked, hosts, children };
+  return { d, profile, signIns, states, warnings, asked, hosts, children, reviewFolders };
 }
 
 const synced = (pulls: Pull[]) => ({ type: "synced", pulls, failures: [], trace: [] });
@@ -629,6 +631,41 @@ describe("Claude's reads of a pull request", () => {
     expect(firstReadsOf(t.d)).toEqual({ 2: "read", 3: "reading" });
   });
 
+  it("gives a teammate's pull request's worktree to review in, and names it as a teammate's", async () => {
+    const { head } = origin();
+    const { d, profile } = await syncedWith(
+      [{ ...pull(1), head }, yourPull(2)],
+      readsFetch(() => []),
+      { readCode: true, neverRead: {} },
+    );
+    const found = d.review(keyOf(1));
+    const tree = join(profile, "pull-clones", "shop", "r1-pr-1");
+    expect(found).toMatchObject({ cwd: tree, pull: { id: 1, title: "PR 1" } });
+    expect(await found?.checkout()).toBe(tree);
+    expect(git(tree, "rev-parse", "HEAD")).toBe(head);
+    expect(d.isTeammates(tree)).toBe(true);
+    expect(() => d.review(keyOf(2))).toThrow("!2 is yours");
+  });
+
+  it("keeps the worktree a review session runs in when its pull request leaves the inbox", async () => {
+    const { head } = origin();
+    const pulls = [1, 2].map((id) => ({ ...pull(id), head }));
+    const { d, child, reviewFolders } = await syncedWith(
+      pulls,
+      readsFetch(() => []),
+      { readCode: true, neverRead: {} },
+    );
+    const trees = await Promise.all([1, 2].map((id) => d.review(keyOf(id))?.checkout() ?? ""));
+    reviewFolders.push(trees[0] ?? "");
+    child.reply(synced([]));
+    await vi.waitFor(() => expect(trees.map((t) => existsSync(t))).toEqual([true, false]));
+  });
+
+  it("gives none to review in while Settings has Claude read no code there", async () => {
+    const { d } = await syncedWith([pull(1)]);
+    expect(d.review(keyOf(1))).toBeNull();
+  });
+
   it("refuses every read with code reading off or the repository opted out, and stops the first reads", async () => {
     const { head } = origin();
     const reading = { readCode: true, neverRead: {} };
@@ -921,5 +958,58 @@ describe("new reviewer comments on your own pull requests", () => {
     expect(t.d.comments()).toEqual([commentOf(1, 2)]);
     const seen = JSON.parse(readFileSync(join(t.profile, "pull-comments.json"), "utf8"));
     expect(Object.keys(seen)).toEqual(["shop/r1/1"]);
+  });
+});
+
+describe("people's pictures", () => {
+  const ANA = { organization: "shop", descriptor: "aad.QW5h" };
+  const PICTURE = "https://dev.azure.com/shop/_apis/GraphProfile/MemberAvatars/aad.QW5h?size=1";
+
+  /** Azure DevOps with `picture` as its answer for a person's picture; `asked` lists the addresses asked for one. */
+  function withPicture(picture: () => Response) {
+    const asked: string[] = [];
+    const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (!String(url).includes("/MemberAvatars/")) return devOpsFetch(url, init);
+      expect(new Headers(init?.headers).get("Authorization")).toBe(basic("good"));
+      asked.push(String(url));
+      return picture();
+    }) as typeof fetch;
+    return { asked, fetcher };
+  }
+  const png = () => new Response("pic", { headers: { "content-type": "image/png; api-version=7.1" } });
+
+  it("reads one with the sign-in as a data URL, once for each person", async () => {
+    const { asked, fetcher } = withPicture(png);
+    const { d } = await syncedWith([pull(1)], fetcher);
+    const both = await Promise.all([d.avatar(ANA), d.avatar(ANA)]);
+    expect(both).toEqual(Array(2).fill(`data:image/png;base64,${Buffer.from("pic").toString("base64")}`));
+    expect(asked).toEqual([PICTURE]);
+  });
+
+  it("refuses an organization the inbox has no pull request from, and every one after a sign-out", async () => {
+    const { asked, fetcher } = withPicture(png);
+    const { d } = await syncedWith([pull(1)], fetcher);
+    await expect(d.avatar({ ...ANA, organization: "other" })).rejects.toThrow(/No pull request in the inbox/);
+    await d.signOut();
+    await expect(d.avatar(ANA)).rejects.toThrow(/No pull request in the inbox/);
+    expect(asked).toEqual([]);
+  });
+
+  it("logs a failure once, and asks again after the next sync", async () => {
+    const answers = [new Response("", { status: 404 }), png()];
+    const { asked, fetcher } = withPicture(() => answers.shift() as Response);
+    const { d, child, warnings } = await syncedWith([pull(1)], fetcher);
+    await expect(d.avatar(ANA)).rejects.toThrow(/answered 404/);
+    await expect(d.avatar(ANA)).rejects.toThrow(/answered 404/);
+    expect(asked).toHaveLength(1);
+    expect(warnings).toEqual([expect.stringContaining("couldn't read a person's picture in shop")]);
+    child.reply(synced([pull(1)]));
+    await vi.waitFor(async () => expect(await d.avatar(ANA)).toMatch(/^data:image\/png/));
+  });
+
+  it("refuses an answer that isn't a picture", async () => {
+    const svg = () => new Response("<svg/>", { headers: { "content-type": "image/svg+xml" } });
+    const { d } = await syncedWith([pull(1)], withPicture(svg).fetcher);
+    await expect(d.avatar(ANA)).rejects.toThrow("Azure DevOps sent image/svg+xml for a person's picture");
   });
 });

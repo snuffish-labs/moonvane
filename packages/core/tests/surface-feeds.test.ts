@@ -371,5 +371,12 @@ describe("a surface with feeds in a session", () => {
         process: { task: { running: 1, tasks: [ended, task] } },
       }),
     );
+
+    // A rewind ends the Claude Code they ran in.
+    hub.reset(hub.context);
+    await hub.surfaces.broker.open({ dsl: DSL.replace('git.status"]', 'process.task"]') });
+    await vi.waitFor(() =>
+      expect(hub.surfaces.broker.snapshot()[0]?.data).toEqual({ process: { task: { running: 0, tasks: [] } } }),
+    );
   });
 });

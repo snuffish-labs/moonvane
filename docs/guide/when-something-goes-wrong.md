@@ -56,13 +56,18 @@ command the error cut short says "not finished".
 
 - **The API was overloaded**, **had an error** or **couldn't be reached.** Send a message, such as "go on", to carry on.
 - **You've reached your limit.** The error's text says when it resets. Send a message after that.
+- **Your usage is used up.** Send a message once your limit resets or more usage has been added.
+- **There are no funds left to pay for Claude.** Send a message once you or your admin has added funds.
 - **The conversation is too long.** Send `/compact`, then carry on.
 
 To ask again instead, press **Rewind to here** in the band. It does what the one under your message does, and puts your
 message back in the message box.
 
 "Your files are as Claude left them" shows only when Claude edited files in that turn and nothing it started was cut
-short or may still be running. Without that line, look at the Review tab before you carry on.
+short or may still be running, and never in a conversation you resumed later. Without that line, look at the Review tab
+before you carry on.
+
+When Claude Code goes on by itself after an error, the band goes and a line in the conversation says what the error was.
 
 ## Review or a handoff says the folder isn't a git repository
 

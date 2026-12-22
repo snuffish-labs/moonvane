@@ -89,6 +89,67 @@
 :is(.kd-receipt, .kd-steps) [data-status="error"] {
   color: var(--error);
 }
+/* A subagent's row: opens the panel on it, and has Stop on hover or focus while it runs. */
+.kd-asked {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  border-radius: var(--radius-1);
+}
+.kd-asked[data-open] {
+  outline: var(--focus-width) solid var(--pick);
+}
+.kd-asked > * {
+  flex: none;
+}
+/* The menu around the row, from the UI library, makes its icons 1rem. */
+.kd-asked > svg {
+  align-self: flex-start;
+  width: var(--ring-sm);
+  height: var(--ring-sm);
+  margin-top: var(--space-half);
+}
+.kd-asked > .kd-asked-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.kd-asked-open:hover {
+  color: var(--fg);
+}
+.kd-asked-open:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-asked-now {
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-asked > .kd-button {
+  margin-block: calc(-1 * var(--space-1));
+}
+/* With a mouse, Stop lies over the time, so a narrow column keeps its width for the words. */
+@media (hover: hover) {
+  .kd-asked > .kd-button {
+    position: absolute;
+    top: 0;
+    right: 0;
+    background: var(--surface-raised);
+  }
+  .kd-asked:not(:hover, :focus-within) > .kd-button {
+    opacity: 0;
+  }
+}
 .kd-receipt-lines {
   display: flex;
   gap: var(--space-2);

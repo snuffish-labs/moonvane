@@ -1,6 +1,7 @@
 import { PREVIEW_SANDBOX, previewDoc } from "@moonvane/core/protocol";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Button } from "./Button.js";
+import { type Band, BandHead } from "./Card.js";
 import { Kbd } from "./Kbd.js";
 import { StatusRing } from "./StatusRing.js";
 
@@ -32,6 +33,7 @@ interface QuestionCardProps {
    * ⌘↵ answers. Off in the chat, where the message box takes the keys.
    */
   keys?: boolean;
+  band?: Band | undefined;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
   mac?: boolean;
 }
@@ -81,6 +83,7 @@ export function QuestionCard({
   onSkip,
   onOpen,
   keys = false,
+  band,
   mac,
 }: QuestionCardProps) {
   const [chosen, setChosen] = useState<string[]>([]);
@@ -128,13 +131,37 @@ export function QuestionCard({
     }
   };
 
+  const ownWords = other && (
+    <input
+      className="kd-option-other"
+      aria-label="Other answer"
+      placeholder={band ? "Other…" : "Or type your own answer"}
+      value={own}
+      onChange={(e) => setOwn(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.metaKey) submit();
+      }}
+    />
+  );
+
   return (
-    <fieldset ref={box} className="kd-card kd-question" onKeyDown={onKeyDown}>
-      <legend className="kd-question-head">
-        <StatusRing state="waiting" size={14} />
-        Question · {session}
-      </legend>
-      <p className="kd-question-text">{question}</p>
+    <fieldset
+      ref={box}
+      className="kd-card kd-question"
+      onKeyDown={onKeyDown}
+      {...(band ? { "aria-labelledby": `${name}-question` } : {})}
+    >
+      {band ? (
+        <BandHead ring="waiting" label="Claude has a question" meta={session} more={band.more} />
+      ) : (
+        <legend className="kd-question-head">
+          <StatusRing state="waiting" size={14} />
+          Question · {session}
+        </legend>
+      )}
+      <p id={`${name}-question`} className="kd-question-text">
+        {question}
+      </p>
       <div className="kd-question-options">
         {options.map((o, i) => (
           <label key={o.label} className="kd-option">
@@ -158,21 +185,11 @@ export function QuestionCard({
             {keys && i < 9 && <Kbd keys={String(i + 1)} />}
           </label>
         ))}
+        {band && ownWords}
       </div>
       {/* One row, as board C-queue has it: the user's own words, then the ways on. */}
       <footer className="kd-question-foot">
-        {other && (
-          <input
-            className="kd-option-other"
-            aria-label="Other answer"
-            placeholder="Or type your own answer"
-            value={own}
-            onChange={(e) => setOwn(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.metaKey) submit();
-            }}
-          />
-        )}
+        {!band && ownWords}
         {onOpen && (
           <Button variant="quiet" kbd="↵" onClick={onOpen}>
             Open

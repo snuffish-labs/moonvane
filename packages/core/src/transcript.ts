@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { type ContentPart, type StreamChunk, StreamProcessor, type UIMessage } from "@tanstack/ai";
+import { notice, wentOnAfter } from "./history.js";
 import {
   BASH_FLAG,
   type BashResult,
   type ImageInput,
-  NOTICE_FLAG,
   STEERED_FLAG,
   TURN_FLAG,
   type TurnEnd,
@@ -18,7 +19,6 @@ const MESSAGE_LIMIT = 500;
  */
 export class Transcript {
   private proc = new StreamProcessor();
-  private noticeSeq = 0;
 
   /** `history` seeds the transcript with a past session's messages (a switch to that session). */
   constructor(history: UIMessage[] = []) {
@@ -66,17 +66,32 @@ export class Transcript {
     const last = this.proc.getMessages().findLast((m) => m.role === "user" && !m.metadata?.[STEERED_FLAG]);
     if (!last) return null;
     const info = last.metadata?.[TURN_FLAG] as TurnInfo | undefined;
-    const worked = info?.endedAt === undefined ? 0 : info.endedAt - info.startedAt;
-    this.startTurn(last.id, at - worked);
+    const { endedAt, end: _, error, ...kept } = info ?? { startedAt: at };
+    if (error !== undefined) {
+      this.proc.setMessages(wentOnAfter(this.proc.getMessages(), error));
+      this.trim();
+    }
+    const worked = endedAt === undefined ? 0 : endedAt - kept.startedAt;
+    this.flag(last.id, TURN_FLAG, { ...kept, startedAt: at - worked } satisfies TurnInfo);
     return last.id;
+  }
+
+  /** Claude finished an answer in the turn. */
+  markAnswered(id: string): void {
+    const info = this.infoOf(id);
+    if (info) this.flag(id, TURN_FLAG, { ...info, answered: true } satisfies TurnInfo);
+  }
+
+  private infoOf(id: string): TurnInfo | undefined {
+    return this.proc.getMessages().find((m) => m.id === id)?.metadata?.[TURN_FLAG] as TurnInfo | undefined;
   }
 
   /** Keeps how the turn ended; false when its message is no longer in the chat. */
   endTurn(id: string, at: number, end: TurnEnd, error?: string): boolean {
-    const info = this.proc.getMessages().find((m) => m.id === id)?.metadata?.[TURN_FLAG] as TurnInfo | undefined;
+    const info = this.infoOf(id);
     if (!info) return false;
     const broke = error === undefined ? {} : { error };
-    this.flag(id, TURN_FLAG, { startedAt: info.startedAt, endedAt: at, end, ...broke } satisfies TurnInfo);
+    this.flag(id, TURN_FLAG, { ...info, endedAt: at, end, ...broke } satisfies TurnInfo);
     return true;
   }
 
@@ -97,7 +112,7 @@ export class Transcript {
     this.proc.setMessages([
       ...this.proc.getMessages(),
       {
-        id: `bash-${++this.noticeSeq}`,
+        id: `bash-${randomUUID()}`,
         role: "system",
         parts: [{ type: "text", content: result.output }],
         createdAt: new Date(),
@@ -124,16 +139,7 @@ export class Transcript {
 
   /** Notices are system messages, so a snapshot keeps them in transcript order. */
   addNotice(text: string): void {
-    this.proc.setMessages([
-      ...this.proc.getMessages(),
-      {
-        id: `notice-${++this.noticeSeq}`,
-        role: "system",
-        parts: [{ type: "text", content: text }],
-        createdAt: new Date(),
-        metadata: { [NOTICE_FLAG]: true },
-      } as UIMessage,
-    ]);
+    this.proc.setMessages([...this.proc.getMessages(), notice(text)]);
     this.trim();
   }
 

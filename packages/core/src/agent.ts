@@ -80,6 +80,8 @@ export type AgentEvents = {
   onReady: (sessionId: string | null) => void;
   /** One AG-UI chunk of the turn at the head of the queue. */
   onChunk: (chunk: StreamChunk) => void;
+  /** Claude finished an answer in the turn at the head of the queue; the turn itself can still go on. */
+  onAnswered?: () => void;
   onSessionId: (sessionId: string) => void;
   onAuthFailed: (error: Error) => void;
   onBusy: (busy: boolean) => void;
@@ -95,6 +97,13 @@ export type AgentEvents = {
   /** What runs beside the turns, and what recently ended, whenever it changes. */
   onBackgroundTasks?: (tasks: BackgroundTask[]) => void;
 };
+
+/** Whether the message says that the main thread's answer is whole, not cut and not on its way to a call. */
+const endsAnswer = (msg: AgentSdkMessage): boolean =>
+  msg.type === "stream_event" &&
+  msg.parent_tool_use_id === null &&
+  msg.event.type === "message_delta" &&
+  (msg.event as { delta?: { stop_reason?: unknown } }).delta?.stop_reason === "end_turn";
 
 /** True for a message a subagent produced: it belongs to its Agent tool call, not to a turn. */
 export function isSubagentMessage(msg: SDKMessage): boolean {
@@ -227,6 +236,8 @@ export class Agent {
   /** Turns translate one after another so their chunks never interleave. */
   private tail: Promise<void> = Promise.resolve();
   sessionId: string | null = null;
+  /** The permission mode Claude Code last said it is in: approving a plan changes it too. Null until it says. */
+  mode: string | null = null;
   private subagents: SubagentTracker;
   private tasks: BackgroundTaskTracker;
 
@@ -352,6 +363,9 @@ export class Agent {
 
   /** Handles one message from the SDK; false when the billing guard failed the session. */
   private onMessage(msg: SDKMessage): boolean {
+    if (msg.type === "system" && (msg.subtype === "init" || msg.subtype === "status")) {
+      this.mode = msg.permissionMode ?? this.mode;
+    }
     if (msg.type === "system" && msg.subtype === "init") {
       try {
         assertSubscription(msg);
@@ -401,7 +415,10 @@ export class Agent {
   }
 
   private runTurn(turn: Turn, runId: string): void {
-    const ctx = { model: "claude", runId, threadId: this.cfg.threadId, genId: () => randomUUID() };
+    const onSdkMessage = (msg: AgentSdkMessage) => {
+      if (endsAnswer(msg)) this.events.onAnswered?.();
+    };
+    const ctx = { model: "claude", runId, threadId: this.cfg.threadId, genId: () => randomUUID(), onSdkMessage };
     this.tail = this.tail.then(async () => {
       try {
         for await (const chunk of translateSdkStream(turn.chan, ctx)) this.events.onChunk(chunk as StreamChunk);
@@ -489,7 +506,8 @@ export class Agent {
     /** Resolves with the mode now in effect, which may differ from the one asked for. */
     setMode: async (mode: NonNullable<Options["permissionMode"]>): Promise<string> => {
       const r = await this.live().setPermissionMode(mode);
-      return r?.mode ?? mode;
+      this.mode = r?.mode ?? mode;
+      return this.mode;
     },
     /** Effort has no setter on Query: it goes through the session's flag settings. null clears it. */
     setEffort: async (effort: EffortLevel | null): Promise<void> => {

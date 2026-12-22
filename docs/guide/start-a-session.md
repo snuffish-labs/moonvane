@@ -40,7 +40,7 @@ Drop a folder on the sidebar's empty list to start a session in it.
 Type in the message box under the chat (⌘L puts you in it) and press **Send** (↵). ⇧↵ adds a line.
 
 - Start with `/` for a command or skill, or with `!` to run a shell command in the session's folder. The box then says
-  so, and its button is **Run**.
+  so, and its button is **Run**. With an image attached, a `!` line goes to Claude as a message instead.
 - Press ↑ in an empty box to bring back what you sent before.
 - What you send while Claude works waits over the box and goes in when Claude finishes. **Send now** puts it in the
   running turn instead.

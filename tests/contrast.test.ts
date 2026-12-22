@@ -50,6 +50,12 @@ const pairs: (readonly [fg: string, bg: string, min: number])[] = [
   ...["pick-surface", ...accents.map((a) => a.replace("accent", "pick-surface"))].map(
     (bg) => ["fg", bg, TEXT] as const,
   ),
+  // The band over the message box: what waits on you.
+  ["fg", "waiting-surface", TEXT],
+  ["fg-2", "waiting-surface", TEXT],
+  // Phase done in that band, with a check that failed.
+  ["fg", "done-surface", TEXT],
+  ["error", "done-surface", TEXT],
   // Code in the chat: its text, header and links.
   ...["fg", "fg-2", "accent", ...accents, ...code].map((fg) => [fg, "surface-sunken", TEXT] as const),
   // Diff line numbers on added and removed rows.

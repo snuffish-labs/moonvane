@@ -1,7 +1,8 @@
-import type { TurnEnd } from "@moonvane/core/protocol";
+import type { TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { memo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { Answered } from "./Answered.js";
 import { CodePreview, ReplyMarkdown } from "./Markdown.js";
 import { outcomeOf } from "./outcome.js";
 import { Receipt, Steps } from "./Receipt.js";
@@ -54,13 +55,12 @@ interface ClaudeTurnProps {
   /** The text whose first paragraph is the turn's result line (`turnResult`), so it isn't repeated here. */
   result: string | null;
   /** How the turn ended, and what broke it. */
-  end?: TurnEnd | undefined;
-  error?: string | undefined;
+  info?: TurnInfo | null;
 }
 
 function sameTurn(prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
   if (prev.live !== next.live || prev.result !== next.result) return false;
-  if (prev.end !== next.end || prev.error !== next.error) return false;
+  if (prev.info?.end !== next.info?.end || prev.info?.error !== next.info?.error) return false;
   if (prev.messages.length !== next.messages.length) return false;
   return prev.messages.every(
     (m, i) =>
@@ -71,7 +71,8 @@ function sameTurn(prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
 
 /** Claude's side of one turn: the receipt of what it did, every step in order behind a link, then what it wrote. */
 export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
-  const { messages, results, live, result, end, error } = props;
+  const { messages, results, live, result } = props;
+  const { end, error } = props.info ?? {};
   const [open, setOpen] = useState(false);
   const { steps, shown } = turnParts(messages, error);
   const outputs = toolOutputs(messages);
@@ -85,18 +86,12 @@ export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
     <>
       {calls.length > 0 && <Receipt groups={receiptGroups(calls, outcome)} onMore={() => setOpen(true)} />}
       {steps.length > 0 && <Steps steps={steps} outcome={outcome} open={open} onOpen={setOpen} />}
-      {shown.map((s) =>
-        s.kind === "note" ? (
-          <SessionNote key={s.key} message={s.message} />
-        ) : (
-          <Reply
-            key={s.key}
-            text={s.text}
-            final={s.last && !live && end !== "stopped" && end !== "error"}
-            titled={result === s.key}
-          />
-        ),
-      )}
+      {shown.map((s) => {
+        if (s.kind === "note") return <SessionNote key={s.key} message={s.message} />;
+        if (s.kind === "answers") return <Answered key={s.key} answers={s.answers} />;
+        const final = s.last && !live && end !== "stopped" && end !== "error";
+        return <Reply key={s.key} text={s.text} final={final} titled={result === s.key} />;
+      })}
     </>
   );
 }, sameTurn);

@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { AskedRows } from "./AskedRows.js";
 import { FileRefButton, LinkErrors, ReplyMarkdown } from "./Markdown.js";
 import type { Lines, Outcome } from "./outcome.js";
 import type { ToolCall, ToolStatus } from "./turn.js";
@@ -15,7 +16,7 @@ const STATUS_WORD: Record<ToolStatus, string> = {
 };
 
 /** A call's mark. Running shows the still Spark: the turn's Working, under your words, carries the one spinner. */
-function Mark({ status }: { status: ToolStatus }) {
+export function Mark({ status }: { status: ToolStatus }) {
   if (status === "running") return <Spark size={12} />;
   if (status === "idle" || status === "unfinished") return <StatusRing state="idle" size={12} />;
   return (
@@ -50,7 +51,7 @@ function Result({ status, word, lines, failed }: Outcome & { failed: number }) {
   );
 }
 
-function GroupRow({ row, marked }: { row: Row; marked: boolean }) {
+export function GroupRow({ row, marked }: { row: Row; marked: boolean }) {
   return (
     <li className="kd-receipt-row">
       {marked && <Mark status={row.status} />}
@@ -59,6 +60,14 @@ function GroupRow({ row, marked }: { row: Row; marked: boolean }) {
       </span>
       <Result status={row.status} word={row.word} lines={row.lines} failed={row.failed} />
     </li>
+  );
+}
+
+export function More({ n, onOpen }: { n: number; onOpen: () => void }) {
+  return (
+    <button type="button" className="kd-receipt-more" onClick={onOpen}>
+      {n} more
+    </button>
   );
 }
 
@@ -80,19 +89,19 @@ export function Receipt({ groups, onMore }: { groups: Group[]; onMore: () => voi
             </h4>
             <LinkErrors>
               {g.names && <p className="kd-receipt-names">{g.names}</p>}
-              {g.rows.length > 0 && (
-                <ul>
-                  {g.rows.map((row) => (
-                    <GroupRow key={row.key} row={row} marked={g.kind !== "changed" || row.status !== "done"} />
-                  ))}
-                </ul>
+              {g.kind === "asked" ? (
+                <AskedRows rows={g.rows} onMore={onMore} />
+              ) : (
+                g.rows.length > 0 && (
+                  <ul>
+                    {g.rows.map((row) => (
+                      <GroupRow key={row.key} row={row} marked={g.kind !== "changed" || row.status !== "done"} />
+                    ))}
+                  </ul>
+                )
               )}
             </LinkErrors>
-            {g.more > 0 && (
-              <button type="button" className="kd-receipt-more" onClick={onMore}>
-                {g.more} more
-              </button>
-            )}
+            {g.more > 0 && <More n={g.more} onOpen={onMore} />}
           </section>
         ))}
       </div>

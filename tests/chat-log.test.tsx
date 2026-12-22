@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { BASH_FLAG, STEERED_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
+import { BASH_FLAG, STEERED_FLAG, STOPPED_WAITING, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
-import { ChatLog, elapsed, phaseOf } from "../src/renderer/chat/ChatLog.js";
+import { ChatLog, phaseOf } from "../src/renderer/chat/ChatLog.js";
+import { elapsed } from "../src/renderer/chat/turn.js";
 import * as receiptMod from "../src/renderer/chat/turn-steps.js";
 
 beforeEach(() => vi.useFakeTimers({ toFake: ["setInterval", "Date"] }));
@@ -26,6 +27,7 @@ function log(props: Partial<Parameters<typeof ChatLog>[0]> = {}) {
       busy={false}
       working={false}
       starters={[["Map this folder", "/vc:explain "]]}
+      waiting={null}
       cards={null}
       {...handlers}
       {...props}
@@ -90,6 +92,7 @@ describe("ChatLog", () => {
         busy={false}
         working={false}
         starters={[["Map this folder", "/vc:explain "]]}
+        waiting={null}
         cards={null}
         onStop={vi.fn()}
         onStarter={vi.fn()}
@@ -141,7 +144,7 @@ describe("ChatLog", () => {
 
   it("keeps what is typed in a card when a new turn starts", () => {
     const cards = <input aria-label="Other" />;
-    const props = { busy: false, working: false, starters: [], cards, onRewind: undefined };
+    const props = { busy: false, working: false, starters: [], waiting: null, cards, onRewind: undefined };
     const fns = { onStop: vi.fn(), onStarter: vi.fn() };
     const { rerender } = log({ ...props, messages: [you("u", "Go")] });
     fireEvent.change(screen.getByLabelText("Other"), { target: { value: "half" } });
@@ -196,9 +199,11 @@ describe("ChatLog", () => {
       content,
       state,
     });
-    const asked = (end: "error" | "stopped", error?: string): UIMessage => ({
+    const asked = (end: "error" | "stopped", error?: string, more: Partial<TurnInfo> = {}): UIMessage => ({
       ...you("u", "Fix it"),
-      metadata: { [TURN_FLAG]: { startedAt: 1, endedAt: 60_001, end, ...(error === undefined ? {} : { error }) } },
+      metadata: {
+        [TURN_FLAG]: { startedAt: 1, endedAt: 60_001, end, ...(error === undefined ? {} : { error }), ...more },
+      },
     });
     const ended = (turn: UIMessage, ...parts: MessagePart[]) => log({ messages: [turn, claude("a", parts)] });
     const band = () => document.querySelector(".kd-ended-error");
@@ -233,10 +238,43 @@ describe("ChatLog", () => {
         "a command runs in the background",
         [edit, answered("e"), { ...bash, input: { run_in_background: true } }, answered("b")],
       ],
+      [
+        "another tool runs in the background",
+        [edit, answered("e"), { ...bash, name: "PowerShell", input: { run_in_background: true } }, answered("b")],
+      ],
+      ...[
+        "hi\nCommand did not complete within its 2s timeout and was moved to the background (ID: b1).",
+        "Command was manually backgrounded by user with ID: b1.",
+        "Monitor started (task b1, expires in 20s unless the source ends first).",
+      ].map((output): [string, MessagePart[]] => [
+        `a call answered "${output}"`,
+        [edit, answered("e"), bash, answered("b", output)],
+      ]),
     ])("doesn't say the files are as Claude left them when %s", (_why, parts) => {
       ended(asked("error", OVERLOADED), ...parts);
       expect(band()?.textContent).toContain("Send a message to carry on");
       expect(band()?.textContent).not.toMatch(LEFT);
+    });
+
+    it("doesn't say the files are as Claude left them in a conversation resumed later", () => {
+      ended(asked("error", OVERLOADED, { stored: true }), edit, answered("e"));
+      expect(band()?.textContent).toContain("Send a message to carry on");
+      expect(band()?.textContent).not.toMatch(LEFT);
+    });
+
+    it.each([
+      ["You're out of extra usage · resets 3pm", "Your usage is used up.", "limit resets or more usage has been added"],
+      [
+        "You're out of usage credits. Run /usage-credits to keep using",
+        "Your usage is used up.",
+        "more usage has been",
+      ],
+      ["Your org is out of usage · contact your admin", "There are no funds left", "once funds have been added"],
+      ["Credit balance is too low", "There are no funds left", "once funds have been added"],
+    ])("says what to do about: %s", (error, what, carryOn) => {
+      ended(asked("error", error), said(error));
+      expect(band()?.querySelector("h4")?.textContent).toContain(what);
+      expect(band()?.textContent).toContain(carryOn);
     });
 
     it("keeps to what happened and Rewind once you have sent something after it", () => {
@@ -279,9 +317,28 @@ describe("ChatLog", () => {
       expect(screen.getByText("The lines add")).toBeTruthy();
     });
 
+    it("leaves the title out when the stop came after a whole answer", () => {
+      ended(asked("stopped", undefined, { answered: true }), said("The total is right now."));
+      expect(screen.queryByText("Stopped before an answer")).toBeNull();
+      expect(rows()[0]?.[0]).toMatch(/You stopped it/);
+    });
+
+    it("says a command failed when it only printed what Claude Code says about a stop", () => {
+      const printed =
+        "Exit code 1\nexpected: [Request interrupted by user]\nSTOP what you are doing and wait for the user";
+      ended(asked("stopped"), bash, answered("b", printed, "error"));
+      expect(document.querySelector(".kd-receipt-row")?.textContent).toMatch(/exit code 1$/);
+    });
+
     it.each([
       ['{"status":"interrupted"}', "complete"],
       ["Exit code 137\n[Request interrupted by user for tool use]", "error"],
+      ["half\n<error>Command was aborted before completion</error>", "error"],
+      [
+        "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.",
+        "error",
+      ],
+      [STOPPED_WAITING, "error"],
     ] as const)("says a command the stop cut was stopped, answered with %s", (content, state) => {
       ended(asked("stopped"), bash, answered("b", content, state));
       expect(screen.getByText("Stopped before an answer")).toBeTruthy();
@@ -319,6 +376,7 @@ describe("ChatLog", () => {
         busy
         working
         starters={[]}
+        waiting={null}
         cards={null}
         onStop={vi.fn()}
         onStarter={vi.fn()}

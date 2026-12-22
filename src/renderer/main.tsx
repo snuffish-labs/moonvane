@@ -30,6 +30,7 @@ import "./chat/reading.css";
 import "./chat/turn.css";
 import "./chat/composer.css";
 import "./chat/mine.css";
+import "./chat/band.css";
 import "./chat/receipt.css";
 import "./chat/ended.css";
 import "./window/window.css";
@@ -63,6 +64,7 @@ import { useOutbox } from "./needs-you/outbox.js";
 import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { type PaletteContext, paletteItems } from "./palette/items.js";
 import { usePastRecords } from "./palette/records.js";
+import { ReadAvatar } from "./pulls/Avatar.js";
 import { pullsCount, pullsWords, type Reviewing } from "./pulls/count.js";
 import { fixMessage } from "./pulls/fix-message.js";
 import { dispatchSurfaceCommand } from "./session/surface-commands.js";
@@ -1078,40 +1080,42 @@ function App({ views }: { views: SessionViews }) {
     >
       {selected === PULLS && (
         <Suspense fallback={null}>
-          <PullsView
-            inbox={inbox}
-            now={now}
-            onSignIn={openSettings}
-            diff={bridge().pulls.diff}
-            iterations={bridge().pulls.iterations}
-            pushRead={bridge().pulls.pushRead}
-            ask={bridge().pulls.ask}
-            lines={bridge().pulls.lines}
-            definitions={bridge().pulls.definitions}
-            threads={bridge().pulls.threads}
-            post={bridge().pulls.post}
-            open={openPull}
-            onOpened={() => setOpenPull(null)}
-            onReviewing={setPullOpen}
-            wrap={vim.listWrap}
-            yours={{
-              fix: async (pull, thread, oneLine) => {
-                const id = await bridge().start(await bridge().pulls.fix(pull));
-                started(id, fixMessage(pull, thread, oneLine));
-                return id;
-              },
-              ringOf: (id) => sessions.find((s) => s.info.id === id)?.ring ?? null,
-              seen: bridge().pulls.seen,
-              read: bridge().pulls.read,
-              reply: bridge().pulls.reply,
-              fixState: bridge().pulls.fixState,
-              push: bridge().pulls.push,
-              bringIn: bridge().pulls.bringIn,
-              askReReview: bridge().pulls.askReReview,
-              suggest: bridge().pulls.suggest,
-              onOpenSession: setPicked,
-            }}
-          />
+          <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
+            <PullsView
+              inbox={inbox}
+              now={now}
+              onSignIn={openSettings}
+              diff={bridge().pulls.diff}
+              iterations={bridge().pulls.iterations}
+              pushRead={bridge().pulls.pushRead}
+              ask={bridge().pulls.ask}
+              lines={bridge().pulls.lines}
+              definitions={bridge().pulls.definitions}
+              threads={bridge().pulls.threads}
+              post={bridge().pulls.post}
+              open={openPull}
+              onOpened={() => setOpenPull(null)}
+              onReviewing={setPullOpen}
+              wrap={vim.listWrap}
+              yours={{
+                fix: async (pull, thread, oneLine) => {
+                  const id = await bridge().start(await bridge().pulls.fix(pull));
+                  started(id, fixMessage(pull, thread, oneLine));
+                  return id;
+                },
+                ringOf: (id) => sessions.find((s) => s.info.id === id)?.ring ?? null,
+                seen: bridge().pulls.seen,
+                read: bridge().pulls.read,
+                reply: bridge().pulls.reply,
+                fixState: bridge().pulls.fixState,
+                push: bridge().pulls.push,
+                bringIn: bridge().pulls.bringIn,
+                askReReview: bridge().pulls.askReReview,
+                suggest: bridge().pulls.suggest,
+                onOpenSession: setPicked,
+              }}
+            />
+          </ReadAvatar>
         </Suspense>
       )}
       {selected === HISTORY && (

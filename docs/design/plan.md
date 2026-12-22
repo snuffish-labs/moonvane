@@ -960,13 +960,13 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT4.** Claude's answer in reading size, with its result line on top
   ([#940](https://github.com/snuffish-labs/moonvane/issues/940)).
 
-- **CT5.** The receipt in place of tool lines
+- ✓ **CT5.** The receipt in place of tool lines
   ([#941](https://github.com/snuffish-labs/moonvane/issues/941)).
 
 - ✓ **CT6.** The message box and queued messages on your side
   ([#942](https://github.com/snuffish-labs/moonvane/issues/942)).
 
-- **CT7.** What waits on you, and phase done, in a band over the message box
+- ✓ **CT7.** What waits on you, and phase done, in a band over the message box
   ([#943](https://github.com/snuffish-labs/moonvane/issues/943)).
 
 - **CT8.** Older turns fold, and coming back lands on the newest

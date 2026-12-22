@@ -7,8 +7,18 @@ import { StatusRing } from "../../ui/components/StatusRing.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
 import { EndedEarly, endedEarly } from "./EndedEarly.js";
 import { ResultLine } from "./Markdown.js";
-import { groupTurns, nowDoing, type ToolResults, type Turn, toolResults, turnEnding, turnResult } from "./turn.js";
+import {
+  elapsed,
+  groupTurns,
+  nowDoing,
+  type ToolResults,
+  type Turn,
+  toolResults,
+  turnEnding,
+  turnResult,
+} from "./turn.js";
 import { isYours, SessionNote, UserMessage } from "./UserMessage.js";
+import { useWaited } from "./WaitingBand.js";
 
 /** Text that stops changing this long is done; the turn is then wrapping up (hooks, bookkeeping). */
 const QUIET_MS = 2500;
@@ -29,11 +39,6 @@ export function phaseOf(messages: readonly UIMessage[], results: ToolResults, qu
   }
   if (part.type === "text") return quietMs < QUIET_MS ? "Writing" : "Finishing up";
   return "Thinking";
-}
-
-/** `42s`, then `3m 07s`. */
-export function elapsed(secs: number): string {
-  return secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, "0")}s`;
 }
 
 /** The time, ticking while the turn runs. */
@@ -76,6 +81,19 @@ function Working({ since, onStop }: { since: number; onStop: () => void }) {
   );
 }
 
+/** Under your words while Claude waits for you: since when, and what for. */
+function WaitsForYou({ since, what }: { since: number | undefined; what: string }) {
+  return (
+    <div className="kd-turn-state">
+      <StatusRing state="waiting" size={16} />
+      <span className="kd-turn-state-text">
+        <strong>Waiting for you</strong>
+        <span className="kd-turn-time">{[useWaited(since), what].filter(Boolean).join(", ")}</span>
+      </span>
+    </div>
+  );
+}
+
 /** Under your words once the turn is over: how it ended, when and after how long. */
 function Ending({ info }: { info: TurnInfo }) {
   const ending = turnEnding(info, Date.now());
@@ -103,7 +121,9 @@ interface ChatLogProps {
   /** An empty chat's starter chips: a label, and what it puts in the message box. */
   starters: readonly (readonly [label: string, text: string])[];
   onStarter: (text: string) => void;
-  /** The session's cards waiting for an answer, on Claude's side after the newest turn. */
+  /** What the running turn waits for you with, and since when; null while nothing does. */
+  waiting: { since: number | undefined; what: string } | null;
+  /** Surfaces drawn in the conversation, and the Phase done card, on Claude's side after the newest turn. */
   cards: ReactNode;
 }
 
@@ -167,6 +187,7 @@ export function ChatLog(props: ChatLogProps) {
               </div>
             )}
             {isRunning && <Working since={t.info?.startedAt ?? busySince} onStop={props.onStop} />}
+            {props.waiting && t === live && <WaitsForYou {...props.waiting} />}
             {t.info && <Ending info={t.info} />}
           </div>
         </div>
@@ -174,17 +195,14 @@ export function ChatLog(props: ChatLogProps) {
           {(isRunning || claudes.length > 0 || endedEarly(t)) && <h3 className="kd-sr-only">Claude</h3>}
           {isRunning && <Now messages={messages} results={results} />}
           {result && <ResultLine source={result.source} />}
-          {endedEarly(t) && (
-            <EndedEarly turn={t} results={results} newest={t === turns.at(-1)} onRewind={props.onRewind} />
-          )}
+          <EndedEarly turn={t} results={results} newest={t === turns.at(-1)} onRewind={props.onRewind} />
           {claudes.length > 0 && (
             <ClaudeTurn
               messages={claudes}
               results={results}
               live={t === live}
               result={result?.key ?? null}
-              end={t.info?.end}
-              error={t.info?.error}
+              info={t.info}
             />
           )}
         </div>

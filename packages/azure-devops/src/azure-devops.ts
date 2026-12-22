@@ -8,6 +8,7 @@ import { blobLines, cacheRepo, withGenerated } from "@moonvane/core/diff";
 import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
 import { type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
 import { authHeader, type DevOpsSignIn, type signInFile, whoAmI } from "./account.js";
+import { avatarPicture, type avatarRefOf } from "./avatar.js";
 import {
   addedComments,
   allSeen,
@@ -61,6 +62,7 @@ import {
   checkoutFix,
   checkoutPull,
   fixState,
+  inPullWorktree,
   pruneCheckouts,
   pushFix,
   repairCheckouts,
@@ -96,6 +98,10 @@ export class AzureDevOps {
   private lastSync: DevOpsSyncNote | null = null;
   /** Your Azure DevOps identity, as the sync now running asked with; null once signed out. */
   private me: string | null = null;
+  /** The last sync's Authorization header, for pictures: the Azure CLI takes a second to make one, too long for each. */
+  private syncAuth: string | null = null;
+  /** People's pictures by organization and descriptor while MoonVane runs; one that failed is asked again after a sync. */
+  private readonly avatars = new Map<string, Promise<string>>();
   /** Counts sign-ins and sign-outs: a sync grouped across one belongs to the account before it (issue 570). */
   private turn = 0;
   private inbox: Held = { state: "signed-out" };
@@ -131,6 +137,8 @@ export class AzureDevOps {
       forkHost: (cwd: string) => HostProcess;
       /** Settings › Accounts' Code in PRs and branches and Per-repo opt out, as they are now. */
       readSettings: () => { readCode: boolean; neverRead: Record<string, string> };
+      /** The folders of the open review sessions, whose worktrees stay when their pull requests leave the inbox. */
+      reviewFolders: () => readonly string[];
       fetch: typeof fetch;
       log: DevOpsLog;
     },
@@ -217,6 +225,8 @@ export class AzureDevOps {
     this.sync.stop();
     this.lastSync = null;
     this.me = null;
+    this.syncAuth = null;
+    this.avatars.clear();
     this.fresh = [];
     this.workThrough = new Map();
     this.nextSteps.clear();
@@ -300,6 +310,24 @@ export class AzureDevOps {
     return pullThreads(pull, auth, this.deps.fetch);
   }
 
+  /** A person's picture as a data URL, in an organization the inbox has a pull request from; why it failed is logged. */
+  async avatar(ref: ReturnType<typeof avatarRefOf>): Promise<string> {
+    const { inbox, syncAuth } = this;
+    if (!syncAuth || inbox.state !== "synced" || !inbox.pulls.some((p) => p.organization === ref.organization))
+      throw new Error("No pull request in the inbox is from that person's organization");
+    const at = `${ref.organization}/${ref.descriptor}`;
+    const known = this.avatars.get(at);
+    if (known !== undefined) return known;
+    const read = avatarPicture(ref, syncAuth, this.deps.fetch);
+    this.avatars.set(at, read);
+    read.catch((err: unknown) =>
+      this.deps.log.warn(
+        `azure devops: couldn't read a person's picture in ${ref.organization}: ${err instanceof Error ? err.message : String(err)}`,
+      ),
+    );
+    return read;
+  }
+
   async iterations(key: PullKey) {
     const { pull, auth } = await this.signed(key);
     return pullIterations(pull, reviewedHead(await readSeen(this.seenFile), pull), auth, this.deps.fetch);
@@ -355,6 +383,26 @@ export class AzureDevOps {
     this.deps.log.info(
       `azure devops: asked ${pull.reviewers.length} reviewers for a new look at ${pull.organization} !${pull.id}`,
     );
+  }
+
+  /**
+   * A teammate's pull request to review in a session (decision 0050): the folder its worktree has, and what puts its
+   * branch there. Null when Settings › Accounts has Claude read no code in its repository, so no session may start.
+   */
+  review(key: PullKey): { pull: InboxPull; cwd: string; checkout: () => Promise<string> } | null {
+    const pull = this.pull(key);
+    if (pull.group === "yours") throw new Error(`!${pull.id} is yours: only a teammate's is reviewed in a session`);
+    if (!this.mayRead(pull)) return null;
+    const checkout = async () => {
+      const { pull: now, auth } = await this.signed(key);
+      return checkoutPull(this.clones, now, auth);
+    };
+    return { pull, cwd: worktreeDir(this.clones, pull), checkout };
+  }
+
+  /** Whether a folder holds a teammate's branch, where no session that writes may start. */
+  isTeammates(folder: string): boolean {
+    return inPullWorktree(this.clones, folder);
   }
 
   // Only your own pull request: a fix session commits there, and only Push (not this) sends anything back.
@@ -522,12 +570,13 @@ export class AzureDevOps {
   }
 
   /** The pull requests Claude may read: none with Code in PRs and branches off, and none in an opted-out repository. */
-  private readable<P extends Pull>(pulls: P[]): P[] {
+  private readable<P extends Pick<Pull, "organization" | "repositoryId">>(pulls: P[]): P[] {
     const { readCode, neverRead } = this.deps.readSettings();
     return readCode ? readable(pulls, neverRead) : [];
   }
 
-  private mayRead(pull: Pull): boolean {
+  /** Whether Settings › Accounts lets Claude read code in a pull request's repository. */
+  mayRead(pull: Pick<Pull, "organization" | "repositoryId">): boolean {
     return this.readable([pull]).length > 0;
   }
 
@@ -557,7 +606,7 @@ export class AzureDevOps {
     this.findNewComments(this.inbox.pulls.filter((p) => p.group === "yours")).catch((err: unknown) =>
       this.deps.log.error("reading new comments on your pull requests", err),
     );
-    pruneCheckouts(this.clones, this.inbox.pulls).catch((err: unknown) =>
+    pruneCheckouts(this.clones, this.inbox.pulls, this.deps.reviewFolders()).catch((err: unknown) =>
       this.deps.log.error("removing old PR worktrees", err),
     );
   }
@@ -669,9 +718,11 @@ export class AzureDevOps {
 
   /** Each sync's request, asked afresh: a CLI token lasts about an hour, and organizations come and go. */
   private async request() {
+    const turn = this.turn;
     const auth = await this.auth();
     const { id, organizations } = await whoAmI(auth, this.deps.fetch);
     this.me = id;
+    if (this.turn === turn) this.syncAuth = auth;
     return { type: "sync" as const, auth, organizations };
   }
 
@@ -682,6 +733,7 @@ export class AzureDevOps {
     log.info(`azure devops: ${result.pulls.length} open pull requests`);
     for (const f of result.failures) log.warn(`azure devops: ${f.organization}: ${f.error}`);
     if (!this.me) return;
+    for (const [at, read] of this.avatars) read.catch(() => this.avatars.delete(at));
     // Signed out or in again while this was grouped: the answer was the account before's, and goes.
     const turn = this.turn;
     const keep = (next: Held) => {
