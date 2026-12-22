@@ -203,6 +203,8 @@ export function ListTogether(props: {
 export function ListRow(props: {
   icon: ReactNode;
   title: string;
+  /** The title with what you looked for marked in it, while you look for something. */
+  marked?: ReactNode;
   /** Its number as Azure DevOps writes one, such as `!1482`. */
   number: string;
   /** The row that Tab lands on, and that has focus as the view opens. */
@@ -219,7 +221,7 @@ export function ListRow(props: {
   /** Its right-click menu. */
   menu?: Pick<ComponentProps<typeof ContextMenu>, "top" | "groups">;
 }) {
-  const { icon, title, number, picked, onFocus, onOpen, onKeyDown, columns, cells, body, menu } = props;
+  const { icon, title, marked, number, picked, onFocus, onOpen, onKeyDown, columns, cells, body, menu } = props;
   const id = useId();
   const focus = {
     // Its name is the title; the number and the cells follow it, for who hears the row instead of seeing it.
@@ -251,7 +253,7 @@ export function ListRow(props: {
       <span className="kd-list-mark">{icon}</span>
       <span className="kd-list-name" data-spans={spans || undefined}>
         <button ref={name} type="button" className="kd-list-title" title={title} onClick={onOpen} {...focus}>
-          {title}
+          {marked || title}
           {wraps && <> {numbered}</>}
         </button>
         {!wraps && numbered}

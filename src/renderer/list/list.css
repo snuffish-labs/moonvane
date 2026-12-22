@@ -115,6 +115,12 @@
   white-space: nowrap;
   cursor: pointer;
 }
+/* What Find found in it. */
+.kd-list-title > mark {
+  border-radius: var(--radius-1);
+  background: var(--pick-surface);
+  color: inherit;
+}
 /* The whole row opens it; a button in a cell stands above this. */
 .kd-list-title::after {
   position: absolute;

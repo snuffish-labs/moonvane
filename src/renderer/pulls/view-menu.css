@@ -1,0 +1,77 @@
+/* The View menu and its chips (board PL-view, DESIGN.md "List in groups"). */
+.kd-view-button {
+  gap: var(--space-2);
+}
+.kd-view-button svg,
+.kd-view .kd-ctx-chevron,
+.kd-view-tick svg,
+.kd-view-chip svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.kd-view-button [data-short] {
+  display: none;
+}
+.kd-view {
+  width: calc(var(--menu) + var(--space-8));
+}
+.kd-view-title {
+  padding: var(--space-1) var(--space-3);
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+/* A submenu's line is a button, which doesn't take the menu's type by itself. */
+.kd-view .kd-ctx-item {
+  gap: var(--space-2);
+  color: inherit;
+  font: inherit;
+}
+.kd-view .kd-ctx-label {
+  flex: 1;
+  text-align: left;
+}
+.kd-view-tick {
+  display: flex;
+  flex: none;
+  width: var(--icon-sm);
+}
+/* ui-sdk lays the tick over the item's padding; here it has a place of its own. */
+.kd-view-tick > * {
+  position: static;
+}
+.kd-view-note {
+  margin: 0;
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  color: var(--fg-2);
+}
+.kd-view-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-view-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--pick-surface);
+  color: var(--fg);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  cursor: pointer;
+}
+@media (max-width: 1100px) {
+  .kd-view-button [data-long] {
+    display: none;
+  }
+  .kd-view-button [data-short] {
+    display: inline;
+  }
+}

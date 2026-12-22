@@ -138,6 +138,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       rows: [
         { keys: "↵", name: "Start the review, or work through the comments on your own" },
         { keys: "N", name: "Go to the next one to review" },
+        { keys: "V", name: "Open View: group, sort, and what to leave out; ⌫ in it has everything back" },
+        { keys: "/", name: "Find a pull request; ↑ and ↓ move among them, ↵ opens one, Esc clears" },
         { keys: "M", name: "Merge your own that is ready, once you confirm it" },
         { keys: "L / H", name: "Open the row or folded group, or close the row, then fold its group" },
       ],
