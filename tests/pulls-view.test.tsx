@@ -575,6 +575,7 @@ describe("the pull request inbox", () => {
       chapters: null,
       scene: null,
       props: [],
+      walk: null,
     };
     const inbox = (firstRead: InboxPull["firstRead"]) => synced([pull(1, "waiting", { firstRead })]);
     const { rerender } = render(
@@ -648,6 +649,7 @@ describe("the pull request inbox", () => {
         chapters: null,
         scene: null,
         props: [],
+        walk: null,
       },
     };
     render(
@@ -758,6 +760,7 @@ describe("the pull request inbox", () => {
         ],
         scene: null,
         props: [],
+        walk: null,
       },
     };
     render(
@@ -849,6 +852,7 @@ describe("the pull request inbox", () => {
         ],
         scene: null,
         props: [],
+        walk: null,
       },
     };
     const view = (id: number, read: InboxPull["firstRead"]) => (
@@ -908,6 +912,7 @@ describe("the pull request inbox", () => {
         chapters: [chapter("The new client", ["client.ts"], 5), chapter("Payments move", ["pay.ts"], 3)],
         scene: null,
         props: [],
+        walk: null,
       },
     };
     const push = (id: number) => ({
@@ -980,6 +985,7 @@ describe("the pull request inbox", () => {
         ],
         scene: null,
         props: [],
+        walk: null,
       },
     };
     const paths = ["src/Cli/Settings.cs", "src/Cli/Commands/Backfill.cs", "src/Core/Scanning/Scanner.cs", "README.md"];
@@ -1103,6 +1109,7 @@ describe("the pull request inbox", () => {
         ],
         scene: null,
         props: [],
+        walk: null,
       },
     };
     const view = () => (
@@ -1223,6 +1230,7 @@ describe("the pull request inbox", () => {
         chapters: [{ title: "Retries", story: "", note: "", paths: ["src/pay.ts", "src/card.ts"], minutes: 3 }],
         scene: null,
         props: [],
+        walk: null,
       },
     };
     const onReviewing = vi.fn();
@@ -1342,7 +1350,7 @@ describe("the pull request inbox", () => {
     const chapter = (title: string, paths: string[]) => ({ title, story: "", note: "", paths, minutes: 1 });
     const readWith = (chapters: ReturnType<typeof chapter>[]): InboxPull["firstRead"] => ({
       state: "read",
-      read: { summary: "", order: [], comments: [], signals: null, chapters, scene: null, props: [] },
+      read: { summary: "", order: [], comments: [], signals: null, chapters, scene: null, props: [], walk: null },
     });
     const two = readWith([chapter("First", ["a.ts"]), chapter("Second", ["b.ts"])]);
     const view = (firstRead: InboxPull["firstRead"]) => (
@@ -1758,6 +1766,7 @@ describe("the pull request inbox", () => {
         chapters: [{ title: "Payments retry", story: "", note: "", paths: ["src/pay.ts"], minutes: 5 }],
         scene: null,
         props: [],
+        walk: null,
       },
     };
     const about = {
@@ -1819,6 +1828,7 @@ describe("the pull request inbox", () => {
         { prop: "lock", spot: "left" },
         { prop: "arrow-back", spot: "centre" },
       ],
+      walk: null,
     };
     const view = (firstRead: InboxPull["firstRead"]) => (
       <PullsView
@@ -1964,6 +1974,7 @@ describe("the pull request inbox", () => {
         chapters: null,
         scene: null,
         props: [],
+        walk: null,
       },
     };
     render(
@@ -2047,6 +2058,7 @@ describe("the pull request inbox", () => {
         ],
         scene: null,
         props: [],
+        walk: null,
       },
     };
     render(
@@ -2098,6 +2110,7 @@ describe("the pull request inbox", () => {
         chapters: null,
         scene: null,
         props: [],
+        walk: null,
       },
     };
     const onReviewing = vi.fn();
@@ -2691,6 +2704,7 @@ describe("the pull request inbox", () => {
       chapters: null,
       scene: null,
       props: [],
+      walk: null,
     };
     // Its own id: viewed marks are kept per pull request while the page lives.
     const inbox = synced([pull(31, "waiting", { firstRead: { state: "read", read } })]);
@@ -2757,7 +2771,16 @@ describe("the pull request inbox", () => {
       { path: "src/pay.ts", line: 5, text: "Is this ever reached?" },
       { path: "src/pay.ts", line: 40, text: "Off the diff." },
     ];
-    const read = { summary: "", order: [], comments, signals: null, chapters: null, scene: null, props: [] };
+    const read = {
+      summary: "",
+      order: [],
+      comments,
+      signals: null,
+      chapters: null,
+      scene: null,
+      props: [],
+      walk: null,
+    };
     const lines = [
       { kind: "add" as const, new: 3, text: "retry(() => pay(card))" },
       { kind: "add" as const, new: 4, text: "log(card)" },
@@ -2825,7 +2848,16 @@ describe("the pull request inbox", () => {
       { path: "src/pay.ts", line: 4, text: "Log the retry count." },
       { path: "src/pay.ts", line: 40, text: "Off the diff." },
     ];
-    const read = { summary: "", order: [], comments, signals: null, chapters: null, scene: null, props: [] };
+    const read = {
+      summary: "",
+      order: [],
+      comments,
+      signals: null,
+      chapters: null,
+      scene: null,
+      props: [],
+      walk: null,
+    };
     const lines = [
       { kind: "del" as const, old: 3, text: "pay(card)" },
       { kind: "add" as const, new: 3, text: "retry(() => pay(card))" },
@@ -2910,6 +2942,7 @@ describe("the pull request inbox", () => {
       chapters: null,
       scene: null,
       props: [],
+      walk: null,
     };
     render(
       <PullsView
@@ -3518,6 +3551,7 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
       chapters: [chapter("Payments", "src/pay.ts"), chapter("The queue", "src/queue.ts")],
       scene: null,
       props: [],
+      walk: null,
     },
   };
   const start = async (lines: (blob: string) => Promise<string[]> = noLines) => {
@@ -3678,6 +3712,7 @@ describe("moving through a review by motions (RX13)", () => {
       chapters: [],
       scene: null,
       props: [],
+      walk: null,
     },
   };
   const open = async (wrap: boolean) => {

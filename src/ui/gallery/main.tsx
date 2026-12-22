@@ -602,6 +602,7 @@ const inboxSample: Inbox = {
             { prop: "card", spot: "left" },
             { prop: "arrow-back", spot: "centre" },
           ],
+          walk: null,
         },
       },
     },
@@ -1122,6 +1123,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
                 chapters: null,
                 scene: null,
                 props: [],
+                walk: null,
               },
             },
           }}
