@@ -23,6 +23,7 @@ export type { PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "
 export type {
   Answer,
   AskThread,
+  NewPush,
   NextStep,
   PushRead,
   PushReadAsk,
@@ -31,7 +32,7 @@ export type {
   ThreadSuggestion,
   ThreadsAsk,
 } from "./pull-ask.js";
-export { NEXT_STEPS } from "./pull-ask.js";
+export { NEXT_STEPS, pushOf } from "./pull-ask.js";
 export type { FixState } from "./pull-clones.js";
 export type { PullThread, ThreadStatus } from "./threads.js";
 export type { DevOpsAccount, DevOpsSignIn };

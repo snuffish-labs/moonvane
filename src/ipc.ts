@@ -368,6 +368,8 @@ export type MoonVaneBridge = {
   archive(id: string): Promise<void>;
   /** Mark done (⌘D) and Mark not done; main keeps the mark across launches. */
   markDone(id: string, done: boolean): Promise<void>;
+  /** A review session was opened: the push that waited for that no longer does. */
+  seePush(id: string): Promise<void>;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */

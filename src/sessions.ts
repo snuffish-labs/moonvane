@@ -3,7 +3,7 @@
 // drive it directly.
 
 import { existsSync } from "node:fs";
-import type { Pull } from "@moonvane/azure-devops/protocol";
+import type { NewPush, Pull } from "@moonvane/azure-devops/protocol";
 import { type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import type { HandoffLink } from "./handoffs.js";
@@ -13,6 +13,9 @@ import type { HandoffLink } from "./handoffs.js";
  * says before the inbox has synced.
  */
 export type ReviewPull = Pick<Pull, "organization" | "repositoryId" | "id" | "title" | "repository" | "source">;
+
+/** A push to the pull request a session reviews that you haven't opened the session since. */
+export type SessionPush = Pick<NewPush, "iteration" | "answered" | "threads">;
 
 /** A session as saved in `open-sessions.json` and passed to `Sessions.bringBack` on the next launch. */
 export type OpenSession = {
@@ -32,6 +35,10 @@ export type OpenSession = {
   readOnly: boolean;
   /** The pull request it reviews; null for any other session. */
   pull: ReviewPull | null;
+  /** The commit of the pull request's branch its conversation knows; null until it knows one. */
+  head: string | null;
+  /** The push that waits for you to open the session; null for none. */
+  push: SessionPush | null;
 };
 
 export type SessionInfo = {
@@ -57,6 +64,10 @@ export type SessionInfo = {
   readOnly?: true;
   /** The teammate's pull request it reviews, kept across restarts and launches; absent for any other session. */
   pull?: ReviewPull;
+  /** A push came to that pull request, and you haven't opened the session since. */
+  push?: SessionPush;
+  /** Claude is reading a push for it now. */
+  readingPush?: true;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -89,6 +100,10 @@ export type ReadRules = {
   mayRead(pull: ReviewPull): boolean;
   /** Claude's first read of the pull request, as a review's first message; null until the sync has made it. */
   reviewContext(pull: ReviewPull): string | null;
+  /** The commit of the pull request's branch as the inbox has it; null while it has none. */
+  headOf(pull: ReviewPull): string | null;
+  /** What came to the pull request since the commit `since`, with the worktree moved to it; null for nothing to tell. */
+  newPush(pull: ReviewPull, since: string): Promise<NewPush | null>;
 };
 
 export type SessionEvents = {
@@ -102,6 +117,8 @@ export type SessionEvents = {
   exited?(id: string): void;
   /** The list after every change of any session, also when one learns its Claude Code session (see `open`). */
   changed(list: SessionInfo[]): void;
+  /** A push to a session's pull request couldn't be fetched; the next sync tries again. */
+  pushFailed?(info: SessionInfo, err: unknown): void;
   /** A running session's process ended without being asked to. One that ends while starting fails `start` instead. */
   died(info: SessionInfo): void;
 };
@@ -122,6 +139,8 @@ type Entry = {
   model: string | null;
   /** A review's process was given the first read; it is saved once Claude Code gives the session an id. */
   told: boolean;
+  /** The commit of its pull request's branch the conversation knows; null until it knows one. */
+  head: string | null;
 };
 
 /** A session's `title` field: none for a blank name, which leaves the folder's. */
@@ -145,6 +164,8 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   done: false,
   readOnly: false,
   pull: null,
+  head: null,
+  push: null,
 };
 
 type PullId = Pick<ReviewPull, "organization" | "repositoryId" | "id">;
@@ -296,7 +317,7 @@ export class Sessions {
   }
 
   private register(start: OpenSession, from: string | null): Entry {
-    const { cwd, resume, mode, model, title, handoff, done, readOnly, pull } = start;
+    const { cwd, resume, mode, model, title, handoff, done, readOnly, pull, head, push } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
       info: {
@@ -309,6 +330,7 @@ export class Sessions {
         ...marked(done),
         ...(readOnly ? { readOnly } : {}),
         ...(pull ? { pull } : {}),
+        ...(push ? { push } : {}),
       },
       child: null,
       stopping: false,
@@ -317,6 +339,7 @@ export class Sessions {
       mode,
       model,
       told: false,
+      head,
     };
     this.entries.set(id, entry);
     return entry;
@@ -349,6 +372,56 @@ export class Sessions {
     }
   }
 
+  /**
+   * Tells each running review of a push to its pull request, which then waits for you to open it. Called as the inbox
+   * changes. A review whose Claude knows nothing yet takes the branch as it is.
+   */
+  tellPushes(): void {
+    for (const entry of this.entries.values()) {
+      const { pull, state, readingPush } = entry.info;
+      if (!pull || state !== "running" || readingPush) continue;
+      const head = this.rules.headOf(pull);
+      if (head === null || head === entry.head) continue;
+      if (entry.head === null || (entry.resume === null && !entry.told)) {
+        entry.head = head;
+        this.changed();
+      } else void this.tellPush(entry, pull, entry.head);
+    }
+  }
+
+  private async tellPush(entry: Entry, pull: ReviewPull, since: string): Promise<void> {
+    entry.info = { ...entry.info, readingPush: true };
+    this.changed();
+    let came = false;
+    try {
+      const push = await this.rules.newPush(pull, since);
+      // One stopped meanwhile is told once it runs again.
+      came = push !== null && this.send(entry.info.id, { type: "context", text: push.text });
+      if (push && came) {
+        const { iteration, answered, threads, head } = push;
+        const { done: _, ...info } = entry.info;
+        entry.head = head;
+        entry.info = { ...info, push: { iteration, answered, threads } };
+      }
+    } catch (err) {
+      this.events.pushFailed?.({ ...entry.info }, err);
+    }
+    const { readingPush: _, ...info } = entry.info;
+    entry.info = info;
+    this.changed();
+    // Another may have come while Claude read this one.
+    if (came) this.tellPushes();
+  }
+
+  /** You opened the session, so its push no longer waits for you. */
+  seePush(id: string): void {
+    const entry = this.entry(id);
+    const { push, ...info } = entry.info;
+    if (!push) return;
+    entry.info = info;
+    this.changed();
+  }
+
   /** Stops the reviews Settings no longer lets Claude read, as when code reading was turned off. */
   stopUnreadable(): void {
     for (const { info } of this.entries.values()) {
@@ -368,6 +441,8 @@ export class Sessions {
       done: e.info.done === true,
       readOnly: e.info.readOnly === true,
       pull: e.info.pull ?? null,
+      head: e.head,
+      push: e.info.push ?? null,
     }));
   }
 
@@ -400,7 +475,7 @@ export class Sessions {
   /** Mark done (⌘D) and Mark not done: whether the session's work is finished. It keeps running either way. */
   markDone(id: string, done: boolean): void {
     const entry = this.entry(id);
-    const { done: _old, ...info } = entry.info;
+    const { done: _old, push: _seen, ...info } = entry.info;
     entry.info = { ...info, ...marked(done) };
     this.changed();
   }
@@ -543,6 +618,7 @@ export class Sessions {
           entry.info = { ...entry.info, state: "running" };
           this.changed();
           this.tellFirstReads();
+          this.tellPushes();
           resolve();
         }),
       );

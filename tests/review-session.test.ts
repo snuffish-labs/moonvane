@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { NewPush } from "../packages/azure-devops/src/protocol.js";
 import { attachPoolPort } from "../packages/core/src/pool.js";
 import { markReadOnly } from "../packages/core/src/session/read-only-mark.js";
 import { runSession } from "../packages/core/src/session/session-host.js";
@@ -97,8 +98,16 @@ class Port extends EventEmitter implements PoolPort {
   close(): void {}
 }
 
+const pushFailed = vi.fn();
+
+/** What the inbox has of the pull request's branch, and what came to it since a commit; a test answers `newPush`. */
+const noPushes = () => ({
+  head: null as string | null,
+  newPush: vi.fn(async (_since: string): Promise<NewPush | null> => null),
+});
+
 /** MoonVane's sessions as main runs them, with core's real session host in this process in place of Electron's. */
-function launch(reading = { on: true }, read: { text: string | null } = { text: null }) {
+function launch(reading = { on: true }, read: { text: string | null } = { text: null }, pushes = noPushes()) {
   const pool = new SessionPool({
     fork: () => {
       const main = new EventEmitter();
@@ -126,11 +135,13 @@ function launch(reading = { on: true }, read: { text: string | null } = { text: 
   const store = new WorkspaceStore({ file, onChange: () => undefined, onSaveError: (err) => expect(err).toBeNull() });
   const sessions: Sessions = new Sessions(
     (cwd, start, id) => pool.spawn(id, cwd, sessionArgs([], start), "{}", "test-token"),
-    { forked: () => undefined, changed: () => store.syncSessions(sessions), died: () => undefined },
+    { forked: () => undefined, changed: () => store.syncSessions(sessions), died: () => undefined, pushFailed },
     {
       isTeammates: (cwd) => cwd === tree || cwd === `${tree}-moved`,
       mayRead: () => reading.on,
       reviewContext: () => read.text,
+      headOf: () => pushes.head,
+      newPush: (_pull, since) => pushes.newPush(since),
     },
   );
   const quit = async () => {
@@ -142,6 +153,7 @@ function launch(reading = { on: true }, read: { text: string | null } = { text: 
 }
 
 beforeEach(() => {
+  pushFailed.mockClear();
   rmSync(home, { recursive: true, force: true });
   rmSync(file, { force: true });
   mkdirSync(home, { recursive: true });
@@ -314,6 +326,82 @@ describe("a review session", () => {
     expect(sessions.list()).toMatchObject([{ state: "running" }]);
     expect(told()).toEqual([]);
     await quit();
+  });
+
+  describe("when a push comes", () => {
+    const push = { iteration: 3, head: "c2", answered: 2, threads: 4, text: "Push 3 to !7 came in" };
+    const waiting = { iteration: 3, answered: 2, threads: 4 };
+
+    /** A running review whose Claude knows the first read, with the branch at c1. */
+    async function reviewing() {
+      const pushes = { ...noPushes(), head: "c1" };
+      const read = { text: "!7 Take card payments" };
+      const { sessions, store, quit } = launch({ on: true }, read, pushes);
+      const { id, ready } = sessions.review(tree, pull, async () => undefined);
+      await ready;
+      await vi.waitFor(() => expect(sessions.claudeSession(id)).toBe(TOLD), { timeout: 10_000 });
+      return { sessions, store, quit, id, pushes, read };
+    }
+
+    it("reads it as work, tells Claude once without asking anything, and waits for you to open it", async () => {
+      const { sessions, quit, id, pushes } = await reviewing();
+      sessions.tellPushes();
+      expect(pushes.newPush).not.toHaveBeenCalled();
+      sessions.markDone(id, true);
+      let answer = (_: NewPush | null) => {};
+      pushes.newPush.mockImplementation(() => new Promise((done) => (answer = done)));
+      pushes.head = "c2";
+      sessions.tellPushes();
+      sessions.tellPushes();
+      expect(pushes.newPush.mock.calls).toEqual([["c1"]]);
+      expect(sessions.list()).toMatchObject([{ readingPush: true, done: true }]);
+      answer(push);
+      await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ push: waiting }]));
+      // It isn't done any more, and Claude has read it.
+      expect(sessions.list()[0]).not.toHaveProperty("done");
+      expect(sessions.list()[0]).not.toHaveProperty("readingPush");
+      await vi.waitFor(() => expect(told().slice(1)).toEqual([{ text: push.text, asked: false }]));
+      sessions.tellPushes();
+      expect(pushes.newPush).toHaveBeenCalledTimes(1);
+      sessions.seePush(id);
+      expect(sessions.list()[0]).not.toHaveProperty("push");
+      await quit();
+    });
+
+    it("tells of one that came while MoonVane was closed, and one unopened still waits after a launch", async () => {
+      const first = await reviewing();
+      first.pushes.newPush.mockResolvedValue(push);
+      first.pushes.head = "c2";
+      first.sessions.tellPushes();
+      await vi.waitFor(() => expect(first.sessions.list()).toMatchObject([{ push: waiting }]));
+      await first.quit();
+
+      const pushes = { ...noPushes(), head: "c2" };
+      const next = launch({ on: true }, first.read, pushes);
+      await (await next.store.restore(next.sessions, { dir: null, baseDir: dir })).failures;
+      expect(next.sessions.list()).toMatchObject([{ push: waiting }]);
+      expect(pushes.newPush).not.toHaveBeenCalled();
+      pushes.newPush.mockResolvedValue({ ...push, iteration: 4, head: "c3" });
+      pushes.head = "c3";
+      next.sessions.tellPushes();
+      await vi.waitFor(() => expect(next.sessions.list()).toMatchObject([{ push: { iteration: 4 } }]));
+      expect(pushes.newPush.mock.calls).toEqual([["c2"]]);
+      await next.quit();
+    });
+
+    it("asks again at the next sync when it couldn't be fetched, and says so", async () => {
+      const { sessions, quit, id, pushes } = await reviewing();
+      pushes.newPush.mockRejectedValueOnce(new Error("git fetch failed"));
+      pushes.head = "c2";
+      sessions.tellPushes();
+      await vi.waitFor(() => expect(pushFailed.mock.calls).toMatchObject([[{ id }, { message: "git fetch failed" }]]));
+      expect(sessions.list()[0]).not.toHaveProperty("push");
+      pushes.newPush.mockResolvedValue(push);
+      sessions.tellPushes();
+      await vi.waitFor(() => expect(sessions.list()).toMatchObject([{ push: waiting }]));
+      expect(pushes.newPush.mock.calls).toEqual([["c1"], ["c1"]]);
+      await quit();
+    });
   });
 
   it("goes on with a past review of its pull request from History, and shows the open one instead of a second", async () => {

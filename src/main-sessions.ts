@@ -41,6 +41,7 @@ const SESSION_RESTART = "session:restart";
 const SESSION_RENAME = "session:rename";
 const SESSION_ARCHIVE = "session:archive";
 const SESSION_DONE = "session:done";
+const SESSION_SEE_PUSH = "session:see-push";
 /** The sidebar's workspaces (plan M8). */
 const WORKSPACES_LIST = "workspaces:list";
 const WORKSPACE_MOVE = "workspace:move";
@@ -389,6 +390,7 @@ export function serveSessions<
     const { id, done } = parseDoneArg(arg);
     sessions.markDone(id, done);
   });
+  handle(SESSION_SEE_PUSH, (id) => sessions.seePush(idOf(id)));
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id) => {
     const sessionId = idOf(id);

@@ -149,9 +149,15 @@ host appends it to the conversation without asking for an answer, so it costs no
 request's id and title, names the session in History. `history:reopen` of a conversation from a pull request's worktree
 goes through the same `Sessions.review`, so it is read-only and still one per pull request; `history:continue` refuses it.
 
+A push reaches the review too. The session keeps the commit its conversation knows, and as the inbox changes
+`Sessions.tellPushes` asks `AzureDevOps.newPush` for each running review whose pull request's branch has moved. That
+checks the push out in the worktree first, then has Claude read it (*Read a push* below), and the session gets the read
+as a `context` message, which the chat shows. Until you open the session (`session:see-push`), it keeps the push for its
+row, across launches. A push that can't be fetched is told of at the next sync; one Claude couldn't read says so.
+
 **Bringing sessions back.** `WorkspaceStore` (`src/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
 folder, Claude Code session, mode, model, a name the user gave, whether it is marked done, whether it is read-only and
-the pull request it reviews. The file is replaced in
+the pull request it reviews, with the commit it knows and a push you haven't opened. The file is replaced in
 one rename on every change, one write at a time, until `freezeForQuit` freezes persistence at quit before `stopAll`
 stops every session. At launch `WorkspaceStore.restore` starts every saved session in one batch (`Sessions.bringBack`),
 applies the saved workspace layout and writes the file at most once so intermediate single-row layouts never overwrite

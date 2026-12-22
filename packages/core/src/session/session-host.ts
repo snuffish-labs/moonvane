@@ -500,12 +500,12 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   const out = opts.stdout ?? ((s: string) => process.stdout.write(s));
   // Main may send it before there is a Claude Code to tell, or after one couldn't start: the next one is told.
-  let untold: string | null = null;
+  const untold: string[] = [];
   connectHostPort(hub, opts.host, {
     plan: () => compact.plan(),
     context: (text) => {
-      if (agent && !agent.isClosed) agent.append(text);
-      else untold = text;
+      if (agent && !agent.isClosed) hub.addContext(agent, text);
+      else untold.push(text);
     },
   });
   out(`MoonVane session host ready in ${cwd}\n`);
@@ -547,8 +547,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     stopping: () => stopping,
     onCurrent: (running, onRewind) => {
       agent = running;
-      if (untold !== null) running.append(untold);
-      untold = null;
+      for (const text of untold.splice(0)) hub.addContext(running, text);
       rewind = onRewind;
     },
   });

@@ -23,6 +23,18 @@ export type ThreadNote = { thread: number; answered: "yes" | "no" | "partly"; no
 /** Claude's read of one push (board PRD-Iterations, PRD-Threads): what it changed, and its note on each open thread. */
 export type PushRead = { summary: string; threads: ThreadNote[] };
 
+/** A push that came to a pull request under review, as its session is told it. */
+export type NewPush = {
+  iteration: number;
+  /** The branch's commit at the push, which the worktree is at. */
+  head: string;
+  /** How many of the open threads it answers; null when Claude couldn't read it. */
+  answered: number | null;
+  threads: number;
+  /** What the session's conversation gets. */
+  text: string;
+};
+
 /** One question to Claude about a pull request (plan M3 PC4), with the ones asked before it in this review. */
 export type QuestionAsk = Pick<FirstReadAsk, "title" | "author" | "source" | "target" | "files"> & {
   history: { question: string; answer: string }[];
@@ -117,6 +129,34 @@ export function pushReadOf(output: unknown, ask: PushReadAsk): PushRead {
     )
     .map(({ thread, answered, note, reply }) => ({ thread, answered, note: note.trim(), reply: reply.trim() }));
   return { summary: summary.trim(), threads: notes };
+}
+
+const ANSWERED = { yes: "answered", partly: "partly answered", no: "not answered" } as const;
+
+/** What a review session is told of a push: the line `pushOf` knows it by, then Claude's read of it as Markdown. */
+export function pushContext(id: number, iteration: number, read: PushRead, threads: AskThread[]): string {
+  const notes = threads.map((t) => {
+    const where = t.path ? `${t.path}${t.line ? `:${t.line}` : ""}` : "The whole pull request";
+    const said = read.threads.find((n) => n.thread === t.id);
+    return `- ${where}, ${said ? `${ANSWERED[said.answered]}: ${said.note}` : "not answered"}`;
+  });
+  return [
+    `${pushCame(id, iteration)}\n\n${read.summary}`,
+    ...(notes.length > 0 ? [`The open threads:\n\n${notes.join("\n")}`] : []),
+  ].join("\n\n");
+}
+
+/** What a review session is told of a push Claude couldn't read. */
+export const unreadPushContext = (id: number, iteration: number, why: string) =>
+  `${pushCame(id, iteration)}\n\nIts changes weren't summarised: ${why}`;
+
+const pushCame = (id: number, iteration: number) =>
+  `Push ${iteration} to !${id} came in, and the working folder is at it now.`;
+
+/** The push a message in a review session tells of, and what it says of it; null for any other message. */
+export function pushOf(text: string): { iteration: number; said: string } | null {
+  const match = /^Push (\d+) to !\d+ came in, and the working folder is at it now\.\n\n/.exec(text);
+  return match && { iteration: Number(match[1]), said: text.slice(match[0].length) };
 }
 
 const ANSWER_SCHEMA = {

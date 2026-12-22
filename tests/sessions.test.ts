@@ -58,7 +58,13 @@ function setup() {
       changed: (list) => lists.push(list),
       died: (info) => died.push(info),
     },
-    { isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
+    {
+      isTeammates: () => false,
+      mayRead: () => true,
+      reviewContext: () => null,
+      headOf: () => null,
+      newPush: async () => null,
+    },
   );
   return {
     sessions,
@@ -129,7 +135,13 @@ describe("Sessions wired to SessionPool", () => {
         changed: () => {},
         died: () => {},
       },
-      { isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
+      {
+        isTeammates: () => false,
+        mayRead: () => true,
+        reviewContext: () => null,
+        headOf: () => null,
+        newPush: async () => null,
+      },
     );
 
     const a = sessions.start("/work/a", null);
@@ -175,7 +187,13 @@ describe("Sessions wired to SessionPool", () => {
         changed: () => {},
         died: () => {},
       },
-      { isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
+      {
+        isTeammates: () => false,
+        mayRead: () => true,
+        reviewContext: () => null,
+        headOf: () => null,
+        newPush: async () => null,
+      },
     );
 
     const started = sessions.start("/work/a", null);
@@ -204,7 +222,13 @@ describe("Sessions wired to SessionPool", () => {
         changed: () => {},
         died: (info) => died.push(info),
       },
-      { isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
+      {
+        isTeammates: () => false,
+        mayRead: () => true,
+        reviewContext: () => null,
+        headOf: () => null,
+        newPush: async () => null,
+      },
     );
 
     const a = sessions.start("/work/a", "plan");
@@ -350,7 +374,13 @@ describe("Sessions", () => {
         throw new Error("vc is not built");
       },
       { forked: () => {}, changed: () => {}, died: () => {} },
-      { isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
+      {
+        isTeammates: () => false,
+        mayRead: () => true,
+        reviewContext: () => null,
+        headOf: () => null,
+        newPush: async () => null,
+      },
     );
     await expect(sessions.start("/work/a", null)).rejects.toThrow("vc is not built");
     expect(sessions.list()).toMatchObject([{ state: "stopped", error: "vc is not built" }]);
@@ -454,6 +484,8 @@ describe("Sessions", () => {
         done: false,
         readOnly: false,
         pull: null,
+        head: null,
+        push: null,
       },
     ]);
   });
@@ -541,6 +573,8 @@ describe("Sessions", () => {
         done: false,
         readOnly: false,
         pull: null,
+        head: null,
+        push: null,
       },
     ]);
     sessions.rename("1", " ");
@@ -663,6 +697,8 @@ describe("Sessions", () => {
       done: false,
       readOnly: false,
       pull: null,
+      head: null,
+      push: null,
     }));
     const back = sessions.bringBack(saved);
     // One batched changed event for all N restored sessions, not N separate notifications.
@@ -693,7 +729,13 @@ describe("Sessions", () => {
         return p;
       },
       { forked: () => {}, changed: (list) => lists.push(list), died: () => {} },
-      { isTeammates: () => false, mayRead: () => true, reviewContext: () => null },
+      {
+        isTeammates: () => false,
+        mayRead: () => true,
+        reviewContext: () => null,
+        headOf: () => null,
+        newPush: async () => null,
+      },
     );
     expect(sessions.bringBack([])).toEqual([]);
     expect(lists).toEqual([]);
@@ -708,6 +750,8 @@ describe("Sessions", () => {
       done: false,
       readOnly: false,
       pull: null,
+      head: null,
+      push: null,
     }));
     const back = sessions.bringBack(saved);
     expect(lists).toHaveLength(1);
@@ -755,6 +799,8 @@ describe("starting from a handoff", () => {
       tokens: 612_000,
       tests: null,
       pull: null,
+      head: null,
+      push: null,
     };
     writeFileSync(file, handoffMarkdown({ title: "Checkout rewrite", from: 2, to: 3, outline, checks }));
     return file;

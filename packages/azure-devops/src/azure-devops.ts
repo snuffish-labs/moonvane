@@ -24,7 +24,7 @@ import { type PushRange, pullDiff, withLineEnds } from "./diff.js";
 import { type FirstRead, type FirstReadAsk, firstReadContext, firstReadOf, firstReadRequest } from "./first-read.js";
 import { FirstReads } from "./first-reads.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
-import { isLatestPush, pullIterations } from "./iterations.js";
+import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { readable } from "./never-read.js";
 import {
   PostError,
@@ -47,8 +47,11 @@ import type {
 } from "./protocol.js";
 import {
   type Answer,
+  type AskThread,
   answerOf,
+  type NewPush,
   type PushRead,
+  pushContext,
   pushReadOf,
   pushReadRequest,
   type QuestionAsk,
@@ -56,6 +59,7 @@ import {
   suggestionsOf,
   type ThreadSuggestion,
   threadsReadRequest,
+  unreadPushContext,
 } from "./pull-ask.js";
 import {
   bringInFix,
@@ -421,6 +425,49 @@ export class AzureDevOps {
     return pull?.firstRead?.state === "read" ? firstReadContext(pull, pull.firstRead.read) : null;
   }
 
+  /** The commit of the pull request's branch as the inbox has it; null when it has none. */
+  headOf(key: PullKey): string | null {
+    return this.find(key)?.head ?? null;
+  }
+
+  /**
+   * The push that brought a pull request under review from the commit `since` to where the inbox has it, with Claude's
+   * read of it, once the worktree is at it. Null when there is nothing to tell yet: the next sync asks again.
+   */
+  async newPush(key: PullKey, since: string): Promise<NewPush | null> {
+    const turn = this.turn;
+    const { pull, auth } = await this.signed(key);
+    if (!pull.head) return null;
+    const range = await pushesSince(pull, since, pull.head, auth, this.deps.fetch);
+    if (!range) return null;
+    await checkoutPull(this.clones, pull, auth);
+    const push = { iteration: range.to, head: pull.head };
+    try {
+      const read = await this.readPush(key, range);
+      const threads = await this.openThreads(pull, auth);
+      if (this.turn !== turn) return null;
+      const answered = read.threads.filter((t) => t.answered === "yes").length;
+      return { ...push, answered, threads: threads.length, text: pushContext(pull.id, range.to, read, threads) };
+    } catch (err) {
+      if (this.turn !== turn) return null;
+      const why = this.deps.log.error(`Claude's read of push ${range.to} to pull request ${pull.id}`, err);
+      return { ...push, answered: null, threads: 0, text: unreadPushContext(pull.id, range.to, why) };
+    }
+  }
+
+  /** The open threads, as Claude is told them. */
+  private async openThreads(pull: InboxPull, auth: string): Promise<AskThread[]> {
+    const threads = await pullThreads(pull, auth, this.deps.fetch);
+    return threads
+      .filter((t) => t.status === "active" || t.status === "pending")
+      .map((t) => ({
+        id: t.id,
+        path: t.path,
+        line: t.line,
+        said: t.comments.map((c) => `${c.author}: ${c.text}`),
+      }));
+  }
+
   // Only your own pull request: a fix session commits there, and only Push (not this) sends anything back.
   async fix(key: PullKey): Promise<string> {
     const { pull, auth } = await this.yours(key);
@@ -535,21 +582,13 @@ export class AzureDevOps {
     if (!(await isLatestPush(pull, range.to, auth, this.deps.fetch)))
       throw new Error("Claude reads only the latest push: MoonVane's copy of the branch is at that one");
     const { cwd, files } = await this.worktree(pull, range, auth);
-    const threads = (await pullThreads(pull, auth, this.deps.fetch)).filter(
-      (t) => t.status === "active" || t.status === "pending",
-    );
     const ask = {
       title: pull.title,
       author: pull.author.name,
       from: range.from,
       to: range.to,
       files,
-      threads: threads.map((t) => ({
-        id: t.id,
-        path: t.path,
-        line: t.line,
-        said: t.comments.map((c) => `${c.author}: ${c.text}`),
-      })),
+      threads: await this.openThreads(pull, auth),
     };
     return this.askRead(pushReadRequest(cwd, ask), (output) => pushReadOf(output, ask));
   }

@@ -40,6 +40,11 @@ export class Transcript {
     this.flag(id, STEERED_FLAG, true);
   }
 
+  /** A message Claude was given to know, not to answer: no turn of its own starts. */
+  addContext(text: string, id: string): void {
+    this.pushUser(text, [], id);
+  }
+
   private pushUser(text: string, images: ImageInput[], id?: string): void {
     if (!images.length) this.proc.addUserMessage(text, id);
     else {

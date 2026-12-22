@@ -390,6 +390,23 @@ function useLastSession(selected: string | null, views: SessionViews, show: (id:
   return { folder: info.cwd, running: info.state === "running" ? { name: nameOf(info), open } : undefined };
 }
 
+/** Opening a review session sees the push that waits there: it is shown while the window has the focus. */
+function useSeenPush(shown: SessionInfo | undefined, onError: (message: string) => void) {
+  const waits = shown?.push ? shown.id : null;
+  useEffect(() => {
+    if (waits === null) return;
+    const see = () => {
+      if (!document.hasFocus()) return;
+      bridge()
+        .seePush(waits)
+        .catch((err: unknown) => onError(`Couldn't mark the push as seen: ${errorText(err)}`));
+    };
+    see();
+    window.addEventListener("focus", see);
+    return () => window.removeEventListener("focus", see);
+  }, [waits, onError]);
+}
+
 /** The sessions shown, most recent first, so the palette can offer the one shown before this one first. */
 function useVisited(selected: string | null): readonly string[] {
   const [visited, setVisited] = useState<readonly string[]>([]);
@@ -1049,6 +1066,7 @@ function App({ views }: { views: SessionViews }) {
   );
   const drag = useSessionDrag(moveTo);
   const shown = sessions.find((s) => s.info.id === selected);
+  useSeenPush(shown?.info, setNotice);
   const [renaming, setRenaming] = useState<SessionInfo | null>(null);
   // A row's menu acts on the session it was opened on, shown or not; the keys act on the shown one.
   const infoOf = (id: string) => sessions.find((s) => s.info.id === id)?.info;

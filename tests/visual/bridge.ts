@@ -76,6 +76,7 @@ export function installBridge(data: BridgeData): void {
   // Each session's end of its port stays open, so the page sees its sessions connected, as a running app's are.
   const held: MessagePort[] = [];
   (window as unknown as { moves: unknown[] }).moves = [];
+  (window as unknown as { seen: string[] }).seen = [];
   // What every connected session's vc says next, for a check that moves a session on (`say({ type: "auth", ... })`).
   (window as unknown as { say: (msg: unknown) => void }).say = (msg) => {
     for (const port of held) port.postMessage(JSON.stringify(msg));
@@ -112,6 +113,7 @@ export function installBridge(data: BridgeData): void {
     rename: refused,
     archive: refused,
     markDone: refused,
+    seePush: async (id) => void (window as unknown as { seen: string[] }).seen.push(id),
     workspaces: {
       on: (fn) => {
         // Without workspaces of its own, each session has a row, as a launch from an older file gives.

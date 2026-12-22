@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Crypt, signInFile } from "../src/account.js";
 import { AzureDevOps } from "../src/azure-devops.js";
 import type { PullKey } from "../src/inbox.js";
-import type { Inbox, NewComment, Pull } from "../src/protocol.js";
+import { type Inbox, type NewComment, type Pull, pushOf } from "../src/protocol.js";
 import type { SyncChild } from "../src/sync-child.js";
 
 /** Stands in for the sync's or a read-only host's utilityProcess: records what is asked, and lets a test answer or end it. */
@@ -786,6 +786,67 @@ describe("Claude's reads of a pull request", () => {
     await vi.waitFor(() => expect(hosts).toHaveLength(2));
     hosts[1]?.child.reply({ type: "done", result: "", structuredOutput: answer });
     expect(await whole).toEqual(answer);
+  });
+
+  describe("a push to a pull request under review", () => {
+    /** !1 in the inbox at push 1, and `sync` for push 2; Ana's thread is open. */
+    async function pushed() {
+      const { dir, head: before } = origin();
+      const pushes = [{ id: 1, sourceRefCommit: { commitId: before } }];
+      const base = readsFetch(() => [
+        { ...thread(1), threadContext: { filePath: "/a.txt", rightFileEnd: { line: 1 } } },
+      ]);
+      const fetcher = (async (url: string | URL | Request, init?: RequestInit) =>
+        String(url).includes("/iterations?") ? Response.json({ value: pushes }) : base(url, init)) as typeof fetch;
+      // Yours, so the sync's own first read doesn't move the worktree meanwhile.
+      const t = await syncedWith([{ ...yourPull(1), head: before }], fetcher, { readCode: true, neverRead: {} });
+      const tree = join(t.profile, "pull-clones", "shop", "r1-pr-1");
+      git(dir, "checkout", "--quiet", "feature");
+      writeFileSync(join(dir, "a.txt"), "two\n");
+      git(dir, "commit", "--quiet", "-am", "second");
+      const head = git(dir, "rev-parse", "feature");
+      const sync = async () => {
+        t.child.reply(synced([{ ...yourPull(1), head }]));
+        await vi.waitFor(() => expect(t.d.headOf(keyOf(1))).toBe(head));
+      };
+      return { ...t, before, head, tree, sync, pushes };
+    }
+    const readsOf = (hosts: { child: FakeChild }[]) =>
+      hosts.filter((h) => (h.child.sent[0] as { what: string }).what === "Claude's read of the push");
+
+    it("moves the worktree to it, then says what it changed and which threads it answers", async () => {
+      const { d, hosts, before, head, tree, sync, pushes } = await pushed();
+      await sync();
+      // Azure DevOps lists the push a moment after the branch moved: nothing to tell yet.
+      expect(await d.newPush(keyOf(1), before)).toBeNull();
+      expect(existsSync(tree)).toBe(false);
+      pushes.push({ id: 2, sourceRefCommit: { commitId: head } });
+      const told = d.newPush(keyOf(1), before);
+      await vi.waitFor(() => expect(readsOf(hosts)).toHaveLength(1));
+      expect(git(tree, "rev-parse", "HEAD")).toBe(head);
+      const [read] = readsOf(hosts);
+      expect(read?.child.sent[0]).toMatchObject({ prompt: expect.stringContaining("at push 2. Since push 1") });
+      const threads = [{ thread: 5, answered: "yes", note: "It says two now.", reply: "" }];
+      read?.child.reply({ type: "done", result: "", structuredOutput: { summary: "Counts to two.", threads } });
+      const push = await told;
+      expect(push).toMatchObject({ iteration: 2, head, answered: 1, threads: 1 });
+      expect(pushOf(push?.text ?? "")).toEqual({
+        iteration: 2,
+        said: "Counts to two.\n\nThe open threads:\n\n- a.txt:1, answered: It says two now.",
+      });
+    });
+
+    it("still tells of one Claude couldn't read, and says why", async () => {
+      const { d, hosts, before, head, sync, pushes } = await pushed();
+      await sync();
+      pushes.push({ id: 2, sourceRefCommit: { commitId: head } });
+      const told = d.newPush(keyOf(1), before);
+      await vi.waitFor(() => expect(readsOf(hosts)).toHaveLength(1));
+      readsOf(hosts)[0]?.child.reply({ type: "failed", error: "Out of tokens" });
+      const push = await told;
+      expect(push).toMatchObject({ iteration: 2, head, answered: null });
+      expect(pushOf(push?.text ?? "")?.said).toMatch(/weren't summarised: .*error id 1/);
+    });
   });
 
   it("clears cached next steps and push reads on sign-out so the next account asks fresh", async () => {

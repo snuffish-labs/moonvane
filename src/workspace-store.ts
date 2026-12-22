@@ -3,9 +3,9 @@
 // against real temp folders.
 
 import { SESSION_ID } from "@moonvane/core/history";
-import { readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import type { HandoffLink } from "./handoffs.js";
-import type { OpenSession, ReviewPull, Sessions } from "./sessions.js";
+import type { OpenSession, ReviewPull, SessionPush, Sessions } from "./sessions.js";
 import { modelOf, modeOf, projectFolder } from "./shell.js";
 import {
   activate,
@@ -241,6 +241,8 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     done = false,
     readOnly = false,
     pull = null,
+    head = null,
+    push = null,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -253,6 +255,8 @@ function openSessionOf(item: unknown, file: string): OpenSession {
   // Files written before read-only sessions have neither; core's marks still say which past ones are.
   if (typeof readOnly !== "boolean") throw new Error(`${file}: a session's readOnly is not true or false`);
   if (pull !== null && !readOnly) throw new Error(`${file}: a review session is not read-only`);
+  // Files written before pushes reached a review have no head and no push.
+  if (head !== null && typeof head !== "string") throw new Error(`${file}: a session's head is not a commit`);
   // Files written before the New session sheet's model picker have no model.
   return {
     cwd,
@@ -264,6 +268,8 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     done,
     readOnly,
     pull: pullOf(pull, file),
+    head,
+    push: pushOf(push, file),
   };
 }
 
@@ -283,6 +289,20 @@ function pullOf(value: unknown, file: string): ReviewPull | null {
     throw new Error(`${file}: a session's pull request is not one`);
   }
   return { organization, repositoryId, id: id as number, title, repository, source };
+}
+
+/** The push that waits for you to open a review session; null for none. */
+function pushOf(value: unknown, file: string): SessionPush | null {
+  if (value === null) return null;
+  const { iteration, answered, threads } = isObject(value) ? value : {};
+  if (
+    typeof iteration !== "number" ||
+    typeof threads !== "number" ||
+    (answered !== null && typeof answered !== "number")
+  ) {
+    throw new Error(`${file}: a session's push is not one`);
+  }
+  return { iteration, answered, threads };
 }
 
 /** A session's handoff link; files written before handoffs (HO1d) have none. */
