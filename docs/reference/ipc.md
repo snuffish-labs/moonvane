@@ -72,6 +72,7 @@ sending to the page, which listens with `on`.
 | `item:known` | ask | `items.known(item)` | One work item as last read since sign-in, or null. |
 | `item:read` | ask | `items.read(item)` | One work item with its discussion, tasks, code and attachments, read now. |
 | `item:picture` | ask | `items.picture(organization, src)` | A picture in an item's text as a data URL. Refused for anything but an attachment in that organization, so the sign-in goes nowhere else. |
+| `item:comment` | ask | `items.comment(item, reply)` | Adds a comment to the discussion of an item read before, as you, and says whether it arrived. A write to Azure DevOps: only Send on the sheet that shows it. |
 
 ## Review and pull requests
 

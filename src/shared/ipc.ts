@@ -21,6 +21,8 @@ import type {
   PullThread,
   PushRange,
   PushRead,
+  ReplyTo,
+  Sent,
   Team,
   TeamChoices,
   ThreadSuggestion,
@@ -462,6 +464,11 @@ export type ItemsBridge = {
   read(item: WorkItemKey): Promise<WorkItemDetails>;
   /** A picture in an item's text as a data URL; rejects for one that isn't an attachment in its organization. */
   picture(organization: string, src: string): Promise<string>;
+  /**
+   * Adds the comment to the discussion of an item read before, as you: only Send on the sheet that shows it may. Rejects
+   * when nothing was sent.
+   */
+  comment(item: WorkItemKey, reply: ReplyTo): Promise<Sent>;
 };
 
 /** Teammates' pull requests for the main window (plan M3, R3); main answers only MoonVane's page. */

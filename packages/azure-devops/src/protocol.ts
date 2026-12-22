@@ -28,6 +28,7 @@ export type {
   WorkItemPerson,
 } from "./item.js";
 export type { PullIteration } from "./iterations.js";
+export { type Mention, mentionsIn } from "./mentions.js";
 export type { MergeAsk, MergeState } from "./merge.js";
 export type { InboxRepo } from "./never-read.js";
 export type { PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
@@ -46,6 +47,7 @@ export { NEXT_STEPS, newsOf } from "./pull-ask.js";
 export type { FixState, Unpushed } from "./pull-clones.js";
 export type { PullThread, ThreadStatus } from "./threads.js";
 export type { ViewedFile } from "./viewed.js";
+export type { ReplyTo, Sent } from "./write.js";
 export type { DevOpsAccount, DevOpsSignIn };
 
 /** Main asks for one read, of the pull requests or of your work items: how to sign in, and where to look. */

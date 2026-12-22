@@ -13,3 +13,4 @@ export { mergeOf } from "./merge.js";
 export { inboxRepos, neverReadChange } from "./never-read.js";
 export { postOf, readReply } from "./post.js";
 export { viewedMarkOf } from "./viewed.js";
+export { replyToOf } from "./write.js";

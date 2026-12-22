@@ -9,7 +9,7 @@ import { homedir, release } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { AzureDevOps, type PullSession, pictureOf, signInFile, workItemKeyOf } from "@moonvane/azure-devops";
+import { AzureDevOps, type PullSession, pictureOf, replyToOf, signInFile, workItemKeyOf } from "@moonvane/azure-devops";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
 import { listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
@@ -183,6 +183,7 @@ const WORK_READ = "work:read";
 const ITEM_KNOWN = "item:known";
 const ITEM_READ = "item:read";
 const ITEM_PICTURE = "item:picture";
+const ITEM_COMMENT = "item:comment";
 /** The Needs you queue's push channels (src/shared/ipc.ts's NeedsYouBridge; written in src/preload/preload.cts too). */
 const NEEDS_YOU_QUEUE = "needs-you:queue";
 const NEEDS_YOU_JUMP = "needs-you:jump";
@@ -1171,6 +1172,7 @@ app.whenReady().then(async () => {
       const { organization, src } = pictureOf(picture);
       return devOps.itemPicture(organization, src);
     });
+    handle(ITEM_COMMENT, (ask) => devOps.comment(workItemKeyOf(ask), replyToOf(ask)));
     servePulls({
       ipcMain: ipc,
       handle,

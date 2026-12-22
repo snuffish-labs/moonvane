@@ -11,7 +11,7 @@ const ana = {
   _links: { avatar: { href: `${BASE}/_apis/GraphProfile/MemberAvatars/aad.QW5h` } },
 };
 const sam = { id: G(9), displayName: "Sam" };
-const ANA = { name: "Anna L.", avatar: "shop/aad.QW5h" };
+const ANA = { name: "Anna L.", id: G(8), avatar: "shop/aad.QW5h" };
 
 const TYPES = [
   {
@@ -111,7 +111,7 @@ describe("one work item", () => {
       category: "inProgress",
       sprint: "Payments\\Sprint 51",
       createdBy: ANA,
-      assigned: { name: "Sam", you: true },
+      assigned: { name: "Sam", id: G(9), you: true },
       description: { format: "html", text: "<div>Try again</div>" },
       criteria: { format: "markdown", text: "- Never twice" },
       steps: null,
@@ -336,7 +336,7 @@ describe("one work item", () => {
     const items = { 9012: { fields: fields("Task", "Retry", "Doing", { "System.AssignedTo": sam }) } };
     const known = { states: new Map(), you: new Map() };
     const down = azure({ items, down: /connectionData/ });
-    expect((await readItem(KEY, "Basic x", down.get, known)).assigned).toEqual({ name: "Sam" });
+    expect((await readItem(KEY, "Basic x", down.get, known)).assigned).toEqual({ name: "Sam", id: G(9) });
     expect((await readItem(KEY, "Basic x", azure({ items }).get, known)).assigned).toMatchObject({ you: true });
   });
 

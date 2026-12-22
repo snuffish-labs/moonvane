@@ -506,6 +506,13 @@ discussion, tasks, pull requests and attachments, of which all but the text fail
 sign-out, so it shows at once the next time and is then read again. A picture in its text goes through main too, by its
 attachment's id only, so the token never goes to an address someone wrote.
 
+**Writing to a work item.** Only `write.ts` does, and only for what you approved on the sheet that shows it
+([decision 0059](decisions/0059-devops-sends-only-from-a-sheet.md)). A comment goes out as you typed it, as HTML with
+its characters escaped, and is sent once: when no answer comes, main looks for it in the discussion, and looks again
+before that draft is sent another time. It forgets that when MoonVane quits. Azure DevOps doesn't say up front whether
+you may write, so a refusal marks the item, or everything for a token without the right, as read only until you sign in
+again.
+
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
 head while your vote stands is "updated". The window orders them by what to do next and says why

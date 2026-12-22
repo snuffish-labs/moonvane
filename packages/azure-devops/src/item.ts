@@ -19,8 +19,8 @@ export type WorkItemKey = { organization: string; id: number };
 /** Text as its author wrote it. The window builds it from allowed elements, never from its HTML. */
 export type RichText = { format: "html" | "markdown"; text: string };
 
-/** `avatar` names the person's picture, as a pull request's author's does. */
-export type WorkItemPerson = { name: string; avatar?: string; you?: true };
+/** `id` is theirs in the organization, to name them by; `avatar` names their picture, as a pull request's author's does. */
+export type WorkItemPerson = { name: string; id?: string; avatar?: string; you?: true };
 
 /** An item beside this one: its parent, a task of its own, or another task of its parent's. */
 export type NearItem = WorkItemKey & {
@@ -72,6 +72,8 @@ export type WorkItemDetails = NearItem & {
   attachments: { name: string; size: number | null; url: string }[];
   /** Why `category` or who `you` are is missing, when Azure DevOps didn't say. */
   failed: string | null;
+  /** Azure DevOps refused a change to its project from this sign-in, which may only read there. */
+  readOnly?: true;
   /** The item's page in Azure DevOps. */
   url: string;
 };
@@ -114,7 +116,8 @@ export function pictureOf(value: unknown): { organization: string; src: string }
 function personOf({ organization, you }: Reader, value: unknown): WorkItemPerson | null {
   if (!isObject(value)) return null;
   const name = isText(value.displayName) ? value.displayName : "Someone";
-  return { name, ...avatarOf(organization, value), ...(value.id === you && { you: true }) };
+  const { id } = value;
+  return { name, ...(isText(id) && { id }), ...avatarOf(organization, value), ...(id === you && { you: true }) };
 }
 
 function richTextOf(item: Json, field: string): RichText | null {
@@ -299,7 +302,12 @@ function attachmentsOf(organization: string, item: Json): WorkItemDetails["attac
 }
 
 /** Your id in an organization, which a guest account's profile id isn't. */
-function yourId(organization: string, auth: string, get: typeof fetch, known: KnownToItems["you"]): Promise<string> {
+export function yourId(
+  organization: string,
+  auth: string,
+  get: typeof fetch,
+  known: KnownToItems["you"],
+): Promise<string> {
   const asking =
     known.get(organization) ??
     getJson(`${orgUrl(organization)}/_apis/connectionData`, auth, get).then(({ authenticatedUser: user }) => {

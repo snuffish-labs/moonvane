@@ -1323,6 +1323,72 @@ describe("a work item you open", () => {
     expect(d.knownItem(KEY)?.title).toBe("Read 2");
   });
 
+  it("gets your comment once it was opened, one at a time, and none for the account before", async () => {
+    const posts: string[] = [];
+    let answer: (res: Response) => void = () => {};
+    const { d } = await opened([
+      [
+        "/comments?format=html",
+        () => {
+          posts.push("sent");
+          return new Promise<Response>((resolve) => {
+            answer = resolve;
+          });
+        },
+      ],
+    ]);
+    const reply = { draft: "d", text: "Yes", mentions: [] };
+    await expect(d.comment(KEY, reply)).rejects.toThrow("#9012 isn't open");
+    await d.item(KEY);
+    const sent = d.comment(KEY, reply);
+    await expect(d.comment(KEY, reply)).rejects.toThrow("already on its way");
+    await vi.waitFor(() => expect(posts).toEqual(["sent"]));
+    answer(Response.json({}));
+    expect(await sent).toEqual({ state: "sent" });
+    await d.signOut();
+    await expect(d.comment(KEY, reply)).rejects.toThrow("isn't open");
+    expect(posts).toEqual(["sent"]);
+  });
+
+  it("isn't sent the same comment again when no answer came, but a new one with the same words is", async () => {
+    let posts = 0;
+    let there: object[] | null = [];
+    let broken = true;
+    const { d } = await opened([
+      [
+        "/comments?format=html",
+        () => {
+          posts++;
+          if (!broken) return Response.json({});
+          there = null;
+          throw new TypeError("fetch failed");
+        },
+      ],
+      ["/comments?", () => (there ? Response.json({ comments: there }) : new Response("", { status: 503 }))],
+    ]);
+    await d.item(KEY);
+    const reply = { draft: "d", text: "Yes", mentions: [] };
+    expect((await d.comment(KEY, reply)).state).toBe("unsure");
+    there = [{ id: 7, text: "<div>Yes</div>", createdBy: { id: "me" } }];
+    broken = false;
+    // Signing in again, as after a sign-in that ran out, doesn't forget it.
+    await d.signIn({ kind: "token", token: "good" });
+    await d.item(KEY);
+    expect((await d.comment(KEY, reply)).state).toBe("sent");
+    expect(posts).toBe(1);
+    expect((await d.comment(KEY, { ...reply, draft: "later" })).state).toBe("sent");
+    expect(posts).toBe(2);
+  });
+
+  it("says that you may only read once Azure DevOps refused a comment, until you sign in again", async () => {
+    const { d } = await opened([["/comments?format=html", () => new Response("", { status: 403 })]]);
+    expect((await d.item(KEY)).readOnly).toBeUndefined();
+    expect(await d.comment(KEY, { draft: "d", text: "Yes", mentions: [] })).toMatchObject({ mayNot: "item" });
+    expect((await d.item(KEY)).readOnly).toBe(true);
+    await d.signIn({ kind: "token", token: "good" });
+    expect((await d.item(KEY)).readOnly).toBeUndefined();
+  });
+
   it("knows who you are anew after you sign in as someone else while one is read", async () => {
     let who = "me";
     const mine = { ...fields, "System.Title": "Retry", "System.AssignedTo": { id: "other", displayName: "Sam" } };
@@ -1339,7 +1405,7 @@ describe("a work item you open", () => {
     await before;
     expect(d.knownItem(KEY)).toBeNull();
     who = "other";
-    expect((await d.item(KEY)).assigned).toEqual({ name: "Sam", you: true });
+    expect((await d.item(KEY)).assigned).toEqual({ name: "Sam", id: "other", you: true });
   });
 
   it("asks for a picture again when the last sync's sign-in has run out", async () => {

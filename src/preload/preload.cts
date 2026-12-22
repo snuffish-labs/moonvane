@@ -165,6 +165,8 @@ const bridge: MoonVaneBridge = {
     known: (item) => ipcRenderer.invoke("item:known", item),
     read: (item) => ipcRenderer.invoke("item:read", item),
     picture: (organization, src) => ipcRenderer.invoke("item:picture", { organization, src }),
+    comment: (item, reply) =>
+      ipcRenderer.invoke("item:comment", { organization: item.organization, id: item.id, ...reply }),
   },
   pulls: {
     onChange: (fn, onError) => subscribe("pulls:changed", "pulls:get", fn, onError),

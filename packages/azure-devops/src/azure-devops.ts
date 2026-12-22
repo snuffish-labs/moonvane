@@ -27,7 +27,7 @@ import { type FirstRead, type FirstReadAsk, firstReadContext, firstReadOf, first
 import { FirstReads } from "./first-reads.js";
 import { SignInRefused } from "./get.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
-import { itemPicture, type KnownToItems, readItem, type WorkItemDetails, type WorkItemKey } from "./item.js";
+import { itemPicture, type KnownToItems, readItem, type WorkItemDetails, type WorkItemKey, yourId } from "./item.js";
 import { isLatestPush, pullIterations, pushesSince } from "./iterations.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { readable } from "./never-read.js";
@@ -85,6 +85,7 @@ import { readTeams } from "./sprint.js";
 import { type Asked, DevOpsSync, type SyncChild, type Synced, type Worked } from "./sync-child.js";
 import { pullThreads } from "./threads.js";
 import { type ViewedFile, ViewedFiles, viewedKey } from "./viewed.js";
+import { postComment, type ReplyTo, type Sent, type SentBefore } from "./write.js";
 
 /** The kept sign-in: `signInFile` over Electron's `safeStorage` in main. */
 type SignInStore = ReturnType<typeof signInFile>;
@@ -142,6 +143,12 @@ export class AzureDevOps {
   private itemReads = 0;
   /** What reads of items share. Each sign-in has its own, so a read from the one before never fills this one's. */
   private known: KnownToItems = { states: new Map(), you: new Map() };
+  /** Comments that got no answer, by draft: each is looked for before it is sent again, also after a new sign-in. */
+  private readonly unsure = new Map<string, SentBefore>();
+  /** The items a comment is on its way to, by `itemAt`. */
+  private readonly sending = new Set<string>();
+  /** The items this sign-in may only read, by `itemAt`, and the organizations, since Azure DevOps refused a change. */
+  private readOnly = new Set<string>();
   /** What you voted on and its head then, for the inbox's groups and the push your vote was on. */
   private readonly seenFile: string;
   /** Where MoonVane's clones of teammates' repositories and their PR worktrees live (decision 0012). */
@@ -321,6 +328,7 @@ export class AzureDevOps {
   private forgetItems(): void {
     this.items.clear();
     this.known = { states: new Map(), you: new Map() };
+    this.readOnly = new Set();
   }
 
   /** The PR inbox (plan M3, R3), each pull request with its first read, and your own with its threads to work through. */
@@ -377,13 +385,43 @@ export class AzureDevOps {
 
   /** A work item with all its page shows, read now (plan DO4). */
   async item(key: WorkItemKey): Promise<WorkItemDetails> {
-    const { known } = this;
+    const { known, readOnly } = this;
     const read = ++this.itemReads;
-    const item = await readItem(key, await this.auth(), this.deps.fetch, known);
+    const found = await readItem(key, await this.auth(), this.deps.fetch, known);
+    const item: WorkItemDetails =
+      readOnly.has(itemAt(key)) || readOnly.has(key.organization) ? { ...found, readOnly: true } : found;
     // Neither a read for another account nor one that a newer read has overtaken is kept.
     if (this.known === known && (this.items.get(itemAt(key))?.read ?? 0) < read)
       this.items.set(itemAt(key), { item, read });
     return item;
+  }
+
+  // A write to Azure DevOps: only your Send on the sheet that shows the comment sends it (decision 0059).
+  async comment(key: WorkItemKey, reply: ReplyTo): Promise<Sent> {
+    const at = itemAt(key);
+    const item = this.items.get(at)?.item;
+    if (!item) throw new Error(`#${key.id} isn't open, so nothing was sent`);
+    if (this.sending.has(at)) throw new Error(`A comment is already on its way to #${key.id}`);
+    const { known, unsure, readOnly } = this;
+    const { draft } = reply;
+    const where = `${item.organization} #${item.id}`;
+    this.sending.add(at);
+    try {
+      const auth = await this.auth();
+      const you = await yourId(item.organization, auth, this.deps.fetch, known.you);
+      // It would go out as someone else than who approved it.
+      if (this.known !== known) throw new Error("You signed in anew meanwhile, so nothing was sent");
+      const sent = await postComment(item, reply, unsure.get(draft) ?? null, you, auth, this.deps.fetch);
+      if (sent.state === "unsure") unsure.set(draft, sent.before);
+      // One refused now may still have arrived earlier.
+      else if (sent.state !== "refused") unsure.delete(draft);
+      if (sent.state === "refused" && sent.mayNot) readOnly.add(sent.mayNot === "any" ? item.organization : at);
+      if ("error" in sent) this.deps.log.warn(`azure devops: a comment on ${where} is ${sent.state}: ${sent.error}`);
+      else this.deps.log.info(`azure devops: a comment on ${where} is ${sent.state}`);
+      return sent;
+    } finally {
+      this.sending.delete(at);
+    }
   }
 
   /** A picture in a work item's text as a data URL; one outside the organization's attachments is refused. */
