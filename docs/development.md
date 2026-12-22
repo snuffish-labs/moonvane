@@ -243,10 +243,11 @@ After a change that shows in the loop, run:
 npm run demo
 ```
 
-It builds the window, plays one session from home to Review with the same stub bridge and example data, and encodes
-the frames with ffmpeg (it must be on your `PATH`) into `assets/readme/demo.webp` (Mocha) and
-`assets/readme/demo-latte.webp` (Latte), lossless animated WebP at 1200 wide. Its frames stay in `dist/demo` to look
-at. Commit the two files.
+It builds the window, plays one session from home to Review with the same stub bridge, then opens a teammate's pull
+request and the sprint board. The example data is in `scripts/demo-data.ts`. The frames become
+`assets/readme/demo.webp` (Mocha) and `assets/readme/demo-latte.webp` (Latte) with ffmpeg (it must be on your `PATH`):
+lossless animated WebP at 1200 wide, about half a minute long. They stay in `dist/demo` to look at. Commit the two
+files, and when the loop shows something new, change its description in `README.md` too.
 
 ### The social preview
 
