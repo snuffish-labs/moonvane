@@ -47,7 +47,8 @@ The review has four tabs. Tab and ⇧Tab step through them, unless you are typin
 
 The walkthrough explains the change in at most eight steps. Each has a few sentences, the real lines from the diff with
 Claude's notes under them, and sometimes a likely bug or a question worth asking. J and K go to the next and previous
-step, ↵ opens its lines in Files, and C drafts a comment on them without leaving the step. A pull request Claude read
+step, ↵ opens its lines in Files, and C drafts a comment on them without leaving the step. **Start with the riskiest file** (S), at the
+right, opens the file with the first likely bug; once you have viewed a file, it continues where you left off. A pull request Claude read
 before it wrote walkthroughs shows where to look and what changed by chapter instead, and ↵ starts with the riskiest
 file.
 

@@ -4,22 +4,11 @@ import { type KeyboardEvent, useEffect, useRef } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { PrPicture } from "../../ui/components/PrPicture.js";
 import { Spark } from "../../ui/components/Spark.js";
-import { StatusRing } from "../../ui/components/StatusRing.js";
-import { isGenerated } from "../review/generated.js";
-import type { FileComments } from "../review/ReviewView.js";
+import type { FileComments, Viewed } from "../review/ReviewView.js";
 import { backToWriting } from "../review/range.js";
-import { Description, Details } from "./About.js";
-import { Avatar } from "./Avatar.js";
+import { Description } from "./About.js";
+import { OverviewSide, startOf } from "./OverviewSide.js";
 import { StepFoot, StepList, StepView } from "./Steps.js";
-
-/** A vote in Azure DevOps's own words, lower case as the board writes them in the reviewers list. */
-const VOTES: Record<number, string> = {
-  10: "approved",
-  5: "approved with suggestions",
-  0: "no vote",
-  [-5]: "waiting for author",
-  [-10]: "rejected",
-};
 
 /** What a chapter changes: its files' lines added and removed, as the review's diff counts them. */
 function linesOf(chapter: Chapter, files: FileDiff[]) {
@@ -115,15 +104,15 @@ function ReadBody(props: { read: FirstRead | null; files: FileDiff[]; onShow: (p
 /**
  * The Overview tab of a pull request's review (board PRD-Overview, plan WO3): what the pull request does in a sentence,
  * its description, and Claude's walkthrough of it step by step, beside your review so far, the policies and the
- * reviewers. J and K step, ↵ opens the step's lines in Files and C drafts a comment on them. A read without steps
- * shows where to look (its suggested comments) and what changed by chapter, and ↵ starts with the riskiest file: the
- * first in Claude's order.
+ * reviewers. J and K step, ↵ opens the step's lines in Files and C drafts a comment on them; S starts with the
+ * riskiest file or goes on where you left off. A read without steps shows where to look (its suggested comments) and
+ * what changed by chapter, and there ↵ starts.
  */
 export function OverviewTab(props: {
   pull: InboxPull;
   files: FileDiff[];
-  /** Files you have viewed, and your draft comments. */
-  viewed: number;
+  viewed: Viewed;
+  /** Your draft comments. */
   drafts: number;
   now: number;
   /** The open step of the walkthrough, from 0. */
@@ -142,7 +131,7 @@ export function OverviewTab(props: {
   const walk = read?.walk ?? null;
   const at = Math.min(step, (walk?.steps.length ?? 1) - 1);
   const open = walk?.steps[at];
-  const first = files[0]?.path;
+  const first = startOf(pull, files, viewed)?.path ?? files[0]?.path;
   const root = useRef<HTMLElement>(null);
   useEffect(() => root.current?.focus(), []);
   // The review's keys go on from the step, not from the row or button that opened it.
@@ -152,13 +141,15 @@ export function OverviewTab(props: {
     onStep(to);
     root.current?.focus();
   };
-  const start = () => (open ? onShow(open.path, open.from) : first && onShow(first));
+  const start = () => first && onShow(first);
+  const showStep = () => (open ? onShow(open.path, open.from) : start());
   const keys: Record<string, () => void> = {
-    enter: start,
+    enter: showStep,
     ...(walk &&
       open && {
         j: () => goTo(Math.min(at + 1, walk.steps.length - 1)),
         k: () => goTo(Math.max(at - 1, 0)),
+        s: start,
         // The step's own button, which knows the lines it shows.
         c: () => root.current?.querySelector<HTMLButtonElement>(".kd-tour-file button")?.click(),
       }),
@@ -173,7 +164,6 @@ export function OverviewTab(props: {
     e.stopPropagation();
     act();
   };
-  const mine = pull.reviewers.find((r) => r.id === pull.me);
   return (
     <section ref={root} className="kd-overview" aria-label="Overview tab" tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="kd-overview-main">
@@ -201,59 +191,22 @@ export function OverviewTab(props: {
                 comments={commentsOn(open.path)}
                 mac={mac}
               />
-              <StepFoot steps={walk.steps} at={at} onAt={goTo} onOpen={start} />
+              <StepFoot steps={walk.steps} at={at} onAt={goTo} onOpen={showStep} />
             </div>
           </div>
         ) : (
           <ReadBody read={read} files={files} onShow={onShow} />
         )}
       </div>
-      <aside className="kd-overview-side" aria-label="Your review">
-        <h3 className="kd-pulls-caps">Your review</h3>
-        <p className="kd-overview-line">
-          {viewed} of {files.filter((f) => !isGenerated(f)).length} files viewed
-        </p>
-        <p className="kd-overview-line">{drafts === 1 ? "1 comment drafted" : `${drafts} comments drafted`}</p>
-        <p className="kd-overview-line">{mine && mine.vote !== 0 ? `You voted: ${VOTES[mine.vote]}` : "No vote yet"}</p>
-        {first && (
-          <Button variant="primary" {...(!walk && { kbd: "↵" })} onClick={() => onShow(first)}>
-            Start with the riskiest file
-          </Button>
-        )}
-        <Details pull={pull} now={now} />
-        <h3 className="kd-pulls-caps">Policies</h3>
-        {"error" in pull.checks ? (
-          <p className="kd-pulls-error">Couldn't read the checks: {pull.checks.error}</p>
-        ) : (
-          <ul className="kd-pulls-policies">
-            {pull.checks.list.map((p, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: one sync's list, never reordered; names can repeat.
-              <li key={i}>
-                <StatusRing state={p.state === "passed" ? "done" : "idle"} size={12} />
-                {p.name}
-              </li>
-            ))}
-          </ul>
-        )}
-        <h3 className="kd-pulls-caps">Reviewers</h3>
-        <ul className="kd-pulls-reviewers">
-          {pull.reviewers.map((r) => (
-            <li key={r.id} className="kd-pulls-reviewer">
-              <Avatar name={r.name} avatar={r.avatar} />
-              <span className="kd-pulls-reviewer-name">
-                {r.id === pull.me ? "You" : r.name}
-                {r.required && " · required"}
-              </span>
-              <span className="kd-pulls-vote" data-vote={r.vote}>
-                {VOTES[r.vote]}
-              </span>
-            </li>
-          ))}
-        </ul>
-        <p className="kd-threads-meta kd-overview-foot">
-          Claude reads the branch; nothing in it runs. It cannot push, comment or vote.
-        </p>
-      </aside>
+      <OverviewSide
+        pull={pull}
+        files={files}
+        viewed={viewed}
+        drafts={drafts}
+        now={now}
+        startKey={walk ? "S" : "↵"}
+        onShow={onShow}
+      />
     </section>
   );
 }

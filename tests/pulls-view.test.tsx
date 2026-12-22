@@ -1804,7 +1804,8 @@ describe("the pull request inbox", () => {
       "What changedPayments retry1 file+1−1",
     );
     const yours = within(overview).getByRole("complementary", { name: "Your review" });
-    expect(yours.textContent).toContain("0 of 1 files viewed0 comments draftedNo vote yet");
+    expect(yours.textContent).toContain("0 of 1 files viewed~5 of 5 min left");
+    expect(yours.textContent).toContain("Your reviewNo vote yet");
     // ↵ on a fold in the description opens the fold.
     const fold = within(overview).getByText("How to test");
     expect(fireEvent.keyDown(fold, { key: "Enter" })).toBe(true);
@@ -2135,14 +2136,17 @@ describe("the pull request inbox", () => {
     expect(onReviewing).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     await screen.findByRole("article", { name: "src/pay.ts" });
-    expect(onReviewing).toHaveBeenLastCalledWith({
-      id: 1,
-      title: pull(1, "waiting").title,
-      drafts: 0,
-      files: { viewed: 0, all: 1 },
-      landed: null,
-      zen: false,
-    });
+    // The report goes out in an effect, which can run just after the file is on screen.
+    await waitFor(() =>
+      expect(onReviewing).toHaveBeenLastCalledWith({
+        id: 1,
+        title: pull(1, "waiting").title,
+        drafts: 0,
+        files: { viewed: 0, all: 1 },
+        landed: null,
+        zen: false,
+      }),
+    );
     fireEvent.keyDown(screen.getByRole("button", { name: /^Suggested comment/ }), { key: "a" });
     expect(onReviewing).toHaveBeenLastCalledWith({
       id: 1,

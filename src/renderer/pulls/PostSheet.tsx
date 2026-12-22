@@ -61,11 +61,17 @@ function sendLabel(comments: number, threads: number): string {
  * The header's Finish review (board V-PR, decision 0035): one primary split button with how many drafts it sends and
  * its key. The button opens the sheet with no vote picked; its ▾ lists the four votes, each opening it with that one.
  */
-export function FinishReview(props: { drafts: number; mac: boolean; onFinish: (vote: PostVote | null) => void }) {
-  const { drafts, mac, onFinish } = props;
+export function FinishReview(props: {
+  drafts: number;
+  mac: boolean;
+  /** Secondary where another action comes first: Overview, while files are left to read. */
+  variant: "primary" | "secondary";
+  onFinish: (vote: PostVote | null) => void;
+}) {
+  const { drafts, mac, variant, onFinish } = props;
   return (
     <div className="kd-finish">
-      <Button variant="primary" kbd={modKey(mac, "↵", true)} onClick={() => onFinish(null)}>
+      <Button variant={variant} kbd={modKey(mac, "↵", true)} onClick={() => onFinish(null)}>
         Finish review
         {drafts > 0 && (
           <span className="kd-finish-count">
@@ -75,7 +81,7 @@ export function FinishReview(props: { drafts: number; mac: boolean; onFinish: (v
         )}
       </Button>
       <Menu>
-        <MenuTrigger className="kd-button kd-finish-votes" data-variant="primary" aria-label="Finish with a vote">
+        <MenuTrigger className="kd-button kd-finish-votes" data-variant={variant} aria-label="Finish with a vote">
           ▾
         </MenuTrigger>
         {/* The menu sits inside the review, whose Esc goes back to the inbox and whose single keys act. */}

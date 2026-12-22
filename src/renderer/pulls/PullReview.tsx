@@ -49,8 +49,10 @@ import { IterationsTab } from "./Iterations.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
+import { startOf } from "./OverviewSide.js";
 import { usePeek } from "./Peek.js";
 import { FinishReview, PostSheet, type SheetSettle } from "./PostSheet.js";
+import { progressOf } from "./progress.js";
 import { AskBox, changedOnly, useAskedComments, useAskPlaces, useChanged, useQuestion } from "./ReviewChat.js";
 import { inReadOrder } from "./read-order.js";
 import { useSuggestions } from "./Suggestions.js";
@@ -719,7 +721,7 @@ export function PullReview({
   // Generated files leave the count (decision 0037): "n of m viewed" counts only the files to read.
   const seen = listed.filter((f) => !isGenerated(f) && isViewed(viewed, f)).length;
   // Overview counts every file in the pull request, even while Files is narrowed to one chapter.
-  const totalSeen = files.filter((f) => !isGenerated(f) && isViewed(viewed, f)).length;
+  const totalSeen = progressOf(files, null, viewed, false).seen;
   useReport(onReviewing, {
     id,
     title: pull.title,
@@ -839,8 +841,10 @@ export function PullReview({
               {pull.author.name}
             </span>
             <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
-            <Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />
-            <FinishReview
+            <HeadEnd
+              onOverview={tab === "overview"}
+              left={startOf(pull, files, viewed) !== undefined}
+              progress={<Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />}
               drafts={sendable.length + settling.settles.length}
               mac={mac}
               onFinish={(vote) => setPosting({ vote })}
@@ -873,7 +877,7 @@ export function PullReview({
         <OverviewTab
           pull={pull}
           files={files}
-          viewed={totalSeen}
+          viewed={viewed}
           drafts={drafts.length}
           now={now}
           step={step}
@@ -1123,6 +1127,7 @@ const overviewKeys = (mac: boolean, steps: boolean): [string, string][] => [
         ["J K", "step"],
         ["↵", "Files"],
         ["C", "comment"],
+        ["S", "start"],
       ] satisfies [string, string][])
     : ([["↵", "riskiest file"]] satisfies [string, string][])),
   [modKey(mac, "↵", true), "finish review"],
@@ -1207,9 +1212,27 @@ export function useFocusOnOpen(root: RefObject<HTMLElement | null>, active: bool
 /** What a read holds, or `none` until it is read (or when it can't be). */
 const readyOr = <T,>(read: Loading<T>, none: T) => (read.state === "ready" ? read.value : none);
 /**
- * How far through the review you are (plan RX9): a ring filled by the share of files viewed, then the count and, with
- * Claude's chapters, the minutes of those not done yet. Generated files count in neither (decision 0037).
+ * The header's end: how far you are, and Finish review. Overview says how far in its right column, where the one
+ * primary action is until no file is `left`.
  */
+function HeadEnd(props: {
+  onOverview: boolean;
+  left: boolean;
+  progress: ReactNode;
+  drafts: number;
+  mac: boolean;
+  onFinish: (vote: PostVote | null) => void;
+}) {
+  const { onOverview, left, progress, ...finish } = props;
+  return (
+    <>
+      {!onOverview && progress}
+      <FinishReview {...finish} variant={onOverview && left ? "secondary" : "primary"} />
+    </>
+  );
+}
+
+/** How far through the review you are (plan RX9), in the header: a ring filled by the share of files viewed, in words. */
 function Progress(props: {
   loaded: Loading<FileDiff[]>;
   narrowed: boolean;
@@ -1218,17 +1241,7 @@ function Progress(props: {
 }) {
   const { loaded, narrowed, chapters, viewed } = props;
   if (loaded.state !== "ready") return null;
-  const files = loaded.value.filter((f) => !isGenerated(f));
-  const seen = files.filter((f) => isViewed(viewed, f)).length;
-  // A chapter is done once each of its files to read is viewed, as its ring in the walkthrough is. A file outside a
-  // range of pushes (Iterations' Open in Files) keeps its chapter's minutes until it was viewed in the whole diff;
-  // outside the whole diff (a later push dropped it) there is nothing left to read. A "skim" chapter is 0 minutes.
-  const read = (path: string) => {
-    const file = loaded.value.find((f) => f.path === path);
-    if (!file) return !narrowed || viewed.has(path) || isGenerated({ path });
-    return isGenerated(file) || isViewed(viewed, file);
-  };
-  const left = chapters?.filter((c) => !c.paths.every(read)).reduce((sum, c) => sum + c.minutes, 0);
+  const { seen, files, minutes } = progressOf(loaded.value, chapters, viewed, narrowed);
   return (
     <span className="kd-pull-progress">
       <svg className="kd-pull-progress-ring" width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
@@ -1238,11 +1251,11 @@ function Progress(props: {
           cy="8"
           r="6.25"
           pathLength={100}
-          strokeDasharray={`${files.length === 0 ? 0 : (seen / files.length) * 100} 100`}
+          strokeDasharray={`${files === 0 ? 0 : (seen / files) * 100} 100`}
           transform="rotate(-90 8 8)"
         />
       </svg>
-      {seen} of {files.length} viewed{left !== undefined && ` · ~${left} min left`}
+      {seen} of {files} viewed{minutes && ` · ~${minutes.left} min left`}
     </span>
   );
 }
