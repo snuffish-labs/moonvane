@@ -1,0 +1,175 @@
+/* What a turn did, on top of Claude's answer (DESIGN.md "Chat text"). Its columns follow its own width. */
+.kd-receipt {
+  container: kd-receipt / inline-size;
+}
+.kd-receipt-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--space-4);
+  border-bottom: var(--rule) solid var(--line-frame);
+}
+.kd-receipt-group {
+  min-width: 0;
+  padding: var(--space-3) 0;
+  border-top: var(--rule) solid var(--line-frame);
+}
+.kd-receipt-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+  color: var(--fg);
+  font: 700 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-receipt-aside,
+.kd-receipt-names,
+.kd-receipt-row {
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-receipt-names {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kd-receipt-group ul,
+.kd-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-receipt-group ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.kd-receipt-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+.kd-receipt-row > *,
+.kd-step > * {
+  flex: none;
+}
+.kd-receipt-row > svg,
+.kd-step > svg {
+  align-self: center;
+}
+.kd-receipt-row > .kd-receipt-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* What a subagent was asked is a sentence, so it wraps. */
+.kd-receipt-group[data-kind="asked"] .kd-receipt-label {
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  white-space: normal;
+}
+.kd-receipt-row .kd-file-link {
+  color: inherit;
+  text-decoration: none;
+}
+.kd-receipt-row .kd-file-link:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+.kd-receipt-row .kd-file-link:focus-visible {
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-receipt-mark {
+  width: var(--ring-sm);
+  text-align: center;
+}
+.kd-receipt-mark[data-status="done"] {
+  color: var(--done);
+}
+:is(.kd-receipt, .kd-steps) [data-status="error"] {
+  color: var(--error);
+}
+.kd-receipt-more,
+.kd-steps-toggle {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--accent);
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-receipt-more {
+  font-size: var(--text-sm);
+}
+:is(.kd-receipt-more, .kd-steps-toggle):hover {
+  text-decoration: underline;
+  text-underline-offset: var(--space-half);
+}
+:is(.kd-receipt-more, .kd-steps-toggle):focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+.kd-step {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: var(--rule) solid var(--line);
+  color: var(--fg-2);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-step-verb {
+  width: var(--space-16);
+  color: var(--fg);
+}
+.kd-step > .kd-step-detail {
+  flex: 1;
+  min-width: 0;
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  overflow-wrap: anywhere;
+}
+/* What Claude thought or wrote on the way stands in line with the calls' verbs. */
+.kd-step:is([data-kind="thinking"], [data-kind="remark"]) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding-left: calc(var(--ring-sm) + var(--space-2));
+}
+.kd-step > strong {
+  color: var(--fg);
+  font-weight: 700;
+}
+.kd-step > .kd-md > :last-child {
+  margin-bottom: 0;
+}
+.kd-step > p {
+  max-width: var(--chat-text);
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A container query can't read a token, so 400px and 720px are written out. */
+@container kd-receipt (min-width: 400px) {
+  .kd-receipt-groups {
+    grid-template-columns: minmax(0, 162fr) minmax(0, 246fr);
+  }
+  .kd-receipt-group:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@container kd-receipt (min-width: 720px) {
+  .kd-receipt-groups {
+    display: flex;
+  }
+  .kd-receipt-group {
+    flex: 1 1 0;
+  }
+  .kd-receipt-group[data-kind="ran"] {
+    flex-grow: 1.4;
+  }
+}

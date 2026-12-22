@@ -2,8 +2,9 @@
 // blobs fetched from Azure DevOps into a cache repository in the profile, and diffed as two git trees, so the view
 // gets the same `FileDiff`s as a session's review. No Electron import: main passes `fetch` in.
 
-import { diffTrees, type FileDiff, hasBlob, storeBlob, treeOf } from "@moonvane/core/diff";
+import { blobLines, diffTrees, type FileDiff, hasBlob, storeBlob, treeOf } from "@moonvane/core/diff";
 import { get, iterationChanges, latestIteration, type PullRef, repoUrl } from "./get.js";
+import type { PostComment } from "./post.js";
 
 /**
  * Two pushes to compare (plan M3 IT3): what changed from iteration `from` (0: the target branch) to iteration `to`.
@@ -81,4 +82,29 @@ export async function pullDiff(
     changes.flatMap((c) => (c.blob ? [{ path: c.path, blob: c.blob }] : [])),
   );
   return diffTrees(repo, before, after);
+}
+
+/**
+ * `comments` with where each new thread's last line ends in the latest push, which Azure DevOps needs to mark that line
+ * whole. A line a newer push took away gets none: its thread still goes on its lines, with the last one unmarked.
+ */
+export async function withLineEnds(
+  ref: PullRef,
+  comments: readonly PostComment[],
+  auth: string,
+  fetcher: typeof fetch,
+  repo: string,
+): Promise<PostComment[]> {
+  if (comments.every((c) => c.thread !== undefined)) return [...comments];
+  const changes = await changesOf(ref, null, auth, fetcher);
+  const ended: PostComment[] = [];
+  for (const c of comments) {
+    const change = c.thread === undefined ? changes.find((x) => x.path === c.path) : undefined;
+    const blob = c.removed ? change?.oldBlob : change?.blob;
+    if (blob) await fetchBlob(repoUrl(ref), blob, auth, fetcher, repo);
+    const last = blob ? (await blobLines(repo, blob))[(c.end ?? c.line) - 1] : undefined;
+    // The \r of a Windows line end isn't part of the line.
+    ended.push(last === undefined ? c : { ...c, endOffset: last.replace(/\r$/, "").length + 1 });
+  }
+  return ended;
 }

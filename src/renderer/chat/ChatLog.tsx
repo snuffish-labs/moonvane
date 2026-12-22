@@ -1,4 +1,4 @@
-import type { TurnInfo } from "@moonvane/core/protocol";
+import { STEERED_FLAG, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { type ReactNode, type UIEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -6,16 +6,7 @@ import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
 import { ResultLine } from "./Markdown.js";
-import {
-  finalReplies,
-  groupTurns,
-  nowDoing,
-  type ToolResults,
-  type Turn,
-  toolResults,
-  turnEnding,
-  turnResult,
-} from "./turn.js";
+import { groupTurns, nowDoing, type ToolResults, type Turn, toolResults, turnEnding, turnResult } from "./turn.js";
 import { isYours, SessionNote, UserMessage } from "./UserMessage.js";
 import { useWaited } from "./WaitingBand.js";
 
@@ -27,7 +18,8 @@ const TICK_MS = 500;
 
 /** What Claude is doing now, from the newest part of the conversation. */
 export function phaseOf(messages: readonly UIMessage[], results: ToolResults, quietMs: number): string {
-  const last = messages.at(-1);
+  // Your message sent into the running turn doesn't change what Claude is doing.
+  const last = messages.findLast((m) => !m.metadata?.[STEERED_FLAG]);
   const part = last?.role === "assistant" ? last.parts.at(-1) : undefined;
   if (!part) return "Starting";
   if (part.type === "tool-call" || part.type === "tool-result") {
@@ -141,15 +133,14 @@ interface ChatLogProps {
 export function ChatLog(props: ChatLogProps) {
   const { messages, busy, working } = props;
   const results = useMemo(() => toolResults(messages), [messages]);
-  const replies = useMemo(() => finalReplies(messages, busy), [messages, busy]);
   const turns = useMemo(() => groupTurns(messages), [messages]);
   // A `! <cmd>` run has no turn times, so its line counts from when the chat went busy.
   const [busySince, setBusySince] = useState(() => Date.now());
   useEffect(() => {
     if (busy) setBusySince(Date.now());
   }, [busy]);
-  const open = busy ? (turns.findLast((t) => t.info && t.info.endedAt === undefined) ?? turns.at(-1)) : undefined;
-  const running = working ? open : undefined;
+  // A surface reply can add a turn while the one before it still runs.
+  const live = busy ? (turns.findLast((t) => t.info && t.info.endedAt === undefined) ?? turns.at(-1)) : undefined;
   const end = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
@@ -170,17 +161,15 @@ export function ChatLog(props: ChatLogProps) {
     return () => resized.disconnect();
   }, []);
 
-  const message = (m: UIMessage, result: string | null) => {
-    if (m.role === "assistant") {
-      const live = busy && m === messages.at(-1);
-      return <ClaudeTurn key={m.id} message={m} results={results} live={live} replies={replies} result={result} />;
-    }
-    if (m.role === "user") return <UserMessage key={m.id} message={m} onRewind={props.onRewind} />;
-    return <SessionNote key={m.id} message={m} />;
-  };
+  const yours = (m: UIMessage) =>
+    m.role === "user" ? (
+      <UserMessage key={m.id} message={m} onRewind={props.onRewind} />
+    ) : (
+      <SessionNote key={m.id} message={m} />
+    );
 
   const row = (t: Turn) => {
-    const isRunning = t === running;
+    const isRunning = working && t === live;
     const result = turnResult(t);
     // Your messages sent into the running turn stand on your side too, though Claude read them midway.
     const mine = t.rest.filter(isYours);
@@ -192,12 +181,12 @@ export function ChatLog(props: ChatLogProps) {
             {(t.user || mine.length > 0) && (
               <div className="kd-turn-words">
                 <h3 className="kd-sr-only">You</h3>
-                {t.user && message(t.user, null)}
-                {mine.map((m) => message(m, null))}
+                {t.user && yours(t.user)}
+                {mine.map(yours)}
               </div>
             )}
             {isRunning && <Working since={t.info?.startedAt ?? busySince} onStop={props.onStop} />}
-            {props.waiting && t === open && <WaitsForYou {...props.waiting} />}
+            {props.waiting && t === live && <WaitsForYou {...props.waiting} />}
             {t.info && <Ending info={t.info} />}
           </div>
         </div>
@@ -205,7 +194,9 @@ export function ChatLog(props: ChatLogProps) {
           {(isRunning || claudes.length > 0) && <h3 className="kd-sr-only">Claude</h3>}
           {isRunning && <Now messages={messages} results={results} />}
           {result && <ResultLine source={result.source} />}
-          {claudes.map((m) => message(m, result?.key ?? null))}
+          {claudes.length > 0 && (
+            <ClaudeTurn messages={claudes} results={results} live={t === live} result={result?.key ?? null} />
+          )}
         </div>
       </div>
     );

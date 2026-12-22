@@ -2,20 +2,21 @@
 import { STEERED_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import { ClaudeTurn } from "../src/renderer/chat/ClaudeTurn.js";
+import { FileLinkContext } from "../src/renderer/chat/Markdown.js";
 import {
-  finalReplies,
   groupTurns,
   nowDoing,
   type ToolCall,
-  toolLine,
+  type ToolResults,
+  toolDetail,
   toolResults,
-  turnBlocks,
   turnEnding,
   turnResult,
 } from "../src/renderer/chat/turn.js";
+import { receiptGroups, turnParts } from "../src/renderer/chat/turn-steps.js";
 
 afterEach(cleanup);
 
@@ -34,18 +35,12 @@ const you = (id: string, content: string): UIMessage => ({ id, role: "user", par
 
 const read = (id: string) => call(id, "Read", { file_path: `src/${id}.ts` });
 
-describe("toolLine", () => {
-  it("names the tool and what it touched, cut at 120 characters", () => {
-    expect(toolLine(call("1", "Bash", { command: "npm test" }))).toBe("Bash · npm test");
-    expect(toolLine(call("2", "Bash", { command: "x".repeat(200) }))).toBe(`Bash · ${"x".repeat(120)}…`);
-  });
-
-  it("says a screen waits for Send, and what a subagent was asked", () => {
-    expect(toolLine(call("1", "mcp__vc__show_screen", { file: "pick.html" }))).toBe(
-      "show_screen · pick.html · waiting for Send",
-    );
-    expect(toolLine(call("2", "Agent", { subagent_type: "Explore", description: "Find the hub" }))).toBe(
-      "Agent · Explore · Find the hub",
+describe("toolDetail", () => {
+  it("is what the call was on, cut at 120 characters", () => {
+    expect(toolDetail(call("1", "Bash", { command: "npm test" }))).toBe("npm test");
+    expect(toolDetail(call("2", "Bash", { command: "x".repeat(200) }))).toBe(`${"x".repeat(120)}…`);
+    expect(toolDetail(call("3", "Agent", { subagent_type: "Explore", description: "Find the hub" }))).toBe(
+      "Find the hub",
     );
   });
 
@@ -57,41 +52,141 @@ describe("toolLine", () => {
       arguments: '{"file_pa',
       state: "input-streaming",
     };
-    expect(toolLine(streaming)).toBe("Read");
+    expect(toolDetail(streaming)).toBe("Read");
   });
 });
 
-describe("turnBlocks", () => {
-  it("folds three or more calls in a row, and keeps a screen waiting for Send out of the fold", () => {
-    const screenCall = call("s", "mcp__vc__show_screen", { file: "a.html" });
-    const message = claude("m", [read("a"), read("b"), screenCall, read("c"), read("d"), read("e")]);
-    expect(turnBlocks(message, false, new Set()).map((b) => b.kind)).toEqual(["tool", "tool", "tool", "group"]);
+const surface = (id: string, dsl: string, name = "surface_open") => call(id, `mcp__kladler_ui__${name}`, { dsl });
+const bash = (id: string, command = id) => call(id, "Bash", { command });
+
+describe("turnParts", () => {
+  const keys = (messages: UIMessage[]) => {
+    const { steps, shown } = turnParts(messages);
+    return { steps: steps.map((s) => `${s.kind} ${s.key}`), shown: shown.map((s) => `${s.kind} ${s.key}`) };
+  };
+
+  it("lists every call, thought and remark in order, over all of the turn's messages", () => {
+    const thought: MessagePart = { type: "thinking", content: "Hm" };
+    const first = claude("a", [thought, said("I'll look."), read("x"), { type: "thinking", content: " " }]);
+    expect(keys([first, claude("b", [bash("y"), said("Done.")])])).toEqual({
+      steps: ["thinking a:0", "remark a:1", "call a:2", "call b:0"],
+      shown: ["text b:1"],
+    });
   });
 
-  it("drops AskUserQuestion and empty text without splitting a run, and names Claude once", () => {
+  it("keeps the newest text in the open even when a call follows it, and leaves AskUserQuestion to its card", () => {
     const ask = call("q", "AskUserQuestion", {});
-    const message = claude("m", [said("First"), read("a"), said("  "), ask, read("b"), read("c"), said("Second")]);
-    const blocks = turnBlocks(message, false, new Set());
-    expect(blocks.map((b) => b.kind)).toEqual(["text", "group", "text"]);
+    expect(keys([claude("a", [said("Looking."), ask, read("x")])])).toEqual({
+      steps: ["call a:2"],
+      shown: ["text a:0"],
+    });
   });
 
-  it("shows an empty thinking block only while it is the live part", () => {
-    const message = claude("m", [said("Hi"), { type: "thinking", content: "" }]);
-    expect(turnBlocks(message, true, new Set()).map((b) => b.kind)).toEqual(["text", "thinking"]);
-    expect(turnBlocks(message, false, new Set()).map((b) => b.kind)).toEqual(["text"]);
+  it.each([
+    ["of several lines", [said("One.\n\nTwo."), read("x"), said("Done.")]],
+    ["that is long", [said("x".repeat(201)), read("x"), said("Done.")]],
+    ["that leads up to a question", [said("Two ways to go."), call("q", "AskUserQuestion", {}), said("Done.")]],
+    ["with no call right after it", [said("All good."), { type: "thinking", content: "Hm" } as const, said("Done.")]],
+  ])("keeps an earlier text %s in the open", (_, parts) => {
+    expect(keys([claude("a", parts)]).shown).toContain("text a:0");
+  });
+
+  it("keeps the answer in the open when Claude Code goes on by itself after it", () => {
+    const resumed = claude("b", [read("x"), said("The build finished too.")]);
+    expect(keys([claude("a", [said("All 212 tests pass.")]), resumed]).shown).toEqual(["text a:0", "text b:1"]);
+  });
+
+  it("keeps the session's notes between the texts", () => {
+    const note: UIMessage = { id: "n", role: "system", parts: [said("Overloaded")] };
+    expect(keys([claude("a", [said("Hi.")]), note]).shown).toEqual(["text a:0", "note n"]);
   });
 });
 
-describe("finalReplies", () => {
-  it("marks each finished turn's last text, not the one still running", () => {
-    const messages = [
-      you("u1", "Go"),
-      claude("a1", [said("Looking"), read("a"), said("Done")]),
-      you("u2", "More"),
-      claude("a2", [said("On it")]),
+describe("receiptGroups", () => {
+  const edit = (id: string, path: string) => call(id, "Edit", { file_path: path });
+  const done = () => "done" as const;
+
+  it("sorts calls into Changed, Ran, Asked and Read, in that order, and leaves empty groups out", () => {
+    const agent = call("g", "Agent", { description: "Find every price" });
+    const calls = [read("a"), agent, bash("npm test"), edit("e", "/w/src/vat.ts")];
+    expect(receiptGroups(calls, done).map((g) => g.head)).toEqual([
+      "Changed 1 file",
+      "Ran 1 command",
+      "Asked a subagent",
+      "Read 1 file",
+    ]);
+    expect(receiptGroups([read("a")], done).map((g) => g.kind)).toEqual(["read"]);
+  });
+
+  it("has a row for each file once, with its folder only where two share a name", () => {
+    const calls = [
+      edit("1", "/w/a/index.ts"),
+      edit("2", "/w/b/index.ts"),
+      edit("3", "/w/a/vat.ts"),
+      edit("4", "/w/a/vat.ts"),
     ];
-    expect([...finalReplies(messages, true)]).toEqual(["a1:2"]);
-    expect([...finalReplies(messages, false)]).toEqual(["a1:2", "a2:0"]);
+    const [changed] = receiptGroups(calls, done);
+    expect(changed?.head).toBe("Changed 3 files");
+    expect(changed?.rows.map((r) => [r.label, r.path])).toEqual([
+      ["a/index.ts", "/w/a/index.ts"],
+      ["b/index.ts", "/w/b/index.ts"],
+      ["vat.ts", "/w/a/vat.ts"],
+    ]);
+  });
+
+  it("tells files apart by as many folders as it takes", () => {
+    const calls = [edit("1", "/w/core/src/index.ts"), edit("2", "/w/dsl/src/index.ts")];
+    expect(receiptGroups(calls, done)[0]?.rows.map((r) => r.label)).toEqual(["core/src/index.ts", "dsl/src/index.ts"]);
+  });
+
+  it("counts as changed only what an edit went through on", () => {
+    const calls = [edit("1", "/w/vat.ts"), call("2", "Edit", {})];
+    const head = (status: (c: ToolCall) => "done" | "error" | "running") => receiptGroups(calls, status)[0]?.head;
+    expect(head((c) => (c.id === "1" ? "done" : "running"))).toBe("Changed 1 file");
+    expect(head(() => "running")).toBe("Changing 2 files");
+    expect(head(() => "error")).toBe("Changed nothing");
+  });
+
+  it("says an edit failed even when the next one of that file went well", () => {
+    const calls = [edit("1", "/w/vat.ts"), edit("2", "/w/vat.ts")];
+    const [changed] = receiptGroups(calls, (c) => (c.id === "1" ? "error" : "done"));
+    expect(changed?.rows).toMatchObject([{ status: "done", failed: 1 }]);
+  });
+
+  it("names a surface by its title, once however often it was patched", () => {
+    const calls = [
+      surface("1", 'surface "cart" title="Cart, two ways" {}'),
+      surface("2", 'patch "cart" {}', "surface_patch"),
+      edit("3", "/w/vat.ts"),
+    ];
+    const [changed] = receiptGroups(calls, done);
+    expect(changed?.head).toBe("Changed 1 file, 1 surface");
+    expect(changed?.rows.map((r) => r.label)).toEqual(["Cart, two ways", "vat.ts"]);
+  });
+
+  it("shows six rows, always with the failed and the running ones, and counts the rest", () => {
+    const calls = Array.from({ length: 10 }, (_, i) => bash(`c${i}`));
+    const [ran] = receiptGroups(calls, (c) => (c.id === "c0" ? "error" : c.id === "c1" ? "running" : "done"));
+    expect(ran?.head).toBe("Ran 9, running 1");
+    expect(ran?.rows.map((r) => r.label)).toEqual(["c0", "c1", "c6", "c7", "c8", "c9"]);
+    expect(ran?.more).toBe(4);
+    const [failed] = receiptGroups(calls, () => "error");
+    expect([failed?.rows.length, failed?.more]).toEqual([10, 0]);
+  });
+
+  it("puts tools it doesn't know under Ran, by short name", () => {
+    const unknown = call("1", "mcp__tracker__create_issue", { title: "Fix VAT" });
+    const [ran] = receiptGroups([unknown, bash("ls")], done);
+    expect([ran?.head, ran?.rows[0]?.label]).toEqual(["Ran 2 tools", "create_issue"]);
+  });
+
+  it("counts what was read and searched, with the first names and a row for what failed", () => {
+    const search = (id: string) => call(id, "Grep", { pattern: "round" });
+    const calls = [...["a", "b", "c", "d", "e"].map(read), read("a"), search("s1"), search("s2")];
+    const [group] = receiptGroups(calls, (c) => (c.id === "e" ? "error" : "done"));
+    expect(group).toMatchObject({ head: "Read 4 files", aside: "2 searches", names: "a.ts, b.ts, c.ts and 1 more" });
+    expect(group?.rows.map((r) => r.label)).toEqual(["e.ts"]);
+    expect(receiptGroups([search("s1")], done)).toMatchObject([{ head: "Made 1 search", names: "round" }]);
   });
 });
 
@@ -207,9 +302,7 @@ describe("turnResult", () => {
 describe("ClaudeTurn", () => {
   it("tells a diff's added and removed lines apart", () => {
     const message = claude("m", [said("```diff\n@@ -1 +1 @@\n-old\n+new\n same\n```")]);
-    const { container } = render(
-      <ClaudeTurn message={message} results={new Map()} live={false} replies={new Set()} result={null} />,
-    );
+    const { container } = render(<ClaudeTurn messages={[message]} results={new Map()} live={false} result={null} />);
     const lines = [...container.querySelectorAll(".kd-code-diff")];
     expect(lines.map((l) => [l.getAttribute("data-kind"), l.textContent])).toEqual([
       ["hunk", "@@ -1 +1 @@\n"],
@@ -221,15 +314,13 @@ describe("ClaudeTurn", () => {
 
   it("leaves out the paragraph the result line shows", () => {
     const message = claude("m", [said("Fixed it.\n\nThe rest.")]);
-    const { container } = render(
-      <ClaudeTurn message={message} results={new Map()} live={false} replies={new Set(["m:0"])} result="m:0" />,
-    );
+    const { container } = render(<ClaudeTurn messages={[message]} results={new Map()} live={false} result="m:0" />);
     expect(container.querySelector(".kd-md")?.innerHTML).toBe("<p>The rest.</p>");
   });
 
   it("keeps a code block's Wrap when the turn ends and the result line takes the first paragraph", () => {
     const message = claude("m", [said("Fixed it.\n\n```ts\nconst a = 1;\n```")]);
-    const shared = { message, results: new Map(), live: false, replies: new Set<string>() };
+    const shared = { messages: [message], results: new Map(), live: false };
     const { rerender } = render(<ClaudeTurn {...shared} result={null} />);
     fireEvent.click(screen.getByRole("button", { name: /Wrap/ }));
     rerender(<ClaudeTurn {...shared} result="m:0" />);
@@ -237,63 +328,70 @@ describe("ClaudeTurn", () => {
     expect(screen.getByRole("button", { name: /Wrap/ }).getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("shows each call's status in words and its mark, failed ones as ✗", () => {
-    const message = claude("m", [read("a"), read("b")]);
-    const results = toolResults([message, claude("r", [result("a", "error")])]);
-    const { container } = render(
-      <ClaudeTurn message={message} results={results} live replies={new Set()} result={null} />,
-    );
-    const lines = [...container.querySelectorAll(".kd-tool")];
-    expect(lines.map((l) => l.getAttribute("data-status"))).toEqual(["error", "running"]);
-    expect(lines[0]?.textContent).toBe("✗failed: Read · src/a.ts");
-    expect(lines[1]?.textContent).toContain("running: Read · src/b.ts");
+  const turnOf = (message: UIMessage, results: ToolResults, live = false) =>
+    render(<ClaudeTurn messages={[message]} results={results} live={live} result={null} />).container;
+  const rowsOf = (container: HTMLElement) =>
+    [...container.querySelectorAll(".kd-receipt-row")].map((r) => r.textContent);
+
+  it("says in words which commands failed, still run or were stopped", () => {
+    const message = claude("m", [bash("a"), bash("b"), bash("c")]);
+    const results = toolResults([claude("r", [result("a", "error"), result("b", "complete")])]);
+    expect(rowsOf(turnOf(message, results, true))).toEqual(["✗afailed", "✓bdone", "crunning"]);
+    cleanup();
+    expect(rowsOf(turnOf(message, results))[2]).toBe("cstopped");
   });
 
-  it("an unanswered call is stopped, not running, once the turn has ended", () => {
-    const message = claude("m", [read("a")]);
-    const { container } = render(
-      <ClaudeTurn message={message} results={new Map()} live={false} replies={new Set()} result={null} />,
+  it("opens every step in order, and folds it again", () => {
+    const thinking: MessagePart = { type: "thinking", content: "Weighing it" };
+    const message = claude("m", [thinking, said("I'll check."), read("a"), bash("npm test"), said("Done.")]);
+    const container = turnOf(
+      message,
+      toolResults([claude("r", [result("a", "complete"), result("npm test", "error")])]),
     );
-    expect(container.querySelector(".kd-tool")?.getAttribute("data-status")).toBe("idle");
+    expect(screen.queryByText("Weighing it")).toBeNull();
+    expect(screen.queryByText("I'll check.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "All 4 steps, in order" }));
+    expect([...container.querySelectorAll(".kd-step")].map((s) => s.textContent)).toEqual([
+      "ThoughtWeighing it",
+      "SaidI'll check.",
+      "✓Readsrc/a.tsdone",
+      "✗Rannpm testfailed",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Fold the 4 steps" }));
+    expect(container.querySelector(".kd-step")).toBeNull();
   });
 
-  it("a group's summary shows the tally, failures and the call running now", () => {
-    const message = claude("m", [read("a"), read("b"), call("c", "Bash", { command: "npm test" })]);
-    const results = toolResults([claude("r", [result("a", "complete"), result("b", "error")])]);
-    const { container } = render(
-      <ClaudeTurn message={message} results={results} live replies={new Set()} result={null} />,
+  it("opens the steps from a group's rest", () => {
+    turnOf(
+      claude(
+        "m",
+        Array.from({ length: 8 }, (_, i) => bash(`c${i}`)),
+      ),
+      new Map(),
     );
-    const summary = container.querySelector(".kd-tools > summary")?.textContent;
-    expect(summary).toContain("3 tool calls · Read 2, Bash · 1 failed");
-    expect(container.querySelector(".kd-tools-now")?.textContent).toBe("Bash · npm test");
+    fireEvent.click(screen.getByRole("button", { name: "2 more" }));
+    expect(screen.getByRole("button", { name: "Fold the 8 steps" })).toBeTruthy();
+  });
+
+  it("opens a changed file, and says under its group why it couldn't", async () => {
+    const open = vi.fn(() => Promise.reject(new Error("it isn't a file")));
+    const message = claude("m", [call("e", "Edit", { file_path: "/w/src/vat.ts" })]);
+    render(
+      <FileLinkContext.Provider value={open}>
+        <ClaudeTurn messages={[message]} results={new Map()} live={false} result={null} />
+      </FileLinkContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open /w/src/vat.ts in Antigravity" }));
+    expect(open).toHaveBeenCalledWith("/w/src/vat.ts", null);
+    expect((await screen.findByRole("alert")).textContent).toContain("it isn't a file");
   });
 
   it("gives the final reply a Preview of its Markdown", async () => {
     const message = claude("m", [said("Not yet"), said("# Done")]);
-    render(<ClaudeTurn message={message} results={new Map()} live={false} replies={new Set(["m:1"])} result={null} />);
+    render(<ClaudeTurn messages={[message]} results={new Map()} live={false} result={null} />);
     expect(screen.getAllByRole("button", { name: "Preview" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     const dialog = await screen.findByRole("dialog", { name: "File preview" });
     expect(dialog.querySelector("h1")?.textContent).toBe("Done");
-  });
-
-  it("keeps the live thinking block open and folds it once Claude moves on", () => {
-    const thinking: MessagePart = { type: "thinking", content: "Weighing it" };
-    const { container, rerender } = render(
-      <ClaudeTurn message={claude("m", [thinking])} results={new Map()} live replies={new Set()} result={null} />,
-    );
-    expect(container.querySelector("details.kd-think")?.hasAttribute("open")).toBe(true);
-    expect(container.querySelector("summary")?.textContent).toBe("Thinking…");
-    rerender(
-      <ClaudeTurn
-        message={claude("m", [thinking, said("Ok")])}
-        results={new Map()}
-        live
-        replies={new Set()}
-        result={null}
-      />,
-    );
-    expect(container.querySelector("details.kd-think")?.hasAttribute("open")).toBe(false);
-    expect(container.querySelector("summary")?.textContent).toBe("Thought");
   });
 });

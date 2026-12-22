@@ -19,7 +19,7 @@ import {
   writeSeenComments,
 } from "./comments.js";
 import { type DefinitionAsk, findDefinitions } from "./definitions.js";
-import { type PushRange, pullDiff } from "./diff.js";
+import { type PushRange, pullDiff, withLineEnds } from "./diff.js";
 import { type FirstRead, type FirstReadAsk, firstReadOf, firstReadRequest } from "./first-read.js";
 import { FirstReads } from "./first-reads.js";
 import { type GroupedPull, groupPulls, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
@@ -308,7 +308,8 @@ export class AzureDevOps {
   // The one write to Azure DevOps: only the user's Post sends it, for a pull request in the inbox.
   async post(key: PullKey, review: ReturnType<typeof postOf>): Promise<PostOutcome> {
     const { pull, auth } = await this.signed(key);
-    const { comments, settles, vote } = review;
+    const { settles, vote } = review;
+    const comments = await withLineEnds(pull, review.comments, auth, this.deps.fetch, await this.blobs());
     try {
       // Your id in the pull request's organization, which a guest account's profile id isn't.
       await postReview(pull, pull.me, comments, settles, vote, auth, this.deps.fetch);

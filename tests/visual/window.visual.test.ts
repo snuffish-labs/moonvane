@@ -667,6 +667,20 @@ async function stopInViewAfterLongAnswer(page: Page): Promise<boolean> {
   return stop.y >= log.y && stop.y + stop.height <= log.y + log.height;
 }
 
+/** Opens the newest turn's steps, shoots them, and goes to the top, where your side doesn't stick over Claude's. */
+async function openSteps(page: Page, width: number) {
+  await page
+    .getByRole("button", { name: /^All \d+ steps/ })
+    .last()
+    .click();
+  for (const mode of ["mocha", "latte"] as const) {
+    await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
+    const path = resolve(shots, `steps-${width}-${mode}.png`);
+    await page.locator(".kd-turn-claude").nth(2).screenshot({ path });
+  }
+  await page.locator(".kd-chat").evaluate((log) => log.scrollTo(0, 0));
+}
+
 describe("the chat in two sides", () => {
   it.each([
     [1200, "28px"],
@@ -743,10 +757,7 @@ describe("the chat in two sides", () => {
       await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
       await page.locator(".kd-chat").screenshot({ path: resolve(shots, `chat-${width}-${mode}.png`) });
     }
-    // From the top, where no turn's side is stuck over its own answer.
-    await page.locator(".kd-chat").evaluate((el) => {
-      el.scrollTop = 0;
-    });
+    await openSteps(page, width);
     const turns = await page.locator(".kd-turn").evaluateAll((rows) =>
       rows.map((row) => {
         const [mine, claude] = [...row.children].map((el) => ({
