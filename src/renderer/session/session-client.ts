@@ -304,6 +304,11 @@ function reduceSessionEvent(state: SessionClientState, msg: Record<string, unkno
   return reduceCardEvent(state, msg) ?? reduceSubagentEvent(state, msg) ?? reduceSessionMeta(state, msg);
 }
 
+/** The command a `!` line runs in the session's shell, empty when it names none; null for a message to Claude. */
+export function bashCommand(text: string): string | null {
+  return /^\s*!([\s\S]*)$/.exec(text)?.[1]?.trim() ?? null;
+}
+
 /** Native session client owning one session's transport, AG-UI chat messages, cards, and `SurfaceStore`. */
 export class SessionClient {
   readonly surfaces = new SurfaceStore({ streamCoalesceMs: 48 });

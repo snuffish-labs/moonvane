@@ -3,7 +3,7 @@ import { type DragEvent, type ReactNode, useCallback, useEffect, useRef, useStat
 export interface FolderDropProps {
   /** Off while an internal session drag (WS4) is active so pane splits and tab moves stay untouched. */
   disabled?: boolean;
-  /** Called with the dropped folder when no inner target (Home, NoSessions, Composer image) handled the drop. */
+  /** Called with the dropped folder when no inner target (NoSessions, Composer image) handled the drop. */
   onDropFolder: (folder: File) => void;
   children: ReactNode;
 }
@@ -20,12 +20,12 @@ function isFolderCandidate(dt: DataTransfer | null): boolean {
 
 /** True when the drag is over a region that already shows its own folder drop affordance. */
 function inOwnDropZone(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(".kd-home, .kd-sidebar-empty") !== null;
+  return target instanceof Element && target.closest(".kd-sidebar-empty") !== null;
 }
 
 /**
  * Window-wide folder drop target (MM6c): lets a user drop a folder anywhere on the window to start a new session,
- * even when one or more sessions are already open, without interfering with Home, NoSessions, Composer images or WS4.
+ * even when one or more sessions are already open, without interfering with NoSessions, Composer images or WS4.
  */
 export function FolderDrop({ disabled = false, onDropFolder, children }: FolderDropProps) {
   const [over, setOver] = useState(false);

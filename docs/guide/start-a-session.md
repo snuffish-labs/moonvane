@@ -1,39 +1,33 @@
 # Start a session
 
-A session is Claude Code working in one folder. There are three ways to start one in the window; each ends with a new
-row under `WORKSPACES` in the sidebar.
+A session is Claude Code working in one folder. Every way to start one opens the same screen, and the session gets its
+row under `WORKSPACES` in the sidebar once you send the first message.
 
 ## From home
 
-Home shows when no session is open, or press ⇧⌘N.
+Press ⌘N, or **New session** in the sidebar. Home also shows when no session is open.
 
-![Home: the message box, Choose folder, mode and model, Start, and the folders from your Claude Code history](images/home.png#gh-dark-mode-only)
-![Home: the message box, Choose folder, mode and model, Start, and the folders from your Claude Code history](images/home-latte.png#gh-light-mode-only)
+![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, Run as phases and Send, three starters, and rows to continue the last session or review files not committed](images/home.png#gh-dark-mode-only)
+![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, Run as phases and Send, three starters, and rows to continue the last session or review files not committed](images/home-latte.png#gh-light-mode-only)
 
-1. Type the task in **What should Claude work on?**
-2. Press **Choose folder…** (⌘O) and pick the project, or press **Start here** on one of the folders listed below
-   the box. They come from your Claude Code history. A long name or path is cut short; hover the row for the full
-   path. Right-click a folder, or focus it and press ⇧F10, for **Start here** without choosing it first.
-3. Pick a mode and a model under the box, or leave them on your Claude Code settings.
-4. Press **Start** (⌘↵). It stays off until there is text.
-
-You can also drop a folder on home to make it the session's folder.
-
-## From the New session sheet
-
-Press ⌘N, or **New session** in the sidebar.
-
-![The New session sheet: recent projects on 1 to 4, Choose another folder, the first message, mode, model and Start](images/new-session.png#gh-dark-mode-only)
-![The New session sheet: recent projects on 1 to 4, Choose another folder, the first message, mode, model and Start](images/new-session-latte.png#gh-light-mode-only)
-
-1. Pick a recent project (1–4 pick the first four), or press **Choose another folder…**.
-2. Optionally write the first message.
+1. Check the folder in the message box. It is the one of the session you looked at last. To change it, press it (⌘O)
+   and pick one from your Claude Code history (1–4 pick the first four), or press **Choose another folder…** (⌘O
+   again). A long name or path is cut short; hover the row for the full path.
+2. Type the task, or press one of the three starters to fill the box.
 3. Pick a mode and a model, or leave them on your Claude Code settings.
-4. Press **Start** (⌘↵).
+4. Press **Send** (↵). It stays off until there is a folder and a message.
 
-## From a folder you drop
+What you write stays there while you look at another session, until you send it.
 
-Drop a folder on the sidebar's empty list to start a session in it.
+Below the starters, **Continue** goes on with the folder's last session, and **Review** opens the files you haven't
+committed in a new session. Each shows only when there is something to go on with.
+
+**Resume a CLI session…** (⇧⌘O) in the folder menu opens History, where you can reopen one you ran in a terminal.
+
+## With the folder already picked
+
+- Right-click a session's row and press **New session in this folder** (⌥⌘N for the session shown).
+- Drop a folder anywhere on the window.
 
 ## Write to the session
 
@@ -51,7 +45,7 @@ The mode decides which tools ask you first. You can change it later from the ses
 
 | Mode | What asks first |
 | --- | --- |
-| Default | Every tool that changes something asks with an approval card. |
+| Ask first | Every tool that changes something asks with an approval card. |
 | Accept edits | File edits run without a card. Other tools still ask. |
 | Plan | Claude plans and does not change files. |
 | Auto | A classifier approves most tools. Only risky ones still ask. |

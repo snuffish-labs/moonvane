@@ -40,7 +40,7 @@ describe("the component gallery", () => {
   });
 
   it("lists the slash commands that match what's typed, prefix matches first", async () => {
-    const box = page.locator('[data-theme="mocha"] .kd-composer-box').first();
+    const box = page.locator('[data-theme="mocha"] .kd-composer-box:not(.kd-home *)').first();
     await box.fill("/re");
     const menu = page.getByRole("listbox", { name: "Slash commands" });
     expect(await menu.getByRole("option").allTextContents()).toEqual([
@@ -56,7 +56,7 @@ describe("the component gallery", () => {
   it.each(["mocha", "latte"])(
     "keeps the highlighted slash command drawn and in sight as ↓ moves past the last row, in %s",
     async (mode) => {
-      const box = page.locator(`[data-theme="${mode}"] .kd-composer-box`).first();
+      const box = page.locator(`[data-theme="${mode}"] .kd-composer-box:not(.kd-home *)`).first();
       await box.fill("/");
       const menu = page.getByRole("listbox", { name: "Slash commands" });
       const names = (await menu.locator(".kd-menu-name").allTextContents()).slice(0, 8);

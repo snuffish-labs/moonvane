@@ -10,12 +10,10 @@ import { join, resolve } from "node:path";
  * The main window's come from the board whose example data shows it, Settings' from its own visual test.
  */
 const SHOTS = {
-  "home.png": "compare/build/First-mocha.png",
-  "home-latte.png": "compare/build/First-latte.png",
+  "home.png": "compare/build/New-session-mocha.png",
+  "home-latte.png": "compare/build/New-session-latte.png",
   "needs-you.png": "compare/build/C-queue-mocha.png",
   "needs-you-latte.png": "compare/build/C-queue-latte.png",
-  "new-session.png": "compare/build/C-new-mocha.png",
-  "new-session-latte.png": "compare/build/C-new-latte.png",
   "chat.png": "compare/build/CT-open-mocha.png",
   "chat-latte.png": "compare/build/CT-open-latte.png",
   "review.png": "compare/build/V-Review-mocha.png",

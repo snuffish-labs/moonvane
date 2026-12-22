@@ -156,7 +156,7 @@ export class SessionHub {
   /** The tool calls of Claude's step that have no result yet. */
   private openCalls = new Set<string>();
   private bashRun: AbortController | null = null;
-  private held: { text: string; runId: string | undefined; images: ImageInput[] }[] = [];
+  private held: (() => void)[] = [];
   private subagentCalls = new Map<string, string>();
   /** Which session's surfaces at which revisions `onStage` got last; null before any were kept. */
   private keptStage: string | null = null;
@@ -270,7 +270,7 @@ export class SessionHub {
   attachAgent(agent: SessionAgent): void {
     this.agent = agent;
     void this.settings.loadModels(agent).catch(() => undefined);
-    for (const m of this.held.splice(0)) this.submit(m.text, m.runId, m.images);
+    for (const run of this.held.splice(0)) run();
   }
 
   setAuth(auth: AuthState, error?: string): void {
@@ -537,7 +537,7 @@ export class SessionHub {
     }
     const runId = typeof msg.runId === "string" && RUN_ID.test(msg.runId) ? msg.runId : undefined;
     if (!this.agent) {
-      this.held.push({ text: checked.value, runId, images: images.value });
+      this.held.push(() => this.submit(checked.value, runId, images.value));
       return;
     }
     if (this.agent.isClosed) {
@@ -570,7 +570,8 @@ export class SessionHub {
       return;
     }
     if (!this.agent) {
-      client.send({ type: "error", message: "Claude Code has not started yet." });
+      // A session's first message can be a command, sent while the folder's trust question still waits.
+      this.held.push(() => this.handleBash(client, msg));
       return;
     }
     if (this.agent.isClosed) {

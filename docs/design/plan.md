@@ -1001,6 +1001,14 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT12.** The whole chat against its boards, and new pictures in the guide
   ([#948](https://github.com/snuffish-labs/moonvane/issues/948)).
 
+## NS · One new-session screen
+
+Three screens started a session: home, the ⌘N sheet and the empty session's sky. The sky becomes the only one
+([decision 0058](../decisions/0058-one-new-session-screen.md)).
+
+- ✓ **NS1.** The sky replaces home and the ⌘N sheet, with the folder, mode, model and Run as phases in its message box
+  ([#1080](https://github.com/snuffish-labs/moonvane/issues/1080)).
+
 ## Azure DevOps out of main
 
 From an architecture review on 2026-12-17 ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md),

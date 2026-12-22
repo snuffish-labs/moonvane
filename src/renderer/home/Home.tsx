@@ -1,45 +1,92 @@
-import type { PermissionMode, RecentFolder } from "@moonvane/core/protocol";
-import { type DragEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+// Home (NS1, board "New session"): the sky an empty session shows, before there is a session. Its message box also
+// holds the folder, the mode and the model, and the session starts when the first message is sent.
+
+import type { ImageInput, PermissionMode, RecentFolder } from "@moonvane/core/protocol";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
+import { type KeyboardEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import type { SessionFolder } from "../../main/sessions/session-folder.js";
 import { Button } from "../../ui/components/Button.js";
-import { ContextMenu } from "../../ui/components/Menu.js";
-import { Spark } from "../../ui/components/Spark.js";
+import { Kbd } from "../../ui/components/Kbd.js";
+import { Composer } from "../chat/Composer.js";
+import { EmptyMore, EmptySky, useSessionFolder } from "../chat/EmptySession.js";
+import { useAttachments } from "../chat/images.js";
 import { modKey } from "../keys.js";
-import { MODELS, MODES } from "../new-session/NewSessionSheet.js";
+import { bashCommand } from "../session/session-client.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
+import { MODELS, MODES } from "./choices.js";
+
+/** Recent folders that get a number key (1–4) in the folder menu. */
+const KEYED = 4;
+
+/** What a session starts with. */
+export type FirstMessage = { text: string; images: ImageInput[] };
+export type StartIn = { cwd: string; mode: PermissionMode | null; model: string | null };
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** A key with ⌘ (Ctrl off a Mac) and ⇧ as the chips write them, in lower case; empty with ⌥. */
+const pressed = (
+  e: Pick<globalThis.KeyboardEvent, "altKey" | "shiftKey" | "metaKey" | "ctrlKey" | "key">,
+  mac: boolean,
+) => (e.altKey ? "" : `${e.shiftKey ? "⇧" : ""}${(mac ? e.metaKey : e.ctrlKey) ? "⌘" : ""}${e.key.toLowerCase()}`);
+
+/** What is written and picked on home, kept by the window so it is still there after a look at another session. */
+export function useHomeDraft() {
+  const [folder, setFolder] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
+  const [mode, setMode] = useState<PermissionMode | null>(null);
+  const [model, setModel] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const images = useAttachments(setError);
+  const [focusSignal, setFocusSignal] = useState(0);
+  const focus = useCallback(() => setFocusSignal((n) => n + 1), []);
+  const { restore } = images;
+  /** Once a session has started from it: the next one starts blank, in the folder shown last. */
+  const clear = useCallback(() => {
+    setFolder(null);
+    setMessage("");
+    setMode(null);
+    setModel(null);
+    restore([]);
+  }, [restore]);
+  return {
+    ...{ folder, setFolder, message, setMessage, mode, setMode, model, setModel, error, setError },
+    ...{ starting, setStarting, images, focusSignal, focus, clear },
+  };
+}
 
 export type HomeProps = {
   /** ⌘ on a Mac, Ctrl elsewhere, for the key chips. */
   mac: boolean;
+  draft: ReturnType<typeof useHomeDraft>;
+  /** The folder of the session shown last, which home starts in until another is picked. */
+  lastFolder: string | null;
   /** Folders Claude Code worked in, newest first (`moonvane.recentFolders()`). */
   recent: RecentFolder[];
   now: number;
   /** The model a session starts on without a pick, in words (`moonvane.claudeDefaultModel()`); null while unknown. */
   defaultModel: string | null;
-  /** The ⌘N sheet is open over home, so ⌘O is the sheet's. */
+  /** A sheet is open over home, so its keys are the sheet's. */
   covered: boolean;
   /** The system's folder picker; null when the user cancels. */
   pickFolder: () => Promise<string | null>;
+  /** What the sky shows of a folder (`moonvane.folderAt()`). */
+  readFolder: (cwd: string) => Promise<SessionFolder>;
+  /** Starts a session with its first message; a rejection is shown over the box, which keeps the message. */
+  onStart: (at: StartIn, first: FirstMessage) => Promise<void>;
   /**
-   * Starts a session in `cwd` with the first message, in `mode` and on `model` or (null) the user's own; a rejection
-   * is shown under the box.
+   * Run as phases (plan M4, HO2b): a session on the folder's plan file's first phase not done, with the message, if
+   * any, after the one naming the phase.
    */
-  onStart: (cwd: string, message: string, mode: PermissionMode | null, model: string | null) => Promise<void>;
-  /**
-   * Run as phases (plan M4, HO2b): a session in `cwd` on the folder's plan file's first phase not done, with the
-   * message, if any, after the one naming the phase; a rejection is shown under the box.
-   */
-  onRunPlan: (cwd: string, message: string, mode: PermissionMode | null, model: string | null) => Promise<void>;
+  onRunPlan: (at: StartIn, first: FirstMessage) => Promise<void>;
+  /** Review on the uncommitted files: a session of its own, opened on its Review tab. */
+  onReview: (at: StartIn) => Promise<void>;
+  /** Continue on the folder's last session. */
+  onContinue: (sessionId: string) => Promise<void>;
   /** "Resume a CLI session" (⇧⌘O): History, where every Claude Code session can be reopened. */
   onResume: () => void;
-  /** Where a dropped folder is on disk (`moonvane.pathOf`); empty for one that isn't on this computer. */
-  pathOf: (folder: File) => string;
 };
-
-/**
- * The composer's modes. "Default mode" is the user's Claude Code settings' mode, so Claude Code's own "default" (ask
- * for every change) is left to the ⌘N sheet, where two "Default" entries can't sit side by side.
- */
-const HOME_MODES = MODES.filter((m) => m.value !== "default");
 
 const FolderIcon = () => (
   <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-home-folder-icon">
@@ -47,192 +94,247 @@ const FolderIcon = () => (
   </svg>
 );
 
-/**
- * The home composer (plan 2b3, the canvas's First run): what Claude should work on, in which folder, and Start (⌘↵),
- * with the folders from the Claude Code history below. The window shows it whenever no session is open.
- */
-export function Home(props: HomeProps) {
-  const { mac, recent, now, defaultModel, covered, pickFolder, onStart, onRunPlan, onResume, pathOf } = props;
-  const mod = mac ? "⌘" : "Ctrl";
-  const [folder, setFolder] = useState<string | null>(null);
-  const [mode, setMode] = useState<PermissionMode | null>(null);
-  const [model, setModel] = useState<string | null>(null);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [starting, setStarting] = useState(false);
-  const box = useRef<HTMLTextAreaElement>(null);
-  const ready = folder !== null && message.trim() !== "" && !starting;
+/** The folder in the message box, and its menu (⌘O): recent folders on 1–4, any other (⌘O again) and the CLI's. */
+function FolderMenu(props: {
+  mac: boolean;
+  folder: string | null;
+  recent: RecentFolder[];
+  now: number;
+  /** The button, which home's ⌘O presses. */
+  button: RefObject<HTMLButtonElement | null>;
+  onPick: (path: string) => void;
+  onBrowse: () => void;
+  onResume: () => void;
+}) {
+  const { mac, folder, recent, now, onBrowse, onResume } = props;
+  // A pick goes on to the message, so the closing menu leaves the focus alone; Esc goes back to where it was.
+  const [went, setWent] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (open) setWent(false);
+  }, [open]);
+  const onPick = (path: string) => {
+    setWent(true);
+    props.onPick(path);
+  };
+  // The menu is over the window, whose own keys these would be too.
+  const onKeyDown = (e: KeyboardEvent) => {
+    e.stopPropagation();
+    const at = recent.slice(0, KEYED)[Number(pressed(e, mac)) - 1];
+    const act = at ? () => onPick(at.path) : { "⌘o": onBrowse, "⇧⌘o": onResume }[pressed(e, mac)];
+    if (!act) return;
+    e.preventDefault();
+    setOpen(false);
+    act();
+  };
+  return (
+    <Menu open={open} onOpenChange={setOpen}>
+      <MenuTrigger
+        ref={props.button}
+        className="kd-button kd-home-folder"
+        data-variant="secondary"
+        title={folder ?? undefined}
+      >
+        <FolderIcon />
+        <span>{folder ? folderName(folder) : "Choose folder…"}</span>
+        <Kbd keys={modKey(mac, "O")} />
+      </MenuTrigger>
+      <MenuContent
+        className="kd-ctx kd-home-folders"
+        aria-label="Folder"
+        align="start"
+        sideOffset={4}
+        finalFocus={went ? "none" : "trigger"}
+        onKeyDown={onKeyDown}
+      >
+        {recent.map((f, i) => (
+          <MenuItem
+            key={f.path}
+            className="kd-ctx-item"
+            value={f.path}
+            label={f.name}
+            title={f.path}
+            aria-current={f.path === folder || undefined}
+            onSelect={() => onPick(f.path)}
+          >
+            <FolderIcon />
+            <span className="kd-home-folder-name">{f.name}</span>
+            <span className="kd-home-folder-path">{shortPath(f.path)}</span>
+            <span className="kd-home-folder-age">{ageOf(Math.max(0, now - f.lastUsed))}</span>
+            {i < KEYED ? <Kbd keys={String(i + 1)} /> : <span className="kd-home-unkeyed" />}
+          </MenuItem>
+        ))}
+        {recent.length > 0 && <MenuSeparator className="kd-ctx-rule" />}
+        <MenuItem className="kd-ctx-item" value="browse" onSelect={onBrowse}>
+          <span>Choose another folder…</span>
+          <Kbd keys={modKey(mac, "O")} />
+        </MenuItem>
+        <MenuItem className="kd-ctx-item" value="resume" onSelect={onResume}>
+          <span>Resume a CLI session…</span>
+          <Kbd keys={modKey(mac, "O", true)} />
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  );
+}
 
-  const fail = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
-  const choose = () =>
-    pickFolder().then((picked) => {
-      if (picked) setFolder(picked);
-    }, fail);
-  const start = async (how = onStart) => {
-    if (!(folder && !starting)) return;
+/** The mode and the model, which look like the buttons beside them. */
+function Picks({ draft, defaultModel }: Pick<HomeProps, "draft" | "defaultModel">) {
+  return (
+    <>
+      <span className="kd-select">
+        <select
+          className="kd-home-pick"
+          aria-label="Mode"
+          title="Default mode starts in your Claude Code settings' mode."
+          value={draft.mode ?? ""}
+          onChange={(e) => draft.setMode(MODES.find((m) => m.value === e.target.value)?.value ?? null)}
+        >
+          <option value="">Default mode</option>
+          {MODES.map((m) => (
+            <option key={m.value} value={m.value} title={m.note}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+      </span>
+      <span className="kd-select">
+        <select
+          className="kd-home-pick"
+          aria-label="Model"
+          value={draft.model ?? ""}
+          onChange={(e) => draft.setModel(MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null)}
+        >
+          {MODELS.map((m) => (
+            <option key={m.label} value={m.value ?? ""}>
+              {m.value === null ? (defaultModel ?? m.label) : m.label}
+            </option>
+          ))}
+        </select>
+      </span>
+    </>
+  );
+}
+
+/** The one screen that starts a session. The window shows it whenever no session is, and on ⌘N. */
+export function Home(props: HomeProps) {
+  const { mac, draft, recent, covered, readFolder } = props;
+  const { images, setError, setStarting } = draft;
+  const folder = draft.folder ?? props.lastFolder ?? recent[0]?.path ?? null;
+  const read = useCallback(
+    () => (folder === null ? Promise.reject(new Error("No folder is picked")) : readFolder(folder)),
+    [folder, readFolder],
+  );
+  const { state, error } = useSessionFolder(read, folder !== null, true);
+  const folderButton = useRef<HTMLButtonElement>(null);
+
+  const pick = (path: string) => {
+    draft.setFolder(path);
+    draft.focus();
+  };
+  const browse = () =>
+    void props.pickFolder().then(
+      (picked) => picked && pick(picked),
+      (err: unknown) => setError(errorText(err)),
+    );
+  // A `!` with no command after it runs nothing, as in a session; with an image it is a message.
+  const nothing = images.attachments.length === 0 && bashCommand(draft.message) === "";
+  const run = async (how: (at: StartIn) => Promise<void>) => {
+    if (folder === null || draft.starting) return;
     setStarting(true);
     setError(null);
     try {
-      await how(folder, message.trim(), mode, model);
+      await how({ cwd: folder, mode: draft.mode, model: draft.model });
     } catch (err) {
-      fail(err);
+      setError(errorText(err));
+      draft.focus();
     } finally {
       setStarting(false);
     }
   };
+  const first = (): FirstMessage => ({
+    text: draft.message.trim(),
+    images: images.attachments.map(({ mimeType, data }) => ({ mimeType, data })),
+  });
+
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      const modKey = mac ? e.metaKey : e.ctrlKey;
-      if (covered || !modKey || e.altKey || e.key.toLowerCase() !== "o") return;
+      const act = {
+        "⌘o": () => (recent.length > 0 ? folderButton.current?.click() : browse()),
+        "⇧⌘o": props.onResume,
+        "⌘l": draft.focus,
+      }[pressed(e, mac)];
+      if (covered || !act) return;
       e.preventDefault();
-      if (e.shiftKey) onResume();
-      else void choose();
+      act();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
-    e.preventDefault();
-    if (ready) void start();
-  };
-
-  // Start here: the folder becomes the composer's, and the message box is next.
-  const startHere = (path: string) => {
-    setFolder(path);
-    box.current?.focus();
-  };
-
-  // A dropped folder becomes the composer's folder, so the message, mode and model still go with Start. Dropped text
-  // is left to the box; stopPropagation keeps the window-wide drop handler from starting a session immediately.
-  const dragOver = (e: DragEvent) => {
-    e.preventDefault();
-    if (Array.from(e.dataTransfer.types ?? []).includes("Files") || e.dataTransfer.files.length > 0) {
-      e.stopPropagation();
-    }
-  };
-  const drop = (e: DragEvent) => {
-    const dropped = e.dataTransfer.files[0];
-    if (!dropped) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const path = pathOf(dropped);
-    if (path) setFolder(path);
-    else setError("That isn't a folder on this computer.");
-  };
 
   return (
-    <section className="kd-home" aria-label="Home" onDragOver={dragOver} onDrop={drop}>
-      <div className="kd-home-column">
-        <div className="kd-home-head">
-          <Spark size={56} label="MoonVane" />
-          <h1 className="kd-home-title">What should Claude work on?</h1>
-          <p className="kd-home-lede">
-            Describe a task and pick a folder. Questions, approvals and screens land in Needs you.
-          </p>
-        </div>
-        <div className="kd-home-box">
-          <textarea
-            ref={box}
-            data-view-focus
-            className="kd-home-message"
-            aria-label="What should Claude work on?"
-            placeholder="Describe a task, or paste an issue link…"
-            rows={3}
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            onKeyDown={onKeyDown}
-          />
-          <div className="kd-home-bar">
-            <Button variant="secondary" kbd={`${mod}O`} title={folder ?? undefined} onClick={() => void choose()}>
-              <FolderIcon />
-              {folder ? folderName(folder) : "Choose folder…"}
-            </Button>
-            <span className="kd-select">
-              <select
-                className="kd-home-pick"
-                aria-label="Mode"
-                title="Default mode starts in your Claude Code settings' mode."
-                value={mode ?? ""}
-                onChange={(e) => setMode(HOME_MODES.find((m) => m.value === e.target.value)?.value ?? null)}
+    <section className="kd-home" aria-label="New session">
+      {/* The chat's own column, so the sky and the message box look and move as they do in an empty session. */}
+      <div className="kd-column" data-empty data-opened="">
+        <EmptySky cwd={folder} folder={state} draft={draft.message} loaded />
+        <Composer
+          oneLine={false}
+          value={draft.message}
+          onChange={draft.setMessage}
+          onSend={() => void run((at) => props.onStart(at, first()))}
+          onEscape={() => false}
+          // What is written while a session starts would go with the message it takes.
+          disabled={draft.starting}
+          placeholder={folder === null ? "Describe a task" : undefined}
+          held={folder === null || nothing}
+          stopped={false}
+          errors={draft.error ? [draft.error] : []}
+          queued={[]}
+          onSendNow={() => undefined}
+          commands={[]}
+          history={[]}
+          attachments={images.attachments}
+          onAttach={(files) => !draft.starting && void images.attach(files)}
+          onRemoveAttachment={images.remove}
+          onReplaceAttachment={(id, file) => void images.replace(id, file)}
+          focusSignal={draft.focusSignal}
+          mac={mac}
+          tools={
+            <div className="kd-home-tools">
+              <FolderMenu
+                mac={mac}
+                folder={folder}
+                recent={recent}
+                now={props.now}
+                button={folderButton}
+                onPick={pick}
+                onBrowse={browse}
+                onResume={props.onResume}
+              />
+              <Picks draft={draft} defaultModel={props.defaultModel} />
+              <span className="kd-home-gap" />
+              <Button
+                variant="secondary"
+                disabled={folder === null || draft.starting}
+                title="Runs the folder's docs/plan.md or plan.md one phase per session."
+                onClick={() => void run((at) => props.onRunPlan(at, first()))}
               >
-                <option value="">Default mode</option>
-                {HOME_MODES.map((m) => (
-                  <option key={m.value} value={m.value} title={m.note}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </span>
-            <span className="kd-select">
-              <select
-                className="kd-home-pick"
-                aria-label="Model"
-                value={model ?? ""}
-                onChange={(e) => setModel(MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null)}
-              >
-                {MODELS.map((m) => (
-                  <option key={m.label} value={m.value ?? ""}>
-                    {m.value === null ? (defaultModel ?? m.label) : m.label}
-                  </option>
-                ))}
-              </select>
-            </span>
-            <span className="kd-home-gap" />
-            <Button
-              variant="secondary"
-              disabled={folder === null || starting}
-              title="Runs the folder's docs/plan.md or plan.md one phase per session."
-              onClick={() => void start(onRunPlan)}
-            >
-              Run as phases
-            </Button>
-            <Button variant="primary" kbd={`${mod}↵`} disabled={!ready} onClick={() => void start()}>
-              Start
-            </Button>
-          </div>
-        </div>
-        {error && (
-          <p className="kd-home-error" role="alert">
-            {error}
-          </p>
-        )}
-        {recent.length > 0 && (
-          <section className="kd-home-folders" aria-labelledby="kd-home-folders">
-            <div className="kd-home-folders-head">
-              <h2 id="kd-home-folders" className="kd-home-caps">
-                Folders from your Claude Code history
-              </h2>
-              <Button variant="quiet" kbd={modKey(mac, "O", true)} onClick={onResume}>
-                Resume a CLI session…
+                Run as phases
               </Button>
             </div>
-            {recent.map((f) => (
-              <ContextMenu
-                key={f.path}
-                className="kd-home-folder-menu"
-                top={{ kind: "none", label: f.path }}
-                groups={[[{ label: "Start here", onSelect: () => startHere(f.path) }]]}
-              >
-                <button
-                  type="button"
-                  className="kd-home-folder"
-                  title={f.path}
-                  aria-pressed={folder === f.path}
-                  onClick={() => startHere(f.path)}
-                >
-                  <FolderIcon />
-                  <span className="kd-home-folder-name">{f.name}</span>
-                  <span className="kd-home-folder-path">{shortPath(f.path)}</span>
-                  <span className="kd-home-gap" />
-                  <span className="kd-home-folder-age">{ageOf(Math.max(0, now - f.lastUsed))}</span>
-                  <span className="kd-home-folder-start">Start here</span>
-                </button>
-              </ContextMenu>
-            ))}
-          </section>
-        )}
-        <p className="kd-home-also">Also: drop a folder here to start in it</p>
+          }
+        />
+        <EmptyMore
+          folder={state}
+          error={error}
+          onStarter={(text) => {
+            if (draft.starting) return;
+            draft.setMessage(text);
+            draft.focus();
+          }}
+          onReview={() => void run(props.onReview)}
+          onContinue={props.onContinue}
+        />
       </div>
     </section>
   );

@@ -1040,14 +1040,43 @@ const workspace: BridgeData = (() => {
   };
 })();
 
+/** Three sessions in two folders, and a history to pick a folder from: what a new session's board is drawn with. */
+const newSession: BridgeData = (() => {
+  const at = Date.now();
+  const hour = 3_600_000;
+  const folders: [string, string, number][] = [
+    ["shop-web", "/Users/me/work/shop-web", at - 0.03 * hour],
+    ["checkout-api", "/Users/me/work/checkout-api", at - 5 * hour],
+    ["dotfiles", "/Users/me/dotfiles", at - 30 * hour],
+    ["docs-site", "/Users/me/work/docs-site", at - 72 * hour],
+  ];
+  return {
+    past: folders.map(([title, cwd, lastModified], i) => ({
+      ...{ sessionId: `0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2${i}`, title, cwd, lastModified },
+      ...{ gitBranch: "main", screens: 0, decisions: 0, repository: cwd },
+    })),
+    sessions: [
+      { id: "1", title: "Refund emails", cwd: "/Users/me/work/shop-web", state: "running", startedAt: at },
+      {
+        ...{ id: "2", title: "Retry failed webhooks", cwd: "/Users/me/work/checkout-api" },
+        ...{ state: "running", startedAt: at - hour / 4 },
+      },
+      { id: "3", title: "Gift card codes", cwd: "/Users/me/work/shop-web", state: "running", startedAt: at - hour / 2 },
+    ],
+    waiting: [],
+    inbox: { state: "signed-out" },
+    diffs: [],
+    folder: cartFolder(at),
+  };
+})();
+
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
   {
-    board: "First",
-    keys: [],
-    // The board draws the box being typed in.
-    open: (p) => p.getByRole("textbox", { name: "What should Claude work on?" }).focus(),
-    data: { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] },
+    board: "New-session",
+    keys: ["Meta+n"],
+    open: (p) => p.getByRole("button", { name: /^Continue / }).waitFor(),
+    data: newSession,
   },
   {
     board: "C-queue",
@@ -1092,47 +1121,6 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("dialog", { name: "Space w: Panes" }).waitFor();
     },
     data: workspace,
-  },
-  {
-    board: "C-new",
-    keys: ["Meta+0", "Meta+n"],
-    open: (p) => p.getByRole("dialog", { name: "New session" }).waitFor(),
-    data: {
-      past,
-      sessions,
-      waiting: [
-        {
-          sessionId: "1",
-          since: Date.now() - 2 * 60_000,
-          card: {
-            id: "q",
-            kind: "question",
-            questions: [
-              {
-                question: "Which layout should the session list use?",
-                header: "Layout",
-                multiSelect: false,
-                options: [
-                  { label: "Grouped by project", description: "Projects as headings, sessions under each." },
-                  {
-                    label: "One list, waiting first (Recommended)",
-                    description: "Sorted by state; the project is on each row.",
-                  },
-                  { label: "Pinned plus recent", description: "Pin what you care about; the rest by time." },
-                ],
-              },
-            ],
-          },
-        },
-        {
-          sessionId: "2",
-          since: Date.now() - 60_000,
-          card: { id: "a", kind: "approval", tool: "Bash", detail: "npm test -- sheet", rule: null },
-        },
-      ],
-      inbox: { state: "signed-out" },
-      diffs: [],
-    },
   },
   {
     board: "F-Empty-Needs",
@@ -2096,6 +2084,18 @@ describe("the Settings boards beside the build", () => {
 });
 
 const MOCHA_BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
+  {
+    board: "New-session-folders",
+    keys: ["Meta+n", "Meta+o"],
+    open: (p) => p.getByRole("menuitem", { name: /^docs-site/ }).waitFor(),
+    data: newSession,
+  },
+  {
+    board: "First-run",
+    keys: [],
+    open: (p) => p.getByRole("heading", { name: "What should Claude work on?" }).waitFor(),
+    data: { past: [], sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] },
+  },
   {
     // The close-up of your side: only its left column is the chat's.
     board: "CT-yours",

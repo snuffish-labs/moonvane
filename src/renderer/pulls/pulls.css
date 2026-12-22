@@ -380,7 +380,7 @@
 }
 
 /* Finish review: the drafts that go, each on one line with Jump and Remove, then the votes as rows; the row is the
-   radio, as in the New session sheet. */
+   radio. */
 .kd-post-drafts {
   display: flex;
   flex-direction: column;

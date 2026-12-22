@@ -13,6 +13,7 @@ import {
   type ClipboardEvent,
   type DragEvent,
   type KeyboardEvent as KeyEvent,
+  type ReactNode,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -45,6 +46,10 @@ export function matchCommands(value: string, commands: readonly SlashCommandInfo
  * drew past its eighth row (issue 377). Those rows are already the fuzzy matches, so it filters none of them out.
  */
 const SLASH: TriggerDefinition[] = [{ char: "/", boundary: "start", pattern: /\S/, maxLength: 200, filter: false }];
+
+/** Before Claude Code has said which commands it has: a menu with nothing in it would keep Enter from sending. */
+const NO_TRIGGERS: TriggerDefinition[] = [];
+const triggersFor = (commands: readonly SlashCommandInfo[]) => (commands.length > 0 ? SLASH : NO_TRIGGERS);
 
 const plain = (e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }) =>
   !(e.shiftKey || e.altKey || e.ctrlKey || e.metaKey);
@@ -91,6 +96,11 @@ interface ComposerProps {
   /** Escape in the box: true when it stopped the turn, else Escape leaves the box (decision 0016). */
   onEscape: () => boolean;
   disabled: boolean;
+  /** Nothing can be sent yet, though it can be written: home has no folder. */
+  held?: boolean;
+  placeholder?: string | undefined;
+  /** Stands in the hints' place, beside Send: home's folder, mode and model. */
+  tools?: ReactNode;
   /** The session has ended: the box says so. */
   stopped: boolean;
   /** Something waits on the user over the box: it goes to one line, without its hints. */
@@ -133,6 +143,21 @@ function Hint({ shell, imageless }: { shell: boolean; imageless: boolean }) {
   );
 }
 
+const canSend = ({ disabled, held, value, attachments }: ComposerProps) =>
+  !disabled && !held && (value.trim() !== "" || attachments.length > 0);
+
+/** Under the text: the hints, or what stands in their place, and Send. */
+function Foot(props: { tools: ReactNode; hint: ReactNode; send: string; disabled: boolean; onSend: () => void }) {
+  return (
+    <div className="kd-composer-foot">
+      {props.tools ?? props.hint}
+      <Button variant="primary" kbd="↵" disabled={props.disabled} onClick={props.onSend}>
+        {props.send}
+      </Button>
+    </div>
+  );
+}
+
 /** There while a message waits, so the first one slides out of the box. */
 function Queued(props: { messages: ComposerProps["queued"]; onSendNow: (id: string) => void }) {
   const ref = useRef<HTMLUListElement>(null);
@@ -164,6 +189,7 @@ function Queued(props: { messages: ComposerProps["queued"]; onSendNow: (id: stri
  */
 export function Composer(props: ComposerProps) {
   const {
+    placeholder = "Message Claude",
     value,
     onChange,
     onSend,
@@ -192,6 +218,7 @@ export function Composer(props: ComposerProps) {
   // A line with an image goes to Claude as a message, `!` or not.
   const imageless = attachments.length === 0;
   const shell = imageless && /^\s*!/.test(value);
+  const sendable = canSend(props);
 
   useEffect(() => {
     const el = box.current;
@@ -235,7 +262,7 @@ export function Composer(props: ComposerProps) {
       // Browsers add no line break for ⌘/Ctrl+Enter, so put one at the caret.
       el.setRangeText("\n", el.selectionStart, el.selectionEnd, "end");
       onChange(el.value);
-    } else if (value.trim() || attachments.length) {
+    } else if (sendable) {
       send();
     }
   };
@@ -254,7 +281,6 @@ export function Composer(props: ComposerProps) {
     onAttach(files);
   };
 
-  const sendable = !disabled && (value.trim() !== "" || attachments.length > 0);
   const stopped = "This session has stopped. Resume it to write.";
 
   return (
@@ -277,7 +303,11 @@ export function Composer(props: ComposerProps) {
         {props.stopped && !value ? (
           <p className="kd-composer-stopped">{stopped}</p>
         ) : (
-          <TriggerMenu triggers={SLASH} onSelect={onSelect} onOpenChange={(open) => (menuOpen.current = open)}>
+          <TriggerMenu
+            triggers={triggersFor(commands)}
+            onSelect={onSelect}
+            onOpenChange={(open) => (menuOpen.current = open)}
+          >
             <div className="kd-composer-row">
               <TriggerMenuInput
                 ref={box}
@@ -285,7 +315,7 @@ export function Composer(props: ComposerProps) {
                 rows={1}
                 className="kd-composer-box"
                 aria-label="Message Claude"
-                placeholder="Message Claude"
+                placeholder={placeholder}
                 value={value}
                 disabled={disabled}
                 onChange={(e) => {
@@ -339,20 +369,16 @@ export function Composer(props: ComposerProps) {
         {props.stopped ? (
           value && <p className="kd-composer-stopped">{stopped}</p>
         ) : (
-          <div className="kd-composer-foot">
-            <Hint shell={shell} imageless={imageless} />
-            <Button
-              variant="primary"
-              kbd="↵"
-              disabled={!sendable}
-              onClick={() => {
-                send();
-                box.current?.focus();
-              }}
-            >
-              {shell ? "Run" : "Send"}
-            </Button>
-          </div>
+          <Foot
+            tools={props.tools}
+            hint={<Hint shell={shell} imageless={imageless} />}
+            send={shell ? "Run" : "Send"}
+            disabled={!sendable}
+            onSend={() => {
+              send();
+              box.current?.focus();
+            }}
+          />
         )}
       </div>
     </div>

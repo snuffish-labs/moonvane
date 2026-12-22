@@ -38,7 +38,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | --- | --- |
 | ⌘K | Jump with the palette |
 | ⌘N | Start a session |
-| ⇧⌘N | Show home: what should Claude work on? |
+| ⇧⌘N | Show home, where a session starts |
 | ⌥⌘N | Start a session in the shown session's folder |
 | ⌘0 | Show Needs you |
 | ⇧⌘P | Show pull requests |

@@ -144,8 +144,8 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
 | `--text-lg` | 16.5 | 1.25 | Question text |
 | `--text-xl` | 18.5 | 1.2 | Window and handover titles, what Claude is doing now |
 | `--text-2xl` | 21 | 1.15 | Empty-state headline, view titles, the result line when the user's side is on top |
-| `--text-lead` | 24 | 1.3 | A finished turn's result line, and an empty session's question |
-| `--text-3xl` | 28 | 1.2 | The home composer's question, and the result line in a chat 960px wide or more |
+| `--text-lead` | 24 | 1.3 | A finished turn's result line, and the question on an empty session's and home's sky |
+| `--text-3xl` | 28 | 1.2 | The result line in a chat 960px wide or more |
 
 - **Hierarchy:** weight and colour first, size second. Nothing below weight 400. Small caps labels (`WORKSPACES`) are mono, `--text-xs`, tracking +0.06em.
 
@@ -450,6 +450,7 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
   - Three starters as tiles on `--surface-raised`, `--radius-2`, inset `--space-4`, `--space-2` apart: a drawing in `--stroke-3` `--accent` lines, the name in `--text-base` weight 600, and in `--fg-2` `--text-sm` what it writes. In a narrow chat they stack, the drawing at the left.
   - Rows over `--rule` `--line-frame` hairlines: a 16px mark, a name in weight 600 over a `--text-sm` line cut with an ellipsis, and a secondary button. A row with nothing to show is left out.
   - The ground stands at the foot, `--space-16` twice tall: waves in `--hill-1`, `--hill-2` and `--surface-raised`.
+  - **Home** (boards `New-session`, `New-session-folders` and `First-run`, `src/renderer/home/Home.tsx`) is the same sky before there is a session. What a session starts with stands under the text in the message box, in place of its hints, `--space-2` apart and wrapping: the folder as a secondary button with its key chip, the mode and the model as selects, then at the right Run as phases and Send. The folder's menu is the Mocka right-click menu ([decision 0029](docs/decisions/0029-right-click-menus.md)) hung from its button, up to 480px wide: the name in weight 600, the path and age in mono `--text-xs` `--fg-2`, and a number chip on the first four.
   - The drawings are `aria-hidden`. Nothing moves while the sky waits: only as it opens, as you type and as you send ([What moves](#what-moves)).
 
 ### PR overview

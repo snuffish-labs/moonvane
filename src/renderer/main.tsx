@@ -2,7 +2,7 @@
 // (4b), and every session main runs (2a), each shown with vc's session view and MoonVane's own chat column in vc's
 // chat slot (0d4c2c2).
 
-import type { RecentFolder } from "@moonvane/core/protocol";
+import type { ImageInput, RecentFolder } from "@moonvane/core/protocol";
 import {
   type ComponentProps,
   lazy,
@@ -57,13 +57,12 @@ import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
-import { Home } from "./home/Home.js";
+import { Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
 import { type ShortcutScope, shortcutGroups } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
 import { type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
-import { NewSessionSheet } from "./new-session/NewSessionSheet.js";
 import { type PaletteContext, paletteItems } from "./palette/items.js";
 import { usePastRecords } from "./palette/records.js";
 import { ReadAvatar } from "./pulls/Avatar.js";
@@ -168,21 +167,11 @@ function controlWindow(action: "close" | "minimize" | "maximize", notice: (messa
     .catch((err: unknown) => notice(`Couldn't ${action} the window: ${errorText(err)}`));
 }
 
-/** A folder dropped on the sidebar's "No sessions yet": a session starts there, and shows once it runs. */
-function startDropped(folder: File, started: (id: string) => void, notice: (message: string) => void): void {
+/** A dropped folder's path; null, with the status bar saying so, for one that isn't on this computer. */
+function droppedPath(folder: File, notice: (message: string) => void): string | null {
   const path = bridge().pathOf(folder);
-  if (!path) {
-    notice("That isn't a folder on this computer.");
-    return;
-  }
-  startIn(path, started, notice);
-}
-
-/** A session in `path` with Claude Code's own mode and model, as a dropped folder and a row's New session start one. */
-function startIn(path: string, started: (id: string) => void, notice: (message: string) => void): void {
-  bridge()
-    .start(path)
-    .then(started, (err: unknown) => notice(`Couldn't start a session in ${path}: ${errorText(err)}`));
+  if (!path) notice("That isn't a folder on this computer.");
+  return path || null;
 }
 
 /** The status bar's word for a shown session main can't reach yet; its process may be gone, as its row also says. */
@@ -278,7 +267,7 @@ function useEarlier(): readonly PastAsk[] {
   return asks;
 }
 
-/** Folders from the Claude Code history, read when the caller mounts (the ⌘N sheet opens, or home shows). */
+/** Folders from the Claude Code history, read when home shows. */
 function useRecentFolders(onError: (message: string) => void): RecentFolder[] {
   const [recent, setRecent] = useState<RecentFolder[]>([]);
   useEffect(() => {
@@ -310,60 +299,39 @@ function useSetupChecks(home: boolean, onError: (message: string) => void): Reac
   return home ? <SetupChecks checks={checks} onOpenSettings={(find) => void bridge().openSettings(find)} /> : null;
 }
 
-/** The home composer, shown whenever no session is open. */
-function HomeView(props: {
-  covered: boolean;
-  now: number;
-  onStarted: (id: string, message: string) => void;
-  onResume: () => void;
-  onError: (m: string) => void;
-}) {
-  const { covered, now, onStarted, onResume, onError } = props;
+/** Starts a session where home says, in the mode and on the model picked there. */
+const startAt = ({ cwd, mode, model }: StartIn) => bridge().start(cwd, mode ?? undefined, model ?? undefined);
+
+/** Home, shown whenever no session is and on ⌘N: what each of its buttons starts. */
+function HomeView(
+  props: Pick<HomeProps, "draft" | "lastFolder" | "now" | "covered" | "onContinue" | "onResume"> & {
+    onStarted: (id: string, message: string, images?: ImageInput[]) => void;
+    onReview: (id: string) => void;
+    onError: (m: string) => void;
+  },
+) {
+  const { onStarted, onReview, onError, ...home } = props;
   const recent = useRecentFolders(onError);
   const defaultModel = useDefaultModel(onError);
   return (
     <Home
-      covered={covered}
+      {...home}
       defaultModel={defaultModel}
       mac={mac}
       recent={recent}
-      now={now}
       pickFolder={bridge().pickFolder}
-      onStart={async (cwd, message, mode, model) =>
-        onStarted(await bridge().start(cwd, mode ?? undefined, model ?? undefined), message)
-      }
-      onRunPlan={async (cwd, message, mode, model) => {
-        const run = await bridge().plan.run(cwd, mode ?? undefined, model ?? undefined);
-        if (run) onStarted(run.id, message ? `${run.message}\n\n${message}` : run.message);
+      readFolder={bridge().folderAt}
+      onStart={async (at, { text, images }) => {
+        onStarted(await startAt(at), text, images);
+        home.draft.clear();
       }}
-      onResume={onResume}
-      pathOf={bridge().pathOf}
-    />
-  );
-}
-
-/**
- * The ⌘N sheet, mounted only while open so each open starts blank, with the recent folders read when it opens. Its
- * start resolves once the session runs; the window then shows it and sends the first message.
- */
-function NewSession(props: {
-  onClose: () => void;
-  onStarted: (id: string, firstMessage: string) => void;
-  onError: (message: string) => void;
-}) {
-  const { onClose, onStarted, onError } = props;
-  const recent = useRecentFolders(onError);
-  const defaultModel = useDefaultModel(onError);
-  return (
-    <NewSessionSheet
-      open
-      defaultModel={defaultModel}
-      recent={recent}
-      pickFolder={bridge().pickFolder}
-      onStart={async (cwd, firstMessage, mode, model) => {
-        onStarted(await bridge().start(cwd, mode ?? undefined, model ?? undefined), firstMessage);
+      onRunPlan={async (at, { text, images }) => {
+        const run = await bridge().plan.run(at.cwd, at.mode ?? undefined, at.model ?? undefined);
+        if (!run) return;
+        onStarted(run.id, text ? `${run.message}\n\n${text}` : run.message, images);
+        home.draft.clear();
       }}
-      onClose={onClose}
+      onReview={async (at) => onReview(await startAt(at))}
     />
   );
 }
@@ -1096,7 +1064,7 @@ function OwnPullOver({
 
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
-  // An error from outside any one view (the New session sheet's folders, a first message), until the next ⌘N.
+  // An error from outside any one view (home's folders, a first message), until the next ⌘N.
   const [notice, setNotice, messages] = useStatusMessages();
   const now = useNow();
   const [reviews, onReviewing] = useReviews();
@@ -1128,8 +1096,9 @@ function App({ views }: { views: SessionViews }) {
     bridge()
       .history.reopen(id)
       .then(setPicked, (err: unknown) => setNotice(`Couldn't reopen the session: ${errorText(err)}`));
-  // An empty session's Continue: it shows a refusal beside the button.
-  useEffect(() => views.onContinue(async (past) => setPicked(await bridge().history.reopen(past))), [views, setPicked]);
+  // Continue on home and in an empty session: it shows a refusal beside the button.
+  const continuePast = useCallback(async (past: string) => setPicked(await bridge().history.reopen(past)), [setPicked]);
+  useEffect(() => views.onContinue(continuePast), [views, continuePast]);
   const inbox = useInbox(setNotice);
   const [reviewTab, setReviewTab] = useState(false);
   const setReviewing = useCallback(
@@ -1159,7 +1128,6 @@ function App({ views }: { views: SessionViews }) {
   );
   // The session whose Review tab was last open: it stays mounted behind Session for scope and scroll; drafts persist in storage.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
-  const [starting, setStarting] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const warnAt = useUsageWarning(setNotice);
   const vim = useVimKeys(setNotice);
@@ -1226,13 +1194,22 @@ function App({ views }: { views: SessionViews }) {
   jump.current = land;
   useEffect(() => bridge().needsYou.onJump((id) => jump.current(id)), []);
   useEffect(() => bridge().needsYou.onChime(chime), []);
+  const homeDraft = useHomeDraft();
+  // Every way to a new session: home, on `folder` or on the one it has.
+  const openHome = (folder?: string) => {
+    setNotice(null);
+    // A folder picked for a message that was never written is forgotten: home opens where the user is now.
+    const blank = !homeDraft.message.trim() && homeDraft.images.attachments.length === 0;
+    if (folder || (selected !== null && blank)) homeDraft.setFolder(folder ?? null);
+    setPicked(HOME);
+    homeDraft.focus();
+  };
   // A started session runs, so a failure to send its first message is the message's, not the start's: the status bar
-  // says so, since the sheet has closed and a second Start would fork another session.
-  const started = (id: string, firstMessage: string) => {
-    setStarting(false);
+  // says so, since home is gone by then and a second Send would start another session.
+  const started = (id: string, firstMessage: string, images: ImageInput[] = []) => {
     setPicked(id);
-    if (!firstMessage) return;
-    views.sendFirst(id, firstMessage).catch((err: unknown) => {
+    if (!firstMessage && images.length === 0) return;
+    views.sendFirst(id, firstMessage, images).catch((err: unknown) => {
       setNotice(`The first message wasn't sent: ${errorText(err)}`);
     });
   };
@@ -1334,7 +1311,7 @@ function App({ views }: { views: SessionViews }) {
   const rowActions: RowActions = {
     newIn: (id) => {
       const info = infoOf(id);
-      if (info) startIn(info.cwd, setPicked, setNotice);
+      if (info) openHome(info.cwd);
     },
     rename,
     markDone: (id) => {
@@ -1371,6 +1348,7 @@ function App({ views }: { views: SessionViews }) {
   // A row that needs you for a reviewer's comment opens on it, not on its chat. A review you left there comes back as it
   // was, with what you were typing; it lists the comment too.
   const pickRow = (id: string) => {
+    if (id === HOME) return openHome();
     const thread = commentedThread(sessions, id, comments);
     setPicked(id);
     if (thread === null) return;
@@ -1384,7 +1362,17 @@ function App({ views }: { views: SessionViews }) {
     setPullRow(`${organization}/${id}`);
     setPicked(PULLS);
   };
-  const dropFolder = (folder: File) => startDropped(folder, setPicked, setNotice);
+  const dropFolder = (folder: File) => {
+    const path = droppedPath(folder, setNotice);
+    if (!path) return;
+    // Main refuses a file, which would leave home on something no session can start in.
+    bridge()
+      .folderAt(path)
+      .then(
+        () => openHome(path),
+        (err: unknown) => setNotice(`Couldn't open ${path}: ${errorText(err)}`),
+      );
+  };
   const content = (
     <Window
       mac={mac}
@@ -1397,10 +1385,7 @@ function App({ views }: { views: SessionViews }) {
       selected={selected}
       onSelect={pickRow}
       onNext={() => next()}
-      onNew={() => {
-        setNotice(null);
-        setStarting(true);
-      }}
+      onNew={() => openHome()}
       onDropFolder={dropFolder}
       drag={drag}
       onShortcuts={() => setOverlay("shortcuts")}
@@ -1528,16 +1513,13 @@ function App({ views }: { views: SessionViews }) {
             const item = queue.sending.find((w) => w.card.id === id);
             void outbox.undo(id).then((back) => back && item && reveal(item.card));
           }}
-          covered={starting || overlay !== null}
+          covered={overlay !== null}
           filter={filter}
           onFilter={setFilter}
           sessionName={sessionName}
           onShowSession={setPicked}
           onHandOff={(id) => handOff.start(id)}
-          onNewSession={() => {
-            setNotice(null);
-            setStarting(true);
-          }}
+          onNewSession={() => openHome()}
           mac={mac}
           now={now}
         />
@@ -1577,14 +1559,21 @@ function App({ views }: { views: SessionViews }) {
       />
       {selected === null && (
         <HomeView
-          covered={starting}
+          draft={homeDraft}
+          lastFolder={last.folder}
+          covered={overlay !== null}
           now={now}
           onStarted={started}
+          onReview={(id) => {
+            setPicked(id);
+            setReviewing(true);
+            setAskReview({ id, ask: "uncommitted" });
+          }}
+          onContinue={continuePast}
           onResume={() => setPicked(HISTORY)}
           onError={setNotice}
         />
       )}
-      {starting && <NewSession onClose={() => setStarting(false)} onError={setNotice} onStarted={started} />}
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
       <HandOffSheet handOff={handOff} notice={setNotice} onStarted={started} />
       <Feedback view={viewName(selected, shown?.info, tab)} onSaved={setNotice} />
@@ -1625,7 +1614,7 @@ function App({ views }: { views: SessionViews }) {
             setOpenDecision((d) => ({ ask: d.ask + 1, decision }));
             setPicked(HISTORY);
           },
-          newSession: () => setStarting(true),
+          newSession: () => openHome(),
           next,
           review: () => setReviewing(true),
           shortcuts: () => setOverlay("shortcuts"),

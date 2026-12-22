@@ -183,7 +183,7 @@ type SessionStarter = {
 /**
  * Start in the handoff sheet (HO1d): a fresh session in `cwd`, not a resumed one, so CLAUDE.md and the settings load
  * again; it keeps the link to the handoff and to the Claude Code session `from` that wrote it. Resolves with its id
- * and the first message for the page to send, as the New session sheet's start does.
+ * and the first message for the page to send, as home's Send does.
  */
 export async function startFromHandoff(
   sessions: SessionStarter,

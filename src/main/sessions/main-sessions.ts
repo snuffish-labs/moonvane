@@ -57,6 +57,7 @@ const WORKSPACE_EVEN = "workspace:even";
 const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
 const FOLDERS_DROPPED = "folders:dropped";
+const FOLDERS_READ = "folders:read";
 const SETUP_CHECKS = "setup:checks";
 const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
@@ -96,7 +97,7 @@ const HANDOFF_START = "handoff:start";
 const HANDOFF_READ = "handoff:read";
 const HANDOFF_ASK = "handoff:ask";
 
-/** How many recent folders the New session sheet offers. */
+/** How many recent folders home offers. */
 const RECENT_FOLDERS = 8;
 /** How long the default model's label is cached before asking Claude Code again. */
 const MODEL_LABEL_MS = 60_000;
@@ -400,16 +401,20 @@ export function serveSessions<
     sessions.markDone(id, done);
   });
   handle(SESSION_SEE_PUSH, (id) => sessions.seePush(idOf(id)));
+  const readAt = (cwd: string) => {
+    const open = sessions.open().flatMap((s) => s.resume ?? []);
+    return sessionFolder(cwd, [...settings.archivedSessions(), ...open], {
+      sessions: readFolder,
+      conversation: readPast,
+    });
+  };
   handle(SESSION_FOLDER, async (id) => {
     const sessionId = idOf(id);
     const session = sessions.list().find((s) => s.id === sessionId);
     if (!session) throw new Error(`No session ${sessionId}`);
-    const open = sessions.open().flatMap((s) => s.resume ?? []);
-    return sessionFolder(session.cwd, [...settings.archivedSessions(), ...open], {
-      sessions: readFolder,
-      conversation: readPast,
-    });
+    return readAt(session.cwd);
   });
+  handle(FOLDERS_READ, async (cwd) => readAt(knownFolders.check(cwd, home)));
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id) => {
     const sessionId = idOf(id);

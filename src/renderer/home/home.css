@@ -1,74 +1,31 @@
-/* The home composer (plan 2b3): docs/design/README.md "First run and home", drawn on the canvas's First run. */
+/* Home (NS1): the sky of an empty session (chat/empty.css) with the folder, mode and model in its message box. */
 .kd-home {
-  box-sizing: border-box;
-  display: flex;
-  justify-content: center;
   height: 100%;
-  padding: var(--space-16) var(--space-6) var(--space-6);
-  overflow-y: auto;
-  background: var(--surface);
-  color: var(--fg);
 }
-.kd-home-column {
+.kd-home > .kd-column {
   display: flex;
+  height: 100%;
   flex-direction: column;
-  gap: var(--space-4);
-  width: min(var(--composer), 100%);
 }
-.kd-home-head {
+.kd-home-tools {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-  text-align: center;
-}
-.kd-home-title {
-  margin: 0;
-  font: 700 var(--text-3xl) / var(--leading-3xl) var(--font-ui);
-}
-.kd-home-lede {
-  margin: 0;
-  color: var(--fg-2);
-  font: var(--text-md) / var(--leading-md) var(--font-ui);
-}
-.kd-home-box {
-  display: flex;
-  flex-direction: column;
-  border: var(--rule) solid var(--line-control);
-  border-radius: var(--radius-2);
-  background: var(--surface-raised);
-}
-/* Board First draws the box you type in with a doubled accent edge, not the plain focus ring. */
-.kd-home-box:focus-within {
-  border-color: var(--accent);
-  outline: var(--rule) solid var(--accent);
-  outline-offset: 0;
-}
-.kd-home-message {
-  min-height: calc(4 * var(--control-md));
-  max-height: var(--composer-h);
-  padding: var(--space-3) var(--space-4);
-  border: 0;
-  background: transparent;
-  color: var(--fg);
-  font: var(--text-md) / var(--leading-base) var(--font-ui);
-  resize: none;
-}
-.kd-home-message:focus {
-  outline: none;
-}
-.kd-home-message::placeholder {
-  color: var(--fg-3);
-}
-.kd-home-bar {
-  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-top: var(--rule) solid var(--line);
+  min-width: 0;
 }
 .kd-home-gap {
   flex: 1;
+}
+/* A long folder name is cut, so the row keeps its shape; the button's title has the path. */
+.kd-home-folder {
+  max-width: calc(3 * var(--space-16));
+}
+.kd-home-folder > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .kd-home-folder-icon {
   flex: none;
@@ -77,87 +34,44 @@
   stroke-width: var(--stroke-3);
   stroke-linejoin: round;
 }
-.kd-home-error {
-  margin: 0;
-  color: var(--error);
-  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
-}
+/* The folder menu: names, paths and ages need more room than a menu of actions. */
 .kd-home-folders {
-  display: flex;
-  flex-direction: column;
-  border: var(--rule) solid var(--line);
-  border-radius: var(--radius-2);
-  background: var(--surface-raised);
+  width: calc(var(--menu) * 2);
+  max-width: calc(100vw - 2 * var(--space-4));
 }
-.kd-home-caps {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  color: var(--fg-3);
-  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-}
-.kd-home-folder {
-  display: flex;
-  width: 100%;
-  align-items: center;
+.kd-home-folders > .kd-ctx-item {
   gap: var(--space-2);
-  height: var(--bar-h);
-  padding: 0 var(--space-3);
-  border: 0;
-  border-top: var(--rule) solid var(--line);
-  background: transparent;
-  color: var(--fg-2);
-  font: var(--text-base) / var(--leading-base) var(--font-ui);
-  text-align: left;
-  cursor: pointer;
 }
-.kd-home-folder:hover,
-.kd-home-folder[aria-pressed="true"] {
-  background: var(--surface-high);
-  color: var(--fg);
-}
-.kd-home-folder[aria-pressed="true"] {
+.kd-home-folders > [aria-current] {
   background: var(--pick-surface);
 }
-.kd-home-folder:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: calc(var(--focus-width) * -1);
-}
-/* A right-click outlines the folder row its menu is open on, in --pick; it doesn't choose the folder. */
-.kd-home-folder-menu[data-open] > .kd-home-folder {
-  outline: var(--focus-width) solid var(--pick);
-  outline-offset: calc(var(--focus-width) * -1);
-}
 .kd-home-folder-name {
-  color: var(--fg);
   font-weight: 600;
 }
-.kd-home-folder-path {
-  color: var(--fg-3);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-}
-/* One line per folder: a long name or path ends in an ellipsis, the path giving way first; the row's title has it all. */
 .kd-home-folder-name,
 .kd-home-folder-path {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.kd-home-folder-name + .kd-home-folder-path {
+/* The path gives way before the name. */
+.kd-home-folder-path {
   flex-shrink: 4;
 }
-.kd-home-folder-age,
-.kd-home-folder-start {
-  flex: none;
-  white-space: nowrap;
-}
-/* fg-3 never sits on surface-high (DESIGN.md contrast). */
-.kd-home-folder:hover :is(.kd-home-folder-path, .kd-home-folder-age),
-.kd-home-folder[aria-pressed="true"] :is(.kd-home-folder-path, .kd-home-folder-age) {
+.kd-home-folder-path,
+.kd-home-folder-age {
   color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-home-folder-age {
+  flex: none;
+  margin-left: auto;
+}
+/* A folder past the fourth has no number key; this keeps its age in line with the others'. */
+.kd-home-unkeyed {
+  flex: none;
+  width: var(--control-sm);
 }
 /* Mode and model, drawn like the secondary buttons beside them. */
 .kd-home-pick {
@@ -180,26 +94,6 @@
 .kd-home-pick option {
   background: var(--surface-raised);
   color: var(--fg);
-}
-.kd-home-folders-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-right: var(--space-1);
-}
-.kd-home-folder-age {
-  color: var(--fg-3);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-}
-.kd-home-folder-start {
-  color: var(--accent);
-  font-weight: 600;
-}
-.kd-home-also {
-  margin: 0;
-  color: var(--fg-3);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-  text-align: center;
 }
 /* Home's setup checks, at the sidebar's foot above the usage. */
 .kd-setup {

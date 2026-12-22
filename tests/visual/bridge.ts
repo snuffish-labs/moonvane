@@ -148,6 +148,7 @@ export function installBridge(data: BridgeData): void {
     markDone: refused,
     seePush: async (id) => void (window as unknown as { seen: string[] }).seen.push(id),
     folderOf: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
+    folderAt: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     workspaces: {
       on: (fn) => {
         // Without workspaces of its own, each session has a row, as a launch from an older file gives.

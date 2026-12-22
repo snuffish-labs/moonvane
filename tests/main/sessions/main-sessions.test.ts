@@ -452,6 +452,8 @@ describe("serveSessions IPC handlers", () => {
       earlier: 0,
       last: null,
     });
+    expect(await h.invoke("folders:read", h.repoB)).toEqual(await h.invoke("session:folder", "1"));
+    await expect(h.invoke("folders:read", tempDir("unknown-"))).rejects.toThrow(/isn't a folder you picked/);
     await expect(h.invoke("session:folder", "9")).rejects.toThrow("No session 9");
     await expect(h.invoke("session:folder", 1)).rejects.toThrow(/must be a string/);
 

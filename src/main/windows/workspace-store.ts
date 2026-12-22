@@ -259,7 +259,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
   if (pull !== null && !readOnly) throw new Error(`${file}: a review session is not read-only`);
   // Files written before pushes reached a review have no head and no push.
   if (head !== null && typeof head !== "string") throw new Error(`${file}: a session's head is not a commit`);
-  // Files written before the New session sheet's model picker have no model.
+  // Files written before the model picker have no model.
   return {
     cwd,
     resume,

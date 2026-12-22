@@ -372,6 +372,8 @@ export type MoonVaneBridge = {
   seePush(id: string): Promise<void>;
   /** What an empty session shows of its folder: branch, uncommitted files and earlier sessions; rejects with why. */
   folderOf(id: string): Promise<SessionFolder>;
+  /** The same of `cwd`, a folder main handed out, for home before there is a session in it. */
+  folderAt(cwd: string): Promise<SessionFolder>;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */
