@@ -61,8 +61,8 @@ function Fresh({ children }: { children: ReactNode }) {
   return <div onClickCapture={dropStray}>{children}</div>;
 }
 
-/** There while the band has something in it: the whole band slides out of the message box, and back when that goes. */
-function Sliding({ children }: { children: ReactNode }) {
+/** There while its parent has something in it: that slides out of the message box, and back when this goes. */
+export function Sliding({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const band = ref.current?.parentElement;

@@ -2,6 +2,7 @@
 // when you come back; or wherever you have scrolled it.
 
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { mayMove } from "./motion.js";
 
 /** How close to the bottom, in pixels, still counts as reading the newest output. */
 const PIN_SLACK = 48;
@@ -57,12 +58,30 @@ export function useLogPlace({ follows, messages, cards, working, waits, news }: 
     if (!isBelow(newest.current, log.current)) setMissed(false);
   }, []);
 
-  const land = useCallback(() => {
-    if (!newest.current || !log.current) return;
-    newest.current.scrollIntoView({ block: "start" });
-    log.current.scrollTop -= rowsOver(newest.current, log.current);
-    onScroll();
-  }, [onScroll]);
+  /** Goes to the newest turn's start, at once or, when you ask for it, in a glide you can stop by scrolling. */
+  const land = useCallback(
+    (glides = false) => {
+      if (!newest.current || !log.current) return;
+      if (glides && mayMove(log.current)) {
+        const { scrollTop, scrollHeight, clientHeight } = log.current;
+        const last = scrollHeight - clientHeight;
+        const down = newest.current.getBoundingClientRect().top - log.current.getBoundingClientRect().top;
+        const top = down - rowsOver(newest.current, log.current);
+        log.current.scrollBy({ top, behavior: "smooth" });
+        if (scrollTop + top < last) return;
+        // The strip goes on the way, and the message box may grow, so the log's end is further down than it was.
+        const arrive = () => {
+          if (log.current && log.current.scrollTop > last - 1) end.current?.scrollIntoView({ block: "end" });
+        };
+        log.current.addEventListener("scrollend", arrive, { once: true });
+        return;
+      }
+      newest.current.scrollIntoView({ block: "start" });
+      log.current.scrollTop -= rowsOver(newest.current, log.current);
+      onScroll();
+    },
+    [onScroll],
+  );
 
   const landed = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new output or cards move the bottom.

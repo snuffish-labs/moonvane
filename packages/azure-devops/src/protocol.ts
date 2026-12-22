@@ -14,7 +14,9 @@ export type {
   FirstReadAsk,
   PictureProp,
   ReadSignals,
+  Remark,
   Scene,
+  Step,
   SuggestedComment,
 } from "./first-read.js";
 export { isFirstReadContext, pictureOf, signalsOf } from "./first-read.js";

@@ -84,7 +84,7 @@ function opensDown(el: Element, log: Element, scrolled: number): void {
 /** Slides an element up out of what stands under it. */
 export function slideOut(el: HTMLElement): void {
   // The last one may still be on its way back, and would lie over this one.
-  el.parentElement?.querySelector(":scope > .kd-band-slot[data-leaving]")?.remove();
+  el.parentElement?.querySelector(":scope > :not(.kd-chat)[data-leaving]")?.remove();
   if (mayMove(el)) play(el, [TUCKED, OUT], "--motion-band", "ease-out");
 }
 

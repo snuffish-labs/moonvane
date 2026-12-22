@@ -1488,6 +1488,11 @@
   font-size: var(--text-md);
   line-height: var(--leading-base);
 }
+.kd-overview-summary[data-lead] {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--leading-lg);
+}
 .kd-overview-about {
   display: flex;
   flex-direction: column;
@@ -1508,6 +1513,182 @@
 .kd-overview-details > .kd-pulls-read-tags {
   padding: 0;
   list-style: none;
+}
+/* The walkthrough (board PRD-Overview): its steps down the left, the open one's code and notes beside them. */
+.kd-tour-body {
+  display: grid;
+  grid-template-columns: var(--option-min) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: var(--rule) solid var(--line);
+}
+.kd-tour-steps > ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-tour-pick {
+  display: flex;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2);
+  border: var(--rule) solid transparent;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-tour-pick:hover,
+.kd-tour-pick[aria-current] {
+  background: var(--surface-high);
+}
+.kd-tour-pick[aria-current] {
+  border-color: var(--line-control);
+}
+.kd-tour-no {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  box-sizing: border-box;
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.kd-tour-pick[aria-current] .kd-tour-no {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.kd-tour-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-half);
+  min-width: 0;
+  font-size: var(--text-base);
+  line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
+}
+:is(.kd-tour-name, .kd-tour-file) > code {
+  padding: 0;
+  background: none;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+}
+.kd-tour-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--waiting);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.kd-tour-mark[data-kind="bug"] {
+  color: var(--error);
+}
+/* On the open step's --surface-high the tones fall short of AA; the bars and the words still say which it is. */
+.kd-tour-pick:is(:hover, [aria-current]) .kd-tour-mark {
+  color: var(--fg);
+}
+.kd-tour-mark rect {
+  fill: currentColor;
+}
+.kd-tour-mark rect[data-on="false"] {
+  fill: none;
+  stroke: currentColor;
+}
+.kd-tour-open,
+.kd-tour {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.kd-tour-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+}
+.kd-tour-text,
+.kd-tour-remark > p {
+  max-width: var(--chat-text);
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: var(--leading-base);
+}
+.kd-tour-code {
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  overflow: hidden;
+  container-type: inline-size;
+}
+.kd-tour-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+  overflow-wrap: anywhere;
+}
+/* One number a line, and long lines wrap, 4ch past their own indentation as in Files. */
+.kd-tour-code .kd-diff-line {
+  grid-template-columns: 5ch 2ch minmax(0, 1fr);
+  align-items: start;
+}
+.kd-tour-code .kd-diff-no:empty {
+  display: none;
+}
+.kd-tour-code .kd-diff-code {
+  text-indent: min(var(--hang), 40cqi) hanging;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-tour-note {
+  width: fit-content;
+  max-width: 60ch;
+  margin: var(--space-1) var(--space-3) var(--space-1) 9ch;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-1);
+  background: var(--pick-surface);
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+.kd-tour-remark {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-half);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--waiting-surface);
+}
+.kd-tour-remark[data-kind="bug"] {
+  background: var(--error-surface);
+}
+.kd-tour-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.kd-tour-foot > :last-child {
+  margin-left: auto;
 }
 .kd-overview-boxes {
   display: grid;
@@ -1875,7 +2056,8 @@
     padding: var(--space-4);
     overflow-y: visible;
   }
-  .kd-overview-boxes {
+  .kd-overview-boxes,
+  .kd-tour-body {
     grid-template-columns: minmax(0, 1fr);
   }
   .kd-overview-side {

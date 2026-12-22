@@ -2266,6 +2266,55 @@ describe("what moves in the chat (CT11)", () => {
     60_000,
   );
 
+  // A short turn takes you to the log's end, which moves as the strip goes and the box shows all of your draft again.
+  it.each([false, true])(
+    "is the log on Jump to latest, which lands as without a glide (short: %s)",
+    async (short) => {
+      const over = scrolledHello(now, false);
+      if (short)
+        over.messages.splice(-1, 1, { id: "a3", role: "assistant", parts: [{ type: "text", content: "Fixed." }] });
+      const landed: number[] = [];
+      for (const reducedMotion of ["reduce", "no-preference"] as const) {
+        const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion });
+        const data: BridgeData = {
+          past,
+          sessions: [
+            { id: "1", title: "Cart total rounding", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now },
+          ],
+          waiting: [],
+          inbox: { state: "signed-out" },
+          diffs: [],
+          said: { "1": [scrolledHello(now, true)] },
+        };
+        await page.addInitScript(installBridge, data);
+        await page.goto(url);
+        await page
+          .getByRole("button", { name: /Cart total rounding/ })
+          .first()
+          .click();
+        await page.addStyleTag({ content: ".kd-column { flex: none; width: 700px; height: 784px; }" });
+        await page.getByRole("button", { name: /^Do shipping and discounts/ }).click();
+        if (short) await page.getByRole("textbox", { name: "Message Claude" }).fill("one\ntwo\nthree\nfour\nfive\nsix");
+        const log = page.locator(".kd-chat").first();
+        await log.evaluate((el) => el.scrollTo(0, 80));
+        await page.evaluate(`window.say(${JSON.stringify(over)})`);
+        await page.getByRole("button", { name: "Jump to latest" }).click();
+        const place = () => log.evaluate((el) => Math.round(el.scrollTop));
+        const first = await place();
+        if (reducedMotion === "reduce") {
+          await page.waitForTimeout(100);
+          landed.push(await place());
+        } else {
+          await expect.poll(place).toBe(landed[0]);
+          expect(first).toBeLessThan(landed[0] ?? 0);
+        }
+        await expect.poll(() => page.locator(".kd-missed").count()).toBe(0);
+        await page.close();
+      }
+    },
+    60_000,
+  );
+
   it("is nothing of the receipt when the turn ends in a log that follows its end", async () => {
     const { page } = await chat(false, "no-preference");
     await page.addStyleTag({ content: ":root { --motion-band: 60000ms; }" });

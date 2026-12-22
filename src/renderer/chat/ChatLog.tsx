@@ -241,7 +241,7 @@ export function ChatLog(props: ChatLogProps) {
   const folds = (t: Turn): t is Turn & { user: UIMessage } => t.user !== null && !must.includes(t.user.id);
 
   const jump = () => {
-    place.land();
+    place.land(true);
     // The button goes, and the arrow keys go on from here.
     place.log.current?.focus({ preventScroll: true });
   };
