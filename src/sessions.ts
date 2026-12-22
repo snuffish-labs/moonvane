@@ -714,7 +714,7 @@ export class Sessions {
       // keeps its process until that exits, so a restart waits for it rather than running two on one conversation.
       let late: string | null = null;
       const timer = setTimeout(() => {
-        late = `vc didn't say it was ready within ${READY_MS / 1000} s, so MoonVane stopped it`;
+        late = `The session didn't say it was ready within ${READY_MS / 1000} s, so MoonVane stopped it`;
         entry.info = { ...entry.info, state: "stopped", error: late };
         // Stopped on purpose, so its exit keeps this error.
         entry.stopping = true;
@@ -740,7 +740,7 @@ export class Sessions {
         const wasReady = entry.info.state === "running";
         entry.child = null;
         entry.info = { ...entry.info, state: "stopped", exitCode: code };
-        if (!entry.stopping) entry.info.error = err.trim() || `vc exited (${code})`;
+        if (!entry.stopping) entry.info.error = err.trim() || `The session ended unexpectedly (exit code ${code})`;
         this.changed();
         this.events.exited?.(id);
         if (!wasReady) reject(notReady(id, entry.stopping, err, code));
