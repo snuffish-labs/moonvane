@@ -146,7 +146,8 @@ function Found(props: {
 /** How the items that show were read, for the head and the band. */
 export function readOf(search: Search): ReadAt {
   if (search.state !== "found") return { read: null, reading: search.state === "reading", error: null, at: "" };
-  return { read: search, reading: false, error: search.error, at: search.at };
+  const { error, at } = search;
+  return { read: search, reading: false, error: error && { ...error, offline: false }, at };
 }
 
 /** What the breadcrumb and the status bar say while the tab shows. */

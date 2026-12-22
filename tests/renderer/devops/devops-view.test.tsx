@@ -78,6 +78,7 @@ function show(
       sprint={{
         onTeam: () => () => {},
         read: never,
+        known: never,
         teams: never,
         follow: never,
         onLooks: () => () => {},

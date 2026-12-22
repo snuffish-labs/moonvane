@@ -437,6 +437,11 @@ export type Sprint = SprintName & {
 /**
  * The sprint of the team you follow. `team` is null until you pick one, and when the sign-in doesn't reach its
  * organization; `sprint` is null for a team without sprints, and `sprints` are all of them, the first one first.
- * `refused` says so when Azure DevOps no longer takes the sign-in, which only a new one fixes.
+ * `refused` says so when Azure DevOps no longer takes the sign-in, which only a new one fixes, and
+ * `offline` when there is no network.
  */
-export type SprintRead = { team: Team | null; sprints: SprintName[]; sprint: Sprint | null } | { refused: string };
+export type SprintRead = SprintFound | { refused: string } | { offline: string };
+export type SprintFound = { team: Team | null; sprints: SprintName[]; sprint: Sprint | null };
+
+/** The current sprint of the team you follow as last read, maybe before this launch, and when, ISO. */
+export type KnownSprint = { at: string; read: SprintFound };

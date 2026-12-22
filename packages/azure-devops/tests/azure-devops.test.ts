@@ -1363,6 +1363,18 @@ it("says when Azure DevOps refuses the sign-in for the sprint, and fails for the
   await expect(d.sprint(team, null)).rejects.toThrow(/503/);
 });
 
+it("says when there is no network to read the sprint with", async () => {
+  let online = true;
+  const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
+    if (online) return devOpsFetch(url, init);
+    throw new TypeError("fetch failed", { cause: Object.assign(new Error("no DNS"), { code: "ENOTFOUND" }) });
+  }) as typeof fetch;
+  const { d } = await syncedWith([], fetcher);
+  const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+  online = false;
+  expect(await d.sprint(team, null)).toEqual({ offline: "MoonVane can't reach Azure DevOps" });
+});
+
 it("gives no sprint read with a sign-in that has changed since", async () => {
   let answer: (res: Response) => void = () => {};
   const fetcher = (async (url: string | URL | Request, init?: RequestInit) =>
@@ -1650,6 +1662,9 @@ describe("your work items", () => {
   });
 
   describe("kept in the profile", () => {
+    const withoutSprints = (async (url: string | URL | Request, init?: RequestInit) =>
+      String(url).includes("/iterations?") ? Response.json({ value: [] }) : devOpsFetch(url, init)) as typeof fetch;
+
     /** Azure DevOps, which a test can take off the network or have refuse the sign-in. */
     function network() {
       const net: { state: "up" | "down" | "refusing"; id: string } = { state: "up", id: "me" };
@@ -1658,13 +1673,15 @@ describe("your work items", () => {
           throw new TypeError("fetch failed", { cause: Object.assign(new Error("no DNS"), { code: "ENOTFOUND" }) });
         }
         if (net.state === "refusing") return new Response("", { status: 401 });
-        if (!String(url).includes("/profiles/me")) return devOpsFetch(url, init);
+        if (!String(url).includes("/profiles/me")) return withoutSprints(url, init);
         return Response.json({ id: net.id, displayName: "Sam", emailAddress: "", publicAlias: "sam" });
       }) as typeof fetch;
       return { net, get };
     }
 
-    /** One launch that read item 20, then a second one in the same profile, started as `change` says. */
+    const TEAM = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+
+    /** One launch that read item 20 and the team's sprint, then a second one in the same profile, started as `change` says. */
     async function relaunched(change: (net: ReturnType<typeof network>["net"], file: string) => void) {
       const { net, get } = network();
       const first = devOps(get);
@@ -1674,7 +1691,8 @@ describe("your work items", () => {
       await vi.waitFor(() => expect(child.work).toHaveLength(1));
       child.reply({ type: "worked", items: [item(20)], failures: [], answered: true, wait: 0 });
       const work = first.d.workState();
-      await vi.waitFor(() => expect(existsSync(file)).toBe(true));
+      await first.d.sprint(TEAM, null);
+      await vi.waitFor(() => expect(JSON.parse(readFileSync(file, "utf8")).sprint).toBeTruthy());
       first.d.stop();
       change(net, file);
       const next = devOps(get, undefined, first.profile);
@@ -1710,6 +1728,19 @@ describe("your work items", () => {
       );
     });
 
+    it("come with the followed team's sprint, until Sign out", async () => {
+      const { d } = await relaunched((net) => {
+        net.state = "down";
+      });
+      expect(d.knownSprint(TEAM)).toEqual({
+        at: expect.any(String),
+        read: { team: TEAM, sprints: [], sprint: null },
+      });
+      expect(d.knownSprint({ ...TEAM, id: "t2" })).toBeNull();
+      await d.signOut();
+      expect(d.knownSprint(TEAM)).toBeNull();
+    });
+
     it("stay when the sign-in has run out, and when the same person signs in again", async () => {
       const { d, children, net, work, told } = await relaunched((n) => {
         n.state = "refusing";
@@ -1734,6 +1765,7 @@ describe("your work items", () => {
       await other.d.signIn({ kind: "token", token: "good" });
       expect(existsSync(other.file)).toBe(false);
       expect(other.d.workState()).toEqual({ state: "syncing" });
+      expect(other.d.knownSprint(TEAM)).toBeNull();
     });
 
     it("go when the kept sign-in turns out to be someone else's", async () => {

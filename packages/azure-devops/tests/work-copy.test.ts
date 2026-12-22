@@ -17,7 +17,32 @@ const item: WorkItemRow = {
   changed: "2026-01-20T08:00:00Z",
   url: "https://dev.azure.com/shop/Payments/_workitems/edit/9012",
 };
-const copy: WorkCopy = { account: "me", at: "2026-01-20T09:12:00.000Z", items: [item], failures: [] };
+const at = "2026-01-20T09:12:00.000Z";
+const work = {
+  id: 1,
+  type: "Story",
+  title: "Cards",
+  state: "New",
+  category: "proposed" as const,
+  changed: at,
+  url: "",
+};
+const name = { id: "s1", name: "Sprint 1", path: "shop", start: null, finish: null, when: "current" as const };
+const task = { ...work, id: 2, assigned: { name: "Ana", me: false }, blocked: false };
+const sprint = {
+  at,
+  read: {
+    team: { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" },
+    sprints: [name],
+    sprint: {
+      ...name,
+      days: null,
+      stillBefore: "2026-01-15",
+      items: [{ ...work, assigned: null, blocked: false, tasks: [task], epic: null }],
+    },
+  },
+};
+const copy: WorkCopy = { account: "me", at, items: [item], failures: [], sprint };
 
 function file() {
   const dir = mkdtempSync(join(tmpdir(), "kd-copy-"));
@@ -32,7 +57,14 @@ it("gives back what was written, readable by this user only", async () => {
   expect(statSync(path).mode & 0o777).toBe(0o600);
 });
 
+it("reads a copy from before sprints were kept", async () => {
+  const { path } = file();
+  writeFileSync(path, JSON.stringify({ ...copy, sprint: undefined }));
+  expect(await workCopyFile(path).read()).toEqual({ ...copy, sprint: null });
+});
+
 it.each([
+  ["a sprint without its team", JSON.stringify({ ...copy, sprint: { at, read: { ...sprint.read, team: null } } })],
   ["half a file", '{"account":"me","items":[{'],
   ["no list", JSON.stringify({ ...copy, items: null })],
   ["an item without a title", JSON.stringify({ ...copy, items: [{ ...item, title: undefined }] })],

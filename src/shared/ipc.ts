@@ -10,6 +10,7 @@ import type {
   FoundItem,
   Inbox,
   InboxRepo,
+  KnownSprint,
   MergeAsk,
   MergeState,
   NewComment,
@@ -465,6 +466,8 @@ export type SprintBridge = {
   onTeam(fn: (team: Team | null) => void, onError: (err: Error) => void): () => void;
   /** Asks Azure DevOps for a sprint of the followed team, by its id; null for the current one. */
   read(id: string | null): Promise<SprintRead>;
+  /** The followed team's current sprint as it was last read, to show at once; null when it wasn't. */
+  known(): Promise<KnownSprint | null>;
   /** The teams you can follow, yours first in each organization. */
   teams(): Promise<TeamChoices>;
   /** Follows a team, as Settings › Accounts' Your team does. */

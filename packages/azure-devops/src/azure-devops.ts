@@ -51,6 +51,7 @@ import type {
   FoundItem,
   Inbox,
   InboxPull,
+  KnownSprint,
   NewComment,
   Pull,
   SearchRead,
@@ -131,7 +132,13 @@ const NO_READING = "Settings › Accounts has Claude read no code in this reposi
 const NO_TROUBLE = { error: null, signInRefused: false, offline: false, next: null } as const;
 
 /** Work items as they were read, with nothing gone wrong since. */
-const shown = ({ at, items, failures }: WorkCopy): Work => ({ state: "synced", at, items, failures, ...NO_TROUBLE });
+const shown = ({ at, items, failures }: Pick<WorkCopy, "at" | "items" | "failures">): Work => ({
+  state: "synced",
+  at,
+  items,
+  failures,
+  ...NO_TROUBLE,
+});
 
 /** Whether a sync error came from Azure DevOps refusing the sign-in or an expired CLI login. */
 const isSignInRefused = (error: string) => /refused the sign-in|has no sign-in MoonVane can use/i.test(error);
@@ -172,6 +179,8 @@ export class AzureDevOps {
   private readonly workCopy: ReturnType<typeof workCopyFile>;
   /** The id of the account `work` was read as; null until there is any. */
   private workOf: string | null = null;
+  /** The current sprint of the team followed last, as last read, and the account it was read as (plan DO5). */
+  private sprintKept: { account: string; known: KnownSprint } | null = null;
   /** The id of the account each read on its way was asked as. */
   private readonly askedAs = new Map<Asked, string>();
   /** The discussions that concern you (plan DO8). */
@@ -305,6 +314,7 @@ export class AzureDevOps {
     if (this.turn !== turn) return;
     this.set(kept ? { ...kept, state: "synced", error: null, kept: true } : { state: "syncing" }, false);
     this.workOf = copy?.account ?? null;
+    this.sprintKept = copy?.sprint ? { account: copy.account, known: copy.sprint } : null;
     this.setWork(copy ? shown(copy) : { state: "syncing" });
     this.setDiscussions({ state: "syncing" });
     this.sync.start();
@@ -323,6 +333,7 @@ export class AzureDevOps {
   /** Forgets your work items, and deletes their copy. */
   private async dropWork(next: { state: "signed-out" } | { state: "syncing" }): Promise<void> {
     this.workOf = null;
+    this.sprintKept = null;
     this.copyLost = null;
     this.setWork(next);
     await this.workCopy.clear();
@@ -400,16 +411,22 @@ export class AzureDevOps {
     try {
       const signIn = await this.keptSignIn();
       const auth = await authHeader(signIn);
-      const { organizations } = await whoAmI(signIn, auth, this.deps.fetch);
+      const { id: account, organizations } = await whoAmI(signIn, auth, this.deps.fetch);
       if (!organizations.includes(team.organization)) return { team: null, sprints: [], sprint: null };
       const read = await readSprint(team, id, localDay(new Date()), auth, this.deps.fetch);
       stillMine();
       this.readFrom.add(team.organization);
-      return { team, ...read };
+      const found = { team, ...read };
+      if (id === null) {
+        this.sprintKept = { account, known: { at: new Date().toISOString(), read: found } };
+        this.keepCopy();
+      }
+      return found;
     } catch (err) {
       stillMine();
       const refused = err instanceof Error ? err.message : String(err);
       if (isSignInRefused(refused)) return { refused };
+      if (err instanceof Unreachable) return { offline: err.message };
       throw err;
     }
   }
@@ -418,6 +435,14 @@ export class AzureDevOps {
   async organizations(): Promise<string[]> {
     const signIn = await this.keptSignIn();
     return (await whoAmI(signIn, await authHeader(signIn), this.deps.fetch)).organizations;
+  }
+
+  /** The team's current sprint as it was last read, to show while it is read again; null when it wasn't yet. */
+  knownSprint(team: Team): KnownSprint | null {
+    const kept = this.sprintKept;
+    if (!kept || (this.workOf !== null && kept.account !== this.workOf)) return null;
+    const { team: of } = kept.known.read;
+    return of?.organization === team.organization && of.id === team.id ? kept.known : null;
   }
 
   async signOut(): Promise<void> {
@@ -1280,10 +1305,20 @@ export class AzureDevOps {
     const kept = last.filter((i) => failures.some((f) => !f.partial && f.organization === i.organization));
     // An organization that couldn't be read keeps the items it had.
     const all = [...items, ...kept].sort((a, b) => b.changed.localeCompare(a.changed));
-    const copy = { account: this.me, at: at.toISOString(), items: all, failures };
-    this.workOf = copy.account;
-    this.setWork(shown(copy));
-    this.workCopy.write(copy).catch((err: unknown) => this.deps.log.error("writing devops-work.json", err));
+    this.workOf = this.me;
+    this.setWork(shown({ at: at.toISOString(), items: all, failures }));
+    this.keepCopy();
+  }
+
+  /** Writes what is known to the profile, once your work items are. */
+  private keepCopy(): void {
+    const { work, workOf, sprintKept } = this;
+    if (work.state !== "synced" || workOf === null) return;
+    const { at, items, failures } = work;
+    const sprint = sprintKept?.account === workOf ? sprintKept.known : null;
+    this.workCopy
+      .write({ account: workOf, at, items, failures, sprint })
+      .catch((err: unknown) => this.deps.log.error("writing devops-work.json", err));
   }
 
   /** A failed read keeps the last good items and says why beside them. */
