@@ -163,6 +163,7 @@ function createHarness(
     toggleTheme: vi.fn(async () => {}),
     defaultMode: vi.fn(async () => "default"),
     archivePastSession: vi.fn(async (id: string, archived: boolean) => (archived ? [id] : [])),
+    readDiscussions: vi.fn(() => true),
     itemFolder: vi.fn((_at: Pick<SessionItem, "organization" | "project">): string | null => null),
     rememberItemFolder: vi.fn(),
   };
@@ -405,9 +406,10 @@ describe("serveSessions IPC handlers", () => {
     const h = createHarness();
     const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };
     h.settings.itemFolder.mockReturnValueOnce(null).mockReturnValue(h.repoB);
-    expect(h.invoke("item:start", item)).toEqual({ folder: null });
+    expect(h.invoke("item:start", item)).toEqual({ folder: null, discussions: true });
+    h.settings.readDiscussions.mockReturnValue(false);
     // The folder is one main knows, though the page never picked it since this launch.
-    expect(h.invoke("item:start", item)).toEqual({ folder: h.repoB });
+    expect(h.invoke("item:start", item)).toEqual({ folder: h.repoB, discussions: false });
     expect(await h.invoke("session:start", { cwd: h.repoB, mode: null, model: null, item })).toBe("2");
     expect(h.sessions.start).toHaveBeenCalledWith(h.repoB, null, null, null, null, null, item);
     expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoB);
@@ -421,6 +423,20 @@ describe("serveSessions IPC handlers", () => {
     await expect(h.invoke("session:start", { cwd: h.repoB, item: { id: 9108 } })).rejects.toThrow(
       "named by its organization",
     );
+  });
+
+  it("runs a plan for a work item, and remembers its folder only when it started", async () => {
+    const h = createHarness();
+    const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };
+    const run = vi.mocked(h.plans.run) as unknown as ReturnType<typeof vi.fn>;
+    expect(await h.invoke("plan:run", { cwd: h.repoA, item })).toBeNull();
+    expect(h.settings.rememberItemFolder).not.toHaveBeenCalled();
+    run.mockResolvedValueOnce({ id: "2", message: "Do phase 1" });
+    expect(await h.invoke("plan:run", { cwd: h.repoA, item })).toMatchObject({ id: "2" });
+    expect(run).toHaveBeenCalledWith({ cwd: h.repoA, item }, item);
+    expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoA);
+    await h.invoke("plan:run", { cwd: h.repoA });
+    expect(run).toHaveBeenLastCalledWith({ cwd: h.repoA }, null);
   });
 
   it("leaves a teammate's worktree out of the recent folders", async () => {
@@ -718,7 +734,6 @@ describe("serveSessions Review channels", () => {
 
 describe("serveSessions Plans and Handoffs channels", () => {
   it.each([
-    ["plan:run", "run", [{ text: "go" }]],
     ["plan:get", "view", ["1"]],
     ["phase:get", "phaseChecks", ["1"]],
     ["plan:stop", "stop", ["1"]],

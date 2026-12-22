@@ -111,6 +111,8 @@ interface WindowProps {
   /** Your open work items in Azure DevOps, counted in the sidebar, and the status bar's words on them. */
   work: number;
   workStatus: string;
+  /** The status bar's words on home for a work item (board start): "from" and its number. */
+  homeStatus?: string | null;
   /** The breadcrumb's words while a work item is open in DevOps (board item): its number and title. */
   workCrumb: string | null;
   /** The status bar's words while Pull requests shows, once the inbox has synced, or while a review session does. */
@@ -298,8 +300,9 @@ function sessionsIn(rows: readonly WorkspaceEntry[], selected: string | null, re
   return { sessions, all, shown, pull, ordinary: review !== null && !pull };
 }
 
-/** The status bar's words for what shows from Azure DevOps: your work, the inbox, or the open review. */
+/** The status bar's words for what shows from Azure DevOps: the item home starts from, your work, the inbox, or the open review. */
 const devOpsWordsOf = (p: WindowProps, shown: SessionEntry | undefined) => {
+  if (p.selected === null) return p.homeStatus ?? null;
   if (p.selected === DEVOPS) return p.workStatus;
   return p.selected === PULLS || shown?.pull || p.pullView ? p.pullsStatus : null;
 };

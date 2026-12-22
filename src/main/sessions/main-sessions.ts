@@ -235,6 +235,7 @@ export interface MainSessionsDeps<
     toggleTheme: () => Promise<void>;
     defaultMode: (cwd: string) => Promise<string | null>;
     archivePastSession: (id: string, archived: boolean) => Promise<string[]>;
+    readDiscussions: () => boolean;
     itemFolder: (project: Pick<SessionItem, "organization" | "project">) => string | null;
     rememberItemFolder: (item: SessionItem, folder: string) => void;
   };
@@ -405,7 +406,7 @@ export function serveSessions<
     const last = settings.itemFolder({ organization, project });
     const folder = last !== null && existsSync(last) ? last : null;
     if (folder !== null) knownFolders.hand([folder]);
-    return { folder };
+    return { folder, discussions: settings.readDiscussions() };
   });
   handle(SESSION_STOP, (id) => sessions.stop(idOf(id)));
   handle(SESSION_RESTART, (id) => sessions.restart(idOf(id)));
@@ -567,7 +568,13 @@ export function serveSessions<
   });
 
   // --- Plans & Handoffs ---
-  handle(PLAN_RUN, (arg) => plans.run(arg));
+  handle(PLAN_RUN, async (arg) => {
+    const { cwd, item = null } = recordOf(arg);
+    const from = item === null ? null : sessionItemOf(item);
+    const run = await plans.run(arg, from);
+    if (run && from) settings.rememberItemFolder(from, knownFolders.check(cwd, home));
+    return run;
+  });
   handle(PLAN_GET, (id) => plans.view(id));
   handle(PHASE_GET, (id) => plans.phaseChecks(id));
   handle(PLAN_STOP, (id) => plans.stop(id));

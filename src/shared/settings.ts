@@ -187,6 +187,7 @@ export const DEFAULT_SETTINGS: Settings = {
   statusRing: true,
   countScreens: true,
   readCode: true,
+  readDiscussions: true,
   vimKeys: true,
   modeChip: true,
   listWrap: false,

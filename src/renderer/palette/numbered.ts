@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
-import type { OpenItem } from "../devops/item/WorkItemPage.js";
 import { errorText } from "../window/actions.js";
-import { numberIn, type PaletteItem, workItem } from "./items.js";
+import { numberIn, type PaletteContext, type PaletteItem, workItem } from "./items.js";
 
 /** How long typing rests before Azure DevOps is asked. */
 const REST = 250;
 
 /** The work items with a number, and what to say of the search for them, if anything. */
 type Numbered = { items: PaletteItem[]; note: string | null };
+
+/** What the palette does with a work item. */
+export type ItemActs = Pick<PaletteContext, "openItem" | "startItem">;
 
 const NOTHING: Numbered = { items: [], note: null };
 
@@ -19,7 +21,7 @@ const NOTHING: Numbered = { items: [], note: null };
 async function lookUpItem(
   id: number,
   devOps: Pick<ItemsBridge, "organizations" | "read">,
-  open: (item: OpenItem) => void,
+  acts: ItemActs,
   show: (found: Numbered) => void,
 ): Promise<void> {
   const organizations = await devOps.organizations();
@@ -34,7 +36,7 @@ async function lookUpItem(
   await Promise.all(
     organizations.map(async (organization) => {
       try {
-        items.push(workItem(await devOps.read({ organization, id }), open));
+        items.push(workItem(await devOps.read({ organization, id }), acts));
       } catch (err) {
         const error = errorText(err);
         if (!/\banswered 404\b/.test(error)) errors.push(error);
@@ -50,17 +52,20 @@ export function useNumbered(
   query: string,
   known: readonly PaletteItem[],
   devOps: Pick<ItemsBridge, "organizations" | "read">,
-  open: (item: OpenItem) => void,
+  acts: ItemActs,
 ): Numbered {
   const typed = numberIn(query);
   const id = typed !== null && known.some((item) => item.tag === `#${typed}`) ? null : typed;
   const [found, setFound] = useState<Numbered & { id: number | null }>({ ...NOTHING, id: null });
+  // The window makes new ones as it draws, which mustn't ask again.
+  const latest = useRef(acts);
+  latest.current = acts;
   useEffect(() => {
     if (id === null) return;
     let current = true;
     const show = (numbered: Numbered) => current && setFound({ ...numbered, id });
     const rest = setTimeout(() => {
-      lookUpItem(id, devOps, open, show).catch((err: unknown) =>
+      lookUpItem(id, devOps, latest.current, show).catch((err: unknown) =>
         show({ items: [], note: `Couldn't look for #${id}. ${errorText(err)}` }),
       );
     }, REST);
@@ -68,7 +73,7 @@ export function useNumbered(
       current = false;
       clearTimeout(rest);
     };
-  }, [id, devOps, open]);
+  }, [id, devOps]);
   if (id === null) return NOTHING;
   return found.id === id ? found : { items: [], note: `Looking for #${id}…` };
 }

@@ -2,9 +2,9 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Fragment, type KeyboardEvent, useState } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import type { OpenItem } from "../devops/item/WorkItemPage.js";
 import { TypeIcon } from "../devops/TypeIcon.js";
 import { useActiveInView, usePointerMoved } from "../in-view.js";
+import { isMac, modKey } from "../keys.js";
 import { stepTabs } from "../tabs.js";
 import {
   findItems,
@@ -16,8 +16,11 @@ import {
   paletteTabs,
   tabItems,
 } from "./items.js";
-import { useNumbered } from "./numbered.js";
+import { type ItemActs, useNumbered } from "./numbered.js";
 import "./palette.css";
+
+/** What ↵ does with an item: with ⌘ (Ctrl off a Mac) it starts a session from one that can. */
+const meant = (e: KeyboardEvent, { run, start }: PaletteItem) => (start && (e.metaKey || e.ctrlKey) ? start : run);
 
 /** A work item's row: its number with the digits typed after `#` marked, its title, then who has it and its state. */
 function WorkItemText({ item, query }: { item: PaletteItem; query: string }) {
@@ -47,14 +50,14 @@ function WorkItemText({ item, query }: { item: PaletteItem; query: string }) {
 export function Palette(props: {
   items: readonly PaletteItem[];
   devOps: Pick<ItemsBridge, "organizations" | "read">;
-  openItem: (item: OpenItem) => void;
+  acts: ItemActs;
   onClose: () => void;
 }) {
-  const { devOps, openItem, onClose } = props;
+  const { devOps, acts, onClose } = props;
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [picked, setPicked] = useState<PaletteTab>("All");
-  const numbered = useNumbered(query, props.items, devOps, openItem);
+  const numbered = useNumbered(query, props.items, devOps, acts);
   const items = [...props.items, ...numbered.items];
   const found = findItems(items, query);
   const tabs = paletteTabs(found, query);
@@ -73,9 +76,9 @@ export function Palette(props: {
   ];
   useActiveInView(current && `kd-palette-${current.id}`, shown.map((item) => item.id).join("\n"));
   const moved = usePointerMoved();
-  const run = (item: PaletteItem) => {
+  const run = (act: () => void) => {
     onClose();
-    item.run();
+    act();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     // Focus stays in the search: Tab steps through the tabs instead of leaving it.
@@ -94,7 +97,7 @@ export function Palette(props: {
       setActive((i) => (Math.min(i, shown.length - 1) + step + shown.length) % shown.length);
     } else if (e.key === "Enter" && current) {
       e.preventDefault();
-      run(current);
+      run(meant(e, current));
     }
   };
 
@@ -166,7 +169,7 @@ export function Palette(props: {
                       role="option"
                       tabIndex={-1}
                       aria-selected={item === current}
-                      onClick={() => run(item)}
+                      onClick={() => run(item.run)}
                       onMouseMove={(e) => moved(e) && setActive(shown.indexOf(item))}
                     >
                       {item.type ? (
@@ -202,6 +205,9 @@ export function Palette(props: {
           <p className="kd-palette-foot">
             <span>
               <Kbd keys="↵" /> open
+            </span>
+            <span>
+              <Kbd keys={modKey(isMac(), "↵")} /> start with Claude
             </span>
             <span>{PULLS_PREFIX} pull requests</span>
             <span>

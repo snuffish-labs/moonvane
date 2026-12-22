@@ -73,6 +73,7 @@ import {
   serveNeedsYou,
   servePulls,
   serveSettings,
+  serveSprint,
   serveUsage,
   syncedPulls as syncedPullsOf,
   yourPulls as yourPullsOf,
@@ -312,6 +313,7 @@ function sessionMeta(id: string): { sessionName: string; cwd: string; claudeSess
       (info?.pull && pullName(info.pull)) ??
       info?.title ??
       (info?.own && pullName(info.own)) ??
+      info?.item?.title ??
       info?.task ??
       (cwd ? basename(cwd) : `Session ${id}`),
     cwd,
@@ -870,6 +872,7 @@ const settingsStore = new MainSettings({
     handoffAt: (percent) => win?.webContents.send(HANDOFF_AT_CHANGED, percent),
     workingSpinner: (spinner) => win?.webContents.send(SPINNER_CHANGED, spinner),
     vimKeys: (vim) => win?.webContents.send(VIM_CHANGED, vim),
+    team: (team) => win?.webContents.send("sprint:team-changed", team),
     repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
   },
   onSettingsChanged: () => {
@@ -1128,6 +1131,7 @@ app.whenReady().then(async () => {
         toggleTheme: () => settingsStore.toggleTheme(),
         defaultMode: (cwd) => settingsStore.defaultMode(cwd),
         archivePastSession: (id, archived) => settingsStore.archivePastSession(id, archived),
+        readDiscussions: () => settingsStore.current.readDiscussions,
         itemFolder: (item) => settingsStore.itemFolder(item),
         rememberItemFolder: (item, folder) => settingsStore.rememberItemFolder(item, folder),
       },
@@ -1181,6 +1185,7 @@ app.whenReady().then(async () => {
         diagnostics(currentVersions(), sessions?.list() ?? [], app.getPath("logs"), await readFile(log.path, "utf8")),
       log,
     });
+    serveSprint({ handle, devOps, settings: settingsStore });
     handle(WORK_GET, () => devOps.workState());
     handle(WORK_READ, () => devOps.readWorkNow());
     ipcMain.handle(DISCUSSIONS_GET, (e) => {

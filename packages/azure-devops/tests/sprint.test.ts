@@ -1,5 +1,228 @@
-import { expect, it } from "vitest";
-import { readTeams } from "../src/sprint.js";
+import { describe, expect, it } from "vitest";
+import type { SprintItem, Team } from "../src/protocol.js";
+import { readSprint, readTeams, sprintDays, stillBefore } from "../src/sprint.js";
+
+const TEAM: Team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Payments Team" };
+const WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday"];
+const STATES = { New: "Proposed", Active: "InProgress", "Ready for test": "Resolved", Closed: "Completed" };
+
+type Item = { id: number; type: string; state?: string; parent?: number; by?: string; blocked?: string };
+type Shop = {
+  sprints?: { name: string; frame: string; start?: string; finish?: string }[];
+  /** The types the team's backlogs hold, and which of them are tasks. */
+  types?: string[];
+  tasks?: string[];
+  items?: Item[];
+  off?: { start: string; end: string }[];
+  /** Days off in Sprint 50. */
+  offBefore?: { start: string; end: string }[];
+  /** Days off in Sprint 49. */
+  offLongAgo?: { start: string; end: string }[];
+};
+
+const NOW = { name: "Sprint 51", frame: "current", start: "2027-01-11T00:00:00Z", finish: "2027-01-22T00:00:00Z" };
+
+/** Azure DevOps with one team; `asked` gets the ids of each batch. */
+function azure(shop: Shop, asked: number[][] = []) {
+  const items = shop.items ?? [];
+  const answers: [RegExp, (body: { ids: number[] }) => unknown][] = [
+    [
+      /\/iterations\?/,
+      () => ({
+        value: (shop.sprints ?? [NOW]).map((s) => ({
+          id: s.name,
+          name: s.name,
+          attributes: { startDate: s.start ?? null, finishDate: s.finish ?? null, timeFrame: s.frame },
+        })),
+      }),
+    ],
+    [/\/Sprint%2050\/teamdaysoff\?/, () => ({ daysOff: shop.offBefore ?? [] })],
+    [/\/Sprint%2049\/teamdaysoff\?/, () => ({ daysOff: shop.offLongAgo ?? [] })],
+    [/\/teamdaysoff\?/, () => ({ daysOff: shop.off ?? [] })],
+    [/\/teamsettings\?/, () => ({ workingDays: WEEK })],
+    [
+      /\/backlogconfiguration\?/,
+      () => ({
+        taskBacklog: { workItemTypes: (shop.tasks ?? ["Task"]).map((name) => ({ name })) },
+        workItemTypeMappedStates: (shop.types ?? ["Story", "Bug", "Task"]).map((t) => ({
+          workItemTypeName: t,
+          states: STATES,
+        })),
+      }),
+    ],
+    [/\/iterations\/.*\/workitems\?/, () => ({ workItemRelations: items.map((i) => ({ target: { id: i.id } })) })],
+    [/\/connectionData$/, () => ({ authenticatedUser: { id: "me" } })],
+    [
+      /\/workitemsbatch\?/,
+      ({ ids }) => {
+        asked.push(ids);
+        // Azure DevOps answers in an order of its own, with null for an item you may not see.
+        const found = items.filter((i) => ids.includes(i.id)).reverse();
+        return {
+          value: [
+            null,
+            ...found.map((i) => ({
+              id: i.id,
+              fields: {
+                "System.WorkItemType": i.type,
+                "System.Title": `Item ${i.id}`,
+                "System.State": i.state ?? "Active",
+                "System.ChangedDate": "2027-01-14T09:00:00Z",
+                ...(i.parent ? { "System.Parent": i.parent } : {}),
+                ...(i.by ? { "System.AssignedTo": { id: i.by, displayName: `Person ${i.by}` } } : {}),
+                ...(i.blocked ? { "Microsoft.VSTS.CMMI.Blocked": i.blocked } : {}),
+              },
+            })),
+          ],
+        };
+      },
+    ],
+  ];
+  return (async (url: string, init: RequestInit) => {
+    const answer = answers.find(([at]) => at.test(url));
+    if (!answer) return new Response("", { status: 404 });
+    return Response.json(answer[1](init.body ? JSON.parse(String(init.body)) : { ids: [] }));
+  }) as unknown as typeof fetch;
+}
+
+const sprintOf = async (shop: Shop, asked?: number[][]) => {
+  const sprint = await readSprint(TEAM, "2027-01-18", "Basic x", azure(shop, asked));
+  if (!sprint) throw new Error("No sprint came");
+  return sprint;
+};
+const tree = (items: SprintItem[]) => items.map((i) => [i.id, i.tasks.map((t) => t.id)]);
+
+const STORY_AND_BUG: Item[] = [
+  { id: 1, type: "Story" },
+  { id: 2, type: "Bug", parent: 1 },
+  { id: 3, type: "Task", parent: 2 },
+  { id: 4, type: "Task", parent: 1 },
+];
+
+describe("a sprint's items", () => {
+  it("nest a bug's tasks under the bug when bugs count as requirements", async () => {
+    const { items } = await sprintOf({ items: STORY_AND_BUG });
+    expect(tree(items)).toEqual([
+      [1, [4]],
+      [2, [3]],
+    ]);
+  });
+
+  it("nest a bug and its tasks under the story when bugs count as tasks", async () => {
+    const { items } = await sprintOf({ items: STORY_AND_BUG, tasks: ["Task", "Bug"] });
+    expect(tree(items)).toEqual([[1, [2, 3, 4]]]);
+  });
+
+  it("leave a bug out when the team keeps bugs off its backlogs, and show its tasks on their own", async () => {
+    const { items } = await sprintOf({ items: STORY_AND_BUG, types: ["Story", "Task"] });
+    expect(tree(items)).toEqual([
+      [1, [4]],
+      [3, []],
+    ]);
+  });
+
+  it("show a task on its own when its item isn't in the sprint, and survive tasks that are each other's parent", async () => {
+    const { items } = await sprintOf({
+      items: [
+        { id: 5, type: "Task", parent: 99 },
+        { id: 6, type: "Task", parent: 6 },
+      ],
+    });
+    expect(tree(items)).toEqual([
+      [5, []],
+      [6, []],
+    ]);
+  });
+
+  it("come in the backlog's order, however many there are", async () => {
+    const items = Array.from({ length: 250 }, (_, i) => ({ id: 1000 - i, type: "Story" }));
+    const asked: number[][] = [];
+    const sprint = await sprintOf({ items }, asked);
+    expect(sprint.items.map((i) => i.id)).toEqual(items.map((i) => i.id));
+    expect(asked.map((ids) => ids.length)).toEqual([200, 50]);
+  });
+
+  it("say what a team's own state means, who has it and what is blocked", async () => {
+    const { items } = await sprintOf({
+      items: [
+        { id: 1, type: "Story", state: "Ready for test", by: "me", blocked: "Yes" },
+        { id: 2, type: "Story", state: "Removed" },
+        { id: 3, type: "Story", by: "ana", blocked: "No" },
+      ],
+    });
+    expect(items).toMatchObject([
+      { id: 1, category: "resolved", assigned: { name: "Person me", me: true }, blocked: true },
+      { id: 3, category: "inProgress", assigned: { name: "Person ana", me: false }, blocked: false },
+    ]);
+  });
+});
+
+describe("the current sprint", () => {
+  it("has its dates and its working days so far", async () => {
+    const sprint = await sprintOf({ off: [{ start: "2027-01-13T00:00:00Z", end: "2027-01-13T00:00:00Z" }] });
+    expect(sprint).toMatchObject({ name: "Sprint 51", start: "2027-01-11", finish: "2027-01-22" });
+    expect(sprint.days).toEqual({ gone: 4, all: 9 });
+  });
+
+  it("is the coming one between two sprints, and the last one after them all", async () => {
+    const past = { name: "Sprint 50", frame: "past" };
+    const older = { name: "Sprint 49", frame: "past" };
+    expect((await sprintOf({ sprints: [past, { name: "Sprint 52", frame: "future" }] })).name).toBe("Sprint 52");
+    expect((await sprintOf({ sprints: [older, past] })).name).toBe("Sprint 50");
+  });
+
+  it("counts the days off at the end of the sprint before", async () => {
+    const offBefore = [{ start: "2027-01-13T00:00:00Z", end: "2027-01-15T00:00:00Z" }];
+    const sprints = [
+      { name: "Sprint 50", frame: "past" },
+      { name: "Sprint 51", frame: "current" },
+    ];
+    // `sprintOf` reads on Monday 18 January.
+    expect((await sprintOf({ sprints, offBefore })).stillBefore).toBe("2027-01-08");
+  });
+
+  it("counts back over a holiday that covers whole sprints", async () => {
+    const day = (d: string) => `${d}T00:00:00Z`;
+    const sprints = [
+      { name: "Sprint 49", frame: "past", start: day("2026-12-14"), finish: day("2026-12-25") },
+      { name: "Sprint 50", frame: "past", start: day("2026-12-28"), finish: day("2027-01-08") },
+      { ...NOW },
+    ];
+    const shop = {
+      sprints,
+      off: [{ start: day("2027-01-11"), end: day("2027-01-15") }],
+      offBefore: [{ start: day("2026-12-28"), end: day("2027-01-08") }],
+      offLongAgo: [{ start: day("2026-12-21"), end: day("2026-12-25") }],
+    };
+    expect((await sprintOf(shop)).stillBefore).toBe("2026-12-16");
+  });
+
+  it("has no days without dates, and there is none in a team without sprints", async () => {
+    expect((await sprintOf({ sprints: [{ name: "Backlog", frame: "current" }] })).days).toBeNull();
+    expect(await readSprint(TEAM, "2027-01-18", "Basic x", azure({ sprints: [] }))).toBeNull();
+  });
+});
+
+it("counts neither weekends nor a day off across them, and today isn't gone yet", () => {
+  const off = [{ start: "2027-01-15", end: "2027-01-18" }];
+  expect(sprintDays("2027-01-11", "2027-01-22", { working: WEEK, off }, "2027-01-20")).toEqual({ gone: 5, all: 8 });
+  expect(sprintDays("2027-01-11", "2027-01-22", { working: WEEK, off: [] }, "2027-02-01")).toEqual({
+    gone: 10,
+    all: 10,
+  });
+});
+
+it("lets an item rest over a weekend and the team's days off before it stands still", () => {
+  expect(stillBefore({ working: WEEK, off: [] }, "2027-01-22")).toBe("2027-01-19");
+  expect(stillBefore({ working: WEEK, off: [] }, "2027-01-18")).toBe("2027-01-13");
+  expect(stillBefore({ working: WEEK, off: [{ start: "2027-01-14", end: "2027-01-15" }] }, "2027-01-18")).toBe(
+    "2027-01-11",
+  );
+  expect(stillBefore({ working: WEEK, off: [{ start: "2026-11-30", end: "2027-01-15" }] }, "2027-01-18")).toBe(
+    "2026-11-25",
+  );
+  expect(stillBefore({ working: [], off: [] }, "2027-01-18")).toBe("2027-01-15");
+});
 
 it("lists your teams first, with their sprint and size, and the others by name", async () => {
   const team = (id: string, name: string) => ({ id, name, projectId: "p1", projectName: "Payments" });
@@ -41,7 +264,7 @@ it("names the coming sprint between two, and the last one after them all", async
       });
     if (url.includes("/members?")) return Response.json({ value: [{}] });
     const [, list = []] = Object.entries(sprints).find(([id]) => url.includes(`/${id}/`)) ?? [];
-    return Response.json({ value: list.map(([name, timeFrame]) => ({ name, attributes: { timeFrame } })) });
+    return Response.json({ value: list.map(([name, timeFrame]) => ({ id: name, name, attributes: { timeFrame } })) });
   }) as unknown as typeof fetch;
   const { teams } = await readTeams(["shop"], "Basic x", get);
   expect(teams.map((t) => t.yours)).toMatchObject([{ sprint: "Sprint 51" }, { sprint: "Sprint 9" }]);

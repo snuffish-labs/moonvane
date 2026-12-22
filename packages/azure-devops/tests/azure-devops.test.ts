@@ -1345,6 +1345,42 @@ describe("new reviewer comments on your own pull requests", () => {
   });
 });
 
+it("reads no sprint for a team in an organization the sign-in doesn't reach", async () => {
+  const { d } = await syncedWith([], devOpsFetch);
+  const team = { organization: "elsewhere", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+  expect(await d.sprint(team)).toEqual({ team: null, sprint: null });
+});
+
+it("says when Azure DevOps refuses the sign-in for the sprint, and fails for the rest", async () => {
+  let status = 200;
+  const fetcher = (async (url: string | URL | Request, init?: RequestInit) =>
+    status === 200 ? devOpsFetch(url, init) : new Response("", { status })) as typeof fetch;
+  const { d } = await syncedWith([], fetcher);
+  const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+  status = 401;
+  expect(await d.sprint(team)).toEqual({ refused: expect.stringContaining("refused the sign-in") });
+  status = 503;
+  await expect(d.sprint(team)).rejects.toThrow(/503/);
+});
+
+it("gives no sprint read with a sign-in that has changed since", async () => {
+  let answer: (res: Response) => void = () => {};
+  const fetcher = (async (url: string | URL | Request, init?: RequestInit) =>
+    String(url).includes("/iterations?")
+      ? new Promise<Response>((done) => {
+          answer = done;
+        })
+      : devOpsFetch(url, init)) as typeof fetch;
+  const { d } = await syncedWith([], fetcher);
+  const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+  const read = d.sprint(team);
+  const asked = answer;
+  await vi.waitFor(() => expect(answer).not.toBe(asked));
+  await d.signOut();
+  answer(Response.json({ value: [] }));
+  await expect(read).rejects.toThrow("sign-in changed");
+});
+
 describe("people's pictures", () => {
   const ANA = { organization: "shop", descriptor: "aad.QW5h" };
   const PICTURE = "https://dev.azure.com/shop/_apis/GraphProfile/MemberAvatars/aad.QW5h?size=1";
@@ -1377,6 +1413,29 @@ describe("people's pictures", () => {
     await d.signOut();
     await expect(d.avatar(ANA)).rejects.toThrow(/Nothing read from Azure DevOps/);
     expect(asked).toEqual([]);
+  });
+
+  it("reads those of the sprint's organization while the inbox is empty, until a sign-out", async () => {
+    const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+    const pictures = withPicture(png);
+    const fetcher = (async (url: string | URL | Request, init?: RequestInit) =>
+      String(url).includes("/iterations?")
+        ? Response.json({ value: [] })
+        : pictures.fetcher(url, init)) as typeof fetch;
+    const { d } = await syncedWith([], fetcher);
+    await expect(d.avatar(ANA)).rejects.toThrow(/Nothing read from Azure DevOps/);
+    expect(await d.sprint(team)).toEqual({ team, sprint: null });
+    expect(await d.avatar(ANA)).toMatch(/^data:image\/png/);
+    await d.signOut();
+    await expect(d.avatar(ANA)).rejects.toThrow(/Nothing read from Azure DevOps/);
+  });
+
+  it("asks for a new header when the last sync's has run out", async () => {
+    const answers = [new Response("", { status: 401 }), png()];
+    const { asked, fetcher } = withPicture(() => answers.shift() as Response);
+    const { d } = await syncedWith([pull(1)], fetcher);
+    expect(await d.avatar(ANA)).toMatch(/^data:image\/png/);
+    expect(asked).toHaveLength(2);
   });
 
   it("logs a failure once, and asks again after the next sync", async () => {

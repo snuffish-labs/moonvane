@@ -32,9 +32,13 @@ export function Empty({
 }
 
 /** Says what went wrong, then why. */
-export function Problem({ title, children }: { title: string; children: ReactNode }) {
+export function Problem({
+  title,
+  children,
+  ...attrs
+}: { title: string; children: ReactNode } & Record<`data-${string}`, string | undefined>) {
   return (
-    <div className="kd-surf-diag" role="alert">
+    <div className="kd-surf-diag" role="alert" {...attrs}>
       <Icon name="triangle-alert" />
       <div>
         <strong>{title}</strong> {children}
