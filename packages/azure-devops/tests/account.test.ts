@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { authHeader, type Crypt, cliToken, signInFile, signInOf, whoAmI } from "../src/account.js";
+import { Unreachable } from "../src/get.js";
 
 // Stands in for safeStorage: reversible, and never the plain text.
 const crypt = (available = true): Crypt => ({
@@ -176,4 +177,13 @@ describe("who the sign-in is", () => {
       "Azure DevOps answered 503 Service Unavailable for /_apis/profile/profiles/me",
     );
   });
+});
+
+it("says there is no network when the Azure CLI has none, not that its sign-in is gone", async () => {
+  const offline = async () => {
+    throw Object.assign(new Error("Command failed"), {
+      stderr: "ERROR: HTTPSConnectionPool(host='login.microsoftonline.com', port=443): Max retries exceeded with url",
+    });
+  };
+  await expect(cliToken(offline)).rejects.toBeInstanceOf(Unreachable);
 });

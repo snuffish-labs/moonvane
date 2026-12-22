@@ -58,7 +58,7 @@ describe("the Azure DevOps sync", () => {
     const child = children[0] as FakeChild;
     child.reply({ type: "ready" });
     await vi.waitFor(() => expect(child.sent).toEqual([req, asking("work")]));
-    child.reply({ type: "synced", pulls: [], failures: [], trace: [] });
+    child.reply({ type: "synced", pulls: [], failures: [], trace: [], wait: 0 });
     expect(synced).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(SYNC_EVERY);
     expect(child.sent.slice(2)).toEqual([req]);
@@ -70,10 +70,78 @@ describe("the Azure DevOps sync", () => {
     const child = children[0] as FakeChild;
     child.reply({ type: "ready" });
     await vi.waitFor(() => expect(child.sent).toHaveLength(2));
-    child.reply({ type: "worked", items: [], failures: [], answered: true });
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
     expect(worked).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(SYNC_EVERY);
     expect(child.sent.slice(2)).toEqual([asking("work")]);
+  });
+
+  describe("when Azure DevOps asks it to wait", () => {
+    const started = async () => {
+      const t = sync();
+      t.s.start();
+      const child = t.children[0] as FakeChild;
+      child.reply({ type: "ready" });
+      await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+      const failures = [{ organization: "shop", error: "503", partial: false }];
+      return { ...t, child, failures };
+    };
+
+    it("asks again right after that wait when nothing could be read, and says when", async () => {
+      const { child, worked, failures } = await started();
+      child.reply({ type: "worked", items: [], failures, answered: false, wait: 40_000 });
+      expect(worked[0]?.next.getTime()).toBe(Date.now() + 40_000);
+      await vi.advanceTimersByTimeAsync(39_000);
+      expect(child.sent).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(child.sent.slice(2)).toEqual([asking("work")]);
+    });
+
+    it("waits longer than it would have, for everything it reads", async () => {
+      const { child } = await started();
+      child.reply({ type: "synced", pulls: [], failures: [], trace: [], wait: 0 });
+      child.reply({ type: "worked", items: [], failures: [], answered: true, wait: SYNC_EVERY * 2 });
+      await vi.advanceTimersByTimeAsync(SYNC_EVERY * 2 - 1);
+      expect(child.sent).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(child.sent.slice(2)).toEqual([asking("work"), req]);
+    });
+
+    it("waits five minutes as ever when only some of it failed, and never less than half a minute", async () => {
+      const { child, worked, failures } = await started();
+      child.reply({ type: "worked", items: [], failures, answered: true, wait: 5_000 });
+      expect(worked[0]?.next.getTime()).toBe(Date.now() + SYNC_EVERY);
+      await vi.advanceTimersByTimeAsync(SYNC_EVERY);
+      child.reply({ type: "worked", items: [], failures, answered: false, wait: 5_000 });
+      expect(worked[1]?.next.getTime()).toBe(Date.now() + 30_000);
+    });
+
+    it("waits as long when the process starts again by itself, but not for another sign-in", async () => {
+      const { s, child, children } = await started();
+      child.reply({ type: "worked", items: [], failures: [], answered: true, wait: SYNC_EVERY });
+      child.emit("exit", 1);
+      await vi.advanceTimersByTimeAsync(10_000);
+      const second = children[1] as FakeChild;
+      second.reply({ type: "ready" });
+      await vi.advanceTimersByTimeAsync(SYNC_EVERY - 10_001);
+      expect(second.sent).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(second.sent).toHaveLength(2);
+
+      second.reply({ type: "worked", items: [], failures: [], answered: true, wait: SYNC_EVERY });
+      s.stop();
+      s.start();
+      const third = children[2] as FakeChild;
+      third.reply({ type: "ready" });
+      await vi.waitFor(() => expect(third.sent).toHaveLength(2));
+    });
+
+    it("still reads at once when you ask", async () => {
+      const { s, child, failures } = await started();
+      child.reply({ type: "worked", items: [], failures, answered: false, wait: 40_000 });
+      await s.sync("work");
+      expect(child.sent.slice(2)).toEqual([asking("work")]);
+    });
   });
 
   it("never sends a second request while one is on its way", async () => {
@@ -141,7 +209,7 @@ describe("the Azure DevOps sync", () => {
     s.start();
     const first = children[0] as FakeChild;
     s.stop();
-    first.reply({ type: "synced", pulls: [], failures: [], trace: [] });
+    first.reply({ type: "synced", pulls: [], failures: [], trace: [], wait: 0 });
     expect(synced).toEqual([]);
     s.start();
     const second = children[1] as FakeChild;

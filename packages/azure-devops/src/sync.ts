@@ -3,6 +3,7 @@
 
 import type { PullStats, SyncReply } from "./protocol.js";
 import { requestOf, syncPulls } from "./pulls.js";
+import { heeding } from "./retry-after.js";
 import { readWork, type States } from "./work.js";
 
 /** Electron's `process.parentPort` in a utilityProcess; Node's own types don't have it. */
@@ -23,11 +24,12 @@ const states = new Map<string, Promise<States>>();
 // main's bug: it throws, the process dies, and main logs that and starts another.
 port.on("message", ({ data }) => {
   const req = requestOf(data);
+  const heed = heeding(fetch);
   // Neither rejects: each organization's failure comes back in the reply.
   if (req.type === "work")
-    void readWork(req.organizations, req.auth, fetch, states).then((read) =>
-      port.postMessage({ type: "worked", ...read }),
+    void readWork(req.organizations, req.auth, heed.get, states).then((read) =>
+      port.postMessage({ type: "worked", ...read, wait: heed.wait() }),
     );
-  else void syncPulls(req, fetch, sizes).then((reply) => port.postMessage(reply));
+  else void syncPulls(req, heed.get, sizes).then((read) => port.postMessage({ ...read, wait: heed.wait() }));
 });
 port.postMessage({ type: "ready" });

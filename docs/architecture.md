@@ -496,6 +496,11 @@ items never hold up pull requests. What a state means (Proposed, In progress, Re
 project's process, since teams name their states themselves, and is read again only for a state it lacks. A failed read keeps
 the last items and says why beside them, and so does one organization that fails.
 
+**Offline.** `work-copy.ts` keeps the last good read in the profile's `devops-work.json`, so a launch shows it at once,
+with the time it was read, and without network goes on showing it. The copy names whose it is: Sign out deletes it, and
+so does signing in as someone else. A sign-in that has run out keeps it. When Azure DevOps sends `Retry-After`
+(`retry-after.ts`), no read starts on a timer before that time, for pull requests or work items.
+
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
 head while your vote stands is "updated". A failed sync after a good one keeps the last pull requests and adds the

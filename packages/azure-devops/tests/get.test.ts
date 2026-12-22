@@ -10,6 +10,7 @@ import {
   repoUrl,
   SignInRefused,
   send,
+  Unreachable,
 } from "../src/get.js";
 import { postReview } from "../src/post.js";
 
@@ -45,6 +46,23 @@ describe("Azure DevOps HTTP helpers", () => {
       unsure: false,
       message: expect.stringContaining("Azure DevOps refused the sign-in"),
     });
+  });
+
+  it("says it can't reach Azure DevOps when there is no network, and leaves other failures as they are", async () => {
+    const failing = (code: string) =>
+      (async () => {
+        throw new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code }) });
+      }) as typeof fetch;
+    const url = "https://dev.azure.com/shop/_apis/connectionData";
+    await expect(getJson(url, "Bearer t", failing("ENOTFOUND"))).rejects.toBeInstanceOf(Unreachable);
+    const timedOut = (async () => {
+      // Node tries every address and says so with one error that has no message.
+      throw new TypeError("fetch failed", { cause: Object.assign(new AggregateError([]), { code: "ETIMEDOUT" }) });
+    }) as typeof fetch;
+    await expect(getJson(url, "Bearer t", timedOut)).rejects.toBeInstanceOf(Unreachable);
+    await expect(getJson(url, "Bearer t", failing("CERT_HAS_EXPIRED"))).rejects.toThrow(
+      "fetch failed: CERT_HAS_EXPIRED",
+    );
   });
 
   it("includes Azure DevOps's error message on non-OK responses and marks them refused", async () => {
