@@ -1,4 +1,4 @@
-import type { NewComment, ReviewPush } from "@moonvane/azure-devops/protocol";
+import type { Discussion, NewComment, ReviewPush } from "@moonvane/azure-devops/protocol";
 import type { Card, QuestionCard } from "@moonvane/core/protocol";
 import { describe, expect, it } from "vitest";
 import {
@@ -50,6 +50,14 @@ const comment = (id: number, over: Partial<NewComment> = {}): NewComment => ({
   line: 12,
   published: "2026-12-17T10:00:00Z",
   ...over,
+});
+
+const mention = (id: number): Discussion => ({
+  ...{ organization: "shop", project: "Payments", id, type: "Task", title: "Retry", comments: [], url: "" },
+  waits: "you",
+  with: { name: "Anna L." },
+  comment: { id: 1, author: { name: "Anna L." }, text: "In which language?", created: "2026-12-20T09:00:00Z" },
+  mention: "new",
 });
 
 const waiting = (sessionId: string, card: Ask, since = 0): Waiting => ({ sessionId, card, since });
@@ -348,6 +356,32 @@ describe("Alerts notifications and card actions", () => {
 });
 
 describe("Alerts unified waiting count, single bounce, chime and quiet hours", () => {
+  it("alerts for a mention a read just found, counts those that wait, and closes a notice once it is answered", () => {
+    const h = harness();
+    h.alerts.onMentionsChanged([mention(9012), mention(9052)], [mention(9052)]);
+    expect(h.notices.map((n) => n.spec.title)).toEqual(["Anna L. mentioned you on #9052"]);
+    expect(h.notices[0]?.spec.body).toBe("In which language?");
+    expect(h.bounces).toHaveLength(1);
+    expect(h.badges.at(-1)).toBe(2);
+    expect(h.trays.at(-1)?.entries[0]).toEqual({
+      kind: "mention",
+      cardId: "mention:shop/9012/1",
+      label: "#9012 · Anna L.: In which language?",
+    });
+    h.notices[0]?.spec.onClick();
+    expect(h.jumps).toEqual(["mention:shop/9052/1"]);
+    // A mention that waits for days doesn't quiet the ones after it, but another mention finds the queue filled.
+    h.alerts.onCardOpened(waiting("1", approval), true);
+    h.alerts.onCommentsChanged([comment(1)], [comment(1)]);
+    expect(h.bounces).toHaveLength(3);
+    h.alerts.onCommentsChanged([], []);
+    h.alerts.onMentionsChanged([mention(9012), mention(9052), mention(9055)], [mention(9055)]);
+    expect(h.bounces).toHaveLength(3);
+    h.alerts.onMentionsChanged([mention(9012)], []);
+    expect(h.notices[0]?.closed).toBe(true);
+    expect(h.badges.at(-1)).toBe(1);
+  });
+
   it("bounces once across cards and PR comments on a 0 -> >0 transition and respects dockBounce and chime", () => {
     const h = harness({ sound: "chime", dockBounce: "until-seen" });
     const c1 = comment(1);

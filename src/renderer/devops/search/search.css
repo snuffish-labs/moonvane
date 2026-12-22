@@ -1,0 +1,78 @@
+/* DevOps' All items (boards all-items, all-items-found, all-items-no-match). */
+.kd-search {
+  flex: 1;
+}
+.kd-search-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.kd-search-find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 360px;
+  height: var(--control-md);
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  box-sizing: border-box;
+  background: var(--surface);
+}
+.kd-search-find:focus-within {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-search-find > svg {
+  flex: none;
+  color: var(--fg-2);
+}
+.kd-search-find > input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.kd-search-find > input::placeholder {
+  color: var(--fg-3);
+}
+.kd-search > .kd-work-page {
+  padding: 0;
+}
+.kd-search > .kd-empty {
+  margin: auto;
+}
+.kd-search-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kd-search-who > .kd-pulls-avatar {
+  flex: none;
+  background: var(--fg-3);
+}
+.kd-search-who[data-you="true"] > .kd-pulls-avatar {
+  background: var(--pick);
+}
+.kd-search-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.kd-search-more > p {
+  margin: 0;
+}
+.kd-search-fixes {
+  display: flex;
+  gap: var(--space-3);
+}

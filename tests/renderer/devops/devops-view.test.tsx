@@ -1,13 +1,21 @@
 // @vitest-environment jsdom
 
-import type { Work, WorkItemDetails, WorkItemKey, WorkItemRow, WorkTrouble } from "@moonvane/azure-devops/protocol";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type {
+  FoundItem,
+  Work,
+  WorkItemDetails,
+  WorkItemKey,
+  WorkItemRow,
+  WorkTrouble,
+} from "@moonvane/azure-devops/protocol";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import { groupWork, headline, workWords } from "../../../src/renderer/devops/groups.js";
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
+import type { SearchBridge } from "../../../src/shared/ipc.js";
 
 afterEach(cleanup);
 
@@ -51,11 +59,17 @@ function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen" |
   return <DevOpsView {...props} open={open} onOpen={setOpen} at={at} onAt={setAt} />;
 }
 
-function show(work: Work, read: (key: WorkItemKey) => Promise<WorkItemDetails> = () => new Promise(() => {})) {
+const never = () => new Promise<never>(() => {});
+
+function show(
+  work: Work,
+  read: (key: WorkItemKey) => Promise<WorkItemDetails> = never,
+  find: SearchBridge["find"] = never,
+) {
+  const onSprint = vi.fn();
   const onReadNow = vi.fn();
   const onSignIn = vi.fn();
   const items = { known: async () => null, read, start: vi.fn(), picture: vi.fn(), organizations: vi.fn() };
-  const never = () => new Promise<never>(() => {});
   render(
     <View
       work={work}
@@ -69,13 +83,14 @@ function show(work: Work, read: (key: WorkItemKey) => Promise<WorkItemDetails> =
         onLooks: () => () => {},
         look: never,
       }}
-      onSprint={() => {}}
+      search={{ find, more: never }}
+      onSprint={onSprint}
       onError={() => {}}
       onReadNow={onReadNow}
       onSignIn={onSignIn}
     />,
   );
-  return { onReadNow, onSignIn };
+  return { onReadNow, onSignIn, onSprint };
 }
 
 // Outside the view, where the focus is when it has no row.
@@ -224,4 +239,37 @@ it("leaves Tab to the page while signed out, with My work's tab picked", () => {
   show({ state: "signed-out" });
   expect(fireEvent.keyDown(document.body, { key: "Tab" })).toBe(true);
   expect(screen.getByRole("tab", { name: "My work" }).getAttribute("aria-selected")).toBe("true");
+});
+
+it("finds in All items, and comes back from an item to the same words and row", async () => {
+  const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+  const one = (id: number): FoundItem => ({
+    ...{ organization: "shop", project: "Payments", id, type: "Bug", title: `Refund ${id}`, state: "New" },
+    ...{ category: "proposed", sprint: "Payments", parent: null, assigned: null, url: "https://dev.azure.com/x" },
+    ...{ created: new Date(NOW).toISOString(), changed: new Date(NOW).toISOString() },
+  });
+  const find = vi.fn(async () => ({ team, total: 2, old: null, items: [one(1), one(2)], rest: [] }));
+  const { onSprint, onReadNow } = show(read([]), never, find);
+  expect(find).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("tab", { name: "All items" }));
+  const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "Find by words or number" });
+  fireEvent.change(field, { target: { value: "refund" } });
+  await screen.findByRole("heading", { name: "2 items with “refund”" });
+  expect(onSprint).toHaveBeenLastCalledWith({ crumb: "All items", status: "2 items with “refund”" });
+  fireEvent.click(screen.getByRole("button", { name: "Refund 2" }));
+  const asked = find.mock.calls.length;
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Find by words or number" }).value).toBe("refund");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Refund 2" }));
+  expect(find).toHaveBeenCalledTimes(asked);
+  await act(async () => void press());
+  expect(find).toHaveBeenCalledTimes(asked + 1);
+  expect(onReadNow).not.toHaveBeenCalled();
+  // What was found stays when a new read fails, and says why.
+  find.mockRejectedValueOnce(new Error("Azure DevOps answered 503."));
+  await act(async () => void press());
+  expect(screen.getByText("Azure DevOps answered with an error (503).")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Refund 2" })).toBeTruthy();
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: /Try again/ })));
+  expect(screen.queryByText(/answered with an error/)).toBeNull();
 });

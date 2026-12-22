@@ -244,7 +244,12 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "L / H", name: "Show an item's tasks under it, or close them, in Sprint" },
         { keys: "[ / ]", name: "Go to the sprint before or after, in Sprint" },
         { keys: "V", name: "Group the sprint and pick what it shows, in Sprint" },
-        { keys: modKey(mac, "R"), name: "Read your work, the sprint or the open work item from Azure DevOps again" },
+        { keys: "/", name: "Go to the find field, in All items" },
+        { keys: "V", name: "Pick the order and whether done items show, in All items" },
+        {
+          keys: modKey(mac, "R"),
+          name: "Read your work, the sprint, all items or the open work item from Azure DevOps again",
+        },
       ],
     },
     {
