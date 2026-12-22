@@ -84,7 +84,7 @@ function opensDown(el: Element, log: Element, scrolled: number): void {
 /** Slides an element up out of what stands under it. */
 export function slideOut(el: HTMLElement): void {
   // The last one may still be on its way back, and would lie over this one.
-  el.parentElement?.querySelector(":scope > [data-leaving]")?.remove();
+  el.parentElement?.querySelector(":scope > .kd-band-slot[data-leaving]")?.remove();
   if (mayMove(el)) play(el, [TUCKED, OUT], "--motion-band", "ease-out");
 }
 
@@ -108,5 +108,51 @@ export function slideBack(el: HTMLElement, over: HTMLElement, bottom: () => numb
     over.append(ghost);
     ghost.scrollTop = scrollTop;
     play(ghost, [OUT, TUCKED], "--motion-step", "ease-in").onfinish = () => ghost.remove();
+  });
+}
+
+/**
+ * Folds a turn that is about to give way to its row: what you saw of it closes to the row, and the turn under it rises
+ * with its edge. React is done with `turn` once its row stands, so the element itself does the move over the log.
+ */
+export function foldTurn(turn: HTMLElement, log: HTMLElement): void {
+  const column = log.closest<HTMLElement>(".kd-column");
+  const view = log.getBoundingClientRect();
+  if (!column || !mayMove(log) || log.closest("[data-waiting]") || view.height === 0) return;
+  const { top: now, height } = turn.getBoundingClientRect();
+  // A row to fold it with came over it in this very step, and hasn't been painted. A scrolled log makes up for that.
+  const row = log.scrollTop === 0 ? turn.previousElementSibling : null;
+  const top = now - (row?.matches(".kd-fold") ? row.getBoundingClientRect().height : 0);
+  const edge = Math.min(top + height, view.bottom);
+  if (edge <= view.top || top >= view.bottom) return;
+  requestAnimationFrame(() => {
+    // The whole chat went.
+    if (!log.isConnected) return;
+    const next = [...log.querySelectorAll("[data-turn]")].at(-1);
+    const row = next?.previousElementSibling;
+    if (turn.isConnected || !next || !row?.matches(".kd-fold")) return;
+    const [at, to] = [row.getBoundingClientRect(), next.getBoundingClientRect().top];
+    if (edge <= to) return;
+    const ghost = log.cloneNode() as HTMLElement;
+    ghost.inert = true;
+    ghost.ariaHidden = "true";
+    ghost.removeAttribute("aria-live");
+    ghost.dataset.leaving = "";
+    const over = column.getBoundingClientRect();
+    ghost.style.inset = `${view.top - over.top}px ${over.right - view.right}px ${over.bottom - view.bottom}px ${view.left - over.left}px`;
+    turn.style.top = `${top - view.top}px`;
+    ghost.append(turn);
+    column.append(ghost);
+    const bottom = top + height;
+    const closed = `inset(${Math.max(0, at.top - top)}px 0 ${Math.max(0, bottom - to)}px)`;
+    const closes = [
+      { clipPath: `inset(0 0 ${bottom - edge}px)`, opacity: 1 },
+      { opacity: 1, offset: 0.6 },
+      { clipPath: closed, opacity: 0 },
+    ];
+    play(turn, closes, "--motion-band", "ease-in-out").onfinish = () => ghost.remove();
+    for (let el: Element | null = next; el; el = el.nextElementSibling) {
+      play(el, [{ transform: `translateY(${edge - to}px)` }, {}], "--motion-band", "ease-in-out");
+    }
   });
 }

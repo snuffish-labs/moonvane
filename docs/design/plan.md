@@ -888,7 +888,8 @@ review of a pull request becomes a session, with a row, a place in a workspace a
 
 - **RS4.** Pushes and the end of a pull request reach the session
   ([#789](https://github.com/snuffish-labs/moonvane/issues/789)). Built so far: a push joins the session's conversation,
-  and its row needs you.
+  its row needs you, Needs you lists it, counts it and alerts for it,
+  and Finish review marks the session done.
 
 - **RS5.** Your own PR as one session ([#790](https://github.com/snuffish-labs/moonvane/issues/790)).
 
@@ -987,7 +988,7 @@ Two sides* ([decision 0046](../decisions/0046-chat-in-two-sides.md)); tracking i
 - ✓ **CT7.** What waits on you, and phase done, in a band over the message box
   ([#943](https://github.com/snuffish-labs/moonvane/issues/943)).
 
-- **CT8.** Older turns fold, and coming back lands on the newest
+- ✓ **CT8.** Older turns fold, and coming back lands on the newest
   ([#944](https://github.com/snuffish-labs/moonvane/issues/944)).
 
 - ✓ **CT9.** An error and a stop show in the turn they ended

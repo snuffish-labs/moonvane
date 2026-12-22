@@ -2453,8 +2453,9 @@ describe("a review session's row", () => {
     });
     expect(reviewRow(row, pull, { ...said, drafts: 1, files: null }).status).toBe("Reviewing · 1 draft");
     expect(reviewRow({ ...row, status: "Working" }, pull, undefined).status).toBe("Reviewing");
-    for (const status of ["Stopped", "Starting", "Done"])
-      expect(reviewRow({ ...row, status }, pull, said).status).toBe(status);
+    expect(reviewRow({ ...row, status: "Done" }, pull, said).status).toBe("Done · 3 drafts");
+    expect(reviewRow({ ...row, status: "Done" }, pull, { ...said, drafts: 0 }).status).toBe("Done");
+    for (const status of ["Stopped", "Starting"]) expect(reviewRow({ ...row, status }, pull, said).status).toBe(status);
     const waits = { ...row, ring: "waiting" as const, status: "Needs you · push 3 came" };
     expect(reviewRow(waits, pull, said)).toMatchObject({ ring: "waiting", status: "Needs you · push 3 came" });
   });

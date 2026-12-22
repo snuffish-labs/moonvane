@@ -54,9 +54,9 @@ sending to the page, which listens with `on`.
 | `needs-you:answer` | ask | `needsYou.answer(sessionId, msg)` | Answers a card now; false when it is gone. |
 | `needs-you:hold` | ask | `needsYou.hold(sessionId, msg)` | Puts an answer in the outbox for the Undo window. |
 | `needs-you:undo` | ask | `needsYou.undo(cardId)` | Takes an answer back out of the outbox. |
-| `needs-you:open` | ask | `needsYou.open(cardId)` | From the menu-bar panel: the window forward on Needs you. |
+| `needs-you:open` | ask | `needsYou.open(id)` | From the menu-bar panel: the window forward on Needs you, or on the card or review session `id`. |
 | `needs-you:next` | ask | `needsYou.next(cardId)` | ⌘J: the card after this one. |
-| `needs-you:jump` | push | `needsYou.onJump(fn)` | Main brought the window forward (⌥⌘J, the menu bar, a notification). |
+| `needs-you:jump` | push | `needsYou.onJump(fn)` | Main brought the window forward (⌥⌘J, the menu bar, a notification), for a card or a review session when it names one. |
 | `needs-you:chime` | push | `needsYou.onChime(fn)` | A card started waiting and Settings' Sound asks for a chime. |
 | `needs-you:earlier-get` | ask | `needsYou.onEarlier(fn)` | The asks that left the queue, newest first, once (the Earlier list). |
 | `needs-you:earlier` | push | `needsYou.onEarlier(fn)` | Them again after one leaves, or learns its session. |
@@ -93,7 +93,7 @@ sending to the page, which listens with `on`.
 | `pulls:ask` | ask | `pulls.ask(pull, question, history)` | Claude's read-only answer to a question about it, with a comment it suggests, if any. |
 | `pulls:push-read` | ask | `pulls.pushRead(pull, range)` | Claude's read-only read of one push against an earlier one: what it changed, and whether it answers each open thread. |
 | `pulls:iterations` | ask | `pulls.iterations(pull)` | Its pushes, oldest first: who and when, the commits, how many files each changed, and the one your vote was on. |
-| `pulls:post` | ask | `pulls.post(pull, comments, settles, vote)` | Posts your comments, the threads you resolved or marked won't fix, and your vote. |
+| `pulls:post` | ask | `pulls.post(pull, comments, settles, vote)` | Posts your comments, the threads you resolved or marked won't fix, and your vote; once all of it is out, the review's session is marked done. |
 | `pulls:open-file` | ask | `pulls.openFile(repoKey, path, line)` | Opens a file in a repository's local checkout in Antigravity, at a line; refused when no checkout is set or the path leads outside it. |
 | `pulls:repo-checkouts` | ask | `pulls.onRepoCheckouts(fn, onError)` | Configured local checkout folders for Azure DevOps repositories, once. |
 | `pulls:repo-checkouts-changed` | push | `pulls.onRepoCheckouts(fn, onError)` | Those checkouts again after Settings › Accounts changes one. |

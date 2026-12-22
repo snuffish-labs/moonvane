@@ -291,21 +291,22 @@ name, folder and Claude Code session, and when. The file keeps 30 days and at mo
 its session had a Claude Code session (a trust prompt comes first) gets it when the host reports its session id
 (`sessionLearned`), in the same run.
 
-Comments from reviewers on your own pull requests join the queue's counts and alerts too: main passes the
-`AzureDevOps` class's `comments()` to `Alerts`; see [Azure DevOps](#azure-devops).
+Pushes to the pull requests you review, and comments from reviewers on your own, join the queue's counts and alerts
+too: `Alerts` reads a session's waiting `push` from the session list, and main passes it the `AzureDevOps` class's
+`comments()`; see [Azure DevOps](#azure-devops).
 
 ### Alerts
 
-`Alerts` (`src/alerts.ts`) turns the queue, reviewer PR comments and session turns into what the OS shows behind a
-narrow adapter from main:
+`Alerts` (`src/alerts.ts`) turns the queue, pushes to reviews, reviewer PR comments and session turns into what the
+OS shows behind a narrow adapter from main:
 
-- **Notifications.** A card or PR comment notifies unless the main window is shown and focused. A card gets buttons
+- **Notifications.** A card, a push or a PR comment notifies unless the main window is shown and focused. A card gets buttons
   only where one press is a whole answer: Allow and Deny on an approval, or the options of a single question with at
-  most four. Clicking opens the window (or Needs you for a PR comment); `Alerts` tracks card and comment notifications
-  together, closing a card's notice when it leaves or enters the outbox, a comment's notice once its pull request is
-  seen, and every notice on main-window focus or quit.
+  most four. Clicking opens the window (Needs you for a PR comment, the review for a push); `Alerts` tracks the notifications
+  together, closing a card's notice when it leaves or enters the outbox, a push's once its session is opened, a
+  comment's once its pull request is seen, and every notice on main-window focus or quit.
 
-- **Dock.** One waiting count (cards plus PR comments) drives the badge, the Dock icon and the Status ring. The Dock
+- **Dock.** One waiting count (cards, pushes and PR comments) drives the badge, the Dock icon and the Status ring. The Dock
   icon shows the most urgent state: waiting, then done (a turn ended while no MoonVane window was focused), then
   working. The Dock bounces once when the waiting count moves from zero while the main window is out of sight.
 
@@ -494,7 +495,7 @@ and keeps the reviewers' comments you have seen in `pull-comments.json`; a pull 
 all its comments as seen. The rest are its `comments()`, and `onChange` names those a sync just added. A pull request
 whose threads can't be read keeps the comments it had, and those of pull requests no longer open are forgotten. The new
 comments show in Needs you below the cards, count in its badges and alert as a card does: main's count of what waits
-is the cards plus `comments()`. Opening the pull request marks them seen (`seen(key)`).
+is the cards, the pushes to reviews and `comments()`. Opening the pull request marks them seen (`seen(key)`).
 
 ### PR clones
 

@@ -1,4 +1,4 @@
-import type { ReviewPush } from "@moonvane/azure-devops/protocol";
+import { pushWords, type WaitingPush } from "../../cards.js";
 import type { PlanView } from "../../plans.js";
 import type { ReviewPull, SessionInfo } from "../../sessions.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -54,14 +54,6 @@ export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task" | "pull"
   return info.title ?? info.task ?? folderName(info.cwd);
 }
 
-/** What a push that waits for you did: "push 3 answers 2 of 4 threads". */
-export function pushWords({ iteration, answered, threads }: ReviewPush): string {
-  if (answered === null) return `push ${iteration} came, and Claude couldn't read it`;
-  return threads === 0
-    ? `push ${iteration} came`
-    : `push ${iteration} answers ${answered} of ${threads} ${threads === 1 ? "thread" : "threads"}`;
-}
-
 /**
  * A session's row from main's view of its process and, once it runs, its own state. A session marked done says Done
  * where it would say Idle: a card, a screen or a turn still shows, since each is something going on in it. A push you
@@ -80,8 +72,12 @@ export function rowStatus(
   return info.done ? { ring: "done", status: "Done" } : status;
 }
 
+/** The pushes that wait for you to open their review sessions, in the list's order. */
+export const waitingPushes = (sessions: readonly SessionInfo[]): WaitingPush[] =>
+  sessions.flatMap((s) => (s.push ? [{ sessionId: s.id, name: nameOf(s), push: s.push }] : []));
+
 /** What a review session's row says as it is, instead of how far its review is. */
-const REVIEW_STATES = ["Stopped", "Starting", "Done"];
+const REVIEW_STATES = ["Stopped", "Starting"];
 
 /**
  * A review session's row (RS2): "Reviewing · 12 of 40 files · 3 drafts", and the repository and branch in place of the
@@ -90,6 +86,8 @@ const REVIEW_STATES = ["Stopped", "Starting", "Done"];
 export function reviewRow(row: SessionEntry, pull: ReviewPull, open: Reviewing | undefined): SessionEntry {
   const files = open?.files ? `${open.files.viewed} of ${open.files.all} files` : null;
   const drafts = open?.drafts ? `${open.drafts} ${open.drafts === 1 ? "draft" : "drafts"}` : null;
+  // Finish review leaves the drafts from an earlier push behind, so Done says that some are still here.
+  const done = row.status === "Done" ? ["Done", drafts] : null;
   return {
     ...row,
     pull: true,
@@ -97,7 +95,7 @@ export function reviewRow(row: SessionEntry, pull: ReviewPull, open: Reviewing |
     status:
       REVIEW_STATES.includes(row.status) || row.ring === "waiting"
         ? row.status
-        : ["Reviewing", files, drafts].filter((w) => w !== null).join(" · "),
+        : (done ?? ["Reviewing", files, drafts]).filter((w) => w !== null).join(" · "),
   };
 }
 

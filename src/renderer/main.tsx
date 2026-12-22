@@ -92,6 +92,7 @@ import {
   reviewRow,
   shortPath,
   stageOf,
+  waitingPushes,
   workspaceRows,
 } from "./window/sessions.js";
 import { HISTORY, HOME, NEEDS_YOU, PULLS, type SessionEntry, Window, type WorkspaceEntry } from "./window/Window.js";
@@ -981,6 +982,7 @@ function App({ views }: { views: SessionViews }) {
   const vim = useVimKeys(setNotice);
   useWorkingSpinner(setNotice);
   const comments = useNewComments(setNotice);
+  const pushes = waitingPushes(sessions.map((s) => s.info));
   // The decision History opens on from the palette. Each ask counts up, so an open History starts over on it.
   const [openDecision, setOpenDecision] = useState<{ ask: number; decision: PastDecision | null }>({
     ask: 0,
@@ -1025,18 +1027,22 @@ function App({ views }: { views: SessionViews }) {
     const to = fromElsewhere
       ? (named ?? landingCard(queue.waiting, filter, openCard))
       : nextCard(queue.waiting, filter, openCard, selected === NEEDS_YOU);
-    // A comment's notification jumps here too (YP10): with no card to open, Needs you still shows it.
+    // A push or a comment can be what waits (YP10): with no card to open, Needs you still shows it. A review already
+    // shown is where its push is seen, and coming back to the window has just taken it out of Needs you.
     if (!to) {
-      if (fromElsewhere && comments.length > 0) setPicked(NEEDS_YOU);
+      const here = pushes.some((p) => p.sessionId === selected);
+      if (fromElsewhere && !here && pushes.length + comments.length > 0) setPicked(NEEDS_YOU);
       return;
     }
     reveal(to.card);
     setPicked(NEEDS_YOU);
   };
-  // ⌥⌘J from another app is ⌘J here; the listener reads the latest `next` without subscribing again.
-  const jump = useRef(next);
-  jump.current = next;
-  useEffect(() => bridge().needsYou.onJump((cardId) => jump.current(true, cardId)), []);
+  // ⌥⌘J from another app is ⌘J here; the listener reads the latest `land` without subscribing again.
+  const land = (id: string | null) =>
+    id !== null && sessions.some((s) => s.info.id === id) ? setPicked(id) : next(true, id);
+  const jump = useRef(land);
+  jump.current = land;
+  useEffect(() => bridge().needsYou.onJump((id) => jump.current(id)), []);
   useEffect(() => bridge().needsYou.onChime(chime), []);
   // A started session runs, so a failure to send its first message is the message's, not the start's: the status bar
   // says so, since the sheet has closed and a second Start would fork another session.
@@ -1161,7 +1167,7 @@ function App({ views }: { views: SessionViews }) {
     <Window
       mac={mac}
       rows={rows}
-      waiting={queue.waiting.length + comments.length}
+      waiting={queue.waiting.length + pushes.length + comments.length}
       pulls={pullsCount(inbox)}
       pullsStatus={pullWords.status}
       pullsCrumb={pullWords.crumb}
@@ -1296,6 +1302,7 @@ function App({ views }: { views: SessionViews }) {
       )}
       {selected === NEEDS_YOU && (
         <NeedsYou
+          pushes={pushes}
           comments={comments}
           onOpenComment={(c) => {
             setOpenPull({ key: `${c.organization}/${c.pull}`, thread: c.thread });

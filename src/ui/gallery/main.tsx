@@ -14,6 +14,7 @@ import "../../renderer/chat/mine.css";
 import "../../renderer/chat/band.css";
 import "../../renderer/chat/receipt.css";
 import "../../renderer/chat/ended.css";
+import "../../renderer/handoff/handoff.css";
 import "../../renderer/window/window.css";
 import "../../renderer/review/review.css";
 import "../../renderer/home/home.css";
@@ -42,6 +43,7 @@ import { Subagents } from "../../renderer/chat/Subagents.js";
 import { toolResults } from "../../renderer/chat/turn.js";
 import type { Row } from "../../renderer/chat/turn-steps.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
+import { HandoffBanner } from "../../renderer/handoff/HandoffBanner.js";
 import { Home } from "../../renderer/home/Home.js";
 import { type Filter, NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
 import { NewSessionSheet } from "../../renderer/new-session/NewSessionSheet.js";
@@ -900,6 +902,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">NEEDS YOU</h2>
       <NeedsYou
+        pushes={[]}
         comments={[]}
         onOpenComment={() => undefined}
         earlier={[]}
@@ -1289,6 +1292,17 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         {missedNews.map((news) => (
           <Missed key={news.ring} news={news} onJump={() => undefined} />
         ))}
+      </div>
+      <h2 className="gallery-caps">STARTED FROM A HANDOFF</h2>
+      <div className="gallery-chat">
+        <HandoffBanner
+          link={{ file: "docs/handoffs/2-to-3.md", phase: 2, tokens: 2100, from: "phase-2", at: Date.now() - 180_000 }}
+          now={Date.now()}
+          onOpen={() => undefined}
+          onAsk={() => undefined}
+          onStop={() => undefined}
+          onEdit={() => undefined}
+        />
       </div>
       <h2 className="gallery-caps">DSL SURFACES</h2>
       <div className="gallery-chat">

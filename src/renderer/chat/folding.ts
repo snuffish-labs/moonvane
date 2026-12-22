@@ -1,6 +1,7 @@
 // Which turns of the chat stand in full, and when an older one folds to a row.
 
 import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { foldTurn } from "./motion.js";
 
 /** `must`: stands since it is the newest or still runs. `kept`: older, but you opened it or were in it. */
 type Stands = ReadonlyMap<string, "must" | "kept">;
@@ -64,7 +65,8 @@ export function useFolding({ log, must, sent, replied, pinned }: FoldingProps) {
   // Before the paint, so a turn that folds is never seen in full under your new message.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is `must` by value, which is a new list each render.
   useLayoutEffect(() => {
-    const isNew = newest !== last.current.newest;
+    const before = last.current.newest;
+    const isNew = newest !== before;
     const yours = isNew && (replied || sent !== last.current.sent);
     if (isNew) last.current = { newest, sent };
     const keeps = (id: string) => {
@@ -72,7 +74,12 @@ export function useFolding({ log, must, sent, replied, pinned }: FoldingProps) {
       if (inUse(turn)) return true;
       return !yours && !pinned.current && inView(turn, log.current);
     };
-    setStands(settle(stands, must, keeps));
+    const next = settle(stands, must, keeps);
+    setStands(next);
+    // Not one that folds later, as its subagent ends: the new turn doesn't stand right under that one.
+    const folds = isNew && before !== undefined && !next.has(before);
+    const turn = folds ? turnIn(log.current, before) : null;
+    if (turn && log.current) foldTurn(turn, log.current);
     // You go to the message you just sent, wherever you were reading.
     if (yours) pinned.current = true;
   }, [key, sent]);

@@ -157,7 +157,10 @@ export function installBridge(data: BridgeData): void {
       answer: async () => false,
       hold: async () => null,
       undo: async () => false,
-      onJump: off,
+      onJump: (fn) => {
+        (window as unknown as { jump: typeof fn }).jump = fn;
+        return off;
+      },
       onChime: off,
       open: async () => {},
       next: async () => null,

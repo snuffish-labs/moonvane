@@ -13,7 +13,7 @@ import "./panel.css";
 import type { Waiting } from "../../cards.js";
 import type { SessionInfo } from "../../sessions.js";
 import { bridge } from "../bridge.js";
-import { nameOf, shortPath } from "../window/sessions.js";
+import { nameOf, shortPath, waitingPushes } from "../window/sessions.js";
 import { Panel } from "./Panel.js";
 
 function App() {
@@ -34,6 +34,7 @@ function App() {
   return (
     <Panel
       waiting={waiting}
+      pushes={waitingPushes(sessions)}
       comments={comments}
       sessionOf={sessionOf}
       // The window isn't there to undo in, so the answer leaves now, as a notification's does.
@@ -56,7 +57,7 @@ function App() {
             },
           )
       }
-      onOpen={(cardId) => void bridge().needsYou.open(cardId)}
+      onOpen={(id) => void bridge().needsYou.open(id)}
       problem={problem}
     />
   );

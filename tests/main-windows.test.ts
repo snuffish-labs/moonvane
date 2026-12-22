@@ -829,6 +829,18 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     expect(trayIconSpec("/icons", "linux")).toEqual({ path: "/icons/icon.png", resizeHeight: 22 });
   });
 
+  it("opens the review from a push in the tray's menu", () => {
+    const jumpTo = vi.fn();
+    const [item] = trayMenuTemplate([{ kind: "push", sessionId: "2", label: "Retry: push 3 came" }], "darwin", {
+      jumpTo,
+      answerFromOutside: vi.fn(),
+      showPanel: vi.fn(),
+      showWindow: vi.fn(),
+    });
+    if (item && "click" in item) item.click?.();
+    expect(jumpTo).toHaveBeenCalledExactlyOnceWith("2");
+  });
+
   it("creates and destroys the status ring tray, updates counts/menus, and escapes & on Linux", () => {
     const mac = createHarness({ platform: "darwin", statusRing: true });
     mac.windows.createWindow(PAGE_URL);

@@ -3,7 +3,7 @@
 
 import type { NewComment } from "@moonvane/azure-devops/protocol";
 import type { AnswerMsg, SurfaceReplyMsg } from "@moonvane/core/protocol";
-import { type Ask, quickSurfaceReply, type Waiting } from "./cards.js";
+import { type Ask, pushWords, quickSurfaceReply, type Waiting, type WaitingPush } from "./cards.js";
 import type { SessionInfo } from "./sessions.js";
 import type { DockIcon, QuietHours, Settings } from "./settings.js";
 
@@ -98,9 +98,10 @@ export function answerFor(card: Ask, index: number): AnswerMsg | SurfaceReplyMsg
   return null;
 }
 
-/** One waiting item in the menu-bar menu: a card (with one-click answers) or a new reviewer PR comment. */
+/** One item in the menu-bar menu: a card (with one-click answers), a push to a review, or a new reviewer PR comment. */
 export type TrayEntry =
   | { kind: "card"; sessionId: string; cardId: string; label: string; answers: string[] }
+  | { kind: "push"; sessionId: string; label: string }
   | { kind: "comment"; label: string };
 
 /** What a card asks, in its own words: Allow is never a click away from a command the menu doesn't show. */
@@ -115,11 +116,12 @@ function asksIn(card: Ask): string | undefined {
 
 /**
  * The menu-bar menu's items, oldest first: waiting cards (with one-click answers where one press suffices) followed
- * by new reviewer comments on your own pull requests, so the menu never says "Nothing needs you" while the badge
- * counts waiting PR comments.
+ * by pushes to the pull requests you review and new reviewer comments on your own, so the menu never says "Nothing
+ * needs you" while the badge counts them.
  */
 function trayEntries(
   waiting: readonly Waiting[],
+  pushes: readonly WaitingPush[],
   comments: readonly NewComment[],
   sessionName: (id: string) => string,
 ): TrayEntry[] {
@@ -138,7 +140,12 @@ function trayEntries(
     kind: "comment",
     label: `!${c.pull} · ${c.author}: ${cut(c.text.replace(/\s+/g, " "), 60)}`,
   }));
-  return [...cards, ...prComments];
+  const reviews: TrayEntry[] = pushes.map((p) => ({
+    kind: "push",
+    sessionId: p.sessionId,
+    label: `${p.name}: ${pushWords(p.push)}`,
+  }));
+  return [...cards, ...reviews, ...prComments];
 }
 
 type DockState = "idle" | "waiting" | "working" | "done";
@@ -204,7 +211,8 @@ export type AlertsHost = {
   chime(): void;
   updateTray(count: number, entries: readonly TrayEntry[]): void;
   showWindow(): void;
-  jumpTo(cardId: string | null): void;
+  /** Opens a card or a review session by its id, or Needs you without one. */
+  jumpTo(id: string | null): void;
   windowState(): WindowState | null;
   isAnyWindowFocused(): boolean;
   isDark(): boolean;
@@ -218,15 +226,20 @@ export type AlertsHost = {
 const cardKey = (sessionId: string, cardId: string) => `card:${sessionId}\0${cardId}`;
 const commentKey = (c: NewComment) => `comment:${c.organization}/${c.repositoryId}/${c.pull}/${c.thread}.${c.comment}`;
 
+const pushKey = (p: WaitingPush) => `push:${p.sessionId}\0${p.push.iteration}`;
+
 /**
- * Turns Needs you's cards, reviewer PR comments and session turns into OS notifications, the Dock badge and icon,
- * the Dock bounce, the chime and the Status ring menu. Keeps a single waiting count and one notices map across cards
- * and PR comments so notices close whenever their card leaves, enters the outbox, its PR is seen, the main window
- * focuses, or the app quits.
+ * Turns Needs you's cards, pushes to reviews, reviewer PR comments and session turns into OS notifications, the Dock
+ * badge and icon, the Dock bounce, the chime and the Status ring menu. Keeps a single waiting count and one notices map
+ * across them all, so notices close whenever their card leaves or enters the outbox, their review is opened, their PR
+ * is seen, the main window focuses, or the app quits.
  */
 export class Alerts {
   private waiting: readonly Waiting[] = [];
   private comments: readonly NewComment[] = [];
+  private pushes: readonly WaitingPush[] = [];
+  /** The sessions as last heard of: a push one is brought back with at launch is no news. */
+  private known: ReadonlySet<string> = new Set();
   private notices = new Map<string, NoticeHandle>();
   private working = new Set<string>();
   private doneUnseen = false;
@@ -234,15 +247,15 @@ export class Alerts {
 
   constructor(private host: AlertsHost) {}
 
-  /** Everything Needs you holds: the cards and the new comments on your own pull requests. */
+  /** Everything Needs you holds: the cards, the pushes to reviews and the new comments on your own pull requests. */
   get waitingCount(): number {
-    return this.waiting.length + this.comments.length;
+    return this.waiting.length + this.pushes.length + this.comments.length;
   }
 
   /** Shows a card notification while the window is out of sight; its buttons answer where one press can. */
   onCardOpened({ sessionId, card }: Waiting, first: boolean): void {
-    // A comment already waiting means the queue wasn't empty: no second bounce.
-    if (!this.alert(first && this.comments.length === 0)) return;
+    // A push or a comment already waiting means the queue wasn't empty: no second bounce.
+    if (!this.alert(first && this.pushes.length + this.comments.length === 0)) return;
     const notice = noticeFor(card);
     this.showNotice(cardKey(sessionId, card.id), {
       title: notice.title,
@@ -298,13 +311,35 @@ export class Alerts {
     this.applyDock();
   }
 
-  /** Drops non-running sessions from `working` and refreshes the Dock icon and tray labels. */
-  onSessionsChanged(list: readonly Pick<SessionInfo, "id" | "state">[]): void {
+  /**
+   * Drops non-running sessions from `working`, takes the pushes that wait for you to open a review, alerts for each new
+   * one, and refreshes the badge, the Dock icon and the tray.
+   */
+  onSessionsChanged(list: readonly Pick<SessionInfo, "id" | "state" | "push">[]): void {
     for (const id of [...this.working]) {
       if (!list.some((s) => s.id === id && s.state === "running")) this.working.delete(id);
     }
+    const wasEmpty = this.waitingCount === 0;
+    const before = new Set(this.pushes.map(pushKey));
+    this.pushes = list.flatMap((s) =>
+      s.push ? [{ sessionId: s.id, name: this.host.sessionName(s.id), push: s.push }] : [],
+    );
+    const now = new Set(this.pushes.map(pushKey));
+    for (const key of before) if (!now.has(key)) this.closeNotice(key);
+    if (before.size > 0 || now.size > 0) this.applyBadge();
     this.applyDock();
     this.refreshTray();
+    const added = this.pushes.filter((p) => this.known.has(p.sessionId) && !before.has(pushKey(p)));
+    this.known = new Set(list.map((s) => s.id));
+    for (const [i, p] of added.entries()) {
+      if (!this.alert(wasEmpty && i === 0)) continue;
+      this.showNotice(pushKey(p), {
+        title: `Push ${p.push.iteration} to ${p.name}`,
+        body: pushWords(p.push),
+        silent: this.host.readSettings().sound === "chime",
+        onClick: () => this.host.jumpTo(p.sessionId),
+      });
+    }
   }
 
   /** Showing the main window answers nothing; the user answers in the card there, so notices clear. */
@@ -329,11 +364,11 @@ export class Alerts {
     this.applyDock();
   }
 
-  /** Pushes the current waiting count, cards and PR comments to the Status ring tray. */
+  /** Pushes the current waiting count and everything it counts to the Status ring tray. */
   refreshTray(): void {
     this.host.updateTray(
       this.waitingCount,
-      trayEntries(this.waiting, this.comments, (id) => this.host.sessionName(id)),
+      trayEntries(this.waiting, this.pushes, this.comments, (id) => this.host.sessionName(id)),
     );
   }
 
@@ -344,7 +379,7 @@ export class Alerts {
     if (!msg || !this.host.answerCard(sessionId, msg)) this.host.jumpTo(cardId);
   }
 
-  /** Closes every open notification, card and PR comment alike (on quit). */
+  /** Closes every open notification (on quit). */
   clearAll(): void {
     this.clearNotices();
   }
