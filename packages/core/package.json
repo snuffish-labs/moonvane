@@ -25,6 +25,10 @@
       "@moonvane/source": "./src/env.ts",
       "default": "./dist/env.js"
     },
+    "./generated": {
+      "@moonvane/source": "./src/generated.ts",
+      "default": "./dist/generated.js"
+    },
     "./git-feeds": {
       "@moonvane/source": "./src/surfaces/git-feeds.ts",
       "default": "./dist/surfaces/git-feeds.js"

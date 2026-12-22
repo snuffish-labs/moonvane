@@ -35,6 +35,7 @@ export type {
 export { NEXT_STEPS, newsOf } from "./pull-ask.js";
 export type { FixState, Unpushed } from "./pull-clones.js";
 export type { PullThread, ThreadStatus } from "./threads.js";
+export type { ViewedFile } from "./viewed.js";
 export type { DevOpsAccount, DevOpsSignIn };
 
 /** Main asks for one read, of the pull requests or of your work items: how to sign in, and where to look. */
@@ -224,8 +225,15 @@ export type FirstReadState =
 /**
  * A pull request in the inbox; `firstRead` is null when none is kept or coming, as for your own. `toWorkThrough` is
  * how many open reviewer threads your own pull request has; null for a teammate's, or before its threads were read.
+ * `viewed` is how many of its files to read you have viewed as they are now; absent when you marked none, or while its
+ * files at this head aren't read yet.
  */
-export type InboxPull = Pull & { group: InboxGroup; firstRead: FirstReadState | null; toWorkThrough: number | null };
+export type InboxPull = Pull & {
+  group: InboxGroup;
+  firstRead: FirstReadState | null;
+  toWorkThrough: number | null;
+  viewed?: { seen: number; files: number };
+};
 
 /** The PR inbox as main keeps it. */
 export type Inbox =

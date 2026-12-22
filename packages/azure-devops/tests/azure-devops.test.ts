@@ -79,8 +79,11 @@ afterEach(() => {
 /** Settings › Accounts as the class reads it; a test may change it and then call `readSettingsChanged`. */
 type Reading = { readCode: boolean; neverRead: Record<string, string> };
 
-function devOps(fetcher: typeof fetch = devOpsFetch, reading: Reading = { readCode: false, neverRead: {} }) {
-  const profile = mkdtempSync(join(tmpdir(), "kd-devops-"));
+function devOps(
+  fetcher: typeof fetch = devOpsFetch,
+  reading: Reading = { readCode: false, neverRead: {} },
+  profile = mkdtempSync(join(tmpdir(), "kd-devops-")),
+) {
   const signIns = signInFile(join(profile, "devops.json"), crypt);
   const children: FakeChild[] = [];
   /** Each read-only host forked: in which folder. */
@@ -453,6 +456,63 @@ describe("operations on one pull request", () => {
       "!1 isn't yours: Claude suggests next steps on your own pull requests",
     );
     expect(() => d.own(keyOf(1))).toThrow("!1 isn't yours: only your own pull requests are worked on here");
+  });
+
+  it("counts the files you viewed as they are now, across a restart, a push and a closed pull request", async () => {
+    const blobOf = (text: string) => createHash("sha1").update(`blob ${text.length}\0${text}`).digest("hex");
+    // What Azure DevOps has of each file; a lock file is generated, so it isn't one to read.
+    const texts: Record<string, string> = { "/a.ts": "a\n", "/b.ts": "b\n", "/package-lock.json": "{}\n" };
+    let reads = 0;
+    const changes = (async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url);
+      if (at.includes("/iterations?")) return Response.json({ value: [{ id: 1 }] });
+      if (at.includes("/iterations/1/changes")) {
+        reads += 1;
+        const add = ([path, text]: [string, string]) => ({ changeType: "add", item: { path, objectId: blobOf(text) } });
+        return Response.json({ changeEntries: Object.entries(texts).map(add) });
+      }
+      const blob = /\/blobs\/(\w+)/.exec(at)?.[1];
+      if (blob) return new Response(Object.values(texts).find((t) => blobOf(t) === blob));
+      return devOpsFetch(url, init);
+    }) as typeof fetch;
+    const viewed = (d: AzureDevOps) => {
+      const inbox = d.state();
+      return inbox.state === "synced" ? inbox.pulls.map((p) => p.viewed) : null;
+    };
+    const first = await syncedWith([pull(1), pull(2)], changes);
+    await first.d.diff(keyOf(1), null);
+    expect(viewed(first.d)).toEqual([undefined, undefined]);
+    await first.d.markViewed(keyOf(1), { path: "a.ts", blob: blobOf("a\n") }, true);
+    await first.d.markViewed(keyOf(1), { path: "b.ts", blob: blobOf("b\n") }, true);
+    expect(viewed(first.d)).toEqual([{ seen: 2, files: 2 }, undefined]);
+    first.d.stop();
+
+    // The next launch, on the same profile: only the pull request you started on is read for its count.
+    reads = 0;
+    const next = devOps(changes, undefined, first.profile);
+    await next.d.start();
+    const child = await next.asked();
+    child.reply(synced([pull(1), pull(2)]));
+    await vi.waitFor(() => expect(viewed(next.d)).toEqual([{ seen: 2, files: 2 }, undefined]));
+    expect(next.d.viewedFiles(keyOf(1)).map((f) => f.path)).toEqual(["a.ts", "b.ts"]);
+    child.reply(synced([pull(1), pull(2)]));
+    await vi.waitFor(() => expect(next.states.filter(([, added]) => added).length).toBe(2));
+    expect(reads).toBe(1);
+
+    // A push changes b.ts, so it counts as not viewed.
+    texts["/b.ts"] = "b, changed\n";
+    child.reply(synced([{ ...pull(1), head: "c2" }, pull(2)]));
+    await vi.waitFor(() => expect(viewed(next.d)).toEqual([{ seen: 1, files: 2 }, undefined]));
+
+    const kept = () => Object.keys(JSON.parse(readFileSync(join(first.profile, "pull-viewed.json"), "utf8")));
+    // Missing because your teams couldn't be read, not because it closed.
+    const failures = [{ organization: "shop", error: "No Identity (Read)", partial: true }];
+    child.reply({ ...synced([pull(2)]), failures });
+    await vi.waitFor(() => expect(viewed(next.d)).toEqual([undefined]));
+    expect(kept()).toEqual(["shop/r1/1"]);
+    child.reply(synced([pull(2)]));
+    await vi.waitFor(() => expect(kept()).toEqual([]));
+    expect(() => next.d.viewedFiles(keyOf(1))).toThrow("isn't in the inbox any more");
   });
 
   it("marks the files the read's worktree's .gitattributes call generated, and none before a read made it", async () => {

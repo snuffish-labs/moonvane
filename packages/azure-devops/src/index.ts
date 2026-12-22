@@ -10,3 +10,4 @@ export { rangeOf } from "./diff.js";
 export { pullKeyOf } from "./inbox.js";
 export { inboxRepos, neverReadChange } from "./never-read.js";
 export { postOf, readReply } from "./post.js";
+export { viewedMarkOf } from "./viewed.js";
