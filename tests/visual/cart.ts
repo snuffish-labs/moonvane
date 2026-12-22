@@ -8,7 +8,7 @@ let calls = 0;
 const said = (content: string): Part => ({ type: "text", content });
 
 /** A finished call: its row in the chat, and whether it failed. */
-function call(name: string, input: Record<string, string>, failed = false, content = ""): Part[] {
+function call(name: string, input: Record<string, unknown>, failed = false, content = ""): Part[] {
   const id = `cart-${++calls}`;
   return [
     { type: "tool-call", id, name, arguments: JSON.stringify(input), input, state: "input-complete" },
@@ -77,6 +77,9 @@ export function splitVat(vat: Ore, lines: Line[]) {
 
 > Accounting reads the VAT per line.`;
 
+const ASK =
+  "Fix it properly now. Round once, on the order, not on every line. Keep the VAT per line on the receipt, because accounting reads it, but the lines have to add up to the total.\n\nCheck every place that shows money: cart, checkout, receipt email and refunds. Leave the Stripe amounts alone, they're right.";
+
 /** What the session says on connecting; `running` leaves the last turn four minutes in, with a test run going. */
 export function cartHello(now: number, running: boolean) {
   const steps: Part[] = [
@@ -119,6 +122,16 @@ export function cartHello(now: number, running: boolean) {
         said(ANSWER),
       ];
   const messages: UIMessage[] = [
+    ...earlier(now),
+    asked("u3", ASK, running ? now - 4 * MIN : now - 20 * MIN, running ? null : 14),
+    { id: "a3", role: "assistant", parts: last },
+  ];
+  return hello(messages, running);
+}
+
+/** The session's two short turns. */
+function earlier(now: number): UIMessage[] {
+  return [
     asked("u1", "Why is the cart total one öre off on some orders?", now - 78 * MIN, 3),
     {
       id: "a1",
@@ -131,15 +144,26 @@ export function cartHello(now: number, running: boolean) {
       role: "assistant",
       parts: [...edit("vat.test.ts", 42), said("The new test fails on order 10482 with 279.29 instead of 279.28.")],
     },
-    asked(
-      "u3",
-      "Fix it properly now. Round once, on the order, not on every line. Keep the VAT per line on the receipt, because accounting reads it, but the lines have to add up to the total.\n\nCheck every place that shows money: cart, checkout, receipt email and refunds. Leave the Stripe amounts alone, they're right.",
-      running ? now - 4 * MIN : now - 20 * MIN,
-      running ? null : 14,
-    ),
-    { id: "a3", role: "assistant", parts: last },
   ];
-  return hello(messages, running);
+}
+
+/** The boards *Error* and *Stopped by you*: the long turn, broken off after six minutes. */
+export function endedHello(now: number, end: "error" | "stopped") {
+  const error = "API Error: 529 overloaded_error";
+  const cut = "Two tests failed because the refund screen still adds up its own rounded lines. I'll move it to";
+  const turn = asked("u3", ASK, now - 7 * MIN, null);
+  const info = { startedAt: now - 7 * MIN, endedAt: now - MIN, end, ...(end === "error" ? { error } : {}) };
+  const parts = [
+    ...["total.ts", "vat.ts", "email.tsx", "RefundSummary.tsx", "checkout.ts"].flatMap(read),
+    ...call("Grep", { pattern: "formatMoney" }),
+    ...call("Agent", { description: "Find every place that shows money", run_in_background: false }),
+    ...edit("vat.ts", 18),
+    ...edit("total.ts", 2, 2),
+    ...edit("email.tsx", 7, 7),
+    ...run("npm test -- cart", "Exit code 1\n Tests  2 failed | 59 passed (61)", true),
+    said(end === "error" ? error : cut),
+  ];
+  return hello([...earlier(now), { ...turn, metadata: { mvTurn: info } }, { id: "a3", role: "assistant", parts }]);
 }
 
 /** What the session says on connecting for the board of your side: your words, a failed command and a reply. */

@@ -238,8 +238,20 @@ describe("SessionHub turns", () => {
     expect(turns()).toEqual([
       { startedAt: 0, endedAt: 2 * MIN, end: "done" },
       { startedAt: 2 * MIN, endedAt: 3 * MIN, end: "stopped" },
-      { startedAt: 3 * MIN, endedAt: 7 * MIN, end: "error" },
+      { startedAt: 3 * MIN, endedAt: 7 * MIN, end: "error", error: "" },
     ]);
+  });
+
+  it("keeps in the turn what broke it, instead of a notice, but not a refused token", () => {
+    const { hub, tab, sent, turns, at } = clocked();
+    hub.handle(tab, { type: "send", text: "one" });
+    at(1, { ...run("RUN_ERROR"), message: " API Error: 529 overloaded_error " } as StreamChunk);
+    expect(turns()).toEqual([{ startedAt: 0, endedAt: MIN, end: "error", error: "API Error: 529 overloaded_error" }]);
+    expect(notices(sent)).toEqual([]);
+    hub.handle(tab, { type: "send", text: "two" });
+    at(2, { ...run("RUN_ERROR"), message: "OAuth token has expired" } as StreamChunk);
+    expect(turns()[1]).toEqual({ startedAt: MIN, endedAt: 2 * MIN, end: "error" });
+    expect(notices(sent)).toHaveLength(1);
   });
 
   it("starts a turn sent during another when that one ends", () => {

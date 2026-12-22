@@ -6,7 +6,8 @@ import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { opensWithResult } from "./markdown-profiles.js";
 
 export type ToolCall = Extract<MessagePart, { type: "tool-call" }>;
-export type ToolStatus = "running" | "done" | "error" | "idle";
+/** `idle`: the turn was over before the call was; `unfinished`: an error ended that turn. */
+export type ToolStatus = "running" | "done" | "error" | "idle" | "unfinished";
 export type ToolResults = ReadonlyMap<string, "done" | "error" | "idle">;
 
 /** The main thread's subagent calls: Agent, and Task on older CLIs. */
@@ -16,15 +17,21 @@ const MAX_DETAIL = 120;
 /** What the Claude Code adapter answers for a tool that hadn't when its run ended. */
 const UNANSWERED = JSON.stringify({ status: "interrupted" });
 
+/** What Claude Code answers for a call that a stop cut. */
+const CUT =
+  /\[Request interrupted by user|STOP what you are doing and wait for the user|Command was aborted before completion/;
+
+function resultOf(p: Extract<MessagePart, { type: "tool-result" }>): "done" | "error" | "idle" {
+  const content = typeof p.content === "string" ? p.content : "";
+  if (p.state === "error") return CUT.test(content) ? "idle" : "error";
+  return content === UNANSWERED ? "idle" : "done";
+}
+
 /** Tool-call id → whether its result came back clean or as an error, or never came before the run ended (idle). */
 export function toolResults(messages: readonly UIMessage[]): ToolResults {
   const out = new Map<string, "done" | "error" | "idle">();
   for (const m of messages) {
-    for (const p of m.parts) {
-      if (p.type !== "tool-result") continue;
-      const answered = p.content !== UNANSWERED;
-      out.set(p.toolCallId, p.state === "error" ? "error" : answered ? "done" : "idle");
-    }
+    for (const p of m.parts) if (p.type === "tool-result") out.set(p.toolCallId, resultOf(p));
   }
   return out;
 }
@@ -112,6 +119,24 @@ export function groupTurns(messages: readonly UIMessage[]): Turn[] {
   return out;
 }
 
+/** The last thing Claude did in a turn, a call or words, and its `<message id>:<part index>`. */
+function lastPart(turn: Turn): { key: string; part: MessagePart } | null {
+  for (const m of turn.rest.toReversed()) {
+    if (m.role !== "assistant") continue;
+    const at = m.parts.findLastIndex((p) => p.type === "tool-call" || (p.type === "text" && p.content.trim()));
+    const part = m.parts[at];
+    if (part) return { key: `${m.id}:${at}`, part };
+  }
+  return null;
+}
+
+/** Whether Claude was stopped before it had answered: it was at work, or still in its answer's first paragraph. */
+export function stoppedBeforeAnswer(turn: Turn): boolean {
+  if (turn.info?.end !== "stopped") return false;
+  const part = lastPart(turn)?.part;
+  return part?.type !== "text" || !/\n\s*\n/.test(part.content.trim());
+}
+
 /**
  * The reply whose first paragraph titles a turn that is done: its `<message id>:<part index>` and its text. Null while
  * the turn runs, when it was stopped or failed, when it ended on a tool call instead of a reply, and when that reply
@@ -119,15 +144,9 @@ export function groupTurns(messages: readonly UIMessage[]): Turn[] {
  */
 export function turnResult(turn: Turn): { key: string; source: string } | null {
   if (turn.info?.end !== "done") return null;
-  for (const m of turn.rest.toReversed()) {
-    if (m.role !== "assistant") continue;
-    const at = m.parts.findLastIndex((p) => p.type === "tool-call" || (p.type === "text" && p.content.trim()));
-    const part = m.parts[at];
-    if (!part) continue;
-    if (part.type !== "text") return null;
-    return opensWithResult(part.content) ? { key: `${m.id}:${at}`, source: part.content } : null;
-  }
-  return null;
+  const last = lastPart(turn);
+  if (last?.part.type !== "text" || !opensWithResult(last.part.content)) return null;
+  return { key: last.key, source: last.part.content };
 }
 
 const MINUTE = 60_000;

@@ -1,3 +1,4 @@
+import type { TurnEnd } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { memo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -52,10 +53,14 @@ interface ClaudeTurnProps {
   live: boolean;
   /** The text whose first paragraph is the turn's result line (`turnResult`), so it isn't repeated here. */
   result: string | null;
+  /** How the turn ended, and what broke it. */
+  end?: TurnEnd | undefined;
+  error?: string | undefined;
 }
 
 function sameTurn(prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
   if (prev.live !== next.live || prev.result !== next.result) return false;
+  if (prev.end !== next.end || prev.error !== next.error) return false;
   if (prev.messages.length !== next.messages.length) return false;
   return prev.messages.every(
     (m, i) =>
@@ -65,11 +70,16 @@ function sameTurn(prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
 }
 
 /** Claude's side of one turn: the receipt of what it did, every step in order behind a link, then what it wrote. */
-export const ClaudeTurn = memo(function ClaudeTurn({ messages, results, live, result }: ClaudeTurnProps) {
+export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
+  const { messages, results, live, result, end, error } = props;
   const [open, setOpen] = useState(false);
-  const { steps, shown } = turnParts(messages);
+  const { steps, shown } = turnParts(messages, error);
   const outputs = toolOutputs(messages);
-  const outcome = (call: ToolCall) => outcomeOf(call, toolStatus(call, results, live), outputs.get(call.id) ?? "");
+  const status = (call: ToolCall) => {
+    const now = toolStatus(call, results, live);
+    return now === "idle" && end === "error" ? "unfinished" : now;
+  };
+  const outcome = (call: ToolCall) => outcomeOf(call, status(call), outputs.get(call.id) ?? "");
   const calls = steps.flatMap((s) => (s.kind === "call" ? [s.call] : []));
   return (
     <>
@@ -79,7 +89,12 @@ export const ClaudeTurn = memo(function ClaudeTurn({ messages, results, live, re
         s.kind === "note" ? (
           <SessionNote key={s.key} message={s.message} />
         ) : (
-          <Reply key={s.key} text={s.text} final={s.last && !live} titled={result === s.key} />
+          <Reply
+            key={s.key}
+            text={s.text}
+            final={s.last && !live && end !== "stopped" && end !== "error"}
+            titled={result === s.key}
+          />
         ),
       )}
     </>

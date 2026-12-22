@@ -321,14 +321,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.kd-tool-x,
 .kd-tool[data-status="error"] {
   color: var(--error);
-}
-.kd-tool-x {
-  flex: none;
-  width: var(--ring-sm);
-  text-align: center;
 }
 
 .kd-thumbs {

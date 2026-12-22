@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { BASH_FLAG, STEERED_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "./setup-ui-sdk.js";
 import { ChatLog, elapsed, phaseOf } from "../src/renderer/chat/ChatLog.js";
@@ -185,6 +185,108 @@ describe("ChatLog", () => {
     log({ messages: [asked, claude("a", [said("Half")]), you("u2", "Next")], onRewind: undefined });
     expect(rows()[0]?.[0]).toMatch(/^YouGoYou stopped it.*, after 1 min$/);
     expect(rows()[1]?.[0]).toBe("YouNext");
+  });
+
+  describe("a turn that ended early", () => {
+    const OVERLOADED = "API Error: 529 overloaded_error";
+    const edit: MessagePart = { ...bash, id: "e", name: "Edit", input: { file_path: "src/vat.ts" } };
+    const answered = (toolCallId: string, content = "", state: "complete" | "error" = "complete"): MessagePart => ({
+      type: "tool-result",
+      toolCallId,
+      content,
+      state,
+    });
+    const asked = (end: "error" | "stopped", error?: string): UIMessage => ({
+      ...you("u", "Fix it"),
+      metadata: { [TURN_FLAG]: { startedAt: 1, endedAt: 60_001, end, ...(error === undefined ? {} : { error }) } },
+    });
+    const ended = (turn: UIMessage, ...parts: MessagePart[]) => log({ messages: [turn, claude("a", parts)] });
+    const band = () => document.querySelector(".kd-ended-error");
+    const LEFT = /Your files are as Claude left them/;
+
+    it("says what went wrong in a band, once, with what to do, and rewinds from it", () => {
+      const turn = asked("error", OVERLOADED);
+      const { onRewind, container } = ended(turn, edit, answered("e"), said("Half of it."), said(OVERLOADED));
+      expect(screen.getByRole("heading", { name: "Claude stopped halfway. The API was overloaded." })).toBeTruthy();
+      expect(screen.getAllByText(OVERLOADED)).toHaveLength(1);
+      expect(container.querySelector(".kd-reply")?.textContent).toBe("Half of it.");
+      expect(band()?.textContent).toContain(
+        "Your files are as Claude left them. Send a message to carry on, or rewind and ask again.",
+      );
+      expect(rows()[0]?.[0]).toMatch(/Ended with an error.*, after 1 min$/);
+      fireEvent.click(within(band() as HTMLElement).getByRole("button", { name: "Rewind to here" }));
+      expect(onRewind).toHaveBeenCalledExactlyOnceWith(turn);
+    });
+
+    it("says Claude didn't answer when the error came first, and shows an error it doesn't know as it is", () => {
+      ended(asked("error", "Something new"), said("Something new"));
+      expect(band()?.querySelector("h4")?.textContent?.trim()).toBe("Claude didn't answer.");
+      expect(screen.getAllByText("Something new")).toHaveLength(1);
+      expect(band()?.textContent).not.toMatch(LEFT);
+    });
+
+    it.each<[string, MessagePart[]]>([
+      ["it changed none", [bash, answered("b")]],
+      ["a command was cut", [edit, answered("e"), bash, answered("b", '{"status":"interrupted"}')]],
+      ["a subagent may still run", [edit, answered("e"), { ...bash, name: "Agent" }, answered("b")]],
+      [
+        "a command runs in the background",
+        [edit, answered("e"), { ...bash, input: { run_in_background: true } }, answered("b")],
+      ],
+    ])("doesn't say the files are as Claude left them when %s", (_why, parts) => {
+      ended(asked("error", OVERLOADED), ...parts);
+      expect(band()?.textContent).toContain("Send a message to carry on");
+      expect(band()?.textContent).not.toMatch(LEFT);
+    });
+
+    it("keeps to what happened and Rewind once you have sent something after it", () => {
+      const parts = [edit, answered("e")];
+      log({ messages: [asked("error", OVERLOADED), claude("a", parts), you("u2", "Go on")] });
+      expect(band()?.textContent).toBe(`Claude stopped halfway. The API was overloaded.${OVERLOADED}Rewind to here`);
+    });
+
+    it("offers neither a message nor Rewind where the session takes none", () => {
+      log({ messages: [asked("error", OVERLOADED), claude("a", [edit, answered("e")])], onRewind: undefined });
+      expect(band()?.textContent).toMatch(/Your files are as Claude left them\.$/);
+    });
+
+    it("leaves an error of the session itself to its notice", () => {
+      ended(asked("error"), said("Half"));
+      expect(band()).toBeNull();
+      expect(rows()[0]?.[0]).toContain("Ended with an error");
+    });
+
+    it("says a call the error cut is not finished", () => {
+      ended(asked("error", OVERLOADED), bash, answered("b", '{"status":"interrupted"}'));
+      expect(document.querySelector(".kd-receipt-row")?.textContent).toMatch(/not finished$/);
+    });
+
+    it("says a stop came before an answer, keeps what was cut, and rewinds from your words", () => {
+      const turn = asked("stopped");
+      const { onRewind } = ended(turn, said("I'll move it to"));
+      expect(rows()[0]?.[1]).toBe("ClaudeStopped before an answerI'll move it to");
+      expect(rows()[0]?.[0]).toMatch(/You stopped it/);
+      fireEvent.click(screen.getByRole("button", { name: "Rewind to here" }));
+      expect(onRewind).toHaveBeenCalledExactlyOnceWith(turn);
+      cleanup();
+      log({ messages: [turn] });
+      expect(rows()[0]?.[1]).toBe("ClaudeStopped before an answer");
+    });
+
+    it("leaves the title out when the stop cut an answer after its first paragraph", () => {
+      ended(asked("stopped"), said("The total is right now.\n\nThe lines add"));
+      expect(screen.queryByText("Stopped before an answer")).toBeNull();
+      expect(screen.getByText("The lines add")).toBeTruthy();
+    });
+
+    it.each([
+      ['{"status":"interrupted"}', "complete"],
+      ["Exit code 137\n[Request interrupted by user for tool use]", "error"],
+    ] as const)("says a command the stop cut was stopped, answered with %s", (content, state) => {
+      ended(asked("stopped"), bash, answered("b", content, state));
+      expect(screen.getByText("Stopped before an answer")).toBeTruthy();
+      expect(document.querySelector(".kd-receipt-row")?.textContent).toMatch(/stopped$/);
+    });
   });
 
   it("stops saying it works while a card waits on the user", () => {

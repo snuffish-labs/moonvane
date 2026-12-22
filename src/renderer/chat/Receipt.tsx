@@ -6,12 +6,18 @@ import type { Lines, Outcome } from "./outcome.js";
 import type { ToolCall, ToolStatus } from "./turn.js";
 import { type Group, type Row, type Step, stepDetail, stepVerb } from "./turn-steps.js";
 
-const STATUS_WORD: Record<ToolStatus, string> = { running: "running", done: "done", error: "failed", idle: "stopped" };
+const STATUS_WORD: Record<ToolStatus, string> = {
+  running: "running",
+  done: "done",
+  error: "failed",
+  idle: "stopped",
+  unfinished: "not finished",
+};
 
 /** A call's mark. Running shows the still Spark: the turn's Working, under your words, carries the one spinner. */
 function Mark({ status }: { status: ToolStatus }) {
   if (status === "running") return <Spark size={12} />;
-  if (status === "idle") return <StatusRing state="idle" size={12} />;
+  if (status === "idle" || status === "unfinished") return <StatusRing state="idle" size={12} />;
   return (
     <span className="kd-receipt-mark" data-status={status} aria-hidden="true">
       {status === "error" ? "✗" : "✓"}
@@ -33,7 +39,8 @@ function LineCounts({ lines }: { lines: Lines }) {
  * screen reader hears the rest too.
  */
 function Result({ status, word, lines, failed }: Outcome & { failed: number }) {
-  const shown = word || (status === "error" || status === "idle" ? STATUS_WORD[status] : "");
+  const wentWell = status === "done" || status === "running";
+  const shown = word || (wentWell ? "" : STATUS_WORD[status]);
   return (
     <>
       {failed > 0 && status !== "error" && <span data-status="error">{failed} failed</span>}

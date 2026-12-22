@@ -470,8 +470,10 @@ export const TURN_FLAG = "mvTurn";
 /**
  * A turn's times, in ms since the epoch. `endedAt` and `end` are missing while it runs. When Claude Code goes on by
  * itself after the end (a background task finished), `startedAt` moves, so the idle time between never counts.
+ * `error` is the text of what broke the turn, which may be empty. It is missing when the session broke, not the turn:
+ * Claude Code is gone, or the token was refused.
  */
-export type TurnInfo = { startedAt: number; endedAt?: number; end?: TurnEnd };
+export type TurnInfo = { startedAt: number; endedAt?: number; end?: TurnEnd; error?: string };
 export type TurnEnd = "done" | "stopped" | "error";
 /** Metadata flag on a user message sent into a running turn: it belongs to that turn. */
 export const STEERED_FLAG = "mvSteered";

@@ -48,6 +48,22 @@ The session's view shows why, with **Start again**:
 
 Start again resumes the same Claude Code conversation, so nothing said so far is lost.
 
+## Claude stopped halfway
+
+An error ended the turn, not the session. A band on top of Claude's side of that turn says what happened and shows the
+error's own text (`src/renderer/chat/EndedEarly.tsx`). What Claude had done and written is still under it, and a
+command the error cut short says "not finished".
+
+- **The API was overloaded**, **had an error** or **couldn't be reached.** Send a message, such as "go on", to carry on.
+- **You've reached your limit.** The error's text says when it resets. Send a message after that.
+- **The conversation is too long.** Send `/compact`, then carry on.
+
+To ask again instead, press **Rewind to here** in the band. It does what the one under your message does, and puts your
+message back in the message box.
+
+"Your files are as Claude left them" shows only when Claude edited files in that turn and nothing it started was cut
+short or may still be running. Without that line, look at the Review tab before you carry on.
+
 ## Review or a handoff says the folder isn't a git repository
 
 The Review tab and handoffs read the folder with git. Run `git init` in the folder, or start the session in the

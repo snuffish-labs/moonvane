@@ -71,9 +71,13 @@ export class Transcript {
     return last.id;
   }
 
-  endTurn(id: string, at: number, end: TurnEnd): void {
+  /** Keeps how the turn ended; false when its message is no longer in the chat. */
+  endTurn(id: string, at: number, end: TurnEnd, error?: string): boolean {
     const info = this.proc.getMessages().find((m) => m.id === id)?.metadata?.[TURN_FLAG] as TurnInfo | undefined;
-    if (info) this.flag(id, TURN_FLAG, { startedAt: info.startedAt, endedAt: at, end } satisfies TurnInfo);
+    if (!info) return false;
+    const broke = error === undefined ? {} : { error };
+    this.flag(id, TURN_FLAG, { startedAt: info.startedAt, endedAt: at, end, ...broke } satisfies TurnInfo);
+    return true;
   }
 
   private flag(id: string, flag: string, value: unknown): void {

@@ -85,9 +85,15 @@ describe("history.ts", () => {
       (line) => {
         const broke = at("10:03:00", msg("assistant", "a1", text(line)));
         (broke.message as { model?: string }).model = "<synthetic>";
-        expect(turnOf([asked, broke])).toMatchObject({ endedAt: ms("10:03:00"), end: "error" });
+        expect(turnOf([asked, broke])).toMatchObject({ endedAt: ms("10:03:00"), end: "error", error: line });
       },
     );
+
+    it("name no error when it was a refused token, which is the session's", () => {
+      const refused = at("10:03:00", msg("assistant", "a1", text("Not logged in · Please run /login")));
+      (refused.message as { model?: string }).model = "<synthetic>";
+      expect(turnOf([asked, refused])).toEqual({ startedAt: ms("10:00:00"), endedAt: ms("10:03:00"), end: "error" });
+    });
 
     it("stay as they were when only a slash command ran afterwards", () => {
       const stopped = [

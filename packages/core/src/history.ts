@@ -3,6 +3,7 @@ import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { SDKSessionInfo, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
+import { TOKEN_REJECTED } from "./agui.js";
 import { PROJECTS_ROOT } from "./cwd.js";
 import {
   type PreviewLine,
@@ -195,8 +196,14 @@ function assistantEntryKind(m: SessionMessage, blocks: Block[]): EntryKind {
 
 /** How each stored turn went, read from the times of its entries; a turn with an entry without a time gets none. */
 class StoredTurns {
-  private turn: { message: UIMessage; startedAt: number; last: number; wokenAt: number | null; end: TurnEnd } | null =
-    null;
+  private turn: {
+    message: UIMessage;
+    startedAt: number;
+    last: number;
+    wokenAt: number | null;
+    end: TurnEnd;
+    error?: string | undefined;
+  } | null = null;
 
   /**
    * A user's message starts a turn, unless it was sent into the running one. A `! <cmd>` run asks Claude nothing, and
@@ -215,7 +222,8 @@ class StoredTurns {
     this.turn = { message, startedAt: at, last: at, wokenAt: null, end: "done" };
   }
 
-  entry(at: number | null, kind: EntryKind): void {
+  /** `text` is what the entry says, for an `error` one. */
+  entry(at: number | null, kind: EntryKind, text = ""): void {
     const t = this.turn;
     if (!t || kind === "nothing") return;
     if (at === null || at < t.last) this.turn = null;
@@ -226,6 +234,7 @@ class StoredTurns {
       t.wokenAt = null;
       t.last = at;
       t.end = kind === "work" ? "done" : kind;
+      t.error = kind === "error" && !TOKEN_REJECTED.test(text) ? text : undefined;
     }
   }
 
@@ -233,7 +242,9 @@ class StoredTurns {
     const t = this.turn;
     this.turn = null;
     if (!t || t.last === t.startedAt) return;
-    t.message.metadata = { [TURN_FLAG]: { startedAt: t.startedAt, endedAt: t.last, end: t.end } satisfies TurnInfo };
+    const broke = t.error === undefined ? {} : { error: t.error };
+    const info: TurnInfo = { startedAt: t.startedAt, endedAt: t.last, end: t.end, ...broke };
+    t.message.metadata = { [TURN_FLAG]: info };
   }
 }
 
@@ -264,7 +275,7 @@ export function toUIMessages(msgs: SessionMessage[], limit = MESSAGE_LIMIT): UIM
         out.push(open);
       }
       open.parts.push(...blocks.flatMap((b) => assistantPart(b) ?? []));
-      turns.entry(at, assistantEntryKind(m, blocks));
+      turns.entry(at, assistantEntryKind(m, blocks), resultText(blocks).trim());
     }
   }
   turns.close();

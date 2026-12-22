@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { EventType, type StreamChunk, type UIMessage } from "@tanstack/ai";
 import type { UsageUpdate } from "../agent.js";
-import { STOPPED_CODE } from "../agui.js";
+import { STOPPED_CODE, TOKEN_REJECTED } from "../agui.js";
 import type { BackgroundTask } from "../background-tasks.js";
 import { CardBroker } from "../cards.js";
 import { type Clock, realClock } from "../lifecycle.js";
@@ -103,7 +103,6 @@ export const PHASE_DONE_TOOL = "mcp__kladler-phase__phase_done";
 export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([...SURFACE_MCP_TOOLS, PHASE_DONE_TOOL]);
 
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,100}$/;
-const TOKEN_REJECTED = /Not logged in|OAuth access token is invalid|OAuth token has (been revoked|expired)/i;
 const TOKEN_REJECTED_NOTICE =
   "Claude rejected the token in ~/.claude/settings.api-key.json. Run `claude setup-token`, save the new token there, then restart MoonVane.";
 
@@ -117,6 +116,15 @@ function capChunk(chunk: StreamChunk): StreamChunk {
 function endOf(chunk: StreamChunk): TurnEnd {
   if (chunk.type === EventType.RUN_FINISHED) return "done";
   return (chunk as { code?: string }).code === STOPPED_CODE ? "stopped" : "error";
+}
+
+const errorText = (chunk: StreamChunk) => String((chunk as { message?: unknown }).message ?? "").trim();
+
+/** What broke the turn; undefined when nothing did, or when the session itself did. */
+function turnError(chunk: StreamChunk): string | undefined {
+  if (endOf(chunk) !== "error" || (chunk as { code?: string }).code === "agent_stopped") return undefined;
+  const text = errorText(chunk);
+  return TOKEN_REJECTED.test(text) ? undefined : text;
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -325,29 +333,31 @@ export class SessionHub {
   onAgentChunk(chunk: StreamChunk): void {
     const capped = capChunk(chunk);
     this.transcript.addChunk(capped);
-    this.trackTurn(capped);
+    const kept = this.trackTurn(capped);
     this.broadcast({ type: "agui", chunk: capped });
-    if (capped.type === EventType.RUN_ERROR) this.handleRunError(capped);
+    if (capped.type === EventType.RUN_ERROR) this.handleRunError(capped, kept);
   }
 
-  /** Keeps when each turn ran and how it ended. Tabs hear of an end before the chunk that ends it, which sends a tab's next queued message. */
-  private trackTurn(chunk: StreamChunk): void {
+  /** Keeps when each turn ran and how it ended. Tabs hear of an end before the chunk that ends it, which sends a tab's next queued message. True when the chat has the turn that ended. */
+  private trackTurn(chunk: StreamChunk): boolean {
+    let kept = false;
     const now = this.clock.now();
     if (chunk.type === EventType.RUN_STARTED) {
-      if (this.openTurns.length > 0) return;
+      if (this.openTurns.length > 0) return false;
       const resumed = this.transcript.resumeTurn(now);
-      if (resumed === null) return;
+      if (resumed === null) return false;
       this.openTurns.push(resumed);
     } else if (chunk.type === EventType.RUN_FINISHED || chunk.type === EventType.RUN_ERROR) {
       const ended = this.openTurns.shift();
-      if (ended === undefined) return;
-      this.transcript.endTurn(ended, now, endOf(chunk));
+      if (ended === undefined) return false;
+      kept = this.transcript.endTurn(ended, now, endOf(chunk), turnError(chunk));
       // Claude Code is gone, so the turns still waiting never run.
       if ((chunk as { code?: string }).code === "agent_stopped") this.openTurns = [];
       const next = this.openTurns[0];
       if (next !== undefined) this.transcript.startTurn(next, now);
-    } else return;
+    } else return false;
     this.broadcastSnapshot();
+    return kept;
   }
 
   onAgentExit(error?: Error): void {
@@ -554,15 +564,16 @@ export class SessionHub {
     });
   }
 
-  private handleRunError(chunk: Extract<StreamChunk, { type: "RUN_ERROR" }>): void {
+  /** `inTurn`: the turn it ended is in the chat and carries the error, so only an error without one needs a notice. */
+  private handleRunError(chunk: Extract<StreamChunk, { type: "RUN_ERROR" }>, inTurn: boolean): void {
     const code = (chunk as { code?: string }).code;
     // How a stop ended the turn is in the turn's own TurnInfo.
     if (code === "agent_stopped" || code === STOPPED_CODE) return;
-    const text = String((chunk as { message?: unknown }).message ?? "").trim();
+    const text = errorText(chunk);
     if (TOKEN_REJECTED.test(text)) {
       this.setAuth("failed", TOKEN_REJECTED_NOTICE);
       this.notice(TOKEN_REJECTED_NOTICE);
-    } else {
+    } else if (!inTurn) {
       this.notice(text ? `The turn ended with an error: ${text}` : "The turn ended with an error.");
     }
   }
