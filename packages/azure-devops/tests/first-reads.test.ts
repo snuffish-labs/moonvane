@@ -25,6 +25,7 @@ const pull = (id: number, extra: Partial<GroupedPull> = {}): GroupedPull => ({
   conflicts: false,
   reviewers: [],
   stats: { files: 1, added: 1, removed: 0 },
+  comments: { open: 0, yours: { answered: 0, all: 0 } },
   tags: [],
   about: { description: "", workItems: [], titlesError: null },
   checks: { build: "none", policies: { passed: 0, required: 0 }, list: [] },

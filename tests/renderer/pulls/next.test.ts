@@ -42,6 +42,7 @@ const pull = (id: number, group: InboxPull["group"], over: Partial<InboxPull> = 
   target: "main",
   head: "abc",
   conflicts: false,
+  comments: { open: 0, yours: { answered: 0, all: 0 } },
   reviewers: group === "yours" ? [vote("Jonas B", 0)] : [vote("You", 0), vote("Jonas B", 0)],
   stats: { files: 1, added: 1, removed: 0 },
   tags: [],

@@ -25,6 +25,7 @@ const pull = (over: Partial<InboxPull> = {}): InboxPull => ({
   reviewers: [],
   stats: { files: 1, added: 1, removed: 0 },
   checks: { build: "none", policies: { passed: 0, required: 0 }, list: [] },
+  comments: { open: 0, yours: { answered: 0, all: 0 } },
   tags: ["payments", "needs-qa"],
   about: { description: "", workItems: [], titlesError: null },
   url: "https://dev.azure.com/contoso/Web%20shop/_git/web-shop/pullrequest/1482",

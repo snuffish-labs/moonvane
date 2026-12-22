@@ -526,6 +526,11 @@ diffs the trees the same way a session's review is diffed. Teammates' threads an
 way; the push your vote was on comes from `pull-reviews.json`. The class refuses a pull request the inbox doesn't hold,
 and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post.
 
+**Comment counts.** Each sync counts a pull request's open threads and how many of yours were answered: resolved, or
+with someone else's word last (`comments` on `Pull`, the package's `comment-counts.ts`). That is one request for each
+pull request at every sync, six at a time: a new comment changes nothing in Azure DevOps' list of pull requests and the
+threads carry no ETag, so there is no telling which ones to skip. One that can't be read has no count and says why.
+
 **Files viewed.** A file you mark viewed is kept in `pull-viewed.json` with its blob id (the package's `viewed.ts`), so a
 file that changed since counts as not viewed. The window reads the marks when it opens a review and sends each change
 (`viewed`, `markViewed`). The inbox carries how many of a pull request's files to read you have viewed (`viewed` on

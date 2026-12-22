@@ -99,6 +99,40 @@ describe("a sync", () => {
     );
   });
 
+  it("reads each pull request's threads once per sync, a few at a time, and says of one that can't be read why", async () => {
+    const base = devOps();
+    let now = 0;
+    let most = 0;
+    const asked: string[] = [];
+    const get = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (!url.includes("/threads?")) return base(input, init);
+      asked.push(url);
+      now += 1;
+      most = Math.max(most, now);
+      await new Promise((done) => setTimeout(done, 1));
+      now -= 1;
+      if (url.includes("/pullRequests/3/")) return new Response("", { status: 503, statusText: "Busy" });
+      return json({
+        value: [{ id: 1, status: "active", comments: [{ commentType: "text", author: { id: "u-ana" } }] }],
+      });
+    }) as typeof fetch;
+    const reply = await sync(get);
+    if (reply.type !== "synced") throw new Error("no sync");
+    expect(reply.pulls.map((p) => [p.id, p.comments])).toEqual([
+      [2, { open: 1, yours: { answered: 0, all: 0 } }],
+      [3, { error: "Azure DevOps answered 503 Busy for /shop/p1/_apis/git/repositories/r1/pullRequests/3/threads" }],
+      [1, { open: 1, yours: { answered: 0, all: 0 } }],
+    ]);
+    expect(asked).toHaveLength(3);
+    const many = Array.from({ length: 20 }, (_, i) => pr(i + 10, "2026-12-14T10:00:00Z"));
+    const all = devOps([], "ok", many);
+    await sync((async (input: string | URL | Request, init?: RequestInit) =>
+      String(input).includes("/threads?") ? get(input, init) : all(input, init)) as typeof fetch);
+    expect(asked).toHaveLength(23);
+    expect(most).toBe(6);
+  });
+
   it("knows you by your identity in the organization, not your profile's id", async () => {
     // A guest account: the organization's directory has its own id for you.
     const get = devOps([], "ok", [

@@ -77,6 +77,7 @@ const pull: InboxPull = {
   toWorkThrough: null,
   id: 7,
   title: "Take cards",
+  comments: { open: 0, yours: { answered: 0, all: 0 } },
   tags: [],
   about: { description: "", workItems: [], titlesError: null },
   group: "waiting",
