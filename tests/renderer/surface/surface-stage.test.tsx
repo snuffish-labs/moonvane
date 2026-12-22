@@ -398,7 +398,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Inspect diff" }));
     expect(onReview).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole("button", { name: /Accept recommended/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept↵" }));
     expect(onReply).toHaveBeenCalledTimes(1);
     expect(onReply.mock.calls[0]?.[0]).toBe("s1");
     expect(onReply.mock.calls[0]?.[2]).toContain('pick "top"');

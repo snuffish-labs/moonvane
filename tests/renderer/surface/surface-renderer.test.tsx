@@ -323,7 +323,7 @@ describe("SurfaceRenderer", () => {
     fireEvent.keyDown(region, { key: "1" });
     expect((screen.getByRole("radio", { name: /Two-row header/ }) as HTMLInputElement).checked).toBe(true);
 
-    fireEvent.click(screen.getByRole("button", { name: /Accept recommended/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept↵" }));
     expect(onReply).toHaveBeenCalledTimes(1);
     expect(onReply.mock.calls[0]![0]).toMatchObject({ surfaceId: "sidebar-header", pick: ["b"] });
   });
@@ -663,7 +663,7 @@ describe("SurfaceRenderer", () => {
 
     expect(screen.getByText("Sidebar Header")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Send/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Accept recommended/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Accept/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Comment/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Edit copy/i })).toBeNull();
   });
