@@ -2136,14 +2136,17 @@ describe("the pull request inbox", () => {
     expect(onReviewing).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     await screen.findByRole("article", { name: "src/pay.ts" });
-    expect(onReviewing).toHaveBeenLastCalledWith({
-      id: 1,
-      title: pull(1, "waiting").title,
-      drafts: 0,
-      files: { viewed: 0, all: 1 },
-      landed: null,
-      zen: false,
-    });
+    // The report goes out in an effect, which can run just after the file is on screen.
+    await waitFor(() =>
+      expect(onReviewing).toHaveBeenLastCalledWith({
+        id: 1,
+        title: pull(1, "waiting").title,
+        drafts: 0,
+        files: { viewed: 0, all: 1 },
+        landed: null,
+        zen: false,
+      }),
+    );
     fireEvent.keyDown(screen.getByRole("button", { name: /^Suggested comment/ }), { key: "a" });
     expect(onReviewing).toHaveBeenLastCalledWith({
       id: 1,
