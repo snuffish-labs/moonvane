@@ -2211,6 +2211,29 @@ describe("what moves in the chat (CT11)", () => {
     await page.close();
   }, 60_000);
 
+  // Scrolled to its end, and in a window tall enough for all of it.
+  it.each([900, 3000])(
+    "is the turn that folds, from where it stood in a window %i tall",
+    async (height) => {
+      const { page } = await chat(false, "no-preference");
+      await page.setViewportSize({ width: 1440, height });
+      await page.addStyleTag({ content: ":root { --motion-band: 60000ms; }" });
+      await page.evaluate(`window.say(${JSON.stringify(cartHello(now, false))})`);
+      await page.getByText("Done in 14 min").waitFor();
+      const top = (at: string) => page.locator(at).evaluate((el) => el.getBoundingClientRect().top);
+      await page.locator(".kd-chat").evaluate((log) => log.scrollTo(0, log.scrollHeight));
+      const stood = await top('[data-turn="u3"]');
+      const box = page.getByRole("textbox", { name: "Message Claude" });
+      await box.fill("Now the refunds");
+      await box.press("Enter");
+      const leaving = '.kd-chat[data-leaving] > [data-turn="u3"]';
+      await page.locator(leaving).waitFor();
+      expect(Math.abs((await top(leaving)) - stood)).toBeLessThan(1);
+      await page.close();
+    },
+    60_000,
+  );
+
   it("is nothing of the receipt when the turn ends in a log that follows its end", async () => {
     const { page } = await chat(false, "no-preference");
     await page.addStyleTag({ content: ":root { --motion-band: 60000ms; }" });
