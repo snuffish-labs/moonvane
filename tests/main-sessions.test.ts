@@ -107,6 +107,7 @@ function createHarness(
     restart: vi.fn(async () => {}),
     rename: vi.fn(),
     markDone: vi.fn(),
+    seePush: vi.fn(),
     archive: vi.fn(async (id: string) => {
       callOrder.push(`archive:${id}`);
     }),
@@ -472,6 +473,37 @@ describe("serveSessions IPC handlers", () => {
     h.invoke("window:control", "maximize");
     expect(h.controlWindow.mock.calls).toEqual([["close"], ["minimize"], ["maximize"]]);
     expect(() => h.invoke("window:control", "fullscreen")).toThrow(/window control request/);
+  });
+});
+
+describe("what the page asks of main", () => {
+  it.each<[string, unknown[], (h: ReturnType<typeof createHarness>) => unknown, unknown[]]>([
+    ["session:stop", ["1"], (h) => h.sessions.stop, ["1"]],
+    ["session:restart", ["1"], (h) => h.sessions.restart, ["1"]],
+    ["session:rename", [{ id: "1", title: "Login" }], (h) => h.sessions.rename, ["1", "Login"]],
+    ["session:done", [{ id: "1", done: true }], (h) => h.sessions.markDone, ["1", true]],
+    ["session:see-push", ["1"], (h) => h.sessions.seePush, ["1"]],
+    ["workspace:move", [{ session: "1", to: "own" }], (h) => h.workspaceStore.move, ["1", "own"]],
+    ["workspace:resize", [{ split: "s1", ratio: 0.4 }], (h) => h.workspaceStore.resize, ["s1", 0.4]],
+    ["workspace:even", ["w1"], (h) => h.workspaceStore.even, ["w1"]],
+    ["settings:open", ["mode"], (h) => h.openSettings, ["mode"]],
+    ["review:done", ["1"], (h) => h.reviews.reviewed, ["1"]],
+    ["history:preview", [PAST], (h) => h.historyPreview, [PAST]],
+    ["history:archive", [{ id: PAST, archived: true }], (h) => h.settings.archivePastSession, [PAST, true]],
+  ])("%s reaches what does it", async (channel, args, does, told) => {
+    const h = createHarness();
+    await h.invoke(channel, ...args);
+    expect(does(h)).toHaveBeenCalledExactlyOnceWith(...told);
+  });
+
+  it("refuses an id that isn't one before anything is asked", () => {
+    const h = createHarness();
+    expect(() => h.invoke("session:stop", 1)).toThrow("A session id must be a string");
+    expect(() => h.invoke("review:done", null)).toThrow("MoonVane got a review it can't read.");
+    expect(() => h.invoke("history:preview", { id: PAST })).toThrow("A past session's id must be a string");
+    expect(h.sessions.stop).not.toHaveBeenCalled();
+    expect(h.reviews.reviewed).not.toHaveBeenCalled();
+    expect(h.historyPreview).not.toHaveBeenCalled();
   });
 });
 
