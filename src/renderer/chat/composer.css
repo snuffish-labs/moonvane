@@ -7,7 +7,7 @@
  * to a height that keeps some of each and Send in sight; from there what waits over the box gives way.
  */
 .kd-composer {
-  --composer-min: var(--composer-h);
+  --composer-min: calc(var(--composer-h) * var(--density));
   display: flex;
   flex: 0 9999 auto;
   box-sizing: border-box;
@@ -21,7 +21,7 @@
 
 /* Queued messages over a box that isn't one line need their own room. */
 .kd-composer:has(> .kd-queued):not(:has(> [data-line])) {
-  --composer-min: calc(var(--composer-h) + var(--space-12) + var(--space-3));
+  --composer-min: calc(var(--composer-h) * var(--density) + var(--space-12) + var(--space-3));
 }
 
 /* Messages sent while Claude works. More than a few scroll, so they never push the log out of the chat. */
@@ -196,15 +196,30 @@
   }
 }
 
-/* Too short for a card and the queued messages: they stand aside until it is answered, so what it asks stays in sight. */
+/* Too short for a card and whole queued messages: each goes to one line until it is answered, one in sight. */
 @container kd-column (max-height: 400px) {
-  .kd-band-slot:has(.kd-band) ~ .kd-composer > .kd-queued {
-    display: none;
-  }
-  .kd-band-slot:has(.kd-band) ~ .kd-composer {
-    --composer-min: var(--composer-h);
-  }
-  .kd-band-slot:has(.kd-band) ~ .kd-composer:has(> [data-line]) {
-    --composer-min: calc(2 * var(--space-12));
+  .kd-band-slot:has(.kd-band:not(.kd-phase-done)) ~ .kd-composer {
+    &:has(> .kd-queued) {
+      --composer-min: calc(var(--composer-h) * var(--density) + var(--space-8) + var(--space-3));
+    }
+    &:has(> [data-line]) {
+      --composer-min: calc(2 * var(--space-12));
+    }
+    &:has(> .kd-queued):has(> [data-line]) {
+      --composer-min: calc(2 * var(--space-12) + var(--space-8));
+    }
+    > .kd-queued {
+      min-height: var(--space-8);
+    }
+    > .kd-queued > li {
+      padding: 0 0 0 var(--space-4);
+      border-color: transparent;
+    }
+    .kd-queued-label {
+      display: none;
+    }
+    .kd-queued-words {
+      -webkit-line-clamp: 1;
+    }
   }
 }

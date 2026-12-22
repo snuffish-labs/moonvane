@@ -888,6 +888,12 @@ describe("the message box in a short chat (issue 981)", () => {
     expect(await bottom(page.getByRole("button", { name: "Allow" }))).toBeLessThanOrEqual(
       await bottom(page.locator(".kd-band-slot")),
     );
+  /** Queued messages are down to a line each, with a whole one in sight. */
+  const expectOneLine = async (queued: Locator) => {
+    const first = queued.getByRole("listitem").first();
+    expect((await first.boundingBox())?.height).toBeLessThan(40);
+    expect(await bottom(first)).toBeLessThanOrEqual(await bottom(queued));
+  };
   /** The card shows its answers, and the start of the command they are for. */
   const expectAsks = async (page: Page) => {
     await expectAnswers(page);
@@ -958,7 +964,7 @@ describe("the message box in a short chat (issue 981)", () => {
         expect((await box.boundingBox())?.height).toBeCloseTo(160, 0);
         expect((await queued.boundingBox())?.height).toBeGreaterThanOrEqual(48);
       } else {
-        expect(await queued.isVisible()).toBe(false);
+        await expectOneLine(queued);
         await expectAsks(page);
       }
       // A pasted image stays in sight too, with the button that removes it.

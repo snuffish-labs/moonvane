@@ -5,6 +5,10 @@
   max-height: 60%;
   overflow-y: auto;
 }
+/* Its answers' row, at least. */
+.kd-band-slot:has(.kd-band) {
+  min-height: calc(var(--space-12) + var(--space-4));
+}
 .kd-band {
   padding: var(--space-4) var(--space-4) 0 var(--space-6);
   border-top: calc(2 * var(--rule)) solid var(--waiting);
