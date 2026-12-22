@@ -553,16 +553,17 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     },
   });
 
-  const starting = launch({
+  // Just before there is a Claude Code to take an answer: earlier, one would be lost, and later, a message that waited
+  // for Claude Code would be sent with an empty stage to rewind to.
+  const from = args.fork ?? args.resume;
+  if (from) hub.reopenStage(readStage(from));
+
+  await launch({
     forkOf: args.fork,
     resume: args.resume ? { id: args.resume, fork: false } : null,
     permissionMode: args.permissionMode,
     model: args.model,
   });
-  // Once there is a Claude Code to take an answer to them.
-  const from = args.fork ?? args.resume;
-  if (from) hub.surfaces.broker.reopen(readStage(from));
-  await starting;
 
   return donePromise;
 }

@@ -36,7 +36,8 @@ export type SurfaceHistoryRecord = {
 };
 
 /** What a surface last showed and what the user last answered on it: all a revision of it needs. */
-export type ShownSurface = Pick<SurfaceHistoryRecord, "id" | "surface" | "data" | "replyDsl">;
+export type ShownSurface = Pick<SurfaceHistoryRecord, "id" | "surface" | "data" | "replyDsl"> &
+  Partial<Pick<SurfaceHistoryRecord, "rev">>;
 
 /** A surface on the stage, with all that opens it again as it was. */
 export type StageSurface = Pick<SurfaceHistoryRecord, "id" | "rev" | "dsl" | "surface" | "data"> & {

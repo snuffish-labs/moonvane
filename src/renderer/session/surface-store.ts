@@ -492,7 +492,8 @@ export class SurfaceStore {
       this.clearCoalesceTimer();
       const valid = value.surfaces.filter(isSnapshotItem);
       const waits = valid.some((s) => s.summary.wait);
-      const newest = [...valid].sort((a, b) => b.openedAt - a.openedAt).find((s) => s.summary.slot === "stage");
+      const newestFirst = valid.filter((s) => s.summary.slot === "stage").sort((a, b) => b.openedAt - a.openedAt);
+      const newest = newestFirst.find((s) => s.asker.kind === "main") ?? newestFirst[0];
       this.commit(
         valid,
         this.snap.activeId ?? (waits ? null : (newest?.id ?? null)),

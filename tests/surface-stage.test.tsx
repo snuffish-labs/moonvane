@@ -155,7 +155,7 @@ describe("SurfaceStore", () => {
 describe("SurfaceStore state snapshot and pinning", () => {
   const surface = (id: string, slot: string, openedAt: number, data: Record<string, unknown> = {}) =>
     makeItem(`surface "${id}" title="${id}" slot=${slot} wait=false { text "${id}" }`, data, openedAt);
-  const storeWith = (...items: ReturnType<typeof surface>[]) => {
+  const storeWith = (...items: (Omit<ReturnType<typeof surface>, "asker"> & { asker: object })[]) => {
     const store = new SurfaceStore();
     store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.SNAPSHOT, value: { surfaces: items }, timestamp: 1 });
     return store;
@@ -194,6 +194,12 @@ describe("SurfaceStore state snapshot and pinning", () => {
     open('surface "ask" title="Ask" wait=true { text "Which?" }');
     open('surface "times" title="Times" wait=false { text "12 s" }');
     expect(store.getSnapshot().activeId).toBe("ask");
+  });
+
+  it("comes back from a reload on Claude's newest answer, not a subagent's newer surface", () => {
+    const side = { ...surface("side", "stage", 3), asker: { kind: "subagent" as const, id: "t1" } };
+    expect(storeWith(surface("a", "stage", 1), surface("b", "stage", 2), side).getSnapshot().activeId).toBe("b");
+    expect(storeWith(side).getSnapshot().activeId).toBe("side");
   });
 
   it("moves a surface to the pinned dock and back, but never an inline one", () => {

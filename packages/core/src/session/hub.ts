@@ -158,8 +158,8 @@ export class SessionHub {
   private bashRun: AbortController | null = null;
   private held: { text: string; runId: string | undefined; images: ImageInput[] }[] = [];
   private subagentCalls = new Map<string, string>();
-  /** Which surfaces at which revisions `onStage` got last. */
-  private keptStage = "";
+  /** Which session's surfaces at which revisions `onStage` got last; null before any were kept. */
+  private keptStage: string | null = null;
   private pendingSurfaceRecords: Omit<SurfaceHistoryRecord, "sessionId">[] = [];
   private clock: Clock;
 
@@ -300,12 +300,20 @@ export class SessionHub {
   /** Keeps the stage for a resume, when it changed: after each turn, so a crash loses at most the running one's. */
   private keepStage(): void {
     const sid = this.opts.context.sessionId;
-    if (!sid || !this.opts.onStage) return;
+    // The end itself closes the surfaces, so what was kept just before it stands.
+    if (!sid || !this.opts.onStage || this.stopped) return;
     const stage = this.surfaces.broker.stage();
-    const key = stage.map((s) => `${s.id}@${s.openedAt}:${s.rev}`).join("\n");
-    if (key === this.keptStage) return;
+    const key = [sid, ...stage.map((s) => `${s.id}@${s.openedAt}:${s.rev}`)].join("\n");
+    if (key === this.keptStage || (stage.length === 0 && this.keptStage === null)) return;
     this.keptStage = key;
     this.opts.onStage(sid, stage);
+  }
+
+  /** Opens the stage kept before the session was resumed. */
+  reopenStage(stage: readonly StageSurface[]): void {
+    this.surfaces.broker.reopen(stage);
+    // The log has one, so an empty stage is kept from here on too.
+    this.keptStage = "";
   }
 
   setUsage(update: UsageUpdate): void {
@@ -408,9 +416,9 @@ export class SessionHub {
   }
 
   onAgentExit(error?: Error): void {
+    this.keepStage();
     this.stopped = true;
     this.setBusy(false);
-    this.keepStage();
     settle("stopped", this.cards, this.surfaces.broker);
     this.broadcast({ type: "stopped", resumable: false });
     if (error) this.notice(`Claude Code stopped: ${error.message}`);
@@ -428,7 +436,7 @@ export class SessionHub {
   reset(context: SessionContext, history: UIMessage[] = []): void {
     this.keepStage();
     settle("switch", this.cards, this.surfaces.broker);
-    this.keptStage = "";
+    this.keptStage = null;
     this.agent = null;
     this.opts.context = context;
     this.threadId = randomUUID();

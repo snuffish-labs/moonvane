@@ -21,7 +21,7 @@ const project = join(dir, "project");
 
 /**
  * A Claude Code CLI that keeps its conversation in a transcript as the real one does, and answers every message.
- * "hang" is never answered, "approve" leaves plan mode as an approved plan does, and surface DSL is opened or patched
+ * "hang" is never answered, "die" ends it, "close <id>" closes a surface, "approve" leaves plan mode as an approved plan does, and surface DSL is opened or patched
  * with the surface tools before the answer. With a file "slow" in the home folder it takes a while to get ready.
  */
 const CLI = `import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -42,8 +42,8 @@ const keep = (type, uuid, message) => {
   writeFileSync(folder + "/" + id + ".jsonl", entries.map((e) => JSON.stringify({ ...e, sessionId: id })).join("\\n") + "\\n");
 };
 let toolDone = null;
-const useTool = (name, dsl) => {
-  const message = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { dsl } } };
+const useTool = (name, args) => {
+  const message = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } };
   say({ type: "control_request", request_id: randomUUID(), request: { subtype: "mcp_message", server_name: "kladler_ui", message } });
   return new Promise((resolve) => { toolDone = resolve; });
 };
@@ -63,8 +63,10 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
     say({ type: "system", subtype: "init", permissionMode: mode, apiKeySource: "none", session_id: id, model: "opus" });
     keep("user", m.uuid, m.message);
     if (m.message.content === "hang") return;
+    if (m.message.content === "die") process.exit(1);
+    if (m.message.content.startsWith("close ")) await useTool("surface_close", { id: m.message.content.slice(6) });
     const tool = /^(surface|patch) "/.exec(m.message.content)?.[1];
-    if (tool) await useTool(tool === "surface" ? "surface_open" : "surface_patch", m.message.content);
+    if (tool) await useTool(tool === "surface" ? "surface_open" : "surface_patch", { dsl: m.message.content });
     const message = { id: randomUUID(), role: "assistant", model: "opus", content: [{ type: "text", text: "Answer to " + m.message.content }] };
     const uuid = randomUUID();
     keep("assistant", uuid, message);
@@ -375,5 +377,22 @@ describe("a resumed session", () => {
     await again.started(3);
     expect(again.surfaces()).toEqual({ prs: {}, "prs-v2": { count: 6 } });
     await again.stop();
+  }, 30_000);
+
+  it("keeps the stage of a Claude Code that ended by itself, and forgets a surface Claude closed since", async () => {
+    const s = session();
+    await s.turn('surface "plan" wait=false { text "Plan" }');
+    s.send({ type: "send", text: "die" });
+    await s.wait(() => expect(s.shown.some((m) => m.type === "stopped")).toBe(true));
+    await s.stop();
+    const id = String(s.ids().at(-1));
+    expect(readStage(id).map((x) => x.id)).toEqual(["plan"]);
+
+    const resumed = session(["--resume", id]);
+    await resumed.started(2);
+    await resumed.turn("close plan");
+    expect(resumed.surfaces()).toEqual({});
+    await resumed.stop();
+    expect(readStage(id)).toEqual([]);
   }, 30_000);
 });

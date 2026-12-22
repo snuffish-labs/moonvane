@@ -9,7 +9,7 @@ import {
   SurfaceBroker,
   summarizeSurfaceHistory,
 } from "../src/index.js";
-import { appendStage, readStage } from "../src/surfaces/history-store.js";
+import { appendStage, readShownSurfaces, readStage } from "../src/surfaces/history-store.js";
 
 const SESSION_A = "11111111-2222-3333-4444-555555555555";
 const SESSION_B = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
@@ -93,8 +93,9 @@ describe("surface history persistence and rehydration", () => {
     expect(summary.decisions[0]?.replyDsl).toContain('pick "bucket"');
   });
 
+  // One clock for all, as a session resumed later has later times.
+  let now = 1_700_000_000_000;
   const recorder = (dir: string) => {
-    let now = 1_700_000_000_000;
     return new SurfaceBroker(
       { onChunk: () => undefined, onRecord: (rec) => void appendSurfaceRecord(SESSION_A, rec, dir) },
       () => (now += 1000),
@@ -185,6 +186,7 @@ describe("surface history persistence and rehydration", () => {
     broker.cancel("stopped");
 
     const resumed = recorder(dir);
+    resumed.rehydrate(readShownSurfaces(SESSION_A, dir));
     resumed.reopen(readStage(SESSION_A, dir));
     expect(resumed.snapshot().map((s) => [s.id, s.summary.wait, s.asker.kind])).toEqual([
       ["plan", false, "main"],
@@ -201,6 +203,16 @@ describe("surface history persistence and rehydration", () => {
     const before = at();
     resumed.cancel("stopped");
     expect(at()).toEqual(before);
+
+    // After a crash the log lacks the last patch, so closing the reopened surface records it.
+    await broker.open({ dsl: 'surface "ci" { text "Run" }', wait: false });
+    broker.patch('patch "ci" { data /done = 9 }');
+    appendStage(SESSION_A, broker.stage(), dir);
+    const afterCrash = recorder(dir);
+    afterCrash.rehydrate(readShownSurfaces(SESSION_A, dir));
+    afterCrash.reopen(readStage(SESSION_A, dir));
+    afterCrash.cancel("stopped");
+    expect(summarizeSurfaceHistory(dir).screens.find((s) => s.surfaceId === "ci")?.data).toEqual({ done: 9 });
   });
 
   it("buffers SessionHub surface records until sessionId arrives and rejects invalid session IDs", async () => {
