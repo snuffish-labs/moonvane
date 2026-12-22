@@ -33,6 +33,18 @@ shows what its parent item has to make true, and the tasks beside it.
 Click a task or the item it is part of to open that one. **Esc** goes back to where you came from. ⌘R reads the
 item again. To change anything, press **Open in Azure DevOps**.
 
+## Check the acceptance criteria
+
+When an item has a list of acceptance criteria and an open pull request, press **Check the criteria** (C) on its page.
+Claude reads the pull request's branch and says for each criterion whether it is **Met**, **Under way** or **Not
+started**, with the file or test it goes by. **Couldn't tell** means that the code doesn't show it.
+
+You can leave the page while Claude reads. What it found stays with the item. When the pull request gets new commits, or
+the criteria change, the page says so and offers **Check again**.
+
+Claude only reads: nothing changes in Azure DevOps. To keep it out of a repository, use **Per-repo opt out** in
+Settings › Accounts.
+
 ## Start a session from an item
 
 1. Press S on the item in **My work**, **Sprint** or **All items**, or **Start with Claude** (S) on its page. Or press

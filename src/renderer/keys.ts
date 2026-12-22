@@ -258,6 +258,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "X", name: "Say Not now to the discussion that waits for you, or take that back, in Threads" },
         { keys: "PgUp / PgDn", name: "Scroll the picked discussion, in Threads" },
         { keys: "Esc", name: "Leave the work item for what it was opened from" },
+        { keys: "C", name: "Have Claude check a work item's acceptance criteria against its pull request" },
         { keys: "D", name: "Show or hide a work item's details, in a narrow window" },
         { keys: "L / H", name: "Show an item's tasks under it, or close them, in Sprint" },
         { keys: "[ / ]", name: "Go to the sprint before or after, in Sprint" },

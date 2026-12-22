@@ -103,6 +103,21 @@ export const RichText = memo(function RichText({ text }: { text: Text }) {
   return <div className="kd-md kd-item-html">{nodesOf(parsed(text.text).childNodes)}</div>;
 });
 
+/** What stands apart from the words around it. */
+const APART = "p, div, br, hr, pre, blockquote, ul, ol, li, h1, h2, h3, h4, h5, h6, table, tr, th, td, img";
+
+/** A text's words on one line, without its markup; a picture is only named. */
+export function wordsOf(text: Text): string {
+  if (text.format === "markdown") return text.text.replace(/\s+/g, " ").trim();
+  const body = parsed(text.text);
+  for (const dropped of body.querySelectorAll([...DROPPED].join())) dropped.remove();
+  for (const apart of body.querySelectorAll(APART)) {
+    apart.before(" ");
+    apart.after(apart.localName === "img" ? ` (picture: ${apart.getAttribute("alt") || "no name"}) ` : " ");
+  }
+  return (body.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
 /** The list that is all there is in here, whatever wraps it; blank lines around it don't count. */
 function onlyList(within: Element): Element | null {
   const pictured = (n: Node) => n instanceof Element && (n.localName === "img" || n.querySelector("img") !== null);

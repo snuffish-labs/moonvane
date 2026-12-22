@@ -155,6 +155,7 @@ async function show(...answers: (SprintRead | Error)[]) {
     start: vi.fn(),
     picture: vi.fn(),
     organizations: vi.fn(),
+    check: vi.fn(),
   };
   const view = (work: Work) => (
     <View

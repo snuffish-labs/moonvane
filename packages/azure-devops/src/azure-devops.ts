@@ -44,7 +44,7 @@ import { KeptInbox } from "./kept-inbox.js";
 import { KEPT_ITEMS, type KnownItem } from "./known-items.js";
 import { MentionNotes } from "./mention-notes.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
-import { readable } from "./never-read.js";
+import { type NamedRepo, readable } from "./never-read.js";
 import {
   PostError,
   type PostOutcome,
@@ -665,6 +665,14 @@ export class AzureDevOps {
     return known && known.account !== null && known.account === this.whose()
       ? { at: known.at, item: known.item, ...(known.check && { check: known.check }) }
       : null;
+  }
+
+  /** The repositories of the pull requests that the items you opened link: Claude can be asked to read them too. */
+  linkedRepositories(): NamedRepo[] {
+    const yours = [...this.items.values()].filter((i) => i.account !== null && i.account === this.whose());
+    return yours.flatMap(({ item: { organization, pulls } }) =>
+      pulls.flatMap((p) => ("error" in p ? [] : [{ ...p, organization }])),
+    );
   }
 
   /** The id of who you are signed in as: from the last sync, and before the first one, from the copy. */

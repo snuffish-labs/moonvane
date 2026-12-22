@@ -1,4 +1,6 @@
 import type {
+  CriteriaCheck,
+  CriterionCheck,
   ItemPull,
   KnownItem,
   NearItem,
@@ -12,6 +14,7 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
+import { Spark } from "../../../ui/components/Spark.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
 import { modKey, typing, windowKey } from "../../keys.js";
 import { Avatar } from "../../pulls/Avatar.js";
@@ -21,8 +24,10 @@ import { sessionsOf } from "../groups.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
 import { when } from "../WorkBand.js";
+import { agoSince } from "../when.js";
 import { StartButton, useClaude, useStart } from "../with-claude.js";
-import { listOf, ReadPicture, RichText } from "./RichText.js";
+import { listOf, ReadPicture, RichText, wordsOf } from "./RichText.js";
+import { type Checked, foundOf, useCheck } from "./use-check.js";
 import "./item.css";
 
 const nameOf = (person: WorkItemPerson) => (person.you ? "You" : person.name);
@@ -56,9 +61,18 @@ function useItem({ organization, id }: WorkItemKey, items: ItemsBridge, wait = 0
     setError(null);
     const failed = (err: unknown) => current && setError(errorText(err));
     // What is known never replaces what was read now, whichever answers first.
-    items.known(key).then((before) => current && setKnown((read) => read ?? before), failed);
+    items
+      .known(key)
+      .then(
+        (before) =>
+          current && setKnown((read) => (read ? { ...(before?.check && { check: before.check }), ...read } : before)),
+        failed,
+      );
     const reading = setTimeout(
-      () => items.read(key).then((item) => current && setKnown({ at: new Date().toISOString(), item }), failed),
+      () =>
+        items
+          .read(key)
+          .then((item) => current && setKnown((had) => ({ ...had, at: new Date().toISOString(), item })), failed),
       wait,
     );
     return () => {
@@ -66,7 +80,14 @@ function useItem({ organization, id }: WorkItemKey, items: ItemsBridge, wait = 0
       clearTimeout(reading);
     };
   }, [items, organization, id, wait, listRead, times]);
-  return { item: known?.item ?? null, at: known?.at, error, again: useCallback(() => setTimes((n) => n + 1), []) };
+  const onFound = useCallback((check: CriteriaCheck) => {
+    // It asked for the pull request after the item was read, so its commit is the newer one.
+    const seen = (p: ItemPull) => ("head" in p && p.id === check.pull ? { ...p, head: check.head } : p);
+    setKnown((had) => had && { ...had, check, item: { ...had.item, pulls: had.item.pulls.map(seen) } });
+  }, []);
+  const checked = useCheck({ organization, id }, known, items, onFound);
+  const again = useCallback(() => setTimes((n) => n + 1), []);
+  return { item: known?.item ?? null, at: known?.at, error, again, checked };
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -78,23 +99,60 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Criteria that are a list, one to a row; any other text as it was written. */
-function Criteria({ title, text, from }: { title: string; text: Text; from?: string }) {
+const SAYS: Record<CriterionCheck["state"], string> = {
+  met: "Met",
+  underWay: "Under way",
+  notStarted: "Not started",
+  unclear: "Couldn't tell",
+};
+
+/** Its word stands at the end of the row, so the ring says nothing. */
+function CriterionRing({ state }: { state: CriterionCheck["state"] }) {
+  if (state === "met" || state === "notStarted")
+    return <StatusRing state={state === "met" ? "done" : "idle"} size={16} />;
+  return (
+    <span className="kd-ring" aria-hidden="true">
+      <StateRing category={state === "underWay" ? "inProgress" : null} size={16} />
+    </span>
+  );
+}
+
+/** Criteria that are a list, one to a row with what Claude found of it; any other text as it was written. */
+function Criteria(props: { title: string; text: Text; from?: string; check?: CriteriaCheck | null }) {
+  const { title, text, from, check = null } = props;
   const items = useMemo(() => listOf(text), [text]);
   return (
     <Section title={title}>
       {items ? (
         <ul className="kd-item-tile kd-item-rows" aria-label={title}>
-          {items.map((item, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: two criteria may say the same, and they don't move.
-            <li key={i}>
-              <StatusRing state="idle" size={16} />
-              <div>
-                <RichText text={item} />
-                {from && <p className="kd-item-note">From {from}</p>}
-              </div>
-            </li>
-          ))}
+          {items.map((item, i) => {
+            const found = foundOf(check, wordsOf(item));
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: two criteria may say the same, and they don't move.
+              <li key={i}>
+                <CriterionRing state={found?.state ?? "notStarted"} />
+                <div>
+                  <RichText text={item} />
+                  {from && <p className="kd-item-note">From {from}</p>}
+                  {found && (found.path || found.note) && (
+                    <p className="kd-item-note">
+                      {found.path && (
+                        <span className="kd-item-file" title={found.path}>
+                          {found.path.split("/").at(-1)}
+                        </span>
+                      )}{" "}
+                      {found.note}
+                    </p>
+                  )}
+                </div>
+                {found && (
+                  <span className="kd-item-found" data-state={found.state}>
+                    {SAYS[found.state]}
+                  </span>
+                )}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <div className="kd-item-tile kd-item-text">
@@ -133,25 +191,64 @@ function Near({ items, onOpen }: { items: NearItem[]; onOpen: (item: OpenItem) =
   );
 }
 
-/** Where the item stands, as far as its own fields say; nothing when they say nothing the page doesn't. */
-function Standing({ item }: { item: WorkItemDetails }) {
+/** How many of the criteria are met, in the past tense once that may no longer hold. */
+function metOf({ criteria, old }: NonNullable<Checked["found"]>): string {
+  const met = criteria.filter((c) => c.state === "met").length;
+  const [one, more] = old ? ["was", "were"] : ["is", "are"];
+  return `${met} of ${criteria.length} criteria ${met === 1 ? one : more} met.`;
+}
+
+/** Where the item stands, as far as its own fields say; null when they say nothing the page doesn't. */
+function standingOf(item: WorkItemDetails): { title: string; note?: string } | null {
   const { related, description, criteria, steps, assigned } = item;
   if ("error" in related) return null;
   const { children, parent } = related;
-  const [title, note] =
-    children.length > 0
-      ? [`${done(children)} of ${children.length} tasks ${done(children) === 1 ? "is" : "are"} done.`]
-      : description || criteria || steps || parent
-        ? []
-        : [
-            "This item is only a title so far.",
-            `No description, no acceptance criteria${assigned ? " and no tasks" : ", no tasks and nobody on it"}.`,
-          ];
-  if (!title) return null;
+  if (children.length > 0)
+    return { title: `${done(children)} of ${children.length} tasks ${done(children) === 1 ? "is" : "are"} done.` };
+  if (description || criteria || steps || parent) return null;
+  return {
+    title: "This item is only a title so far.",
+    note: `No description, no acceptance criteria${assigned ? " and no tasks" : ", no tasks and nobody on it"}.`,
+  };
+}
+
+/** What Claude did about the criteria, and the button that has it check them. `keyed`: the page answers to C. */
+function CheckLine({ checked, now, keyed }: { checked: Checked; now: number; keyed: boolean }) {
+  const { pull, found, running, error, ask } = checked;
+  const says = running
+    ? `Claude is holding the criteria against !${running}…`
+    : found
+      ? `Claude held the criteria against !${found.pull}, ${agoSince(found.at, now)}${found.old ? `. ${found.old}` : ""}`
+      : `Claude hasn't held the criteria against !${pull} yet.`;
+  return (
+    <div className="kd-item-check">
+      <Spark size={14} spinner={running ? "working" : "none"} />
+      <p className="kd-item-note" role="status">
+        {says}
+      </p>
+      {ask && (
+        <Button variant="secondary" {...(keyed && { kbd: "C" })} onClick={ask}>
+          {found ? "Check again" : "Check the criteria"}
+        </Button>
+      )}
+      {error !== null && (
+        <p className="kd-item-error" role="alert">
+          Claude couldn't check the criteria: {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Standing(props: { item: WorkItemDetails; checked: Checked | null; now: number; keyed: boolean }) {
+  const { checked } = props;
+  const standing = checked?.found ? { title: metOf(checked.found) } : standingOf(props.item);
+  if (!standing && !checked) return null;
   return (
     <Section title="Where it stands">
-      <h2 className="kd-item-stands">{title}</h2>
-      {note && <p className="kd-item-note">{note}</p>}
+      {standing && <h2 className="kd-item-stands">{standing.title}</h2>}
+      {standing?.note && <p className="kd-item-note">{standing.note}</p>}
+      {checked && <CheckLine checked={checked} now={props.now} keyed={props.keyed} />}
     </Section>
   );
 }
@@ -316,8 +413,14 @@ function PartOf({ parent, onOpen }: { parent: NearItem; onOpen: (item: OpenItem)
   );
 }
 
-function Body(props: { item: WorkItemDetails; now: number; onOpen: (item: OpenItem) => void }) {
-  const { item, now, onOpen } = props;
+function Body(props: {
+  item: WorkItemDetails;
+  checked: Checked | null;
+  now: number;
+  keyed: boolean;
+  onOpen: (item: OpenItem) => void;
+}) {
+  const { item, checked, now, onOpen } = props;
   const { related } = item;
   const { parent, children, beside } = "error" in related ? { parent: null, children: [], beside: [] } : related;
   // What a task has to make true is written on the item it is part of.
@@ -325,7 +428,7 @@ function Body(props: { item: WorkItemDetails; now: number; onOpen: (item: OpenIt
   return (
     <>
       <div className="kd-item-column">
-        <Standing item={item} />
+        <Standing {...{ item, checked, now }} keyed={props.keyed} />
         {item.description && (
           <Section title={`Description by ${item.createdBy.you ? "you" : item.createdBy.name}`}>
             <div className="kd-item-read">
@@ -340,7 +443,7 @@ function Body(props: { item: WorkItemDetails; now: number; onOpen: (item: OpenIt
             </div>
           </Section>
         )}
-        {item.criteria && <Criteria title="Acceptance criteria" text={item.criteria} />}
+        {item.criteria && <Criteria title="Acceptance criteria" text={item.criteria} check={checked?.found ?? null} />}
         {parent && wanted && <Criteria title="What it has to make true" text={wanted} from={`#${parent.id}`} />}
       </div>
       <div className="kd-item-column">
@@ -422,7 +525,10 @@ function ItemBody(props: {
                     Details
                   </Button>
                 </div>
-                <Body item={item} now={props.now} onOpen={props.onOpen} />
+                <Body
+                  {...{ item, checked: shown.checked, now: props.now, keyed: main !== undefined }}
+                  onOpen={props.onOpen}
+                />
               </>
             )}
           </div>
@@ -467,7 +573,7 @@ export function WorkItemPage(props: {
 }) {
   const { items, now, onBack, onOpen } = props;
   const shown = useItem(props.item, items);
-  const { item, again } = shown;
+  const { item, again, checked } = shown;
   const [details, setDetails] = useState(false);
   const start = useStart();
   const root = useRef<HTMLElement>(null);
@@ -475,7 +581,12 @@ export function WorkItemPage(props: {
   useEffect(() => main.current?.focus(), []);
   // On the window: a button that goes away once pressed, such as Try again, leaves the focus nowhere.
   useEffect(() => {
-    const keys = { Escape: onBack, d: () => setDetails((shown) => !shown), s: () => start(props.item) };
+    const keys = {
+      Escape: onBack,
+      c: () => checked?.ask?.(),
+      d: () => setDetails((shown) => !shown),
+      s: () => start(props.item),
+    };
     const onKey = (e: KeyboardEvent) => {
       if (windowKey(e, mac) === "r") again();
       else if (!e.repeat && isOurs(e, root.current) && Object.hasOwn(keys, e.key)) keys[e.key as keyof typeof keys]();

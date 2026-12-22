@@ -52,6 +52,8 @@ export type ItemPull =
       id: number;
       /** Its repository's id, which Settings › Accounts' opt out goes by. */
       repositoryId: string;
+      repository: string;
+      project: string;
       title: string;
       status: string;
       /** The branch's last commit; null when Azure DevOps sent none. */
@@ -314,7 +316,7 @@ async function pullOf([project, repository, name]: GitLink, r: Reader): Promise<
     const people = (Array.isArray(pull.reviewers) ? pull.reviewers.filter(isObject) : []).filter((p) => !p.isContainer);
     return {
       id,
-      repositoryId: repo.id,
+      ...{ repositoryId: repo.id, repository: repo.name, project: of.name },
       title: pull.title,
       status: String(pull.status),
       head: headOf(pull),

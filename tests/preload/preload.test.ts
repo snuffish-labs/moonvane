@@ -423,6 +423,11 @@ describe("preload pullKey unpacking", () => {
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:read", args: [{ organization: "shop", id: 1 }] });
     void env.bridge.items.picture("shop", "a");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:picture", args: [{ organization: "shop", src: "a" }] });
+    void env.bridge.items.check({ organization: "shop", id: 1 }, { pull: 7, criteria: ["One email"] });
+    expect(env.invokeCalls.at(-1)).toEqual({
+      channel: "item:check",
+      args: [{ organization: "shop", id: 1, pull: 7, criteria: ["One email"] }],
+    });
     void env.bridge.items.organizations();
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:organizations", args: [] });
     void env.bridge.items.start({ organization: "shop", project: "Payments", repositoryId: "r1" });

@@ -177,6 +177,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | X | Say Not now to the discussion that waits for you, or take that back, in Threads |
 | PgUp / PgDn | Scroll the picked discussion, in Threads |
 | Esc | Leave the work item for what it was opened from |
+| C | Have Claude check a work item's acceptance criteria against its pull request |
 | D | Show or hide a work item's details, in a narrow window |
 | L / H | Show an item's tasks under it, or close them, in Sprint |
 | [ / ] | Go to the sprint before or after, in Sprint |
