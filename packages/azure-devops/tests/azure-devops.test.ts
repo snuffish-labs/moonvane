@@ -1,7 +1,16 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostProcess } from "@moonvane/core";
@@ -248,6 +257,122 @@ describe("the Azure DevOps feature", () => {
     expect((await asked()).sent[0]).toEqual({ type: "sync", auth: basic("one"), organizations: ["shop"] });
     expect(await d.signIn({ kind: "token", token: "good" })).toMatchObject({ stops: true });
     expect(await d.account()).toMatchObject({ stops: true });
+  });
+
+  it("shows the last list at launch until the first sync answers, and acts on none of it as if it were news", async () => {
+    const first = await syncedWith([pull(1), pull(2)]);
+    const file = join(first.profile, "pull-list.json");
+    await vi.waitFor(() => expect(existsSync(file)).toBe(true));
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    const before = first.d.state();
+    const at = before.state === "synced" ? before.at : "";
+    first.d.stop();
+
+    const next = devOps(undefined, undefined, first.profile);
+    await next.d.start();
+    const shown = () => {
+      const inbox = next.d.state();
+      return inbox.state === "synced" ? [inbox.kept ?? false, inbox.error, inbox.pulls.map((p) => p.id)] : inbox.state;
+    };
+    expect(shown()).toEqual([true, null, [1, 2]]);
+    expect(next.d.state()).toMatchObject({ at });
+    // Its heads can be old, and what it lacks may be there: no push, no end and no read comes of it.
+    expect(next.d.branchOf(keyOf(1))).toBeNull();
+    expect(await next.d.endOf(keyOf(7))).toBe("unsure");
+    next.d.readSettingsChanged();
+    expect(next.hosts).toEqual([]);
+
+    for (const [what, run] of Object.entries({
+      post: () => next.d.post(keyOf(1), { comments: [], settles: [], vote: "approve" }),
+      review: async () => next.d.review(keyOf(1)),
+      own: async () => next.d.own(keyOf(1)),
+      suggest: () => next.d.suggest(keyOf(1)),
+      push: () => next.d.push(keyOf(1)),
+      merge: () =>
+        next.d.merge(keyOf(1), { head: "a".repeat(40), squash: true, deleteBranch: true, closeTasks: false }),
+      reply: () => next.d.reply(keyOf(1), { thread: 1, text: "Done", resolve: false }),
+      readPush: () => next.d.readPush(keyOf(1), { from: 1, to: 2 }),
+    }))
+      await expect(run(), what).rejects.toThrow("hasn't synced your pull requests yet");
+
+    // A sync that fails leaves it up, with why.
+    const child = await next.asked();
+    child.emit("exit", 1);
+    expect(shown()).toEqual([true, expect.stringContaining("stopped"), [1, 2]]);
+    first.d.stop();
+
+    const third = devOps(undefined, undefined, first.profile);
+    await third.d.start();
+    (await third.asked()).reply(synced([pull(2)]));
+    await vi.waitFor(() => expect(third.d.state()).toMatchObject({ pulls: [{ id: 2 }] }));
+    expect(third.d.state()).not.toHaveProperty("kept");
+    expect(third.d.branchOf(keyOf(2))).toMatchObject({ head: "c1" });
+  });
+
+  it("reads your own pull request that you opened in the last list after the first sync, at its head then", async () => {
+    const { dir, head } = origin();
+    const reading = { readCode: true, neverRead: {} };
+    const first = await syncedWith(
+      [yourPull(1)],
+      readsFetch(() => []),
+      reading,
+    );
+    await vi.waitFor(() => expect(existsSync(join(first.profile, "pull-list.json"))).toBe(true));
+    first.d.stop();
+    const next = devOps(
+      readsFetch(() => []),
+      reading,
+      first.profile,
+    );
+    await next.d.start();
+    next.d.readYours(keyOf(1));
+    expect(firstReadsOf(next.d)).toEqual({ 1: null });
+    (await next.asked()).reply(synced([{ ...yourPull(1), head }]));
+    await vi.waitFor(() => expect(next.hosts).toHaveLength(1));
+    expect(git(next.hosts[0]?.cwd ?? "", "rev-parse", "HEAD")).toBe(git(dir, "rev-parse", "feature"));
+  });
+
+  it("keeps the last good list when a sync can't read an organization or can't be grouped", async () => {
+    const t = await syncedWith([pull(1), pull(2)]);
+    const file = join(t.profile, "pull-list.json");
+    const kept = () => JSON.parse(readFileSync(file, "utf8")).pulls.map((p: Pull) => p.id);
+    await vi.waitFor(() => expect(existsSync(file)).toBe(true));
+    const failures = [{ organization: "shop", error: "503", partial: false }];
+    t.children.at(-1)?.reply({ ...synced([]), failures });
+    await vi.waitFor(() => expect(t.d.state()).toMatchObject({ pulls: [] }));
+    t.d.stop();
+    expect(kept()).toEqual([1, 2]);
+
+    const next = devOps(undefined, undefined, t.profile);
+    await next.d.start();
+    // Your votes can't be kept, so the answer can't be grouped.
+    mkdirSync(join(t.profile, "pull-reviews.json.moonvane.tmp"));
+    (await next.asked()).reply(synced([pull(3)]));
+    await vi.waitFor(() =>
+      expect(next.d.state()).toMatchObject({ kept: true, error: expect.stringContaining("EISDIR") }),
+    );
+    expect(kept()).toEqual([1, 2]);
+  });
+
+  it("removes the last list when you sign out or in with another account, and when a launch finds you signed out", async () => {
+    const t = await syncedWith([pull(1)]);
+    const file = join(t.profile, "pull-list.json");
+    const written = () => vi.waitFor(() => expect(existsSync(file)).toBe(true));
+    await written();
+    writeFileSync(`${file}.corrupt`, "an older one");
+    await t.d.signOut();
+    expect([existsSync(file), existsSync(`${file}.corrupt`)]).toEqual([false, false]);
+
+    const other = await syncedWith([pull(1)]);
+    const kept = join(other.profile, "pull-list.json");
+    await vi.waitFor(() => expect(existsSync(kept)).toBe(true));
+    await other.d.signIn({ kind: "token", token: "good" });
+    expect([other.d.state(), existsSync(kept)]).toEqual([{ state: "syncing" }, false]);
+
+    writeFileSync(file, "{}");
+    const out = devOps(undefined, undefined, t.profile);
+    await out.d.start();
+    expect([out.d.state(), existsSync(file)]).toEqual([{ state: "signed-out" }, false]);
   });
 
   it("starts syncing at launch only with a kept sign-in", async () => {

@@ -13,7 +13,8 @@ import "./pulls.css";
 
 /** Why the inbox can't say whether it still has the pull request; null when it can. */
 export function unread(inbox: Inbox, pull: ReviewPull): string | null {
-  if (inbox.state === "syncing") return "Reading your pull requests from Azure DevOps…";
+  if (inbox.state === "syncing" || (inbox.state === "synced" && inbox.kept && !inbox.error))
+    return "Reading your pull requests from Azure DevOps…";
   if (inbox.state === "signed-out") return "Sign in to Azure DevOps in Settings › Accounts to go on with this review.";
   const failures = inbox.state === "synced" ? inbox.failures : [];
   const error = inbox.error ?? failures.find((f) => f.organization === pull.organization)?.error;

@@ -135,6 +135,8 @@ describe("main-pulls pure edge parsers and inbox filters", () => {
       error: null,
     };
     expect(yourPulls(synced)).toEqual([mine]);
+    // The last run's list may be old, so it says nothing of yours yet.
+    expect(yourPulls({ ...synced, kept: true })).toBeNull();
     expect(syncedPulls(synced)).toEqual([mine, theirs]);
   });
 });

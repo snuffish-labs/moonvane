@@ -273,6 +273,17 @@ describe("the pull request inbox", () => {
     expect(pullsStatus({ state: "signed-out" })).toBeNull();
   });
 
+  it("says when the last run's list is from, and that it is reading a new one until that fails", () => {
+    const at = new Date(2026, 11, 15, 17, 42).toISOString();
+    const time = new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    view(synced([pull(1, "waiting")], { at, kept: true }));
+    expect(screen.getByText(`Azure DevOps · contoso/Shop · from ${time} yesterday, reading now`)).toBeTruthy();
+    cleanup();
+    view(synced([pull(1, "waiting")], { at, kept: true, error: "getaddrinfo ENOTFOUND dev.azure.com" }));
+    expect(screen.getByText(`Azure DevOps · contoso/Shop · from ${time} yesterday`)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Change 1/ })).toBeTruthy();
+  });
+
   it("steps the filter tabs with ⇥ and ⇧⇥, wrapping, with the focus on the list or the view", () => {
     view(synced([pull(4, "yours", { author: { id: "me", name: "Sam K" } }), pull(1, "waiting")]));
     const groups = () =>

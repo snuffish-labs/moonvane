@@ -177,7 +177,7 @@ export function clock(at: number, now: number): { time: string; day: string } {
 }
 
 /** `10:19`, `17:06 yesterday`, `09:15, 3 Dec`. */
-function clockTime(at: number, now: number): string {
+export function clockTime(at: number, now: number): string {
   const { time, day } = clock(at, now);
   if (!day) return time;
   return day === "yesterday" ? `${time} ${day}` : `${time}, ${day}`;

@@ -212,6 +212,18 @@ describe("a review session's view", () => {
     expect(screen.getByText(/^It isn't in your inbox any more/)).toBeTruthy();
   });
 
+  it("waits for this run's first sync before it says the pull request is gone", async () => {
+    const kept = (inbox: Inbox): Inbox => ({ ...inbox, kept: true }) as Inbox;
+    const view = render(<Box {...base(1)} inbox={kept(synced([]))} />);
+    expect(screen.getByText("Reading your pull requests from Azure DevOps…")).toBeTruthy();
+    // The last run's list has it: it opens, and says it may be old.
+    view.rerender(<Box {...base(1)} inbox={kept(base(1).inbox)} />);
+    await review(1);
+    expect(screen.getByRole("alert").textContent).toContain("may be out of date");
+    view.rerender(<Box {...base(1)} inbox={synced([])} />);
+    expect(screen.getByText(/^It isn't in your inbox any more/)).toBeTruthy();
+  });
+
   it("asks before the drafts on an ended pull request go, and says how many", () => {
     const onDiscard = vi.fn();
     const key = draftsKey(pull(1));
