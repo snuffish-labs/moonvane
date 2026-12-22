@@ -3,7 +3,7 @@
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { ageOf } from "../window/sessions.js";
 import { inTime, minutesOf } from "./found.js";
-import { type NextPull, shortName, type Why } from "./next.js";
+import { count, type NextPull, shortName, together, type Why } from "./next.js";
 
 const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 const number = (n: number) => NUMBERS[n] ?? String(n);
@@ -70,17 +70,20 @@ const needYou = (stuck: NextPull[], of: string) =>
 
 /** Nothing to review and nothing stuck: what is ready, or that you're done. */
 function restLead(entries: NextPull[], merge: string | null, toReview: number): Lead {
+  const updates = entries.filter((e) => e.group === "deps").length;
+  const left =
+    updates > 0 ? `${count(updates, "dependency update")} ${updates === 1 ? "is" : "are"} left to review.` : null;
   if (merge) {
-    const none = toReview === 0;
-    return {
-      lead: merge,
-      sub: none ? "Nothing waits for your review." : `${number(toReview)} ${waits(toReview)} for your review.`,
-    };
+    const review = toReview > 0 ? `${number(toReview)} ${waits(toReview)} for your review.` : null;
+    return { lead: merge, sub: sentences(review, left) || "Nothing waits for your review." };
   }
   const waiting = entries.filter((e) => e.group === "others").length;
   return {
     lead: "You're done. Nothing here needs you.",
-    sub: waiting === 0 ? "Only your drafts are left." : `${waiting} ${waits(waiting)} for others.`,
+    sub:
+      waiting + updates === 0
+        ? "Only your drafts are left."
+        : sentences(waiting > 0 ? `${waiting} ${waits(waiting)} for others.` : null, left),
   };
 }
 
@@ -108,8 +111,27 @@ export function leadOf(entries: NextPull[], toReview: number): Lead {
 const oldest = (entries: NextPull[]) =>
   entries.map((e) => e.pull).reduce((a, b) => (Date.parse(b.created) < Date.parse(a.created) ? b : a));
 
+/** Which updates go in one go, and what is wrong with the others. */
+function updatesNote(entries: NextPull[]): string {
+  const passed = together(entries).length;
+  const failed = entries.filter((e) => e.reason?.why === "build").length;
+  const all = passed === entries.length ? "All" : String(passed);
+  return (
+    [
+      passed > 0 ? `${all} passed and can be reviewed in one go` : null,
+      failed > 0 ? `${failed} failed ${failed === 1 ? "its build" : "their builds"}` : null,
+    ]
+      .filter((s) => s !== null)
+      .join(", ") || "Each stands by itself"
+  );
+}
+
 /** A folded group's line: how many it holds, and what matters most in it. */
-export function foldOf(group: "others" | "drafts", entries: NextPull[], now: number): { title: string; note: string } {
+export function foldOf(
+  group: "others" | "deps" | "drafts",
+  entries: NextPull[],
+  now: number,
+): { title: string; note: string } {
   const n = entries.length;
   const opened = (p: InboxPull) => {
     const age = ageOf(Math.max(0, now - Date.parse(p.created)));
@@ -120,6 +142,7 @@ export function foldOf(group: "others" | "drafts", entries: NextPull[], now: num
       title: `${n} ${n === 1 ? "draft" : "drafts"} of yours`,
       note: `The oldest ${opened(oldest(entries))}`,
     };
+  if (group === "deps") return { title: count(n, "dependency update"), note: updatesNote(entries) };
   const own = entries.filter((e) => e.pull.group === "yours");
   const title = `${n} waiting for others`;
   if (own.length === 0) return { title, note: "None of them is yours" };

@@ -23,14 +23,18 @@ there:
 ![The pull requests: a sentence that says what to review next, then the groups Review now, Yours, needs you, and Yours, ready to merge, each row with why it stands there, its build and its votes, two folded groups, and the first pull request open under its row](images/pr-inbox-latte.png#gh-light-mode-only)
 
 - **Review now.** New pushes since your vote come first, then those where only your vote is missing, then the ones that
-  have waited longest, then those that ask your team.
+  have waited longest, then those that ask your team. One that builds on another stands right under it, with
+  **Review !n first**: its branch starts from the other one's.
 - **Yours, needs you.** A conflict, a failed build, comments to answer, a vote against, or no reviewers.
 - **Yours, ready to merge.** Approved, with every policy passed and no conflict.
 - **Waiting for others.** You have voted, or someone else has something to fix or a vote to cast.
+- **Dependency updates.** What Renovate and Dependabot opened. Those that passed can be reviewed in one go: **Review n
+  together** opens the first, and the next one each time you post your vote. Leave a review, and it stops there. An
+  update that failed or conflicts says so and is reviewed by itself.
 - **Your drafts.**
 
-The sentence on top names the one to review next, and how many of your own need you. When the list is long, the last two
-groups are folded to a line each: click one or press L to open it, and H on a closed row to fold it again.
+The sentence on top names the one to review next, and how many of your own need you. When the list is long, the last
+three groups are folded to a line each: click one or press L to open it, and H on a closed row to fold it again.
 
 **To read** is about how many minutes a review takes, over a bar for how much changed. **Claude found** counts the likely
 bugs, or the things worth asking when there are none. Both come from Claude's first read, and neither changes the order.

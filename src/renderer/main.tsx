@@ -76,6 +76,7 @@ import { forget, spent } from "./pulls/ended.js";
 import { fixMessage } from "./pulls/fix-message.js";
 import type { OpenAt } from "./pulls/PullsView.js";
 import { samePull } from "./pulls/same-pull.js";
+import { useTogether } from "./pulls/together.js";
 import type { YoursActions } from "./pulls/YourPull.js";
 import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
 import { dispatchSurfaceCommand } from "./session/surface-commands.js";
@@ -1119,7 +1120,7 @@ function Reviews({
   ...rest
 }: { views: SessionViews; sessions: readonly SessionSnapshot[]; session: string | null } & Pick<
   ComponentProps<typeof ReviewSession>,
-  "inbox" | "now" | "onReviewing" | "onBack" | "onStart" | "onDiscard" | "wrap"
+  "inbox" | "now" | keyof typeof pullCalls | "onReviewing" | "onBack" | "onStart" | "onDiscard" | "wrap"
 >) {
   return (
     <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
@@ -1129,7 +1130,6 @@ function Reviews({
           reviewIn && (
             <Suspense key={info.id} fallback={null}>
               <ReviewSession
-                {...pullCalls}
                 {...rest}
                 id={info.id}
                 claude={views.client(info.id)}
@@ -1282,8 +1282,19 @@ function App({ views }: { views: SessionViews }) {
   });
   const decisionOpened = useCallback(() => setOpenDecision((d) => (d.decision ? { ...d, decision: null } : d)), []);
   // A pull request to open, until Pull requests opens it: Needs you's in the author view on one thread, or the
-  // palette's as the inbox's ↵ opens it (no thread).
-  const [openPull, setOpenPull] = useState<{ key: string; thread: number | null } | null>(null);
+  // palette's as the inbox's ↵ opens it (no thread). "list" goes back from a review to the list.
+  const [openPull, setOpenPull] = useState<{ key: string; thread: number | null } | "list" | null>(null);
+  const together = useTogether({
+    inbox,
+    showing: openReview,
+    post,
+    open: (ask) => {
+      setOpenPull(ask);
+      setPicked(PULLS);
+    },
+    onNotice: setNotice,
+  });
+  const calls = { ...pullCalls, post: together.post };
   const setup = useSetupChecks(selected === null, setNotice);
   const openSettings = (find?: string) =>
     bridge()
@@ -1632,12 +1643,13 @@ function App({ views }: { views: SessionViews }) {
               inbox={inbox}
               now={now}
               onSignIn={openSettings}
-              {...pullCalls}
+              {...calls}
               startReview={openPullSession}
               row={pullRow}
               open={openPull}
               onOpened={() => setOpenPull(null)}
               onReviewing={setPullOpen}
+              onTogether={together.start}
               wrap={vim.listWrap}
               yours={yours}
             />
@@ -1852,6 +1864,7 @@ function App({ views }: { views: SessionViews }) {
             }}
           >
             <Reviews
+              {...calls}
               views={views}
               sessions={sessions}
               session={session}

@@ -2,6 +2,7 @@
 // Claude's reads never move one, so nothing jumps when a read is done.
 
 import type { InboxPull, Reviewer } from "@moonvane/azure-devops/protocol";
+import { baseOf, type Stacked, stacked } from "./stack.js";
 
 /** The groups in the order they show, with their headings. */
 export const NEXT_GROUPS = [
@@ -9,6 +10,7 @@ export const NEXT_GROUPS = [
   { group: "stuck", title: "Yours, needs you" },
   { group: "ready", title: "Yours, ready to merge" },
   { group: "others", title: "Waiting for others" },
+  { group: "deps", title: "Dependency updates" },
   { group: "drafts", title: "Your drafts" },
 ] as const;
 export type NextGroup = (typeof NEXT_GROUPS)[number]["group"];
@@ -20,6 +22,7 @@ export type Why =
   | "last-vote"
   | "waited"
   | "team"
+  | "stacked"
   /* Yours to fix. */
   | "conflict"
   | "build"
@@ -33,17 +36,21 @@ export type Why =
 /** Why a pull request stands where it does. */
 export type Reason = { why: Why; text: string; tone: "error" | "success" | null };
 
-/** Where a pull request stands: its group, its place there (lower first), and why; null for a draft with no news. */
+/** Where a pull request stands: its group, its place there (lower first), and why; null for a draft with no news, or an update that passed. */
 type Place = { group: NextGroup; rank: number; reason: Reason | null };
 
-export type NextPull = { pull: InboxPull; group: NextGroup; reason: Reason | null };
+/** `on`: the pull request right above it that it builds on. */
+export type NextPull = { pull: InboxPull; group: NextGroup; reason: Reason | null; on: InboxPull | null };
+
+/** Pull request ids repeat across organizations, so a key names both. */
+export const keyOf = (p: Pick<InboxPull, "organization" | "id">) => `${p.organization}/${p.id}`;
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 const plain = (text: string, why: Why = "rest"): Reason => ({ why, text, tone: null });
 const bad = (text: string, why: Why = "rest"): Reason => ({ why, text, tone: "error" });
-const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+export const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** A person's first name, also from "Lind, Anna", and a team's own name from Azure DevOps' "[Shop]\Web". */
 export function shortName(name: string): string {
@@ -66,23 +73,56 @@ const buildFailed = (p: InboxPull) => mustPass(p).some((c) => c.about === "build
 /** Those whose vote counts: not who wrote it, whom Azure DevOps also lets vote, nor who declined to review. */
 export const voters = (p: InboxPull) => p.reviewers.filter((r) => r.id !== p.author.id && !r.declined);
 
+/** Reasons in fewer words, where a row has more to say after them. */
+const SHORT: Partial<Record<Why, string>> = { pushed: "New push", "last-vote": "Your vote is left" };
+
 /** A teammate's pull request whose review is yours to do. */
 function toReview(p: InboxPull, now: number): Place {
   const place = (rank: number, why: Why, text: string): Place => ({ group: "review", rank, reason: plain(text, why) });
   const pushed = p.group === "updated";
   // Started, not finished: how far you are, as PullReview counts it.
   const read = p.viewed ? `, ${p.viewed.seen} of ${p.viewed.files} read` : "";
-  if (p.askedAs !== p.me)
-    return place(
-      3,
-      "team",
-      pushed ? (read ? `New push${read}` : "New push since your team's review") : `Asks your team${read}`,
-    );
-  if (pushed) return place(0, "pushed", read ? `New push${read}` : "New push since your review");
+  const said = (why: Why, text: string) => (read ? `${SHORT[why] ?? text}${read}` : text);
+  if (p.askedAs !== p.me) {
+    if (pushed) return place(3, "team", read ? `New push${read}` : "New push since your team's review");
+    return place(3, "team", `Asks your team${read}`);
+  }
+  if (pushed) return place(0, "pushed", said("pushed", "New push since your review"));
   const others = voters(p).filter((r) => r.id !== p.askedAs);
   if (others.length > 0 && others.every((r) => r.vote > 0))
-    return place(1, "last-vote", read ? `Your vote is left${read}` : "Only your vote is missing");
+    return place(1, "last-vote", said("last-vote", "Only your vote is missing"));
   return place(2, "waited", `${waited(p.created, now)}${read}`);
+}
+
+const BOT = /\b(renovate|dependabot)\b/i;
+/** By the bot's name, or its branch: in Azure DevOps it often runs as a pipeline's own account. */
+const byBot = (p: InboxPull) => BOT.test(p.author.name) || /^(renovate|dependabot)\//i.test(p.source);
+
+/** What keeps a bot's update from going with the others in one go; null when it passed. What isn't known is no pass. */
+function updateStop(p: InboxPull): { rank: number; reason: Reason } | null {
+  if (p.conflicts) return { rank: 2, reason: bad(`Conflicts with ${p.target}`, "conflict") };
+  if (buildFailed(p)) return { rank: 2, reason: bad("Build failed", "build") };
+  if ("error" in p.checks) return { rank: 1, reason: plain("Its checks couldn't be read") };
+  const left = mustPass(p).find((c) => c.about !== "votes" && c.state !== "passed");
+  if (left?.state === "failed") return { rank: 1, reason: bad(`${left.name} fails`, "policy") };
+  if (left) return { rank: 1, reason: plain(`${left.name} isn't done`) };
+  if (p.checks.build !== "passed") return { rank: 1, reason: plain("No build says it works") };
+  if (p.conflicts === null) return { rank: 1, reason: plain("Not checked for conflicts yet") };
+  return null;
+}
+
+/** A bot's update that waits for your vote. One that passed has a reason only when you have been there before. */
+function update(p: InboxPull): Place {
+  const stop = updateStop(p);
+  if (stop) return { group: "deps", ...stop };
+  const read = p.viewed ? `${p.viewed.seen} of ${p.viewed.files} read` : null;
+  if (p.group === "updated")
+    return {
+      group: "deps",
+      rank: 0,
+      reason: plain(read ? `New push, ${read}` : "New push since your review", "pushed"),
+    };
+  return { group: "deps", rank: 0, reason: read ? plain(read) : null };
 }
 
 /** What a teammate's pull request waits for after your vote. */
@@ -104,6 +144,7 @@ function theirs(p: InboxPull, now: number): Place {
   const author = shortName(p.author.name);
   if (p.group === "reviewed") return others(plain(afterYourVote(p)));
   if (p.draft) return others(plain(`Still a draft, ${author} works on it`));
+  if (byBot(p)) return update(p);
   if (buildFailed(p)) return others(bad(`Build failed, ${author} fixes it`));
   return toReview(p, now);
 }
@@ -160,28 +201,58 @@ function onItsWay(p: InboxPull): Place {
   };
 }
 
-function yours(p: InboxPull): Place {
+function yours(p: InboxPull, base: InboxPull | undefined): Place {
   const stop = stopped(p);
   // A draft isn't shown to anyone yet, so nobody asked is no news there.
   if (p.draft) return { group: "drafts", rank: 0, reason: stop && stop.rank < 5 ? stop.reason : null };
-  return stop ? { group: "stuck", ...stop } : onItsWay(p);
+  if (stop) return { group: "stuck", ...stop };
+  const place = onItsWay(p);
+  // Merged now, it would go into the other one's branch.
+  return base && place.group !== "stuck" ? { group: "others", rank: 0, reason: plain(`Builds on !${base.id}`) } : place;
+}
+
+type Placed = { pull: InboxPull } & Place;
+
+/** A review with its reason as its stack makes it: the one below goes first, and says how many wait for it. */
+function inStack({ item, on, under }: Stacked<Placed>): NextPull {
+  const { pull, group, reason } = item;
+  const entry = { pull, group, reason, on };
+  if (group !== "review" || !reason) return entry;
+  // A push since your review, or how far you are, is news whatever it builds on: you have been there before.
+  if (on && pull.group !== "updated" && !pull.viewed)
+    return { ...entry, reason: plain(`Review !${on.id} first`, "stacked") };
+  // How far you are says more, and the ones that build on it stand right under it.
+  if (under === 0 || pull.viewed) return entry;
+  const text = `${SHORT[reason.why] ?? reason.text}, ${under} more ${under === 1 ? "builds" : "build"} on it`;
+  return { ...entry, reason: { ...reason, text } };
 }
 
 /**
  * Every pull request with its group and reason, in the order to take them: by group, then by what is most pressing in
- * it, then the oldest, then the lowest number.
+ * it, then the oldest, then the lowest number. One that builds on another in its group stands under it.
  */
 export function byNext(pulls: InboxPull[], now: number): NextPull[] {
-  return pulls
-    .map((pull) => ({ pull, ...(pull.group === "yours" ? yours(pull) : theirs(pull, now)) }))
+  const placed: Placed[] = pulls
+    .map((pull) => ({ pull, ...(pull.group === "yours" ? yours(pull, baseOf(pull, pulls)) : theirs(pull, now)) }))
     .sort(
       (a, b) =>
         groupIndex(a.group) - groupIndex(b.group) ||
         a.rank - b.rank ||
         Date.parse(a.pull.created) - Date.parse(b.pull.created) ||
         a.pull.id - b.pull.id,
-    )
-    .map(({ pull, group, reason }) => ({ pull, group, reason }));
+    );
+  return NEXT_GROUPS.flatMap(({ group }) => {
+    const items = placed.filter((p) => p.group === group);
+    // The updates stand by whether they passed, which would part one from what it builds on.
+    if (group === "deps") return items.map(({ pull, reason }) => ({ pull, group, reason, on: null }));
+    return stacked(items).map(inStack);
+  });
+}
+
+/** The updates that can be reviewed in one go; none when only one could. */
+export function together(entries: NextPull[]): InboxPull[] {
+  const passed = entries.filter((e) => e.group === "deps" && !updateStop(e.pull)).map((e) => e.pull);
+  return passed.length > 1 ? passed : [];
 }
 
 const groupIndex = (group: NextGroup) => NEXT_GROUPS.findIndex((g) => g.group === group);
