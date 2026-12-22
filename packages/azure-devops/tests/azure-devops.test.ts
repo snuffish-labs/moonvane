@@ -1210,13 +1210,16 @@ describe("a work item you open", () => {
   });
 
   it("is known as its newest read has it, also when an older one ends later", async () => {
-    const slow = Promise.withResolvers<Response>();
-    const held = vi.fn(() => (held.mock.calls.length === 1 ? slow.promise : Response.json({ comments: [] })));
+    let answer: (res: Response) => void = () => {};
+    const slow = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
+    const held = vi.fn(() => (held.mock.calls.length === 1 ? slow : Response.json({ comments: [] })));
     const { d } = await opened([["/comments?", held]]);
     const older = d.item(KEY);
     await vi.waitFor(() => expect(held).toHaveBeenCalled());
     await d.item(KEY);
-    slow.resolve(Response.json({ comments: [] }));
+    answer(Response.json({ comments: [] }));
     expect((await older).title).toBe("Read 1");
     expect(d.knownItem(KEY)?.title).toBe("Read 2");
   });
