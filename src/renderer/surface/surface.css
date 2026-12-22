@@ -321,8 +321,22 @@
 }
 
 .kd-surf-icon {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  flex: none;
+  width: var(--icon);
+  height: var(--icon);
+  stroke-width: var(--stroke-icon);
+}
+/* Beside a button's label or in a badge, which are set smaller. */
+.kd-button > .kd-surf-icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+.kd-surf-icon[data-unknown] {
+  fill: currentColor;
+}
+.kd-surf-icon-node {
+  display: inline-flex;
+  align-items: center;
 }
 
 /* Controls */

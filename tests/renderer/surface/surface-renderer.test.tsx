@@ -1455,12 +1455,27 @@ describe("surface controls and layout primitives", () => {
     expect(tone("Edit", "medium risk")).toBe("warn");
   });
 
-  it("draws a known icon as its glyph and an unknown one as its name", () => {
+  it("draws an icon for its name, for an older name, and a dot for a name it doesn't know, never the name", () => {
     const { container } = render(
-      <SurfaceRenderer dsl={'surface "i" title="I" wait=false { icon id="a" "check"\n icon id="b" name="rocket" }'} />,
+      <SurfaceRenderer
+        dsl={`surface "i" title="I" wait=false {
+          icon id="lucide" "circle-question-mark"
+          icon id="older" "help-circle"
+          icon id="unknown" "constructor"
+          list { row id="row" title="Tests" icon="flask-conical" }
+          button id="button" "Build" icon="hammer"
+        }`}
+      />,
     );
-    expect(node(container, "a").textContent).toBe("✓");
-    expect(node(container, "b").textContent).toBe("rocket");
+    const drawn = (id: string) => node(container, id).querySelector("svg");
+    expect(drawn("lucide")?.innerHTML).toBe(drawn("older")?.innerHTML);
+    expect(drawn("lucide")?.innerHTML).not.toBe(drawn("unknown")?.innerHTML);
+    expect(drawn("unknown")).toBeTruthy();
+    for (const id of ["lucide", "older", "unknown"]) expect(node(container, id).textContent).toBe("");
+    expect(drawn("row")).toBeTruthy();
+    expect(node(container, "row").textContent).toBe("Tests");
+    expect(drawn("button")).toBeTruthy();
+    expect(node(container, "button").textContent).toBe("Build");
   });
 
   it("keeps a grid between 1 and 6 columns and a split between 15% and 85%", () => {

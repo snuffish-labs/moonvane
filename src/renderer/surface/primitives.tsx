@@ -21,6 +21,7 @@ import { ChartNode } from "./ChartNode.js";
 import { DiagramNode } from "./DiagramNode.js";
 import { ShikiCodeNode, SparklineNode, TableNode } from "./data-primitives.js";
 import { FramePins, pinHandlers } from "./FramePins.js";
+import { Icon } from "./Icon.js";
 import { SectionWorker } from "./SectionWorker.js";
 import { SurfaceLink } from "./SurfaceLink.js";
 import { SourceReviewContext } from "./source-review-context.js";
@@ -49,22 +50,6 @@ export type RenderCtx = {
 };
 
 const MAX_EACH_ITEMS = 500;
-
-const ICON_GLYPHS: Record<string, string> = {
-  plus: "+",
-  check: "✓",
-  alert: "!",
-  spark: "✦",
-  more: "⋯",
-  search: "⌕",
-  file: "▤",
-  code: "</>",
-  close: "×",
-  edit: "✎",
-  comment: "◌",
-  sliders: "≡",
-  "chevron-right": "›",
-};
 
 function scopeOf(ctx: RenderCtx): EvalScope {
   return {
@@ -444,11 +429,7 @@ function ButtonNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 
   const face = (
     <>
-      {m.iconName && (
-        <span className="kd-surf-icon" aria-hidden="true">
-          {ICON_GLYPHS[m.iconName] ?? m.iconName}
-        </span>
-      )}
+      {m.iconName && <Icon name={m.iconName} />}
       {pending ? `${m.label}…` : m.label}
     </>
   );
@@ -626,11 +607,7 @@ function RowNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 
   const content = (
     <>
-      {icon && (
-        <span className="kd-surf-icon" aria-hidden="true">
-          {ICON_GLYPHS[icon] ?? icon}
-        </span>
-      )}
+      {icon && <Icon name={icon} />}
       <span className="kd-surf-row-body">
         <span className="kd-surf-row-title">{title}</span>
         {subtitle && <span className="kd-surf-row-sub">{subtitle}</span>}
@@ -1028,8 +1005,8 @@ function BadgeNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
 function IconNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const name = resolvedStrOf(node.props.name, scopeOf(ctx)) ?? resolvedStrOf(node.args[0], scopeOf(ctx)) ?? "";
   return (
-    <span className="kd-surf-icon" aria-hidden="true" {...nodeAttrs(node, ctx)}>
-      {ICON_GLYPHS[name] ?? name}
+    <span className="kd-surf-icon-node" {...nodeAttrs(node, ctx)}>
+      <Icon name={name} />
     </span>
   );
 }
