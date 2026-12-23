@@ -1144,6 +1144,7 @@
 /* The review's tabs (board PRD-Threads): the picked one underlined in the accent. */
 .kd-pull-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
   padding: 0 var(--space-4);
   border-bottom: var(--rule) solid var(--line);

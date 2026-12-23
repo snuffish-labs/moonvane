@@ -701,30 +701,33 @@ button.kd-session-clash:focus-visible {
   gap: var(--space-2);
 }
 
-/* DESIGN.md's segmented control: radios in a row, as in Settings' rows. */
-/* Row and gap are set here because ui-sdk's radio-group rule, loaded by vc's view, stacks the segments. */
 /* A tab's name never breaks: a strip out of room moves whole tabs to its next row, or cuts a long name with an ellipsis. */
 :where([role="tab"], .kd-segment) {
   white-space: nowrap;
 }
+
+/* DESIGN.md's segmented control: radios in a row, as in Settings' rows. */
+/* Row and gap are set here because ui-sdk's radio-group rule, loaded by vc's view, stacks the segments. */
 .kd-segmented {
   display: flex;
-  flex-direction: row;
+  flex-flow: row wrap;
   gap: 0;
   align-self: flex-start;
   border: var(--rule) solid var(--line-control);
   border-radius: var(--radius-1);
   overflow: hidden;
 }
+/* Each segment draws the rule on its left and top; the control's edge clips the outer ones. They fill a row that wrapped. */
 .kd-segment {
+  flex-grow: 1;
+  margin: calc(-1 * var(--rule)) 0 0 calc(-1 * var(--rule));
   padding: var(--space-1) var(--space-2);
+  border-top: var(--rule) solid var(--line-control);
+  border-left: var(--rule) solid var(--line-control);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
   color: var(--fg-2);
   cursor: pointer;
-}
-.kd-segment + .kd-segment {
-  border-left: var(--rule) solid var(--line-control);
 }
 .kd-segment:has([data-checked]) {
   background: var(--surface-high);

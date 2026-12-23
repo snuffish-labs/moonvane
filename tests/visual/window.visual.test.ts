@@ -1817,6 +1817,13 @@ describe("a review session", () => {
     await page.setViewportSize({ width: 2560, height: 900 });
     await rail.waitFor();
     await review.locator(".kd-pull-progress").waitFor();
+    // In the narrowest pane, the review's tabs that don't fit go to a second row.
+    await page.setViewportSize({ width: 960, height: 900 });
+    await review.and(page.locator("[data-narrow]")).waitFor();
+    const tabs = await review.getByRole("tab").all();
+    expect(new Set(await Promise.all(tabs.map(async (t) => (await t.boundingBox())?.y))).size).toBe(2);
+    expect(await brokenLabels(page)).toEqual([]);
+    await page.screenshot({ path: resolve(shots, "review-split-narrowest.png") });
     await page.close();
     expect(errors).toEqual([]);
   }, 30_000);

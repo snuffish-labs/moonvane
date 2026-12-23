@@ -56,7 +56,10 @@ describe.each([
     for (const section of SECTIONS) {
       await page.getByRole("button", { name: section.title, exact: true }).click();
       await page.getByRole("heading", { level: 1, name: section.title }).waitFor();
-      expect(await brokenLabels(page)).toEqual([]);
+      for (const width of [560, 1120]) {
+        await page.setViewportSize({ width, height: 800 });
+        expect(await brokenLabels(page), `${section.id} at ${width}px`).toEqual([]);
+      }
       await page.screenshot({ path: resolve(shots, `settings-${section.id}-${mode}.png`) });
       if (section.id === "accounts") {
         await page.getByRole("button", { name: "Sign out", exact: true }).click();
