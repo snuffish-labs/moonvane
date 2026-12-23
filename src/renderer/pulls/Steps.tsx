@@ -2,7 +2,7 @@ import type { Remark, Step } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, DiffLine as Line } from "@moonvane/core";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { Code, DiffLine } from "../../ui/components/Diff.js";
+import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { gapLines, gapsOf } from "../review/gaps.js";
 import { useColours } from "../review/highlight.js";
@@ -298,7 +298,7 @@ function StepCode(
   const picked =
     writing && rows.filter((l) => l.new && l.new >= writing.line && l.new <= (writing.end ?? writing.line));
   return (
-    <div className="kd-tour-code">
+    <div className="kd-tour-code" style={numbersTo(Math.max(0, ...rows.map((l) => l.new ?? l.old ?? 0)))}>
       <header className="kd-tour-file">
         <code>{file.path}</code>
         {comments && from !== undefined && to !== undefined && !waits && (

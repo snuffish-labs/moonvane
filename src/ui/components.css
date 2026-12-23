@@ -502,54 +502,47 @@ button.kd-session-clash:focus-visible {
 }
 
 .kd-diff-line {
+  /* The old number, the new one and the sign, after the room at the left that a line's bar and + stand in. */
+  --diff-gutter: calc(var(--gutter-number) + 0.5ch) calc(var(--gutter-number) + 1ch) 3.5ch;
   display: grid;
-  grid-template-columns: 4ch 4ch 2ch minmax(0, 1fr);
-  align-items: center;
+  grid-template-columns: var(--diff-gutter) minmax(0, 1fr);
+  align-items: start;
   min-height: var(--diff-row);
-  padding-right: var(--space-2);
+  padding: 0 var(--space-3) 0 var(--space-4);
   font: 400 var(--text-base) / var(--diff-row) var(--font-mono);
+  font-variant-ligatures: none;
   color: var(--fg);
+  /* The state's bar, then a band over the line's ground. */
+  box-shadow:
+    inset var(--diff-bar) 0 var(--bar, transparent),
+    inset 0 0 0 100vmax var(--band, transparent);
 }
 .kd-diff-line[data-kind="add"] {
   background: var(--added-surface);
+  --bar: var(--done);
 }
 .kd-diff-line[data-kind="del"] {
   background: var(--removed-surface);
+  --bar: var(--error);
 }
 .kd-diff-no {
-  padding-right: var(--space-1);
-  color: var(--fg-3);
+  padding-right: 0.5ch;
+  color: var(--line-number);
   text-align: right;
 }
-/* Latte's --fg-3 falls under 4.5:1 on the added and removed surfaces. */
-.kd-diff-line[data-kind="add"] .kd-diff-no,
-.kd-diff-line[data-kind="del"] .kd-diff-no {
-  color: var(--fg-2);
+.kd-diff-sign {
+  padding-left: 0.5ch;
 }
-.kd-diff-line[data-kind="add"] .kd-diff-sign {
+.kd-diff-line[data-kind="add"] :is(.kd-diff-no, .kd-diff-sign) {
   color: var(--done);
 }
-.kd-diff-line[data-kind="del"] .kd-diff-sign {
+.kd-diff-line[data-kind="del"] :is(.kd-diff-no, .kd-diff-sign) {
   color: var(--error);
 }
 /* A file that is all added or all removed keeps the plain code surface, so its syntax colours read as in any file and a
-   tint keeps meaning "this line changed"; a bar at the gutter's edge says which. */
+   tint keeps meaning "this line changed"; the bar and the gutter's colour say which. */
 .kd-diff-line[data-whole-file] {
   background: none;
-}
-.kd-diff-line[data-whole-file] .kd-diff-no {
-  color: var(--fg-3);
-}
-/* Stretched, so the bar runs the whole height of a line that wraps. */
-.kd-diff-line[data-whole-file] .kd-diff-sign {
-  align-self: stretch;
-  text-align: center;
-}
-.kd-diff-line[data-whole-file][data-kind="add"] .kd-diff-sign {
-  box-shadow: inset var(--diff-bar) 0 var(--done);
-}
-.kd-diff-line[data-whole-file][data-kind="del"] .kd-diff-sign {
-  box-shadow: inset var(--diff-bar) 0 var(--error);
 }
 /* The session host's stylesheet gives every code element a chip's fill and padding; a diff line is the row itself. */
 .kd-diff-code {

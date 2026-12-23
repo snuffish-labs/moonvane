@@ -44,7 +44,8 @@ async function pixel(page: Page, at: { x: number; y: number }): Promise<string> 
 async function groundOf(line: Locator, x: number) {
   const box = await line.first().locator(".kd-diff-code").boundingBox();
   if (!box) throw new Error("The line isn't shown");
-  return { x: box.x + (x < 0 ? box.width + x : x), y: box.y + 2 };
+  // A ground's edge is drawn on the nearest whole pixel.
+  return { x: Math.round(box.x) + (x < 0 ? box.width + x : x), y: box.y + 2 };
 }
 
 /** The boards' own pixels. */

@@ -384,11 +384,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 0 var(--space-3);
-  min-height: var(--diff-row);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  min-height: var(--diff-head);
   background: var(--surface);
   color: var(--fg-2);
-  font: var(--text-xs) / var(--diff-row) var(--font-mono);
+  font: var(--text-xs) / var(--diff-head) var(--font-mono);
 }
 .kd-review-files-foot button:focus-visible,
 .kd-review-file:focus-visible,
@@ -415,12 +415,12 @@
   display: block;
   box-sizing: border-box;
   width: 100%;
-  padding: 0 var(--space-3);
-  height: var(--diff-row);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  height: var(--diff-head);
   border: 0;
   background: var(--surface);
   color: var(--accent);
-  font: var(--text-xs) / var(--diff-row) var(--font-mono);
+  font: var(--text-xs) / var(--diff-head) var(--font-mono);
   text-align: left;
   cursor: pointer;
 }
@@ -463,15 +463,14 @@
   width: 100cqi;
 }
 .kd-review-hunk .kd-diff-line {
-  grid-template-columns: 4ch 4ch 2ch max-content;
+  grid-template-columns: var(--diff-gutter) max-content;
 }
 /* Wrap (unified, on unless W turns it off): a long line wraps at the pane's width, its wrapped part 4ch past the line's
    own indentation (--hang, set per row) so it reads as the same line; the numbers and sign stay on its first row.
    `hanging` indents only the wrapped part, so a tab still stops where it would unwrapped, and the hang never takes
    more than 40% of the pane. */
 .kd-review-file[data-wrap] .kd-diff-line {
-  grid-template-columns: 4ch 4ch 2ch minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: var(--diff-gutter) minmax(0, 1fr);
 }
 .kd-review-file[data-wrap] .kd-diff-code {
   text-indent: min(var(--hang), 40cqi) hanging;
@@ -505,7 +504,7 @@
 /* The line under the pointer, and the name the pointer is on, answer at once and never fade: a sweep down the file must
    not smear. */
 .kd-review-row:hover .kd-diff-line {
-  box-shadow: inset 0 0 0 100vmax var(--line-hover);
+  --band: var(--line-hover);
 }
 .kd-review-row:not([data-range]):hover .kd-diff-line:is([data-kind="ctx"], [data-whole-file]) .kd-diff-no {
   color: var(--fg-2);
@@ -514,8 +513,10 @@
   background-color: var(--name-hover);
 }
 
-/* A line takes a comment from the + at its left, shown on hover or focus. */
+/* A line takes a comment from the + at its left, shown on hover or focus. It lies over the line, so the line's ground and
+   bar start at the file's edge. */
 .kd-review-row {
+  position: relative;
   display: flex;
   align-items: stretch;
 }
@@ -523,13 +524,16 @@
   flex: 1;
 }
 .kd-review-add {
-  flex: none;
-  width: 2ch;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--space-4);
+  height: var(--diff-row);
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--accent);
-  font: 600 var(--text-sm) var(--font-mono);
+  font: 600 var(--text-sm) / var(--diff-row) var(--font-mono);
   cursor: pointer;
   opacity: 0;
 }
@@ -694,11 +698,8 @@
   grid-column: 1 / -1;
 }
 .kd-review-hunk[data-split] .kd-diff-line {
-  grid-template-columns: 4ch 2ch minmax(0, 1fr);
-  align-items: start;
-  min-width: 0;
-  height: auto;
-  min-height: var(--diff-row);
+  --diff-gutter: calc(var(--gutter-number) + 0.5ch) 3.5ch;
+  grid-template-columns: var(--diff-gutter) minmax(0, 1fr);
 }
 .kd-review-hunk[data-split] .kd-diff-code {
   white-space: pre-wrap;
@@ -744,18 +745,19 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-/* Claude's suggestions on a teammate's pull request put a Spark in the gutter, left of the line's +, which keeps its
-   own room. */
-.kd-pull-review :is(.kd-review-row, .kd-review-later) {
-  position: relative;
-  padding-left: var(--space-4);
-}
+/* A dot at the left of a line Claude has a suggestion on, where the line's + shows. */
 .kd-review-mark {
   position: absolute;
-  left: var(--space-half);
-  display: flex;
-  align-items: center;
-  height: var(--diff-row);
+  top: calc((var(--diff-row) - var(--dot)) / 2);
+  left: calc((var(--space-4) - var(--dot)) / 2);
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+.kd-review-row:is(:hover, :has(.kd-review-add:focus-visible)) .kd-review-mark,
+:root[data-pointer="coarse"] .kd-review-mark {
+  opacity: 0;
 }
 /* Claude's suggested comments on a teammate's pull request: N moves the focus to the next one. */
 .kd-review-suggestion {
@@ -769,18 +771,17 @@
 .kd-review-suggestion .kd-review-comment {
   color: var(--fg-2);
 }
-/* Under its line, from where the line's code starts (the Spark, the + and the gutter's 10ch, in the diff's font) to where
-   it ends. */
+/* Under its line, from where the line's code starts (.kd-diff-line's gutter, in the diff's font) to where it ends. */
 .kd-review-hunk:not([data-split]) .kd-review-suggestion {
-  margin: var(--space-1) var(--space-2) var(--space-1) calc(var(--space-4) + 12ch);
+  margin: var(--space-1) var(--space-3) var(--space-1) calc(var(--space-4) + 2 * var(--gutter-number) + 5ch);
   font: 400 var(--text-base) / var(--leading-base) var(--font-mono);
 }
 .kd-review-hunk:not([data-split]) .kd-review-suggestion > * {
   font-family: var(--font-ui);
 }
 
-/* A hunk's lines before they are drawn: their text alone, unseen, where the drawn rows put it (past the + and the
-   gutter of numbers and sign), so a wrapped line is as tall as it will be. In a split hunk they take the grid's cells. */
+/* A hunk's lines before they are drawn: their text alone, unseen, where the drawn rows put it (past the gutter
+   of numbers and sign), so a wrapped line is as tall as it will be. In a split hunk they take the grid's cells. */
 .kd-review-rows-later {
   display: contents;
   visibility: hidden;
@@ -792,12 +793,12 @@
   flex: 1;
   min-width: 0;
   min-height: var(--diff-row);
-  /* 10ch and 6ch are the drawn row's gutters (.kd-diff-line's columns): change them together. */
-  padding: 0 var(--space-2) 0 10ch;
+  /* 5ch and 4ch beside the numbers are the drawn row's gutters (.kd-diff-line's columns): change them together. */
+  padding: 0 var(--space-3) 0 calc(var(--space-4) + 2 * var(--gutter-number) + 5ch);
   font: 400 var(--text-base) / var(--diff-row) var(--font-mono);
 }
 .kd-review-hunk[data-split] .kd-review-rows-later .kd-diff-code {
-  padding-left: 6ch;
+  padding-left: calc(var(--space-4) + var(--gutter-number) + 4ch);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -831,12 +832,12 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  min-height: var(--diff-row);
+  min-height: var(--diff-head);
   padding: 0 var(--space-3);
   border-bottom: var(--rule) solid var(--line);
   background: var(--surface);
   color: var(--fg-2);
-  font: 400 var(--text-xs) / var(--diff-row) var(--font-mono);
+  font: 400 var(--text-xs) / var(--diff-head) var(--font-mono);
   white-space: nowrap;
   overflow: hidden;
 }
@@ -864,5 +865,5 @@
 }
 /* A line a sticky scroll link goes to comes to rest under the sticky scroll line, not behind it. */
 .kd-review-file-head ~ * .kd-review-row {
-  scroll-margin-top: calc(var(--file-head) + var(--diff-row));
+  scroll-margin-top: calc(var(--file-head) + var(--diff-head));
 }

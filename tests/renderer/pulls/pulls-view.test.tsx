@@ -3873,7 +3873,7 @@ describe("the pull request inbox", () => {
     expect(current()).toContain("Retry declined cards too?");
   });
 
-  it("folds each suggestion to one line under its line, marks the line with a Spark, and opens only the current one", async () => {
+  it("folds each suggestion to one line under its line, marks the line, and opens only the current one", async () => {
     const comments = [
       { path: "src/pay.ts", line: 3, text: "Retry declined cards too?" },
       { path: "src/pay.ts", line: 4, text: "Log the retry count." },
@@ -3924,7 +3924,7 @@ describe("the pull request inbox", () => {
         .queryByRole("button", { name: /^Add to my review/ })
         ?.closest("section");
     const marked = () =>
-      [...file.querySelectorAll(".kd-review-row:has(.kd-review-mark .kd-spark)")].map(
+      [...file.querySelectorAll(".kd-review-row:has(.kd-review-mark)")].map(
         (row) => row.querySelector("code")?.textContent,
       );
     const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
