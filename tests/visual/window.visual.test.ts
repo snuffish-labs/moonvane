@@ -543,6 +543,150 @@ describe("the work left in a session's folder", () => {
   });
 });
 
+describe("how a done session's work was checked", () => {
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)("stands on its row after Done, wrapped rather than cut, in %s", async (mode, colorScheme) => {
+    // Twice the pixels, so the sidebar can be enlarged beside its board.
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme, deviceScaleFactor: 2 });
+    const hello = (cwd: string, more: object) => [
+      {
+        type: "hello",
+        context: { cwd, forkOf: null, sessionId: null },
+        auth: "subscription",
+        threadId: cwd,
+        messages: [],
+        cards: [],
+        openScreens: [],
+        busy: false,
+        ...more,
+      },
+    ];
+    const question = {
+      kind: "question",
+      id: "q1",
+      sessionId: "5",
+      questions: [
+        { question: "Which page?", header: "Page", multiSelect: false, options: [{ label: "Home", description: "" }] },
+      ],
+    };
+    const done = { state: "running", startedAt: now, cwd: "/Users/me/moonvane", done: true } as const;
+    await page.addInitScript(installBridge, {
+      past: [],
+      sessions: [
+        { ...done, id: "1", title: "Earlier filters", checked: { tests: "passed", count: 212 } },
+        { ...done, id: "2", title: "Sidebar counts", checked: { tests: "none" } },
+        { ...done, id: "3", title: "Reply from Threads", checked: { tests: "failed" } },
+        { ...done, id: "4", title: "Update the README", checked: null },
+        { ...done, id: "5", title: "Payment retries", checked: { tests: "none" } },
+      ],
+      said: {
+        "1": hello("/Users/me/moonvane", {}),
+        "2": hello("/Users/me/moonvane", {}),
+        "3": hello("/Users/me/moonvane", {}),
+        "4": hello("/Users/me/moonvane", {}),
+        "5": hello("/Users/me/moonvane", { cards: [question] }),
+      },
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+    } satisfies BridgeData);
+    await page.goto(url);
+    await windowReady(page);
+    const line = (name: string) =>
+      page.locator(".kd-sidebar .kd-session", { hasText: name }).locator(".kd-session-status");
+    await line("Payment retries").getByText("Question").waitFor();
+    await page.locator(".kd-sidebar .kd-session", { hasText: "Sidebar counts" }).click();
+    expect(await line("Earlier filters").textContent()).toBe("Done · tests ran after the last edit, 212 passed");
+    expect(await line("Sidebar counts").textContent()).toBe("Done · no test run since the last edit");
+    expect(await line("Reply from Threads").textContent()).toBe("Done · the last test run failed");
+    // A session that edited nothing has nothing to check, and a question shows instead of Done.
+    expect(await line("Update the README").textContent()).toBe("Done · now");
+    expect(await line("Payment retries").textContent()).toBe("Question · now");
+    for (const name of ["Earlier filters", "Sidebar counts", "Reply from Threads"]) {
+      expect(
+        await line(name).evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
+      ).toBe(true);
+    }
+    // On the selected row's ground the words step back to stay readable, and the mark keeps the colour.
+    const colours = (name: string) =>
+      line(name).evaluate((el) => [
+        getComputedStyle(el).color,
+        getComputedStyle(el.querySelector("svg") as Element).color,
+      ]);
+    const [words, mark] = await colours("Earlier filters");
+    expect(words).toBe(mark);
+    const [picked, pickedMark] = await colours("Sidebar counts");
+    expect(picked).not.toBe(pickedMark);
+    await page.screenshot({ path: resolve(shots, `window-checked-${mode}.png`) });
+    await page.close();
+  });
+});
+
+describe("what changed since you looked at a session", () => {
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)(
+    "stands on its row, whole, and main hears which session is looked at, in %s",
+    async (mode, colorScheme) => {
+      // Twice the pixels, so the sidebar can be enlarged beside its board.
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme, deviceScaleFactor: 2 });
+      const hello = (cwd: string) => [
+        {
+          type: "hello",
+          context: { cwd, forkOf: null, sessionId: null },
+          auth: "subscription",
+          threadId: cwd,
+          messages: [],
+          cards: [],
+          openScreens: [],
+          busy: false,
+        },
+      ];
+      const base = { state: "running", startedAt: now, cwd: "/Users/me/moonvane" } as const;
+      const since = (added: number, removed: number, turns: number) => ({ sinceLooked: { added, removed, turns } });
+      await page.addInitScript(installBridge, {
+        past: [],
+        sessions: [
+          { ...base, id: "1", title: "Payment retries", ...since(182, 20, 4) },
+          { ...base, id: "2", title: "Needs you groups", ...since(64, 12, 2) },
+          { ...base, id: "3", title: "Sidebar counts", ...since(40, 3, 1) },
+          { ...base, id: "4", title: "Reply from Threads", ...since(12, 0, 1) },
+          { ...base, id: "5", title: "Earlier filters" },
+        ],
+        said: Object.fromEntries(["1", "2", "3", "4", "5"].map((id) => [id, hello("/Users/me/moonvane")])),
+        waiting: [],
+        inbox: { state: "signed-out" },
+        diffs: [],
+      } satisfies BridgeData);
+      await page.goto(url);
+      await windowReady(page);
+      const row = (name: string) => page.locator(".kd-sidebar .kd-session", { hasText: name });
+      const line = (name: string) => row(name).locator(".kd-session-since");
+      await row("Payment retries").click();
+      expect(await line("Payment retries").textContent()).toBe("+182 −20 since you looked · 4 turns");
+      expect(await line("Reply from Threads").textContent()).toBe("+12 −0 since you looked · 1 turn");
+      expect(await line("Earlier filters").count()).toBe(0);
+      for (const name of ["Payment retries", "Needs you groups", "Sidebar counts", "Reply from Threads"]) {
+        expect(await line(name).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      }
+      const looked = () => page.evaluate(() => (window as unknown as { looked: (string | null)[] }).looked.at(-1));
+      expect(await looked()).toBe("1");
+      await row("Sidebar counts").click();
+      await expect.poll(looked).toBe("3");
+      // Needs you is no session to look at.
+      await page.locator(".kd-sidebar").getByText("Needs you", { exact: true }).click();
+      await expect.poll(looked).toBeNull();
+      await row("Payment retries").click();
+      await expect.poll(looked).toBe("1");
+      await page.screenshot({ path: resolve(shots, `window-since-looked-${mode}.png`) });
+      await page.close();
+    },
+  );
+});
+
 describe("a workspace laid out in panes", () => {
   it.each([
     ["mocha", "dark"],

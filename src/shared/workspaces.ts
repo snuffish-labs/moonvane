@@ -174,6 +174,16 @@ function find(rows: readonly Workspace[], session: string): { row: Workspace; pa
   return undefined;
 }
 
+/**
+ * The sessions on screen while `session` is shown: it, and the active tab of every other pane of its row. Itself alone
+ * when no row has it.
+ */
+export function onScreenWith(rows: readonly Workspace[], session: string): string[] {
+  const at = find(rows, session);
+  if (!at) return [session];
+  return panes(at.row.root).map((p) => (p === at.pane ? session : p.active));
+}
+
 /** Whether moving `session` to `to` would leave the rows as they are, as dropping a pane's only tab on itself. */
 function stays(rows: readonly Workspace[], session: string, to: Target): boolean {
   const at = find(rows, session);

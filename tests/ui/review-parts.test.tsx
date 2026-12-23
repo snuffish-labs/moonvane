@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Checked } from "../../src/shared/test-runs.js";
 import { DraftComment } from "../../src/ui/components/Comment.js";
 import { DiffLine, FileRow } from "../../src/ui/components/Diff.js";
-import { SessionRow, type WorkLeft } from "../../src/ui/components/SessionRow.js";
+import { SessionRow, type Since, type WorkLeft } from "../../src/ui/components/SessionRow.js";
 
 afterEach(cleanup);
 
@@ -54,6 +55,58 @@ describe("SessionRow", () => {
     expect(words()).toEqual([["?", "Couldn't read what isn't committed or pushed"]]);
     view.rerender(row());
     expect(words()).toEqual([]);
+  });
+
+  it("says what changed since you looked on a line of its own, with the turns when there were any", () => {
+    const row = (since?: Since) => (
+      <SessionRow
+        name="kladler"
+        state="idle"
+        status="Idle"
+        age="2m"
+        path="~/src/kladler"
+        since={since}
+        selected={false}
+        onSelect={() => undefined}
+      />
+    );
+    const line = () => document.querySelector(".kd-session-since")?.textContent;
+    const view = render(row({ added: 182, removed: 20, turns: 4 }));
+    expect(line()).toBe("+182 −20 since you looked · 4 turns");
+    view.rerender(row({ added: 12, removed: 0, turns: 1 }));
+    expect(line()).toBe("+12 −0 since you looked · 1 turn");
+    view.rerender(row({ added: 3, removed: 1, turns: 0 }));
+    expect(line()).toBe("+3 −1 since you looked");
+    view.rerender(row());
+    expect(line()).toBeUndefined();
+  });
+
+  it("says how a done session's work was checked after Done, in place of the age", () => {
+    const row = (checked?: Checked) => (
+      <SessionRow
+        name="kladler"
+        state="done"
+        status="Done"
+        age="2m"
+        path="~/src/kladler"
+        checked={checked}
+        selected={false}
+        onSelect={() => undefined}
+      />
+    );
+    const line = () => document.querySelector(".kd-session-status");
+    const view = render(row({ tests: "passed", count: 212 }));
+    expect(line()?.textContent).toBe("Done · tests ran after the last edit, 212 passed");
+    expect(line()?.getAttribute("data-checked")).toBe("passed");
+    view.rerender(row({ tests: "ran" }));
+    expect(line()?.textContent).toBe("Done · tests ran after the last edit");
+    view.rerender(row({ tests: "none" }));
+    expect(line()?.textContent).toBe("Done · no test run since the last edit");
+    view.rerender(row({ tests: "failed" }));
+    expect(line()?.textContent).toBe("Done · the last test run failed");
+    view.rerender(row());
+    expect(line()?.textContent).toBe("Done · 2m");
+    expect(line()?.hasAttribute("data-checked")).toBe(false);
   });
 });
 
