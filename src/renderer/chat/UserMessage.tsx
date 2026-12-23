@@ -9,6 +9,7 @@ import { extractPartialDslArg, extractStreamingHeader, isSurfaceOpenToolName } f
 import { splitFences } from "./fences.js";
 import { ImageView } from "./ImageView.js";
 import { CodeBlock } from "./Markdown.js";
+import { saidBy, signature, writerName } from "./said.js";
 import { type ToolResults, toolResults } from "./turn.js";
 
 export const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join("");
@@ -48,6 +49,10 @@ export function parseSurfaceChatMessage(text: string): ParsedSurfaceChatMessage 
   return { kind, surfaceId: r.surfaceId, words: words.join("\n") || "Submitted reply" };
 }
 
+/** The reply or action on a surface that a message of yours is; null for any other, and for one that isn't yours. */
+export const surfaceReplyOf = (m: UIMessage): ParsedSurfaceChatMessage | null =>
+  saidBy(m) ? null : parseSurfaceChatMessage(textOf(m));
+
 /** The id and title of each surface a message of Claude's opened, leaving out opens that failed. */
 const openedSurfaces = (m: UIMessage, results: ToolResults) =>
   m.parts.flatMap((p) =>
@@ -66,7 +71,7 @@ export function surfaceTitles(messages: readonly UIMessage[]): ReadonlyMap<strin
   const out = new Map<string, string>();
   for (const m of messages) {
     for (const { surfaceId, title } of openedSurfaces(m, results)) if (surfaceId && title) titles.set(surfaceId, title);
-    const reply = m.role === "user" ? parseSurfaceChatMessage(textOf(m)) : null;
+    const reply = m.role === "user" ? surfaceReplyOf(m) : null;
     const title = reply && titles.get(reply.surfaceId);
     if (title) out.set(m.id, title);
   }
@@ -158,7 +163,7 @@ function UserText({ text }: { text: string }) {
 /**
  * The user's message: their text, then their pasted images. A `! <cmd>` message reads as a command. Rewind to here,
  * where there is one, and Copy show under it on hover or focus, and are its right-click menu (board B2) too. Copy says
- * "Copied" or why it couldn't.
+ * "Copied" or why it couldn't. One that isn't yours is headed by who wrote it.
  */
 export const UserMessage = memo(function UserMessage({
   message,
@@ -171,22 +176,25 @@ export const UserMessage = memo(function UserMessage({
     p.type === "image" && p.source.type === "data" ? [`data:${p.source.mimeType};base64,${p.source.value}`] : [],
   );
   const text = textOf(message);
-  const surfaceMsg = images.length === 0 ? parseSurfaceChatMessage(text) : null;
+  const surfaceMsg = images.length === 0 ? surfaceReplyOf(message) : null;
+  const by = saidBy(message);
   const { note, copy } = useNote();
-  const copyIt = () => void copy(text, "your message");
+  const copyIt = () => void copy(text, by ? "the message" : "your message");
   const rewind = onRewind ? () => onRewind(message) : undefined;
   return (
     <ContextMenu
       className="kd-msg kd-msg-user"
-      top={{ kind: "none", label: "Your message" }}
+      top={{ kind: "none", label: by ? `${writerName(by)}'s message` : "Your message" }}
       groups={[
         [
           ...(rewind ? [{ label: "Rewind to here", onSelect: rewind }] : []),
           ...(text ? [{ label: "Copy", onSelect: copyIt }] : []),
         ],
       ]}
-      data-command={text.startsWith("! ") || undefined}
+      data-command={(!by && text.startsWith("! ")) || undefined}
+      data-said={by?.who}
     >
+      {by && <h3 className="kd-said-by">{signature(by)}</h3>}
       {surfaceMsg ? <SurfaceReply id={message.id} parsed={surfaceMsg} raw={text} /> : <FoldedText text={text} />}
       {images.length > 0 && (
         <div className="kd-thumbs">

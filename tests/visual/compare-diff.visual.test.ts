@@ -218,6 +218,12 @@ describe("the diff beside its board", () => {
         add: await gutter(row("add", "CancellationToken ct)")),
         del: await gutter(removed),
       }).toEqual(GUTTER[mode]);
+      // Changed words in a row share one mark, its corners at the run's ends alone where it wraps.
+      const run = row("del", "AllocateAsync(Harvest harvest)").locator(".kd-diff-mark");
+      expect(await run.allTextContents()).toEqual(["Harvest harvest)"]);
+      expect(await run.evaluate((el) => [el.getClientRects().length, getComputedStyle(el).boxDecorationBreak])).toEqual(
+        [2, "slice"],
+      );
       expect(await tokensOf(article, "line")).toMatchObject(TOKENS[mode].line);
       expect(await tokensOf(article, "word")).toMatchObject(TOKENS[mode].word);
       // Claude's suggestion, in the room the line's + shows in.

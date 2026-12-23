@@ -104,13 +104,17 @@ describe("Mocka contrast", () => {
     });
   }
 
-  it.each(["mocha", "latte"] as const)("%s: code keeps its contrast on the line under the pointer", (mode) => {
-    for (const ground of ["surface-raised", "added-surface", "removed-surface"])
-      for (const role of roles) {
-        const ratio = contrast(value(`word-${role}`, mode), banded(ground, "line-hover", mode));
-        expect(ratio, `--word-${role} on --${ground}`).toBeGreaterThanOrEqual(TEXT);
-      }
-  });
+  it.each(["mocha", "latte"] as const)(
+    "%s: code keeps its contrast on the line under the pointer or with the cursor",
+    (mode) => {
+      for (const ground of ["surface-raised", "added-surface", "removed-surface"])
+        for (const band of ["line-hover", "line-cursor"])
+          for (const role of roles) {
+            const ratio = contrast(value(`word-${role}`, mode), banded(ground, band, mode));
+            expect(ratio, `--word-${role} on --${ground} under --${band}`).toBeGreaterThanOrEqual(TEXT);
+          }
+    },
+  );
 
   it("measures the published Latte subtext0 as too faint for --fg-3, so the check has teeth", () => {
     expect(contrast("#6c6f85", value("surface", "latte"))).toBeLessThan(TEXT);

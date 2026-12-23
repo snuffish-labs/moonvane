@@ -54,11 +54,13 @@ const GROUNDS = {
     hover: { line: "#262737", name: "#4a4260", guide: "#313244", number: "rgb(186, 194, 222)" },
     cursor: { line: "#292a3b", number: "rgb(205, 214, 244)", weight: "600", caret: "rgb(203, 166, 247)" },
     selection: { add: "#545668", ctx: "#584c72", del: "#694c6b", cursor: "#5c5d71" },
+    uses: { add: "#31433c", del: "#4c3740" },
   },
   latte: {
     hover: { line: "#e6e8ed", name: "#d1c1ed", guide: "#dce0e8", number: "rgb(92, 95, 119)" },
     cursor: { line: "#e3e6ea", number: "rgb(76, 79, 105)", weight: "600", caret: "rgb(135, 55, 237)" },
     selection: { add: "#bfb6e6", ctx: "#cbb2f3", del: "#d6a8e9", cursor: "#b7aee0" },
+    uses: { add: "#c8dfd0", del: "#e6ced4" },
   },
 };
 
@@ -127,6 +129,25 @@ describe.each(["mocha", "latte"] as const)("the diff's states beside their board
       cursor: await at(last),
     }).toEqual(GROUNDS[mode].selection);
     await compare(page, "DX-selection", mode);
+    await page.close();
+  });
+
+  it("marks a name's other uses as DX-uses", async () => {
+    const { page, article } = await open(mode);
+    await toTop(article);
+    const name = await placeOf(lineWith(article, "Harvest harvest,"), "harvest");
+    await page.mouse.dblclick(name.x, name.y);
+    await page.mouse.move(5, 5);
+    await page.getByText("7 selected").waitFor();
+    const at = async (line: Locator) => {
+      const use = await placeOf(line, "harvest");
+      return pixel(page, { x: use.left + 2, y: use.top + 2 });
+    };
+    expect({
+      add: await at(lineWith(article, "Splits a harvest")),
+      del: await at(lineWith(article, "Chunk(40)")),
+    }).toEqual(GROUNDS[mode].uses);
+    await compare(page, "DX-uses", mode);
     await page.close();
   });
 });

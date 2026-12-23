@@ -522,6 +522,10 @@
 .kd-review-row[data-cursor] .kd-diff-line::after {
   font-weight: 600;
 }
+/* The other uses of the name the cursor is on. */
+::highlight(kd-name-uses) {
+  background-color: var(--name-use);
+}
 ::highlight(kd-hovered-name) {
   background-color: var(--name-hover);
 }

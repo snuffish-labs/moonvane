@@ -48,6 +48,7 @@ import { BinaryDiff } from "./ImageDiff.js";
 import { useFileInView } from "./in-view.js";
 import { guidesOf, indentOf } from "./indent.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
+import { useNameUses } from "./name-uses.js";
 import { useNear } from "./near.js";
 import { ReviewBody } from "./panels.js";
 import { WithRuler } from "./Ruler.js";
@@ -55,7 +56,7 @@ import { backToWriting, commentOnSelection, copyCode, selectFrom, selectionOn, u
 import { SelectionComment } from "./SelectionComment.js";
 import { splitRows } from "./split.js";
 import { moveFocus } from "./walk.js";
-import { marked, marksOf } from "./word-diff.js";
+import { marked, marksOf, runsOf } from "./word-diff.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "turn", label: "This turn" },
@@ -292,8 +293,8 @@ export function ReviewView(props: ReviewProps) {
   // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
   const markWithKey = (target: Element) => {
     const inFile = target.closest(".kd-review-file");
-    // A Viewed box in the file list belongs to its own row, which Space ticks: V there would mark some other file.
-    if (!inFile && target instanceof HTMLInputElement) return;
+    // A row in the file list has its own Viewed box, which Space ticks: V there would mark some other file.
+    if (target.closest(".kd-file")) return;
     const path = inFile?.getAttribute("aria-label");
     const file = files.find((f) => f.path === path) ?? files.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);
@@ -301,6 +302,12 @@ export function ReviewView(props: ReviewProps) {
 
   const filter = useRef<HTMLInputElement>(null);
   const diffs = useRef<HTMLElement>(null);
+  // A click in the file list: the file's top at the diffs' top, with the focus, so V marks it and [ ] go on from it.
+  const pick = (f: FileDiff) => {
+    const articles = diffs.current?.querySelectorAll<HTMLElement>(".kd-review-file") ?? [];
+    const file = [...articles].find((el) => el.getAttribute("aria-label") === f.path);
+    if (file) goToTop(file);
+  };
   useEffect(() => {
     if (goTo === null || loaded.state === "loading") return;
     if (loaded.state === "ready" && loaded.scope !== scope) return;
@@ -411,6 +418,7 @@ export function ReviewView(props: ReviewProps) {
               isViewed={(f) => isViewed(viewed, f)}
               isChanged={(f) => isChanged(viewed, f)}
               onToggleViewed={toggle}
+              onPick={pick}
               onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
               filter={filter}
               mac={mac}
@@ -838,6 +846,7 @@ export function FileDiffView(props: FileDiffProps) {
   const wrap = useWrap(split, folded, file.binary);
   useStayOnFold(article, folded);
   useHoveredName(article);
+  useNameUses(article);
   const writes = useCodeField(article);
   const field = isField(file, drawn, split);
   const range = usePickRange(article, comments);
@@ -903,18 +912,21 @@ export function FileDiffView(props: FileDiffProps) {
           newNo={newNo}
           wholeFile={wholeFile}
         >
-          {marked(colours.tokensOf(l), marks.get(l) ?? [], range.part(l, side)).map((t, j) => {
-            const code = t.role ? (
-              <Code kind={t.role} inside={t.in}>
-                {t.text}
-              </Code>
-            ) : (
-              t.text
-            );
-            const text = t.picked ? <mark className="kd-diff-picked">{code}</mark> : code;
+          {runsOf(marked(colours.tokensOf(l), marks.get(l) ?? [], range.part(l, side))).map((run, i) => {
+            const words = run.map((t, j) => {
+              const code = t.role ? (
+                <Code kind={t.role} inside={t.in}>
+                  {t.text}
+                </Code>
+              ) : (
+                t.text
+              );
+              // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its run is its identity.
+              return <Fragment key={j}>{t.picked ? <mark className="kd-diff-picked">{code}</mark> : code}</Fragment>;
+            });
             return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
-              <Fragment key={j}>{t.marked ? <mark className="kd-diff-mark">{text}</mark> : text}</Fragment>
+              // biome-ignore lint/suspicious/noArrayIndexKey: a run's place in its line is its identity.
+              <Fragment key={i}>{run[0]?.marked ? <mark className="kd-diff-mark">{words}</mark> : words}</Fragment>
             );
           })}
           {/* An empty line's place for the cursor. */}

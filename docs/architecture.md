@@ -177,6 +177,13 @@ paragraph to the system prompt: a coordinator may write to the session, and isn'
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.
 
+**What MoonVane says.** `Sessions.say` posts a `say` with the text and who it is by, and `SessionHub.say` starts a turn on
+it as the user's own message would, but tells main of no `sent`
+([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). It waits until no turn or `! <cmd>` runs.
+Claude gets it under a line that names who wrote it, with `client_composed`, so nothing in it runs as a command or
+attaches a file. Core's `said.ts` keeps who wrote it by message id in `~/.moonvane/said.jsonl`, and `history.ts` reads
+that back when the session is opened again. Nothing in the app sends one yet; CO2's proposal card will.
+
 **Review sessions.** `pulls.review` asks for the read-only session of a teammate's pull request. `Sessions.review` gives
 the one it has, or lists a new one at once and starts it when `AzureDevOps.review`'s checkout has put the branch in the
 pull request's worktree. The session keeps the pull request it is for. With Settings › Accounts' code reading off for the

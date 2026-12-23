@@ -404,6 +404,22 @@ describe("history.ts recentFolders", () => {
   });
 });
 
+describe("history.ts and a message MoonVane said", () => {
+  const LINE = "Message from the coordinator, not from the person you work for:\n\n";
+
+  it("leaves the line only Claude reads out of the words it is found by", () => {
+    const raw = JSON.stringify({ type: "user", message: { role: "user", content: `${LINE}Fix the date filter.` } });
+    expect(findInTranscript(raw, "coordinator")).toBeNull();
+    expect(findInTranscript(raw, "date filter")).toBe("Fix the date filter.");
+  });
+
+  it("finds it for a rewind by its words as the chat shows them", () => {
+    const stored = [{ type: "user", uuid: "u1", message: { role: "user", content: `${LINE}Fix it.` } }];
+    const raw = stored as unknown as Parameters<typeof rewindPoint>[0];
+    expect(rewindPoint(raw, { messageId: "other", fromEnd: 0, text: "Fix it." })).toBeNull();
+  });
+});
+
 describe("history.ts rewindPoint", () => {
   const raw = [
     msg("user", "u1", "Fix the build"),
