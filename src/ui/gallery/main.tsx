@@ -1104,7 +1104,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <div className="gallery-cards">
         <div>
           <FileRow
-            status="M"
+            status="modified"
             name="tokens.css"
             path="src/ui/tokens.css"
             title="src/ui/tokens.css"
@@ -1112,11 +1112,13 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             dels={3}
             viewed={false}
             changed
+            suggested
+            comments={2}
             onToggleViewed={() => undefined}
             onPick={() => undefined}
           />
           <FileRow
-            status="A"
+            status="added"
             name="Spark.tsx"
             path="src/ui/components/Spark.tsx"
             title="src/ui/components/Spark.tsx"
@@ -1124,6 +1126,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             dels={0}
             viewed
             changed={false}
+            comments={0}
             onToggleViewed={() => undefined}
             onPick={() => undefined}
           />
