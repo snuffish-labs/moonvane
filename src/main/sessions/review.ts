@@ -20,8 +20,8 @@ import { lastCommit } from "@moonvane/core/git-feeds";
 import { sessionEditorLink } from "../settings/editor.js";
 import type { SessionInfo } from "./sessions.js";
 
-/** This turn, Since my review, Whole session, Branch vs main, or Not committed. */
-export type ReviewScope = "turn" | "review" | "session" | "branch" | "uncommitted";
+/** This turn, Since I looked, Since my review, Whole session, Branch vs main, or Not committed. */
+export type ReviewScope = "turn" | "looked" | "review" | "session" | "branch" | "uncommitted";
 
 /** A file the session changed: its full path, and the path its diff goes by, which starts at the repository's root. */
 export type ChangedFile = { file: string; path: string };
@@ -95,12 +95,7 @@ export class Reviews {
    * generated file's lines don't count, as Review folds them away.
    */
   async sinceLooked(id: string): Promise<{ added: number; removed: number }> {
-    const session = this.sessions.get(id);
-    if (!session) throw new Error(`No session ${id} to review`);
-    const point = await (session.looked ?? session.start);
-    if ("error" in point) throw point.error;
-    const files = await withGenerated(session.cwd, await diffSince(session.cwd, point.tree));
-    const read = files.filter((f) => !isGenerated(f));
+    const read = (await this.diff(id, "looked")).filter((f) => !isGenerated(f));
     return { added: read.reduce((n, f) => n + f.added, 0), removed: read.reduce((n, f) => n + f.removed, 0) };
   }
 
@@ -135,8 +130,8 @@ export class Reviews {
       const root = await repoRoot(realpathSync(session.cwd));
       return withGenerated(root, await diffSince(root, await lastCommit(root)));
     }
-    // Before its first turn or review, This turn and Since my review are everything since the session started.
-    const since = { turn: session.turn, review: session.review, session: undefined }[scope];
+    // Before its first turn, look or review, those scopes are everything since the session started.
+    const since = { turn: session.turn, looked: session.looked, review: session.review, session: undefined }[scope];
     const point = await (since ?? session.start);
     if ("error" in point) throw point.error;
     return withGenerated(session.cwd, await diffSince(session.cwd, point.tree));

@@ -105,7 +105,7 @@ const HANDOFF_ASK = "handoff:ask";
 const RECENT_FOLDERS = 8;
 /** How long the default model's label is cached before asking Claude Code again. */
 const MODEL_LABEL_MS = 60_000;
-const SCOPES: readonly ReviewScope[] = ["turn", "review", "session", "branch", "uncommitted"];
+const SCOPES: readonly ReviewScope[] = ["turn", "looked", "review", "session", "branch", "uncommitted"];
 
 const recordOf = (arg: unknown): Record<string, unknown> =>
   typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};

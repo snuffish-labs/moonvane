@@ -3,11 +3,13 @@ import { ContextMenu, type MenuAction, type MenuSubmenu } from "../../ui/compone
 import { modKey, startsHereKey } from "../keys.js";
 import type { SessionEntry } from "./Window.js";
 
-/** What a session's right-click menu does to the session with this id, which may not be the one shown. */
+/** What a session's right-click menu and row do to the session with this id, which may not be the one shown. */
 export interface RowActions {
   /** A new session in the session's folder, as ⌥⌘N does for the shown one. */
   newIn: (id: string) => void;
   rename: (id: string) => void;
+  /** Review, on what changed in the session's folder since you looked at it. */
+  diffSince: (id: string) => void;
   markDone: (id: string) => void;
   handOff: (id: string) => void;
   runPlan: (id: string) => void;

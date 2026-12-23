@@ -681,7 +681,19 @@ describe("what changed since you looked at a session", () => {
       await expect.poll(looked).toBeNull();
       await row("Payment retries").click();
       await expect.poll(looked).toBe("1");
+      const diff = page.locator(".kd-sidebar").getByRole("button", { name: /^Diff since I looked/ });
+      expect(await diff.count()).toBe(1);
+      const box = (el: Locator) => el.evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
+      const [under, words] = [await box(diff), await box(line("Payment retries"))];
+      // Under the row's words, in their column, and inside the sidebar.
+      expect(under.top).toBeGreaterThanOrEqual(words.bottom);
+      expect(under.left).toBe(words.left);
+      expect(under.right).toBeLessThanOrEqual((await box(page.locator(".kd-sidebar"))).right);
       await page.screenshot({ path: resolve(shots, `window-since-looked-${mode}.png`) });
+      await diff.click();
+      await expect
+        .poll(() => page.getByRole("button", { name: "Since I looked", exact: true }).getAttribute("aria-pressed"))
+        .toBe("true");
       await page.close();
     },
   );

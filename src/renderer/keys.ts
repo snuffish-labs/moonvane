@@ -113,6 +113,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "gg / G", name: "Go to the list's first or last row" },
         { keys: "L / H", name: "Step into a workspace's sessions in the sidebar, or back out" },
         { keys: "V / S / T", name: "Place the sidebar's session beside, below or as a tab of the shown one" },
+        { keys: "D", name: "Show the diff since you looked, on a sidebar row that counts one" },
         { keys: "W", name: "Wrap the code block the focus is in" },
         { keys: "↵", name: "Open the code block the focus is in, large" },
         { keys: keyLabel(keys.leader), name: "Show the keys that can follow, at the view's foot" },
