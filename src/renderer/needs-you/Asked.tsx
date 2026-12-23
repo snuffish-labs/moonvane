@@ -1,7 +1,7 @@
 import type { AskedInChat } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
-import { clockTime } from "../chat/turn.js";
+import { clockTime } from "../clock.js";
 import { ageOf } from "../window/sessions.js";
 import "./asked.css";
 
