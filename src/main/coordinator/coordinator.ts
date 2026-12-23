@@ -11,7 +11,7 @@ import type { Checked } from "../../shared/test-runs.js";
 import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
 import type { SessionInfo, Sessions, StartsWith } from "../sessions/sessions.js";
-import { makeWorktrees } from "./worktrees.js";
+import type { Worktrees } from "./worktrees.js";
 
 /** Characters of a session's last answer `read_session` returns. */
 const LAST_ANSWER = 4000;
@@ -28,8 +28,8 @@ type CoordinatorsDeps = {
   cardWaits: (id: string) => boolean;
   /** The messages of a Claude Code session, as stored on disk. */
   conversation: (claudeSession: string) => Promise<UIMessage[]>;
-  /** The profile's folder for the worktrees of the sessions it starts. */
-  worktrees: string;
+  /** Makes the worktrees of the sessions it starts. */
+  worktrees: Pick<Worktrees, "make">;
 };
 
 /** A session to start: its name, the coordinator's folder and the branch it gets. */
@@ -128,14 +128,21 @@ export class Coordinators {
 
   /**
    * Starts a session for coordinator `id` in a new worktree for each of `wanted`, in their order, in the Mode and on
-   * the Model kept with it. Rejects, with nothing made or started, when one of them can't have its worktree. One whose
-   * process then fails doesn't stop the others: it stays in the list, where Restart tries again.
+   * the Model kept with it. Rejects, with nothing made or started, when one of them can't have its worktree, or the
+   * coordinator is archived before they are made. One whose process then fails doesn't stop the others: it stays in the list, where Restart tries again.
    */
   async startSessions(id: string, wanted: readonly NewSession[]): Promise<StartedSession[]> {
     const { cwd } = this.#coordinator(id);
     const elsewhere = wanted.find((w) => onDisk(w.folder) !== onDisk(cwd));
     if (elsewhere) throw new Error(`${elsewhere.name}: ${elsewhere.folder} isn't this coordinator's folder.`);
-    const folders = await makeWorktrees(this.#deps.worktrees, wanted);
+    const folders = await this.#deps.worktrees.make(wanted, () => {
+      if (
+        !this.#sessions()
+          .list()
+          .some((s) => s.id === id)
+      )
+        throw new Error("The coordinator was archived meanwhile, so nothing started.");
+    });
     return Promise.all(
       folders.map(async ({ name, branch, folder }) => {
         const started = await this.#sessions()

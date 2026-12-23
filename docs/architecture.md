@@ -164,9 +164,9 @@ Review, work-left count or merge forecast, and `DoneChecks` skips it too.
 
 **A coordinator's sessions.** `Coordinators.startSessions` starts sessions for a coordinator, each in a new worktree of
 the coordinator's folder ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). Nothing in the app
-calls it yet. `makeWorktrees` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then
-makes the branches and worktrees in the profile's `worktrees` folder, one git command at a time. When one fails it takes
-back those it made, and no session starts. `Sessions.startFor` then starts each in the mode and on the model kept with the
+calls it yet. `Worktrees.make` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then
+makes the branches and worktrees in the profile's `worktrees` folder, one git command at a time. When one fails,
+the coordinator is archived or MoonVane quits meanwhile, it takes back those it made, and no session starts. `Sessions.startFor` then starts each in the mode and on the model kept with the
 coordinator. One whose process fails keeps its row, and the others go on.
 
 `Sessions` keeps which coordinator started a session (`startedBy`) until that coordinator is archived.

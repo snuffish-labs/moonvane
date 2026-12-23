@@ -80,7 +80,7 @@ import {
   staysInWindow,
 } from "./app/shell.js";
 import { Coordinators } from "./coordinator/coordinator.js";
-import { worktreeRepository } from "./coordinator/worktrees.js";
+import { Worktrees, worktreeRepository } from "./coordinator/worktrees.js";
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
@@ -904,6 +904,7 @@ const yourPulls = (): InboxPull[] | null => yourPullsOf(devOps.state());
 
 /** Where the sessions a coordinator starts get their worktrees. */
 const worktreesDir = () => join(app.getPath("userData"), "worktrees");
+const worktrees = new Worktrees(worktreesDir());
 
 let sessions: Sessions | null = null;
 /** What a coordinator is told of its repository's sessions (decision 0071). */
@@ -912,7 +913,7 @@ const coordinators = new Coordinators({
   nameOf: (id) => sessionMeta(id).sessionName,
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
-  worktrees: worktreesDir(),
+  worktrees,
 });
 let sessionPool: SessionPool | null = null;
 
@@ -942,7 +943,7 @@ const quitSequence = new QuitSequence({
     const active = sessions;
     const stops = (active?.list() ?? []).map((s) => Promise.resolve().then(() => active?.stop(s.id)));
     // Quitting before a host has ended would cut off its stop, and leave Claude Code running.
-    return Promise.allSettled([...stops, readOnlyHosts.dispose()]).then(() => undefined);
+    return Promise.allSettled([...stops, readOnlyHosts.dispose(), worktrees.stop()]).then(() => undefined);
   },
   disposePool: () => sessionPool?.dispose(),
   flushStores: () => Promise.allSettled([workspaceStore.flushed(), settingsStore.flushed()]).then(() => undefined),

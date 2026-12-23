@@ -129,7 +129,8 @@ describe("shell.ts", () => {
 
   it("tells a session's host that a coordinator started it, and whose worktree its folder is", () => {
     const start = { resume: null, mode: "plan", model: null, from: null, readOnly: false, coordinator: false } as const;
-    expect(sessionArgs([], { ...start, startedByCoordinator: true }, "/work/shop-web")).toEqual([
+    // Not where the launch starts: that would run every one of them on one past conversation, in its folder.
+    expect(sessionArgs(["--fork", "abc"], { ...start, startedByCoordinator: true }, "/work/shop-web")).toEqual([
       ...["--permission-mode", "plan", "--started-by-coordinator", "--worktree-of", "/work/shop-web"],
     ]);
   });

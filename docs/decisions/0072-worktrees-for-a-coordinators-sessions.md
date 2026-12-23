@@ -23,12 +23,16 @@ time a coordinator starts sessions.
 - Each gets a new branch at the HEAD of the coordinator's folder. Nothing is fetched, and the branch follows none,
   whatever `branch.autoSetupMerge` says, so a push can't go to the branch it started from.
 - All sessions of a start are checked before anything is made, and one that can't have its worktree stops them all. When
-  git fails halfway, as on a full disk, MoonVane removes the worktrees and branches it made for that start: nothing ran
-  in them, and left behind they would make the same start fail again.
+  git fails halfway, as on a full disk, or the coordinator is archived or MoonVane quits meanwhile, MoonVane removes the
+  worktrees and branches it made for that start: nothing ran in them, and left behind they would make the same start
+  fail again.
 - The branch is made in a command of its own, before the worktree. Then MoonVane knows that the branch is its own to
   take back, and never deletes one you made a moment earlier.
-- The repository's git hooks don't run. A `post-checkout` hook would run outside any session and any approval, and a
-  session can write one.
+- The repository's git hooks and its `core.fsmonitor` command don't run. They would run outside any session and any
+  approval, and a session can set one. The repository's checkout filters do run, since Git LFS is one: without them the
+  worktree would have the wrong files. They run in every checkout you make yourself, too.
+- A submodule, or a clone whose git folder is elsewhere, is refused. Its worktrees name that git folder as their
+  repository, so MoonVane couldn't tell that they belong to the folder you trusted.
 
 ### Why trust carries to them
 
@@ -52,4 +56,6 @@ A worktree you made yourself asks as before. Nothing but its files tells it apar
 - What 0011 leaves out of the fingerprint stays out: the text of `CLAUDE.md`, skills, agents and commands, and the
   scripts a hook runs, come from the worktree's branch.
 - Forget in Settings › Permissions covers the worktrees too, from each one's next start.
+- A crash, or a quit that takes too long, while worktrees are made leaves them in the profile, and the next start of the
+  same branch says that the branch is there already.
 - A repository that sets itself up in a `post-checkout` hook gets worktrees without that.

@@ -15,12 +15,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { makeWorktrees, worktreeRepository } from "../../../src/main/coordinator/worktrees.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Worktrees, worktreeRepository } from "../../../src/main/coordinator/worktrees.js";
 
 let top: string;
 let root: string;
 let web: string;
+let worktrees: Worktrees;
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@example.com", ...args], {
@@ -41,6 +42,7 @@ beforeEach(() => {
   top = realpathSync(mkdtempSync(join(tmpdir(), "moonvane-worktrees-")));
   root = join(top, "profile", "worktrees");
   web = repo(join(top, "code", "shop-web"));
+  worktrees = new Worktrees(root);
 });
 afterEach(() => rmSync(top, { recursive: true, force: true }));
 
@@ -55,12 +57,13 @@ const left = () => ({
       .split("\n")
       .filter((l) => l.startsWith("worktree ")).length - 1,
 });
+const make = (list: ReturnType<typeof wanted>[]) => worktrees.make(list, () => undefined);
 const NOTHING = { branches: [], worktrees: 0 };
 
 describe("making worktrees", () => {
   it("makes one each on a new branch at the folder's HEAD, in the profile, by repository and branch", async () => {
     git(web, "config", "branch.autoSetupMerge", "always");
-    const made = await makeWorktrees(root, [
+    const made = await make([
       wanted("Date filter", "lanes/4211-date-filter"),
       wanted("Timeouts", "lanes/4215-timeouts"),
     ]);
@@ -74,9 +77,7 @@ describe("making worktrees", () => {
       expect(git(folder, "for-each-ref", "--format=%(upstream)", `refs/heads/${branch}`)).toBe("");
     }
     // A repository of the same name elsewhere keeps its own.
-    const [other] = await makeWorktrees(root, [
-      wanted("Date filter", "lanes/4211-date-filter", repo(join(top, "old", "shop-web"))),
-    ]);
+    const [other] = await make([wanted("Date filter", "lanes/4211-date-filter", repo(join(top, "old", "shop-web")))]);
     expect(other?.folder).not.toBe(made[0]?.folder);
   });
 
@@ -84,7 +85,7 @@ describe("making worktrees", () => {
     const tree = join(top, "code", "shop-web-next");
     git(web, "worktree", "add", "-q", "-b", "next", tree);
     git(tree, "commit", "-q", "--allow-empty", "-m", "Second");
-    const [made] = await makeWorktrees(root, [wanted("Date filter", "lanes/4211", tree)]);
+    const [made] = await make([wanted("Date filter", "lanes/4211", tree)]);
     expect(git(made?.folder ?? "", "rev-parse", "HEAD")).toBe(git(tree, "rev-parse", "HEAD"));
   });
 
@@ -116,7 +117,7 @@ describe("making worktrees", () => {
       [wanted("Timeouts", "lanes/4215", empty), /empty has no commit to branch from yet/],
     ];
     for (const [second, why] of cases) {
-      await expect(makeWorktrees(root, [wanted("Date filter", "lanes/4211"), second])).rejects.toThrow(why);
+      await expect(make([wanted("Date filter", "lanes/4211"), second])).rejects.toThrow(why);
       expect(left()).toEqual(kept);
     }
     expect(existsSync(root)).toBe(false);
@@ -140,43 +141,68 @@ describe("making worktrees", () => {
 
   it("takes back what it made when git fails on a later one, so the same start works afterwards", async () => {
     failSecond();
-    await expect(makeWorktrees(root, three())).rejects.toThrow(/^Two: git worktree failed in .*a\.big/s);
+    await expect(make(three())).rejects.toThrow(/^Two: git reset failed in .*a\.big/s);
     expect(left()).toEqual(NOTHING);
     expect(readdirSync(join(root, readdirSync(root)[0] ?? ""))).toEqual([]);
-    expect(await makeWorktrees(root, three())).toHaveLength(3);
+    expect(await make(three())).toHaveLength(3);
   });
 
   it("says what it couldn't take back", async () => {
     failSecond(`git -C "${web}" worktree lock "$(echo "${root}"/*/lanes-1)"`);
-    await expect(makeWorktrees(root, three())).rejects.toThrow(/^Two: .*couldn't take back .*locked/s);
+    await expect(make(three())).rejects.toThrow(/^Two: .*couldn't take back .*locked/s);
     expect(left()).toEqual({ branches: ["lanes/1"], worktrees: 1 });
   });
 
-  it("runs none of the repository's hooks", async () => {
+  it("takes back what it made when they are no longer wanted, and when MoonVane quits meanwhile", async () => {
+    const gone = () => {
+      throw new Error("Archived");
+    };
+    await expect(worktrees.make(three(), gone)).rejects.toThrow("Archived");
+    expect(left()).toEqual(NOTHING);
+    // It quits while the second one's files are written, which would never end.
+    const waits = join(top, "waits");
+    failSecond(`touch "${waits}"; exec sleep 60`);
+    const making = expect(make(three())).rejects.toThrow("Two: MoonVane is quitting, so nothing started.");
+    await vi.waitFor(() => expect(existsSync(waits)).toBe(true), { timeout: 10_000 });
+    await worktrees.stop();
+    await making;
+    expect(left()).toEqual(NOTHING);
+    expect(readdirSync(join(root, readdirSync(root)[0] ?? ""))).toEqual([]);
+  });
+
+  it("refuses a submodule, whose worktrees couldn't be told to be its own", async () => {
+    git(web, "-c", "protocol.file.allow=always", "submodule", "add", "-q", repo(join(top, "code", "kit")), "kit");
+    await expect(make([wanted("Date filter", "lanes/4211", join(web, "kit"))])).rejects.toThrow(
+      /kit keeps its git folder elsewhere, as a submodule does/,
+    );
+  });
+
+  it("runs neither the repository's hooks nor its file monitor", async () => {
     const ran = join(top, "ran");
     const hook = join(web, ".git", "hooks", "post-checkout");
     writeFileSync(hook, `#!/bin/sh\ntouch "${ran}"\n`);
     chmodSync(hook, 0o755);
-    await makeWorktrees(root, [wanted("Date filter", "lanes/4211")]);
+    git(web, "config", "core.fsmonitor", hook);
+    await make([wanted("Date filter", "lanes/4211")]);
     expect(existsSync(ran)).toBe(false);
   });
 
   it("makes one start's at a time, so a second for the same branch is refused and the first one's stay", async () => {
     const [first, second] = await Promise.allSettled([
-      makeWorktrees(root, [wanted("Date filter", "lanes/4211"), wanted("Timeouts", "lanes/4215")]),
-      makeWorktrees(root, [wanted("Again", "lanes/4215")]),
+      make([wanted("Date filter", "lanes/4211"), wanted("Timeouts", "lanes/4215")]),
+      make([wanted("Again", "lanes/4215")]),
     ]);
     expect(first.status).toBe("fulfilled");
     expect(second).toMatchObject({ reason: { message: "Again: There is already a branch lanes/4215." } });
     expect(left()).toEqual({ branches: ["lanes/4211", "lanes/4215"], worktrees: 2 });
     // One that failed doesn't hold up the next.
-    expect(await makeWorktrees(root, [wanted("Again", "lanes/4220")])).toHaveLength(1);
+    expect(await make([wanted("Again", "lanes/4220")])).toHaveLength(1);
   });
 });
 
 describe("whose worktree a folder is", () => {
   async function made() {
-    const [one] = await makeWorktrees(root, [wanted("Date filter", "lanes/4211")]);
+    const [one] = await make([wanted("Date filter", "lanes/4211")]);
     return one?.folder ?? "";
   }
 

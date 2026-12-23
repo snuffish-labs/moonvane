@@ -7,6 +7,7 @@ import type { MainMsg } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
+import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
 
 /** A session's host process, which is ready at once: what crosses the process boundary is faked, nothing else. */
@@ -78,7 +79,7 @@ function setup() {
     nameOf: (id) => sessions.list().find((s) => s.id === id)?.title ?? "untitled",
     cardWaits: (id) => cards.has(id),
     conversation,
-    worktrees: join(root, "worktrees"),
+    worktrees: new Worktrees(join(root, "worktrees")),
   });
   const say = (id: string, msg: object) => forked.get(id)?.say(msg);
   /** What session `id` hears back when it calls a tool. */
@@ -215,6 +216,19 @@ describe("a coordinator's sessions", () => {
       coordinators.startSessions(id, [wanted, { name: "Timeouts", folder: api, branch: "lanes/4215" }]),
     ).rejects.toThrow(`Timeouts: ${api} isn't this coordinator's folder.`);
     expect(sessions.list()).toHaveLength(2);
+    expect(String(git(web, "branch", "--list", "lanes/*"))).toBe("");
+  });
+
+  it("leave no worktree when the coordinator is archived while they are made", async () => {
+    const web = repo("shop-web");
+    const { sessions, coordinators } = setup();
+    const id = await coordinators.start(web, PICKS);
+    const starting = coordinators.startSessions(id, [{ name: "Date filter", folder: web, branch: "lanes/4211" }]);
+    await Promise.all([
+      expect(starting).rejects.toThrow("The coordinator was archived meanwhile, so nothing started."),
+      sessions.archive(id),
+    ]);
+    expect(sessions.list()).toEqual([]);
     expect(String(git(web, "branch", "--list", "lanes/*"))).toBe("");
   });
 

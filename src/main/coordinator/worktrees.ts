@@ -18,21 +18,23 @@ const GIT_TIMEOUT_MS = 120_000;
 /** Room for the names of every branch of a big repository. */
 const MAX_OUTPUT = 16 * 1024 * 1024;
 
-function git(cwd: string, args: string[]): Promise<string> {
+function git(cwd: string, args: string[], signal?: AbortSignal): Promise<string> {
   return new Promise((done, fail) => {
     execFile(
       "git",
-      // No hooks: a session can write one, and here it would run without anyone having allowed it.
-      ["-C", cwd, "-c", "core.hooksPath=/dev/null", ...args],
+      // Neither hooks nor a file monitor: a session can set one, and here it would run without anyone having allowed it.
+      ["-C", cwd, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args],
       // Never asks on a terminal for a password, as a checkout that fetches large files could.
       {
         encoding: "utf8",
         maxBuffer: MAX_OUTPUT,
         timeout: GIT_TIMEOUT_MS,
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+        ...(signal ? { signal } : {}),
       },
       (err, out, stderr) => {
         if (!err) return done(out);
+        if (signal?.aborted) return fail(new Error("MoonVane is quitting, so nothing started."));
         const why = err.killed ? `it didn't finish within ${GIT_TIMEOUT_MS / 1000} s` : stderr.trim() || err.message;
         fail(new Error(`git ${args[0]} failed in ${cwd}: ${why}`));
       },
@@ -46,35 +48,47 @@ const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(e
 const folderOf = (repository: string) =>
   `${basename(repository)}-${createHash("sha256").update(repository).digest("hex").slice(0, 8)}`;
 
-/** The last start's work: each waits for the one before, so git never runs twice at once in a repository. */
-let last: Promise<unknown> = Promise.resolve();
+/** The worktrees MoonVane makes in one folder of the profile, `root`. */
+export class Worktrees {
+  /** The last start's work: each waits for the one before, so git never runs twice at once in a repository. */
+  #last: Promise<unknown> = Promise.resolve();
+  #quitting = new AbortController();
 
-/**
- * Makes a worktree in `root` for each of `wanted`, on a new branch at its folder's HEAD, and gives each back with the
- * worktree as its `folder`. Checks all of them first. Rejects with the name of the session that failed and why, and then
- * none is left: what was made before it goes again, so the same start can be tried once more.
- */
-export function makeWorktrees(root: string, wanted: readonly Wanted[]): Promise<Wanted[]> {
-  const made = last.then(() => makeAll(root, wanted));
-  last = made.catch(() => undefined);
-  return made;
-}
+  constructor(private readonly root: string) {}
 
-async function makeAll(root: string, wanted: readonly Wanted[]): Promise<Wanted[]> {
-  const planned: Planned[] = [];
-  for (const w of wanted) planned.push(await about(w, plan(root, w, planned)));
-  const undo: (() => Promise<unknown>)[] = [];
-  for (const p of planned) {
+  /**
+   * Makes a worktree for each of `wanted`, on a new branch at its folder's HEAD, and gives each back with the worktree
+   * as its `folder`. Checks all of them first. Rejects with the name of the session that failed and why, and then none
+   * is left: what was made before it goes again, so the same start can be tried once more. The same when `stillWanted`,
+   * asked once all are made, throws.
+   */
+  make(wanted: readonly Wanted[], stillWanted: () => void): Promise<Wanted[]> {
+    const made = this.#last.then(() => this.#make(wanted, stillWanted));
+    this.#last = made.catch(() => undefined);
+    return made;
+  }
+
+  /** For quitting: stops a start that is under way, and resolves once what it had made is gone. */
+  stop(): Promise<unknown> {
+    this.#quitting.abort();
+    return this.#last;
+  }
+
+  async #make(wanted: readonly Wanted[], stillWanted: () => void): Promise<Wanted[]> {
+    const planned: Planned[] = [];
+    for (const w of wanted) planned.push(await about(w, plan(this.root, w, planned)));
+    const undo: (() => Promise<unknown>)[] = [];
     try {
-      await make(p, undo);
+      for (const p of planned) await about(p, makeOne(p, undo, this.#quitting.signal));
+      stillWanted();
     } catch (err) {
       const left: string[] = [];
       for (const step of undo.reverse()) await step().catch((e: unknown) => left.push(errorOf(e)));
       const also = left.length > 0 ? ` MoonVane couldn't take back all it had made: ${left.join(" ")}` : "";
       throw new Error(`${errorOf(err)}${also}`);
     }
+    return planned.map(({ name, dir, branch }) => ({ name, folder: dir, branch }));
   }
-  return planned.map(({ name, dir, branch }) => ({ name, folder: dir, branch }));
 }
 
 /** What `done` gives, its error starting with the session's name. */
@@ -92,9 +106,14 @@ function clash(a: string, b: string): boolean {
 /** Checks that `wanted` can have its worktree beside those `before` it, and says where it goes. Changes nothing. */
 async function plan(root: string, wanted: Wanted, before: readonly Planned[]): Promise<Planned> {
   const { folder, branch } = wanted;
-  await git(folder, ["rev-parse", "--show-toplevel"]).catch((err: unknown) => {
+  const found = await git(folder, ["rev-parse", "--show-toplevel", "--git-common-dir"]).catch((err: unknown) => {
     throw new Error(`${folder} isn't a git checkout: ${errorOf(err)}`);
   });
+  const common = onDisk(resolve(folder, found.trim().split("\n").at(-1) ?? ""));
+  const repository = repositoryIn(folder);
+  // Its worktrees would name that git folder as their repository, so nothing could tell that they are this one's.
+  if (repository !== (basename(common) === ".git" ? dirname(common) : common))
+    throw new Error(`${folder} keeps its git folder elsewhere, as a submodule does, so it can't have worktrees here.`);
   // It prints the branch a name stands for: `@{-1}` is the one before, and no name of its own.
   const valid = await git(folder, ["check-ref-format", "--branch", branch]).then(
     (name) => name.trim() === branch,
@@ -108,7 +127,6 @@ async function plan(root: string, wanted: Wanted, before: readonly Planned[]): P
   const taken = branches.find((b) => b && clash(b, branch));
   if (taken === branch) throw new Error(`There is already a branch ${branch}.`);
   if (taken) throw new Error(`Git can't keep a branch ${branch} beside ${taken}, which is there already.`);
-  const repository = repositoryIn(folder);
   const twin = before.find((p) => p.repository === repository && clash(p.branch, branch));
   if (twin) throw new Error(`Its branch ${branch} clashes with ${twin.branch}, the branch of ${twin.name}.`);
   const dir = join(root, folderOf(repository), branch.replaceAll("/", "-"));
@@ -119,14 +137,16 @@ async function plan(root: string, wanted: Wanted, before: readonly Planned[]): P
 }
 
 /** Makes one, noting in `undo` how to take back each thing it made. */
-async function make(planned: Planned, undo: (() => Promise<unknown>)[]): Promise<void> {
+async function makeOne(planned: Planned, undo: (() => Promise<unknown>)[], signal: AbortSignal): Promise<void> {
   const { folder, branch, dir } = planned;
   // The branch in a command of its own: when that fails the branch isn't MoonVane's, and taking it back would delete
   // yours. Without a branch to follow, whatever git's settings say, or a push could go to the one it started from.
-  await about(planned, git(folder, ["branch", "--no-track", branch, "HEAD"]));
+  await git(folder, ["branch", "--no-track", branch, "HEAD"], signal);
   undo.push(() => git(folder, ["branch", "-D", branch]));
-  await about(planned, git(folder, ["worktree", "add", "--quiet", dir, branch]));
+  await git(folder, ["worktree", "add", "--quiet", "--no-checkout", dir, branch], signal);
   undo.push(() => git(folder, ["worktree", "remove", "--force", dir]));
+  // The files last, by a git that writes them itself: one that `worktree add` starts would go on after a timeout.
+  await git(dir, ["reset", "--quiet", "--hard"], signal);
 }
 
 /**
