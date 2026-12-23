@@ -1933,6 +1933,14 @@ describe("a work item you open", () => {
         },
       ],
       ["/shop/_apis/connectionData", () => Response.json({ authenticatedUser: { id: "me" } })],
+      [
+        "/workitemtypes/Task?",
+        () =>
+          Response.json({
+            states: [...states, { name: "Done", category: "Completed" }],
+            transitions: { Doing: [{ to: "Done" }], Done: [{ to: "Doing" }] },
+          }),
+      ],
       ["/workitemtypes?", () => Response.json({ value: [{ name: "Task", states }] })],
       ["/comments?", () => Response.json({ comments: [] })],
       ["/workitems/9012?", () => Response.json({ rev: 1, fields: { ...fields, "System.Title": "Retry" } })],
@@ -1972,7 +1980,14 @@ describe("a work item you open", () => {
 
     up = false;
     const move = { what: "state" as const, rev: 1, from: "Doing", to: "Done", comment: null, filled: [] };
+    // Where it can go was read with it, before the restart too.
+    expect(await next.d.itemStates(KEY)).toEqual([
+      { name: "Doing", category: "inProgress" },
+      { name: "Done", category: "finished" },
+    ]);
     expect(await next.d.change(KEY, move)).toEqual({ state: "waits" });
+    // The next move starts where the one that waits ends.
+    expect(await next.d.itemStates(KEY)).toEqual([{ name: "Done", category: "finished" }]);
     up = true;
     // Back online, the next one comes after it rather than before.
     expect(await next.d.comment(KEY, { draft: "g", text: "Moved", mentions: [] })).toEqual({ state: "waits" });
@@ -1981,7 +1996,11 @@ describe("a work item you open", () => {
 
     up = false;
     expect(await next.d.comment(KEY, { draft: "f", text: "Later", mentions: [] })).toEqual({ state: "waits" });
-    await next.d.signOut();
+    expect(await next.d.signOut(0)).toBe(1);
+    // Not as many as you were told.
+    expect(await next.d.signOut(2)).toBe(1);
+    expect(next.d.waiting()).toHaveLength(1);
+    expect(await next.d.signOut(1)).toBe(0);
     expect(next.d.waiting()).toEqual([]);
     expect(existsSync(join(first.profile, "devops-outbox.json"))).toBe(false);
   });

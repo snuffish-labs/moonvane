@@ -145,10 +145,24 @@ export class Outbox {
     }));
   }
 
+  /** Whether nothing waits that someone else than `account` approved. */
+  isFor(account: string): boolean {
+    return this.#kept === null || this.#kept.account === account;
+  }
+
   /** Whether one for the item is to go out, which the next one comes after. */
   isNext(item: WorkItemKey): boolean {
     const [first] = this.waiting().filter((w) => isSameItem(w, item));
     return first !== undefined && (first.held === null || first.held.why === "going");
+  }
+
+  /** The state the item has once all that waits for it is out; null when none of it moves the item, or it is held. */
+  stateAfter(item: WorkItemKey): string | null {
+    if (!this.isNext(item)) return null;
+    const moves = this.waiting().flatMap((w) =>
+      isSameItem(w, item) && "change" in w.approved && w.approved.change.what === "state" ? [w.approved.change.to] : [],
+    );
+    return moves.at(-1) ?? null;
   }
 
   /** Rejects when it is too late. */

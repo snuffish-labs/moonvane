@@ -56,6 +56,11 @@ describe.each([
       await page.getByRole("button", { name: section.title, exact: true }).click();
       await page.getByRole("heading", { level: 1, name: section.title }).waitFor();
       await page.screenshot({ path: resolve(shots, `settings-${section.id}-${mode}.png`) });
+      if (section.id === "accounts") {
+        await page.getByRole("button", { name: "Sign out", exact: true }).click();
+        await page.getByText("2 changes still wait to go out").waitFor();
+        await page.screenshot({ path: resolve(shots, `settings-sign-out-${mode}.png`) });
+      }
       // A string script: tests typecheck without the DOM lib's window.axe.
       const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
       issues.push(

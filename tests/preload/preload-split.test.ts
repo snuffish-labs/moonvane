@@ -277,8 +277,8 @@ describe("preload-settings.cts (Settings window minimal bridge)", () => {
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "devops:account", args: [] });
     void env.bridge.settings.devOps.signIn({ kind: "cli" });
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "devops:sign-in", args: [{ kind: "cli" }] });
-    void env.bridge.settings.devOps.signOut();
-    expect(env.invokeCalls.at(-1)).toEqual({ channel: "devops:sign-out", args: [] });
+    void env.bridge.settings.devOps.signOut(2);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "devops:sign-out", args: [2] });
   });
 });
 

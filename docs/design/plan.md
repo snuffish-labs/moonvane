@@ -1168,7 +1168,7 @@ Sending, always after an approval:
 - ✓ **DO13.** Edit a work item's text, and see its history
   ([#1132](https://github.com/snuffish-labs/moonvane/issues/1132)).
 
-- **DO14.** Hold approved changes while offline
+- ✓ **DO14.** Hold approved changes while offline
   ([#1133](https://github.com/snuffish-labs/moonvane/issues/1133)).
 
 With Claude:

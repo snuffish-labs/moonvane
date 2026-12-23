@@ -1,19 +1,21 @@
 // @vitest-environment jsdom
 
-import type {
-  KnownSprint,
-  Moved,
-  Sprint,
-  SprintChoice,
-  SprintItem,
-  SprintName,
-  SprintRead,
-  SprintWork,
-  Team,
-  TeamChoices,
-  Teammate,
-  Work,
-  WorkItemDetails,
+import {
+  type KnownItem,
+  type KnownSprint,
+  type Moved,
+  type Sprint,
+  type SprintChoice,
+  type SprintItem,
+  type SprintName,
+  type SprintRead,
+  type SprintWork,
+  type Team,
+  type TeamChoices,
+  type Teammate,
+  UNREACHABLE,
+  type Work,
+  type WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
@@ -160,7 +162,7 @@ async function show(...answers: (SprintRead | Error)[]) {
   const words = { onWords: vi.fn(), onError: vi.fn(), onSignIn: vi.fn() };
   const claude = { sessions: [], onStart: vi.fn(), onSession: vi.fn() };
   const items = {
-    known: async () => null,
+    known: vi.fn(async (): Promise<KnownItem | null> => null),
     read: vi.fn((): Promise<WorkItemDetails> => new Promise(() => {})),
     start: vi.fn(),
     picture: vi.fn(),
@@ -615,6 +617,29 @@ it("starts a session from a task on the board with S, and names the board's own 
   expect(screen.getByText("next column, previous")).toBeTruthy();
   await press("s");
   expect(onStart).toHaveBeenLastCalledWith({ organization: TEAM.organization, id: 11 });
+});
+
+it("moves a task without network from what was last read of it", async () => {
+  const { items, onError } = await show(readOf(boardSprint()));
+  items.read.mockRejectedValue(new Error("Azure DevOps answered 500"));
+  items.states.mockResolvedValue([{ name: "In test", category: "inProgress" }]);
+  await press("b");
+  await press("m");
+  expect(await screen.findByText(/Couldn't read where it can go/)).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("menu", { hidden: true }), { key: "Escape" });
+  items.known.mockResolvedValue({ at: "", item: { ...details(11), title: "Task 11", state: "New" } });
+  await press("m");
+  // Any other failure shows, rather than what is old.
+  expect(await screen.findByText(/answered 500/)).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("menu", { hidden: true }), { key: "Escape" });
+  items.read.mockRejectedValue(new Error(UNREACHABLE));
+  items.move.mockResolvedValue({ state: "waits" });
+  await press("m");
+  fireEvent.click(await screen.findByRole("menuitem", { name: /In test/, hidden: true }));
+  fireEvent.click(screen.getByRole("button", { name: /^Send 1 change/ }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(items.move).toHaveBeenCalledTimes(1);
+  expect(onError).not.toHaveBeenCalled();
 });
 
 /** The board, with task 11 at the sheet that moves it from Ready to Test, whose Send is answered with `answer`. */

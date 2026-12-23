@@ -319,7 +319,8 @@ export type DevOpsBridge = {
   account(): Promise<DevOpsState>;
   /** Checks the sign-in with Azure DevOps, then keeps it in place of any other; rejects, keeping nothing, if refused. */
   signIn(signIn: DevOpsSignIn): Promise<DevOpsState>;
-  signOut(): Promise<void>;
+  /** Gives how many changes you approved still wait to go out, which stops it unless `drops` is that many; 0 once you are signed out. */
+  signOut(drops: number): Promise<number>;
   /** The teams you can follow, yours first in each organization. */
   teams(): Promise<TeamChoices>;
 };

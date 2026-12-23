@@ -2,7 +2,7 @@
 // columns of the team's own taskboard. A task opens its page; M moves the picked one (plan DO12, board
 // sprint-board-move), which stays where it is until Azure DevOps has taken it.
 
-import type { Sprint, SprintItem, SprintWork } from "@moonvane/azure-devops/protocol";
+import { type Sprint, type SprintItem, type SprintWork, UNREACHABLE } from "@moonvane/azure-devops/protocol";
 import {
   type ComponentProps,
   type KeyboardEvent,
@@ -22,6 +22,8 @@ import { asksFor } from "./keys.js";
 import { TaskCard } from "./TaskCard.js";
 import "./board.css";
 
+const isOffline = (err: unknown) => errorText(err) === UNREACHABLE;
+
 /** From here on every column stands beside the others, and what is done shows. */
 const ULTRAWIDE = "(min-width: 2200px)";
 
@@ -37,7 +39,10 @@ function useUltrawide(): boolean {
 }
 
 export type Sending = {
-  items: Pick<ItemsBridge, "read" | "states" | "sprints" | "move" | "edit" | "split" | "teammates" | "createTasks">;
+  items: Pick<
+    ItemsBridge,
+    "read" | "known" | "states" | "sprints" | "move" | "edit" | "split" | "teammates" | "createTasks"
+  >;
   /** A task may have moved, or be new. */
   onSent: () => void;
   onLate: (why: string) => void;
@@ -162,9 +167,10 @@ export function Board(props: {
     onChanged: (item) => {
       sending.onSent();
       // Main moves only an item it has read with this sign-in, so Try again needs it read.
-      sending.items
-        .read(item)
-        .catch((err: unknown) => sending.onLate(`Couldn't read #${item.id} again: ${errorText(err)}`));
+      sending.items.read(item).catch((err: unknown) => {
+        // Without network the move waits, which the DevOps area shows.
+        if (!isOffline(err)) sending.onLate(`Couldn't read #${item.id} again: ${errorText(err)}`);
+      });
     },
     onLate: sending.onLate,
     onClosed: toPicked,
@@ -181,7 +187,14 @@ export function Board(props: {
       move={(id) => (
         <MoveTask
           items={sending.items}
-          load={() => sending.items.read({ organization, id })}
+          load={() =>
+            sending.items.read({ organization, id }).catch(async (err: unknown) => {
+              // Without network it moves from what was last read of it, and Azure DevOps refuses it if that is old.
+              const known = isOffline(err) ? await sending.items.known({ organization, id }) : null;
+              if (known) return known.item;
+              throw err;
+            })
+          }
           onPick={ask}
           onClosed={toPicked}
         />

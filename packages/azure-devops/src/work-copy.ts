@@ -4,6 +4,7 @@
 import { rename, rm } from "node:fs/promises";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { type KnownItem, knownItemsOf } from "./known-items.js";
+import type { TypeStates } from "./moves.js";
 import type { KnownSprint, SprintCategory, SyncFailure, WorkItemRow } from "./protocol.js";
 
 export type WorkCopy = {
@@ -18,6 +19,8 @@ export type WorkCopy = {
   sprint: KnownSprint | null;
   /** The items opened last, the newest at the end. */
   opened: KnownItem[];
+  /** Where the types of the items opened can go, by `typeKey`. */
+  types: Record<string, TypeStates>;
 };
 
 const TEXTS = ["organization", "project", "type", "title", "state", "sprint", "changed", "url"];
@@ -80,6 +83,17 @@ function isKnownSprint(v: unknown): v is KnownSprint {
   );
 }
 
+const isTypeStates = (v: unknown): v is TypeStates =>
+  isObject(v) &&
+  Array.isArray(v.states) &&
+  v.states.every((s) => isObject(s) && hasTexts(s, ["name"])) &&
+  isObject(v.next) &&
+  Object.values(v.next).every((to) => Array.isArray(to) && to.every((t) => typeof t === "string"));
+
+/** Those that are whole; one that isn't is read again when an item of its type is. */
+const typesOf = (v: unknown) =>
+  Object.fromEntries(Object.entries(isObject(v) ? v : {}).filter((e): e is [string, TypeStates] => isTypeStates(e[1])));
+
 function copyOf(data: unknown): WorkCopy {
   if (isObject(data)) {
     const { account, at, items, failures } = data;
@@ -88,7 +102,15 @@ function copyOf(data: unknown): WorkCopy {
     const rows = Array.isArray(items) && items.every(isRow) ? items : null;
     const failed = Array.isArray(failures) && failures.every(isFailure) ? failures : null;
     if (typeof account === "string" && isTime(at) && rows && failed && (sprint === null || isKnownSprint(sprint)))
-      return { account, at, items: rows, failures: failed, sprint, opened: knownItemsOf(data.opened) };
+      return {
+        account,
+        at,
+        items: rows,
+        failures: failed,
+        sprint,
+        opened: knownItemsOf(data.opened),
+        types: typesOf(data.types),
+      };
   }
   throw new Error("it isn't a copy of work items");
 }
