@@ -19,7 +19,8 @@ export type SessionControl = {
 export type SessionAgent = {
   /** Model, mode and effort switching; absent on agents that cannot switch. */
   control?: SessionControl;
-  send: (text: string, runId?: string, images?: ImageInput[], uuid?: string) => void;
+  /** `composed`: MoonVane wrote the text, so nothing in it is a command or a file to attach. */
+  send: (text: string, runId?: string, images?: ImageInput[], uuid?: string, composed?: boolean) => void;
   /** Sends a message into the running turn, which Claude reads at its next step; absent on agents that cannot. */
   steer?: (text: string, images?: ImageInput[], uuid?: string) => void;
   /** Adds a message to the conversation without starting a turn. */

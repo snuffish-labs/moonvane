@@ -140,13 +140,17 @@ export type SurfaceOutcome = {
 /**
  * What MoonVane's main process sends a session host: an answer, a surface reply, a new tab of the session for the
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text,
- * what a feed reads, what a coordinator's tool asked for, or `plan` once the session runs a phase of a plan, so it holds
- * its first automatic compact (plan HO4d).
+ * what a feed reads, what a coordinator's tool asked for, what MoonVane says to Claude, or `plan` once the session runs a
+ * phase of a plan, so it holds its first automatic compact (plan HO4d).
  */
 export type MainMsg =
-  AnswerMsg | SurfaceReplyMsg | FeedMsg | CoordinatedMsg | ContextMsg | { type: "tab" } | { type: "plan" };
+  AnswerMsg | SurfaceReplyMsg | FeedMsg | CoordinatedMsg | ContextMsg | SayMsg | { type: "tab" } | { type: "plan" };
 /** What Claude should know before its first turn: it joins the conversation, and Claude isn't asked to answer it. */
 export type ContextMsg = { type: "context"; id: string; text: string };
+/** What MoonVane says to a session in the user's place (decision 0073): it starts a turn, after the one that runs. */
+export type SayMsg = { type: "say"; text: string; by: SaidBy };
+/** Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so. */
+export type SaidBy = { who: "coordinator" | "moonvane"; label: string };
 /** What a feed main reads shows now, for the session host's `ask`. */
 export type FeedMsg = { type: "feed"; ask: number; value: Record<string, unknown> };
 /** Main's answer to a coordinator's `ask`: what the tool returns, or why main refused it, which the model reads. */
@@ -438,6 +442,21 @@ export function contextMsgOf(data: unknown): ContextMsg | null {
   return type === "context" && typeof id === "string" && typeof text === "string" ? { type, id, text } : null;
 }
 
+/** Who wrote a message, from main or from the file that keeps it; null for anything else. */
+export function saidByOf(data: unknown): SaidBy | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { who, label } = data as Record<string, unknown>;
+  return (who === "coordinator" || who === "moonvane") && typeof label === "string" ? { who, label } : null;
+}
+
+/** What main says to a session, checked where it enters the host; null for anything else. */
+export function sayMsgOf(data: unknown): SayMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, text, by } = data as Record<string, unknown>;
+  const said = saidByOf(by);
+  return type === "say" && typeof text === "string" && said ? { type, text, by: said } : null;
+}
+
 /** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */
 export function poolMainMsgOf(data: unknown): PoolMainMsg | null {
   if (typeof data !== "object" || data === null) return null;
@@ -574,6 +593,8 @@ export type TurnEnd = "done" | "stopped" | "error";
 export const STOPPED_WAITING = "The user stopped the turn.";
 /** Metadata flag on a user message sent into a running turn: it belongs to that turn. */
 export const STEERED_FLAG = "mvSteered";
+/** Metadata flag on a user message that MoonVane sent in the user's place: who wrote it (a SaidBy under the flag). */
+export const SAID_FLAG = "mvSaid";
 export type BashResult = { command: string; output: string; exitCode: number | null; timedOut: boolean };
 
 /** Permission modes a session starts in or switches to; bypassPermissions and dontAsk are left out on purpose. */
@@ -650,7 +671,12 @@ export type StoredSession = {
 export type RecentFolder = { path: string; name: string; lastUsed: number; sessions: number };
 
 /** One message of a past session's preview, as plain text. */
-export type PreviewLine = { role: "user" | "assistant"; text: string };
+export type PreviewLine = {
+  role: "user" | "assistant";
+  text: string;
+  /** Who wrote it, when it stands as the user's but isn't. */
+  by?: SaidBy;
+};
 
 /** History's preview of a past session: the message it started with, and the last ones after it. */
 export type SessionPreview = { first: string | null; recent: PreviewLine[] };

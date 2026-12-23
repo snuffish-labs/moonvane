@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { BASH_FLAG, type BashResult, NOTICE_FLAG } from "@moonvane/core/protocol";
+import { BASH_FLAG, type BashResult, NOTICE_FLAG, SAID_FLAG } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -92,6 +92,29 @@ describe("UserMessage", () => {
     expect(viewer.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
     fireEvent.click(screen.getByRole("button", { name: /Close/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("a message that isn't yours", () => {
+  const from = (content: string): UIMessage => ({
+    ...you([{ type: "text", content }]),
+    metadata: { [SAID_FLAG]: { who: "coordinator", label: "brief" } },
+  });
+
+  it("shows its words as written, though they look like a command or a reply from a surface", () => {
+    const { container, rerender } = render(<UserMessage message={from("! ls")} />);
+    expect(container.querySelector(".kd-said")?.textContent).toBe("! ls");
+    expect(container.querySelector("[data-command]")).toBeNull();
+    rerender(<UserMessage message={from('reply "receipt" { note "Ship it" }')} />);
+    expect(container.querySelector(".kd-said")?.textContent).toBe('reply "receipt" { note "Ship it" }');
+    expect(screen.queryByRole("button", { name: "Details" })).toBeNull();
+  });
+
+  it("copies the message, not yours", async () => {
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: vi.fn(() => Promise.resolve()) } });
+    render(<UserMessage message={from("Fix it")} />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await waitFor(() => expect(screen.getByText("Copied the message")).toBeTruthy());
   });
 });
 

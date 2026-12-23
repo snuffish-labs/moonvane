@@ -12,6 +12,8 @@ import {
   NOTICE_FLAG,
   type PreviewLine,
   type RecentFolder,
+  SAID_FLAG,
+  type SaidBy,
   SEARCH_MIN,
   type SessionMatch,
   type SessionPreview,
@@ -21,6 +23,7 @@ import {
   type TurnEnd,
   type TurnInfo,
 } from "./protocol.js";
+import { readSaid, unattributed } from "./said.js";
 import { capResult } from "./session/caps.js";
 
 /** Sessions the History panel lists, and the messages a preview or a switch loads. */
@@ -41,7 +44,7 @@ export type InfoFn = (id: string, opts: { dir?: string }) => Promise<SDKSessionI
 
 /** A session's title as Claude Code names it (its custom title, summary or first prompt); null before it has one. */
 const titleOf = (s: SDKSessionInfo): string | null =>
-  (s.customTitle || s.summary || s.firstPrompt || "").slice(0, TITLE_LIMIT) || null;
+  unattributed(s.customTitle || s.summary || s.firstPrompt || "").slice(0, TITLE_LIMIT) || null;
 export type MessagesFn = (id: string) => Promise<SessionMessage[]>;
 
 const agentSdk = () => import("@anthropic-ai/claude-agent-sdk");
@@ -54,7 +57,7 @@ const stored = (all: SDKSessionInfo[]): StoredSession[] =>
           {
             sessionId: s.sessionId,
             title: titleOf(s) ?? "Untitled session",
-            ...(s.firstPrompt ? { firstPrompt: s.firstPrompt } : {}),
+            ...(s.firstPrompt ? { firstPrompt: unattributed(s.firstPrompt) } : {}),
             cwd: s.cwd,
             lastModified: s.lastModified,
             gitBranch: s.gitBranch ?? null,
@@ -369,7 +372,7 @@ export function rewindPoint(
   let hit = users.find((m) => m.id === target.messageId);
   if (!hit) {
     const byPlace = users[users.length - 1 - target.fromEnd];
-    if (byPlace && promptText(byPlace) === target.text.trim()) hit = byPlace;
+    if (byPlace && unattributed(promptText(byPlace)) === target.text.trim()) hit = byPlace;
   }
   if (!hit) throw new Error("That message is not in the saved session, so it cannot be rewound to.");
   const at = raw.findIndex((m) => m.uuid === hit.id);
@@ -493,7 +496,8 @@ function lineText(line: string): string {
     .flatMap((b) => {
       if (b.type === "tool_use" && SHOWS_SURFACE.has(String(b.name))) return [surfaceText(b)];
       if (b.type !== "text" || typeof b.text !== "string") return [];
-      return rec.type === "user" && HARNESS.test(b.text) ? [] : [b.text];
+      if (rec.type !== "user") return [b.text];
+      return HARNESS.test(b.text) ? [] : [unattributed(b.text)];
     })
     .join("\n");
 }
@@ -629,12 +633,23 @@ export async function searchHistory(query: string, ids: string[], opts: SearchOp
   });
 }
 
+/** The messages with who wrote each that isn't the user's, without the line over it that only Claude reads. */
+function signed(messages: UIMessage[]): UIMessage[] {
+  const said = readSaid();
+  return messages.map((m) => {
+    const by = said.get(m.id);
+    if (!by) return m;
+    const parts = m.parts.map((p) => (p.type === "text" ? { ...p, content: unattributed(p.content) } : p));
+    return { ...m, parts, metadata: { ...m.metadata, [SAID_FLAG]: by } };
+  });
+}
+
 export async function historyMessages(
   id: string,
   read: MessagesFn = async (i) => (await agentSdk()).getSessionMessages(i),
 ): Promise<UIMessage[]> {
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
-  return toUIMessages(await read(id));
+  return signed(toUIMessages(await read(id)));
 }
 
 /** A message's words for a preview: its text parts only, cut to PREVIEW_TEXT. */
@@ -645,7 +660,12 @@ function previewLine(m: UIMessage): PreviewLine | null {
     .join("\n")
     .trim();
   if (!text) return null;
-  return { role: m.role, text: text.length > PREVIEW_TEXT ? `${text.slice(0, PREVIEW_TEXT - 1)}…` : text };
+  const by = m.metadata?.[SAID_FLAG] as SaidBy | undefined;
+  return {
+    role: m.role,
+    text: text.length > PREVIEW_TEXT ? `${text.slice(0, PREVIEW_TEXT - 1)}…` : text,
+    ...(by ? { by } : {}),
+  };
 }
 
 /**
@@ -657,7 +677,7 @@ export async function historyPreview(
   read: MessagesFn = async (i) => (await agentSdk()).getSessionMessages(i),
 ): Promise<SessionPreview> {
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
-  const lines = toUIMessages(await read(id), Number.POSITIVE_INFINITY).flatMap((m) => previewLine(m) ?? []);
+  const lines = signed(toUIMessages(await read(id), Number.POSITIVE_INFINITY)).flatMap((m) => previewLine(m) ?? []);
   // A session whose first stored message is Claude's (a resumed or compacted one) has no message it started with.
   const started = lines[0]?.role === "user" ? lines[0] : null;
   return { first: started?.text ?? null, recent: lines.slice(started ? 1 : 0).slice(-PREVIEW_RECENT) };
