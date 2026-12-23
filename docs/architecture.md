@@ -443,6 +443,10 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 | Branch vs main | The merge base with `origin/HEAD`, `main` or `master` |
 | Not committed | The last commit, or nothing before the first one; the whole repository, as `git status` counts |
 
+The first four, and the row's count, leave out what came in from the main line since that point, such as by a pull:
+core's `workSince` merges main's new commits into the snapshot in git's object store before it diffs, except the
+commits that hold work committed in this folder ([decision 0076](decisions/0076-review-leaves-out-main.md)).
+
 Revert hunk runs `git apply --reverse` for that one hunk on the files, not the index, and fails when the file no
 longer matches. A folder outside git fails only the diff, with git's own message. The git calls are core's
 (`diff.ts`), so the Azure DevOps package can diff a pull request with them too, and they run in the main process
