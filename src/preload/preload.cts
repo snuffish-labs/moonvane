@@ -273,6 +273,7 @@ const bridge: MoonVaneBridge = {
     open: (cwd) => ipcRenderer.invoke("plan:open", cwd),
     run: (cwd, mode, model, item, file) =>
       ipcRenderer.invoke("plan:run", { cwd, mode: mode ?? null, model: model ?? null, item: item ?? null, file }),
+    runIn: (session, file) => ipcRenderer.invoke("plan:run", { session, file }),
     save: (cwd, draft, file) => ipcRenderer.invoke("plan:save", cwd, draft, file),
     ending: (cwd) => ipcRenderer.invoke("plan:ending", cwd),
     watch(id, fn) {
@@ -294,6 +295,7 @@ const bridge: MoonVaneBridge = {
       });
     },
     stop: (id) => ipcRenderer.invoke("plan:stop", id),
+    unqueued: (id, text) => ipcRenderer.invoke("plan:unqueued", id, text),
     onPhaseNext(fn) {
       const listener = (_e: unknown, next: Parameters<typeof fn>[0]) => fn(next);
       ipcRenderer.on("phase:next", listener);

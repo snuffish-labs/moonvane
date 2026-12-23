@@ -237,6 +237,17 @@ export function endedHello(now: number, end: "error" | "stopped") {
   return hello([...earlier(now), { ...turn, metadata: { mvTurn: info } }, { id: "a3", role: "assistant", parts }]);
 }
 
+/** Ten calls: four files read, three changed, and the tests, the types and a push. */
+const emailWork = () => [
+  ...["email.tsx", "plan.md", "ReceiptLines.tsx", "vat.ts"].flatMap(read),
+  ...edit("email.tsx", 38, 14),
+  ...edit("ReceiptLines.tsx", 19, 6),
+  ...edit("plan.md", 4),
+  ...run("npm test", " Tests  212 passed (212)"),
+  ...run("npm run typecheck"),
+  ...run("git push"),
+];
+
 /** The board *Phase done*: a plan's phase 2, with its last message done. */
 export function phaseHello(now: number) {
   return hello([
@@ -251,19 +262,71 @@ export function phaseHello(now: number) {
       id: "a2",
       role: "assistant",
       parts: [
-        ...["email.tsx", "plan.md", "ReceiptLines.tsx", "vat.ts"].flatMap(read),
-        ...edit("email.tsx", 38, 14),
-        ...edit("ReceiptLines.tsx", 19, 6),
-        ...edit("plan.md", 4),
-        ...run("npm test", " Tests  212 passed (212)"),
-        ...run("npm run typecheck"),
-        ...run("git push"),
+        ...emailWork(),
         said(
           "Receipt emails show VAT per line, and PR 48 is open.\n\nThe email reads the same lines as the receipt screen, so the two can't drift apart.",
         ),
       ],
     },
   ]);
+}
+
+/** The boards *Run a phase*: a session that fixed the order email, then (`phase`) goes on with a plan's phase 3. */
+export function emailHello(now: number, phase: boolean) {
+  const phaseMessages: UIMessage[] = [
+    asked(
+      "u3",
+      "Do phase 3 of docs/plans/checkout-rewrite.md: Order emails. Tick its checkboxes in the file as you finish them, then call phase_done.",
+      now - 40_000,
+      null,
+    ),
+    {
+      id: "a3",
+      role: "assistant",
+      parts: [
+        said("I already know the emails from the VAT fix, so I'm starting with the discounts missing from the lines."),
+      ],
+    },
+  ];
+  const messages: UIMessage[] = [
+    asked("u1", "The order email shows the wrong total. Find out why.", now - 130 * MIN, 22),
+    {
+      id: "a1",
+      role: "assistant",
+      parts: [...edit("ReceiptTable.tsx", 40), said("The email adds VAT twice, once per line and once on the total.")],
+    },
+    asked("u2", "Fix it, and tell me what else the emails get wrong.", now - 20 * MIN, 18),
+    {
+      id: "a2",
+      role: "assistant",
+      parts: [
+        ...emailWork(),
+        said(
+          "The total is right again, and two more things in the emails need work.\n\nDiscounts are missing from the lines, and a refund sends the order email a second time.",
+        ),
+      ],
+    },
+    ...(phase ? phaseMessages : []),
+  ];
+  return {
+    ...hello(messages),
+    busy: phase,
+    settings: {
+      ...{ model: null, effort: "high", mode: "default" },
+      models: [
+        {
+          ...{ value: "default", displayName: "Opus 5.5", description: "", resolvedModel: null },
+          efforts: ["low", "medium", "high", "max"],
+        },
+      ],
+    },
+    usage: {
+      ...{ costUsd: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, turns: 2 },
+      ...{ lastTurnMs: null, rateLimits: [] },
+      model: "claude-opus-5-5",
+      context: { tokens: 410_000, max: 1_000_000, percent: 41, autoCompact: 800_000 },
+    },
+  };
 }
 
 /** What the session says on connecting for the board of your side: your words, a failed command and a reply. */

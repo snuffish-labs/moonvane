@@ -23,7 +23,8 @@ others show one state each, at 1440×900 in both themes. Some also come as `-nar
 canvas has every state at every width.
 
 The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt), at
-1440×900 in both themes.
+1440×900 in both themes: `PN-menu` is home's, `PN-run-here` the *Run a phase* dialog over a session, and
+`PN-running-here` that session once it runs the phase.
 
 `AW-asked` is board *5A* of the [While you're away canvas](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp), at 440×396 and
 twice the pixels: a sketch of the group alone, so the build beside it is the whole window.

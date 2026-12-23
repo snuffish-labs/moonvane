@@ -83,6 +83,16 @@ describe("afterPhase", () => {
     );
   });
 
+  it("says which open session already runs the next phase, and opens nothing", () => {
+    const t = to();
+    afterPhase({ step: "taken", from: "1", phase: 3, session: "Release work" }, t);
+    expect(t.notice).toHaveBeenCalledWith(
+      'Phase 3 already runs in the session "Release work", so no new one started. The handoff is kept.',
+    );
+    expect(t.handOff.edit).not.toHaveBeenCalled();
+    expect(t.started).not.toHaveBeenCalled();
+  });
+
   it("shows the next phase's session, marked as started on its own, with its first message", () => {
     const t = to();
     afterPhase({ step: "started", from: "1", id: "2", message: "Go on" }, t);

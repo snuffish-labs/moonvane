@@ -123,6 +123,10 @@ export function afterPhase(
     if (to.handOff.open)
       to.notice("A phase is done. Close the open handoff sheet, then write its handoff from its card.");
     else to.handOff.start(next.from);
+  } else if (next.step === "taken") {
+    to.notice(
+      `Phase ${next.phase} already runs in the session "${next.session}", so no new one started. The handoff is kept.`,
+    );
   } else if (next.step === "failed") {
     // A handoff already written opens to start from, rather than the card writing a second one.
     const file = to.handOff.open ? null : next.file;

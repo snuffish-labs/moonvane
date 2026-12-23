@@ -50,11 +50,21 @@ The plan is a new file in the folder's `docs/plans/`, which git ignores
 - On home, pick a folder and press **Run as phases**. A menu lists the folder's plans with a phase left to do and the
   phase that comes next: pick one, or press its number. **Choose a plan file…** (O) runs any other. Anything you typed in
   the box goes after the line that names the phase.
-- In a session, open the session menu at the status bar's right end and choose **Run as phases…**. It starts a new
-  session in the same folder, on `docs/plan.md`, else `plan.md`, else a file it asks you for.
+- From a session, choose **Run as phases…** in the session menu at the status bar's right end, or right-click the
+  session's row; both are off in a read-only session. **Run a phase** opens with the folder's first plan picked: press a number for another, choose where to
+  run it, and press **Run phase 3** (⌘↵). **Choose a plan file…** (O) asks for any other file and runs it at once.
 
-MoonVane starts a session on the first phase not done. Its first message names the phase and asks Claude to tick its
-checkboxes as it finishes them, then say the phase is done.
+Under **Run in**, pick:
+
+- **This session** to go on in the session you have worked in. Claude keeps the conversation, the model and the mode,
+  and the dialog says how full its context is. While Claude works, the phase's message waits in the queue; if you delete it there, the session keeps the phase, and
+  your next message starts Claude on it. A session can
+  run one phase after another,
+  but not a phase that another open session still works on: MoonVane names that session, so you can run it there.
+- **A new session** to start with only the plan. A session that has stopped offers only this.
+
+MoonVane runs the first phase not done. Its message names the phase and asks Claude to tick its checkboxes as it
+finishes them, then say the phase is done.
 
 ## Follow it
 
@@ -85,7 +95,9 @@ What happens next is Settings › Sessions' **At the end of a phase**:
 
 - **Start the next on its own** (the default): MoonVane writes the handoff and starts the next phase from it, and the
   window shows that new session. The strip over its chat has **Stop**, which ends it and keeps the handoff, and **Edit**,
-  which ends it and opens the handoff in the sheet so you can change it and start again.
+  which ends it and opens the handoff in the sheet so you can change it and start again. Once you run another phase in
+  that session both are gone, since ending it would end that work too. If another open session already runs the next phase, MoonVane keeps the
+  handoff and starts none.
 - **Ask**: the handoff sheet opens, as Write the handoff does.
 - **Off**: only the card.
 
@@ -98,7 +110,8 @@ The plan's last phase has nothing after it, so it keeps only the card. If writin
 says why and the card can still write it; if the handoff was written but the next phase couldn't start, the sheet
 opens on it so you can start it from there.
 
-MoonVane remembers which session ran which phase, so after a restart a session finds its plan again. To go on to the
+MoonVane remembers which session ran which phase, so after a restart a session finds its plan again, on the last
+phase it ran. To go on to the
 next phase by hand, [hand off to a new session](hand-off-to-a-new-session.md): the session that starts from the
 handoff runs the plan's next phase not done, and its first message names it.
 

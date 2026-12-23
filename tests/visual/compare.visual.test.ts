@@ -16,7 +16,15 @@ import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { PastSession } from "../../src/shared/ipc.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
-import { cartFolder, cartHello, phaseHello as cartPhaseHello, endedHello, scrolledHello, yoursHello } from "./cart.js";
+import {
+  cartFolder,
+  cartHello,
+  phaseHello as cartPhaseHello,
+  emailHello,
+  endedHello,
+  scrolledHello,
+  yoursHello,
+} from "./cart.js";
 import { brokenLabels } from "./labels.js";
 import { fourPulls, missingList, pullList, readingList } from "./pull-list-data.js";
 import { settingsStub } from "./settings-bridge.js";
@@ -1128,6 +1136,28 @@ const openPlans = [
   { name: "Move to Node 26", phases: 3, next: { number: 1, name: "Update the build" } },
 ].map((plan) => ({ ...plan, file: `/Users/me/work/shop-web/docs/plans/${plan.name}.md` }));
 
+/** The session the *Run a phase* boards run phase 3 in, beside home's others. */
+const emailSessions: SessionInfo[] = [
+  {
+    ...{ id: "1", title: "Order email total", cwd: "/Users/me/work/shop-web" },
+    ...{ state: "running", startedAt: now - 3 * HOUR },
+  },
+  ...(newSession.sessions?.slice(1) ?? []),
+];
+const emailPlan = {
+  file: "docs/plans/checkout-rewrite.md",
+  path: "/Users/me/work/shop-web/docs/plans/checkout-rewrite.md",
+  title: "Checkout rewrite",
+  phases: ["Map the cart", "Payment service", "Order emails", "One-page checkout", "Turn it on"].map((name, i) => ({
+    ...{ number: i + 1, name },
+    done: i < 2,
+  })),
+  ...{ current: 3, handoffs: [], error: null },
+};
+
+/** The plan reaches the window a moment after the session does. */
+const planShows = (p: Page) => p.locator(".kd-plan-pane").waitFor();
+
 const listData: BridgeData = {
   past,
   sessions,
@@ -1199,6 +1229,30 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("menuitem", { name: /^Checkout rewrite/ }).waitFor();
     },
     data: { ...newSession, openPlans },
+  },
+  {
+    board: "PN-run-here",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: /Model, effort and mode/ }).click();
+      await p.getByRole("button", { name: "Run as phases…" }).click();
+      await p.getByRole("button", { name: /^Run phase 3/ }).waitFor();
+    },
+    data: { ...newSession, sessions: emailSessions, openPlans, said: { "1": [emailHello(now, false)] } },
+  },
+  {
+    board: "PN-running-here",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("I already know the emails").first().waitFor();
+      await planShows(p);
+    },
+    data: {
+      ...newSession,
+      sessions: emailSessions,
+      said: { "1": [emailHello(now, true)] },
+      plans: { "1": emailPlan },
+    },
   },
   {
     board: "PN-own",
@@ -1715,7 +1769,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   {
     board: "I-Phase",
     keys: ["Meta+1"],
-    open: (p) => p.getByRole("meter", { name: "Context used" }).waitFor(),
+    open: planShows,
     data: {
       past,
       sessions: phaseSessions,
@@ -1730,7 +1784,10 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   {
     board: "I-Handoff",
     keys: ["Meta+1", "Meta+Shift+h"],
-    open: (p) => p.getByRole("textbox", { name: "Next steps" }).waitFor(),
+    open: async (p) => {
+      await p.getByRole("textbox", { name: "Next steps" }).waitFor();
+      await planShows(p);
+    },
     data: {
       past,
       sessions: phaseSessions,
@@ -1751,6 +1808,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByLabel("Question for phase 2").fill("Which error kinds can confirm() throw?");
       await p.getByRole("button", { name: "Ask", exact: true }).click();
       await p.getByRole("button", { name: "Add to this chat" }).waitFor();
+      await planShows(p);
     },
     data: {
       past,

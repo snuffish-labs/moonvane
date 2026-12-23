@@ -95,11 +95,18 @@ export function PhaseDoneCard(props: {
 
 /**
  * The last phase the session ended, until the user picks a way on; null before a phase ends. Put away, it stays away
- * until the next phase brings its own.
+ * until the next phase brings its own, or the session starts on another phase, which can have the same number.
  */
 export function usePhaseDone(watch: (fn: (done: PhaseDone | null) => void) => () => void) {
   const [done, setDone] = useState<PhaseDone | null>(null);
   const [away, setAway] = useState<number | null>(null);
-  useEffect(() => watch(setDone), [watch]);
+  useEffect(
+    () =>
+      watch((now) => {
+        setDone(now);
+        if (now === null) setAway(null);
+      }),
+    [watch],
+  );
   return { phase: done?.phase === away ? null : done, putAway: () => setAway(done?.phase ?? null) };
 }

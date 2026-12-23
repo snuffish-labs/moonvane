@@ -555,7 +555,7 @@ export class SessionHub {
     }
     const runId = typeof msg.runId === "string" && RUN_ID.test(msg.runId) ? msg.runId : undefined;
     if (!this.agent) {
-      this.held.push(() => this.submit(checked.value, runId, images.value));
+      this.held.push(() => this.submitSent(checked.value, runId, images.value));
       return;
     }
     if (this.agent.isClosed) {
@@ -570,11 +570,18 @@ export class SessionHub {
       if (this.openTurns.length > 0) this.steered.push(id);
       this.agent.steer(checked.value, images.value, id);
       this.opts.onHostMsg?.({ type: "work" });
+      this.opts.onHostMsg?.({ type: "sent", text: checked.value });
       this.transcript.addSteered(checked.value, images.value, id);
       this.broadcastSnapshot();
       return;
     }
-    this.submit(checked.value, runId, images.value);
+    this.submitSent(checked.value, runId, images.value);
+  }
+
+  /** Gives Claude a message the user sent, and tells main it went. */
+  private submitSent(text: string, runId: string | undefined, images: ImageInput[]): void {
+    this.submit(text, runId, images);
+    this.opts.onHostMsg?.({ type: "sent", text });
   }
 
   private handleBash(client: SessionClient<SessionServerMsg>, msg: Record<string, unknown>): void {

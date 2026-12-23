@@ -117,8 +117,8 @@ export function PlanPane(props: {
       </header>
       <div className="kd-plan-pane-body">
         <p className="kd-plan-pane-note">
-          Read from the headings and checkboxes in <code>{plan.file}</code>. Each phase runs in its own session; a
-          handoff joins them.
+          Read from the headings and checkboxes in <code>{plan.file}</code>. A handoff joins phases that run in
+          different sessions.
         </p>
         <ol className="kd-plan-rows">
           {plan.phases.map((p) => {

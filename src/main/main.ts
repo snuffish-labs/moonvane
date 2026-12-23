@@ -464,6 +464,7 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "turn") void reviews.turnStarted(id);
   tellAlerts(id, msg);
   if (msg.type === "trust") settingsStore.rememberTrust(msg.cwd, msg.fingerprint);
+  if (msg.type === "sent") plans.messageSent(id, msg.text);
   if (msg.type === "phase-done") plans.calledDone(id);
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
   // The popover reads the same file, so a failure here shows there.

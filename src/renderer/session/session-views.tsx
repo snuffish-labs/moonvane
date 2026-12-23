@@ -226,6 +226,11 @@ export class SessionViews {
     this.onItsOwn.add(id);
   }
 
+  /** Session `id` runs a phase you gave it: its banner's Stop would end more than the phase that started on its own. */
+  goesOn(id: string): void {
+    this.onItsOwn.delete(id);
+  }
+
   /** Calls `fn` with a session's id when its banner asks to Stop (or, with `edit`, to Edit) a phase it started on its own. */
   onStopOwn(fn: (id: string, edit: boolean) => void): () => void {
     this.ownStoppers.add(fn);
