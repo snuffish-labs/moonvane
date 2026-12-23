@@ -560,6 +560,26 @@ describe("SessionHub control messages", () => {
     expect(works()).toBe(3);
   });
 
+  it("tells main when background work starts, and when the last of it ends", () => {
+    const told: HostMsg[] = [];
+    const { hub } = setup({ onHostMsg: (m) => void (m.type === "background" && told.push(m)) });
+    const task = (id: string, status: "running" | "completed") => ({
+      id,
+      kind: "agent",
+      description: "Look around",
+      status,
+      startedAt: "2026-12-23T10:00:00.000Z",
+      endedAt: null,
+      summary: null,
+    });
+    hub.setBackgroundTasks([task("a", "running")]);
+    hub.setBackgroundTasks([task("a", "completed"), task("b", "running")]);
+    expect(told).toEqual([{ type: "background", running: true }]);
+    hub.setBackgroundTasks([task("a", "completed"), task("b", "completed")]);
+    expect(told.at(-1)).toEqual({ type: "background", running: false });
+    expect(told).toHaveLength(2);
+  });
+
   describe("what Claude asks at the end of the chat", () => {
     const chunk = (more: object) => ({ threadId: "t", runId: "r", timestamp: 7, ...more }) as unknown as StreamChunk;
     function asking() {

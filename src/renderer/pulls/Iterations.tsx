@@ -4,6 +4,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { typing } from "../keys.js";
+import { LIST, useSidePanel } from "../review/panels.js";
 import { ageOf } from "../window/sessions.js";
 import { ChangedSince, changedSince } from "./Threads.js";
 
@@ -97,6 +98,7 @@ export function IterationsTab(props: {
   const reading = usePushRead(pushRead, upToLatest(range, pushes));
   const [picked, setPicked] = useState(range?.to ?? 0);
   const root = useRef<HTMLElement>(null);
+  const list = useSidePanel(root, LIST);
   useEffect(() => root.current?.focus(), []);
   const reviewed = pushes.find((p) => p.reviewed)?.id;
   const last = pushes.at(-1)?.id;
@@ -164,7 +166,14 @@ export function IterationsTab(props: {
   const touched = files.state === "read" ? new Set(files.files.map((f) => f.path)) : new Set<string>();
   const onFiles = threads.filter((t) => t.path !== null && touched.has(t.path));
   return (
-    <section ref={root} className="kd-threads" aria-label="Iterations tab" tabIndex={-1} onKeyDown={onKeyDown}>
+    <section
+      ref={root}
+      className="kd-threads"
+      style={list.style}
+      aria-label="Iterations tab"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+    >
       <nav className="kd-threads-list" aria-label="Pushes">
         <h3 className="kd-pulls-caps">Pushes, newest first</h3>
         <ol className="kd-iterations">
@@ -231,6 +240,7 @@ export function IterationsTab(props: {
           </div>
         )}
       </nav>
+      {list.divider}
       {open && (
         <section className="kd-threads-open" aria-label={`Iteration ${open.id}`}>
           <header className="kd-threads-open-head">

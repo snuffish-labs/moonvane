@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { OVERVIEW, useSidePanel } from "../review/panels.js";
 import { type FileComments, isViewed, type Viewed } from "../review/ReviewView.js";
 import { backToWriting } from "../review/range.js";
 import { Description } from "./About.js";
@@ -324,6 +325,7 @@ export function OverviewTab(props: {
   const finished = files.length > 0 && start === undefined;
   const last = (steps ?? biggest).length - 1;
   const root = useRef<HTMLElement>(null);
+  const side = useSidePanel(root, OVERVIEW);
   const columns = useColumns(root, steps !== null);
   const listsDrafts = finished && drafts.length > 0;
   const walked = useWalked(step, onStep, listsDrafts && !columns);
@@ -365,6 +367,7 @@ export function OverviewTab(props: {
     <section
       ref={root}
       className="kd-overview"
+      style={side.style}
       aria-label="Overview tab"
       data-columns={columns || undefined}
       tabIndex={-1}
@@ -401,6 +404,7 @@ export function OverviewTab(props: {
         {read && !steps && <ReadBody read={read} files={files} onShow={onShow} />}
         {!read && <BiggestFiles files={biggest} at={at} onShow={onShow} />}
       </div>
+      {side.divider}
       <OverviewSide
         pull={pull}
         files={files}

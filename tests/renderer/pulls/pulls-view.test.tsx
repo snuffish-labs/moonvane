@@ -2108,6 +2108,18 @@ describe("the pull request inbox", () => {
       expect(screen.queryByRole("complementary", { name: "Context" })).toBeNull();
       fireEvent.keyDown(review, { key: "\\", metaKey: true });
       expect(screen.getByRole("complementary", { name: "Context" })).toBeTruthy();
+      // From a divider that goes away, the review keeps the focus, so its keys still work.
+      const from = (what: RegExp, key: Partial<KeyboardEvent>) => {
+        const divider = screen.getByRole("separator", { name: what });
+        divider.focus();
+        fireEvent.keyDown(divider, key);
+        expect(divider.isConnected).toBe(false);
+        expect(document.activeElement).toBe(review);
+      };
+      from(/^Resize context/, { key: "\\", metaKey: true });
+      from(/^Resize file list/, { key: "Z", shiftKey: true });
+      fireEvent.keyDown(review, { key: "Escape" });
+      from(/^Resize file list/, { key: "b", metaKey: true });
     } finally {
       window.matchMedia = wide;
     }

@@ -505,7 +505,7 @@
   flex: none;
   flex-direction: column;
   gap: var(--space-2);
-  width: var(--review-files);
+  width: var(--files-width);
   padding: var(--space-3);
   box-sizing: border-box;
   border-right: var(--rule) solid var(--line);
@@ -627,7 +627,7 @@
   flex: none;
   flex-direction: column;
   gap: var(--space-4);
-  width: var(--inspector);
+  width: var(--rail-width);
   padding: var(--space-3);
   box-sizing: border-box;
   border-left: var(--rule) solid var(--line);
@@ -1182,7 +1182,7 @@
   flex: none;
   flex-direction: column;
   gap: var(--space-3);
-  width: calc(var(--review-files) + var(--space-8) * 2);
+  width: var(--panel-width);
   padding: var(--space-3);
   box-sizing: border-box;
   border-right: var(--rule) solid var(--line);
@@ -1751,7 +1751,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
-  width: var(--option-min);
+  width: var(--panel-width);
   padding: var(--space-4);
   box-sizing: border-box;
   border-left: var(--rule) solid var(--line);
@@ -2021,8 +2021,9 @@
   flex: none;
   flex-direction: column;
   gap: var(--space-3);
-  width: var(--yours-side);
+  width: var(--panel-width);
   padding: var(--space-4);
+  box-sizing: border-box;
   border-left: var(--rule) solid var(--line);
 }
 .kd-yours-side > .kd-pulls-caps,
@@ -2129,6 +2130,9 @@
 /* The review below 960px or in a narrow pane (board F-Narrow-pr): one column. The header keeps one row, the votes wait
    in the Post sheet, the walkthrough opens over the diffs, and the threads and Ask Claude sit in sheets under them. */
 .kd-pull-review[data-narrow] {
+  .kd-review-divider {
+    display: none;
+  }
   .kd-overview {
     flex-direction: column;
     overflow-y: auto;
@@ -2207,6 +2211,9 @@
   display: flex;
   max-width: 100%;
   background: var(--surface);
+}
+.kd-pull-walk-over > .kd-pull-walk {
+  width: var(--review-files);
 }
 .kd-pull-sheet {
   display: flex;

@@ -22,6 +22,7 @@ import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { lastLine, linesOf, type Spot, suggestionOf } from "../review/comments.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
+import { ReviewBody } from "../review/panels.js";
 import {
   type FileComments,
   type FileDiffHandle,
@@ -979,19 +980,39 @@ export function PullReview({
       {askAlone(askBox, tab, lens, files.length, loaded.state)}
       {tab === "files" && lens === "files" && files.length > 0 && (
         <>
-          <div className="kd-review-body">
-            <WalkSlot
-              narrow={narrow.narrow}
-              open={narrow.walkOpen}
-              hidden={treeHidden}
-              onClose={() => {
-                narrow.setWalkOpen(false);
-                refocus();
-              }}
-              onLeave={() => narrow.setWalkOpen(false)}
-            >
-              {zen.outside(walk)}
-            </WalkSlot>
+          <ReviewBody
+            files={
+              <WalkSlot
+                narrow={narrow.narrow}
+                open={narrow.walkOpen}
+                hidden={treeHidden}
+                onClose={() => {
+                  narrow.setWalkOpen(false);
+                  refocus();
+                }}
+                onLeave={() => narrow.setWalkOpen(false)}
+              >
+                {zen.outside(walk)}
+              </WalkSlot>
+            }
+            filesShown={isBeside(narrow.narrow, treeHidden, zen.on)}
+            railShown={isBeside(narrow.narrow, rail.file === undefined, zen.on)}
+            rail={zen.outside(
+              <ContextRail
+                file={rail.file}
+                ask={asks.inRail(askBox)}
+                // The files shown, so every use it lists has a file to go to while Files reads one chapter.
+                files={listed}
+                firstRead={pull.firstRead}
+                threads={all}
+                now={now}
+                ticked={checks.ticked}
+                onTick={checks.toggle}
+                onGo={(path, line) => goToLine(root.current, path, line)}
+                onThread={(id) => goToThread(root.current, id)}
+              />,
+            )}
+          >
             {zen.outside(
               <NarrowBar
                 narrow={narrow.narrow}
@@ -1046,21 +1067,6 @@ export function PullReview({
                 ))}
               </section>
             </WithRuler>
-            {zen.outside(
-              <ContextRail
-                file={rail.file}
-                ask={asks.inRail(askBox)}
-                // The files shown, so every use it lists has a file to go to while Files reads one chapter.
-                files={listed}
-                firstRead={pull.firstRead}
-                threads={all}
-                now={now}
-                ticked={checks.ticked}
-                onTick={checks.toggle}
-                onGo={(path, line) => goToLine(root.current, path, line)}
-                onThread={(id) => goToThread(root.current, id)}
-              />,
-            )}
             <ThreadSheet
               narrow={narrow.narrow}
               threads={all.filter((t) => underOf(t) !== undefined)}
@@ -1071,7 +1077,7 @@ export function PullReview({
               onOpen={narrow.setSheetOpen}
               onOpenFile={openMarkdownFile}
             />
-          </div>
+          </ReviewBody>
           <AskSheet
             open={asks.inSheet}
             onClose={() => {
@@ -1336,6 +1342,9 @@ const countOf = (read: Loading<unknown[]>) => (read.state === "ready" ? read.val
 /** The diff's range argument: none for every change. */
 const rangeArgs = (range: PushRange | null): [] | [PushRange] => (range ? [range] : []);
 const rangeKey = (range: PushRange | null) => (range ? `${range.from}-${range.to}` : "all");
+
+/** Whether a panel stands beside the diffs: there is room, it isn't `hidden`, and zen mode is off. */
+const isBeside = (narrow: boolean, hidden: boolean, zen: boolean) => !narrow && !hidden && !zen;
 
 /**
  * What narrowed the files in the walkthrough: the chapter being read, else "Iteration 1 → 2" while Files shows two

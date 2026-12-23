@@ -605,6 +605,30 @@ describe("Alerts Dock state machine and Status ring entries", () => {
     expect(h.dockIcons.at(-1)).toBe("dock-idle.png");
   });
 
+  it("counts a session as busy once while its turn runs or its card waits", () => {
+    const h = harness();
+    expect(h.alerts.busySessions).toBe(0);
+    h.alerts.onTurn("1", true);
+    h.alerts.onQueueChanged([waiting("1", approval), waiting("2", approval)], []);
+    expect(h.alerts.busySessions).toBe(2);
+    h.alerts.onQueueChanged([], []);
+    h.alerts.onTurn("1", false);
+    expect(h.alerts.busySessions).toBe(0);
+  });
+
+  it("counts a session as busy while background work outlives its turn, until it ends or the session stops", () => {
+    const h = harness();
+    h.alerts.onTurn("1", true);
+    h.alerts.onBackground("1", true);
+    h.alerts.onTurn("1", false);
+    expect(h.alerts.busySessions).toBe(1);
+    h.alerts.onBackground("1", false);
+    expect(h.alerts.busySessions).toBe(0);
+    h.alerts.onBackground("1", true);
+    h.alerts.onSessionsChanged([{ id: "1", state: "stopped" }]);
+    expect(h.alerts.busySessions).toBe(0);
+  });
+
   it("picks Latte or Mocha icon files by dockIcon setting and OS theme", () => {
     const h = harness({ dockIcon: "auto" });
     h.setDark(true);

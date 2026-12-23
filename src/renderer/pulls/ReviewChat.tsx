@@ -99,6 +99,8 @@ export function useAskPlaces(props: {
       ),
     toggleRail: () => {
       rail.toggle();
+      // The rail's divider goes with it, so the review takes the focus and its keys still work.
+      if (document.activeElement?.closest(".kd-review-divider")) root.current?.focus({ preventScroll: true });
       // Its box moves between the rail and the sheet, and the focus goes with it.
       const asking = claude && !narrow.narrow && document.activeElement?.closest(".kd-ask");
       if (asking) narrow.ask(!railShown && rail.current !== undefined);

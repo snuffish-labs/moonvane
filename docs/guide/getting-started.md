@@ -62,7 +62,8 @@ folder has files you haven't committed or commits you haven't pushed, the row en
 and an arrow up. The row says **Done** once Claude has finished what you asked for and nothing is left to commit or push;
 ⌘D marks a session done yourself. A done session that changed files also says whether tests ran after its last edit,
 and how they went. A session that changed files while you were elsewhere says how many lines, as "+182 −20 since you
-looked · 4 turns", until you have looked at it and left again. Show the session and press **Diff since I looked** on
+looked · 4 turns", until you have looked at it and left again. Over the rows, `WORKSPACES` then says how many sessions
+moved and since when. Show the session and press **Diff since I looked** on
 its row to read only those changes.
 
 ![A session with a chat and a surface: your messages at the left with how each turn went, two older turns folded to a row, what Claude changed and ran over its answer, and the surface on the stage](images/chat.png#gh-dark-mode-only)
@@ -109,7 +110,7 @@ Once Claude has written the file:
 
 ## 6. Quit and come back
 
-Quit MoonVane (⌘Q) and run `npm start` again. The sessions that were open come back where they were, conversation
+Quit MoonVane (⌘Q, or close its window) and run `npm start` again. The sessions that were open come back where they were, conversation
 included, since each one resumes its Claude Code session.
 
 ## Where to go next

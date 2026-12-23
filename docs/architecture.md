@@ -36,7 +36,7 @@ flowchart LR
 | Process | Lives | Job |
 | --- | --- | --- |
 | Main | As long as the app | Windows, child processes, files, git, Azure DevOps writes and the OS. The only code that imports Electron's main APIs. |
-| Main window | Until quit; closing it on macOS only hides it | Draws MoonVane's views and a native session view (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
+| Main window | Until quit; closing it quits | Draws MoonVane's views and a native session view (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
 | Settings window | While open | Reads and changes settings through its own narrow bridge. |
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces, `phase_done` and `work_done`. Each Claude Code CLI runs as a child process. |
@@ -125,9 +125,9 @@ detaches the hung handle and warns in the log so sibling sessions stay alive
 ([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)). On `stop` a session interrupts Claude
 Code's turn, but only while one runs, then ends the CLI: a CLI still starting never answers an interrupt.
 Quitting stops every session, waits up to 3 s for them to exit, then disposes the shared pool process.
-The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. On macOS, closing the
-window only hides it: sessions and their cards keep running, and the Dock icon shows the window again. Elsewhere,
-closing quits.
+The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. Closing the
+window quits. On macOS it asks first when a session is in a turn, has background work or a card waits for an answer
+([decision 0067](decisions/0067-closing-the-window-quits.md)).
 
 **Resuming.** Each host tells main which Claude Code session it runs. A restart forks the host with
 `--resume <id>`, so the conversation goes on, after a crash too, and the window reconnects by itself.
@@ -218,7 +218,7 @@ to commit or push, so a push you make later still marks it. The mark carries its
 (`src/main/sessions/looked.ts`) takes that session and the active tab of each other pane of its workspace as looked at.
 When one has been looked at for 3 s and no longer is, `Reviews.lookedAway` keeps its folder as a tree, as it does at a
 turn's start. Each time a session ends a turn, `Reviews.sinceLooked` counts the lines added and removed since then for
-every session in that folder you aren't looking at, and `Sessions.noteSinceLooked` puts them on the list for the row with the turns ended
+every session in that folder you aren't looking at, and `Sessions.noteSinceLooked` puts them on the list for the row with the turns ended and when the count began, which the sidebar's head reads
 ([decision 0066](decisions/0066-looked-at-a-session.md)). Nothing of it is saved.
 
 **How a done session was checked.** `DoneChecks` (`src/main/sessions/done-checks.ts`) reads a done session's transcript,

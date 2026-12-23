@@ -334,7 +334,13 @@ export class SessionHub {
   }
 
   setBackgroundTasks(tasks: BackgroundTask[]): void {
+    const ran = this.runsBackground();
     this.backgroundTasks = tasks;
+    if (this.runsBackground() !== ran) this.opts.onHostMsg?.({ type: "background", running: !ran });
+  }
+
+  private runsBackground(): boolean {
+    return this.backgroundTasks.some((t) => t.status === "running");
   }
 
   setSubagent(subagent: SubagentInfo): void {
@@ -455,7 +461,7 @@ export class SessionHub {
     this.openTurns = [];
     this.steered = [];
     this.openCalls.clear();
-    this.backgroundTasks = [];
+    this.setBackgroundTasks([]);
     this.status = new AgentStatus((m) => this.broadcast(m));
     this.stopped = false;
     this.setBusy(false);

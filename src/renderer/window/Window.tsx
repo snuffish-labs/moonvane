@@ -67,8 +67,8 @@ export interface SessionEntry {
   path: string;
   /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
   workLeft?: WorkLeft;
-  /** What changed in its folder since you looked at it; absent for nothing. */
-  since?: Since;
+  /** What changed in its folder since you looked at it, and when that count began; absent for nothing. */
+  since?: Since & { at: number };
   /** How its work was checked, on a row that says Done. */
   checked?: Checked;
   /** Marked done, so its menu offers Mark not done. */
@@ -125,6 +125,8 @@ interface WindowProps {
   /** macOS: the title bar leaves room for the traffic lights, and ⌘ is the shortcut key (Ctrl elsewhere). */
   mac: boolean;
   rows: readonly WorkspaceEntry[];
+  /** "4 moved since 09:53", beside the list's heading; absent while no row counts changes. */
+  moved?: string | null;
   /** How many cards wait in Needs you. */
   waiting: number;
   /** How many pull requests want something from you. */
@@ -726,6 +728,16 @@ function NewSessionEntry({ shown, mac, onNew }: { shown: boolean; mac: boolean; 
   );
 }
 
+/** The list's heading, with how many sessions moved since you looked beside it, or under it in a narrow sidebar. */
+function ListHead({ moved }: { moved: string | null | undefined }) {
+  return (
+    <div className="kd-sidebar-head">
+      <h2 className="kd-sidebar-caps">Workspaces</h2>
+      {moved && <p className="kd-sidebar-caps">{moved}</p>}
+    </div>
+  );
+}
+
 /** The sidebar's DevOps entry, with how many work items are yours. */
 function DevOpsEntry(props: { selected: string | null; work: number; mac: boolean; onSelect: (id: string) => void }) {
   const { selected, work, mac, onSelect } = props;
@@ -982,7 +994,7 @@ export function Window(props: WindowProps) {
           <Kbd keys={modKey(mac, "P", true)} />
         </button>
         <DevOpsEntry selected={selected} work={work} mac={mac} onSelect={onSelect} />
-        <h2 className="kd-sidebar-caps">Workspaces</h2>
+        <ListHead moved={props.moved} />
         <div className="kd-sidebar-list">
           {rows.length === 0 && <NoSessions onDropFolder={props.onDropFolder} />}
           {rows.map((row, i) => (

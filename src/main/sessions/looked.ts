@@ -29,8 +29,8 @@ const counted = (s: SessionInfo) => hasStart(s) && inGit(s.cwd);
 export class Looked {
   /** The sessions being looked at, each with when that began. */
   private looking = new Map<string, number>();
-  /** The turns each session ended since it was last looked at, or first seen. */
-  private marks = new Map<string, { turns: number }>();
+  /** When each session was last looked at, or first seen, and the turns it ended since. */
+  private marks = new Map<string, { turns: number; at: number }>();
   private broken = new Set<string>();
   /** One session's reads at a time, so a count never runs against a folder that is still being kept. */
   private last = new Map<string, Promise<void>>();
@@ -40,7 +40,7 @@ export class Looked {
   /** The sessions changed: a new one counts from now, and a gone one is forgotten. */
   track(sessions: readonly SessionInfo[]): void {
     const ids = new Set(sessions.map((s) => s.id));
-    for (const id of ids) if (!this.marks.has(id)) this.marks.set(id, { turns: 0 });
+    for (const id of ids) if (!this.marks.has(id)) this.marks.set(id, { turns: 0, at: this.opts.now() });
     for (const id of this.marks.keys()) {
       if (ids.has(id)) continue;
       this.marks.delete(id);
@@ -84,7 +84,7 @@ export class Looked {
 
   private lookedAway(id: string): void {
     if (!this.marks.has(id)) return;
-    this.marks.set(id, { turns: 0 });
+    this.marks.set(id, { turns: 0, at: this.opts.now() });
     this.opts.note(id, undefined);
     if (!this.opts.sessions().some((s) => s.id === id && counted(s))) return;
     // Archived while an earlier read ran: there is no folder to keep any more.
@@ -97,7 +97,7 @@ export class Looked {
     const { added, removed } = await this.opts.count(id);
     // Looked at again while git counted: that count is of what has been seen.
     if (this.marks.get(id) !== mark) return;
-    this.opts.note(id, added + removed === 0 ? undefined : { added, removed, turns: mark.turns });
+    this.opts.note(id, added + removed === 0 ? undefined : { added, removed, ...mark });
   }
 
   private after(id: string, read: () => Promise<void>): void {
