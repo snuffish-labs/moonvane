@@ -61,6 +61,7 @@ import { useSearch } from "./search/useSearch.js";
 import { sprintKey } from "./sprint/SprintNav.js";
 import {
   boardOf,
+  canFill,
   type ReadAt,
   SprintBand,
   SprintHead,
@@ -509,14 +510,22 @@ function useViewKeys(
 }
 
 /** Keeps the focus on the row last moved to when another tab shows, or an item's page closes. */
-function useRowFocus(view: RefObject<HTMLElement | null>, tab: DevOpsTab, item: OpenItem | undefined) {
+function useRowFocus(
+  view: RefObject<HTMLElement | null>,
+  tab: DevOpsTab,
+  item: OpenItem | undefined,
+  /** Whether All items was asked for to find something, so its field gets the focus. */
+  finding: RefObject<boolean>,
+) {
   // The tab shown before took its rows with it, so the focus goes to the new one's.
   const before = useRef(tab);
   useEffect(() => {
     if (tab === before.current) return;
     before.current = tab;
-    (view.current?.querySelector<HTMLElement>("[data-view-focus]") ?? view.current)?.focus({ preventScroll: true });
-  }, [view, tab]);
+    const to = finding.current ? ".kd-search-find input" : "[data-view-focus]";
+    finding.current = false;
+    (view.current?.querySelector<HTMLElement>(to) ?? view.current)?.focus({ preventScroll: true });
+  }, [view, tab, finding]);
   // The page that had focus is gone, so focus goes back to the row it was opened from.
   const wasOpen = useRef(false);
   useEffect(() => {
@@ -774,6 +783,14 @@ export function DevOpsView(
   const crumb = useWords(words, onWords);
 
   const view = useRef<HTMLElement>(null);
+  const finding = useRef(false);
+  const onAllItems = useCallback(
+    (find: boolean) => {
+      finding.current = find;
+      setTab("all");
+    },
+    [setTab],
+  );
   const standUp = useStandUp(shown, work, onStandUp);
   const { onKey: standUpKey } = standUp;
   const ownKey = useCallback(
@@ -784,14 +801,19 @@ export function DevOpsView(
         return true;
       }
       if (shown !== "sprint") return standUpKey(e);
+      if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && canFill(state)) {
+        e.preventDefault();
+        onAllItems(true);
+        return true;
+      }
       return (
         sprintKey(e, state, goTo) || (view.current !== null && (viewKey(e, view.current) || modeKey(e, view.current)))
       );
     },
-    [shown, state, goTo, standUpKey, waits, list],
+    [shown, state, goTo, standUpKey, waits, list, onAllItems],
   );
   useViewKeys(view, { readable, item, tab, onTab: setTab, readNow, ownKey });
-  useRowFocus(view, tab, item);
+  useRowFocus(view, tab, item, finding);
   const keep = useKept(props.keeping, onError);
   const knowsKept = keep.kept !== null;
   const hasRows = synced.state === "synced" && synced.items.length > 0;
@@ -892,6 +914,7 @@ export function DevOpsView(
               onGoTo={goTo}
               sizes={sprint.sizes}
               onPickTeam={() => onPicking(true)}
+              onAllItems={onAllItems}
               onSettings={() => onSignIn()}
             />
           )}

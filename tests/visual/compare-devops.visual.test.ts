@@ -56,6 +56,7 @@ const base: BridgeData = {
   work: { ...synced, items: [], failures: [] },
   discussions: { ...synced, items: [], failures: [] },
 };
+const found51 = sprint51(now);
 const noSprint = { team, sprints: [], sprint: null };
 const toSprint = (p: Page) => p.getByRole("tab", { name: "Sprint" }).click();
 
@@ -471,7 +472,7 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
   },
   {
     board: "sprint-empty",
-    data: { ...base, sprint: { ...sprint51(now), sprint: { ...sprint52(now).sprint, items: [] } } },
+    data: { ...base, sprint: { ...found51, sprint: found51.sprint && { ...found51.sprint, items: [] } } },
     open: atSprint,
   },
   { board: "sprint-none", data: { ...base, sprint: noSprint }, open: toSprint },

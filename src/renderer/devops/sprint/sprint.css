@@ -7,6 +7,12 @@
 .kd-sprint > .kd-empty {
   margin: auto;
 }
+.kd-sprint-fixes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
 .kd-sprint-head {
   display: flex;
   align-items: center;
