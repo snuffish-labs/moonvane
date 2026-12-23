@@ -925,7 +925,7 @@ const coordinators = new Coordinators({
   conversation: (claude) => historyMessages(claude),
   worktrees,
 });
-/** What happened in a coordinator's sessions, and when it is told (decision 0076). */
+/** What happened in a coordinator's sessions, and when it is told (decision 0077). */
 const wakes = new Wakes({
   sessions: () => sessions,
   nameOf: (id) => sessionMeta(id).sessionName,
