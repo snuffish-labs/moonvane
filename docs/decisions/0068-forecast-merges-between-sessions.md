@@ -23,6 +23,13 @@ are what it compares, and who hears about it.
   request shares no history with your checkout.
 - **A line on both rows.** "Would conflict with Needs you groups · needs-you.ts": the other session's name and the
   first file, with "and 2 more" for the rest. A file Review folds away as generated doesn't count.
+- **The line opens Review at the file.** Picking it shows that session's Review on Branch vs main, at the first
+  file: what its branch did to the file, committed or not. Whole session would miss a change the branch made before
+  this session started. It isn't always where the forecast started, which is where the two sessions parted: for a
+  session that committed on `main` itself, or one whose folder is below the repository's top, the branch's changes
+  can lack the file, and Review then shows the rest. A scope of its own for "since the two parted" would cover those
+  and isn't on the board. The line is a button under the row, since the row is a button itself; in a workspace's
+  slide-out it stays words, and on the rail the row holds the words.
 - **You are told, the sessions aren't.** Nothing is sent into a session, and nothing rings or lands in Needs you.
   Which of the two gives way is yours to decide, and a session told mid-turn would stop to work on it.
 - **Nothing in the repository moves.** No ref, index or working file changes. The trees and the two commits git

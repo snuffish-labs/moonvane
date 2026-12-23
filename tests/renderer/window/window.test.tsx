@@ -646,6 +646,24 @@ describe("a session row's right-click menu", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("opens Review on the file from a row's conflict line, shown or not, and keeps a group's lines as words", () => {
+    const clash = (id: string, name: string) => ({ id, name, file: "needs-you.ts", path: "src/needs-you.ts", more: 0 });
+    const rows = oneRowEach([
+      { ...entry("a", "kladler"), clashes: [clash("b", "dotfiles")] },
+      { ...entry("b", "dotfiles"), clashes: [clash("a", "kladler")] },
+    ]);
+    const { actions, onSelect } = menuWin({ rows });
+    const line = screen.getByRole("button", { name: "Would conflict with kladler · needs-you.ts" });
+    // Under its row, not in it: a button can't hold another. The row keeps the words for the rail, which has no room
+    // under a row.
+    expect(line.closest(".kd-session")).toBeNull();
+    expect(line.closest(".kd-workspace")).toBe(rowOf("dotfiles").closest(".kd-workspace"));
+    expect(rowOf("dotfiles").querySelector(".kd-session-clash")?.textContent).toBe(line.textContent);
+    fireEvent.click(line);
+    expect(actions.reviewFile).toHaveBeenCalledExactlyOnceWith("b", "src/needs-you.ts");
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it("keeps the button off a plan's row while an earlier phase is shown, since the count is the newest phase's", () => {
     const since = { added: 12, removed: 3, turns: 1, at: 0 };
     const rows = oneRowEach([{ ...entry("a", "kladler"), since, earlierPhases: [entry("a0", "kladler")] }]);
@@ -1789,8 +1807,8 @@ describe("a session row's status", () => {
       ["3", [{ session: "a", files: ["README.md"] }]],
     ]);
     expect(withClashes(rows, found).map((r) => r.clashes)).toEqual([
-      [{ id: "3", name: "Sidebar plan", file: "needs-you.ts", more: 2 }],
-      [{ id: "a", name: "kladler", file: "README.md", more: 0 }],
+      [{ id: "3", name: "Sidebar plan", file: "needs-you.ts", path: files[0], more: 2 }],
+      [{ id: "a", name: "kladler", file: "README.md", path: "README.md", more: 0 }],
       undefined,
     ]);
   });

@@ -28,7 +28,7 @@ export function withClashes(
       const [first = "", ...rest] = files;
       const file = first.slice(first.lastIndexOf("/") + 1);
       // No row: archived since git compared them, and main takes it off at its next look.
-      if (other) clashes.set(other.id, { id: other.id, name: other.name, file, more: rest.length });
+      if (other) clashes.set(other.id, { id: other.id, name: other.name, file, path: first, more: rest.length });
     }
     return clashes.size === 0 ? row : { ...row, clashes: [...clashes.values()] };
   });

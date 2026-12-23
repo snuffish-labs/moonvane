@@ -393,14 +393,42 @@ body,
   outline: var(--focus-width) solid var(--pick);
   outline-offset: calc(var(--focus-offset) * -1);
 }
-/* Diff since I looked sits under the selected row's words, on the row's ground and above its rule. */
-.kd-workspace-since {
+/*
+ * Under a row of its own, in its words' column and above its rule: a line to pick for each session its work would
+ * conflict with, and Diff since I looked on the shown row. It shares the row's ground.
+ */
+.kd-workspace-under {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
   padding: 0 var(--space-3) var(--space-2) calc(var(--space-3) + var(--ring-md) + var(--space-2));
   border-bottom: var(--rule) solid var(--line);
+}
+.kd-session:hover + .kd-workspace-under,
+.kd-session[aria-current="true"] + .kd-workspace-under {
   background: var(--surface-high);
 }
-.kd-workspace:has(> .kd-workspace-since) > .kd-session {
-  border-bottom: 0;
+/* --waiting is under 4.5:1 on --surface-high in Latte: the mark keeps the colour. */
+.kd-session:hover + .kd-workspace-under .kd-session-clash,
+.kd-session[aria-current="true"] + .kd-workspace-under .kd-session-clash {
+  color: var(--fg-2);
+}
+.kd-session-clash + .kd-button {
+  margin-top: var(--space-1);
+}
+/* Not on the rail, where nothing stands under a row: there the row keeps its rule, and its conflict lines as words. */
+@media (min-width: 960px) {
+  .kd-workspace:has(> .kd-workspace-under) > .kd-session {
+    border-bottom: 0;
+  }
+  /* A conflict line reads as the row's last line (board 1A). */
+  .kd-workspace:has(> .kd-workspace-under > .kd-session-clash) > .kd-session {
+    padding-bottom: var(--space-1);
+  }
+  .kd-workspace > .kd-session .kd-session-clash {
+    display: none;
+  }
 }
 .kd-workspace-row {
   anchor-name: --kd-workspace;
@@ -1136,7 +1164,7 @@ body,
   .kd-sidebar-caps:not(.kd-workspace-fly *),
   .kd-sidebar-empty,
   .kd-setup,
-  .kd-workspace-since,
+  .kd-workspace-under,
   .kd-window-hint {
     display: none;
   }

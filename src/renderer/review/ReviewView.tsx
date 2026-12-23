@@ -132,9 +132,9 @@ type Loaded =
 
 /**
  * What Review was asked to show: This turn, what changed since you looked, what isn't committed, or one file among all
- * the session changed.
+ * the session changed, or among all its `branch` changed since it left main.
  */
-export type ReviewAsk = "turn" | "looked" | "uncommitted" | { path: string };
+export type ReviewAsk = "turn" | "looked" | "uncommitted" | { path: string; branch?: true };
 
 type ReviewProps = {
   sessionId: string;
@@ -207,7 +207,7 @@ export function ReviewView(props: ReviewProps) {
     if (!ask) return;
     if (ask === "turn") setScope("turn");
     else {
-      setScope(typeof ask === "string" ? ask : "session");
+      setScope(typeof ask === "string" ? ask : ask.branch ? "branch" : "session");
       setRound((n) => n + 1);
       if (typeof ask !== "string") setGoTo(ask.path);
       keepDiffs.current = true;

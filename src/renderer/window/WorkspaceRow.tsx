@@ -53,13 +53,29 @@ function placeKeyOf(e: KeyboardEvent): "v" | "s" | "t" | null {
 /** d with no modifier, on a row that counts what changed since you looked. */
 const diffKey = (s: SessionEntry, e: KeyboardEvent) => s.since !== undefined && bare(e) && !e.shiftKey && e.key === "d";
 
-/** Diff since I looked, under the shown row's words (board 3C). */
-function DiffSince({ vimKeys, onDiff }: { vimKeys: boolean; onDiff: () => void }) {
+interface UnderProps {
+  session: SessionEntry;
+  shown: boolean;
+  vimKeys: boolean;
+  actions: RowActions;
+}
+
+/**
+ * What stands under a row of its own: a line to pick for each session its work would conflict with (board 1A), and
+ * Diff since I looked on the shown row (board 3C). The rail has no room under a row, so the row holds the lines as
+ * words too, and the styles show one of the two.
+ */
+function Under({ session, shown, vimKeys, actions }: UnderProps) {
+  const diff = shown && session.since !== undefined;
+  if (!session.clashes && !diff) return null;
   return (
-    <div className="kd-workspace-since">
-      <Button variant="secondary" {...(vimKeys ? { kbd: "D" } : {})} onClick={onDiff}>
-        Diff since I looked
-      </Button>
+    <div className="kd-workspace-under">
+      <ClashLines clashes={session.clashes} onPick={(clash) => actions.reviewFile(session.id, clash.path)} />
+      {diff && (
+        <Button variant="secondary" {...(vimKeys ? { kbd: "D" } : {})} onClick={() => actions.diffSince(session.id)}>
+          Diff since I looked
+        </Button>
+      )}
     </div>
   );
 }
@@ -178,9 +194,7 @@ export function WorkspaceRow({
           onSelect={() => onSelect(only.id)}
           onKeyDown={(e) => diff(only, e) || place(only.id, e)}
         />
-        {only.id === selected && only.since && (
-          <DiffSince vimKeys={vimKeys} onDiff={() => actions.diffSince(only.id)} />
-        )}
+        <Under session={only} shown={only.id === selected} vimKeys={vimKeys} actions={actions} />
       </RowMenu>
     );
   }

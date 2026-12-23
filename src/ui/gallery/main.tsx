@@ -663,6 +663,7 @@ const noActions: RowActions = {
   newIn: () => undefined,
   rename: () => undefined,
   diffSince: () => undefined,
+  reviewFile: () => undefined,
   markDone: () => undefined,
   handOff: () => undefined,
   runPlan: () => undefined,

@@ -377,6 +377,21 @@
   font-family: var(--font-ui);
   white-space: normal;
 }
+/* Under a row of its own the line is picked, and opens Review on the file. */
+button.kd-session-clash {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+button.kd-session-clash:hover {
+  text-decoration: underline;
+}
+button.kd-session-clash:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
 /* The words wrap beside the mark, not under it; the mark is as high as a line, so it sits in the middle of the first. */
 .kd-session-status[data-checked],
 .kd-session-clash {
