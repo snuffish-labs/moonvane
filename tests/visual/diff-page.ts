@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll } from "vitest";
-import { installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { allocator, DRAFT, PATH } from "./diff-data.js";
 
 const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
@@ -29,7 +29,11 @@ export function diffPages(port: number) {
   });
 
   /** Opens the review as the board has it: one draft of yours on line 37, one suggestion of Claude's on line 41. */
-  return async (mode: "mocha" | "latte", os: "mac" | "windows" = "mac"): Promise<{ page: Page; article: Locator }> => {
+  return async (
+    mode: "mocha" | "latte",
+    os: "mac" | "windows" = "mac",
+    data: BridgeData = allocator,
+  ): Promise<{ page: Page; article: Locator }> => {
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       colorScheme: mode === "mocha" ? "dark" : "light",
@@ -38,7 +42,7 @@ export function diffPages(port: number) {
       userAgent: os === "mac" ? MAC : WINDOWS,
     });
     const page = await context.newPage();
-    await page.addInitScript(installBridge, allocator);
+    await page.addInitScript(installBridge, data);
     await page.goto(url);
     await windowReady(page);
     await page.keyboard.press(os === "mac" ? "Meta+Shift+p" : "Control+Shift+p");

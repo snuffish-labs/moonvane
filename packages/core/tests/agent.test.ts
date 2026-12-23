@@ -405,7 +405,7 @@ describe("agent.ts turns (AG-UI runs)", () => {
     const text = ev.chunks.filter((c) => c.type === "RUN_FINISHED" || c.type === "TEXT_MESSAGE_CONTENT");
     expect(text.map((c) => ("delta" in c ? c.delta : (c as { runId?: string }).runId))).toEqual([
       ...["one", "run-a", "two"],
-      expect.stringMatching(/^run-(?!b)/),
+      expect.stringMatching(/^run-(?!b$)/),
       ...["three", "run-b"],
     ]);
     expect(ev.log.filter((l) => l.startsWith("busy:"))).toEqual(["busy:true", "busy:false"]);

@@ -38,8 +38,8 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 
 ## Read the files
 
-1. Go through the file list. It counts how many you have viewed. Generated files, such as migrations and lock files,
-   wait folded in the **Generated** group at its end and don't count
+1. Go through the file list. Click a file to go to its diff. The list counts how many you have viewed. Generated files,
+   such as migrations and lock files, wait folded in the **Generated** group at its end and don't count
    ([decision 0037](../decisions/0037-generated-files.md)).
    Drag the list's edge to make it wider or narrower; a double-click puts it back.
 2. Press V, or tick **Viewed** in a file's header, to mark the file viewed. It folds to its header. The header stays
@@ -61,6 +61,8 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    ⌥← and ⌥→ (Ctrl+← and Ctrl+→ on Windows), to the line's ends with ⌘← and ⌘→ (Home and End), and to the file's ends
    with ⌘↑ and ⌘↓ (Ctrl+Home and Ctrl+End). Hold ⇧ to select. The status bar says the line and the column. Nothing you
    type changes the code; Tab goes on to the next button. The Split view has no cursor.
+10. Put the cursor on a name, or double-click it, to see where else the file says it: the lines shown get a grey ground
+    behind each use, a comment's too.
 
 A new, changed or deleted image shows as a picture with its size in pixels, a changed one as it was before beside how it
 is after. Click one to see it at full size; Esc closes it. Other binary files say only that they changed.
@@ -71,9 +73,11 @@ A file with more than 1,000 changed lines starts folded as _Large diff_, and a g
 ## Comment and send
 
 1. Press **+** beside a line, or its number, and write a comment. For a word or any other part of the code, select it
-   and press **Comment** (C): the comment is on just that, and quotes it. For several lines, drag down their numbers;
-   hidden lines between them open. With the keyboard, put the cursor on a line, or select with ⇧ and the arrows, and
-   press ↵. In Split, go to a line's **+** with Tab and press ⇧↓ or ⇧↑ first. **Add to my review** (⌘↵) keeps it as a draft; Esc cancels.
+   and press **Comment** (C): the comment is on just that, which stays marked in the file. Point at the comment to see
+   its code stand out. For several lines, drag down their numbers; hidden lines between them open. With the keyboard,
+   put the cursor on a line, or select with ⇧ and the arrows, and press C or ↵. In Split, go to a line's **+** with Tab
+   and press ⇧↓ or ⇧↑ first. **Add to my review** (⌘↵) keeps it as a draft; Esc cancels. The cursor is back on its line
+   after either.
    To suggest the code itself, press **Suggestion** (⌘G) on new lines: the box gets a `suggestion` block holding the
    lines, which you edit into what they should be. Under the text, the change shows as a small diff, and Claude gets it
    as the lines before and after.

@@ -365,6 +365,7 @@ function StepCode(
                 spot={{ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" }}
                 picked={picked && picked.map((p) => p.text)}
                 mac={mac}
+                quoted
               />
             )}
           </div>

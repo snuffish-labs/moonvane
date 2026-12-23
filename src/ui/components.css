@@ -566,10 +566,10 @@ button.kd-session-clash:focus-visible {
   white-space: pre;
 }
 /* Code on a stronger ground takes the --word-* colours: a changed line's changed words, a review's line under the
-   pointer, the line a peek opens at, and a surface's line with a comment. */
+   pointer or with the cursor, the line a peek opens at, and a surface's line with a comment. */
 :is(
   .kd-diff-mark,
-  .kd-review-row:hover .kd-diff-line,
+  .kd-review-row:is(:hover, [data-cursor]) .kd-diff-line,
   .kd-peek-line[data-at],
   .kd-surf-code-line[data-commented="true"]
 ) {
@@ -641,15 +641,36 @@ button.kd-session-clash:focus-visible {
 .kd-file {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
   width: var(--review-files);
-  padding: var(--space-1) var(--space-3);
-  color: var(--fg);
-  font-size: var(--text-sm);
+  padding: 0 var(--space-2) 0 var(--space-3);
 }
 .kd-file input {
   margin: 0;
   accent-color: var(--done);
+}
+.kd-file-go {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.kd-file-go:hover {
+  background: var(--surface-high);
+}
+.kd-file-go:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
 }
 .kd-file-status,
 .kd-file-count {
