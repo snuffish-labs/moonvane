@@ -1,0 +1,92 @@
+import { resolve } from "node:path";
+import { type Browser, chromium, type Locator, type Page } from "playwright-core";
+import { preview } from "vite";
+import { afterAll, beforeAll } from "vitest";
+import { installBridge, windowReady } from "./bridge.js";
+import { allocator, DRAFT, PATH } from "./diff-data.js";
+
+const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
+const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
+
+/** The built app with the DX boards' review open, for a test file's own port. */
+export function diffPages(port: number) {
+  let server: Awaited<ReturnType<typeof preview>>;
+  let browser: Browser;
+  let url: string;
+  beforeAll(async () => {
+    server = await preview({
+      configFile: resolve(import.meta.dirname, "..", "..", "vite.renderer.config.ts"),
+      preview: { port, strictPort: false },
+    });
+    const local = server.resolvedUrls?.local[0];
+    if (!local) throw new Error("vite preview printed no local URL");
+    url = new URL("index.html", local).href;
+    browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  }, 60_000);
+  afterAll(async () => {
+    await browser?.close();
+    await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
+  });
+
+  /** Opens the review as the board has it: one draft of yours on line 37, one suggestion of Claude's on line 41. */
+  return async (mode: "mocha" | "latte", os: "mac" | "windows" = "mac"): Promise<{ page: Page; article: Locator }> => {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      colorScheme: mode === "mocha" ? "dark" : "light",
+      reducedMotion: "reduce",
+      permissions: ["clipboard-read", "clipboard-write"],
+      userAgent: os === "mac" ? MAC : WINDOWS,
+    });
+    const page = await context.newPage();
+    await page.addInitScript(installBridge, allocator);
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press(os === "mac" ? "Meta+Shift+p" : "Control+Shift+p");
+    await page.getByRole("button", { name: "Start review" }).click();
+    const article = page.getByRole("article", { name: PATH });
+    await article.locator(".kd-code").first().waitFor();
+    await article.getByRole("button", { name: "Comment on line 37", exact: true }).click();
+    await page.keyboard.type(DRAFT);
+    await article.getByRole("button", { name: /Add to my review/ }).click();
+    await article.getByText(DRAFT).waitFor();
+    return { page, article };
+  };
+}
+
+/** A line of the diff by a part of its code, and by what happened to it when both sides hold that part. */
+export const lineWith = (article: Locator, text: string, kind?: "add" | "del" | "ctx") =>
+  article.locator(".kd-review-row", {
+    hasText: text,
+    has: article.page().locator(`.kd-diff-line${kind ? `[data-kind="${kind}"]` : ""}`),
+  });
+
+/** Where `text` starts, ends and has its middle in a line's code, brought into sight first. */
+export async function placeOf(line: Locator, text: string) {
+  await line.first().scrollIntoViewIfNeeded();
+  return line.first().evaluate((row, wanted) => {
+    const nodes = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+    for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+      const from = node.textContent?.indexOf(wanted) ?? -1;
+      if (from < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, from);
+      range.setEnd(node, from + wanted.length);
+      const { left, right, top, height } = range.getBoundingClientRect();
+      return { left, right, top, x: (left + right) / 2, y: top + height / 2 };
+    }
+    throw new Error(`${wanted} isn't one token of the line`);
+  }, text);
+}
+
+/** Drags from one place to another with the mouse, then takes it off the code. */
+export async function dragOver(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await page.mouse.up();
+  await page.mouse.move(5, 5);
+}
+
+/** What a named highlight marks now, range by range. */
+export const highlighted = (page: Page, name: string) =>
+  page.evaluate((n) => [...(CSS.highlights.get(n) ?? [])].map(String), name);
