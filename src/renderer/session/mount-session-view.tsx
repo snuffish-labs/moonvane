@@ -284,6 +284,7 @@ function MountedSession({
                   history,
                   queued: snap.queue.map((q) => ({ id: q.id, text: q.text })),
                   sendQueuedNow: (id) => client.sendQueuedNow(id),
+                  deleteQueued: (id) => client.deleteQueued(id),
                   attachments: attachments.attachments,
                   attach: (files) => {
                     setAttachError(null);

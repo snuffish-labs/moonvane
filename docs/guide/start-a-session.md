@@ -37,7 +37,7 @@ Type in the message box under the chat (⌘L puts you in it) and press **Send** 
   so, and its button is **Run**. With an image attached, a `!` line goes to Claude as a message instead.
 - Press ↑ in an empty box to bring back what you sent before.
 - What you send while Claude works waits over the box and goes in when Claude finishes. **Send now** puts it in the
-  running turn instead.
+  running turn instead, and **Delete** drops it.
 
 ## Modes
 

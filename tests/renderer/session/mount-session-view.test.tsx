@@ -248,6 +248,19 @@ describe("the mounted session view's message box", () => {
     expect(agent.steer).toHaveBeenCalledWith("second", [], expect.any(String));
     expect(screen.queryByRole("button", { name: "Send now" })).toBeNull();
   });
+
+  it("never sends a queued message you delete, and keeps the others", async () => {
+    const { hub, agent } = await mount();
+    send("first");
+    act(() => hub.onAgentChunk({ type: "RUN_STARTED", threadId: "t", runId: "r" } as never));
+    send("second");
+    send("third");
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0] as HTMLElement);
+    expect(screen.queryByText("second")).toBeNull();
+    act(() => hub.onAgentChunk({ type: "RUN_FINISHED", threadId: "t", runId: "r" } as never));
+    expect(agent.send.mock.calls.map((c) => c[0])).toEqual(["first", "third"]);
+    expect(agent.steer).not.toHaveBeenCalled();
+  });
 });
 
 describe("the mounted session view's keys", () => {

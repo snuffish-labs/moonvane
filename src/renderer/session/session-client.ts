@@ -403,6 +403,12 @@ export class SessionClient {
     this.dispatchChat(queued.text, queued.images, this.running);
   }
 
+  /** Drops a queued message, so it is never sent. */
+  deleteQueued(id: string): void {
+    this.snap = { ...this.snap, queue: this.snap.queue.filter((q) => q.id !== id) };
+    this.emit();
+  }
+
   /** Sends a serialized `@moonvane/dsl` surface reply back to the session host. */
   sendSurfaceReply(id: string, reply: string): void {
     this.send({ type: "surface-reply", id, reply });

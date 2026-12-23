@@ -341,6 +341,7 @@ export function Home(props: HomeProps) {
           errors={draft.error ? [draft.error] : []}
           queued={[]}
           onSendNow={() => undefined}
+          onDelete={() => undefined}
           commands={[]}
           history={[]}
           attachments={images.attachments}

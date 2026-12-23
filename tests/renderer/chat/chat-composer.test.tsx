@@ -40,6 +40,7 @@ function Box({ history = [], start = "", focus = 0, stopped = false, queued = []
       errors={[]}
       queued={queued}
       onSendNow={sentNow}
+      onDelete={deleted}
       commands={commands}
       history={history}
     />
@@ -48,11 +49,13 @@ function Box({ history = [], start = "", focus = 0, stopped = false, queued = []
 const sent = vi.fn();
 const escaped = vi.fn();
 const sentNow = vi.fn();
+const deleted = vi.fn();
 const problem = vi.fn();
 afterEach(() => {
   sent.mockReset();
   escaped.mockReset();
   sentNow.mockReset();
+  deleted.mockReset();
   problem.mockReset();
 });
 
@@ -164,6 +167,21 @@ describe("Composer", () => {
     expect(rows[1]?.compareDocumentPosition(box())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     fireEvent.click(screen.getAllByRole("button", { name: "Send now" })[1] as HTMLElement);
     expect(sentNow.mock.calls).toEqual([["q2"]]);
+  });
+
+  it("deletes the right queued message, and puts the focus in the box", () => {
+    render(
+      <Box
+        queued={[
+          { id: "q1", text: "Also fix the tests" },
+          { id: "q2", text: "push" },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[1] as HTMLElement);
+    expect(deleted.mock.calls).toEqual([["q2"]]);
+    expect(sentNow).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(box());
   });
 
   it("says when the session has stopped, and still shows a draft", () => {

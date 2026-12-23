@@ -37,6 +37,7 @@ export interface ChatSlotProps {
   history: string[];
   queued: readonly { id: string; text: string }[];
   sendQueuedNow: (id: string) => void;
+  deleteQueued: (id: string) => void;
   /** Why an image or a request didn't go through, shown until the user does something else. */
   errors: readonly string[];
   attachments: SlotAttachment[];
