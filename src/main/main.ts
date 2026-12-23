@@ -30,7 +30,7 @@ import {
 import type { InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
-import { listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
+import { historyMessages, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import type { HostMsg } from "@moonvane/core/protocol";
 import {
@@ -79,6 +79,7 @@ import {
   sessionHost,
   staysInWindow,
 } from "./app/shell.js";
+import { Coordinators } from "./coordinator/coordinator.js";
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
@@ -557,6 +558,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       message(id, msg) {
         needsYou.onHostMessage(id, msg);
         fromHost(all, id, msg);
+        if (msg.type === "coordinate") void coordinators.answer(id, msg.ask, msg.call);
         if (msg.type === "ready" || msg.type === "idle") void workLeft.look();
         if (msg.type === "idle") doneChecks.turnEnded(id);
         if (msg.type === "idle") looked.turnEnded(id);
@@ -900,6 +902,13 @@ async function pickPlanFile(folder: string): Promise<string | null> {
 const yourPulls = (): InboxPull[] | null => yourPullsOf(devOps.state());
 
 let sessions: Sessions | null = null;
+/** What a coordinator is told of its repository's sessions (decision 0071). */
+const coordinators = new Coordinators({
+  sessions: () => sessions,
+  nameOf: (id) => sessionMeta(id).sessionName,
+  cardWaits: (id) => needsYou.waiting.some((w) => w.sessionId === id),
+  conversation: (claude) => historyMessages(claude),
+});
 let sessionPool: SessionPool | null = null;
 
 /** How long quitting waits for sessions and read-only hosts to exit cleanly before killing the shared pool process. */
@@ -1259,6 +1268,7 @@ app.whenReady().then(async () => {
       fromPanel,
       makeChannel: () => new MessageChannelMain(),
       sessions,
+      coordinators,
       first,
       workspaceStore,
       knownFolders,

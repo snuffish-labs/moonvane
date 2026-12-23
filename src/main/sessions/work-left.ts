@@ -5,7 +5,7 @@ import type { Unpushed } from "@moonvane/azure-devops/protocol";
 import { git } from "@moonvane/core/diff";
 import { gitStatus } from "@moonvane/core/git-feeds";
 import { inGit } from "./session-folder.js";
-import type { SessionInfo } from "./sessions.js";
+import { hasWork, type SessionInfo } from "./sessions.js";
 
 /** How long after one read of the folders the next one starts, while the window is in front. */
 export const WORK_LEFT_MS = 10_000;
@@ -63,8 +63,12 @@ export class WorkLeft {
     this.reading = true;
     do {
       this.again = false;
-      // A read-only session has no work of its own to lose.
-      const folders = new Set(this.opts.sessions().flatMap((s) => (s.readOnly ? [] : [s.cwd])));
+      const folders = new Set(
+        this.opts
+          .sessions()
+          .filter(hasWork)
+          .map((s) => s.cwd),
+      );
       await Promise.all([...folders].map((cwd) => this.readOne(cwd)));
     } while (this.again);
     this.reading = false;

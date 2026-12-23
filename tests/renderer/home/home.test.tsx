@@ -97,8 +97,38 @@ describe("home", () => {
     expect(onStart).not.toHaveBeenCalled();
     fireEvent.keyDown(box(), { key: "Enter" });
     await waitFor(() =>
-      expect(onStart).toHaveBeenCalledWith(at(KLADLER, "plan", "sonnet"), { text: "Plan the release", images: [] }),
+      expect(onStart).toHaveBeenCalledWith(
+        at(KLADLER, "plan", "sonnet"),
+        { text: "Plan the release", images: [] },
+        false,
+      ),
     );
+  });
+
+  it("sends to the folder's coordinator while Coordinate is on, and says when the repository has one", async () => {
+    const readFolder = async (cwd: string) => ({
+      ...folderWith("Old work"),
+      ...(cwd === DOTFILES ? { coordinator: "dotfiles" } : {}),
+    });
+    const { onStart } = await home({ readFolder });
+    const coordinate = button("Coordinate");
+    expect([coordinate.getAttribute("aria-pressed"), coordinate.title]).toEqual([
+      "false",
+      "Your message goes to a coordinator for this folder, and it answers with a proposal.",
+    ]);
+    write("Do #4211 and #4215");
+    fireEvent.click(coordinate);
+    expect(coordinate.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => void fireEvent.keyDown(await folders(), { key: "2" }));
+    expect(button("Coordinate").title).toBe(
+      "dotfiles already has a coordinator. With this on, your message goes to it.",
+    );
+    fireEvent.click(button("Coordinate"));
+    expect(button("Coordinate").getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(button("Coordinate"));
+    fireEvent.keyDown(box(), { key: "Enter" });
+    const first = { text: "Do #4211 and #4215", images: [] };
+    await waitFor(() => expect(onStart).toHaveBeenCalledExactlyOnceWith(at(DOTFILES), first, true));
   });
 
   it("sends a slash command and a ! line as written, but no ! without a command", async () => {
@@ -110,7 +140,7 @@ describe("home", () => {
     expect(button(/^Run(?! as)/).disabled).toBe(true);
     write("/code-review");
     await act(async () => void fireEvent.keyDown(box(), { key: "Enter" }));
-    expect(onStart).toHaveBeenCalledWith(at(KLADLER), { text: "/code-review", images: [] });
+    expect(onStart).toHaveBeenCalledWith(at(KLADLER), { text: "/code-review", images: [] }, false);
   });
 
   it("names the model a session starts on without a pick, and offers every mode after the user's own", async () => {
@@ -136,7 +166,7 @@ describe("home", () => {
     expect(title()).toBe("What’s next in elsewhere?");
     fireEvent.click(button(/^Send/));
     await waitFor(() =>
-      expect(onStart).toHaveBeenCalledWith(at("/home/me/elsewhere"), { text: "Fix the build", images: [] }),
+      expect(onStart).toHaveBeenCalledWith(at("/home/me/elsewhere"), { text: "Fix the build", images: [] }, false),
     );
   });
 

@@ -21,6 +21,9 @@ export type ReviewPull = Pick<Pull, "organization" | "repositoryId" | "id" | "ti
  */
 export type SessionItem = WorkItemKey & { project: string; title: string; fixesBuild?: true };
 
+/** What the sessions a coordinator starts run with: the Mode and Model picked when it was started; null is the user's own. */
+export type StartsWith = { mode: PermissionMode | null; model: string | null };
+
 /** A session as saved in `open-sessions.json` and passed to `Sessions.bringBack` on the next launch. */
 export type OpenSession = {
   cwd: string;
@@ -49,6 +52,8 @@ export type OpenSession = {
   push: ReviewPush | null;
   /** The work item it was started from; null for any other start. */
   item: SessionItem | null;
+  /** It is its repository's coordinator (decision 0071), and what its sessions start with; null for any other session. */
+  coordinator: StartsWith | null;
 };
 
 /**
@@ -111,6 +116,8 @@ export type SessionInfo = {
   checked?: Checked | null;
   /** The work item it was started from, kept across restarts and launches; absent for any other session. */
   item?: SessionItem;
+  /** It is its repository's coordinator, kept across restarts and launches, and what its sessions start with; absent for any other session. */
+  coordinator?: StartsWith;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -122,6 +129,8 @@ export type SessionStart = {
   from: string | null;
   /** Read tools only, and none of the folder's settings. */
   readOnly: boolean;
+  /** A coordinator's tools only, and none of the folder's settings (decision 0071). */
+  coordinator: boolean;
 };
 
 /** The part of a session host process `Sessions` uses (a `SessionPool` handle or a test fake). */
@@ -224,7 +233,11 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   head: null,
   push: null,
   item: null,
+  coordinator: null,
 };
+
+/** Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file. */
+export const hasWork = (s: SessionInfo): boolean => !s.readOnly && !s.coordinator;
 
 type PullId = Pick<ReviewPull, "organization" | "repositoryId" | "id">;
 const samePull = (a: PullId | undefined, b: PullId) =>
@@ -283,8 +296,9 @@ export class Sessions {
 
   /**
    * Starts a session in `cwd`, in `mode` and on `model` or the user's own (null), going on with the Claude Code
-   * session `resume` when given, and linked to the `handoff` or work `item` it started from; resolves with its id once it is ready,
-   * rejects if its process ends first or isn't ready within `READY_MS`, which stops it.
+   * session `resume` when given, and linked to the `handoff` or work `item` it started from; with `coordinator`, as the
+   * repository's coordinator. Resolves with its id once it is ready, rejects if its process ends first or isn't ready
+   * within `READY_MS`, which stops it.
    */
   start(
     cwd: string,
@@ -294,8 +308,9 @@ export class Sessions {
     model: string | null = null,
     handoff: HandoffLink | null = null,
     item: SessionItem | null = null,
+    coordinator: StartsWith | null = null,
   ): Promise<string> {
-    return this.begin({ ...FRESH, cwd, mode, resume, title, model, handoff, item }, null);
+    return this.begin({ ...FRESH, cwd, mode, resume, title, model, handoff, item, coordinator }, null);
   }
 
   /** The listed session that reviews `pull`, unless it stopped; null without one. */
@@ -404,8 +419,23 @@ export class Sessions {
   }
 
   private register(start: OpenSession, from: string | null): Entry {
-    const { cwd, resume, mode, model, title, handoff, done, doneByClaude, readOnly, pull, own, head, push, item } =
-      start;
+    const {
+      cwd,
+      resume,
+      mode,
+      model,
+      title,
+      handoff,
+      done,
+      doneByClaude,
+      readOnly,
+      pull,
+      own,
+      head,
+      push,
+      item,
+      coordinator,
+    } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
       info: {
@@ -422,6 +452,7 @@ export class Sessions {
         ...(own ? { own } : {}),
         ...(push ? { push } : {}),
         ...(item ? { item } : {}),
+        ...(coordinator ? { coordinator } : {}),
       },
       child: null,
       stopping: false,
@@ -562,6 +593,7 @@ export class Sessions {
       head: e.head,
       push: e.info.push ?? null,
       item: e.info.item ?? null,
+      coordinator: e.info.coordinator ?? null,
     }));
   }
 
@@ -581,6 +613,11 @@ export class Sessions {
   /** The Claude Code session a session goes on with; null until its first turn has made one. */
   claudeSession(id: string): string | null {
     return this.entry(id).resume;
+  }
+
+  /** Whether Claude works in a session now: a turn of its runs. */
+  working(id: string): boolean {
+    return this.entry(id).turning;
   }
 
   /** Names a session; a blank name gives it back its folder's. */
@@ -666,7 +703,7 @@ export class Sessions {
     let changed = false;
     for (const entry of this.entries.values()) {
       const { workLeft: before, ...info } = entry.info;
-      if (info.cwd !== cwd || info.readOnly || JSON.stringify(before) === JSON.stringify(now)) continue;
+      if (info.cwd !== cwd || !hasWork(info) || JSON.stringify(before) === JSON.stringify(now)) continue;
       entry.info = now === undefined ? info : { ...info, workLeft: now };
       changed = true;
     }
@@ -813,6 +850,7 @@ export class Sessions {
           model: entry.model,
           from: entry.resume ? null : entry.from,
           readOnly: entry.info.readOnly === true,
+          coordinator: entry.info.coordinator !== undefined,
         },
         id,
       );

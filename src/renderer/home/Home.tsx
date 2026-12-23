@@ -6,6 +6,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk
 import { type KeyboardEvent, lazy, type RefObject, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import type { SessionFolder } from "../../main/sessions/session-folder.js";
+import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Composer } from "../chat/Composer.js";
 import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../chat/EmptySession.js";
@@ -42,6 +43,7 @@ export function useHomeDraft() {
   const [message, setMessage] = useState("");
   const [mode, setMode] = useState<PermissionMode | null>(null);
   const [model, setModel] = useState<string | null>(null);
+  const [coordinate, setCoordinate] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   /** The work item or failed build the session is for, with what Claude gets to read of it (plan DO10). */
@@ -56,6 +58,7 @@ export function useHomeDraft() {
     setMessage("");
     setMode(null);
     setModel(null);
+    setCoordinate(false);
     setFrom(null);
     restore([]);
   }, [restore]);
@@ -79,6 +82,7 @@ export function useHomeDraft() {
   };
   return {
     ...{ folder, setFolder, message, setMessage, mode, setMode, model, setModel, error, setError },
+    ...{ coordinate, setCoordinate },
     ...{
       starting,
       setStarting,
@@ -114,9 +118,10 @@ export type HomeProps = {
   readFolder: (cwd: string) => Promise<SessionFolder>;
   /**
    * Starts a session with its first message, from the draft's work item if it has one; a rejection is shown over the
-   * box, which keeps the message.
+   * box, which keeps the message. With `coordinate` the message goes to the folder's coordinator, the one its repository
+   * has or a new one, in place of a session of its own (decision 0071).
    */
-  onStart: (at: StartIn, first: FirstMessage) => Promise<void>;
+  onStart: (at: StartIn, first: FirstMessage, coordinate: boolean) => Promise<void>;
   /**
    * Run as phases (plan M4, HO2b): a session on the first phase not done of the plan `file`, or of one the user picks
    * when it is null, with the message, if any, after the one naming the phase.
@@ -345,7 +350,7 @@ export function Home(props: HomeProps) {
           oneLine={false}
           value={draft.message}
           onChange={draft.setMessage}
-          onSend={() => void run((at) => props.onStart(at, first()))}
+          onSend={() => void run((at) => props.onStart(at, first(), draft.coordinate))}
           onEscape={() => false}
           // What is written while a session starts would go with the message it takes.
           disabled={draft.starting}
@@ -387,6 +392,19 @@ export function Home(props: HomeProps) {
                 written={draft.message.trim() !== ""}
                 onNew={() => folder !== null && newPlan(folder)}
               />
+              <Button
+                variant="secondary"
+                aria-pressed={draft.coordinate}
+                disabled={draft.starting}
+                title={
+                  state?.coordinator
+                    ? `${state.coordinator} already has a coordinator. With this on, your message goes to it.`
+                    : "Your message goes to a coordinator for this folder, and it answers with a proposal."
+                }
+                onClick={() => draft.setCoordinate(!draft.coordinate)}
+              >
+                Coordinate
+              </Button>
             </div>
           }
         />

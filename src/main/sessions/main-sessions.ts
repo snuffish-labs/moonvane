@@ -25,6 +25,7 @@ import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
+import type { Coordinators } from "../coordinator/coordinator.js";
 import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
@@ -211,6 +212,7 @@ export interface MainSessionsDeps<
   fromPanel: (e: HandleEvent) => boolean;
   makeChannel: () => { port1: Port; port2: Port };
   sessions: Sessions;
+  coordinators: Pick<Coordinators, "of" | "start">;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "resize" | "even">;
   knownFolders: Pick<KnownFolders, "check" | "hand">;
@@ -304,6 +306,7 @@ export function serveSessions<
     fromPanel,
     makeChannel,
     sessions,
+    coordinators,
     first,
     workspaceStore,
     knownFolders,
@@ -417,10 +420,14 @@ export function serveSessions<
   });
 
   handle(SESSION_START, async (arg) => {
-    const { cwd, mode, model, item = null } = recordOf(arg);
+    const { cwd, mode, model, item = null, coordinate = false } = recordOf(arg);
+    if (typeof coordinate !== "boolean") throw new Error("A start takes whether it goes to a coordinator");
     const folder = knownFolders.check(cwd, home);
     const from = item === null ? null : sessionItemOf(item);
-    const id = await sessions.start(folder, modeOf(mode), null, null, modelOf(model), null, from);
+    // A coordinator outlives the item it is first asked about, so the item isn't its own.
+    const id = coordinate
+      ? await coordinators.start(folder, { mode: modeOf(mode), model: modelOf(model) })
+      : await sessions.start(folder, modeOf(mode), null, null, modelOf(model), null, from);
     // Only once it runs: a folder no session can start in is no use to the next item.
     if (from) settings.rememberItemFolder(from, folder);
     return id;
@@ -463,7 +470,11 @@ export function serveSessions<
     if (!session) throw new Error(`No session ${sessionId}`);
     return readAt(session.cwd);
   });
-  handle(FOLDERS_READ, async (cwd) => readAt(knownFolders.check(cwd, home)));
+  handle(FOLDERS_READ, async (cwd) => {
+    const folder = knownFolders.check(cwd, home);
+    const read = await readAt(folder);
+    return coordinators.of(folder) ? { ...read, coordinator: basename(repositoryOf(folder)) } : read;
+  });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id) => {
     const sessionId = idOf(id);

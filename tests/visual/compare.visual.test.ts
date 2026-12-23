@@ -25,6 +25,7 @@ import {
   scrolledHello,
   yoursHello,
 } from "./cart.js";
+import { beforeCoordinator, COORDINATE_GOAL } from "./coordinator-data.js";
 import { brokenLabels } from "./labels.js";
 import { fourPulls, missingList, pullList, readingList } from "./pull-list-data.js";
 import { settingsStub } from "./settings-bridge.js";
@@ -1308,6 +1309,17 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+n"],
     open: (p) => p.getByRole("button", { name: /^Continue / }).waitFor(),
     data: newSession,
+  },
+  {
+    board: "CO-new",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.getByRole("textbox", { name: "Message Claude" }).fill(COORDINATE_GOAL);
+      await p.getByRole("button", { name: "Coordinate" }).press("Space");
+      await p.locator(".kd-home-tools").getByRole("button", { name: "Coordinate", pressed: true }).waitFor();
+      await p.getByRole("button", { name: /^Continue / }).waitFor();
+    },
+    data: beforeCoordinator,
   },
   {
     board: "PN-menu",

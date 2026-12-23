@@ -383,9 +383,9 @@ function useSetupChecks(home: boolean, onError: (message: string) => void): Reac
   return home ? <SetupChecks checks={checks} onOpenSettings={(find) => void bridge().openSettings(find)} /> : null;
 }
 
-/** Starts a session where home says, in the mode and on the model picked there. */
-const startAt = ({ cwd, mode, model }: StartIn, item?: SessionItem) =>
-  bridge().start(cwd, mode ?? undefined, model ?? undefined, item);
+/** Starts a session where home says, in the mode and on the model picked there; the folder's coordinator with `coordinate`. */
+const startAt = ({ cwd, mode, model }: StartIn, item?: SessionItem, coordinate?: boolean) =>
+  bridge().start(cwd, mode ?? undefined, model ?? undefined, item, coordinate);
 
 /** What home had when a plan was picked: its folder, picks, message and work item. */
 type PlanFrom = { at: StartIn; first: FirstMessage; item: SessionItem | undefined };
@@ -492,8 +492,8 @@ function HomeView(
       recent={recent}
       pickFolder={bridge().pickFolder}
       readFolder={bridge().folderAt}
-      onStart={async (at, { text, images }) => {
-        onStarted(await startAt(at, home.draft.from?.item ?? undefined), text, images);
+      onStart={async (at, { text, images }, coordinate) => {
+        onStarted(await startAt(at, home.draft.from?.item ?? undefined, coordinate), text, images);
         home.draft.clear();
       }}
       openPlans={bridge().plan.open}
@@ -692,6 +692,7 @@ function useRows(
         stopped: s.info.state !== "running",
         starting: s.starting,
         readOnly: s.info.readOnly === true,
+        coordinator: s.info.coordinator !== undefined,
         ...(s.info.item && { item: s.info.item }),
         ...(s.info.sinceLooked && { since: s.info.sinceLooked }),
         // A card, a screen or a turn in a done session shows instead of Done, and so instead of how it was checked.
@@ -813,15 +814,11 @@ function PlanSide(props: {
 }
 
 /**
- * The plan strip over the stage. A review session has no plan and no Hand off, so none; in a workspace laid out in
- * panes its bar stays, empty, so a click in the review doesn't move the panes from under the pointer.
+ * The plan strip over the stage. A review session or a coordinator (`bare`) has no plan and no Hand off, so none; in a
+ * workspace laid out in panes its bar stays, empty, so a click in it doesn't move the panes from under the pointer.
  */
-function StageStrip({
-  review,
-  split,
-  ...strip
-}: { review: boolean; split: boolean } & ComponentProps<typeof PlanStrip>) {
-  if (!review) return <PlanStrip {...strip} />;
+function StageStrip({ bare, split, ...strip }: { bare: boolean; split: boolean } & ComponentProps<typeof PlanStrip>) {
+  if (!bare) return <PlanStrip {...strip} />;
   return split ? <div className="kd-plan-strip" /> : null;
 }
 
@@ -1201,6 +1198,9 @@ function useReviews(): [ReadonlyMap<string, Reviewing>, (id: string, r: Reviewin
   return [reviews, onReviewing];
 }
 
+/** Whether a session has no Review tab, plan or Hand off: a review of a teammate's pull request, or a coordinator. */
+const isBare = (info: SessionInfo | undefined) => info?.pull !== undefined || info?.coordinator !== undefined;
+
 /** Whether the session shown is a review (RS2), and the review open there or in Pull requests with its words. */
 function usePullShown(
   sessions: readonly SessionSnapshot[],
@@ -1220,10 +1220,11 @@ function usePullShown(
   const words = pullsWords(openReview, inbox);
   // Until the session's review is drawn, its row's words say what it does, not the inbox's.
   const pullWords = shown && !openReview ? { ...words, status: null } : words;
-  // It is itself a review, of a pull request: it has no Review tab.
-  const reviewing = reviewTab && !pullShown && !ownShown;
+  const bare = isBare(shown);
+  const reviewing = reviewTab && !bare && !ownShown;
   return {
     pullShown,
+    bare,
     openReview,
     pullWords,
     reviewing,
@@ -1531,7 +1532,7 @@ function App({ views }: { views: SessionViews }) {
   // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
   const [pullOpen, setPullOpen] = useState<Reviewing | null>(null);
   const pullState = usePullShown(sessions, selected, reviews, pullOpen, inbox, reviewTab, ownPull);
-  const { pullShown, openReview, pullWords, reviewing, review, pullView, tab, covered } = pullState;
+  const { pullShown, bare, openReview, pullWords, reviewing, review, pullView, tab, covered } = pullState;
   // The row Esc goes back to in Pull requests, from a review session.
   const [pullRow, setPullRow] = useState<string | null>(null);
   // The session that asked for its Review tab, and at what, until that view has switched.
@@ -1784,7 +1785,7 @@ function App({ views }: { views: SessionViews }) {
   const onArchive = () => shown && rowActions.archive(shown.info.id);
   const onMarkDone = () => shown && markDone(shown.info, setNotice);
   // A session that is starting has nothing to hand off yet; its Hand off buttons are off or under the scrim.
-  const onHandOff = () => shown && !shown.starting && handOff.start(shown.info.id);
+  const onHandOff = () => shown && !shown.starting && !shown.info.coordinator && handOff.start(shown.info.id);
   // A banner's Open reaches the sheet as it is at that moment, not as it was when the window subscribed.
   const viewHandoff = useRef(handOff.view);
   viewHandoff.current = handOff.view;
@@ -2203,7 +2204,7 @@ function App({ views }: { views: SessionViews }) {
           sessions: rows.flatMap((r) => r.sessions),
           numbered: rows.map((r) => r.focus.id),
           visited,
-          session: pullShown ? null : session,
+          session: bare ? null : session,
           sessionName,
           openSurfaces: views.openSurfaces(),
           openSurface: (sessionId, surfaceId) => {
@@ -2241,7 +2242,7 @@ function App({ views }: { views: SessionViews }) {
       {/* The shown session's view mounts in the stage; its Review tab and Needs you hide it. */}
       <div className="kd-window-session" hidden={session === null || covered}>
         <StageStrip
-          review={pullShown}
+          bare={bare}
           split={stage !== null}
           mac={mac}
           plan={plan}

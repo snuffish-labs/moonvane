@@ -110,17 +110,20 @@ const TAKES_VALUE = new Set(["--fork", "--brief", "--permission-mode", "--model"
  * home in place of the launch's (step 5), and on a restart `--resume` with the Claude Code session it last
  * ran in place of the flags that start it from somewhere (plan 7b), or History's `--fork` from a past one.
  * `--read-only` goes with every start of a session that may only read (decision 0050), which never starts where the
- * launch does.
+ * launch does. `--coordinator` goes with every start of a coordinator (decision 0071), which runs in no mode and on a
+ * model of its own, whatever the launch asked for.
  */
 export function sessionArgs(extra: readonly string[], start: SessionStart): string[] {
-  const { resume, mode, model, from } = start;
+  const { resume, mode, model, from, readOnly, coordinator } = start;
   const chosen = [...(mode ? ["--permission-mode", mode] : []), ...(model ? ["--model", model] : [])];
   const drop = new Set([
-    ...(resume || from || start.readOnly ? START_FLAGS : []),
+    ...(resume || from || readOnly || coordinator ? START_FLAGS : []),
+    ...(coordinator ? ["--permission-mode", "--model"] : []),
     ...chosen.filter((a) => a.startsWith("--")),
   ]);
   const origin = resume ? ["--resume", resume] : from ? ["--fork", from] : [];
-  return [...without(extra, drop), ...origin, ...chosen, ...(start.readOnly ? ["--read-only"] : [])];
+  const kind = [...(readOnly ? ["--read-only"] : []), ...(coordinator ? ["--coordinator"] : [])];
+  return [...without(extra, drop), ...origin, ...chosen, ...kind];
 }
 
 /** The launch's arguments without the flags in `drop` and their values. */

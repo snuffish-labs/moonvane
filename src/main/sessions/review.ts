@@ -18,7 +18,7 @@ import {
 import { isGenerated } from "@moonvane/core/generated";
 import { lastCommit } from "@moonvane/core/git-feeds";
 import { sessionEditorLink } from "../settings/editor.js";
-import type { SessionInfo } from "./sessions.js";
+import { hasWork, type SessionInfo } from "./sessions.js";
 
 /** This turn, Since I looked (what the row last counted), Since my review, Whole session, Branch vs main, or Not committed. */
 export type ReviewScope = "turn" | "looked" | "review" | "session" | "branch" | "uncommitted";
@@ -37,10 +37,10 @@ function pointOf(cwd: string): Promise<Point> {
 }
 
 /**
- * Whether a session's folder can be kept as its start: a read-only one changes nothing to review, and your own pull
- * request's folder is there only once its branch was checked out.
+ * Whether a session's folder can be kept as its start: a read-only one or a coordinator changes nothing to review, and
+ * your own pull request's folder is there only once its branch was checked out.
  */
-export const hasStart = (s: SessionInfo): boolean => !s.readOnly && (!s.own || s.state === "running");
+export const hasStart = (s: SessionInfo): boolean => hasWork(s) && (!s.own || s.state === "running");
 
 export class Reviews {
   private sessions = new Map<
