@@ -72,6 +72,7 @@ import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { useOpenItems } from "./devops/open-items.js";
 import { DEVOPS_START, threadKey } from "./devops/place.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
+import { messageWith } from "./devops/start/message.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
 import { Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
@@ -1463,17 +1464,54 @@ function App({ views }: { views: SessionViews }) {
     setPicked(HOME);
     homeDraft.focus();
   };
+  // A started session runs, so a failure to send its first message is the message's, not the start's: the status bar
+  // says so, since home is gone by then and a second Send would start another session.
+  const sendFirst = (id: string, firstMessage: string, images: ImageInput[] = []) => {
+    if (!firstMessage && images.length === 0) return;
+    views.sendFirst(id, firstMessage, images).catch((err: unknown) => {
+      setNotice(`The first message wasn't sent: ${errorText(err)}`);
+    });
+  };
+  const started = (id: string, firstMessage: string, images?: ImageInput[]) => {
+    setPicked(id);
+    sendFirst(id, firstMessage, images);
+  };
   // Another tab or item in DevOps is elsewhere too.
   const place = `${selected} ${workAt.tab} ${workOpen.at(-1)?.id}`;
+  const latest = useRef({ place, notice });
+  latest.current = { place, notice };
   const startFrom = useStartFrom(place, [notice, setNotice], (draft) => {
     // Home is emptied once the session it is starting runs, and what it is from would go with it.
     if (homeDraft.starting) {
       setNotice(`A session is starting. Start from ${draft.name} again once it runs.`);
       return;
     }
-    homeDraft.startFrom(draft);
-    setPicked(HOME);
-    homeDraft.focus();
+    const inHome = () => {
+      homeDraft.startFrom(draft);
+      setPicked(HOME);
+      homeDraft.focus();
+    };
+    // A fix has nothing left to fill in once its folder is known. What to do for an item is the user's to write.
+    if (draft.verb !== "Fix" || draft.folder === null) return inHome();
+    // Starting can take a while, and whoever went elsewhere meanwhile stays there.
+    const stays = () => latest.current.place === place;
+    const starting = `Starting a session for ${draft.name}…`;
+    setNotice(starting);
+    homeDraft.setStarting(true);
+    startAt({ cwd: draft.folder, mode: null, model: null }, draft.item ?? undefined)
+      .then(
+        (id) => {
+          if (latest.current.notice === starting) setNotice(null);
+          (stays() ? started : sendFirst)(id, messageWith(draft.words, draft.parts));
+        },
+        (err: unknown) => {
+          if (!stays()) return setNotice(`The session for ${draft.name} didn't start: ${errorText(err)}`);
+          setNotice(null);
+          inHome();
+          homeDraft.setError(errorText(err));
+        },
+      )
+      .finally(() => homeDraft.setStarting(false));
   });
   const startItem = useCallback(
     ({ organization, id }: WorkItemKey) =>
@@ -1489,15 +1527,6 @@ function App({ views }: { views: SessionViews }) {
       ),
     [startFrom],
   );
-  // A started session runs, so a failure to send its first message is the message's, not the start's: the status bar
-  // says so, since home is gone by then and a second Send would start another session.
-  const started = (id: string, firstMessage: string, images: ImageInput[] = []) => {
-    setPicked(id);
-    if (!firstMessage && images.length === 0) return;
-    views.sendFirst(id, firstMessage, images).catch((err: unknown) => {
-      setNotice(`The first message wasn't sent: ${errorText(err)}`);
-    });
-  };
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (host.current) views.attach(host.current);

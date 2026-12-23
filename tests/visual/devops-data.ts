@@ -1,6 +1,7 @@
 // The sprint of the DevOps mockups (docs/design/devops/mockups.html), as Azure DevOps would send it. All made up.
 
 import type {
+  Builds,
   SprintCategory,
   SprintFound,
   SprintName,
@@ -158,3 +159,51 @@ export function sprint51(now: number): SprintFound {
 
 /** Board connect-missing: a token without Work Items (Read & write), which only reading can tell. */
 export const MISSING: TokenRights = { workItems: "missing", teams: "has", builds: "has", code: "has", identity: "has" };
+
+/** The failed build of boards needs-you-build, my-build-failed and follow-fix. */
+export const failedBuild = (now: number): Builds => ({
+  state: "synced",
+  at: new Date(now).toISOString(),
+  failures: [],
+  error: null,
+  signInRefused: false,
+  offline: false,
+  next: null,
+  items: [
+    {
+      ...{
+        organization: "shop",
+        project: "Payments",
+        repositoryId: "r1",
+        repository: "api",
+        id: 5,
+        pipeline: "refunds",
+        items: [],
+        pull: 1468,
+      },
+      branch: "feature/9052-mask-logs",
+      commit: "a".repeat(40),
+      finished: new Date(now - 30 * 60_000).toISOString(),
+      url: "https://dev.azure.com/shop/Payments/_build/results?buildId=5",
+      step: {
+        name: "npm test",
+        log: [
+          "$ npm test -- log-scan",
+          "✗ no log line holds card digits",
+          '  refundWebhook.ts:88  "refund for card 455701…"',
+          "41 passed, 1 failed",
+          "##[error]Process completed with exit code 1.",
+        ].join("\n"),
+        cut: true,
+        page: "&view=logs",
+      },
+      cause: {
+        state: "read",
+        cause: {
+          title: "a test found card digits in the log",
+          why: "The webhook’s error path logs the whole answer from the card provider. Your mask is only on the normal path.",
+        },
+      },
+    },
+  ],
+});

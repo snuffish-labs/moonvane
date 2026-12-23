@@ -3,8 +3,10 @@ import { resolve } from "node:path";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { draftOfFix } from "../../src/renderer/devops/start/item-draft.js";
+import { messageWith } from "../../src/renderer/devops/start/message.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
-import { MISSING, sprint51, team } from "./devops-data.js";
+import { failedBuild, MISSING, sprint51, team } from "./devops-data.js";
 import { settingsStub } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 
@@ -37,6 +39,13 @@ const base: BridgeData = {
 };
 const noSprint = { team, sprints: [], sprint: null };
 const toSprint = (p: Page) => p.getByRole("tab", { name: "Sprint" }).click();
+
+/** What the session of board follow-fix starts with. */
+const cwd = "/Users/me/work/shop-api";
+const builds = failedBuild(now);
+const [build] = builds.state === "synced" ? builds.items : [];
+if (!build?.step || "error" in build.step) throw new Error("The failed build has no step that failed");
+const fix = await draftOfFix(build, build.step, { start: async () => ({ folder: cwd, discussions: true }) }, null);
 
 /** Each board, what the window is given to show it, and the way there from DevOps. `as` tells two builds of one board apart. */
 const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page) => Promise<void> }[] = [
@@ -100,6 +109,33 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
       },
     },
     open: (p) => p.getByText(/^Couldn't read your work items/).waitFor(),
+  },
+  {
+    board: "follow-fix",
+    data: {
+      ...base,
+      builds,
+      starts: { id: "fix", cwd, state: "running", startedAt: now },
+      said: {
+        fix: [
+          {
+            ...{ type: "hello", auth: "subscription", threadId: "fix" },
+            context: { cwd, forkOf: null, sessionId: null },
+            messages: [
+              {
+                ...{ id: "u1", role: "user", metadata: { mvTurn: { startedAt: now - 8_000 } } },
+                parts: [{ type: "text", content: messageWith(fix.words, fix.parts) }],
+              },
+            ],
+          },
+        ],
+      },
+    },
+    open: async (p) => {
+      await p.locator(".kd-list-group button[aria-expanded]").click();
+      await p.getByRole("button", { name: /^Fix in a session/ }).click();
+      await p.getByText(/^The build on feature/).waitFor();
+    },
   },
 ];
 
