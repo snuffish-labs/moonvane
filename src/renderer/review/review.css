@@ -596,10 +596,10 @@
   overflow-wrap: anywhere;
 }
 .kd-suggested-line[data-kind="del"] {
-  background: var(--error-surface);
+  background: var(--removed-surface);
 }
 .kd-suggested-line[data-kind="add"] {
-  background: var(--done-surface);
+  background: var(--added-surface);
 }
 .kd-suggested-sign {
   display: inline-block;
