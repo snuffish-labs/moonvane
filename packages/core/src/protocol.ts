@@ -185,7 +185,7 @@ export type ContextMsg = { type: "context"; id: string; text: string };
 export type SayMsg = { type: "say"; text: string; by: SaidBy };
 /**
  * Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so.
- * `wake` is for one that wakes a coordinator (decision 0076): its first fact, `#4220 ended a turn`, when that happened
+ * `wake` is for one that wakes a coordinator (decision 0077): its first fact, `#4220 ended a turn`, when that happened
  * (ms since the epoch), and how many more there are.
  */
 export type SaidBy = {
