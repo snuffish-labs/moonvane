@@ -91,6 +91,7 @@ const REVIEW_LINES = "review:lines";
 const REVIEW_REVERT = "review:revert";
 const REVIEW_OPEN = "review:open";
 /** Plan runs and handoffs (plan M4). */
+const PLAN_OPEN = "plan:open";
 const PLAN_RUN = "plan:run";
 const PLAN_GET = "plan:get";
 const PLAN_STOP = "plan:stop";
@@ -215,6 +216,7 @@ export interface MainSessionsDeps<
   looked: Pick<Looked, "look">;
   plans: Pick<
     Plans,
+    | "open"
     | "run"
     | "view"
     | "phaseChecks"
@@ -584,6 +586,7 @@ export function serveSessions<
   });
 
   // --- Plans & Handoffs ---
+  handle(PLAN_OPEN, (cwd) => plans.open(cwd));
   handle(PLAN_RUN, async (arg) => {
     const { cwd, item = null } = recordOf(arg);
     const from = item === null ? null : sessionItemOf(item);

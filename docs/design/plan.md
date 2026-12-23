@@ -1325,6 +1325,28 @@ side.
 - ✓ **RZ4.** History, the pull request list and DevOps
   ([#1287](https://github.com/snuffish-labs/moonvane/issues/1287)).
 
+## PN · New plans
+
+[Run as phases](../guide/run-a-plan-as-phases.md) needs a plan file someone already wrote. These steps go from a goal
+to a running plan: Claude drafts the phases, you edit them, and phase 1 starts. Snuffish approved the
+[canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt) on 2026-12-23; tracking issue
+[#1310](https://github.com/snuffish-labs/moonvane/issues/1310). One lane, in order.
+
+- ✓ **PN1.** Run as phases on home is a menu of the folder's unfinished plans, or any other plan file, board `PN-menu`
+  ([#1311](https://github.com/snuffish-labs/moonvane/issues/1311)).
+
+- **PN2.** The New plan sheet: write a plan's phases and steps by hand, save it or start phase 1, board *Written by hand*
+  ([#1312](https://github.com/snuffish-labs/moonvane/issues/1312)).
+
+- **PN3.** Claude drafts the phases from a goal, boards *The goal*, *Claude drafts* and *The draft*
+  ([#1313](https://github.com/snuffish-labs/moonvane/issues/1313)).
+
+- **PN4.** Ask Claude to change the plan before it starts, and undo it, boards *Asking for a change* and *The change*
+  ([#1314](https://github.com/snuffish-labs/moonvane/issues/1314)).
+
+- **PN5.** A session's menus open the sheet when its folder has no unfinished plan, and the guide starts from a goal
+  ([#1315](https://github.com/snuffish-labs/moonvane/issues/1315)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

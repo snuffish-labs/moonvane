@@ -270,8 +270,9 @@ const bridge: MoonVaneBridge = {
     ask: (from, question) => ipcRenderer.invoke("handoff:ask", from, question),
   },
   plan: {
-    run: (cwd, mode, model, item) =>
-      ipcRenderer.invoke("plan:run", { cwd, mode: mode ?? null, model: model ?? null, item: item ?? null }),
+    open: (cwd) => ipcRenderer.invoke("plan:open", cwd),
+    run: (cwd, mode, model, item, file) =>
+      ipcRenderer.invoke("plan:run", { cwd, mode: mode ?? null, model: model ?? null, item: item ?? null, file }),
     watch(id, fn) {
       type View = Parameters<typeof fn>[0];
       return subscribe("plan:changed", "plan:get", {

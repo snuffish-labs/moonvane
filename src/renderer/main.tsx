@@ -405,12 +405,14 @@ function HomeView(
         onStarted(await startAt(at, home.draft.from?.item ?? undefined), text, images);
         home.draft.clear();
       }}
-      onRunPlan={async (at, { text, images }) => {
+      openPlans={bridge().plan.open}
+      onRunPlan={async (at, { text, images }, file) => {
         const run = await bridge().plan.run(
           at.cwd,
           at.mode ?? undefined,
           at.model ?? undefined,
           home.draft.from?.item ?? undefined,
+          file,
         );
         if (!run) return;
         onStarted(run.id, text ? `${run.message}\n\n${text}` : run.message, images);

@@ -133,6 +133,7 @@ function createHarness(
   };
   const looked = { look: vi.fn() };
   const plans = {
+    open: vi.fn(async () => []),
     run: vi.fn(async () => null),
     view: vi.fn(() => null),
     phaseChecks: vi.fn(() => null),

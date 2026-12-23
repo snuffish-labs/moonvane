@@ -4,8 +4,8 @@
 import type { ImageInput, PermissionMode, RecentFolder } from "@moonvane/core/protocol";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, lazy, type RefObject, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import type { OpenPlan } from "../../main/plans/plans.js";
 import type { SessionFolder } from "../../main/sessions/session-folder.js";
-import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Composer } from "../chat/Composer.js";
 import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../chat/EmptySession.js";
@@ -16,6 +16,7 @@ import { modKey } from "../keys.js";
 import { bashCommand } from "../session/session-client.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import { MODELS, MODES } from "./choices.js";
+import { PlanMenu } from "./PlanMenu.js";
 
 /** Recent folders that get a number key (1–4) in the folder menu. */
 const KEYED = 4;
@@ -117,10 +118,12 @@ export type HomeProps = {
    */
   onStart: (at: StartIn, first: FirstMessage) => Promise<void>;
   /**
-   * Run as phases (plan M4, HO2b): a session on the folder's plan file's first phase not done, with the message, if
-   * any, after the one naming the phase.
+   * Run as phases (plan M4, HO2b): a session on the first phase not done of the plan `file`, or of one the user picks
+   * when it is null, with the message, if any, after the one naming the phase.
    */
-  onRunPlan: (at: StartIn, first: FirstMessage) => Promise<void>;
+  onRunPlan: (at: StartIn, first: FirstMessage, file: string | null) => Promise<void>;
+  /** The folder's plans with a phase left to do (`moonvane.plan.open()`). */
+  openPlans: (cwd: string) => Promise<OpenPlan[]>;
   /** Review on the uncommitted files: a session of its own, opened on its Review tab. */
   onReview: (at: StartIn) => Promise<void>;
   /** Continue on the folder's last session. */
@@ -364,14 +367,13 @@ export function Home(props: HomeProps) {
               />
               <Picks draft={draft} defaultModel={props.defaultModel} />
               <span className="kd-home-gap" />
-              <Button
-                variant="secondary"
-                disabled={folder === null || draft.starting}
-                title="Runs the folder's docs/plan.md or plan.md one phase per session."
-                onClick={() => void run((at) => props.onRunPlan(at, first()))}
-              >
-                Run as phases
-              </Button>
+              <PlanMenu
+                folder={folder}
+                disabled={draft.starting}
+                read={props.openPlans}
+                onError={setError}
+                onRun={(file) => void run((at) => props.onRunPlan(at, first(), file))}
+              />
             </div>
           }
         />

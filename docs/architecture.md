@@ -411,7 +411,9 @@ The background is in [decision 0017](decisions/0017-handoffs-between-phases.md);
 
 **Plan runs.** `Plans` (`src/main/plans/plans.ts`) owns plan runs, phase-end checks and progression, handoffs and History's past
 plan list behind one interface, with `src/main/plans/handoffs.ts` and `src/main/plans/phase-checks.ts` as internal file, git and transcript
-helpers. `moonvane.plan.run(cwd)` picks the folder's plan file (`docs/plan.md`, else `plan.md`, else a file dialog),
+helpers. `moonvane.plan.open(cwd)` lists the folder's plans with a phase left to do: `docs/plan.md`, `plan.md` and the files in
+`docs/plans/`. `moonvane.plan.run(cwd, …, file)` takes one of them, or asks for a file when `file` is null (without it,
+the folder's default plan, else a file dialog),
 reads its phases with core's `readPlan`, and starts a session whose first message names the first phase not done.
 `Plans` keeps which session runs which phase in `plans.json`, so a resumed session finds its run after a launch. It
 watches each active plan file's folder, since editors often save by replacing the file, and pushes the phases to the

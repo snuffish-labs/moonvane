@@ -1121,6 +1121,12 @@ const newSession: BridgeData = (() => {
   };
 })();
 
+/** The plans the PN boards' folder has left to do. */
+const openPlans = [
+  { name: "Checkout rewrite", phases: 5, next: { number: 3, name: "Order emails" } },
+  { name: "Move to Node 26", phases: 3, next: { number: 1, name: "Update the build" } },
+].map((plan) => ({ ...plan, file: `/Users/me/work/shop-web/docs/plans/${plan.name}.md` }));
+
 const listData: BridgeData = {
   past,
   sessions,
@@ -1183,6 +1189,15 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+n"],
     open: (p) => p.getByRole("button", { name: /^Continue / }).waitFor(),
     data: newSession,
+  },
+  {
+    board: "PN-menu",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Run as phases" }).click();
+      await p.getByRole("menuitem", { name: /^Checkout rewrite/ }).waitFor();
+    },
+    data: { ...newSession, openPlans },
   },
   {
     board: "C-queue",

@@ -6,6 +6,7 @@ import type { UsageInfo } from "@moonvane/core/protocol";
 import type { CSSProperties } from "react";
 import type { PlanView } from "../../main/plans/plans.js";
 import { Button } from "../../ui/components/Button.js";
+import { PlanIcon } from "../../ui/components/PlanIcon.js";
 import { modKey } from "../keys.js";
 
 /** "612k": tokens in thousands, as the board writes them. */
@@ -39,14 +40,6 @@ export function PlanStrip(props: {
   );
 }
 
-const LinkIcon = () => (
-  <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-plan-icon">
-    <circle cx="3.5" cy="8" r="2" />
-    <circle cx="12.5" cy="8" r="2" />
-    <path d="M5.5 8h5" />
-  </svg>
-);
-
 /** "PLAN docs/plan.md", which shows or hides the Plan pane, and a chip per phase: done ones ticked, this session's outlined. */
 function Phases({ plan, pane, onPane }: { plan: PlanView; pane: boolean; onPane: () => void }) {
   return (
@@ -58,7 +51,7 @@ function Phases({ plan, pane, onPane }: { plan: PlanView; pane: boolean; onPane:
         title={pane ? "Hide the Plan pane" : "Show the Plan pane"}
         onClick={onPane}
       >
-        <LinkIcon />
+        <PlanIcon />
         <span className="kd-plan-caps">Plan</span> <span className="kd-plan-path">{plan.file}</span>
       </button>
       {plan.error && (

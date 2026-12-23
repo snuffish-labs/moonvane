@@ -33,14 +33,15 @@ done when all its boxes are ticked, or its heading has a ✓.
 - [ ] Retry with idempotency keys
 ```
 
-MoonVane looks for `docs/plan.md`, then `plan.md`, in the session's folder. With neither, it asks you for the file.
+MoonVane looks for `docs/plan.md`, `plan.md` and the files in `docs/plans/`, in the session's folder.
 
 ## Start it
 
-- On home, pick a folder and press **Run as phases**. Anything you typed in the box goes after the line that names the
-  phase.
+- On home, pick a folder and press **Run as phases**. A menu lists the folder's plans with a phase left to do and the
+  phase that comes next: pick one, or press its number. **Choose a plan file…** (O) runs any other. Anything you typed in
+  the box goes after the line that names the phase.
 - In a session, open the session menu at the status bar's right end and choose **Run as phases…**. It starts a new
-  session in the same folder.
+  session in the same folder, on `docs/plan.md`, else `plan.md`, else a file it asks you for.
 
 MoonVane starts a session on the first phase not done. Its first message names the phase and asks Claude to tick its
 checkboxes as it finishes them, then say the phase is done.
