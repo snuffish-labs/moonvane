@@ -763,6 +763,11 @@ export function DevOpsView(
           onBack={() => onOpen(open.slice(0, -1))}
           onOpen={(next) => onOpen([...open, next])}
           drafting={draftingTo(threadKey(item))}
+          editing={at.edits[threadKey(item)]}
+          onEditing={(change) => {
+            const key = threadKey(item);
+            onAt((was) => ({ ...was, edits: { ...was.edits, [key]: change(was.edits[key]) } }));
+          }}
           onSettings={() => onSignIn()}
         />
       </Claude>

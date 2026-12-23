@@ -532,3 +532,40 @@ export async function postTasks(mover: Mover, { sprint, children, tasks }: NewTa
   }
   return { state: "sent", made };
 }
+
+/** `sent` also when the item had the link already. No answer came when it is `unsure`; it can be sent again. */
+export type Linked = { state: "sent" } | Refused | { state: "unsure"; error: string };
+
+/** What a link to a pull request is made of. */
+export type LinkedPull = { projectId: string; repositoryId: string; id: number };
+
+/** What the window sends to link a pull request, checked where it enters main. */
+export function linkedPullOf(value: unknown): LinkedPull {
+  const { projectId, repositoryId, id } = isObject(value) && isObject(value.pull) ? value.pull : {};
+  if (typeof projectId !== "string" || typeof repositoryId !== "string" || !Number.isSafeInteger(id))
+    throw new Error("Linking a pull request needs its project, repository and number");
+  return { projectId, repositoryId, id: Number(id) };
+}
+
+/** Links a pull request to an item as you. Azure DevOps takes a link once, so trying again never makes two. */
+export async function postLink(item: Item, pull: LinkedPull, auth: string, get: typeof fetch): Promise<Linked> {
+  const url = `vstfs:///Git/PullRequestId/${[pull.projectId, pull.repositoryId, pull.id].map(encodeURIComponent).join("%2F")}`;
+  const has = async () => {
+    const { relations } = await getJson(`${itemUrl(item)}?$expand=relations&${API}`, auth, get);
+    const all = Array.isArray(relations) ? relations.filter(isObject) : [];
+    return all.some((r) => String(r.url).toLowerCase() === url.toLowerCase());
+  };
+  try {
+    const value = { rel: "ArtifactLink", url, attributes: { name: "Pull Request" } };
+    await send(`${itemUrl(item)}?${API}`, auth, get, {
+      method: "PATCH",
+      type: "application/json-patch+json",
+      body: [{ op: "add", path: "/relations/-", value }],
+    });
+    return { state: "sent" };
+  } catch (err) {
+    if (await has().catch(() => false)) return { state: "sent" };
+    if (err instanceof DevOpsRefused && err.status < 500) return refusedAs(item, err, auth, get);
+    return { state: "unsure", error: reason(err) };
+  }
+}

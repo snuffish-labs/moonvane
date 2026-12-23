@@ -402,6 +402,16 @@ it.each([
         await vi.waitFor(async () =>
           expect(await window.evaluate(() => document.activeElement?.textContent)).toBe("ActiveM"),
         );
+        await window.keyboard.press("i");
+        await window.screenshot({ path: resolve(shots, `item-edit-1440-${mode}.png`) });
+        await check(window, "the edit");
+        await window.keyboard.type(" Stop when the order is cancelled.");
+        await window.keyboard.press("Meta+Enter");
+        await window.getByRole("dialog", { name: "Edit #9012's description" }).waitFor();
+        await window.screenshot({ path: resolve(shots, `item-saving-1440-${mode}.png`) });
+        await check(window, "the edit's sheet", ".kd-sheet");
+        await window.keyboard.press("Escape");
+        await window.keyboard.press("Escape");
       }
       await window.keyboard.press("Escape");
     }

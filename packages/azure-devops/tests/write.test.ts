@@ -571,8 +571,9 @@ it("knows where an item can go from its state, in the process's order", async ()
     { name: "Active", category: "InProgress" },
     { name: "Resolved", category: "Resolved" },
     { name: "Closed", category: "Completed" },
+    { name: "Removed", category: "Removed" },
   ];
-  const transitions = { Active: [{ to: "Closed" }, { to: "New" }] };
+  const transitions = { Active: [{ to: "Closed" }, { to: "New" }, { to: "Removed" }] };
   const urls: string[] = [];
   const get = (async (url: string) => {
     urls.push(url);
@@ -583,6 +584,7 @@ it("knows where an item can go from its state, in the process's order", async ()
     { name: "New", category: "proposed" },
     { name: "Active", category: "inProgress" },
     { name: "Closed", category: "finished" },
+    { name: "Removed", category: "finished", removes: true },
   ]);
   expect(urls).toEqual(["https://dev.azure.com/shop/Pay%20ments/_apis/wit/workitemtypes/User%20Story?api-version=7.1"]);
   await expect(statesFrom({ ...story, state: "Gone" }, "Basic x", get)).rejects.toThrow("Gone can go");

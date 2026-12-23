@@ -17,6 +17,7 @@
 .kd-move-asked > dd {
   margin: 0;
 }
+.kd-move-now,
 .kd-move-state > del {
   color: var(--fg-2);
 }

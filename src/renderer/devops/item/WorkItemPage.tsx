@@ -36,8 +36,9 @@ import { TypeIcon } from "../TypeIcon.js";
 import { when } from "../WorkBand.js";
 import { agoSince } from "../when.js";
 import { StartButton, useClaude, useStart } from "../with-claude.js";
+import { canDescribe, EditButton, type Editing, Editor, type Edits, firstPart, type Part } from "./Edit.js";
 import { History } from "./History.js";
-import { MoveMenu, useMoveSheet } from "./Move.js";
+import { MoveMenu, useChangeSheet } from "./Move.js";
 import { type Drafting, Reply } from "./Reply.js";
 import { listOf, ReadPicture, RichText, wordsOf } from "./RichText.js";
 import { type Checked, foundOf, useCheck } from "./use-check.js";
@@ -103,10 +104,18 @@ export function useItem({ organization, id }: WorkItemKey, items: ItemsBridge, w
   return { item: known?.item ?? null, at: known?.at, error, again, checked };
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section(props: { title: string; edit?: ReactNode; children: ReactNode }) {
+  const { title, edit, children } = props;
   return (
     <section className="kd-item-section">
-      <h3 className="kd-item-caps">{title}</h3>
+      {edit ? (
+        <div className="kd-item-section-head">
+          <h3 className="kd-item-caps">{title}</h3>
+          {edit}
+        </div>
+      ) : (
+        <h3 className="kd-item-caps">{title}</h3>
+      )}
       {children}
     </section>
   );
@@ -131,11 +140,11 @@ function CriterionRing({ state }: { state: CriterionCheck["state"] }) {
 }
 
 /** Criteria that are a list, one to a row with what Claude found of it; any other text as it was written. */
-function Criteria(props: { title: string; text: Text; from?: string; check?: CriteriaCheck | null }) {
-  const { title, text, from, check = null } = props;
+function Criteria(props: { title: string; text: Text; from?: string; check?: CriteriaCheck | null; edit?: ReactNode }) {
+  const { title, text, from, check = null, edit } = props;
   const items = useMemo(() => listOf(text), [text]);
   return (
-    <Section title={title}>
+    <Section title={title} edit={edit}>
       {items ? (
         <ul className="kd-item-tile kd-item-rows" aria-label={title}>
           {items.map((item, i) => {
@@ -446,6 +455,22 @@ function PartOf({ parent, onOpen }: { parent: NearItem; onOpen: (item: OpenItem)
   );
 }
 
+const describedBy = ({ description, createdBy }: WorkItemDetails) =>
+  description ? `Description by ${createdBy.you ? "you" : createdBy.name}` : "Description";
+
+/** The description, or what starts one. */
+function Description({ item, edit }: { item: WorkItemDetails; edit: ReactNode }) {
+  const { description } = item;
+  if (!description) return edit && <Section title={describedBy(item)}>{edit}</Section>;
+  return (
+    <Section title={describedBy(item)} edit={edit}>
+      <div className="kd-item-read">
+        <RichText text={description} />
+      </div>
+    </Section>
+  );
+}
+
 function Body(props: {
   item: WorkItemDetails;
   checked: Checked | null;
@@ -453,25 +478,32 @@ function Body(props: {
   keyed: boolean;
   onOpen: (item: OpenItem) => void;
   reply: ReactNode;
+  edits: Edits | undefined;
   /** What stands over the item's own text. */
   children: ReactNode;
 }) {
-  const { item, checked, now, onOpen } = props;
+  const { item, checked, now, onOpen, edits } = props;
   const { related } = item;
   const { parent, children, beside } = "error" in related ? { parent: null, children: [], beside: [] } : related;
   // What a task has to make true is written on the item it is part of.
   const wanted = !item.criteria && children.length === 0 ? parent?.criteria : null;
+  const editing = edits?.editing?.what;
+  const editor = (what: Part, title: string) =>
+    edits?.editing?.what === what && (
+      <Section title={title}>
+        <Editor {...edits} editing={edits.editing} />
+      </Section>
+    );
+  const edit = (what: Part) =>
+    edits && !editing && <EditButton what={what} item={item} keyed={what === firstPart(item)} {...edits} />;
   return (
     <>
       <div className="kd-item-column">
         {props.children}
+        {editor("title", "Title")}
         <Standing {...{ item, checked, now }} keyed={props.keyed} />
-        {item.description && (
-          <Section title={`Description by ${item.createdBy.you ? "you" : item.createdBy.name}`}>
-            <div className="kd-item-read">
-              <RichText text={item.description} />
-            </div>
-          </Section>
+        {editor("description", describedBy(item)) || (
+          <Description item={item} edit={canDescribe(item) && edit("description")} />
         )}
         {item.steps && (
           <Section title="How to see it">
@@ -480,7 +512,15 @@ function Body(props: {
             </div>
           </Section>
         )}
-        {item.criteria && <Criteria title="Acceptance criteria" text={item.criteria} check={checked?.found ?? null} />}
+        {editor("criteria", "Acceptance criteria") ||
+          (item.criteria && (
+            <Criteria
+              title="Acceptance criteria"
+              text={item.criteria}
+              check={checked?.found ?? null}
+              edit={edit("criteria")}
+            />
+          ))}
         {parent && wanted && <Criteria title="What it has to make true" text={wanted} from={`#${parent.id}`} />}
       </div>
       <div className="kd-item-column">
@@ -544,6 +584,7 @@ function ItemBody(
     main?: RefObject<HTMLDivElement | null>;
     /** Where you write to the team, on a page that takes the keys. */
     reply?: ReactNode;
+    edits?: Edits | undefined;
   } & Shown,
 ) {
   const { shown, items, details, onDetails, main, history, onHistory } = props;
@@ -572,6 +613,7 @@ function ItemBody(
                   {...{ item, checked: shown.checked, now: props.now, keyed: main !== undefined }}
                   onOpen={props.onOpen}
                   reply={props.reply}
+                  edits={props.edits}
                 >
                   {history && (
                     <History
@@ -623,7 +665,7 @@ export function ReadOnly({ what, onSettings }: { what: "item" | "any"; onSetting
       <p>
         <b>You can read, not change.</b>{" "}
         {what === "any"
-          ? "Your sign-in lacks Work Items (Read & write), so replies and moves are off."
+          ? "Your sign-in lacks Work Items (Read & write), so replies, moves and edits are off."
           : "Your permissions in its project don't let you comment on this item, so replies are off."}
       </p>
       {what === "any" && (
@@ -635,7 +677,7 @@ export function ReadOnly({ what, onSettings }: { what: "item" | "any"; onSetting
   );
 }
 
-/** One work item (board item): what it says and where it stands, with its facts beside it. Only its reply's and its move's sheets write. */
+/** One work item (board item): what it says and where it stands, with its facts beside it. Only the sheets of its reply, its move and its edits write. */
 export function WorkItemPage(props: {
   item: OpenItem;
   /** Where Esc goes, as its button says. */
@@ -645,6 +687,8 @@ export function WorkItemPage(props: {
   onBack: () => void;
   onOpen: (item: OpenItem) => void;
   drafting: Drafting;
+  editing: Editing | undefined;
+  onEditing: Edits["onEditing"];
   onSettings: () => void;
 }) {
   const { items, now, onBack, onOpen } = props;
@@ -658,10 +702,20 @@ export function WorkItemPage(props: {
   const main = useRef<HTMLDivElement>(null);
   const move = useRef<HTMLButtonElement>(null);
   const toMove = useCallback(() => move.current?.focus(), []);
-  const moving = useMoveSheet({
-    ...{ move: items.move, onChanged: again, onLate: props.drafting.onLate, onClosed: toMove },
-  });
-  useEffect(() => main.current?.focus(), []);
+  const { onLate } = props.drafting;
+  const moving = useChangeSheet({ items, onChanged: again, onLate, onClosed: toMove });
+  const at = useRef<HTMLElement>(null);
+  const { editing, onEditing } = props;
+  // One you began stays, with its sheet, when it turns out that you may only read.
+  const edits =
+    item && (item.readOnly !== "any" || editing)
+      ? { editing, onEditing, now: item, items, onChanged: again, onLate, at }
+      : undefined;
+  const writing = editing !== undefined;
+  // The field you wrote in goes with the edit, and takes the focus with it.
+  useEffect(() => {
+    if (!writing) main.current?.focus();
+  }, [writing]);
   // On the window: a button that goes away once pressed, such as Try again, leaves the focus nowhere. Before the paint,
   // so that a key answers as soon as its button shows.
   useLayoutEffect(() => {
@@ -672,6 +726,10 @@ export function WorkItemPage(props: {
       h: onHistory,
       s: () => start(props.item),
       m: () => move.current?.click(),
+      i: () => {
+        at.current?.focus();
+        at.current?.click();
+      },
     };
     const onKey = (e: KeyboardEvent) => {
       if (windowKey(e, mac) === "r") again();
@@ -689,6 +747,11 @@ export function WorkItemPage(props: {
           {props.from}
         </Button>
         <Named item={item} open={props.item} />
+        {item && edits && !writing && (
+          <span className="kd-item-retitle">
+            <EditButton what="title" item={item} keyed={firstPart(item) === "title"} {...edits} />
+          </span>
+        )}
         {item && (
           <MoveMenu
             items={items}
@@ -707,7 +770,7 @@ export function WorkItemPage(props: {
       {moving.sheet}
       {item?.readOnly && <ReadOnly what={item.readOnly} onSettings={props.onSettings} />}
       <ItemBody
-        {...{ shown, items, now, onOpen, details, main, history, onHistory }}
+        {...{ shown, items, now, onOpen, details, main, edits, history, onHistory }}
         id={props.item}
         onDetails={() => setDetails(!details)}
         reply={
@@ -738,6 +801,12 @@ export function WorkItemPage(props: {
           <span>
             <Kbd keys="M" />
             move
+          </span>
+        )}
+        {edits && (
+          <span>
+            <Kbd keys="I" />
+            edit the text
           </span>
         )}
         <span>

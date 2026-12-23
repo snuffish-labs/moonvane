@@ -15,7 +15,7 @@ import {
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import type { BoardGroup } from "../../../shared/settings.js";
 import { errorText } from "../../window/actions.js";
-import { MoveMenu, useMoveSheet } from "../item/Move.js";
+import { MoveMenu, useChangeSheet } from "../item/Move.js";
 import type { Place } from "../place.js";
 import { boardOf, type Column } from "./board-columns.js";
 import { asksFor } from "./keys.js";
@@ -37,7 +37,7 @@ function useUltrawide(): boolean {
 }
 
 export type Sending = {
-  items: Pick<ItemsBridge, "read" | "states" | "sprints" | "move" | "split" | "createTasks">;
+  items: Pick<ItemsBridge, "read" | "states" | "sprints" | "move" | "edit" | "split" | "createTasks">;
   /** A task may have moved, or be new. */
   onSent: () => void;
   onLate: (why: string) => void;
@@ -157,8 +157,8 @@ export function Board(props: {
     if (document.activeElement === document.body) toPicked();
   }, [toPicked]);
   // Over the whole board, so a read that puts the task in another column leaves the sheet as it is.
-  const { ask, sheet } = useMoveSheet({
-    move: sending.items.move,
+  const { ask, sheet } = useChangeSheet({
+    items: sending.items,
     onChanged: (item) => {
       sending.onSent();
       // Main moves only an item it has read with this sign-in, so Try again needs it read.
