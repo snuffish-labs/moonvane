@@ -1,4 +1,4 @@
-# 0067. Sessions are told apart, not told: a merge forecast on their rows
+# 0068. Sessions are told apart, not told: a merge forecast on their rows
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
