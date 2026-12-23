@@ -1,4 +1,4 @@
-# 0076. Split is one field that opens one side at a time
+# 0077. Split is one field that opens one side at a time
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
