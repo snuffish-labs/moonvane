@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import type {
   CriteriaCheck,
+  Discussion,
+  ExplainedBuild,
   ItemChange,
   ItemHistory,
   NearItem,
   WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
@@ -101,6 +104,7 @@ function show(
   known: WorkItemDetails | null = null,
   sessions: SessionEntry[] = [],
   check: CriteriaCheck | null = null,
+  over: Partial<ComponentProps<typeof WorkItemPage>> = {},
 ) {
   const claude = { sessions, onStart: vi.fn(), onSession: vi.fn() };
   const onBack = vi.fn();
@@ -125,7 +129,7 @@ function show(
     createTasks: vi.fn(),
     picture: () => Promise.reject(new Error("none")),
   };
-  render(
+  const page = (now: typeof over) => (
     <Claude value={claude}>
       <WorkItemPage
         {...ONLINE}
@@ -139,10 +143,12 @@ function show(
         editing={undefined}
         onEditing={vi.fn()}
         onSettings={vi.fn()}
+        {...now}
       />
-    </Claude>,
+    </Claude>
   );
-  return { onBack, onOpen, items, ...claude };
+  const { rerender } = render(page(over));
+  return { onBack, onOpen, items, again: (now: typeof over) => rerender(page(now)), ...claude };
 }
 const loaded = (item: WorkItemDetails) => show(async () => item);
 const headings = () => screen.getAllByRole("heading").map((h) => h.textContent);
@@ -598,4 +604,93 @@ it("makes the details 240 to 480px wide with their divider, wider to the left, a
   expect(width()).toBe("240px");
   fireEvent.doubleClick(divider());
   expect(width()).toBe("300px");
+});
+
+describe("what of it waits for you", () => {
+  const build: ExplainedBuild = {
+    ...{ organization: "shop", project: "Payments", repositoryId: "r1", repository: "shop-api", id: 5, pull: null },
+    ...{ pipeline: "web", items: [9012], branch: "feature/fast-search", commit: "abc123" },
+    finished: new Date(NOW - 25 * 60_000).toISOString(),
+    url: "https://dev.azure.com/shop/Payments/_build/results?buildId=5",
+    step: { name: "npm test", log: "41 passed, 1 failed", cut: false, page: "&view=logs" },
+    cause: { state: "read", cause: { title: "a test found card digits", why: "The error path logs them." } },
+  };
+  const anna = { name: "Anna L." };
+  const asks = {
+    ...{ id: 7, author: anna, text: { format: "markdown" as const, text: "In which language?" } },
+    ...{ created: new Date(NOW - 7_200_000).toISOString(), edited: false },
+  };
+  const thread: Discussion = {
+    ...{ ...KEY, project: "Payments", type: "Task", title: "Search is slow", comments: [asks], waits: "you" },
+    ...{ with: anna, comment: { id: 7, author: anna, text: "In which language?", created: asks.created } },
+    ...{ url: thin.url, mention: null },
+  };
+  const withIt = (over: Partial<ComponentProps<typeof WorkItemPage>>, sessions: SessionEntry[] = []) =>
+    show(async () => thin, null, sessions, null, over);
+  const fields = () => screen.getAllByRole("textbox").length;
+
+  it("shows why its build failed, and fixes it in a session with S or opens its log with O", async () => {
+    const opened = vi.fn();
+    vi.stubGlobal("open", opened);
+    const onFix = vi.fn();
+    const { onStart } = withIt({ builds: [build], onFix });
+    await screen.findByText("The error path logs them.");
+    expect(headings()).toContain("This item is only a title so far. Its build failed.");
+    expect(screen.getByText("feature/fast-search failed")).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: "Details" }).textContent).toContain("Build failed25m");
+    fireEvent.keyDown(document.body, { key: "s" });
+    fireEvent.click(screen.getAllByRole("button", { name: /^Fix the build in a session/ })[0] as HTMLElement);
+    expect(onFix.mock.calls).toEqual([[build], [build]]);
+    expect(onStart).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "o" });
+    expect(opened).toHaveBeenCalledWith(`${build.url}&view=logs`, "_blank", "noopener");
+    vi.unstubAllGlobals();
+  });
+
+  it("goes to the session that is open for it with S, though its build failed", async () => {
+    const onFix = vi.fn();
+    const { onSession } = withIt({ builds: [build], onFix }, [session("a", "Search")]);
+    await screen.findByText("The error path logs them.");
+    fireEvent.keyDown(document.body, { key: "s" });
+    expect(onSession).toHaveBeenCalledOnce();
+    expect(onFix).not.toHaveBeenCalled();
+  });
+
+  it("shows who waits for your answer over the one field to write it in, and sets it aside with X", async () => {
+    const onSetAside = vi.fn();
+    const { again } = withIt({ thread, onSetAside });
+    const card = await screen.findByRole("region", { name: "Anna L. asks you" });
+    expect(headings()).toContain("This item is only a title so far. Anna L. waits for your answer.");
+    expect(within(card).getByText("In which language?")).toBeTruthy();
+    expect(within(card).getByRole("textbox")).toBeTruthy();
+    expect(fields()).toBe(1);
+    fireEvent.keyDown(document.body, { key: "x" });
+    expect(onSetAside).toHaveBeenCalledExactlyOnceWith(thread);
+    again({ thread: { ...thread, waits: "nobody" }, onSetAside });
+    expect(screen.queryByRole("region", { name: /asks you/ })).toBeNull();
+    expect(fields()).toBe(1);
+  });
+
+  it("keeps the last read under a word that the sign-in ran out, and reads again after you sign in", async () => {
+    const read = vi.fn(async (): Promise<WorkItemDetails> => {
+      throw new Error("Azure DevOps refused the sign-in");
+    });
+    const onSettings = vi.fn();
+    const { again } = show(read, thin, [], null, { refused: true, onSettings });
+    fireEvent.click(await screen.findByRole("button", { name: /^Sign in/ }));
+    expect(onSettings).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Details" })).toBeTruthy();
+    read.mockResolvedValue(thin);
+    again({ refused: false, onSettings });
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("button", { name: /^Sign in/ })).toBeNull();
+  });
+
+  it("shows none of it when nothing waits", async () => {
+    withIt({});
+    await screen.findByRole("heading", { name: "Details" });
+    expect(headings().filter((h) => /build|waits/i.test(h ?? ""))).toEqual([]);
+    expect(screen.queryByRole("button", { name: /Not now|Fix the build|Sign in/ })).toBeNull();
+  });
 });

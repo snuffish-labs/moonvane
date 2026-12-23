@@ -1,15 +1,17 @@
 import type {
   CriteriaCheck,
   CriterionCheck,
+  ExplainedBuild,
   ItemPull,
   KnownItem,
   NearItem,
   RichText as Text,
+  Discussion as Thread,
   WorkItemDetails,
   WorkItemKey,
   WorkItemPerson,
 } from "@moonvane/azure-devops/protocol";
-import { ChevronDown, GitBranch, GitPullRequest, Paperclip } from "lucide-react";
+import { ChevronDown, CircleX, GitBranch, GitPullRequest, Paperclip } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
@@ -28,18 +30,19 @@ import { Kbd } from "../../../ui/components/Kbd.js";
 import { Spark } from "../../../ui/components/Spark.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
 import { modKey, windowKey } from "../../keys.js";
+import { fixable, logUrl } from "../../needs-you/Build.js";
 import { usePanelSize } from "../../panel-size.js";
 import { Avatar } from "../../pulls/Avatar.js";
 import { errorText } from "../../window/actions.js";
 import { ageOf } from "../../window/sessions.js";
-import { sessionsOf } from "../groups.js";
+import { sessionFor, sessionsOf } from "../groups.js";
 import { OutboxBand, type useOutbox } from "../Outbox.js";
 import { isOurs } from "../ours.js";
 import { threadKey } from "../place.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
-import { when } from "../WorkBand.js";
-import { agoSince } from "../when.js";
+import { WorkBand, when } from "../WorkBand.js";
+import { ageSince, agoSince } from "../when.js";
 import { StartButton, useClaude, useStart } from "../with-claude.js";
 import { Conflict } from "./Conflict.js";
 import { canDescribe, EditButton, type Editing, Editor, type Edits, firstPart, type Part, useEdits } from "./Edit.js";
@@ -48,6 +51,7 @@ import { MoveMenu, useChangeSheet } from "./Move.js";
 import { type Drafting, Reply } from "./Reply.js";
 import { listOf, ReadPicture, RichText, wordsOf } from "./RichText.js";
 import { type Checked, foundOf, useCheck } from "./use-check.js";
+import { Asked, FailedBuilds, useAsked, waitsWords } from "./WaitsHere.js";
 import "./item.css";
 
 const nameOf = (person: WorkItemPerson) => (person.you ? "You" : person.name);
@@ -268,13 +272,22 @@ function CheckLine({ checked, now, keyed }: { checked: Checked; now: number; key
   );
 }
 
-function Standing(props: { item: WorkItemDetails; checked: Checked | null; now: number; keyed: boolean }) {
-  const { checked } = props;
-  const standing = checked?.found ? { title: metOf(checked.found) } : standingOf(props.item);
-  if (!standing && !checked) return null;
+function Standing(props: {
+  item: WorkItemDetails;
+  checked: Checked | null;
+  /** What of it waits for you. */
+  waits: string | null;
+  now: number;
+  keyed: boolean;
+}) {
+  const { checked, waits } = props;
+  const standing: ReturnType<typeof standingOf> = checked?.found
+    ? { title: metOf(checked.found) }
+    : standingOf(props.item);
+  if (!standing && !checked && !waits) return null;
   return (
     <Section title="Where it stands">
-      {standing && <h2 className="kd-item-stands">{standing.title}</h2>}
+      {(standing || waits) && <h2 className="kd-item-stands">{[standing?.title, waits].filter(Boolean).join(" ")}</h2>}
       {standing?.note && <p className="kd-item-note">{standing.note}</p>}
       {checked && <CheckLine checked={checked} now={props.now} keyed={props.keyed} />}
     </Section>
@@ -368,8 +381,16 @@ function Sessions({ item }: { item: WorkItemKey }) {
 /** Whether the item's history shows, and the button that shows or hides it. */
 type Shown = { history: boolean; onHistory: () => void };
 
-function Details(props: { item: WorkItemDetails; keyed: boolean; onOpen: (item: OpenItem) => void } & Shown) {
-  const { item, onOpen } = props;
+function Details(
+  props: {
+    item: WorkItemDetails;
+    failed: ExplainedBuild | undefined;
+    now: number;
+    keyed: boolean;
+    onOpen: (item: OpenItem) => void;
+  } & Shown,
+) {
+  const { item, failed, onOpen } = props;
   const { related, branches, pulls, morePulls, attachments } = item;
   const [, ...sprint] = item.sprint.split("\\");
   const facts: [string, string | null][] = [
@@ -405,7 +426,7 @@ function Details(props: { item: WorkItemDetails; keyed: boolean; onOpen: (item: 
         )}
       </Section>
       <Sessions item={item} />
-      {(branches.length > 0 || pulls.length > 0) && (
+      {(branches.length > 0 || pulls.length > 0 || failed) && (
         <Section title="Code">
           {branches.map((name) => (
             <p key={name} className="kd-item-line">
@@ -416,6 +437,13 @@ function Details(props: { item: WorkItemDetails; keyed: boolean; onOpen: (item: 
           {pulls.map((pull) => (
             <PullLine key={pull.id} pull={pull} />
           ))}
+          {failed && (
+            <p className="kd-item-line kd-item-broke">
+              <CircleX aria-hidden="true" />
+              Build failed
+              <span className="kd-item-note">{ageSince(failed.finished, props.now)}</span>
+            </p>
+          )}
           {morePulls > 0 && (
             <p className="kd-item-note">
               {morePulls} older pull {morePulls === 1 ? "request" : "requests"} in Azure DevOps
@@ -477,6 +505,16 @@ function Description({ item, edit }: { item: WorkItemDetails; edit: ReactNode })
   );
 }
 
+function Builds({ here, now }: { here: Here; now: number }) {
+  const { builds, fix, onFix } = here;
+  if (builds.length === 0) return null;
+  return (
+    <Section title={builds.length === 1 ? "The build" : "The builds"}>
+      <FailedBuilds {...{ builds, now, onFix }} fixes={fix !== null} />
+    </Section>
+  );
+}
+
 function Body(props: {
   item: WorkItemDetails;
   checked: Checked | null;
@@ -485,10 +523,11 @@ function Body(props: {
   onOpen: (item: OpenItem) => void;
   reply: ReactNode;
   edits: Edits | undefined;
+  here: Here | undefined;
   /** What stands over the item's own text. */
   children: ReactNode;
 }) {
-  const { item, checked, now, onOpen, edits } = props;
+  const { item, checked, now, onOpen, edits, here } = props;
   const { related } = item;
   const { parent, children, beside } = "error" in related ? { parent: null, children: [], beside: [] } : related;
   // What a task has to make true is written on the item it is part of.
@@ -510,7 +549,7 @@ function Body(props: {
         {edits?.conflict && <Conflict edits={edits} />}
         {props.children}
         {editor("title", "Title")}
-        <Standing {...{ item, checked, now }} keyed={props.keyed} />
+        <Standing {...{ item, checked, now }} waits={here?.says ?? null} keyed={props.keyed} />
         {editor("description", describedBy(item)) || (
           <Description item={item} edit={canDescribe(item) && edit("description")} />
         )}
@@ -531,6 +570,8 @@ function Body(props: {
             />
           ))}
         {parent && wanted && <Criteria title="What it has to make true" text={wanted} from={`#${parent.id}`} />}
+        {here && <Builds here={here} now={now} />}
+        {here?.asked}
       </div>
       <div className="kd-item-column">
         {children.length > 0 && (
@@ -583,6 +624,27 @@ export function ReadFailed(props: { shown: ReturnType<typeof useItem>; now: numb
 /** The width of an item's facts beside its text, in pixels (DESIGN.md › Layout). */
 const FACTS = { usual: 300, min: 240, max: 480 };
 
+/** What of the item waits for you, on a page that takes the keys. */
+type Here = {
+  builds: readonly ExplainedBuild[];
+  onFix: (build: ExplainedBuild) => void;
+  /** S fixes the last build that failed, unless a session is open for the item. */
+  fix: (() => void) | null;
+  /** The comment that waits for your answer. */
+  asked: ReactNode;
+  says: string | null;
+};
+
+/** The page's first button, which S presses. */
+const First = ({ item, fix }: { item: WorkItemDetails; fix: (() => void) | null | undefined }) =>
+  fix ? (
+    <Button variant="primary" kbd="S" onClick={fix}>
+      Fix the build in a session
+    </Button>
+  ) : (
+    <StartButton item={item} />
+  );
+
 /** The item's strips and all under its head. `main` is what scrolls, for a page that takes the focus and the keys. */
 function ItemBody(
   props: {
@@ -597,22 +659,19 @@ function ItemBody(
     /** Where you write to the team, on a page that takes the keys. */
     reply?: ReactNode;
     edits?: Edits | undefined;
-    /** A band over it says so already. */
-    offline?: boolean;
+    here?: Here;
+    /** A band over it says why the last read failed. */
+    said?: boolean;
   } & Shown,
 ) {
-  const { shown, items, details, onDetails, main, history, onHistory } = props;
+  const { shown, items, details, onDetails, main, history, onHistory, here } = props;
   const { item, error } = shown;
   const { organization, id } = props.id;
   const facts = usePanelSize("devops-item", FACTS);
   const readPicture = useCallback((src: string) => items.picture(organization, src), [items, organization]);
   return (
     <>
-      <ReadFailed
-        shown={props.offline ? { ...shown, error: null } : shown}
-        now={props.now}
-        keyed={main !== undefined}
-      />
+      <ReadFailed shown={props.said ? { ...shown, error: null } : shown} now={props.now} keyed={main !== undefined} />
       <ReadPicture value={readPicture}>
         <div className="kd-item-body">
           <div ref={main} className="kd-item-main" {...(main && { tabIndex: -1, "data-view-focus": "" })}>
@@ -620,7 +679,7 @@ function ItemBody(
             {item && (
               <>
                 <div className="kd-item-fold">
-                  <StartButton item={item} />
+                  <First item={item} fix={here?.fix} />
                   <span>{item.state}</span>
                   <span>{item.assigned ? nameOf(item.assigned) : "Nobody"}</span>
                   <InDevOps item={item} />
@@ -633,6 +692,7 @@ function ItemBody(
                   onOpen={props.onOpen}
                   reply={props.reply}
                   edits={props.edits}
+                  here={here}
                 >
                   {history && (
                     <History
@@ -656,8 +716,12 @@ function ItemBody(
                 data-open={details}
                 style={{ "--item-facts": `${facts.value}px` } as CSSProperties}
               >
-                <StartButton item={item} />
-                <Details {...{ item, history, onHistory, keyed: main !== undefined }} onOpen={props.onOpen} />
+                <First item={item} fix={here?.fix} />
+                <Details
+                  {...{ item, history, onHistory, now: props.now, keyed: main !== undefined }}
+                  failed={here?.builds[0]}
+                  onOpen={props.onOpen}
+                />
               </aside>
             </>
           )}
@@ -704,23 +768,117 @@ export function ReadOnly({ what, onSettings }: { what: "item" | "any"; onSetting
   );
 }
 
+/** The page's keys, at its foot. */
+function Foot({ item, edits }: { item: WorkItemDetails | null; edits: Edits | undefined }) {
+  return (
+    <footer className="kd-work-foot">
+      <span>
+        <Kbd keys="S" />
+        start with Claude
+      </span>
+      {!item?.readOnly && (
+        <span>
+          <Kbd keys="R" />
+          reply
+        </span>
+      )}
+      {item?.readOnly !== "any" && (
+        <span>
+          <Kbd keys="M" />
+          move
+        </span>
+      )}
+      {edits && (
+        <span>
+          <Kbd keys="I" />
+          edit the text
+        </span>
+      )}
+      <span>
+        <Kbd keys="H" />
+        history
+      </span>
+      <span>
+        <Kbd keys="Esc" />
+        back
+      </span>
+    </footer>
+  );
+}
+
+/** Reads the item again once you have signed in again, and says whether what shows is kept from before the network or the sign-in went. */
+function useKept(shown: ReturnType<typeof useItem>, props: { offline: boolean; refused: boolean }) {
+  const { at, error, again } = shown;
+  const { refused } = props;
+  const was = useRef(refused);
+  useEffect(() => {
+    if (was.current && !refused) again();
+    was.current = refused;
+  }, [refused, again]);
+  if (error === null || at === undefined) return { offline: null, expired: null };
+  if (props.offline) return { offline: { readAt: at, onRetry: again }, expired: null };
+  return { offline: null, expired: /refused the sign-in/i.test(error) ? { at, error } : null };
+}
+
+/** What of the item waits for you: the keys that act on it, what the page shows of it, and whether you answer it there. */
+function useHere(props: ForYou & { item: OpenItem; now: number; drafting: Drafting }) {
+  const { item, now, drafting, builds, onFix, thread, onSetAside } = props;
+  const { waits, asked, answers, notNow, drafted } = useAsked(thread, drafting.draft, onSetAside);
+  const session = sessionFor(item, useClaude().sessions);
+  const [last] = builds;
+  const fix = last && fixable(last) && !session ? () => onFix(last) : null;
+  return {
+    answers,
+    /** Not now, for Claude's draft to have. */
+    notNow: drafted && notNow ? { notNow } : {},
+    keys: {
+      ...(fix && { s: fix }),
+      ...(last && { o: () => window.open(logUrl(last), "_blank", "noopener") }),
+      ...(notNow && { x: notNow }),
+    },
+    here: (reply: ReactNode): Here => ({
+      ...{ builds, fix, onFix },
+      says: waitsWords(builds, waits),
+      asked: asked && (
+        <Asked thread={asked} now={now} onNotNow={drafted ? null : notNow}>
+          {answers && reply}
+        </Asked>
+      ),
+    }),
+  };
+}
+
+type ForYou = {
+  /** The builds of yours that failed on it, the last to fail first. */
+  builds: readonly ExplainedBuild[];
+  onFix: (build: ExplainedBuild) => void;
+  /** Its discussion, when you have a part in it. */
+  thread: Thread | null;
+  /** Not now to the comment that waits. */
+  onSetAside: (thread: Thread) => void;
+};
+
 /** One work item (board item): what it says and where it stands, with its facts beside it. Only the sheets of its reply, its move and its edits write. */
-export function WorkItemPage(props: {
-  item: OpenItem;
-  /** Where Esc goes, as its button says. */
-  from: string;
-  items: ItemsBridge;
-  now: number;
-  onBack: () => void;
-  onOpen: (item: OpenItem) => void;
-  drafting: Drafting;
-  editing: Editing | undefined;
-  onEditing: Edits["onEditing"];
-  onSettings: () => void;
-  outbox: ReturnType<typeof useOutbox>;
-  /** Whether the last read of your work found no network. */
-  offline: boolean;
-}) {
+export function WorkItemPage(
+  props: ForYou & {
+    item: OpenItem;
+    /** Where Esc goes, as its button says. */
+    from: string;
+    items: ItemsBridge;
+    now: number;
+    onBack: () => void;
+    onOpen: (item: OpenItem) => void;
+    drafting: Drafting;
+    editing: Editing | undefined;
+    onEditing: Edits["onEditing"];
+    onSettings: () => void;
+    outbox: ReturnType<typeof useOutbox>;
+    /** Whether the last read of your work found no network. */
+    offline: boolean;
+    /** Whether that read was refused, as the sign-in had run out. */
+    refused: boolean;
+  },
+) {
   const { items, now, onBack, onOpen, outbox } = props;
   const shown = useItem(props.item, items);
   const { item, again, checked } = shown;
@@ -735,7 +893,8 @@ export function WorkItemPage(props: {
     if (mine < waited.current) again();
     waited.current = mine;
   }, [mine, again]);
-  const offline = props.offline && shown.error !== null && shown.at !== undefined;
+  const { offline, expired } = useKept(shown, props);
+  const { keys: hereKeys, here, answers, notNow } = useHere(props);
   const root = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
   const move = useRef<HTMLButtonElement>(null);
@@ -761,6 +920,7 @@ export function WorkItemPage(props: {
       d: () => setDetails((shown) => !shown),
       h: onHistory,
       s: () => start(props.item),
+      ...hereKeys,
       m: () => move.current?.click(),
       w: () => outbox.waiting.length > 0 && outbox.list(),
       i: () => {
@@ -779,6 +939,17 @@ export function WorkItemPage(props: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+  const reply = item && (
+    <Reply
+      {...props.drafting}
+      {...{ item, root, items }}
+      id={item.id}
+      comments={"error" in item.comments ? [] : item.comments}
+      {...notNow}
+      onChanged={again}
+      onLeave={() => main.current?.focus()}
+    />
+  );
   return (
     <section ref={root} className="kd-item" aria-label={`#${props.item.id}`}>
       <header className="kd-item-head">
@@ -808,61 +979,25 @@ export function WorkItemPage(props: {
       </header>
       {moving.sheet}
       {outbox.sheet}
-      <OutboxBand
-        {...{ now, waiting: outbox.waiting, onList: outbox.list }}
-        offline={offline ? { readAt: shown.at ?? "", onRetry: again } : undefined}
-      />
+      <OutboxBand {...{ now, waiting: outbox.waiting, onList: outbox.list }} offline={offline ?? undefined} />
+      {expired && (
+        <WorkBand
+          work={{ ...expired, failures: [], signInRefused: true, offline: false, next: null }}
+          now={now}
+          onRetry={again}
+          onSignIn={props.onSettings}
+        />
+      )}
       {item?.readOnly && <ReadOnly what={item.readOnly} onSettings={props.onSettings} />}
       <ItemBody
         {...{ shown, items, now, onOpen, details, main, edits, history, onHistory }}
         id={props.item}
-        offline={offline}
+        said={(offline ?? expired) !== null}
         onDetails={() => setDetails(!details)}
-        reply={
-          item && (
-            <Reply
-              {...props.drafting}
-              {...{ item, root, items }}
-              id={item.id}
-              comments={"error" in item.comments ? [] : item.comments}
-              onChanged={again}
-              onLeave={() => main.current?.focus()}
-            />
-          )
-        }
+        reply={!answers && reply}
+        here={here(reply)}
       />
-      <footer className="kd-work-foot">
-        <span>
-          <Kbd keys="S" />
-          start with Claude
-        </span>
-        {!item?.readOnly && (
-          <span>
-            <Kbd keys="R" />
-            reply
-          </span>
-        )}
-        {item?.readOnly !== "any" && (
-          <span>
-            <Kbd keys="M" />
-            move
-          </span>
-        )}
-        {edits && (
-          <span>
-            <Kbd keys="I" />
-            edit the text
-          </span>
-        )}
-        <span>
-          <Kbd keys="H" />
-          history
-        </span>
-        <span>
-          <Kbd keys="Esc" />
-          back
-        </span>
-      </footer>
+      <Foot {...{ item, edits }} />
     </section>
   );
 }

@@ -66,6 +66,10 @@ The item's page has its description, acceptance criteria, tasks and discussion. 
 item it is part of, its sessions, branches, pull requests and attachments; in a narrow window, **Details** (D) shows those. A task also
 shows what its parent item has to make true, and the tasks beside it.
 
+What waits for you stands first. When your build failed on the item, the page shows why. **Fix in a session** (S) starts
+a session with the log, and O opens the log in Azure DevOps. If a session is already open for the item, S goes to it.
+When someone waits for your answer, their comment stands over the field where you write it. **Not now** (X) sets it aside.
+
 Click a task or the item it is part of to open that one. **Esc** goes back to where you came from. ⌘R reads the
 item again. To change anything but the discussion, press **Open in Azure DevOps**.
 
