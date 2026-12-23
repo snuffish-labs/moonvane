@@ -20,7 +20,8 @@ files too.
   changed shows the session's lines alone.
 - **The session's own merged work stays.** Main's commit is skipped when it holds a commit made in this folder since
   the snapshot (`HEAD`'s reflog says which): it is that commit, or merging that commit into main's commit before it
-  gives exactly the same files, which is what a squash or a merge does.
+  gives exactly the same files, which is what a squash or a merge does. A merge of `main` made here isn't the
+  session's, though its commits are.
 - **When in doubt, show it.** A file where main's changes clash with what the snapshot held shows both.
 - **Main** is the branch `origin/HEAD` names, as last fetched, else origin's or a local `main` or `master`.
 

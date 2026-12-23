@@ -265,6 +265,66 @@ describe("Reviews", () => {
       expect(paths(await reviews.diff("1", "session"))).toEqual(["claude.txt"]);
     });
 
+    it("leaves out main merged on main itself, once the merge is pushed too", async () => {
+      const { cwd, theirs } = clones();
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      writeFileSync(join(cwd, "claude.txt"), "1\n");
+      commit(cwd, "work");
+      land(theirs, { "theirs.txt": "theirs\n" });
+      git(cwd, "pull", "-q", "--no-rebase", "--no-edit");
+      git(cwd, "push", "-q", "origin", "main");
+      expect(paths(await reviews.diff("1", "session"))).toEqual(["claude.txt"]);
+    });
+
+    it("leaves out main merged into a branch whose pull request was squashed", async () => {
+      const { cwd, theirs } = clones();
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      git(cwd, "switch", "-q", "-c", "feature");
+      writeFileSync(join(cwd, "claude.txt"), "1\n");
+      commit(cwd, "work");
+      git(cwd, "push", "-q", "origin", "feature");
+      merge(theirs, "--squash");
+      land(theirs, { "first.txt": "theirs\n" });
+      land(theirs, { "second.txt": "theirs\n" });
+      git(cwd, "fetch", "-q");
+      git(cwd, "merge", "-q", "--no-edit", "origin/main");
+      expect(paths(await reviews.diff("1", "session"))).toEqual(["claude.txt"]);
+    });
+
+    it("keeps a squashed branch whose last commit undid a file, whatever the user's log settings", async () => {
+      const { cwd, theirs } = clones();
+      git(cwd, "config", "log.showSignature", "true");
+      git(cwd, "config", "log.diffMerges", "off");
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      git(cwd, "switch", "-q", "-c", "feature");
+      writeFileSync(join(cwd, "claude.txt"), "1\n");
+      writeFileSync(join(cwd, "scratch.txt"), "1\n");
+      commit(cwd, "work");
+      git(cwd, "rm", "-q", "scratch.txt");
+      commit(cwd, "tidy");
+      git(cwd, "push", "-q", "origin", "feature");
+      merge(theirs, "--squash");
+      git(cwd, "switch", "-q", "main");
+      git(cwd, "pull", "-q", "--ff-only");
+      expect(paths(await reviews.diff("1", "session"))).toEqual(["claude.txt"]);
+    });
+
+    it("shows a file main renamed as renamed where the two clash", async () => {
+      const { cwd, theirs } = clones();
+      writeFileSync(join(cwd, "shared.txt"), "mine\n2\n3\n4\n5\n6\n7\n8\n9\n");
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      git(theirs, "mv", "shared.txt", "moved.txt");
+      land(theirs, { "moved.txt": "theirs\n2\n3\n4\n5\n6\n7\n8\n9\n" });
+      git(cwd, "checkout", "-q", "shared.txt");
+      git(cwd, "pull", "-q", "--ff-only");
+      const files = await reviews.diff("1", "session");
+      expect(files.map((f) => [f.oldPath, f.path, f.added, f.removed])).toEqual([["shared.txt", "moved.txt", 1, 1]]);
+    });
+
     it("shows a file whole where what came in clashes with what the folder held at the start", async () => {
       const { cwd, theirs } = clones();
       writeFileSync(join(cwd, "a.txt"), "mine\n");
