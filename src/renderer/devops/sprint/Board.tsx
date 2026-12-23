@@ -36,10 +36,10 @@ function useUltrawide(): boolean {
   return wide;
 }
 
-export type Moving = {
-  items: Pick<ItemsBridge, "read" | "states" | "sprints" | "move" | "edit">;
-  /** A task may have moved. */
-  onMoved: () => void;
+export type Sending = {
+  items: Pick<ItemsBridge, "read" | "states" | "sprints" | "move" | "edit" | "split" | "createTasks">;
+  /** A task may have moved, or be new. */
+  onSent: () => void;
   onLate: (why: string) => void;
 };
 
@@ -136,9 +136,9 @@ export function Board(props: {
   place: Place;
   onPlace: (change: (was: Place) => Partial<Place>) => void;
   onOpen: (task: SprintWork) => void;
-  moving: Moving;
+  sending: Sending;
 }) {
-  const { organization, sprint, items, mine, group, lead, place, onPlace, onOpen, moving } = props;
+  const { organization, sprint, items, mine, group, lead, place, onPlace, onOpen, sending } = props;
   const wide = useUltrawide();
   const board = useRef<HTMLDivElement>(null);
   const doneShown = wide || place.doneShown;
@@ -158,15 +158,15 @@ export function Board(props: {
   }, [toPicked]);
   // Over the whole board, so a read that puts the task in another column leaves the sheet as it is.
   const { ask, sheet } = useChangeSheet({
-    items: moving.items,
+    items: sending.items,
     onChanged: (item) => {
-      moving.onMoved();
+      sending.onSent();
       // Main moves only an item it has read with this sign-in, so Try again needs it read.
-      moving.items
+      sending.items
         .read(item)
-        .catch((err: unknown) => moving.onLate(`Couldn't read #${item.id} again: ${errorText(err)}`));
+        .catch((err: unknown) => sending.onLate(`Couldn't read #${item.id} again: ${errorText(err)}`));
     },
-    onLate: moving.onLate,
+    onLate: sending.onLate,
     onClosed: toPicked,
   });
   const [first, ...middle] = open;
@@ -180,8 +180,8 @@ export function Board(props: {
       onOpen={onOpen}
       move={(id) => (
         <MoveTask
-          items={moving.items}
-          load={() => moving.items.read({ organization, id })}
+          items={sending.items}
+          load={() => sending.items.read({ organization, id })}
           onPick={ask}
           onClosed={toPicked}
         />

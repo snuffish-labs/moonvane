@@ -14,6 +14,7 @@ import {
   beforeOf,
   criteriaToCheck,
   editOf,
+  linkedPullOf,
   moreOf,
   moveOf,
   newTasksOf,
@@ -81,6 +82,7 @@ import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
 import { Plans } from "./plans/plans.js";
+import { Follows, followAnswerOf } from "./pulls/follows.js";
 import {
   serveClaudeAccount,
   serveDevOps,
@@ -224,6 +226,10 @@ const ITEM_SPRINTS = "item:sprints";
 const ITEM_MOVE = "item:move";
 const ITEM_CREATE_TASKS = "item:create-tasks";
 const ITEM_EDIT = "item:edit";
+const ITEM_LINK = "item:link";
+const FOLLOWS_GET = "follows:get";
+const FOLLOWS_CHANGED = "follows:changed";
+const FOLLOWS_ANSWER = "follows:answer";
 
 /** All items (src/shared/ipc.ts's SearchBridge; written in src/preload/preload.cts too). */
 const SEARCH_FIND = "search:find";
@@ -909,6 +915,7 @@ const settingsStore = new MainSettings({
     sprintLooks: (looks) => win?.webContents.send("sprint:looks-changed", looks),
     keptItems: (kept) => win?.webContents.send("work:kept-changed", kept),
     repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
+    followPulls: () => void follows.look(devOps.state(), true),
   },
   onSettingsChanged: () => {
     alerts.onSettingsChanged();
@@ -987,7 +994,18 @@ const devOps = new AzureDevOps({
     error: (context, err) => withErrorId(err instanceof Error ? err.message : String(err), log.error(context, err)),
   },
 });
+/** What to do to the work items of the sessions whose pull requests opened or were merged (plan DO16). */
+const follows = new Follows({
+  file: join(app.getPath("userData"), "pull-follows.json"),
+  sessions: () => sessions?.list() ?? null,
+  asks: () => settingsStore.current.followPulls,
+  follow: (item, ask) => devOps.follow(item, ask),
+  endOf: (pull) => devOps.endOf(pull),
+  onChange: (offers) => win?.webContents.send(FOLLOWS_CHANGED, offers),
+  log,
+});
 devOps.onChange((inbox, added) => {
+  void follows.look(inbox);
   sessions?.tellPushes();
   sessions?.tellFirstReads();
   if (inbox.state === "synced")
@@ -1261,9 +1279,17 @@ app.whenReady().then(async () => {
     handle(ITEM_COMMENT, (ask) => devOps.comment(workItemKeyOf(ask), replyToOf(ask)));
     handle(ITEM_STATES, (key) => devOps.itemStates(workItemKeyOf(key)));
     handle(ITEM_SPRINTS, (key) => devOps.itemSprints(workItemKeyOf(key)));
-    handle(ITEM_MOVE, (ask) => devOps.change(workItemKeyOf(ask), moveOf(ask)));
-    handle(ITEM_CREATE_TASKS, (ask) => devOps.createTasks(workItemKeyOf(ask), newTasksOf(ask)));
     handle(ITEM_EDIT, (ask) => devOps.change(workItemKeyOf(ask), editOf(ask)));
+    handle(ITEM_CREATE_TASKS, (ask) => devOps.createTasks(workItemKeyOf(ask), newTasksOf(ask)));
+    handle(ITEM_LINK, (ask) => devOps.link(workItemKeyOf(ask), linkedPullOf(ask)));
+    handle(FOLLOWS_GET, () => follows.current());
+    handle(FOLLOWS_ANSWER, (answer) => follows.answer(followAnswerOf(answer)));
+    handle(ITEM_MOVE, async (ask) => {
+      const moved = await devOps.change(workItemKeyOf(ask), moveOf(ask));
+      // An offer that waits has the item as it was before.
+      if (moved.state === "changed") void follows.look(devOps.state(), true);
+      return moved;
+    });
     servePulls({
       ipcMain: ipc,
       handle,

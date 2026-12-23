@@ -12,7 +12,7 @@ import { type Place, START } from "../place.js";
 import { Reading } from "../Reading.js";
 import { WorkBand } from "../WorkBand.js";
 import { agoSince } from "../when.js";
-import type { Moving } from "./Board.js";
+import type { Sending } from "./Board.js";
 import { sprintStatus } from "./progress.js";
 import { SprintNav } from "./SprintNav.js";
 import { SprintView } from "./SprintView.js";
@@ -115,11 +115,11 @@ export function SprintPage(props: {
   onOpen: (item: OpenItem) => void;
   onReadNow: () => void;
   /** What moves a task from the board. */
-  moving: Omit<Moving, "onMoved">;
+  sending: Omit<Sending, "onSent">;
   onGoTo: (id: string) => void;
   onSettings: () => void;
 }) {
-  const { state, now, place, onPlace, look, onLook, onOpen, onReadNow, moving, onGoTo, onSettings } = props;
+  const { state, now, place, onPlace, look, onLook, onOpen, onReadNow, sending, onGoTo, onSettings } = props;
   const { read, error } = state;
   const fix = error?.refused ? (
     <Button variant="secondary" kbd={modKey(mac, ",")} onClick={onSettings}>
@@ -171,7 +171,7 @@ export function SprintPage(props: {
           })
         }
         organization={team.organization}
-        moving={{ ...moving, onMoved: onReadNow }}
+        sending={{ ...sending, onSent: onReadNow }}
         onOpen={({ id, title }) => onOpen({ organization: team.organization, id, title })}
       >
         {error ? (

@@ -1,0 +1,87 @@
+/* Breaking an item into tasks (board item-split): a row for each, to tick and to edit in place. */
+.kd-split-head > * {
+  margin: 0;
+}
+.kd-split-head > h3 {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: 600;
+}
+.kd-split-head > p {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-top: var(--space-1);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-split-rows {
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-split-row {
+  display: grid;
+  grid-template-columns: var(--icon) minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--control-md);
+  padding: var(--space-1) 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-split-row + .kd-split-row {
+  border-top: var(--rule) solid var(--line);
+}
+.kd-split-row[data-made] {
+  color: var(--fg-2);
+}
+/* As far in as the titles that can still be edited. */
+.kd-split-row[data-made] > :nth-child(2) {
+  padding: 0 calc(var(--space-1) + var(--rule));
+}
+.kd-split-row input[type="checkbox"] {
+  width: var(--icon);
+  height: var(--icon);
+  margin: 0;
+  accent-color: var(--primary);
+}
+.kd-split-row input[type="text"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-md);
+  padding: 0 var(--space-1);
+  border: var(--rule) solid transparent;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+}
+.kd-split-row[data-off] input[type="text"] {
+  color: var(--fg-2);
+}
+.kd-split-row input[type="text"]:hover:enabled {
+  border-color: var(--line-control);
+}
+.kd-split-row input[aria-invalid] {
+  border-color: var(--error);
+}
+.kd-split-row input:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-split-hours,
+.kd-split-made {
+  font-family: var(--font-mono);
+  color: var(--fg-2);
+}
+.kd-split-hours {
+  display: flex;
+  align-items: center;
+}
+.kd-split-hours input[type="text"] {
+  width: var(--space-12);
+  text-align: right;
+}

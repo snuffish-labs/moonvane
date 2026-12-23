@@ -168,6 +168,7 @@ async function show(...answers: (SprintRead | Error)[]) {
     sprints: vi.fn(async (): Promise<SprintChoice[]> => []),
     move: vi.fn(),
     edit: vi.fn(),
+    link: vi.fn(),
     check: vi.fn(),
     history: vi.fn(),
     split: vi.fn(),
@@ -728,4 +729,29 @@ it("shows every column beside the others in an ultrawide window, what is done to
   await press("b");
   expect(tasksIn("Released")).toEqual(["Task 13"]);
   expect(screen.queryByRole("button", { name: "Released 1, show them" })).toBeNull();
+});
+
+it("has Claude suggest the tasks of an item that has none, with T or its button, and comes back to it", async () => {
+  const waits = item(4, 0, { category: "proposed", state: "New", missing: "tasks" });
+  const { items, read } = await show(readOf(sprint({ items: [...ITEMS, waits] })));
+  items.read.mockResolvedValue(details(4, { sprint: "shop\\Sprint 51" }));
+  items.split.mockResolvedValue({ tasks: [{ title: "Read the balance", hours: null }], like: [] });
+  items.createTasks.mockResolvedValue({ state: "sent", made: [5] });
+  const row = screen.getByRole("button", { name: waits.title });
+  // An item that has tasks, or needs none yet, has nothing to split.
+  fireEvent.keyDown(screen.getByRole("button", { name: "Item 1" }), { key: "t" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  // From a task under another item, T is for neither.
+  fireEvent.click(screen.getByRole("button", { name: "Open Item 1 here" }));
+  act(() => row.focus());
+  fireEvent.keyDown(screen.getByRole("button", { name: "Alert rule" }), { key: "t" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.keyDown(row, { key: "t" });
+  fireEvent.click(await screen.findByRole("button", { name: /^Create 1 task/ }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(items.createTasks.mock.calls[0]?.[0]).toEqual({ organization: "shop", id: 4 });
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(document.activeElement).toBe(row);
+  fireEvent.click(screen.getByRole("button", { name: /^Tasks\s+for Item 4/ }));
+  expect(screen.getByRole("dialog", { name: "Tasks for #4" })).toBeTruthy();
 });

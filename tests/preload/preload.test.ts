@@ -440,6 +440,15 @@ describe("preload pullKey unpacking", () => {
     const edit = { ...move, what: "title" as const, markdown: false };
     void env.bridge.items.edit(fullItem, edit);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:edit", args: [{ organization: "shop", id: 1, ...edit }] });
+    const pull = { organization: "shop", repositoryId: "r1", id: 7 };
+    void env.bridge.items.link(fullItem, { ...pull, projectId: "p1", url: "https://x/7" });
+    expect(env.invokeCalls.at(-1)).toEqual({
+      channel: "item:link",
+      args: [{ organization: "shop", id: 1, pull: { projectId: "p1", repositoryId: "r1", id: 7 } }],
+    });
+    const answer = { item: { organization: "shop", id: 1 }, pull, when: "opened" as const };
+    void env.bridge.follows.answer({ ...answer, pull: { ...pull, title: "Retry" } as typeof pull });
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "follows:answer", args: [answer] });
     void env.bridge.items.check({ organization: "shop", id: 1 }, { pull: 7, criteria: ["One email"] });
     expect(env.invokeCalls.at(-1)).toEqual({
       channel: "item:check",

@@ -5,6 +5,7 @@ import type {
   Discussions,
   Inbox,
   ItemHistory,
+  Made,
   Moved,
   NewComment,
   PullIteration,
@@ -16,6 +17,7 @@ import type {
   SprintFound,
   StandUp,
   StateChoice,
+  TaskSuggestion,
   ThreadSuggestion,
   Work,
   WorkItemDetails,
@@ -26,6 +28,7 @@ import type { Page } from "playwright-core";
 import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import type { PastPlan, PlanView } from "../../src/main/plans/plans.js";
+import type { ItemFollow } from "../../src/main/pulls/follows.js";
 import type { SessionFolder } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { PastAsk, Waiting } from "../../src/shared/cards.js";
@@ -72,6 +75,9 @@ export type BridgeData = {
   edited?: RichText;
   /** What Azure DevOps says to a move; refused without it. */
   itemMoved?: Moved;
+  /** The tasks Claude suggests, and what Azure DevOps says to them; refused without it. */
+  split?: TaskSuggestion;
+  tasksMade?: Made;
   /** Reviewers' new comments on your own pull requests; none without it. */
   comments?: NewComment[];
   diffs: FileDiff[];
@@ -89,6 +95,8 @@ export type BridgeData = {
   plans?: Record<string, PlanView>;
   /** The phase each session ended, with MoonVane's checks, by session id. */
   phasesDone?: Record<string, PhaseDone>;
+  /** What sessions offer to do for their pull requests. */
+  follows?: ItemFollow[];
   /** History's plans run as phases; none without. */
   pastPlans?: PastPlan[];
   /** A teammate's pull request's changes, for any one opened; without them, opening one is refused. */
@@ -391,8 +399,8 @@ export function installBridge(data: BridgeData): void {
       read: async ({ id }) => data.items?.[id] ?? refused(),
       check: refused,
       history: async ({ id }) => data.histories?.[id] ?? refused(),
-      split: refused,
-      createTasks: refused,
+      split: async () => data.split ?? refused(),
+      createTasks: async () => data.tasksMade ?? refused(),
       draft: async ({ id }) => data.drafts?.[id] ?? refused(),
       sumUp: async ({ id }, upTo) => {
         const text = data.summaries?.[id];
@@ -413,6 +421,14 @@ export function installBridge(data: BridgeData): void {
         data.items[id] = { ...had, rev: had.rev + 1, description: theirs };
         return { state: "changed", now: theirs.text };
       },
+      link: refused,
+    },
+    follows: {
+      onChange: (fn) => {
+        fn(data.follows ?? []);
+        return () => {};
+      },
+      answer: refused,
     },
     search: { find: async () => null, more: refused },
     pulls: {
