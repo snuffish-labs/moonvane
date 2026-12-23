@@ -130,10 +130,19 @@ export async function treeOf(repo: string, files: { path: string; blob: string }
   }
 }
 
+const making = new Map<string, Promise<unknown>>();
+
 /** A git repository at `dir`, made if there is none yet: the cache teammates' pull requests' blobs go into. */
 export async function cacheRepo(dir: string): Promise<string> {
   await mkdir(dir, { recursive: true });
-  if (!existsSync(join(dir, ".git"))) await git(dir, ["init", "--quiet"]);
+  // Git makes .git before what makes it a repository, so whoever asks meanwhile waits for the one making it.
+  if (!making.has(dir) && !existsSync(join(dir, ".git"))) {
+    making.set(
+      dir,
+      git(dir, ["init", "--quiet"]).finally(() => making.delete(dir)),
+    );
+  }
+  await making.get(dir);
   return dir;
 }
 

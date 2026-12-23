@@ -99,6 +99,7 @@ const OTHERS = {
     onTeam: () => () => {},
     read: never,
     known: never,
+    sizes: never,
     teams: never,
     follow: never,
     onLooks: () => () => {},

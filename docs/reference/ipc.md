@@ -70,6 +70,7 @@ sending to the page, which listens with `on`.
 | `sprint:team` | ask | `sprint.onTeam(fn, onError)` | The team you follow, once; none until you pick one. |
 | `sprint:team-changed` | push | `sprint.onTeam(fn, onError)` | It again after you pick another, in DevOps or in Settings. |
 | `sprint:read` | ask | `sprint.read(id)` | A sprint of the followed team, read from Azure DevOps now, and the names of all of them; the current one for `null`. |
+| `sprint:sizes` | ask | `sprint.sizes(ids)` | How many items sprints of the followed team have, and how many are done, for the sprint menu. |
 | `sprint:known` | ask | `sprint.known()` | The followed team's current sprint as last read, and when; maybe before this launch. |
 | `sprint:teams` | ask | `sprint.teams()` | The teams whose sprint you can follow, yours first with their sprint and size. |
 | `sprint:follow` | ask | `sprint.follow(team)` | Follows a team, as Settings › Accounts does. |

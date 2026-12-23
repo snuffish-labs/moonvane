@@ -9,6 +9,7 @@ import {
   type SprintItem,
   type SprintName,
   type SprintRead,
+  type SprintSize,
   type SprintWork,
   type Team,
   type TeamChoices,
@@ -147,6 +148,7 @@ async function show(...answers: (SprintRead | Error)[]) {
     },
     read,
     known: async () => known,
+    sizes: vi.fn(async (_ids: string[]): Promise<Record<string, SprintSize>> => ({})),
     teams,
     follow: vi.fn(async (team: Team) => push(team)),
     onLooks: (fn: typeof pushLooks) => {
@@ -443,6 +445,34 @@ it("goes to the sprint before and after with [ and ], and says how a past one we
   expect(await screen.findByText("One item hasn’t moved for six days")).toBeTruthy();
 });
 
+it("lists the two sprints before this one, and the rest from Older sprints", async () => {
+  const past = [47, 48, 49, 50].map((n) => ({ ...name(50), id: `s${n}`, name: `Sprint ${n}` }));
+  const found = readOf(sprint());
+  const { sizes } = await show({ ...found, sprints: [...past, name(51)] });
+  sizes.mockRejectedValueOnce(new Error("Azure DevOps answered 503."));
+  fireEvent.click(screen.getByRole("button", { name: "Sprint: Sprint 51" }));
+  const menu = await screen.findByRole("menu", { hidden: true });
+  const names = () =>
+    within(menu)
+      .getAllByRole("menuitem", { hidden: true })
+      .map((c) => c.textContent?.slice(0, 9));
+  expect(names()).toEqual(["Sprint 51", "Sprint 50", "Sprint 49", "Older spr"]);
+  expect(sizes).toHaveBeenCalledExactlyOnceWith(["s49", "s50"]);
+  expect(
+    await within(menu).findByText("Couldn't count the items. Azure DevOps answered with an error (503)."),
+  ).toBeTruthy();
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Older sprints…", hidden: true }));
+  await waitFor(() => expect(names()).toEqual(["Sprint 51", "Sprint 50", "Sprint 49", "Sprint 48", "Sprint 47"]));
+});
+
+it("lists no more than the latest sprints between two of them", async () => {
+  const past = [47, 48, 49, 50].map((n) => ({ ...name(50), id: `s${n}`, name: `Sprint ${n}` }));
+  const { sizes } = await show({ ...readOf(sprint({ ...name(50), items: [] })), sprints: [...past, name(52)] });
+  fireEvent.click(screen.getByRole("button", { name: "Sprint: Sprint 50" }));
+  await screen.findByRole("menu", { hidden: true });
+  expect(sizes).toHaveBeenCalledExactlyOnceWith(["s49", "s50", "s52"]);
+});
+
 it("shows what isn't ready in a coming sprint, picked from the menu", async () => {
   const todo = { state: "New", category: "proposed" } as const;
   const items = [
@@ -451,14 +481,17 @@ it("shows what isn't ready in a coming sprint, picked from the menu", async () =
     item(3, 1, { ...todo, missing: null }),
     item(4, 1, { missing: "tasks" }),
   ];
-  await show(readOf(sprint()), readOf(sprint({ ...name(52), items })));
+  const { sizes } = await show(readOf(sprint()), readOf(sprint({ ...name(52), items })));
+  sizes.mockResolvedValueOnce({ s52: { items: 5, done: 0 }, s50: { items: 11, done: 9 } });
   fireEvent.click(screen.getByRole("button", { name: "Sprint: Sprint 51" }));
+  await screen.findByText("28 Dec to 8 Jan, 9 of 11 done");
+  expect(sizes).toHaveBeenCalledExactlyOnceWith(["s50", "s52"]);
   const menu = await screen.findByRole("menu", { hidden: true });
   const choices = within(menu).getAllByRole("menuitem", { hidden: true });
   expect(choices.map((c) => c.textContent)).toEqual([
-    "Sprint 5225 Jan to 5 Feb",
+    "Sprint 5225 Jan to 5 Feb, 5 items",
     "Sprint 5111 to 22 Jan, now✓",
-    "Sprint 5028 Dec to 8 Jan",
+    "Sprint 5028 Dec to 8 Jan, 9 of 11 done",
   ]);
   fireEvent.click(choices[0] as HTMLElement);
   expect(await screen.findByText("Sprint 52 has two items that aren’t ready")).toBeTruthy();

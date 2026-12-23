@@ -42,6 +42,7 @@ import type {
   SetAside,
   SprintChoice,
   SprintRead,
+  SprintSize,
   StandUp,
   StateChoice,
   Summary,
@@ -497,6 +498,8 @@ export type SprintBridge = {
   onTeam(fn: (team: Team | null) => void, onError: (err: Error) => void): () => void;
   /** Asks Azure DevOps for a sprint of the followed team, by its id; null for the current one. */
   read(id: string | null): Promise<SprintRead>;
+  /** How many items these sprints of the followed team have, by their ids. */
+  sizes(ids: string[]): Promise<Record<string, SprintSize>>;
   /** The followed team's current sprint as it was last read, to show at once; null when it wasn't. */
   known(): Promise<KnownSprint | null>;
   /** The teams you can follow, yours first in each organization. */
