@@ -101,7 +101,7 @@ The review has four tabs. Tab and ⇧Tab step through them, unless you are typin
 | Tab | Shows |
 | --- | --- |
 | Overview | What the pull request does in a sentence, the author's description, and Claude's walkthrough of the change step by step, beside the tags, branches and work items, your review so far, policies and reviewers. |
-| Files | Every changed file as a tree, under Claude's chapters and then by folder. |
+| Files | Every changed file as a tree, under Claude's chapters or by folder. |
 | Threads | Every comment thread: open, resolved and your drafts. |
 | Iterations | The pushes, newest first, and what changed between two of them. |
 
@@ -136,7 +136,8 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 
 1. Pick a file in the tree on the left to go to it. Claude's chapters come first, in the order to read them: click one to
    open it and see its files by folder. A chapter's ring fills once you've viewed all its files, and a dot marks a file
-   Claude suggests a comment on. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
+   Claude suggests a comment on. To browse the files as in a file explorer instead, press **Folders** over the list:
+   every file by folder, with the diffs in the same order. MoonVane remembers which one you use. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
 2. The rail on the right follows the file you're reading: why Claude put it where it is, what to check in its chapter
    (tick each item as you go; the ticks stay, even after a restart), where the names it declares are used in the rest of the
    pull request, and its threads. Click a use or a thread to go there. ⌘\\ hides the rail and shows it again.

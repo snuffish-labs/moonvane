@@ -534,11 +534,21 @@
   margin: 0;
   font: 700 var(--text-sm) / var(--leading-sm) var(--font-ui);
 }
+/* Claude's suggested order or the folders, over the files. */
+.kd-pull-walk-order {
+  flex: none;
+  align-self: flex-start;
+}
+.kd-pull-walk-order > .kd-review-scope {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 /* In the walkthrough the column's own gap spaces the generated group. */
 .kd-pull-walk > .kd-review-generated {
   margin: 0;
 }
-/* The file tree (board V-PR, plan RX7): chapters, then folders, then files, each name whole on one line. */
+/* The file tree (board V-PR, plan RX7): chapters, then folders, then files; or folders in folders. */
 .kd-pull-tree {
   display: flex;
   flex-direction: column;
@@ -599,6 +609,19 @@
   font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
   white-space: nowrap;
 }
+/* The folder view: a folder's row, and what it holds one step in. */
+.kd-pull-tree-dir {
+  font-weight: 400;
+}
+.kd-pull-tree-dir[aria-expanded="true"]:not(:hover) {
+  background: none;
+}
+.kd-pull-tree-dir > svg {
+  flex: none;
+}
+.kd-pull-tree-inside {
+  margin-left: var(--space-3);
+}
 .kd-pull-tree-file {
   display: flex;
   align-items: center;
@@ -609,9 +632,13 @@
   margin: 0;
   accent-color: var(--done);
 }
+/* A long name gives way, so what stands after it stays in the list. */
 .kd-pull-tree-name {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--text-sm);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 /* A file Claude has a suggested comment on: a small dot in the waiting colour. */
