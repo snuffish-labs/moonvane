@@ -622,6 +622,45 @@ describe("a session row's right-click menu", () => {
     expect(actions.handOff).toHaveBeenCalledExactlyOnceWith("a");
   });
 
+  it("opens the diff since you looked from a row with something new: the shown row's button, and D on any", () => {
+    const since = { added: 12, removed: 3, turns: 1 };
+    const rows = oneRowEach([
+      { ...entry("a", "kladler"), since },
+      { ...entry("b", "dotfiles"), since },
+      entry("c", "notes"),
+    ]);
+    const { actions, onSelect } = menuWin({ rows });
+    // Only the shown row has the button; the others answer to D.
+    const button = screen.getByRole("button", { name: /^Diff since I looked/ });
+    expect(button.textContent).toBe("Diff since I lookedD");
+    fireEvent.click(button);
+    expect(actions.diffSince).toHaveBeenLastCalledWith("a");
+    fireEvent.keyDown(rowOf("dotfiles"), { key: "d" });
+    expect(actions.diffSince).toHaveBeenLastCalledWith("b");
+    // ⌘D marks done, and a row with nothing new has no diff to show.
+    fireEvent.keyDown(rowOf("dotfiles"), { key: "d", metaKey: true });
+    fireEvent.keyDown(rowOf("notes"), { key: "d" });
+    expect(actions.diffSince).toHaveBeenCalledTimes(2);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("keeps the button off a plan's row while an earlier phase is shown, since the count is the newest phase's", () => {
+    const since = { added: 12, removed: 3, turns: 1 };
+    const rows = oneRowEach([{ ...entry("a", "kladler"), since, earlierPhases: [entry("a0", "kladler")] }]);
+    menuWin({ rows, selected: "a0" });
+    expect(rowOf("kladler").getAttribute("aria-current")).toBe("true");
+    expect(screen.queryByRole("button", { name: /^Diff since I looked/ })).toBeNull();
+  });
+
+  it("leaves D alone with Settings › Vim's Vim keys off, and shows no key for it", () => {
+    const since = { added: 12, removed: 3, turns: 1 };
+    const rows = oneRowEach([{ ...entry("a", "kladler"), since }, entry("b", "dotfiles")]);
+    const { actions } = menuWin({ rows, vim: { ...VIM, vimKeys: false } });
+    fireEvent.keyDown(rowOf("kladler"), { key: "d" });
+    expect(actions.diffSince).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /^Diff since I looked/ }).textContent).toBe("Diff since I looked");
+  });
+
   it("places the right-clicked session beside, below or as a tab of the shown one, as V, S and T do", async () => {
     const { onPanes } = menuWin();
     for (const [item, zone] of [

@@ -20,6 +20,8 @@ needs a rule for when you looked. MoonVane can't see what you read, only what it
   j and k leaves their counts alone.
 - **The count stays while you look, and doesn't grow.** It is what you came for, and Review will show that diff. What
   the session does while you watch is seen, so it isn't counted. The count goes when you leave.
+- **Review's Since I looked starts where the last count began.** Leaving moves the mark, but the scope moves only when
+  a later count finds changes, so the diff doesn't empty while you read it and look at another window in between.
 - **Before your first look, the count is from when the session appeared in the window:** its start, or the launch that
   brought it back.
 - **The marks aren't saved.** After a restart every session counts from that launch.

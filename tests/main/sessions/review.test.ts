@@ -104,6 +104,24 @@ describe("Reviews", () => {
     expect(paths(await reviews.diff("1", "review"))).toEqual(["after.txt"]);
   });
 
+  it("shows Since I looked from where the row's last count began, and from the start before one", async () => {
+    const cwd = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "seen.txt"), "1\n");
+    expect(paths(await reviews.diff("1", "looked"))).toEqual(["seen.txt"]);
+    await reviews.lookedAway("1");
+    writeFileSync(join(cwd, "after.txt"), "2\n");
+    expect(await reviews.sinceLooked("1")).toEqual({ added: 1, removed: 0 });
+    expect(paths(await reviews.diff("1", "looked"))).toEqual(["after.txt"]);
+    // Looking away while you read the diff doesn't empty it, and a count of nothing leaves it too.
+    await reviews.lookedAway("1");
+    expect(await reviews.sinceLooked("1")).toEqual({ added: 0, removed: 0 });
+    expect(paths(await reviews.diff("1", "looked"))).toEqual(["after.txt"]);
+    // Looking away moves neither This turn nor Since my review.
+    expect(paths(await reviews.diff("1", "review"))).toEqual(["after.txt", "seen.txt"]);
+  });
+
   it("shows Branch vs main from where the branch left main", async () => {
     const cwd = repo();
     git(cwd, "switch", "-q", "-c", "feature");

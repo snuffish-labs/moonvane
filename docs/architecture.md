@@ -385,6 +385,7 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 | Scope | Diffs from |
 | --- | --- |
 | This turn | The snapshot at the latest turn's start |
+| Since I looked | The tree the row's last count that found changes began at (*Since you looked*, above), or the first snapshot |
 | Since my review | The last Approve or Request changes |
 | Whole session | The session's first snapshot |
 | Branch vs main | The merge base with `origin/HEAD`, `main` or `master` |

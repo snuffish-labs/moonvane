@@ -5,6 +5,7 @@ import type { RowActions } from "../../src/renderer/window/row-menu.js";
 export const rowActions = (over: Partial<RowActions> = {}): RowActions => ({
   newIn: vi.fn(),
   rename: vi.fn(),
+  diffSince: vi.fn(),
   markDone: vi.fn(),
   handOff: vi.fn(),
   runPlan: vi.fn(),

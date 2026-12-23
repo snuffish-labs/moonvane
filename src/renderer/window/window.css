@@ -387,6 +387,15 @@ body,
   outline: var(--focus-width) solid var(--pick);
   outline-offset: calc(var(--focus-offset) * -1);
 }
+/* Diff since I looked sits under the selected row's words, on the row's ground and above its rule. */
+.kd-workspace-since {
+  padding: 0 var(--space-3) var(--space-2) calc(var(--space-3) + var(--ring-md) + var(--space-2));
+  border-bottom: var(--rule) solid var(--line);
+  background: var(--surface-high);
+}
+.kd-workspace:has(> .kd-workspace-since) > .kd-session {
+  border-bottom: 0;
+}
 .kd-workspace-row {
   anchor-name: --kd-workspace;
   display: flex;
@@ -1119,6 +1128,7 @@ body,
   .kd-sidebar-caps:not(.kd-workspace-fly *),
   .kd-sidebar-empty,
   .kd-setup,
+  .kd-workspace-since,
   .kd-window-hint {
     display: none;
   }

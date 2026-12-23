@@ -21,12 +21,14 @@ flowchart LR
   Commit(["Your last commit"]) -->|"Not committed"| Now
   Start(["The session started"]) -->|"Whole session"| Now
   Last(["Your last Approve<br/>or Request changes"]) -->|"Since my review"| Now
+  Looked(["The row's count began"]) -->|"Since I looked"| Now
   Turn(["The latest turn started"]) -->|"This turn"| Now
 ```
 
 | Scope | Shows changes since |
 | --- | --- |
 | This turn | The latest turn started |
+| Since I looked | The count on the session's row in the sidebar began: when you had looked at the session and left it. It stays there until the row counts new changes. **Diff since I looked** on the row opens this one |
 | Since my review | You last pressed Approve or Request changes; this is where it opens |
 | Whole session | The session started |
 | Branch vs main | The branch left `main` (or `origin/HEAD`, or `master`) |

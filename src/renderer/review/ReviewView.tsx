@@ -49,6 +49,7 @@ import { marked, marksOf } from "./word-diff.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "turn", label: "This turn" },
+  { scope: "looked", label: "Since I looked" },
   { scope: "review", label: "Since my review" },
   { scope: "session", label: "Whole session" },
   { scope: "branch", label: "Branch vs main" },
@@ -122,8 +123,11 @@ type Loaded =
   | { state: "error"; message: string }
   | { state: "ready"; files: FileDiff[]; scope: ReviewScope; round: number };
 
-/** What the session asked Review to show: This turn, what isn't committed, or one file among all it changed. */
-export type ReviewAsk = "turn" | "uncommitted" | { path: string };
+/**
+ * What Review was asked to show: This turn, what changed since you looked, what isn't committed, or one file among all
+ * the session changed.
+ */
+export type ReviewAsk = "turn" | "looked" | "uncommitted" | { path: string };
 
 type ReviewProps = {
   sessionId: string;
@@ -196,9 +200,9 @@ export function ReviewView(props: ReviewProps) {
     if (!ask) return;
     if (ask === "turn") setScope("turn");
     else {
-      setScope(ask === "uncommitted" ? "uncommitted" : "session");
+      setScope(typeof ask === "string" ? ask : "session");
       setRound((n) => n + 1);
-      if (ask !== "uncommitted") setGoTo(ask.path);
+      if (typeof ask !== "string") setGoTo(ask.path);
       keepDiffs.current = true;
     }
     onAskShown?.();
@@ -381,7 +385,7 @@ export function ReviewView(props: ReviewProps) {
       {loaded.state === "ready" && files.length === 0 && (
         <EmptyState scene="same" line="No changes in this scope. Claude's edits show here as it makes them.">
           {/* The narrower scopes can be empty while the session changed files; Whole session shows them. */}
-          {(scope === "turn" || scope === "review") && (
+          {(scope === "turn" || scope === "looked" || scope === "review") && (
             <Button variant="secondary" onClick={() => setScope("session")}>
               Whole session
             </Button>

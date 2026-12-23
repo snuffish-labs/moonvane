@@ -681,7 +681,23 @@ describe("what changed since you looked at a session", () => {
       await expect.poll(looked).toBeNull();
       await row("Payment retries").click();
       await expect.poll(looked).toBe("1");
+      const diff = page.locator(".kd-sidebar").getByRole("button", { name: /^Diff since I looked/ });
+      expect(await diff.count()).toBe(1);
+      const box = (el: Locator) => el.evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
+      const [under, words] = [await box(diff), await box(line("Payment retries"))];
+      // Under the row's words, in their column, and inside the sidebar.
+      expect(under.top).toBeGreaterThanOrEqual(words.bottom);
+      expect(under.left).toBe(words.left);
+      expect(under.right).toBeLessThanOrEqual((await box(page.locator(".kd-sidebar"))).right);
       await page.screenshot({ path: resolve(shots, `window-since-looked-${mode}.png`) });
+      // The rail of a narrow window has rings only.
+      await page.setViewportSize({ width: 900, height: 900 });
+      expect(await diff.isVisible()).toBe(false);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await diff.click();
+      await expect
+        .poll(() => page.getByRole("button", { name: "Since I looked", exact: true }).getAttribute("aria-pressed"))
+        .toBe("true");
       await page.close();
     },
   );
@@ -1019,6 +1035,7 @@ describe("the session of your own pull request", () => {
           state: "running",
           startedAt: now,
           own: { organization, repositoryId, repository, source, id, title },
+          sinceLooked: { added: 12, removed: 3, turns: 1 },
         },
         said: {
           "2": [
@@ -1091,6 +1108,15 @@ describe("the session of your own pull request", () => {
       expect(await review.getByRole("textbox", { name: "Ask Claude about this PR" }).inputValue()).toBe(
         "And on a phone",
       );
+      // Diff since I looked on its row opens the session's Review tab, from under the pull request.
+      await page
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^Diff since I looked/ })
+        .click();
+      await review.waitFor({ state: "hidden" });
+      await expect
+        .poll(() => page.getByRole("button", { name: "Since I looked", exact: true }).getAttribute("aria-pressed"))
+        .toBe("true");
       await page.close();
       expect(errors).toEqual([]);
     },
