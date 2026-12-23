@@ -1362,6 +1362,63 @@ to a running plan: Claude drafts the phases, you edit them, and phase 1 starts. 
 - ✓ **PN6.** Run a phase in a session you have worked in, from its menus, boards `PN-run-here` and `PN-running-here`
   ([#1316](https://github.com/snuffish-labs/moonvane/issues/1316)).
 
+## CO · Coordinator
+
+One Claude per repository that splits a piece of work into sessions, each in a worktree of its own, watches them
+while you are away and tells you what needs you. It has tools for sessions and notes and none for files, and it writes
+to a session only under a word of yours. The boards are `CO-*` in [`boards`](boards), from the prototype approved on
+2026-12-23; tracking issue [#1333](https://github.com/snuffish-labs/moonvane/issues/1333), which says what can run side by side.
+
+- **CO1.** Start a coordinator from New session, board `CO-new`
+  ([#1335](https://github.com/snuffish-labs/moonvane/issues/1335)).
+
+- **CO2.** It proposes sessions, and you start them in worktrees, boards `CO-proposes` and `CO-session`
+  ([#1336](https://github.com/snuffish-labs/moonvane/issues/1336)).
+
+- **CO3.** Its view: its sessions in the sidebar, where it works and the overview, board `CO-working`
+  ([#1337](https://github.com/snuffish-labs/moonvane/issues/1337)).
+
+- **CO4.** MoonVane wakes it with facts, boards `CO-working`, `CO-card` and `CO-needs-card`
+  ([#1338](https://github.com/snuffish-labs/moonvane/issues/1338)).
+
+- **CO5.** A session reports to it, board `CO-session-done`
+  ([#1339](https://github.com/snuffish-labs/moonvane/issues/1339)).
+
+- **CO6.** It writes to a session under your word, and you can take it back, boards `CO-decided`, `CO-taken-back`,
+  `CO-session-asked`, `CO-session-taken-back` and `CO-needs-quiet`
+  ([#1340](https://github.com/snuffish-labs/moonvane/issues/1340)).
+
+- **CO7.** Rules: your words, standing rules and what is always yours, board `CO-rules`
+  ([#1341](https://github.com/snuffish-labs/moonvane/issues/1341)).
+
+- **CO8.** A question no word covers is passed on to you, boards `CO-passes-on`, `CO-rule-draft`, `CO-needs-asked` and
+  `CO-session-asked`
+  ([#1342](https://github.com/snuffish-labs/moonvane/issues/1342)).
+
+- **CO9.** It asks you when two sessions would conflict, boards `CO-conflict` and `CO-session-ended`
+  ([#1343](https://github.com/snuffish-labs/moonvane/issues/1343)).
+
+- **CO10.** Limits MoonVane holds for it, boards `CO-limit` and `CO-limit-raised`
+  ([#1344](https://github.com/snuffish-labs/moonvane/issues/1344)).
+
+- **CO11.** When the coordinator or a session stops, boards `CO-stopped`, `CO-session-stopped` and `CO-session-ended`
+  ([#1345](https://github.com/snuffish-labs/moonvane/issues/1345)).
+
+- **CO12.** After MoonVane was quit, board `CO-back`
+  ([#1346](https://github.com/snuffish-labs/moonvane/issues/1346)).
+
+- **CO13.** Notes it keeps for a repository, board `CO-notes`
+  ([#1347](https://github.com/snuffish-labs/moonvane/issues/1347)).
+
+- **CO14.** Landing: the order to push in, and the push, boards `CO-landing`, `CO-landed` and `CO-done`
+  ([#1348](https://github.com/snuffish-labs/moonvane/issues/1348)).
+
+- **CO15.** A coordinator on two repositories, board `CO-two`
+  ([#1349](https://github.com/snuffish-labs/moonvane/issues/1349)).
+
+- **CO16.** The guide page and its pictures
+  ([#1350](https://github.com/snuffish-labs/moonvane/issues/1350)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

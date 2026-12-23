@@ -1,0 +1,186 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { TabPort } from "../src/pool.js";
+import type { HostMsg } from "../src/protocol.js";
+import { runSession } from "../src/session/session-host.js";
+
+const dirs: string[] = [];
+const claudeBefore = process.env.MOONVANE_CLAUDE;
+
+afterEach(() => {
+  if (claudeBefore === undefined) delete process.env.MOONVANE_CLAUDE;
+  else process.env.MOONVANE_CLAUDE = claudeBefore;
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+/** A Claude Code CLI that makes each call it is sent as a message, on MoonVane's own server, and logs all it hears. */
+const CLI = `import { appendFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+const say = (m) => console.log(JSON.stringify(m));
+const log = (m) => appendFileSync(process.env.MOONVANE_TEST_HEARD, JSON.stringify(m) + "\\n");
+log({ argv: process.argv.slice(2) });
+let calls = 0;
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line);
+  log(m);
+  if (m.type === "control_request") {
+    const response = { commands: [], models: [], account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
+    say({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
+  } else if (m.type === "user") {
+    calls += 1;
+    const message = { jsonrpc: "2.0", id: calls, method: "tools/call", params: JSON.parse(m.message.content) };
+    const request = { subtype: "mcp_message", server_name: "moonvane-coordinator", message };
+    say({ type: "control_request", request_id: "call-" + calls, request });
+  }
+});
+`;
+
+type Heard = {
+  type?: string;
+  argv?: string[];
+  request?: { subtype: string; sdkMcpServers?: string[]; systemPrompt?: unknown };
+  response?: { request_id: string; response?: { mcp_response?: { result?: unknown } } };
+};
+
+/** A coordinator's host in a folder with its own settings; the test plays main and the window. */
+function coordinator(args: string[] = []) {
+  const dir = mkdtempSync(join(tmpdir(), "core-coordinator-"));
+  dirs.push(dir);
+  const project = join(dir, "shop-web");
+  mkdirSync(join(project, ".claude"), { recursive: true });
+  writeFileSync(join(project, "CLAUDE.md"), "Run everything.");
+  writeFileSync(join(project, ".claude", "settings.json"), "{}");
+  const file = join(dir, "heard");
+  writeFileSync(file, "");
+  process.env.MOONVANE_TEST_HEARD = file;
+  process.env.MOONVANE_CLAUDE = join(dir, "claude.mjs");
+  writeFileSync(process.env.MOONVANE_CLAUDE, CLI);
+
+  const posted: HostMsg[] = [];
+  const shown: string[] = [];
+  let fromMain: (e: { data: unknown; ports?: TabPort[] }) => void = () => undefined;
+  let fromWindow: (e: { data: unknown }) => void = () => undefined;
+  const stopped = new AbortController();
+  const done = runSession({
+    argv: ["--coordinator", ...args],
+    cwd: project,
+    pageOrigin: "app://kladler",
+    liveKey: "",
+    token: "test-token",
+    host: { postMessage: (msg) => void posted.push(msg), on: (_event, fn) => void (fromMain = fn) },
+    stdout: () => undefined,
+    stderr: () => undefined,
+    installProcessHandlers: false,
+    signal: stopped.signal,
+    onExit: () => undefined,
+  });
+  const on = ((event: string, fn: () => void) => {
+    if (event === "message") fromWindow = fn;
+  }) as TabPort["on"];
+  fromMain({
+    data: { type: "tab" },
+    ports: [{ postMessage: (text) => void shown.push(text), on, start: () => undefined }],
+  });
+  const heard = () =>
+    readFileSync(file, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as Heard);
+  const send = (msg: object) => fromWindow({ data: JSON.stringify(msg) });
+  return {
+    posted,
+    shown,
+    heard,
+    send,
+    answer: (msg: object) => fromMain({ data: msg }),
+    /** Has Claude call a tool of MoonVane's; what the call gave it once main has answered, by `calls`' count. */
+    call: (name: string, input: object = {}) => {
+      send({ type: "send", text: JSON.stringify({ name, arguments: input }) });
+    },
+    result: (n: number) =>
+      heard().find((m) => m.response?.request_id === `call-${n}`)?.response?.response?.mcp_response?.result,
+    asks: () => posted.filter((m) => m.type === "coordinate"),
+    stop: async () => {
+      stopped.abort();
+      await done;
+      delete process.env.MOONVANE_TEST_HEARD;
+    },
+  };
+}
+
+describe("a coordinator's host", () => {
+  it("has none of Claude Code's tools, settings or trust question, and only its own server", async () => {
+    const host = coordinator(["--permission-mode", "acceptEdits"]);
+    await vi.waitFor(() => expect(host.heard().length).toBeGreaterThan(1), { timeout: 10_000 });
+    const [start, ...rest] = host.heard();
+    const argv = start?.argv ?? [];
+    const value = (flag: string) =>
+      argv.find((a) => a.startsWith(`${flag}=`))?.slice(flag.length + 1) ?? argv[argv.indexOf(flag) + 1];
+    expect(argv.some((a) => a.split("=")[0] === "--tools")).toBe(true);
+    expect(value("--tools")).toBe("");
+    expect(value("--allowedTools")).toBe("mcp__moonvane-coordinator");
+    expect(value("--permission-mode")).toBe("dontAsk");
+    expect(value("--setting-sources")).toBe("");
+    expect(value("--model")).toBe("sonnet");
+    expect(value("--effort")).toBe("low");
+    expect(argv).toContain("--strict-mcp-config");
+    expect(argv).not.toContain("--permission-prompt-tool");
+    const initialize = rest.find((m) => m.request?.subtype === "initialize")?.request;
+    expect(initialize?.sdkMcpServers).toEqual(["moonvane-coordinator"]);
+    expect(JSON.stringify(initialize?.systemPrompt)).toContain("You are the coordinator of one repository");
+    expect(host.posted.some((m) => m.type === "card")).toBe(false);
+    await host.stop();
+  }, 20_000);
+
+  it("starts on the model it is told, and says its own settings in the session menu", async () => {
+    const host = coordinator(["--model", "opus"]);
+    await vi.waitFor(() => expect(host.heard()).not.toEqual([]), { timeout: 10_000 });
+    expect(host.heard()[0]?.argv?.join(" ")).toMatch(/--model[= ]opus/);
+    const hello = JSON.parse(host.shown[0] ?? "{}") as { settings?: unknown };
+    expect(hello.settings).toMatchObject({ model: "opus", effort: "low", mode: "dontAsk", coordinator: true });
+
+    host.send({ type: "set-mode", mode: "acceptEdits" });
+    await vi.waitFor(() => expect(host.shown.join("\n")).toContain("A coordinator has no tool to ask you about"));
+    await host.stop();
+  }, 20_000);
+
+  it("asks main for the sessions and gives Claude what main answers", async () => {
+    const host = coordinator();
+    host.call("list_sessions");
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(1), { timeout: 10_000 });
+    host.call("read_session", { id: "2" });
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(2));
+    expect(host.asks()).toEqual([
+      { type: "coordinate", ask: 1, call: { tool: "list_sessions" } },
+      { type: "coordinate", ask: 2, call: { tool: "read_session", id: "2" } },
+    ]);
+
+    // Out of order: each answer goes to the call that asked for it.
+    host.answer({ type: "coordinated", ask: 2, value: { name: "#4211 Date filter" } });
+    host.answer({ type: "coordinated", ask: 1, value: { sessions: [] } });
+    await vi.waitFor(() => expect(host.result(1)).toBeDefined());
+    expect(host.result(1)).toEqual({ content: [{ type: "text", text: '{"sessions":[]}' }] });
+    expect(host.result(2)).toEqual({ content: [{ type: "text", text: '{"name":"#4211 Date filter"}' }] });
+    await host.stop();
+  }, 20_000);
+
+  it("gives Claude main's refusal as a tool error, and takes nothing else for an answer", async () => {
+    const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const host = coordinator();
+    host.call("read_session", { id: "9" });
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(1), { timeout: 10_000 });
+    host.answer({ type: "coordinated", ask: 1, value: "not a value" });
+    host.answer({ type: "coordinated", ask: "1", value: {} });
+    host.answer({ type: "feed", ask: 1, value: {} });
+    host.answer({ type: "coordinated", ask: 1, error: "No session 9 in this repository." });
+    await vi.waitFor(() => expect(host.result(1)).toBeDefined());
+    expect(host.result(1)).toEqual({
+      content: [{ type: "text", text: "No session 9 in this repository." }],
+      isError: true,
+    });
+    await host.stop();
+    err.mockRestore();
+  }, 20_000);
+});

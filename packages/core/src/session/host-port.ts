@@ -3,7 +3,15 @@
 
 import { writeStderr } from "../lifecycle.js";
 import type { HostPort, TabPort } from "../pool.js";
-import { answerMsgOf, type ContextMsg, contextMsgOf, feedMsgOf, type HostMsg, surfaceReplyMsgOf } from "../protocol.js";
+import {
+  answerMsgOf,
+  type ContextMsg,
+  contextMsgOf,
+  coordinatedMsgOf,
+  feedMsgOf,
+  type HostMsg,
+  surfaceReplyMsgOf,
+} from "../protocol.js";
 import { SESSION_CAPS } from "./caps.js";
 import type { SessionHub, SessionServerMsg } from "./hub.js";
 import type { SessionClient } from "./hub-core.js";
@@ -62,8 +70,8 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 
 /**
  * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
- * and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `ContextMsg` and
- * `plan` messages.
+ * and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `CoordinatedMsg`,
+ * `ContextMsg` and `plan` messages.
  */
 export function connectHostPort(
   hub: SessionHub,
@@ -96,6 +104,11 @@ export function connectHostPort(
     const feed = feedMsgOf(e.data);
     if (feed) {
       hub.mainFeeds.answer(feed);
+      return;
+    }
+    const coordinated = coordinatedMsgOf(e.data);
+    if (coordinated) {
+      hub.coordinatorCalls.answer(coordinated);
       return;
     }
     if (isPlan(e.data)) {

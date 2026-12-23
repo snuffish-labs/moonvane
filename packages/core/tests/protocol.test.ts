@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerMsgOf, feedMsgOf, hostMsgOf, poolHostMsgOf, poolMainMsgOf } from "../src/protocol.js";
+import { answerMsgOf, coordinatedMsgOf, feedMsgOf, hostMsgOf, poolHostMsgOf, poolMainMsgOf } from "../src/protocol.js";
 
 describe("protocol edge parsers", () => {
   it("parses valid HostMsg variants and rejects malformed payloads", () => {
@@ -79,6 +79,25 @@ describe("protocol edge parsers", () => {
     expect(feedMsgOf(msg)).toEqual(msg);
     for (const bad of [null, { ...msg, ask: null }, { ...msg, value: null }, { ...msg, value: [] }]) {
       expect(feedMsgOf(bad)).toBeNull();
+    }
+  });
+
+  it("parses a coordinator's ask and main's answer to it", () => {
+    const ask = { type: "coordinate", ask: 1, call: { tool: "read_session", id: "2" } };
+    expect(hostMsgOf({ ...ask, extra: 1 })).toEqual(ask);
+    const list = { ...ask, call: { tool: "list_sessions" } };
+    expect(hostMsgOf({ ...list, call: { tool: "list_sessions", id: "2" } })).toEqual(list);
+    for (const call of [null, "list_sessions", { tool: "read_session" }, { tool: "stop_session", id: "2" }]) {
+      expect(hostMsgOf({ ...ask, call })).toBeNull();
+    }
+    expect(hostMsgOf({ ...ask, ask: "1" })).toBeNull();
+
+    const value = { type: "coordinated", ask: 1, value: { sessions: [] } };
+    expect(coordinatedMsgOf({ ...value, extra: 1 })).toEqual(value);
+    const refused = { type: "coordinated", ask: 1, error: "No session 2" };
+    expect(coordinatedMsgOf(refused)).toEqual(refused);
+    for (const bad of [null, { ...value, ask: "1" }, { ...value, value: [] }, { type: "coordinated", ask: 1 }]) {
+      expect(coordinatedMsgOf(bad)).toBeNull();
     }
   });
 
