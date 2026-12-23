@@ -8,6 +8,7 @@ import "../../ui/fonts.js";
 import "../../ui/tokens.css";
 import "../../ui/components.css";
 import "../chat/chat.css";
+import "../chat/proposal.css";
 import "./panel-page.css";
 import "./panel.css";
 import type { SessionInfo } from "../../main/sessions/sessions.js";

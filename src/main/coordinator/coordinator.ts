@@ -1,11 +1,18 @@
 // The coordinators (decision 0071): one session per repository that plans and watches the repository's other sessions.
-// Starts them, and answers what their tools ask from what main already holds. No Electron import, so tests drive it
-// directly.
+// Starts them, answers what their tools ask from what main already holds, and starts the sessions they propose once the
+// user presses Start. No Electron import, so tests drive it directly.
 
+import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { git } from "@moonvane/core/diff";
-import type { CoordinateCall } from "@moonvane/core/protocol";
+import {
+  type CoordinateCall,
+  MESSAGE_CHARS,
+  OPEN_SESSIONS,
+  type ProposalCard,
+  type ProposedSession,
+} from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { Checked } from "../../shared/test-runs.js";
 import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
@@ -32,11 +39,13 @@ type CoordinatorsDeps = {
   worktrees: Pick<Worktrees, "make">;
 };
 
-/** A session to start: its name, the coordinator's folder and the branch it gets. */
-type NewSession = { name: string; folder: string; branch: string };
-
 /** A session that was started, in the worktree `folder`; or why it didn't run, though its row and worktree are there. */
-type StartedSession = NewSession & ({ id: string } | { error: string });
+type StartedSession = { name: string; folder: string; branch: string } & ({ id: string } | { error: string });
+
+/** A coordinator's `start_sessions` call `ask`, which waits for the user, and its card as they see it. */
+type Proposal = { ask: number; card: ProposalCard };
+
+const NOTHING_STARTED = "The person stopped you, so nothing started.";
 
 /** One session as a coordinator's tools return it. */
 type SessionNow = {
@@ -89,8 +98,21 @@ function lastAnswerOf(messages: readonly UIMessage[]): string | null {
   return text.length > LAST_ANSWER ? `${text.slice(0, LAST_ANSWER - 1)}…` : text;
 }
 
+/** What a session is told first: its brief, and the paths it should keep to, which nothing else holds it to. */
+const briefOf = ({ brief, owns }: ProposedSession) => `${brief.trim()}\n\nYou own ${owns.trim()}: change nothing else.`;
+
+/** Throws when `session` has something missing or too long to say. */
+function checkWhole(session: ProposedSession): void {
+  for (const field of ["name", "brief", "branch", "owns"] as const)
+    if (!session[field].trim()) throw new Error(`${session.name.trim() || "A session"} has no ${field}.`);
+  if (briefOf(session).length > MESSAGE_CHARS)
+    throw new Error(`${session.name}: its brief is longer than the ${MESSAGE_CHARS} characters a message may have.`);
+}
+
 export class Coordinators {
   #deps: CoordinatorsDeps;
+  /** The proposal of each coordinator that waits for one, by the coordinator's id. Only `startProposal` starts any. */
+  #proposals = new Map<string, Proposal>();
 
   constructor(deps: CoordinatorsDeps) {
     this.#deps = deps;
@@ -127,45 +149,127 @@ export class Coordinators {
   }
 
   /**
-   * Starts a session for coordinator `id` in a new worktree for each of `wanted`, in their order, in the Mode and on
-   * the Model kept with it. Rejects, with nothing made or started, when one of them can't have its worktree, or the
-   * coordinator is archived before they are made. One whose process then fails doesn't stop the others: it stays in the list, where Restart tries again.
+   * The user pressed Start on proposal `cardId` of coordinator `id`: starts its sessions with `briefs`, one each in the
+   * card's order. False when it doesn't wait for that any more, or `briefs` aren't its. What then goes wrong is on the
+   * card, which stays open.
    */
-  async startSessions(id: string, wanted: readonly NewSession[]): Promise<StartedSession[]> {
-    const { cwd } = this.#coordinator(id);
-    const elsewhere = wanted.find((w) => onDisk(w.folder) !== onDisk(cwd));
-    if (elsewhere) throw new Error(`${elsewhere.name}: ${elsewhere.folder} isn't this coordinator's folder.`);
-    const folders = await this.#deps.worktrees.make(wanted, () => {
-      if (
-        !this.#sessions()
-          .list()
-          .some((s) => s.id === id)
-      )
-        throw new Error("The coordinator was archived meanwhile, so nothing started.");
-    });
-    return Promise.all(
-      folders.map(async ({ name, branch, folder }) => {
-        const started = await this.#sessions()
-          .startFor(id, folder, name)
-          .then(
-            (session) => ({ id: session }),
-            (err: unknown) => ({ error: errorOf(err) }),
-          );
-        return { name, folder, branch, ...started };
-      }),
-    );
+  startProposal(id: string, cardId: string, briefs: unknown): boolean {
+    const proposal = this.#proposals.get(id);
+    if (!proposal || proposal.card.id !== cardId || proposal.card.starting) return false;
+    const { problem: _, ...card } = proposal.card;
+    const texts = Array.isArray(briefs) ? briefs.filter((b) => typeof b === "string") : [];
+    if (texts.length !== card.sessions.length) return false;
+    const sessions = card.sessions.map((s, i) => ({ ...s, brief: texts[i] ?? s.brief }));
+    proposal.card = { ...card, sessions, starting: true };
+    this.#show(id, proposal);
+    void this.#start(id, proposal);
+    return true;
   }
 
-  /** Answers call `ask` of session `id`, with why when it can't: the call waits for one or the other. */
+  /** Proposal `cardId` of coordinator `id` was cancelled, or with no `cardId` its process ended: nothing starts. */
+  drop(id: string, cardId?: string): void {
+    const proposal = this.#proposals.get(id);
+    if (!proposal || (cardId !== undefined && proposal.card.id !== cardId)) return;
+    this.#proposals.delete(id);
+    // One whose worktrees are being made answers once they are gone again.
+    if (!proposal.card.starting) this.#answer(id, proposal.ask, { error: NOTHING_STARTED });
+  }
+
+  /** Answers call `ask` of session `id`, with why when it can't. A proposal's waits for the user, with its card open. */
   async answer(id: string, ask: number, call: CoordinateCall): Promise<void> {
-    const answer = await this.#call(id, call).then(
-      (value) => ({ value }),
-      (err: unknown) => ({ error: errorOf(err) }),
-    );
+    try {
+      if (call.tool === "start_sessions") this.#propose(id, ask, call.sessions);
+      else this.#answer(id, ask, { value: await this.#call(id, call) });
+    } catch (err) {
+      this.#answer(id, ask, { error: errorOf(err) });
+    }
+  }
+
+  #answer(id: string, ask: number, answer: { value: Record<string, unknown> } | { error: string }): void {
     this.#sessions().send(id, { type: "coordinated", ask, ...answer });
   }
 
-  async #call(id: string, call: CoordinateCall): Promise<Record<string, unknown>> {
+  #propose(id: string, ask: number, wanted: readonly (ProposedSession & { folder: string })[]): void {
+    const { cwd, coordinator } = this.#coordinator(id);
+    if (this.#proposals.has(id)) throw new Error("You already have a proposal that waits for the person.");
+    if (wanted.length === 0) throw new Error("A proposal needs a session.");
+    this.#checkFree(id, wanted.length);
+    for (const w of wanted) {
+      checkWhole(w);
+      if (onDisk(w.folder) !== onDisk(cwd))
+        throw new Error(`${w.name}: ${w.folder} isn't your folder, which is ${cwd}.`);
+    }
+    const sessions = wanted.map(({ folder: _, ...session }) => session);
+    const card: ProposalCard = { id: randomUUID(), kind: "proposal", folder: cwd, ...coordinator, sessions };
+    const proposal = { ask, card };
+    this.#proposals.set(id, proposal);
+    this.#show(id, proposal);
+  }
+
+  #show(id: string, { ask, card }: Proposal): void {
+    this.#sessions().send(id, { type: "proposed", ask, card });
+  }
+
+  /** Throws when coordinator `id` may not have `count` more of its sessions open. */
+  #checkFree(id: string, count: number): void {
+    const open = this.#sessions()
+      .list()
+      .filter((s) => s.startedBy === id && !s.done).length;
+    const free = Math.max(0, OPEN_SESSIONS - open);
+    if (count <= free) return;
+    throw new Error(
+      `A coordinator may have ${OPEN_SESSIONS} sessions open at a time, and ${free} of those ${free === 1 ? "is" : "are"} free.`,
+    );
+  }
+
+  /**
+   * Starts what `proposal` of coordinator `id` shows now, each session in a new worktree, in the Mode and on the Model
+   * kept with the coordinator, and tells the coordinator what started. When one can't have its worktree none is left,
+   * and the card says why. One whose process then fails doesn't stop the others: it stays in the list with its brief,
+   * where Restart tries again.
+   */
+  async #start(id: string, proposal: Proposal): Promise<void> {
+    const { starting: _, ...card } = proposal.card;
+    const dropped = () => this.#proposals.get(id) !== proposal;
+    let made: { folder: string }[];
+    try {
+      this.#checkFree(id, card.sessions.length);
+      for (const s of card.sessions) checkWhole(s);
+      const wanted = card.sessions.map(({ name, branch }) => ({ name, branch, folder: card.folder }));
+      made = await this.#deps.worktrees.make(wanted, () => {
+        if (dropped()) throw new Error(NOTHING_STARTED);
+      });
+    } catch (err) {
+      if (dropped()) {
+        this.#answer(id, proposal.ask, { error: errorOf(err) });
+        return;
+      }
+      proposal.card = { ...card, problem: errorOf(err) };
+      this.#show(id, proposal);
+      return;
+    }
+    // Nothing takes it back from here on: a Stop now ends the coordinator's turn and leaves its sessions.
+    this.#proposals.delete(id);
+    this.#sessions().send(id, { type: "started", id: card.id, start: card.sessions.map((s) => s.brief) });
+    const sessions = await Promise.all(
+      card.sessions.flatMap((session, i) => {
+        const folder = made[i]?.folder;
+        return folder === undefined ? [] : [this.#startIn(id, folder, session)];
+      }),
+    );
+    this.#answer(id, proposal.ask, { value: { sessions } });
+  }
+
+  async #startIn(id: string, folder: string, session: ProposedSession): Promise<StartedSession> {
+    const { name, branch } = session;
+    try {
+      return { name, folder, branch, id: await this.#sessions().startFor(id, folder, name, briefOf(session)) };
+    } catch (err) {
+      return { name, folder, branch, error: errorOf(err) };
+    }
+  }
+
+  async #call(id: string, call: Exclude<CoordinateCall, { tool: "start_sessions" }>): Promise<Record<string, unknown>> {
     const repository = repositoryIn(this.#coordinator(id).cwd);
     const others = this.#sessions()
       .list()
@@ -180,12 +284,13 @@ export class Coordinators {
   }
 
   /** Session `id`, when it is a coordinator: no other may use its tools. */
-  #coordinator(id: string): SessionInfo {
-    const asker = this.#sessions()
-      .list()
-      .find((s) => s.id === id);
-    if (!asker?.coordinator) throw new Error("Only a coordinator can ask about other sessions.");
-    return asker;
+  #coordinator(id: string): { cwd: string; coordinator: StartsWith } {
+    const { cwd, coordinator } =
+      this.#sessions()
+        .list()
+        .find((s) => s.id === id) ?? {};
+    if (cwd === undefined || !coordinator) throw new Error("Only a coordinator has these tools.");
+    return { cwd, coordinator };
   }
 
   async #now(s: SessionInfo, asker: string): Promise<SessionNow> {

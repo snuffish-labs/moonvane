@@ -560,6 +560,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         needsYou.onHostMessage(id, msg);
         fromHost(all, id, msg);
         if (msg.type === "coordinate") void coordinators.answer(id, msg.ask, msg.call);
+        if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         if (msg.type === "ready" || msg.type === "idle") void workLeft.look();
         if (msg.type === "idle") doneChecks.turnEnded(id);
         if (msg.type === "idle") looked.turnEnded(id);
@@ -570,6 +571,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       },
       exited(id) {
         needsYou.onSessionEnded(id);
+        coordinators.drop(id);
       },
       changed(list) {
         const activeIds = new Set(list.map((s) => s.id));
@@ -750,7 +752,11 @@ const needsYou = new NeedsYou(
     },
     earlierChanged: (asks) => win?.webContents.send(NEEDS_YOU_EARLIER, asks),
   },
-  (sessionId, msg) => sessions?.send(sessionId, msg) ?? false,
+  (sessionId, msg) =>
+    // Main starts a coordinator's sessions itself, on this press alone: no session is told of it to start them.
+    msg.type === "answer" && "start" in msg.answer
+      ? coordinators.startProposal(sessionId, msg.id, msg.answer.start)
+      : (sessions?.send(sessionId, msg) ?? false),
   () => ({
     outboxMs: settingsStore.current.undoWindow * 1000,
     screens: settingsStore.current.countScreens,

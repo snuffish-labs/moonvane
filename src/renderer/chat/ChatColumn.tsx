@@ -19,7 +19,9 @@ import { waitsFor } from "./waiting.js";
 
 /** What your side of a turn that waits on you says; null while nothing waits. */
 function waitOf(props: ChatSlotProps, since: number | undefined) {
-  return props.busy && !props.working ? { since, what: waitsFor(props.cards[0]) } : null;
+  if (!props.busy || props.working) return null;
+  const [card] = props.cards;
+  return { since, what: waitsFor(card), proposal: card?.kind === "proposal" ? card : null };
 }
 
 /** What the band shows once no card waits, for its `childId`; empty for nothing. */
@@ -37,6 +39,8 @@ export function ChatColumn(
     onReview: () => void;
     /** What the chat shows and offers while it has no messages. */
     empty: EmptyActions;
+    /** The empty message box's words, where they aren't Claude's. */
+    placeholder?: string | undefined;
     handoff: HandoffLink | undefined;
     onOpenHandoff: () => void;
     /** Asks a fork of the session that wrote the handoff one question (HO3c). */
@@ -146,6 +150,7 @@ export function ChatColumn(
         since={since}
         answer={props.answer}
         onReview={props.onReview}
+        keys={props.visible}
         childId={after}
         onHandOff={(id) => {
           props.answer(id, { compact: false });
@@ -177,6 +182,7 @@ export function ChatColumn(
           return busy;
         }}
         disabled={!props.live}
+        placeholder={props.placeholder}
         stopped={props.stopped}
         errors={props.errors}
         queued={props.queued}

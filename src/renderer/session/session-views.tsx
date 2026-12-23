@@ -441,6 +441,7 @@ export class SessionViews {
             {...props}
             onReview={() => review("turn")}
             empty={empty}
+            placeholder={view.snap.info.coordinator && "Write to the coordinator"}
             handoff={view.snap.info.handoff}
             onOpenHandoff={() => {
               const file = view.snap.info.handoff?.file;

@@ -33,6 +33,7 @@ import "./chat/fold.css";
 import "./chat/composer.css";
 import "./chat/mine.css";
 import "./chat/band.css";
+import "./chat/proposal.css";
 import "./chat/receipt.css";
 import "./chat/ended.css";
 import "./window/window.css";

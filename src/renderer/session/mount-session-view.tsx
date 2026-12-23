@@ -1,6 +1,6 @@
 // Native mountSessionView: renders MoonVane's session view + Starting overlay for one SessionClient into a stage node.
 
-import type { ImageInput } from "@moonvane/core/protocol";
+import type { ImageInput, StartAnswer } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
@@ -208,6 +208,17 @@ function MountedSession({
     [sessionId, surfaceSnap.stage, surfaceSnap.pinned],
   );
 
+  // To main and not to the session, which can't start others.
+  const startProposal = (id: string, answer: StartAnswer) => {
+    setAttachError(null);
+    bridge()
+      .needsYou.answer(sessionId, { type: "answer", id, answer })
+      .then(
+        (took) => !took && setAttachError("Nothing started from here: the proposal was already started or closed."),
+        (err: unknown) => setAttachError(`Nothing started: ${err instanceof Error ? err.message : String(err)}`),
+      );
+  };
+
   const list = snap.state.subagents;
   const subagents = useMemo(
     (): SurfaceWorkers => ({
@@ -299,7 +310,10 @@ function MountedSession({
                   },
                   focusSignal,
                   cards: snap.state.cards,
-                  answer: (id, answer) => client.send({ type: "answer", id, answer }),
+                  answer: (id, answer) => {
+                    if ("start" in answer) startProposal(id, answer);
+                    else client.send({ type: "answer", id, answer });
+                  },
                   subagents: { ...subagents, noteSent: snap.state.noteSent, overlay: (children) => children },
                 })}
               </SurfaceLinksContext.Provider>

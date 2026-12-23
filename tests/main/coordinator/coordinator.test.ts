@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { MainMsg } from "@moonvane/core/protocol";
@@ -8,7 +8,7 @@ import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
-import { type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
+import { type SessionProcess, Sessions, type StartsWith } from "../../../src/main/sessions/sessions.js";
 
 /** A session's host process, which is ready at once: what crosses the process boundary is faked, nothing else. */
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -64,7 +64,7 @@ function setup() {
       forked.set(id, p);
       return p;
     },
-    { forked: () => {}, changed: () => {}, died: () => {} },
+    { forked: () => {}, changed: () => {}, died: () => {}, exited: (id) => coordinators.drop(id) },
     {
       isTeammates: () => false,
       mayRead: () => true,
@@ -74,12 +74,13 @@ function setup() {
     },
   );
   const conversation = vi.fn(async () => said);
-  const coordinators = new Coordinators({
+  const worktrees = new Worktrees(join(root, "worktrees"));
+  const coordinators: Coordinators = new Coordinators({
     sessions: () => sessions,
     nameOf: (id) => sessions.list().find((s) => s.id === id)?.title ?? "untitled",
     cardWaits: (id) => cards.has(id),
     conversation,
-    worktrees: new Worktrees(join(root, "worktrees")),
+    worktrees,
   });
   const say = (id: string, msg: object) => forked.get(id)?.say(msg);
   /** What session `id` hears back when it calls a tool. */
@@ -87,7 +88,7 @@ function setup() {
     await coordinators.answer(id, 3, call);
     return forked.get(id)?.posted.at(-1);
   };
-  return { sessions, coordinators, forked, said, cards, broken, conversation, say, ask };
+  return { sessions, coordinators, worktrees, forked, said, cards, broken, conversation, say, ask };
 }
 
 const message = (role: "user" | "assistant", ...texts: string[]): UIMessage => ({
@@ -174,76 +175,243 @@ describe("starting a coordinator", () => {
   });
 });
 
-describe("a coordinator's sessions", () => {
-  it("start in worktrees of their own, in the picks kept with it, and it is told which are its own", async () => {
+describe("a proposal", () => {
+  const FILTER = {
+    name: "#4211 Date filter",
+    brief: "Fix the date filter, with a test.",
+    branch: "lanes/4211-date-filter",
+    owns: "reports/filters",
+  };
+  const EXPORT = {
+    name: "#4215 Report export",
+    brief: "Add a PDF export.",
+    branch: "lanes/4215-export",
+    owns: "reports/export",
+  };
+
+  /** A coordinator in `web`, and what its host heard of the proposals it makes there. */
+  async function coordinator(startsWith: StartsWith = PICKS) {
     const web = repo("shop-web");
-    const { sessions, coordinators, ask } = setup();
-    const id = await coordinators.start(web, { mode: "auto", model: "opus" });
-    const started = await coordinators.startSessions(id, [
-      { name: "Date filter", folder: web, branch: "lanes/4211-date-filter" },
-      { name: "Payment timeouts", folder: web, branch: "lanes/4215-timeouts" },
+    const s = setup();
+    const id = await s.coordinators.start(web, startsWith);
+    const heard = () => s.forked.get(id)?.posted ?? [];
+    const cards = () => heard().flatMap((m) => (m.type === "proposed" ? [m.card] : []));
+    const propose = (...wanted: (typeof FILTER)[]) =>
+      s.coordinators.answer(id, 3, {
+        tool: "start_sessions",
+        sessions: wanted.map((w) => ({ ...w, folder: web })),
+      });
+    const press = (...briefs: string[]) => s.coordinators.startProposal(id, cards().at(-1)?.id ?? "", briefs);
+    /** What the call gave the coordinator, once it did. */
+    const result = () => vi.waitFor(() => expect(heard().at(-1)).toMatchObject({ type: "coordinated", ask: 3 }));
+    const lanes = () => String(git(web, "branch", "--list", "lanes/*"));
+    return { ...s, web, id, heard, cards, propose, press, result, lanes };
+  }
+
+  it("starts nothing, whatever the coordinator calls, until the user presses Start", async () => {
+    const c = await coordinator({ mode: "auto", model: "opus" });
+    await c.propose(FILTER, EXPORT);
+    await c.ask(c.id, { tool: "list_sessions" });
+    await c.propose(FILTER);
+    expect(c.heard().at(-1)).toMatchObject({ error: "You already have a proposal that waits for the person." });
+    expect(c.cards()).toEqual([
+      {
+        ...{ id: expect.any(String), kind: "proposal", folder: c.web, mode: "auto", model: "opus" },
+        sessions: [FILTER, EXPORT],
+      },
     ]);
-    const other = await sessions.start(web, null, null, "Upgrade");
-    expect(started).toEqual([
-      { id: "2", name: "Date filter", branch: "lanes/4211-date-filter", folder: expect.stringContaining("worktrees") },
-      { id: "3", name: "Payment timeouts", branch: "lanes/4215-timeouts", folder: expect.any(String) },
+    expect(c.sessions.list()).toHaveLength(1);
+    expect(c.lanes()).toBe("");
+    expect(existsSync(join(root, "worktrees"))).toBe(false);
+  });
+
+  it("starts what its card shows, each in a worktree of its own, and says each its brief as the user left it", async () => {
+    const c = await coordinator({ mode: "auto", model: "opus" });
+    await c.propose(FILTER, EXPORT);
+    expect(c.press("Fix the date filter. No test.", EXPORT.brief)).toBe(true);
+    expect(c.cards().at(-1)).toMatchObject({
+      starting: true,
+      sessions: [{ brief: "Fix the date filter. No test." }, EXPORT],
+    });
+    // A second press while the worktrees are made.
+    expect(c.press(FILTER.brief, EXPORT.brief)).toBe(false);
+    await c.result();
+    expect(c.heard().slice(-2)).toEqual([
+      { type: "started", id: c.cards()[0]?.id, start: ["Fix the date filter. No test.", EXPORT.brief] },
+      {
+        ...{ type: "coordinated", ask: 3 },
+        value: {
+          sessions: [
+            { id: "2", name: FILTER.name, branch: FILTER.branch, folder: expect.stringContaining("worktrees") },
+            { id: "3", name: EXPORT.name, branch: EXPORT.branch, folder: expect.any(String) },
+          ],
+        },
+      },
     ]);
-    expect(sessions.open().slice(1, 3)).toMatchObject([
-      { cwd: started[0]?.folder, title: "Date filter", mode: "auto", model: "opus", startedBy: 0 },
-      { cwd: started[1]?.folder, title: "Payment timeouts", mode: "auto", model: "opus", startedBy: 0 },
+    expect(c.sessions.open().slice(1)).toMatchObject([
+      { title: FILTER.name, mode: "auto", model: "opus", startedBy: 0 },
+      { title: EXPORT.name, mode: "auto", model: "opus", startedBy: 0 },
     ]);
-    expect(await ask(id, { tool: "list_sessions" })).toMatchObject({
+    const by = { who: "coordinator", label: "brief" };
+    expect(c.forked.get("2")?.posted).toEqual([
+      { type: "say", text: "Fix the date filter. No test.\n\nYou own reports/filters: change nothing else.", by },
+    ]);
+    expect(c.forked.get("3")?.posted).toEqual([
+      { type: "say", text: "Add a PDF export.\n\nYou own reports/export: change nothing else.", by },
+    ]);
+
+    const other = await c.sessions.start(c.web, null, null, "Upgrade");
+    expect(await c.ask(c.id, { tool: "list_sessions" })).toMatchObject({
       value: {
         sessions: [
-          { id: "2", branch: "lanes/4211-date-filter", startedByYou: true },
+          { id: "2", branch: FILTER.branch, startedByYou: true },
           { id: "3", startedByYou: true },
           { id: other, startedByYou: false },
         ],
       },
     });
-    expect(await ask(id, { tool: "read_session", id: "2" })).toMatchObject({ value: { startedByYou: true } });
+    expect(await c.ask(c.id, { tool: "read_session", id: "2" })).toMatchObject({ value: { startedByYou: true } });
   });
 
-  it("don't start for any other session, nor in a folder that isn't the coordinator's", async () => {
-    const web = repo("shop-web");
+  it("takes no Start but its own, with a brief for each session", async () => {
+    const c = await coordinator();
+    await c.propose(FILTER);
+    const card = c.cards()[0]?.id ?? "";
+    expect(c.coordinators.startProposal(c.id, "another", [FILTER.brief])).toBe(false);
+    expect(c.coordinators.startProposal("99", card, [FILTER.brief])).toBe(false);
+    for (const briefs of [undefined, "Fix it", [], [1], [FILTER.brief, "One more"]])
+      expect(c.coordinators.startProposal(c.id, card, briefs)).toBe(false);
+    expect(c.sessions.list()).toHaveLength(1);
+  });
+
+  it("stays open and says why when a check fails, with the briefs as they were edited, and can start again", async () => {
+    const c = await coordinator();
+    git(c.web, "branch", EXPORT.branch);
+    await c.propose(FILTER, EXPORT);
+    c.press("Edited.", EXPORT.brief);
+    await vi.waitFor(() => expect(c.cards()).toHaveLength(3));
+    expect(c.cards().at(-1)).toEqual({
+      ...c.cards()[0],
+      sessions: [{ ...FILTER, brief: "Edited." }, EXPORT],
+      problem: `${EXPORT.name}: There is already a branch ${EXPORT.branch}.`,
+    });
+    expect(c.sessions.list()).toHaveLength(1);
+    c.press("  ", EXPORT.brief);
+    await vi.waitFor(() => expect(c.cards().at(-1)?.problem).toBe(`${FILTER.name} has no brief.`));
+    git(c.web, "branch", "-D", EXPORT.branch);
+    c.press("Edited.", EXPORT.brief);
+    expect(c.cards().at(-1)?.problem).toBeUndefined();
+    await c.result();
+    expect(c.sessions.list()).toHaveLength(3);
+  });
+
+  it("is refused, with no card, when a session isn't whole, is elsewhere, or isn't a coordinator's to start", async () => {
+    const c = await coordinator();
     const api = repo("shop-api");
-    const { sessions, coordinators } = setup();
-    const id = await coordinators.start(web, PICKS);
-    const ordinary = await sessions.start(web, null);
-    const wanted = { name: "Date filter", folder: web, branch: "lanes/4211" };
-    await expect(coordinators.startSessions(ordinary, [wanted])).rejects.toThrow("Only a coordinator");
-    await expect(
-      coordinators.startSessions(id, [wanted, { name: "Timeouts", folder: api, branch: "lanes/4215" }]),
-    ).rejects.toThrow(`Timeouts: ${api} isn't this coordinator's folder.`);
-    expect(sessions.list()).toHaveLength(2);
-    expect(String(git(web, "branch", "--list", "lanes/*"))).toBe("");
+    const refusals: [object[], string][] = [
+      [[], "A proposal needs a session."],
+      [[FILTER, { ...EXPORT, brief: " " }], `${EXPORT.name} has no brief.`],
+      [[{ ...FILTER, brief: "a".repeat(20_000) }], "its brief is longer than the 20000 characters"],
+      [[FILTER, { ...EXPORT, folder: api }], `${EXPORT.name}: ${api} isn't your folder, which is ${c.web}.`],
+    ];
+    for (const [wanted, error] of refusals) {
+      const sessions = wanted.map((w) => ({ folder: c.web, ...w })) as never;
+      expect(await c.ask(c.id, { tool: "start_sessions", sessions })).toEqual({
+        ...{ type: "coordinated", ask: 3 },
+        error: expect.stringContaining(error),
+      });
+    }
+    const ordinary = await c.sessions.start(c.web, null);
+    const sessions = [{ ...FILTER, folder: c.web }];
+    expect(await c.ask(ordinary, { tool: "start_sessions", sessions })).toMatchObject({
+      error: "Only a coordinator has these tools.",
+    });
+    expect(c.cards()).toEqual([]);
   });
 
-  it("leave no worktree when the coordinator is archived while they are made", async () => {
-    const web = repo("shop-web");
-    const { sessions, coordinators } = setup();
-    const id = await coordinators.start(web, PICKS);
-    const starting = coordinators.startSessions(id, [{ name: "Date filter", folder: web, branch: "lanes/4211" }]);
-    await Promise.all([
-      expect(starting).rejects.toThrow("The coordinator was archived meanwhile, so nothing started."),
-      sessions.archive(id),
+  it("is refused past three open sessions, says how many are free, and counts none that is done or archived", async () => {
+    const c = await coordinator();
+    const third = { ...EXPORT, name: "#4220 Dependency upgrade", branch: "lanes/4220" };
+    const fourth = { ...EXPORT, name: "#4231 Totals", branch: "lanes/4231" };
+    const refused = (free: string) => ({
+      error: `A coordinator may have 3 sessions open at a time, and ${free} free.`,
+    });
+    await c.propose(FILTER, EXPORT, third, fourth);
+    expect(c.heard().at(-1)).toMatchObject(refused("3 of those are"));
+    await c.propose(FILTER, EXPORT, third);
+    c.press("1", "2", "3");
+    await c.result();
+    await c.propose(fourth);
+    expect(c.heard().at(-1)).toMatchObject(refused("0 of those are"));
+    c.sessions.markDone("2", true);
+    await c.propose(fourth, FILTER);
+    expect(c.heard().at(-1)).toMatchObject(refused("1 of those is"));
+    await c.sessions.archive("3");
+    await c.propose(fourth, { ...FILTER, branch: "lanes/4212" });
+    expect(c.cards().at(-1)?.sessions).toHaveLength(2);
+    // One is taken up again while the card waits.
+    c.sessions.markDone("2", false);
+    c.press("4", "5");
+    await vi.waitFor(() => expect(c.cards().at(-1)?.problem).toBe(refused("1 of those is").error));
+    expect(c.sessions.list()).toHaveLength(3);
+  });
+
+  it("tells the coordinator that nothing started once its turn is stopped, and Start then does nothing", async () => {
+    const c = await coordinator();
+    await c.propose(FILTER);
+    const card = c.cards()[0]?.id ?? "";
+    c.coordinators.drop(c.id, "another");
+    expect(c.heard()).toHaveLength(1);
+    c.coordinators.drop(c.id, card);
+    expect(c.heard().at(-1)).toEqual({
+      ...{ type: "coordinated", ask: 3 },
+      error: "The person stopped you, so nothing started.",
+    });
+    expect(c.press(FILTER.brief)).toBe(false);
+    await c.propose(EXPORT);
+    expect(c.cards()).toHaveLength(2);
+  });
+
+  it("leaves no worktree when its turn is stopped while they are made", async () => {
+    const c = await coordinator();
+    await c.propose(FILTER);
+    c.press(FILTER.brief);
+    c.coordinators.drop(c.id, c.cards()[0]?.id);
+    await c.result();
+    expect(c.heard().at(-1)).toMatchObject({ error: "The person stopped you, so nothing started." });
+    expect(c.heard().some((m) => m.type === "started")).toBe(false);
+    expect(c.sessions.list()).toHaveLength(1);
+    expect(c.lanes()).toBe("");
+  });
+
+  it("goes with its coordinator, also while its worktrees are made", async () => {
+    const c = await coordinator();
+    await c.propose(FILTER);
+    c.press(FILTER.brief);
+    await c.sessions.archive(c.id);
+    // It waits for the start before it, which has then taken back what it made.
+    await c.worktrees.make([], () => {});
+    expect(c.lanes()).toBe("");
+    expect(c.sessions.list()).toEqual([]);
+  });
+
+  it("goes on when one of its sessions doesn't start: its row stays, and it gets its brief once it runs", async () => {
+    const c = await coordinator();
+    c.broken.add("lanes-4211-date-filter");
+    await c.propose(FILTER, EXPORT);
+    c.press(FILTER.brief, EXPORT.brief);
+    await c.result();
+    expect(c.heard().at(-1)).toMatchObject({
+      value: { sessions: [{ name: FILTER.name, error: "Session host is not built" }, { id: "3" }] },
+    });
+    expect(c.sessions.list()).toMatchObject([
+      { id: c.id },
+      { state: "stopped", startedBy: c.id },
+      { state: "running" },
     ]);
-    expect(sessions.list()).toEqual([]);
-    expect(String(git(web, "branch", "--list", "lanes/*"))).toBe("");
-  });
-
-  it("go on when one of them doesn't start, which says why and keeps its row", async () => {
-    const web = repo("shop-web");
-    const { sessions, coordinators, broken } = setup();
-    const id = await coordinators.start(web, PICKS);
-    broken.add("lanes-4211");
-    expect(
-      await coordinators.startSessions(id, [
-        { name: "Date filter", folder: web, branch: "lanes/4211" },
-        { name: "Timeouts", folder: web, branch: "lanes/4215" },
-      ]),
-    ).toMatchObject([{ name: "Date filter", error: "Session host is not built" }, { id: "3" }]);
-    expect(sessions.list()).toMatchObject([{ id }, { state: "stopped", startedBy: id }, { state: "running" }]);
+    c.broken.clear();
+    await c.sessions.restart("2");
+    expect(c.forked.get("2")?.posted).toMatchObject([{ type: "say", text: expect.stringContaining(FILTER.brief) }]);
   });
 });
 
@@ -344,7 +512,7 @@ describe("a coordinator's tools", () => {
     const ordinary = await sessions.start(web, null);
     expect(await ask(ordinary, { tool: "list_sessions" })).toEqual({
       ...{ type: "coordinated", ask: 3 },
-      error: "Only a coordinator can ask about other sessions.",
+      error: "Only a coordinator has these tools.",
     });
   });
 });

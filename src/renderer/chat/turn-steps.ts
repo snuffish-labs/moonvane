@@ -12,6 +12,7 @@ import { answersOf } from "./Answered.js";
 import { allLines, type Lines, type Outcome } from "./outcome.js";
 import {
   AGENT_TOOLS,
+  isProposal,
   shortName,
   type ToolCall,
   type ToolResults,
@@ -19,6 +20,7 @@ import {
   toolDetail,
   toolInput,
   toolOutputs,
+  toolResults,
 } from "./turn.js";
 
 /** One thing Claude did, in the order it happened. */
@@ -31,6 +33,7 @@ export type Step =
 export type Shown =
   | { kind: "text"; key: string; text: string; last: boolean }
   | { kind: "answers"; key: string; answers: string[] }
+  | { kind: "started"; key: string; sessions: number }
   | { kind: "note"; key: string; message: UIMessage };
 
 /** A longer text than this has something to say of its own, even on the way to a call. */
@@ -59,22 +62,44 @@ function newestText(messages: readonly UIMessage[], error: string | undefined): 
   return null;
 }
 
-function stepOf(parts: readonly Part[], at: number, key: string, newest: string | null): Step | null {
+/** A question, and a proposal nobody refused, show in the open instead. */
+const inTheOpen = (call: ToolCall, results: ToolResults) =>
+  call.name === "AskUserQuestion" || (isProposal(call.name) && results.get(call.id) !== "error");
+
+function stepOf(
+  parts: readonly Part[],
+  at: number,
+  key: string,
+  newest: string | null,
+  results: ToolResults,
+): Step | null {
   const part = parts[at];
-  if (part?.type === "tool-call") return part.name === "AskUserQuestion" ? null : { kind: "call", key, call: part };
+  if (part?.type === "tool-call") return inTheOpen(part, results) ? null : { kind: "call", key, call: part };
   if (part?.type === "thinking" && part.content.trim()) return { kind: "thinking", key, text: part.content.trim() };
   if (key !== newest && written(part) && isRemark(parts, at)) return { kind: "remark", key, text: written(part) };
   return null;
 }
 
+/** What you did to a question or a proposal, once you have. */
+function yoursOf(call: ToolCall, key: string, outputs: ReadonlyMap<string, string>, results: ToolResults): Shown[] {
+  if (isProposal(call.name)) {
+    const { sessions } = toolInput(call);
+    if (results.get(call.id) !== "done" || !Array.isArray(sessions)) return [];
+    return [{ kind: "started", key, sessions: sessions.length }];
+  }
+  const answers = answersOf(call, outputs.get(call.id) ?? "");
+  return answers.length > 0 ? [{ kind: "answers", key, answers }] : [];
+}
+
 /**
  * Splits a turn into its steps and what stands in the open. A passing remark is a step, where it happened; Claude's
- * newest text, and every other text, stays in the open. A question shows only what you answered, once you have. `error`,
- * what broke the turn, is in neither: Claude Code writes that as Claude's words too, and it has its own band.
+ * newest text, and every other text, stays in the open. A question shows only what you answered, once you have, and a
+ * coordinator's proposal how many sessions you started. `error`, what broke the turn, is in neither: Claude Code writes that as Claude's words too, and it has its own band.
  */
 export function turnParts(messages: readonly UIMessage[], error?: string): { steps: Step[]; shown: Shown[] } {
   const newest = newestText(messages, error);
   const outputs = toolOutputs(messages);
+  const results = toolResults(messages);
   const steps: Step[] = [];
   const shown: Shown[] = [];
   for (const m of messages) {
@@ -84,14 +109,11 @@ export function turnParts(messages: readonly UIMessage[], error?: string): { ste
     }
     m.parts.forEach((part, at) => {
       const key = `${m.id}:${at}`;
-      const step = stepOf(m.parts, at, key, newest);
+      const step = stepOf(m.parts, at, key, newest, results);
       if (step) steps.push(step);
       else if (part.type === "text" && written(part) && written(part) !== error)
         shown.push({ kind: "text", key, text: part.content, last: key === newest });
-      else if (part.type === "tool-call") {
-        const answers = answersOf(part, outputs.get(part.id) ?? "");
-        if (answers.length > 0) shown.push({ kind: "answers", key, answers });
-      }
+      else if (part.type === "tool-call") shown.push(...yoursOf(part, key, outputs, results));
     });
   }
   return { steps, shown };

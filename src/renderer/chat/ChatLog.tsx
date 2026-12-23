@@ -1,4 +1,4 @@
-import { STEERED_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import { type ProposalCard, STEERED_FLAG, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -15,11 +15,13 @@ import { ResultLine } from "./Markdown.js";
 import { Missed } from "./Missed.js";
 import { useBecomesSpark } from "./moon.js";
 import { useTurnEnd } from "./motion.js";
+import { ProposedSessions } from "./Proposal.js";
 import { saidBy } from "./said.js";
 import {
   elapsed,
   groupTurns,
   nowDoing,
+  proposalLine,
   type ToolResults,
   type Turn,
   toolResults,
@@ -134,8 +136,8 @@ interface ChatLogProps {
   onMissed: (missed: boolean) => void;
   /** Rewinds to just before one of the user's messages; undefined while the chat can't be rewound. */
   onRewind: ((message: UIMessage) => void) | undefined;
-  /** What the running turn waits for you with, and since when; null while nothing does. */
-  waiting: { since: number | undefined; what: string } | null;
+  /** What the running turn waits for you with, since when, and the sessions it proposes; null while nothing does. */
+  waiting: { since: number | undefined; what: string; proposal?: ProposalCard | null } | null;
   /** Surfaces drawn in the conversation, and the Phase done card, on Claude's side after the newest turn. */
   cards: ReactNode;
   /** The turn in which you ask an earlier phase's session, after the newest. */
@@ -214,7 +216,7 @@ export function ChatLog(props: ChatLogProps) {
   const refOf = (t: Turn) => (t === newest ? place.newest : undefined);
   const row = (t: Turn) => {
     const isRunning = working && t === live;
-    const result = turnResult(t);
+    const result = turnResult(t) ?? proposalLine(t);
     const claudes = t.rest.filter((m) => !isYours(m));
     return (
       <div ref={refOf(t)} className="kd-turn" data-turn={idOf(t)}>
@@ -240,6 +242,7 @@ export function ChatLog(props: ChatLogProps) {
               info={t.info}
             />
           )}
+          {props.waiting?.proposal && t === live && <ProposedSessions card={props.waiting.proposal} />}
         </div>
       </div>
     );

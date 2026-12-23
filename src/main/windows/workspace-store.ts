@@ -246,6 +246,11 @@ function doneOf(done: unknown, doneByClaude: unknown, file: string): Pick<OpenSe
   return { done, doneByClaude };
 }
 
+function textOf(value: unknown, problem: string, file: string): string | null {
+  if (value !== null && typeof value !== "string") throw new Error(`${file}: a session's ${problem}`);
+  return value;
+}
+
 function openSessionOf(item: unknown, file: string): OpenSession {
   const {
     cwd,
@@ -264,35 +269,36 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     item: from = null,
     coordinator = null,
     startedBy = null,
+    brief = null,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
     throw new Error(`${file}: "${String(resume)}" is not a session id`);
   }
-  // Files written before Rename have no title.
-  if (title !== null && typeof title !== "string") throw new Error(`${file}: a session's title is not text`);
   // Files written before read-only sessions have neither; core's marks still say which past ones are.
   if (typeof readOnly !== "boolean") throw new Error(`${file}: a session's readOnly is not true or false`);
   if (pull !== null && !readOnly) throw new Error(`${file}: a review session is not read-only`);
-  // Files written before pushes reached a review have no head and no push.
-  if (head !== null && typeof head !== "string") throw new Error(`${file}: a session's head is not a commit`);
   // Files written before the model picker have no model.
   return {
     cwd,
     resume,
     mode: modeOf(mode),
     model: modelOf(model),
-    title,
+    // Files written before Rename have no title.
+    title: textOf(title, "title is not text", file),
     handoff: linkOf(handoff, file),
     ...doneOf(done, doneByClaude, file),
     readOnly,
     pull: pullOf(pull, file),
     own: pullOf(own, file),
-    head,
+    // Files written before pushes reached a review have no head and no push.
+    head: textOf(head, "head is not a commit", file),
     push: pushOf(push, file),
     item: fromItemOf(from),
     coordinator: startsWithOf(coordinator, file),
     startedBy: placeOf(startedBy, file),
+    // Files written before a coordinator could start sessions have no brief.
+    brief: textOf(brief, "brief is not text", file),
   };
 }
 
