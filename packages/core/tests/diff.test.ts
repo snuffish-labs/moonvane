@@ -3,7 +3,16 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { blobLines, branchBase, diffSince, hunkOf, revertHunk, snapshot, withGenerated } from "../src/diff.js";
+import {
+  blobBase64,
+  blobLines,
+  branchBase,
+  diffSince,
+  hunkOf,
+  revertHunk,
+  snapshot,
+  withGenerated,
+} from "../src/diff.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
@@ -55,6 +64,22 @@ describe("diffSince", () => {
     expect(await blobLines(cwd, file?.blob ?? "")).toEqual(["one", "two"]);
     await expect(blobLines(cwd, "HEAD:a.txt")).rejects.toThrow("Not a git blob id");
     await expect(blobLines(cwd, "--help")).rejects.toThrow("Not a git blob id");
+  });
+
+  it("names the blob a binary file had before, and reads both as bytes", async () => {
+    const [was, now] = [Buffer.from([0, 0xff, 1]), Buffer.from([0, 0xfe, 2, 3])];
+    const cwd = repo({ "a.png": was, "gone.png": was, "a.txt": "a\n" });
+    writeFileSync(join(cwd, "a.png"), now);
+    writeFileSync(join(cwd, "a.txt"), "b\n");
+    writeFileSync(join(cwd, "new.png"), Buffer.from([0, 7]));
+    rmSync(join(cwd, "gone.png"));
+    const files = new Map((await diffSince(cwd, "HEAD")).map((f) => [f.path, f]));
+    expect(await blobBase64(cwd, files.get("a.png")?.oldBlob ?? "")).toBe(was.toString("base64"));
+    expect(await blobBase64(cwd, files.get("a.png")?.blob ?? "")).toBe(now.toString("base64"));
+    expect(await blobBase64(cwd, files.get("gone.png")?.oldBlob ?? "")).toBe(was.toString("base64"));
+    expect(files.get("new.png")).not.toHaveProperty("oldBlob");
+    expect(files.get("a.txt")).not.toHaveProperty("oldBlob");
+    await expect(blobBase64(cwd, "HEAD:a.png")).rejects.toThrow("Not a git blob id");
   });
 
   it("counts untracked files as added and leaves ignored ones out", async () => {
