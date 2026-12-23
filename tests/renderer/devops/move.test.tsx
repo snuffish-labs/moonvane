@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { Move, Moved, SprintChoice, StateChoice, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import type { Move, Moved, SprintChoice, StateChoice, Waits, WorkItemDetails } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ComponentProps, useRef } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -41,13 +41,13 @@ function Page({ items, ...sheet }: Shown) {
 }
 
 /** The item's state. `answers` are what Azure DevOps says to each Send, in turn. */
-function show(...answers: (() => Promise<Moved>)[]) {
+function show(...answers: (() => Promise<Moved | Waits>)[]) {
   const sent: Move[] = [];
   const states = vi.fn(async () => STATES);
   const sprints = vi.fn(async (): Promise<SprintChoice[]> => []);
   const move = vi.fn((_: unknown, asked: Move) => {
     sent.push(asked);
-    return answers[sent.length - 1]?.() ?? new Promise<Moved>(() => {});
+    return answers[sent.length - 1]?.() ?? new Promise<Moved | Waits>(() => {});
   });
   const onChanged = vi.fn();
   const onLate = vi.fn();
@@ -90,6 +90,14 @@ it("offers the states it can go to, and shows all that is sent before it sends i
   ]);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(onChanged).toHaveBeenCalledOnce();
+});
+
+it("says that a move waits while you are offline", async () => {
+  const { onLate } = show(async () => ({ state: "waits" }));
+  await toResolved();
+  press(/^Send 1 change/);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(onLate).toHaveBeenCalledWith(expect.stringContaining("Move #9012 to Resolved: it waits"));
 });
 
 it("asks for the field a rule wants, in Azure DevOps's words, and sends it with the move", async () => {

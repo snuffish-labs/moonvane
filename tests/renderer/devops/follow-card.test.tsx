@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { Follow, Moved } from "@moonvane/azure-devops/protocol";
+import type { Follow, Moved, Waits } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -56,7 +56,7 @@ function shown(first: Follow) {
       return () => {};
     },
     link: vi.fn(async () => ({ state: "sent" as const })),
-    move: vi.fn(async (): Promise<Moved> => ({ state: "sent" })),
+    move: vi.fn(async (): Promise<Moved | Waits> => ({ state: "sent" })),
     answer: vi.fn(async () => {}),
   };
   render(<Host source={source} />);
@@ -94,6 +94,15 @@ it("doesn't send what isn't ticked, and hours only with their move", async () =>
     [expect.objectContaining({ id: 9106 }), { ...move("In review", "Done"), filled: [{ field: HOURS, value: "0" }] }],
   ]);
   expect(answer).toHaveBeenCalledOnce();
+});
+
+it("doesn't send a move again that waits until you are back online", async () => {
+  const { move: moved } = shown(opened);
+  moved.mockResolvedValueOnce({ state: "waits" });
+  await press(/Send 2 changes/);
+  expect(within(card()).getByRole("alert").textContent).toContain("it waits, and goes out when you are back");
+  expect(tick("Move #9106 to In review").disabled).toBe(true);
+  expect((screen.getByRole("button", { name: /Try again/ }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 it("says what went out when only some did, and sends just the rest again", async () => {

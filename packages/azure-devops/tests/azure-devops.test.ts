@@ -1885,6 +1885,71 @@ describe("a work item you open", () => {
     expect((await d.comment(KEY, reply)).state).toBe("sent");
   });
 
+  it("waits with what you approve offline, also after a restart, and goes out once when you are back", async () => {
+    let up = true;
+    const posts: string[] = [];
+    const answers: Answer[] = [
+      [
+        "/comments?format=html",
+        () => {
+          posts.push("sent");
+          return Response.json({});
+        },
+      ],
+      ["/shop/_apis/connectionData", () => Response.json({ authenticatedUser: { id: "me" } })],
+      ["/workitemtypes?", () => Response.json({ value: [{ name: "Task", states }] })],
+      ["/comments?", () => Response.json({ comments: [] })],
+      ["/workitems/9012?", () => Response.json({ rev: 1, fields: { ...fields, "System.Title": "Retry" } })],
+    ];
+    const fetcher = (async (input, init) => {
+      if (!up) throw new TypeError("fetch failed", { cause: Object.assign(new Error("no"), { code: "ENOTFOUND" }) });
+      const answer = answers.find(([part]) => String(input).includes(part))?.[1];
+      return answer ? answer() : devOpsFetch(input, init);
+    }) as typeof fetch;
+    const worked = { type: "worked", items: [], failures: [], answered: true, wait: 0 };
+    const first = devOps(fetcher);
+    await first.d.signIn({ kind: "token", token: "good" });
+    const child = await first.asked();
+    await vi.waitFor(() => expect(child.work).toHaveLength(1));
+    child.reply(worked);
+    await first.d.item(KEY);
+    up = false;
+    expect(await first.d.comment(KEY, { draft: "d", text: "Yes", mentions: [] })).toEqual({ state: "waits" });
+    await vi.waitFor(() => expect(readFileSync(join(first.profile, "devops-work.json"), "utf8")).toContain("Retry"));
+    first.d.stop();
+
+    const next = devOps(fetcher, undefined, first.profile);
+    await next.d.start();
+    // The item is only in the copy, and no one has asked who you are.
+    expect(await next.d.comment(KEY, { draft: "e", text: "Both", mentions: [] })).toEqual({ state: "waits" });
+    expect(next.d.waiting().map((w) => [w.id, w.title, w.held])).toEqual([
+      [9012, "Retry", null],
+      [9012, "Retry", null],
+    ]);
+    up = true;
+    next.d.readWorkNow();
+    const again = await next.asked();
+    await vi.waitFor(() => expect(again.work.length).toBeGreaterThan(0));
+    again.reply(worked);
+    await vi.waitFor(() => expect(next.d.waiting()).toEqual([]));
+    expect(posts).toEqual(["sent", "sent"]);
+
+    up = false;
+    const move = { what: "state" as const, rev: 1, from: "Doing", to: "Done", comment: null, filled: [] };
+    expect(await next.d.change(KEY, move)).toEqual({ state: "waits" });
+    up = true;
+    // Back online, the next one comes after it rather than before.
+    expect(await next.d.comment(KEY, { draft: "g", text: "Moved", mentions: [] })).toEqual({ state: "waits" });
+    await vi.waitFor(() => expect(posts).toHaveLength(3));
+    await vi.waitFor(() => expect(next.d.waiting()).toEqual([]));
+
+    up = false;
+    expect(await next.d.comment(KEY, { draft: "f", text: "Later", mentions: [] })).toEqual({ state: "waits" });
+    await next.d.signOut();
+    expect(next.d.waiting()).toEqual([]);
+    expect(existsSync(join(first.profile, "devops-outbox.json"))).toBe(false);
+  });
+
   it("says that an earlier try may have arrived when the next one can't even start", async () => {
     let up = true;
     const { d } = await opened([

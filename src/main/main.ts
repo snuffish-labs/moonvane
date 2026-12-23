@@ -220,6 +220,10 @@ const ITEM_DRAFT = "item:draft";
 const ITEM_SUM_UP = "item:sum-up";
 const ITEM_ORGANIZATIONS = "item:organizations";
 const ITEM_PICTURE = "item:picture";
+const OUTBOX_GET = "outbox:get";
+const OUTBOX_CHANGED = "outbox:changed";
+const OUTBOX_DROP = "outbox:drop";
+const OUTBOX_SEND = "outbox:send";
 const ITEM_COMMENT = "item:comment";
 const ITEM_STATES = "item:states";
 const ITEM_SPRINTS = "item:sprints";
@@ -1029,6 +1033,7 @@ devOps.onDiscussions((discussions, added) => {
   panel?.webContents.send(DISCUSSIONS_CHANGED, discussions);
   alerts.onMentionsChanged(newMentions(discussions), added);
 });
+devOps.onWaiting((waiting) => win?.webContents.send(OUTBOX_CHANGED, waiting));
 devOps.onBuilds((builds) => {
   win?.webContents.send(BUILDS_CHANGED, builds);
   panel?.webContents.send(BUILDS_CHANGED, builds);
@@ -1259,6 +1264,9 @@ app.whenReady().then(async () => {
     });
     handle(DISCUSSIONS_READ, () => devOps.readDiscussionsNow());
     handle(DISCUSSIONS_SET_ASIDE, (what) => devOps.setAside(setAsideOf(what)));
+    handle(OUTBOX_GET, () => devOps.waiting());
+    handle(OUTBOX_DROP, (key) => devOps.dropWaiting(String(key)));
+    handle(OUTBOX_SEND, (key) => devOps.sendHeld(String(key)));
     handle(ITEM_KNOWN, (item) => devOps.knownItem(workItemKeyOf(item)));
     handle(ITEM_READ, (item) => devOps.item(workItemKeyOf(item)));
     handle(ITEM_SPLIT, (item) => devOps.suggestTasks(workItemKeyOf(item), settingsStore.current.team));

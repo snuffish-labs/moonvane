@@ -38,6 +38,7 @@ export { type Mention, mentionsIn, type Person } from "./mentions.js";
 export type { MergeAsk, MergeState } from "./merge.js";
 export type { AskedField, StateChoice } from "./moves.js";
 export type { InboxRepo, NamedRepo } from "./never-read.js";
+export type { Held, Unsent, Waits } from "./outbox.js";
 export type { PostComment, PostOutcome, PostReply, PostSettle, PostVote } from "./post.js";
 export type {
   AskThread,
