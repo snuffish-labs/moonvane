@@ -385,7 +385,7 @@ export function ReviewView(props: ReviewProps) {
       {loaded.state === "ready" && files.length === 0 && (
         <EmptyState scene="same" line="No changes in this scope. Claude's edits show here as it makes them.">
           {/* The narrower scopes can be empty while the session changed files; Whole session shows them. */}
-          {(scope === "turn" || scope === "review") && (
+          {(scope === "turn" || scope === "looked" || scope === "review") && (
             <Button variant="secondary" onClick={() => setScope("session")}>
               Whole session
             </Button>

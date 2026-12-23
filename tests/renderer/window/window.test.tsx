@@ -644,6 +644,14 @@ describe("a session row's right-click menu", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("keeps the button off a plan's row while an earlier phase is shown, since the count is the newest phase's", () => {
+    const since = { added: 12, removed: 3, turns: 1 };
+    const rows = oneRowEach([{ ...entry("a", "kladler"), since, earlierPhases: [entry("a0", "kladler")] }]);
+    menuWin({ rows, selected: "a0" });
+    expect(rowOf("kladler").getAttribute("aria-current")).toBe("true");
+    expect(screen.queryByRole("button", { name: /^Diff since I looked/ })).toBeNull();
+  });
+
   it("leaves D alone with Settings › Vim's Vim keys off, and shows no key for it", () => {
     const since = { added: 12, removed: 3, turns: 1 };
     const rows = oneRowEach([{ ...entry("a", "kladler"), since }, entry("b", "dotfiles")]);

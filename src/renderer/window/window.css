@@ -1128,6 +1128,7 @@ body,
   .kd-sidebar-caps:not(.kd-workspace-fly *),
   .kd-sidebar-empty,
   .kd-setup,
+  .kd-workspace-since,
   .kd-window-hint {
     display: none;
   }

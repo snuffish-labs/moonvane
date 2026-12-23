@@ -177,7 +177,9 @@ export function WorkspaceRow({
           onSelect={() => onSelect(only.id)}
           onKeyDown={(e) => diff(only, e) || place(only.id, e)}
         />
-        {current && only.since && <DiffSince vimKeys={vimKeys} onDiff={() => actions.diffSince(only.id)} />}
+        {only.id === selected && only.since && (
+          <DiffSince vimKeys={vimKeys} onDiff={() => actions.diffSince(only.id)} />
+        )}
       </RowMenu>
     );
   }

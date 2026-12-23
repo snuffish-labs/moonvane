@@ -42,6 +42,11 @@ describe("the Review tab asked for from the chat", () => {
     render(view("looked"));
     await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "looked"));
     expect(screen.getByRole("button", { name: "Since I looked" }).getAttribute("aria-pressed")).toBe("true");
+    // Nothing since then: the whole session is one press away, as from the other narrow scopes.
+    const whole = await screen.findAllByRole("button", { name: "Whole session" });
+    expect(whole).toHaveLength(2);
+    fireEvent.click(whole[1] as HTMLElement);
+    await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "session"));
   });
 
   it("switches to Not committed when an empty session asks, and keeps a comment being typed when asked again", async () => {

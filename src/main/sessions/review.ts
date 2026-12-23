@@ -20,7 +20,7 @@ import { lastCommit } from "@moonvane/core/git-feeds";
 import { sessionEditorLink } from "../settings/editor.js";
 import type { SessionInfo } from "./sessions.js";
 
-/** This turn, Since I looked, Since my review, Whole session, Branch vs main, or Not committed. */
+/** This turn, Since I looked (what the row last counted), Since my review, Whole session, Branch vs main, or Not committed. */
 export type ReviewScope = "turn" | "looked" | "review" | "session" | "branch" | "uncommitted";
 
 /** A file the session changed: its full path, and the path its diff goes by, which starts at the repository's root. */
@@ -45,7 +45,15 @@ export const hasStart = (s: SessionInfo): boolean => !s.readOnly && (!s.own || s
 export class Reviews {
   private sessions = new Map<
     string,
-    { cwd: string; start: Promise<Point>; turn?: Promise<Point>; review?: Promise<Point>; looked?: Promise<Point> }
+    {
+      cwd: string;
+      start: Promise<Point>;
+      turn?: Promise<Point>;
+      review?: Promise<Point>;
+      looked?: Promise<Point>;
+      /** Where the last count that found changes began: what Since I looked shows from. */
+      counted?: Promise<Point>;
+    }
   >();
 
   /**
@@ -92,11 +100,21 @@ export class Reviews {
 
   /**
    * The lines added and removed in session `id`'s folder since the user last looked at it, or since it started. A
-   * generated file's lines don't count, as Review folds them away.
+   * generated file's lines don't count, as Review folds them away. A count that finds lines is what Since I looked
+   * shows from then on.
    */
   async sinceLooked(id: string): Promise<{ added: number; removed: number }> {
-    const read = (await this.diff(id, "looked")).filter((f) => !isGenerated(f));
-    return { added: read.reduce((n, f) => n + f.added, 0), removed: read.reduce((n, f) => n + f.removed, 0) };
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to review`);
+    const from = session.looked ?? session.start;
+    const point = await from;
+    if ("error" in point) throw point.error;
+    const files = await withGenerated(session.cwd, await diffSince(session.cwd, point.tree));
+    const read = files.filter((f) => !isGenerated(f));
+    const count = { added: read.reduce((n, f) => n + f.added, 0), removed: read.reduce((n, f) => n + f.removed, 0) };
+    // Since I looked stays on what was counted while you read it, though looking away moves the mark.
+    if (count.added + count.removed > 0) session.counted = from;
+    return count;
   }
 
   /** A file's lines in session `id`'s repository, by its blob id, for "show more lines". */
@@ -130,8 +148,8 @@ export class Reviews {
       const root = await repoRoot(realpathSync(session.cwd));
       return withGenerated(root, await diffSince(root, await lastCommit(root)));
     }
-    // Before its first turn, look or review, those scopes are everything since the session started.
-    const since = { turn: session.turn, looked: session.looked, review: session.review, session: undefined }[scope];
+    // Before its first turn, count or review, those scopes are everything since the session started.
+    const since = { turn: session.turn, looked: session.counted, review: session.review, session: undefined }[scope];
     const point = await (since ?? session.start);
     if ("error" in point) throw point.error;
     return withGenerated(session.cwd, await diffSince(session.cwd, point.tree));
