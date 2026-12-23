@@ -29,14 +29,15 @@ export function answersOf(call: ToolCall, result: string): string[] {
   });
 }
 
-export function Answered({ answers }: { answers: readonly string[] }) {
+/** What you did to a card of Claude's, once it has gone. */
+export function Answered({ what, words }: { what: "answered" | "started"; words: string }) {
   return (
     <p className="kd-answered">
       <span className="kd-answered-mark" aria-hidden="true">
         ✓
       </span>
       <span>
-        You answered <strong>{answers.join(" · ")}</strong>
+        You {what} <strong>{words}</strong>
       </span>
     </p>
   );

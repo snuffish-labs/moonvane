@@ -9,7 +9,7 @@ import type {
   FailedBuild,
   ReviewPush,
 } from "@moonvane/azure-devops/protocol";
-import type { Card, ChatQuestion, WaitingScreen, WaitingSurface } from "@moonvane/core/protocol";
+import type { Card, ChatQuestion, ProposalCard, WaitingScreen, WaitingSurface } from "@moonvane/core/protocol";
 
 /** A vc screen waiting for the user's pick, as Needs you holds it beside the cards. */
 export type ScreenAsk = WaitingScreen & { kind: "screen" };
@@ -53,6 +53,10 @@ export function quickSurfaceReply(surfaceId: string, choiceId: string): string {
   return `reply ${JSON.stringify(surfaceId)} { pick ${JSON.stringify(choiceId)} }`;
 }
 
+/** What a proposal's Start does, on its button and, as a question, in its title. */
+export const startWords = ({ sessions }: ProposalCard) =>
+  `Start ${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`;
+
 /**
  * A card's one line when it is folded, and in Needs you's Earlier list: what it asks; a screen's file; a surface's
  * title. An approval's command stays out, so a token in it never reaches the list or the file that keeps it.
@@ -63,6 +67,7 @@ export function summaryOf(card: Ask): string {
   if (card.kind === "approval") return `Approve ${card.tool}?`;
   if (card.kind === "trust") return "Load this folder's settings?";
   if (card.kind === "compact") return "Hand off or compact?";
+  if (card.kind === "proposal") return `${startWords(card)}?`;
   return card.questions[0]?.question ?? "Question";
 }
 
