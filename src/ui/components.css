@@ -683,6 +683,13 @@ button.kd-session-clash:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The letters a filter found in a name. */
+.kd-found {
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--pick);
+  text-underline-offset: var(--space-half);
+}
 .kd-file-changed {
   background: var(--waiting-surface);
   color: var(--waiting);

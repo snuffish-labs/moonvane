@@ -1,9 +1,8 @@
 import type { FileDiff } from "@moonvane/core";
 import { type RefObject, useState } from "react";
-import { Kbd } from "../../ui/components/Kbd.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
-import { fuzzyMatches } from "../fuzzy.js";
 import { isMac, modKey } from "../keys.js";
+import { FileFilter, NoMatch, useFileFilter } from "./FileFilter.js";
 import { FileTree } from "./FileTree.js";
 import { isGenerated } from "./generated.js";
 import { fileMenu, useNote } from "./menus.js";
@@ -49,35 +48,42 @@ type Props = {
  * The review's file column (board FT-session): how many are viewed, a filter, and the files as a tree with the generated
  * ones folded at its end, with Hide viewed at its foot. A click goes to the file.
  */
-export function FileList({ files, isViewed, isChanged, onToggleViewed, onPick, onOpen, filter, mac = isMac() }: Props) {
-  const [query, setQuery] = useState("");
+export function FileList({
+  files,
+  isViewed,
+  isChanged,
+  onToggleViewed,
+  onPick,
+  onOpen,
+  filter: box,
+  mac = isMac(),
+}: Props) {
+  const filter = useFileFilter(files);
   const [hideViewed, setHideViewed] = useState(false);
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
   const { note, copy, open } = useNote();
-  const shown = files.filter((f) => fuzzyMatches(query, f.path) && !(hideViewed && isViewed(f)));
+  const shown = filter.matches.filter((f) => !(hideViewed && isViewed(f)));
   // While it filters every row is open, so a match shows wherever it is.
-  const rows = rowsOf(shown, null, query === "" ? { turned, at: 0 } : null);
+  const rows = rowsOf(shown, null, filter.query === "" ? { turned, at: 0 } : null);
+  const first = rows.find((row) => row.kind === "file");
   return (
     <nav className="kd-review-files" aria-label="Changed files">
       <div className="kd-review-files-head">
         <FilesProgress files={files} isViewed={isViewed} />
-        <label className="kd-review-filter">
-          <input
-            ref={filter}
-            type="search"
-            aria-label="Filter files"
-            placeholder="Filter files"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <Kbd keys={modKey(mac, "P")} />
-        </label>
+        <FileFilter
+          box={box}
+          filter={filter}
+          files={files}
+          kbd={modKey(mac, "P")}
+          onEnter={() => first && onPick(first.file)}
+        />
       </div>
       <div className="kd-review-files-list">
         <FileTree
           rows={rows}
+          query={filter.query}
           onTurn={(row) => {
-            if (query === "") setTurned(turn(turned, row.id));
+            if (filter.query === "") setTurned(turn(turned, row.id));
           }}
           isViewed={isViewed}
           isChanged={isChanged}
@@ -98,7 +104,10 @@ export function FileList({ files, isViewed, isChanged, onToggleViewed, onPick, o
             </ContextMenu>
           )}
         />
-        {shown.length === 0 && <p className="kd-review-note">No file matches.</p>}
+        <NoMatch filter={filter} />
+        {filter.matches.length > 0 && shown.length === 0 && (
+          <p className="kd-review-note">{filter.query === "" ? "Every file is viewed." : "Every match is viewed."}</p>
+        )}
       </div>
       {note}
       <p className="kd-review-files-foot">

@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { Found } from "./Found.js";
 
 export type CodeRole =
   | "keyword"
@@ -67,6 +68,8 @@ export function DiffLine({ kind, oldNo, newNo, wholeFile, children }: DiffLinePr
 interface FileRowProps {
   status: "A" | "M" | "D";
   name: string;
+  /** The places in the name of the letters the list's filter found. */
+  found?: ReadonlySet<number> | undefined;
   /** The whole path, for the checkbox's name. */
   path: string;
   /** What the row says on hover: the path, and where the file came from or why it is read here. */
@@ -84,13 +87,15 @@ interface FileRowProps {
 }
 
 export function FileRow(props: FileRowProps) {
-  const { status, name, path, title, adds, dels, viewed, changed, suggested, onToggleViewed, onPick } = props;
+  const { status, name, found, path, title, adds, dels, viewed, changed, suggested, onToggleViewed, onPick } = props;
   return (
     <div className="kd-file">
       <input type="checkbox" aria-label={`Viewed ${path}`} checked={viewed} onChange={onToggleViewed} />
       <button type="button" className="kd-file-go" title={title} onClick={onPick}>
         <span className="kd-file-status">{status}</span>
-        <span className="kd-file-name">{name}</span>
+        <span className="kd-file-name">
+          <Found text={name} at={found} />
+        </span>
         {changed && <span className="kd-pill kd-file-changed">changed</span>}
         {suggested && <span className="kd-file-suggested" role="img" aria-label="Claude suggests a comment here" />}
         <span className="kd-file-counts">

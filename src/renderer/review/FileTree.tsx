@@ -1,8 +1,10 @@
 import type { FileDiff } from "@moonvane/core";
 import type { CSSProperties, ReactNode } from "react";
 import { FileRow } from "../../ui/components/Diff.js";
+import { Found } from "../../ui/components/Found.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { Chevron } from "../list/ListGroup.js";
+import { foundInFolder, foundInName } from "./filter.js";
 import type { Holder, Row } from "./tree.js";
 import "./file-tree.css";
 
@@ -36,6 +38,8 @@ function headOf(row: Holder, isViewed: (f: FileDiff) => boolean): { says: ReactN
 
 type Props = {
   rows: Row[];
+  /** What the list is filtered by, "" for nothing: its letters are marked in the names. */
+  query: string;
   /** A press on a row that holds others: open or fold it. */
   onTurn: (row: Holder) => void;
   isViewed: (f: FileDiff) => boolean;
@@ -56,7 +60,7 @@ type Props = {
  * a pull request's: one flat list of rows of one height, each as far in as its depth says.
  */
 export function FileTree(props: Props) {
-  const { rows, onTurn, isViewed, isChanged, onToggleViewed, onPick, suggested, why, around } = props;
+  const { rows, query, onTurn, isViewed, isChanged, onToggleViewed, onPick, suggested, why, around } = props;
   const file = (f: FileDiff) => {
     const path = f.oldPath ? `${f.oldPath} → ${f.path}` : f.path;
     const because = why?.get(f.path);
@@ -64,6 +68,7 @@ export function FileTree(props: Props) {
       <FileRow
         status={STATUS[f.status]}
         name={f.oldPath ? `${nameOf(f.path)} ← ${nameOf(f.oldPath)}` : nameOf(f.path)}
+        found={foundInName(query, f.path) ?? undefined}
         path={f.path}
         title={because ? `${path}: ${because}` : path}
         adds={f.added}
@@ -82,7 +87,13 @@ export function FileTree(props: Props) {
     return (
       <button type="button" className="kd-tree-head" title={title} aria-expanded={row.open} onClick={() => onTurn(row)}>
         <Chevron open={row.open} />
-        {typeof says === "string" ? <span className="kd-tree-name">{says}</span> : says}
+        {typeof says === "string" ? (
+          <span className="kd-tree-name">
+            <Found text={says} at={row.kind === "folder" ? foundInFolder(query, row.folder) : undefined} />
+          </span>
+        ) : (
+          says
+        )}
         {end && <span className="kd-tree-end">{end}</span>}
       </button>
     );

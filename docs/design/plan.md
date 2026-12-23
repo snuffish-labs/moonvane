@@ -1423,7 +1423,7 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - **FT5.** The arrow keys, board `FT-folded`
   ([#1395](https://github.com/snuffish-labs/moonvane/issues/1395)).
 
-- **FT6.** A filter by name in both reviews, boards `FT-filter` and `FT-no-match`
+- ✓ **FT6.** A filter by name in both reviews, boards `FT-filter` and `FT-no-match`
   ([#1396](https://github.com/snuffish-labs/moonvane/issues/1396)).
 
 - **FT7.** The line that names the folders scrolled away, board `FT-scrolled`

@@ -1695,9 +1695,6 @@ describe("ReviewView", () => {
     expect(document.activeElement).toBe(filter);
     fireEvent.change(filter, { target: { value: "TEST" } });
     expect(within(files).queryByRole("checkbox", { name: "Viewed src/a.ts" })).toBeNull();
-    fireEvent.change(filter, { target: { value: "tat" } });
-    expect(within(files).queryByRole("checkbox", { name: "Viewed src/a.ts" })).toBeNull();
-    expect(within(files).getByRole("checkbox", { name: "Viewed tests/a.test.ts" })).toBeTruthy();
     fireEvent.change(filter, { target: { value: "" } });
     // While it filters, a match shows in a folder you had folded too.
     fireEvent.click(within(files).getByRole("button", { name: "tests" }));

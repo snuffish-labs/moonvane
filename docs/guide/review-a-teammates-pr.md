@@ -137,7 +137,9 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 1. Pick a file in the tree on the left to go to it. Claude's chapters come first, in the order to read them: click one to
    open it and see its files in their folders. A chapter's ring fills once you've viewed all its files, and a dot marks a file
    Claude suggests a comment on. To browse the files as in a file explorer instead, press **Folders** over the list:
-   every file by folder, with the diffs in the same order. MoonVane remembers which one you use. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
+   every file by folder, with the diffs in the same order. MoonVane remembers which one you use.
+   Press / to filter the tree: type a part of a file's name, the first letters of its words or a part of its folder. ↵ goes
+   to the first match, ↓ into the tree, and Esc clears the box. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
 2. The rail on the right follows the file you're reading: why Claude put it where it is, what to check in its chapter
    (tick each item as you go; the ticks stay, even after a restart), where the names it declares are used in the rest of the
    pull request, and its threads. Click a use or a thread to go there. ⌘\\ hides the rail and shows it again.

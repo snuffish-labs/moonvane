@@ -3,6 +3,7 @@ import type { FileDiff } from "@moonvane/core";
 import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import { FileFilter, NoMatch, useFileFilter } from "../review/FileFilter.js";
 import { FilesProgress } from "../review/FileList.js";
 import { FileTree } from "../review/FileTree.js";
 import { type ListChapter, rowsOf } from "../review/tree.js";
@@ -36,14 +37,17 @@ type Props = {
 };
 
 /**
- * The review's left column (boards FT-suggested and FT-folders): how many files you have viewed, and the file tree, under
- * Claude's chapters or by folder. A click goes to the file.
+ * The review's left column (boards FT-suggested and FT-folders): how many files you have viewed, a filter, and the file
+ * tree, under Claude's chapters or by folder. A click goes to the file.
  */
 export function Walkthrough(props: Props) {
   const { pull, files, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
   const { suggested, split, onSplit, narrowed, onPick, ask } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
-  const rows = rowsOf(files, chapters, { turned, at });
+  const filter = useFileFilter(files);
+  // While it filters every row is open, so a match shows wherever it is.
+  const rows = rowsOf(filter.matches, chapters, filter.query === "" ? { turned, at } : null);
+  const first = rows.find((row) => row.kind === "file");
   return (
     <nav className="kd-review-files kd-pull-walk" aria-label="Changed files">
       <div className="kd-review-files-head">
@@ -79,11 +83,14 @@ export function Walkthrough(props: Props) {
           </p>
         )}
         <FilesProgress files={files} isViewed={isViewed} />
+        <FileFilter filter={filter} files={files} kbd="/" onEnter={() => first && onPick(first.file.path)} />
       </div>
       <div className="kd-review-files-list">
         <FileTree
           rows={rows}
+          query={filter.query}
           onTurn={(row) => {
+            if (filter.query !== "") return;
             if (row.kind === "chapter") onAt(row.open ? null : row.at);
             else onTurn(row.id);
           }}
@@ -94,6 +101,7 @@ export function Walkthrough(props: Props) {
           suggested={suggested}
           why={new Map(read?.order.map((o) => [o.path, o.why]))}
         />
+        <NoMatch filter={filter} />
       </div>
       <div className="kd-pull-walk-foot">
         <fieldset className="kd-review-scopes">

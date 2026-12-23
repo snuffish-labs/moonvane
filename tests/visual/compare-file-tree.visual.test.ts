@@ -69,7 +69,8 @@ async function open(kind: "session" | "pull", mode: "mocha" | "latte"): Promise<
 
 /** Shoots the review and lays it beside its board. */
 async function compare(page: Page, kind: "session" | "pull", name: string, mode: "mocha" | "latte") {
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // The boards have the focus nowhere, but for the filter's.
+  await page.evaluate(() => document.querySelector<HTMLElement>(":focus:not([type=search])")?.blur());
   await page.mouse.move(5, 5);
   const build = await page
     .getByRole("region", { name: REVIEW[kind], exact: true })
@@ -106,5 +107,32 @@ describe("the file tree beside its boards", () => {
       await folders.getByRole("button", { name: "Folders" }).click();
       await compare(folders, "pull", "FT-folders", mode);
     }, 60_000);
+
+    it(`shoots FT-filter and FT-no-match in ${mode}`, async () => {
+      const page = await open("session", mode);
+      await page.keyboard.press("Meta+p");
+      await page.keyboard.type("harv");
+      await page.getByText("16 of 48", { exact: true }).waitFor();
+      expect((await measured(page)).heights).toEqual([22]);
+      await compare(page, "session", "FT-filter", mode);
+      const none = await open("session", mode);
+      await none.keyboard.press("Meta+p");
+      await none.keyboard.type("zzzz");
+      await none.getByRole("button", { name: "Clear filter" }).waitFor();
+      await compare(none, "session", "FT-no-match", mode);
+    }, 60_000);
   }
+
+  it("leaves the filter for the review with a second Esc", async () => {
+    const page = await open("pull", "mocha");
+    await page.keyboard.press("/");
+    await page.keyboard.type("harv");
+    const at = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    await page.keyboard.press("Escape");
+    expect(await at()).toBe("Filter files");
+    expect(await page.getByRole("searchbox", { name: "Filter files" }).inputValue()).toBe("");
+    await page.keyboard.press("Escape");
+    expect(await at()).toBe("Review !2104");
+    await page.close();
+  }, 60_000);
 });
