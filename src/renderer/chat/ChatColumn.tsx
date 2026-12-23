@@ -181,6 +181,7 @@ export function ChatColumn(
         errors={props.errors}
         queued={props.queued}
         onSendNow={props.sendQueuedNow}
+        onDelete={props.deleteQueued}
         commands={props.commands}
         history={props.history}
         attachments={props.attachments}

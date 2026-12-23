@@ -44,6 +44,7 @@ const others = {
   send: vi.fn(),
   stop: vi.fn(),
   sendQueuedNow: vi.fn(),
+  deleteQueued: vi.fn(),
   attach: vi.fn(),
   removeAttachment: vi.fn(),
   replaceAttachment: vi.fn(),

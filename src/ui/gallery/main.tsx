@@ -340,6 +340,7 @@ function GalleryComposer(props: { start: string; stopped?: boolean; queued?: { i
         errors={problem ? [problem] : []}
         queued={queued}
         onSendNow={() => undefined}
+        onDelete={() => undefined}
         commands={commands}
         history={["Read the shell first"]}
         attachments={images.attachments}
