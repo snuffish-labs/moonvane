@@ -291,11 +291,11 @@ export function userPresses(): { input(e: Input): void; take(): boolean } {
 }
 
 /**
- * What closing the window does. On macOS it hides (vc and its cards keep running; the Dock icon shows
- * it again), unless the app is quitting. Elsewhere there is no Dock to come back from, so it quits.
+ * What closing the main window does. On macOS it asks to quit, and the window stays until the app does. Once the app
+ * is quitting, and always elsewhere, the window closes, and the last one closed quits the app.
  */
-export function onWindowClose(platform: NodeJS.Platform, quitting: boolean): "hide" | "quit" {
-  return platform === "darwin" && !quitting ? "hide" : "quit";
+export function onWindowClose(platform: NodeJS.Platform, quitting: boolean): "ask" | "close" {
+  return platform === "darwin" && !quitting ? "ask" : "close";
 }
 
 /** Whether the launch passed `--user-data-dir` (before any `--` forwarded to vc). */

@@ -69,6 +69,8 @@ export type HostMsg =
   | { type: "turn" }
   /** The turn ended: the session waits for the user's next message. */
   | { type: "idle" }
+  /** Whether a shell, subagent or workflow runs beside the turns, whenever that changes: it can outlive its turn. */
+  | { type: "background"; running: boolean }
   | { type: "trust"; cwd: string; fingerprint: string }
   /** Spend since the last report, in dollars at API prices: main adds it to the day's total. */
   | { type: "spent"; usd: number }
@@ -309,6 +311,9 @@ function cardMsgOf(m: Record<string, unknown>): HostMsg | null {
   return outcome ? { type: "card-closed", id: m.id, outcome } : { type: "card-closed", id: m.id };
 }
 
+const backgroundOf = (running: unknown): HostMsg | null =>
+  typeof running === "boolean" ? { type: "background", running } : null;
+
 const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set(["ready", "turn", "idle", "phase-done", "work", "work-done"]);
 
 /** A message from the session host, checked where it enters; null for anything else. */
@@ -324,6 +329,7 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (t === "spent") return spentOf(m.usd);
   if (t === "trust") return trustOf(m);
   if (t === "asked") return askedOf(m);
+  if (t === "background") return backgroundOf(m.running);
   return feedAskOf(m);
 }
 

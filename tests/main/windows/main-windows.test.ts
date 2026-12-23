@@ -336,6 +336,7 @@ function createHarness(
 
   const onError = vi.fn();
   const focusApp = vi.fn();
+  const quitFromClose = vi.fn();
   const openExternal = vi.fn(async () => {
     if (overrides.openExternalError) throw overrides.openExternalError;
   });
@@ -365,6 +366,7 @@ function createHarness(
     jumpKey: "Alt+CommandOrControl+J",
     jumpChannel: "needs-you:jump",
     isQuitting: () => quitting,
+    quitFromClose,
     statusRingEnabled: () => statusRing,
     systemJumpEnabled: () => systemJump,
     log,
@@ -426,6 +428,7 @@ function createHarness(
   });
 
   return {
+    quitFromClose,
     root,
     log,
     windows,
@@ -529,7 +532,7 @@ describe("servePage, servePageRequest, and applyLiveKeyHeader", () => {
 });
 
 describe("main window creation, show/hide/close, jumpTo, and load errors", () => {
-  it("creates a sandboxed main window with macOS traffic lights, hides on close unless quitting, and destroys panel on closed", () => {
+  it("creates a sandboxed main window with macOS traffic lights, asks to quit on close, and destroys panel on closed", () => {
     const h = createHarness({ platform: "darwin" });
     const w = h.windows.createWindow(PAGE_URL);
     expect(h.windows.mainWindow).toBe(w);
@@ -557,9 +560,10 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     w.emitWindow("focus");
     expect(h.onMainWindowFocused).toHaveBeenCalledTimes(1);
 
-    // On macOS while not quitting, closing hides instead of destroying
+    // On macOS while not quitting, closing asks to quit and leaves the window as it is
     expect(w.emitClose().defaultPrevented).toBe(true);
-    expect(w.visible).toBe(false);
+    expect(h.quitFromClose).toHaveBeenCalledTimes(1);
+    expect(w.visible).toBe(true);
 
     // showWindow restores minimized window, shows, and focuses it
     w.minimized = true;
@@ -576,6 +580,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     // Once quitting, close proceeds without preventing default
     h.setQuitting(true);
     expect(w.emitClose().defaultPrevented).toBe(false);
+    expect(h.quitFromClose).toHaveBeenCalledTimes(1);
 
     // Closing the main window clears mainWindow and destroys any open panel
     const panel = h.windows.createPanel();
@@ -642,6 +647,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       jumpKey: "Alt+CommandOrControl+J",
       jumpChannel: "needs-you:jump",
       isQuitting: () => false,
+      quitFromClose: vi.fn(),
       statusRingEnabled: () => false,
       systemJumpEnabled: () => false,
       log: closing.log,
