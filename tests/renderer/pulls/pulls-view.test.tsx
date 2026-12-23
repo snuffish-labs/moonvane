@@ -4185,6 +4185,7 @@ describe("posting a review", () => {
     expect(sheet.textContent).toContain("src/pay.ts:1–3");
     expect(sheet.textContent).not.toContain("Not a range");
     expect(sheet.textContent).not.toContain("Not a part");
+    expect(sheet.textContent).toContain("src/pay.ts:3 · log");
     fireEvent.click(within(sheet).getByRole("radio", { name: /^Wait for author/ }));
     fireEvent.click(within(sheet).getByRole("button", { name: /^Post 3 comments and vote/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

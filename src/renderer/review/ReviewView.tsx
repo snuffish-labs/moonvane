@@ -29,6 +29,8 @@ import {
   isPart,
   lastLine,
   linesOf,
+  type Part,
+  placeKey,
   reviewMessage,
   type Spot,
   suggestionBlock,
@@ -1232,7 +1234,7 @@ export function Drafts({
       {drafts
         .filter((d) => under(d, spot))
         .map((d) => (
-          <article key={d.text} className="kd-comment kd-review-draft">
+          <article key={`${placeKey(d)} ${d.text}`} className="kd-comment kd-review-draft">
             <DraftHead at={d} />
             <CommentText text={d.text} before={d.before ?? null} note={suggestedNote} />
             <span>
@@ -1245,7 +1247,7 @@ export function Drafts({
       {writing && under(writing, spot) && (
         // Another range is another box, so it takes the focus as it opens.
         <CommentBox
-          key={`${writing.removed} ${linesOf(writing)} ${writing.part?.from}–${writing.part?.to}`}
+          key={placeKey(writing)}
           spot={writing}
           picked={picked}
           note={suggestedNote}
@@ -1258,6 +1260,10 @@ export function Drafts({
   );
 }
 
+/** The code a comment on part of its lines is about; nothing for one on lines whole. */
+export const Quote = ({ part }: { part: Part | undefined }) =>
+  part ? <blockquote className="kd-review-quote">{part.text}</blockquote> : null;
+
 /**
  * Whose comment it is, which lines one on a range covers (one on a single line sits under it), and the code one on part
  * of its lines is about.
@@ -1268,7 +1274,7 @@ const DraftHead = ({ at }: { at: Spot }) => (
       <span>You · draft{at.end !== undefined && ` lines ${linesOf(at)}`}</span>
       <span>only you see it</span>
     </header>
-    {at.part && <blockquote className="kd-review-quote">{at.part.text}</blockquote>}
+    <Quote part={at.part} />
   </>
 );
 

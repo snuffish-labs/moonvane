@@ -433,6 +433,11 @@ describe.each([
 
     await page.locator(".kd-review-diffs").evaluate((el) => el.scrollBy(0, 20));
     await expect.poll(async () => (await button.boundingBox())?.y).toBeCloseTo((placed?.y ?? 0) - 20, 0);
+    // Unwrapped, the word is past the pane's edge: the button goes with it, and comes back with it.
+    await page.keyboard.press("w");
+    await expect.poll(async () => (await button.boundingBox())?.y).not.toBeCloseTo((placed?.y ?? 0) - 20, 0);
+    await page.keyboard.press("w");
+    await expect.poll(async () => (await button.boundingBox())?.y).toBeCloseTo((placed?.y ?? 0) - 20, 0);
     await button.click();
     await page.getByRole("textbox", { name: `Comment on ${WIDE} line 13` }).waitFor();
     expect(await article.locator(".kd-diff-picked").allTextContents()).toEqual(["edge"]);

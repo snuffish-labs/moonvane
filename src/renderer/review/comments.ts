@@ -26,6 +26,10 @@ export const lastLine = (at: { line: number; end?: number }): number => at.end ?
 export const linesOf = (at: { line: number; end?: number }): string =>
   at.end === undefined ? `${at.line}` : `${at.line}–${at.end}`;
 
+/** What tells a comment's place in its file from another's: its lines, side and selected code. */
+export const placeKey = (at: { line: number; end?: number; removed: boolean; part?: Part }): string =>
+  `${at.removed} ${linesOf(at)} ${at.part ? `${at.part.from}–${at.part.to}` : ""}`;
+
 /** Whether a stored draft's `end` is one: absent, or a line after its first. */
 export const isEnd = (end: unknown, line: number): boolean =>
   end === undefined || (typeof end === "number" && end > line);

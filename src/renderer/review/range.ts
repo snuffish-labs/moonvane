@@ -166,11 +166,14 @@ export function backToWriting(review: HTMLElement | null): boolean {
   return true;
 }
 
+/** A row's code, without the \r a Windows line end leaves on it. */
+const codeOf = (row: HTMLElement) => (row.querySelector(".kd-diff-code")?.textContent ?? "").replace(/\r$/, "");
+
 /**
  * The characters of the row's code that `selected` holds, or null for none; a selection that stops at the next line's
  * start leaves that line out.
  */
-function heldBy(selected: Range, row: HTMLElement): { from: number; to: number; code: string } | null {
+function heldBy(selected: Range, row: HTMLElement): { from: number; to: number } | null {
   const code = row.querySelector(".kd-diff-code");
   if (!code || !selected.intersectsNode(code)) return null;
   const part = document.createRange();
@@ -179,13 +182,12 @@ function heldBy(selected: Range, row: HTMLElement): { from: number; to: number; 
     part.setStart(selected.startContainer, selected.startOffset);
   if (selected.compareBoundaryPoints(Range.END_TO_END, part) < 0)
     part.setEnd(selected.endContainer, selected.endOffset);
-  const text = part.toString();
-  if (text === "") return null;
   const before = document.createRange();
   before.selectNodeContents(code);
   before.setEnd(part.startContainer, part.startOffset);
   const from = before.toString().length;
-  return { from, to: from + text.length, code: code.textContent ?? "" };
+  const to = Math.min(from + part.toString().length, codeOf(row).length);
+  return to > from ? { from, to } : null;
 }
 
 /**
@@ -195,23 +197,27 @@ function heldBy(selected: Range, row: HTMLElement): { from: number; to: number; 
 function partIn(selected: Range, file: Element, first: HTMLElement, last: HTMLElement): { part?: Part } {
   const [start, end] = [heldBy(selected, first), heldBy(selected, last)];
   if (!start || !end) return {};
-  if (start.code.slice(0, start.from).trim() === "" && end.code.slice(end.to).trim() === "") return {};
-  const [from, to] = [Number(first.dataset.at), Number(last.dataset.at)];
-  const lines = [...file.querySelectorAll<HTMLElement>(ROW)]
-    .filter((r) => r.dataset.side === first.dataset.side && Number(r.dataset.at) >= from && Number(r.dataset.at) <= to)
-    .map((r) => r.querySelector(".kd-diff-code")?.textContent ?? "");
-  // Lines the diff folds away aren't there to quote.
-  if (lines.length !== to - from + 1) return {};
-  // The end first: on one line, cutting the start moves it.
-  lines[lines.length - 1] = end.code.slice(0, end.to);
-  lines[0] = (lines[0] ?? "").slice(start.from);
+  const [head, tail] = [codeOf(first).slice(0, start.from), codeOf(last).slice(end.to)];
+  if (head.trim() === "" && tail.trim() === "") return {};
+  const lines: string[] = [];
+  let next = Number(first.dataset.at);
+  for (const row of file.querySelectorAll<HTMLElement>(ROW)) {
+    const at = Number(row.dataset.at);
+    if (row.dataset.side !== first.dataset.side || at < next || at > Number(last.dataset.at)) continue;
+    // Lines without a row on this side: folded away, or unchanged between removed ones.
+    if (at > next) lines.push("…");
+    const code = codeOf(row);
+    lines.push(code.slice(row === first ? start.from : 0, row === last ? end.to : code.length));
+    next = at + 1;
+  }
   const text = lines.join("\n");
   return text.trim() === "" ? {} : { part: { from: start.from, to: end.to, text } };
 }
 
 /**
- * The code selected in `diffs`, in the first file the selection touches. It stays on one side: the new lines when any
- * added line is selected, else the removed ones, else the unchanged.
+ * The code selected in `diffs`, in the first file the selection touches. It stays on one side: the removed
+ * lines when it starts and ends on them, since a selection down Split's old side runs through the new one too; else the
+ * new lines when any added line is selected, else the removed ones, else the unchanged.
  */
 export function selectedRange(diffs: HTMLElement): Spot | null {
   const selection = window.getSelection();
@@ -221,7 +227,8 @@ export function selectedRange(diffs: HTMLElement): Spot | null {
   const file = rows[0]?.closest(".kd-review-file");
   const mine = rows.filter((row) => file?.contains(row));
   const added = mine.some((row) => row.querySelector('.kd-diff-line[data-kind="add"]'));
-  const side = !added && mine.some((row) => row.dataset.side === "old") ? "old" : "new";
+  const old = (row: HTMLElement | undefined) => row?.dataset.side === "old";
+  const side = (old(mine.at(0)) && old(mine.at(-1))) || (!added && mine.some(old)) ? "old" : "new";
   const sided = mine.filter((row) => row.dataset.side === side);
   const [first, last] = [sided.at(0), sided.at(-1)];
   const [from, to] = [spotOfRow(first), spotOfRow(last)];
