@@ -75,21 +75,25 @@ interface FileRowProps {
   /** The file changed after it was marked viewed. */
   changed: boolean;
   onToggleViewed: () => void;
+  /** A click on the row, beside its checkbox: go to the file in the diffs. */
+  onPick: () => void;
 }
 
-export function FileRow({ status, name, path, adds, dels, viewed, changed, onToggleViewed }: FileRowProps) {
+export function FileRow({ status, name, path, adds, dels, viewed, changed, onToggleViewed, onPick }: FileRowProps) {
   return (
     <div className="kd-file">
       <input type="checkbox" aria-label={`Viewed ${path ?? name}`} checked={viewed} onChange={onToggleViewed} />
-      <span className="kd-file-status">{status}</span>
-      <span className="kd-file-name">{name}</span>
-      {changed && <span className="kd-pill kd-file-changed">changed</span>}
-      <span className="kd-file-count" data-kind="add">
-        +{adds}
-      </span>
-      <span className="kd-file-count" data-kind="del">
-        −{dels}
-      </span>
+      <button type="button" className="kd-file-go" title={path ?? name} onClick={onPick}>
+        <span className="kd-file-status">{status}</span>
+        <span className="kd-file-name">{name}</span>
+        {changed && <span className="kd-pill kd-file-changed">changed</span>}
+        <span className="kd-file-count" data-kind="add">
+          +{adds}
+        </span>
+        <span className="kd-file-count" data-kind="del">
+          −{dels}
+        </span>
+      </button>
     </div>
   );
 }
