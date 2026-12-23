@@ -13,6 +13,7 @@ import {
   AzureDevOps,
   beforeOf,
   criteriaToCheck,
+  editOf,
   moreOf,
   moveOf,
   newTasksOf,
@@ -222,6 +223,7 @@ const ITEM_STATES = "item:states";
 const ITEM_SPRINTS = "item:sprints";
 const ITEM_MOVE = "item:move";
 const ITEM_CREATE_TASKS = "item:create-tasks";
+const ITEM_EDIT = "item:edit";
 
 /** All items (src/shared/ipc.ts's SearchBridge; written in src/preload/preload.cts too). */
 const SEARCH_FIND = "search:find";
@@ -1259,8 +1261,9 @@ app.whenReady().then(async () => {
     handle(ITEM_COMMENT, (ask) => devOps.comment(workItemKeyOf(ask), replyToOf(ask)));
     handle(ITEM_STATES, (key) => devOps.itemStates(workItemKeyOf(key)));
     handle(ITEM_SPRINTS, (key) => devOps.itemSprints(workItemKeyOf(key)));
-    handle(ITEM_MOVE, (ask) => devOps.move(workItemKeyOf(ask), moveOf(ask)));
+    handle(ITEM_MOVE, (ask) => devOps.change(workItemKeyOf(ask), moveOf(ask)));
     handle(ITEM_CREATE_TASKS, (ask) => devOps.createTasks(workItemKeyOf(ask), newTasksOf(ask)));
+    handle(ITEM_EDIT, (ask) => devOps.change(workItemKeyOf(ask), editOf(ask)));
     servePulls({
       ipcMain: ipc,
       handle,

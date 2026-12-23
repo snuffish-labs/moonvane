@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import { mentionsIn } from "../src/mentions.js";
 import { statesFrom } from "../src/moves.js";
 import {
+  type Edit,
+  editOf,
   type Move,
   moveOf,
   newTasksOf,
+  postChange,
   postComment,
-  postMove,
   postTasks,
   replyToOf,
   type SentBefore,
@@ -296,7 +298,7 @@ describe("a move", () => {
     return { get, patches, change, goDown: () => (down = true) };
   }
   const post = (get: typeof fetch, moved = move(), before: Move[] = []) =>
-    postMove({ item: MOVED, you: YOU, auth: "Basic x", get }, moved, before);
+    postChange({ item: MOVED, you: YOU, auth: "Basic x", get }, moved, before);
   const lost = () => {
     throw new TypeError("fetch failed");
   };
@@ -458,6 +460,108 @@ describe("a move", () => {
       { ...move(), filled: [{ field: "Shop.Reason", value: "" }] },
     ])
       expect(() => moveOf(bad)).toThrow();
+  });
+});
+
+describe("an edited text", () => {
+  const FIELD = "System.Description";
+  const edit = (more: Partial<Edit> = {}): Edit => ({
+    ...{
+      what: "description",
+      rev: 4,
+      from: "<div>Try again</div>",
+      to: "<div>Try <b>twice</b></div>",
+      markdown: false,
+    },
+    ...{ comment: null, filled: [], ...more },
+  });
+  /** An item at revision 5, one later than what was edited, with these fields; `lose` drops the answer to a save. */
+  function item(fields: Record<string, string>, lose = false) {
+    const revs: Record<string, unknown>[] = [fields];
+    const bodies: { op: string; path: string; value: unknown }[][] = [];
+    const get = (async (url: string, init?: RequestInit) => {
+      const rev = revs.length + 4;
+      if (init?.method !== "PATCH") {
+        const asked = Number(/revisions\/(\d+)/.exec(url)?.[1] ?? rev);
+        const found = revs[asked - 5];
+        return found ? Response.json({ rev, fields: found }) : new Response("", { status: 404 });
+      }
+      const body = JSON.parse(String(init.body)) as { op: string; path: string; value: unknown }[];
+      bodies.push(body);
+      if (body[0]?.value !== rev) return new Response("", { status: 412 });
+      const { path = "", value } = body[1] ?? {};
+      // It writes HTML in its own way.
+      const kept = String(value).replace("<b>", '<b style="">');
+      revs.push({ ...revs.at(-1), [path.replace("/fields/", "")]: kept, "System.ChangedBy": { id: YOU } });
+      if (lose) throw new TypeError("fetch failed");
+      return Response.json({});
+    }) as typeof fetch;
+    return { get, bodies };
+  }
+  const post = (get: typeof fetch, edited: Edit) =>
+    postChange({ item: { ...ITEM, type: "Task" }, you: YOU, auth: "Basic x", get }, edited, []);
+
+  it("goes out though something else changed, in the format the item has it in", async () => {
+    const { get, bodies } = item({ [FIELD]: "Try again" });
+    expect(await post(get, edit({ from: "Try again", to: "Try **twice**", markdown: true }))).toEqual({
+      state: "sent",
+    });
+    expect(bodies.at(-1)).toEqual([
+      { op: "test", path: "/rev", value: 5 },
+      { op: "add", path: `/fields/${FIELD}`, value: "Try **twice**" },
+      { op: "add", path: `/multilineFieldsFormat/${FIELD}`, value: "Markdown" },
+    ]);
+  });
+
+  it("isn't sent over what someone else wrote there, and gives theirs", async () => {
+    const theirs = item({ [FIELD]: "<div>Try once</div>" });
+    expect(await post(theirs.get, edit())).toEqual({ state: "changed", now: "<div>Try once</div>" });
+    expect(theirs.bodies).toHaveLength(1);
+    // A text that was cleared is none, and so is one that never was.
+    for (const fields of [{ [FIELD]: "<div><br></div>" }, {} as Record<string, string>]) {
+      expect(await post(item(fields).get, edit())).toEqual({ state: "changed", now: "" });
+      expect(await post(item(fields).get, edit({ from: "" }))).toEqual({ state: "sent" });
+    }
+  });
+
+  it("is found when no answer came, though Azure DevOps wrote its HTML in another way", async () => {
+    expect(await post(item({}, true).get, edit({ rev: 5, from: "" }))).toEqual({ state: "sent" });
+  });
+
+  it("isn't taken for sent when you changed something else and only the look of its words is new", async () => {
+    const { get, bodies } = item({ [FIELD]: "<div>Try again</div>", "System.ChangedBy": { id: YOU } as never });
+    expect(await post(get, edit({ to: "<div>Try <b>again</b></div>" }))).toEqual({ state: "sent" });
+    expect(bodies).toHaveLength(2);
+  });
+
+  it("isn't sent over a Markdown text that is only an address", async () => {
+    const link = "<https://shop.test/spec>";
+    expect(await post(item({ [FIELD]: link }).get, edit({ from: "" }))).toEqual({ state: "changed", now: link });
+  });
+
+  it("doesn't ask for the text it clears, which has a field already", async () => {
+    const required = (field: string) => ({
+      ...{ fieldReferenceName: field, fieldStatusFlags: "required, invalidEmpty" },
+    });
+    const get = (async (_: string, init?: RequestInit) => {
+      if (init?.method !== "PATCH") return Response.json({ rev: 4, fields: { [FIELD]: "Try again" } });
+      const RuleValidationErrors = [required(FIELD), required("Shop.Reason")];
+      return Response.json({ message: "Rule Error", customProperties: { RuleValidationErrors } }, { status: 400 });
+    }) as typeof fetch;
+    const asks = [{ field: "Shop.Reason", name: "Shop.Reason", values: [] }];
+    expect(await post(get, edit({ from: "Try again", to: "" }))).toMatchObject({ state: "refused", asks });
+  });
+
+  it("is taken from the window only when it is whole, and a title is never empty", () => {
+    expect(editOf({ ...edit({ to: "" }), more: 1 })).toEqual(edit({ to: "" }));
+    for (const bad of [
+      null,
+      edit({ to: edit().from }),
+      { ...edit(), what: "state" },
+      edit({ what: "title", to: " " }),
+      edit({ filled: [{ field: FIELD, value: "x" }] }),
+    ])
+      expect(() => editOf(bad)).toThrow();
   });
 });
 

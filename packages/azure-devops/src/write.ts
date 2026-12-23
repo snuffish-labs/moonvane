@@ -3,7 +3,7 @@
 
 import { isObject } from "@moonvane/core/json-file";
 import { DevOpsRefused, getJson, type Json, postJson, send } from "./get.js";
-import { childIds, type WorkItemKey } from "./item.js";
+import { CRITERIA, childIds, isBlank, type WorkItemKey } from "./item.js";
 import type { Mention } from "./mentions.js";
 import { type AskedField, askedOf } from "./moves.js";
 import { listOf } from "./work.js";
@@ -195,33 +195,36 @@ export async function postComment(
   return sendOnce(item, sending, now, auth, get);
 }
 
-/** What a move changes: an item's state, or the sprint it is in, by its path. */
-const FIELD = { state: "System.State", sprint: "System.IterationPath" } as const;
+/** What a change sets: a sprint by its path, a text in the format the item has it in. */
+const FIELD = {
+  state: "System.State",
+  sprint: "System.IterationPath",
+  title: "System.Title",
+  description: "System.Description",
+  criteria: CRITERIA,
+} as const;
 
 /**
- * A move as the sheet shows it: from the state or the sprint you saw, at the revision you saw, with a comment if you
- * wrote one, and what you filled in where a rule of the team's process asked for it.
+ * A change as the sheet shows it: from what you saw, at the revision you saw, with a comment if you wrote one, and what
+ * you filled in where a rule of the team's process asked for it.
  */
-export type Move = {
-  what: keyof typeof FIELD;
-  rev: number;
-  from: string;
-  to: string;
-  comment: Said | null;
-  filled: Filled[];
-};
+type Change = { rev: number; from: string; to: string; comment: Said | null; filled: Filled[] };
+/** To another state or sprint. */
+export type Move = Change & { what: "state" | "sprint" };
+/** To another title or text. One that isn't there, or is cleared, is "". `markdown`: the item has the text as that. */
+export type Edit = Change & { what: "title" | "description" | "criteria"; markdown: boolean };
 type Filled = { field: string; value: string };
 
 export type Moved =
   | { state: "sent" }
   /** An earlier try that was not the same did arrive, so this one wasn't sent. */
   | { state: "arrived" }
-  /** It was changed since you saw it, and its state or sprint is `now`: maybe the same one. Nothing was sent. */
+  /** It was changed since you saw it, and what you changed is `now`: maybe the same one. Nothing was sent. */
   | { state: "changed"; now: string }
   /** Azure DevOps didn't take it. `asks`: the fields it wants first. */
   | (Refused & { asks: AskedField[] })
   /** No answer came, and the item doesn't have it. It may still arrive. */
-  | { state: "unsure"; error: string; tries: Move[] };
+  | { state: "unsure"; error: string; tries: (Move | Edit)[] };
 
 /** What the move itself sets, which no filled in field may say otherwise. */
 const OWN = new Set(["system.state", "system.iterationpath", "system.history", "system.rev", "system.id"]);
@@ -234,22 +237,19 @@ const isFilled = (value: unknown): value is Filled =>
   typeof value.value === "string" &&
   value.value.trim() !== "";
 
-/** A move from the window, checked where it enters main. */
-export function moveOf(value: unknown): Move {
-  const { what, rev, from, to, comment, filled } = isObject(value) ? value : {};
+/** What a change from the window has besides what it sets; null when it isn't one. */
+function changeOf(value: unknown): Change | null {
+  const { rev, from, to, comment, filled } = isObject(value) ? value : {};
   if (
-    (what !== "state" && what !== "sprint") ||
     !Number.isSafeInteger(rev) ||
     typeof from !== "string" ||
     typeof to !== "string" ||
-    !to.trim() ||
     from === to ||
     !Array.isArray(filled) ||
     !filled.every(isFilled)
   )
-    throw new Error("A move is a revision, two states or sprints and what was filled in");
+    return null;
   return {
-    what,
     rev: Number(rev),
     from,
     to,
@@ -258,29 +258,72 @@ export function moveOf(value: unknown): Move {
   };
 }
 
-/** What a move needs besides the move. */
+const oneOf = <T extends string>(value: unknown, key: string, all: readonly T[]) =>
+  isObject(value) ? all.find((one) => one === value[key]) : undefined;
+
+/** A move from the window, checked where it enters main. */
+export function moveOf(value: unknown): Move {
+  const change = changeOf(value);
+  const what = oneOf(value, "what", ["state", "sprint"]);
+  if (!change?.to.trim() || !what)
+    throw new Error("A move is a revision, two states or sprints and what was filled in");
+  return { what, ...change };
+}
+
+const setsItself = ({ what, filled }: { what: Edit["what"]; filled: Filled[] }) =>
+  filled.some(({ field }) => field.toLowerCase() === FIELD[what].toLowerCase());
+
+/** An edited title or text from the window, checked where it enters main. */
+export function editOf(value: unknown): Edit {
+  const change = changeOf(value);
+  const what = oneOf(value, "what", ["title", "description", "criteria"]);
+  if (!change || !what || (what === "title" && !change.to.trim()) || setsItself({ what, filled: change.filled }))
+    throw new Error("An edit is a revision, two texts and what was filled in, and a title is never empty");
+  return { what, ...change, markdown: isObject(value) && value.markdown === true };
+}
+
+/** What a change needs besides the change. */
 type Mover = { item: Item & { type: string }; you: string; auth: string; get: typeof fetch };
 
 const itemUrl = ({ organization, id }: WorkItemKey) => `${orgUrl(organization)}/_apis/wit/workitems/${id}`;
 const fieldsOf = (item: Json) => (isObject(item.fields) ? item.fields : {});
 
 /** Azure DevOps refuses it unless the item still has the revision, so of all tries at one revision one can count. */
-function patch({ item, auth, get }: Mover, { what, rev, to, comment, filled }: Move): Promise<Response> {
+function patch({ item, auth, get }: Mover, change: Move | Edit): Promise<Response> {
+  const { what, rev, to, comment, filled } = change;
   const add = (field: string, value: string) => ({ op: "add", path: `/fields/${field}`, value });
+  const markdown = "markdown" in change && change.markdown;
   return send(`${itemUrl(item)}?${API}`, auth, get, {
     method: "PATCH",
     type: "application/json-patch+json",
     body: [
       { op: "test", path: "/rev", value: rev },
       add(FIELD[what], to),
+      // Azure DevOps takes a text for HTML unless told.
+      ...(markdown ? [{ op: "add", path: `/multilineFieldsFormat/${FIELD[what]}`, value: "Markdown" }] : []),
       ...filled.map(({ field, value }) => add(field, value)),
       ...(comment ? [add("System.History", htmlOf(comment))] : []),
     ],
   });
 }
 
-/** Whether the revision after the one you saw is this move: it can't be at any other. */
-async function landed({ item, you, auth, get }: Mover, { what, rev, to, comment, filled }: Move): Promise<boolean> {
+const isText = (what: keyof typeof FIELD) => what === "description" || what === "criteria";
+
+/** What an item has where `what` changes it. */
+function heldBy(what: keyof typeof FIELD, item: Json): string {
+  const value = fieldsOf(item)[FIELD[what]] ?? "";
+  if (typeof value !== "string") throw new Error(`Azure DevOps sent no ${what}`);
+  return isText(what) && isBlank(value) ? "" : value;
+}
+
+/** Azure DevOps may write a text's HTML in its own way. */
+const isSame = (what: keyof typeof FIELD, a: string, b: string) => (isText(what) ? wordsOf(a) === wordsOf(b) : a === b);
+
+/** Whether the revision after the one you saw is this change: it can't be at any other. */
+async function landed(
+  { item, you, auth, get }: Mover,
+  { what, rev, from, to, comment, filled }: Move | Edit,
+): Promise<boolean> {
   const url = `${orgUrl(item.organization)}/_apis/wit/workItems/${item.id}/revisions/${rev + 1}?${API}`;
   const next = await getJson(url, auth, get).catch((err: unknown) => {
     if (err instanceof DevOpsRefused && err.status === 404) return null;
@@ -288,9 +331,12 @@ async function landed({ item, you, auth, get }: Mover, { what, rev, to, comment,
   });
   if (!next) return false;
   const fields = fieldsOf(next);
+  const now = heldBy(what, next);
   const { "System.ChangedBy": by, "System.History": history } = fields;
   return (
-    fields[FIELD[what]] === to &&
+    // Bold words are the same words, but not the same text.
+    now !== from &&
+    isSame(what, now, to) &&
     isObject(by) &&
     by.id === you &&
     (!comment || wordsOf(String(history)) === wordsOf(htmlOf(comment))) &&
@@ -299,34 +345,41 @@ async function landed({ item, you, auth, get }: Mover, { what, rev, to, comment,
   );
 }
 
-const same = (a: Move, b: Move) => JSON.stringify({ ...a, rev: 0 }) === JSON.stringify({ ...b, rev: 0 });
+const same = (a: Change, b: Change) => JSON.stringify({ ...a, rev: 0 }) === JSON.stringify({ ...b, rev: 0 });
 
-/** Which of the tries arrived, said of `move`; null when none did. */
-async function arrivedAs(mover: Mover, move: Move, tries: Move[]): Promise<Moved | null> {
-  for (const one of tries) if (await landed(mover, one)) return { state: same(one, move) ? "sent" : "arrived" };
+/** Which of the tries arrived, said of `change`; null when none did. */
+async function arrivedAs(mover: Mover, change: Move | Edit, tries: (Move | Edit)[]): Promise<Moved | null> {
+  for (const one of tries) if (await landed(mover, one)) return { state: same(one, change) ? "sent" : "arrived" };
   return null;
 }
 
 /**
- * What a refused move came to. The item is read again rather than trusting the answer: Azure DevOps doesn't document
- * how it refuses an old revision. The item's new revision when what changed doesn't matter to the move.
+ * What a refused change came to. The item is read again rather than trusting the answer: Azure DevOps doesn't document
+ * how it refuses an old revision. The item's new revision when something else changed.
  */
-async function sinceRefused(mover: Mover, move: Move, tries: Move[], refused: DevOpsRefused): Promise<Moved | number> {
+async function sinceRefused(
+  mover: Mover,
+  change: Move | Edit,
+  tries: (Move | Edit)[],
+  refused: DevOpsRefused,
+): Promise<Moved | number> {
   const { item, auth, get } = mover;
-  const no = async (): Promise<Moved> => ({
-    ...(await refusedAs(item, refused, auth, get)),
-    ...(await askedOf(item, refused, auth, get)),
-  });
+  const no = async (): Promise<Moved> => {
+    const asked = await askedOf(item, refused, auth, get);
+    // What it sets is changed where it was written, not in a field beside it.
+    const asks = asked.asks.filter(({ field }) => field !== FIELD[change.what]);
+    return { ...(await refusedAs(item, refused, auth, get)), ...asked, asks };
+  };
   if (refused.status === 401 || refused.status === 403) return no();
   try {
-    const arrived = await arrivedAs(mover, move, tries);
+    const arrived = await arrivedAs(mover, change, tries);
     if (arrived) return arrived;
-    const now = await getJson(`${itemUrl(item)}?fields=${FIELD[move.what]}&${API}`, auth, get);
-    const at = fieldsOf(now)[FIELD[move.what]];
-    if (typeof at !== "string" || typeof now.rev !== "number") throw new Error("Azure DevOps sent no state or sprint");
-    if (now.rev === move.rev) return no();
+    const now = await getJson(`${itemUrl(item)}?fields=${FIELD[change.what]}&${API}`, auth, get);
+    const at = heldBy(change.what, now);
+    if (typeof now.rev !== "number") throw new Error("Azure DevOps sent no revision");
+    if (now.rev === change.rev) return no();
     // What you filled in may be what changed, so that is yours to see first.
-    return at === move.from && move.filled.length === 0 ? now.rev : { state: "changed", now: at };
+    return at === change.from && change.filled.length === 0 ? now.rev : { state: "changed", now: at };
   } catch {
     // It was refused all the same, and Azure DevOps said why.
     return no();
@@ -334,14 +387,14 @@ async function sinceRefused(mover: Mover, move: Move, tries: Move[], refused: De
 }
 
 /**
- * Moves an item to another state or sprint as you. `before`, its tries that ended unsure, are looked for before anything is sent.
- * When only something else in the item changed, it goes once more at the new revision. Throws when the item can't be
+ * Moves an item to another state or sprint, or edits its title or a text, as you. `before`, its tries that
+ * ended unsure, are looked for before anything is sent. When only something else in the item changed, it goes once more at the new revision. Throws when the item can't be
  * read first; then nothing more was sent.
  */
-export async function postMove(mover: Mover, move: Move, before: Move[]): Promise<Moved> {
-  const earlier = await arrivedAs(mover, move, before);
+export async function postChange(mover: Mover, change: Move | Edit, before: (Move | Edit)[]): Promise<Moved> {
+  const earlier = await arrivedAs(mover, change, before);
   if (earlier) return earlier;
-  let now = move;
+  let now = change;
   for (let again = true; ; again = false) {
     const tries = [now, ...before];
     try {
@@ -350,13 +403,13 @@ export async function postMove(mover: Mover, move: Move, before: Move[]): Promis
     } catch (err) {
       // A gateway that gave up says nothing about whether the move got through.
       if (!(err instanceof DevOpsRefused) || err.status >= 500) {
-        const arrived = await arrivedAs(mover, move, tries).catch(() => null);
+        const arrived = await arrivedAs(mover, change, tries).catch(() => null);
         return arrived ?? { state: "unsure", error: reason(err), tries };
       }
       const since = await sinceRefused(mover, now, tries, err);
       if (typeof since !== "number") return since;
-      if (!again) return { state: "changed", now: move.from };
-      now = { ...move, rev: since };
+      if (!again) return { state: "changed", now: change.from };
+      now = { ...change, rev: since };
     }
   }
 }

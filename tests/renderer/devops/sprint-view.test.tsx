@@ -167,6 +167,7 @@ async function show(...answers: (SprintRead | Error)[]) {
     states: vi.fn(),
     sprints: vi.fn(async (): Promise<SprintChoice[]> => []),
     move: vi.fn(),
+    edit: vi.fn(),
     check: vi.fn(),
     history: vi.fn(),
     split: vi.fn(),

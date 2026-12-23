@@ -402,6 +402,7 @@ export function installBridge(data: BridgeData): void {
       states: async () => data.states ?? refused(),
       sprints: async () => data.sprints ?? [],
       move: async () => data.itemMoved ?? refused(),
+      edit: refused,
     },
     search: { find: async () => null, more: refused },
     pulls: {
