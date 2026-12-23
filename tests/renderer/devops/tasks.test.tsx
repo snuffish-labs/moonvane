@@ -85,7 +85,7 @@ it("makes only the ticked tasks, as you edited them, and only when you say so", 
   fireEvent.change(first, { target: { value: " Read both balances " } });
   fireEvent.change(screen.getByRole("textbox", { name: "Hours for “Tell support”" }), { target: { value: "0,5" } });
   // A title of its own by now.
-  fireEvent.change(screen.getByRole("combobox", { name: "Who gets “ Read both balances ”" }), {
+  fireEvent.change(await screen.findByRole("combobox", { name: "Who gets “ Read both balances ”" }), {
     target: { value: "u2" },
   });
   tick("Take the gift card first");
