@@ -1486,6 +1486,18 @@ it("says when Azure DevOps refuses the sign-in for the sprint, and fails for the
   await expect(d.sprint(team, null)).rejects.toThrow(/503/);
 });
 
+it.each([403, 404])("says when Azure DevOps doesn't give the team, by its %i", async (status) => {
+  const fetcher = (async (url: string | URL | Request, init?: RequestInit) =>
+    String(url).includes("/teamsettings/iterations")
+      ? new Response("", { status })
+      : devOpsFetch(url, init)) as typeof fetch;
+  const { d } = await syncedWith([], fetcher);
+  const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+  expect(await d.sprint(team, null)).toEqual({
+    noAccess: "You don't have access to the team Checkout in Payments, or it no longer exists",
+  });
+});
+
 it("says when there is no network to read the sprint with", async () => {
   let online = true;
   const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {

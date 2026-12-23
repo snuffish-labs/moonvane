@@ -61,6 +61,8 @@ export type BridgeData = {
   sprint?: SprintFound;
   /** Why the followed team's sprint can't be read; null while its first read is on its way. */
   sprintFails?: string | null;
+  /** That the sign-in has no access to the followed team. */
+  sprintNoAccess?: string;
   sprintLooks?: Settings["sprintLooks"];
   /** Work items as their pages show them, by number. */
   items?: Record<number, WorkItemDetails>;
@@ -364,6 +366,7 @@ export function installBridge(data: BridgeData): void {
       known: async () => null,
       read: async () => {
         if (data.sprintFails === null) return new Promise(() => {});
+        if (data.sprintNoAccess) return { noAccess: data.sprintNoAccess };
         if (data.sprintFails) throw new Error(data.sprintFails);
         return data.sprint ?? { team: null, sprints: [], sprint: null };
       },

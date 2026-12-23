@@ -136,7 +136,7 @@ import { heeding } from "./retry-after.js";
 import { tokenRights } from "./rights.js";
 import { findWork, type moreOf, moreWork } from "./search.js";
 import { splitRequest, splitsIn, tasksOf } from "./split.js";
-import { membersOf, readSprint, readTeams, type SprintChoice, sprintsFrom } from "./sprint.js";
+import { membersOf, NoAccess, readSprint, readTeams, type SprintChoice, sprintsFrom } from "./sprint.js";
 import { gapsIn, hasFacts, lastWorkday, type StandUpSession, standUpOf, standUpRequest } from "./stand-up.js";
 import {
   type Asked,
@@ -562,6 +562,7 @@ export class AzureDevOps {
       const refused = err instanceof Error ? err.message : String(err);
       if (isSignInRefused(refused)) return { refused };
       if (err instanceof Unreachable) return { offline: err.message };
+      if (err instanceof NoAccess) return { noAccess: err.message };
       throw err;
     }
   }
@@ -984,7 +985,8 @@ export class AzureDevOps {
     const item = await this.item(key);
     const follows = team !== null && team.organization === item.organization && team.project === item.project;
     const read = follows ? (this.knownSprint(team)?.read ?? (await this.sprint(team, null))) : null;
-    if (read && !("sprint" in read)) throw new Error("refused" in read ? read.refused : read.offline);
+    if (read && !("sprint" in read))
+      throw new Error("refused" in read ? read.refused : "offline" in read ? read.offline : read.noAccess);
     const like = await splitsIn(
       item.organization,
       read?.sprint?.items ?? [],

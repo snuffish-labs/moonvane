@@ -60,10 +60,13 @@ export function SprintHead(props: {
   page: string;
   now: number;
   bridge: SprintBridge;
+  /** Whether the menu of teams is open. */
+  picking: boolean;
+  onPicking: (picking: boolean) => void;
   onFollow: (team: Team) => void;
   onSettings: () => void;
 }) {
-  const { state, team, page, now, bridge, onFollow, onSettings } = props;
+  const { state, team, page, now, bridge, picking, onPicking, onFollow, onSettings } = props;
   if (!team)
     return (
       <header className="kd-work-head">
@@ -74,7 +77,14 @@ export function SprintHead(props: {
   return (
     <header className="kd-work-head">
       <h1 className="kd-work-title">{team.name}</h1>
-      <TeamMenu team={team} teams={bridge.teams} onFollow={onFollow} onSettings={onSettings} />
+      <TeamMenu
+        team={team}
+        teams={bridge.teams}
+        open={picking}
+        onOpen={onPicking}
+        onFollow={onFollow}
+        onSettings={onSettings}
+      />
       <span className="kd-work-read">{readWhen(state, now)}</span>
       <a
         className="kd-button"
@@ -117,11 +127,17 @@ export function SprintPage(props: {
   /** What moves a task from the board. */
   sending: Omit<Sending, "onSent">;
   onGoTo: (id: string) => void;
+  onPickTeam: () => void;
   onSettings: () => void;
 }) {
-  const { state, now, place, onPlace, look, onLook, onOpen, onReadNow, sending, onGoTo, onSettings } = props;
+  const { state, now, place, onPlace, look, onLook, onOpen, onReadNow, sending, onGoTo, onPickTeam, onSettings } =
+    props;
   const { read, error } = state;
-  const fix = error?.refused ? (
+  const fix = error?.noAccess ? (
+    <Button variant="secondary" onClick={onPickTeam}>
+      Pick another team
+    </Button>
+  ) : error?.refused ? (
     <Button variant="secondary" kbd={modKey(mac, ",")} onClick={onSettings}>
       Sign in again
     </Button>
@@ -130,13 +146,14 @@ export function SprintPage(props: {
       Try again
     </Button>
   );
+  const why = (couldnt: string) =>
+    error?.noAccess
+      ? `${error.text}. Ask its administrator, or pick another team.`
+      : `${couldnt} ${saidBy(error?.text ?? "")}`;
   if (!read) {
     if (state.reading) return <Reading what="the sprint" />;
     return (
-      <EmptyState
-        scene="signed-out"
-        line={`Couldn't read the sprint, and nothing was read before. ${saidBy(error?.text ?? "")}`}
-      >
+      <EmptyState scene="signed-out" line={why("Couldn't read the sprint, and nothing was read before.")}>
         {fix}
       </EmptyState>
     );
@@ -178,7 +195,7 @@ export function SprintPage(props: {
         onOpen={({ id, title }) => onOpen({ organization: team.organization, id, title })}
       >
         {error ? (
-          <EmptyState scene="signed-out" line={`Couldn't read ${at.name}. ${saidBy(error.text)}`}>
+          <EmptyState scene="signed-out" line={why(`Couldn't read ${at.name}.`)}>
             {fix}
           </EmptyState>
         ) : (
