@@ -78,11 +78,11 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0069. A plan written in MoonVane is a file of its own in `docs/plans/`, out of git](0069-where-written-plans-are-kept.md) | Accepted | 2026-12-23 |
 | [0070. Closing the window leaves MoonVane in the menu bar](0070-closing-leaves-the-menu-bar.md) | Accepted | 2026-12-23 |
 | [0071. A coordinator is a session without file tools](0071-a-coordinator-is-a-session-without-file-tools.md) | Accepted | 2026-12-23 |
-| [0073. MoonVane can say something to a session, and the chat shows who spoke](0073-moonvane-can-say-something-to-a-session.md) | Accepted | 2026-12-23 |
 | [0074. Code has thirteen roles, and variables stay plain](0074-thirteen-code-roles.md) | Accepted | 2026-12-23 |
 | [0075. A review's code is a read-only text field, not an editor engine](0075-a-read-only-field-for-code.md) | Accepted | 2026-12-23 |
 | [0076. Review leaves out what came in from main](0076-review-leaves-out-main.md) | Accepted | 2026-12-23 |
 | [0072. A coordinator's sessions work in worktrees in the profile, which inherit their repository's trust](0072-worktrees-for-a-coordinators-sessions.md) | Accepted | 2026-12-23 |
+| [0073. MoonVane can say something to a session, and the chat shows who spoke](0073-moonvane-can-say-something-to-a-session.md) | Accepted | 2026-12-23 |
 
 ## Adding a record
 

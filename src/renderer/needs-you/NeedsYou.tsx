@@ -59,6 +59,7 @@ const KIND: Record<Kind, string> = {
   approval: "Approve",
   trust: "Trust",
   compact: "Compact",
+  proposal: "Proposal",
   screen: "Screen",
   surface: "Surface",
   mention: "Mention",
@@ -211,7 +212,7 @@ function OpenAskBody({
           onHandOff(item.sessionId);
         }}
       />
-      {card.kind !== "question" && (
+      {card.kind !== "question" && card.kind !== "proposal" && (
         <div className="kd-needs-actions">
           <Button variant="quiet" kbd="↵" onClick={() => onShowSession(item.sessionId)}>
             Open
@@ -278,6 +279,16 @@ const ASKED_LEGEND: [string[], string][] = [
   [["↵"], "answer in the chat"],
 ];
 
+/** Needs you's keys while a coordinator's proposal is open. */
+const proposalLegend = (mac: boolean): [string[], string][] => [
+  [["J", "K"], "move"],
+  [["E"], "edit a brief"],
+  [[modKey(mac, "↵")], "start"],
+  [["S"], "skip"],
+  [["↵"], "open the coordinator"],
+  [["U"], "undo"],
+];
+
 /** Needs you's keys, as the row under the cards lists them. */
 const legendOf = (mac: boolean): [string[], string][] => [
   [["J", "K"], "move"],
@@ -292,6 +303,7 @@ const legendOf = (mac: boolean): [string[], string][] => [
 function legendFor(item: Entry | undefined, mac: boolean): [string[], string][] {
   if (item && "build" in item) return buildLegend(item.build, mac);
   if (item && isAsked(item)) return ASKED_LEGEND;
+  if (item?.card.kind === "proposal") return proposalLegend(mac);
   return item && "mention" in item ? MENTION_LEGEND : legendOf(mac);
 }
 
@@ -311,6 +323,7 @@ const CHIP: Record<Kind, Filter> = {
   approval: "approvals",
   trust: "approvals",
   compact: "approvals",
+  proposal: "approvals",
   screen: "screens",
   surface: "screens",
   mention: "devops",

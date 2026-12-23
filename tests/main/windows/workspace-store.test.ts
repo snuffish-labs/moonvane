@@ -31,6 +31,7 @@ const A: OpenSession = {
   item: null,
   coordinator: null,
   startedBy: null,
+  brief: null,
 };
 
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -136,6 +137,7 @@ describe("WorkspaceStore", () => {
         item: null,
         coordinator: null,
         startedBy: null,
+        brief: null,
       },
       {
         cwd: "/work/b",
@@ -154,6 +156,7 @@ describe("WorkspaceStore", () => {
         item: { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" },
         coordinator: null,
         startedBy: 2,
+        brief: "Fix the dates.",
       },
       {
         cwd: "/work/c",
@@ -172,6 +175,7 @@ describe("WorkspaceStore", () => {
         item: null,
         coordinator: { mode: "auto", model: "opus" },
         startedBy: null,
+        brief: null,
       },
     ];
     const savedWorkspaces = [
@@ -238,6 +242,7 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"coordinator":{"mode":"yolo"}}]', /mode must be one of/],
       ['[{"cwd":"/a","resume":null,"mode":null,"startedBy":"1"}]', /startedBy is not a place/],
       ['[{"cwd":"/a","resume":null,"mode":null,"startedBy":0}]', /started by one that is no coordinator/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"brief":1}]', /brief is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"item":{"id":9108}}]', /named by its organization/],
     ];
     for (const [content, pattern] of cases) {

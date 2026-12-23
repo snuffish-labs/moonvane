@@ -150,8 +150,8 @@ Claude Code's tools ([decision 0071](decisions/0071-a-coordinator-is-a-session-w
 gives it no built-in tool, no settings, no memory, no `canUseTool` and only its own MCP server, `moonvane-coordinator`, with a system
 prompt of its own (core's `coordinator.ts`) in place of Claude Code's. It has no surfaces, `phase_done` or `work_done`,
 asks no folder trust, refuses `set-mode`, and starts on Sonnet at low effort unless `--model` names another model. A
-resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`) posts `coordinate` to main with an `ask` number and waits for the
-`coordinated` message with the same number, for at most 10 s. An error in it reaches Claude as a tool error, so main decides what each
+resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`, `start_sessions`) posts `coordinate` to main with an `ask` number and waits for the
+`coordinated` message with the same number, for at most 10 s; `start_sessions` waits for a person, so it has no limit. An error in it reaches Claude as a tool error, so main decides what each
 call may do.
 
 `Coordinators` (`src/main/coordinator/coordinator.ts`) keeps one per repository, by `repositoryOf` of the session's folder,
@@ -162,12 +162,22 @@ a coordinator of its own repository's sessions and refuses every other session t
 main asks git about a session, `hasWork` in `sessions.ts` leaves a coordinator out as it does a read-only one: it has no
 Review, work-left count or merge forecast, and `DoneChecks` skips it too.
 
-**A coordinator's sessions.** `Coordinators.startSessions` starts sessions for a coordinator, each in a new worktree of
-the coordinator's folder ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). Nothing in the app
-calls it yet. `Worktrees.make` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then
+**A coordinator's proposal.** `start_sessions` starts nothing. `Coordinators` checks the call (at most three of the
+coordinator's sessions open, one proposal at a time), makes a proposal card and sends it to the session's host as
+`proposed`, which shows it in the chat and reports it to Needs you as any card. Only the user's own Start goes on, from the
+chat or from Needs you: the window sends it to `needsYou.answer`, and main hands an answer with `start` to
+`Coordinators.startProposal`, never to a session. A host has no message that starts one. The answer holds a brief per
+session and nothing else, so folders, branches and paths are the ones main kept. When a check fails, main sends the card
+again with the problem. When it worked, `started` closes the card and the tool returns. Stop closes the card in the host,
+`card-closed` drops the proposal in main, and the worktrees already made are taken back.
+
+**A coordinator's sessions.** `Coordinators.startProposal` starts sessions for a coordinator, each in a new worktree of
+the coordinator's folder ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). `Worktrees.make` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then
 makes the branches and worktrees in the profile's `worktrees` folder, one git command at a time. When one fails,
 the coordinator is archived or MoonVane quits meanwhile, it takes back those it made, and no session starts. `Sessions.startFor` then starts each in the mode and on the model kept with the
-coordinator. One whose process fails keeps its row, and the others go on.
+coordinator. One whose process fails keeps its row, and the others go on. Each session keeps its brief, also in
+`open-sessions.json`, and `Sessions` says it each time the session is ready until Claude Code has a conversation for it. So
+one whose host failed gets its brief when it is restarted, or on the next launch.
 
 `Sessions` keeps which coordinator started a session (`startedBy`) until that coordinator is archived.
 `open-sessions.json` names it by its place in the list, since ids start again at 1 each launch. `list_sessions` and
@@ -182,7 +192,7 @@ it as the user's own message would, but tells main of no `sent`
 ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). It waits until no turn or `! <cmd>` runs.
 Claude gets it under a line that names who wrote it, with `client_composed`, so nothing in it runs as a command or
 attaches a file. Core's `said.ts` keeps who wrote it by message id in `~/.moonvane/said.jsonl`, and `history.ts` reads
-that back when the session is opened again. Nothing in the app sends one yet; CO2's proposal card will.
+that back when the session is opened again. The briefs of a coordinator's sessions are the only ones main sends.
 
 **Review sessions.** `pulls.review` asks for the read-only session of a teammate's pull request. `Sessions.review` gives
 the one it has, or lists a new one at once and starts it when `AzureDevOps.review`'s checkout has put the branch in the
