@@ -7,7 +7,7 @@ import { isMac, modKey } from "../keys.js";
 import { FileTree } from "./FileTree.js";
 import { isGenerated } from "./generated.js";
 import { fileMenu, useNote } from "./menus.js";
-import { rowsOf, turn, turnAll } from "./tree.js";
+import { filesUnder, rowsOf, turn, turnAll } from "./tree.js";
 
 /** How many files are viewed, over a file list: in words, in lines and as a bar. The generated ones aren't in it. */
 export function FilesProgress({ files, isViewed }: { files: FileDiff[]; isViewed: (f: FileDiff) => boolean }) {
@@ -104,6 +104,7 @@ export function FileList(props: Props) {
         <FileTree
           rows={rows}
           here={here}
+          filesIn={filesUnder(files, null)}
           onTurn={(row) => {
             if (query === "") setTurned(turn(turned, row.id));
           }}

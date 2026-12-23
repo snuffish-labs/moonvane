@@ -1901,10 +1901,10 @@ describe("the pull request inbox", () => {
         fireEvent.click(screen.getAllByRole("checkbox", { name: `Viewed ${path}` })[0] as HTMLElement);
       viewedBox("b.ts");
       const key = { organization: "contoso", repositoryId: "r-web-shop", id: 43 };
-      expect(markViewed).toHaveBeenLastCalledWith(key, { path: "b.ts", blob: "b2" }, true);
+      expect(markViewed).toHaveBeenLastCalledWith(key, [expect.objectContaining({ path: "b.ts", blob: "b2" })], true);
       markViewed.mockRejectedValueOnce(new Error("disk full"));
       viewedBox("a.ts");
-      expect(markViewed).toHaveBeenLastCalledWith(key, { path: "a.ts", blob: "a1" }, false);
+      expect(markViewed).toHaveBeenLastCalledWith(key, [expect.objectContaining({ path: "a.ts", blob: "a1" })], false);
       expect(await screen.findByText("Couldn't keep which files you viewed: disk full")).toBeTruthy();
       expect(walk.getByText("1 of 2 viewed")).toBeTruthy();
       // Another pull request with the same files, opened from the palette over this one.
@@ -2067,6 +2067,13 @@ describe("the pull request inbox", () => {
     expect(ring()?.getAttribute("data-state")).toBe("idle");
     fireEvent.click(within(walk).getByRole("checkbox", { name: "Viewed src/Core/Scanning/Scanner.cs" }));
     expect(ring()?.getAttribute("data-state")).toBe("done");
+    // V on a chapter's ring marks no other file.
+    const seen = () => within(walk).getByText(/^\d+ of \d+ viewed$/).textContent;
+    const before = seen();
+    fireEvent.keyDown(within(walk).getByRole("checkbox", { name: "All viewed in 2 · The backfill command" }), {
+      key: "v",
+    });
+    expect(seen()).toBe(before);
     // V on a row's viewed box marks that file, not the first one not viewed.
     const backfillBox = within(walk).getByRole<HTMLInputElement>("checkbox", {
       name: "Viewed src/Cli/Commands/Backfill.cs",

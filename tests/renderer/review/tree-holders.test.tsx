@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Walkthrough } from "../../../src/renderer/pulls/Walkthrough.js";
 import { FileTree } from "../../../src/renderer/review/FileTree.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
-import { branchOf, type ListChapter, rowsOf, turn, turnAll } from "../../../src/renderer/review/tree.js";
+import { branchOf, filesUnder, type ListChapter, rowsOf, turn, turnAll } from "../../../src/renderer/review/tree.js";
 import "../../helpers/setup-ui-sdk.js";
 
 afterEach(cleanup);
@@ -51,6 +51,7 @@ function Tree(props: { chapters?: ListChapter[]; viewed?: string[]; here?: strin
       {...nothing}
       rows={rowsOf(FILES, props.chapters ?? null, { turned, at: 0 })}
       here={props.here}
+      filesIn={filesUnder(FILES, props.chapters ?? null)}
       onTurn={(row) => setTurned(turn(turned, row.id))}
       isViewed={(f) => viewed.has(f.path)}
       suggested={new Set(["src/api/refund.ts", "src/web/cart.ts"])}
@@ -139,9 +140,12 @@ describe("the branch of a file", () => {
 it("folds every folder and opens them all, and leaves the generated files as they are", () => {
   const opened = new Set(["generated files"]);
   const folded = turnAll(opened, true, FILES, null);
-  expect([...folded]).toEqual(["docs/", "src/", "src/api/", "src/web/", "generated files"]);
+  expect([...folded]).toEqual(["generated files", "docs/", "src/", "src/api/", "src/web/"]);
   expect([...turnAll(folded, false, FILES, null)]).toEqual(["generated files"]);
-  expect([...turnAll(new Set(), true, FILES, CHAPTERS)]).toContain("chapter 1: src/web/");
+  // By chapter the same folders are other rows, and those of the other order stay as they were.
+  const both = turnAll(new Set(["src/web/"]), true, FILES, CHAPTERS);
+  expect([...both]).toEqual(expect.arrayContaining(["src/web/", "chapter 1: src/web/"]));
+  expect([...turnAll(both, false, FILES, CHAPTERS)]).toEqual(["src/web/"]);
 });
 
 describe("the foot of the list", () => {
@@ -173,6 +177,46 @@ describe("the foot of the list", () => {
     expect(list.getByText("3 of 5 viewed")).toBeTruthy();
     const article = within(screen.getByRole("article", { name: "src/web/cart.ts" }));
     expect(article.getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/web/cart.ts" }).checked).toBe(true);
+  });
+
+  it("counts what the list leaves out in a folder's ring and sum, and keeps the focus in the list as rows go", async () => {
+    render(
+      <ReviewView
+        sessionId="hidden"
+        diff={() => Promise.resolve(FILES)}
+        lines={refused}
+        revert={refused}
+        open={refused}
+        reviewed={refused}
+        send={vi.fn()}
+      />,
+    );
+    const list = within(await screen.findByRole("navigation", { name: "Changed files" }));
+    const box = (name: string) => list.getByRole<HTMLInputElement>("checkbox", { name });
+    // As a press with Space does: the focus is on the ring.
+    const press = (name: string) => {
+      box(name).focus();
+      fireEvent.click(box(name));
+    };
+    fireEvent.click(list.getByRole("button", { name: "Hide viewed" }));
+    press("Viewed src/api/pay.ts");
+    expect(box("All viewed in src/").title).toBe("1 of 3 viewed. Mark them all as viewed");
+    expect(box("All viewed in src/").indeterminate).toBe(true);
+    expect(document.activeElement).toBe(box("Viewed src/api/refund.ts"));
+
+    // V on a folder's ring marks no other file.
+    box("All viewed in src/").focus();
+    fireEvent.keyDown(box("All viewed in src/"), { key: "v" });
+    expect(list.getByText("1 of 5 viewed")).toBeTruthy();
+
+    fireEvent.click(list.getByRole("button", { name: "src" }));
+    expect(list.getByRole("button", { name: /^src/ }).textContent).toBe("src+17−7");
+    press("All viewed in src/");
+    expect(document.activeElement).toBe(box("Viewed README.md"));
+    press("Viewed README.md");
+    press("All viewed in docs/");
+    expect(list.getByText("5 of 5 viewed")).toBeTruthy();
+    expect(document.activeElement).toBe(list.getByRole("button", { name: "Hide viewed" }));
   });
 
   it("hides the viewed files of a pull request, and says when none is left", () => {

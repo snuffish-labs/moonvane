@@ -5,7 +5,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { FilesProgress, ListFoot } from "../review/FileList.js";
 import { FileTree } from "../review/FileTree.js";
-import { type ListChapter, rowsOf } from "../review/tree.js";
+import { filesUnder, type ListChapter, rowsOf } from "../review/tree.js";
 
 type Props = {
   pull: InboxPull;
@@ -96,6 +96,7 @@ export function Walkthrough(props: Props) {
         <FileTree
           rows={rows}
           here={here}
+          filesIn={filesUnder(files, chapters)}
           onTurn={(row) => {
             if (row.kind === "chapter") onAt(row.open ? null : row.at);
             else onTurn(row.id);

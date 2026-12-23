@@ -41,11 +41,11 @@ export function useViewed(
     for (const { path, blob } of files) {
       if (on) next.set(path, blob);
       else next.delete(path);
-      bridge()
-        ?.pulls.markViewed({ organization, repositoryId, id }, { path, blob }, on)
-        .catch((err: unknown) => onError(`Couldn't keep which files you viewed: ${messageOf(err)}`));
     }
     setMarks({ pull, viewed: next });
+    bridge()
+      ?.pulls.markViewed({ organization, repositoryId, id }, files, on)
+      .catch((err: unknown) => onError(`Couldn't keep which files you viewed: ${messageOf(err)}`));
   };
   return { viewed, mark };
 }

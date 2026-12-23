@@ -724,8 +724,8 @@ describe("operations on one pull request", () => {
     const first = await syncedWith([pull(1), pull(2)], changes);
     await first.d.diff(keyOf(1), null);
     expect(viewed(first.d)).toEqual([undefined, undefined]);
-    await first.d.markViewed(keyOf(1), { path: "a.ts", blob: blobOf("a\n") }, true);
-    await first.d.markViewed(keyOf(1), { path: "b.ts", blob: blobOf("b\n") }, true);
+    await first.d.markViewed(keyOf(1), [{ path: "a.ts", blob: blobOf("a\n") }], true);
+    await first.d.markViewed(keyOf(1), [{ path: "b.ts", blob: blobOf("b\n") }], true);
     expect(viewed(first.d)).toEqual([{ seen: 2, files: 2 }, undefined]);
     first.d.stop();
 

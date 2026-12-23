@@ -306,8 +306,8 @@ export function ReviewView(props: ReviewProps) {
   // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
   const markWithKey = (target: Element) => {
     const inFile = target.closest(".kd-review-file");
-    // A row in the file list has its own Viewed box, which Space ticks: V there would mark some other file.
-    if (target.closest(".kd-file")) return;
+    // A row in the file list has its own viewed box, which Space ticks: V there would mark some other file.
+    if (target.closest(".kd-file, .kd-file-viewed")) return;
     const path = inFile?.getAttribute("aria-label");
     const file = files.find((f) => f.path === path) ?? files.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);

@@ -47,8 +47,8 @@ export type Row = { id: string; depth: number } & (
 );
 export type Holder = Exclude<Row, { kind: "file" }>;
 
-/** The files a row holds, however deep. */
-export function filesIn(row: Holder): FileDiff[] {
+/** The files shown under a row, however deep. */
+function shownIn(row: Holder): FileDiff[] {
   const inside = (folder: Folder): FileDiff[] => folder.inside.flatMap((e) => ("inside" in e ? inside(e) : [e]));
   return row.kind === "folder" ? inside(row.folder) : row.files;
 }
@@ -68,15 +68,20 @@ export function turn(turned: ReadonlySet<string>, id: string): ReadonlySet<strin
   return next;
 }
 
-/** `turned` with every folder folded, or every one open. The generated files stay as they are. */
+/** `turned` with every folder of these files folded, or every one open. What else is in it stays: another order's rows. */
 export function turnAll(
   turned: ReadonlySet<string>,
   fold: boolean,
   files: FileDiff[],
   chapters: readonly ListChapter[] | null,
 ): ReadonlySet<string> {
-  const folders = fold ? rowsOf(files, chapters, null).filter((row) => row.kind === "folder") : [];
-  return new Set([...folders.map((row) => row.id), ...(turned.has(GENERATED) ? [GENERATED] : [])]);
+  const next = new Set(turned);
+  for (const row of rowsOf(files, chapters, null)) {
+    if (row.kind !== "folder") continue;
+    if (fold) next.add(row.id);
+    else next.delete(row.id);
+  }
+  return next;
 }
 
 /**
@@ -122,6 +127,14 @@ export function rowsOf(files: FileDiff[], chapters: readonly ListChapter[] | nul
     if (open) add(folderTree(generated, false), `${GENERATED}: `, 1);
   }
   return rows;
+}
+
+/** What each row holds of all the `files`, also of those a filter or Hide viewed keeps out of the list. */
+export function filesUnder(files: FileDiff[], chapters: readonly ListChapter[] | null): (row: Holder) => FileDiff[] {
+  const held = new Map(
+    rowsOf(files, chapters, null).flatMap((row) => (row.kind === "file" ? [] : [[row.id, shownIn(row)] as const])),
+  );
+  return (row) => held.get(row.id) ?? shownIn(row);
 }
 
 /**

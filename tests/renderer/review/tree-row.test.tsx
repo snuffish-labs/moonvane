@@ -28,6 +28,7 @@ const show = (f: FileDiff, look: Look = {}) =>
     <FileTree
       rows={rowsOf([f], null, null)}
       here={undefined}
+      filesIn={() => []}
       onTurn={vi.fn()}
       isViewed={() => false}
       isChanged={() => false}

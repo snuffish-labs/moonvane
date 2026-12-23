@@ -358,6 +358,15 @@ function useLoad<T>(load: () => Promise<T>, key: string): Loading<T> & { key: st
   return loaded;
 }
 
+/** What V marks: the file the focus is in or whose row it is on, else the first not viewed. */
+function fileForV(at: Element, files: FileDiff[], isSeen: (f: FileDiff) => boolean) {
+  const path =
+    at.closest(".kd-review-file")?.getAttribute("aria-label") ?? at.closest("[data-path]")?.getAttribute("data-path");
+  // The ring of a folder or a chapter, which Space ticks: V there would mark some other file.
+  if (path === undefined && at.closest(".kd-file-viewed")) return undefined;
+  return files.find((f) => f.path === path) ?? files.find((f) => !isSeen(f));
+}
+
 /**
  * A teammate's pull request in the review view (plan M3 R4b, T1, T2): its latest iteration's files and diff, read-only,
  * with teammates' threads, and your own draft comments on its lines that only you see until they are posted.
@@ -764,11 +773,7 @@ export function PullReview({
     }
     if (e.key.toLowerCase() !== "v") return;
     e.preventDefault();
-    // The file the focus is in, or the walkthrough's row it is on.
-    const at = e.target as Element;
-    const path =
-      at.closest(".kd-review-file")?.getAttribute("aria-label") ?? at.closest("[data-path]")?.getAttribute("data-path");
-    const file = listed.find((f) => f.path === path) ?? listed.find((f) => !isViewed(viewed, f));
+    const file = fileForV(e.target as Element, listed, (f) => isViewed(viewed, f));
     if (file) toggle(file);
   };
   // ⇥ and ⇧⇥ step the tabs, but from the code they go to the next control. The tab shown may unmount the element with

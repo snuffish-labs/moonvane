@@ -3,7 +3,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { CutName } from "../../ui/components/CutName.js";
 import { FileCounts, FileMarks, FileRow, ViewedRing } from "../../ui/components/Diff.js";
 import { Chevron } from "../list/ListGroup.js";
-import { branchOf, filesIn, type Holder, type Row } from "./tree.js";
+import { branchOf, type Holder, type Row } from "./tree.js";
+import { useFocusKept } from "./tree-focus.js";
 import "./file-tree.css";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -40,6 +41,8 @@ type Props = {
   rows: Row[];
   /** The path of the file in view in the diffs: the guide of the folder it is in is stronger. */
   here: string | undefined;
+  /** All that is in a row that holds others, for its sum and its ring, also what the list leaves out (`filesUnder`). */
+  filesIn: (row: Holder) => FileDiff[];
   /** A press on a row that holds others: open or fold it. */
   onTurn: (row: Holder) => void;
   isViewed: (f: FileDiff) => boolean;
@@ -64,9 +67,10 @@ type Props = {
  * a pull request's: one flat list of rows of one height, each as far in as its depth says.
  */
 export function FileTree(props: Props) {
-  const { rows, here, onTurn, isViewed, isChanged, onToggleViewed, onMarkAll, onPick } = props;
+  const { rows, here, filesIn, onTurn, isViewed, isChanged, onToggleViewed, onMarkAll, onPick } = props;
   const { suggested, comments, why, around } = props;
   const branch = branchOf(rows, here);
+  const focus = useFocusKept();
   const file = (f: FileDiff) => {
     const path = f.oldPath ? `${f.oldPath} → ${f.path}` : f.path;
     const because = why?.get(f.path);
@@ -139,7 +143,7 @@ export function FileTree(props: Props) {
     );
   };
   return (
-    <ul className="kd-tree">
+    <ul className="kd-tree" {...focus}>
       {rows.map((row, i) => (
         <li
           key={row.id}
