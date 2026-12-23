@@ -237,3 +237,20 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* Over the title, whose cover takes the row's clicks. */
+.kd-sprint-split {
+  position: relative;
+  z-index: var(--z-raised);
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  cursor: pointer;
+}
+.kd-sprint-split:hover {
+  color: var(--fg);
+}
