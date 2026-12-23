@@ -4,7 +4,7 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
-import { CHANGED, DRAFTS, orchard, states, VIEWED } from "./file-tree-data.js";
+import { CHANGED, DRAFTS, names, orchard, SPACED, states, VIEWED } from "./file-tree-data.js";
 import { sideBySide } from "./side-by-side.js";
 
 /**
@@ -191,4 +191,29 @@ describe("the file tree beside its boards", () => {
       await compare(page, "session", "FT-narrow", mode);
     }, 60_000);
   }
+
+  it("keeps a space where a name is cut, and hides an old name that has no room", async () => {
+    const page = await open("session", "mocha", { data: names, viewed: [], changed: [] });
+    const rows = page.locator(".kd-file");
+    // As wide as the name in one piece.
+    const widths = await page.locator(`.kd-cut-name[aria-label="${SPACED.slice("docs/".length)}"]`).evaluate((name) => {
+      const whole = name.cloneNode() as HTMLElement;
+      whole.textContent = name.getAttribute("aria-label");
+      whole.style.cssText = "position: absolute; max-width: none";
+      name.parentElement?.append(whole);
+      const both = [name, whole].map((el) => el.getBoundingClientRect().width);
+      whole.remove();
+      return both;
+    });
+    expect(widths[0]).toBeCloseTo(widths[1] ?? 0, 0);
+    // The old name stands on a second line, which the name's box, one line tall, doesn't show.
+    const renamed = rows.filter({ hasText: "OldSubarea.cs" });
+    const { box, from } = await renamed.evaluate((row) => ({
+      box: row.querySelector(".kd-cut")?.getBoundingClientRect().toJSON(),
+      from: row.querySelector(".kd-file-from")?.getBoundingClientRect().toJSON(),
+    }));
+    expect(box.height).toBeLessThan(18);
+    expect(from.top).toBeGreaterThanOrEqual(box.bottom - 0.1);
+    await page.close();
+  }, 60_000);
 });

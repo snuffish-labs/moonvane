@@ -219,4 +219,15 @@ export const orchard: BridgeData = {
 };
 
 const inStates = files.filter((f) => STATES.includes(nameOf(f.path)));
+/** Names the boards have none of: a space where it is cut, and a renamed file that leaves its old name no room. */
+export const SPACED = "docs/My long design notes.md";
+const [one] = inStates;
+if (!one) throw new Error("FT-states has no files");
+const long = "server/src/UpdatePalletTemplateSubareaEndpoint.cs";
+const named: FileDiff[] = [
+  { ...one, path: SPACED, status: "modified" },
+  { ...one, path: long, oldPath: "server/src/OldSubarea.cs", status: "renamed" },
+  one,
+];
+export const names: BridgeData = { ...orchard, diffs: named };
 export const states: BridgeData = { ...orchard, diffs: inStates, pullDiffs: inStates };

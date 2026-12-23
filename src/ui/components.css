@@ -698,10 +698,11 @@ button.kd-session-clash:focus-visible {
   flex-wrap: wrap;
   align-content: flex-start;
   min-width: 0;
-  height: var(--leading-sm);
+  height: 1lh;
   overflow: hidden;
   line-height: var(--leading-sm);
-  white-space: nowrap;
+  /* A space where the name is cut stays: each part is a box of its own. */
+  white-space: pre;
 }
 .kd-cut-name {
   display: flex;
