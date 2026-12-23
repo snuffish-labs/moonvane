@@ -411,7 +411,7 @@ export const SECTIONS: Section[] = [
           {
             key: "modeChip",
             label: "Mode chip",
-            note: "NORMAL, INSERT, SPACE, HINTS or COMMAND at the status bar's left.",
+            note: "NORMAL, INSERT, VISUAL, SPACE, HINTS or COMMAND at the status bar's left.",
             options: ON_OFF,
           },
           {

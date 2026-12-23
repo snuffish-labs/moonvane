@@ -1386,7 +1386,7 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 - ✓ **DX5.** A text cursor in a review's code
   ([#1359](https://github.com/snuffish-labs/moonvane/issues/1359)).
 
-- **DX6.** The review's keys from the cursor, and a comment straight from a selection
+- ✓ **DX6.** The review's keys from the cursor, and a comment straight from a selection
   ([#1360](https://github.com/snuffish-labs/moonvane/issues/1360)).
 
 - ✓ **DX7.** Other uses of the name at the cursor
@@ -1400,7 +1400,8 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 A session's Review and a pull request's Files get the same file tree: a status ring to mark a file viewed, bold folders
 with guides, the file in view marked and followed, the arrow keys, and a filter that shows what it found. The
 [page](https://claude.ai/artifact/JAfG4GFL3ravYkJbFHBQ5z), direction 2, was picked on 2026-12-23; its boards are `FT-*` in
-[`boards`](boards), and the tracking issue is [#1400](https://github.com/snuffish-labs/moonvane/issues/1400). One lane, in order.
+[`boards`](boards), and the tracking issue is [#1400](https://github.com/snuffish-labs/moonvane/issues/1400). After
+FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it moves), FT6 and FT9 (the filter and the lens).
 
 - ✓ **FT0.** The boards and this section
   ([#1390](https://github.com/snuffish-labs/moonvane/issues/1390)).

@@ -59,7 +59,7 @@ function columnOf(row: HTMLElement, node: Node, offset: number): number {
 }
 
 /** Where a column of the row's code is in the page: a text node and an offset in it, or the code of an empty line. */
-function pointAt(row: HTMLElement, column: number): [Node, number] {
+export function pointAt(row: HTMLElement, column: number): [Node, number] {
   const code = row.querySelector(CODE) ?? row;
   const texts = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
   let left = column;
@@ -74,23 +74,53 @@ function pointAt(row: HTMLElement, column: number): [Node, number] {
 }
 
 /** The column of a line's first character. */
-function firstColumn(row: HTMLElement): number {
+export function firstColumn(row: HTMLElement): number {
   const text = row.querySelector(CODE)?.textContent ?? "";
   return text.length - text.trimStart().length;
 }
 
+/** Where the cursor last was in any file's code. */
+let last: { row: HTMLElement; column: number } | null = null;
+
 /** Puts the cursor on a line, at its first character. False where the line is in no field, as in Split. */
-function putCursor(row: HTMLElement, column = firstColumn(row)): boolean {
+export function putCursor(row: HTMLElement, column = firstColumn(row)): boolean {
   const field = row.closest<HTMLElement>(FIELD);
   if (!field) return false;
   field.focus({ preventScroll: true });
+  // As on a tab that isn't shown.
+  if (document.activeElement !== field) return false;
   window.getSelection()?.collapse(...pointAt(row, column));
+  // The browser says so only later.
+  last = { row, column };
   return true;
 }
 
 /** Gives a line the focus: the cursor, or in Split its +. */
 export function focusLine(row: HTMLElement): void {
   if (!putCursor(row)) row.querySelector<HTMLElement>("button.kd-review-add")?.focus({ preventScroll: true });
+}
+
+/** Goes to a line and gives it the focus, and marks once where that is. */
+export function land(row: HTMLElement): void {
+  row.scrollIntoView?.({ block: "center" });
+  focusLine(row);
+  markLanding(row);
+}
+
+/** The line lights up and fades, or stands lit a moment under reduced motion: the CSS says which. */
+function markLanding(row: HTMLElement): void {
+  // One at a time, so a key held down leaves no trail.
+  for (const lit of document.querySelectorAll("[data-landed]")) lit.removeAttribute("data-landed");
+  // Laid out without it, so that landing on the same line again starts over.
+  void row.offsetWidth;
+  row.setAttribute("data-landed", "");
+  row.addEventListener("animationend", () => row.removeAttribute("data-landed"), { once: true });
+}
+
+/** The line in a field that a card stands under: a thread, a suggestion, a comment. None above the files or in Split. */
+export function lineOver(card: Element): HTMLElement | null {
+  const row = card.closest(".kd-review-span")?.previousElementSibling;
+  return row instanceof HTMLElement && row.matches(`${FIELD} ${ROW}`) ? row : null;
 }
 
 const firstRow = (file: HTMLElement) => file.querySelector<HTMLElement>(`${FIELD} ${ROW}`);
@@ -102,7 +132,48 @@ const firstRow = (file: HTMLElement) => file.querySelector<HTMLElement>(`${FIELD
 export function goToTop(file: HTMLElement): void {
   file.scrollIntoView?.({ block: "start" });
   const first = firstRow(file);
-  if (!first || !putCursor(first)) file.focus({ preventScroll: true });
+  if (first && putCursor(first)) markLanding(first);
+  else file.focus({ preventScroll: true });
+}
+
+/**
+ * Puts the cursor back in `review`'s code as what has the focus goes: where it was, or from a card under other lines
+ * than the cursor's, on the line it stands under. False when there is no such line.
+ */
+export function backToCode(review: Element | null): boolean {
+  const was = last?.row.isConnected && review?.contains(last.row) ? last : null;
+  const under = document.activeElement && lineOver(document.activeElement);
+  // The lines a comment is being written on say so in the page.
+  if (under && under !== was?.row && !was?.row.hasAttribute("data-range")) return putCursor(under);
+  return was !== null && putCursor(was.row, was.column);
+}
+
+/** Whether code is selected, with the cursor at the selection's end. */
+export const isSelecting = () => cursorRow() !== null && window.getSelection()?.isCollapsed === false;
+
+/** Esc lets a selection go and leaves the cursor at its end. False when there is none, so Esc goes on as it would. */
+export function letGo(e: { key: string; preventDefault: () => void }): boolean {
+  const selection = window.getSelection();
+  if (e.key !== "Escape" || !isSelecting() || !selection?.focusNode) return false;
+  e.preventDefault();
+  selection.collapse(selection.focusNode, selection.focusOffset);
+  return true;
+}
+
+/** `read` of the cursor, again each time it or the focus moves. */
+export function useCursor<T>(read: () => T): T {
+  const [now, setNow] = useState(read);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `read` only reads the page.
+  useEffect(() => {
+    // focusout comes before the next element has the focus.
+    const look = () => queueMicrotask(() => setNow(read));
+    const moves = ["selectionchange", "focusin", "focusout"];
+    for (const type of moves) document.addEventListener(type, look);
+    return () => {
+      for (const type of moves) document.removeEventListener(type, look);
+    };
+  }, []);
+  return now;
 }
 
 /** The status bar's words for the cursor: its line and column, and how much is selected. Null outside code. */
@@ -190,6 +261,7 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
   // Where an input method wrote, by the line's place in the file: the row itself is drawn afresh.
   const wrote = useRef<{ row: number; column: number } | null>(null);
   const had = useRef(false);
+  const inside = useRef(false);
 
   useEffect(() => {
     const file = article.current;
@@ -203,7 +275,9 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
         mine?.setAttribute("data-cursor", "");
         marked = mine;
       }
+      inside.current = inCode(document.activeElement) && file.contains(document.activeElement);
       if (inCode(document.activeElement)) at.current = selectionIn(file);
+      if (mine && at.current) last = at.current.focus;
     };
     // focusout comes before the next element has the focus.
     const left = () => queueMicrotask(follow);
@@ -266,7 +340,7 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
     had.current = first !== null;
     if (first && came && document.activeElement === file) putCursor(first);
     // The lines went with the cursor in them, as V folds the file it is in: the file has the focus for the next key.
-    if (went && at.current && document.activeElement === document.body) file.focus({ preventScroll: true });
+    if (went && inside.current && document.activeElement === document.body) file.focus({ preventScroll: true });
     if (went) at.current = null;
     if (at.current && inCode(document.activeElement) && file.contains(document.activeElement)) putBack(at.current);
   });

@@ -46,13 +46,6 @@ function inRange(l: Line, side: "both" | "old" | "new", range: Spot | null): boo
   return no !== undefined && no >= range.line && no <= lastLine(range);
 }
 
-/** The characters of a line that `range` is about, when it is about part of its lines. */
-function partOn(l: Line, side: "both" | "old" | "new", range: Spot | null): { from: number; to: number } | null {
-  if (!range?.part || !inRange(l, side, range)) return null;
-  const no = range.removed ? l.old : l.new;
-  return { from: no === range.line ? range.part.from : 0, to: no === lastLine(range) ? range.part.to : l.text.length };
-}
-
 /**
  * The lines ⇧↑ and ⇧↓ pick: from the + that had the focus to the one of the same side they move it to. They stay picked
  * while the focus does.
@@ -134,12 +127,12 @@ export function usePickRange(
   const settled = keys.range ?? comments?.writing ?? comments?.asked ?? null;
   const range = drag ? between(drag.from, drag.to) : settled;
   return {
+    /** The lines to mark as held while no comment's box does it: being dragged over, picked with the keys, asked about. */
+    held: range === comments?.writing ? null : range,
     /** The range picked with the keys, or the one being written on or asked about; a drag's shows once it is let go. */
     settled,
     /** What the + of `spot` comments on: the range picked with the keys from the end the focus is on, else its line. */
     of: (spot: Spot): Spot => (keys.range && keys.to && same(keys.to, spot) ? keys.range : spot),
-    /** The characters of a line to mark as what is being written on. */
-    part: (l: Line, side: "both" | "old" | "new") => partOn(l, side, comments?.writing ?? null),
     onKeyDown: write && keys.onKeyDown,
     onFocus: keys.onFocus,
     onBlur: keys.onBlur,
