@@ -234,4 +234,7 @@ when they were read:
   Accounts, and type a new one. Don't sign out: that removes the kept items.
   If you sign in with the Azure CLI, run `az login` and press **Try again** (⌘R).
 
+When Azure DevOps doesn't give you the team you follow, **Sprint** says that you have no access to it, or that it no
+longer exists. Ask the team's administrator for access, or press **Pick another team**.
+
 When only one organization fails, the band names it and the others are up to date. Signing out removes the kept items.

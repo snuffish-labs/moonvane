@@ -3,7 +3,7 @@
 
 import { isObject } from "@moonvane/core/json-file";
 import { avatarOf } from "./avatar.js";
-import { getJson, type Json, postJson, SignInRefused } from "./get.js";
+import { DevOpsRefused, getJson, type Json, postJson, SignInRefused } from "./get.js";
 import type {
   Sprint,
   SprintCategory,
@@ -80,9 +80,20 @@ type Iteration = {
   frame: unknown;
 };
 
+/** Azure DevOps doesn't give the sign-in this team. */
+export class NoAccess extends Error {
+  constructor(team: Team) {
+    super(`You don't have access to the team ${team.name} in ${team.project}, or it no longer exists`);
+  }
+}
+
 /** The team's sprints, the first one first. */
 async function iterationsOf(team: Team, auth: string, get: typeof fetch): Promise<Iteration[]> {
-  const answer = await getJson(`${teamUrl(team)}/teamsettings/iterations?${API}`, auth, get);
+  const answer = await getJson(`${teamUrl(team)}/teamsettings/iterations?${API}`, auth, get).catch((err: unknown) => {
+    // It answers 404 for a project you may not see, as for one that is gone.
+    const noAccess = err instanceof DevOpsRefused && (err.status === 403 || err.status === 404);
+    throw noAccess ? new NoAccess(team) : err;
+  });
   return listOf(answer, "value", "sprints").map((i) => {
     const dates = isObject(i.attributes) ? i.attributes : {};
     return {

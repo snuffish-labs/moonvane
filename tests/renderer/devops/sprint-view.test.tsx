@@ -366,6 +366,17 @@ it("keeps the sprint read before when a new read fails, and says why", async () 
   await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
 });
 
+it("opens your teams from the page that says you have no access to this one", async () => {
+  const noAccess = "You don't have access to the team Payments in shop, or it no longer exists";
+  const { follow } = await show({ noAccess }, readOf(null, OTHER));
+  expect(screen.getByText(`${noAccess}. Ask its administrator, or pick another team.`)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Pick another team" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: /^shop \/ Checkout/, hidden: true }));
+  expect(follow).toHaveBeenCalledWith(OTHER);
+  expect(await screen.findByRole("heading", { name: "Checkout" })).toBeTruthy();
+});
+
 it("says why when the first read fails", async () => {
   await show(new Error("Azure DevOps answered 503 Service Unavailable for /shop: Try later."));
   expect(
