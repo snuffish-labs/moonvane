@@ -626,7 +626,8 @@ of the [DevOps mockups](https://claude.ai/artifact/WgXd2CiYwLHHCsYAwRtj6G)). In 
   dot in `--accent`. Files and drafts are rows under a hairline, the picked one `--surface-high`.
 - What to look at is three bars and words, never colour alone: *likely bug* fills three in `--error`, *worth asking* two
   in `--waiting`. On `--surface-high` both take `--fg`, since the tones fall under AA there. The open step repeats it in
-  a box on `--error-surface` or `--waiting-surface`.
+  a box on `--error-surface` or `--waiting-surface`. In the pull request list three outlined bars in `--fg-2` stand before
+  why Claude couldn't read a push.
 - The step's code is a box on `--surface-raised` under its path and Comment (C): the diff's own rows with one number a
   line, wrapped as in Files. Claude's notes sit under their line on `--pick-surface`, in the text font.
 

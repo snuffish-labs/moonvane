@@ -234,7 +234,14 @@ function Foot({ keys: foot }: { keys: typeof FOOT }) {
 /** Whether the latest sync read all there is. */
 const isWhole = (inbox: Inbox) => inbox.state === "synced" && inbox.error === null && inbox.failures.length === 0;
 
-/** R syncs now. On the window, since a view with no row to focus leaves the focus outside it. */
+/** Presses the open row's Read again, which has R when it shows, and otherwise syncs. */
+function readAgainOr(sync: () => void, view: HTMLElement | null): void {
+  const again = view?.querySelector<HTMLButtonElement>("[data-read-again]");
+  if (again) again.click();
+  else sync();
+}
+
+/** R syncs now, or has Claude read the open pull request again when its read failed. On the window, since a view with no row to focus leaves the focus outside it. */
 function useSyncKey(view: RefObject<HTMLElement | null>, on: boolean, onSyncNow: () => void) {
   useEffect(() => {
     if (!on) return;
@@ -244,7 +251,7 @@ function useSyncKey(view: RefObject<HTMLElement | null>, on: boolean, onSyncNow:
       const here = view.current?.contains(at) || at?.contains(view.current);
       if (!here || (at instanceof Element && at.closest("[role=menu]"))) return;
       e.preventDefault();
-      onSyncNow();
+      readAgainOr(onSyncNow, view.current);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -256,6 +263,7 @@ type Merge = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, ask
 
 /** The list's share of the view beside the picked one, in percent: five parts of eight at first. */
 const LIST = { usual: 62.5, min: 40, max: 65 };
+type ReadAgain = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<void>;
 
 /** The inbox itself: its head, the list with what stands over it, the picked one beside it when wide, and its keys. */
 function InboxList(props: {
@@ -269,6 +277,7 @@ function InboxList(props: {
   onWhole: (pull: InboxPull) => void;
   onSelfReview: (pull: InboxPull) => void;
   onTogether: (pulls: InboxPull[]) => void;
+  readAgain: ReadAgain | undefined;
   merge: Merge;
   onMergeFailed: (why: string) => void;
   startStep: (pull: InboxPull, step: OwnStep) => void;
@@ -285,6 +294,7 @@ function InboxList(props: {
     onWhole,
     onSelfReview,
     onTogether,
+    readAgain,
     merge,
     onMergeFailed,
     startStep,
@@ -333,6 +343,8 @@ function InboxList(props: {
     onReview: () => onReview(e.pull),
     onWhole: () => onWhole(e.pull),
     onSelfReview: () => onSelfReview(e.pull),
+    onReadAgain: readAgain && (() => readAgain(e.pull)),
+    readKey: isWhole(inbox),
     step: nextStep(e),
   });
   useEffect(() => {
@@ -475,7 +487,7 @@ export function PullsView({
   pushRead: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, range: PushRange) => Promise<PushRead>;
   lines: (blob: string) => Promise<string[]>;
   /** The bridge's `moonvane.pulls.readAgain`, for a first read that failed. */
-  readAgain?: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<void>;
+  readAgain?: ReadAgain;
   /** The bridge's `moonvane.pulls.definitions`, for the review's peek. */
   definitions?: (
     pull: Pick<InboxPull, "organization" | "repositoryId" | "id">,
@@ -628,6 +640,7 @@ export function PullsView({
       onWhole={(p) => show(p, { asReviewer: true, thread: null, part: "whole" })}
       onTogether={onTogether ?? (([first]) => first && review(first))}
       onSelfReview={(p) => show(p, { asReviewer: true, thread: null })}
+      readAgain={readAgain}
       merge={merge}
       onMergeFailed={onMergeFailed}
       startStep={startStep}

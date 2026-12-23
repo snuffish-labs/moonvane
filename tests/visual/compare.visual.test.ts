@@ -17,7 +17,7 @@ import type { Waiting } from "../../src/shared/cards.js";
 import type { PastSession } from "../../src/shared/ipc.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, phaseHello as cartPhaseHello, endedHello, scrolledHello, yoursHello } from "./cart.js";
-import { pullList, readingList } from "./pull-list-data.js";
+import { fourPulls, missingList, pullList, readingList } from "./pull-list-data.js";
 import { settingsStub } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 
@@ -1140,7 +1140,10 @@ const inboxOf = (pulls: InboxPull[], over: Partial<Extract<Inbox, { state: "sync
   error: null,
   ...over,
 });
+const yesterday = new Date(new Date(now - 24 * 60 * 60_000).setHours(17, 42)).toISOString();
 const syncStates: Record<string, Inbox> = {
+  "PL-four": inboxOf(fourPulls(now)),
+  "PL-starting": inboxOf(pullList(now), { at: yesterday, kept: true }),
   "PL-first": {
     state: "syncing",
     progress: { organizations: ["contoso"], found: 22, all: true, read: 14, claudeReads: true },
@@ -1339,6 +1342,12 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     open: (p: Page) => p.getByRole("heading", { name: "Pull requests", exact: true }).waitFor(),
     data: { ...listData, inbox },
   })),
+  {
+    board: "PL-missing",
+    keys: ["Meta+Shift+p"],
+    open: (p) => p.getByRole("button", { name: /^Import prices/ }).click(),
+    data: { ...listData, inbox: inboxOf(missingList(now)) },
+  },
   {
     board: "PL-folds",
     keys: ["Meta+Shift+p"],
@@ -2194,28 +2203,34 @@ describe("the narrow review beside its board", () => {
 // The canvas draws the list's other widths in one theme each.
 describe("an open pull request at other widths beside its board", () => {
   it.each([
-    { board: "PL-list-narrow", mode: "latte", width: 900, height: 1000, own: false },
-    { board: "PL-own-narrow", mode: "latte", width: 900, height: 1000, own: true },
-    { board: "PL-own-ultrawide", mode: "mocha", width: 3440, height: 1440, own: true },
+    { board: "PL-list-narrow", from: "PL-list", mode: "latte", width: 900, height: 1000 },
+    { board: "PL-list-ultrawide", from: "PL-list", mode: "mocha", width: 3440, height: 1440 },
+    { board: "PL-own-narrow", from: "PL-own", mode: "latte", width: 900, height: 1000 },
+    { board: "PL-own-ultrawide", from: "PL-own", mode: "mocha", width: 3440, height: 1440 },
+    { board: "PL-missing-narrow", from: "PL-missing", mode: "latte", width: 900, height: 1000 },
+    { board: "PL-missing-ultrawide", from: "PL-missing", mode: "mocha", width: 3440, height: 1440 },
+    { board: "PL-view-narrow", from: "PL-view", mode: "latte", width: 900, height: 1000 },
+    { board: "PL-view-ultrawide", from: "PL-view", mode: "mocha", width: 3440, height: 1440 },
   ] as const)(
     "writes $board in $mode",
-    async ({ board, mode, width, height, own }) => {
+    async ({ board, from, mode, width, height }) => {
+      const wide = BOARDS.find((b) => b.board === from);
+      if (!wide) throw new Error(`No ${from} board to take the list from`);
       const page = await browser.newPage({
         viewport: { width, height },
         colorScheme: mode === "mocha" ? "dark" : "light",
         reducedMotion: "reduce",
         userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
       });
-      await page.addInitScript(installBridge, listData);
+      await page.addInitScript(installBridge, wide.data);
       await page.goto(url);
       await windowReady(page);
-      await page.keyboard.press("Meta+Shift+p");
-      // The list's own board has the first one open, as it is when the view opens.
-      if (own) await openOwn(page);
-      else await page.locator(".kd-list-body").waitFor();
+      for (const key of wide.keys) await page.keyboard.press(key);
+      await wide.open(page);
       // Beside the list where there is room, else under its row.
-      const beside = page.getByRole("complementary", { name: "Checkout: keep the cart when the session expires" });
-      expect([await beside.count(), await page.locator(".kd-list-body").count()]).toEqual(
+      const panel = page.locator(".kd-pull-panel");
+      await (width > 2000 ? panel : page.locator(".kd-list-body")).waitFor();
+      expect([await panel.count(), await page.locator(".kd-list-body").count()]).toEqual(
         width > 2000 ? [1, 0] : [0, 1],
       );
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);

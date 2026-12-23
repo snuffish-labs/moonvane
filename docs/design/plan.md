@@ -1039,7 +1039,7 @@ fix what differs ([#1264](https://github.com/snuffish-labs/moonvane/issues/1264)
 - ✓ **VC4.** Show how much each sprint holds in the sprint menu (board *sprint-picker*)
   ([#1268](https://github.com/snuffish-labs/moonvane/issues/1268)).
 
-- **VC5.** Compare the missed Pull requests boards and fix what differs
+- ✓ **VC5.** Compare the missed Pull requests boards and fix what differs
   ([#1269](https://github.com/snuffish-labs/moonvane/issues/1269)).
 
 - **VC6.** Add the other DevOps boards to `npm run compare`
@@ -1047,6 +1047,9 @@ fix what differs ([#1264](https://github.com/snuffish-labs/moonvane/issues/1264)
 
 - **VC7.** Add visual checks for the DevOps views without one
   ([#1271](https://github.com/snuffish-labs/moonvane/issues/1271)).
+
+- **VC8.** Show Claude's walkthrough beside the pull request list in a wide window (board *PL-list-ultrawide*)
+  ([#1281](https://github.com/snuffish-labs/moonvane/issues/1281)).
 
 ## Azure DevOps out of main
 
