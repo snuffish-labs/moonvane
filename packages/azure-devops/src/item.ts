@@ -333,6 +333,9 @@ async function pullOf([project, repository, name]: GitLink, r: Reader): Promise<
 }
 
 /** An open pull request that an item links, as it is now, with what checks its branch out. */
+/** A pull request that was merged or closed: its branch may be gone. */
+export class PullClosed extends Error {}
+
 export async function linkedPull(
   { organization, repositoryId, id }: PullKey,
   auth: string,
@@ -347,7 +350,7 @@ export async function linkedPull(
   // These name a folder, a branch and a commit for git.
   segment(organization, "an organization");
   segment(repositoryId, "a repository id");
-  if (pull.status !== "active") throw new Error(`!${id} isn't open any more, so its branch may be gone`);
+  if (pull.status !== "active") throw new PullClosed(`!${id} isn't open any more, so its branch may be gone`);
   const { title } = pull;
   return {
     ...{ organization, project: of.name, projectId: of.id, repository: repo.name, repositoryId, id, title },

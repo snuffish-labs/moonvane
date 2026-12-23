@@ -125,6 +125,8 @@ const ITEMS = {
   history: vi.fn(),
   split: vi.fn(),
   createTasks: vi.fn(),
+  draft: vi.fn(),
+  sumUp: vi.fn(),
 };
 
 function show(
@@ -153,6 +155,8 @@ function show(
     history: vi.fn(),
     split: vi.fn(),
     createTasks: vi.fn(),
+    draft: vi.fn(),
+    sumUp: vi.fn(),
   };
   render(
     <View
@@ -305,6 +309,8 @@ function showBeside(work: Work) {
     history: vi.fn(),
     split: vi.fn(),
     createTasks: vi.fn(),
+    draft: vi.fn(),
+    sumUp: vi.fn(),
   };
   const view = (now: Work) => (
     <View work={now} now={NOW} items={items} {...OTHERS} onReadNow={vi.fn()} onSignIn={vi.fn()} />

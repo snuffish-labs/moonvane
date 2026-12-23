@@ -383,6 +383,8 @@ export function installBridge(data: BridgeData): void {
       history: async ({ id }) => data.histories?.[id] ?? refused(),
       split: refused,
       createTasks: refused,
+      draft: refused,
+      sumUp: refused,
       organizations: async () => ["shop"],
       picture: refused,
       start: async () => ({ folder: null, discussions: true }),

@@ -30,6 +30,7 @@ export type {
   WorkItemKey,
   WorkItemPerson,
 } from "./item.js";
+export type { ReplyDraft, Summary } from "./item-words.js";
 export type { PullIteration } from "./iterations.js";
 export type { KnownItem } from "./known-items.js";
 export { type Mention, mentionsIn, type Person } from "./mentions.js";

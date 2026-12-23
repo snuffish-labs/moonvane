@@ -98,6 +98,8 @@ sending to the page, which listens with `on`.
 | `item:check` | ask | `items.check(item, ask)` | Has Claude hold an opened item's criteria against an open pull request it links, and gives what it found of each. The same asked again joins the one that runs. |
 | `item:split` | ask | `items.split(item)` | Has Claude suggest the tasks an item breaks into, from its text and how others in the sprint were split. Creates nothing. |
 | `item:history` | ask | `items.history(item, before)` | The last 200 or so saves of an item, newest first, each with who changed what; with `before`, the 200 before that one. |
+| `item:draft` | ask | `items.draft(item)` | Has Claude draft your reply to an opened item's discussion, and gives it with the code it goes by. Nothing is sent. |
+| `item:sum-up` | ask | `items.sumUp(item, upTo)` | Has Claude sum up an opened item's discussion, up to and with the comment `upTo`. |
 | `item:organizations` | ask | `items.organizations()` | The organizations the sign-in reaches, where the palette looks for an item by its number. |
 | `search:find` | ask | `search.find(search)` | The items of the project of the team you follow, newest or last moved first: the open ones, or done ones too, or every item with the words in its title or number. The first 200, and the numbers of the rest. Null until you follow a team; when the sign-in is refused, why. The next one ends the one before. |
 | `search:more` | ask | `search.more(project, ids)` | The items with these numbers, at most 200. |

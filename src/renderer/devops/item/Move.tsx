@@ -11,8 +11,7 @@ import {
 } from "@moonvane/azure-devops/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { ChevronDown } from "lucide-react";
-import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
@@ -22,45 +21,62 @@ import { errorText } from "../../window/actions.js";
 import { Named, peopleOf, sendKey } from "./Reply.js";
 import "./move.css";
 
-type MoveProps = {
-  item: WorkItemDetails;
-  items: Pick<ItemsBridge, "states" | "move">;
-  /** The item has changed, or is not as it shows. */
-  onChanged: () => void;
-  /** Why it wasn't moved, or may not have been, when the sheet was gone by then. */
-  onLate: (why: string) => void;
-};
+/** Where an item can go, or why nothing can be picked. */
+type Choices = { item: WorkItemDetails; states: StateChoice[] } | { error: string };
+type Asking = { item: WorkItemDetails; to: StateChoice };
 
-/** The item's state, which M opens to where it can go (board item-move). */
-export function MoveMenu(props: MoveProps & { button: RefObject<HTMLButtonElement | null> }) {
-  const { item, items, button } = props;
+/** The button that M opens to where an item can go (boards item-move, sprint-board-move). */
+export function MoveMenu(props: {
+  /** What the button says. */
+  children: ReactNode;
+  states: ItemsBridge["states"];
+  button: RefObject<HTMLButtonElement | null>;
+  disabled?: boolean;
+  /** The item as it is now, asked for each time the menu opens. */
+  load: () => Promise<WorkItemDetails>;
+  /** Another state than its own was picked: `useMoveSheet` asks before it is sent. */
+  onPick: (asking: Asking) => void;
+  /** The menu is gone with nothing picked. */
+  onClosed: () => void;
+}) {
+  const { children, states, button, disabled, load, onPick, onClosed } = props;
   const [open, setOpen] = useState(false);
-  const [states, setStates] = useState<StateChoice[] | { error: string } | null>(null);
-  const [asking, setAsking] = useState<{ item: WorkItemDetails; to: StateChoice } | null>(null);
-  // Kept when the sheet closes, until it is sent.
-  const [text, setText] = useState("");
-  const closed = useRef(false);
-  // Not before the sheet is gone: until then nothing under it takes the focus.
-  useEffect(() => {
-    if (asking || !closed.current) return;
-    closed.current = false;
-    button.current?.focus();
-  });
-  const onOpen = (next: boolean) => {
-    setOpen(next);
-    if (!next) return;
-    setStates(null);
-    items.states(item).then(setStates, (err: unknown) => setStates({ error: errorText(err) }));
+  const [choices, setChoices] = useState<Choices | null>(null);
+  // Only what the menu that is open now asked for counts.
+  const turn = useRef(0);
+  const read = async (): Promise<Choices> => {
+    const item = await load();
+    if (item.readOnly === "any") return { error: "Your sign-in lacks Work Items (Read & write), so moves are off." };
+    return { item, states: await states(item) };
   };
+  const openIt = () => {
+    turn.current += 1;
+    const mine = turn.current;
+    setOpen(true);
+    setChoices(null);
+    void read()
+      .catch((err: unknown) => ({ error: `Couldn't read where it can go. ${errorText(err)}` }))
+      .then((found) => mine === turn.current && setChoices(found));
+  };
+  const picked = useRef(false);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !open && !picked.current) onClosed();
+    wasOpen.current = open;
+    picked.current = false;
+  }, [open, onClosed]);
   // It opens before there is an item in it to take the focus.
   const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (open && states) menu.current?.focus();
-  }, [open, states]);
-  const listed = Array.isArray(states) ? states : [];
+    if (open && choices) menu.current?.focus();
+  }, [open, choices]);
+  const found = choices && "states" in choices ? choices : null;
+  const listed = found?.states ?? [];
   const pick = (to: StateChoice) => {
     setOpen(false);
-    if (to.name !== item.state) setAsking({ item, to });
+    if (!found || to.name === found.item.state) return;
+    picked.current = true;
+    onPick({ item: found.item, to });
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const to = /^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey ? listed[Number(e.key) - 1] : undefined;
@@ -70,63 +86,85 @@ export function MoveMenu(props: MoveProps & { button: RefObject<HTMLButtonElemen
     pick(to);
   };
   return (
-    <>
-      <Menu open={open} onOpenChange={onOpen}>
-        <MenuTrigger ref={button} className="kd-button" data-variant="secondary" disabled={item.readOnly === "any"}>
-          <span>{item.state}</span>
-          <ChevronDown size={14} aria-hidden="true" />
-          <Kbd keys="M" />
-        </MenuTrigger>
-        <MenuContent
-          className="kd-ctx"
-          aria-label="Move to"
-          align="end"
-          sideOffset={4}
-          ref={menu}
-          onKeyDown={onKeyDown}
-        >
-          <div className="kd-ctx-title" aria-hidden="true">
-            Move to
-          </div>
-          {listed.map((to, i) => (
-            <MenuItem
-              key={to.name}
-              className="kd-ctx-item"
-              value={to.name}
-              label={to.name}
-              aria-current={to.name === item.state || undefined}
-              onSelect={() => pick(to)}
-            >
-              <span className="kd-move-to">
-                {to.name}
-                {to.name === item.state ? <span aria-hidden="true">✓</span> : "…"}
-              </span>
-              {i < 9 && <Kbd keys={String(i + 1)} />}
-            </MenuItem>
-          ))}
-          {!Array.isArray(states) && (
-            <p className="kd-move-note" role={states ? "alert" : "status"}>
-              {states ? `Couldn't read where it can go. ${states.error}` : "Reading where it can go…"}
-            </p>
-          )}
-        </MenuContent>
-      </Menu>
-      {asking && (
-        <MoveSheet
-          {...{ ...asking, text }}
-          onText={setText}
-          move={items.move}
-          onChanged={props.onChanged}
-          onLate={props.onLate}
-          onClose={(how) => {
-            if (how === "sent") setText("");
-            closed.current = true;
-            setAsking(null);
-          }}
-        />
-      )}
-    </>
+    <Menu open={open} onOpenChange={(next) => (next ? openIt() : setOpen(false))}>
+      <MenuTrigger ref={button} className="kd-button" data-variant="secondary" disabled={disabled ?? false}>
+        {children}
+        <Kbd keys="M" />
+      </MenuTrigger>
+      <MenuContent
+        className="kd-ctx"
+        aria-label="Move to"
+        align="end"
+        sideOffset={4}
+        finalFocus="none"
+        ref={menu}
+        onKeyDown={onKeyDown}
+      >
+        <div className="kd-ctx-title" aria-hidden="true">
+          Move to
+        </div>
+        {listed.map((to, i) => (
+          <MenuItem
+            key={to.name}
+            className="kd-ctx-item"
+            value={to.name}
+            label={to.name}
+            aria-current={to.name === found?.item.state || undefined}
+            onSelect={() => pick(to)}
+          >
+            <span className="kd-move-to">
+              {to.name}
+              {to.name === found?.item.state ? <span aria-hidden="true">✓</span> : "…"}
+            </span>
+            {i < 9 && <Kbd keys={String(i + 1)} />}
+          </MenuItem>
+        ))}
+        {!found && (
+          <p className="kd-move-note" role={choices ? "alert" : "status"}>
+            {choices && "error" in choices ? choices.error : "Reading where it can go…"}
+          </p>
+        )}
+      </MenuContent>
+    </Menu>
   );
+}
+
+/** The sheet a picked state opens, in `sheet`, and `ask`, which opens it. What was written stays with its item until it is sent. */
+export function useMoveSheet(props: {
+  move: ItemsBridge["move"];
+  /** The item has changed, or is not as it shows. */
+  onChanged: (item: WorkItemDetails) => void;
+  /** Why it wasn't moved, or may not have been, when the sheet was gone by then. */
+  onLate: (why: string) => void;
+  onClosed: () => void;
+}): { ask: (asking: Asking) => void; sheet: ReactNode } {
+  const { move, onChanged, onLate, onClosed } = props;
+  const [asking, ask] = useState<Asking | null>(null);
+  const [texts, setTexts] = useState<Record<number, string>>({});
+  const closed = useRef(false);
+  // Not before the sheet is gone: until then nothing under it takes the focus.
+  useEffect(() => {
+    if (asking || !closed.current) return;
+    closed.current = false;
+    onClosed();
+  });
+  if (!asking) return { ask, sheet: null };
+  const { id } = asking.item;
+  const onText = (text: string) => setTexts((was) => ({ ...was, [id]: text }));
+  const sheet = (
+    <MoveSheet
+      {...asking}
+      {...{ move, onText, onLate }}
+      text={texts[id] ?? ""}
+      onChanged={() => onChanged(asking.item)}
+      onClose={(how) => {
+        if (how === "sent") onText("");
+        closed.current = true;
+        ask(null);
+      }}
+    />
+  );
+  return { ask, sheet };
 }
 
 /** What Azure DevOps calls the comment that goes with a change. */
@@ -253,8 +291,9 @@ function useMoving({ item, to, move, onChanged, onLate, onClose }: SheetProps, c
   return { asks, filled, fill, wantsComment, answer, busy, over, missing, send };
 }
 
-type SheetProps = Pick<MoveProps, "item" | "onChanged" | "onLate"> & {
-  to: StateChoice;
+type SheetProps = Asking & {
+  onChanged: () => void;
+  onLate: (why: string) => void;
   move: ItemsBridge["move"];
   /** The comment as it is written. */
   text: string;

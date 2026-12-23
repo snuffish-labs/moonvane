@@ -447,6 +447,13 @@ describe("preload pullKey unpacking", () => {
       channel: "item:history",
       args: [{ organization: "shop", id: 1, before: 200 }],
     });
+    void env.bridge.items.draft({ organization: "shop", id: 1 });
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:draft", args: [{ organization: "shop", id: 1 }] });
+    void env.bridge.items.sumUp({ organization: "shop", id: 1 }, 30);
+    expect(env.invokeCalls.at(-1)).toEqual({
+      channel: "item:sum-up",
+      args: [{ organization: "shop", id: 1, upTo: 30 }],
+    });
     void env.bridge.items.organizations();
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:organizations", args: [] });
     void env.bridge.items.start({ organization: "shop", project: "Payments", repositoryId: "r1" });

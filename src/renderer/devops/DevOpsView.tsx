@@ -369,6 +369,7 @@ const FOOT: readonly (readonly [readonly string[], string, (readonly Keys[])?])[
   [["X"], "not now, put back", ["threads"]],
   [["↵"], "open"],
   [["/"], "find", ["all"]],
+  [["M"], "move", ["board"]],
   [["V"], "group, filter", ["sprint", "board"]],
   [["V"], "order, done", ["all"]],
   [["S"], "start with Claude", LISTS],
@@ -816,6 +817,7 @@ export function DevOpsView(
               onLook={onLook}
               onOpen={(next) => onOpen([next])}
               onReadNow={readNow}
+              moving={{ items, onLate: onError }}
               onGoTo={goTo}
               onSettings={() => onSignIn()}
             />

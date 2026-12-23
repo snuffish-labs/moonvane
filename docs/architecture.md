@@ -539,6 +539,12 @@ asked for the pull request first, as it may be in nobody's inbox. For each crite
 by: *met* without a file that is there counts as unclear. What it found is kept with the item, with the commit, so a
 later push shows that it is old. Settings › Accounts' *Code in PRs and branches* and *Per-repo opt out* stop it.
 
+**Drafts and summaries.** When you ask, `item-words.ts` in main has Claude draft your reply to an opened item's discussion,
+or sum up its older comments. A draft goes by the item and, when it links an open pull request that Claude may read, by
+its branch, read as for the criteria; without one, and for a summary, Claude gets no tools and an empty folder. What
+others wrote stands in the prompt as escaped JSON, so no comment can end the block it is quoted in. Neither is sent
+anywhere: a draft goes to the field you send from. Settings › Accounts' *Discussions* stops both.
+
 **Discussions.** `discussions.ts`, in the same process and on its own timer, reads the comments of the items that mention
 you (the last 30 days, as Azure DevOps keeps them) and of your own open items. One waits for you when someone mentioned
 you after you last wrote, and for others when you asked last. A discussion is read again when its item changed, and each
