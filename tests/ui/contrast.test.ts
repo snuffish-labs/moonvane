@@ -38,7 +38,8 @@ const page = ["surface", "surface-raised"];
 const states = ["waiting", "working", "done", "error", "info"];
 // Settings' Accent: each colour stands in for --accent, --pick and --primary, so it meets the same pairs.
 const accents = ["pink", "blue", "teal", "green", "peach", "red"].map((a) => `accent-${a}`);
-const code = ["keyword", "tag", "component", "attr", "string", "number", "punct", "comment"].map((k) => `code-${k}`);
+const roles = ["keyword", "tag", "component", "attr", "string", "number", "punct", "comment"];
+const code = roles.map((k) => `code-${k}`);
 
 const pairs: (readonly [fg: string, bg: string, min: number])[] = [
   ...["fg", "fg-2", "fg-3", "accent", ...states].flatMap((fg) => page.map((bg) => [fg, bg, TEXT] as const)),
@@ -58,15 +59,23 @@ const pairs: (readonly [fg: string, bg: string, min: number])[] = [
   ["error", "done-surface", TEXT],
   // Code in the chat: its text, header and links.
   ...["fg", "fg-2", "accent", ...accents, ...code].map((fg) => [fg, "surface-sunken", TEXT] as const),
-  // Diff line numbers on added and removed rows.
+  // What a strip or a band says beside its state.
   ["fg-2", "done-surface", TEXT],
   ["fg-2", "error-surface", TEXT],
+  // Diff lines: the code, the line numbers and the signs on added and removed rows.
+  ...["fg", "fg-2"].flatMap((fg) => ["added-surface", "removed-surface"].map((bg) => [fg, bg, TEXT] as const)),
+  ["done", "added-surface", TEXT],
+  ["error", "removed-surface", TEXT],
+  // Their changed words.
+  ...["fg", ...roles.map((k) => `word-${k}`)].flatMap((fg) =>
+    ["added-word-surface", "removed-word-surface"].map((bg) => [fg, bg, TEXT] as const),
+  ),
   ...states.map((s) => [s, `${s}-surface`, TEXT] as const),
   ...["line-control", "focus", "series-1", "series-2", "series-3"].flatMap((fg) =>
     page.map((bg) => [fg, bg, UI] as const),
   ),
   ...code.flatMap((fg) =>
-    ["surface", "surface-raised", "done-surface", "error-surface"].map((bg) => [fg, bg, TEXT] as const),
+    ["surface", "surface-raised", "added-surface", "removed-surface"].map((bg) => [fg, bg, TEXT] as const),
   ),
 ];
 

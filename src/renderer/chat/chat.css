@@ -194,10 +194,10 @@
   padding: 0 var(--space-3);
 }
 .kd-code-diff[data-kind="add"] {
-  background: var(--done-surface);
+  background: var(--added-surface);
 }
 .kd-code-diff[data-kind="del"] {
-  background: var(--error-surface);
+  background: var(--removed-surface);
 }
 .kd-code-diff[data-kind="hunk"] {
   color: var(--fg-2);

@@ -1302,11 +1302,11 @@ button.kd-surf-asks:focus-visible {
   display: block;
 }
 .kd-surf-diff-line[data-diff-line="add"] {
-  background: var(--done-surface);
+  background: var(--added-surface);
   color: var(--done);
 }
 .kd-surf-diff-line[data-diff-line="del"] {
-  background: var(--error-surface);
+  background: var(--removed-surface);
   color: var(--error);
 }
 
@@ -2151,11 +2151,11 @@ button.kd-surf-asks:focus-visible {
 }
 
 .kd-surf-code-line[data-diff-line="add"] {
-  background: var(--done-surface);
+  background: var(--added-surface);
 }
 
 .kd-surf-code-line[data-diff-line="del"] {
-  background: var(--error-surface);
+  background: var(--removed-surface);
 }
 
 .kd-surf-code-line[data-diff-line="add"] > .kd-surf-diff-sign {
