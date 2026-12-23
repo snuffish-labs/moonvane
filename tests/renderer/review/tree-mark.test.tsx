@@ -98,7 +98,7 @@ const current = () => {
     .filter((b) => b.hasAttribute("aria-current"));
   expect(more).toEqual([]);
   expect(at?.closest("li")?.hasAttribute("data-here")).toBe(true);
-  return at?.querySelector(".kd-file-name, .kd-tree-name")?.textContent;
+  return at?.querySelector(".kd-cut-name, .kd-tree-name")?.textContent;
 };
 
 /** Scrolls the diffs so the file is at their top. jsdom lays nothing out: here each file is 1000 tall, the diffs 600. */

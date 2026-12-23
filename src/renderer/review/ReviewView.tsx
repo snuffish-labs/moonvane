@@ -26,6 +26,7 @@ import { move } from "../pulls/motions.js";
 import { backToCode, goToTop, isSelecting, letGo, useCodeField, useCursor } from "./code-field.js";
 import { useMarked } from "./commented.js";
 import {
+  commentsByFile,
   type DraftComment,
   isBefore,
   isEnd,
@@ -432,6 +433,7 @@ export function ReviewView(props: ReviewProps) {
               isViewed={(f) => isViewed(viewed, f)}
               isChanged={(f) => isChanged(viewed, f)}
               onToggleViewed={toggle}
+              comments={commentsByFile(drafts)}
               onPick={pick}
               onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
               filter={filter}

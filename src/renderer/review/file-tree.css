@@ -3,19 +3,22 @@
   margin: 0;
   padding: var(--space-1) 0;
   list-style: none;
+  container: kd-files / inline-size;
 }
 .kd-tree-row {
+  --inset: var(--space-2);
+  --step: var(--space-3);
   display: flex;
   box-sizing: border-box;
   height: var(--diff-head);
-  padding-left: calc(var(--space-2) + var(--depth) * var(--space-3));
+  padding-left: calc(var(--inset) + var(--depth) * var(--step));
   color: var(--fg);
   font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
 }
 .kd-tree-row:hover {
   background: var(--line-hover);
 }
-/* A folder, a chapter or the generated files: a chevron where a file has its viewed box, then a bold name. */
+/* A folder, a chapter or the generated files: a chevron where a file has its ring, then a bold name. */
 .kd-tree-head {
   display: flex;
   flex: 1;
@@ -69,6 +72,17 @@
   display: flex;
   flex: 1;
   min-width: 0;
+}
+/* A narrow list: a smaller step in, and the counts give their room to the names. */
+@container kd-files (width < 260px) {
+  .kd-tree-row {
+    --inset: var(--space-1);
+    --step: var(--space-2);
+  }
+  .kd-file-counts,
+  .kd-file-from {
+    display: none;
+  }
 }
 
 /* The file in view (plan FT3): a fill and an edge over the whole width of its row, under what the rows say. The list

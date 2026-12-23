@@ -1411,7 +1411,7 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - ✓ **FT1.** One tree in both reviews, drawn from a flat list of rows, boards `FT-session` and `FT-folders`
   ([#1391](https://github.com/snuffish-labs/moonvane/issues/1391)).
 
-- **FT2.** The row: the status ring, fixed columns and names cut in the middle, boards `FT-states` and `FT-narrow`
+- ✓ **FT2.** The row: the status ring, fixed columns and names cut in the middle, boards `FT-states` and `FT-narrow`
   ([#1392](https://github.com/snuffish-labs/moonvane/issues/1392)).
 
 - ✓ **FT3.** The file in view is marked and followed, board `FT-session`
