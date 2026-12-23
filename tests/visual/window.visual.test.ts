@@ -1818,6 +1818,19 @@ describe("a review session", () => {
       });
     });
     expect(onTop).toEqual([true, true]);
+    // The leader's panel opens over it.
+    await page.keyboard.press("Space");
+    const leader = page.locator(".kd-leader");
+    await leader.waitFor();
+    const leaderOnTop = await leader.evaluate((panel) => {
+      const nav = document.querySelector(".kd-pull-walk-over")?.getBoundingClientRect();
+      const { top } = panel.getBoundingClientRect();
+      if (!nav || nav.bottom <= top) throw new Error("The leader's panel isn't over the files");
+      return panel.contains(document.elementFromPoint((nav.left + nav.right) / 2, (top + nav.bottom) / 2));
+    });
+    expect(leaderOnTop).toBe(true);
+    await page.keyboard.press("Escape");
+    await leader.waitFor({ state: "detached" });
     // Half of a wider window: the tree fits beside the diffs, the rail doesn't.
     await page.setViewportSize({ width: 1920, height: 900 });
     await review.and(page.locator(":not([data-narrow])")).waitFor();
