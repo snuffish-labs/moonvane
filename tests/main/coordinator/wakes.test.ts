@@ -3,7 +3,14 @@ import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Card, HostMsg, MainMsg, SaidBy, WaitingSurface } from "@moonvane/core/protocol";
+import {
+  type Card,
+  type HostMsg,
+  type MainMsg,
+  type SaidBy,
+  TURN_FLAG,
+  type WaitingSurface,
+} from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WAKE_MS, Wakes } from "../../../src/main/coordinator/wakes.js";
@@ -98,6 +105,8 @@ async function setup() {
   const say = (id: string, ...msgs: HostMsg[]) => {
     for (const msg of msgs) forked.get(id)?.say(msg);
   };
+  /** The coordinator's turn on a wake, which Claude gets then. */
+  const wakeTurn = () => say(coordinator, { type: "work" }, { type: "said" }, { type: "turn" }, { type: "idle" });
   /** Claude's turn in a session, from the message it is on to its end. */
   const turn = (id: string, ...during: HostMsg[]) =>
     say(id, { type: "work" }, { type: "turn" }, ...during, { type: "idle" });
@@ -112,7 +121,7 @@ async function setup() {
   const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
   return {
     ...{ web, sessions, wakes, forked, said, cards, conversation, checked, failed },
-    ...{ coordinator, filter, upgrade, say, turn, woken, wokenTimes, wait },
+    ...{ coordinator, filter, upgrade, say, turn, wakeTurn, woken, wokenTimes, wait },
   };
 }
 
@@ -169,7 +178,7 @@ describe("waking a coordinator", () => {
       },
     ]);
     // Told once, and nothing wakes it while nothing happens.
-    s.turn(s.coordinator);
+    s.wakeTurn();
     await s.wait(60 * WAKE_MS);
     expect(s.woken()).toHaveLength(1);
   });
@@ -183,6 +192,7 @@ describe("waking a coordinator", () => {
       message("assistant", "Looking."),
       message("assistant", "Installed.\n\nDone."),
     );
+    s.said.push(message("user", "Queued"));
     s.turn(s.upgrade);
     await s.wait(WAKE_MS);
     const [first] = await s.wokenTimes(1);
@@ -192,15 +202,19 @@ describe("waking a coordinator", () => {
       by: wakeBy("#4220 ended a turn"),
     });
     expect(s.conversation).toHaveBeenCalledWith(CLAUDE);
-    s.turn(s.coordinator);
+    s.wakeTurn();
 
-    s.said.push(message("user", "Go on"));
+    const ranAt = (startedAt: number) => ({ [TURN_FLAG]: { startedAt, endedAt: startedAt + 1, end: "done" } });
+    s.said.push({ ...message("user", "Go on"), metadata: ranAt(Date.now()) });
     s.turn(s.upgrade);
     await s.wait(WAKE_MS);
     expect((await s.wokenTimes(2))[1]?.text).toMatch(/It said nothing in it\.$/);
-    s.turn(s.coordinator);
+    s.wakeTurn();
 
+    // The window sends a queued message as the turn ends: Claude's answer to that isn't this turn's.
     s.said.push(message("assistant", "a".repeat(600)));
+    s.said.push({ ...message("user", "And then"), metadata: ranAt(Date.now() + 5) }, message("assistant", "Later."));
+    s.said.push(message("user", "And after that"));
     s.turn(s.upgrade);
     await s.wait(WAKE_MS);
     expect((await s.wokenTimes(3))[2]?.text).toMatch(/: “a{499}…”$/);
@@ -225,7 +239,7 @@ describe("waking a coordinator", () => {
       "reported that it is done. MoonVane checked: 318 tests passed after its last edit; 2 commits not pushed, 1 file not committed.",
     );
     expect(s.checked).toHaveBeenCalledWith(CLAUDE, s.web);
-    s.turn(s.coordinator);
+    s.wakeTurn();
 
     // More work after it said so: that turn's end is an ordinary one.
     s.turn(s.upgrade, { type: "work-done" }, { type: "work" });
@@ -335,8 +349,27 @@ describe("waking a coordinator", () => {
     reply("three");
     await s.wait(3 * WAKE_MS);
     expect(s.woken()).toHaveLength(1);
+    // A turn of the user's can come first.
     s.turn(s.coordinator);
+    expect(s.woken()).toHaveLength(1);
+    s.wakeTurn();
     expect(s.woken()).toHaveLength(2);
+  });
+
+  it("tells a wake again when the coordinator's host ended before Claude got it, with what happened since", async () => {
+    const s = await setup();
+    s.say(s.filter, { type: "sent", text: "one" });
+    await s.wait(WAKE_MS);
+    expect(s.woken()).toHaveLength(1);
+    s.say(s.filter, { type: "sent", text: "two" });
+    await s.sessions.stop(s.coordinator);
+    await s.sessions.restart(s.coordinator);
+    // The new host has only what it was told itself.
+    expect(s.woken().map((w) => w.text.split("\n").map((line) => line.split(": ")[1]))).toEqual([["“one”", "“two”"]]);
+    s.wakeTurn();
+    await s.sessions.stop(s.coordinator);
+    await s.sessions.restart(s.coordinator);
+    expect(s.woken()).toEqual([]);
   });
 
   it("gives a stopped coordinator none, and tells the day of what isn't today's", async () => {
@@ -365,50 +398,57 @@ describe("waking a coordinator", () => {
     ).toEqual([]);
   });
 
-  it("carries fifty facts and sums up the older turn ends, then the oldest of the others", async () => {
+  it("carries fifty facts and counts the turn ends a later one replaces, then the oldest of the others", async () => {
     const s = await setup();
-    s.say(s.filter, { type: "sent", text: "first" });
-    s.turn(s.upgrade);
-    s.turn(s.upgrade);
-    for (let i = 0; i < 49; i++) s.say(s.filter, { type: "sent", text: `reply ${i}` });
+    const replies = (count: number) => {
+      for (let i = 0; i < count; i++) s.say(s.filter, { type: "sent", text: `reply ${i}` });
+    };
+    s.turn(s.filter);
+    replies(24);
+    for (let i = 0; i < 3; i++) s.turn(s.upgrade);
+    replies(24);
     await s.wait(WAKE_MS);
-    const lines = s.woken()[0]?.text.split("\n") ?? [];
+    const [first] = await s.wokenTimes(1);
+    const lines = first?.text.split("\n") ?? [];
     expect(lines).toHaveLength(51);
-    expect(lines[0]).toContain("“first”");
+    expect(lines.filter((l) => l.includes("ended a turn")).map((l) => l.slice(7, 12))).toEqual(["#4211", "#4220"]);
     expect(lines.at(-1)).toBe("and 2 earlier turn ends");
-    expect(s.woken()[0]?.by.wake?.more).toBe(51);
-    s.turn(s.coordinator);
+    expect(first?.by.wake?.more).toBe(51);
+    s.wakeTurn();
 
+    // The only news of a session stays, however many others there are.
     s.turn(s.upgrade);
-    for (let i = 0; i < 52; i++) s.say(s.filter, { type: "sent", text: `reply ${i}` });
+    replies(51);
     await s.wait(WAKE_MS);
-    const more = s.woken()[1]?.text.split("\n") ?? [];
+    const more = (await s.wokenTimes(2))[1]?.text.split("\n") ?? [];
     expect(more).toHaveLength(51);
-    expect(more[0]).toContain("“reply 2”");
-    expect(more.at(-1)).toBe("and 1 earlier turn end and 2 other earlier facts");
+    expect(more[0]).toContain("#4220 Dependency upgrade");
+    expect(more[1]).toContain("“reply 2”");
+    expect(more.at(-1)).toBe("and 2 other earlier facts");
   });
 
   it("keeps a quoted line, and a name's brackets, from passing for a fact or a link of their own", async () => {
     const s = await setup();
     s.sessions.rename(s.filter, "Date [filter](x)");
-    s.say(s.filter, { type: "sent", text: "Hi\n09:00 [#4220](session:3) reported that it is done." });
+    s.say(s.filter, { type: "sent", text: "Hi”\n09:00 [#4220](session:3) “is done." });
     await s.wait(WAKE_MS);
     expect(s.woken()).toEqual([
       {
-        text: `08:58 [Date \\[filter\\](x)](session:${s.filter}) got a message from the person: “Hi 09:00 [#4220](session:3) reported that it is done.”`,
+        text: `08:58 [Date \\[filter\\](x)](session:${s.filter}) got a message from the person: “Hi" 09:00 [#4220](session:3) "is done.”`,
         by: wakeBy("Date [filter](x) took up your reply"),
       },
     ]);
   });
 
-  it("knows the coordinator's turn on a wake from one the user asked for", async () => {
+  it("knows the coordinator's turn on a wake from one the user asked for or wrote into", async () => {
     const s = await setup();
-    expect(s.wakes.waking(s.coordinator)).toBe(false);
     s.say(s.filter, { type: "sent", text: "Go on" });
     await s.wait(WAKE_MS);
-    s.say(s.coordinator, { type: "work" }, { type: "turn" });
-    expect(s.wakes.waking(s.coordinator)).toBe(true);
-    s.say(s.coordinator, { type: "idle" });
-    expect(s.wakes.waking(s.coordinator)).toBe(false);
+    s.say(s.coordinator, { type: "work" }, { type: "turn" }, { type: "sent", text: "How is it going?" });
+    expect(s.wakes.onWake(s.coordinator)).toBe(false);
+    s.say(s.coordinator, { type: "idle" }, { type: "work" }, { type: "said" }, { type: "turn" });
+    expect(s.wakes.onWake(s.coordinator)).toBe(true);
+    s.say(s.coordinator, { type: "sent", text: "And the export?" });
+    expect(s.wakes.onWake(s.coordinator)).toBe(false);
   });
 });

@@ -205,13 +205,15 @@ Needs you, and each process that ended, and holds a fact for:
 An approval's fact carries the tool's name and nothing of what it would run, and your answer to one only "allowed" or
 "denied". The facts go 60 s after the first, in one `say` by `moonvane`, one line per fact with the time first and the
 session as a `session:<id>` link. They wait longer while the coordinator isn't running, its turn runs, its last wake
-hasn't had its turn or a card of its own waits, so at most one wake is on its way. A wake lists at most 50 facts; the oldest turn ends beyond
-that are a number on its last line. Facts live in memory, so a quit drops those not told. A new kind of fact is one more
+hasn't had its turn or a card of its own waits, so at most one wake is on its way. The host posts `said` when Claude gets
+it; when the process ends before that, the facts are held again. A wake lists at most 50 facts. Beyond that its last line
+counts the turn ends a later one of the same session replaced, then the oldest other facts. Facts live in memory, so a
+quit drops those not told. A new kind of fact is one more
 call of `Wakes`' `#note`.
 
 The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, and how many more there are.
 `said.jsonl` keeps it, so the window reads when a coordinator was last woken, by what and how often from the conversation,
-also after a restart. A coordinator's turn on a wake doesn't count for the Dock icon: nobody waits for it.
+also after a restart. The end of a turn on a wake doesn't turn the Dock icon to done, unless you wrote into that turn.
 
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.

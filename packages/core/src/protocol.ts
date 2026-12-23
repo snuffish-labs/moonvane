@@ -100,6 +100,8 @@ export type HostMsg =
   | { type: "work" }
   /** A message the user sent went to Claude, as its own turn or into the running one: a queued one hasn't until then. */
   | { type: "sent"; text: string }
+  /** What main had MoonVane say (`SayMsg`) went to Claude as a turn of its own, which starts now. */
+  | { type: "said" }
   /** Claude called work_done: main marks the session done if its own checks agree. */
   | { type: "work-done" }
   /** What Claude asks at the end of the chat, whenever that changes; null once it no longer waits for an answer. */
@@ -405,7 +407,16 @@ function cardMsgOf(m: Record<string, unknown>): HostMsg | null {
 const backgroundOf = (running: unknown): HostMsg | null =>
   typeof running === "boolean" ? { type: "background", running } : null;
 
-const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set(["ready", "turn", "idle", "phase-done", "work", "work-done"]);
+type SimpleHostType = "ready" | "turn" | "idle" | "phase-done" | "work" | "work-done" | "said";
+const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
+  "ready",
+  "turn",
+  "idle",
+  "phase-done",
+  "work",
+  "work-done",
+  "said",
+] satisfies SimpleHostType[]);
 
 /** The messages of one type each, by that type. */
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
@@ -426,7 +437,7 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (t === "cards" || t === "card" || t === "card-closed") return cardMsgOf(m);
   if (t === "screens" || t === "screen" || t === "screen-closed") return screenMsgOf(m);
   if (t === "surfaces" || t === "surface" || t === "surface-closed") return surfaceMsgOf(m);
-  if (SIMPLE_HOST_TYPES.has(t)) return { type: t as "ready" | "turn" | "idle" | "phase-done" | "work" | "work-done" };
+  if (SIMPLE_HOST_TYPES.has(t)) return { type: t as SimpleHostType };
   if (t === "session" || t === "told") return namedOf(t, m.id);
   return (typeof t === "string" && HOST_PARSERS.get(t)?.(m)) || null;
 }

@@ -389,11 +389,11 @@ export class Alerts {
     }));
   }
 
-  /** A session's turn started or ended, for the Dock icon. */
-  onTurn(sessionId: string, started: boolean): void {
+  /** A session's turn started or ended, for the Dock icon; `own` for one it took by itself, whose end is no news. */
+  onTurn(sessionId: string, started: boolean, own = false): void {
     if (started) this.working.add(sessionId);
     // Green until any MoonVane window is looked at; a turn that ends in front of the user needs no signal.
-    else if (this.working.delete(sessionId) && !this.host.isAnyWindowFocused()) this.doneUnseen = true;
+    else if (this.working.delete(sessionId) && !own && !this.host.isAnyWindowFocused()) this.doneUnseen = true;
     this.applyDock();
   }
 

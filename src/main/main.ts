@@ -465,8 +465,7 @@ async function answerPullChecks(all: Sessions, id: string, ask: number): Promise
  */
 /** What the Dock icon and closing the window need to know of a session: whether it works. */
 function tellAlerts(id: string, msg: HostMsg): void {
-  // Nothing a coordinator does by itself alerts: a turn MoonVane woke it for ends without the Dock saying so.
-  if ((msg.type === "turn" || msg.type === "idle") && !wakes.waking(id)) alerts.onTurn(id, msg.type === "turn");
+  if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn", wakes.onWake(id));
   if (msg.type === "background") alerts.onBackground(id, msg.running);
 }
 

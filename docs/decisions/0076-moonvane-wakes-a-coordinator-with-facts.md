@@ -31,15 +31,17 @@ Main already hears of every turn, card, answer and exit.
 - **Only of the sessions it started.** What happens in the user's other sessions, or in another repository, wakes nobody.
 - **60 s after the first fact, and one wake at a time.** Sessions often end a turn together, and one answer about three
   is worth more than three answers. While the coordinator works or a card of its own waits, main holds the facts. They
-  don't go to the session's host, where each would be a turn of its own that nobody can merge or drop any more.
-- **At most 50 facts.** Beyond that the oldest turn ends become a number, since a later turn's end says more. What
+  don't go to the session's host, where each would be a turn of its own that nobody can merge or drop any more. A wake Claude never got, since the
+  coordinator stopped first, is told again.
+- **At most 50 facts.** Beyond that a turn's end that a later one of the same session replaced becomes a number, then the
+  oldest of the rest. The last news of a session is never the one that goes. What
   happened in a night with the coordinator stopped then still fits in one message.
 - **An approval's command stays out.** A command can hold a token, a customer's name or a path the user would not have
   in a second conversation, and Needs you's Earlier leaves it out for the same reason. The coordinator can't answer an
   approval, so it has no use for more than the tool's name. The note on a denial stays out too: it is about the command.
 - **The conversation keeps when it was woken.** Each wake is stored with its first fact and its time, by message id.
   The window counts and quotes from there, and no second record can disagree with it.
-- **A wake doesn't alert.** The turn on it leaves the Dock icon alone. A session's card alerts as it always did.
+- **A wake doesn't alert.** The end of the turn on it doesn't turn the Dock icon to done. A session's card alerts as it always did.
 
 ## Consequences
 
