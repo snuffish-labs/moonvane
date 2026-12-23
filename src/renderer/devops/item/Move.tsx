@@ -1,8 +1,9 @@
-// Moving an item to another state or sprint (plan DO12, decision 0059): the menu, and the sheet that shows all that is sent. Only
-// the sheet's Send sends it.
+// Moving an item to another state or sprint (plan DO12, decision 0059): the menu, and the sheet that shows all that is
+// sent, also of an edited title or text (DO13). Only the sheet's Send sends it.
 
 import {
   type AskedField,
+  type Edit,
   type Move,
   type Moved,
   mentionsIn,
@@ -17,6 +18,7 @@ import { Kbd } from "../../../ui/components/Kbd.js";
 import { errorText } from "../../window/actions.js";
 import { sprintOf } from "../groups.js";
 import { Named, peopleOf } from "./Reply.js";
+import { RichText } from "./RichText.js";
 import { SendFrame } from "./SendFrame.js";
 import "./move.css";
 
@@ -31,7 +33,11 @@ type Target = Pick<Move, "what" | "from" | "to"> & {
   /** Whether its tasks should be done by then. */
   finishes: boolean;
 };
-type Asking = { item: WorkItemDetails; to: Target };
+/** An edit to ask about. `name`: what people call what it edits. */
+type Edited = Pick<Edit, "what" | "from" | "to" | "markdown"> & { name: string };
+type Asking = { item: WorkItemDetails; to: Target | Edited };
+
+const isEdit = (to: Target | Edited): to is Edited => "markdown" in to;
 
 /** What people call a state, or a sprint by its path. */
 const calledOf = (what: Move["what"], value: string) =>
@@ -48,8 +54,8 @@ export function MoveMenu(props: {
   disabled?: boolean;
   /** The item as it is now, asked for each time the menu opens. */
   load: () => Promise<WorkItemDetails>;
-  /** Another state or sprint than its own was picked: `useMoveSheet` asks before it is sent. */
-  onPick: (asking: Asking) => void;
+  /** Another state or sprint than its own was picked: `useChangeSheet` asks before it is sent. */
+  onPick: (asking: { item: WorkItemDetails; to: Target }) => void;
   /** The menu is gone with nothing picked. */
   onClosed: () => void;
 }) {
@@ -174,16 +180,21 @@ export function MoveMenu(props: {
   );
 }
 
-/** The sheet a picked state or sprint opens, in `sheet`, and `ask`, which opens it. What was written stays with its item until it is sent. */
-export function useMoveSheet(props: {
-  move: ItemsBridge["move"];
+/**
+ * The sheet a change is shown on before it is sent, in `sheet`, and `ask`, which opens it. Its comment stays with its
+ * item until it is sent.
+ */
+export function useChangeSheet(props: {
+  items: Sends;
   /** The item has changed, or is not as it shows. */
   onChanged: (item: WorkItemDetails) => void;
-  /** Why it wasn't moved, or may not have been, when the sheet was gone by then. */
+  /** It was sent, maybe after the sheet was gone. */
+  onSent?: () => void;
+  /** Why it wasn't sent, or may not have been, when the sheet was gone by then. */
   onLate: (why: string) => void;
   onClosed: () => void;
 }): { ask: (asking: Asking) => void; sheet: ReactNode } {
-  const { move, onChanged, onLate, onClosed } = props;
+  const { items, onChanged, onSent, onLate, onClosed } = props;
   const [asking, ask] = useState<Asking | null>(null);
   const [texts, setTexts] = useState<Record<number, string>>({});
   const closed = useRef(false);
@@ -197,13 +208,16 @@ export function useMoveSheet(props: {
   const { id } = asking.item;
   const onText = (text: string) => setTexts((was) => ({ ...was, [id]: text }));
   const sheet = (
-    <MoveSheet
+    <ChangeSheet
       {...asking}
-      {...{ move, onText, onLate }}
+      {...{ items, onText, onLate }}
       text={texts[id] ?? ""}
       onChanged={() => onChanged(asking.item)}
       onClose={(how) => {
-        if (how === "sent") onText("");
+        if (how === "sent") {
+          onText("");
+          onSent?.();
+        }
         closed.current = true;
         ask(null);
       }}
@@ -217,11 +231,12 @@ const COMMENT = "System.History";
 
 type Answer = Exclude<Moved, { state: "sent" }> | { state: "failed"; error: string };
 
-/** What the sheet says when the item didn't just move. */
-function saidOf(answer: Answer, { what, from }: Target): { head: string; why: string } {
+/** What the sheet says when the change didn't just arrive. */
+function saidOf(answer: Answer, to: Asking["to"]): { head: string; why: string } {
+  const edit = isEdit(to);
   switch (answer.state) {
     case "failed":
-      return { head: "It wasn't moved", why: answer.error };
+      return { head: `It wasn't ${edit ? "saved" : "moved"}`, why: answer.error };
     case "refused":
       return {
         head: "Azure DevOps didn't take it",
@@ -232,19 +247,24 @@ function saidOf(answer: Answer, { what, from }: Target): { head: string; why: st
     case "changed":
       return {
         head: "It changed since you opened this",
-        why:
-          answer.now === from
-            ? "Nothing was sent. Close this and look at it before you move it."
-            : `Someone moved it to ${calledOf(what, answer.now)}. Nothing was sent.`,
+        why: sinceOf(answer.now, to),
       };
     case "arrived":
       return { head: "An earlier try had arrived after all", why: "This one wasn't sent. Close this to see the item." };
     case "unsure":
       return {
-        head: "No answer came, so it may have moved",
-        why: `${answer.error}. Try again looks first, and moves it only when it hasn't.`,
+        head: `No answer came, so it may ${edit ? "be saved" : "have moved"}`,
+        why: `${answer.error}. Try again looks first, and ${edit ? "saves it only when it isn't" : "moves it only when it hasn't"}.`,
       };
   }
+}
+
+/** What someone else did to the item, now that what you change is `now`. */
+function sinceOf(now: string, to: Asking["to"]): string {
+  if (now === to.from)
+    return `Nothing was sent. Close this and look at it before you ${isEdit(to) ? "save" : "move"} it.`;
+  if (isEdit(to)) return `Someone changed the ${to.name}. Nothing was sent, and what you wrote is still on the page.`;
+  return `Someone moved it to ${calledOf(to.what, now)}. Nothing was sent.`;
 }
 
 /** Which of its tasks stay as they are when the item is resolved or finished, or goes to another sprint. */
@@ -277,8 +297,14 @@ function Asked(props: { asked: AskedField; value: string; disabled: boolean; onV
   );
 }
 
-/** Sends the move from where the item was when the sheet opened, and keeps what came of it. */
-function useMoving({ item, to, move, onChanged, onLate, onClose }: SheetProps, comment: Move["comment"]) {
+type Sends = Pick<ItemsBridge, "move" | "edit">;
+
+/** What the sheet is about. */
+const titleOf = ({ item, to }: Asking) =>
+  isEdit(to) ? `Edit #${item.id}'s ${to.name}` : `Move #${item.id} to ${to.name}`;
+
+/** Sends the change to the item as it was when the sheet opened, and keeps what came of it. */
+function useSending({ item, to, items, onChanged, onLate, onClose }: SheetProps, comment: Move["comment"]) {
   const [asks, setAsks] = useState<AskedField[]>([]);
   const [filled, setFilled] = useState<Record<string, string>>({});
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -302,7 +328,7 @@ function useMoving({ item, to, move, onChanged, onLate, onClose }: SheetProps, c
   const answered = (next: Answer) => {
     if (gone.current) {
       const { head, why } = saidOf(next, to);
-      onLate(`#${item.id} to ${to.name}: ${head}. ${why}`);
+      onLate(`${titleOf({ item, to })}: ${head}. ${why}`);
     }
     setBusy(false);
     setAnswer(next);
@@ -311,10 +337,14 @@ function useMoving({ item, to, move, onChanged, onLate, onClose }: SheetProps, c
     if (busy || over || missing) return;
     setBusy(true);
     setAnswer(null);
-    move(item, {
-      ...{ what: to.what, rev: item.rev, from: to.from, to: to.to, comment },
+    const change = {
+      ...{ rev: item.rev, from: to.from, to: to.to, comment },
       filled: asks.map(({ field }) => ({ field, value: filled[field]?.trim() ?? "" })),
-    }).then(
+    };
+    const sending = isEdit(to)
+      ? items.edit(item, { ...change, what: to.what, markdown: to.markdown })
+      : items.move(item, { ...change, what: to.what });
+    sending.then(
       (moved) => {
         onChanged();
         if (moved.state === "sent") return onClose("sent");
@@ -327,7 +357,7 @@ function useMoving({ item, to, move, onChanged, onLate, onClose }: SheetProps, c
         answered(moved);
       },
       (err: unknown) => {
-        // Main moves only an item it has read with this sign-in, so Try again needs it read.
+        // Main changes only an item it has read with this sign-in, so Try again needs it read.
         onChanged();
         answered({ state: "failed", error: errorText(err) });
       },
@@ -340,7 +370,7 @@ function useMoving({ item, to, move, onChanged, onLate, onClose }: SheetProps, c
 type SheetProps = Asking & {
   onChanged: () => void;
   onLate: (why: string) => void;
-  move: ItemsBridge["move"];
+  items: Sends;
   /** The comment as it is written. */
   text: string;
   onText: (text: string) => void;
@@ -354,22 +384,49 @@ function sends(changes: number, busy: boolean, answer: Answer | null): string {
   return `Send ${changes} ${changes === 1 ? "change" : "changes"}`;
 }
 
+/** What it is now, and what it becomes: a text as it will read. */
+function Becomes({ to }: { to: Asking["to"] }) {
+  if (!isEdit(to) || to.what === "title") {
+    const [name, was] = isEdit(to)
+      ? ["Title", to.from]
+      : [to.what === "state" ? "State" : "Sprint", calledOf(to.what, to.from)];
+    return (
+      <>
+        <dt>{name}</dt>
+        <dd className="kd-move-state">
+          <del>{was}</del> to <strong>{isEdit(to) ? to.to : to.name}</strong>
+        </dd>
+      </>
+    );
+  }
+  const shown = (text: string) =>
+    text === "" ? "Nothing" : <RichText text={{ format: to.markdown ? "markdown" : "html", text }} />;
+  return (
+    <>
+      <dt>Now</dt>
+      <dd className="kd-move-now">{shown(to.from)}</dd>
+      <dt>Becomes</dt>
+      <dd>{shown(to.to)}</dd>
+    </>
+  );
+}
+
 /** Mounted while open (boards item-send, item-refused). */
-function MoveSheet(props: SheetProps) {
+function ChangeSheet(props: SheetProps) {
   const { item, to, text, onText, onClose } = props;
   const said = text.trim();
   const mentions = mentionsIn(said, peopleOf(item, "error" in item.comments ? [] : item.comments));
-  const moving = useMoving(props, said ? { text: said, mentions } : null);
-  const { asks, answer, busy, over, send } = moving;
-  const stays = openTasks(item, to);
+  const sending = useSending(props, said ? { text: said, mentions } : null);
+  const { asks, answer, busy, over, send } = sending;
+  const stays = isEdit(to) ? null : openTasks(item, to);
   return (
     <SendFrame
-      title={`Move #${item.id} to ${to.name}`}
+      title={titleOf(props)}
       wrong={answer && saidOf(answer, to)}
       {...{ busy, over }}
       note="This is everything that is sent, as you."
       send={sends(1 + asks.length + (said ? 1 : 0), busy, answer)}
-      disabled={moving.missing}
+      disabled={sending.missing}
       onSend={send}
       onClose={() => onClose("unsent")}
     >
@@ -378,19 +435,16 @@ function MoveSheet(props: SheetProps) {
         <dd>
           #{item.id} {item.title}
         </dd>
-        <dt>{to.what === "state" ? "State" : "Sprint"}</dt>
-        <dd className="kd-move-state">
-          <del>{calledOf(to.what, to.from)}</del> to <strong>{to.name}</strong>
-        </dd>
+        <Becomes to={to} />
         {asks.map((asked) => (
           <div key={asked.field} className="kd-move-asked">
             <dt>{asked.name}</dt>
             <dd>
               <Asked
                 asked={asked}
-                value={moving.filled[asked.field] ?? ""}
+                value={sending.filled[asked.field] ?? ""}
                 disabled={busy || over}
-                onValue={(value) => moving.fill(asked.field, value)}
+                onValue={(value) => sending.fill(asked.field, value)}
               />
             </dd>
           </div>
@@ -401,7 +455,7 @@ function MoveSheet(props: SheetProps) {
             className="kd-move-field"
             rows={3}
             aria-label="Comment"
-            placeholder={moving.wantsComment ? "Needed, @ to name someone" : "Optional, @ to name someone"}
+            placeholder={sending.wantsComment ? "Needed, @ to name someone" : "Optional, @ to name someone"}
             value={text}
             disabled={busy || over}
             onChange={(e) => onText(e.target.value)}

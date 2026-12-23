@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { type ComponentProps, useRef } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
-import { MoveMenu, useMoveSheet } from "../../../src/renderer/devops/item/Move.js";
+import { MoveMenu, useChangeSheet } from "../../../src/renderer/devops/item/Move.js";
 import { details } from "./work-item-details.js";
 
 afterEach(cleanup);
@@ -25,11 +25,11 @@ const STATES: StateChoice[] = [
   { name: "Resolved", category: "resolved" },
 ];
 
-type Shown = Pick<ComponentProps<typeof MoveMenu>, "items"> & Omit<Parameters<typeof useMoveSheet>[0], "onClosed">;
+type Shown = Pick<ComponentProps<typeof MoveMenu>, "items"> & Omit<Parameters<typeof useChangeSheet>[0], "onClosed">;
 function Page({ items, ...sheet }: Shown) {
   const button = useRef<HTMLButtonElement>(null);
   const onClosed = () => button.current?.focus();
-  const moving = useMoveSheet({ ...sheet, onClosed });
+  const moving = useChangeSheet({ ...sheet, items, onClosed });
   return (
     <>
       <MoveMenu {...{ items, button, onClosed }} load={async () => ITEM} onPick={moving.ask}>
@@ -51,7 +51,7 @@ function show(...answers: (() => Promise<Moved>)[]) {
   });
   const onChanged = vi.fn();
   const onLate = vi.fn();
-  const { unmount } = render(<Page {...{ move, onChanged, onLate }} items={{ states, sprints }} />);
+  const { unmount } = render(<Page {...{ onChanged, onLate }} items={{ states, sprints, move, edit: vi.fn() }} />);
   return { sent, states, sprints, onChanged, onLate, unmount };
 }
 
@@ -165,7 +165,9 @@ it("says what became of a move whose sheet is gone", async () => {
   press(/^Send/);
   unmount();
   answer({ state: "refused", error: "Not now", mayNot: null, asks: [] });
-  await waitFor(() => expect(onLate).toHaveBeenCalledWith("#9012 to Resolved: Azure DevOps didn't take it. Not now"));
+  await waitFor(() =>
+    expect(onLate).toHaveBeenCalledWith("Move #9012 to Resolved: Azure DevOps didn't take it. Not now"),
+  );
 });
 
 it("says why it can't tell where the item can go", async () => {

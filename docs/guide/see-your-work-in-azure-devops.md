@@ -6,7 +6,7 @@ Nothing in Azure DevOps changes until you press **Send**.
 ## Sign in
 
 Sign in once in Settings › Accounts (⌘,), as the first section of
-[review a teammate's pull request](review-a-teammates-pr.md) says. The token needs the right Work Items (Read), or Work Items (Read & write) to reply or move.
+[review a teammate's pull request](review-a-teammates-pr.md) says. The token needs the right Work Items (Read), or Work Items (Read & write) to reply, move or edit.
 
 ## Open your work
 
@@ -91,6 +91,20 @@ Press **H** to see who changed what in the item, newest first. **Show older chan
 If your team's process wants another field first, such as a reason, the sheet asks for it. If someone else has moved it in the meantime, nothing is sent and the sheet says where it is now.
 
 The sprint and the backlog are those of the team you follow, so they show only on items of its project.
+
+## Edit a work item
+
+1. On the item's page, press **I** to edit its description. The title and the acceptance criteria have an **Edit** of
+   their own beside them.
+2. Write, then press ⌘↵. A sheet shows the text as it is now and as it becomes. Nothing is sent yet.
+3. Press **Send** (⌘↵). The text is changed as you. Azure DevOps keeps the old one in the item's history.
+
+Bold shows as `**bold**`, a link as `[its name](https://…)`, a point starts with `-` and a heading with `#`. You can
+write new ones the same way. A text with something that would be lost here, such as a table or a picture, has **Edit in Azure DevOps**
+instead.
+
+What you have written stays on the page until you send it, press Esc or quit MoonVane. If someone else has changed the
+same text in the meantime, nothing is sent and the sheet says so.
 
 ## Check the acceptance criteria
 
