@@ -1,4 +1,4 @@
-# 0064. You have looked at a session when the focused window showed it
+# 0066. You have looked at a session when the focused window showed it
 
 - **Status:** Accepted
 - **Date:** 2026-12-23

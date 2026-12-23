@@ -1,4 +1,4 @@
-// What changed in each session's folder since you last looked at the session, for its row (plan AW3, decision 0064).
+// What changed in each session's folder since you last looked at the session, for its row (plan AW3, decision 0066).
 // You look at a session while the focused window shows it; when that ends, its folder is kept as it is, and the row
 // counts from there. No Electron import, so tests run it on real folders.
 
