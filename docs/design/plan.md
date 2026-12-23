@@ -1030,7 +1030,7 @@ fix what differs ([#1264](https://github.com/snuffish-labs/moonvane/issues/1264)
   and the sprint menu
   ([#1265](https://github.com/snuffish-labs/moonvane/issues/1265)).
 
-- **VC2.** Say when you have no access to the team you follow (board *no-access*)
+- ✓ **VC2.** Say when you have no access to the team you follow (board *no-access*)
   ([#1266](https://github.com/snuffish-labs/moonvane/issues/1266)).
 
 - **VC3.** Start fixing a failed build right away (board *follow-fix*)

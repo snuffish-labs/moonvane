@@ -155,7 +155,7 @@ function Found(props: {
 export function readOf(search: Search): ReadAt {
   if (search.state !== "found") return { read: null, reading: search.state === "reading", error: null, at: "" };
   const { error, at } = search;
-  return { read: search, reading: false, error: error && { ...error, offline: false }, at };
+  return { read: search, reading: false, error: error && { ...error, offline: false, noAccess: false }, at };
 }
 
 /** What the breadcrumb and the status bar say while the tab shows. */

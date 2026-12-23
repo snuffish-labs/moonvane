@@ -3,7 +3,7 @@
 import type { Team, TeamChoice, TeamChoices } from "@moonvane/azure-devops/protocol";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../window/actions.js";
 
 const nameOf = (team: Team) => `${team.project} / ${team.name}`;
@@ -18,14 +18,18 @@ function aboutOf(yours: TeamChoice["yours"]): string {
 export function TeamMenu(props: {
   team: Team;
   teams: () => Promise<TeamChoices>;
+  open: boolean;
+  onOpen: (open: boolean) => void;
   onFollow: (team: Team) => void;
   onSettings: () => void;
 }) {
-  const { team, teams, onFollow, onSettings } = props;
+  const { team, teams, open, onOpen, onFollow, onSettings } = props;
   // null while Azure DevOps is asked, which starts when the menu opens.
   const [yours, setYours] = useState<{ teams: TeamChoice[]; errors: string[] } | null>(null);
-  const onOpenChange = (open: boolean) => {
-    if (!open || (yours && yours.errors.length === 0)) return;
+  const read = useRef(false);
+  read.current = yours !== null && yours.errors.length === 0;
+  useEffect(() => {
+    if (!open || read.current) return;
     setYours(null);
     teams().then(
       ({ teams: all, failures }) =>
@@ -35,9 +39,9 @@ export function TeamMenu(props: {
         }),
       (err: unknown) => setYours({ teams: [], errors: [errorText(err)] }),
     );
-  };
+  }, [open, teams]);
   return (
-    <Menu onOpenChange={onOpenChange}>
+    <Menu open={open} onOpenChange={onOpen}>
       <MenuTrigger className="kd-button" data-variant="quiet" aria-label={`Team: ${nameOf(team)}`}>
         <span>{nameOf(team)}</span>
         <ChevronDown size={14} aria-hidden="true" />
