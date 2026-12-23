@@ -1,11 +1,12 @@
 // Breaking an item into tasks (plan DO19, board item-split): Claude suggests them, you edit and untick, and only the
 // sheet's Create makes them in Azure DevOps (decision 0059).
 
-import type { Made } from "@moonvane/azure-devops/protocol";
+import type { Made, Teammate } from "@moonvane/azure-devops/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Spark } from "../../../ui/components/Spark.js";
+import { Avatar } from "../../pulls/Avatar.js";
 import { errorText } from "../../window/actions.js";
 import { sprintOf } from "../groups.js";
 import { SendFrame } from "./SendFrame.js";
@@ -13,9 +14,14 @@ import type { OpenItem } from "./WorkItemPage.js";
 import "./tasks.css";
 
 /** A suggested task as you have it now. `made` is its number once it exists; `sent`: it may exist, so it stays as it is. */
-type Row = { key: number; on: boolean; title: string; hours: string; made?: number; sent?: true };
+type Row = { key: number; on: boolean; title: string; hours: string; who: string | null; made?: number; sent?: true };
 /** Claude's suggestion for an item, with what you made of it. */
-export type Found = { sprint: string; children: number[]; like: number[]; rows: Row[] };
+export type Found = {
+  sprint: string;
+  children: number[];
+  like: number[];
+  rows: Row[];
+};
 type Answer = Exclude<Made, { state: "sent" }> | { state: "failed"; error: string; made: number[] };
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -71,7 +77,9 @@ function useSuggestion({ item, items, found, onFound }: SheetProps) {
       const children = now.related.children.map((c) => c.id);
       const { tasks, like } = await items.split(key);
       if (!open.current) return;
-      const rows = tasks.map(({ title, hours }, key) => ({ key, on: true, title, hours: hours?.toString() ?? "" }));
+      const rows = tasks.map(({ title, hours }, key) => ({
+        ...{ key, on: true, title, hours: hours?.toString() ?? "", who: null },
+      }));
       onFound({ sprint: now.sprint, children, like, rows });
     };
     setError(null);
@@ -89,8 +97,55 @@ function useSuggestion({ item, items, found, onFound }: SheetProps) {
   return { error, ask };
 }
 
-function TaskRow(props: { row: Row; busy: boolean; onRow: (change: Partial<Row>) => void }) {
-  const { row, busy, onRow } = props;
+/** Who can get the tasks: read each time the sheet opens. Tasks can go to nobody without it. */
+function usePeople({ item, items, found }: SheetProps): Teammate[] | { error: string } {
+  const { organization, id } = item;
+  const [people, setPeople] = useState<Teammate[] | { error: string }>([]);
+  const ready = found !== null;
+  const kept = useRef(ready);
+  useEffect(() => {
+    if (!ready) return;
+    let shown = true;
+    const key = { organization, id };
+    // Main knows the people of an item it has read with this sign-in, and it may be a new one since you closed the sheet.
+    const read = kept.current ? items.read(key).then(() => items.teammates(key)) : items.teammates(key);
+    read.then(
+      (team) => shown && setPeople(team),
+      (err: unknown) => shown && setPeople({ error: errorText(err) }),
+    );
+    return () => {
+      shown = false;
+    };
+  }, [items, organization, id, ready]);
+  return people;
+}
+
+/** Who gets a task: Nobody until you pick someone. */
+function Who(props: { row: Row; people: Teammate[]; disabled: boolean; onWho: (who: string | null) => void }) {
+  const { row, people, disabled, onWho } = props;
+  const person = people.find((p) => p.id === row.who);
+  return (
+    <span className="kd-split-who">
+      {person && <Avatar name={person.name} avatar={person.avatar} />}
+      <select
+        aria-label={`Who gets “${row.title}”`}
+        value={row.who ?? ""}
+        disabled={disabled}
+        onChange={(e) => onWho(e.target.value || null)}
+      >
+        <option value="">Nobody</option>
+        {people.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
+function TaskRow(props: { row: Row; people: Teammate[]; busy: boolean; onRow: (change: Partial<Row>) => void }) {
+  const { row, people, busy, onRow } = props;
   const { on, title, hours, made } = row;
   if (made !== undefined)
     return (
@@ -130,6 +185,7 @@ function TaskRow(props: { row: Row; busy: boolean; onRow: (change: Partial<Row>)
         />
         h
       </label>
+      {people.length > 0 && <Who {...{ row, people }} disabled={fixed} onWho={(who) => onRow({ who })} />}
     </li>
   );
 }
@@ -177,7 +233,7 @@ function useMaking(props: SheetProps) {
         {
           sprint,
           children: [...children, ...found.rows.flatMap((r) => r.made ?? [])],
-          tasks: chosen.map((r) => ({ title: r.title.trim(), hours: hoursIn(r.hours) ?? null })),
+          tasks: chosen.map((r) => ({ title: r.title.trim(), hours: hoursIn(r.hours) ?? null, who: r.who })),
         },
       );
     // Main sends only to an item it has read with this sign-in, so Try again needs it read.
@@ -209,7 +265,7 @@ function useMaking(props: SheetProps) {
 
 type SheetProps = {
   item: OpenItem;
-  items: Pick<ItemsBridge, "read" | "split" | "createTasks">;
+  items: Pick<ItemsBridge, "read" | "split" | "teammates" | "createTasks">;
   /** The suggestion as it stands, which is kept while the sheet is closed. */
   found: Found | null;
   onFound: (found: Found | null) => void;
@@ -238,6 +294,31 @@ function Head({ title, like, failed }: { title: string; like: number[] | null; f
   );
 }
 
+/** What is guessed, what can be changed, and what each task gets besides what its row shows. */
+function Hints({
+  rows,
+  sprint,
+  people,
+}: {
+  rows: Row[];
+  sprint: string | null;
+  people: Teammate[] | { error: string };
+}) {
+  const unread = "error" in people ? people.error : null;
+  const canPick = !unread && !("error" in people) && people.length > 0;
+  return (
+    <>
+      <p className="kd-sheet-note">
+        {rows.some((r) => r.hours) && "The hours are a guess from similar tasks. "}
+        Click a title, the hours{canPick && " or the person"} to change it. The tasks go in the item's area and{" "}
+        {sprint ?? "no sprint"}
+        {canPick ? ". Azure DevOps tells whoever gets one." : ", with nobody assigned."}
+      </p>
+      {unread && <p className="kd-sheet-note kd-sheet-error">Couldn't read who is in the team. {unread}</p>}
+    </>
+  );
+}
+
 /** What the button that sends says. */
 function sends(count: number, busy: boolean, answer: Answer | undefined): string {
   if (busy) return "Creating…";
@@ -251,12 +332,13 @@ export function TasksSheet(props: SheetProps) {
   const { error, ask } = useSuggestion(props);
   const { failed, busy, create } = useMaking(props);
   const rows = found?.rows ?? [];
+  const team = usePeople(props);
+  const people = "error" in team ? [] : team;
   const { chosen, ready, words } = sumOf(rows);
   const over =
     failed?.answer.state === "changed" || (failed?.answer.state === "refused" && failed.answer.mayNot !== null);
   const change = (key: number, to: Partial<Row>) =>
     found && onFound({ ...found, rows: rows.map((r) => (r.key === key ? { ...r, ...to } : r)) });
-  const sprint = found && sprintOf(found);
   return (
     <SendFrame
       title={`Tasks for #${item.id}`}
@@ -291,18 +373,14 @@ export function TasksSheet(props: SheetProps) {
         </>
       )}
       {found && rows.length === 0 && <p className="kd-sheet-note">Claude found no task that is missing.</p>}
-      {rows.length > 0 && (
+      {found && rows.length > 0 && (
         <>
           <ul className="kd-split-rows">
             {rows.map((row) => (
-              <TaskRow key={row.key} {...{ row, busy: busy || over }} onRow={(to) => change(row.key, to)} />
+              <TaskRow key={row.key} {...{ row, people, busy: busy || over }} onRow={(to) => change(row.key, to)} />
             ))}
           </ul>
-          <p className="kd-sheet-note">
-            {rows.some((r) => r.hours) && "The hours are a guess from similar tasks. "}
-            Click a title or the hours to change it. The tasks go in the item's area and {sprint ?? "no sprint"}, with
-            nobody assigned.
-          </p>
+          <Hints rows={rows} sprint={sprintOf(found)} people={team} />
         </>
       )}
     </SendFrame>

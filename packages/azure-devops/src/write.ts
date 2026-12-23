@@ -419,7 +419,8 @@ export async function postChange(mover: Mover, change: Move | Edit, before: (Mov
  * tasks it had then, with those that tries before this one made.
  */
 export type NewTasks = { sprint: string; children: number[]; tasks: NewTask[] };
-type NewTask = { title: string; hours: number | null };
+/** `who` gets it, by their id; nobody when null. */
+type NewTask = { title: string; hours: number | null; who: string | null };
 
 /** `made` are the numbers of the first tasks of those asked for; the ones after them don't exist, but for an `unsure` one. */
 export type Made = { made: number[] } & (
@@ -439,7 +440,8 @@ const isNewTask = (value: unknown): value is NewTask =>
   typeof value.title === "string" &&
   value.title.trim() !== "" &&
   value.title.length <= TITLE &&
-  (value.hours === null || (Number.isFinite(value.hours) && Number(value.hours) > 0));
+  (value.hours === null || (Number.isFinite(value.hours) && Number(value.hours) > 0)) &&
+  (value.who === null || typeof value.who === "string");
 
 /** Tasks from the window, checked where they enter main. */
 export function newTasksOf(value: unknown): NewTasks {
@@ -452,8 +454,8 @@ export function newTasksOf(value: unknown): NewTasks {
     tasks.length === 0 ||
     !tasks.every(isNewTask)
   )
-    throw new Error("Tasks to make are a sprint, the tasks there are and titles with hours");
-  return { sprint, children, tasks: tasks.map(({ title, hours }) => ({ title: title.trim(), hours })) };
+    throw new Error("Tasks to make are a sprint, the tasks there are and titles with hours and people");
+  return { sprint, children, tasks: tasks.map(({ title, hours, who }) => ({ title: title.trim(), hours, who })) };
 }
 
 const parentJson = ({ item, auth, get }: Mover) => getJson(`${itemUrl(item)}?$expand=relations&${API}`, auth, get);
@@ -483,7 +485,9 @@ async function taskType({ item, auth, get }: Mover): Promise<string> {
 }
 
 /** Makes one task under the item, in its area and sprint; its number. */
-async function makeTask({ item, auth, get }: Mover, type: string, parent: Json, task: NewTask): Promise<number> {
+type Assigned = Omit<NewTask, "who"> & { account: string | null };
+
+async function makeTask({ item, auth, get }: Mover, type: string, parent: Json, task: Assigned): Promise<number> {
   const { "System.AreaPath": area, "System.IterationPath": sprint } = fieldsOf(parent);
   const add = (path: string, value: unknown) => ({ op: "add", path, value });
   const url = `${projectUrl(item)}/_apis/wit/workitems/$${encodeURIComponent(type)}?${API}`;
@@ -495,6 +499,7 @@ async function makeTask({ item, auth, get }: Mover, type: string, parent: Json, 
       add("/fields/System.AreaPath", area),
       add("/fields/System.IterationPath", sprint),
       ...(task.hours === null ? [] : [add("/fields/Microsoft.VSTS.Scheduling.RemainingWork", task.hours)]),
+      ...(task.account === null ? [] : [add("/fields/System.AssignedTo", task.account)]),
       add("/relations/-", { rel: "System.LinkTypes.Hierarchy-Reverse", url: itemUrl(item) }),
     ],
   });
@@ -506,15 +511,20 @@ async function makeTask({ item, auth, get }: Mover, type: string, parent: Json, 
 /**
  * Makes the tasks under an item as you, one after the other, and stops at the first that isn't made. One you made there
  * since you saw the item is not made again: an earlier try of it that got no answer did arrive. Throws when the item
- * can't be read first; then nothing was sent.
+ * can't be read first; then nothing was sent. `accountOf` says what someone is assigned a task by, or throws.
  */
-export async function postTasks(mover: Mover, { sprint, children, tasks }: NewTasks): Promise<Made> {
+export async function postTasks(
+  mover: Mover,
+  { sprint, children, tasks }: NewTasks,
+  accountOf: (id: string) => string,
+): Promise<Made> {
+  const assigned = tasks.map(({ who, ...task }) => ({ ...task, account: who === null ? null : accountOf(who) }));
   const parent = await parentJson(mover);
   const made: number[] = [];
   if (fieldsOf(parent)["System.IterationPath"] !== sprint) return { state: "changed", made };
   const earlier = await madeSince(mover, parent, children);
   const type = await taskType(mover);
-  for (const task of tasks) {
+  for (const task of assigned) {
     try {
       made.push(earlier.get(task.title) ?? (await makeTask(mover, type, parent, task)));
       earlier.delete(task.title);

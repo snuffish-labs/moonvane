@@ -11,6 +11,7 @@ import type {
   SprintWork,
   Team,
   TeamChoices,
+  Teammate,
   Work,
   WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
@@ -172,6 +173,7 @@ async function show(...answers: (SprintRead | Error)[]) {
     check: vi.fn(),
     history: vi.fn(),
     split: vi.fn(),
+    teammates: vi.fn(async (): Promise<Teammate[]> => []),
     createTasks: vi.fn(),
     draft: vi.fn(),
     sumUp: vi.fn(),
@@ -751,7 +753,7 @@ it("has Claude suggest the tasks of an item that has none, with T or its button,
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(items.createTasks.mock.calls[0]?.[0]).toEqual({ organization: "shop", id: 4 });
   expect(read).toHaveBeenCalledTimes(2);
-  expect(document.activeElement).toBe(row);
+  await waitFor(() => expect(document.activeElement).toBe(row));
   fireEvent.click(screen.getByRole("button", { name: /^Tasks\s+for Item 4/ }));
   expect(screen.getByRole("dialog", { name: "Tasks for #4" })).toBeTruthy();
 });

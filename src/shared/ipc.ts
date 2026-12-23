@@ -48,6 +48,7 @@ import type {
   TaskSuggestion,
   Team,
   TeamChoices,
+  Teammate,
   ThreadSuggestion,
   ViewedFile,
   Work,
@@ -565,6 +566,8 @@ export type ItemsBridge = {
   sprints(item: WorkItemKey): Promise<SprintChoice[]>;
   /** Moves an item read before to another state or sprint, as you: only Send on the sheet that shows it may. */
   move(item: WorkItemKey, move: Move): Promise<Moved>;
+  /** The people in the team you follow, who can get an item's tasks; none for an item of another project. */
+  teammates(item: WorkItemKey): Promise<Teammate[]>;
   /** Makes tasks under an item read before, as you, in order until one isn't made; only from the sheet that shows them. */
   createTasks(item: WorkItemKey, tasks: NewTasks): Promise<Made>;
   /** Changes the title or a text of an item read before, as you: only Send on the sheet that shows it may. */
