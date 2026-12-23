@@ -65,6 +65,7 @@ import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js
 import { DEFAULT_SETTINGS, type QueueOrder, vimOf } from "../shared/settings.js";
 import { dividers, resize, type Target, type Workspace } from "../shared/workspaces.js";
 import { bridge } from "./bridge.js";
+import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
@@ -159,7 +160,6 @@ const PaletteOverlay = lazy(async () => ({
 const DevOpsView = lazy(async () => ({ default: (await import("./devops/DevOpsView.js")).DevOpsView }));
 const OwnPull = lazy(async () => ({ default: (await import("./pulls/OwnPull.js")).OwnPull }));
 const PullsView = lazy(async () => ({ default: (await import("./pulls/PullsView.js")).PullsView }));
-const PlanPane = lazy(async () => ({ default: (await import("./chat/PlanPane.js")).PlanPane }));
 const ReviewSession = lazy(async () => ({ default: (await import("./pulls/ReviewSession.js")).ReviewSession }));
 const RenameSheet = lazy(async () => ({ default: (await import("./session-menu/RenameSheet.js")).RenameSheet }));
 const ReviewView = lazy(async () => ({ default: (await import("./review/ReviewView.js")).ReviewView }));
@@ -734,12 +734,7 @@ function PlanSide(props: {
   starting: boolean;
 }) {
   const { plan, open, context, ...rest } = props;
-  if (!plan || !open) return null;
-  return (
-    <Suspense fallback={null}>
-      <PlanPane plan={plan} tokens={context?.tokens ?? null} {...rest} />
-    </Suspense>
-  );
+  return plan && open ? <PlanPane plan={plan} tokens={context?.tokens ?? null} {...rest} /> : null;
 }
 
 /**
