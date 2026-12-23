@@ -27,7 +27,7 @@ import {
 } from "./cart.js";
 import { beforeCoordinator, COORDINATE_GOAL } from "./coordinator-data.js";
 import { brokenLabels } from "./labels.js";
-import { fourPulls, missingList, pullList, readingList } from "./pull-list-data.js";
+import { fourPulls, missingList, orderDiffs, pullList, readingList } from "./pull-list-data.js";
 import { settingsStub } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 
@@ -1253,6 +1253,7 @@ const listData: BridgeData = {
   waiting: [],
   inbox: { state: "synced", at: new Date(now - 60_000).toISOString(), pulls: pullList(now), failures: [], error: null },
   diffs: [],
+  pullDiffs: orderDiffs,
 };
 
 /** The list as each state of the sync leaves it (the canvas' page "Waiting, empty and broken"). */
@@ -2460,6 +2461,7 @@ describe("an open pull request at other widths beside its board", () => {
       // Beside the list where there is room, else under its row.
       const panel = page.locator(".kd-pull-panel");
       await (width > 2000 ? panel : page.locator(".kd-list-body")).waitFor();
+      if (board === "PL-list-ultrawide") await expect.poll(() => panel.locator(".kd-tour-code").count()).toBe(3);
       expect([await panel.count(), await page.locator(".kd-list-body").count()]).toEqual(
         width > 2000 ? [1, 0] : [0, 1],
       );
