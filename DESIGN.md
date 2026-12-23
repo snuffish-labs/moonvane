@@ -225,6 +225,13 @@ The set `/ds-make` builds first. All sizes come from the scales above.
   note, then the answers right-aligned with the primary (Allow, Trust) last, in Needs you with its ⌘↵
   chip. Deny… swaps the row for a note field, Back and Deny.
 
+### Asked in the chat
+
+The quiet group in Needs you (board [*5A*](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp#artboard-P5A)), under the cards and the same caps heading as *Your reviews*, with its count.
+
+- A row has the queue's row edge and `--radius-1`, inset `--space-2` `--space-3`: a `--icon-sm` speech bubble in `--info` (`--stroke-3`), never a ring, since a ring counts. The question in quotes in `--text-md` weight 600, which wraps, and under it `session · asked 11:02 · waits 2h 10m` in `--text-base` `--fg-2`.
+- The open row is on `--pick-surface` with a `--pick` edge, and has a primary Answer (`↵`) under its words.
+
 ### Question card
 
 A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat the same question stands in the
@@ -318,6 +325,7 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 
 - Three lines in the 240px sidebar: 14px ring, session name `--text-sm` weight 600, then status and age in mono `--text-xs` `--fg-2` (`Question · 2m`), then the project path in mono `--text-xs` `--fg-3` (`--fg-2` when selected). `⌘1`–`⌘9` at the right.
 - What isn't committed or pushed ends the path line, at the right (board [*Small counts*](https://claude.ai/artifact/Fe6tLuWVUjcX5hNhB3xhnx)): a pencil and the number of files, then an arrow up and the number of commits, in the line's own size in `--fg`, icons 1em with `--stroke-2` lines, `--space-half` before each number and `--space-2` between the two. Hovering one says it in words. A 0 isn't drawn, `?` after the pencil means git couldn't be read, and a long path is cut before they are. The ring stays as it is: this waits on nobody.
+- A done session whose work MoonVane could check says how, in place of the age (board [*2A*](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp#artboard-P2A)): a tick or a cross, 1em with `--stroke-2` lines and `--space-1` before the words, which wrap beside it, then `Done · tests ran after the last edit, 212 passed` in `--done`, `Done · no test run since the last edit` in `--waiting` or `Done · the last test run failed` in `--error`. A run whose output doesn't say how it went keeps the tick and stays `--fg-2`: `Done · tests ran after the last edit`. The line wraps rather than being cut. On a hovered or selected row the words are `--fg-2`, since `--done` and `--waiting` fall under 4.5:1 on Latte's `--surface-high`, and the mark keeps its colour.
 - Selected: `--surface-high` fill. Rows are separated by a `--line` hairline.
 - A plan's row (one for all its phases) starts its name with the plan strip's 14px link icon in `--fg-2`, `--space-1` before the name, and its status line with the phase: `Phase 2/5 · Done · 1m`.
 - A review session's row starts its name with a 14px pull request icon in `--fg-2`, `--space-1` before the name. Its status line has no age and wraps to a second line rather than being cut: `Reviewing · 12 of 40 files · 3 drafts`. The third line is `repository @ branch`.

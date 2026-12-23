@@ -4,8 +4,9 @@
 
 import { existsSync } from "node:fs";
 import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed, WorkItemKey } from "@moonvane/azure-devops/protocol";
-import { type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@moonvane/core/protocol";
+import { type ChatQuestion, type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
+import type { Checked } from "../../shared/test-runs.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 
 /**
@@ -77,6 +78,8 @@ export type SessionInfo = {
   pull?: ReviewPull;
   /** Your own pull request it works on, kept across restarts and launches; absent for any other session. */
   own?: ReviewPull;
+  /** What Claude asks in the chat and waits to hear on; absent while it asks nothing there. */
+  asked?: ChatQuestion;
   /** A push came to that pull request, and you haven't opened the session since. */
   push?: ReviewPush;
   /** Claude is reading a push for it now. */
@@ -87,6 +90,8 @@ export type SessionInfo = {
   unpushed?: Unpushed | null;
   /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
   workLeft?: Unpushed | null;
+  /** How a done session's work was checked, read from its transcript; null when it edited nothing or that can't be read, absent until it is read. */
+  checked?: Checked | null;
   /** The work item it was started from, kept across restarts and launches; absent for any other session. */
   item?: SessionItem;
 };
@@ -498,7 +503,7 @@ export class Sessions {
     entry.telling = null;
     entry.head = news.head;
     if (news.push && !entry.info.ended) {
-      const { done: _, ...info } = entry.info;
+      const { done: _, checked: _how, ...info } = entry.info;
       entry.info = { ...info, push: news.push };
     }
     this.changed();
@@ -572,7 +577,7 @@ export class Sessions {
   /** Mark done (⌘D) and Mark not done: whether the session's work is finished. It keeps running either way. */
   markDone(id: string, done: boolean): void {
     const entry = this.entry(id);
-    const { done: _old, doneByClaude: _by, push: _seen, ...info } = entry.info;
+    const { done: _old, doneByClaude: _by, checked: _how, push: _seen, ...info } = entry.info;
     entry.claimed = false;
     entry.info = { ...info, ...marked(done) };
     this.changed();
@@ -632,7 +637,7 @@ export class Sessions {
   /** Claude has work again, so what it said of the work before no longer holds. */
   private onWork(entry: Entry): void {
     entry.claimed = false;
-    const { done: _, doneByClaude, ...info } = entry.info;
+    const { done: _, doneByClaude, checked: _how, ...info } = entry.info;
     if (doneByClaude === undefined) return;
     entry.info = info;
     this.changed();
@@ -649,6 +654,14 @@ export class Sessions {
       changed = true;
     }
     if (changed) this.changed();
+  }
+
+  /** Notes on a done session how its work was checked; a session no longer done, or gone, is left be. */
+  noteChecked(id: string, checked: Checked | null): void {
+    const entry = this.entries.get(id);
+    if (!entry?.info.done || JSON.stringify(entry.info.checked) === JSON.stringify(checked)) return;
+    entry.info = { ...entry.info, checked };
+    this.changed();
   }
 
   /** Finish review sent the review of `pull`: its session, if it has one, is marked done until the next push. */
@@ -735,7 +748,7 @@ export class Sessions {
   }
 
   private spawn(entry: Entry): Promise<void> {
-    const { exitCode: _code, error: _error, readingPush: _reading, ...info } = entry.info;
+    const { exitCode: _code, error: _error, readingPush: _reading, asked: _asked, ...info } = entry.info;
     const { id, cwd } = info;
     entry.stopping = false;
     entry.telling = null;
@@ -821,6 +834,17 @@ export class Sessions {
     });
   }
 
+  /** How the session's work goes: its turns, what Claude said of them, and what it asks at their end. */
+  private onProgress(entry: Entry, msg: HostMsg): void {
+    if (msg.type === "turn" || msg.type === "idle") entry.turning = msg.type === "turn";
+    if (msg.type === "work") this.onWork(entry);
+    if (msg.type === "work-done") entry.claimed = true;
+    if (msg.type !== "asked") return;
+    const { asked: _, ...info } = entry.info;
+    entry.info = msg.asked ? { ...info, asked: msg.asked } : info;
+    this.changed();
+  }
+
   private onHostMessage(entry: Entry, child: SessionProcess, data: unknown, onReady: () => void): void {
     const { id } = entry.info;
     if (this.entries.get(id) !== entry || entry.child !== child) return;
@@ -839,9 +863,7 @@ export class Sessions {
       this.changed();
     }
     if (msg.type === "told") this.onTold(entry, msg.id);
-    if (msg.type === "turn" || msg.type === "idle") entry.turning = msg.type === "turn";
-    if (msg.type === "work") this.onWork(entry);
-    if (msg.type === "work-done") entry.claimed = true;
+    this.onProgress(entry, msg);
     if (msg.type === "ready") {
       onReady();
       if (entry.info.state !== "running") return;

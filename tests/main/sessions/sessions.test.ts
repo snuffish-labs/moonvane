@@ -629,6 +629,25 @@ describe("Sessions", () => {
     expect(() => sessions.markDone("9", true)).toThrow("No session 9");
   });
 
+  it("keeps what Claude asks in the chat until it is answered, or a new process says it again", async () => {
+    const { sessions, last } = setup();
+    const started = sessions.start("/work", null);
+    last().ready();
+    await started;
+    const asked = { question: "Which one?", at: 7 };
+    last().emit("message", { type: "asked", asked });
+    expect(sessions.list()).toMatchObject([{ asked }]);
+    last().emit("message", { type: "asked", asked: null });
+    expect(sessions.list()[0]).not.toHaveProperty("asked");
+    last().emit("message", { type: "asked", asked });
+    const again = sessions.restart("1");
+    last().emit("exit", 0);
+    await vi.waitFor(() => expect(sessions.list()[0]?.state).toBe("starting"));
+    expect(sessions.list()[0]).not.toHaveProperty("asked");
+    last().ready();
+    await again;
+  });
+
   describe("marking a session done because Claude said so", () => {
     /** A running session whose turn ended after Claude said its work is finished. */
     async function finished() {
@@ -924,6 +943,29 @@ describe("Sessions", () => {
     expect(left()).toEqual([null, null, undefined]);
     sessions.noteWorkLeft("/work", { files: 0, commits: 0 });
     expect(sessions.list().some((s) => "workLeft" in s)).toBe(false);
+  });
+
+  it("notes how a done session's work was checked, and forgets it with the mark", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work", null);
+    last().ready();
+    await started;
+    const checked = () => sessions.list()[0]?.checked;
+    sessions.noteChecked("1", { tests: "none" });
+    expect(sessions.list()[0]).not.toHaveProperty("checked");
+    sessions.markDone("1", true);
+    sessions.noteChecked("1", { tests: "passed", count: 212 });
+    expect(checked()).toEqual({ tests: "passed", count: 212 });
+    // The same again tells no window.
+    const told = lists.length;
+    sessions.noteChecked("1", { tests: "passed", count: 212 });
+    expect(lists).toHaveLength(told);
+    sessions.noteChecked("1", null);
+    expect(checked()).toBeNull();
+    sessions.markDone("1", false);
+    expect(sessions.list()[0]).not.toHaveProperty("checked");
+    // A session archived while its transcript was read.
+    sessions.noteChecked("9", { tests: "none" });
   });
 
   it("errors on a session it doesn't know", async () => {

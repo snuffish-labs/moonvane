@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from "react";
+import type { Checked } from "../../shared/test-runs.js";
 import { Kbd } from "./Kbd.js";
 import { type RingState, StatusRing } from "./StatusRing.js";
 
@@ -12,6 +13,8 @@ interface SessionRowProps {
   status: string;
   age: string;
   path: string;
+  /** How a done session's work was checked: said after the status, in place of the age. */
+  checked?: Checked | undefined;
   /** What the folder holds that isn't committed or pushed; absent for nothing. */
   workLeft?: WorkLeft | undefined;
   /** A plan's row (plan HO3a): its name starts with the plan strip's link icon. */
@@ -70,9 +73,50 @@ export function PathLine({ path, workLeft }: { path: string; workLeft: WorkLeft 
   );
 }
 
+const TICK = "M2.5 7.4l2.9 2.8 6.1-6.4";
+const CROSS = "M3.5 3.5l7 7M10.5 3.5l-7 7";
+
+/** What a done row says of how its work was checked, as MoonVane read it from the session's record. */
+function checkedWords(checked: Checked): string {
+  if (checked.tests === "none") return "no test run since the last edit";
+  if (checked.tests === "failed") return "the last test run failed";
+  // A run whose output MoonVane can't count ran, which is all it knows.
+  const passed = checked.tests === "passed" ? `, ${checked.count} passed` : "";
+  return `tests ran after the last edit${passed}`;
+}
+
+interface StatusLineProps {
+  status: string;
+  age: string;
+  /** A pull request's session: what it says shows whole, and a review's has no age. */
+  pull?: boolean | undefined;
+  own?: boolean | undefined;
+  checked?: Checked | undefined;
+}
+
+/** A row's second line: status and age, or how a done session's work was checked, after a tick or a cross. */
+export function StatusLine({ status, age, pull, own, checked }: StatusLineProps) {
+  if (!checked) {
+    return (
+      <span className="kd-session-status" data-wrap={pull || own || undefined}>
+        {pull ? status : `${status} · ${age}`}
+      </span>
+    );
+  }
+  return (
+    <span className="kd-session-status" data-wrap data-checked={checked.tests}>
+      <svg viewBox="0 0 14 14" aria-hidden="true">
+        <path d={checked.tests === "passed" || checked.tests === "ran" ? TICK : CROSS} />
+      </svg>
+      {`${status} · ${checkedWords(checked)}`}
+    </span>
+  );
+}
+
 /** Three lines in the sidebar: name, status and age, project path. */
 export function SessionRow(props: SessionRowProps) {
-  const { name, state, status, age, path, workLeft, plan, pull, own, selected, kbd, onSelect, onKeyDown } = props;
+  const { name, state, status, age, path, checked, workLeft, plan, pull, own, selected, kbd, onSelect, onKeyDown } =
+    props;
   return (
     <button
       type="button"
@@ -94,9 +138,7 @@ export function SessionRow(props: SessionRowProps) {
         {name}
       </span>
       {kbd && <Kbd keys={kbd} />}
-      <span className="kd-session-status" data-wrap={pull || own || undefined}>
-        {pull ? status : `${status} · ${age}`}
-      </span>
+      <StatusLine status={status} age={age} pull={pull} own={own} checked={checked} />
       <PathLine path={path} workLeft={workLeft} />
     </button>
   );

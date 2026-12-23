@@ -933,6 +933,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <NeedsYou
         mentions={[]}
         builds={[]}
+        asked={[]}
+        onAnswerInChat={() => undefined}
         buildsTrouble={null}
         onFix={() => undefined}
         onOpenItem={() => undefined}
@@ -1040,6 +1042,26 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           status="Idle"
           age="3h"
           path="~/dotfiles"
+          selected={false}
+          onSelect={() => undefined}
+        />
+        <SessionRow
+          name="Earlier filters"
+          state="done"
+          status="Done"
+          age="1h"
+          path="~/src/moonvane"
+          checked={{ tests: "passed", count: 212 }}
+          selected={false}
+          onSelect={() => undefined}
+        />
+        <SessionRow
+          name="Sidebar counts"
+          state="done"
+          status="Done"
+          age="2h"
+          path="~/src/moonvane"
+          checked={{ tests: "none" }}
           selected={false}
           onSelect={() => undefined}
         />

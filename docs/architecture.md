@@ -212,6 +212,12 @@ isn't. Each time `WorkLeft` has read the folders,
 to commit or push, so a push you make later still marks it. The mark carries its time as `doneByClaude`, and the next
 `work` takes it off ([decision 0063](decisions/0063-a-session-marks-itself-done.md)).
 
+**How a done session was checked.** `DoneChecks` (`src/main/sessions/done-checks.ts`) reads a done session's transcript,
+when it is marked and again after each turn it ends while done, and `Sessions.noteChecked` puts the answer on the list
+for the row. `checkedOf` (`src/main/plans/phase-checks.ts`) says whether a test run started after the last edit that went
+through, and how it ended; only the session's own edit tools and Bash calls count, not a subagent's. The answer isn't
+saved: a launch reads each done session again. A transcript that can't be read is logged, and the row says only Done.
+
 **Folders main accepts.** Main starts a session, runs a plan or reads a folder's settings only in a folder it handed
 the page itself (`KnownFolders` in `src/main/app/shell.ts`): one from the folder picker, a dropped folder, a recent folder,
 one from History or a session's own. Any other path is refused, even one that exists, so a compromised page can't
@@ -330,6 +336,10 @@ Pushes to the pull requests you review, new mentions of you on work items, faile
 branches, and comments from reviewers on your own, join
 the queue's counts and alerts too: `Alerts` reads a session's waiting `push` from the session list, and main passes it
 the `AzureDevOps` class's new mentions, failed builds and `comments()`; see [Azure DevOps](#azure-devops).
+
+A question Claude asks as plain text at the end of a turn is not in the queue. The host finds it in its transcript
+(core's `chat-question.ts`) and posts `asked` whenever it changes, `Sessions` keeps it on the session's `SessionInfo`,
+and the window lists it from there, so no count or alert sees it ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)).
 
 ### Alerts
 

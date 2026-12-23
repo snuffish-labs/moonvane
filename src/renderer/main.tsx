@@ -17,6 +17,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import type { ReviewAsk } from "./review/ReviewView.js";
 import { type SettingMsg, sessionShortcuts } from "./session/types.js";
@@ -114,6 +115,7 @@ import {
 } from "./window/actions.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { ErrorBanner } from "./window/ErrorBanner.js";
+import { focusMessageBoxOf } from "./window/focus.js";
 import { stageShows, uncoverChat, useEscRestores } from "./window/maximize.js";
 import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
@@ -121,6 +123,7 @@ import { type Maximize, type PaneIntent, placeKey } from "./window/pane-keys.js"
 import type { RowActions } from "./window/row-menu.js";
 import {
   ageOf,
+  askedInChats,
   commentsOn,
   folderName,
   nameOf,
@@ -582,6 +585,8 @@ function useRows(
         stopped: s.info.state !== "running",
         starting: s.starting,
         ...(s.info.item && { item: s.info.item }),
+        // A card, a screen or a turn in a done session shows instead of Done, and so instead of how it was checked.
+        ...(s.info.checked && s.status === "Done" && { checked: s.info.checked }),
         // Once its pull request ended, the status line says it in words.
         ...(s.info.workLeft !== undefined && !s.info.ended && { workLeft: s.info.workLeft }),
       };
@@ -1373,6 +1378,10 @@ function App({ views }: { views: SessionViews }) {
       .discussions.setAside({ organization, id, comment: comment.id, aside })
       .catch((err: unknown) => setNotice(`Couldn't set #${id} aside: ${errorText(err)}`));
   const pushes = waitingPushes(sessions.map((s) => s.info));
+  const asked = askedInChats(
+    sessions.map((s) => s.info),
+    [...queue.waiting, ...queue.sending],
+  );
   // The decision History opens on from the palette. Each ask counts up, so an open History starts over on it.
   const [openDecision, setOpenDecision] = useState<{ ask: number; decision: PastDecision | null }>({
     ask: 0,
@@ -1424,7 +1433,8 @@ function App({ views }: { views: SessionViews }) {
   // From another app (⌥⌘J) the card open in Needs you hasn't been seen since, so it is where the window lands.
   // A card named from outside (the menu bar) opens itself while it waits.
   const next = (fromElsewhere = false, cardId: string | null = null) => {
-    const entries = entriesOf(queue.waiting, mentions, builds);
+    // What Claude asked in a chat is quiet: it never brings you here from another app.
+    const entries = entriesOf(queue.waiting, mentions, builds, fromElsewhere ? [] : asked);
     const named = entries.find((w) => w.card.id === cardId);
     const to = fromElsewhere
       ? (named ?? landingCard(entries, filter, openCard))
@@ -1656,6 +1666,13 @@ function App({ views }: { views: SessionViews }) {
     setReviewing(false);
     setPicked(id);
   };
+  const answerInChat = (id: string) => {
+    // Shown before its message box is looked for.
+    flushSync(() => showChat(id));
+    uncoverChat();
+    const main = document.querySelector("main");
+    if (main) focusMessageBoxOf(main, id);
+  };
   const steps = useStartStep(views, showChat, setNotice);
   const yours = yoursActions(views, sessions, showChat, setNotice);
   const [pullAsk, setPullAsk] = useState<PullAsk | null>(null);
@@ -1864,6 +1881,8 @@ function App({ views }: { views: SessionViews }) {
           pushes={pushes}
           mentions={mentions}
           builds={builds}
+          asked={asked}
+          onAnswerInChat={answerInChat}
           buildsTrouble={buildsTrouble(buildsRead)}
           onFix={(build, step) => startFix(build, step, null)}
           onNotNow={(d) => setAside(d, true)}

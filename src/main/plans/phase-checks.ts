@@ -1,10 +1,11 @@
-// MoonVane's own checks when a phase of a plan ends (plan M4, HO2c): read from the session's transcript, its git
-// folder and its pull request, not taken from Claude. No Electron import, so tests run them on real folders.
+// MoonVane's own checks when a phase of a plan ends (plan M4, HO2c) or a session is marked done (plan AW1): read from
+// the session's transcript, its git folder and its pull request, not taken from Claude. No Electron import, so tests
+// run them on real folders.
 
 import { execFile } from "node:child_process";
 import type { Pull } from "@moonvane/azure-devops/protocol";
 import type { OpenPull, TestRun } from "@moonvane/core";
-import { isTestCommand, testCounts } from "../../shared/test-runs.js";
+import { type Checked, isTestCommand, testCounts } from "../../shared/test-runs.js";
 
 /**
  * A phase that ended, with MoonVane's checks: the plan file (its name) ticks it, the last test run, how many paths are uncommitted,
@@ -79,6 +80,49 @@ export function lastTestRun(transcript: string): TestRun | null {
     };
   }
   return last;
+}
+
+/** The tools Claude changes a file with, as the chat counts them. */
+const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
+
+const isEdit = (block: Block) => block.type === "tool_use" && typeof block.name === "string" && EDITS.has(block.name);
+
+/** How a test run ended, from its result; `count` is null where its output doesn't say for sure. */
+function endOf(result: Block): { failed: boolean; count: number | null } {
+  const counts = testCounts(textOf(result.content));
+  // A run piped through `tail` exits 0 whatever the tests did, so its own count of failures says it too.
+  return { failed: result.is_error === true || (counts?.failed ?? 0) > 0, count: counts?.passed ?? null };
+}
+
+/** What a row says of the last test run that started after the last edit. */
+function ranOf({ failed, count }: { failed: boolean; count: number | null }): Checked {
+  if (failed) return { tests: "failed" };
+  // Exit 0 alone isn't a pass: a pipe hides the runner's own exit code.
+  return count === null ? { tests: "ran" } : { tests: "passed", count };
+}
+
+/**
+ * How the work in a transcript was checked, for a done session's row (plan AW1): whether a test run started after the
+ * last edit that went through, and how it ended. Null when the session edited nothing, so there is nothing to check.
+ */
+export function checkedOf(transcript: string): Checked | null {
+  const edits = new Set<unknown>();
+  const started = new Map<unknown, number>();
+  let step = 0;
+  let edited = 0;
+  // No run yet counts as one from before every edit.
+  let last = { started: 0, failed: false, count: null as number | null };
+  for (const { block } of blocksOf(transcript)) {
+    step += 1;
+    if (isEdit(block)) edits.add(block.id);
+    if (testCommand(block) !== null) started.set(block.id, step);
+    if (block.type !== "tool_result") continue;
+    if (edits.has(block.tool_use_id) && block.is_error !== true) edited = step;
+    const run = started.get(block.tool_use_id);
+    if (run !== undefined) last = { started: run, ...endOf(block) };
+  }
+  if (edited === 0) return null;
+  return last.started < edited ? { tests: "none" } : ranOf(last);
 }
 
 function run(cwd: string, file: string, args: string[]): Promise<{ out: string; err: string; code: number | null }> {

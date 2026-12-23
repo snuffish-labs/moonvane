@@ -28,6 +28,7 @@ import {
   workItemKeyOf,
 } from "@moonvane/azure-devops";
 import type { InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
+import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
 import { listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
@@ -97,6 +98,7 @@ import {
   yourPulls as yourPullsOf,
 } from "./pulls/main-pulls.js";
 import { pullChecks } from "./pulls/pull-checks.js";
+import { DoneChecks } from "./sessions/done-checks.js";
 import { serveSessions } from "./sessions/main-sessions.js";
 import { hasStart, Reviews } from "./sessions/review.js";
 import { KILL_MS, SessionPool } from "./sessions/session-pool.js";
@@ -531,6 +533,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         needsYou.onHostMessage(id, msg);
         fromHost(all, id, msg);
         if (msg.type === "ready" || msg.type === "idle") void workLeft.look();
+        if (msg.type === "idle") doneChecks.turnEnded(id);
       },
       badMessage(id, data) {
         log.warn(`ignored a message from the session in ${id}: ${JSON.stringify(data).slice(0, 200)}`);
@@ -545,6 +548,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         for (const id of describeGen.keys()) if (!activeIds.has(id)) describeGen.delete(id);
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
+        doneChecks.look();
         win?.webContents.send(SESSIONS_CHANGED, list);
         panel?.webContents.send(SESSIONS_CHANGED, list);
         workspaceStore.syncSessions(all);
@@ -762,6 +766,15 @@ const workLeft = new WorkLeft({
   failed: (cwd, err) => log.error(`reading what isn't committed or pushed in ${cwd}`, err),
   settled: () => sessions?.markFinished((id) => needsYou.waiting.some((w) => w.sessionId === id)),
   inFront: () => !quitting && win?.isFocused() === true,
+});
+
+/** How each done session's work was checked, for its row (plan AW1). */
+const doneChecks = new DoneChecks({
+  sessions: () => sessions?.list() ?? [],
+  claudeSession: (id) => sessions?.claudeSession(id) ?? null,
+  projects: PROJECTS_ROOT,
+  note: (id, checked) => sessions?.noteChecked(id, checked),
+  failed: (id, err) => log.error(`reading how session ${id}'s work was checked`, err),
 });
 
 /** Every active `askHost` utilityProcess (handoffs, Ask phase N, PR reads and PR questions), killed on quit. */
