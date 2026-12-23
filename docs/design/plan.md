@@ -1316,7 +1316,7 @@ side.
 - **RZ2.** The chat and the stage, pinned surfaces and the Plan pane
   ([#1285](https://github.com/snuffish-labs/moonvane/issues/1285)).
 
-- **RZ3.** The panels in a review
+- ✓ **RZ3.** The panels in a review
   ([#1286](https://github.com/snuffish-labs/moonvane/issues/1286)).
 
 - ✓ **RZ4.** History, the pull request list and DevOps

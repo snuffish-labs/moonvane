@@ -41,6 +41,7 @@ import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { useFileInView } from "./in-view.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
 import { useNear } from "./near.js";
+import { ReviewBody } from "./panels.js";
 import { WithRuler } from "./Ruler.js";
 import { backToWriting, commentOnSelection, usePickRange } from "./range.js";
 import { splitRows } from "./split.js";
@@ -393,16 +394,22 @@ export function ReviewView(props: ReviewProps) {
         </EmptyState>
       )}
       {files.length > 0 && (
-        <div className="kd-review-body">
-          <FileList
-            files={files}
-            isViewed={(f) => isViewed(viewed, f)}
-            isChanged={(f) => isChanged(viewed, f)}
-            onToggleViewed={toggle}
-            onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
-            filter={filter}
-            mac={mac}
-          />
+        <ReviewBody
+          files={
+            <FileList
+              files={files}
+              isViewed={(f) => isViewed(viewed, f)}
+              isChanged={(f) => isChanged(viewed, f)}
+              onToggleViewed={toggle}
+              onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
+              filter={filter}
+              mac={mac}
+            />
+          }
+          filesShown
+          rail={null}
+          railShown={false}
+        >
           <div className="kd-review-main">
             <WithRuler file={inView.file} notes={drafts.map((d) => ({ ...d, kind: "draft" }))} whole={inView.whole}>
               <section
@@ -449,7 +456,7 @@ export function ReviewView(props: ReviewProps) {
               ))}
             </footer>
           </div>
-        </div>
+        </ReviewBody>
       )}
     </section>
   );

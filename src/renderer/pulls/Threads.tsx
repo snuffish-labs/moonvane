@@ -10,6 +10,7 @@ import { bridge } from "../bridge.js";
 import { commentPreview } from "../chat/markdown-profiles.js";
 import { linesOf } from "../review/comments.js";
 import { useColours } from "../review/highlight.js";
+import { LIST, useSidePanel } from "../review/panels.js";
 import { nextTab } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
 import { type PullDraft, readSettles, writeSettles } from "./drafts.js";
@@ -265,6 +266,7 @@ export function ThreadsTab(props: {
   const [picked, setPicked] = useState<number | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
+  const list = useSidePanel(root, LIST);
   useEffect(() => root.current?.focus(), []);
 
   const openInEditor = openWithError(onOpenFile, setOpenError);
@@ -387,7 +389,14 @@ export function ThreadsTab(props: {
   // Coloured as Files colours them: from the hunks, as the whole file isn't read here.
   const colours = useColours(files.find((f) => f.path === current?.path) ?? null, null);
   return (
-    <section ref={root} className="kd-threads" aria-label="Threads tab" tabIndex={-1} onKeyDown={onKeyDown}>
+    <section
+      ref={root}
+      className="kd-threads"
+      style={list.style}
+      aria-label="Threads tab"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+    >
       <nav className="kd-threads-list" aria-label="Threads">
         <div className="kd-threads-filters">
           <fieldset className="kd-review-scopes">
@@ -441,6 +450,7 @@ export function ThreadsTab(props: {
         )}
         {shown.length === 0 && newThreads.length === 0 && <p className="kd-pulls-note">No threads here.</p>}
       </nav>
+      {list.divider}
       {current && (
         <section className="kd-threads-open" aria-label={`Thread on ${placeOf(current.path, current.line)}`}>
           <header className="kd-threads-open-head">

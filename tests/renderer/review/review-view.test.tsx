@@ -3,6 +3,7 @@
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import "../../helpers/setup-ui-sdk.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 
 afterEach(cleanup);

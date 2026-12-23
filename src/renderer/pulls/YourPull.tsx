@@ -13,6 +13,7 @@ import { Spark } from "../../ui/components/Spark.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey } from "../keys.js";
+import { REVIEWERS, WithSidePanel } from "../review/panels.js";
 import { FileDiffView } from "../review/ReviewView.js";
 import { Avatar } from "./Avatar.js";
 import { isOpen } from "./open-threads.js";
@@ -295,7 +296,41 @@ export function YourPull(props: {
           Files{"files" in pull.stats ? ` · ${pull.stats.files}` : ""}
         </button>
       </div>
-      <div className="kd-yours-body">
+      <WithSidePanel
+        panel={REVIEWERS}
+        className="kd-yours-body"
+        aside={
+          <aside className="kd-yours-side" aria-label="Reviewers">
+            <h3 className="kd-pulls-caps">Reviewers</h3>
+            {pull.reviewers.length === 0 && <p className="kd-yours-none">No one is asked to review yet.</p>}
+            <ul className="kd-yours-reviewers">
+              {pull.reviewers.map((r) => (
+                <li key={r.id} className="kd-yours-reviewer">
+                  <Avatar name={r.name} avatar={r.avatar} />
+                  <b>{r.name}</b>
+                  <span className="kd-yours-vote" data-tone={VOTE[r.vote].tone}>
+                    {VOTE[r.vote].text}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <h3 className="kd-pulls-caps">When you are done</h3>
+            <p className="kd-yours-done">
+              Push the fixes, reply to the rest, then ask the reviewers for a new look. Nothing goes to Azure DevOps
+              before you press.
+            </p>
+            <PushFixes pull={pull} actions={actions} />
+            <Button
+              variant="secondary"
+              kbd={modKey(isMac(), "R", true)}
+              disabled={loaded.state !== "ready"}
+              onClick={() => setAsking(true)}
+            >
+              Ask for re-review
+            </Button>
+          </aside>
+        }
+      >
         {shown === "files" && <YourFiles pull={pull} diff={props.diff} lines={props.lines} openFile={openInCheckout} />}
         <div className="kd-yours-main" hidden={shown !== "comments"}>
           {loaded.state === "loading" && <p className="kd-pulls-note">Reading the reviewers' threads…</p>}
@@ -350,36 +385,7 @@ export function YourPull(props: {
             </>
           )}
         </div>
-        <aside className="kd-yours-side" aria-label="Reviewers">
-          <h3 className="kd-pulls-caps">Reviewers</h3>
-          {pull.reviewers.length === 0 && <p className="kd-yours-none">No one is asked to review yet.</p>}
-          <ul className="kd-yours-reviewers">
-            {pull.reviewers.map((r) => (
-              <li key={r.id} className="kd-yours-reviewer">
-                <Avatar name={r.name} avatar={r.avatar} />
-                <b>{r.name}</b>
-                <span className="kd-yours-vote" data-tone={VOTE[r.vote].tone}>
-                  {VOTE[r.vote].text}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <h3 className="kd-pulls-caps">When you are done</h3>
-          <p className="kd-yours-done">
-            Push the fixes, reply to the rest, then ask the reviewers for a new look. Nothing goes to Azure DevOps
-            before you press.
-          </p>
-          <PushFixes pull={pull} actions={actions} />
-          <Button
-            variant="secondary"
-            kbd={modKey(isMac(), "R", true)}
-            disabled={loaded.state !== "ready"}
-            onClick={() => setAsking(true)}
-          >
-            Ask for re-review
-          </Button>
-        </aside>
-      </div>
+      </WithSidePanel>
       {asking && loaded.state === "ready" && (
         <ReReviewSheet
           pull={pull}

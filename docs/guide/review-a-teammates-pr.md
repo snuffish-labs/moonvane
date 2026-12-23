@@ -197,6 +197,9 @@ Your drafts stay in MoonVane until you post them, even after a restart. Nobody e
 The foot of the review lists the keys for what has the focus, at most six: a suggestion's A, E, X and N, a line's
 ↵ to comment, the walkthrough's ↵ and V. Press `?` for every key the review answers to.
 
+Drag the edge of the file tree or the context rail to give it more or less room, or focus the edge with Tab and use the
+arrow keys. A double-click puts it back. The lists on Threads and Iterations and the column on Overview work the same.
+
 ## Settle threads
 
 On the Threads tab, [ and ] step through **Open**, **Resolved** and **All**, and J and K pick a thread. Here R replies and X resolves the thread. **Won't fix** closes it
