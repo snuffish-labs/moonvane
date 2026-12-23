@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -312,6 +312,71 @@ describe("Reviews", () => {
       expect(paths(await reviews.diff("1", "session"))).toEqual(["claude.txt"]);
     });
 
+    it.each(["--squash", "--no-ff"] as const)(
+      "keeps the session's work when someone else committed to its pull request too, merged with %s",
+      async (how) => {
+        const { cwd, theirs } = clones();
+        const reviews = new Reviews();
+        await reviews.track("1", cwd);
+        git(cwd, "switch", "-q", "-c", "feature");
+        writeFileSync(join(cwd, "claude.txt"), "1\n");
+        commit(cwd, "work");
+        git(cwd, "push", "-q", "origin", "feature");
+        git(theirs, "fetch", "-q", "origin");
+        git(theirs, "switch", "-q", "feature");
+        writeFileSync(join(theirs, "bot.txt"), "formatted\n");
+        commit(theirs, "format");
+        git(theirs, "push", "-q", "origin", "feature");
+        git(theirs, "switch", "-q", "main");
+        merge(theirs, how);
+        git(cwd, "switch", "-q", "main");
+        git(cwd, "pull", "-q", "--ff-only");
+        expect(paths(await reviews.diff("1", "session"))).toContain("claude.txt");
+      },
+    );
+
+    it("keeps a pull request that was rebased onto main, though its commits change the same line", async () => {
+      const { cwd, theirs } = clones();
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      git(cwd, "switch", "-q", "-c", "feature");
+      writeFileSync(join(cwd, "a.txt"), "one\n");
+      commit(cwd, "first");
+      writeFileSync(join(cwd, "a.txt"), "two\n");
+      writeFileSync(join(cwd, "claude.txt"), "1\n");
+      commit(cwd, "second");
+      git(cwd, "push", "-q", "origin", "feature");
+      land(theirs, { "theirs.txt": "theirs\n" });
+      git(theirs, "fetch", "-q", "origin");
+      git(theirs, "cherry-pick", "origin/feature~1", "origin/feature");
+      git(theirs, "push", "-q", "origin", "main");
+      git(cwd, "switch", "-q", "main");
+      git(cwd, "pull", "-q", "--ff-only");
+      expect(paths(await reviews.diff("1", "session"))).toEqual(["a.txt", "claude.txt"]);
+    });
+
+    it("shows everything where git keeps no record of what was committed here", async () => {
+      const { cwd } = clones();
+      git(cwd, "config", "core.logAllRefUpdates", "false");
+      rmSync(join(cwd, ".git", "logs"), { recursive: true });
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      writeFileSync(join(cwd, "claude.txt"), "1\n");
+      commit(cwd, "work");
+      git(cwd, "push", "-q", "origin", "main");
+      expect(paths(await reviews.diff("1", "session"))).toEqual(["claude.txt"]);
+    });
+
+    it("leaves out a commit a cherry-pick only moved to", async () => {
+      const { cwd, theirs } = clones();
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      land(theirs, { "theirs.txt": "theirs\n" });
+      git(cwd, "fetch", "-q");
+      git(cwd, "cherry-pick", "--ff", "origin/main");
+      expect(paths(await reviews.diff("1", "session"))).toEqual([]);
+    });
+
     it("shows a file main renamed as renamed where the two clash", async () => {
       const { cwd, theirs } = clones();
       writeFileSync(join(cwd, "shared.txt"), "mine\n2\n3\n4\n5\n6\n7\n8\n9\n");
@@ -325,13 +390,16 @@ describe("Reviews", () => {
       expect(files.map((f) => [f.oldPath, f.path, f.added, f.removed])).toEqual([["shared.txt", "moved.txt", 1, 1]]);
     });
 
-    it("shows a file whole where what came in clashes with what the folder held at the start", async () => {
+    it.each([".", "sub"])("shows a file whole where what came in clashes with the start, from %s", async (folder) => {
       const { cwd, theirs } = clones();
-      writeFileSync(join(cwd, "a.txt"), "mine\n");
+      mkdirSync(join(theirs, "sub"));
+      land(theirs, { "sub/s.txt": "s\n" });
+      git(cwd, "pull", "-q", "--ff-only");
+      writeFileSync(join(cwd, "sub/s.txt"), "mine\n");
       const reviews = new Reviews();
-      await reviews.track("1", cwd);
-      land(theirs, { "a.txt": "theirs\n", "theirs.txt": "theirs\n" });
-      git(cwd, "checkout", "-q", "a.txt");
+      await reviews.track("1", join(cwd, folder));
+      land(theirs, { "sub/s.txt": "theirs\n", "theirs.txt": "theirs\n" });
+      git(cwd, "checkout", "-q", "sub/s.txt");
       git(cwd, "pull", "-q", "--ff-only");
       const [file, ...rest] = await reviews.diff("1", "session");
       expect(rest).toEqual([]);

@@ -18,19 +18,21 @@ files too.
 - **The snapshot is moved over main first.** What main's new commits in the folder changed is merged into the
   snapshot in git's object store, and the folder is compared with the result. A file that both main and the session
   changed shows the session's lines alone.
-- **The session's own merged work stays.** Main's commit is skipped when it holds a commit made in this folder since
-  the snapshot (`HEAD`'s reflog says which): it is that commit, or merging that commit into main's commit before it
-  gives exactly the same files, which is what a squash or a merge does. A merge of `main` made here isn't the
+- **The session's own merged work stays.** Main's commit is skipped when it brought in a commit made in this folder
+  since the snapshot (`HEAD`'s reflog says which): it is that commit, it merged it, or it is the first one that a
+  merge of that commit changes nothing in, as after a squash or a rebase. A merge of `main` made here isn't the
   session's, though its commits are.
-- **When in doubt, show it.** A file where main's changes clash with what the snapshot held shows both.
+- **When in doubt, show it.** A file where main's changes clash with what the snapshot held shows both. Without a reflog, nothing is left out.
 - **Main** is the branch `origin/HEAD` names, as last fetched, else origin's or a local `main` or `master`.
 
 ## Consequences
 
 - The row's count of what changed since you looked leaves out main as well, since it counts the same diff.
 - Work done in another checkout, such as an agent's worktree, that reaches this folder through main counts as main's.
-- A pull request whose conflicts were settled while merging it isn't recognised as the session's, so its work leaves
-  the diff once pulled.
+- A squashed pull request that main or a later commit rewrote lines of isn't recognised as the session's, so its work
+  leaves the diff once pulled. One that others committed to as well shows with their commits.
+- What a session adds in a merge of `main` itself, such as a settled conflict, leaves the diff once that merge is on
+  `main`.
 - Commits from other branches than main still show, and so does switching to another branch.
 - Sessions that share a folder still show each other's changes.
 - Once `HEAD` has moved, these scopes need git 2.38 or newer, as the merge forecast does
