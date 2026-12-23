@@ -55,7 +55,7 @@ import { backToWriting, commentOnSelection, copyCode, selectFrom, selectionOn, u
 import { SelectionComment } from "./SelectionComment.js";
 import { splitRows } from "./split.js";
 import { moveFocus } from "./walk.js";
-import { marked, marksOf } from "./word-diff.js";
+import { marked, marksOf, runsOf } from "./word-diff.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "turn", label: "This turn" },
@@ -903,18 +903,21 @@ export function FileDiffView(props: FileDiffProps) {
           newNo={newNo}
           wholeFile={wholeFile}
         >
-          {marked(colours.tokensOf(l), marks.get(l) ?? [], range.part(l, side)).map((t, j) => {
-            const code = t.role ? (
-              <Code kind={t.role} inside={t.in}>
-                {t.text}
-              </Code>
-            ) : (
-              t.text
-            );
-            const text = t.picked ? <mark className="kd-diff-picked">{code}</mark> : code;
+          {runsOf(marked(colours.tokensOf(l), marks.get(l) ?? [], range.part(l, side))).map((run, i) => {
+            const words = run.map((t, j) => {
+              const code = t.role ? (
+                <Code kind={t.role} inside={t.in}>
+                  {t.text}
+                </Code>
+              ) : (
+                t.text
+              );
+              // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its run is its identity.
+              return <Fragment key={j}>{t.picked ? <mark className="kd-diff-picked">{code}</mark> : code}</Fragment>;
+            });
             return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
-              <Fragment key={j}>{t.marked ? <mark className="kd-diff-mark">{text}</mark> : text}</Fragment>
+              // biome-ignore lint/suspicious/noArrayIndexKey: a run's place in its line is its identity.
+              <Fragment key={i}>{run[0]?.marked ? <mark className="kd-diff-mark">{words}</mark> : words}</Fragment>
             );
           })}
           {/* An empty line's place for the cursor. */}
