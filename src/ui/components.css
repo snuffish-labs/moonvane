@@ -507,14 +507,18 @@ button.kd-session-clash:focus-visible {
   font: 400 var(--text-base) / var(--diff-row) var(--font-mono);
   font-variant-ligatures: none;
   color: var(--fg);
+  /* The state's bar, then a band over the line's ground. */
+  box-shadow:
+    inset var(--diff-bar) 0 var(--bar, transparent),
+    inset 0 0 0 100vmax var(--band, transparent);
 }
 .kd-diff-line[data-kind="add"] {
   background: var(--added-surface);
-  box-shadow: inset var(--diff-bar) 0 var(--done);
+  --bar: var(--done);
 }
 .kd-diff-line[data-kind="del"] {
   background: var(--removed-surface);
-  box-shadow: inset var(--diff-bar) 0 var(--error);
+  --bar: var(--error);
 }
 .kd-diff-no {
   padding-right: 0.5ch;

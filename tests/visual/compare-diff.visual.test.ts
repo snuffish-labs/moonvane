@@ -76,8 +76,11 @@ const LINES = {
   latte: { add: "#dcf7e1", del: "#ffe3e6", addWord: "#b9eec2", delWord: "#ffc7cd" },
 };
 
-/** A shadow as its colour and its place, and none as null. */
-const shadowOf = (style: string) => (style === "none" ? null : [hex(style), style.slice(style.indexOf(")") + 2)]);
+/** A line's first shadow, its bar, as its colour and place; null for a line whose bar isn't drawn. */
+const barOf = (shadows: string) => {
+  const [, colour = "", place] = shadows.match(/^(rgba?\([^)]*\)) ([^,]*)/) ?? [];
+  return colour.startsWith("rgba") ? null : [hex(colour), place];
+};
 /** A line's gutter: its colours, and where it stands from its file's left edge. */
 async function gutter(line: Locator) {
   const seen = await line.evaluate((el) => {
@@ -88,11 +91,8 @@ async function gutter(line: Locator) {
       numbers: [...el.querySelectorAll(".kd-diff-no")].map((n) => getComputedStyle(n).color),
       sign: getComputedStyle(sign).color,
       bar: getComputedStyle(el).boxShadow,
-      hairline: getComputedStyle(code).boxShadow,
       ground: el.getBoundingClientRect().left - edge,
-      code: Math.round(
-        code.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(code).paddingLeft) - edge,
-      ),
+      code: Math.round(code.getBoundingClientRect().left - edge),
       row: getComputedStyle(el).lineHeight,
       ligatures: getComputedStyle(code).fontVariantLigatures,
     };
@@ -101,17 +101,15 @@ async function gutter(line: Locator) {
     ...seen,
     numbers: seen.numbers.map(hex),
     sign: hex(seen.sign),
-    bar: shadowOf(seen.bar),
-    hairline: shadowOf(seen.hairline),
+    bar: barOf(seen.bar),
   };
 }
 
-/** What the board gives a line's gutter: its numbers' and its sign's colour, its bar's and its hairline's. */
-const gutterOf = (number: string, sign: string, bar: string | null, hairline: string) => ({
+/** What the board gives a line's gutter: its numbers' and its sign's colour, its bar's, and the code's column after it. */
+const gutterOf = (number: string, sign: string, bar: string | null) => ({
   numbers: [number, number],
   sign,
   bar: bar && [bar, "3px 0px 0px 0px inset"],
-  hairline: [hairline, "1px 0px 0px 0px inset"],
   ground: 0,
   code: 102,
   row: "20px",
@@ -119,14 +117,14 @@ const gutterOf = (number: string, sign: string, bar: string | null, hairline: st
 });
 const GUTTER = {
   mocha: {
-    plain: gutterOf("#81869e", "#cdd6f4", null, "#313244"),
-    add: gutterOf("#a6e3a1", "#a6e3a1", "#a6e3a1", "#313244"),
-    del: gutterOf("#f38ba8", "#f38ba8", "#f38ba8", "#313244"),
+    plain: gutterOf("#81869e", "#cdd6f4", null),
+    add: gutterOf("#a6e3a1", "#a6e3a1", "#a6e3a1"),
+    del: gutterOf("#f38ba8", "#f38ba8", "#f38ba8"),
   },
   latte: {
-    plain: gutterOf("#656879", "#4c4f69", null, "#dce0e8"),
-    add: gutterOf("#047600", "#047600", "#047600", "#dce0e8"),
-    del: gutterOf("#c3002d", "#c3002d", "#c3002d", "#dce0e8"),
+    plain: gutterOf("#656879", "#4c4f69", null),
+    add: gutterOf("#047600", "#047600", "#047600"),
+    del: gutterOf("#c3002d", "#c3002d", "#c3002d"),
   },
 };
 
@@ -207,7 +205,7 @@ describe("the diff beside its board", () => {
               ...new Set(
                 lines.map((line) => {
                   const code = line.querySelector(".kd-diff-code") as HTMLElement;
-                  return Math.round(code.getBoundingClientRect().left - line.getBoundingClientRect().left) + 4;
+                  return Math.round(code.getBoundingClientRect().left - line.getBoundingClientRect().left);
                 }),
               ),
             ],

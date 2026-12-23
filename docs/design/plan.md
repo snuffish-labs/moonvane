@@ -1379,7 +1379,7 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 - **DX3.** Thirteen code roles, with italics
   ([#1357](https://github.com/snuffish-labs/moonvane/issues/1357)).
 
-- **DX4.** A selection of code alone, and lines that answer the pointer
+- ✓ **DX4.** A selection of code alone, and lines that answer the pointer
   ([#1358](https://github.com/snuffish-labs/moonvane/issues/1358)).
 
 - **DX5.** A text cursor in a review's code
