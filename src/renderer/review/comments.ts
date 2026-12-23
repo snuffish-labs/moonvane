@@ -1,11 +1,17 @@
 // The Review tab's line comments (plan step 6c): drafts only the user sees until Approve or Request changes sends them
 // to the session as one message.
 
+/** The code a comment is about, when that isn't its lines whole: from a character of its first line up to one of its last. */
+export type Part = { from: number; to: number; text: string };
+
 /**
  * Where a comment goes: a file's line, on the new side unless the line was removed, or with `end` every line from
- * `line` to `end` on that side.
+ * `line` to `end` on that side. With `part`, only the selected code in them (RX20).
  */
-export type Spot = { path: string; line: number; end?: number; removed: boolean };
+export type Spot = { path: string; line: number; end?: number; removed: boolean; part?: Part };
+
+/** `at` without its part: the lines whole. */
+export const wholeLines = <T extends Spot>({ part: _, ...lines }: T): Omit<T, "part"> => lines;
 
 /**
  * A comment on a line of a file, or on a range of them. `before` holds the lines it was written on when its text
@@ -23,6 +29,14 @@ export const linesOf = (at: { line: number; end?: number }): string =>
 /** Whether a stored draft's `end` is one: absent, or a line after its first. */
 export const isEnd = (end: unknown, line: number): boolean =>
   end === undefined || (typeof end === "number" && end > line);
+
+/** Whether a stored draft's `part` is one: absent, or its characters and text. */
+export function isPart(part: unknown): boolean {
+  if (part === undefined) return true;
+  if (typeof part !== "object" || part === null) return false;
+  const p = part as Record<string, unknown>;
+  return typeof p.from === "number" && typeof p.to === "number" && typeof p.text === "string";
+}
 
 /** Whether a stored draft's `before` is one: absent, or the lines as text. */
 export const isBefore = (before: unknown): boolean =>
@@ -54,6 +68,16 @@ function beforeAndAfter(before: readonly string[], after: readonly string[]): st
   return `\n\n  Before:\n${fence(before)}\n  After:\n${fence(after)}`;
 }
 
+/** The selected code a comment is about, for Claude: on the comment's own line, or fenced under it when that can't hold it. */
+function aboutPart(part: Part, said: string): string {
+  if (!/[`\n]/.test(part.text)) return `, on \`${part.text}\`: ${said}`;
+  // Longer than any run of backticks in the code, so none of them ends it.
+  const longest = Math.max(2, ...(part.text.match(/`+/g) ?? []).map((ticks) => ticks.length));
+  const fence = "`".repeat(longest + 1);
+  const code = [fence, ...part.text.split("\n"), fence].map((l) => `  ${l}`).join("\n");
+  return `, on the code below: ${said}\n\n${code}`;
+}
+
 export type Verdict = "approve" | "changes";
 
 /** The one message a review sends: the verdict, then each comment under its file and line, in file order. */
@@ -66,7 +90,10 @@ export function reviewMessage(verdict: Verdict, scope: string, drafts: readonly 
   const notes = drafts.map((d) => {
     const removed = d.removed ? ` (removed ${d.end === undefined ? "line" : "lines"})` : "";
     const suggested = d.before ? suggestionOf(d.text) : null;
-    if (!suggested || !d.before) return `- \`${d.path}:${linesOf(d)}\`${removed}: ${d.text.trim()}`;
+    if (!suggested || !d.before) {
+      const said = d.text.trim();
+      return `- \`${d.path}:${linesOf(d)}\`${removed}${d.part ? aboutPart(d.part, said) : `: ${said}`}`;
+    }
     const prose = suggested.prose ? `: ${suggested.prose}` : "";
     return `- \`${d.path}:${linesOf(d)}\`${removed}${prose}${beforeAndAfter(d.before, suggested.after)}`;
   });

@@ -136,12 +136,13 @@ export function PostSheet<C extends PostComment>(props: {
     setPosting(true);
     setError(null);
     post(
-      left.map(({ path, line, end, removed, text, thread }) => ({
+      left.map(({ path, line, end, removed, text, part, thread }) => ({
         path,
         line,
         ...(end === undefined ? {} : { end }),
         removed,
         text,
+        ...(part === undefined ? {} : { part: { from: part.from, to: part.to } }),
         ...(thread === undefined ? {} : { thread }),
       })),
       leftSettles.map(({ thread, status }) => ({ thread, status })),

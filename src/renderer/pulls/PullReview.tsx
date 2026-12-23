@@ -35,6 +35,7 @@ import {
 import { WithRuler } from "../review/Ruler.js";
 import { backToWriting, commentOnSelection } from "../review/range.js";
 import type { RulerNote } from "../review/ruler-marks.js";
+import { SelectionComment } from "../review/SelectionComment.js";
 import type { SessionClient } from "../session/session-client.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
@@ -1065,6 +1066,7 @@ export function PullReview({
                     viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}
                   />
                 ))}
+                <SelectionComment onWrite={setWriting} />
               </section>
             </WithRuler>
             <ThreadSheet
