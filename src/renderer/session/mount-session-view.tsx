@@ -78,10 +78,10 @@ function handleSessionSurfaceCommand(
 
 /**
  * The stage's share of a session `width` pixels wide, in percent (DESIGN.md › Divider): it keeps 300px, and the chat
- * beside it 280px and the 8px between them. Without a width, before it is drawn, only the shares count.
+ * beside it 280px and the 8px between them. Without a width, while it isn't shown, only the shares count.
  */
-function stageRange(width: number | null): PanelRange {
-  const share = (px: number) => (width === null ? 0 : (px / width) * 100);
+function stageRange(width: number): PanelRange {
+  const share = (px: number) => (width === 0 ? 0 : (px / width) * 100);
   return { usual: 46, min: Math.max(28, share(300)), max: Math.min(75, 100 - share(280 + 8)) };
 }
 

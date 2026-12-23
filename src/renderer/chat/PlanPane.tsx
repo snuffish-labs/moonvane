@@ -52,8 +52,8 @@ function HandoffLine(props: {
  * The pane's width in pixels beside what else is in `room` (DESIGN.md › Divider): the chat keeps 280, and a workspace
  * `split` in panes, whose chats share what is left, 45%.
  */
-function planRange(room: number | null, split: boolean): PanelRange {
-  if (room === null) return { usual: 640, min: 420, max: 640 };
+function planRange(room: number, split: boolean): PanelRange {
+  if (room === 0) return { usual: 640, min: 420, max: 640 };
   return { usual: Math.min(640, room * 0.55), min: 420, max: split ? room * 0.55 : room - 280 };
 }
 

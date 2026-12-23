@@ -37,19 +37,18 @@ export function usePanelSize(name: string, { usual, min, max }: PanelRange) {
   };
 }
 
-/** How wide the element is, kept current, for a range that depends on the room there is; null until it is drawn. */
-export function useWidth(at: RefObject<HTMLElement | null>): number | null {
-  const [width, setWidth] = useState<number | null>(null);
-  // Before the first paint, so a panel doesn't show at a size it has no room for.
+/** The width of `ref`'s element, for a range that depends on the room there is; 0 until it is drawn. */
+export function useWidth(ref: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(0);
+  // Before the first paint, so a panel doesn't jump to its size.
   useLayoutEffect(() => {
-    const el = at.current;
+    const el = ref.current;
     if (!el) return;
-    // A view that isn't shown has no width: it keeps the one it had.
-    const measure = () => el.offsetWidth > 0 && setWidth(el.offsetWidth);
+    const measure = () => setWidth(el.offsetWidth);
     measure();
     const resized = new ResizeObserver(measure);
     resized.observe(el);
     return () => resized.disconnect();
-  }, [at]);
+  }, [ref]);
   return width;
 }
