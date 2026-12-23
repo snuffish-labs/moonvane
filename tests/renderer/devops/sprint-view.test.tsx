@@ -644,7 +644,8 @@ it("moves a task on the board with M once Send is pressed, and shows it in its n
   expect(items.move.mock.calls[0]?.[1]).toMatchObject({ rev: 4, from: "New", to: "In test" });
   expect(tasksIn("Ready")).toEqual(["Task 41", "Alone"]);
   expect(read).toHaveBeenCalledTimes(2);
-  expect(document.activeElement).toBe(task11());
+  // The sheet gives the focus back once it is gone, which the read doesn't wait for.
+  await waitFor(() => expect(document.activeElement).toBe(task11()));
 });
 
 const REFUSED: Moved = { state: "refused", error: "Rule Error", mayNot: null, asks: [] };
