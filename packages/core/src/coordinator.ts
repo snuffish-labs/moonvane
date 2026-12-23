@@ -6,6 +6,8 @@ import { z } from "zod";
 import type { Feature } from "./feature.js";
 import type { Clock } from "./lifecycle.js";
 import { type CoordinateCall, type CoordinatedMsg, OPEN_SESSIONS, type Report, reportOf } from "./protocol.js";
+import type { PendingAsker } from "./session/pending-work.js";
+import { extractToolUseId } from "./surfaces/feature.js";
 
 const SERVER = "moonvane-coordinator";
 
@@ -60,8 +62,15 @@ A coordinator started this session: another Claude, which plans this repository'
 
 Call \`report\` when you finish or are stuck, before your closing words: it is how the coordinator hears what you did, what is left and what you learned. MoonVane shows the report to the person under your answer, so don't repeat it there. It marks nothing as done, so when the work is finished call \`work_done\` too.`;
 
-/** What a session a coordinator started tells it with; `onReport` gets each report that says what was done. */
-export function reportTool(onReport: (report: Report) => void) {
+/**
+ * What a session a coordinator started tells it with; `onReport` gets each report that says what was done. A subagent
+ * has the session's tools too, and its part isn't the session's work.
+ */
+export function reportTool(
+  onReport: (report: Report) => void,
+  askerFor: (toolUseId: string | undefined) => PendingAsker,
+) {
+  const refused = (text: string) => ({ content: [{ type: "text" as const, text }], isError: true });
   return tool(
     "report",
     "Tell the coordinator that started this session how its work went, in three short texts.",
@@ -72,13 +81,11 @@ export function reportTool(onReport: (report: Report) => void) {
         .string()
         .describe("What a later session in this repository would need to know; nothing if there is no such thing"),
     },
-    async (input) => {
+    async (input, extra) => {
+      if (askerFor(extractToolUseId(extra)).kind === "subagent")
+        return refused("Only the session's main agent reports to the coordinator. Give your result in your answer.");
       const report = reportOf(input);
-      if (!report)
-        return {
-          content: [{ type: "text", text: "Not sent: say in `done` what you did, even if little." }],
-          isError: true,
-        };
+      if (!report) return refused("Not sent: say in `done` what you did, even if little.");
       onReport(report);
       return { content: [{ type: "text", text: "The coordinator hears of it when MoonVane next wakes it." }] };
     },

@@ -114,6 +114,7 @@ describe("turnParts", () => {
   it.each([
     ["of several lines", [said("One.\n\nTwo."), read("x"), said("Done.")]],
     ["that is long", [said("x".repeat(201)), read("x"), said("Done.")]],
+    ["with only Claude's word on the work after it", [said("Done?"), call("r", REPORT_TOOL, {}), said("Told.")]],
     ["that leads up to a question", [said("Two ways to go."), call("q", "AskUserQuestion", {}), said("Done.")]],
     ["with no call right after it", [said("All good."), { type: "thinking", content: "Hm" } as const, said("Done.")]],
   ])("keeps an earlier text %s in the open", (_, parts) => {
@@ -483,7 +484,7 @@ describe("ClaudeTurn", () => {
 
   const reported = (id: string, input: object, state: "complete" | "error" = "complete") =>
     [call(id, REPORT_TOOL, { ...input }), result(id, state)] as const;
-  const report = { done: "the export,\n326 tests pass", left: "", learned: "The version is `pinned`." };
+  const report = { done: "src/**/*.ts,\nlib/**", left: "", learned: "The version is `pinned`." };
 
   it("ends the answer with what it reported to the coordinator, and has no row or step for it nor for work_done", () => {
     const parts = [
@@ -499,8 +500,9 @@ describe("ClaudeTurn", () => {
     expect(screen.getByRole("button", { name: "Show the step" })).toBeTruthy();
     expect([...container.querySelectorAll(".kd-read")].map((r) => r.textContent)).toEqual([
       "It is in.The rest.",
-      "Report to the coordinator. Done: the export, 326 tests pass. Left: nothing. Learned: The version is pinned.",
+      "Report to the coordinator. Done: src/**/*.ts, lib/**. Left: nothing. Learned: The version is pinned.",
     ]);
+    expect(container.querySelector(".kd-report code")?.textContent).toBe("pinned");
     expect(container.querySelector(".kd-report strong")?.textContent).toBe("Report to the coordinator.");
   });
 

@@ -127,6 +127,12 @@ export type Report = { done: string; left: string; learned: string };
 /** The tool a coordinator's session reports with. */
 export const REPORT_TOOL = "mcp__kladler-phase__report";
 
+/** The tool Claude says with that the session's work is finished. */
+export const WORK_DONE_TOOL = "mcp__kladler-phase__work_done";
+
+/** Whether a call only tells how the work went, so that what Claude wrote before it is still its last word. */
+export const tellsOutcome = (tool: string): boolean => tool === REPORT_TOOL || tool === WORK_DONE_TOOL;
+
 /** What a coordinator's tools ask main (decision 0071), by the tool's name. */
 export type CoordinateCall =
   | { tool: "list_sessions" }

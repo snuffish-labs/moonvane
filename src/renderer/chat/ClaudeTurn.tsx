@@ -1,6 +1,6 @@
 import type { Report, TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import { memo, useContext, useState } from "react";
+import { Fragment, memo, useContext, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Answered } from "./Answered.js";
 import { CodePreview, ReplyMarkdown } from "./Markdown.js";
@@ -51,21 +51,38 @@ function Reply({
   );
 }
 
-/** What the session told its coordinator, as a paragraph of the answer. */
+/** One of a report's three texts, a sentence on one line. */
+function sentence(text: string): string {
+  const words = text.replace(/\s+/g, " ").trim() || "nothing";
+  return /[.!?…]["'”’)]*$/.test(words) ? words : `${words}.`;
+}
+
+/**
+ * What the session told its coordinator, as a paragraph of the answer. Plain text but for code: as Markdown, a path such
+ * as `src/**` would lose its stars.
+ */
 function ReportLine({ report }: { report: Report }) {
   const parts = [
     ["Done", report.done],
     ["Left", report.left],
     ["Learned", report.learned],
   ] as const;
-  const said = parts.map(([name, text]) => {
-    // On one line, so that the three stay one paragraph.
-    const words = text.replace(/\s+/g, " ").trim() || "nothing";
-    return `${name}: ${words}${/[.!?…]["'”’)]*$/.test(words) ? "" : "."}`;
-  });
   return (
     <div className="kd-msg kd-read kd-report">
-      <ReplyMarkdown source={`**Report to the coordinator.** ${said.join(" ")}`} />
+      <div className="kd-md">
+        <p>
+          <strong>Report to the coordinator.</strong>
+          {parts.map(([name, text]) => (
+            <Fragment key={name}>
+              {` ${name}: `}
+              {sentence(text)
+                .split(/`([^`]+)`/)
+                // biome-ignore lint/suspicious/noArrayIndexKey: a piece's place in the text is its identity.
+                .map((piece, i) => (i % 2 === 1 ? <code key={i}>{piece}</code> : piece))}
+            </Fragment>
+          ))}
+        </p>
+      </div>
     </div>
   );
 }

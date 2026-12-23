@@ -186,7 +186,7 @@ paragraph to the system prompt: a coordinator may write to the session, and isn'
 
 With that flag the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
 (`reportTool` in core's `coordinator.ts`); no other session has it. It runs without a card, as it only tells. A `done`
-that says nothing is refused. The host posts `report`, which main parses with `reportOf` and hands to `Wakes`. A report
+that says nothing is refused, and so is a subagent's call. The host posts `report`, which main parses with `reportOf` and hands to `Wakes`. A report
 marks nothing: `work_done` stays the one way a session says it is done. Main keeps no copy. `read_session` finds the last
 report (`lastReport`) in the stored conversation, as it does the last answer: a rewind to before it drops it, and so can
 a compact. The chat draws it from the call (`turnParts` in `src/renderer/chat/turn-steps.ts`), at the end of the

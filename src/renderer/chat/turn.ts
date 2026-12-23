@@ -8,6 +8,7 @@ import {
   TURN_FLAG,
   type TurnEnd,
   type TurnInfo,
+  tellsOutcome,
 } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { clockTime } from "../clock.js";
@@ -133,10 +134,10 @@ export function groupTurns(messages: readonly UIMessage[]): Turn[] {
   return out;
 }
 
-/** Whether a call only tells how the work went: that it is done, to MoonVane, or a report to the coordinator. */
-export const tellsOutcome = (name: string) => name === REPORT_TOOL || name === "mcp__kladler-phase__work_done";
-
-/** The last thing Claude did in a turn, a call or words, and its `<message id>:<part index>`. */
+/**
+ * The last thing Claude did in a turn, a call or words, and its `<message id>:<part index>`. Its word on how the work
+ * went doesn't count: MoonVane shows that itself.
+ */
 function lastPart(turn: Turn): { key: string; part: MessagePart } | null {
   const counts = (p: MessagePart) =>
     p.type === "tool-call" ? !tellsOutcome(p.name) : p.type === "text" && p.content.trim() !== "";

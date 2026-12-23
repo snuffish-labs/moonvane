@@ -1,6 +1,6 @@
 // What a turn of Claude's did, for the receipt on top of its answer and the list of steps behind it. Pure.
 
-import { REPORT_TOOL, type Report, reportOf } from "@moonvane/core/protocol";
+import { REPORT_TOOL, type Report, reportOf, tellsOutcome } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import {
   extractPartialDslArg,
@@ -19,7 +19,6 @@ import {
   type ToolCall,
   type ToolResults,
   type ToolStatus,
-  tellsOutcome,
   toolDetail,
   toolInput,
   toolOutputs,
@@ -50,13 +49,16 @@ type Part = UIMessage["parts"][number];
 const written = (part: Part | undefined) => (part?.type === "text" ? part.content.trim() : "");
 
 /**
- * Whether a text is a passing remark ("I'll read the shell first"): one short line with a call right after it. A text
- * that ends its message closed a run Claude Code later went on from, and one before a question or a proposal leads up
+ * Whether a text is a passing remark ("I'll read the shell first"): one short line with a call right after it, other
+ * than Claude's word on how the work went, which no reader sees as a step. A text that ends its message closed a run Claude Code later went on from, and one before a question or a proposal leads up
  * to it.
  */
 function isRemark(parts: readonly Part[], at: number): boolean {
   const text = written(parts[at]);
-  const next = parts.slice(at + 1).find((p) => p.type !== "text" || written(p));
+  const next = parts
+    .slice(at + 1)
+    .filter((p) => p.type !== "tool-result" && !(p.type === "tool-call" && tellsOutcome(p.name)))
+    .find((p) => p.type !== "text" || written(p));
   const onItsWay = next?.type === "tool-call" && next.name !== "AskUserQuestion" && !isProposal(next.name);
   return onItsWay && text.length <= MAX_REMARK && !text.includes("\n");
 }

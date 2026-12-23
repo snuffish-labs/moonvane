@@ -25,6 +25,7 @@ import {
   type SubagentInfo,
   type TurnEnd,
   type UsageInfo,
+  WORK_DONE_TOOL,
 } from "../protocol.js";
 import { attributed, writerOf } from "../said.js";
 import { SurfaceController } from "../surfaces/controller.js";
@@ -110,8 +111,6 @@ export type SessionHubOptions = {
 };
 
 export const PHASE_DONE_TOOL = "mcp__kladler-phase__phase_done";
-
-const WORK_DONE_TOOL = "mcp__kladler-phase__work_done";
 
 export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   ...SURFACE_MCP_TOOLS,
