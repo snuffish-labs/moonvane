@@ -48,7 +48,7 @@ import {
 } from "./groups.js";
 import type { Drafting } from "./item/Reply.js";
 import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage.js";
-import { OldRow } from "./OldRow.js";
+import { OldRow, useLetGo } from "./OldRow.js";
 import { type DevOpsAt, type DevOpsTab, threadKey } from "./place.js";
 import { Reading } from "./Reading.js";
 import { StandUpSheet } from "./StandUpSheet.js";
@@ -161,6 +161,8 @@ type Rows = {
   unfolded: string | null;
   onUnfold: (key: string | null) => void;
   onFix: OnFix;
+  /** Why an item wasn't moved, when nothing here can say it. */
+  onLate: (why: string) => void;
 };
 /** Prepares a session that fixes the build, for the item it is for. */
 type OnFix = (build: ExplainedBuild, step: FailedStep, item: WorkItemRow | null) => void;
@@ -182,7 +184,8 @@ const useWide = () => useSyncExternalStore(onWide, () => window.matchMedia(WIDE)
 const openOf = ({ organization, id, title }: WorkItemRow): OpenItem => ({ organization, id, title });
 
 export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: string; now: number }) {
-  const { mine, readAt, items, now, picked, onPick, onOpen, builds, kept, onKeep, unfolded, onUnfold, onFix } = props;
+  const { mine, readAt, items, now, picked, onPick, onOpen, builds, kept, onKeep, unfolded, onUnfold, onFix, onLate } =
+    props;
   const { sessions } = useClaude();
   const startKey = useStartKey();
   const wide = useWide();
@@ -195,12 +198,19 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
     if (shownKey !== undefined) onPick(shownKey);
   }, [shownKey, onPick]);
   const split = useRef<HTMLDivElement>(null);
+  const toPicked = useCallback(
+    () => split.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true }),
+    [],
+  );
+  const { asked, letGo, forget, sheet } = useLetGo({
+    ...{ items, onLate, onClosed: toPicked },
+    here: () => document.activeElement === document.body || !!split.current?.contains(document.activeElement),
+  });
   // A row that moves to another group is drawn anew there, which takes the focus away.
   const order = groups.map((g) => `${g.title}: ${keysOf(g).join()}`).join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: the order says that a row may have moved.
   useEffect(() => {
-    if (document.activeElement === document.body)
-      split.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
+    if (document.activeElement === document.body) toPicked();
   }, [order]);
   const [last] = mine;
   /** What a row that opens in place needs. */
@@ -210,6 +220,7 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
     onPick: () => onPick(key),
     onToggle: (open: boolean) => {
       onPick(key);
+      forget();
       if (open) onUnfold(key);
       else if (key === unfolded) onUnfold(null);
     },
@@ -249,8 +260,11 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
       onOpen={() => openItem(i)}
       onKeep={() => {
         onUnfold(null);
+        forget();
         onKeep(i);
       }}
+      onLetGo={(way) => letGo(keyOf(i), i, way)}
+      asked={asked?.key === keyOf(i) ? asked : null}
       onStart={startKey(i)}
     />
   );
@@ -324,11 +338,12 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
           items={items}
           now={now}
           listRead={readAt}
-          onRest={() => split.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true })}
+          onRest={toPicked}
           onFull={() => onOpen(openOf(shown))}
           onOpen={(next) => onOpen(openOf(shown), next)}
         />
       )}
+      {sheet}
     </div>
   );
 }
@@ -831,7 +846,7 @@ export function DevOpsView(
           {!read && (
             <ReadPage
               {...{ shown, work, discussions, now, items, picked, onPick, thread, onPickThread, onSetAside }}
-              {...{ builds, ...keep, unfolded, onUnfold, onFix: props.onFix, draftingTo }}
+              {...{ builds, ...keep, unfolded, onUnfold, onFix: props.onFix, onLate: onError, draftingTo }}
               onOpen={(...next) => onOpen(next)}
               onTab={setTab}
               {...actions}

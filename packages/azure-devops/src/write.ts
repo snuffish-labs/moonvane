@@ -195,6 +195,7 @@ export async function postComment(
   return sendOnce(item, sending, now, auth, get);
 }
 
+const ASSIGNED = "System.AssignedTo";
 /** What a change sets: a sprint by its path, a text in the format the item has it in. */
 const FIELD = {
   state: "System.State",
@@ -209,8 +210,8 @@ const FIELD = {
  * you filled in where a rule of the team's process asked for it.
  */
 type Change = { rev: number; from: string; to: string; comment: Said | null; filled: Filled[] };
-/** To another state or sprint. */
-export type Move = Change & { what: "state" | "sprint" };
+/** To another state or sprint. `unassign`: it is nobody's afterwards. */
+export type Move = Change & { what: "state" | "sprint"; unassign?: true };
 /** To another title or text. One that isn't there, or is cleared, is "". `markdown`: the item has the text as that. */
 export type Edit = Change & { what: "title" | "description" | "criteria"; markdown: boolean };
 type Filled = { field: string; value: string };
@@ -267,7 +268,7 @@ export function moveOf(value: unknown): Move {
   const what = oneOf(value, "what", ["state", "sprint"]);
   if (!change?.to.trim() || !what)
     throw new Error("A move is a revision, two states or sprints and what was filled in");
-  return { what, ...change };
+  return { what, ...change, ...(isObject(value) && value.unassign === true && { unassign: true }) };
 }
 
 const setsItself = ({ what, filled }: { what: Edit["what"]; filled: Filled[] }) =>
@@ -288,6 +289,8 @@ type Mover = { item: Item & { type: string }; you: string; auth: string; get: ty
 const itemUrl = ({ organization, id }: WorkItemKey) => `${orgUrl(organization)}/_apis/wit/workitems/${id}`;
 const fieldsOf = (item: Json) => (isObject(item.fields) ? item.fields : {});
 
+const unassigns = (change: Move | Edit) => "unassign" in change && change.unassign === true;
+
 /** Azure DevOps refuses it unless the item still has the revision, so of all tries at one revision one can count. */
 function patch({ item, auth, get }: Mover, change: Move | Edit): Promise<Response> {
   const { what, rev, to, comment, filled } = change;
@@ -299,6 +302,7 @@ function patch({ item, auth, get }: Mover, change: Move | Edit): Promise<Respons
     body: [
       { op: "test", path: "/rev", value: rev },
       add(FIELD[what], to),
+      ...(unassigns(change) ? [add(ASSIGNED, "")] : []),
       // Azure DevOps takes a text for HTML unless told.
       ...(markdown ? [{ op: "add", path: `/multilineFieldsFormat/${FIELD[what]}`, value: "Markdown" }] : []),
       ...filled.map(({ field, value }) => add(field, value)),
@@ -320,10 +324,8 @@ function heldBy(what: keyof typeof FIELD, item: Json): string {
 const isSame = (what: keyof typeof FIELD, a: string, b: string) => (isText(what) ? wordsOf(a) === wordsOf(b) : a === b);
 
 /** Whether the revision after the one you saw is this change: it can't be at any other. */
-async function landed(
-  { item, you, auth, get }: Mover,
-  { what, rev, from, to, comment, filled }: Move | Edit,
-): Promise<boolean> {
+async function landed({ item, you, auth, get }: Mover, change: Move | Edit): Promise<boolean> {
+  const { what, rev, from, to, comment, filled } = change;
   const url = `${orgUrl(item.organization)}/_apis/wit/workItems/${item.id}/revisions/${rev + 1}?${API}`;
   const next = await getJson(url, auth, get).catch((err: unknown) => {
     if (err instanceof DevOpsRefused && err.status === 404) return null;
@@ -337,6 +339,7 @@ async function landed(
     // Bold words are the same words, but not the same text.
     now !== from &&
     isSame(what, now, to) &&
+    (!unassigns(change) || !fields[ASSIGNED]) &&
     isObject(by) &&
     by.id === you &&
     (!comment || wordsOf(String(history)) === wordsOf(htmlOf(comment))) &&
@@ -378,8 +381,9 @@ async function sinceRefused(
     const at = heldBy(change.what, now);
     if (typeof now.rev !== "number") throw new Error("Azure DevOps sent no revision");
     if (now.rev === change.rev) return no();
-    // What you filled in may be what changed, so that is yours to see first.
-    return at === change.from && change.filled.length === 0 ? now.rev : { state: "changed", now: at };
+    // What you filled in may be what changed, or who has it, so that is yours to see first.
+    const mine = change.filled.length === 0 && !unassigns(change);
+    return at === change.from && mine ? now.rev : { state: "changed", now: at };
   } catch {
     // It was refused all the same, and Azure DevOps said why.
     return no();
@@ -499,7 +503,7 @@ async function makeTask({ item, auth, get }: Mover, type: string, parent: Json, 
       add("/fields/System.AreaPath", area),
       add("/fields/System.IterationPath", sprint),
       ...(task.hours === null ? [] : [add("/fields/Microsoft.VSTS.Scheduling.RemainingWork", task.hours)]),
-      ...(task.account === null ? [] : [add("/fields/System.AssignedTo", task.account)]),
+      ...(task.account === null ? [] : [add(`/fields/${ASSIGNED}`, task.account)]),
       add("/relations/-", { rel: "System.LinkTypes.Hierarchy-Reverse", url: itemUrl(item) }),
     ],
   });

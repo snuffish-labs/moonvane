@@ -36,11 +36,14 @@ the item you are on also shows beside the list.
 O opens the whole log in Azure DevOps. [Needs you](answer-from-needs-you.md#failed-builds-on-your-branches) lists the same
 builds, and says what the token needs for them.
 
-## Keep an item nobody has touched
+## Keep an item nobody has touched, or let go of it
 
 Move to a row under **Untouched for over a month** and press L, or click its chevron. The row asks whether the item is
 still yours to do. Press Y, or **Keep it**, and it goes back to the group of its state. It asks again only when the item
 has changed and then stood for another month. MoonVane remembers this itself and writes nothing to Azure DevOps.
+
+If it isn't yours to do any more, press B to move it to the backlog of the team you follow, with nobody assigned, or X
+to close it. A sheet shows what changes, with room for a comment, and nothing is sent until you press **Send**.
 
 ## Write your stand-up
 

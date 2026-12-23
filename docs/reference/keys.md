@@ -190,6 +190,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | O | Open the log of the failed build, in My work |
 | L / H | Open an item in place, or close it, in Sprint and My work |
 | Y | Keep the open item that nobody has touched for over a month, in My work |
+| B / X | Move that item to the backlog, or close it, on a sheet you send |
 | T | Have Claude suggest the tasks of an item that has none, in Sprint |
 | B | Show the sprint as a board, or as items, in Sprint |
 | H / L | Go to the column on the left or right, on the board |

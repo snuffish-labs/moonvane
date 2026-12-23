@@ -1191,7 +1191,7 @@ With Claude:
 - ✓ **DO20.** Write a stand-up summary
   ([#1139](https://github.com/snuffish-labs/moonvane/issues/1139)).
 
-- **DO21.** Point out my tasks that nobody has touched
+- ✓ **DO21.** Point out my tasks that nobody has touched
   ([#1140](https://github.com/snuffish-labs/moonvane/issues/1140)).
 
 ## PL · Pull requests by what's next

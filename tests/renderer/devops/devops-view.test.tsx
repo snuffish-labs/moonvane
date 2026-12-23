@@ -4,7 +4,11 @@ import type {
   Discussions,
   ExplainedBuild,
   FoundItem,
+  Move,
+  Moved,
+  SprintChoice,
   StandUp,
+  StateChoice,
   Work,
   WorkItemDetails,
   WorkItemKey,
@@ -29,6 +33,7 @@ import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 import type { SearchBridge } from "../../../src/shared/ipc.js";
+import { details } from "./work-item-details.js";
 
 /** A window at least 2000px wide, or a narrower one. */
 const wide = (is: boolean) =>
@@ -522,6 +527,7 @@ it("keeps the focus on a row that moves to another group as its session starts",
         unfolded={null}
         onUnfold={vi.fn()}
         onFix={vi.fn()}
+        onLate={vi.fn()}
         mine={[item(1, 1), item(2, 2)]}
         readAt=""
         items={ITEMS}
@@ -603,6 +609,109 @@ it("asks whether an old item is still yours, and keeps it until it changes", asy
   fireEvent.keyDown(row(), { key: "l" });
   fireEvent.click(screen.getByRole("button", { name: /^Keep it/ }));
   await vi.waitFor(() => expect(onError).toHaveBeenCalledWith("Couldn't keep #4: the disk is full"));
+});
+
+const OLD_ITEM = details(4, {
+  assigned: { name: "Mikael Ros", you: true },
+  title: "Item 4",
+  sprint: "Payments\\Sprint 46",
+});
+
+/** An old item, open in place, as the item it is read as says, with the moves that were sent. */
+async function openedOld(over: Partial<WorkItemDetails> = {}) {
+  const details = { ...OLD_ITEM, ...over };
+  const items = {
+    ...ITEMS,
+    read: vi.fn(async () => details),
+    states: vi.fn(
+      async (): Promise<StateChoice[]> => [
+        { name: "Doing", category: "inProgress" },
+        { name: "Done", category: "finished" },
+        { name: "Removed", category: "finished" },
+      ],
+    ),
+    sprints: vi.fn(
+      async (): Promise<SprintChoice[]> => [
+        { kind: "sprint", name: "Sprint 52", path: "Payments\\Sprint 52" },
+        { kind: "backlog", name: "Backlog", path: "Payments" },
+      ],
+    ),
+    move: vi.fn(async (_: WorkItemKey, __: Move): Promise<Moved> => ({ state: "sent" })),
+  };
+  render(
+    <View
+      {...OTHERS}
+      items={items}
+      now={NOW}
+      onReadNow={vi.fn()}
+      onSignIn={vi.fn()}
+      work={read([item(1, 1), item(4, 47)])}
+    />,
+  );
+  const row = () => screen.getByRole("button", { name: "Item 4" });
+  act(() => row().focus());
+  fireEvent.keyDown(row(), { key: "l" });
+  return { items, row };
+}
+
+it("moves an old item to the backlog or closes it, only once its sheet is sent", async () => {
+  const { items, row } = await openedOld();
+  fireEvent.keyDown(row(), { key: "b" });
+  expect(screen.getByText("Reading where it can go…")).toBeTruthy();
+  const sheet = await screen.findByRole("dialog", { name: "Move #4 to Backlog" });
+  expect(items.move).not.toHaveBeenCalled();
+  fireEvent.click(within(sheet).getByRole("button", { name: /^Send 2 changes/ }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(items.move.mock.calls[0]?.[1]).toMatchObject({
+    unassign: true,
+    what: "sprint",
+    from: "Payments\\Sprint 46",
+    to: "Payments",
+  });
+  expect(document.activeElement).toBe(row());
+
+  fireEvent.click(screen.getByRole("button", { name: /^Close it/ }));
+  expect(await screen.findByRole("dialog", { name: "Move #4 to Done" })).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  expect(items.move).toHaveBeenCalledTimes(1);
+});
+
+it("says in the row why an old item can't be moved, and asks nothing of a row you closed", async () => {
+  const { items, row } = await openedOld({ readOnly: "any" });
+  const why = async () => (await screen.findByRole("alert")).textContent;
+  fireEvent.keyDown(row(), { key: "x" });
+  expect(await why()).toBe("Nothing was sent. This sign-in may not change work items here.");
+  items.read.mockResolvedValue({ ...OLD_ITEM, state: "Done" });
+  items.states.mockResolvedValueOnce([{ name: "Done", category: "finished" }]);
+  fireEvent.keyDown(row(), { key: "x" });
+  await vi.waitFor(async () => expect(await why()).toBe("Nothing was sent. It is Done already."));
+  items.sprints.mockResolvedValueOnce([]);
+  fireEvent.keyDown(row(), { key: "b" });
+  await vi.waitFor(async () => expect(await why()).toContain("of another project than the team you follow"));
+  // Main leaves out where the item is.
+  items.sprints.mockResolvedValueOnce([{ kind: "sprint", name: "Sprint 52", path: "Payments\\Sprint 52" }]);
+  fireEvent.keyDown(row(), { key: "b" });
+  await vi.waitFor(async () => expect(await why()).toContain("It is in the backlog already."));
+
+  items.read.mockResolvedValue(OLD_ITEM);
+  fireEvent.keyDown(row(), { key: "b" });
+  fireEvent.keyDown(row(), { key: "h" });
+  await act(async () => {});
+  expect(screen.queryByRole("dialog")).toBeNull();
+  // Nor of one you left for something that opened over the list.
+  fireEvent.keyDown(row(), { key: "l" });
+  fireEvent.keyDown(row(), { key: "b" });
+  const over = document.body.appendChild(document.createElement("button"));
+  over.focus();
+  await act(async () => {});
+  expect(screen.queryByRole("dialog")).toBeNull();
+  over.remove();
+  // What you asked last counts.
+  act(() => row().focus());
+  fireEvent.keyDown(row(), { key: "b" });
+  fireEvent.keyDown(row(), { key: "x" });
+  expect(await screen.findByRole("dialog", { name: "Move #4 to Done" })).toBeTruthy();
+  expect(items.move).not.toHaveBeenCalled();
 });
 
 it("writes your stand-up on U, and copies it as you edited it", async () => {
