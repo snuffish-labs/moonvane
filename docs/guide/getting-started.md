@@ -110,7 +110,7 @@ Once Claude has written the file:
 
 ## 6. Quit and come back
 
-Quit MoonVane (⌘Q, or close its window) and run `npm start` again. The sessions that were open come back where they were, conversation
+Quit MoonVane (⌘Q) and run `npm start` again. The sessions that were open come back where they were, conversation
 included, since each one resumes its Claude Code session.
 
 ## Where to go next

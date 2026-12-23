@@ -10,7 +10,7 @@ files:
   - "!dist/**/*.map"
   - package.json
   # The menu-bar Spark, which main loads at run time: the template on macOS, the app icon elsewhere.
-  - assets/icons/trayTemplate*.png
+  - assets/icons/tray*Template*.png
   - assets/icons/icon.png
   - assets/icons/dock-*.png
   # Core's Agent SDK brings Claude Code for this platform, but main runs the user's own `claude`; core ships its copy.

@@ -1,6 +1,6 @@
 # 0067. Closing the window quits, and asks when a session is busy
 
-- **Status:** Accepted
+- **Status:** Superseded by [0070](0070-closing-leaves-the-menu-bar.md)
 - **Date:** 2026-12-23
 
 ## Context
