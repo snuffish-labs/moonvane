@@ -13,7 +13,7 @@ export function useFileFilter(files: FileDiff[]) {
   const matches = useMemo(() => (query === "" ? files : kept(files, query)), [files, query]);
   return { text, setText, query, matches };
 }
-type Filter = ReturnType<typeof useFileFilter>;
+export type Filter = ReturnType<typeof useFileFilter>;
 
 /** The first `selector` in the file list that `el` is in. */
 const inList = (el: Element, selector: string) =>
@@ -74,7 +74,7 @@ export function FileFilter(props: {
 
 /** Where the files would be when the filter keeps none (board FT-no-match). */
 export function NoMatch({ filter }: { filter: Filter }) {
-  if (filter.matches.length > 0) return null;
+  if (filter.query === "" || filter.matches.length > 0) return null;
   const clear = (from: Element) => {
     // The button goes away with the filter's text, so the focus goes back to where that was typed.
     inList(from, ".kd-review-filter input")?.focus();

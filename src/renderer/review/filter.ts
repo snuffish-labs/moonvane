@@ -4,12 +4,15 @@ import type { FileDiff } from "@moonvane/core";
 import { fuzzyMatch } from "../fuzzy.js";
 import type { Folder } from "./tree.js";
 
-const nameAt = (path: string) => path.lastIndexOf("/") + 1;
+const lower = (text: string) => text.toLowerCase();
 
-/** The places of `query` in `text` where it stands whole, from the first at or after `from`; null when it doesn't. */
-function runIn(query: string, text: string, from = 0): number[] | null {
-  const at = text.toLowerCase().indexOf(query.toLowerCase(), from);
-  return at < 0 ? null : Array.from(query, (_, i) => at + i);
+/**
+ * The places in `name`, which starts at `start` in `path`, of the first whole `query` that reaches it: one that starts in
+ * the folders over it counts from the name on.
+ */
+function runTo(query: string, path: string, start: number, name: string): number[] {
+  const at = query === "" ? -1 : lower(path).indexOf(lower(query), Math.max(0, start - query.length + 1));
+  return at < 0 ? [] : Array.from(query, (_, i) => at + i - start).filter((i) => i >= 0 && i < name.length);
 }
 
 /**
@@ -17,22 +20,19 @@ function runIn(query: string, text: string, from = 0): number[] | null {
  * matches (`uhp` finds UpdateHarvestParameters). Null when it isn't there.
  */
 export function foundInName(query: string, path: string): ReadonlySet<number> | null {
-  const name = path.slice(nameAt(path));
-  const run = runIn(query, name);
-  return run ? new Set(run) : (fuzzyMatch(query, [name])?.marks[0] ?? null);
+  const start = path.lastIndexOf("/") + 1;
+  const name = path.slice(start);
+  const run = runTo(query, path, start, name);
+  return run.length > 0 ? new Set(run) : (fuzzyMatch(query, [name])?.marks[0] ?? null);
 }
 
-/** Where `query` is in what the folder's row says; a run that starts in the folder over it is marked from there on. */
-export function foundInFolder(query: string, { path, name }: Folder): ReadonlySet<number> {
-  // The row says the end of the path, without its slash.
-  const start = path.length - 1 - name.length;
-  const run = query === "" ? null : runIn(query, path, Math.max(0, start - query.length + 1));
-  return new Set(run?.map((at) => at - start).filter((at) => at >= 0 && at < name.length));
-}
+/** Where `query` stands whole in what the folder's row says: the end of its path, without the slash. */
+export const foundInFolder = (query: string, { path, name }: Folder): ReadonlySet<number> =>
+  new Set(runTo(query, path, path.length - 1 - name.length, name));
 
 /**
- * The files `query` keeps: it is in their name, or whole in their folder's path. Letters strewn over a path would keep
- * nearly every file of a deep one.
+ * The files `query` keeps: it is in their name, or whole in their path. Letters strewn over a path would keep nearly
+ * every file of a deep one.
  */
 export const kept = (files: FileDiff[], query: string): FileDiff[] =>
-  files.filter((f) => foundInName(query, f.path) !== null || runIn(query, f.path.slice(0, nameAt(f.path))) !== null);
+  files.filter((f) => foundInName(query, f.path) !== null || lower(f.path).includes(lower(query)));

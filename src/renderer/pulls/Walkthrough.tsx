@@ -3,7 +3,7 @@ import type { FileDiff } from "@moonvane/core";
 import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
-import { FileFilter, NoMatch, useFileFilter } from "../review/FileFilter.js";
+import { FileFilter, type Filter, NoMatch } from "../review/FileFilter.js";
 import { FilesProgress } from "../review/FileList.js";
 import { FileTree } from "../review/FileTree.js";
 import { type ListChapter, rowsOf } from "../review/tree.js";
@@ -12,6 +12,8 @@ type Props = {
   pull: InboxPull;
   /** The files shown, in the order of the list. */
   files: FileDiff[];
+  /** What `files` is filtered by, kept in the review so it lasts while the list is hidden or moves. */
+  filter: Filter;
   /** Claude's chapters while the list goes by its suggested order; null while it goes by folder. */
   chapters: readonly ListChapter[] | null;
   onFolders: (folders: boolean) => void;
@@ -41,10 +43,9 @@ type Props = {
  * tree, under Claude's chapters or by folder. A click goes to the file.
  */
 export function Walkthrough(props: Props) {
-  const { pull, files, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
+  const { pull, files, filter, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
   const { suggested, split, onSplit, narrowed, onPick, ask } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
-  const filter = useFileFilter(files);
   // While it filters every row is open, so a match shows wherever it is.
   const rows = rowsOf(filter.matches, chapters, filter.query === "" ? { turned, at } : null);
   const first = rows.find((row) => row.kind === "file");

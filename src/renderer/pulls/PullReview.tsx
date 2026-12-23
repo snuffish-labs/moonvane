@@ -22,6 +22,7 @@ import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { backToCode, goToTop, inCode, isSelecting, land, letGo, useCursor } from "../review/code-field.js";
 import { lastLine, linesOf, placeKey, type Spot, suggestionOf } from "../review/comments.js";
+import { useFileFilter } from "../review/FileFilter.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { ReviewBody } from "../review/panels.js";
 import {
@@ -548,6 +549,7 @@ export function PullReview({
   const { lens } = lensOf;
   const order = useFileOrder(root, lensOf.listed, suggestedOf(pull));
   const listed = order.files;
+  const filter = useFileFilter(listed);
   const peek = usePeek({
     root,
     pull: { organization, repositoryId, id },
@@ -843,6 +845,7 @@ export function PullReview({
     <Walkthrough
       pull={pull}
       files={listed}
+      filter={filter}
       chapters={order.chapters}
       onFolders={order.onFolders}
       turned={order.turned}

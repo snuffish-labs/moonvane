@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
 import { FileList } from "../../../src/renderer/review/FileList.js";
@@ -29,6 +29,7 @@ beforeEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("what the filter finds", () => {
@@ -38,6 +39,9 @@ describe("what the filter finds", () => {
     ]);
     expect(names("uhp")).toEqual(["UpdateHarvestParametersEndpoint.cs"]);
     expect(names("features/harv")).toHaveLength(3);
+    // A path, or the end of one, finds its file.
+    expect(names(files[0]?.path ?? "")).toEqual(["Clock.cs"]);
+    expect(names("common/clock")).toEqual(["Clock.cs"]);
     // A run counts from the middle of a word too.
     expect(names("lock")).toEqual(["Clock.cs", "package-lock.json"]);
     expect(names("zzzz")).toEqual([]);
@@ -48,6 +52,7 @@ describe("what the filter finds", () => {
     expect(at("harv", "ListHarvests.cs")).toEqual([4, 5, 6, 7]);
     expect(at("uhp", "UpdateHarvestParameters.cs")).toEqual([0, 6, 13]);
     expect(at("vest", "useHarvests.tsx")).toEqual([6, 7, 8, 9]);
+    expect(at("src/pay", "pay.ts")).toEqual([0, 1, 2]);
     expect(foundInName("src", "src/pay.ts")).toBeNull();
   });
 
@@ -167,14 +172,14 @@ describe("a pull request's filter", () => {
     },
   };
   let id = 100;
-  const open = async () => {
+  const open = async (diff = files) => {
     const onBack = vi.fn();
     render(
       <PullReview
         pull={{ ...pull, id: ++id }}
         now={Date.parse("2026-12-22T12:00:00Z")}
         syncedAt="2026-12-22T12:00:00Z"
-        diff={() => Promise.resolve(files)}
+        diff={() => Promise.resolve(diff)}
         iterations={() => Promise.resolve([])}
         pushRead={() => Promise.reject(new Error("No read"))}
         lines={() => Promise.resolve([])}
@@ -225,10 +230,12 @@ describe("a pull request's filter", () => {
 
   it("brings the list back for / while ⌘B or zen mode hides it, and leaves / alone in the other tabs", async () => {
     const { review } = await open();
+    type("harv");
     press("b", { metaKey: true });
     expect(screen.queryByRole("navigation", { name: "Changed files" })).toBeNull();
     fireEvent.keyDown(review, { key: "/" });
     expect(document.activeElement).toBe(box());
+    expect([box().value, count()]).toEqual(["harv", "4 of 6"]);
     review.focus();
     press("Z", { shiftKey: true });
     expect(screen.queryByRole("navigation", { name: "Changed files" })).toBeNull();
@@ -250,5 +257,39 @@ describe("a pull request's filter", () => {
     press("Escape");
     // The panel stays for the filter's own Esc.
     expect(box().value).toBe("");
+  });
+
+  it("stays, with its text and the focus, when the review turns narrow around it", async () => {
+    let width = 1200;
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => width);
+    const resized = new Set<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly told: () => void) {}
+        observe = () => resized.add(this.told);
+        unobserve = () => undefined;
+        disconnect = () => resized.delete(this.told);
+      },
+    );
+    await open();
+    press("/");
+    type("harv");
+    width = 600;
+    act(() => {
+      for (const told of resized) told();
+    });
+    expect(screen.getByRole("region", { name: "Pick a file" }).contains(box())).toBe(true);
+    expect(document.activeElement).toBe(box());
+    expect(box().value).toBe("harv");
+  });
+
+  it("isn't blamed for a chapter without files in the pushes shown", async () => {
+    await open([files[0] as FileDiff]);
+    fireEvent.keyDown(document.activeElement as Element, { key: "C", shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: /Harvests/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Read this chapter/ }));
+    expect(shown()).toEqual([]);
+    expect(within(list()).queryByText(/No file matches/)).toBeNull();
   });
 });
