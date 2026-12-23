@@ -1782,6 +1782,21 @@ flowchart LR
           `}
         />
         <SurfaceRenderer
+          dsl={`
+            surface "diagram-pick" title="Pick a box" slot=stage wait=false {
+              state { step="check" }
+              diagram bind=$ui.step label="Where tests fail" """
+flowchart LR
+  pr([Pull request]) --> check{Checks pass?}
+  check -->|no| fix(Fix and push)
+  check -->|yes| queue[Merge queue]
+  queue --> log[(History)]
+"""
+              text $ui.step role=muted
+            }
+          `}
+        />
+        <SurfaceRenderer
           data={{ moved: 3, read: 64, pages: 8, share: 2.5 }}
           dsl={`
             surface "controls" title="Controls" slot=stage wait=false {
