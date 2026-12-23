@@ -226,7 +226,11 @@ of its repository that has a writable session as a tree and asks git, pair by pa
 (`mergeConflicts` in `packages/core/src/diff.ts`: `git merge-tree --write-tree` on two commits made of the trees, on
 the merge base of the checkouts' `HEAD`s). `Sessions.noteWouldConflict` puts the other session and the files on the
 list for both rows, without the files Review calls generated
-([decision 0068](decisions/0068-forecast-merges-between-sessions.md)). No ref, index or working file changes, and
+([decision 0068](decisions/0068-forecast-merges-between-sessions.md)). Each checkout is also asked against the branch
+its work lands on as last fetched (`landsOn`: the one `origin/HEAD` names, else origin's `main` or `master`, else a local one), unless
+its `HEAD` already holds that commit; the row then gets the branch and, when the newest commit to the first file
+there names one, the pull request. MoonVane doesn't fetch for this, and turns that end before a repository's forecast
+has started share that one. No ref, index or working file changes, and
 nothing of it is saved.
 
 **How a done session was checked.** `DoneChecks` (`src/main/sessions/done-checks.ts`) reads a done session's transcript,

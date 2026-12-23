@@ -18,6 +18,16 @@ are what it compares, and who hears about it.
   is worth most early. It asks again when a session joins or leaves the repository, and at launch.
 - **From where the two parted.** Each tree stands on its checkout's `HEAD`, and the merge starts at the merge base
   of the two. Two branches with no history in common aren't compared, since nobody merges them.
+- **Against the branch the work lands on, as last fetched.** Each checkout is also asked against the branch
+  `origin/HEAD` names, else origin's `main` or `master`, else a local one, when that branch holds a commit the
+  checkout doesn't:
+  "Would conflict with main since PR 214 · README.md". MoonVane doesn't fetch for it. A fetch moves refs in your
+  repository and asks for the network and your credentials at every turn's end, and a line that says what your
+  repository knows can't be wrong about what it knows. The pull request is the one the newest commit to the first
+  file there names, as GitHub's squash (the number in brackets at the subject's end) and Azure DevOps ("Merged PR 214: …") write it; no number, no
+  "since". An older commit may be the one the work collides with, and finding it would mean a merge per commit.
+  A session on a branch that never lands there, such as a release branch, gets the line too: MoonVane doesn't
+  know where a branch is going before it has a pull request.
 - **Only between checkouts.** Sessions that share a folder see each other's edits on disk and aren't compared, and
   a session that only reads has nothing to merge. Repositories are kept apart: a clone MoonVane makes for a pull
   request shares no history with your checkout.

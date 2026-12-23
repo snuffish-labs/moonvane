@@ -21,13 +21,19 @@ export function withClashes(
 ): SessionEntry[] {
   const rowOf = (session: string) =>
     rows.find((r) => r.id === session || r.earlierPhases?.some((e) => e.id === session));
+  /** Who the line names: the other session's row, or the branch with the pull request that moved it. */
+  const named = (with_: WouldConflict): Pick<Clash, "id" | "name"> | undefined => {
+    // No row: archived since git compared them, and main takes it off at its next look.
+    if ("session" in with_) return rowOf(with_.session);
+    const since = with_.pull === undefined ? "" : ` since PR ${with_.pull}`;
+    return { id: `branch ${with_.branch}`, name: `${with_.branch}${since}` };
+  };
   return rows.map((row) => {
     const clashes = new Map<string, Clash>();
-    for (const { session, files } of found.get(row.id) ?? []) {
-      const other = rowOf(session);
-      const [first = "", ...rest] = files;
+    for (const with_ of found.get(row.id) ?? []) {
+      const other = named(with_);
+      const [first = "", ...rest] = with_.files;
       const file = first.slice(first.lastIndexOf("/") + 1);
-      // No row: archived since git compared them, and main takes it off at its next look.
       if (other) clashes.set(other.id, { id: other.id, name: other.name, file, path: first, more: rest.length });
     }
     return clashes.size === 0 ? row : { ...row, clashes: [...clashes.values()] };

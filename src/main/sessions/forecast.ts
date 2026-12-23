@@ -1,8 +1,9 @@
 // Whether sessions that work in one repository, each in a checkout of its own, would conflict if their folders were
-// merged now, for their rows (plan AW4). Asked of git at each turn's end, on the folders as they are, committed or
-// not. No Electron import, so tests run it on real repositories.
+// merged now, with each other or with the branch they land on as last fetched, for their rows (plan AW4). Asked of
+// git at each turn's end, on the folders as they are, committed or not. No Electron import, so tests run it on real
+// repositories.
 
-import { mergeConflicts, snapshot, withGenerated } from "@moonvane/core/diff";
+import { landsOn, lastSubject, mergeConflicts, snapshot, withGenerated } from "@moonvane/core/diff";
 import { isGenerated } from "@moonvane/core/generated";
 import { checkoutOf, repositoryOf } from "./repository.js";
 import { hasStart } from "./review.js";
@@ -16,8 +17,10 @@ type ForecastOptions = {
   failed: (repository: string, err: unknown) => void;
 };
 
-/** The files two checkouts would conflict in, without those Review folds away as generated. */
-async function clash(a: { cwd: string; tree: string }, b: { cwd: string; tree: string }): Promise<string[]> {
+type Folder = { cwd: string; tree: string };
+
+/** The files a checkout would conflict in, without those Review folds away as generated. */
+async function clash(a: Folder, b: Folder | { commit: string }): Promise<string[]> {
   const files = (await mergeConflicts(a, b)).map((path) => ({ path }));
   return (await withGenerated(a.cwd, files)).filter((f) => !isGenerated(f)).map((f) => f.path);
 }
@@ -26,22 +29,54 @@ async function clash(a: { cwd: string; tree: string }, b: { cwd: string; tree: s
 const pairs = <T>(items: readonly T[]): [T, T][] =>
   items.flatMap((a, i) => items.slice(i + 1).map((b): [T, T] => [a, b]));
 
-/** What each session's work would conflict with, the sessions that share a checkout sharing its conflicts. */
+/** The pull request a commit's subject names: in brackets at its end as GitHub writes it, or "Merged PR 214: …" as Azure DevOps does. */
+function pullOf(subject: string | null): number | undefined {
+  const number = subject
+    ?.match(/\(#(\d+)\)$|^Merged PR (\d+):|^Merge pull request #(\d+) /)
+    ?.slice(1)
+    .find(Boolean);
+  return number === undefined ? undefined : Number(number);
+}
+
+/** What a checkout would conflict in with the branch its work lands on, when that branch holds what it doesn't. */
+async function landing(cwd: string, folder: () => Promise<Folder>): Promise<WouldConflict | null> {
+  const target = await landsOn(cwd);
+  if (!target) return null;
+  const files = await clash(await folder(), target);
+  const [first] = files;
+  if (first === undefined) return null;
+  const pull = pullOf(await lastSubject(cwd, target.commit, first));
+  return { branch: target.branch, ...(pull === undefined ? {} : { pull }), files };
+}
+
+/**
+ * What each session's work would conflict with: the other checkouts' sessions, then the branch it lands on. Sessions
+ * that share a checkout share its conflicts.
+ */
 async function clashesOf(sessions: { id: string; checkout: string }[]): Promise<Map<string, WouldConflict[]>> {
+  // A checkout with nothing to merge with has no tree kept: one alone whose branch holds all its target has.
+  const trees = new Map<string, Promise<string>>();
+  const folder = async (cwd: string): Promise<Folder> => {
+    const tree = trees.get(cwd) ?? snapshot(cwd);
+    trees.set(cwd, tree);
+    return { cwd, tree: await tree };
+  };
   const folders = [...new Set(sessions.map((s) => s.checkout))];
-  // One checkout has nothing to merge with: no tree is kept for it.
-  const checkouts =
-    folders.length < 2 ? [] : await Promise.all(folders.map(async (cwd) => ({ cwd, tree: await snapshot(cwd) })));
-  const clashes = new Map<string, WouldConflict[]>(sessions.map((s) => [s.id, []]));
-  for (const [a, b] of pairs(checkouts)) {
-    const files = await clash(a, b);
+  const found = new Map<string, WouldConflict[]>(folders.map((cwd) => [cwd, []]));
+  const sessionsIn = (cwd: string) => sessions.filter((s) => s.checkout === cwd).map((s) => s.id);
+  if (folders.length > 1) await Promise.all(folders.map(folder));
+  for (const [a, b] of pairs(folders)) {
+    const files = await clash(await folder(a), await folder(b));
     if (files.length === 0) continue;
-    for (const s of sessions) {
-      const other = s.checkout === a.cwd ? b.cwd : s.checkout === b.cwd ? a.cwd : null;
-      clashes.get(s.id)?.push(...sessions.filter((o) => o.checkout === other).map((o) => ({ session: o.id, files })));
-    }
+    found.get(a)?.push(...sessionsIn(b).map((session) => ({ session, files })));
+    found.get(b)?.push(...sessionsIn(a).map((session) => ({ session, files })));
   }
-  return clashes;
+  const targets = await Promise.all(folders.map((cwd) => landing(cwd, () => folder(cwd))));
+  for (const [i, cwd] of folders.entries()) {
+    const target = targets[i];
+    if (target) found.get(cwd)?.push(target);
+  }
+  return new Map(sessions.map((s) => [s.id, found.get(s.checkout) ?? []]));
 }
 
 export class Forecasts {
@@ -52,6 +87,8 @@ export class Forecasts {
   private broken = new Set<string>();
   /** One repository's reads at a time. */
   private last = new Map<string, Promise<void>>();
+  /** The repositories with a forecast that hasn't started: it reads the folders as they are then, so one is enough. */
+  private waiting = new Set<string>();
 
   constructor(private opts: ForecastOptions) {}
 
@@ -105,17 +142,22 @@ export class Forecasts {
   }
 
   private after(repository: string): void {
-    const next = (this.last.get(repository) ?? Promise.resolve())
-      .then(() => this.forecast(repository))
-      .then(
-        () => void this.broken.delete(repository),
-        (err: unknown) => {
-          if (!this.broken.has(repository)) this.opts.failed(repository, err);
-          this.broken.add(repository);
-          // A line from an earlier forecast may no longer hold, and nothing on the row would say so.
-          for (const [id, r] of this.known) if (r === repository) this.opts.note(id, undefined);
-        },
-      );
+    if (this.waiting.has(repository)) return;
+    this.waiting.add(repository);
+    // After the one before it, however that ended.
+    const run = () => {
+      this.waiting.delete(repository);
+      return this.forecast(repository);
+    };
+    const next = (this.last.get(repository) ?? Promise.resolve()).then(run, run).then(
+      () => void this.broken.delete(repository),
+      (err: unknown) => {
+        if (!this.broken.has(repository)) this.opts.failed(repository, err);
+        this.broken.add(repository);
+        // A line from an earlier forecast may no longer hold, and nothing on the row would say so.
+        for (const [id, r] of this.known) if (r === repository) this.opts.note(id, undefined);
+      },
+    );
     this.last.set(repository, next);
   }
 }

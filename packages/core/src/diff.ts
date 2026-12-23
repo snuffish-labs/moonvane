@@ -196,18 +196,27 @@ function answer(cwd: string, args: string[]): Promise<{ out: string; ok: boolean
   });
 }
 
+/** A folder of a repository as `snapshot` kept it. */
+type Folder = { cwd: string; tree: string };
+
+/** The commit `cwd`'s `HEAD` names; none on a branch that has no commit yet, which has nothing to merge from. */
+async function headOf(cwd: string): Promise<string | undefined> {
+  const head = await answer(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+  return head.ok ? head.out.trim() : undefined;
+}
+
 /**
- * The files that would conflict if two folders of one repository, kept as trees by `snapshot`, were merged: each tree
- * stands on its folder's `HEAD`, and the merge starts where those two parted. None when they would merge, and none for
- * two branches with no history in common, which nobody merges. Git works it out in the object store
- * (`merge-tree --write-tree`, git 2.38 or newer): no ref, index or working file changes.
+ * The files that would conflict if a folder of a repository, kept as a tree by `snapshot`, were merged with another
+ * folder of it or with a commit: each tree stands on its folder's `HEAD`, and the merge starts where the two sides
+ * parted. None when they would merge, and none for two branches with no history in common, which nobody merges. Git
+ * works it out in the object store (`merge-tree --write-tree`, git 2.38 or newer): no ref, index or working file
+ * changes.
  */
-export async function mergeConflicts(
-  a: { cwd: string; tree: string },
-  b: { cwd: string; tree: string },
-): Promise<string[]> {
-  const head = async (cwd: string) => (await git(cwd, ["rev-parse", "HEAD"])).trim();
-  const parted = await answer(a.cwd, ["merge-base", await head(a.cwd), await head(b.cwd)]);
+export async function mergeConflicts(a: Folder, b: Folder | { commit: string }): Promise<string[]> {
+  const ours = await headOf(a.cwd);
+  const theirs = "commit" in b ? b.commit : await headOf(b.cwd);
+  if (!ours || !theirs) return [];
+  const parted = await answer(a.cwd, ["merge-base", ours, theirs]);
   if (!parted.ok) return [];
   const base = parted.out.trim();
   // merge-tree takes commits, so each tree becomes one on the base.
@@ -220,13 +229,37 @@ export async function mergeConflicts(
     "--no-messages",
     "-z",
     await on(a.tree),
-    await on(b.tree),
+    "commit" in b ? b.commit : await on(b.tree),
   ];
   const merged = await answer(a.cwd, merge).catch((err: Error) => {
     throw new Error(`${err.message}. A merge forecast needs git 2.38 or newer`);
   });
   // The merged tree's id comes first, then the files that conflict.
   return merged.ok ? [] : merged.out.split("\0").slice(1).filter(Boolean);
+}
+
+/**
+ * The branch the work in `cwd` lands on, as last fetched: the one `origin/HEAD` names, else origin's `main` or
+ * `master`, else a local one. Its name without the remote, and its commit. Null when the repository has none, and
+ * when `HEAD` already holds that commit or names none itself, which leaves nothing to merge.
+ */
+export async function landsOn(cwd: string): Promise<{ branch: string; commit: string } | null> {
+  const ref = await firstRef(cwd, ["origin/HEAD", "origin/main", "origin/master", "main", "master"]);
+  if (!ref || !(await headOf(cwd))) return null;
+  const commit = (await git(cwd, ["rev-parse", `${ref}^{commit}`])).trim();
+  if ((await answer(cwd, ["merge-base", "--is-ancestor", commit, "HEAD"])).ok) return null;
+  const name = (await git(cwd, ["rev-parse", "--abbrev-ref", ref])).trim();
+  return { branch: name.replace(/^origin\//, ""), commit };
+}
+
+/**
+ * The subject of the newest commit on `commit`'s own line that changed `path` (from the top of `cwd`'s checkout)
+ * since it parted from `HEAD`; null when none did. Its own line, so a pull request merged with a merge commit answers
+ * with the merge, not with a commit of its branch.
+ */
+export async function lastSubject(cwd: string, commit: string, path: string): Promise<string | null> {
+  const log = ["log", "-1", "--first-parent", "--format=%s", `HEAD..${commit}`, "--", `:(top,literal)${path}`];
+  return (await git(cwd, log)).trim() || null;
 }
 
 /** The top of `cwd`'s repository, where a diff's paths start. */
