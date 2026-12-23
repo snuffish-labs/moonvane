@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { FileDiff } from "@moonvane/core";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
@@ -347,6 +347,185 @@ describe("commenting on several lines (RX12)", () => {
     fireEvent.keyDown(file, { key: "c" });
     expect(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 21–22" })).toBeTruthy();
     expect(picked()).toEqual(["old one", "old two"]);
+  });
+
+  describe("on part of the lines (RX20)", () => {
+    /** The text node that holds a character of a line, and its place there: syntax colours split a line. */
+    const at = (text: string, offset: number): [Node, number] => {
+      const walk = document.createTreeWalker(code(text), NodeFilter.SHOW_TEXT);
+      let left = offset;
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        const { length } = node.textContent ?? "";
+        if (left <= length) return [node, left];
+        left -= length;
+      }
+      throw new Error(`"${text}" has no character ${offset}`);
+    };
+    const selectPart = (from: [string, number], to: [string, number]) => {
+      const range = document.createRange();
+      range.setStart(...at(...from));
+      range.setEnd(...at(...to));
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+      fireEvent.mouseUp(document);
+    };
+    const marked = () => [...document.querySelectorAll(".kd-diff-picked")].map((el) => el.textContent).join("|");
+    const quote = () => document.querySelector(".kd-review-quote")?.textContent;
+    const box = () => screen.getByRole("textbox", { name: /^Comment on/ });
+    const add = (text: string) => {
+      fireEvent.change(box(), { target: { value: text } });
+      fireEvent.keyDown(box(), { key: "Enter", metaKey: true });
+    };
+    // Range has no layout in jsdom: what is selected is where the pane is.
+    beforeEach(() => {
+      Range.prototype.getClientRects = () => [new DOMRect(0, 0, 1, 0)] as unknown as DOMRectList;
+    });
+    // Colouring redraws a line, which drops a selection in it, so it comes first.
+    const startColoured = async (...args: Parameters<typeof start>) => {
+      const file = await start(...args);
+      await waitFor(() => expect(file.querySelector(".kd-code")).toBeTruthy());
+      return file;
+    };
+
+    it("offers Comment at a selected word, quotes and marks the word, and sends it with the comment", async () => {
+      const send = vi.fn();
+      await startColoured(send);
+      expect(screen.queryByRole("button", { name: /^Comment ?C$/ })).toBeNull();
+      selectPart(["new two", 4], ["new two", 7]);
+      fireEvent.click(screen.getByRole("button", { name: /^Comment ?C$/ }));
+      expect(box().getAttribute("aria-label")).toBe("Comment on src/a.ts line 22");
+      expect(quote()).toBe("two");
+      expect(marked()).toBe("two");
+      expect(screen.queryByRole("button", { name: /^Comment ?C$/ })).toBeNull();
+      add("Say which");
+      expect(marked()).toBe("");
+      expect(quote()).toBe("two");
+      // Kept as it was written, for the next time the review opens.
+      expect(JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[sid][0].part).toEqual({
+        from: 4,
+        to: 7,
+        text: "two",
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Request changes/ }));
+      expect(send.mock.calls[0]?.[0]).toContain("`src/a.ts:22`, on `two`: Say which");
+    });
+
+    it("hides Comment while the mouse still selects, and once nothing is selected", async () => {
+      const file = await startColoured();
+      const button = () => screen.queryByRole("button", { name: /^Comment ?C$/ });
+      selectPart(["new two", 4], ["new two", 7]);
+      expect(button()).toBeTruthy();
+      fireEvent.mouseDown(file);
+      fireEvent(document, new Event("selectionchange"));
+      expect(button()).toBeNull();
+      fireEvent.mouseUp(document);
+      expect(button()).toBeTruthy();
+      window.getSelection()?.removeAllRanges();
+      fireEvent(document, new Event("selectionchange"));
+      expect(button()).toBeNull();
+    });
+
+    it.each(["Unified", "Split"])("runs from the middle of one line to the middle of another, in %s", async (view) => {
+      const blank = [
+        ...lines.slice(0, 4),
+        { kind: "add" as const, text: "", new: 22 },
+        { ...lines[5], new: 23 },
+      ] as Line[];
+      const file = await startColoured(noSend, {
+        ...longer,
+        hunks: [{ oldStart: 20, oldLines: 3, newStart: 20, newLines: 4, section: "", lines: blank }],
+      });
+      fireEvent.click(screen.getByRole("button", { name: view }));
+      selectPart(["new one", 4], ["new three", 3]);
+      fireEvent.keyDown(file, { key: "c" });
+      expect(quote()).toBe("one\n\nnew");
+      expect(marked()).toBe("one|new");
+      expect(picked()).toEqual(["new one", "", "new three"]);
+    });
+
+    it("comments on the selection from the + or the number of a line in it, and on the line from another's", async () => {
+      await startColoured();
+      const press = (el: HTMLElement) => {
+        fireEvent.mouseDown(el);
+        fireEvent.mouseUp(el);
+        fireEvent.click(el);
+      };
+      for (const on of [plus, number]) {
+        selectPart(["new one", 4], ["new two", 3]);
+        press(on("new two"));
+        expect(quote()).toBe("one\nnew");
+        fireEvent.keyDown(box(), { key: "Escape" });
+        selectPart(["new one", 4], ["new two", 3]);
+        press(on("new three"));
+        expect(box().getAttribute("aria-label")).toBe("Comment on src/a.ts line 23");
+        expect(quote()).toBeUndefined();
+        fireEvent.keyDown(box(), { key: "Escape" });
+      }
+    });
+
+    it("stays on the removed side in Split, though the page puts the new side's cells between its lines", async () => {
+      const file = await startColoured();
+      fireEvent.click(screen.getByRole("button", { name: "Split" }));
+      selectPart(["old one", 4], ["old two", 3]);
+      fireEvent.keyDown(file, { key: "c" });
+      expect(picked()).toEqual(["old one", "old two"]);
+      expect(quote()).toBe("one\nold");
+    });
+
+    it("says where lines between the selected ones are of the other side", async () => {
+      const file = await startColoured(noSend, {
+        ...longer,
+        hunks: [
+          {
+            oldStart: 20,
+            oldLines: 3,
+            newStart: 20,
+            newLines: 1,
+            section: "",
+            lines: [
+              { kind: "del", text: "old one", old: 20 },
+              { kind: "context", text: "const keep = 1;", old: 21, new: 20 },
+              { kind: "del", text: "old two", old: 22 },
+            ],
+          },
+        ],
+      });
+      selectPart(["old one", 4], ["old two", 3]);
+      fireEvent.keyDown(file, { key: "c" });
+      expect(box().getAttribute("aria-label")).toBe("Comment on src/a.ts lines 20–22");
+      expect(quote()).toBe("one\n…\nold");
+    });
+
+    it("leaves out a Windows line end", async () => {
+      const windows = lines.map((l) => ({ ...l, text: `${l.text}\r` }));
+      const file = await startColoured(noSend, {
+        ...longer,
+        hunks: [{ oldStart: 20, oldLines: 3, newStart: 20, newLines: 4, section: "", lines: windows }],
+      });
+      selectPart(["new one\r", 4], ["new two\r", 8]);
+      fireEvent.keyDown(file, { key: "c" });
+      expect(quote()).toBe("one\nnew two");
+      add("Why?");
+      const [draft] = JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[sid];
+      expect(draft.part).toEqual({ from: 4, to: 7, text: "one\nnew two" });
+    });
+
+    it("is on the lines whole when all of their code is selected, or a change is suggested", async () => {
+      const file = await startColoured();
+      selectPart(["new one", 0], ["new two", 7]);
+      fireEvent.keyDown(file, { key: "c" });
+      expect(quote()).toBeUndefined();
+      fireEvent.keyDown(box(), { key: "Escape" });
+      selectPart(["new one", 4], ["new one", 7]);
+      fireEvent.keyDown(file, { key: "c" });
+      expect(quote()).toBe("one");
+      fireEvent.keyDown(box(), { key: "g", metaKey: true });
+      expect(quote()).toBeUndefined();
+      fireEvent.keyDown(box(), { key: "Enter", metaKey: true });
+      const [draft] = JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[sid];
+      expect(draft).toMatchObject({ line: 21, before: ["new one"] });
+      expect(draft.part).toBeUndefined();
+    });
   });
 });
 

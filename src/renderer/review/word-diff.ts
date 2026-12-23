@@ -96,19 +96,31 @@ export function marksOf(lines: readonly Line[]): Map<Line, Range[]> {
   return marks;
 }
 
-/** A line's tokens cut at its marks, each piece saying whether it is marked. */
-export function marked(tokens: readonly Token[], ranges: readonly Range[]): (Token & { marked: boolean })[] {
-  const out: (Token & { marked: boolean })[] = [];
+type Piece = Token & { marked: boolean; picked?: true };
+
+const holds = (r: Range, at: number) => r.from <= at && at < r.to;
+
+/** The places to cut `text`, which starts at `at` in its line, so no piece crosses the edge of a range. */
+function cutsOf(text: string, at: number, ranges: readonly Range[]): number[] {
+  const edges = ranges.flatMap((r) => [r.from - at, r.to - at]).filter((p) => p > 0 && p < text.length);
+  return [...new Set([0, ...edges, text.length])].sort((x, y) => x - y);
+}
+
+/** A line's tokens cut at its marks and at `pick`, each piece saying whether it is marked and whether it is picked. */
+export function marked(tokens: readonly Token[], ranges: readonly Range[], pick: Range | null = null): Piece[] {
+  const out: Piece[] = [];
   let at = 0;
   for (const t of tokens) {
-    const cuts = new Set([0, t.text.length]);
-    for (const r of ranges) for (const p of [r.from - at, r.to - at]) if (p > 0 && p < t.text.length) cuts.add(p);
-    const sorted = [...cuts].sort((x, y) => x - y);
-    for (let k = 0; k + 1 < sorted.length; k++) {
-      const from = sorted[k] ?? 0;
-      const to = sorted[k + 1] ?? 0;
-      const mid = at + from;
-      out.push({ ...t, text: t.text.slice(from, to), marked: ranges.some((r) => r.from <= mid && mid < r.to) });
+    const cuts = cutsOf(t.text, at, pick ? [...ranges, pick] : ranges);
+    for (const [k, to] of cuts.slice(1).entries()) {
+      const from = cuts[k] ?? 0;
+      const place = at + from;
+      out.push({
+        ...t,
+        text: t.text.slice(from, to),
+        marked: ranges.some((r) => holds(r, place)),
+        ...(pick && holds(pick, place) ? { picked: true } : {}),
+      });
     }
     at += t.text.length;
   }

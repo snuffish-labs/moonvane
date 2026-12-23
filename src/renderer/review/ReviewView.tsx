@@ -26,13 +26,17 @@ import {
   type DraftComment,
   isBefore,
   isEnd,
+  isPart,
   lastLine,
   linesOf,
+  type Part,
+  placeKey,
   reviewMessage,
   type Spot,
   suggestionBlock,
   suggestionOf,
   type Verdict,
+  wholeLines,
 } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsIn, gapsOf } from "./gaps.js";
@@ -43,7 +47,8 @@ import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js
 import { useNear } from "./near.js";
 import { ReviewBody } from "./panels.js";
 import { WithRuler } from "./Ruler.js";
-import { backToWriting, commentOnSelection, usePickRange } from "./range.js";
+import { backToWriting, commentOnSelection, selectionOn, usePickRange } from "./range.js";
+import { SelectionComment } from "./SelectionComment.js";
 import { splitRows } from "./split.js";
 import { moveFocus } from "./walk.js";
 import { marked, marksOf } from "./word-diff.js";
@@ -94,6 +99,7 @@ const isDraft = (v: unknown): v is DraftComment => {
     isEnd(d.end, d.line) &&
     typeof d.removed === "boolean" &&
     typeof d.text === "string" &&
+    isPart(d.part) &&
     isBefore(d.before)
   );
 };
@@ -446,6 +452,7 @@ export function ReviewView(props: ReviewProps) {
                     mac={mac}
                   />
                 ))}
+                <SelectionComment onWrite={write} />
               </section>
             </WithRuler>
             <footer className="kd-review-legend">
@@ -872,7 +879,7 @@ export function FileDiffView(props: FileDiffProps) {
       >
         {commentable && markAt?.(spot)}
         {comments && commentable ? (
-          <AddButton on={range.of(spot)} onWrite={comments.onWrite} />
+          <AddButton on={range.of(spot)} onWrite={(on) => comments.onWrite(selectionOn(article.current, spot) ?? on)} />
         ) : (
           <span className="kd-review-add" />
         )}
@@ -882,8 +889,9 @@ export function FileDiffView(props: FileDiffProps) {
           newNo={newNo}
           wholeFile={wholeFile}
         >
-          {marked(colours.tokensOf(l), marks.get(l) ?? []).map((t, j) => {
-            const text = t.role ? <Code kind={t.role}>{t.text}</Code> : t.text;
+          {marked(colours.tokensOf(l), marks.get(l) ?? [], range.part(l, side)).map((t, j) => {
+            const code = t.role ? <Code kind={t.role}>{t.text}</Code> : t.text;
+            const text = t.picked ? <mark className="kd-diff-picked">{code}</mark> : code;
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
               <Fragment key={j}>{t.marked ? <mark className="kd-diff-mark">{text}</mark> : text}</Fragment>
@@ -1226,7 +1234,7 @@ export function Drafts({
       {drafts
         .filter((d) => under(d, spot))
         .map((d) => (
-          <article key={d.text} className="kd-comment kd-review-draft">
+          <article key={`${placeKey(d)} ${d.text}`} className="kd-comment kd-review-draft">
             <DraftHead at={d} />
             <CommentText text={d.text} before={d.before ?? null} note={suggestedNote} />
             <span>
@@ -1239,7 +1247,7 @@ export function Drafts({
       {writing && under(writing, spot) && (
         // Another range is another box, so it takes the focus as it opens.
         <CommentBox
-          key={`${writing.removed} ${linesOf(writing)}`}
+          key={placeKey(writing)}
           spot={writing}
           picked={picked}
           note={suggestedNote}
@@ -1252,12 +1260,22 @@ export function Drafts({
   );
 }
 
-/** Whose comment it is, and which lines one on a range covers; one on a single line sits under it. */
+/** The code a comment on part of its lines is about; nothing for one on lines whole. */
+export const Quote = ({ part }: { part: Part | undefined }) =>
+  part ? <blockquote className="kd-review-quote">{part.text}</blockquote> : null;
+
+/**
+ * Whose comment it is, which lines one on a range covers (one on a single line sits under it), and the code one on part
+ * of its lines is about.
+ */
 const DraftHead = ({ at }: { at: Spot }) => (
-  <header className="kd-comment-head kd-review-draft-head">
-    <span>You · draft{at.end !== undefined && ` lines ${linesOf(at)}`}</span>
-    <span>only you see it</span>
-  </header>
+  <>
+    <header className="kd-comment-head kd-review-draft-head">
+      <span>You · draft{at.end !== undefined && ` lines ${linesOf(at)}`}</span>
+      <span>only you see it</span>
+    </header>
+    <Quote part={at.part} />
+  </>
 );
 
 /** A hunk's Revert: asks once, then takes the hunk out of the file. */
@@ -1368,8 +1386,10 @@ function CommentBox({
   const [text, setText] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const suggested = suggestionOf(text);
+  // A suggested change replaces its lines whole, so that is what its comment is on.
+  const at = suggested ? wholeLines(spot) : spot;
   const add = () => {
-    if (text.trim()) onAdd({ ...spot, text, ...(suggested && picked ? { before: picked } : {}) });
+    if (text.trim()) onAdd({ ...at, text, ...(suggested && picked ? { before: picked } : {}) });
   };
   // On its own lines where the caret is, so the words around it stay as they were.
   const suggest = () => {
@@ -1384,7 +1404,7 @@ function CommentBox({
   };
   return (
     <div className="kd-comment kd-review-draft kd-review-box">
-      <DraftHead at={spot} />
+      <DraftHead at={at} />
       <textarea
         className="kd-review-input"
         data-writing=""

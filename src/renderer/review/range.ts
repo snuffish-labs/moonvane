@@ -5,7 +5,7 @@
 import type { DiffLine as Line } from "@moonvane/core";
 import { type FocusEvent, type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useState } from "react";
 import { typing } from "../keys.js";
-import { lastLine, type Spot } from "./comments.js";
+import { lastLine, type Part, type Spot, wholeLines } from "./comments.js";
 
 const ROW = ".kd-review-row[data-at]";
 const PLUS = "button.kd-review-add";
@@ -33,6 +33,13 @@ function inRange(l: Line, side: "both" | "old" | "new", range: Spot | null): boo
   if (!range || side === (range.removed ? "new" : "old")) return false;
   const no = range.removed ? l.old : l.new;
   return no !== undefined && no >= range.line && no <= lastLine(range);
+}
+
+/** The characters of a line that `range` is about, when it is about part of its lines. */
+function partOn(l: Line, side: "both" | "old" | "new", range: Spot | null): { from: number; to: number } | null {
+  if (!range?.part || !inRange(l, side, range)) return null;
+  const no = range.removed ? l.old : l.new;
+  return { from: no === range.line ? range.part.from : 0, to: no === lastLine(range) ? range.part.to : l.text.length };
 }
 
 /**
@@ -103,7 +110,7 @@ export function usePickRange(
     };
     const up = () => {
       setDrag(null);
-      write(between(drag.from, drag.to));
+      write((same(drag.from, drag.to) && selectionOn(article.current, drag.from)) || between(drag.from, drag.to));
     };
     window.addEventListener("mouseover", over);
     window.addEventListener("mouseup", up);
@@ -120,6 +127,8 @@ export function usePickRange(
     settled,
     /** What the + of `spot` comments on: the range picked with the keys from the end the focus is on, else its line. */
     of: (spot: Spot): Spot => (keys.range && keys.to && same(keys.to, spot) ? keys.range : spot),
+    /** The characters of a line to mark as what is being written on. */
+    part: (l: Line, side: "both" | "old" | "new") => partOn(l, side, comments?.writing ?? null),
     onKeyDown: write && keys.onKeyDown,
     onFocus: keys.onFocus,
     onBlur: keys.onBlur,
@@ -136,7 +145,10 @@ export function usePickRange(
       // A drag from a number would select the code it passes.
       e.preventDefault();
       // The + that holds the lines picked with the keys writes on them all, by its click.
-      if (keys.range && keys.to && same(keys.to, from) && (e.target as Element).closest(PLUS)) return;
+      const plus = (e.target as Element).closest(PLUS);
+      if (plus && keys.range && keys.to && same(keys.to, from)) return;
+      // So does the + of a selected line, on the selection.
+      if (plus && selectionOn(article.current, from)) return;
       keys.clear();
       setDrag({ from, to: from });
     },
@@ -154,35 +166,81 @@ export function backToWriting(review: HTMLElement | null): boolean {
   return true;
 }
 
-/** Whether `selected` holds any of the row's code; a selection that stops at the next line's start leaves it out. */
-function holds(selected: Range, row: HTMLElement): boolean {
+/** A row's code, without the \r a Windows line end leaves on it. */
+const codeOf = (row: HTMLElement) => (row.querySelector(".kd-diff-code")?.textContent ?? "").replace(/\r$/, "");
+
+/**
+ * The characters of the row's code that `selected` holds, or null for none; a selection that stops at the next line's
+ * start leaves that line out.
+ */
+function heldBy(selected: Range, row: HTMLElement): { from: number; to: number } | null {
   const code = row.querySelector(".kd-diff-code");
-  if (!code || !selected.intersectsNode(code)) return false;
+  if (!code || !selected.intersectsNode(code)) return null;
   const part = document.createRange();
   part.selectNodeContents(code);
   if (selected.compareBoundaryPoints(Range.START_TO_START, part) > 0)
     part.setStart(selected.startContainer, selected.startOffset);
   if (selected.compareBoundaryPoints(Range.END_TO_END, part) < 0)
     part.setEnd(selected.endContainer, selected.endOffset);
-  return part.toString() !== "";
+  const before = document.createRange();
+  before.selectNodeContents(code);
+  before.setEnd(part.startContainer, part.startOffset);
+  const from = before.toString().length;
+  const to = Math.min(from + part.toString().length, codeOf(row).length);
+  return to > from ? { from, to } : null;
 }
 
 /**
- * The lines selected in `diffs`, in the first file the selection touches. It stays on one side: the new lines when any
- * added line is selected, else the removed ones, else the unchanged.
+ * What `selected` holds of the lines from `first` to `last`, rows of one side of `file`; none when that is the lines
+ * whole, give or take the space around.
  */
-function selectedRange(diffs: HTMLElement): Spot | null {
+function partIn(selected: Range, file: Element, first: HTMLElement, last: HTMLElement): { part?: Part } {
+  const [start, end] = [heldBy(selected, first), heldBy(selected, last)];
+  if (!start || !end) return {};
+  const [head, tail] = [codeOf(first).slice(0, start.from), codeOf(last).slice(end.to)];
+  if (head.trim() === "" && tail.trim() === "") return {};
+  const lines: string[] = [];
+  let next = Number(first.dataset.at);
+  for (const row of file.querySelectorAll<HTMLElement>(ROW)) {
+    const at = Number(row.dataset.at);
+    if (row.dataset.side !== first.dataset.side || at < next || at > Number(last.dataset.at)) continue;
+    // Lines without a row on this side: folded away, or unchanged between removed ones.
+    if (at > next) lines.push("…");
+    const code = codeOf(row);
+    lines.push(code.slice(row === first ? start.from : 0, row === last ? end.to : code.length));
+    next = at + 1;
+  }
+  const text = lines.join("\n");
+  return text.trim() === "" ? {} : { part: { from: start.from, to: end.to, text } };
+}
+
+/**
+ * The code selected in `diffs`, in the first file the selection touches. It stays on one side: the removed
+ * lines when it starts and ends on them, since a selection down Split's old side runs through the new one too; else the
+ * new lines when any added line is selected, else the removed ones, else the unchanged.
+ */
+export function selectedRange(diffs: HTMLElement): Spot | null {
   const selection = window.getSelection();
   if (!selection || selection.isCollapsed) return null;
   const selected = selection.getRangeAt(0);
-  const rows = [...diffs.querySelectorAll<HTMLElement>(ROW)].filter((row) => holds(selected, row));
+  const rows = [...diffs.querySelectorAll<HTMLElement>(ROW)].filter((row) => heldBy(selected, row));
   const file = rows[0]?.closest(".kd-review-file");
   const mine = rows.filter((row) => file?.contains(row));
   const added = mine.some((row) => row.querySelector('.kd-diff-line[data-kind="add"]'));
-  const side = !added && mine.some((row) => row.dataset.side === "old") ? "old" : "new";
-  const spots = mine.filter((row) => row.dataset.side === side).map(spotOfRow);
-  const [first, last] = [spots.at(0), spots.at(-1)];
-  return first && last ? between(first, last) : null;
+  const old = (row: HTMLElement | undefined) => row?.dataset.side === "old";
+  const side = (old(mine.at(0)) && old(mine.at(-1))) || (!added && mine.some(old)) ? "old" : "new";
+  const sided = mine.filter((row) => row.dataset.side === side);
+  const [first, last] = [sided.at(0), sided.at(-1)];
+  const [from, to] = [spotOfRow(first), spotOfRow(last)];
+  if (!file || !first || !last || !from || !to) return null;
+  return { ...between(from, to), ...partIn(selected, file, first, last) };
+}
+
+/** What is selected in `file`, when that takes in the line at `spot`, whose + and number then comment on it. */
+export function selectionOn(file: HTMLElement | null, spot: Spot): Spot | null {
+  const selected = file && selectedRange(file);
+  if (!selected || selected.path !== spot.path || selected.removed !== spot.removed) return null;
+  return selected.line <= spot.line && spot.line <= lastLine(selected) ? selected : null;
 }
 
 /** The lines selected in the diffs of `review`, or picked with ⇧↑ and ⇧↓ from the + in focus; null with none. */
@@ -190,7 +248,8 @@ export function selectedLines(review: Element | null): Spot | null {
   const diffs = review?.querySelector<HTMLElement>(".kd-review-diffs");
   if (!diffs) return null;
   const selected = selectedRange(diffs);
-  if (selected) return selected;
+  // A question is about lines, which Claude is given whole.
+  if (selected) return wholeLines(selected);
   // Only while a + holds the focus: other marked rows are a comment being written, which isn't asked about.
   const plus = document.activeElement?.closest(PLUS);
   const file = plus?.closest(".kd-review-file");
@@ -201,7 +260,7 @@ export function selectedLines(review: Element | null): Spot | null {
 }
 
 /**
- * C: a comment on the lines selected in `diffs`, or with none, what the + in focus comments on. False when the key isn't
+ * C: a comment on the code selected in `diffs`, or with none, what the + in focus comments on. False when the key isn't
  * C or there is neither.
  */
 export function commentOnSelection(e: KeyboardEvent, diffs: HTMLElement | null, write: (spot: Spot) => void): boolean {

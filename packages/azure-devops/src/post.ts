@@ -12,7 +12,8 @@ export type PostVote = keyof typeof VOTES;
 /**
  * A draft comment on one line, or with `end` on every line from `line` to it: the new side's numbers, or the old
  * side's for removed lines. With `thread`, it is a reply in that teammate's thread instead (T3b), and its path and line
- * only say where the thread is. Main sets `endOffset` before posting: the position after its last line's last character,
+ * only say where the thread is. With `part`, the thread is on those characters only, from one of its first line up to one
+ * of its last, counted from 0. Main sets `endOffset` before posting: the position after its last line's last character,
  * from `withLineEnds`.
  */
 export type PostComment = {
@@ -21,6 +22,7 @@ export type PostComment = {
   end?: number;
   removed: boolean;
   text: string;
+  part?: { from: number; to: number };
   thread?: number;
   endOffset?: number;
 };
@@ -54,8 +56,8 @@ const ACTIVE = 1;
  * between the two offsets, so a thread that ends at offset 1 leaves its last line unmarked (issue 906).
  */
 function threadOf(c: PostComment) {
-  const start = { line: c.line, offset: 1 };
-  const end = { line: c.end ?? c.line, offset: c.endOffset ?? 1 };
+  const start = { line: c.line, offset: (c.part?.from ?? 0) + 1 };
+  const end = { line: c.end ?? c.line, offset: c.part ? c.part.to + 1 : (c.endOffset ?? 1) };
   const side = c.removed ? { leftFileStart: start, leftFileEnd: end } : { rightFileStart: start, rightFileEnd: end };
   return {
     comments: [{ parentCommentId: 0, content: c.text.trim(), commentType: 1 }],
@@ -169,9 +171,18 @@ function settleOf(s: unknown): PostSettle {
   return { thread: thread as number, status };
 }
 
+/** The characters a comment is on, checked; on one line, at least one of them. */
+function partOf(p: unknown, oneLine: boolean): { from: number; to: number } {
+  const { from, to } = (typeof p === "object" && p !== null ? p : {}) as Record<string, unknown>;
+  const placed = Number.isInteger(from) && (from as number) >= 0 && Number.isInteger(to) && (to as number) > 0;
+  if (!placed || (oneLine && (to as number) <= (from as number)))
+    throw new Error("A comment on part of its lines needs the characters it is on");
+  return { from: from as number, to: to as number };
+}
+
 /** One comment to post, checked: a reply needs its thread and text; a new thread needs its file, line and side too. */
 function commentOf(c: unknown): PostComment {
-  const { path, line, end, removed, text, thread } = (typeof c === "object" && c !== null ? c : {}) as Record<
+  const { path, line, end, removed, text, part, thread } = (typeof c === "object" && c !== null ? c : {}) as Record<
     string,
     unknown
   >;
@@ -197,6 +208,7 @@ function commentOf(c: unknown): PostComment {
     ...(end === undefined ? {} : { end: end as number }),
     removed: removed as boolean,
     text: text as string,
+    ...(part === undefined ? {} : { part: partOf(part, end === undefined) }),
   };
 }
 

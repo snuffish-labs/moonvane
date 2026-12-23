@@ -276,6 +276,7 @@
 }
 
 .kd-review-diffs {
+  position: relative;
   flex: 1;
   min-width: 0;
   padding: var(--space-4);
@@ -514,6 +515,26 @@
   color: var(--on-primary);
 }
 
+/* The selected code a comment is being written on (RX20). In --fg, as syntax colours aren't measured on --pick-surface. */
+.kd-diff-picked,
+.kd-diff-picked .kd-code {
+  background: var(--pick-surface);
+  color: var(--fg);
+}
+/* The surface alone is faint on an added line's. */
+.kd-diff-picked {
+  text-decoration: underline var(--focus-width) var(--accent);
+  text-underline-offset: var(--space-half);
+}
+
+/* Comment, at the code selected: over the lines beside it, in the diffs' own scroll, and under a file's stuck header. */
+.kd-review-selection {
+  position: absolute;
+}
+.kd-review-selection .kd-button {
+  background: var(--surface-raised);
+}
+
 /* A right-click outlines the line its menu is open on, in --pick, as CM2's rows are; it selects nothing. */
 .kd-review-lines[data-open] .kd-review-row[data-target] {
   outline: var(--focus-width) solid var(--pick);
@@ -531,6 +552,18 @@
   display: flex;
   justify-content: space-between;
   gap: var(--space-2);
+}
+/* The code a comment on part of its lines is about, at most three lines of it. */
+.kd-review-quote {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 .kd-review-comment {
   margin: 0;

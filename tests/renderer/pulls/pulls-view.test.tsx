@@ -4102,7 +4102,7 @@ describe("the pull request inbox", () => {
 
 describe("posting a review", () => {
   const key = "contoso/r-web-shop/1";
-  const saved = (drafts: { line: number; end?: number; text: string; head: string }[]) =>
+  const saved = (drafts: { line: number; end?: number; part?: object; text: string; head: string }[]) =>
     localStorage.setItem(
       "kladler.pullDrafts",
       JSON.stringify({ [key]: drafts.map((d) => ({ path: "src/pay.ts", removed: false, ...d })) }),
@@ -4170,24 +4170,29 @@ describe("posting a review", () => {
     expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
   });
 
-  it("posts a stored draft on a range from its first line to its last, beside one on a line", async () => {
+  it("posts a stored draft on a range from its first line to its last, beside ones on a line and on a word", async () => {
     saved([
       { line: 3, text: "On one line", head: "abc" },
       { line: 1, end: 3, text: "On a range", head: "abc" },
       { line: 3, end: 1, text: "Not a range", head: "abc" },
+      { line: 3, part: { from: 2, to: 5, text: "log" }, text: "On a word", head: "abc" },
+      { line: 3, part: { from: 2 }, text: "Not a part", head: "abc" },
     ]);
     const post = vi.fn((..._: unknown[]) =>
-      Promise.resolve<PostOutcome>({ posted: 2, settled: 0, error: null, unsure: false }),
+      Promise.resolve<PostOutcome>({ posted: 3, settled: 0, error: null, unsure: false }),
     );
     const sheet = await open(post);
     expect(sheet.textContent).toContain("src/pay.ts:1–3");
     expect(sheet.textContent).not.toContain("Not a range");
+    expect(sheet.textContent).not.toContain("Not a part");
+    expect(sheet.textContent).toContain("src/pay.ts:3 · log");
     fireEvent.click(within(sheet).getByRole("radio", { name: /^Wait for author/ }));
-    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 2 comments and vote/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 3 comments and vote/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(post.mock.calls[0]?.[1]).toEqual([
       { path: "src/pay.ts", line: 3, removed: false, text: "On one line" },
       { path: "src/pay.ts", line: 1, end: 3, removed: false, text: "On a range" },
+      { path: "src/pay.ts", line: 3, removed: false, text: "On a word", part: { from: 2, to: 5 } },
     ]);
   });
 

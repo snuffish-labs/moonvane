@@ -69,6 +69,26 @@ describe("posting a review", () => {
     });
   });
 
+  it("posts a comment on part of its lines on those characters, counted from 1, whatever its last line's end", async () => {
+    const asked: Asked[] = [];
+    const at = { path: "src/pay.ts", line: 4, text: "Why?" };
+    const post = (comments: unknown[]) => postOf({ settles: [], vote: "approve", comments });
+    const { comments } = post([
+      { ...at, removed: false, part: { from: 8, to: 14, text: "filter" } },
+      { ...at, end: 6, removed: true, part: { from: 8, to: 1, text: "filter\n\n#" } },
+    ]);
+    const ended = comments.map((c) => ({ ...c, endOffset: 40 }));
+    await postReview(ref, "me-1", ended, [], "approve", "Bearer t", devOps(asked));
+    expect(asked[0]?.body).toMatchObject({
+      threadContext: { rightFileStart: { line: 4, offset: 9 }, rightFileEnd: { line: 4, offset: 15 } },
+    });
+    expect(asked[1]?.body).toMatchObject({
+      threadContext: { leftFileStart: { line: 4, offset: 9 }, leftFileEnd: { line: 6, offset: 2 } },
+    });
+    for (const part of [null, "filter", { from: 8 }, { from: -1, to: 3 }, { from: 8, to: 8 }])
+      expect(() => post([{ ...at, removed: false, part }])).toThrow("the characters it is on");
+  });
+
   it("posts a suggested change as Azure DevOps' own suggestion block, on the new side, for the author to apply", async () => {
     const asked: Asked[] = [];
     const text = "One loop:\n```suggestion\nfor (const v of verbs) add(v);\n```";
