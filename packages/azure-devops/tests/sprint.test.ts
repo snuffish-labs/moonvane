@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Sprint, SprintItem, Team } from "../src/protocol.js";
-import { readSprint, readTeams, sprintDays, sprintsFrom, stillBefore } from "../src/sprint.js";
+import { readSprint, readTeams, sprintDays, sprintSizes, sprintsFrom, stillBefore } from "../src/sprint.js";
 
 const TEAM: Team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Payments Team" };
 const WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday"];
@@ -479,4 +479,22 @@ it("offers an item the sprint after the current one, or the current one, and the
   ]);
   // Every sprint is over.
   expect(await from("Payments\\Sprint 50", { sprints: [{ ...NOW, frame: "past" }] })).toEqual([backlog]);
+});
+
+it("counts a sprint's items as the rows it shows, and those that are finished", async () => {
+  const items = [
+    { id: 1, type: "Story", state: "Closed" },
+    { id: 2, type: "Task", parent: 1 },
+    { id: 3, type: "Bug" },
+    // Its item is in another sprint, so it is a row of its own.
+    { id: 4, type: "Task", parent: 99, state: "Closed" },
+    { id: 5, type: "Story", state: "Removed" },
+  ];
+  const asked: number[][] = [];
+  expect(await sprintSizes(TEAM, ["Sprint 50", "Sprint 49"], "Basic x", azure({ items }, asked))).toEqual({
+    "Sprint 50": { items: 3, done: 2 },
+    "Sprint 49": { items: 3, done: 2 },
+  });
+  // An item in both is asked for once.
+  expect(asked).toEqual([[1, 2, 3, 4, 5]]);
 });

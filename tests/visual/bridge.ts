@@ -15,6 +15,7 @@ import type {
   RichText,
   SprintChoice,
   SprintFound,
+  SprintSize,
   StandUp,
   StateChoice,
   TaskSuggestion,
@@ -63,6 +64,8 @@ export type BridgeData = {
   sprintFails?: string | null;
   /** That the sign-in has no access to the followed team. */
   sprintNoAccess?: string;
+  /** What the team's other sprints hold, by their ids. */
+  sprintSizes?: Record<string, SprintSize>;
   sprintLooks?: Settings["sprintLooks"];
   /** Work items as their pages show them, by number. */
   items?: Record<number, WorkItemDetails>;
@@ -368,6 +371,7 @@ export function installBridge(data: BridgeData): void {
         return () => {};
       },
       known: async () => null,
+      sizes: async () => data.sprintSizes ?? {},
       read: async () => {
         if (data.sprintFails === null) return new Promise(() => {});
         if (data.sprintNoAccess) return { noAccess: data.sprintNoAccess };

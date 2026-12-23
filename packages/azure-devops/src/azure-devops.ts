@@ -90,6 +90,7 @@ import type {
   SearchRead,
   SetAside,
   SprintRead,
+  SprintSize,
   StandUp,
   SyncFailure,
   SyncProgress,
@@ -136,7 +137,7 @@ import { heeding } from "./retry-after.js";
 import { tokenRights } from "./rights.js";
 import { findWork, type moreOf, moreWork } from "./search.js";
 import { splitRequest, splitsIn, tasksOf } from "./split.js";
-import { membersOf, NoAccess, readSprint, readTeams, type SprintChoice, sprintsFrom } from "./sprint.js";
+import { membersOf, NoAccess, readSprint, readTeams, type SprintChoice, sprintSizes, sprintsFrom } from "./sprint.js";
 import { gapsIn, hasFacts, lastWorkday, type StandUpSession, standUpOf, standUpRequest } from "./stand-up.js";
 import {
   type Asked,
@@ -565,6 +566,11 @@ export class AzureDevOps {
       if (err instanceof NoAccess) return { noAccess: err.message };
       throw err;
     }
+  }
+
+  /** How many items each of these sprints of the followed team has, by its id. */
+  async sprintSizes(team: Team, ids: readonly string[]): Promise<Record<string, SprintSize>> {
+    return sprintSizes(team, ids, await this.auth(), this.deps.fetch);
   }
 
   /** The organizations the sign-in reaches, where an item with a number may be (plan DO9). */

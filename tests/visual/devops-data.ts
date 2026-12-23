@@ -5,6 +5,7 @@ import type {
   SprintCategory,
   SprintFound,
   SprintName,
+  SprintSize,
   SprintWork,
   Team,
   TokenRights,
@@ -138,6 +139,7 @@ export function sprint51(now: number): SprintFound {
   return {
     team,
     sprints: [
+      sprintName(48, "2026-11-30", "2026-12-11", "past"),
       sprintName(49, "2026-12-14", "2026-12-25", "past"),
       sprintName(50, "2026-12-28", "2027-01-08", "past"),
       current,
@@ -159,6 +161,13 @@ export function sprint51(now: number): SprintFound {
 
 /** Board connect-missing: a token without Work Items (Read & write), which only reading can tell. */
 export const MISSING: TokenRights = { workItems: "missing", teams: "has", builds: "has", code: "has", identity: "has" };
+
+/** What its other sprints hold, by the ids {@link sprint51} gives them. */
+export const SIZES: Record<string, SprintSize> = {
+  s52: { items: 5, done: 0 },
+  s50: { items: 11, done: 9 },
+  s49: { items: 8, done: 8 },
+};
 
 /** The failed build of boards needs-you-build, my-build-failed and follow-fix. */
 export const failedBuild = (now: number): Builds => ({

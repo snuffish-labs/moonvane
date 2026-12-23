@@ -890,6 +890,7 @@ export function DevOpsView(
               onReadNow={readNow}
               sending={{ items, onLate: onError }}
               onGoTo={goTo}
+              sizes={sprint.sizes}
               onPickTeam={() => onPicking(true)}
               onSettings={() => onSignIn()}
             />
