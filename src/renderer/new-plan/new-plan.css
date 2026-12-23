@@ -72,6 +72,25 @@
   color: var(--fg-2);
   font: var(--text-sm) / var(--leading-base) var(--font-mono);
 }
+.kd-newplan-edit[data-busy] .kd-newplan-line {
+  color: var(--fg-3);
+}
+/* What Claude changed, until you edit the phase. */
+.kd-newplan-mark {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--info-surface);
+  color: var(--info);
+  font: 600 var(--text-xs) / var(--pill-h) var(--font-ui);
+}
+.kd-newplan-did {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
 .kd-newplan-tools {
   display: flex;
 }

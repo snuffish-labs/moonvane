@@ -1,5 +1,6 @@
 import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
+import type { PlanDraft } from "../src/plan.js";
 import {
   changeOf,
   changeReadRequest,
@@ -63,7 +64,7 @@ describe("changeReadRequest", () => {
     const request = changeReadRequest({ cwd: "/work/shop-web", draft, asked });
     const did = "Claude split phase 2 into two and kept the rest.";
     const got = await run(request, { ...answer, did });
-    expect(changeOf(got.output, goal)).toEqual({ plan: draft, did });
+    expect(changeOf(got.output, draft)).toEqual({ plan: draft, did });
     expect(got.asked?.options).toMatchObject({ persistSession: false, tools: ["Read", "Grep", "Glob"] });
     expect(got.asked?.options).not.toHaveProperty("resume");
     for (const said of [goal, answer.name, ...answer.phases.flatMap((p) => [p.name, ...p.steps])])
@@ -73,10 +74,27 @@ describe("changeReadRequest", () => {
 });
 
 describe("changeOf", () => {
+  const before = { ...answer, goal };
+
+  it("takes back a phase that was unfinished before as it was, and refuses one that wasn't", () => {
+    const [map, page] = answer.phases;
+    const bare = { name: "Turn it on", steps: [] };
+    const nameless = { name: "", steps: ["Remove the old pages"] };
+    const sent = { name: "", goal, phases: [map, page, bare, nameless] as PlanDraft["phases"] };
+    const did = "Claude moved phase 2 first.";
+    const phases = [page, map, bare, nameless];
+    expect(changeOf({ name: "", phases, did }, sent)).toEqual({ plan: { name: "", goal, phases }, did });
+    expect(() => changeOf({ ...answer, phases: [map, { ...page, steps: [] }, bare], did }, sent)).toThrow(
+      "phase 2 has no steps",
+    );
+    expect(() => changeOf({ ...answer, phases: [map, bare], did }, before)).toThrow("phase 2 has no steps");
+    expect(() => changeOf({ ...answer, name: "", did }, before)).toThrow("it has no name");
+  });
+
   it("refuses an answer that isn't a whole plan, or doesn't say what changed", () => {
-    expect(() => changeOf({ name: "A", phases: [], did: "Removed it all." }, goal)).toThrow("it has no phases");
-    expect(() => changeOf({ ...answer, did: " " }, goal)).toThrow("it doesn't say what it changed");
-    expect(() => changeOf(answer, goal)).toThrow("what it says it changed isn't text");
+    expect(() => changeOf({ name: "A", phases: [], did: "Removed it all." }, before)).toThrow("it has no phases");
+    expect(() => changeOf({ ...answer, did: " " }, before)).toThrow("it doesn't say what it changed");
+    expect(() => changeOf(answer, before)).toThrow("what it says it changed isn't text");
   });
 });
 

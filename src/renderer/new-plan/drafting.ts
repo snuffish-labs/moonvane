@@ -64,6 +64,7 @@ export function useDrafting(props: {
           editing.edit({ draft: { ...plan, goal: wanted }, at: nameLine() });
           editing.enterPhase(0);
           setDrafted(true);
+          setWords("");
           setStep("edit");
         },
         (err) => {

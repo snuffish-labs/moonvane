@@ -83,10 +83,13 @@ function partsOf(value: unknown): Pick<PlanDraft, "name" | "phases"> {
 }
 
 /** The plan from Claude's structured result, checked where it leaves the SDK. `goal` stays in the user's own words. */
-export function draftOf(output: unknown, goal: string | null): PlanDraft {
+export function draftOf(output: unknown, goal: string | null, before?: PlanDraft): PlanDraft {
   const { name, phases } = partsOf(output);
-  if (!name) throw new Error("it has no name");
+  if (!name && before?.name !== "") throw new Error("it has no name");
+  const kept = (is: PlanDraft["phases"][number]) =>
+    before?.phases.some((was) => was.name === is.name && was.steps.join("\n") === is.steps.join("\n"));
   for (const [i, phase] of phases.entries()) {
+    if (kept(phase)) continue;
     if (!phase.name) throw new Error(`phase ${i + 1} has no name`);
     if (phase.steps.length === 0) throw new Error(`phase ${i + 1} has no steps`);
   }
@@ -103,9 +106,12 @@ export function editedDraftOf(value: unknown): PlanDraft {
 /** A plan after a change, and what Claude says it did, for the line under the plan. */
 export type PlanChange = { plan: PlanDraft; did: string };
 
-/** The changed plan from Claude's structured result. It is the whole plan; the goal stays what it was. */
-export function changeOf(output: unknown, goal: string | null): PlanChange {
-  const plan = draftOf(output, goal);
+/**
+ * The changed plan from Claude's structured result. It is the whole plan; the goal stays what it was. A phase `before`
+ * already left unfinished may come back as it was: Claude copies what it isn't asked to change.
+ */
+export function changeOf(output: unknown, before: PlanDraft): PlanChange {
+  const plan = draftOf(output, before.goal, before);
   const did = textOf(isObject(output) ? output.did : undefined, "what it says it changed");
   if (!did) throw new Error("it doesn't say what it changed");
   return { plan, did };

@@ -1,8 +1,10 @@
-// The line under the plan (plan PN3) where you tell Claude in words what the plan is for. ↵ sends it.
+// The line under the plan where you tell Claude in words what the plan is for (plan PN3), or what to change (PN4).
 
+import type { Ref } from "react";
 import { Button } from "../../ui/components/Button.js";
 
 export function AskClaude(props: {
+  box: Ref<HTMLTextAreaElement>;
   words: string;
   setWords: (words: string) => void;
   /** What it says while empty, and its name. */
@@ -17,6 +19,7 @@ export function AskClaude(props: {
   return (
     <div className="kd-newplan-ask">
       <textarea
+        ref={props.box}
         rows={1}
         aria-label={props.label}
         placeholder={props.label}
