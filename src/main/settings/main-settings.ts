@@ -94,6 +94,8 @@ export interface MainSettingsDeps {
   };
   openPath: (file: string) => Promise<string>;
   listHistory: () => Promise<StoredSession[]>;
+  /** Whether a folder is a worktree MoonVane made for a coordinator's session, which is no project of its own. */
+  isWorktree: (cwd: string) => boolean;
 }
 
 /** What a project is kept by in `itemFolders`. */
@@ -450,7 +452,8 @@ export class MainSettings {
 
   /** Settings › Projects: one project's unreadable file shows on its own row, not in place of the list. */
   async projects(): Promise<Project[]> {
-    const folders = recentFolders(await this.deps.listHistory(), existsSync, PROJECTS);
+    const { listHistory, isWorktree } = this.deps;
+    const folders = recentFolders(await listHistory(), (path) => existsSync(path) && !isWorktree(path), PROJECTS);
     return Promise.all(
       folders.map(async (f) => ({
         ...f,

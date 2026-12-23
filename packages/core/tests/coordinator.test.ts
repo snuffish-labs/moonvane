@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { COORDINATE_MS, CoordinatorCalls } from "../src/coordinator.js";
 import type { TabPort } from "../src/pool.js";
-import type { HostMsg } from "../src/protocol.js";
+import { type HostMsg, STOPPED_WAITING } from "../src/protocol.js";
 import { runSession } from "../src/session/session-host.js";
 
 const dirs: string[] = [];
@@ -37,6 +37,15 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   }
 });
 `;
+
+/** A session as Claude asks for it. */
+const WANTED = {
+  name: "#4211 Date filter",
+  brief: "Fix the date filter on the report list, with a test.",
+  folder: "/code/shop-web",
+  branch: "lanes/4211-date-filter",
+  owns: "reports/filters",
+};
 
 type Heard = {
   type?: string;
@@ -130,6 +139,15 @@ describe("a coordinator's calls", () => {
     calls.answer({ type: "coordinated", ask: 1, value: { sessions: [] } });
     expect(await answer).toEqual({ type: "coordinated", ask: 1, error: "MoonVane didn't answer in time." });
   });
+
+  it("wait as long as the user takes when they propose sessions", async () => {
+    const setTimeout = vi.fn();
+    const calls = new CoordinatorCalls(() => undefined, { now: () => 0, setTimeout, clearTimeout: vi.fn() });
+    const answer = calls.ask({ tool: "start_sessions", sessions: [] });
+    expect(setTimeout).not.toHaveBeenCalled();
+    calls.answer({ type: "coordinated", ask: 1, value: { sessions: [] } });
+    expect(await answer).toEqual({ type: "coordinated", ask: 1, value: { sessions: [] } });
+  });
 });
 
 describe("a coordinator's host", () => {
@@ -195,6 +213,51 @@ describe("a coordinator's host", () => {
     await vi.waitFor(() => expect(host.result(1)).toBeDefined());
     expect(host.result(1)).toEqual({ content: [{ type: "text", text: '{"sessions":[]}' }] });
     expect(host.result(2)).toEqual({ content: [{ type: "text", text: '{"name":"#4211 Date filter"}' }] });
+    await host.stop();
+  }, 20_000);
+
+  it("shows a proposal until main starts it, whatever a window answers, then gives Claude what started", async () => {
+    const host = coordinator();
+    const { folder, ...session } = WANTED;
+    host.call("start_sessions", { sessions: [WANTED] });
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(1), { timeout: 10_000 });
+    expect(host.asks()).toEqual([{ type: "coordinate", ask: 1, call: { tool: "start_sessions", sessions: [WANTED] } }]);
+    const card = { id: "p1", kind: "proposal", folder, mode: null, model: null, sessions: [session] };
+    host.answer({ type: "proposed", ask: 1, card });
+    host.send({ type: "answer", id: "p1", answer: { start: [WANTED.brief] } });
+    host.answer({ type: "answer", id: "p1", answer: { start: [WANTED.brief] } });
+    host.answer({ type: "proposed", ask: 1, card: { ...card, problem: "There is already a branch lanes/4211." } });
+    const cards = () => host.posted.filter((m) => m.type === "card" || m.type === "card-closed");
+    expect(cards()).toEqual([
+      { type: "card", card },
+      { type: "card", card: { ...card, problem: "There is already a branch lanes/4211." } },
+    ]);
+    expect(host.result(1)).toBeUndefined();
+
+    host.answer({ type: "started", id: "p1", start: ["Fix it, with a test."] });
+    expect(cards().at(-1)).toEqual({
+      type: "card-closed",
+      id: "p1",
+      outcome: { answer: { start: ["Fix it, with a test."] } },
+    });
+    host.answer({ type: "coordinated", ask: 1, value: { sessions: [{ id: "2" }] } });
+    await vi.waitFor(() => expect(host.result(1)).toBeDefined());
+    expect(host.result(1)).toEqual({ content: [{ type: "text", text: '{"sessions":[{"id":"2"}]}' }] });
+    await host.stop();
+  }, 20_000);
+
+  it("cancels a proposal when the turn is stopped, also one main shows only after that", async () => {
+    const host = coordinator();
+    const card = { id: "p1", kind: "proposal", folder: "/shop-web", mode: null, model: null, sessions: [] };
+    const cancelled = { type: "card-closed", id: "p1", outcome: { cancelled: STOPPED_WAITING } };
+    host.call("start_sessions", { sessions: [WANTED] });
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(1), { timeout: 10_000 });
+    host.answer({ type: "proposed", ask: 1, card });
+    host.send({ type: "interrupt" });
+    expect(host.posted.filter((m) => m.type === "card-closed")).toEqual([cancelled]);
+    host.answer({ type: "proposed", ask: 1, card: { ...card, problem: "Too late" } });
+    expect(host.posted.filter((m) => m.type === "card")).toHaveLength(1);
+    expect(host.posted.filter((m) => m.type === "card-closed")).toEqual([cancelled, cancelled]);
     await host.stop();
   }, 20_000);
 

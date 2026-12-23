@@ -354,7 +354,7 @@ describe.each([
     const past = () =>
       walk.evaluate((nav) => {
         const edge = nav.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(nav).paddingRight);
-        const ends = [...nav.querySelectorAll(".kd-pull-counts, .kd-pull-walk-order")];
+        const ends = [...nav.querySelectorAll(".kd-file-counts, .kd-pull-walk-order")];
         return Math.max(...ends.map((el) => el.getBoundingClientRect().right - edge));
       });
     expect(await past()).toBeLessThanOrEqual(0);

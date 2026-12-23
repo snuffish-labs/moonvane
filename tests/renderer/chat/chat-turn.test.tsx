@@ -10,6 +10,7 @@ import { outcomeOf } from "../../../src/renderer/chat/outcome.js";
 import {
   groupTurns,
   nowDoing,
+  proposalLine,
   type ToolCall,
   type ToolResults,
   type ToolStatus,
@@ -276,6 +277,49 @@ describe("outcomeOf", () => {
     expect(ended("npm test | tail -3", "done", " Tests  2 failed | 59 passed (61)")).toEqual(["error", "2 failed"]);
     expect(ended("npm run lint", "error", "Exit code 2\nbad")).toEqual(["error", "exit code 2"]);
     expect(ended("grep passed notes.md", "done", " Tests  212 passed (212)")).toEqual(["done", ""]);
+  });
+});
+
+describe("a coordinator's start_sessions", () => {
+  const start = (state: ToolCall["state"] = "input-complete"): ToolCall => ({
+    ...call("s", "mcp__kladler_coordinator__start_sessions", { sessions: [{}, {}] }),
+    state,
+  });
+  const line = "Two sessions, each in a worktree of its own. Nothing has started.";
+  const turnOf = (...parts: MessagePart[]) => turnParts([claude("a", [said(line), ...parts])]);
+
+  it("stands in the open: nothing while the card waits, then how many you started", () => {
+    expect(turnOf(start())).toMatchObject({ steps: [], shown: [{ kind: "text" }] });
+    expect(turnOf(start(), result("s", "complete")).shown[1]).toEqual({ kind: "started", key: "a:1", sessions: 2 });
+    render(
+      <ClaudeTurn
+        messages={[claude("a", [start(), result("s", "complete")])]}
+        results={new Map()}
+        live={false}
+        result={null}
+      />,
+    );
+    expect(screen.getByText("You started").parentElement?.textContent).toContain("2 sessions");
+  });
+
+  it("is a step like any other when it was refused, with nothing said to have started", () => {
+    const { steps, shown } = turnOf(start(), result("s", "error"));
+    expect(steps).toMatchObject([{ kind: "call" }]);
+    expect(shown.map((s) => s.kind)).toEqual(["text"]);
+  });
+
+  it("says what it does in words", () => {
+    expect(nowDoing(start("input-streaming"))).toBe("Writing the briefs");
+    expect(nowDoing(start())).toBe("Starting the sessions");
+  });
+
+  it("makes the line above it the turn's title, and no other tool's", () => {
+    const title = (tool: ToolCall) => {
+      const [turn] = groupTurns([you("u", "Do both"), claude("a", [said(line), tool])]);
+      return turn && proposalLine(turn);
+    };
+    expect(title(start())).toEqual({ key: "a:0", source: line });
+    expect(title(read("x"))).toBeNull();
   });
 });
 

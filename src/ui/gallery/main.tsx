@@ -1105,7 +1105,9 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <div>
           <FileRow
             status="M"
-            name="src/ui/tokens.css"
+            name="tokens.css"
+            path="src/ui/tokens.css"
+            title="src/ui/tokens.css"
             adds={12}
             dels={3}
             viewed={false}
@@ -1115,7 +1117,9 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           />
           <FileRow
             status="A"
-            name="src/ui/components/Spark.tsx"
+            name="Spark.tsx"
+            path="src/ui/components/Spark.tsx"
+            title="src/ui/components/Spark.tsx"
             adds={58}
             dels={0}
             viewed

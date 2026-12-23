@@ -23,7 +23,7 @@ do.
 | Finish review | The button at the right of a teammate's pull request's header, and the sheet it opens: your drafts, each with Jump and Remove, then your vote and Post ([decision 0035](decisions/0035-finish-review.md)). |
 | First read | What Claude writes about a pull request that waits on you before you open it: a summary, where the risk is, the order to read the files in, suggested comments, and a walkthrough: the change explained in at most eight steps with the lines that matter. |
 | Fix session | The session that works on your own pull request, on its branch in a worktree of MoonVane's clone; a reviewer's thread to fix is a message to it ([decision 0054](decisions/0054-your-own-pull-request-is-one-session.md)). It commits; only Push sends its commits to Azure DevOps ([decision 0023](decisions/0023-fixes-on-your-own-pr.md)). |
-| Generated file | A changed file nobody reads line by line, such as a migration or a lock file. A review folds it into a group at the end and leaves it out of "n of m viewed" ([decision 0037](decisions/0037-generated-files.md)). |
+| Generated file | A changed file nobody reads line by line, such as a migration or a lock file. A review folds it under a row at the end and leaves it out of "n of m viewed" ([decision 0037](decisions/0037-generated-files.md)). |
 | Handoff | What one phase leaves the next: goal, what's done, decisions and why, what didn't work, next steps, files to read first and open questions, plus what MoonVane checked itself. You can edit it; the next phase starts from it ([decision 0017](decisions/0017-handoffs-between-phases.md)). |
 | Hint | A short label `f` puts on everything you can click; typing it clicks that thing ([decision 0016](decisions/0016-vim-style-keys.md)). |
 | History | The view of past sessions (⌘Y), to search, reopen or continue them. |
@@ -47,6 +47,7 @@ do.
 | Plan | A piece of work run as a chain of phases, read from the headings of `plan.md`. |
 | Plan pane | The pane beside a plan's session that lists its phases, read from the plan file, with this session's marked. |
 | Plan strip | The bar above a session with the context meter and, in a plan's session, the plan's name and which phase it is on. |
+| Proposal | The card on which a coordinator lists the sessions it would start, each with its brief, branch and paths. Nothing starts until you press Start. |
 | Pull key | What names one pull request in the PR inbox: its organization, repository and id. Every operation on a pull request takes one. |
 | PR inbox | The Pull requests view (⇧⌘P): what to review next and why, your own pull requests, and all active ones. |
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |

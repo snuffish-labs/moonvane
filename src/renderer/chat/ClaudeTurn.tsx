@@ -88,7 +88,11 @@ export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
       {steps.length > 0 && <Steps steps={steps} outcome={outcome} open={open} onOpen={setOpen} />}
       {shown.map((s) => {
         if (s.kind === "note") return <SessionNote key={s.key} message={s.message} />;
-        if (s.kind === "answers") return <Answered key={s.key} answers={s.answers} />;
+        if (s.kind === "answers") return <Answered key={s.key} what="answered" words={s.answers.join(" · ")} />;
+        if (s.kind === "started")
+          return (
+            <Answered key={s.key} what="started" words={`${s.sessions} ${s.sessions === 1 ? "session" : "sessions"}`} />
+          );
         const final = s.last && !live && end !== "stopped" && end !== "error";
         return <Reply key={s.key} text={s.text} final={final} titled={result === s.key} />;
       })}

@@ -134,6 +134,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     },
     openPath,
     listHistory: async () => [],
+    isWorktree: (cwd) => cwd.endsWith("4211-date-filter"),
     ...overrides,
   });
 
@@ -556,7 +557,10 @@ describe("MainSettings errors", () => {
       ...{ sessionId, cwd, lastModified },
       ...{ firstPrompt: "hi", title: "Session", gitBranch: null },
     });
-    const h = harness({ listHistory: async () => [past("s1", broken, 2), past("s2", fine, 1)] });
+    // A coordinator's worktree is no project of its own.
+    const lane = join(fine, "4211-date-filter");
+    mkdirSync(lane);
+    const h = harness({ listHistory: async () => [past("s0", lane, 3), past("s1", broken, 2), past("s2", fine, 1)] });
     expect((await h.store.projects()).map((p) => [p.path, p.overrides])).toEqual([
       [broken, { error: expect.any(String) }],
       [fine, { model: null, defaultMode: null }],

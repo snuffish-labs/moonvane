@@ -150,13 +150,20 @@ function chapterKeyOf(e: KeyboardEvent, inChapters: boolean): ChapterKey | null 
  */
 export function useChapters<F extends { path: string }>(chapters: Chapter[] | null, files: F[], refocus: () => void) {
   const [lens, setLens] = useState<"files" | "chapters">("files");
-  const [picked, setAt] = useState(0);
+  const [picked, setPicked] = useState(0);
+  const [folded, setFolded] = useState(false);
   const [only, setOnly] = useState<number | null>(null);
   // A new push's read can have fewer chapters: the open one stays in range, and a narrowing past the end lapses.
   const at = Math.min(picked, Math.max(0, (chapters?.length ?? 1) - 1));
   const reading = only === null ? undefined : chapters?.[only];
   const listed = reading ? files.filter((f) => reading.paths.includes(f.path)) : files;
+  /** Opens a chapter, or folds the open one in the file tree with null: going to one opens it there again. */
+  const setAt = (i: number | null) => {
+    if (i !== null) setPicked(i);
+    setFolded(i === null);
+  };
   const read = (i: number) => {
+    setAt(i);
     setOnly(i);
     setLens("files");
     refocus();
@@ -183,7 +190,7 @@ export function useChapters<F extends { path: string }>(chapters: Chapter[] | nu
   const chapter = reading
     ? { label: `Chapter ${(only ?? 0) + 1}: ${reading.title}`, onAll: () => setOnly(null) }
     : null;
-  return { lens, setLens, at, setAt, step, read, show, showAll, listed, chapter, onKey };
+  return { lens, setLens, at, openAt: folded ? null : at, setAt, step, read, show, showAll, listed, chapter, onKey };
 }
 
 /** The review header's switch between the files and the chapters, while the read has chapters. */

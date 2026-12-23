@@ -63,6 +63,8 @@ export type OpenSession = {
   coordinator: StartsWith | null;
   /** The coordinator that started it, by its place in the saved list; null for any other session. */
   startedBy: number | null;
+  /** What its coordinator has it do, while Claude Code may not have that yet; null once it has, and for any other session. */
+  brief: string | null;
 };
 
 /**
@@ -220,6 +222,8 @@ type Entry = {
   claimed: boolean;
   /** The commit whose failure was said, so it is said once. */
   failed: string | null;
+  /** The first message a coordinator gave it, until Claude Code keeps the conversation it is in; null for none. */
+  brief: string | null;
 };
 
 /** A session's `title` field: none for a blank name, which leaves the folder's. */
@@ -250,6 +254,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   item: null,
   coordinator: null,
   startedBy: null,
+  brief: null,
 };
 
 /** Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file. */
@@ -334,11 +339,14 @@ export class Sessions {
     return this.begin({ ...FRESH, cwd, mode, resume, title, model, handoff, item, coordinator }, null);
   }
 
-  /** Starts a session named `title` in `cwd` for coordinator `by`, in the mode and on the model kept with it. */
-  async startFor(by: string, cwd: string, title: string): Promise<string> {
+  /**
+   * Starts a session named `title` in `cwd` for coordinator `by`, in the mode and on the model kept with it, and says
+   * `brief` to it as soon as it runs: also when that is only after a Restart or the next launch.
+   */
+  async startFor(by: string, cwd: string, title: string, brief: string): Promise<string> {
     const { coordinator } = this.entry(by).info;
     if (!coordinator) throw new Error(`Session ${by} is not a coordinator`);
-    return this.begin({ ...FRESH, cwd, title, ...coordinator }, null, by);
+    return this.begin({ ...FRESH, cwd, title, ...coordinator, brief }, null, by);
   }
 
   /** The listed session that reviews `pull`, unless it stopped; null without one. */
@@ -469,6 +477,7 @@ export class Sessions {
       push,
       item,
       coordinator,
+      brief,
     } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
@@ -504,6 +513,7 @@ export class Sessions {
       ready: Promise.resolve(),
       claimed: false,
       failed: null,
+      brief,
     };
     this.entries.set(id, entry);
     return entry;
@@ -636,6 +646,7 @@ export class Sessions {
       item: e.info.item ?? null,
       coordinator: e.info.coordinator ?? null,
       startedBy: placeOf(e.info.startedBy),
+      brief: e.brief,
     }));
   }
 
@@ -955,6 +966,7 @@ export class Sessions {
           // Before the first read begins the conversation: until then there is no push to tell of.
           this.tellPushes();
           this.tellFirstReads();
+          if (entry.brief !== null) this.say(id, entry.brief, { who: "coordinator", label: "brief" });
           resolve();
         }),
       );
@@ -999,6 +1011,8 @@ export class Sessions {
       if (msg.id === null) entry.from = null;
       // The sheet's model only starts it: the session menu may change it later, which main doesn't see.
       entry.model = null;
+      // A restart goes on with the conversation, brief and all.
+      entry.brief = null;
       this.changed();
     }
     if (msg.type === "told") this.onTold(entry, msg.id);
