@@ -17,6 +17,14 @@ function rootAt(folder: string): string | null {
   return basename(common) === ".git" ? dirname(common) : common;
 }
 
+/** The top of the checkout `cwd` is in: its repository's own folder or one of its worktrees; `cwd` itself outside git. */
+export function checkoutOf(cwd: string): string {
+  for (let folder = cwd; ; folder = dirname(folder)) {
+    if (existsSync(join(folder, ".git"))) return folder;
+    if (dirname(folder) === folder) return cwd;
+  }
+}
+
 /**
  * The root of the repository `cwd` is in, a git worktree counted as the repository it was made from. A folder that is
  * gone goes by the nearest one above it, so a removed worktree inside its repository still belongs there. Outside any

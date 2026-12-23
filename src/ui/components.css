@@ -327,6 +327,7 @@
 }
 .kd-session-status,
 .kd-session-since,
+.kd-session-clash,
 .kd-session-path {
   grid-column: 2 / -1;
   overflow: hidden;
@@ -370,12 +371,23 @@
 .kd-session-status[data-checked="failed"] > svg {
   color: var(--error);
 }
+/* Would conflict with another session's work: a warning mark, then the words, which wrap. */
+.kd-session-clash {
+  color: var(--waiting);
+  font-family: var(--font-ui);
+  white-space: normal;
+}
 /* The words wrap beside the mark, not under it; the mark is as high as a line, so it sits in the middle of the first. */
-.kd-session-status[data-checked] {
+.kd-session-status[data-checked],
+.kd-session-clash {
   display: flex;
   gap: var(--space-1);
 }
-.kd-session-status[data-checked] > svg {
+.kd-session-clash > svg {
+  color: var(--waiting);
+}
+.kd-session-status[data-checked] > svg,
+.kd-session-clash > svg {
   flex: none;
   width: 1em;
   height: 1lh;
@@ -420,6 +432,8 @@
 /* Nor do the words of a check, under 4.5:1 there in Latte: the mark keeps the colour. */
 .kd-session:hover .kd-session-status[data-checked],
 .kd-session[aria-current="true"] .kd-session-status[data-checked],
+.kd-session:hover .kd-session-clash,
+.kd-session[aria-current="true"] .kd-session-clash,
 .kd-session:hover .kd-session-since > span,
 .kd-session[aria-current="true"] .kd-session-since > span {
   color: var(--fg-2);

@@ -1,7 +1,7 @@
 import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { PathLine, PullIcon, SessionRow, SinceLine, StatusLine } from "../../ui/components/SessionRow.js";
+import { ClashLines, PathLine, PullIcon, SessionRow, SinceLine, StatusLine } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import type { SessionDrag } from "./drag.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
@@ -168,6 +168,7 @@ export function WorkspaceRow({
           path={only.path}
           checked={only.checked}
           since={only.since}
+          clashes={only.clashes}
           workLeft={only.workLeft}
           plan={only.earlierPhases !== undefined}
           pull={only.pull === true}
@@ -272,6 +273,7 @@ export function WorkspaceRow({
               </span>
               <StatusLine status={s.status} age={s.age} pull={s.pull} own={s.own} checked={s.checked} />
               <SinceLine since={s.since} />
+              <ClashLines clashes={s.clashes} />
               <PathLine path={s.path} workLeft={s.workLeft} />
             </span>
             <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-workspace-grip">

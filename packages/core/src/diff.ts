@@ -166,13 +166,70 @@ export async function diffSince(cwd: string, base: string): Promise<FileDiff[]> 
   );
 }
 
+// commit-tree needs a name, and a machine may have none set. The date is fixed so the same tree on the same base is
+// the same commit each time, and a forecast of folders that didn't change writes nothing new.
+const FORECAST_ENV = {
+  GIT_AUTHOR_NAME: "MoonVane",
+  GIT_AUTHOR_EMAIL: "moonvane@localhost",
+  GIT_AUTHOR_DATE: "@0 +0000",
+  GIT_COMMITTER_NAME: "MoonVane",
+  GIT_COMMITTER_EMAIL: "moonvane@localhost",
+  GIT_COMMITTER_DATE: "@0 +0000",
+};
+
+/** Runs git where an exit code of 1 is an answer, not a failure: what it printed, and whether it exited with 0. */
+function answer(cwd: string, args: string[]): Promise<{ out: string; ok: boolean }> {
+  return new Promise((resolve, reject) => {
+    execFile("git", ["-C", cwd, "-c", "core.quotePath=false", ...args], { encoding: "utf8" }, (err, out, stderr) => {
+      if (!err || err.code === 1) resolve({ out, ok: !err });
+      else reject(new Error(`git ${args[0]} failed in ${cwd}: ${stderr.trim() || err.message}`));
+    });
+  });
+}
+
+/**
+ * The files that would conflict if two folders of one repository, kept as trees by `snapshot`, were merged: each tree
+ * stands on its folder's `HEAD`, and the merge starts where those two parted. None when they would merge, and none for
+ * two branches with no history in common, which nobody merges. Git works it out in the object store
+ * (`merge-tree --write-tree`, git 2.38 or newer): no ref, index or working file changes.
+ */
+export async function mergeConflicts(
+  a: { cwd: string; tree: string },
+  b: { cwd: string; tree: string },
+): Promise<string[]> {
+  const head = async (cwd: string) => (await git(cwd, ["rev-parse", "HEAD"])).trim();
+  const parted = await answer(a.cwd, ["merge-base", await head(a.cwd), await head(b.cwd)]);
+  if (!parted.ok) return [];
+  const base = parted.out.trim();
+  // merge-tree takes commits, so each tree becomes one on the base.
+  const on = async (tree: string) =>
+    (await git(a.cwd, ["commit-tree", tree, "-p", base, "-m", "MoonVane merge forecast"], FORECAST_ENV)).trim();
+  const merge = [
+    "merge-tree",
+    "--write-tree",
+    "--name-only",
+    "--no-messages",
+    "-z",
+    await on(a.tree),
+    await on(b.tree),
+  ];
+  const merged = await answer(a.cwd, merge).catch((err: Error) => {
+    throw new Error(`${err.message}. A merge forecast needs git 2.38 or newer`);
+  });
+  // The merged tree's id comes first, then the files that conflict.
+  return merged.ok ? [] : merged.out.split("\0").slice(1).filter(Boolean);
+}
+
 /** The top of `cwd`'s repository, where a diff's paths start. */
 export async function repoRoot(cwd: string): Promise<string> {
   return join(cwd, (await git(cwd, ["rev-parse", "--show-cdup"])).trim());
 }
 
 /** `files` with what the `.gitattributes` in `cwd`'s repository say of `linguist-generated`, where they say anything. */
-export async function withGenerated(cwd: string, files: FileDiff[]): Promise<FileDiff[]> {
+export async function withGenerated<F extends { path: string }>(
+  cwd: string,
+  files: F[],
+): Promise<(F & { generated?: boolean })[]> {
   if (files.length === 0) return files;
   // A diff's paths start at the repository's root, and check-attr reads paths from the folder it runs in.
   const root = await repoRoot(cwd);

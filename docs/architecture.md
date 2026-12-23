@@ -221,6 +221,14 @@ turn's start. Each time a session ends a turn, `Reviews.sinceLooked` counts the 
 every session in that folder you aren't looking at, and `Sessions.noteSinceLooked` puts them on the list for the row with the turns ended and when the count began, which the sidebar's head reads
 ([decision 0066](decisions/0066-looked-at-a-session.md)). Nothing of it is saved.
 
+**Would conflict.** Each time a session ends a turn, and when one joins or leaves a repository, `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
+of its repository that has a writable session as a tree and asks git, pair by pair, whether they would merge
+(`mergeConflicts` in `packages/core/src/diff.ts`: `git merge-tree --write-tree` on two commits made of the trees, on
+the merge base of the checkouts' `HEAD`s). `Sessions.noteWouldConflict` puts the other session and the files on the
+list for both rows, without the files Review calls generated
+([decision 0067](decisions/0067-forecast-merges-between-sessions.md)). No ref, index or working file changes, and
+nothing of it is saved.
+
 **How a done session was checked.** `DoneChecks` (`src/main/sessions/done-checks.ts`) reads a done session's transcript,
 when it is marked and again after each turn it ends while done, and `Sessions.noteChecked` puts the answer on the list
 for the row. `checkedOf` (`src/main/plans/phase-checks.ts`) says whether a test run started after the last edit that went

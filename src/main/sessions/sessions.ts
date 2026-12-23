@@ -57,6 +57,12 @@ export type OpenSession = {
  */
 export type SinceLooked = { added: number; removed: number; turns: number; at: number };
 
+/**
+ * Another session whose folder, a different checkout of the same repository, would conflict with this one's if the two
+ * were merged now (plan AW4), and the files it would conflict in.
+ */
+export type WouldConflict = { session: string; files: string[] };
+
 export type SessionInfo = {
   id: string;
   /** The folder Claude Code works in. */
@@ -98,6 +104,8 @@ export type SessionInfo = {
   workLeft?: Unpushed | null;
   /** What changed in its folder since you last looked at it; absent for nothing. */
   sinceLooked?: SinceLooked;
+  /** The sessions its work would conflict with; absent for none. */
+  wouldConflict?: WouldConflict[];
   /** How a done session's work was checked, read from its transcript; null when it edited nothing or that can't be read, absent until it is read. */
   checked?: Checked | null;
   /** The work item it was started from, kept across restarts and launches; absent for any other session. */
@@ -670,6 +678,15 @@ export class Sessions {
     if (!entry || JSON.stringify(entry.info.sinceLooked) === JSON.stringify(since)) return;
     const { sinceLooked: _, ...info } = entry.info;
     entry.info = since ? { ...info, sinceLooked: since } : info;
+    this.changed();
+  }
+
+  /** Notes on a session which sessions its work would conflict with, or none; a gone session is left be. */
+  noteWouldConflict(id: string, clashes: WouldConflict[] | undefined): void {
+    const entry = this.entries.get(id);
+    if (!entry || JSON.stringify(entry.info.wouldConflict) === JSON.stringify(clashes)) return;
+    const { wouldConflict: _, ...info } = entry.info;
+    entry.info = clashes ? { ...info, wouldConflict: clashes } : info;
     this.changed();
   }
 
