@@ -16,9 +16,11 @@ import {
   type ChatQuestion,
   type HostMsg,
   type ImageInput,
+  type ProposedMsg,
   READ_ONLY_REASON,
   type SaidBy,
   type SlashCommandInfo,
+  STOPPED_WAITING,
   type SubagentInfo,
   type TurnEnd,
   type UsageInfo,
@@ -638,8 +640,16 @@ export class SessionHub {
       this.bashRun.abort();
       return;
     }
+    this.coordinatorCalls.stop();
     settle("interrupt", this.cards, this.surfaces.broker);
     void this.agent?.interrupt().catch(() => undefined);
+  }
+
+  /** Shows a coordinator's proposal as main has it now; one whose turn was stopped meanwhile goes back as cancelled. */
+  propose({ ask, card }: ProposedMsg): void {
+    if (this.coordinatorCalls.wasStopped(ask))
+      this.opts.onHostMsg?.({ type: "card-closed", id: card.id, outcome: { cancelled: STOPPED_WAITING } });
+    else this.cards.propose(card);
   }
 
   private async runBash(command: string): Promise<void> {

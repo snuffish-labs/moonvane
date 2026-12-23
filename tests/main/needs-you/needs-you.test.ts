@@ -7,6 +7,7 @@ import {
   type Card,
   type HostMsg,
   hostMsgOf,
+  type ProposalCard,
   type WaitingScreen,
   type WaitingSurface,
 } from "@moonvane/core/protocol";
@@ -22,6 +23,14 @@ const DAY = 86_400_000;
 const historyFile = () => join(mkdtempSync(join(tmpdir(), "kladler-needs-you-")), "needs-you-history.json");
 
 const card = (id: string): Card => ({ id, kind: "approval", tool: "Bash", detail: "ls", rule: null });
+const proposal = (change: Partial<ProposalCard> = {}): ProposalCard => ({
+  ...{ id: "p1", kind: "proposal", folder: "/code/shop-web", mode: null, model: null },
+  sessions: [
+    { name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports/filters" },
+    { name: "#4215 Report export", brief: "Add it.", branch: "lanes/4215", owns: "reports/export" },
+  ],
+  ...change,
+});
 const screen = (id: string, confidence: WaitingScreen["confidence"] = null, openedAt = 1): WaitingScreen => ({
   id,
   file: `${id}.html`,
@@ -116,6 +125,8 @@ describe("cards.ts summaryOf", () => {
       }),
     ).toBe("Load this folder's settings?");
     expect(summaryOf({ id: "c", kind: "compact" })).toBe("Hand off or compact?");
+    expect(summaryOf(proposal())).toBe("Start 2 sessions?");
+    expect(summaryOf({ ...proposal(), sessions: proposal().sessions.slice(1) })).toBe("Start 1 session?");
     expect(summaryOf({ ...screen("s"), kind: "screen" })).toBe("s.html");
     expect(
       summaryOf({
@@ -386,6 +397,38 @@ describe("the outbox", () => {
     expect(q.sending.map((w) => `${w.sessionId}/${w.card.id}`)).toEqual(["s2/x"]);
   });
 
+  it("takes a proposal out while it starts, and puts it back in its place, alerting again, when that failed", () => {
+    vi.setSystemTime(NOW);
+    const h = needsYou();
+    h.openCard("s1", "p1", proposal());
+    vi.setSystemTime(NOW + 60_000);
+    h.openCard("s2", "a1");
+    h.openCard("s1", "p1", proposal({ starting: true }));
+    h.openCard("s1", "p1", proposal({ starting: true }));
+    expect(h.queue()).toEqual(["s2/a1"]);
+    h.openCard("s1", "p1", proposal({ problem: "There is already a branch lanes/4211." }));
+    expect(h.queue()).toEqual(["s1/p1", "s2/a1"]);
+    expect(h.q.waiting[0]).toMatchObject({ since: NOW, card: { problem: "There is already a branch lanes/4211." } });
+    expect(h.log).toEqual(["+s1/p1 first", "+s2/a1", "-s1/p1", "+s1/p1"]);
+  });
+
+  it("waits, when quitting, for a proposal's start to be past taking back", async () => {
+    vi.useFakeTimers();
+    const h = needsYou();
+    h.openCard("s1", "p1", proposal());
+    h.q.hold("s1", { type: "answer", id: "p1", answer: { start: ["Fix it.", "Add it."] } });
+    let done = false;
+    const flushed = h.q.flush(5000).then(() => {
+      done = true;
+    });
+    h.openCard("s1", "p1", proposal({ starting: true }));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(done).toBe(false);
+    h.closeCard("s1", "p1");
+    await flushed;
+    expect(h.sent).toHaveLength(1);
+  });
+
   it("gives up waiting on a session that doesn't close the card after waitMs", async () => {
     const { q } = held();
     q.hold("s1", msg("x"));
@@ -500,6 +543,13 @@ describe("Earlier history inside NeedsYou", () => {
         open: () => openCard("s1", "t1"),
         close: () => q.onHostMessage("s1", { type: "card-closed", id: "t1", outcome: { answer: { trusted: false } } }),
         outcome: "denied",
+        said: null,
+      },
+      {
+        open: () => openCard("s1", "p1", proposal()),
+        close: () =>
+          q.onHostMessage("s1", { type: "card-closed", id: "p1", outcome: { answer: { start: ["a", "b"] } } }),
+        outcome: "approved",
         said: null,
       },
       {

@@ -1,0 +1,141 @@
+// @vitest-environment jsdom
+import "../../helpers/setup-ui-sdk.js";
+import type { ProposalCard } from "@moonvane/core/protocol";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ProposedSessions } from "../../../src/renderer/chat/Proposal.js";
+import { WaitingBand } from "../../../src/renderer/chat/WaitingBand.js";
+
+let made = 0;
+/** A card of its own each time: what you edited is kept by the card's id. */
+const proposal = (more: Partial<ProposalCard> = {}): ProposalCard => ({
+  ...{ id: `p${++made}`, kind: "proposal", folder: "/work/shop-web", mode: null, model: null },
+  sessions: [
+    { name: "#4211 Date filter", brief: "Fix the date filter.", branch: "lanes/4211", owns: "reports/filters" },
+    { name: "#4215 Report export", brief: "Add a PDF export.", branch: "lanes/4215", owns: "reports/export" },
+  ],
+  ...more,
+});
+
+/** The chat's two halves: the list in the turn, and the band under it. */
+function chat(card: ProposalCard, keys = true) {
+  const answer = vi.fn();
+  const stop = vi.fn();
+  const view = (shown: ProposalCard) => (
+    // biome-ignore lint/a11y/noStaticElementInteractions: stands in for the view that stops the turn on Esc.
+    <div onKeyDown={(e) => e.key === "Escape" && stop()}>
+      <ProposedSessions card={shown} />
+      <WaitingBand
+        childId=""
+        cards={[shown]}
+        since={undefined}
+        answer={answer}
+        keys={keys}
+        onReview={vi.fn()}
+        onHandOff={vi.fn()}
+      >
+        {null}
+      </WaitingBand>
+    </div>
+  );
+  const { rerender } = render(view(card));
+  act(() => vi.advanceTimersByTime(1000));
+  return { answer, stop, again: (next: ProposalCard) => rerender(view(next)) };
+}
+const button = (name: RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
+const press = (init: KeyboardEventInit, on: Element | Window = window) => fireEvent.keyDown(on, init);
+const enter = { key: "Enter", metaKey: true };
+
+describe("a coordinator's proposal", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("navigator", { ...navigator, platform: "MacIntel", userAgent: "Macintosh" });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("lists each session in the turn, and the band says what they run with and offers no Deny", () => {
+    chat(proposal({ mode: "acceptEdits" }));
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      expect.stringContaining("#4211 Date filter Fix the date filter.owns reports/filters · branch lanes/4211"),
+      expect.stringContaining("#4215 Report export Add a PDF export.owns reports/export · branch lanes/4215"),
+    ]);
+    const band = screen.getByRole("region", { name: "Start 2 sessions?" });
+    expect(band.textContent).toContain("The coordinator is waiting for you");
+    expect(band.textContent).toContain("Each gets a worktree of its own under");
+    expect(band.textContent).toContain("in Accept edits mode on your default model, as you picked.");
+    expect([...band.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+      "Edit a briefE",
+      "Start 2 sessions⌘↵",
+    ]);
+  });
+
+  it("starts with ⌘↵ from anywhere, once, and only in the shown session", () => {
+    const card = proposal();
+    const { answer } = chat(card);
+    press({ ...enter, repeat: true });
+    expect(answer).not.toHaveBeenCalled();
+    press(enter);
+    expect(answer.mock.calls).toEqual([[card.id, { start: ["Fix the date filter.", "Add a PDF export."] }]]);
+    cleanup();
+    const hidden = chat(proposal(), false);
+    press(enter);
+    press({ key: "e" });
+    expect(hidden.answer).not.toHaveBeenCalled();
+    expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+  });
+
+  it("edits a brief with E, shows it in the list, and starts with it from the box", () => {
+    const card = proposal();
+    const { answer, stop } = chat(card);
+    press({ key: "e" });
+    const box = screen.getByRole("textbox", { name: "#4211 Date filter" });
+    expect(document.activeElement).toBe(box);
+    fireEvent.change(box, { target: { value: "Fix it, with a test." } });
+    expect(screen.getAllByRole("listitem")[0]?.textContent).toContain("Fix it, with a test.");
+    // Esc leaves the boxes and not the turn, which would close the card.
+    press({ key: "Escape" }, box);
+    expect(stop).not.toHaveBeenCalled();
+    expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+    // As the button says, also with the focus elsewhere.
+    fireEvent.click(button(/^Edit a brief/));
+    press({ key: "Escape" }, screen.getByRole("list"));
+    expect(stop).not.toHaveBeenCalled();
+    expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+    press({ key: "Escape" }, screen.getByRole("list"));
+    expect(stop).toHaveBeenCalledTimes(1);
+    fireEvent.click(button(/^Edit a brief/));
+    press(enter, screen.getByRole("textbox", { name: "#4215 Report export" }));
+    expect(answer.mock.calls).toEqual([[card.id, { start: ["Fix it, with a test.", "Add a PDF export."] }]]);
+  });
+
+  it("can't start with an empty brief, nor while it already starts", () => {
+    const card = proposal();
+    const { answer, again } = chat(card);
+    press({ key: "e" });
+    const box = screen.getByRole("textbox", { name: "#4211 Date filter" });
+    fireEvent.change(box, { target: { value: " " } });
+    press(enter, box);
+    expect(button(/^Start/).disabled).toBe(true);
+    fireEvent.change(box, { target: { value: "Fix it." } });
+    expect(button(/^Start/).disabled).toBe(false);
+    again({ ...card, starting: true });
+    press(enter);
+    expect(button(/^Start/).disabled).toBe(true);
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it("says why nothing started, and still offers Start with what you wrote", () => {
+    const card = proposal();
+    const { answer, again } = chat(card);
+    press({ key: "e" });
+    fireEvent.change(screen.getByRole("textbox", { name: "#4211 Date filter" }), { target: { value: "Fix it." } });
+    again({ ...card, problem: "There is already a branch lanes/4211." });
+    expect(screen.getByRole("alert").textContent).toBe("Nothing started. There is already a branch lanes/4211.");
+    fireEvent.click(button(/^Start/));
+    expect(answer).toHaveBeenCalledWith(card.id, { start: ["Fix it.", "Add a PDF export."] });
+  });
+});

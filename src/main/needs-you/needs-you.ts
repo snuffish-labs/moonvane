@@ -9,6 +9,7 @@ import type {
   CardAnswer,
   CardOutcome,
   HostMsg,
+  ProposalCard,
   ScreenOutcome,
   SurfaceOutcome,
   SurfaceReplyMsg,
@@ -87,6 +88,7 @@ function answerResolution(a: CardAnswer): Resolution {
   }
   if ("trusted" in a) return { outcome: a.trusted ? "approved" : "denied", said: null };
   if ("compact" in a) return { outcome: "answered", said: a.compact ? "Compact" : "Hand off" };
+  if ("start" in a) return { outcome: "approved", said: null };
   // A one-question card's answer reads alone; several read in order.
   return { outcome: "answered", said: cutSaid(Object.values(a.answers).join(" · ")) };
 }
@@ -105,7 +107,7 @@ function resolutionOf(kind: Ask["kind"], how: Closing): Resolution {
   return answerResolution(how.answer);
 }
 
-const KINDS: readonly unknown[] = ["question", "approval", "trust", "compact", "screen", "surface"];
+const KINDS: readonly unknown[] = ["question", "approval", "trust", "compact", "proposal", "screen", "surface"];
 const OUTCOMES: readonly unknown[] = ["answered", "approved", "denied", "dismissed", "expired"];
 
 function pastAskOf(v: unknown): PastAsk | null {
@@ -131,6 +133,9 @@ const kept = (asks: readonly PastAsk[], now: number) =>
     .sort((a, b) => b.at - a.at)
     .filter((a) => now - a.at < KEEP_MS)
     .slice(0, KEEP);
+
+/** A proposal whose Start was pressed waits for nobody, until it says what went wrong. */
+const starting = (card: Ask) => card.kind === "proposal" && card.starting === true;
 
 const heldKey = (sessionId: string, cardId: string) => `${sessionId}\0${cardId}`;
 
@@ -257,6 +262,7 @@ export class NeedsYou {
     const counted = this.items.filter(
       (w) =>
         !this.held.has(heldKey(w.sessionId, w.card.id)) &&
+        !starting(w.card) &&
         (screens || (w.card.kind !== "screen" && w.card.kind !== "surface")),
     );
     return inOrder(counted, order);
@@ -407,15 +413,23 @@ export class NeedsYou {
   }
 
   private addCard(sessionId: string, card: Card): void {
-    if (
-      this.items.some(
-        (w) =>
-          w.sessionId === sessionId && w.card.kind !== "screen" && w.card.kind !== "surface" && w.card.id === card.id,
-      )
-    ) {
-      return;
-    }
-    this.add({ sessionId, card, since: Date.now() });
+    const open = this.items.find(
+      (w) =>
+        w.sessionId === sessionId && w.card.kind !== "screen" && w.card.kind !== "surface" && w.card.id === card.id,
+    );
+    if (!open) this.add({ sessionId, card, since: Date.now() });
+    else if (card.kind === "proposal") this.changeProposal(open, card);
+  }
+
+  /** Main changed an open proposal: it keeps its place and its age, and alerts again when its Start failed. */
+  private changeProposal(open: Waiting, card: ProposalCard): void {
+    const item = { ...open, card };
+    this.items = this.items.map((w) => (w === open ? item : w));
+    for (const { pending } of this.flushWaiters) if (pending.delete(open)) pending.add(item);
+    const [was, is] = [starting(open.card), starting(card)];
+    if (is && !was) this.events.closed(item);
+    if (was && !is) this.events.opened(item, this.waiting.length === 1);
+    this.changed();
   }
 
   /** As for cards: the list is the whole set. */

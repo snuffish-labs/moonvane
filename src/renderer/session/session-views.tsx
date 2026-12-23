@@ -1,7 +1,9 @@
 import type { ImageInput, UsageInfo } from "@moonvane/core/protocol";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
+import type { Waiting } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
+import type { WatchWaits } from "../chat/ChatColumn.js";
 import type { EmptyActions } from "../chat/EmptySession.js";
 import type { FollowSource } from "../devops/FollowCard.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
@@ -408,10 +410,11 @@ export class SessionViews {
     const id = view.snap.info.id;
     // One function for the view's life, so the card subscribes once, not on every render of the chat.
     const watchPhases = (fn: (done: PhaseDone | null) => void) => bridge().plan.onPhaseDone(id, fn);
-    const watchWaits = (fn: (since: ReadonlyMap<string, number>) => void) =>
-      bridge().needsYou.onQueue((waiting) =>
-        fn(new Map(waiting.filter((w) => w.sessionId === id).map((w) => [w.card.id, w.since]))),
-      );
+    const watchWaits: WatchWaits = (fn) =>
+      bridge().needsYou.onQueue((waiting, sending) => {
+        const own = (cards: readonly Waiting[]) => cards.filter((w) => w.sessionId === id);
+        fn(new Map(own(waiting).map((w) => [w.card.id, w.since])), new Set(own(sending).map((w) => w.card.id)));
+      });
     const follow: FollowSource = {
       watch: (fn) => bridge().follows.onChange((offers) => fn(offers.find((o) => o.sessions.includes(id)) ?? null)),
       link: (item, pull) => bridge().items.link(item, pull),
@@ -441,6 +444,7 @@ export class SessionViews {
             {...props}
             onReview={() => review("turn")}
             empty={empty}
+            placeholder={view.snap.info.coordinator && "Write to the coordinator"}
             handoff={view.snap.info.handoff}
             onOpenHandoff={() => {
               const file = view.snap.info.handoff?.file;

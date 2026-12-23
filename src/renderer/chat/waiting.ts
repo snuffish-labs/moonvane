@@ -12,5 +12,6 @@ export function waitsFor(card: Card | undefined): string {
   if (card.kind === "question") return "with a question";
   if (card.kind === "trust") return "to load this folder's settings";
   if (card.kind === "compact") return "to hand off or compact";
+  if (card.kind === "proposal") return "with a proposal";
   return card.tool === "Bash" ? "to run a command" : `to use ${shortName(card.tool)}`;
 }

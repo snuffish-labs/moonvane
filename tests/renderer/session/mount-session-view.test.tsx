@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { EventEmitter } from "node:events";
 import { connectTab, SessionHub, type SessionHubOptions } from "@moonvane/core";
-import type { SubagentInfo } from "@moonvane/core/protocol";
+import type { ProposalCard, SubagentInfo } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -126,6 +126,11 @@ const subagent: SubagentInfo = {
   droppedSteps: 0,
 };
 
+const PROPOSAL: ProposalCard = {
+  ...{ id: "p", kind: "proposal", folder: "/work/shop-web", mode: null, model: null },
+  sessions: [{ name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports/filters" }],
+};
+
 describe("the mounted session view's message box", () => {
   it("keeps your draft on a rewind to what the coordinator said, whose words would go out as yours", async () => {
     const { hub, sent } = await mount();
@@ -146,6 +151,40 @@ describe("the mounted session view's message box", () => {
     press(box(), "ArrowUp");
     press(box(), "ArrowUp");
     expect(box().value).toBe("Use UTC");
+  });
+
+  it("asks main to start a proposal, never the session, and says when nothing started", async () => {
+    const answer = vi.fn(async (_id: string, _answer: unknown) => true);
+    vi.stubGlobal("moonvane", { needsYou: { answer } });
+    const { hub, sent } = await mount();
+    act(() => hub.propose({ type: "proposed", ask: 1, card: PROPOSAL }));
+    const before = sent.length;
+    await act(async () => void fireEvent.click(await screen.findByRole("button", { name: /^Start 1 session/ })));
+    expect(answer.mock.calls).toEqual([["s1", { type: "answer", id: "p", answer: { start: ["Fix it."] } }]]);
+    expect(sent).toHaveLength(before);
+    // Main shows why on the card itself, in its place.
+    act(() =>
+      hub.propose({ type: "proposed", ask: 1, card: { ...PROPOSAL, problem: "shop-web isn't a git folder." } }),
+    );
+    expect(screen.getByRole("alert").textContent).toBe("Nothing started. shop-web isn't a git folder.");
+    expect(screen.getAllByRole("region", { name: "Start 1 session?" })).toHaveLength(1);
+    answer.mockRejectedValueOnce(new Error("Main is gone"));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: /^Start 1 session/ })));
+    expect(screen.getByText("Nothing started: Main is gone")).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
+  it("turns a proposal down with what you write instead, which goes in once the turn has stopped", async () => {
+    const { hub, agent, sent } = await mount();
+    act(() => hub.setBusy(true));
+    act(() => hub.propose({ type: "proposed", ask: 1, card: PROPOSAL }));
+    await screen.findByRole("region", { name: "Start 1 session?" });
+    await act(async () => send("Make it two"));
+    expect(sent).toEqual([{ type: "interrupt" }]);
+    expect(agent.interrupt).toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "Start 1 session?" })).toBeNull();
+    act(() => hub.onAgentChunk({ type: "RUN_FINISHED", threadId: "t", runId: "r" } as never));
+    expect(sent.at(-1)).toEqual({ type: "send", text: "Make it two" });
   });
 
   it("runs `! cmd` in the session's shell and clears the box", async () => {

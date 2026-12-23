@@ -1,0 +1,75 @@
+/* A coordinator's rows (DESIGN.md "Rows of a coordinator"): a ring, what it is about, and in mono where it works. */
+.kd-lines {
+  display: flex;
+  flex-direction: column;
+  max-width: var(--chat-text);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The headline is all Claude says over its proposal, so the reply under it is empty and takes no room. */
+.kd-reply:has(+ .kd-lines):has(> .kd-msg:only-child > .kd-md:empty) {
+  display: none;
+}
+.kd-turn-claude:has(> .kd-lines) {
+  gap: var(--space-4);
+}
+.kd-lines > li {
+  display: grid;
+  grid-template-columns: var(--ring-md) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3) var(--space-3) var(--space-3) 0;
+  border-top: var(--rule) solid var(--line-frame);
+}
+.kd-lines > li:last-child {
+  border-bottom: var(--rule) solid var(--line-frame);
+}
+.kd-lines > li > :first-child {
+  margin-top: var(--space-half);
+}
+.kd-lines p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* A brief may have paragraphs and lists of its own. */
+.kd-lines-text {
+  white-space: pre-line;
+}
+.kd-lines .kd-lines-meta {
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-sm) var(--font-mono);
+}
+
+.kd-brief {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font: 600 var(--text-sm) / var(--leading-base) var(--font-ui);
+}
+.kd-brief > textarea {
+  field-sizing: content;
+  min-height: 2lh;
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+  resize: none;
+}
+.kd-band .kd-brief > textarea {
+  background: var(--surface-raised);
+}
+.kd-brief > textarea:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-proposal-actions > :first-child {
+  margin-right: auto;
+}
+/* The folder is part of the sentence, not a chip. */
+.kd-proposal-terms > code {
+  padding: 0;
+  background: none;
+}
