@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import type { Move, Moved, StateChoice, WorkItemDetails } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { createRef } from "react";
+import { useRef } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
-import { MoveMenu } from "../../../src/renderer/devops/item/Move.js";
+import { MoveMenu, useMoveSheet } from "../../../src/renderer/devops/item/Move.js";
 import { details } from "./work-item-details.js";
 
 afterEach(cleanup);
@@ -25,6 +25,21 @@ const STATES: StateChoice[] = [
   { name: "Resolved", category: "resolved" },
 ];
 
+type Shown = { states: () => Promise<StateChoice[]> } & Omit<Parameters<typeof useMoveSheet>[0], "onClosed">;
+function Page({ states, ...sheet }: Shown) {
+  const button = useRef<HTMLButtonElement>(null);
+  const onClosed = () => button.current?.focus();
+  const moving = useMoveSheet({ ...sheet, onClosed });
+  return (
+    <>
+      <MoveMenu {...{ states, button, onClosed }} load={async () => ITEM} onPick={moving.ask}>
+        {ITEM.state}
+      </MoveMenu>
+      {moving.sheet}
+    </>
+  );
+}
+
 /** The item's state. `answers` are what Azure DevOps says to each Send, in turn. */
 function show(...answers: (() => Promise<Moved>)[]) {
   const sent: Move[] = [];
@@ -35,9 +50,7 @@ function show(...answers: (() => Promise<Moved>)[]) {
   });
   const onChanged = vi.fn();
   const onLate = vi.fn();
-  const { unmount } = render(
-    <MoveMenu {...{ onChanged, onLate }} button={createRef()} item={ITEM} items={{ states, move }} />,
-  );
+  const { unmount } = render(<Page {...{ states, move, onChanged, onLate }} />);
   return { sent, states, onChanged, onLate, unmount };
 }
 
