@@ -1,11 +1,11 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import type { BridgeData } from "./bridge.js";
 import { yoursHello } from "./cart.js";
 import { allocator } from "./diff-data.js";
-import { cursorOn, cursorPlace, diffPages, dragOver, placeOf } from "./diff-page.js";
+import { cursorOn, cursorPlace, diffPages, dragOver, pixel, placeOf } from "./diff-page.js";
 
 /** The cursor in a whole file: a definition's file in the peek, and a code block opened large (DX8). */
 const open = diffPages(4193);
@@ -41,15 +41,31 @@ const data: BridgeData = {
   },
 };
 
+/** A place at the end of a line, clear of its code. */
+async function lineOf(field: Locator, no: number): Promise<At> {
+  const box = await field.locator(`[data-no="${no}"]`).boundingBox();
+  if (!box) throw new Error(`Line ${no} isn't shown`);
+  return { x: box.x + box.width - 20, y: box.y + box.height / 2 };
+}
+
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 const codeIn = (page: Page, field: string) => page.locator(field).evaluate((el) => el.textContent);
 
-/** Pictures of the window in both themes, to look at. */
-async function shoot(page: Page, name: string) {
+/** The DX-selection and DX-cursor boards' own pixels: code selected on a plain line, and the cursor's line. */
+const GROUNDS = {
+  mocha: { selected: "#584c72", cursor: "#292a3b" },
+  latte: { selected: "#cbb2f3", cursor: "#e3e6ea" },
+};
+
+type At = { x: number; y: number };
+
+/** Pictures of the window in both themes, to look at, with the boards' grounds where code is selected and at the cursor. */
+async function shoot(page: Page, name: string, selected: At, cursor: At) {
   mkdirSync(shots, { recursive: true });
   for (const mode of ["mocha", "latte"] as const) {
     await page.emulateMedia({ colorScheme: mode === "mocha" ? "dark" : "light" });
     await page.screenshot({ path: resolve(shots, `${name}-${mode}.png`), caret: "initial" });
+    expect({ selected: await pixel(page, selected), cursor: await pixel(page, cursor) }).toEqual(GROUNDS[mode]);
   }
   await page.emulateMedia({ colorScheme: "dark" });
 }
@@ -102,7 +118,8 @@ describe("the cursor in a definition's whole file", () => {
     await page.keyboard.press("Shift+ArrowDown");
     await page.keyboard.press("Shift+ArrowDown");
     await expect.poll(() => cursorPlace(page)).toContain(`Ln ${AT + 3}, Col 1 · `);
-    await shoot(page, "peek-whole-selection");
+    const [brace, last] = [await placeOf(peek.locator(`[data-no="${AT + 1}"]`), "{"), await lineOf(peek, AT + 3)];
+    await shoot(page, "peek-whole-selection", { x: brace.left - 5, y: brace.top + 1 }, last);
     await page.keyboard.press("Control+c");
     expect(await clipboard(page)).toBe(`${REGISTRY.slice(AT - 1, AT + 2).join("\n")}\n`);
     // Lines that weren't drawn yet are drawn anew as the cursor gets there, and it stays.
@@ -113,6 +130,14 @@ describe("the cursor in a definition's whole file", () => {
     await goes("Control+Home", "Ln 1, Col 1");
     await peek.locator('[data-no="1"] .kd-code').first().waitFor();
     expect(await cursorPlace(page)).toBe("Ln 1, Col 1");
+    // All of it stays selected while the lines come to be drawn.
+    await page.keyboard.press("Control+a");
+    await expect.poll(() => cursorPlace(page)).toMatch(/^Ln 400, Col 2 · /);
+    await peek.locator(".kd-peek-code").evaluate((el) => el.scrollTo(0, el.scrollHeight / 2));
+    await peek.locator('[data-no="250"]').waitFor();
+    await page.waitForTimeout(200);
+    await page.keyboard.press("Control+c");
+    expect(await clipboard(page)).toBe(REGISTRY.join("\n"));
     await page.close();
   });
 
@@ -167,7 +192,8 @@ describe("the cursor in a code block opened large", () => {
     await expect.poll(line).toBe("3");
     const first = await placeOf(field.locator('[data-no="1"]'), "warmest");
     await dragOver(page, { x: first.left, y: first.y }, { x: second.right, y: second.y });
-    await shoot(page, "code-preview-selection");
+    const colon = await placeOf(field.locator('[data-no="1"]'), ":");
+    await shoot(page, "code-preview-selection", { x: colon.right + 1, y: colon.top + 1 }, await lineOf(field, 2));
     await page.keyboard.press("Control+c");
     expect(await clipboard(page)).toBe("warmest(rooms: Room[]) {\n  return rooms");
     await page.keyboard.press("Escape");

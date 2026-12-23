@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Locator, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { diffPages, dragOver, lineWith, placeOf } from "./diff-page.js";
+import { diffPages, dragOver, lineWith, pixel, placeOf } from "./diff-page.js";
 import { sideBySide } from "./side-by-side.js";
 
 /**
@@ -23,22 +23,6 @@ async function compare(page: Page, name: string, mode: string) {
 
 /** To the top, as the boards are. */
 const toTop = (article: Locator) => article.locator("..").evaluate((diffs) => diffs.scrollTo(0, 0));
-
-/** The colour of the pixel at a place in the window, as the eye gets it: grounds, bands and marks drawn over each other. */
-async function pixel(page: Page, at: { x: number; y: number }): Promise<string> {
-  const shot = await page.screenshot({ clip: { x: Math.floor(at.x), y: Math.floor(at.y), width: 1, height: 1 } });
-  return page.evaluate(async (png) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${png}`;
-    await image.decode();
-    const canvas = new OffscreenCanvas(1, 1).getContext("2d");
-    canvas?.drawImage(image, 0, 0);
-    return `#${[...(canvas?.getImageData(0, 0, 1, 1).data ?? [])]
-      .slice(0, 3)
-      .map((v) => v.toString(16).padStart(2, "0"))
-      .join("")}`;
-  }, shot.toString("base64"));
-}
 
 /** A place `x` along a line's code and near its top, clear of the letters: what stands there is ground alone. */
 async function groundOf(line: Locator, x: number) {
