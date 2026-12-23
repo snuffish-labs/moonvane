@@ -242,7 +242,8 @@ type SessionBootstrap = {
 
 function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): SessionBootstrap | null {
   const args = parseHostArgs(opts.argv);
-  if (args.coordinator) args.model ??= COORDINATOR_MODEL;
+  // Claude Code goes on with a session's own model, which the session menu may have changed, but not with its effort.
+  if (args.coordinator && !args.resume && !args.fork) args.model ??= COORDINATOR_MODEL;
   try {
     return {
       args,

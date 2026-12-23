@@ -211,8 +211,9 @@ export class SessionHub {
       threadId: () => this.threadId,
     };
     this.mainFeeds = new MainFeeds((ask, name) => this.opts.onHostMsg?.({ type: "feed", ask, name }), this.clock);
-    this.coordinatorCalls = new CoordinatorCalls((ask, call) =>
-      this.opts.onHostMsg?.({ type: "coordinate", ask, call }),
+    this.coordinatorCalls = new CoordinatorCalls(
+      (ask, call) => this.opts.onHostMsg?.({ type: "coordinate", ask, call }),
+      this.clock,
     );
     this.surfaces = new SurfaceController({
       hub: core,

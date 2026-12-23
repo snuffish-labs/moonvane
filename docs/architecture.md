@@ -145,11 +145,11 @@ card. The host marks the Claude Code session in `~/.moonvane/read-only/` before 
 
 **Coordinators.** Started with `--coordinator`, a session plans and watches a repository's other sessions and has none of
 Claude Code's tools ([decision 0071](decisions/0071-a-coordinator-is-a-session-without-file-tools.md)). `buildOptions`
-gives it no built-in tool, no settings, no `canUseTool` and only its own MCP server, `moonvane-coordinator`, with a system
+gives it no built-in tool, no settings, no memory, no `canUseTool` and only its own MCP server, `moonvane-coordinator`, with a system
 prompt of its own (core's `coordinator.ts`) in place of Claude Code's. It has no surfaces, `phase_done` or `work_done`,
-asks no folder trust, refuses `set-mode`, and starts on Sonnet at low effort unless `--model` names another model. Each of
-its tools (`list_sessions`, `read_session`) posts `coordinate` to main with an `ask` number and waits for the
-`coordinated` message with the same number. An error in it reaches Claude as a tool error, so main decides what each
+asks no folder trust, refuses `set-mode`, and starts on Sonnet at low effort unless `--model` names another model. A
+resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`) posts `coordinate` to main with an `ask` number and waits for the
+`coordinated` message with the same number, for at most 10 s. An error in it reaches Claude as a tool error, so main decides what each
 call may do.
 
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes

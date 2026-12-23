@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { COORDINATE_MS, CoordinatorCalls } from "../src/coordinator.js";
 import type { TabPort } from "../src/pool.js";
 import type { HostMsg } from "../src/protocol.js";
 import { runSession } from "../src/session/session-host.js";
@@ -20,7 +21,7 @@ const CLI = `import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const say = (m) => console.log(JSON.stringify(m));
 const log = (m) => appendFileSync(process.env.MOONVANE_TEST_HEARD, JSON.stringify(m) + "\\n");
-log({ argv: process.argv.slice(2) });
+log({ argv: process.argv.slice(2), memoryOff: process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY });
 let calls = 0;
 createInterface({ input: process.stdin }).on("line", (line) => {
   const m = JSON.parse(line);
@@ -40,6 +41,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 type Heard = {
   type?: string;
   argv?: string[];
+  memoryOff?: string;
   request?: { subtype: string; sdkMcpServers?: string[]; systemPrompt?: unknown };
   response?: { request_id: string; response?: { mcp_response?: { result?: unknown } } };
 };
@@ -110,6 +112,26 @@ function coordinator(args: string[] = []) {
   };
 }
 
+describe("a coordinator's calls", () => {
+  it("end with an error when main doesn't answer, and a late answer changes nothing", async () => {
+    let expire = () => undefined as void;
+    const clock = {
+      now: () => 0,
+      setTimeout: (fn: () => void, ms: number) => {
+        expect(ms).toBe(COORDINATE_MS);
+        expire = fn;
+        return 1;
+      },
+      clearTimeout: () => undefined,
+    };
+    const calls = new CoordinatorCalls(() => undefined, clock);
+    const answer = calls.ask({ tool: "list_sessions" });
+    expire();
+    calls.answer({ type: "coordinated", ask: 1, value: { sessions: [] } });
+    expect(await answer).toEqual({ type: "coordinated", ask: 1, error: "MoonVane didn't answer in time." });
+  });
+});
+
 describe("a coordinator's host", () => {
   it("has none of Claude Code's tools, settings or trust question, and only its own server", async () => {
     const host = coordinator(["--permission-mode", "acceptEdits"]);
@@ -126,11 +148,21 @@ describe("a coordinator's host", () => {
     expect(value("--model")).toBe("sonnet");
     expect(value("--effort")).toBe("low");
     expect(argv).toContain("--strict-mcp-config");
+    expect(start?.memoryOff).toBe("1");
     expect(argv).not.toContain("--permission-prompt-tool");
     const initialize = rest.find((m) => m.request?.subtype === "initialize")?.request;
     expect(initialize?.sdkMcpServers).toEqual(["moonvane-coordinator"]);
     expect(JSON.stringify(initialize?.systemPrompt)).toContain("You are the coordinator of one repository");
     expect(host.posted.some((m) => m.type === "card")).toBe(false);
+    await host.stop();
+  }, 20_000);
+
+  it("keeps the model a resumed one had, and starts it at low effort", async () => {
+    const host = coordinator(["--resume", "11111111-2222-3333-4444-555555555555"]);
+    await vi.waitFor(() => expect(host.heard()).not.toEqual([]), { timeout: 10_000 });
+    const argv = host.heard()[0]?.argv?.join(" ") ?? "";
+    expect(argv).not.toContain("--model");
+    expect(argv).toMatch(/--effort[= ]low/);
     await host.stop();
   }, 20_000);
 

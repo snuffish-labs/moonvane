@@ -4,6 +4,7 @@
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { Feature } from "./feature.js";
+import type { Clock } from "./lifecycle.js";
 import type { CoordinateCall, CoordinatedMsg } from "./protocol.js";
 
 const SERVER = "moonvane-coordinator";
@@ -21,18 +22,31 @@ Both say how things are at that moment, so ask again rather than trust an earlie
 ## Your answers
 Answer with one short headline, then one line per session: its name, and what is true of it now. When you are asked to split up a piece of work, give one line per session you would start: a name, and what it should do. Add more only when the person asks.`;
 
-/** The coordinator's calls that wait for main's answer. Main answers each one, with an error when it can't do it. */
+/** How long main has to answer a call. */
+export const COORDINATE_MS = 10_000;
+
+/** The coordinator's calls that wait for main's answer. */
 export class CoordinatorCalls {
   private waiting = new Map<number, (answer: CoordinatedMsg) => void>();
   private asks = 0;
 
-  constructor(private post: (ask: number, call: CoordinateCall) => void) {}
+  constructor(
+    private post: (ask: number, call: CoordinateCall) => void,
+    private clock: Clock,
+  ) {}
 
   ask(call: CoordinateCall): Promise<CoordinatedMsg> {
     this.asks += 1;
     const ask = this.asks;
     return new Promise((resolve) => {
-      this.waiting.set(ask, resolve);
+      const timer = this.clock.setTimeout(
+        () => this.answer({ type: "coordinated", ask, error: "MoonVane didn't answer in time." }),
+        COORDINATE_MS,
+      );
+      this.waiting.set(ask, (answer) => {
+        this.clock.clearTimeout(timer);
+        resolve(answer);
+      });
       this.post(ask, call);
     });
   }

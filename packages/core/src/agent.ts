@@ -191,7 +191,8 @@ function coordinatorOptionsFor(cfg: AgentConfig): Options {
   const { mcpServers = {}, prompt = "" } = cfg.feature ?? {};
   return {
     pathToClaudeCodeExecutable: cfg.claudePath,
-    env: cfg.env,
+    // The folder's sessions write its memory, and no settings doesn't leave it out.
+    env: { ...cfg.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" },
     cwd: cfg.cwd,
     includePartialMessages: true,
     systemPrompt: prompt,

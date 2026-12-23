@@ -18,8 +18,8 @@ sessions.
 
 - **A coordinator is a session.** It runs in the shared session host with a flag, `--coordinator`, and has a row, a chat,
   a session menu and a place in `open-sessions.json` like any other. No second process or list is needed.
-- **It has tools for sessions and none for files.** Its query has no built-in tool, no settings, no `CLAUDE.md` and one MCP
-  server, `moonvane-coordinator`. With nothing to read, run or write, it needs no folder trust, no approvals and no mode.
+- **It has tools for sessions and none for files.** Its query has no built-in tool, no settings, no `CLAUDE.md`, none of the
+  memory other sessions wrote and one MCP server, `moonvane-coordinator`. With nothing to read, run or write, it needs no folder trust, no approvals and no mode.
 - **Its tools ask main.** Each call goes to main with a number, and main answers with a value or a refusal Claude reads.
   Main already holds the sessions, so it checks each call there, where no prompt can change the answer. A later tool is
   one more `call` in the same message.
