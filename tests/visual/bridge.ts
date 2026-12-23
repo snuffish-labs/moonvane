@@ -3,8 +3,10 @@ import type {
   CriteriaCheck,
   Definitions,
   Discussions,
+  FoundWork,
   Inbox,
   ItemHistory,
+  KnownSprint,
   Made,
   Moved,
   NewComment,
@@ -62,6 +64,8 @@ export type BridgeData = {
   sprint?: SprintFound;
   /** Why the followed team's sprint can't be read; null while its first read is on its way. */
   sprintFails?: string | null;
+  /** The sprint read before, when that was, and that there is no network now. */
+  sprintOffline?: KnownSprint;
   /** That the sign-in has no access to the followed team. */
   sprintNoAccess?: string;
   /** What the team's other sprints hold, by their ids. */
@@ -91,6 +95,8 @@ export type BridgeData = {
   /** The tasks Claude suggests, and what Azure DevOps says to them; refused without it. */
   split?: TaskSuggestion;
   tasksMade?: Made;
+  /** What All items shows of the followed team's project; no team without it. */
+  found?: FoundWork;
   /** Who can get them. */
   teammates?: Teammate[];
   /** Reviewers' new comments on your own pull requests; none without it. */
@@ -372,10 +378,11 @@ export function installBridge(data: BridgeData): void {
         fn(data.sprint?.team ?? null);
         return () => {};
       },
-      known: async () => null,
+      known: async () => data.sprintOffline ?? null,
       sizes: async () => data.sprintSizes ?? {},
       read: async () => {
         if (data.sprintFails === null) return new Promise(() => {});
+        if (data.sprintOffline) return { offline: "MoonVane can't reach Azure DevOps" };
         if (data.sprintNoAccess) return { noAccess: data.sprintNoAccess };
         if (data.sprintFails) throw new Error(data.sprintFails);
         return data.sprint ?? { team: null, sprints: [], sprint: null };
@@ -467,7 +474,16 @@ export function installBridge(data: BridgeData): void {
       },
       answer: refused,
     },
-    search: { find: async () => null, more: refused },
+    search: {
+      // By words in the title, as Azure DevOps would, and everything open without any.
+      find: async ({ words }) => {
+        const { found } = data;
+        if (!found || words === "") return found ?? null;
+        const items = found.items.filter((i) => i.title.toLowerCase().includes(words.toLowerCase()));
+        return { ...found, items, total: items.length, old: null, rest: [] };
+      },
+      more: refused,
+    },
     pulls: {
       onChange: (fn) => {
         fn(inbox);
