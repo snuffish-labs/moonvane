@@ -1,11 +1,13 @@
 // The Plan pane beside the session's chat (board I · 1 A phase ends, plan HO2b): the plan's phases as rows, read from
 // its file, with this session's phase marked and what comes next.
 
-import { useRef } from "react";
+import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import type { PlanView } from "../../main/plans/plans.js";
 import { Button } from "../../ui/components/Button.js";
+import { Divider } from "../../ui/components/Divider.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { type PanelRange, usePanelSize, useWidth } from "../panel-size.js";
 import { MaximizeIcon } from "../window/MaximizeIcon.js";
 import { useCoversChat } from "../window/maximize.js";
 
@@ -46,6 +48,13 @@ function HandoffLine(props: {
   return number === plan.current ? <span className="kd-plan-row-note">Handoff not written yet</span> : null;
 }
 
+/** The pane's width beside a chat, in pixels, when both have `room` (DESIGN.md › Divider): the chat keeps 280. */
+const planRange = (room: number | null): PanelRange => ({
+  usual: room === null ? 640 : Math.min(640, room * 0.55),
+  min: 420,
+  max: room === null ? 640 : room - 280,
+});
+
 /**
  * The pane: its header names the plan and how many phases it has, with Screens (back to vc's stage) and Review; the
  * rows follow the plan file as it changes. `tokens` is this session's context, from the strip's meter; a handoff's
@@ -66,7 +75,13 @@ export function PlanPane(props: {
   const { plan, tokens, maximized, onMaximize } = props;
   const pane = useRef<HTMLElement>(null);
   useCoversChat(maximized, pane, onMaximize);
+  const beside = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    beside.current = pane.current?.parentElement ?? null;
+  }, []);
+  const width = usePanelSize("plan", planRange(useWidth(beside)));
   const phases = `${plan.phases.length} ${plan.phases.length === 1 ? "phase" : "phases"}`;
+  const named = plan.title ? `${plan.title} · ${phases}` : phases;
   return (
     // Named apart from the strip, which is the Plan region too.
     <section
@@ -76,10 +91,14 @@ export function PlanPane(props: {
       tabIndex={-1}
       data-maximized={maximized || undefined}
       inert={props.starting}
+      style={{ "--plan-width": `${width.value}px` } as CSSProperties}
     >
+      {!maximized && <Divider {...width} className="kd-plan-divider" what="plan" dir="row" side="after" step={16} />}
       <header className="kd-plan-pane-head">
         <h2 className="kd-plan-pane-title">Plan</h2>
-        <span className="kd-plan-pane-sub">{plan.title ? `${plan.title} · ${phases}` : phases}</span>
+        <span className="kd-plan-pane-sub" title={named}>
+          {named}
+        </span>
         <span className="kd-plan-pane-gap" />
         <Button variant="quiet" onClick={props.onScreens}>
           Screens

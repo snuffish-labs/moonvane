@@ -1313,7 +1313,7 @@ side.
 - ✓ **RZ1.** The sidebar, 200 to 400px, and one shared divider
   ([#1284](https://github.com/snuffish-labs/moonvane/issues/1284)).
 
-- **RZ2.** The chat and the stage, pinned surfaces and the Plan pane
+- ✓ **RZ2.** The chat and the stage, pinned surfaces and the Plan pane
   ([#1285](https://github.com/snuffish-labs/moonvane/issues/1285)).
 
 - **RZ3.** The panels in a review

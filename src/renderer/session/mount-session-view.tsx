@@ -5,10 +5,12 @@ import type { UIMessage } from "@tanstack/ai";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "../../ui/components/Button.js";
+import { Divider } from "../../ui/components/Divider.js";
 import { bridge } from "../bridge.js";
 import { useAttachments } from "../chat/images.js";
 import { type SurfaceLinks, SurfaceLinksContext } from "../chat/surface-links.js";
 import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
+import { type PanelRange, usePanelSize, useWidth } from "../panel-size.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
 import { uncoverChat, useCoversChat } from "../window/maximize.js";
@@ -74,6 +76,15 @@ function handleSessionSurfaceCommand(
   }
 }
 
+/**
+ * The stage's share of a session `width` pixels wide, in percent (DESIGN.md › Divider): it keeps 300px, and the chat
+ * beside it 280px and the 8px between them. Without a width, before it is drawn, only the shares count.
+ */
+function stageRange(width: number | null): PanelRange {
+  const share = (px: number) => (width === null ? 0 : (px / width) * 100);
+  return { usual: 46, min: Math.max(28, share(300)), max: Math.min(75, 100 - share(280 + 8)) };
+}
+
 function MountedSession({
   sessionId,
   client,
@@ -98,11 +109,11 @@ function MountedSession({
   const [draft, setDraft] = useState("");
   const [attachError, setAttachError] = useState<string | null>(null);
   const attachments = useAttachments(setAttachError);
-  const [stageRatio, setStageRatio] = useState(42);
   const [stageHidden, setStageHidden] = useState(false);
   const [stageMaximized, setStageMaximized] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
+  const stageSize = usePanelSize("stage", stageRange(useWidth(containerRef)));
   const stagePaneRef = useRef<HTMLDivElement>(null);
 
   const hasStageContent =
@@ -179,24 +190,6 @@ function MountedSession({
     [attachments, client],
   );
 
-  const startResize = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
-    e.preventDefault();
-    const root = containerRef.current;
-    if (!root) return;
-    const onMove = (ev: PointerEvent) => {
-      const rect = root.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      const pct = ((rect.right - ev.clientX) / rect.width) * 100;
-      setStageRatio(Math.min(75, Math.max(28, Math.round(pct))));
-    };
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  }, []);
-
   const hostActions = useMemo(
     () => ({
       onReview: () => onReview(),
@@ -235,7 +228,7 @@ function MountedSession({
   return (
     <SourceReviewContext.Provider value={sourceReview}>
       <SurfaceWorkersContext.Provider value={subagents}>
-        <div className="kd-session-view" style={{ "--kd-stage-width": `${stageRatio}%` } as React.CSSProperties}>
+        <div className="kd-session-view" style={{ "--kd-stage-width": `${stageSize.value}%` } as React.CSSProperties}>
           {/* inert: no clicks, focus or keys reach the chat or the stage until Claude Code is ready. */}
           <div ref={containerRef} className="kd-session-split" inert={showStarting}>
             <div className="kd-session-chat" hidden={maximized}>
@@ -308,13 +301,17 @@ function MountedSession({
 
             {showStage && (
               <>
-                <button
-                  type="button"
-                  className="kd-session-splitter"
-                  aria-label="Resize surface stage"
-                  hidden={maximized}
-                  onPointerDown={startResize}
-                />
+                {!maximized && (
+                  <Divider
+                    {...stageSize}
+                    className="kd-session-splitter"
+                    what="surface stage"
+                    dir="row"
+                    side="after"
+                    step={5}
+                    unit={(divider) => (divider.parentElement as HTMLElement).offsetWidth / 100}
+                  />
+                )}
                 <div
                   ref={stagePaneRef}
                   className="kd-session-stage-pane"

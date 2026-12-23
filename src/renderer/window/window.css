@@ -1198,9 +1198,6 @@ body,
   background: var(--scrim);
 }
 /* So does the Plan pane beside the view. */
-.kd-plan-pane[inert] {
-  position: relative;
-}
 .kd-plan-pane[inert]::after {
   content: "";
   position: absolute;
