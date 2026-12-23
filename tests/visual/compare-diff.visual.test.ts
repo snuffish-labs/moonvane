@@ -128,6 +128,58 @@ const GUTTER = {
   },
 };
 
+/** A token of each role in the board's file, with its colour and its style: first on a line's ground, then on a word's. */
+const TOKENS = {
+  mocha: {
+    line: {
+      "keyword readonly": "#cba6f7 normal",
+      "function AllocateAsync": "#89b4fa normal",
+      "type FruitKind": "#f9e2af normal",
+      'string "cool rooms are full"': "#a6e3a1 normal",
+      "number 2.0m": "#fab387 normal",
+      "operator =": "#89dceb normal",
+      "property Raspberry": "#b4befe normal",
+      "parameter harvest": "#eba0ac italic",
+      "tag summary": "#74c7ec normal",
+      "punct <": "#9399b2 normal",
+      "comment ///": "#9399b2 italic",
+      "doc Splits a harvest into pallets and books a cool room for each one. A room": "#bac2de italic",
+    },
+    word: { "number 40": "#fab387 normal" },
+  },
+  latte: {
+    line: {
+      "keyword readonly": "#8737ee normal",
+      "function AllocateAsync": "#155ded normal",
+      "type FruitKind": "#a15400 normal",
+      'string "cool rooms are full"': "#0f7a00 normal",
+      "number 2.0m": "#c72d00 normal",
+      "operator =": "#006eab normal",
+      "property Raspberry": "#4e5ed0 normal",
+      "parameter harvest": "#c9253c italic",
+      "tag summary": "#007389 normal",
+      "punct <": "#65687b normal",
+      "comment ///": "#65687b italic",
+      "doc Splits a harvest into pallets and books a cool room for each one. A room": "#5c5f77 italic",
+    },
+    word: { "number 40": "#b81800 normal" },
+  },
+};
+/** Every token drawn in the file, as `role text`, with its colour and its style. */
+async function tokensOf(article: Locator, on: "line" | "word") {
+  const seen = await article.locator(".kd-diff-code .kd-code").evaluateAll(
+    (codes, marked) =>
+      codes
+        .filter((el) => Boolean(el.closest(".kd-diff-mark")) === marked)
+        .map((el) => {
+          const style = getComputedStyle(el);
+          return [`${el.getAttribute("data-kind")} ${el.textContent.trim()}`, style.color, style.fontStyle] as const;
+        }),
+    on === "word",
+  );
+  return Object.fromEntries(seen.map(([token, color, style]) => [token, `${hex(color)} ${style}`]));
+}
+
 /** The same change to a longer file, where the old side is still under line 1,000 and the new side is past it. */
 const long: BridgeData = {
   ...allocator,
@@ -168,6 +220,8 @@ describe("the diff beside its board", () => {
         add: await gutter(row("add", "CancellationToken ct)")),
         del: await gutter(removed),
       }).toEqual(GUTTER[mode]);
+      expect(await tokensOf(article, "line")).toMatchObject(TOKENS[mode].line);
+      expect(await tokensOf(article, "word")).toMatchObject(TOKENS[mode].word);
       // Claude's suggestion, in the room the line's + shows in.
       const mark = article
         .locator(".kd-review-row", { hasText: "AllocationResult.Partial" })

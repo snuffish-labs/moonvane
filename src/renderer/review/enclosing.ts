@@ -28,9 +28,9 @@ const DIRECTIVE = /^\s*#(if|else|elif|endif|region|endregion|pragma|define|undef
 function aside(tokens: readonly Token[], text: string): boolean {
   if (DIRECTIVE.test(text)) return true;
   const said = tokens.filter((t) => t.text.trim());
-  if (said.every((t) => t.role === "comment")) return true;
+  if (said.every((t) => t.in === "comment")) return true;
   // A string's last line can close it with a bracket or `;` after it.
-  return said.some((t) => t.role === "string") && said.every((t) => t.role === "string" || t.role === "punct");
+  return said.some((t) => t.role === "string") && said.every((t) => t.in === "string" || t.role === "punct");
 }
 
 // C# scopes a call's name like a method's: a name after `.`, `=`, an open bracket, a comma or a word like `if`, `in`
