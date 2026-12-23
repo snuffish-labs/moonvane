@@ -314,6 +314,42 @@ describe("a card in Needs you", () => {
     await screen.findByText("Your answer goes to Session b in 5 seconds. U undoes it.");
   });
 
+  it("lists what Claude asked in a chat outside the count, and Answer opens it with the message box focused", async () => {
+    const asked = { question: "Which one?", at: Date.now() };
+    await open({
+      sessions: [info("a", { asked }), info("b", { asked }), info("c", { asked, state: "stopped" })],
+      waiting: [approval],
+    });
+    const entry = () => within(sidebar()).getByRole("button", { name: /^Needs you/ });
+    expect(entry().textContent).toContain("1");
+    await press("0", { ctrlKey: true });
+    // Session b's approval is what it waits for, so its question isn't listed beside it; session c has stopped and can't take
+    // an answer.
+    const group = await screen.findByRole("region", { name: "Asked in the chat" });
+    expect(within(group).getByRole("heading").textContent).toBe("Asked in the chat · 1");
+    await press("j");
+    await press("Enter");
+    await waitFor(() => expect(document.activeElement?.classList.contains("kd-composer-box")).toBe(true));
+    expect(document.activeElement?.closest<HTMLElement>("[data-session]")?.dataset.session).toBe("a");
+  });
+
+  it("lands on the card, not on an open question from a chat, from another app", async () => {
+    let jump: (id: string | null) => void = () => undefined;
+    const onJump: MoonVaneBridge["needsYou"]["onJump"] = (fn) => {
+      jump = fn;
+      return () => undefined;
+    };
+    const asked = { question: "Which one?", at: Date.now() };
+    await open({ sessions: [info("a", { asked }), info("b")], waiting: [approval] }, { needsYou: { onJump } });
+    await press("0", { ctrlKey: true });
+    await screen.findByRole("region", { name: "Asked in the chat" });
+    await press("j");
+    expect(screen.getByRole("button", { name: /^Answer/ })).toBeTruthy();
+    await act(async () => jump(null));
+    expect(screen.queryByRole("button", { name: /^Answer/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Allow/ })).toBeTruthy();
+  });
+
   it("allows with Ctrl+Enter, but not under a sheet, where that key is the sheet's", async () => {
     const hold = vi.fn(async () => 5000);
     await open({ sessions: two, waiting: [approval] }, { needsYou: { hold } });
