@@ -5,7 +5,14 @@ import { describe, expect, it, vi } from "vitest";
 import { STOPPED_CODE } from "../src/agui.js";
 import type { Clock } from "../src/lifecycle.js";
 import type { HostPort, TabPort } from "../src/pool.js";
-import { type HostMsg, type ModelOption, STEERED_FLAG, type SubagentInfo, TURN_FLAG } from "../src/protocol.js";
+import {
+  type HostMsg,
+  type ModelOption,
+  SAID_FLAG,
+  STEERED_FLAG,
+  type SubagentInfo,
+  TURN_FLAG,
+} from "../src/protocol.js";
 import type { ShellFn } from "../src/session/bash.js";
 import { SESSION_CAPS } from "../src/session/caps.js";
 import { connectHostPort } from "../src/session/host-port.js";
@@ -394,6 +401,160 @@ describe("SessionHub turns", () => {
       { [TURN_FLAG]: { startedAt: 0, endedAt: MIN, end: "done" } },
       { [STEERED_FLAG]: true },
     ]);
+  });
+});
+
+describe("what MoonVane says to a session", () => {
+  const BRIEF = { who: "coordinator", label: "brief" } as const;
+  const LINE = "Message from the coordinator, not from the person you work for:\n\n";
+  const ended = { type: EventType.RUN_FINISHED, threadId: "t", runId: "r", timestamp: 0 } as StreamChunk;
+  function saying(opts: Partial<SessionHubOptions> = {}) {
+    const posted: HostMsg[] = [];
+    const host = makeHostPort();
+    const all = setup({ onHostMsg: (m) => void posted.push(m), ...opts });
+    connectHostPort(all.hub, host.port, { plan: () => undefined, context: () => undefined });
+    posted.length = 0;
+    const say = (text: string, by: object = BRIEF) => host.emitter.emit("message", { data: { type: "say", text, by } });
+    /** The user messages as a tab that connects now gets them. */
+    const chat = () => {
+      const late: SessionServerMsg[] = [];
+      all.hub.connect({ send: (m) => void late.push(m) });
+      const hello = late.find((m) => m.type === "hello");
+      const messages = hello?.type === "hello" ? hello.messages.filter((m) => m.role === "user") : [];
+      return messages.map((m) => [m.parts[0]?.type === "text" && m.parts[0].content, m.metadata?.[SAID_FLAG]]);
+    };
+    return { ...all, host, posted, say, chat };
+  }
+
+  it("starts a turn, tells Claude who it is from and the chat who said it, and is never sent as yours", () => {
+    const { hub, posted, host, say, chat } = saying();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    say("Fix the date filter.");
+    expect(calls.sent).toEqual([`${LINE}Fix the date filter.`]);
+    expect(chat()).toEqual([["Fix the date filter.", BRIEF]]);
+    expect(posted.map((m) => m.type)).toEqual(["work"]);
+    expect(host.sent.at(-1)).toEqual({ type: "turn" });
+  });
+
+  it("waits until the running turn has ended, and runs one at a time after it", () => {
+    const { hub, tab, posted, say, chat } = saying();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "send", text: "First this" });
+    say("Then this.");
+    say("And this.");
+    // The rest of the turn's answer would stand under it.
+    expect(chat()).toEqual([["First this", undefined]]);
+    expect(calls.sent).toEqual(["First this"]);
+    // Claude Code's result says it is done before the last of the turn has been read.
+    hub.setBusy(false);
+    expect(calls.sent).toEqual(["First this"]);
+    hub.onAgentChunk(ended);
+    expect(calls.sent).toEqual(["First this", `${LINE}Then this.`]);
+    expect(posted.map((m) => m.type)).toEqual(["work", "sent", "work"]);
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    expect(calls.steered).toEqual([]);
+    expect(chat()).toEqual([
+      ["First this", undefined],
+      ["Then this.", BRIEF],
+      ["And this.", BRIEF],
+    ]);
+  });
+
+  it("takes what you send while its turn runs into that turn, since the window may send it as the one before ends", () => {
+    const { hub, tab, posted, say } = saying();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    say("Fix the date filter.");
+    hub.handle(tab, { type: "send", text: "Use UTC" });
+    expect(calls.steered).toEqual(["Use UTC"]);
+    expect(calls.sent).toHaveLength(1);
+    expect(posted.at(-1)).toEqual({ type: "sent", text: "Use UTC" });
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    hub.handle(tab, { type: "send", text: "Thanks" });
+    expect(calls.sent.at(-1)).toBe("Thanks");
+  });
+
+  it("says in the chat that Claude didn't get what still waited when Claude Code stopped", () => {
+    const { hub, tab, say, sent, chat } = saying();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "send", text: "First this" });
+    say("Then this.");
+    hub.onAgentExit();
+    expect(calls.sent).toEqual(["First this"]);
+    expect(chat()).toEqual([["First this", undefined]]);
+    expect(notices(sent)).toEqual([`Claude didn't get a message from the coordinator. ${AGENT_STOPPED}`]);
+  });
+
+  it.each([
+    ["Claude Code exits during a `!` command", false, (hub: SessionHub) => hub.onAgentExit(new Error("exit code 1"))],
+    [
+      "Claude Code is refused, which ends the turn but not the session",
+      true,
+      (hub: SessionHub) => hub.onAgentChunk({ type: EventType.RUN_ERROR, message: "refused" } as StreamChunk),
+    ],
+  ])("never gives it to a Claude Code that is gone: %s", (_what, refused, end) => {
+    const { hub, tab, say, sent, chat } = saying({ shell: hangingShell().shell });
+    const { agent, calls } = fakeAgent();
+    let closed = false;
+    hub.attachAgent({
+      ...agent,
+      get isClosed() {
+        return closed;
+      },
+    });
+    hub.handle(tab, { type: "bash", command: "sleep 60" });
+    say("Then this.");
+    closed = refused;
+    end(hub);
+    expect(calls.sent).toEqual([]);
+    expect(chat()).toEqual([["! sleep 60", undefined]]);
+    expect(notices(sent)).toContain(`Claude didn't get a message from the coordinator. ${AGENT_STOPPED}`);
+    expect(busyFlips(sent).at(-1)).toBe(refused);
+  });
+
+  it("keeps who said it before Claude gets it, under the message's id", () => {
+    const order: string[] = [];
+    const { hub, say } = saying({ onSaid: (id, by) => void order.push(`kept ${id} ${by.label}`) });
+    hub.attachAgent(fakeAgent({ send: (_text, _run, _images, id) => void order.push(`sent ${id}`) }).agent);
+    say("Go");
+    const id = order[1]?.slice("sent ".length);
+    expect(order).toEqual([`kept ${id} brief`, `sent ${id}`]);
+  });
+
+  it("waits for Claude Code to start, and for a `!` command to end", async () => {
+    const { shell, runs } = hangingShell();
+    const { hub, tab, say, sent } = saying({ shell });
+    const { agent, calls } = fakeAgent();
+    say("Before it starts");
+    hub.attachAgent(agent);
+    expect(calls.sent).toEqual([`${LINE}Before it starts`]);
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+
+    hub.handle(tab, { type: "bash", command: "sleep 60" });
+    say("While it runs");
+    expect(calls.sent).toHaveLength(1);
+    runs[0]?.signal.dispatchEvent(new Event("abort"));
+    await flush();
+    expect(calls.sent.at(-1)).toBe(`${LINE}While it runs`);
+    // The command's end doesn't read as the turn's.
+    expect(busyFlips(sent).at(-1)).toBe(true);
+  });
+
+  it("says in the chat that Claude didn't get it once Claude Code has stopped", () => {
+    const { hub, say, sent, chat } = saying();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.onAgentExit();
+    say("The export broke.", { who: "moonvane", label: "note" });
+    expect(calls.sent).toEqual([]);
+    expect(chat()).toEqual([]);
+    expect(notices(sent)).toEqual([`Claude didn't get a message from MoonVane. ${AGENT_STOPPED}`]);
   });
 });
 

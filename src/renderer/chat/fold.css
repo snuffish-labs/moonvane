@@ -19,6 +19,9 @@
   padding-inline: var(--space-6) var(--space-4);
   background: var(--pick-surface);
 }
+.kd-fold[data-said] > .kd-fold-mine {
+  background: var(--surface-high);
+}
 .kd-fold-claude {
   display: flex;
   gap: var(--space-3);
@@ -163,6 +166,9 @@
     padding: var(--space-2) var(--space-4) var(--space-2) 0;
     background: var(--pick-surface);
     color: var(--fg);
+  }
+  .kd-fold[data-said] > .kd-fold-when {
+    background: var(--surface-high);
   }
   .kd-fold > .kd-fold-claude {
     grid-area: claude;

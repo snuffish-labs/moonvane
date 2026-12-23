@@ -130,6 +130,7 @@
   --line-hover: color-mix(in oklab, var(--fg) 5%, transparent);
   --line-cursor: color-mix(in oklab, var(--fg) 7%, transparent);
   --name-hover: color-mix(in oklab, var(--accent) 22%, transparent);
+  --name-use: color-mix(in oklab, var(--fg) 14%, transparent);
   --indent-guide: light-dark(#dce0e8, #313244);
 
   /* Syntax colours: Catppuccin, with Latte darkened for 4.5:1 on the page grounds and the diff's two. */
