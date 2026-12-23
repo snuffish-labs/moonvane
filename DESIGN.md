@@ -225,6 +225,13 @@ The set `/ds-make` builds first. All sizes come from the scales above.
   note, then the answers right-aligned with the primary (Allow, Trust) last, in Needs you with its ⌘↵
   chip. Deny… swaps the row for a note field, Back and Deny.
 
+### Asked in the chat
+
+The quiet group in Needs you (board [*5A*](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp#artboard-P5A)), under the cards and the same caps heading as *Your reviews*, with its count.
+
+- A row has the queue's row edge and `--radius-1`, inset `--space-2` `--space-3`: a `--icon-sm` speech bubble in `--info` (`--stroke-3`), never a ring, since a ring counts. The question in quotes in `--text-md` weight 600, which wraps, and under it `session · asked 11:02 · waits 2h 10m` in `--text-base` `--fg-2`.
+- The open row is on `--pick-surface` with a `--pick` edge, and has a primary Answer (`↵`) under its words.
+
 ### Question card
 
 A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat the same question stands in the

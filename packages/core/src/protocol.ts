@@ -78,6 +78,8 @@ export type HostMsg =
   | { type: "work" }
   /** Claude called work_done: main marks the session done if its own checks agree. */
   | { type: "work-done" }
+  /** What Claude asks at the end of the chat, whenever that changes; null once it no longer waits for an answer. */
+  | { type: "asked"; asked: ChatQuestion | null }
   /** The screens waiting for the user's pick, the whole set (on connect), then one opening or closing at a time. */
   | { type: "screens"; screens: WaitingScreen[] }
   | { type: "screen"; screen: WaitingScreen }
@@ -88,6 +90,9 @@ export type HostMsg =
   | { type: "surface-closed"; id: string; outcome?: SurfaceOutcome }
   /** An open surface shows a feed that only main can read; it answers with a `FeedMsg` that has the same `ask`. */
   | { type: "feed"; ask: number; name: MainFeed };
+
+/** A question Claude wrote as plain text at the end of a turn: the sentence, and when that turn ended (ms since the epoch). */
+export type ChatQuestion = { question: string; at: number };
 
 /** The feeds main reads: the Azure DevOps account and its synced pull requests live there. */
 export type MainFeed = "azdo.prChecks";
@@ -165,6 +170,13 @@ function spentOf(usd: unknown): HostMsg | null {
 function namedOf(type: "session" | "told", id: unknown): HostMsg | null {
   if (typeof id === "string") return { type, id };
   return type === "session" && id === null ? { type, id } : null;
+}
+
+function askedOf(m: Record<string, unknown>): HostMsg | null {
+  if (m.asked === null) return { type: "asked", asked: null };
+  if (typeof m.asked !== "object") return null;
+  const { question, at } = m.asked as Record<string, unknown>;
+  return typeof question === "string" && typeof at === "number" ? { type: "asked", asked: { question, at } } : null;
 }
 
 function feedAskOf(m: Record<string, unknown>): HostMsg | null {
@@ -311,6 +323,7 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (t === "session" || t === "told") return namedOf(t, m.id);
   if (t === "spent") return spentOf(m.usd);
   if (t === "trust") return trustOf(m);
+  if (t === "asked") return askedOf(m);
   return feedAskOf(m);
 }
 

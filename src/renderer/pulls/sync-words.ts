@@ -1,5 +1,5 @@
 import type { Inbox } from "@moonvane/azure-devops/protocol";
-import { clockTime } from "../chat/turn.js";
+import { clockTime } from "../clock.js";
 import { ageOf } from "../window/sessions.js";
 
 /**

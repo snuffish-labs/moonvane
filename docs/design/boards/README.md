@@ -21,3 +21,6 @@ The `PL-*` boards come from [the Pull requests canvas](https://claude.ai/artifac
 what's next* ([decision 0060](../../decisions/0060-pull-requests-by-whats-next.md)). `PL-list` is the view itself and the
 others show one state each, at 1440×900 in both themes. Some also come as `-narrow` (900 wide) and `-ultrawide`. The
 canvas has every state at every width.
+
+`AW-asked` is board *5A* of the [While you're away canvas](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp), at 440×396 and
+twice the pixels: a sketch of the group alone, so the build beside it is the whole window.

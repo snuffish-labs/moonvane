@@ -933,6 +933,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <NeedsYou
         mentions={[]}
         builds={[]}
+        asked={[]}
+        onAnswerInChat={() => undefined}
         buildsTrouble={null}
         onFix={() => undefined}
         onOpenItem={() => undefined}

@@ -331,6 +331,10 @@ branches, and comments from reviewers on your own, join
 the queue's counts and alerts too: `Alerts` reads a session's waiting `push` from the session list, and main passes it
 the `AzureDevOps` class's new mentions, failed builds and `comments()`; see [Azure DevOps](#azure-devops).
 
+A question Claude asks as plain text at the end of a turn is not in the queue. The host finds it in its transcript
+(core's `chat-question.ts`) and posts `asked` whenever it changes, `Sessions` keeps it on the session's `SessionInfo`,
+and the window lists it from there, so no count or alert sees it ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)).
+
 ### Alerts
 
 `Alerts` (`src/main/needs-you/alerts.ts`) turns the queue, pushes to reviews, mentions, reviewer PR comments and session turns into what the
