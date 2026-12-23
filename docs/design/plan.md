@@ -1293,7 +1293,7 @@ AW3 and AW4 change the session row, so they go in that order.
 - **AW1.** A done session's row says whether tests ran after its last edit, board *2A*
   ([#1275](https://github.com/snuffish-labs/moonvane/issues/1275)).
 
-- **AW2.** A question Claude asks in the chat shows as a quiet row in Needs you, board *5A*
+- ✓ **AW2.** A question Claude asks in the chat shows as a quiet row in Needs you, board *5A*
   ([#1276](https://github.com/snuffish-labs/moonvane/issues/1276)).
 
 - **AW3.** A session's row counts what changed since you looked, and Review shows that diff, board *3C*
@@ -1305,7 +1305,7 @@ AW3 and AW4 change the session row, so they go in that order.
 ## RZ · Resizable panels
 
 The sidebar and the panels beside a view get the workspace panes' divider and keep their size across launches
-([decision 0064](../decisions/0064-panels-you-can-resize.md)). Snuffish picked the drawn sizes on the
+([decision 0065](../decisions/0065-panels-you-can-resize.md)). Snuffish picked the drawn sizes on the
 [canvas](https://claude.ai/artifact/NERtbnAK34goTPPny4CBcn) on 2026-12-23; tracking issue
 [#1283](https://github.com/snuffish-labs/moonvane/issues/1283). RZ1 makes the divider; the others can then run side by
 side.

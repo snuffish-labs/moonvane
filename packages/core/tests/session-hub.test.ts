@@ -560,6 +560,69 @@ describe("SessionHub control messages", () => {
     expect(works()).toBe(3);
   });
 
+  describe("what Claude asks at the end of the chat", () => {
+    const chunk = (more: object) => ({ threadId: "t", runId: "r", timestamp: 7, ...more }) as unknown as StreamChunk;
+    function asking() {
+      const told: HostMsg[] = [];
+      const all = setup({
+        clock: { now: () => 7, setTimeout, clearTimeout } as unknown as Clock,
+        onHostMsg: (m) => void (m.type === "asked" && told.push(m)),
+        shell: async (command) => ({ command, output: "", exitCode: 0, timedOut: false }),
+      });
+      all.hub.attachAgent(fakeAgent().agent);
+      const replies = (text: string, end: object = { type: EventType.RUN_FINISHED }) => {
+        all.hub.handle(all.tab, { type: "send", text: "go on" });
+        all.hub.onAgentChunk(chunk({ type: EventType.TEXT_MESSAGE_START, messageId: text, role: "assistant" }));
+        all.hub.onAgentChunk(chunk({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: text, delta: text }));
+        all.hub.onAgentChunk(chunk({ type: EventType.TEXT_MESSAGE_END, messageId: text }));
+        all.hub.onAgentChunk(chunk(end));
+        all.hub.setBusy(false);
+      };
+      return { ...all, told, replies };
+    }
+    const which = { type: "asked", asked: { question: "Which one?", at: 7 } };
+    const none = { type: "asked", asked: null };
+
+    it("is told to main when the turn ends, and gone with your next message", () => {
+      const { hub, tab, told, replies } = asking();
+      replies("Two ways. Which one?");
+      expect(told).toEqual([which]);
+      hub.handle(tab, { type: "send", text: "The first" });
+      expect(told).toEqual([which, none]);
+    });
+
+    it("is gone when you run a command, and when Claude goes on by itself", () => {
+      const first = asking();
+      first.replies("Which one?");
+      first.hub.handle(first.tab, { type: "bash", command: "git status" });
+      expect(first.told).toEqual([which, none]);
+      const second = asking();
+      second.replies("Which one?");
+      second.hub.onAgentChunk(chunk({ type: EventType.RUN_STARTED }));
+      expect(second.told).toEqual([which, none]);
+    });
+
+    it("is nothing after a statement or a turn you stopped", () => {
+      const { told, replies } = asking();
+      replies("Both are done.");
+      replies("Which one?", { type: EventType.RUN_ERROR, message: "", code: STOPPED_CODE });
+      expect(told).toEqual([]);
+    });
+
+    it("is read again from the stored chat when the session starts again", () => {
+      const { hub, told } = asking();
+      const turn = { [TURN_FLAG]: { startedAt: 1, endedAt: 7, end: "done", stored: true } };
+      const said = (role: "user" | "assistant", content: string, more: object = {}) =>
+        ({ id: content, role, parts: [{ type: "text", content }], ...more }) as UIMessage;
+      const history = [said("user", "Do it", { metadata: turn }), said("assistant", "Which one?")];
+      hub.reset(CONTEXT, history);
+      expect(told).toEqual([which]);
+      // Answered, but Claude hadn't replied yet.
+      hub.reset(CONTEXT, [...history, said("user", "The first")]);
+      expect(told).toEqual([which, none]);
+    });
+  });
+
   it("shows what Claude was given to know, in the turn that runs or on its own, and starts no turn for it", () => {
     const { hub, tab, sent } = setup();
     const { agent, calls } = fakeAgent();

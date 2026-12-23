@@ -3,6 +3,7 @@
 
 import { STEERED_FLAG, STOPPED_WAITING, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
+import { clockTime } from "../clock.js";
 import { openingResult } from "./markdown-profiles.js";
 
 export type ToolCall = Extract<MessagePart, { type: "tool-call" }>;
@@ -163,24 +164,6 @@ export function lasted(ms: number): string {
 /** `42s`, then `3m 07s`. */
 export function elapsed(secs: number): string {
   return secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, "0")}s`;
-}
-
-/** The time of day, and `yesterday` or the date when it wasn't today. */
-export function clock(at: number, now: number): { time: string; day: string } {
-  const then = new Date(at);
-  const time = then.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const today = new Date(now);
-  if (then.toDateString() === today.toDateString()) return { time, day: "" };
-  today.setDate(today.getDate() - 1);
-  if (then.toDateString() === today.toDateString()) return { time, day: "yesterday" };
-  return { time, day: then.toLocaleDateString([], { day: "numeric", month: "short" }) };
-}
-
-/** `10:19`, `17:06 yesterday`, `09:15, 3 Dec`. */
-export function clockTime(at: number, now: number): string {
-  const { time, day } = clock(at, now);
-  if (!day) return time;
-  return day === "yesterday" ? `${time} ${day}` : `${time}, ${day}`;
 }
 
 /** How a turn ended, in words and when: `Done in 14 min`, `10:19`; null while it runs. */

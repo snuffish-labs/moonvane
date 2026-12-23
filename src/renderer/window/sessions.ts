@@ -1,7 +1,7 @@
 import type { NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo } from "../../main/sessions/sessions.js";
-import { pushWords, type WaitingPush } from "../../shared/cards.js";
+import { type AskedInChat, pushWords, type Waiting, type WaitingPush } from "../../shared/cards.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import type { Reviewing } from "../pulls/count.js";
@@ -130,6 +130,19 @@ export function rowStatus(
 /** The pushes that wait for you to open their review sessions, in the list's order. */
 export const waitingPushes = (sessions: readonly SessionInfo[]): WaitingPush[] =>
   sessions.flatMap((s) => (s.push ? [{ sessionId: s.id, name: nameOf(s), push: s.push }] : []));
+
+/**
+ * What Claude asks in the chats, longest waiting first. Left out are a session
+ * whose card waits, which is the ask to answer, and one that doesn't run, which can't take an answer.
+ */
+export const askedInChats = (sessions: readonly SessionInfo[], cards: readonly Waiting[]): AskedInChat[] =>
+  sessions
+    .flatMap((s) =>
+      s.asked && s.state === "running" && !cards.some((c) => c.sessionId === s.id)
+        ? [{ ...s.asked, sessionId: s.id }]
+        : [],
+    )
+    .sort((a, b) => a.at - b.at);
 
 /** Where a pull request's session works, in place of its worktree's path. */
 export const branchPath = (pull: ReviewPull) => `${pull.repository} @ ${pull.source}`;

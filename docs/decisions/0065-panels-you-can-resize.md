@@ -1,4 +1,4 @@
-# 0064. Panels are resized with one divider, and keep one size per kind
+# 0065. Panels are resized with one divider, and keep one size per kind
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
