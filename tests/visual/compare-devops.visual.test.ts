@@ -9,6 +9,7 @@ import { details } from "../renderer/devops/work-item-details.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { failedBuild, MISSING, SIZES, sprint51, team } from "./devops-data.js";
 import { FOLLOWS, HELLO, ITEMS, itemData, session, story, WAITS, work } from "./item-data.js";
+import { brokenLabels } from "./labels.js";
 import { settingsStub } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 import { DRAFT, discussions, SUMMARY, THREADS } from "./thread-data.js";
@@ -374,6 +375,7 @@ describe.each(["mocha", "latte"] as const)("the DevOps boards beside the build i
     return page;
   };
   const write = async (page: Page, board: string, as: string) => {
+    expect(await brokenLabels(page)).toEqual([]);
     const build = await page.screenshot();
     await sideBySide(page, `${as} · ${mode}`, await boardOf(board, mode), build, resolve(out, `${as}-${mode}.png`));
     await page.close();

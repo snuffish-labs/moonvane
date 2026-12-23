@@ -190,7 +190,8 @@
   --inspector: 256px;
   --composer: 680px;
   --dialog: 560px;
-  --palette: 600px;
+  --palette: 720px; /* all its tabs on one row */
+  --peek: 600px; /* a name's definition over the diff */
   --settings-nav: 232px;
   --usage: 320px; /* the usage popover */
   --search: 320px; /* the title bar's ⌘K search */

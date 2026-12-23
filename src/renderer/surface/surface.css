@@ -629,6 +629,8 @@
 
 .kd-surf-tab {
   min-width: 0;
+  /* Claude writes these, at any length, so a long one breaks inside a narrow surface. */
+  white-space: normal;
   border: none;
   background: transparent;
   color: var(--fg-2);

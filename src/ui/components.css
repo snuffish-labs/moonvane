@@ -703,6 +703,10 @@ button.kd-session-clash:focus-visible {
 
 /* DESIGN.md's segmented control: radios in a row, as in Settings' rows. */
 /* Row and gap are set here because ui-sdk's radio-group rule, loaded by vc's view, stacks the segments. */
+/* A tab's name never breaks: a strip out of room moves whole tabs to its next row, or cuts a long name with an ellipsis. */
+:where([role="tab"], .kd-segment) {
+  white-space: nowrap;
+}
 .kd-segmented {
   display: flex;
   flex-direction: row;
