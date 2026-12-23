@@ -1,7 +1,7 @@
 // Run as phases on home (board PN-menu): the folder's plans with a phase left to do, and any other plan file.
 
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
-import { type KeyboardEvent, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { PlanIcon } from "../../ui/components/PlanIcon.js";
@@ -19,11 +19,18 @@ export function PlanMenu(props: {
 }) {
   const { folder, read, onError, onRun } = props;
   const [plans, setPlans] = useState<OpenPlan[] | null>(null);
+  const shown = useRef(folder);
+  useEffect(() => {
+    shown.current = folder;
+    setPlans(null);
+  }, [folder]);
   // Read before it opens, so no plan pushes the rows down under the pointer.
   const open = () => {
     if (folder === null) return;
-    read(folder).then(setPlans, (err: unknown) =>
-      onError(`Couldn't read the folder's plans: ${err instanceof Error ? err.message : String(err)}`),
+    read(folder).then(
+      (found) => shown.current === folder && setPlans(found),
+      (err: unknown) =>
+        onError(`Couldn't read the folder's plans: ${err instanceof Error ? err.message : String(err)}`),
     );
   };
   const onKeyDown = (e: KeyboardEvent) => {

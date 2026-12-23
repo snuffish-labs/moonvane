@@ -1328,8 +1328,8 @@ side.
 ## PN · New plans
 
 [Run as phases](../guide/run-a-plan-as-phases.md) needs a plan file someone already wrote. These steps go from a goal
-to a running plan: Claude drafts the phases, you edit them, and phase 1 starts. Snuffish approved the
-[canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt) on 2026-12-23; tracking issue
+to a running plan: Claude drafts the phases, you edit them, and phase 1 starts. The
+[canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt) was approved on 2026-12-23; tracking issue
 [#1310](https://github.com/snuffish-labs/moonvane/issues/1310). One lane, in order.
 
 - ✓ **PN1.** Run as phases on home is a menu of the folder's unfinished plans, or any other plan file, board `PN-menu`

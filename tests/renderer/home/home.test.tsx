@@ -273,6 +273,16 @@ describe("home", () => {
       await waitFor(() => expect(onRunPlan.mock.lastCall?.at(2)).toBeNull());
     });
 
+    it("opens no menu for a folder left before its plans were read", async () => {
+      let read = (_plans: OpenPlan[]) => {};
+      await home({ openPlans: vi.fn(() => new Promise<OpenPlan[]>((resolve) => (read = resolve))) });
+      fireEvent.click(button("Run as phases"));
+      fireEvent.click(await within(await folders()).findByRole("menuitem", { name: /^dotfiles/ }));
+      expect(title()).toBe("What’s next in dotfiles?");
+      await act(async () => read([plan("Checkout rewrite", 3)]));
+      expect(screen.queryByRole("menu", { name: "Run as phases" })).toBeNull();
+    });
+
     it("says when the plans can't be read, and opens no menu", async () => {
       await home({ openPlans: vi.fn(async () => Promise.reject(new Error("EACCES"))) });
       fireEvent.click(button("Run as phases"));

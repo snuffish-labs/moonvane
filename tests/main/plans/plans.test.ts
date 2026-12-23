@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Pull } from "@moonvane/azure-devops/protocol";
@@ -340,6 +340,20 @@ describe("Plans", () => {
         },
       ]);
       expect(await h.plans.open(h.root)).toEqual([]);
+    });
+
+    it("passes over a link to nothing, a folder named like a plan, and a file where docs would be", async () => {
+      const h = makeHarness();
+      mkdirSync(join(h.cwd, "docs", "plans", "folder.md"), { recursive: true });
+      symlinkSync(join(h.root, "gone.md"), join(h.cwd, "docs", "plans", "link.md"));
+      expect((await h.plans.open(h.cwd)).map((p) => p.file)).toEqual([h.plan]);
+      const bare = join(h.root, "bare");
+      mkdirSync(bare);
+      writeFileSync(join(bare, "docs"), "");
+      writeFileSync(join(bare, "plan.md"), PLAN);
+      expect((await h.plans.open(bare)).map((p) => p.file)).toEqual([join(bare, "plan.md")]);
+      expect((await h.plans.run({ cwd: bare }))?.message).toContain("Do phase 2 of plan.md");
+      await h.cleanup();
     });
 
     it("runs a listed plan or one the user picks, and no other file the page names", async () => {

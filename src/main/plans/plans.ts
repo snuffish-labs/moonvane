@@ -127,27 +127,38 @@ export type OpenPlan = {
   next: { number: number; name: string };
 };
 
+/** Null for a file or folder that isn't there, or whose parent is a file; any other failure is thrown on. */
+function goneIsNull(err: NodeJS.ErrnoException): null {
+  if (err.code === "ENOENT" || err.code === "ENOTDIR") return null;
+  throw err;
+}
+
 /** Every file in `cwd` that may be a plan: the default ones, then those in `docs/plans`, the last changed first. */
 async function planFiles(cwd: string): Promise<string[]> {
   const folder = join(cwd, PLANS_FOLDER);
-  const names = await readdir(folder).catch((err: NodeJS.ErrnoException) => {
-    if (err.code === "ENOENT") return [];
-    throw err;
-  });
+  const names = (await readdir(folder).catch(goneIsNull)) ?? [];
   const own = await Promise.all(
     names
       .filter((name) => name.endsWith(".md"))
-      .map(async (name) => ({ file: join(folder, name), at: (await stat(join(folder, name))).mtimeMs })),
+      .map(async (name) => {
+        const file = join(folder, name);
+        // A link to nothing, a file deleted since the listing, or a folder named like one.
+        const found = await stat(file).catch(goneIsNull);
+        return found?.isFile() ? [{ file, at: found.mtimeMs }] : [];
+      }),
   );
-  return [...DEFAULT_PLANS.map((name) => join(cwd, name)), ...own.sort((a, b) => b.at - a.at).map((p) => p.file)];
+  return [
+    ...DEFAULT_PLANS.map((name) => join(cwd, name)),
+    ...own
+      .flat()
+      .sort((a, b) => b.at - a.at)
+      .map((p) => p.file),
+  ];
 }
 
 /** `file` as an open plan; null when it isn't there, isn't a plan, or every phase of it is done. */
 async function openPlan(file: string, cwd: string): Promise<OpenPlan | null> {
-  const text = await readFile(file, "utf8").catch((err: NodeJS.ErrnoException) => {
-    if (err.code === "ENOENT") return null;
-    throw err;
-  });
+  const text = await readFile(file, "utf8").catch(goneIsNull);
   if (text === null) return null;
   let plan: Plan;
   try {
