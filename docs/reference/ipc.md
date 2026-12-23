@@ -131,6 +131,7 @@ sending to the page, which listens with `on`.
 | `review:changed` | ask | `review.changed(sessionId)` | The files a session has changed since it started, without their diffs, for a mockup's Review changes. |
 | `review:done` | ask | `review.reviewed(sessionId)` | Moves Since my review to now. |
 | `review:lines` | ask | `review.lines(sessionId, blob)` | A file's lines, for the unchanged lines between hunks. |
+| `review:image` | ask | `review.image(sessionId, blob)` | A changed picture's bytes in base64, as it is now or was before. |
 | `review:revert` | ask | `review.revert(sessionId, path, hunk)` | Takes one hunk back out of a file. |
 | `review:open` | ask | `review.open(sessionId, path, line)` | Opens a file in Antigravity, at a line: a relative path in the session's folder, refused when it leads outside it; an absolute path wherever it is, if it names a file ([decision 0034](../decisions/0034-claude-opens-absolute-paths.md)). |
 | `pulls:get` | ask | `pulls.onChange(fn, onError)` | The pull request inbox, once. |
@@ -138,6 +139,7 @@ sending to the page, which listens with `on`.
 | `pulls:sync` | ask | `pulls.syncNow()` | Syncs now, or once more after the sync on its way (Try again, R). |
 | `pulls:diff` | ask | `pulls.diff(pull, range?)` | A pull request's files, from Azure DevOps: every change, or from one push to another. |
 | `pulls:lines` | ask | `pulls.lines(blob)` | A file's lines in a pull request. |
+| `pulls:image` | ask | `pulls.image(blob)` | A changed picture's bytes in base64, from the blobs a pull request's diff kept. |
 | `pulls:definitions` | ask | `pulls.definitions(pull, name, path)` | The files of a pull request's commit where a name may be declared, with their text and the lines, searched in MoonVane's clone; or that the clone doesn't have the commit yet. Runs and fetches nothing, takes only an identifier, and a new search rejects the one before. |
 | `pulls:threads` | ask | `pulls.threads(pull)` | The comment threads people wrote on it. |
 | `pulls:avatar` | ask | `pulls.avatar(avatar)` | A person's picture from Azure DevOps as a data URL, by the name the inbox or a thread gives it. Refused for an organization no pull request in the inbox and no opened work item is from; rejects when Azure DevOps sends no picture. |

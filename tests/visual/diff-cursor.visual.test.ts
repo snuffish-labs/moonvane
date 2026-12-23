@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DRAFT, PATH } from "./diff-data.js";
 import { cursorOn, cursorPlace, diffPages, dragOver, highlighted, lineWith, placeOf } from "./diff-page.js";
 
-/** The cursor in a review's code: a read-only text field over the real view, in a real browser (DX5, decision 0072). */
+/** The cursor in a review's code: a read-only text field over the real view, in a real browser (DX5, decision 0075). */
 const open = diffPages(4190);
 
 /** Line 37: twelve spaces, then `var room = await _rooms.ColdestWithSpaceAsync(pallet.Length, ct);`. */

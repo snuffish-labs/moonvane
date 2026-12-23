@@ -6,7 +6,7 @@
 ## Context
 
 The lines of a review are one read-only text field that the browser's own cursor moves in
-([decision 0072](0072-a-read-only-field-for-code.md)). In Split the cursor belongs to one side, and a selection must
+([decision 0075](0075-a-read-only-field-for-code.md)). In Split the cursor belongs to one side, and a selection must
 never take in the other ([#1362](https://github.com/snuffish-labs/moonvane/issues/1362)). The two sides run through each
 other in the page: a line of the old side, the line beside it, then the comments under both. That order is what keeps a
 wrapped line as tall as the one beside it, and puts a comment under the pair of lines it is on.
