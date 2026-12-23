@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 import { Kbd } from "./Kbd.js";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -6,6 +6,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant: "primary" | "secondary" | "quiet";
   /** The shortcut, shown as the button's last child. */
   kbd?: string;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export function Button({ variant, kbd, children, type = "button", ...rest }: ButtonProps) {
