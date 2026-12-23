@@ -215,6 +215,11 @@ describe("ChatColumn", () => {
     act(() => push({ ...done, plan: "Checkout rewrite" }));
     fireEvent.click(screen.getByRole("button", { name: /^Review the changes/ }));
     expect(onReviewPlan).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("region", { name: /is done$/ })).toBeNull();
+    // The plan got another phase, so there is something to hand off to again.
+    act(() => push(done));
+    expect(screen.getByRole("button", { name: /^Write the handoff/ })).toBeTruthy();
     cleanup();
     column({ cards: [approval], watchPhases });
     act(() => push(done));

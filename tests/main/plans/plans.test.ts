@@ -847,8 +847,52 @@ describe("Plans", () => {
 
       writeFileSync(h.plan, `${all}\n## 4. Follow up\n- [ ] Tell support\n`);
       await h.untilPhaseDones(2);
-      expect(h.phaseDones[1]?.[1]).toMatchObject({ phase: 3, plan: null });
+      expect(h.phaseDones[1]?.[1]).toMatchObject({ phase: 3, ticked: true, plan: null });
       expect(h.plans.phaseChecks("1")).toMatchObject({ plan: null });
+
+      // Taken out again, the file reads as a half-written one would: only the next edit says the plan is done.
+      writeFileSync(h.plan, all);
+      await vi.waitFor(() => expect(h.plans.view("1")?.phases).toHaveLength(3));
+      expect(h.plans.phaseChecks("1")).toMatchObject({ plan: null });
+      writeFileSync(h.plan, `${all}\n`);
+      await h.untilPhaseDones(3);
+      expect(h.phaseDones[2]?.[1]).toMatchObject({ plan: "Checkout rewrite" });
+
+      // A box open again in the last phase itself.
+      writeFileSync(h.plan, allButLast);
+      await h.untilPhaseDones(4);
+      expect(h.phaseDones[3]?.[1]).toMatchObject({ ticked: false, plan: null });
+      await h.cleanup();
+    });
+
+    it("leaves the card of an earlier phase its own when a later one finishes the plan", async () => {
+      const h = makeHarness({ phaseEnd: "off" });
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const two = PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay");
+      writeFileSync(h.plan, two);
+      await h.untilPhaseDones(1);
+      writeFileSync(h.plan, two.replaceAll("[ ]", "[x]"));
+      await vi.waitFor(() => expect(h.plans.view("1")?.phases.every((p) => p.done)).toBe(true));
+      expect(h.plans.phaseChecks("1")).toMatchObject({ phase: 2, plan: null });
+      expect(h.phaseDones).toHaveLength(1);
+      await h.cleanup();
+    });
+
+    it("still asks for a handoff after the highest phase while an earlier one is open", async () => {
+      const h = makeHarness({ phaseEnd: "ask" });
+      const open = PLAN.replace("[x] Endpoints", "[ ] Endpoints")
+        .replace("[ ] Cart", "[x] Cart")
+        .replace("[ ] Pay", "[x] Pay");
+      writeFileSync(h.plan, open.replace("[ ] Endpoints", "[x] Endpoints"));
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      writeFileSync(h.plan, open);
+      await vi.waitFor(() => expect(h.plans.view("1")?.phases[0]?.done).toBe(false));
+      h.plans.calledDone("1");
+      await h.untilPhaseDones(1);
+      expect(h.phaseDones[0]?.[1]).toMatchObject({ phase: 3, plan: null });
+      expect(h.phaseNexts).toEqual([{ from: "1", step: "ask" }]);
       await h.cleanup();
     });
 

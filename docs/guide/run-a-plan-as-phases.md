@@ -144,7 +144,8 @@ conversation can't go on without compacting, Claude Code compacts it anyway, and
 
 After the last phase there is nothing to hand off to, so none of that happens. The card says the plan is done instead,
 such as **Checkout rewrite is done**: **Review the changes** (⌘↵) opens the Review tab on everything the branch changed,
-and **Close** puts the card away. Add a phase to the plan file and the ordinary card comes back.
+and **Close** puts the card away. Add a phase to the plan file, or
+open a box again, and the ordinary card comes back.
 
 If writing the handoff fails, the status bar
 says why and the card can still write it; if the handoff was written but the next phase couldn't start, the sheet

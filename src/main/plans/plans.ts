@@ -117,6 +117,8 @@ async function pastHandoff(file: string, cwd: string): Promise<PastHandoff> {
 
 /** What the plan is called once every phase but `phase`, which just ended, is done; null while another one is left. */
 function finished(view: PlanView, phase: number): string | null {
+  // A plan that can't be read has no phases, which says nothing about it being done.
+  if (!view.phases.some((p) => p.number === phase)) return null;
   return view.phases.every((p) => p.done || p.number === phase) ? (view.title ?? view.file) : null;
 }
 
@@ -912,11 +914,12 @@ export class Plans {
   #edited(file: string, before: Plan | null): void {
     this.#push(file);
     const plan = this.#followed.get(file)?.plan;
+    const shrank = (plan?.phases.length ?? 0) < (before?.phases.length ?? 0);
     const done = (p: Plan | null | undefined, phase: number) => p?.phases.find((x) => x.number === phase)?.done;
     for (const [id, running] of this.#running) {
       if (running.run.file !== file) continue;
-      if (plan) this.#replan(id);
       const state = this.#phaseState(file, running.phase);
+      if (plan) this.#replan(id, shrank);
       if (state.ticked) continue;
       // Only a phase read as done before is skipped: a half-written file can read without it.
       if (!done(plan, running.phase) || done(before, running.phase) === true) continue;
@@ -925,14 +928,27 @@ export class Plans {
     }
   }
 
-  /** Tells the card of session `id` when an edit finished its plan, or gave a finished one another phase. */
-  #replan(id: string): void {
+  /**
+   * After an edit: a finished plan's card goes back to its phase's once a box is open again or a phase is added, and the
+   * last phase's card becomes the plan's once the others are done too. The cards of earlier phases stay their own.
+   */
+  #replan(id: string, shrank: boolean): void {
     const [done, view] = [this.#done.get(id), this.#view(id)];
-    if (!done || !view) return;
-    const now = { ...done, plan: finished(view, done.phase) };
-    if (now.plan === done.plan) return;
-    this.#done.set(id, now);
-    this.#deps.onPhaseDone(id, now);
+    const own = view?.phases.find((p) => p.number === done?.phase);
+    if (!done || !view || !own) return;
+    const plan = finished(view, done.phase);
+    // Said done by Claude without its boxes ticked, a phase counts as done until they are.
+    if (done.plan !== null && (plan === null || (done.ticked && !own.done))) {
+      const now = { ...done, ticked: own.done, plan: null };
+      this.#done.set(id, now);
+      this.#deps.onPhaseDone(id, now);
+    }
+    // A half-written file can read without its later phases.
+    if (done.plan !== null || plan === null || !own.done || shrank || own !== view.phases.at(-1)) return;
+    // Its checks are from when the phase ended, so they run again.
+    void this.#checkPhase(id, done.phase).catch((err: unknown) =>
+      this.#deps.log.error(`checking the finished plan of session ${id}`, err),
+    );
   }
 
   /** Marks a phase ended, computes whether it is the last phase right now, and runs checks and next-step concurrently. */
@@ -950,7 +966,8 @@ export class Plans {
     void this.#checkPhase(id, running.phase).catch((err: unknown) =>
       this.#deps.log.error(`checking phase ${running.phase} of session ${id}`, err),
     );
-    void this.#advanceAfterPhase(id, running, state, last);
+    const done = view !== null && finished(view, running.phase) !== null;
+    void this.#advanceAfterPhase(id, running, state, { last, done });
   }
 
   async #checkPhase(id: string, phase: number): Promise<void> {
@@ -980,15 +997,22 @@ export class Plans {
     this.#deps.onPhaseDone(id, done);
   }
 
-  async #advanceAfterPhase(from: string, running: Running, state: PhaseState, last: boolean): Promise<void> {
+  async #advanceAfterPhase(
+    from: string,
+    running: Running,
+    state: PhaseState,
+    // `last`: no phase after it is left to start; `done`: none in the whole plan.
+    { last, done }: { last: boolean; done: boolean },
+  ): Promise<void> {
     const phaseEnd = this.#deps.phaseEnd();
     if (phaseEnd === "off" || state.advanced) return;
     state.advanced = true;
-    if (last) return;
     if (phaseEnd === "ask") {
+      if (done) return;
       this.#deps.onPhaseNext({ from, step: "ask" });
       return;
     }
+    if (last) return;
     let file: string | null = null;
     try {
       file = (await this.writeHandoff(from)).file;

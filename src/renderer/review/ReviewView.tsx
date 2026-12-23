@@ -215,6 +215,8 @@ export function ReviewView(props: ReviewProps) {
   // The next read was asked for: in the scope it shows, the view keeps its diffs meanwhile, and with them a comment
   // being written.
   const keepDiffs = useRef(false);
+  // The next read of the branch was asked for: work committed on main itself isn't in it, so then the session shows.
+  const orSession = useRef(false);
 
   // An ask switches the scope; drafts and viewed marks stay. But for This turn the diff reads again, since this view may
   // have stayed behind the session while Claude changed it.
@@ -225,6 +227,7 @@ export function ReviewView(props: ReviewProps) {
       setScope(typeof ask === "string" ? ask : ask.branch ? "branch" : "session");
       setRound((n) => n + 1);
       if (typeof ask !== "string") setGoTo(ask.path);
+      orSession.current = ask === "branch";
       keepDiffs.current = true;
     }
     onAskShown?.();
@@ -258,9 +261,15 @@ export function ReviewView(props: ReviewProps) {
     let current = true;
     const keep = keepDiffs.current;
     keepDiffs.current = false;
+    const elseSession = orSession.current && scope === "branch";
+    if (elseSession) orSession.current = false;
     setLoaded((was) => (keep && was.state === "ready" && was.scope === scope ? was : { state: "loading" }));
     diff(sessionId, scope).then(
-      (files) => current && setLoaded({ state: "ready", files, scope, round }),
+      (files) => {
+        if (!current) return;
+        if (elseSession && files.length === 0) setScope("session");
+        else setLoaded({ state: "ready", files, scope, round });
+      },
       (err: unknown) => current && setLoaded({ state: "error", message: errorText(err) }),
     );
     return () => {
