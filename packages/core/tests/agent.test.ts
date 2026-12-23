@@ -384,6 +384,33 @@ describe("agent.ts turns (AG-UI runs)", () => {
     expect(ev.log.filter((l) => l.startsWith("busy:"))).toEqual(["busy:true", "busy:false"]);
   });
 
+  it("a message steered in too late for the turn gets the next one, before what is sent after it", async () => {
+    const answers = (id: string, read: string) =>
+      textTurn(id, id).map((m) => (m.type === "result" ? ({ ...m, user_message_uuids: [read] } as SDKMessage) : m));
+    const q = scriptedQuery([
+      [init("none")],
+      answers("one", "a"),
+      [...answers("two", "late"), ...answers("three", "b")],
+    ]);
+    const ev = events();
+    const agent = new Agent(config(), ev, q.fn);
+    await agent.start();
+    agent.send("a", "run-a", [], "a");
+    agent.steer("too late", [], "late");
+    await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toEqual(["run-a"]));
+    // Still busy, so nothing takes the next turn for its own.
+    expect(ev.log.filter((l) => l.startsWith("busy:"))).toEqual(["busy:true"]);
+    agent.send("b", "run-b", [], "b");
+    await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toHaveLength(3));
+    const text = ev.chunks.filter((c) => c.type === "RUN_FINISHED" || c.type === "TEXT_MESSAGE_CONTENT");
+    expect(text.map((c) => ("delta" in c ? c.delta : (c as { runId?: string }).runId))).toEqual([
+      ...["one", "run-a", "two"],
+      expect.stringMatching(/^run-(?!b)/),
+      ...["three", "run-b"],
+    ]);
+    expect(ev.log.filter((l) => l.startsWith("busy:"))).toEqual(["busy:true", "busy:false"]);
+  });
+
   it("output with no turn waiting gets a run of its own: a stray result first, or a turn the CLI started", async () => {
     // A fork's carried-over task notice ends the waiting turn early; the real answer follows.
     const q = scriptedQuery([[init("none"), result, ...textTurn("m1", "one")]]);

@@ -458,7 +458,7 @@ export class SessionHub {
     settle("stopped", this.cards, this.surfaces.broker);
     this.broadcast({ type: "stopped", resumable: false });
     if (error) this.notice(`Claude Code stopped: ${error.message}`);
-    for (const { by } of this.unsaid.splice(0)) this.noticeUnsaid(by);
+    this.sayNext();
   }
 
   /** The user message `id` and the chat before it, for a rewind. Throws when the chat can't be cut there now. */
@@ -681,23 +681,21 @@ export class SessionHub {
    * never counts as the user's.
    */
   say(text: string, by: SaidBy): void {
-    if (this.stopped || this.agent?.isClosed) {
-      this.noticeUnsaid(by);
-      return;
-    }
     this.unsaid.push({ text, by });
     this.sayNext();
   }
 
   /** Earlier, Claude Code would take it into the running turn, and the rest of that turn would stand under it. */
   private sayNext(): void {
-    if (!this.agent || this.agent.isClosed || this.busy || this.openTurns.length > 0) return;
+    if (this.stopped || this.agent?.isClosed) {
+      for (const { by } of this.unsaid.splice(0)) {
+        this.notice(`Claude didn't get a message from ${writerOf(by)}. ${AGENT_STOPPED}`);
+      }
+      return;
+    }
+    if (!this.agent || this.busy || this.openTurns.length > 0) return;
     const next = this.unsaid.shift();
     if (next) this.submit(next.text, undefined, [], next.by);
-  }
-
-  private noticeUnsaid(by: SaidBy): void {
-    this.notice(`Claude didn't get a message from ${writerOf(by)}. ${AGENT_STOPPED}`);
   }
 
   submit(text: string, runId?: string, images: ImageInput[] = [], by?: SaidBy): void {

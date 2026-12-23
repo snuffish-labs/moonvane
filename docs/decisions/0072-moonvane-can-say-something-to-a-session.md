@@ -56,4 +56,5 @@ The message's `uuid` is kept in all cases.
   `Sessions.say` answers false only when no process runs, so a sender that needs to know has to look at the session.
 - A click on a surface during a turn is taken into that turn too, which left its own turn open for good, and a `say`
   would have waited behind it. The result names the messages it read (`user_message_uuids`), so `Agent` now ends the turn
-  of each.
+  of each. A message steered in after a turn's last step gets a turn of its own from Claude Code. `Agent` stays busy for
+  it, so a waiting `say` doesn't take that turn for its own.

@@ -490,6 +490,33 @@ describe("what MoonVane says to a session", () => {
     expect(notices(sent)).toEqual([`Claude didn't get a message from the coordinator. ${AGENT_STOPPED}`]);
   });
 
+  it.each([
+    ["Claude Code exits during a `!` command", false, (hub: SessionHub) => hub.onAgentExit(new Error("exit code 1"))],
+    [
+      "Claude Code is refused, which ends the turn but not the session",
+      true,
+      (hub: SessionHub) => hub.onAgentChunk({ type: EventType.RUN_ERROR, message: "refused" } as StreamChunk),
+    ],
+  ])("never gives it to a Claude Code that is gone: %s", (_what, refused, end) => {
+    const { hub, tab, say, sent, chat } = saying({ shell: hangingShell().shell });
+    const { agent, calls } = fakeAgent();
+    let closed = false;
+    hub.attachAgent({
+      ...agent,
+      get isClosed() {
+        return closed;
+      },
+    });
+    hub.handle(tab, { type: "bash", command: "sleep 60" });
+    say("Then this.");
+    closed = refused;
+    end(hub);
+    expect(calls.sent).toEqual([]);
+    expect(chat()).toEqual([["! sleep 60", undefined]]);
+    expect(notices(sent)).toContain(`Claude didn't get a message from the coordinator. ${AGENT_STOPPED}`);
+    expect(busyFlips(sent).at(-1)).toBe(refused);
+  });
+
   it("keeps who said it before Claude gets it, under the message's id", () => {
     const order: string[] = [];
     const { hub, say } = saying({ onSaid: (id, by) => void order.push(`kept ${id} ${by.label}`) });

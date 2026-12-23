@@ -262,6 +262,8 @@ export class Agent {
   private busy = false;
   /** Sent turns whose result has not arrived yet; the SDK answers them in order. */
   private turns: Turn[] = [];
+  /** The ids of steered messages that no result has said Claude Code read. */
+  private steered: string[] = [];
   /** Turns translate one after another so their chunks never interleave. */
   private tail: Promise<void> = Promise.resolve();
   sessionId: string | null = null;
@@ -409,7 +411,6 @@ export class Agent {
     this.subagents.handle(msg);
     this.tasks.handle(msg);
     this.routeToTurn(msg);
-    if (msg.type === "result") this.setBusy(false);
     return true;
   }
 
@@ -425,13 +426,17 @@ export class Agent {
       return;
     }
     // Claude Code takes a message sent during a turn into that turn, whose result is then the only one both get.
-    const read = new Set(msg.user_message_uuids);
-    const ends = (t: Turn) => t === head || (t.uuid !== undefined && read.has(t.uuid));
+    const read = msg.user_message_uuids;
+    const ends = (t: Turn) => t === head || (t.uuid !== undefined && read?.includes(t.uuid));
     for (const turn of this.turns.filter(ends)) {
       turn.chan.push(toAgentSdk(normalizeResult(msg)));
       turn.chan.end();
     }
     this.turns = this.turns.filter((t) => !ends(t));
+    // A message steered in too late for the turn gets one of its own next, before anything sent from here on.
+    this.steered = read ? this.steered.filter((id) => !read.includes(id)) : [];
+    if (this.steered[0] !== undefined && this.turns.length === 0) this.openTurn(undefined, this.steered[0]);
+    this.setBusy(read !== undefined && this.turns.length > 0);
   }
 
   /** Ends every open turn with an error: the translator closes its tool calls, then we send RUN_ERROR. */
@@ -493,10 +498,11 @@ export class Agent {
 
   /**
    * Sends a user message into the running turn: Claude Code reads it at its next step, as it does a message typed
-   * mid-turn, so it opens no run of its own. Should the turn end first, the CLI starts one and `routeToTurn` gives it a run.
+   * mid-turn, so it opens no run of its own. Should the turn end first, `routeToTurn` gives it a run.
    */
   steer(text: string, images: ImageInput[] = [], uuid?: string): void {
     if (this.closed) throw new Error("the agent has stopped");
+    if (uuid) this.steered.push(uuid);
     this.queue.push({
       type: "user",
       message: { role: "user", content: userContent(text, images) },
