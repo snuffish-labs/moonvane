@@ -70,6 +70,7 @@ do.
 | Surface kit | A project's own surface tokens, macros and templates, in its `.moonvane/surfaces/` ([DSL surfaces](reference/dsl-surfaces.md)). |
 | Tile | One group of content in a surface, on its own tone and without an edge. A tile never holds a tile ([decision 0057](decisions/0057-surfaces-in-tiles.md)). |
 | Turn | One message of yours and everything Claude does until the next one, with how it ended: done, stopped or an error. |
+| Wake | A message MoonVane sends a coordinator by itself, with what happened in the sessions it started. Besides a message of yours it is the only thing that gives a coordinator a turn ([decision 0076](decisions/0076-moonvane-wakes-a-coordinator-with-facts.md)). |
 | Workspace | One row of the sidebar: a layout of panes, side by side or one above the other, each a stack of session tabs. One session alone is a workspace too. Kept across launches ([decision 0026](decisions/0026-workspaces.md)). |
 | Your PR | The author view of a pull request you opened: the reviewers' threads, each with a next step, and the reviewers' votes. |
 | Your side | The part of the chat on your colour: your words with how the turn went under them, and the message box. The rest is Claude's side. |

@@ -181,8 +181,16 @@ export type MainMsg =
 export type ContextMsg = { type: "context"; id: string; text: string };
 /** What MoonVane says to a session in the user's place (decision 0073): it starts a turn, after the one that runs. */
 export type SayMsg = { type: "say"; text: string; by: SaidBy };
-/** Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so. */
-export type SaidBy = { who: "coordinator" | "moonvane"; label: string };
+/**
+ * Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so.
+ * `wake` is for one that wakes a coordinator (decision 0076): its first fact, `#4220 ended a turn`, when that happened
+ * (ms since the epoch), and how many more there are.
+ */
+export type SaidBy = {
+  who: "coordinator" | "moonvane";
+  label: string;
+  wake?: { at: number; headline: string; more: number };
+};
 /** What a feed main reads shows now, for the session host's `ask`. */
 export type FeedMsg = { type: "feed"; ask: number; value: Record<string, unknown> };
 /** Main's answer to a coordinator's `ask`: what the tool returns, or why main refused it, which the model reads. */
@@ -511,8 +519,13 @@ export function contextMsgOf(data: unknown): ContextMsg | null {
 /** Who wrote a message, from main or from the file that keeps it; null for anything else. */
 export function saidByOf(data: unknown): SaidBy | null {
   if (typeof data !== "object" || data === null) return null;
-  const { who, label } = data as Record<string, unknown>;
-  return (who === "coordinator" || who === "moonvane") && typeof label === "string" ? { who, label } : null;
+  const { who, label, wake } = data as Record<string, unknown>;
+  if ((who !== "coordinator" && who !== "moonvane") || typeof label !== "string") return null;
+  if (wake === undefined) return { who, label };
+  if (typeof wake !== "object" || wake === null) return null;
+  const { at, headline, more } = wake as Record<string, unknown>;
+  const whole = typeof at === "number" && typeof headline === "string" && typeof more === "number";
+  return whole ? { who, label, wake: { at, headline, more } } : null;
 }
 
 /** What main says to a session, checked where it enters the host; null for anything else. */
