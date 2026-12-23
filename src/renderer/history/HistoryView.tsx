@@ -12,7 +12,7 @@ import { cliCommand } from "../cli-command.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { usePointerMoved } from "../in-view.js";
 import { modKey } from "../keys.js";
-import { usePanelSize } from "../panel-size.js";
+import { usePanelSize, useWidth } from "../panel-size.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
 import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
 import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
@@ -684,17 +684,7 @@ const SIDE_MIN = 400;
 /** The list's width: a third of the view and at least a dialog (`--dialog`), until you move its divider. */
 function useListWidth() {
   const view = useRef<HTMLElement>(null);
-  const [width, setWidth] = useState(0);
-  // Before the first paint, so the list doesn't jump to its width.
-  useLayoutEffect(() => {
-    const el = view.current;
-    if (!el) return;
-    const measure = () => setWidth(el.offsetWidth);
-    measure();
-    const resized = new ResizeObserver(measure);
-    resized.observe(el);
-    return () => resized.disconnect();
-  }, []);
+  const width = useWidth(view);
   const max = Math.max(SIDE_MIN, width - SIDE_MIN);
   return { view, list: usePanelSize("history", { usual: Math.max(560, width / 3), min: SIDE_MIN, max }) };
 }
