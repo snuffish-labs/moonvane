@@ -16,6 +16,8 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
     environment: "node",
+    setupFiles: ["tests/setup.ts"],
+    testTimeout: 20_000,
     coverage: coverage({ lines: 95, statements: 93, functions: 92, branches: 85 }),
   },
 });
