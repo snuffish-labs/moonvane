@@ -1,4 +1,4 @@
-// When MoonVane wakes a coordinator, and with what (decision 0076). It holds what happened in the sessions a coordinator
+// When MoonVane wakes a coordinator, and with what (decision 0077). It holds what happened in the sessions a coordinator
 // started and says it in one message, once the coordinator is idle. Between two wakes the coordinator runs nothing. No
 // Electron import, so tests drive it directly.
 

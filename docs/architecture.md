@@ -197,7 +197,7 @@ remote has it, each time it reads what isn't pushed there (`Sessions.noteBranch`
 words from its sessions' rows in one function, `coordinatorStatus` (`src/renderer/window/coordinator-rows.ts`).
 
 **Wakes.** `Wakes` (`src/main/coordinator/wakes.ts`) tells a coordinator what happened in the sessions it started
-([decision 0076](decisions/0076-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and
+([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and
 Needs you, and each process that ended, and holds a fact for:
 
 - a turn that ended: what the session is about and the first 500 characters of Claude's last answer in that turn, read
