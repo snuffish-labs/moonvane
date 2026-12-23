@@ -680,6 +680,7 @@ Something moves in the chat only when Claude or you did something, once, and nev
 
 - `--scrim` behind; `--surface-raised`, 1px `--line-pop`, `--radius-2`. A header bar of `--bar-h` with a `--line` rule under it, and Close (`Esc`) at its right.
 - Dialogs are `--dialog` wide. The file preview is the exception: it fills the window but for a `--space-8` margin.
+- **Run a phase** (board `PN-run-here`, `src/renderer/session-menu/RunPhase.tsx`) has the handoff sheet's head and foot at `--dialog` wide, under mono caps headings. Its two picks, the plan and where to run it, are lists of radio rows in one 1px `--line-control` frame, `--radius-1`, on `--surface`, a `--line` hairline between rows and the picked one on `--pick-surface`. A plan's row is the Run as phases menu's; a place has a `--ring-md` dot, with a `--space-1` `--pick` ring when picked, its name in weight 600 and what it means in `--text-sm` `--fg-2`. A place that can't be picked has its name in `--fg-disabled` and says why instead.
 - Send feedback fills the whole window with no margin or edge, since it shows that window: the screenshot beside a
   `--pr-preview` panel. Its marks are `--pick` edges with numbers in `--control-sm` circles of `--primary`, and a
   mark's note is a popover `--inspector` wide.

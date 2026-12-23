@@ -1358,6 +1358,9 @@ to a running plan: Claude drafts the phases, you edit them, and phase 1 starts. 
 - **PN5.** A session's menus open the sheet when its folder has no unfinished plan, and the guide starts from a goal
   ([#1315](https://github.com/snuffish-labs/moonvane/issues/1315)).
 
+- ✓ **PN6.** Run a phase in a session you have worked in, from its menus, boards `PN-run-here` and `PN-running-here`
+  ([#1316](https://github.com/snuffish-labs/moonvane/issues/1316)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

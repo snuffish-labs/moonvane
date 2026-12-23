@@ -309,9 +309,11 @@ export function installBridge(data: BridgeData): void {
     plan: {
       open: async () => data.openPlans ?? [],
       run: refused,
+      runIn: refused,
       save: refused,
       ending: async () => ({ phaseEnd: "auto", git: true }),
       stop: refused,
+      unqueued: refused,
       watch: (id, fn) => {
         fn(data.plans?.[id] ?? null);
         return () => {};

@@ -587,6 +587,14 @@ describe("a session row's right-click menu", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("has Run as phases off on a read-only session", () => {
+    const { actions } = menuWin({ rows: oneRowEach([{ ...entry("a", "kladler"), readOnly: true }]) });
+    open("kladler");
+    expect(screen.getByRole("menuitem", { name: /^Run as phases/ }).getAttribute("aria-disabled")).toBe("true");
+    choose("Run as phases");
+    expect(actions.runPlan).not.toHaveBeenCalled();
+  });
+
   it("outlines the row it is open on and leaves it unselected", () => {
     menuWin();
     open("dotfiles");

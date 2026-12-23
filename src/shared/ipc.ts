@@ -361,6 +361,11 @@ export type PlanBridge = {
     file?: string | null,
   ): Promise<{ id: string; message: string } | null>;
   /**
+   * Run a phase: has open session `session` run the next phase of the plan `file`, or of one the user picks when it is
+   * null, in its own folder. Resolves with the message to send it; null when the user cancels.
+   */
+  runIn(session: string, file: string | null): Promise<{ id: string; message: string } | null>;
+  /**
    * Saves a plan written by hand as a new file in `cwd`'s `docs/plans/`, which git doesn't see, or over `file`, one this
    * saved before; resolves with the file, for `run`.
    */
@@ -371,7 +376,7 @@ export type PlanBridge = {
   watch(id: string, fn: (view: PlanView | null) => void): () => void;
   /**
    * Calls `fn` with the last phase session `id` ended and MoonVane's checks of it, null before any, then each time
-   * another ends (HO2c: the plan file ticks the session's phase).
+   * another ends (HO2c: the plan file ticks the session's phase), and with null once the session runs another phase.
    */
   onPhaseDone(id: string, fn: (done: PhaseDone | null) => void): () => void;
   /**
@@ -381,6 +386,8 @@ export type PlanBridge = {
   onPhaseNext(fn: (next: PhaseNext) => void): () => void;
   /** Stop on the banner of a phase started on its own: drops it from its plan run, then archives the session. */
   stop(id: string): Promise<void>;
+  /** The user deleted message `text` from session `id`'s queue: it may have been a phase's, which never reaches Claude. */
+  unqueued(id: string, text: string): Promise<void>;
 };
 
 /** The sidebar's workspaces: each row a layout of panes and tabs (plan M8, decision 0026). */

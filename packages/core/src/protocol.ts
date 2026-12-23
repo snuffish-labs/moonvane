@@ -78,6 +78,8 @@ export type HostMsg =
   | { type: "phase-done" }
   /** Claude itself got something to do: a turn of its own or a message in one, where `turn` is also a `! <cmd>`. */
   | { type: "work" }
+  /** A message the user sent went to Claude, as its own turn or into the running one: a queued one hasn't until then. */
+  | { type: "sent"; text: string }
   /** Claude called work_done: main marks the session done if its own checks agree. */
   | { type: "work-done" }
   /** What Claude asks at the end of the chat, whenever that changes; null once it no longer waits for an answer. */
@@ -167,6 +169,10 @@ export type PoolHostMsg =
 /** A turn's spend, in dollars: a positive, finite number, or not a message at all. */
 function spentOf(usd: unknown): HostMsg | null {
   return typeof usd === "number" && Number.isFinite(usd) && usd > 0 ? { type: "spent", usd } : null;
+}
+
+function sentOf(text: unknown): HostMsg | null {
+  return typeof text === "string" ? { type: "sent", text } : null;
 }
 
 function namedOf(type: "session" | "told", id: unknown): HostMsg | null {
@@ -316,6 +322,16 @@ const backgroundOf = (running: unknown): HostMsg | null =>
 
 const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set(["ready", "turn", "idle", "phase-done", "work", "work-done"]);
 
+/** The messages of one type each, by that type. */
+const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
+  ["sent", (m) => sentOf(m.text)],
+  ["spent", (m) => spentOf(m.usd)],
+  ["trust", trustOf],
+  ["asked", askedOf],
+  ["background", (m) => backgroundOf(m.running)],
+  ["feed", feedAskOf],
+]);
+
 /** A message from the session host, checked where it enters; null for anything else. */
 export function hostMsgOf(data: unknown): HostMsg | null {
   if (typeof data !== "object" || data === null) return null;
@@ -326,11 +342,7 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (t === "surfaces" || t === "surface" || t === "surface-closed") return surfaceMsgOf(m);
   if (SIMPLE_HOST_TYPES.has(t)) return { type: t as "ready" | "turn" | "idle" | "phase-done" | "work" | "work-done" };
   if (t === "session" || t === "told") return namedOf(t, m.id);
-  if (t === "spent") return spentOf(m.usd);
-  if (t === "trust") return trustOf(m);
-  if (t === "asked") return askedOf(m);
-  if (t === "background") return backgroundOf(m.running);
-  return feedAskOf(m);
+  return (typeof t === "string" && HOST_PARSERS.get(t)?.(m)) || null;
 }
 
 /**

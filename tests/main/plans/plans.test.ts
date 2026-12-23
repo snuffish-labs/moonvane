@@ -119,7 +119,7 @@ function makeHarness(opts: HarnessOptions = {}) {
   }[] = [];
   const hostMessages: [string, Exclude<MainMsg, { type: "tab" }>][] = [];
   const planChanges: [string, PlanView][] = [];
-  const phaseDones: [string, PhaseDone][] = [];
+  const phaseDones: [string, PhaseDone | null][] = [];
   const phaseNexts: PhaseNext[] = [];
   // Checks and progression run git, which a loaded runner can take seconds over: tests wait for the call itself.
   const waiting = new Set<() => void>();
@@ -371,6 +371,303 @@ describe("Plans", () => {
       expect([h.picked, h.plans.view("2")?.path]).toEqual([[h.cwd], other]);
       await expect(h.plans.run({ cwd: h.cwd, file: other })).rejects.toThrow("runs only a plan it listed");
       await h.cleanup();
+    });
+  });
+
+  describe("run in an open session", () => {
+    const TICKED = PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay");
+    /** Phase 2 run and ended in open session 1, which had work in it before. */
+    async function ranPhase2(opts: HarnessOptions = {}) {
+      const h = makeHarness(opts);
+      await h.sessions.start(h.cwd, "acceptEdits", CLAUDE);
+      writeTranscript(h.projects, CLAUDE, h.cwd, 90_000);
+      const run = await h.plans.run({ session: "1", file: h.plan });
+      expect(run).toEqual({ id: "1", message: expect.stringContaining("Do phase 2 of docs/plan.md") });
+      writeFileSync(h.plan, TICKED);
+      await h.untilPhaseDones(1);
+      return h;
+    }
+    /** Runs the next phase of `file` in session `id`, whose message goes to Claude at once. */
+    async function runAndSend(h: ReturnType<typeof makeHarness>, id = "1", file = h.plan) {
+      const ran = await h.plans.run({ session: id, file });
+      h.plans.messageSent(id, ran?.message ?? "");
+      return ran;
+    }
+    const saved = (h: ReturnType<typeof makeHarness>) =>
+      h.plans.past().then((past) => past.map((p) => p.ran.map((r) => [r.number, r.session])));
+
+    it("starts no session, runs in the session's folder and saves the phase at once", async () => {
+      const h = makeHarness();
+      await h.sessions.start(h.cwd, "acceptEdits", CLAUDE);
+      await h.plans.run({ session: "1", file: h.plan, cwd: "/elsewhere" });
+      expect(h.started).toHaveLength(1);
+      expect(h.plans.view("1")).toMatchObject({ current: 2, path: h.plan });
+      expect(h.hostMessages).toEqual([["1", { type: "plan" }]]);
+      // No sync has come since.
+      const after = h.makePlans();
+      await after.load();
+      expect((await after.past())[0]?.ran).toMatchObject([{ number: 2, session: CLAUDE }]);
+      await h.cleanup();
+    });
+
+    it("learns the conversation of a session that had none yet", async () => {
+      const h = makeHarness();
+      await h.sessions.start(h.cwd, null);
+      await h.plans.run({ session: "1", file: h.plan });
+      await h.learn("1", CLAUDE);
+      expect(await saved(h)).toEqual([[[2, CLAUDE]]]);
+      await h.cleanup();
+    });
+
+    it("runs the next phase in the same session, puts the last card away, and goes on with it after a restart", async () => {
+      const h = await ranPhase2();
+      const next = await h.plans.run({ session: "1", file: h.plan });
+      expect(next).toEqual({ id: "1", message: expect.stringContaining("Do phase 3 of docs/plan.md: Ship it.") });
+      expect(h.phaseDones.at(-1)).toEqual(["1", null]);
+      expect(h.plans.phaseChecks("1")).toBeNull();
+      expect(h.plans.view("1")).toMatchObject({ current: 3 });
+      expect(await saved(h)).toEqual([
+        [
+          [2, CLAUDE],
+          [3, CLAUDE],
+        ],
+      ]);
+      await h.cleanup();
+
+      const after = h.makePlans();
+      await after.load();
+      await h.sessions.start(h.cwd, null, CLAUDE);
+      await after.sync([{ id: "2", claude: CLAUDE }]);
+      expect(after.view("2")).toMatchObject({ current: 3 });
+      // Written mid-phase 3, so the handoff goes on with that phase, not with the one after the first it ran.
+      const { file, outline } = await after.writeHandoff("2");
+      expect(outline.next[0]).toBe("Release notes");
+      expect((await after.startHandoff(file, null, null)).message).toContain("Do phase 3 of docs/plan.md");
+      await after.sync([]);
+    });
+
+    it("ends the second phase as any other", async () => {
+      const h = await ranPhase2({ phaseEnd: "ask" });
+      await runAndSend(h);
+      expect(h.plans.calledDone("1")).toBe(true);
+      await h.untilPhaseDones(3);
+      expect(h.phaseDones.at(-1)).toMatchObject(["1", { phase: 3, name: "Ship it" }]);
+      expect(h.phaseNexts).toHaveLength(2);
+      await h.cleanup();
+    });
+
+    it("goes on after a restart with the plan it ran last, of several", async () => {
+      const h = makeHarness();
+      const other = join(h.cwd, "plan.md");
+      writeFileSync(other, "## 1. Build\n- [ ] Update it\n");
+      await h.sessions.start(h.cwd, null, CLAUDE);
+      for (const file of [h.plan, other, h.plan]) await h.plans.run({ session: "1", file });
+      await h.cleanup();
+      const after = h.makePlans();
+      await after.load();
+      await after.sync([{ id: "2", claude: CLAUDE }]);
+      expect(after.view("2")).toMatchObject({ path: h.plan, current: 2 });
+      await after.sync([]);
+    });
+
+    it("lets a phase that was said done but never ticked run and end again", async () => {
+      const h = makeHarness({ phaseEnd: "ask" });
+      await h.sessions.start(h.cwd, null, CLAUDE);
+      writeTranscript(h.projects, CLAUDE, h.cwd, 1000);
+      await runAndSend(h);
+      h.plans.calledDone("1");
+      expect((await runAndSend(h))?.message).toContain("Do phase 2");
+      expect((await h.plans.writeHandoff("1")).outline.next[0]).toBe("Cart");
+      h.plans.calledDone("1");
+      expect(h.phaseNexts).toHaveLength(2);
+      await h.cleanup();
+    });
+
+    it("takes phase_done only once the phase's message went to Claude, behind any other in the queue", async () => {
+      const h = makeHarness({ phaseEnd: "ask" });
+      await h.sessions.start(h.cwd, null, CLAUDE);
+      writeTranscript(h.projects, CLAUDE, h.cwd, 1000);
+      const ran = await h.plans.run({ session: "1", file: h.plan });
+      expect(h.plans.calledDone("1")).toBe(false);
+      h.plans.messageSent("1", "Fix the typo first");
+      expect(h.plans.calledDone("1")).toBe(false);
+      expect(h.phaseNexts).toEqual([]);
+      h.plans.messageSent("1", ran?.message ?? "");
+      expect(h.plans.calledDone("1")).toBe(true);
+      expect(h.phaseNexts).toHaveLength(1);
+      await h.cleanup();
+    });
+
+    it("takes phase_done once your next message went when the phase's own was deleted from the queue", async () => {
+      const h = makeHarness({ phaseEnd: "ask" });
+      await h.sessions.start(h.cwd, null, CLAUDE);
+      writeTranscript(h.projects, CLAUDE, h.cwd, 1000);
+      const ran = await h.plans.run({ session: "1", file: h.plan });
+      h.plans.unqueued("1", "Fix the typo first");
+      h.plans.messageSent("1", "Run the tests");
+      expect(h.plans.calledDone("1")).toBe(false);
+      h.plans.unqueued("1", ran?.message);
+      // The turn that ran meanwhile is still about earlier work.
+      expect(h.plans.calledDone("1")).toBe(false);
+      expect(h.plans.view("1")).toMatchObject({ current: 2 });
+      h.plans.messageSent("1", "Do phase 2, the cart first");
+      expect(h.plans.calledDone("1")).toBe(true);
+      expect(h.phaseNexts).toHaveLength(1);
+      expect(() => h.plans.unqueued("1", null)).toThrow("a queue change it can't read");
+      await h.cleanup();
+    });
+
+    it("starts no next phase on its own once another open session took it, and keeps the handoff", async () => {
+      let answer = () => {};
+      const asking = new Promise<void>((resolve) => (answer = resolve));
+      const h = await ranPhase2({
+        phaseEnd: "auto",
+        ask: async () => {
+          await asking;
+          return { type: "done", result: "", structuredOutput: OUTLINE };
+        },
+      });
+      await h.sessions.start(h.cwd, null, OTHER, "Release work");
+      await h.plans.run({ session: "2", file: h.plan });
+      answer();
+      await h.untilPhaseNexts(1);
+      expect(h.phaseNexts).toEqual([{ from: "1", step: "taken", phase: 3, session: "Release work" }]);
+      expect(h.started).toHaveLength(2);
+      expect(h.plans.view("2")).toMatchObject({ current: 3, handoffs: [{ number: 2 }] });
+      await h.cleanup();
+    });
+
+    it("still ends the phase on a tick when its message was deleted from the queue", async () => {
+      const h = makeHarness();
+      await h.sessions.start(h.cwd, null, CLAUDE);
+      writeTranscript(h.projects, CLAUDE, h.cwd, 1000);
+      await h.plans.run({ session: "1", file: h.plan });
+      expect(h.plans.calledDone("1")).toBe(false);
+      writeFileSync(h.plan, TICKED);
+      await h.untilPhaseDones(1);
+      expect(h.phaseDones).toMatchObject([["1", { phase: 2, ticked: true }]]);
+      await h.cleanup();
+    });
+
+    it("goes on from a handoff with the plan that wrote it, not the one the session ran since", async () => {
+      const h = await ranPhase2();
+      const { file } = await h.plans.writeHandoff("1");
+      const other = join(h.cwd, "plan.md");
+      writeFileSync(other, "## 1. Build\n- [ ] Update it\n");
+      await h.plans.run({ session: "1", file: other });
+      expect((await h.plans.startHandoff(file, null, null)).message).toContain("Do phase 3 of docs/plan.md");
+      await h.cleanup();
+    });
+
+    it("refuses a session that stopped or was archived while the file dialog was open", async () => {
+      let during = () => {};
+      const h = makeHarness({
+        pickPlan: async () => {
+          during();
+          return h.plan;
+        },
+      });
+      await h.sessions.start(h.cwd, null, CLAUDE);
+      during = () => {
+        (h.live.get("1") as FakeSession).info.state = "stopped";
+      };
+      await expect(h.plans.run({ session: "1", file: null })).rejects.toThrow("The session isn't running");
+      during = () => h.live.delete("1");
+      (h.live.get("1") as FakeSession).info.state = "running";
+      await expect(h.plans.run({ session: "1", file: null })).rejects.toThrow("No session 1");
+      expect(h.plans.view("1")).toBeNull();
+    });
+
+    it("refuses a phase another open session still works on, naming it, until that one ends it or closes", async () => {
+      const h = makeHarness();
+      await h.sessions.start(h.cwd, null, CLAUDE, "Checkout work");
+      await h.sessions.start(h.cwd, null, OTHER);
+      for (const claude of [CLAUDE, OTHER]) writeTranscript(h.projects, claude, h.cwd, 1000);
+      await runAndSend(h);
+      const refused = 'Phase 2 already runs in the session "Checkout work". Run it there.';
+      await expect(runAndSend(h, "2")).rejects.toThrow(refused);
+      expect(h.plans.view("2")).toBeNull();
+      expect(await saved(h)).toEqual([[[2, CLAUDE]]]);
+      // Its own session can run it again.
+      await runAndSend(h);
+
+      h.plans.calledDone("1");
+      await runAndSend(h, "2");
+      expect(await saved(h)).toEqual([[[2, OTHER]]]);
+      // The first lost it, so it is refused in turn, until the second closes.
+      await expect(runAndSend(h)).rejects.toThrow("already runs in the session");
+      await h.sessions.archive("2");
+      await runAndSend(h);
+      expect(await saved(h)).toEqual([[[2, CLAUDE]]]);
+      await h.cleanup();
+    });
+
+    it("lets a session that took a phase over mid-way run it again, and not the one that handed it off", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const { file } = await h.plans.writeHandoff("1");
+      await h.plans.startHandoff(file, null, null);
+      await h.learn("2", OTHER);
+      await expect(runAndSend(h)).rejects.toThrow("Phase 2 already runs in the session");
+      expect((await runAndSend(h, "2"))?.message).toContain("Do phase 2");
+      await h.cleanup();
+    });
+
+    it("leaves the phase to the session that has taken it since, when the one before it is stopped", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const first = await h.plans.writeHandoff("1");
+      await h.plans.startHandoff(first.file, null, null);
+      await h.learn("2", OTHER);
+      const second = await h.plans.writeHandoff("2");
+      await h.plans.startHandoff(second.file, null, null);
+      await h.learn("3", THIRD);
+      await h.plans.stop("2");
+      expect(await saved(h)).toEqual([[[2, THIRD]]]);
+      await h.cleanup();
+    });
+
+    it("keeps a handoff with the phase it was written for, and starts nothing on its own, once the session runs another", async () => {
+      let answer = () => {};
+      const asking = new Promise<void>((resolve) => (answer = resolve));
+      const h = await ranPhase2({
+        phaseEnd: "auto",
+        ask: async () => {
+          await asking;
+          return { type: "done", result: "", structuredOutput: OUTLINE };
+        },
+      });
+      await h.plans.run({ session: "1", file: h.plan });
+      answer();
+      await vi.waitFor(() => expect(h.plans.view("1")?.handoffs).toMatchObject([{ number: 2 }]));
+      await new Promise((r) => setTimeout(r, 30));
+      expect(h.started).toHaveLength(1);
+      expect(h.phaseNexts).toEqual([]);
+      await h.cleanup();
+    });
+
+    it("doesn't archive the session on Stop, since it had work before the phase", async () => {
+      const h = await ranPhase2();
+      await expect(h.plans.stop("1")).rejects.toThrow("had work in it before this phase");
+      expect(h.live.has("1")).toBe(true);
+      await h.cleanup();
+    });
+
+    it("refuses a read-only, stopped or unknown session", async () => {
+      const h = makeHarness();
+      await h.sessions.start(h.cwd, null, CLAUDE);
+      const { info } = h.live.get("1") as FakeSession;
+      const run = () => h.plans.run({ session: "1", file: h.plan });
+      info.readOnly = true;
+      await expect(run()).rejects.toThrow("A read-only session can't run a phase");
+      delete info.readOnly;
+      info.state = "stopped";
+      await expect(run()).rejects.toThrow("The session isn't running");
+      await expect(h.plans.run({ session: "9", file: h.plan })).rejects.toThrow("No session 9");
+      await expect(h.plans.run({ session: null })).rejects.toThrow("A session id must be a string");
+      expect(h.plans.view("1")).toBeNull();
     });
   });
 

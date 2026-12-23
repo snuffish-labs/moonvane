@@ -199,6 +199,11 @@ describe("ChatColumn", () => {
     expect(screen.getByRole("region", { name: "Phase 2 · Payment service is done" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Keep going here" }));
     expect(screen.queryByRole("region", { name: /is done$/ })).toBeNull();
+    // The session starts on another plan's phase 2, whose card isn't the one put away.
+    act(() => push(null));
+    act(() => push(done));
+    expect(screen.getByRole("region", { name: "Phase 2 · Payment service is done" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep going here" }));
     act(() => push({ ...done, phase: 3, name: "Checkout UI" }));
     fireEvent.click(screen.getByRole("button", { name: "Compact instead" }));
     expect(send).toHaveBeenCalledWith("/compact");

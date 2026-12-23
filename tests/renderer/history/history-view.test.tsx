@@ -768,16 +768,24 @@ describe("History", () => {
       ],
       error: null,
     };
-    // An older plan, its one phase run 30 hours ago, lists after the plan whose phase 2 ran 2 hours ago.
+    // An older plan, its phases run 30 hours ago in one session, lists after the plan whose phase 2 ran 2 hours ago.
     const older: PastPlan = {
       ...plan,
       path: "/Users/snuffish/dotfiles/plan.md",
       title: "Dotfiles",
-      phases: 1,
+      phases: 2,
       ran: [
         {
           number: 1,
           name: "Tidy",
+          session: sessions[1]?.sessionId ?? "",
+          tokens: 1000,
+          tokensError: null,
+          handoff: null,
+        },
+        {
+          number: 2,
+          name: "Link",
           session: sessions[1]?.sessionId ?? "",
           tokens: 1000,
           tokensError: null,
@@ -807,7 +815,10 @@ describe("History", () => {
       "Phase 2 · Payment service",
       "Dotfiles",
       "Phase 1 · Tidy",
+      "Phase 2 · Link",
     ]);
+    // One session ran both of its phases, so its tokens count once.
+    expect(screen.getByRole("button", { name: /Dotfiles/ }).textContent).toContain("2 of 2 phases · 1k tokens");
     expect(screen.getByRole("button", { name: /Checkout rewrite/ }).textContent).toContain(
       "Plan · docs/plan.md · 3 of 5 phases · 930k tokens",
     );

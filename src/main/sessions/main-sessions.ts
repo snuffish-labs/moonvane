@@ -98,6 +98,7 @@ const PLAN_SAVE = "plan:save";
 const PLAN_ENDING = "plan:ending";
 const PLAN_GET = "plan:get";
 const PLAN_STOP = "plan:stop";
+const PLAN_UNQUEUED = "plan:unqueued";
 const PHASE_GET = "phase:get";
 const HANDOFF_WRITE = "handoff:write";
 const HANDOFF_SAVE = "handoff:save";
@@ -224,6 +225,7 @@ export interface MainSessionsDeps<
     | "view"
     | "phaseChecks"
     | "stop"
+    | "unqueued"
     | "writeHandoff"
     | "saveHandoff"
     | "startHandoff"
@@ -604,6 +606,7 @@ export function serveSessions<
   handle(PLAN_GET, (id) => plans.view(id));
   handle(PHASE_GET, (id) => plans.phaseChecks(id));
   handle(PLAN_STOP, (id) => plans.stop(id));
+  handle(PLAN_UNQUEUED, (id, text) => plans.unqueued(id, text));
   handle(HANDOFF_WRITE, (id) => plans.writeHandoff(id));
   handle(HANDOFF_SAVE, (file, outline) => plans.saveHandoff(file, outline));
   handle(HANDOFF_START, (file, mode, model) => plans.startHandoff(file, mode, model));
