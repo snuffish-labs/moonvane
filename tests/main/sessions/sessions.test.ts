@@ -286,6 +286,18 @@ describe("Sessions", () => {
     expect(lists.at(-1)).toMatchObject([{ state: "running" }]);
   });
 
+  it("says something to a running session only, with who says it", async () => {
+    const { sessions, last } = setup();
+    const by = { who: "coordinator", label: "brief" } as const;
+    const started = sessions.start("/work/a", null);
+    expect(sessions.say("1", "Fix the date filter.", by)).toBe(false);
+    last().ready();
+    await started;
+    expect(sessions.say("1", "Fix the date filter.", by)).toBe(true);
+    expect(sessions.say("9", "Fix the date filter.", by)).toBe(false);
+    expect(last().posted).toEqual([{ msg: { type: "say", text: "Fix the date filter.", by } }]);
+  });
+
   it("parses HostMsg once per message, reports badMessage for malformed payloads, and drops stale-child messages", async () => {
     const { sessions, forked, exited, messages, badMessages } = setup();
     const started = sessions.start("/work/a", null);
