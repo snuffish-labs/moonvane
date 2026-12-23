@@ -113,8 +113,11 @@ export function History(props: {
   const { read, error, reading, more } = useHistory(props.item, props.items);
   const [all, setAll] = useState(false);
   const top = useRef<HTMLElement>(null);
-  // It opens over the text, which may be scrolled away.
-  useEffect(() => top.current?.scrollIntoView?.({ block: "nearest" }), []);
+  // It opens over the text, which may be scrolled away. Braced: Chromium's scrollIntoView returns a promise, which
+  // React would call as the cleanup when the history closes.
+  useEffect(() => {
+    top.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
   const changes = read?.changes ?? [];
   const hidden = all ? 0 : Math.max(0, changes.length - FIRST);
   const count =
