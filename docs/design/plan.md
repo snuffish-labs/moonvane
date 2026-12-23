@@ -1353,7 +1353,7 @@ to a running plan: Claude drafts the phases, you edit them, and phase 1 starts. 
   and `PN-narrow`
   ([#1313](https://github.com/snuffish-labs/moonvane/issues/1313)).
 
-- **PN4.** Ask Claude to change the plan before it starts, and undo it, boards *Asking for a change* and *The change*
+- ✓ **PN4.** Ask Claude to change the plan before it starts, and undo it, boards `PN-changing` and `PN-changed`
   ([#1314](https://github.com/snuffish-labs/moonvane/issues/1314)).
 
 - **PN5.** A session's menus open the sheet when its folder has no unfinished plan, and the guide starts from a goal

@@ -1183,6 +1183,41 @@ const drafted = async (p: Page) => {
   await p.getByRole("textbox", { name: "Phase 2", exact: true }).click();
 };
 
+/** Claude's plan, with a change to it asked for. */
+const changePlan = async (p: Page) => {
+  await draftPlan(p);
+  await p
+    .getByRole("textbox", { name: /^Ask Claude to change it/ })
+    .fill("Split phase 2, the retries are a job of their own");
+  await p.keyboard.press("Enter");
+};
+const [cart, , ...rest] = planDraft.phases;
+const planChange = {
+  did: "Claude split phase 2 into two and kept the rest.",
+  plan: {
+    ...planDraft,
+    goal: PLAN_GOAL,
+    phases: [
+      ...(cart ? [cart] : []),
+      {
+        name: "Move the card charge",
+        steps: [
+          "Move the card charge out of the checkout page into src/payments",
+          "Keep the old checkout working on top of it",
+        ],
+      },
+      {
+        name: "Retry failed charges",
+        steps: [
+          "Retry a failed charge with the same idempotency key",
+          "Test a timeout, a declined card and a double click",
+        ],
+      },
+      ...rest,
+    ],
+  },
+};
+
 /** The plans the PN boards' folder has left to do. */
 const openPlans = [
   { name: "Checkout rewrite", phases: 5, next: { number: 3, name: "Order emails" } },
@@ -1340,6 +1375,24 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: { ...newSession, planDraft: "it took longer than 5 minutes and was stopped" },
   },
   { board: "PN-draft", keys: ["Meta+n"], open: drafted, data: { ...newSession, planDraft } },
+  {
+    board: "PN-changing",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await changePlan(p);
+      await p.locator(".kd-sheet .kd-working-time").waitFor();
+    },
+    data: { ...newSession, planDraft },
+  },
+  {
+    board: "PN-changed",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await changePlan(p);
+      await p.getByRole("button", { name: "Undo the change" }).waitFor();
+    },
+    data: { ...newSession, planDraft, planChange },
+  },
   {
     board: "C-queue",
     keys: ["Meta+0"],
