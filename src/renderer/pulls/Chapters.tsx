@@ -190,7 +190,7 @@ export function useChapters<F extends { path: string }>(chapters: Chapter[] | nu
   const chapter = reading
     ? { label: `Chapter ${(only ?? 0) + 1}: ${reading.title}`, onAll: () => setOnly(null) }
     : null;
-  return { lens, setLens, at, folded, setAt, step, read, show, showAll, listed, chapter, onKey };
+  return { lens, setLens, at, openAt: folded ? null : at, setAt, step, read, show, showAll, listed, chapter, onKey };
 }
 
 /** The review header's switch between the files and the chapters, while the read has chapters. */

@@ -837,7 +837,7 @@ export function PullReview({
       onFolders={order.onFolders}
       turned={order.turned}
       onTurn={order.onTurn}
-      at={lensOf.folded ? null : lensOf.at}
+      at={lensOf.openAt}
       onAt={lensOf.setAt}
       isViewed={(f) => isViewed(viewed, f)}
       isChanged={(f) => isChanged(viewed, f)}
