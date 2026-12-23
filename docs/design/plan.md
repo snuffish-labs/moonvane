@@ -1056,7 +1056,7 @@ fix what differs ([#1264](https://github.com/snuffish-labs/moonvane/issues/1264)
 - **VC9.** Show who waits, the failed build and a lapsed sign-in on a work item's page (boards *item*, *item-bug* and
   *expired*) ([#1288](https://github.com/snuffish-labs/moonvane/issues/1288)).
 
-- **VC10.** Offer the next sprint, the finder and *All items* where a sprint is empty or a team has none (boards
+- ✓ **VC10.** Offer the next sprint, the finder and *All items* where a sprint is empty or a team has none (boards
   *sprint-empty* and *sprint-none*) ([#1293](https://github.com/snuffish-labs/moonvane/issues/1293))
 
 - **VC11.** Show the picked task beside the sprint board (board *sprint-board*)

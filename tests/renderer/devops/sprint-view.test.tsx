@@ -285,6 +285,40 @@ it("shows only yours when asked, and says when nothing is", async () => {
   expect(screen.getByRole("button", { name: "Item 1" })).toBeTruthy();
 });
 
+it("offers the next sprint and the finder from a sprint without items, and All items without sprints", async () => {
+  const { read } = await show(readOf(sprint({ items: [] })));
+  fireEvent.keyDown(document.body, { key: "/" });
+  const find = () => screen.queryByRole("textbox", { name: "Find by words or number" });
+  expect(document.activeElement).toBe(find());
+  cleanup();
+  const next = await show(readOf(sprint({ items: [] })));
+  fireEvent.click(screen.getByRole("button", { name: /^Show Sprint 52/ }));
+  expect(next.read).toHaveBeenLastCalledWith("s52");
+  expect(read).toHaveBeenCalledTimes(1);
+  cleanup();
+  await show(readOf(sprint({ items: [] })));
+  fireEvent.click(screen.getByRole("button", { name: /^Find items to add/ }));
+  expect(document.activeElement).toBe(find());
+  cleanup();
+  // A past sprint gets no more items.
+  await show(readOf(sprint({ ...name(50), items: [] })));
+  expect(screen.queryByRole("button", { name: /^Find items to add/ })).toBeNull();
+  fireEvent.keyDown(document.body, { key: "/" });
+  expect(find()).toBeNull();
+  cleanup();
+  await show(readOf(null));
+  const tabs = screen.getByRole("tabpanel");
+  fireEvent.click(within(tabs).getByRole("button", { name: "All items" }));
+  expect(find()).toBeTruthy();
+  expect(document.activeElement).not.toBe(find());
+});
+
+it("leaves / alone in a sprint with items", async () => {
+  await show(readOf(sprint()));
+  fireEvent.keyDown(document.body, { key: "/" });
+  expect(screen.getByRole("tab", { name: "Sprint" }).getAttribute("aria-selected")).toBe("true");
+});
+
 it("says when a sprint has no items, a team no sprints, and that no team is picked", async () => {
   await show(readOf(sprint({ items: [] })));
   expect(screen.getByText("Sprint 51 has no items yet.")).toBeTruthy();

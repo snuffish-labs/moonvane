@@ -197,7 +197,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | H / L | Go to the column on the left or right, on the board |
 | [ / ] | Go to the sprint before or after, in Sprint |
 | V | Group the sprint and pick what it shows, in Sprint |
-| / | Go to the find field, in All items |
+| / | Go to the find field, in All items or from a sprint without items |
 | V | Pick the order and whether done items show, in All items |
 | ⌘R | Read your work, the sprint, your discussions, all items or the open work item from Azure DevOps again |
 

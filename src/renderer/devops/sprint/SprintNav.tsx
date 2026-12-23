@@ -13,7 +13,7 @@ import { datesOf } from "./progress.js";
 import { nameAt, type SprintState } from "./useSprint.js";
 
 /** The sprint `by` steps from another in the team's list, if there is one. */
-const stepFrom = (sprints: SprintName[], from: SprintName, by: 1 | -1): SprintName | undefined =>
+export const stepFrom = (sprints: SprintName[], from: SprintName, by: 1 | -1): SprintName | undefined =>
   sprints[sprints.findIndex((s) => s.id === from.id) + by];
 
 /** `[` and `]` go to the sprint before and after; whether `e` was one of them. */
