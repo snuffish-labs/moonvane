@@ -2206,7 +2206,8 @@ describe("Claude's check of an item's acceptance criteria", () => {
     });
 
     it("sums up the comments before the last ones, without tools", async () => {
-      const { d, hosts } = await linked({ comments });
+      const own = [...comments];
+      const { d, hosts } = await linked({ comments: own });
       const summary = d.sumUp(KEY, 2);
       await vi.waitFor(() => expect(hosts).toHaveLength(1));
       const asked = hosts[0]?.child.sent[0] as { prompt: string; noTools?: true };
@@ -2215,6 +2216,15 @@ describe("Claude's check of an item's acceptance criteria", () => {
       expect(asked.prompt).not.toContain("Whose language?");
       hosts[0]?.child.reply(done({ summary: "It is a setting." }));
       expect(await summary).toEqual({ upTo: 2, text: "It is a setting." });
+      // The same words aren't summed up twice, and an edit is.
+      expect(await d.sumUp(KEY, 2)).toEqual({ upTo: 2, text: "It is a setting." });
+      expect(hosts).toHaveLength(1);
+      own[0] = said(1, "No setting.");
+      await d.item(KEY);
+      const edited = d.sumUp(KEY, 2);
+      await vi.waitFor(() => expect(hosts).toHaveLength(2));
+      hosts[1]?.child.reply(done({ summary: "It isn't a setting." }));
+      expect((await edited)?.text).toBe("It isn't a setting.");
       await expect(d.sumUp(KEY, 9)).rejects.toThrow("has changed since");
     });
 
@@ -2225,7 +2235,7 @@ describe("Claude's check of an item's acceptance criteria", () => {
       reading.readDiscussions = false;
       hosts[0]?.child.reply(done({ summary: "It is a setting." }));
       await expect(summary).rejects.toThrow("has Claude read no discussions");
-      await expect(d.sumUp(KEY, 2)).rejects.toThrow("has Claude read no discussions");
+      expect(await d.sumUp(KEY, 2)).toBeNull();
       await expect(d.draftReply(KEY)).rejects.toThrow("has Claude read no discussions");
       expect(hosts).toHaveLength(1);
     });

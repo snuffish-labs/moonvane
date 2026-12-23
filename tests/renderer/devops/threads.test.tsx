@@ -8,6 +8,7 @@ import type {
   ReplyDraft,
   ReplyTo,
   Sent,
+  Summary,
   Work,
   WorkItemDetails,
   WorkTrouble,
@@ -95,13 +96,14 @@ function View(props: {
   onReadNow: () => void;
   onSetAside?: (thread: Discussion, aside: boolean) => void;
   item?: (key: { id: number }) => Promise<WorkItemDetails>;
-  known?: () => Promise<KnownItem | null>;
+  known?: (key: { id: number }) => Promise<KnownItem | null>;
   draft?: () => Promise<ReplyDraft>;
+  sumUp?: (key: { id: number }, upTo: number) => Promise<Summary | null>;
   comment?: (key: { id: number }, reply: ReplyTo) => Promise<Sent>;
   onSignIn?: () => void;
 }) {
   const { discussions, onReadNow, onSetAside = () => {}, item = never, comment = never, onSignIn = vi.fn() } = props;
-  const { known = async () => null, draft = never } = props;
+  const { known = async () => null, draft = never, sumUp = never } = props;
   const [open, setOpen] = useState<readonly OpenItem[]>([]);
   const [at, setAt] = useState(DEVOPS_START);
   const items = {
@@ -119,7 +121,7 @@ function View(props: {
     split: vi.fn(),
     createTasks: vi.fn(),
     draft,
-    sumUp: vi.fn(),
+    sumUp,
   };
   return (
     <DevOpsView
@@ -581,5 +583,105 @@ describe("Claude's draft", () => {
     expect((await screen.findByText(/^Claude's draft/)).textContent).toBe(
       "Claude's draft, written before the last comment. Only you see it.",
     );
+  });
+});
+
+describe("a long discussion", () => {
+  const long = (id: number, count: number, waits: Discussion["waits"] = "others") =>
+    discussion(
+      id,
+      waits,
+      Array.from({ length: count }, (_, i) => comment(i + 1, anna, `Said ${i + 1}`, 24 * (count - i))),
+    );
+  function open(d: Discussion, sumUp: (key: { id: number }, upTo: number) => Promise<Summary | null>) {
+    const item = async () => details(d.id, { comments: d.comments });
+    render(<View discussions={read([d])} onReadNow={vi.fn()} item={item} sumUp={sumUp} />);
+    fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+  }
+  const said = () => screen.queryAllByText(/^Said \d+$/, { selector: ".kd-thread *" }).map((e) => e.textContent);
+
+  it("folds but for its last comments, with the others in short, and unfolds with P", async () => {
+    const sumUp = vi.fn(async (_: unknown, upTo: number) => ({ upTo, text: "Agreed: the ledger's dates." }));
+    open(long(21, 13), sumUp);
+    expect(said()).toEqual(["Said 6", "Said 7", "Said 8", "Said 9", "Said 10", "Said 11", "Said 12", "Said 13"]);
+    expect(await screen.findByText("Agreed: the ledger's dates.")).toBeTruthy();
+    expect(screen.getByText("The 5 earlier messages in short. Only you see it.")).toBeTruthy();
+    expect(sumUp).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 21 }), 5);
+    fireEvent.keyDown(document.body, { key: "p" });
+    expect(said()).toHaveLength(13);
+    expect(screen.queryByText("Agreed: the ledger's dates.")).toBeNull();
+    // Claude isn't asked again for the same.
+    fireEvent.click(screen.getByRole("button", { name: /^Hide 5 earlier messages/ }));
+    expect(await screen.findByText("Agreed: the ledger's dates.")).toBeTruthy();
+    expect(sumUp).toHaveBeenCalledOnce();
+  });
+
+  it("stays where you read the earlier ones as a comment arrives", async () => {
+    const d = long(25, 13);
+    const { rerender } = render(<View discussions={read([d])} onReadNow={vi.fn()} />);
+    fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+    const list = screen.getByRole("list", { name: "Discussion" });
+    Object.defineProperty(list, "scrollHeight", { get: () => list.children.length * 100 });
+    Object.defineProperty(list, "clientHeight", { value: 100 });
+    fireEvent.keyDown(document.body, { key: "p" });
+    expect(list.scrollTop).toBe(0);
+    await act(async () => {});
+    list.scrollTop = 300;
+    fireEvent.scroll(list);
+    const comments = [...d.comments, comment(14, anna, "One more", 1)];
+    rerender(<View discussions={read([{ ...d, comments }])} onReadNow={vi.fn()} />);
+    expect(list.scrollTop).toBe(300);
+  });
+
+  it("asks Claude about the one you stop on, not those you pass, and again when a comment was edited", async () => {
+    const sumUp = vi.fn(async ({ id }: { id: number }, upTo: number) => ({ upTo, text: `Of ${id}` }));
+    const all = [long(26, 13), long(27, 13)];
+    let edited = false;
+    const item = async ({ id }: { id: number }) => {
+      const comments = long(id, 13).comments;
+      return details(id, { comments: edited ? [comment(1, anna, "Monday", 300), ...comments.slice(1)] : comments });
+    };
+    const known = async (key: { id: number }) => ({ at: new Date(NOW).toISOString(), item: await item(key) });
+    const view = (at: number) => (
+      <View
+        discussions={{ ...read(all), at: new Date(at).toISOString() } as Discussions}
+        onReadNow={vi.fn()}
+        {...{ item, known, sumUp }}
+      />
+    );
+    const { rerender } = render(view(NOW));
+    fireEvent.click(screen.getByRole("tab", { name: /^Threads/ }));
+    await act(async () => {});
+    row("Item 27").focus();
+    expect(await screen.findByText("Of 27")).toBeTruthy();
+    expect(sumUp).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 27 }), 5);
+    edited = true;
+    rerender(view(NOW + HOUR));
+    await waitFor(() => expect(sumUp).toHaveBeenCalledTimes(2));
+  });
+
+  it("never folds the comment that waits for you, or a short discussion", () => {
+    const waits = long(22, 13, "you");
+    const third = waits.comments[2] as ItemComment;
+    open({ ...waits, comment: { ...waits.comment, id: third.id } }, never);
+    expect(said()).toContain("Said 1");
+    cleanup();
+    open(long(23, 10), never);
+    expect(said()).toHaveLength(10);
+    expect(screen.queryByRole("button", { name: /earlier messages/ })).toBeNull();
+  });
+
+  it("says why Claude couldn't sum it up, and asks again; and says nothing when Settings has it read none", async () => {
+    const sumUp = vi.fn<() => Promise<Summary | null>>();
+    sumUp.mockRejectedValueOnce(new Error("out of usage")).mockResolvedValueOnce(null);
+    open(long(24, 13), sumUp);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Claude couldn't sum up the 5 earlier messages: out of usage",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(sumUp).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(/^Claude is summing up/)).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Show 5 earlier messages/ })).toBeTruthy();
   });
 });
