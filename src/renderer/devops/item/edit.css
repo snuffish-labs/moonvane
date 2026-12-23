@@ -39,6 +39,37 @@ textarea.kd-edit-field {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+.kd-conflict {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-3);
+  background: var(--error-surface);
+}
+.kd-conflict-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+}
+.kd-conflict-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--sidebar)), 1fr));
+  gap: var(--space-4);
+}
+.kd-conflict-version {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+}
+.kd-conflict-version > p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .kd-edit-actions {
   display: flex;
   flex-wrap: wrap;

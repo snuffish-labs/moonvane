@@ -1,0 +1,68 @@
+// What you wrote in an item's text that has changed in Azure DevOps since you began (plan DO13, board item-conflict).
+
+import { Button } from "../../../ui/components/Button.js";
+import { StatusRing } from "../../../ui/components/StatusRing.js";
+import { bothOf, type Part, versionsOf } from "./both.js";
+import { CALLED, type Edits, typedOf } from "./Edit.js";
+import { wordsOf } from "./RichText.js";
+
+function Version({ title, parts }: { title: string; parts: Part[] }) {
+  return (
+    <div className="kd-conflict-version">
+      <h4 className="kd-item-caps">{title}</h4>
+      <p>
+        {parts.map(({ text, differs }, i) =>
+          // biome-ignore lint/suspicious/noArrayIndexKey: a part's place in its text is its identity.
+          differs ? <strong key={i}>{text}</strong> : <span key={i}>{text}</span>,
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** Both texts where they differ, and the three ways on. Nothing is sent from here but by the sheet. */
+export function Conflict({ edits }: { edits: Edits }) {
+  const { editing, onEditing, now, at, save } = edits;
+  if (!editing) return null;
+  const { what, item, typed } = editing;
+  const theirs = typedOf(what, now);
+  // One that can't be edited here still shows by its words.
+  const text = what === "title" ? null : now[what];
+  const versions = versionsOf(typed, theirs ?? (text ? wordsOf(text) : ""));
+  const both = () => {
+    if (theirs !== null)
+      onEditing(() => ({ what, item: now, typed: bothOf(typedOf(what, item) ?? "", typed, theirs) }));
+  };
+  return (
+    <section className="kd-conflict" aria-label="It changed while you wrote">
+      <p className="kd-conflict-head" role="alert">
+        <StatusRing state="error" size={14} />
+        <b>The {CALLED[what]} changed in Azure DevOps while you wrote</b>
+      </p>
+      <div className="kd-conflict-versions">
+        <Version title="Yours, not saved" parts={versions.mine} />
+        <Version title="Theirs, in Azure DevOps" parts={versions.theirs} />
+      </div>
+      <div className="kd-edit-actions">
+        <Button variant="primary" kbd="↵" onClick={() => onEditing(() => undefined)}>
+          Keep theirs
+        </Button>
+        {theirs !== null && (
+          <Button
+            ref={(el) => {
+              at.current = el;
+            }}
+            variant="secondary"
+            kbd="I"
+            onClick={both}
+          >
+            Edit both together
+          </Button>
+        )}
+        <Button variant="secondary" onClick={save}>
+          Save mine over it…
+        </Button>
+      </div>
+    </section>
+  );
+}

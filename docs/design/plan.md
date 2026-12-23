@@ -1165,7 +1165,7 @@ Sending, always after an approval:
 - ✓ **DO12.** Move a work item from its page and the board
   ([#1131](https://github.com/snuffish-labs/moonvane/issues/1131)).
 
-- **DO13.** Edit a work item's text, and see its history
+- ✓ **DO13.** Edit a work item's text, and see its history
   ([#1132](https://github.com/snuffish-labs/moonvane/issues/1132)).
 
 - **DO14.** Hold approved changes while offline
