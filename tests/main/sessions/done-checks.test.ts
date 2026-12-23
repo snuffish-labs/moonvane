@@ -66,6 +66,15 @@ describe("how done sessions were checked", () => {
     expect(noted).toEqual([]);
   });
 
+  it("has nothing to check of a coordinator you marked done", async () => {
+    transcript(...EDIT, ...TEST);
+    const { checks, noted } = setup({ done: true, coordinator: { mode: null, model: null } });
+    checks.look();
+    checks.turnEnded("1");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(noted).toEqual([]);
+  });
+
   it("reads again when a done session ends a turn", async () => {
     transcript(...EDIT, ...TEST);
     const { checks, noted } = setup();

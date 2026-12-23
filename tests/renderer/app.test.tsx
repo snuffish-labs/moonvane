@@ -185,7 +185,7 @@ describe("starting a session", () => {
     fireEvent.change(message, { target: { value: "Fix the login" } });
     expect(start).not.toHaveBeenCalled();
     await act(async () => void fireEvent.keyDown(message, { key: "Enter" }));
-    expect(start).toHaveBeenCalledWith("/work/a", undefined, undefined, undefined);
+    expect(start).toHaveBeenCalledWith("/work/a", undefined, undefined, undefined, false);
 
     await w.list([...two, info("c", { state: "starting" })]);
     expect(front()).toBe("Session c");
@@ -210,9 +210,71 @@ describe("starting a session", () => {
     expect(await title()).toBe("Start #9108 in shop?");
     expect(screen.getByText("from #9108")).toBeTruthy();
     await act(async () => void fireEvent.keyDown(within(await newSession()).getByRole("textbox"), { key: "Enter" }));
-    expect(start).toHaveBeenCalledWith("/work/shop", undefined, undefined, { organization, id, project, title: name });
+    expect(start).toHaveBeenCalledWith(
+      "/work/shop",
+      undefined,
+      undefined,
+      { organization, id, project, title: name },
+      false,
+    );
     await w.list([...two, info("c")]);
     await waitFor(() => expect(w.heard.at(-1)?.[1].text).toContain("Which language?"));
+  });
+
+  it("gives the message to the coordinator the folder's repository has, and shows it, while Coordinate is on", async () => {
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    const start = vi.fn(async () => "b");
+    const w = await open({ sessions: [info("a"), coordinator] }, { start });
+    await press("n", { ctrlKey: true });
+    fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Do #4211" } });
+    await click("Coordinate", await newSession());
+    await click(/^Send/, await newSession());
+    expect(start).toHaveBeenCalledExactlyOnceWith("/work/a", undefined, undefined, undefined, true);
+    expect(front()).toBe("Session b");
+    await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text: "Do #4211" }]));
+    // The next message is an ordinary session's again.
+    await press("n", { ctrlKey: true });
+    const next = within(await newSession()).getByRole("button", { name: "Coordinate" });
+    expect(next.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("has no Review and no Hand off on a coordinator, also when another session's Review tab was open", async () => {
+    const write = vi.fn(() => new Promise<never>(() => undefined));
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    await open({ sessions: [info("a"), coordinator] }, { handoff: { write } });
+    await act(async () => void fireEvent.click(row("Session a")));
+    await press("R", { ctrlKey: true, shiftKey: true });
+    const reviewShown = () => document.querySelector(".kd-window-review:not([hidden])") !== null;
+    expect(reviewShown()).toBe(true);
+    await act(async () => void fireEvent.click(row("Session b")));
+    expect(reviewShown()).toBe(false);
+    expect(screen.queryByRole("button", { name: /^Review/ })).toBeNull();
+    await press("H", { ctrlKey: true, shiftKey: true });
+    expect(write).not.toHaveBeenCalled();
+    // The key does nothing here, rather than turning the other session's Review tab off out of sight.
+    await press("R", { ctrlKey: true, shiftKey: true });
+    await act(async () => void fireEvent.click(row("Session a")));
+    expect(reviewShown()).toBe(true);
+  });
+
+  it("offers to open a past surface in the session shown last, and not in a coordinator", async () => {
+    const { surface } = parseAndValidateSurface('surface "pick" title="Pick one" slot=stage { text "Body" }');
+    if (!surface) throw new Error("Invalid test DSL");
+    const past = { sessionId: "p", title: "Old work", cwd: "/work/a", lastModified: 1, gitBranch: null };
+    const history = {
+      list: async () => [{ ...past, screens: 1, decisions: 0, repository: "/work/a" }],
+      screens: async () => [{ sessionId: "p", file: "/work/a/pick.json", at: 2, surfaceId: "pick", surface }],
+    };
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    await open({ sessions: [info("a"), coordinator] }, { history });
+    const shownFrom = async (name: string) => {
+      await act(async () => void fireEvent.click(row(name)));
+      await press("y", { ctrlKey: true });
+      await screen.findByRole("button", { name: "Open in a new session" });
+      return screen.queryAllByRole("button", { name: /^Open in “/ }).map((b) => b.textContent);
+    };
+    expect(await shownFrom("Session a")).toEqual(["Open in “Session a”"]);
+    expect(await shownFrom("Session b")).toEqual([]);
   });
 
   it("says when a work item is read too late to start from, and doesn't keep saying that it is being read", async () => {

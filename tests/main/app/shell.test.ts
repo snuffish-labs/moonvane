@@ -60,7 +60,7 @@ describe("shell.ts", () => {
   it("restarts a session with the launch's settings, resuming it in place instead of where it first started", () => {
     const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
     const resume = (extra: string[]) =>
-      sessionArgs(extra, { resume: id, mode: null, model: null, from: null, readOnly: false });
+      sessionArgs(extra, { resume: id, mode: null, model: null, from: null, readOnly: false, coordinator: false });
     expect(resume(["--permission-mode", "plan", "--brief", "Fix it", "--return-to=desktop"])).toEqual([
       "--permission-mode",
       "plan",
@@ -80,24 +80,42 @@ describe("shell.ts", () => {
         model: null,
         from: id,
         readOnly: false,
+        coordinator: false,
       }),
     ).toEqual(["--return-to=desktop", "--fork", id]);
   });
 
   it("starts a read-only session in its own folder, not where the launch starts", () => {
-    const start = { resume: null, mode: null, model: null, from: null, readOnly: true };
+    const start = { resume: null, mode: null, model: null, from: null, readOnly: true, coordinator: false };
     expect(sessionArgs(["--fork", "abc", "--return-to=desktop"], start)).toEqual([
       "--return-to=desktop",
       "--read-only",
     ]);
   });
 
+  it("starts a coordinator as one, in no mode and on no model the launch asked for", () => {
+    const start = { resume: null, mode: null, model: null, from: null, readOnly: false, coordinator: true };
+    const extra = ["--permission-mode", "auto", "--model=opus", "--brief", "Fix it", "--return-to=desktop"];
+    expect(sessionArgs(extra, start)).toEqual(["--return-to=desktop", "--coordinator"]);
+    const id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+    expect(sessionArgs([], { ...start, resume: id })).toEqual(["--resume", id, "--coordinator"]);
+  });
+
   it("starts a session in the sheet's mode and model instead of the launch's, and passes the launch's on otherwise", () => {
     const extra = ["--permission-mode", "plan", "--brief", "Fix it"];
-    expect(sessionArgs(extra, { resume: null, mode: null, model: null, from: null, readOnly: false })).toEqual(extra);
-    expect(sessionArgs(extra, { resume: null, mode: "acceptEdits", model: null, from: null, readOnly: false })).toEqual(
-      ["--brief", "Fix it", "--permission-mode", "acceptEdits"],
-    );
+    expect(
+      sessionArgs(extra, { resume: null, mode: null, model: null, from: null, readOnly: false, coordinator: false }),
+    ).toEqual(extra);
+    expect(
+      sessionArgs(extra, {
+        resume: null,
+        mode: "acceptEdits",
+        model: null,
+        from: null,
+        readOnly: false,
+        coordinator: false,
+      }),
+    ).toEqual(["--brief", "Fix it", "--permission-mode", "acceptEdits"]);
     expect(
       sessionArgs(["--model", "opus", "--brief", "Fix it"], {
         resume: null,
@@ -105,6 +123,7 @@ describe("shell.ts", () => {
         model: "sonnet",
         from: null,
         readOnly: false,
+        coordinator: false,
       }),
     ).toEqual(["--brief", "Fix it", "--model", "sonnet"]);
     expect(modelOf(undefined)).toBeNull();
@@ -156,7 +175,7 @@ describe("shell.ts", () => {
       return join(home, name);
     };
     const [asked, unasked, teammates] = [folder("asked"), folder("unasked"), folder("teammates")];
-    let listed = [{ cwd: asked }, { cwd: unasked }, { cwd: teammates, readOnly: true }];
+    let listed = [{ cwd: asked }, { cwd: unasked }, { cwd: teammates, readOnly: true, coordinator: false }];
     const known = new KnownFolders(() => listed);
     expect(known.check(asked, home)).toBe(asked);
     expect(known.check(teammates, home)).toBe(teammates);

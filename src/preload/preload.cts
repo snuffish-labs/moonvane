@@ -73,8 +73,14 @@ function subscribe(
 const bridge: MoonVaneBridge = {
   connect: (id) => ipcRenderer.send("session:connect", id),
   sessions: (fn) => subscribe("sessions:changed", "sessions:list", fn),
-  start: (cwd, mode, model, item) =>
-    ipcRenderer.invoke("session:start", { cwd, mode: mode ?? null, model: model ?? null, item: item ?? null }),
+  start: (cwd, mode, model, item, coordinate) =>
+    ipcRenderer.invoke("session:start", {
+      cwd,
+      mode: mode ?? null,
+      model: model ?? null,
+      item: item ?? null,
+      coordinate: coordinate ?? false,
+    }),
   pathOf: (file) => {
     const path = webUtils.getPathForFile(file);
     // Main starts sessions only in folders it knows: this is how it learns of one the user dropped.

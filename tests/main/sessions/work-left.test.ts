@@ -85,13 +85,18 @@ describe("WorkLeft", () => {
     ...more,
   });
 
-  it("reads a shared folder once and no read-only one, then again on a timer only while in front", async () => {
+  it("reads a shared folder once and no read-only one's or coordinator's, then again on a timer only while in front", async () => {
     vi.useFakeTimers();
     let front = true;
     const read = vi.fn(async (_cwd: string) => ({ files: 1, commits: 0 }));
     const note = vi.fn();
     const left = new WorkLeft({
-      sessions: () => [session("1", "/a"), session("2", "/a"), session("3", "/pull", { readOnly: true })],
+      sessions: () => [
+        session("1", "/a"),
+        session("2", "/a"),
+        session("3", "/pull", { readOnly: true }),
+        session("4", "/b", { coordinator: { mode: null, model: null } }),
+      ],
       read,
       note,
       failed: vi.fn(),
