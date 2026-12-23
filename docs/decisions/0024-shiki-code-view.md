@@ -1,6 +1,6 @@
 # 0024. Code is coloured by Shiki and shown in one code view
 
-- **Status:** Accepted; the eight roles are thirteen since [0072](0072-thirteen-code-roles.md)
+- **Status:** Accepted; the eight roles are thirteen since [0073](0073-thirteen-code-roles.md)
 - **Date:** 2026-12-17
 
 ## Context

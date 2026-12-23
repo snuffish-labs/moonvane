@@ -36,7 +36,7 @@ const GRAMMARS: Record<string, Grammar> = {
 };
 
 // The innermost scope a rule names gives a token its colour, and the longest name wins for one scope; the order here
-// is DESIGN.md's. A variable has no rule, so it stays plain (decision 0072).
+// is DESIGN.md's. A variable has no rule, so it stays plain (decision 0073).
 const ROLES: [CodeRole, string[]][] = [
   ["keyword", ["keyword", "storage", "markup.heading", "entity.name.section"]],
   ["keyword", ["keyword.operator.new", "keyword.operator.expression", "keyword.operator.logical.python"]],
