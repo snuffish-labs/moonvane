@@ -5,12 +5,14 @@ import type {
   Discussions,
   Inbox,
   ItemHistory,
+  Moved,
   NewComment,
   PullIteration,
   PullThread,
   PushRead,
   SprintFound,
   StandUp,
+  StateChoice,
   ThreadSuggestion,
   Work,
   WorkItemDetails,
@@ -56,6 +58,10 @@ export type BridgeData = {
   histories?: Record<number, ItemHistory>;
   /** What Claude found of the criteria of some of them, an hour or so ago. */
   checks?: Record<number, CriteriaCheck>;
+  /** Where a work item can go; refused without it. */
+  states?: StateChoice[];
+  /** What Azure DevOps says to a move; refused without it. */
+  itemMoved?: Moved;
   /** Reviewers' new comments on your own pull requests; none without it. */
   comments?: NewComment[];
   diffs: FileDiff[];
@@ -380,8 +386,8 @@ export function installBridge(data: BridgeData): void {
       picture: refused,
       start: async () => ({ folder: null, discussions: true }),
       comment: refused,
-      states: refused,
-      move: refused,
+      states: async () => data.states ?? refused(),
+      move: async () => data.itemMoved ?? refused(),
     },
     search: { find: async () => null, more: refused },
     pulls: {

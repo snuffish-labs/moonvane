@@ -43,8 +43,8 @@
 .kd-item-head > :not(.kd-item-title) {
   flex: none;
 }
-.kd-item-head > :last-child:not(.kd-item-mono) {
-  margin-left: auto;
+.kd-item-head > .kd-item-mono {
+  margin-right: auto;
 }
 .kd-item-head > a {
   text-decoration: none;

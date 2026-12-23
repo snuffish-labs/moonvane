@@ -30,13 +30,13 @@ export type Drafting = {
 };
 
 /** Everyone the item and its discussion show, whom a comment can name. */
-function peopleOf(item: WorkItemDetails, comments: readonly ItemComment[]): Person[] {
+export function peopleOf(item: WorkItemDetails, comments: readonly ItemComment[]): Person[] {
   return [item.createdBy, item.assigned, ...comments.map((c) => c.author)].flatMap((p) =>
     p?.id ? [{ id: p.id, name: p.name }] : [],
   );
 }
 
-const sendKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey);
+export const sendKey = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey);
 
 export function Reply(
   props: Drafting & {
@@ -155,6 +155,18 @@ function Marked({ text, mentions }: { text: string; mentions: Mention[] }) {
   );
 }
 
+/** Whom a comment names, and what they get. */
+export function Named({ mentions }: { mentions: Mention[] }) {
+  const named = [...new Set(mentions.map((m) => `@${m.name}`))];
+  if (named.length === 0) return "Nobody";
+  return (
+    <>
+      <b>{new Intl.ListFormat("en").format(named)}</b>, who {named.length === 1 ? "gets" : "get"} an email from Azure
+      DevOps
+    </>
+  );
+}
+
 /** Mounted while open (board item-send). It sends what it showed when it opened, also when the item is read meanwhile. */
 function SendSheet(
   props: Omit<Drafting, "draft"> & {
@@ -223,7 +235,6 @@ function SendSheet(
     if (!e.repeat) send();
   };
 
-  const named = [...new Set(mentions.map((m) => `@${m.name}`))];
   const title = `Comment on #${item.id}`;
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose("unsent")}>
@@ -247,14 +258,7 @@ function SendSheet(
             </dd>
             <dt>Mentions</dt>
             <dd>
-              {named.length === 0 ? (
-                "Nobody"
-              ) : (
-                <>
-                  <b>{new Intl.ListFormat("en").format(named)}</b>, who {named.length === 1 ? "gets" : "get"} an email
-                  from Azure DevOps
-                </>
-              )}
+              <Named mentions={mentions} />
             </dd>
           </dl>
           {answer && (

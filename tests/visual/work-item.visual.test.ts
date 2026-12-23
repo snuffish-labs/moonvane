@@ -12,7 +12,7 @@ import type {
 import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 
 /**
@@ -308,6 +308,17 @@ it.each([
       sessions: [session("1", "Retry worker", true), session("2", "Stop retries on cancel")],
       waiting: [],
       inbox: { state: "signed-out" },
+      states: [
+        { name: "New", category: "proposed" },
+        { name: "Active", category: "inProgress" },
+        { name: "Resolved", category: "resolved" },
+        { name: "Closed", category: "finished" },
+      ],
+      itemMoved: {
+        ...{ state: "refused", mayNot: null },
+        error: "TF401320: Rule Error for field Resolved Reason. Error code: Required, HasValues, InvalidEmpty.",
+        asks: [{ field: "Shop.ResolvedReason", name: "Resolved Reason", values: ["Fixed", "As designed"] }],
+      },
       work,
       items: Object.fromEntries(Object.values(ITEMS).map((item) => [item.id, item])),
       checks: { 9012: CHECK },
@@ -329,8 +340,8 @@ it.each([
       await window.addScriptTag({ content: axe.source });
       return window;
     };
-    const check = async (window: Page, name: string) => {
-      const results = (await window.evaluate("axe.run(document)")) as axe.AxeResults;
+    const check = async (window: Page, name: string, of = "html") => {
+      const results = (await window.evaluate(`axe.run("${of}")`)) as axe.AxeResults;
       for (const v of results.violations)
         if (v.impact === "serious" || v.impact === "critical")
           wrong.push(`${name}: ${v.id} ${v.nodes.map((n) => n.target).join(", ")}`);
@@ -370,6 +381,23 @@ it.each([
         await check(window, "the sheet");
         await window.keyboard.press("Escape");
         await window.keyboard.press("Escape");
+        await window.keyboard.press("m");
+        await window.getByRole("menuitem", { name: /Resolved/ }).waitFor();
+        await window.screenshot({ path: resolve(shots, `item-move-1440-${mode}.png`) });
+        await check(window, "the states");
+        await window.keyboard.press("3");
+        await window.getByRole("textbox", { name: "Comment" }).fill("The retries are in !1493 and tested, @Anna L.");
+        await window.screenshot({ path: resolve(shots, `item-moving-1440-${mode}.png`) });
+        // Not the page under it, whose keys the sheet has: axe asks for some there.
+        await check(window, "the move", ".kd-sheet");
+        await window.keyboard.press("Meta+Enter");
+        await window.getByRole("combobox", { name: "Resolved Reason" }).waitFor();
+        await window.screenshot({ path: resolve(shots, `item-refused-1440-${mode}.png`) });
+        await check(window, "the refused move", ".kd-sheet");
+        await window.keyboard.press("Escape");
+        await vi.waitFor(async () =>
+          expect(await window.evaluate(() => document.activeElement?.textContent)).toBe("ActiveM"),
+        );
       }
       await window.keyboard.press("Escape");
     }
