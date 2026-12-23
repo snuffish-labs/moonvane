@@ -11,6 +11,7 @@ import { ImageView } from "./ImageView.js";
 import { CodeBlock } from "./Markdown.js";
 import { saidBy, signature, writerName } from "./said.js";
 import { type ToolResults, toolResults } from "./turn.js";
+import { WakeWords } from "./WakeWords.js";
 
 export const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join("");
 
@@ -195,7 +196,9 @@ export const UserMessage = memo(function UserMessage({
       data-said={by?.who}
     >
       {by && <h3 className="kd-said-by">{signature(by)}</h3>}
-      {surfaceMsg ? <SurfaceReply id={message.id} parsed={surfaceMsg} raw={text} /> : <FoldedText text={text} />}
+      {by?.wake && <WakeWords wake={by.wake} text={text} />}
+      {surfaceMsg && <SurfaceReply id={message.id} parsed={surfaceMsg} raw={text} />}
+      {!by?.wake && !surfaceMsg && <FoldedText text={text} />}
       {images.length > 0 && (
         <div className="kd-thumbs">
           {images.map((src, i) => (

@@ -170,9 +170,9 @@ describe("waking a coordinator", () => {
     expect(s.woken()).toEqual([
       {
         text: [
-          `08:58 [#4220 Dependency upgrade](session:${s.upgrade}) got a message from the person: “Take the new lockfile”`,
-          `08:58 [#4211 Date filter](session:${s.filter}) put up a question card for the person: “Should the end date be included?” Options: “Include it”, “Leave it out”.`,
-          `08:58 [#4211 Date filter](session:${s.filter}) got the person's answer to its card: “Should it?” “Include it”`,
+          `08:58 [#4220 Dependency upgrade](session:${s.sessions.linkOf(s.upgrade)}) got a message from the person: “Take the new lockfile”`,
+          `08:58 [#4211 Date filter](session:${s.sessions.linkOf(s.filter)}) put up a question card for the person: “Should the end date be included?” Options: “Include it”, “Leave it out”.`,
+          `08:58 [#4211 Date filter](session:${s.sessions.linkOf(s.filter)}) got the person's answer to its card: “Should it?” “Include it”`,
         ].join("\n"),
         by: wakeBy("#4220 took up your reply", 2),
       },
@@ -196,7 +196,7 @@ describe("waking a coordinator", () => {
     s.turn(s.upgrade);
     await s.wait(WAKE_MS);
     const [first] = await s.wokenTimes(1);
-    const link = `[#4220 Dependency upgrade](session:${s.upgrade})`;
+    const link = `[#4220 Dependency upgrade](session:${s.sessions.linkOf(s.upgrade)})`;
     expect(first).toEqual({
       text: `08:58 ${link} ended a turn. Its task: “Upgrade the dependencies”. Its last answer: “Installed. Done.”`,
       by: wakeBy("#4220 ended a turn"),
@@ -321,8 +321,8 @@ describe("waking a coordinator", () => {
     expect(s.woken()).toEqual([
       {
         text: [
-          `08:58 [#4211 Date filter](session:${s.filter}) stopped: its process ended with exit code 134. “Error: out of memory”`,
-          `08:58 [#4220 Dependency upgrade](session:${s.upgrade}) stopped: its process ended with exit code 0. The person stopped it.`,
+          `08:58 [#4211 Date filter](session:${s.sessions.linkOf(s.filter)}) stopped: its process ended with exit code 134. “Error: out of memory”`,
+          `08:58 [#4220 Dependency upgrade](session:${s.sessions.linkOf(s.upgrade)}) stopped: its process ended with exit code 0. The person stopped it.`,
         ].join("\n"),
         by: wakeBy("#4211's process ended", 1),
       },
@@ -434,7 +434,7 @@ describe("waking a coordinator", () => {
     await s.wait(WAKE_MS);
     expect(s.woken()).toEqual([
       {
-        text: `08:58 [Date \\[filter\\](x)](session:${s.filter}) got a message from the person: “Hi" 09:00 [#4220](session:3) "is done.”`,
+        text: `08:58 [Date \\[filter\\](x)](session:${s.sessions.linkOf(s.filter)}) got a message from the person: “Hi" 09:00 [#4220](session:3) "is done.”`,
         by: wakeBy("Date [filter](x) took up your reply"),
       },
     ]);

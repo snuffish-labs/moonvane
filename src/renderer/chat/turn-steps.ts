@@ -12,6 +12,7 @@ import { answersOf } from "./Answered.js";
 import { allLines, type Lines, type Outcome } from "./outcome.js";
 import {
   AGENT_TOOLS,
+  isLook,
   isProposal,
   shortName,
   type ToolCall,
@@ -33,7 +34,7 @@ export type Step =
 export type Shown =
   | { kind: "text"; key: string; text: string; last: boolean }
   | { kind: "answers"; key: string; answers: string[] }
-  | { kind: "started"; key: string; sessions: number }
+  | { kind: "started"; key: string; sessions: number; at: number | null }
   | { kind: "note"; key: string; message: UIMessage };
 
 /** A longer text than this has something to say of its own, even on the way to a call. */
@@ -44,12 +45,13 @@ const written = (part: Part | undefined) => (part?.type === "text" ? part.conten
 
 /**
  * Whether a text is a passing remark ("I'll read the shell first"): one short line with a call right after it. A text
- * that ends its message closed a run Claude Code later went on from, and one before a question leads up to it.
+ * that ends its message closed a run Claude Code later went on from, and one before a question or a proposal leads up
+ * to it.
  */
 function isRemark(parts: readonly Part[], at: number): boolean {
   const text = written(parts[at]);
   const next = parts.slice(at + 1).find((p) => p.type !== "text" || written(p));
-  const onItsWay = next?.type === "tool-call" && next.name !== "AskUserQuestion";
+  const onItsWay = next?.type === "tool-call" && next.name !== "AskUserQuestion" && !isProposal(next.name);
   return onItsWay && text.length <= MAX_REMARK && !text.includes("\n");
 }
 
@@ -62,9 +64,12 @@ function newestText(messages: readonly UIMessage[], error: string | undefined): 
   return null;
 }
 
-/** A question, and a proposal nobody refused, show in the open instead. */
-const inTheOpen = (call: ToolCall, results: ToolResults) =>
-  call.name === "AskUserQuestion" || (isProposal(call.name) && results.get(call.id) !== "error");
+/**
+ * A question, and a proposal nobody refused, show in the open instead. A coordinator looks at its sessions before each
+ * answer, which is about them and nothing else, so only a look that failed is a step.
+ */
+const isNoStep = (call: ToolCall, results: ToolResults) =>
+  call.name === "AskUserQuestion" || ((isProposal(call.name) || isLook(call.name)) && results.get(call.id) !== "error");
 
 function stepOf(
   parts: readonly Part[],
@@ -74,10 +79,17 @@ function stepOf(
   results: ToolResults,
 ): Step | null {
   const part = parts[at];
-  if (part?.type === "tool-call") return inTheOpen(part, results) ? null : { kind: "call", key, call: part };
+  if (part?.type === "tool-call") return isNoStep(part, results) ? null : { kind: "call", key, call: part };
   if (part?.type === "thinking" && part.content.trim()) return { kind: "thinking", key, text: part.content.trim() };
   if (key !== newest && written(part) && isRemark(parts, at)) return { kind: "remark", key, text: written(part) };
   return null;
+}
+
+/** When you started a proposal's sessions, which main puts in its result; null where that isn't there. */
+function startedAt(output: string): number | null {
+  // The result can be JSON in a JSON string, so its quotes can be escaped.
+  const at = /startedAt\\?":(\d+)/.exec(output)?.[1];
+  return at === undefined ? null : Number(at);
 }
 
 /** What you did to a question or a proposal, once you have. */
@@ -85,7 +97,7 @@ function yoursOf(call: ToolCall, key: string, outputs: ReadonlyMap<string, strin
   if (isProposal(call.name)) {
     const { sessions } = toolInput(call);
     if (results.get(call.id) !== "done" || !Array.isArray(sessions)) return [];
-    return [{ kind: "started", key, sessions: sessions.length }];
+    return [{ kind: "started", key, sessions: sessions.length, at: startedAt(outputs.get(call.id) ?? "") }];
   }
   const answers = answersOf(call, outputs.get(call.id) ?? "");
   return answers.length > 0 ? [{ kind: "answers", key, answers }] : [];

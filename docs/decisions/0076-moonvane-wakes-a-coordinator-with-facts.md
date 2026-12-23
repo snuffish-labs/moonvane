@@ -40,7 +40,11 @@ Main already hears of every turn, card, answer and exit.
   in a second conversation, and Needs you's Earlier leaves it out for the same reason. The coordinator can't answer an
   approval, so it has no use for more than the tool's name. The note on a denial stays out too: it is about the command.
 - **The conversation keeps when it was woken.** Each wake is stored with its first fact and its time, by message id.
-  The window counts and quotes from there, and no second record can disagree with it.
+  The window quotes from there, so no second record can disagree with it. Main counts the wakes, beside the coordinator's
+  turns and tokens: the window has only the newest part of a long conversation.
+- **A link holds a name of its own, not a session's id.** Ids start again at 1 each launch, so a link from before a restart
+  would open another session. A session gets eight random hex digits the first time a coordinator is told of it, and keeps
+  them. Counting ids on over launches would do too, but each has a log file by its id, and those would pile up.
 - **A wake doesn't alert.** The end of the turn on it doesn't turn the Dock icon to done. A session's card alerts as it always did.
 
 ## Consequences
@@ -53,6 +57,4 @@ Main already hears of every turn, card, answer and exit.
   returns them too.
 - Facts are kept in memory. What wasn't told when MoonVane quits is gone; what a coordinator hears at the next launch
   is CO12's.
-- A link holds a session's id, and ids start again at 1 each launch, so a link from before a restart can name another
-  session. The prompt has the coordinator take ids from the newest wake. The step that draws the links has to keep an
-  old one from opening the wrong session.
+- A link to a session that is gone is plain text, and stays so.

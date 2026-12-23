@@ -77,6 +77,7 @@ const isWriting = (call: ToolCall) => call.state === "awaiting-input" || call.st
 /** What a running call does, in Claude's own words where it gave some: `Running the tests`, else `Running Bash`. */
 export function nowDoing(call: ToolCall): string {
   if (isProposal(call.name)) return isWriting(call) ? "Writing the briefs" : "Starting the sessions";
+  if (isLook(call.name)) return "Looking at the sessions";
   // Only these tools' description says what the call does; an issue tracker's is the whole issue.
   const own = call.name === "Bash" || AGENT_TOOLS.has(call.name) ? text(toolInput(call).description) : undefined;
   return own ? cut(own) : `Running ${shortName(call.name)}`;
@@ -156,6 +157,9 @@ export function turnResult(turn: Turn): { key: string; source: string } | null {
 
 /** The tool a coordinator proposes sessions with, however its server is named before it. */
 export const isProposal = (name: string) => shortName(name) === "start_sessions";
+
+/** The tools a coordinator looks at its repository's sessions with. */
+export const isLook = (name: string) => /^mcp__moonvane-coordinator__(list_sessions|read_session)$/.test(name);
 
 /**
  * What a coordinator wrote over the sessions it proposes, as `turnResult` gives a turn's title, while it is the turn's

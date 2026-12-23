@@ -3,12 +3,13 @@ import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { Waiting } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
-import type { WatchWaits } from "../chat/ChatColumn.js";
+import type { ChatColumnProps, WatchWaits } from "../chat/ChatColumn.js";
 import type { EmptyActions } from "../chat/EmptySession.js";
 import type { FollowSource } from "../devops/FollowCard.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
 import type { ReviewAsk } from "../review/ReviewView.js";
 import { nameOf, rowStatus, type SessionStatus } from "../window/sessions.js";
+import { NEEDS_YOU } from "../window/Window.js";
 import { bashCommand, createSession, type SessionClient } from "./session-client.js";
 import type { SessionSettings, SessionViewHandle, SettingMsg } from "./types.js";
 
@@ -18,6 +19,7 @@ interface ViewBundle {
   mountSessionView: typeof import("./mount-session-view.js").mountSessionView;
   ChatColumn: typeof import("../chat/ChatColumn.js").ChatColumn;
   Starting: typeof import("../window/Starting.js").Starting;
+  CoordinatorChat: typeof import("../coordinator/CoordinatorChat.js").CoordinatorChat;
   CoordinatorOverview: typeof import("../coordinator/Overview.js").CoordinatorOverview;
 }
 
@@ -231,7 +233,7 @@ export class SessionViews {
     return () => this.surfaceReopeners.delete(fn);
   }
 
-  /** Calls `fn` with the id of a session that is to be shown: a row in a coordinator's overview was picked. */
+  /** Calls `fn` with the id of a session, or `NEEDS_YOU`, that is to be shown: it was picked in a coordinator's view. */
   onOpenSession(fn: (id: string) => void): () => void {
     this.sessionOpeners.add(fn);
     return () => this.sessionOpeners.delete(fn);
@@ -354,10 +356,11 @@ export class SessionViews {
       import("./mount-session-view.js"),
       import("../chat/ChatColumn.js"),
       import("../window/Starting.js"),
+      import("../coordinator/CoordinatorChat.js"),
       import("../coordinator/Overview.js"),
     ]).then(
-      ([{ mountSessionView }, { ChatColumn }, { Starting }, { CoordinatorOverview }]) => {
-        this.bundle = { mountSessionView, ChatColumn, Starting, CoordinatorOverview };
+      ([{ mountSessionView }, { ChatColumn }, { Starting }, { CoordinatorChat }, { CoordinatorOverview }]) => {
+        this.bundle = { mountSessionView, ChatColumn, Starting, CoordinatorChat, CoordinatorOverview };
         this.loading = false;
         this.place();
       },
@@ -421,7 +424,7 @@ export class SessionViews {
   }
 
   private mount(view: View, host: HTMLElement, bundle: ViewBundle): void {
-    const { mountSessionView, ChatColumn, Starting, CoordinatorOverview } = bundle;
+    const { mountSessionView, ChatColumn, Starting, CoordinatorChat, CoordinatorOverview } = bundle;
     const el = this.box(view, host);
     const id = view.snap.info.id;
     // One function for the view's life, so the card subscribes once, not on every render of the chat.
@@ -431,6 +434,8 @@ export class SessionViews {
         const own = (cards: readonly Waiting[]) => cards.filter((w) => w.sessionId === id);
         fn(new Map(own(waiting).map((w) => [w.card.id, w.since])), new Set(own(sending).map((w) => w.card.id)));
       });
+    const watchQueue = (fn: (waiting: readonly Waiting[]) => void) =>
+      bridge().needsYou.onQueue((waiting) => fn(waiting));
     const follow: FollowSource = {
       watch: (fn) => bridge().follows.onChange((offers) => fn(offers.find((o) => o.sessions.includes(id)) ?? null)),
       link: (item, pull) => bridge().items.link(item, pull),
@@ -439,6 +444,9 @@ export class SessionViews {
     };
     const review = (ask: ReviewAsk) => {
       for (const fn of this.reviewers) fn(id, ask);
+    };
+    const show = (what: string) => {
+      for (const fn of this.sessionOpeners) fn(what);
     };
     const empty: EmptyActions = {
       cwd: view.snap.info.cwd,
@@ -455,35 +463,47 @@ export class SessionViews {
         el,
         view.session,
         // The link as it is now: a session keeps the handoff it started from for its whole life.
-        (props) => (
-          <ChatColumn
-            {...props}
-            onReview={() => review("turn")}
-            empty={empty}
-            placeholder={view.snap.info.coordinator && "Write to the coordinator"}
-            handoff={view.snap.info.handoff}
-            onOpenHandoff={() => {
+        (slot) => {
+          const props: ChatColumnProps = {
+            ...slot,
+            onReview: () => review("turn"),
+            empty,
+            placeholder: view.snap.info.coordinator && "Write to the coordinator",
+            handoff: view.snap.info.handoff,
+            onOpenHandoff: () => {
               const file = view.snap.info.handoff?.file;
               if (file) for (const fn of this.handoffOpeners) fn(file);
-            }}
-            watchPhases={watchPhases}
-            watchWaits={watchWaits}
-            follow={follow}
-            onItsOwn={this.onItsOwn.has(id)}
-            onStop={(edit) => {
+            },
+            watchPhases,
+            watchWaits,
+            follow,
+            onItsOwn: this.onItsOwn.has(id),
+            onStop: (edit) => {
               for (const fn of this.ownStoppers) fn(id, edit);
-            }}
-            onWriteHandoff={() => {
+            },
+            onWriteHandoff: () => {
               for (const fn of this.handoffWriters) fn(id);
-            }}
-            askPhase={(question) => {
+            },
+            askPhase: (question) => {
               const from = view.snap.info.handoff?.from;
               return from
                 ? bridge().handoff.ask(from, question)
                 : Promise.reject(new Error("This session has no handoff"));
-            }}
-          />
-        ),
+            },
+          };
+          return view.snap.info.coordinator ? (
+            <CoordinatorChat
+              {...props}
+              views={this}
+              id={id}
+              watchQueue={watchQueue}
+              onOpen={show}
+              onNeedsYou={() => show(NEEDS_YOU)}
+            />
+          ) : (
+            <ChatColumn {...props} />
+          );
+        },
         // The name as it is now: a task Claude Code names later changes it.
         (props) => <Starting {...props} name={nameOf(view.snap.info)} retry={() => bridge().restart(id)} />,
         (path) => review(path === undefined ? "turn" : { path }),
@@ -492,16 +512,7 @@ export class SessionViews {
           await Promise.all([...this.surfaceReopeners].map((fn) => fn(view.snap.info.cwd, message)));
         },
         view.snap.info.coordinator &&
-          ((tools) => (
-            <CoordinatorOverview
-              views={this}
-              id={id}
-              tools={tools}
-              onOpen={(session) => {
-                for (const fn of this.sessionOpeners) fn(session);
-              }}
-            />
-          )),
+          ((tools) => <CoordinatorOverview views={this} id={id} tools={tools} onOpen={show} />),
       ),
     };
   }
