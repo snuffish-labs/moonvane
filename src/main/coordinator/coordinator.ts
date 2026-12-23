@@ -2,35 +2,49 @@
 // Starts them, and answers what their tools ask from what main already holds. No Electron import, so tests drive it
 // directly.
 
-import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { git } from "@moonvane/core/diff";
 import type { CoordinateCall } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { Checked } from "../../shared/test-runs.js";
-import { repositoryOf } from "../sessions/repository.js";
+import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
 import type { SessionInfo, Sessions, StartsWith } from "../sessions/sessions.js";
+import { makeWorktrees } from "./worktrees.js";
 
 /** Characters of a session's last answer `read_session` returns. */
 const LAST_ANSWER = 4000;
 
 type CoordinatorsDeps = {
   /** Null until main has made them. */
-  sessions: () => Pick<Sessions, "list" | "start" | "ensureRunning" | "send" | "working" | "claudeSession"> | null;
+  sessions: () => Pick<
+    Sessions,
+    "list" | "start" | "startFor" | "ensureRunning" | "send" | "working" | "claudeSession"
+  > | null;
   /** The name the window shows a session under. */
   nameOf: (id: string) => string;
   /** Whether a card or screen in the session waits for the user. */
   cardWaits: (id: string) => boolean;
   /** The messages of a Claude Code session, as stored on disk. */
   conversation: (claudeSession: string) => Promise<UIMessage[]>;
+  /** The profile's folder for the worktrees of the sessions it starts. */
+  worktrees: string;
 };
+
+/** A session to start: its name, the coordinator's folder and the branch it gets. */
+type NewSession = { name: string; folder: string; branch: string };
+
+/** A session that was started, in the worktree `folder`; or why it didn't run, though its row and worktree are there. */
+type StartedSession = NewSession & ({ id: string } | { error: string });
 
 /** One session as a coordinator's tools return it. */
 type SessionNow = {
   id: string;
   name: string;
   folder: string;
+  /** Whether the coordinator that asks started it. */
+  startedByYou: boolean;
   /** Null outside git, and on a detached HEAD. */
   branch: string | null;
   /** Why the branch couldn't be read; absent when it could. */
@@ -44,10 +58,6 @@ type SessionNow = {
   /** How a done session's work was checked; null when it isn't done, or edited nothing. */
   checked: string | null;
 };
-
-/** A folder's path as git writes it, so one opened through a link is the same repository; as given when it is gone. */
-const onDisk = (path: string) => (existsSync(path) ? realpathSync(path) : path);
-const repositoryIn = (folder: string) => onDisk(repositoryOf(onDisk(folder)));
 
 /**
  * Where `folder`'s coordinator runs: the repository's own folder, since a worktree goes once its branch has landed.
@@ -116,6 +126,29 @@ export class Coordinators {
     return this.start(folder, startsWith);
   }
 
+  /**
+   * Starts a session for coordinator `id` in a new worktree for each of `wanted`, in their order, in the Mode and on
+   * the Model kept with it. Rejects, with nothing made or started, when one of them can't have its worktree. One whose
+   * process then fails doesn't stop the others: it stays in the list, where Restart tries again.
+   */
+  async startSessions(id: string, wanted: readonly NewSession[]): Promise<StartedSession[]> {
+    const { cwd } = this.#coordinator(id);
+    const elsewhere = wanted.find((w) => onDisk(w.folder) !== onDisk(cwd));
+    if (elsewhere) throw new Error(`${elsewhere.name}: ${elsewhere.folder} isn't this coordinator's folder.`);
+    const folders = await makeWorktrees(this.#deps.worktrees, wanted);
+    return Promise.all(
+      folders.map(async ({ name, branch, folder }) => {
+        const started = await this.#sessions()
+          .startFor(id, folder, name)
+          .then(
+            (session) => ({ id: session }),
+            (err: unknown) => ({ error: errorOf(err) }),
+          );
+        return { name, folder, branch, ...started };
+      }),
+    );
+  }
+
   /** Answers call `ask` of session `id`, with why when it can't: the call waits for one or the other. */
   async answer(id: string, ask: number, call: CoordinateCall): Promise<void> {
     const answer = await this.#call(id, call).then(
@@ -126,29 +159,35 @@ export class Coordinators {
   }
 
   async #call(id: string, call: CoordinateCall): Promise<Record<string, unknown>> {
-    const asker = this.#sessions()
-      .list()
-      .find((s) => s.id === id);
-    if (!asker?.coordinator) throw new Error("Only a coordinator can ask about other sessions.");
-    const repository = repositoryIn(asker.cwd);
+    const repository = repositoryIn(this.#coordinator(id).cwd);
     const others = this.#sessions()
       .list()
       .filter((s) => s.id !== id && repositoryIn(s.cwd) === repository);
-    if (call.tool === "list_sessions") return { sessions: await Promise.all(others.map((s) => this.#now(s))) };
+    if (call.tool === "list_sessions") return { sessions: await Promise.all(others.map((s) => this.#now(s, id))) };
     const session = others.find((s) => s.id === call.id);
     // The same words for one that is elsewhere: another repository's sessions are none of its business.
     if (!session) throw new Error(`No open session ${call.id} in this repository.`);
     const claude = this.#sessions().claudeSession(session.id);
     const messages = claude === null ? [] : await this.#deps.conversation(claude);
-    return { ...(await this.#now(session)), lastAnswer: lastAnswerOf(messages) };
+    return { ...(await this.#now(session, id)), lastAnswer: lastAnswerOf(messages) };
   }
 
-  async #now(s: SessionInfo): Promise<SessionNow> {
+  /** Session `id`, when it is a coordinator: no other may use its tools. */
+  #coordinator(id: string): SessionInfo {
+    const asker = this.#sessions()
+      .list()
+      .find((s) => s.id === id);
+    if (!asker?.coordinator) throw new Error("Only a coordinator can ask about other sessions.");
+    return asker;
+  }
+
+  async #now(s: SessionInfo, asker: string): Promise<SessionNow> {
     const working = this.#sessions().working(s.id);
     return {
       id: s.id,
       name: this.#deps.nameOf(s.id),
       folder: s.cwd,
+      startedByYou: s.startedBy === asker,
       ...(await branchOf(s.cwd)),
       state: s.state === "running" ? (working ? "working" : "idle") : s.state,
       task: s.task ?? null,

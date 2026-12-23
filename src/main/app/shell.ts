@@ -111,10 +111,11 @@ const TAKES_VALUE = new Set(["--fork", "--brief", "--permission-mode", "--model"
  * ran in place of the flags that start it from somewhere (plan 7b), or History's `--fork` from a past one.
  * `--read-only` goes with every start of a session that may only read (decision 0050), which never starts where the
  * launch does. `--coordinator` goes with every start of a coordinator (decision 0071), which runs in no mode and on a
- * model of its own, whatever the launch asked for.
+ * model of its own, whatever the launch asked for. `--started-by-coordinator` goes with every start of a session one
+ * started. `worktreeOf` is the repository whose worktree MoonVane made the session's folder as; null for any other.
  */
-export function sessionArgs(extra: readonly string[], start: SessionStart): string[] {
-  const { resume, mode, model, from, readOnly, coordinator } = start;
+export function sessionArgs(extra: readonly string[], start: SessionStart, worktreeOf: string | null): string[] {
+  const { resume, mode, model, from, readOnly, coordinator, startedByCoordinator } = start;
   const chosen = [...(mode ? ["--permission-mode", mode] : []), ...(model ? ["--model", model] : [])];
   const drop = new Set([
     ...(resume || from || readOnly || coordinator ? START_FLAGS : []),
@@ -122,7 +123,12 @@ export function sessionArgs(extra: readonly string[], start: SessionStart): stri
     ...chosen.filter((a) => a.startsWith("--")),
   ]);
   const origin = resume ? ["--resume", resume] : from ? ["--fork", from] : [];
-  const kind = [...(readOnly ? ["--read-only"] : []), ...(coordinator ? ["--coordinator"] : [])];
+  const kind = [
+    ...(readOnly ? ["--read-only"] : []),
+    ...(coordinator ? ["--coordinator"] : []),
+    ...(startedByCoordinator ? ["--started-by-coordinator"] : []),
+    ...(worktreeOf !== null ? ["--worktree-of", worktreeOf] : []),
+  ];
   return [...without(extra, drop), ...origin, ...chosen, ...kind];
 }
 
