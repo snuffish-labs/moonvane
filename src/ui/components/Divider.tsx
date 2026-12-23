@@ -53,8 +53,8 @@ export function Divider(props: DividerProps) {
       aria-orientation={dir === "row" ? "vertical" : "horizontal"}
       aria-label={`Resize ${what}. Arrow keys move it, a double-click resets it.`}
       aria-valuenow={Math.round(value)}
-      aria-valuemin={min}
-      aria-valuemax={max}
+      aria-valuemin={Math.round(min)}
+      aria-valuemax={Math.round(max)}
       style={style}
       onKeyDown={key}
       onDoubleClick={onReset}

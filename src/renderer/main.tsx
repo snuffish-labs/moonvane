@@ -728,6 +728,7 @@ function PlanSide(props: {
   onScreens: () => void;
   onReview: () => void;
   onOpenHandoff: (file: string) => void;
+  split: boolean;
   starting: boolean;
 }) {
   const { plan, open, context, ...rest } = props;
@@ -2108,6 +2109,7 @@ function App({ views }: { views: SessionViews }) {
           <PlanSide
             plan={plan}
             open={planSide.open}
+            split={stage !== null}
             maximized={planSide.maximized}
             onMaximize={planSide.maximize}
             context={shown?.usage.context}

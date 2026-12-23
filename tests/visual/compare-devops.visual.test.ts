@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { draftOfFix } from "../../src/renderer/devops/start/item-draft.js";
 import { messageWith } from "../../src/renderer/devops/start/message.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
-import { failedBuild, MISSING, sprint51, team } from "./devops-data.js";
+import { failedBuild, MISSING, SIZES, sprint51, team } from "./devops-data.js";
 import { settingsStub } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 
@@ -56,12 +56,12 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
   },
   {
     board: "sprint-picker",
-    data: { ...base, sprint: sprint51(now) },
+    data: { ...base, sprint: sprint51(now), sprintSizes: SIZES },
     open: async (p) => {
       await toSprint(p);
       await p.getByRole("button", { name: "Open Move the monthly payout report to the new ledger here" }).click();
       await p.getByRole("button", { name: "Sprint: Sprint 51" }).click();
-      await p.getByRole("menuitem", { name: /^Sprint 52/ }).waitFor();
+      await p.getByRole("menuitem", { name: /^Sprint 52.*5 items/ }).waitFor();
     },
   },
   {

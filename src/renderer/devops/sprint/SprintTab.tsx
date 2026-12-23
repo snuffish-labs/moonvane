@@ -127,11 +127,25 @@ export function SprintPage(props: {
   /** What moves a task from the board. */
   sending: Omit<Sending, "onSent">;
   onGoTo: (id: string) => void;
+  sizes: SprintBridge["sizes"];
   onPickTeam: () => void;
   onSettings: () => void;
 }) {
-  const { state, now, place, onPlace, look, onLook, onOpen, onReadNow, sending, onGoTo, onPickTeam, onSettings } =
-    props;
+  const {
+    state,
+    now,
+    place,
+    onPlace,
+    look,
+    onLook,
+    onOpen,
+    onReadNow,
+    sending,
+    onGoTo,
+    sizes,
+    onPickTeam,
+    onSettings,
+  } = props;
   const { read, error } = state;
   const fix = error?.noAccess ? (
     <Button variant="secondary" onClick={onPickTeam}>
@@ -177,7 +191,7 @@ export function SprintPage(props: {
     <>
       <SprintView
         key={team.id}
-        nav={<SprintNav sprints={read.sprints} at={at} onGoTo={onGoTo} />}
+        nav={<SprintNav sprints={read.sprints} at={at} onGoTo={onGoTo} sizes={sizes} />}
         sprint={here}
         team={team.name}
         look={look}

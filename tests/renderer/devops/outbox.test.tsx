@@ -46,7 +46,7 @@ function View({
       onAt={setAt}
       search={{ find: never, more: never }}
       sprint={{
-        ...{ onTeam: () => () => {}, read: never, known: never, teams: never, follow: never },
+        ...{ onTeam: () => () => {}, read: never, known: never, sizes: never, teams: never, follow: never },
         ...{ onLooks: () => () => {}, look: never },
       }}
       claude={{ sessions: [], onStart: () => {}, onSession: () => {} }}

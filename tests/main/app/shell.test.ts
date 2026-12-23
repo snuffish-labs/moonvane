@@ -326,11 +326,11 @@ describe("shell.ts", () => {
     expect(pageFile("/w", "app://other/")).toBeNull();
   });
 
-  it("closing hides on macOS until the app quits, and quits elsewhere", () => {
-    expect(onWindowClose("darwin", false)).toBe("hide");
-    expect(onWindowClose("darwin", true)).toBe("quit");
-    expect(onWindowClose("win32", false)).toBe("quit");
-    expect(onWindowClose("linux", false)).toBe("quit");
+  it("closing asks to quit on macOS until the app quits, and closes elsewhere", () => {
+    expect(onWindowClose("darwin", false)).toBe("ask");
+    expect(onWindowClose("darwin", true)).toBe("close");
+    expect(onWindowClose("win32", false)).toBe("close");
+    expect(onWindowClose("linux", false)).toBe("close");
   });
 
   it("pins macOS profile and logs to MoonVane and Linux profile to moonvane, unless --user-data-dir overrides", () => {

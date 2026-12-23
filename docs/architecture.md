@@ -36,7 +36,7 @@ flowchart LR
 | Process | Lives | Job |
 | --- | --- | --- |
 | Main | As long as the app | Windows, child processes, files, git, Azure DevOps writes and the OS. The only code that imports Electron's main APIs. |
-| Main window | Until quit; closing it on macOS only hides it | Draws MoonVane's views and a native session view (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
+| Main window | Until quit; closing it quits | Draws MoonVane's views and a native session view (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
 | Settings window | While open | Reads and changes settings through its own narrow bridge. |
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces, `phase_done` and `work_done`. Each Claude Code CLI runs as a child process. |
@@ -125,9 +125,9 @@ detaches the hung handle and warns in the log so sibling sessions stay alive
 ([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)). On `stop` a session interrupts Claude
 Code's turn, but only while one runs, then ends the CLI: a CLI still starting never answers an interrupt.
 Quitting stops every session, waits up to 3 s for them to exit, then disposes the shared pool process.
-The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. On macOS, closing the
-window only hides it: sessions and their cards keep running, and the Dock icon shows the window again. Elsewhere,
-closing quits.
+The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. Closing the
+window quits. On macOS it asks first when a session is in a turn, has background work or a card waits for an answer
+([decision 0067](decisions/0067-closing-the-window-quits.md)).
 
 **Resuming.** Each host tells main which Claude Code session it runs. A restart forks the host with
 `--resume <id>`, so the conversation goes on, after a crash too, and the window reconnects by itself.
@@ -533,6 +533,7 @@ a bug nests as a task only in a team that says it is one. Working days leave out
 read level by level.
 For the current sprint it reads the team's taskboard too: its own columns and which one each task is in, or a column for
 each state of the task types when the team made none. A task that no column holds gets one by its state.
+The sprint menu asks how many items its sprints have when it opens (`sprint:sizes`).
 
 **Sync.** The class forks the sync process once a sign-in is kept and stops it at sign-out and quit. A sign-in as
 another account stops it too, and drops the inbox, before the new sign-in is kept: a sync answer on its way belonged

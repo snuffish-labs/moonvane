@@ -687,10 +687,12 @@
 
 /* The Plan pane beside the chat (board I · 1): a header, a note, then a bordered list with a row per phase. */
 .kd-plan-pane {
+  position: relative;
+  box-sizing: border-box;
   display: flex;
   flex: none;
   flex-direction: column;
-  width: min(var(--plan-pane), 55%);
+  width: var(--plan-width);
   min-width: 0;
   min-height: 0;
   border-left: var(--rule) solid var(--line);
@@ -706,6 +708,12 @@
 .kd-plan-pane[data-maximized] .kd-plan-pane-body > * {
   max-width: var(--plan-pane);
   margin-inline: auto;
+}
+/* Over the pane's edge, half of it on each side. */
+.kd-plan-divider {
+  position: absolute;
+  inset-block: 0;
+  left: calc(-1 * var(--space-1));
 }
 .kd-plan-pane:focus {
   outline: none;
@@ -725,6 +733,10 @@
   font-weight: 600;
 }
 .kd-plan-pane-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
@@ -816,6 +828,9 @@
 @media (max-width: 959px) {
   .kd-window-session > .kd-window-body:has(> .kd-plan-pane) {
     flex-direction: column;
+  }
+  .kd-divider.kd-plan-divider {
+    display: none;
   }
   .kd-plan-pane {
     width: auto;

@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { blobLines, cacheRepo } from "@moonvane/core";
-import { describe, expect, it } from "vitest";
+import { blobLines, cacheRepo, storeBlob } from "@moonvane/core";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { pullDiff, rangeOf, withLineEnds } from "../src/diff.js";
 
 const blobId = (text: string) =>
@@ -56,6 +56,21 @@ function devOps(asked: string[], blobs: Record<string, string> = {}, id = (text:
 const ref = { organization: "shop", projectId: "p1", repositoryId: "r1", id: 7 };
 
 describe("a pull request's diff", () => {
+  it("has a repository that takes blobs, also for who asks while it is being made", async () => {
+    // Git copies the template between making .git and making it a repository, so a big one holds that moment open.
+    const template = mkdtempSync(join(tmpdir(), "kd-template-"));
+    for (let i = 0; i < 2000; i += 1) writeFileSync(join(template, `${i}`), "");
+    vi.stubEnv("GIT_TEMPLATE_DIR", template);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const repo = join(mkdtempSync(join(tmpdir(), "kd-profile-")), "pull-blobs");
+    const first = cacheRepo(repo);
+    await vi.waitFor(() => expect(existsSync(join(repo, ".git"))).toBe(true), { interval: 1 });
+    expect(await storeBlob(await cacheRepo(repo), Buffer.from(OLD))).toBe(blobId(OLD));
+    expect(await first).toBe(repo);
+  });
+
   it("diffs its latest iteration's files, renames included, and fetches each blob once", async () => {
     const repo = await cache();
     const asked: string[] = [];

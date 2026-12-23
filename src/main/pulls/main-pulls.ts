@@ -291,7 +291,7 @@ export function serveDevOps<HandleEvent>(deps: ServeDevOpsDeps<HandleEvent>): vo
 /** The sprint of the team you follow, for MoonVane's page. */
 export function serveSprint(deps: {
   handle: (channel: string, fn: (...args: unknown[]) => unknown) => void;
-  devOps: Pick<AzureDevOps, "sprint" | "knownSprint" | "teams">;
+  devOps: Pick<AzureDevOps, "sprint" | "sprintSizes" | "knownSprint" | "teams">;
   settings: Pick<MainSettings, "current" | "set">;
 }): void {
   const { handle, devOps, settings } = deps;
@@ -300,6 +300,12 @@ export function serveSprint(deps: {
     if (id !== null && typeof id !== "string") throw new Error("sprint:read needs a sprint's id, or null");
     const { team } = settings.current;
     return team ? devOps.sprint(team, id) : { team: null, sprints: [], sprint: null };
+  });
+  handle("sprint:sizes", (ids) => {
+    if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string"))
+      throw new Error("sprint:sizes needs the sprints' ids");
+    const { team } = settings.current;
+    return team ? devOps.sprintSizes(team, ids) : {};
   });
   handle("sprint:known", () => {
     const { team } = settings.current;

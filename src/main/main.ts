@@ -63,7 +63,7 @@ import { dirFromArgv } from "./app/cli-launch.js";
 import { diagnostics, type Versions } from "./app/diagnostics.js";
 import { ErrorBannerQueue } from "./app/error-banner.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./app/log.js";
-import { HostRegistry, QuitSequence } from "./app/quit.js";
+import { HostRegistry, QuitSequence, quitFromClose } from "./app/quit.js";
 import {
   allowsPermission,
   appLogsDir,
@@ -445,11 +445,17 @@ async function answerPullChecks(all: Sessions, id: string, ask: number): Promise
  * Each session runs vc's session host in a utilityProcess (plan 0d1, step 2a) on Electron's own Node, so a Finder
  * launch needs no Node on PATH, and Electron reaps it when the app quits.
  */
+/** What the Dock icon and closing the window need to know of a session: whether it works. */
+function tellAlerts(id: string, msg: HostMsg): void {
+  if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn");
+  if (msg.type === "background") alerts.onBackground(id, msg.running);
+}
+
 /** A message from a session's active host about the session itself: turns, trust, spend, phase_done and title. */
 function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "ready") plans.onHostReady(id);
   if (msg.type === "turn") void reviews.turnStarted(id);
-  if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn");
+  tellAlerts(id, msg);
   if (msg.type === "trust") settingsStore.rememberTrust(msg.cwd, msg.fingerprint);
   if (msg.type === "phase-done") plans.calledDone(id);
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
@@ -597,6 +603,13 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   jumpKey: JUMP_KEY,
   jumpChannel: NEEDS_YOU_JUMP,
   isQuitting: () => quitting,
+  quitFromClose: () =>
+    void quitFromClose({
+      busySessions: () => alerts.busySessions,
+      ask: (question) => (win ? dialog.showMessageBox(win, question) : dialog.showMessageBox(question)),
+      // On the next turn: the window's close event is still being handled.
+      quit: () => setImmediate(() => app.quit()),
+    }).catch(showFailure("MoonVane couldn't ask before quitting", "asking to quit")),
   statusRingEnabled: () => settingsStore.current.statusRing,
   systemJumpEnabled: () => settingsStore.current.systemJump,
   log,

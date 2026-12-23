@@ -10,6 +10,7 @@ import type {
   SprintColumn,
   SprintItem,
   SprintName,
+  SprintSize,
   SprintWork,
   Team,
   TeamChoice,
@@ -41,6 +42,9 @@ const DESCRIBED = ["Microsoft.VSTS.Common.AcceptanceCriteria", "Microsoft.VSTS.T
 
 /** What is asked for an item above the sprint's. */
 const ABOVE = ["System.WorkItemType", "System.Title", "System.Parent"];
+
+/** What is asked for to count a sprint's items. */
+const SIZED = ["System.WorkItemType", "System.State", "System.Parent"];
 
 const CATEGORIES: Record<string, SprintCategory> = {
   Proposed: "proposed",
@@ -239,10 +243,10 @@ function workOf(item: Json, team: Team, me: string, states: Process["states"]): 
   };
 }
 
-/** Each task under the item it belongs to, however deep; one whose item isn't in the sprint is a row of its own. */
-function nest(work: Read[], tasks: Set<string>, epics: Map<number, string>): SprintItem[] {
+/** Finds the item a task belongs to, however deep; one whose item isn't in the sprint is a row of its own. */
+function rowOf<W extends Pick<Read, "id" | "type" | "parent">>(work: W[], tasks: Set<string>): (w: W) => W {
   const byId = new Map(work.map((w) => [w.id, w]));
-  const itemOf = (w: Read): Read => {
+  return (w) => {
     const seen = new Set<number>();
     let top = w;
     while (tasks.has(top.type) && !seen.has(top.id)) {
@@ -253,6 +257,11 @@ function nest(work: Read[], tasks: Set<string>, epics: Map<number, string>): Spr
     }
     return top;
   };
+}
+
+/** Each task under the item it belongs to. */
+function nest(work: Read[], tasks: Set<string>, epics: Map<number, string>): SprintItem[] {
+  const itemOf = rowOf(work, tasks);
   const rows = new Map<number, SprintItem>();
   const under: [Read, SprintWork][] = [];
   for (const w of work) {
@@ -392,6 +401,16 @@ async function boardOf(
   return [...open, ...done];
 }
 
+async function idsIn(id: string, team: Team, auth: string, get: typeof fetch): Promise<unknown[]> {
+  const links = await getJson(`${teamUrl(team)}/teamsettings/iterations/${at(id)}/workitems?${API}`, auth, get);
+  // An item under two others comes twice.
+  return [
+    ...new Set(
+      listOf(links, "workItemRelations", "items for the sprint").map((l) => (isObject(l.target) ? l.target.id : null)),
+    ),
+  ];
+}
+
 async function itemsOf(
   sprint: SprintName,
   team: Team,
@@ -399,19 +418,14 @@ async function itemsOf(
   get: typeof fetch,
 ): Promise<Pick<Sprint, "columns" | "items">> {
   const base = orgUrl(team.organization);
-  const [process, links, connection] = await Promise.all([
+  const [process, asked, connection] = await Promise.all([
     processOf(team, auth, get),
-    getJson(`${teamUrl(team)}/teamsettings/iterations/${at(sprint.id)}/workitems?${API}`, auth, get),
+    idsIn(sprint.id, team, auth, get),
     getJson(`${base}/_apis/connectionData`, auth, get),
   ]);
   const me = textOf(isObject(connection.authenticatedUser) ? connection.authenticatedUser : {}, "id", "your identity");
-  // In the backlog's order. An item under two others comes twice.
-  const ids = new Set(
-    listOf(links, "workItemRelations", "items for the sprint").map((l) => (isObject(l.target) ? l.target.id : null)),
-  );
   const coming = sprint.when === "coming";
   const fields = coming ? [...FIELDS, ...DESCRIBED] : FIELDS;
-  const asked = [...ids];
   const order = new Map(asked.map((id, i) => [id, i]));
   const work = (await batchOf(asked, fields, team, auth, get))
     .map((item) => workOf(item, team, me, process.states))
@@ -459,6 +473,35 @@ export async function readSprint(
   const { start, finish } = sprint;
   const days = start && finish ? sprintDays(start, finish, calendar, today) : null;
   return { sprints, sprint: { ...sprint, days, stillBefore: stillBefore(calendar, today), columns, items } };
+}
+
+/** How many items each of these sprints has, by its id, counted as the rows it shows. */
+export async function sprintSizes(
+  team: Team,
+  ids: readonly string[],
+  auth: string,
+  get: typeof fetch,
+): Promise<Record<string, SprintSize>> {
+  const [{ tasks, states }, sprints] = await Promise.all([
+    processOf(team, auth, get),
+    Promise.all(ids.map((id) => idsIn(id, team, auth, get))),
+  ]);
+  const read = await batchOf([...new Set(sprints.flat())], SIZED, team, auth, get);
+  const byId = new Map(read.map((item) => [item.id, item]));
+  const sizes = sprints.map((all): SprintSize => {
+    const work = all.flatMap((id) => {
+      const item = byId.get(id);
+      if (!item || typeof item.id !== "number") return [];
+      const fields = isObject(item.fields) ? item.fields : {};
+      const type = String(fields["System.WorkItemType"]);
+      const category = states.get(`${type}/${fields["System.State"]}`);
+      return category ? [{ id: item.id, type, category, parent: parentOf(fields) }] : [];
+    });
+    const itemOf = rowOf(work, tasks);
+    const rows = work.filter((w) => itemOf(w) === w);
+    return { items: rows.length, done: rows.filter((w) => w.category === "finished").length };
+  });
+  return Object.fromEntries(ids.map((id, i) => [id, sizes[i] as SprintSize]));
 }
 
 const membersUrl = (team: Team) =>

@@ -2260,6 +2260,68 @@ describe("the chat in a narrow window beside its board", () => {
   );
 });
 
+describe("a session's dividers", () => {
+  /** The board whose data shows the panel, and how narrow and wide its divider makes it in a 1200px session. */
+  const CASES = [
+    {
+      id: "stage",
+      board: "CT-open",
+      divider: /Resize surface stage/,
+      part: ".kd-session-stage-pane",
+      sizes: [336, 900],
+    },
+    { id: "plan", board: "I-Phase", divider: /Resize plan/, part: ".kd-plan-pane", sizes: [420, 920] },
+  ];
+  it.each(CASES.flatMap((c) => (["mocha", "latte"] as const).map((mode) => ({ ...c, mode }))))(
+    "drags the $id to both ends of its range in $mode, inside the window, and keeps it after a reload",
+    async ({ id, board, divider, part, sizes, mode }) => {
+      const from = BOARDS.find((b) => b.board === board);
+      if (!from) throw new Error(`No ${board} board to take the data from`);
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme: mode === "mocha" ? "dark" : "light",
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript(installBridge, from.data);
+      const show = async () => {
+        await page.goto(url);
+        await windowReady(page);
+        for (const key of from.keys) await page.keyboard.press(key);
+        await from.open(page);
+      };
+      await show();
+      const handle = page.getByRole("separator", { name: divider });
+      const box = () => page.locator(part).boundingBox();
+      const usual = await box();
+      for (const [size, to, width] of [
+        ["narrow", 1430, sizes[0]],
+        ["wide", 250, sizes[1]],
+      ] as const) {
+        const at = await handle.boundingBox();
+        if (!at) throw new Error("The divider isn't drawn");
+        await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(to, at.y + at.height / 2, { steps: 4 });
+        await page.screenshot({ path: resolve(out, `RZ-${id}-${size}-${mode}.png`) });
+        await page.mouse.up();
+        const drawn = await box();
+        expect(drawn?.width).toBeCloseTo(width ?? Number.NaN, 0);
+        expect((drawn?.x ?? 0) + (drawn?.width ?? 0)).toBeCloseTo(1440, 0);
+      }
+      await show();
+      expect((await box())?.width).toBeCloseTo(sizes[1] ?? Number.NaN, 0);
+      await handle.dblclick();
+      expect(await box()).toEqual(usual);
+      await page.close();
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
+});
+
 describe("what is maximized", () => {
   /** The board whose data shows it, its Maximize button, what then fills, and the box it fills. */
   const CASES = [

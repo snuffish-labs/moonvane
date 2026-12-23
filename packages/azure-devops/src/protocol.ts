@@ -522,6 +522,9 @@ export type SprintName = {
   when: "past" | "current" | "coming";
 };
 
+/** How many items a sprint has, and how many of them are finished. */
+export type SprintSize = { items: number; done: number };
+
 /** A team's sprint, its items in the backlog's order. */
 export type Sprint = SprintName & {
   /** Its working days before today and in all; null without dates. */

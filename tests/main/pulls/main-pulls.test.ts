@@ -467,6 +467,7 @@ describe("serveSprint IPC handlers", () => {
     const settings = { current: { team: null as typeof team | null }, set: vi.fn(async () => {}) };
     const devOps = {
       sprint: vi.fn(async () => ({ team, sprints: [], sprint: null })),
+      sprintSizes: vi.fn(async () => ({ s50: { items: 3, done: 2 } })),
       knownSprint: vi.fn(() => null),
       teams: vi.fn(async () => ({ teams: [], failures: [] })),
     };
@@ -478,6 +479,7 @@ describe("serveSprint IPC handlers", () => {
     expect(await handlers.get("sprint:team")?.()).toBeNull();
     expect(await handlers.get("sprint:read")?.(null)).toEqual({ team: null, sprints: [], sprint: null });
     expect(devOps.sprint).not.toHaveBeenCalled();
+    expect(await handlers.get("sprint:sizes")?.(["s50"])).toEqual({});
     expect(await handlers.get("sprint:known")?.()).toBeNull();
     expect(devOps.knownSprint).not.toHaveBeenCalled();
     await handlers.get("sprint:follow")?.(team);
@@ -491,6 +493,9 @@ describe("serveSprint IPC handlers", () => {
     expect(settings.set).toHaveBeenLastCalledWith("keepItem", kept);
     expect(await handlers.get("sprint:read")?.("s50")).toEqual({ team, sprints: [], sprint: null });
     expect(devOps.sprint).toHaveBeenCalledWith(team, "s50");
+    expect(await handlers.get("sprint:sizes")?.(["s50"])).toEqual({ s50: { items: 3, done: 2 } });
+    expect(devOps.sprintSizes).toHaveBeenCalledExactlyOnceWith(team, ["s50"]);
+    expect(() => handlers.get("sprint:sizes")?.([7])).toThrow("needs the sprints' ids");
     await handlers.get("sprint:known")?.();
     expect(devOps.knownSprint).toHaveBeenCalledWith(team);
     await expect(handlers.get("sprint:read")?.(7)).rejects.toThrow("needs a sprint's id");
