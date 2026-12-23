@@ -373,7 +373,7 @@ The sizes, in pixels:
 | Sidebar | 240 | 200 | 400 | The view, 720 |
 | A session's stage | 46% of the session | 28%, at least 300 | 75% | The chat, 280 |
 | A stage's surface over the pinned dock | 50% of the stage's height | 15% | 85% | |
-| Plan pane | 640, at most 55% | 420 | What the chat leaves | The chat, 280 |
+| Plan pane | 640, at most 55% | 420 | What the chat leaves | The chat, 280; a workspace split in panes, 45% |
 
 ### Workspace panes
 

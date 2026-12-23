@@ -31,6 +31,7 @@ describe("the Plan pane", () => {
   it("lists the phases: this session's with its tokens, then Next and Not started", () => {
     render(
       <PlanPane
+        split={false}
         starting={false}
         maximized={false}
         onMaximize={vi.fn()}
@@ -56,14 +57,16 @@ describe("the Plan pane", () => {
   });
 
   it.each([
-    ["a wide window", 1200, 640, 920],
-    ["a narrow one", 800, 440, 520],
+    ["a wide window", 1200, false, 640, 920],
+    ["a narrow one", 800, false, 440, 520],
+    ["a workspace split in panes", 1200, true, 640, 660],
   ])(
-    "takes its usual width in %s, and its divider moves it while the chat keeps 280px",
-    (_window, room, usual, widest) => {
+    "takes its usual width in %s, and its divider moves it while the chats keep their room",
+    (_window, room, split, usual, widest) => {
       vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(room);
       const pane = (maximized: boolean) => (
         <PlanPane
+          split={split}
           starting={false}
           maximized={maximized}
           onMaximize={vi.fn()}
@@ -81,7 +84,7 @@ describe("the Plan pane", () => {
       divider.setPointerCapture = vi.fn();
       fireEvent.pointerDown(divider, { clientX: 500 });
       fireEvent.pointerMove(divider, { clientX: -500 });
-      expect(width()).toBe(`${widest}px`);
+      expect(Number.parseFloat(width())).toBeCloseTo(widest);
       fireEvent.pointerMove(divider, { clientX: 1500 });
       fireEvent.pointerUp(divider, { clientX: 1500 });
       expect(width()).toBe("420px");
@@ -94,6 +97,7 @@ describe("the Plan pane", () => {
   it("follows the plan as it changes", () => {
     const { rerender } = render(
       <PlanPane
+        split={false}
         starting={false}
         maximized={false}
         onMaximize={vi.fn()}
@@ -107,6 +111,7 @@ describe("the Plan pane", () => {
     const edited = { ...plan, phases: plan.phases.map((p) => (p.number === 3 ? { ...p, done: true } : p)) };
     rerender(
       <PlanPane
+        split={false}
         starting={false}
         maximized={false}
         onMaximize={vi.fn()}
@@ -138,6 +143,7 @@ describe("the Plan pane", () => {
     };
     render(
       <PlanPane
+        split={false}
         starting={false}
         maximized={false}
         onMaximize={vi.fn()}
@@ -165,6 +171,7 @@ describe("the Plan pane", () => {
     const onReview = vi.fn();
     render(
       <PlanPane
+        split={false}
         starting={false}
         maximized={false}
         onMaximize={vi.fn()}
@@ -190,6 +197,7 @@ describe("a phase's menu", () => {
     const onOpenHandoff = vi.fn();
     render(
       <PlanPane
+        split={false}
         starting={false}
         maximized={false}
         onMaximize={vi.fn()}
@@ -212,6 +220,7 @@ describe("a phase's menu", () => {
   it("is only on a phase with a handoff", () => {
     render(
       <PlanPane
+        split={false}
         starting={false}
         maximized={false}
         onMaximize={vi.fn()}

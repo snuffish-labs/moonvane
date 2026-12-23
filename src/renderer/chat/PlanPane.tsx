@@ -48,12 +48,14 @@ function HandoffLine(props: {
   return number === plan.current ? <span className="kd-plan-row-note">Handoff not written yet</span> : null;
 }
 
-/** The pane's width beside a chat, in pixels, when both have `room` (DESIGN.md › Divider): the chat keeps 280. */
-const planRange = (room: number | null): PanelRange => ({
-  usual: room === null ? 640 : Math.min(640, room * 0.55),
-  min: 420,
-  max: room === null ? 640 : room - 280,
-});
+/**
+ * The pane's width in pixels beside what else is in `room` (DESIGN.md › Divider): the chat keeps 280, and a workspace
+ * `split` in panes, whose chats share what is left, 45%.
+ */
+function planRange(room: number | null, split: boolean): PanelRange {
+  if (room === null) return { usual: 640, min: 420, max: 640 };
+  return { usual: Math.min(640, room * 0.55), min: 420, max: split ? room * 0.55 : room - 280 };
+}
 
 /**
  * The pane: its header names the plan and how many phases it has, with Screens (back to vc's stage) and Review; the
@@ -66,6 +68,8 @@ export function PlanPane(props: {
   /** Whether the pane fills the session, over the chat (TL14), and what its Maximize or Restore does. */
   maximized: boolean;
   onMaximize: () => void;
+  /** The workspace beside it is laid out in panes. */
+  split: boolean;
   onScreens: () => void;
   onReview: () => void;
   onOpenHandoff: (file: string) => void;
@@ -79,7 +83,7 @@ export function PlanPane(props: {
   useLayoutEffect(() => {
     beside.current = pane.current?.parentElement ?? null;
   }, []);
-  const width = usePanelSize("plan", planRange(useWidth(beside)));
+  const width = usePanelSize("plan", planRange(useWidth(beside), props.split));
   const phases = `${plan.phases.length} ${plan.phases.length === 1 ? "phase" : "phases"}`;
   const named = plan.title ? `${plan.title} · ${phases}` : phases;
   return (
