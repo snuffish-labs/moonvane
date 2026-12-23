@@ -33,7 +33,8 @@ you there.
 
 - Click a tab to show that session in its pane.
 - Drag a divider between two panes to share the space differently, or focus it with Tab and move it with the arrow
-  keys. A pane keeps between 15% and 85% of the space it shares.
+  keys. A pane keeps between 15% and 85% of the space it shares. Double-click the divider to share it evenly.
+- Drag the sidebar's edge the same way to give long names more room. A double-click puts it back.
 - **Maximize**, on a tab strip, lets that pane fill the workspace. **Restore**, or Esc, puts the panes back at the sizes
   they had. The hidden sessions go on meanwhile, and showing one of them restores the panes too.
 - The button at the end of a tab strip moves the shown session out to a row of its own.
