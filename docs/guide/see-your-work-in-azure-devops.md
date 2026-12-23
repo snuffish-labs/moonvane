@@ -6,7 +6,7 @@ Nothing in Azure DevOps changes until you press **Send**.
 ## Sign in
 
 Sign in once in Settings › Accounts (⌘,), as the first section of
-[review a teammate's pull request](review-a-teammates-pr.md) says. The token needs the right Work Items (Read), or Work Items (Read & write) to reply.
+[review a teammate's pull request](review-a-teammates-pr.md) says. The token needs the right Work Items (Read), or Work Items (Read & write) to reply or move.
 
 ## Open your work
 
@@ -74,6 +74,14 @@ twice. When you may only read, MoonVane says so and the field is off. If your to
 (Read & write), and put it in with **Replace token** in Settings › Accounts.
 
 Press **H** to see who changed what in the item, newest first. **Show older changes** goes further back, and H hides it.
+
+## Move a work item
+
+1. Open the work item and press **M**, or click its state at the top.
+2. Pick the new state. A sheet shows everything that will be sent. You can add a comment to it.
+3. Press **Send** (⌘↵). The item is moved as you.
+
+If your team's process wants another field first, such as a reason, the sheet asks for it. If someone else has changed the state in the meantime, nothing is sent and the sheet says what it is now.
 
 ## Check the acceptance criteria
 

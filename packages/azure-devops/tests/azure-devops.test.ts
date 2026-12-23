@@ -1760,7 +1760,14 @@ describe("a work item you open", () => {
         "/revisions/2?",
         () =>
           there
-            ? Response.json({ rev: 2, fields: { "System.State": "Done", "System.ChangedBy": { id: "me" } } })
+            ? Response.json({
+                rev: 2,
+                fields: {
+                  "System.State": "Done",
+                  "System.ChangedBy": { id: "me" },
+                  "System.History": "<div>Tested</div>",
+                },
+              })
             : new Response("", { status: 503 }),
       ],
     ]);
@@ -1768,7 +1775,9 @@ describe("a work item you open", () => {
     const child = await asked();
     await vi.waitFor(() => expect(child.work).toHaveLength(1));
     child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
-    const move = { rev: 1, from: "Doing", to: "Done", comment: null, filled: [] };
+    await vi.waitFor(() => expect(child.discussions).toHaveLength(1));
+    child.reply({ type: "discussed", items: [], failures: [], answered: true, wait: 0 });
+    const move = { rev: 1, from: "Doing", to: "Done", comment: { text: "Tested", mentions: [] }, filled: [] };
     expect((await d.move(KEY, move)).state).toBe("unsure");
     // Not known yet, so nothing more is sent.
     expect((await d.move(KEY, move)).state).toBe("unsure");
@@ -1776,6 +1785,7 @@ describe("a work item you open", () => {
     expect(await d.move(KEY, move)).toEqual({ state: "sent" });
     expect(patches).toBe(1);
     await vi.waitFor(() => expect(child.work).toHaveLength(2));
+    await vi.waitFor(() => expect(child.discussions).toHaveLength(2));
   });
 
   it("gets a comment once also when a sheet that was left open sends it again, and your discussions are read", async () => {

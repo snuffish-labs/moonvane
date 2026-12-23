@@ -36,6 +36,7 @@ import { when } from "../WorkBand.js";
 import { agoSince } from "../when.js";
 import { StartButton, useClaude, useStart } from "../with-claude.js";
 import { History } from "./History.js";
+import { MoveMenu } from "./Move.js";
 import { type Drafting, Reply } from "./Reply.js";
 import { listOf, ReadPicture, RichText, wordsOf } from "./RichText.js";
 import { type Checked, foundOf, useCheck } from "./use-check.js";
@@ -629,8 +630,8 @@ export function ReadOnly({ what, onSettings }: { what: "item" | "any"; onSetting
       <p>
         <b>You can read, not change.</b>{" "}
         {what === "any"
-          ? "Your sign-in lacks Work Items (Read & write), so replies are off."
-          : "Your permissions in its project don't let you change this item, so replies are off."}
+          ? "Your sign-in lacks Work Items (Read & write), so replies and moves are off."
+          : "Your permissions in its project don't let you comment on this item, so replies are off."}
       </p>
       {what === "any" && (
         <Button variant="secondary" onClick={onSettings}>
@@ -641,7 +642,7 @@ export function ReadOnly({ what, onSettings }: { what: "item" | "any"; onSetting
   );
 }
 
-/** One work item (board item): what it says and where it stands, with its facts beside it. Only its reply's sheet writes. */
+/** One work item (board item): what it says and where it stands, with its facts beside it. Only its reply's and its move's sheets write. */
 export function WorkItemPage(props: {
   item: OpenItem;
   /** Where Esc goes, as its button says. */
@@ -663,6 +664,7 @@ export function WorkItemPage(props: {
   const root = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const move = useRef<HTMLButtonElement>(null);
   useEffect(() => main.current?.focus(), []);
   // On the window: a button that goes away once pressed, such as Try again, leaves the focus nowhere. Before the paint,
   // so that a key answers as soon as its button shows.
@@ -674,6 +676,7 @@ export function WorkItemPage(props: {
       h: onHistory,
       s: () => start(props.item),
       r: () => field.current?.focus(),
+      m: () => move.current?.click(),
     };
     const onKey = (e: KeyboardEvent) => {
       if (windowKey(e, mac) === "r") again();
@@ -691,6 +694,7 @@ export function WorkItemPage(props: {
           {props.from}
         </Button>
         <Named item={item} open={props.item} />
+        {item && <MoveMenu {...{ item, items }} button={move} onChanged={again} onLate={props.drafting.onLate} />}
         {item && <InDevOps item={item} />}
       </header>
       {item?.readOnly && <ReadOnly what={item.readOnly} onSettings={props.onSettings} />}
@@ -721,6 +725,12 @@ export function WorkItemPage(props: {
           <span>
             <Kbd keys="R" />
             reply
+          </span>
+        )}
+        {item?.readOnly !== "any" && (
+          <span>
+            <Kbd keys="M" />
+            move
           </span>
         )}
         <span>

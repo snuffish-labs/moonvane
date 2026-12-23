@@ -884,6 +884,8 @@ export class AzureDevOps {
         unsureMoves.delete(at);
         // It stands elsewhere among your work now.
         this.readWorkNow();
+        // What you answered with it no longer waits for you.
+        if (move.comment) this.readDiscussionsNow();
       }
       return moved;
     });
