@@ -56,6 +56,8 @@ places from the keyboard. [Use the keyboard](use-the-keyboard.md) shows each.
    from a copy of it. The old conversation stays as it was. **Back to CLI** copies the command that resumes the
    session in a terminal instead.
 
+Drag the edge between the list and the preview to give either more room. A double-click puts it back.
+
 A decision is a question you answered on a surface. **Decisions** lists what you picked for each, in every repository.
 Search finds one by its topic, an option, the reason, the cost or the note you wrote, and the preview shows the surface
 as it was. **Copy as decision record** copies it as Markdown, with the context, the options and the consequences, for

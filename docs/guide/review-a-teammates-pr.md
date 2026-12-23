@@ -46,7 +46,8 @@ The first pull request is open in its place: what it does, what is new or in the
 are left. When its author has pushed since your review, **Review what's new** (↵) shows only those pushes and **Whole
 pull request** (A) every change, and your oldest comment without an answer is quoted. Click another row, or press L on
 it, to open that one instead, and H to close it. In a wide window (from 2000 pixels) the picked pull request stands
-beside the list, with the order Claude would read its files in.
+beside the list, with the order Claude would read its files in. Drag the edge between them to give either more room; a
+double-click puts it back.
 
 To find one, press / and type a part of its title, its number, a person, a repository, a branch or a task. ↑ and ↓ move
 among the matches, ↵ opens one, and Esc brings the whole list back.

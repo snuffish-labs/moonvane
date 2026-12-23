@@ -1,18 +1,12 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import type {
-  Builds,
-  Discussion,
-  Discussions,
-  ItemComment,
-  Work,
-  WorkItemPerson,
-} from "@moonvane/azure-devops/protocol";
+import type { Discussion, Discussions, ItemComment, Work, WorkItemPerson } from "@moonvane/azure-devops/protocol";
 import axe from "axe-core";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { failedBuild } from "./devops-data.js";
 
 /**
  * Opens Needs you with the new mentions and a failed build of the DevOps mockups (boards needs-you, needs-you-build) in the built window, screenshots it to
@@ -105,49 +99,7 @@ const read = {
 const work: Work = { state: "synced", items: [], ...read, failures: [] };
 const discussions = (items: Discussion[]): Discussions => ({ state: "synced", items, ...read, failures: [] });
 
-/** Of board needs-you-build. */
-const builds: Builds = {
-  state: "synced",
-  ...read,
-  failures: [],
-  items: [
-    {
-      ...{
-        organization: "shop",
-        project: "Payments",
-        repositoryId: "r1",
-        repository: "api",
-        id: 5,
-        pipeline: "refunds",
-        items: [],
-        pull: 1468,
-      },
-      branch: "feature/9052-mask-logs",
-      commit: "a".repeat(40),
-      finished: new Date(now - HOUR / 2).toISOString(),
-      url: "https://dev.azure.com/shop/Payments/_build/results?buildId=5",
-      step: {
-        name: "npm test",
-        log: [
-          "$ npm test -- log-scan",
-          "✗ no log line holds card digits",
-          '  refundWebhook.ts:88  "refund for card 455701…"',
-          "41 passed, 1 failed",
-          "##[error]Process completed with exit code 1.",
-        ].join("\n"),
-        cut: true,
-        page: "&view=logs",
-      },
-      cause: {
-        state: "read",
-        cause: {
-          title: "a test found card digits in the log",
-          why: "The webhook’s error path logs the whole answer from the card provider. Your mask is only on the normal path.",
-        },
-      },
-    },
-  ],
-};
+const builds = failedBuild(now);
 
 it.each([
   ["mocha", "dark"],
@@ -206,3 +158,80 @@ it.each([
     await window.close();
   },
 );
+
+describe("Fix in a session", () => {
+  const cwd = "/Users/me/work/shop-api";
+  const session = { id: "fix", cwd, state: "running" as const, startedAt: now };
+  const open = async (starts?: BridgeData["starts"], before = "") => {
+    const window = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    await window.addInitScript(installBridge, {
+      ...{ past: [], decisions: "[]", sessions: [], waiting: [], diffs: [], inbox: { state: "signed-out" } },
+      ...{ work, discussions: discussions([]), builds },
+      ...(starts && {
+        starts,
+        said: {
+          [starts.id]: [
+            {
+              ...{ type: "hello", auth: "subscription", threadId: "fix", messages: [] },
+              context: { cwd, forkOf: null, sessionId: null },
+            },
+          ],
+        },
+      }),
+    } satisfies BridgeData);
+    await window.goto(url);
+    await windowReady(window);
+    await window.evaluate(before);
+    await window.keyboard.press("Control+0");
+    await window.getByRole("button", { name: /^Fix in a session/ }).click();
+    return window;
+  };
+
+  it("starts at once in the repository's folder, with the cause, the log and the branch", async () => {
+    const window = await open(session);
+    await window.locator('.kd-session[aria-current="true"]').waitFor();
+    const sent = await window.waitForFunction(() => {
+      const { heard } = globalThis as unknown as { heard: [string, unknown][] };
+      return heard.map(([to, msg]) => to + JSON.stringify(msg)).find((m) => m.includes("Fix the cause Claude found"));
+    });
+    const message = String(await sent.jsonValue());
+    expect(message.startsWith("fix")).toBe(true);
+    for (const part of ["card digits in the log", "no log line holds card digits", "feature/9052-mask-logs"])
+      expect(message).toContain(part);
+    await window.close();
+  });
+
+  it("leaves you where you went while the session starts", async () => {
+    const window = await open(
+      session,
+      "const { start } = moonvane; moonvane.start = async (...at) => { await new Promise((r) => { go = r; }); return start(...at); }",
+    );
+    await window.getByText("Starting a session for the failed build…").waitFor();
+    await window.keyboard.press("Control+Shift+D");
+    await window.getByRole("region", { name: "DevOps" }).waitFor();
+    await window.evaluate("go()");
+    await window.locator(".kd-session").waitFor();
+    await window.waitForFunction(() =>
+      JSON.stringify((globalThis as unknown as { heard: unknown[] }).heard).includes("Fix the cause Claude found"),
+    );
+    expect(await window.getByRole("region", { name: "DevOps" }).isVisible()).toBe(true);
+    expect(await window.getByText("Starting a session for the failed build…").count()).toBe(0);
+    await window.close();
+  });
+
+  it("fills in New session with why, when the session can't start", async () => {
+    const window = await open(session, `moonvane.start = async () => { throw new Error("No room for a session") }`);
+    const home = window.getByRole("region", { name: "New session" });
+    await home.getByText("No room for a session").waitFor();
+    expect(await home.getByRole("textbox").first().inputValue()).toContain("Fix the cause Claude found");
+    await window.close();
+  });
+
+  it("fills in New session when the repository's folder isn't known", async () => {
+    const window = await open();
+    await window.getByRole("region", { name: "New session" }).waitFor();
+    await window.getByText("Choose folder…").waitFor();
+    expect(await window.locator(".kd-session").count()).toBe(0);
+    await window.close();
+  });
+});

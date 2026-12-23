@@ -119,6 +119,8 @@ export type BridgeData = {
   review?: SessionInfo | undefined;
   /** The session main starts for your own pull request; without one, Claude may not read it. */
   own?: SessionInfo | undefined;
+  /** The folder a session from Azure DevOps starts in, and the session; no folder is known without it. */
+  starts?: SessionInfo;
   /** Teammates' threads on any pull request opened; none without. */
   threads?: PullThread[];
   /** Claude's next steps on your own pull request; none without. */
@@ -198,7 +200,7 @@ export function installBridge(data: BridgeData): void {
       fn(sessions);
       return () => {};
     },
-    start: refused,
+    start: async () => pullSession(data.starts) ?? refused(),
     saveTemplate: refused,
     toggleTheme: refused,
     controlWindow: refused,
@@ -434,7 +436,7 @@ export function installBridge(data: BridgeData): void {
       },
       organizations: async () => ["shop"],
       picture: refused,
-      start: async () => ({ folder: null, discussions: true }),
+      start: async () => ({ folder: data.starts?.cwd ?? null, discussions: true }),
       comment: refused,
       states: async () => data.states ?? refused(),
       sprints: async () => data.sprints ?? [],

@@ -26,12 +26,18 @@ shows the state by your team's own name, the sprint and when the item last chang
 Move with J and K, and press ↵ or click to open an item. In a window at least 2000 pixels wide,
 the item you are on also shows beside the list.
 
+Drag the edge between a list and what stands beside it to give either more room, here and in **Threads**, and the edge of an
+item's details the same way. A double-click puts it back.
+
 ## Fix a failed build
 
 1. Move to a row under **Needs you** and press L, or click its chevron. The row opens to why the build failed, as Claude read
    its log, and the lines around the failure. H closes it again.
-2. Press S, or **Fix in a session**. New session is filled in with the cause, the log and the branch.
-3. Send it. The item moves to **With Claude** while the session is open.
+2. Press S, or **Fix in a session**. A session starts in the repository's folder on your computer, and Claude gets the
+   cause, the log and the branch. The item moves to **With Claude** while the session is open.
+
+MoonVane takes the folder from **Local checkouts** in Settings › Accounts. Without one, New session opens with the same
+filled in: pick the folder and send it.
 
 O opens the whole log in Azure DevOps. [Needs you](answer-from-needs-you.md#failed-builds-on-your-branches) lists the same
 builds, and says what the token needs for them.

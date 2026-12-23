@@ -19,7 +19,7 @@ import {
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { DevOpsView, MyWork } from "../../../src/renderer/devops/DevOpsView.js";
 import {
@@ -886,4 +886,25 @@ it("keeps an open row when H is pressed on another, and the focus when a build f
   other.focus();
   rerender(view([failed(), { ...alone, finished: new Date(NOW).toISOString() }]));
   expect(document.activeElement?.className).toBe("kd-list-title");
+});
+
+it("gives My work from 30 to 70% beside an item with its divider, and has none without the item", () => {
+  onTestFinished(() => localStorage.clear());
+  showBeside(read([item(1, 1)]));
+  const divider = () => screen.getByRole("separator", { name: /Resize my work/ });
+  const list = () => divider().parentElement?.style.getPropertyValue("--work-list");
+  const step = (key: string) => {
+    for (let i = 0; i < 20; i += 1) fireEvent.keyDown(divider(), { key });
+  };
+  const usual = list();
+  step("ArrowLeft");
+  expect(list()).toBe("30%");
+  step("ArrowRight");
+  expect(list()).toBe("70%");
+  fireEvent.doubleClick(divider());
+  expect(list()).toBe(usual);
+  cleanup();
+  wide(false);
+  show(read([item(1, 1)]));
+  expect(screen.queryByRole("separator")).toBeNull();
 });

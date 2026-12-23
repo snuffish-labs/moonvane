@@ -15,12 +15,14 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type RefObject, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { typing } from "../keys.js";
+import { shareOfParent, usePanelSize } from "../panel-size.js";
 import type { Asked, Part } from "./asked.js";
 import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
@@ -252,6 +254,9 @@ function useSyncKey(view: RefObject<HTMLElement | null>, on: boolean, onSyncNow:
 /** The bridge's `moonvane.pulls.merge`: asked only by the dialog's button. */
 type Merge = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">, ask: MergeAsk) => Promise<MergeState>;
 
+/** The list's share of the view beside the picked one, in percent: five parts of eight at first. */
+const LIST = { usual: 62.5, min: 40, max: 65 };
+
 /** The inbox itself: its head, the list with what stands over it, the picked one beside it when wide, and its keys. */
 function InboxList(props: {
   inbox: Inbox;
@@ -335,6 +340,7 @@ function InboxList(props: {
     focused.current = null;
     list.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
   });
+  const width = usePanelSize("pull-list", LIST);
   const beside = listed.find((e) => e.pull === (at?.pull ?? listed[0]?.pull));
   return (
     <section
@@ -342,6 +348,7 @@ function InboxList(props: {
       className="kd-pulls"
       aria-label="Pull requests"
       tabIndex={-1}
+      style={{ "--pull-list": `${width.value}%` } as CSSProperties}
       onKeyDown={(e) => {
         if (all.length === 0) return;
         const entry = listed.find((x) => isPicked(x.pull));
@@ -393,7 +400,19 @@ function InboxList(props: {
           </PullList>
         )}
       </div>
-      {wide && beside && <PullPanel entry={beside} picked={isPicked(beside.pull)} {...acts(beside)} />}
+      {wide && beside && (
+        <>
+          <Divider
+            {...width}
+            className="kd-pull-divider"
+            what="pull request list"
+            dir="row"
+            step={5}
+            unit={shareOfParent}
+          />
+          <PullPanel entry={beside} picked={isPicked(beside.pull)} {...acts(beside)} />
+        </>
+      )}
       {foot.length > 0 && <Foot keys={foot} />}
       {merging && (
         <MergeDialog
