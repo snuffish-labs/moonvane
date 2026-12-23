@@ -1201,6 +1201,17 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: { ...newSession, openPlans },
   },
   {
+    board: "PN-own",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Run as phases" }).click();
+      await p.getByRole("menuitem", { name: /^New plan/ }).waitFor();
+      await p.keyboard.press("n");
+      await p.getByText(/git-ignored$/).waitFor();
+    },
+    data: newSession,
+  },
+  {
     board: "C-queue",
     keys: ["Meta+0"],
     open: (p) => p.getByRole("heading", { name: "Needs you" }).waitFor(),

@@ -5,6 +5,8 @@
 export type PlanPhase = { number: number; name: string; done: boolean; open: string[] };
 /** The plan's `#` title, when it has one, and its phases in order. */
 export type Plan = { title: string | null; phases: PlanPhase[] };
+/** A plan being written, before it is a file: its name, what it is for, and its phases in order. */
+export type PlanDraft = { name: string; goal: string | null; phases: { name: string; steps: string[] }[] };
 
 /** `- [ ] step`, `* [x] step`, `1. ✓ step`: a list item with a box, or with a tick as this repo's own plan writes. */
 const BOX = /^\s*(?:[-*+]|\d+[.)])\s+(\[[ xX]\]|✓)\s*(.*)$/;
@@ -61,4 +63,43 @@ export function readPlan(markdown: string): Plan {
       open: h.boxes.filter((b) => !b.checked).map((b) => b.text),
     }));
   return { title, phases };
+}
+
+/** What a pasted line starts with that the file writes itself: a tick, a box, `##` or a number, each with its space. */
+const MARKS = /^(?:✓|(?:\[[ xX]\]|#+)(?:\s|$)|\d+[.)]\s|phase\s+\d+\s*[.):·—-]\s)\s*/i;
+
+/** A draft's text as the one line the file has room for, without the marks that `readPlan` would take for its own. */
+function lineOf(text: string): string {
+  let line = text.replace(/\s+/g, " ").trim();
+  while (MARKS.test(line)) line = line.replace(MARKS, "");
+  return line;
+}
+
+/** A heading's text: a ✓ anywhere in a phase's heading says it is done, and closing `#`s aren't part of its name. */
+const headingOf = (text: string) => lineOf(text.replace(/✓/g, " ")).replace(/(?:\s+#+)+$/, "");
+
+/**
+ * A draft as the plan file `readPlan` reads the same phases from. A phase without steps gets one, its own name, since
+ * only a heading with a checkbox is a phase; one with neither is left out. Throws when the plan or a phase with steps
+ * has no name, or no phase is left.
+ */
+export function planMarkdown(draft: PlanDraft): string {
+  const name = headingOf(draft.name);
+  if (!name) throw new Error("The plan has no name");
+  const phases = draft.phases.flatMap((phase, i) => {
+    const heading = headingOf(phase.name);
+    const steps = phase.steps.map(lineOf).filter(Boolean);
+    if (!heading && steps.length > 0) throw new Error(`Phase ${i + 1} has steps but no name`);
+    return heading ? [{ heading, steps: steps.length > 0 ? steps : [heading] }] : [];
+  });
+  if (phases.length === 0) throw new Error("The plan has no phases");
+  const goal = lineOf(draft.goal ?? "");
+  const sections = [
+    `# ${name}`,
+    ...(goal ? [`Goal: ${goal}`] : []),
+    ...phases.map(({ heading, steps }, i) =>
+      [`## ${i + 1}. ${heading}`, "", ...steps.map((step) => `- [ ] ${step}`)].join("\n"),
+    ),
+  ];
+  return `${sections.join("\n\n")}\n`;
 }

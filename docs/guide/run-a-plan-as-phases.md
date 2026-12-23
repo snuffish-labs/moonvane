@@ -35,6 +35,16 @@ done when all its boxes are ticked, or its heading has a ✓.
 
 MoonVane looks for `docs/plan.md`, `plan.md` and the files in `docs/plans/`, in the session's folder.
 
+You can also write one in MoonVane. On home, pick a folder, press **Run as phases** and choose **New plan…** (N):
+
+1. Name the plan, then press ↵ to go on to the first phase, and again for its steps. ⌥↵ adds a phase, ⌥↑ and ⌥↓ move the
+   one you are in, and ⌫ in an empty step takes it out.
+2. Pick the model and mode phase 1 starts with.
+3. Press **Start phase 1** (⌘↵), or **Save only** (⌘S) to run it later from the same menu.
+
+The plan is a new file in the folder's `docs/plans/`, which git ignores
+([decision 0069](../decisions/0069-where-written-plans-are-kept.md)).
+
 ## Start it
 
 - On home, pick a folder and press **Run as phases**. A menu lists the folder's plans with a phase left to do and the

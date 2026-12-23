@@ -145,6 +145,10 @@ function createHarness(
     askPhase: vi.fn(async () => "answer"),
     past: vi.fn(async () => []),
   };
+  const savedPlans = {
+    save: vi.fn(async () => "plan.md"),
+    ending: vi.fn(() => ({ phaseEnd: "auto" as const, git: true })),
+  };
   const inbox: { pull: InboxPull | null; ended: "completed" | null; synced: boolean } = {
     pull: null,
     ended: null,
@@ -235,6 +239,7 @@ function createHarness(
     reviews: overrides.reviews ?? reviews,
     looked,
     plans,
+    savedPlans,
     flushNeedsYou,
     pickFolder: async () => (overrides.pickedFolder === undefined ? repoB : overrides.pickedFolder),
     openSettings,
@@ -291,6 +296,7 @@ function createHarness(
     reviews,
     looked,
     plans,
+    savedPlans,
     flushNeedsYou,
     openSettings,
     controlWindow,
@@ -776,4 +782,13 @@ describe("serveSessions Plans and Handoffs channels", () => {
       expect(h.plans[method]).toHaveBeenCalledWith(...args);
     },
   );
+
+  it("hands plan:save and plan:ending to the saved plans", async () => {
+    const h = createHarness();
+    const draft = { name: "Checkout rewrite", goal: null, phases: [] };
+    expect(await h.invoke("plan:save", h.repoA, draft, null)).toBe("plan.md");
+    expect(h.savedPlans.save).toHaveBeenCalledWith(h.repoA, draft, null);
+    expect(await h.invoke("plan:ending", h.repoA)).toEqual({ phaseEnd: "auto", git: true });
+    expect(h.savedPlans.ending).toHaveBeenCalledWith(h.repoA);
+  });
 });

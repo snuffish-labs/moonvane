@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { readPlan } from "../src/plan.js";
+import { type PlanDraft, planMarkdown, readPlan } from "../src/plan.js";
 
 /** The example on canvas page I: a five-phase checkout rewrite at the end of phase 2. */
 const checkout = `# Checkout rewrite
@@ -111,5 +111,73 @@ describe("readPlan", () => {
   it("is an error, not an empty plan, for a file with no phases", () => {
     expect(() => readPlan("# Notes\n\nJust text, and\n\n- a list without boxes\n")).toThrow("no phases");
     expect(() => readPlan("")).toThrow("no phases");
+  });
+});
+
+describe("planMarkdown", () => {
+  const draft = (phases: PlanDraft["phases"], over: Partial<PlanDraft> = {}): PlanDraft => ({
+    ...{ name: "Checkout rewrite", goal: null, phases },
+    ...over,
+  });
+
+  it("writes the name, the goal on one line, and a numbered heading with boxes per phase", () => {
+    const phases = [
+      { name: "Map the cart", steps: ["List what reads the cart", "Write docs/cart.md"] },
+      { name: "Payment service", steps: ["Retry a failed charge"] },
+    ];
+    expect(planMarkdown(draft(phases, { goal: "One page,\n## with payments apart " }))).toBe(`# Checkout rewrite
+
+Goal: One page, ## with payments apart
+
+## 1. Map the cart
+
+- [ ] List what reads the cart
+- [ ] Write docs/cart.md
+
+## 2. Payment service
+
+- [ ] Retry a failed charge
+`);
+  });
+
+  it("reads back as the same phases, whatever marks the texts were pasted with", () => {
+    const names: [written: string, read: string][] = [
+      ["## 2. Map the cart ✓", "Map the cart"],
+      ["✓ Phase 3: Pay", "Pay"],
+      ["[x] Ship\nit", "Ship it"],
+      ["3.5 upgrade", "3.5 upgrade"],
+      ["#123 fix", "#123 fix"],
+      ["Phase 2 cleanup", "Phase 2 cleanup"],
+      ["Port to C ##", "Port to C"],
+      ["```sh", "```sh"],
+    ];
+    const plan = readPlan(planMarkdown(draft(names.map(([name]) => ({ name, steps: ["1. Do\n- [x] it", " "] })))));
+    expect(plan).toEqual({
+      title: "Checkout rewrite",
+      phases: names.map(([, name], i) => ({ number: i + 1, name, done: false, open: ["Do - [x] it"] })),
+    });
+  });
+
+  it("gives a phase without steps its name as one, and leaves out an empty phase", () => {
+    const plan = readPlan(
+      planMarkdown(
+        draft([
+          { name: "Map the cart", steps: [""] },
+          { name: " ", steps: [""] },
+          { name: "Pay", steps: [] },
+        ]),
+      ),
+    );
+    expect(plan.phases.map((p) => [p.number, p.name, p.open])).toEqual([
+      [1, "Map the cart", ["Map the cart"]],
+      [2, "Pay", ["Pay"]],
+    ]);
+  });
+
+  it("refuses a plan without a name or phases, and steps under no name", () => {
+    const pay = { name: "Pay", steps: ["Retry"] };
+    expect(() => planMarkdown(draft([pay], { name: " # " }))).toThrow("The plan has no name");
+    expect(() => planMarkdown(draft([{ name: "", steps: [""] }]))).toThrow("The plan has no phases");
+    expect(() => planMarkdown(draft([pay, { name: "✓", steps: ["Tick"] }]))).toThrow("Phase 2 has steps but no name");
   });
 });

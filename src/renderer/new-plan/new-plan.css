@@ -1,0 +1,99 @@
+/* The New plan sheet (board Written by hand), in the handoff sheet's frame: the plan reads as text until you type in it. */
+.kd-newplan-edit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-3);
+  overflow-y: auto;
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+}
+.kd-newplan-line {
+  flex: 1;
+  field-sizing: content;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--fg);
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+  resize: none;
+}
+.kd-newplan-line::placeholder {
+  color: var(--fg-3);
+  opacity: 1;
+}
+.kd-newplan-line:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-newplan-title {
+  flex: none;
+  font: 700 var(--text-lg) / var(--leading-lg) var(--font-ui);
+}
+.kd-newplan-name {
+  font-weight: 600;
+}
+.kd-newplan-phases {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-newplan-phase {
+  padding: var(--space-3) var(--space-2);
+  border-top: var(--rule) solid var(--line);
+}
+/* The phase you are in; the rules above and below it would cut its rounded corners. */
+.kd-newplan-phase[data-here] {
+  border-color: transparent;
+  border-radius: var(--radius-1);
+  background: var(--pick-surface);
+}
+.kd-newplan-phase[data-here] + .kd-newplan-phase {
+  border-color: transparent;
+}
+.kd-newplan-phase[data-here] .kd-newplan-line::placeholder {
+  color: var(--fg-2);
+}
+.kd-newplan-phase-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-md);
+}
+.kd-newplan-number {
+  width: var(--space-4);
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-base) var(--font-mono);
+}
+.kd-newplan-tools {
+  display: flex;
+}
+.kd-newplan-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0 0 0 var(--space-6);
+  list-style: none;
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-newplan-steps > li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.kd-newplan-box {
+  flex: none;
+  width: var(--ring-sm);
+  height: var(--ring-sm);
+  margin-top: calc((1lh - var(--ring-sm)) / 2 - var(--rule));
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+}

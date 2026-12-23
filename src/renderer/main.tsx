@@ -42,6 +42,7 @@ import "./home/home.css";
 import "./usage/usage.css";
 import "./session-menu/session-menu.css";
 import "./handoff/handoff.css";
+import "./new-plan/new-plan.css";
 import type {
   Builds,
   Discussion,
@@ -76,9 +77,9 @@ import type { ItemDraft } from "./devops/start/item-draft.js";
 import { messageWith } from "./devops/start/message.js";
 import { drawMarks } from "./feedback/draw.js";
 import { FolderDrop } from "./home/FolderDrop.js";
-import { Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
+import { type FirstMessage, Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
-import { type ShortcutScope, shortcutGroups } from "./keys.js";
+import type { ShortcutScope } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
 import { type Entry, entriesOf, type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
@@ -153,6 +154,7 @@ import {
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
 const FeedbackView = lazy(async () => ({ default: (await import("./feedback/FeedbackView.js")).FeedbackView }));
 const HandoffSheet = lazy(async () => ({ default: (await import("./handoff/HandoffSheet.js")).HandoffSheet }));
+const NewPlanSheet = lazy(async () => ({ default: (await import("./new-plan/NewPlanSheet.js")).NewPlanSheet }));
 const HistoryView = lazy(async () => ({ default: (await import("./history/HistoryView.js")).HistoryView }));
 const PaletteOverlay = lazy(async () => ({
   default: (await import("./palette/PaletteOverlay.js")).PaletteOverlay,
@@ -382,20 +384,74 @@ function useSetupChecks(home: boolean, onError: (message: string) => void): Reac
 const startAt = ({ cwd, mode, model }: StartIn, item?: SessionItem) =>
   bridge().start(cwd, mode ?? undefined, model ?? undefined, item);
 
+/** What home had when a plan was picked, or the New plan sheet opened: its folder, picks, message and work item. */
+type PlanFrom = { at: StartIn; first: FirstMessage; item: SessionItem | undefined };
+
+/** Runs a plan's next phase with home's message, if any, after the line naming the phase; home is then blank again. */
+async function runFromHome(
+  draft: HomeProps["draft"],
+  { at, first, item }: PlanFrom,
+  file: string | null,
+  onStarted: (id: string, message: string, images?: ImageInput[]) => void,
+): Promise<void> {
+  const { text, images } = first;
+  const run = await bridge().plan.run(at.cwd, at.mode ?? undefined, at.model ?? undefined, item, file);
+  if (!run) return;
+  onStarted(run.id, text ? `${run.message}\n\n${text}` : run.message, images);
+  draft.clear();
+}
+
+/** The New plan sheet; nothing while none is open. In the window, not in home, so a jump to a session keeps its text. */
+function NewPlan(props: {
+  from: PlanFrom | null;
+  draft: HomeProps["draft"];
+  notice: (text: string) => void;
+  onStarted: (id: string, message: string, images?: ImageInput[]) => void;
+  onClose: () => void;
+}) {
+  const { from, ...rest } = props;
+  return from && <OpenNewPlan from={from} {...rest} />;
+}
+
+function OpenNewPlan({ from, draft, notice, onStarted, onClose }: Parameters<typeof NewPlan>[0] & { from: PlanFrom }) {
+  const { cwd, mode, model } = from.at;
+  const defaultModel = useDefaultModel(notice);
+  return (
+    <Suspense fallback={null}>
+      <NewPlanSheet
+        mac={mac}
+        folder={folderName(cwd)}
+        picks={{ mode, model }}
+        defaultModel={defaultModel}
+        ending={() => bridge().plan.ending(cwd)}
+        save={(plan, file) => bridge().plan.save(cwd, plan, file)}
+        onSaved={notice}
+        start={(file, next) => runFromHome(draft, { ...from, at: { cwd, ...next } }, file, onStarted)}
+        onClose={() => {
+          onClose();
+          draft.focus();
+        }}
+      />
+    </Suspense>
+  );
+}
+
 /** Home, shown whenever no session is and on ⌘N: what each of its buttons starts. */
 function HomeView(
-  props: Pick<HomeProps, "draft" | "lastFolder" | "now" | "covered" | "onContinue" | "onResume"> & {
+  props: Pick<HomeProps, "draft" | "lastFolder" | "now" | "covered" | "onContinue" | "onResume" | "onNewPlan"> & {
+    newPlan: PlanFrom | null;
     onStarted: (id: string, message: string, images?: ImageInput[]) => void;
     onReview: (id: string) => void;
     onError: (m: string) => void;
   },
 ) {
-  const { onStarted, onReview, onError, ...home } = props;
+  const { onStarted, onReview, onError, covered, newPlan, ...home } = props;
   const recent = useRecentFolders(onError);
   const defaultModel = useDefaultModel(onError);
   return (
     <Home
       {...home}
+      covered={covered || newPlan !== null}
       defaultModel={defaultModel}
       mac={mac}
       recent={recent}
@@ -406,18 +462,9 @@ function HomeView(
         home.draft.clear();
       }}
       openPlans={bridge().plan.open}
-      onRunPlan={async (at, { text, images }, file) => {
-        const run = await bridge().plan.run(
-          at.cwd,
-          at.mode ?? undefined,
-          at.model ?? undefined,
-          home.draft.from?.item ?? undefined,
-          file,
-        );
-        if (!run) return;
-        onStarted(run.id, text ? `${run.message}\n\n${text}` : run.message, images);
-        home.draft.clear();
-      }}
+      onRunPlan={(at, first, file) =>
+        runFromHome(home.draft, { at, first, item: home.draft.from?.item ?? undefined }, file, onStarted)
+      }
       onReview={async (at) => onReview(await startAt(at))}
     />
   );
@@ -684,7 +731,9 @@ function Overlays(props: {
     return (
       <Suspense fallback={null}>
         <ShortcutsSheet
-          groups={shortcutGroups(mac, sessionShortcuts(), props.keys)}
+          mac={mac}
+          session={sessionShortcuts()}
+          keys={props.keys}
           scope={scope}
           onKeyboardSettings={() => {
             onClose();
@@ -1493,6 +1542,7 @@ function App({ views }: { views: SessionViews }) {
     [setWorkOpen, setPicked],
   );
   const homeDraft = useHomeDraft();
+  const [newPlan, setNewPlan] = useState<PlanFrom | null>(null);
   // Every way to a new session: home, on `folder` or on the one it has.
   const openHome = (folder?: string) => {
     setNotice(null);
@@ -1998,6 +2048,8 @@ function App({ views }: { views: SessionViews }) {
           draft={homeDraft}
           lastFolder={last.folder}
           covered={overlay !== null}
+          newPlan={newPlan}
+          onNewPlan={(at, first) => setNewPlan({ at, first, item: homeDraft.from?.item ?? undefined })}
           now={now}
           onStarted={started}
           onReview={(id) => {
@@ -2010,6 +2062,13 @@ function App({ views }: { views: SessionViews }) {
           onError={setNotice}
         />
       )}
+      <NewPlan
+        from={newPlan}
+        draft={homeDraft}
+        notice={setNotice}
+        onStarted={started}
+        onClose={() => setNewPlan(null)}
+      />
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
       <HandOffSheet handOff={handOff} notice={setNotice} onStarted={started} />
       <Feedback view={viewName(selected, shown?.info, tab)} onSaved={setNotice} />

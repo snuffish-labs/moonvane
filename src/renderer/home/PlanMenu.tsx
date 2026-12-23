@@ -16,9 +16,13 @@ export function PlanMenu(props: {
   onError: (message: string) => void;
   /** Runs the next phase of a plan, or of one the user picks when `file` is null. */
   onRun: (file: string | null) => void;
+  /** Opens the New plan sheet. */
+  onNew: () => void;
 }) {
-  const { folder, read, onError, onRun } = props;
+  const { folder, read, onError, onRun, onNew } = props;
   const [plans, setPlans] = useState<OpenPlan[] | null>(null);
+  // The sheet takes the focus, so the closing menu leaves it alone.
+  const [toSheet, setToSheet] = useState(false);
   const shown = useRef(folder);
   useEffect(() => {
     shown.current = folder;
@@ -27,11 +31,16 @@ export function PlanMenu(props: {
   // Read before it opens, so no plan pushes the rows down under the pointer.
   const open = () => {
     if (folder === null) return;
+    setToSheet(false);
     read(folder).then(
       (found) => shown.current === folder && setPlans(found),
       (err: unknown) =>
         onError(`Couldn't read the folder's plans: ${err instanceof Error ? err.message : String(err)}`),
     );
+  };
+  const startNew = () => {
+    setToSheet(true);
+    onNew();
   };
   const onKeyDown = (e: KeyboardEvent) => {
     // The menu is over the window, whose own keys these would be too.
@@ -39,10 +48,11 @@ export function PlanMenu(props: {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
     const at = plans?.slice(0, KEYED)[Number(key) - 1];
-    if (!at && key !== "o") return;
+    if (!at && key !== "o" && key !== "n") return;
     e.preventDefault();
     setPlans(null);
-    onRun(at?.file ?? null);
+    if (key === "n") startNew();
+    else onRun(at?.file ?? null);
   };
   return (
     <Menu open={plans !== null} onOpenChange={(next) => (next ? open() : setPlans(null))}>
@@ -59,6 +69,7 @@ export function PlanMenu(props: {
         aria-label="Run as phases"
         align="end"
         sideOffset={4}
+        finalFocus={toSheet ? "none" : "trigger"}
         onKeyDown={onKeyDown}
       >
         {plans?.map((plan, i) => (
@@ -80,6 +91,10 @@ export function PlanMenu(props: {
           </MenuItem>
         ))}
         {plans && plans.length > 0 && <MenuSeparator className="kd-ctx-rule" />}
+        <MenuItem className="kd-ctx-item" value="new" onSelect={startNew}>
+          <span>New plan…</span>
+          <Kbd keys="N" />
+        </MenuItem>
         <MenuItem className="kd-ctx-item" value="choose" onSelect={() => onRun(null)}>
           <span>Choose a plan file…</span>
           <Kbd keys="O" />

@@ -425,6 +425,17 @@ describe("Plans", () => {
       await expect(h.plans.load()).rejects.toThrow(wrong);
     });
 
+    it("knows a plan that ran after a restart, also once its file is gone", async () => {
+      const h = makeHarness();
+      const run = await h.plans.run({ cwd: h.cwd });
+      await h.plans.sync([{ id: run?.id ?? "", claude: CLAUDE }]);
+      rmSync(h.plan);
+      const later = h.makePlans();
+      await later.load();
+      expect(later.hasRun(h.plan)).toBe(true);
+      expect(later.hasRun(join(h.cwd, "docs", "plans", "other.md"))).toBe(false);
+    });
+
     it("says so when the runs can't be saved", async () => {
       const h = makeHarness();
       const onRunError = vi.fn();

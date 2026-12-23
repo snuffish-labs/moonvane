@@ -63,7 +63,7 @@ for the full life cycle of a change.
 | --- | --- |
 | A process, an IPC channel, a file in the profile, a setting | `docs/architecture.md` (its *Pieces* list); a channel also in `docs/reference/ipc.md`, a setting in `settings.md`, a profile file in `profile.md` (tests compare all three with the code) |
 | What a view does, or a new view | `docs/design/README.md`, after the canvas; the guide page for that view |
-| A key the window answers to | `docs/reference/keys.md` (a test compares it with `src/renderer/keys.ts`) |
+| A key the window answers to | `docs/reference/keys.md` (a test compares it with `src/renderer/shortcuts/shortcut-groups.ts`) |
 | How a view the guide pictures looks (`SHOTS` in `scripts/docs-screenshots.ts` lists them) | The guide's pictures: `npm run docs:screenshots` |
 | A token, a component or how something looks | `DESIGN.md` |
 | How to run, build or install MoonVane | `README.md` |

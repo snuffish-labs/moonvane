@@ -84,6 +84,7 @@ import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
 import { Plans } from "./plans/plans.js";
+import { SavedPlans } from "./plans/saved-plans.js";
 import { Follows, followAnswerOf } from "./pulls/follows.js";
 import {
   serveClaudeAccount,
@@ -387,6 +388,12 @@ const plans = new Plans({
     reportError("MoonVane lost track of a plan run", withErrorId(err instanceof Error ? err.message : String(err), id));
   },
   log,
+});
+/** The plans written in the New plan sheet (plan PN2, decision 0069). */
+const savedPlans = new SavedPlans({
+  folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
+  phaseEnd: () => settingsStore.current.phaseEnd,
+  hasRun: (file) => plans.hasRun(file),
 });
 
 function vcPassThrough(argv: string[]): string[] {
@@ -1242,6 +1249,7 @@ app.whenReady().then(async () => {
       reviews,
       looked,
       plans,
+      savedPlans,
       flushNeedsYou: (id) => needsYou.flush(QUIT_FLUSH_MS, id),
       pickFolder: async () => {
         const options: OpenDialogOptions = {
