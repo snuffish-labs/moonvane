@@ -13,6 +13,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import {
   type ComponentProps,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -25,12 +26,14 @@ import { buildId } from "../../shared/cards.js";
 import type { ItemsBridge, OutboxBridge, SearchBridge, SprintBridge, WorkBridge } from "../../shared/ipc.js";
 import type { Settings, SprintLook } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
+import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey, typing } from "../keys.js";
 import { type Column, GroupedList, ListGroup, ListRow } from "../list/ListGroup.js";
 import { fixable } from "../needs-you/Build.js";
+import { shareOfParent, usePanelSize } from "../panel-size.js";
 import { stepTabs } from "../tabs.js";
 import { errorText } from "../window/actions.js";
 import { FailedRow } from "./FailedRow.js";
@@ -184,12 +187,16 @@ const useWide = () => useSyncExternalStore(onWide, () => window.matchMedia(WIDE)
 
 const openOf = ({ organization, id, title }: WorkItemRow): OpenItem => ({ organization, id, title });
 
+/** My work's share of the view beside an item, in percent: five parts of eleven at first. */
+const LIST = { usual: (5 / 11) * 100, min: 30, max: 70 };
+
 export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: string; now: number }) {
   const { mine, readAt, items, now, picked, onPick, onOpen, builds, kept, onKeep, unfolded, onUnfold, onFix, onLate } =
     props;
   const { sessions } = useClaude();
   const startKey = useStartKey();
   const wide = useWide();
+  const width = usePanelSize("devops-work", LIST);
   const groups = groupWork(mine, now, sessions, builds, kept);
   const rows = groups.flatMap(keysOf);
   const shownKey = rows.find((key) => key === picked) ?? rows[0];
@@ -330,8 +337,16 @@ export function MyWork(props: Rows & { mine: readonly WorkItemRow[]; readAt: str
   );
   // The list keeps its place in the tree as the window widens, so its row keeps the focus.
   return (
-    <div ref={split} className="kd-work-split" data-wide={wide && shown !== undefined}>
+    <div
+      ref={split}
+      className="kd-work-split"
+      data-wide={wide && shown !== undefined}
+      style={{ "--work-list": `${width.value}%` } as CSSProperties}
+    >
       {list}
+      {wide && shown && (
+        <Divider {...width} className="kd-work-divider" what="my work" dir="row" step={5} unit={shareOfParent} />
+      )}
       {wide && shown && (
         <WorkItemBeside
           key={keyOf(shown)}

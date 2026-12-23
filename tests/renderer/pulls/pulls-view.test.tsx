@@ -982,6 +982,33 @@ describe("the pull request inbox", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 1" }));
   });
 
+  it("gives the list from 40 to 65% beside the picked one with its divider, and has none in a narrower window", () => {
+    view(synced([pull(1, "waiting")]));
+    expect(screen.queryByRole("separator")).toBeNull();
+    cleanup();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      ...windowOf(false)(query),
+      matches: query.includes("min-width"),
+    }));
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      localStorage.clear();
+    });
+    view(synced([pull(1, "waiting")]));
+    const divider = () => screen.getByRole("separator", { name: /Resize pull request list/ });
+    const list = () => divider().parentElement?.style.getPropertyValue("--pull-list");
+    const step = (key: string) => {
+      for (let i = 0; i < 20; i += 1) fireEvent.keyDown(divider(), { key });
+    };
+    expect(list()).toBe("62.5%");
+    step("ArrowLeft");
+    expect(list()).toBe("40%");
+    step("ArrowRight");
+    expect(list()).toBe("65%");
+    fireEvent.doubleClick(divider());
+    expect(list()).toBe("62.5%");
+  });
+
   it("shows the picked one beside the list in a wide window, with its branch and Claude's order", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       ...windowOf(false)(query),

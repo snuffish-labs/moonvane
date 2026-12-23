@@ -240,8 +240,17 @@
 /* The picked one beside the list, in a window of 2000px and up. */
 @media (min-width: 2000px) {
   .kd-pulls:has(> .kd-pull-panel) {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+    grid-template-columns: var(--pull-list) minmax(0, 1fr);
   }
+  .kd-pulls:has(> .kd-pull-panel) > .kd-pulls-main {
+    grid-area: 2 / 1;
+  }
+}
+/* Over the list's edge, half of it on each side. */
+.kd-pull-divider {
+  grid-area: 2 / 1;
+  justify-self: end;
+  margin-right: calc(-1 * var(--space-1));
 }
 .kd-pull-panel {
   display: flex;

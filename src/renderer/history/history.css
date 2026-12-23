@@ -1,14 +1,14 @@
-/* History (docs/design/README.md, "History"; board V-History): the search and one row per session on the left, at
-   least a dialog wide, and the picked session's preview filling the rest. A wide window gives the preview two parts
-   of its width for the list's one, so neither leaves a dead gap. */
+/* History (docs/design/README.md, "History"; board V-History): the search and one row per session on the left, as
+   wide as its divider says, and the picked session's preview filling the rest. */
 .kd-history {
   display: grid;
-  grid-template-columns: minmax(var(--dialog), 1fr) minmax(0, 2fr);
+  grid-template-columns: var(--history-list) minmax(0, 1fr);
   /* One row no taller than the stage, so the list and the preview each scroll inside it. */
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 .kd-history-main {
+  grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -17,6 +17,12 @@
   box-sizing: border-box;
   border-right: var(--rule) solid var(--line);
   overflow-y: auto;
+}
+/* Over the list's edge, half of it on each side. */
+.kd-history-divider {
+  grid-area: 1 / 1;
+  justify-self: end;
+  margin-right: calc(-1 * var(--space-1));
 }
 .kd-history-title {
   margin: 0;
@@ -260,7 +266,7 @@
   padding-left: var(--space-4);
 }
 
-/* Below 960px History stacks the list over the preview so the 560px list column never overflows. */
+/* Below 960px History stacks the list over the preview so neither gets too narrow to read. */
 @media (max-width: 959px) {
   .kd-history {
     grid-template-columns: minmax(0, 1fr);
@@ -269,6 +275,9 @@
   .kd-history-main {
     border-right: 0;
     border-bottom: var(--rule) solid var(--line);
+  }
+  .kd-history-divider {
+    display: none;
   }
   .kd-history-preview {
     padding: var(--space-4);
