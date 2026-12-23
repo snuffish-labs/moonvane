@@ -38,7 +38,10 @@ const page = ["surface", "surface-raised"];
 const states = ["waiting", "working", "done", "error", "info"];
 // Settings' Accent: each colour stands in for --accent, --pick and --primary, so it meets the same pairs.
 const accents = ["pink", "blue", "teal", "green", "peach", "red"].map((a) => `accent-${a}`);
-const roles = ["keyword", "tag", "component", "attr", "string", "number", "punct", "comment"];
+const roles = [
+  ...["keyword", "function", "type", "attr", "string", "number", "operator", "property", "parameter", "tag"],
+  ...["punct", "comment", "doc"],
+];
 const code = roles.map((k) => `code-${k}`);
 
 const pairs: (readonly [fg: string, bg: string, min: number])[] = [
@@ -67,9 +70,12 @@ const pairs: (readonly [fg: string, bg: string, min: number])[] = [
   ...page.map((bg) => ["line-number", bg, TEXT] as const),
   ["done", "added-surface", TEXT],
   ["error", "removed-surface", TEXT],
-  // Their changed words.
+  // Code on a stronger ground: the diff's changed words, the line a peek opens at, a surface's line with a comment.
   ...["fg", ...roles.map((k) => `word-${k}`)].flatMap((fg) =>
-    ["added-word-surface", "removed-word-surface"].map((bg) => [fg, bg, TEXT] as const),
+    [
+      ...["added-word-surface", "removed-word-surface", "surface-high", "pick-surface"],
+      ...accents.map((a) => a.replace("accent", "pick-surface")),
+    ].map((bg) => [fg, bg, TEXT] as const),
   ),
   ...states.map((s) => [s, `${s}-surface`, TEXT] as const),
   ...["line-control", "focus", "series-1", "series-2", "series-3"].flatMap((fg) =>

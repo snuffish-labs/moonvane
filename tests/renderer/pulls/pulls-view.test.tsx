@@ -2493,7 +2493,7 @@ describe("the pull request inbox", () => {
     expect(open.textContent).toContain("Twice.");
     // Its lines are coloured as Files colours them.
     await waitFor(() =>
-      expect(open.querySelector('.kd-threads-lines .kd-code[data-kind="tag"]')?.textContent).toBe("retry"),
+      expect(open.querySelector('.kd-threads-lines .kd-code[data-kind="function"]')?.textContent).toBe("retry"),
     );
     const tab = screen.getByRole("region", { name: "Threads tab" });
     fireEvent.keyDown(tab, { key: "j" });

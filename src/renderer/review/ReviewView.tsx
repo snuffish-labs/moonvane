@@ -895,7 +895,13 @@ export function FileDiffView(props: FileDiffProps) {
           wholeFile={wholeFile}
         >
           {marked(colours.tokensOf(l), marks.get(l) ?? [], range.part(l, side)).map((t, j) => {
-            const code = t.role ? <Code kind={t.role}>{t.text}</Code> : t.text;
+            const code = t.role ? (
+              <Code kind={t.role} inside={t.in}>
+                {t.text}
+              </Code>
+            ) : (
+              t.text
+            );
             const text = t.picked ? <mark className="kd-diff-picked">{code}</mark> : code;
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.

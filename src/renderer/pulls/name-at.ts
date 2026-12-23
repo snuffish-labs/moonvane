@@ -9,10 +9,10 @@ export type NamePlace = { name: string; path: string; marked: boolean; at: Range
 
 const CODE = ".kd-diff-code";
 const NAME = /[\p{L}_$][\p{L}\p{N}_$]*/gu;
-/** Tokens whose words name nothing: `return`, a string's text, a comment's. */
-const WORDS = '.kd-code:is([data-kind="keyword"], [data-kind="string"], [data-kind="number"], [data-kind="comment"])';
+/** Tokens whose words name nothing: `return`, a string's text, all of a comment. */
+const WORDS = '.kd-code:is([data-kind="keyword"], [data-kind="string"], [data-kind="number"], [data-inside="comment"])';
 /** The functions and types, which a grammar marks: what a line is about, and what a resting pointer looks up. */
-const MARKED = '.kd-code:is([data-kind="tag"], [data-kind="component"])';
+const MARKED = '.kd-code:is([data-kind="function"], [data-kind="type"], [data-kind="tag"])';
 
 /** The names in a line's code, in its order. */
 function namesIn(code: Element): NamePlace[] {

@@ -69,8 +69,8 @@ const BY_TEXT: Record<string, (text: string) => Declared | null> = {
 
 /** What the line's text declares; a line inside a block comment or a string can start like a declaration. */
 function declaredIn(tokens: readonly Token[], read: (text: string) => Declared | null): Declared[] {
-  const role = tokens.find((t) => t.text.trim())?.role;
-  const one = role === "comment" || role === "string" ? null : read(tokens.map((t) => t.text).join(""));
+  const first = tokens.find((t) => t.text.trim());
+  const one = first?.in === "comment" || first?.role === "string" ? null : read(tokens.map((t) => t.text).join(""));
   return one ? [one] : [];
 }
 
@@ -84,8 +84,8 @@ export function declaredOn(tokens: readonly Token[], lang: string): Declared[] {
     if (t.decl) {
       const type = TYPE_KIND.exec(before)?.[1];
       const called = t.decl === "maybe" && isCall(before);
-      // The colour roles tell a type's name (component) from a function's (tag).
-      if (t.role === "component") {
+      // The colour roles tell a type's name from a function's.
+      if (t.role === "type") {
         if (type) found.push({ kind: type, name: t.text.trim() });
       } else if (!called) found.push({ kind: "function", name: t.text.trim() });
     }

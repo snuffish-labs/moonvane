@@ -48,6 +48,7 @@ describe("the pointer on code", () => {
     expect(await point("private static readonly", "static")).toEqual([]);
     expect(await point("private static readonly", "SoftFruit")).toEqual(["SoftFruit"]);
     expect(await point("Splits a harvest", "Splits")).toEqual([]);
+    expect(await point("/// <summary>", "summary")).toEqual([]);
     expect(await point("_log = log;", "_log")).toEqual(["_log"]);
     await page.mouse.down();
     await page.mouse.move(700, 400);

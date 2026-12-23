@@ -493,6 +493,11 @@ describe.each([
     expect(opened?.y).toBeGreaterThanOrEqual(box.y + box.height);
     expect(await focused()).toBe(before);
     await page.screenshot({ path: resolve(shots, `review-peek-${mode}.png`) });
+    // The declaration's line stands on a stronger ground, so its code takes the darker step.
+    const declared = peek.locator('.kd-peek-line[data-at] .kd-code[data-kind="function"]').first();
+    expect(await declared.evaluate((el) => getComputedStyle(el).color)).toBe(
+      mode === "mocha" ? "rgb(137, 180, 250)" : "rgb(2, 79, 221)",
+    );
     await page.mouse.move((opened?.x ?? 0) + 60, (opened?.y ?? 0) + 60, { steps: 5 });
     await page.waitForTimeout(500);
     expect(await peek.isVisible()).toBe(true);
