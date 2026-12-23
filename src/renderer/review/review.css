@@ -73,12 +73,18 @@
   flex: 1;
   min-height: 0;
 }
+/* Over a panel's edge, half of it on each side, taking no room of its own. */
+.kd-review-divider {
+  flex: none;
+  margin: 0 calc(-1 * var(--space-1));
+}
 /* Board V-Review: the file column has its progress and filter on top, the files scroll, Hide viewed sits at the foot. */
 .kd-review-files {
   display: flex;
   flex: none;
   flex-direction: column;
-  width: var(--review-files);
+  width: var(--files-width);
+  box-sizing: border-box;
   border-right: 1px solid var(--line);
 }
 .kd-review-files-head {
@@ -738,6 +744,9 @@
     max-height: 40%;
     border-right: 0;
     border-bottom: var(--rule) solid var(--line);
+  }
+  .kd-review-divider {
+    display: none;
   }
   .kd-review-verdict {
     margin-left: 0;
