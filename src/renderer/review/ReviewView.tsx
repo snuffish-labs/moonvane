@@ -47,6 +47,7 @@ import { useHoveredName } from "./hovered-name.js";
 import { useFileInView } from "./in-view.js";
 import { guidesOf, indentOf } from "./indent.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
+import { useNameUses } from "./name-uses.js";
 import { useNear } from "./near.js";
 import { ReviewBody } from "./panels.js";
 import { WithRuler } from "./Ruler.js";
@@ -837,6 +838,7 @@ export function FileDiffView(props: FileDiffProps) {
   const wrap = useWrap(split, folded);
   useStayOnFold(article, folded);
   useHoveredName(article);
+  useNameUses(article);
   const writes = useCodeField(article);
   const field = isField(file, drawn, split);
   const range = usePickRange(article, comments);

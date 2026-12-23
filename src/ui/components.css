@@ -566,10 +566,10 @@ button.kd-session-clash:focus-visible {
   white-space: pre;
 }
 /* Code on a stronger ground takes the --word-* colours: a changed line's changed words, a review's line under the
-   pointer, the line a peek opens at, and a surface's line with a comment. */
+   pointer or with the cursor, the line a peek opens at, and a surface's line with a comment. */
 :is(
   .kd-diff-mark,
-  .kd-review-row:hover .kd-diff-line,
+  .kd-review-row:is(:hover, [data-cursor]) .kd-diff-line,
   .kd-peek-line[data-at],
   .kd-surf-code-line[data-commented="true"]
 ) {
