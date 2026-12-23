@@ -1802,6 +1802,12 @@ describe("a review session", () => {
     expect(await tree.count()).toBe(0);
     await review.getByRole("button", { name: "Files", exact: true }).last().click();
     await tree.waitFor();
+    // Over the diffs it takes their whole height, at its own width.
+    const over = await tree.evaluate((nav) => {
+      const beside = nav.parentElement?.parentElement?.getBoundingClientRect().height ?? 0;
+      return { left: beside - nav.getBoundingClientRect().height, width: nav.getBoundingClientRect().width };
+    });
+    expect(over).toEqual({ left: 0, width: 300 });
     // Half of a wider window: the tree fits beside the diffs, the rail doesn't.
     await page.setViewportSize({ width: 1920, height: 900 });
     await review.and(page.locator(":not([data-narrow])")).waitFor();

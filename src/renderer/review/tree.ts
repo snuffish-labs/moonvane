@@ -50,10 +50,10 @@ export type Holder = Exclude<Row, { kind: "file" }>;
 const GENERATED = "generated files";
 
 /**
- * Which rows are open. Folders start open and the generated files folded, and of the chapters only the one `at` is, or
- * the first with files while it has none. `turned` holds the rows, by id, that you turned from that.
+ * Which rows are open. Folders start open and the generated files folded; `turned` holds the ones, by id, that you turned
+ * from that. Of the chapters the one `at` is open, or the first with files while it has none; none is at null.
  */
-export type Folds = { turned: ReadonlySet<string>; at: number };
+export type Folds = { turned: ReadonlySet<string>; at: number | null };
 
 /** `turned` after a press on the row. */
 export function turn(turned: ReadonlySet<string>, id: string): ReadonlySet<string> {
@@ -88,10 +88,10 @@ export function rowsOf(files: FileDiff[], chapters: readonly ListChapter[] | nul
     const inside = toRead.filter((f) => paths.has(f.path));
     return inside.length === 0 ? [] : [{ at, chapter, files: inside }];
   });
-  const current = holds.find((c) => c.at === folds?.at) ?? holds[0];
+  const current = folds?.at === null ? null : (holds.find((c) => c.at === folds?.at) ?? holds[0]);
   for (const c of holds) {
     const id = `chapter ${c.at}`;
-    const open = folds === null || (c === current && !turned(id));
+    const open = folds === null || c === current;
     rows.push({ kind: "chapter", id, depth: 0, ...c, open });
     if (open) add(folderTree(c.files, true), `${id}: `, 1);
   }

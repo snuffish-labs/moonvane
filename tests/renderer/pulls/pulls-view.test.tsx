@@ -1778,7 +1778,15 @@ describe("the pull request inbox", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual(["2 · Payments moveskim", "Mpay.ts+1−1", "Mlock.json+1−1"]);
-    fireEvent.click(within(narrowed).getByRole("button", { name: "All files" }));
+    // Folded in the list, it opens there again once it is read.
+    const chapterRow = () => within(narrowed).getByRole("button", { name: /Payments move/ });
+    fireEvent.click(chapterRow());
+    expect(within(narrowed).getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.keyDown(review, { key: "C", shiftKey: true });
+    fireEvent.keyDown(review, { key: "Enter" });
+    expect(within(screen.getByRole("navigation", { name: "Changed files" })).getAllByRole("listitem")).toHaveLength(3);
+    const reread = screen.getByRole("navigation", { name: "Changed files" });
+    fireEvent.click(within(reread).getByRole("button", { name: "All files" }));
     expect(screen.getAllByRole("article")).toHaveLength(3);
   });
 

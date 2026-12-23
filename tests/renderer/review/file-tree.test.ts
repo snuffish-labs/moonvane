@@ -97,9 +97,10 @@ describe("rowsOf", () => {
       "      total.ts",
       "    Api.ts",
     ]);
-    // Folded, it leaves none open.
-    const turned = turn(NONE, "chapter 1");
-    expect(drawn(rowsOf(files, chapters, { turned, at: 1 })).slice(0, 2)).toEqual(["+2 Web (3)", "+3 Routes (1)"]);
+    expect(drawn(rowsOf(files, chapters, { turned: NONE, at: null })).slice(0, 2)).toEqual([
+      "+2 Web (3)",
+      "+3 Routes (1)",
+    ]);
   });
 });
 

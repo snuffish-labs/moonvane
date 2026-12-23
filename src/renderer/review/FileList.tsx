@@ -76,7 +76,9 @@ export function FileList({ files, isViewed, isChanged, onToggleViewed, onPick, o
       <div className="kd-review-files-list">
         <FileTree
           rows={rows}
-          onTurn={(row) => setTurned(turn(turned, row.id))}
+          onTurn={(row) => {
+            if (query === "") setTurned(turn(turned, row.id));
+          }}
           isViewed={isViewed}
           isChanged={isChanged}
           onToggleViewed={onToggleViewed}

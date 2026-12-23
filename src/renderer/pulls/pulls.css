@@ -2126,12 +2126,6 @@
     position: relative;
     flex-direction: column;
   }
-  .kd-review-files {
-    width: auto;
-    max-height: 40%;
-    border-right: 0;
-    border-bottom: var(--rule) solid var(--line);
-  }
 }
 .kd-pull-narrow-bar {
   display: flex;
@@ -2157,6 +2151,9 @@
 }
 .kd-pull-walk-over > .kd-pull-walk {
   width: var(--review-files);
+  max-height: none;
+  border-right: var(--rule) solid var(--line);
+  border-bottom: 0;
 }
 .kd-pull-sheet {
   display: flex;

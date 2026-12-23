@@ -17,9 +17,9 @@ type Props = {
   /** The rows you turned, by id: folders folded, the generated files opened (see `Folds`). */
   turned: ReadonlySet<string>;
   onTurn: (id: string) => void;
-  /** The open chapter, by index: it is expanded, and the others fold. */
-  at: number;
-  onAt: (at: number) => void;
+  /** The open chapter, by index: it is expanded, and the others fold. Null while you have folded it. */
+  at: number | null;
+  onAt: (at: number | null) => void;
   isViewed: (f: FileDiff) => boolean;
   isChanged: (f: FileDiff) => boolean;
   onToggle: (f: FileDiff) => void;
@@ -84,10 +84,8 @@ export function Walkthrough(props: Props) {
         <FileTree
           rows={rows}
           onTurn={(row) => {
-            // One chapter is open at a time, and one you had folded opens again.
-            const opens = row.kind === "chapter" && !row.open;
-            if (opens) onAt(row.at);
-            if (!opens || turned.has(row.id)) onTurn(row.id);
+            if (row.kind === "chapter") onAt(row.open ? null : row.at);
+            else onTurn(row.id);
           }}
           isViewed={isViewed}
           isChanged={isChanged}

@@ -758,6 +758,8 @@ describe("ReviewView", () => {
     fireEvent.click(within(files).getByRole("button", { name: /^Generated/ }));
     fireEvent.change(within(files).getByRole("searchbox", { name: "Filter files" }), { target: { value: "lock" } });
     expect(generated()).toBe("true");
+    // It stays open for the filter: a press on it now would only show once the filter is gone.
+    fireEvent.click(within(files).getByRole("button", { name: /^Generated/ }));
     fireEvent.change(within(files).getByRole("searchbox", { name: "Filter files" }), { target: { value: "" } });
     expect(generated()).toBe("false");
     // V walks the files to review first.
