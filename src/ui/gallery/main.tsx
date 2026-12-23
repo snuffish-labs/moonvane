@@ -1105,7 +1105,9 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <div>
           <FileRow
             status="M"
-            name="src/ui/tokens.css"
+            name="tokens.css"
+            path="src/ui/tokens.css"
+            title="src/ui/tokens.css"
             adds={12}
             dels={3}
             viewed={false}
@@ -1115,7 +1117,9 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           />
           <FileRow
             status="A"
-            name="src/ui/components/Spark.tsx"
+            name="Spark.tsx"
+            path="src/ui/components/Spark.tsx"
+            title="src/ui/components/Spark.tsx"
             adds={58}
             dels={0}
             viewed
@@ -1774,6 +1778,21 @@ flowchart LR
   broker --> ui
   claude -->|retry| claude
 """
+            }
+          `}
+        />
+        <SurfaceRenderer
+          dsl={`
+            surface "diagram-pick" title="Pick a box" slot=stage wait=false {
+              state { step="check" }
+              diagram bind=$ui.step label="Where tests fail" """
+flowchart LR
+  pr([Pull request]) --> check{Checks pass?}
+  check -->|no| fix(Fix and push)
+  check -->|yes| queue[Merge queue]
+  queue --> log[(History)]
+"""
+              text $ui.step role=muted
             }
           `}
         />

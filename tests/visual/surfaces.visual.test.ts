@@ -248,6 +248,36 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
     await surf.screenshot({ path: resolve(shots, `surface-diagrams-${mode}.png`) });
   });
 
+  it.each(["mocha", "latte"] as const)("draws a picked diagram box like a picked option in %s", async (mode) => {
+    const { locator: surf, selector } = surfaceIn(mode, "Pick a box");
+    await surf.scrollIntoViewIfNeeded();
+    const fill = (name: string) =>
+      surf.getByRole("button", { name, exact: true }).evaluate((el) => getComputedStyle(el).backgroundColor);
+    const queue = surf.getByRole("button", { name: "Merge queue", exact: true });
+    expect(await fill("Merge queue")).not.toBe(await fill("Pull request"));
+    await queue.click();
+    expect(await queue.getAttribute("aria-pressed")).toBe("true");
+    // A start is drawn on --pick-surface, the ground a picked box takes.
+    expect(await fill("Merge queue")).toBe(await fill("Pull request"));
+    expect(await surf.getByRole("alert").count()).toBe(0);
+    await expectNoSeriousAxe(selector);
+    await surf.screenshot({ path: resolve(shots, `surface-diagram-pick-${mode}.png`) });
+    // A diamond's clip hides an outline and a shadow, so its focus ring and picked edge are layers of its own.
+    const diamond = surf.getByRole("button", { name: "Checks pass?", exact: true });
+    const inner = () => diamond.evaluate((el) => getComputedStyle(el, "::before").backgroundColor);
+    const plain = await fill("Checks pass?");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    expect(await fill("Checks pass?")).not.toBe(plain);
+    expect(await inner()).toBe(plain);
+    // Enter, as Space is the window's leader key on a button.
+    await page.keyboard.press("Enter");
+    expect(await diamond.getAttribute("aria-pressed")).toBe("true");
+    await diamond.blur();
+    expect(await inner()).toBe(await fill("Pull request"));
+    await surf.screenshot({ path: resolve(shots, `surface-diagram-pick-diamond-${mode}.png`) });
+  });
+
   it.each(["mocha", "latte"] as const)("drops, moves and keeps numbered pins on a mockup in %s", async (mode) => {
     const { locator: surf, selector } = surfaceIn(mode, "Sidebar Header");
     await surf.scrollIntoViewIfNeeded();

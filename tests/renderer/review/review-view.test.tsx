@@ -660,9 +660,14 @@ describe("ReviewView", () => {
       />,
     );
     const files = await screen.findByRole("navigation", { name: "Changed files" });
-    // By folder: src/ heads a.ts; b.ts sits at the top.
-    expect(within(files).getByRole("region", { name: "src/" }).textContent).toContain("a.ts");
-    expect(files.textContent).toContain("old-b.ts → b.ts");
+    // As a tree: src holds a.ts, and b.ts, in no folder, comes after it.
+    const rows = () =>
+      within(files)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent);
+    expect(rows()).toEqual(["src", "Ma.ts+1−1", "Mb.ts ← old-b.ts"]);
+    fireEvent.click(within(files).getByRole("button", { name: "src", expanded: true }));
+    expect(rows()).toEqual(["src", "Mb.ts ← old-b.ts"]);
     const file = screen.getByRole("article", { name: "src/a.ts" });
     expect(file.textContent).toContain("@@ −4,2 +4,2 @@ function a()");
     // Said and shown by the style, from the line's kind, so that neither is in what is selected and copied.
@@ -722,12 +727,11 @@ describe("ReviewView", () => {
       />,
     );
     const files = await screen.findByRole("navigation", { name: "Changed files" });
-    const group = files.querySelector("details") as HTMLDetailsElement;
-    expect(group.querySelector("summary")?.textContent).toContain("Generated · 2 files · 44 lines");
-    expect(group.open).toBe(false);
+    expect(within(files).getAllByRole("checkbox")).toHaveLength(1);
+    fireEvent.click(within(files).getByRole("button", { name: "Generated · 2 files · 44 lines", expanded: false }));
     expect(
       within(files)
-        .getAllByRole("checkbox", { hidden: true })
+        .getAllByRole("checkbox")
         .map((c) => c.getAttribute("aria-label")),
     ).toEqual(["Viewed src/a.ts", "Viewed Data/Migrations/20261203180505_AddScan.cs", "Viewed web/yarn.lock"]);
     // In the diffs too they come last, folded behind a quiet Show.
@@ -743,14 +747,21 @@ describe("ReviewView", () => {
     expect(lockDiff.textContent).toContain("new line");
     expect(screen.getByText(/0 of 1 viewed/)).toBeTruthy();
     // Marking one viewed still works, and still leaves the count alone.
-    fireEvent.click(within(group).getByRole("checkbox", { name: "Viewed web/yarn.lock", hidden: true }));
+    fireEvent.click(within(files).getByRole("checkbox", { name: "Viewed web/yarn.lock" }));
     expect(screen.getByText(/0 of 1 viewed/)).toBeTruthy();
     expect(lockDiff.textContent).not.toContain("new line");
-    // Filtering opens the group, so a match inside it shows.
+    // Filtering opens the folded row, so a match under it shows.
+    const generated = () =>
+      within(files)
+        .getByRole("button", { name: /^Generated/ })
+        .getAttribute("aria-expanded");
+    fireEvent.click(within(files).getByRole("button", { name: /^Generated/ }));
     fireEvent.change(within(files).getByRole("searchbox", { name: "Filter files" }), { target: { value: "lock" } });
-    expect(group.open).toBe(true);
+    expect(generated()).toBe("true");
+    // It stays open for the filter: a press on it now would only show once the filter is gone.
+    fireEvent.click(within(files).getByRole("button", { name: /^Generated/ }));
     fireEvent.change(within(files).getByRole("searchbox", { name: "Filter files" }), { target: { value: "" } });
-    expect(group.open).toBe(false);
+    expect(generated()).toBe("false");
     // V walks the files to review first.
     fireEvent.keyDown(screen.getByRole("region", { name: "Diffs" }), { key: "v" });
     expect(screen.getByText(/1 of 1 viewed/)).toBeTruthy();
@@ -1661,7 +1672,7 @@ describe("ReviewView", () => {
     }
   });
 
-  it("finds files: a viewed count with a bar, a filter ⌘P focuses, by folder or not, and Hide viewed", async () => {
+  it("finds files: a viewed count with a bar, a filter ⌘P focuses, and Hide viewed", async () => {
     const other: FileDiff = { ...changed, path: "tests/a.test.ts", added: 3, removed: 0 };
     render(
       <ReviewView
@@ -1688,10 +1699,13 @@ describe("ReviewView", () => {
     expect(within(files).queryByRole("checkbox", { name: "Viewed src/a.ts" })).toBeNull();
     expect(within(files).getByRole("checkbox", { name: "Viewed tests/a.test.ts" })).toBeTruthy();
     fireEvent.change(filter, { target: { value: "" } });
-
-    fireEvent.click(within(files).getByRole("button", { name: "Group by folder" }));
-    expect(within(files).queryByRole("region", { name: "src/" })).toBeNull();
-    expect(files.textContent).toContain("src/a.ts");
+    // While it filters, a match shows in a folder you had folded too.
+    fireEvent.click(within(files).getByRole("button", { name: "tests" }));
+    expect(within(files).queryByRole("checkbox", { name: "Viewed tests/a.test.ts" })).toBeNull();
+    fireEvent.change(filter, { target: { value: "test" } });
+    expect(within(files).getByRole("checkbox", { name: "Viewed tests/a.test.ts" })).toBeTruthy();
+    fireEvent.change(filter, { target: { value: "" } });
+    fireEvent.click(within(files).getByRole("button", { name: "tests" }));
 
     fireEvent.click(within(files).getByRole("checkbox", { name: "Viewed src/a.ts" }));
     expect(within(files).getByRole("progressbar", { name: "Files viewed" }).getAttribute("value")).toBe("1");
