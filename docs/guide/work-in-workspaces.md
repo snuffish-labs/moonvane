@@ -27,7 +27,8 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - Sessions that work in one repository, each in a worktree of its own, say when their work would collide: "Would
   conflict with Needs you groups · needs-you.ts" on both rows, with the other session's name and the first file.
   MoonVane asks git each time a session ends a turn, on the folders as they are, committed or not. The sessions
-  aren't told, so which one gives way is yours to say.
+  aren't told, so which one gives way is yours to say. Pick the line to see what that session's branch did to the
+  file, in Review.
 
 ## See a workspace
 

@@ -1676,6 +1676,11 @@ function App({ views }: { views: SessionViews }) {
       setReviewing(true);
       setAskReview({ id, ask: "looked" });
     },
+    reviewFile: (id, path) => {
+      setPicked(id);
+      setReviewing(true);
+      setAskReview({ id, ask: { path, branch: true } });
+    },
     markDone: (id) => {
       const info = infoOf(id);
       if (info) markDone(info, setNotice);

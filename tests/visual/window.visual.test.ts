@@ -769,7 +769,12 @@ describe("sessions whose work would conflict", () => {
     await page.goto(url);
     await windowReady(page);
     const row = (name: string) => page.locator(".kd-sidebar .kd-session", { hasText: new RegExp(`^${name}`) });
-    const line = (name: string) => row(name).locator(".kd-session-clash");
+    const workspace = (name: string) =>
+      page.locator(".kd-sidebar .kd-workspace", {
+        has: page.locator(".kd-session", { hasText: new RegExp(`^${name}`) }),
+      });
+    const line = (name: string) => workspace(name).locator(".kd-workspace-under .kd-session-clash");
+    const words = (name: string) => row(name).locator(".kd-session-clash");
     await row("Sidebar counts").click();
     expect(await line("Sidebar counts").textContent()).toBe("Would conflict with Needs you groups · needs-you.ts");
     expect(await line("Needs you groups").textContent()).toBe(
@@ -785,7 +790,24 @@ describe("sessions whose work would conflict", () => {
       expect(mark?.x).toBe(words?.x);
       expect(words?.height).toBeGreaterThan((mark?.height ?? 0) * 1.5);
     }
+    // The row holds the same words for the rail, out of sight and out of the tree here.
+    expect(await words("Needs you groups").isVisible()).toBe(false);
     await page.screenshot({ path: resolve(shots, `window-would-conflict-${mode}.png`) });
+    // On the rail nothing stands under a row: the row keeps its rule and its height, and says the line itself.
+    await page.setViewportSize({ width: 900, height: 900 });
+    expect(await line("Needs you groups").isVisible()).toBe(false);
+    expect(await words("Needs you groups").textContent()).toBe(
+      "Would conflict with Sidebar counts · needs-you.ts and 2 more",
+    );
+    const box = (name: string) => row(name).evaluate((el) => [el.clientHeight, getComputedStyle(el).borderBottomWidth]);
+    expect(await box("Needs you groups")).toEqual(await box("Payment retries"));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // Picking a line opens that session's Review on the branch's changes.
+    await line("Needs you groups").click();
+    expect(await row("Needs you groups").getAttribute("aria-current")).toBe("true");
+    await expect
+      .poll(() => page.getByRole("button", { name: "Branch vs main", exact: true }).getAttribute("aria-pressed"))
+      .toBe("true");
     await page.close();
   });
 });

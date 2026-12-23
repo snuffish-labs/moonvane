@@ -50,6 +50,12 @@ describe("the Review tab asked for from the chat", () => {
     await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "session"));
   });
 
+  it("switches to Branch vs main for a file the session's work would conflict in", async () => {
+    render(view({ path: "src/needs-you.ts", branch: true }));
+    await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "branch"));
+    expect(screen.getByRole("button", { name: "Branch vs main" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("switches to Not committed when an empty session asks, and keeps a comment being typed when asked again", async () => {
     const line = { kind: "add" as const, text: "a", new: 1 };
     const hunk = { oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, section: "", lines: [line] };

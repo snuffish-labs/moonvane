@@ -10,6 +10,8 @@ export interface RowActions {
   rename: (id: string) => void;
   /** Review, on what changed in the session's folder since you looked at it. */
   diffSince: (id: string) => void;
+  /** Review, on one file of the session's branch: where its work would conflict with another session's. */
+  reviewFile: (id: string, path: string) => void;
   markDone: (id: string) => void;
   handOff: (id: string) => void;
   runPlan: (id: string) => void;
