@@ -22,7 +22,10 @@ import {
 } from "../../../src/renderer/session/surface-store.js";
 import { SurfaceRenderer } from "../../../src/renderer/surface/SurfaceRenderer.js";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => undefined;
@@ -1121,40 +1124,32 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
       expect(scroller.scrollTop).toBe(180);
     });
 
-    it("follows a drag between the primary surface's top and the dock's foot, and keeps its size after collapse", () => {
+    it("follows a drag between the primary surface's top and the dock's foot, and keeps its size after collapse and in the next session", () => {
       const { stage, split } = docked();
       const primary = stage.querySelector(".kd-stage-primary") as HTMLElement;
       const dock = screen.getByRole("region", { name: "Pinned surface" });
       primary.getBoundingClientRect = () => ({ top: 100, bottom: 400 }) as DOMRect;
       dock.getBoundingClientRect = () => ({ top: 410, bottom: 700 }) as DOMRect;
       const divider = screen.getByRole("separator");
-      // jsdom has no pointer capture; these stand in for the browser's.
-      let held = false;
-      divider.setPointerCapture = () => {
-        held = true;
-      };
-      divider.releasePointerCapture = () => {
-        held = false;
-      };
-      divider.hasPointerCapture = () => held;
-      fireEvent.pointerMove(divider, { clientY: 200, pointerId: 1 });
-      expect(split()).toBe("0.5");
-      fireEvent.pointerDown(divider, { clientY: 400, pointerId: 1 });
-      fireEvent.pointerMove(divider, { clientY: 280, pointerId: 1 });
+      divider.setPointerCapture = vi.fn();
+      fireEvent.pointerDown(divider, { clientY: 400 });
+      fireEvent.pointerMove(divider, { clientY: 280 });
       expect(split()).toBe("0.3");
-      fireEvent.pointerUp(divider, { clientY: 340, pointerId: 1 });
-      expect(split()).toBe("0.4");
-      expect(held).toBe(false);
-      fireEvent.pointerMove(divider, { clientY: 600, pointerId: 1 });
+      fireEvent.pointerMove(divider, { clientY: 340 });
+      fireEvent.pointerUp(divider, { clientY: 340 });
       expect(split()).toBe("0.4");
       // Past the dock's foot it stops at 85%.
-      fireEvent.pointerDown(divider, { clientY: 340, pointerId: 2 });
-      fireEvent.pointerMove(divider, { clientY: 900, pointerId: 2 });
-      expect(divider.getAttribute("aria-valuenow")).toBe("85");
-      fireEvent.pointerUp(divider, { clientY: 900, pointerId: 2 });
+      fireEvent.pointerDown(divider, { clientY: 340 });
+      fireEvent.pointerMove(divider, { clientY: 900 });
+      fireEvent.pointerUp(divider, { clientY: 900 });
       fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
       fireEvent.click(screen.getByRole("button", { name: "Expand" }));
       expect(screen.getByRole("separator").getAttribute("aria-valuenow")).toBe("85");
+      cleanup();
+      const next = docked();
+      expect(next.split()).toBe("0.85");
+      fireEvent.doubleClick(screen.getByRole("separator"));
+      expect(next.split()).toBe("0.5");
     });
   });
 

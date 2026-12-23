@@ -3,18 +3,11 @@
 import type { SurfaceSnapshotItem } from "@moonvane/core";
 import type { JsonObject, JsonValue, SurfaceReply } from "@moonvane/dsl";
 import { type LucideIcon, Maximize2, Minimize2, PanelRightClose, Pin } from "lucide-react";
-import {
-  type CSSProperties,
-  type KeyboardEvent,
-  type PointerEvent,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { Divider } from "../../ui/components/Divider.js";
 import { StatusPill } from "../../ui/components/StatusPill.js";
+import { usePanelSize } from "../panel-size.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
 import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
 import type { HostActionVerb } from "../surface/primitives.js";
@@ -339,66 +332,8 @@ function resolveStageContent(snap: SurfaceStoreSnapshot) {
   return { stageStreaming, viewingStreaming, active, activePinned, hasPrimary };
 }
 
-/** The primary surface's share of a stage split with the expanded dock, as DESIGN.md's dividers keep it. */
-const SPLIT_MIN = 0.15;
-const SPLIT_MAX = 0.85;
-const SPLIT_STEP = 0.05;
-const clampSplit = (r: number) => Math.round(Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, r)) * 100) / 100;
-
-/** The divider between the primary surface and the expanded pinned dock: dragged, or moved with ↑ and ↓. */
-function DockDivider({
-  ratio,
-  primaryRef,
-  dockRef,
-  onResize,
-}: {
-  ratio: number;
-  primaryRef: React.RefObject<HTMLElement | null>;
-  dockRef: React.RefObject<HTMLElement | null>;
-  onResize: (ratio: number) => void;
-}) {
-  // Where the pointer is between the primary surface's top and the dock's foot; null while they have no height.
-  const ratioAt = (clientY: number): number | null => {
-    const primary = primaryRef.current?.getBoundingClientRect();
-    const dock = dockRef.current?.getBoundingClientRect();
-    if (!primary || !dock || dock.bottom <= primary.top) return null;
-    return (clientY - primary.top) / (dock.bottom - primary.top);
-  };
-  const key = (e: KeyboardEvent) => {
-    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-    e.preventDefault();
-    onResize(clampSplit(ratio + (e.key === "ArrowDown" ? SPLIT_STEP : -SPLIT_STEP)));
-  };
-  const move = (e: PointerEvent<HTMLElement>) => {
-    const r = e.currentTarget.hasPointerCapture(e.pointerId) ? ratioAt(e.clientY) : null;
-    if (r !== null) onResize(clampSplit(r));
-  };
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: an <hr> takes no focus or keys; a focusable separator is ARIA's splitter.
-    <div
-      className="kd-stage-divider"
-      role="separator"
-      tabIndex={0}
-      aria-orientation="horizontal"
-      aria-label="Resize pinned surface. Arrow keys move it."
-      aria-valuenow={Math.round(ratio * 100)}
-      aria-valuemin={SPLIT_MIN * 100}
-      aria-valuemax={SPLIT_MAX * 100}
-      onKeyDown={key}
-      onPointerDown={(e) => {
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-      }}
-      onPointerMove={move}
-      onPointerUp={(e) => {
-        move(e);
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-      }}
-    >
-      <span />
-    </div>
-  );
-}
+/** The primary surface's share of a stage split with the expanded dock, in percent (DESIGN.md › Divider). */
+const DOCK_SPLIT = { usual: 50, min: 15, max: 85 };
 
 /**
  * Split with the dock, the primary surface scrolls on its own; otherwise, and in a narrow session view where the split
@@ -472,7 +407,7 @@ export function SurfaceStage({
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [actionError, setActionError] = useState<string | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
-  const [split, setSplit] = useState(0.5);
+  const split = usePanelSize("dock", DOCK_SPLIT);
   useEffect(
     () =>
       onSurfaceCommand(sessionId, (cmd) => {
@@ -506,7 +441,7 @@ export function SurfaceStage({
       className="kd-stage"
       aria-label="Surface stage"
       data-split={splitWithDock || undefined}
-      style={{ "--kd-split": split } as CSSProperties}
+      style={{ "--kd-split": split.value / 100 } as CSSProperties}
     >
       {hasPrimary ? (
         <StageSwitcher
@@ -574,7 +509,19 @@ export function SurfaceStage({
         )}
       </div>
 
-      {splitWithDock && <DockDivider ratio={split} primaryRef={primaryRef} dockRef={dockRef} onResize={setSplit} />}
+      {splitWithDock && (
+        <Divider
+          {...split}
+          className="kd-stage-divider"
+          what="pinned surface"
+          dir="col"
+          step={5}
+          unit={() => {
+            const top = primaryRef.current?.getBoundingClientRect().top ?? 0;
+            return ((dockRef.current?.getBoundingClientRect().bottom ?? top) - top) / 100;
+          }}
+        />
+      )}
 
       {hasPrimary && activePinned && (
         <PinnedSurfaceDock

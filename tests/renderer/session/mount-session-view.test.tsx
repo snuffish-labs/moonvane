@@ -47,6 +47,8 @@ afterEach(() => {
   view?.el.remove();
   view = null;
   cleanup();
+  localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 /** A real client on a real hub, as the window's MessagePort joins them; only the agent and the shell are fakes. */
@@ -401,6 +403,32 @@ describe("the mounted session view's stage", () => {
     open(hub, "notes", false);
     const view = stage()?.closest<HTMLElement>(".kd-session-view");
     expect(Number.parseInt(view?.style.getPropertyValue("--kd-stage-width") ?? "", 10)).toBeLessThan(50);
+  });
+
+  it("moves its divider between the least widths of the stage and the chat, and keeps it for every session", async () => {
+    // A session 1000px wide, which jsdom doesn't lay out.
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(1000);
+    const { hub } = await mount();
+    open(hub, "notes", false);
+    const share = () => {
+      const view = stage()?.closest<HTMLElement>(".kd-session-view");
+      return Number.parseFloat(view?.style.getPropertyValue("--kd-stage-width") ?? "");
+    };
+    const divider = () => screen.getByRole("separator", { name: /Resize surface stage/ });
+    divider().setPointerCapture = vi.fn();
+    act(() => void fireEvent.pointerDown(divider(), { clientX: 540 }));
+    act(() => void fireEvent.pointerMove(divider(), { clientX: 440 }));
+    expect(share()).toBeCloseTo(56);
+    act(() => void fireEvent.pointerMove(divider(), { clientX: 0 }));
+    expect(share()).toBeCloseTo(71.2);
+    act(() => void fireEvent.pointerMove(divider(), { clientX: 1000 }));
+    expect(share()).toBeCloseTo(30);
+    act(() => void fireEvent.pointerUp(divider(), { clientX: 1000 }));
+    act(() => void fireEvent.keyDown(divider(), { key: "ArrowLeft" }));
+    expect(share()).toBeCloseTo(35);
+    expect(localStorage.getItem("moonvane.size.stage")).toBe("35");
+    act(() => void fireEvent.doubleClick(divider()));
+    expect(share()).toBe(46);
   });
 
   it("shows a surface from its row in the receipt while it is open, on a hidden stage too", async () => {

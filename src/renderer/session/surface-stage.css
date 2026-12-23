@@ -32,8 +32,7 @@
 }
 
 /* Over the chat (TL14): the stage takes the session's width. */
-.kd-session-chat[hidden],
-.kd-session-splitter[hidden] {
+.kd-session-chat[hidden] {
   display: none;
 }
 .kd-session-stage-pane[data-maximized] {
@@ -51,21 +50,25 @@
   padding: var(--space-3);
 }
 
+/* The divider lies over the chat's edge, half on each side; the stage starts --space-2 from that edge. */
 .kd-session-splitter {
-  flex: 0 0 var(--space-2);
-  cursor: col-resize;
-  background: transparent;
-  border: none;
-  border-left: var(--rule) solid var(--line);
-  padding: 0;
+  position: relative;
+  flex: none;
+  margin-inline: calc(-1 * var(--space-1)) var(--space-1);
 }
-.kd-session-splitter:hover,
-.kd-session-splitter:focus-visible {
-  background: var(--pick-surface);
-  border-left-color: var(--accent);
+.kd-session-splitter::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  border-left: var(--rule) solid var(--line);
+}
+.kd-session-splitter > span {
+  position: relative;
 }
 
 .kd-session-stage-pane {
+  box-sizing: border-box;
   flex: 0 0 var(--kd-stage-width);
   min-width: var(--stage-min);
   min-height: 0;
@@ -215,13 +218,8 @@
 /* The divider lies in the gap between the primary surface and the dock, a hairline whose bar shows on hover and focus. */
 .kd-stage-divider {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 var(--space-2);
+  flex: none;
   margin-block: calc(-1 * var(--space-2));
-  cursor: row-resize;
-  touch-action: none;
 }
 .kd-stage-divider::before {
   content: "";
@@ -232,17 +230,6 @@
 }
 .kd-stage-divider > span {
   position: relative;
-  width: var(--space-12);
-  height: var(--focus-width);
-  border-radius: var(--radius-full);
-}
-.kd-stage-divider:hover > span,
-.kd-stage-divider:focus-visible > span {
-  background: var(--accent);
-}
-.kd-stage-divider:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: calc(-1 * var(--focus-width));
 }
 
 .kd-stage-streaming {
@@ -333,7 +320,7 @@
   .kd-session-split {
     flex-direction: column;
   }
-  .kd-session-splitter {
+  .kd-divider.kd-session-splitter {
     display: none;
   }
   /* In half the height, inline surfaces above the chat scroll in at most half of it, not over the stage or the message box. */
@@ -350,7 +337,7 @@
     border-top: var(--rule) solid var(--line);
   }
   /* Too little height to split: the stage scrolls as one and the dock sits under the primary surface again. */
-  .kd-stage-divider {
+  .kd-divider.kd-stage-divider {
     display: none;
   }
   .kd-stage[data-split] {
