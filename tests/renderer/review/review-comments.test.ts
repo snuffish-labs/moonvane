@@ -28,6 +28,22 @@ describe("reviewMessage", () => {
     );
   });
 
+  it("quotes the code a comment on part of its lines is about", () => {
+    const at = { path: "src/a.ts", line: 4, text: "Why?" };
+    expect(
+      reviewMessage("changes", "This turn", [
+        { ...at, removed: true, part: { from: 3, to: 9, text: "filter" } },
+        { ...at, end: 5, removed: false, part: { from: 3, to: 2, text: "filter:\n #" } },
+        { ...at, removed: false, part: { from: 0, to: 5, text: "```ts" } },
+      ]),
+    ).toBe(
+      "I reviewed your changes (This turn). Please make these changes:\n\n" +
+        "- `src/a.ts:4` (removed line), on `filter`: Why?\n" +
+        "- `src/a.ts:4–5`, on the code below: Why?\n\n  ```\n  filter:\n   #\n  ```\n" +
+        "- `src/a.ts:4`, on the code below: Why?\n\n  ````\n  ```ts\n  ````",
+    );
+  });
+
   it("approves alone, or with notes", () => {
     expect(reviewMessage("approve", "Whole session", [])).toBe(
       "I reviewed your changes (Whole session) and approve them.",

@@ -399,6 +399,78 @@ describe.each([
 describe.each([
   ["mocha", "dark"],
   ["latte", "light"],
+] as const)("commenting on selected code in %s", (mode, colorScheme) => {
+  it("offers Comment over the selection, marks what it is on, and scrolls with the lines", async () => {
+    const errors: string[] = [];
+    const page = await openReview(colorScheme, errors);
+    const article = page.getByRole("article", { name: WIDE });
+    const button = page.locator(".kd-review-selection .kd-button");
+    // Its word sits in the wrapped part of the long line, as a double click picks it.
+    const long = article.locator(".kd-review-row", { hasText: "a line that runs" });
+    // Scrolling into a file reads it whole and colours it anew, which drops a selection in it: that comes first.
+    await page.locator(".kd-review-diffs").evaluate((el) => el.scrollBy(0, 40));
+    await article.locator(".kd-review-sticky-scroll").waitFor();
+    const at = await long.locator(".kd-diff-code").evaluate((code) => {
+      const text = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+      for (let node = text.nextNode(); node; node = text.nextNode()) {
+        const from = node.textContent?.lastIndexOf("edge") ?? -1;
+        if (from < 0) continue;
+        const word = document.createRange();
+        word.setStart(node, from);
+        word.setEnd(node, from + 4);
+        const { left, top, width, height } = word.getBoundingClientRect();
+        return { left, top, x: left + width / 2, y: top + height / 2 };
+      }
+      throw new Error("The word isn't in the line");
+    });
+    expect(await button.isVisible()).toBe(false);
+    await page.mouse.dblclick(at.x, at.y);
+    await button.waitFor();
+    const placed = await button.boundingBox();
+    expect(placed?.x).toBeCloseTo(at.left, 0);
+    expect((placed?.y ?? 0) + (placed?.height ?? 0)).toBeLessThanOrEqual(at.top + 1);
+    await page.screenshot({ path: resolve(shots, `review-selection-${mode}.png`) });
+
+    await page.locator(".kd-review-diffs").evaluate((el) => el.scrollBy(0, 20));
+    await expect.poll(async () => (await button.boundingBox())?.y).toBeCloseTo((placed?.y ?? 0) - 20, 0);
+    // Unwrapped, the word is past the pane's edge: the button goes with it, and comes back with it.
+    await page.keyboard.press("w");
+    await expect.poll(async () => (await button.boundingBox())?.y).not.toBeCloseTo((placed?.y ?? 0) - 20, 0);
+    await page.keyboard.press("w");
+    await expect.poll(async () => (await button.boundingBox())?.y).toBeCloseTo((placed?.y ?? 0) - 20, 0);
+    await button.click();
+    await page.getByRole("textbox", { name: `Comment on ${WIDE} line 13` }).waitFor();
+    expect(await article.locator(".kd-diff-picked").allTextContents()).toEqual(["edge"]);
+    expect(await page.locator(".kd-review-quote").textContent()).toBe("edge");
+    expect(await button.isVisible()).toBe(false);
+    await page.screenshot({ path: resolve(shots, `review-selection-box-${mode}.png`) });
+    await page.keyboard.press("Escape");
+
+    // From the middle of one line to the middle of another, dragged.
+    const drag = async (text: string) => {
+      const box = await article.getByText(text, { exact: true }).boundingBox();
+      if (!box) throw new Error(`${text} isn't shown`);
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const [from, to] = [await drag("step16"), await drag("step18")];
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 5 });
+    expect(await button.isVisible()).toBe(false);
+    await page.mouse.up();
+    await button.waitFor();
+    await page.keyboard.press("c");
+    await page.getByRole("textbox", { name: `Comment on ${WIDE} lines 16–18` }).waitFor();
+    expect(await page.locator(".kd-review-quote").textContent()).toBe("p16();\n  step17();\n  ste");
+    await page.screenshot({ path: resolve(shots, `review-selection-lines-${mode}.png`) });
+    expect(errors).toEqual([]);
+    await page.close();
+  }, 60_000);
+});
+
+describe.each([
+  ["mocha", "dark"],
+  ["latte", "light"],
 ] as const)("peeking at a definition in %s", (mode, colorScheme) => {
   it("opens on a resting pointer or gd, keeps the review where it is, and gives the focus back", async () => {
     const errors: string[] = [];

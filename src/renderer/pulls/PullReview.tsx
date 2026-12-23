@@ -20,7 +20,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
-import { lastLine, linesOf, type Spot, suggestionOf } from "../review/comments.js";
+import { lastLine, linesOf, placeKey, type Spot, suggestionOf } from "../review/comments.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { ReviewBody } from "../review/panels.js";
 import {
@@ -29,12 +29,14 @@ import {
   FileDiffView,
   isChanged,
   isViewed,
+  Quote,
   SuggestedChange,
   type Viewed,
 } from "../review/ReviewView.js";
 import { WithRuler } from "../review/Ruler.js";
 import { backToWriting, commentOnSelection } from "../review/range.js";
 import type { RulerNote } from "../review/ruler-marks.js";
+import { SelectionComment } from "../review/SelectionComment.js";
 import type { SessionClient } from "../session/session-client.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";
@@ -785,8 +787,9 @@ export function PullReview({
       {draftsAbove.length > 0 && (
         <section className="kd-review-conversation" aria-label="Your other drafts">
           {draftsAbove.map((d) => (
-            <Comment key={`${d.thread} ${d.path} ${d.line} ${d.text}`} author="You" when="draft">
+            <Comment key={`${d.thread} ${d.path} ${placeKey(d)} ${d.text}`} author="You" when="draft">
               <p className="kd-review-thread-where">{otherDraftWhere(d, head)}</p>
+              <Quote part={d.part} />
               <p className="kd-review-comment">{d.text}</p>
               <span>
                 <Button variant="quiet" onClick={() => setDrafts(drafts.filter((x) => x !== d))}>
@@ -1065,6 +1068,7 @@ export function PullReview({
                     viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}
                   />
                 ))}
+                <SelectionComment onWrite={setWriting} />
               </section>
             </WithRuler>
             <ThreadSheet

@@ -8,7 +8,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { isMac, modKey } from "../keys.js";
-import { linesOf } from "../review/comments.js";
+import { linesOf, type Part, placeKey } from "../review/comments.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -20,10 +20,13 @@ const VOTES: { vote: PostVote; label: string; note: string }[] = [
   { vote: "reject", label: "Reject", note: "These changes shouldn't go in." },
 ];
 
+/** A draft the sheet lists: the code it is on, when that isn't its lines whole, names it among others on its line. */
+type Listed = PostComment & { part?: Part };
+
 /** Where a comment goes: its line, or the thread it replies in (on a line, a file or the whole pull request). */
-function whereOf(c: PostComment): string {
+function whereOf(c: Listed): string {
   const line = c.line > 0 ? `${c.path}:${linesOf(c)}${c.removed ? " (removed)" : ""}` : c.path;
-  if (c.thread === undefined) return line;
+  if (c.thread === undefined) return c.part ? `${line} · ${c.part.text}` : line;
   return line ? `reply in ${line}` : "reply on the pull request";
 }
 
@@ -110,7 +113,7 @@ export function FinishReview(props: {
  * Jump, which closes the sheet and shows it (`onJump`), and Remove, which drops it from the review (`onRemove`).
  * `onPosted` gets the comments and states that went out, whether or not the post finished, so they stop being drafts.
  */
-export function PostSheet<C extends PostComment>(props: {
+export function PostSheet<C extends Listed>(props: {
   pull: { id: number };
   picked: PostVote | null;
   comments: C[];
@@ -136,12 +139,13 @@ export function PostSheet<C extends PostComment>(props: {
     setPosting(true);
     setError(null);
     post(
-      left.map(({ path, line, end, removed, text, thread }) => ({
+      left.map(({ path, line, end, removed, text, part, thread }) => ({
         path,
         line,
         ...(end === undefined ? {} : { end }),
         removed,
         text,
+        ...(part === undefined ? {} : { part: { from: part.from, to: part.to } }),
         ...(thread === undefined ? {} : { thread }),
       })),
       leftSettles.map(({ thread, status }) => ({ thread, status })),
@@ -221,7 +225,7 @@ export function PostSheet<C extends PostComment>(props: {
                 <ul className="kd-post-drafts" aria-labelledby="kd-post-drafts">
                   {left.map((c) => (
                     <Draft
-                      key={`${c.thread}:${c.path}:${linesOf(c)}:${c.removed}:${c.text}`}
+                      key={`${c.thread}:${c.path}:${placeKey(c)}:${c.text}`}
                       where={whereOf(c)}
                       text={c.text}
                       busy={posting}

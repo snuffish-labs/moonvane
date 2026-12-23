@@ -874,6 +874,8 @@ Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 
 - ✓ **RX19.** Zen mode ([#759](https://github.com/snuffish-labs/moonvane/issues/759)).
 
+- ✓ **RX20.** Comment on a selected part of the code ([#1306](https://github.com/snuffish-labs/moonvane/issues/1306)).
+
 ## RS · PR reviews as sessions
 
 Asked for by Snuffish on 2026-12-21 in tracking issue [#785](https://github.com/snuffish-labs/moonvane/issues/785): the
