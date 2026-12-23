@@ -20,6 +20,7 @@ import {
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import type { ReviewAsk } from "./review/ReviewView.js";
+import { ReadImage } from "./review/read-image.js";
 import { type SettingMsg, sessionShortcuts } from "./session/types.js";
 import "@ui-sdk/core/web.css";
 import "../ui/fonts.js";
@@ -178,6 +179,7 @@ const mac = navigator.userAgent.includes("Macintosh");
 const reviewDiff = bridge().review.diff;
 const reviewed = bridge().review.reviewed;
 const reviewLines = bridge().review.lines;
+const reviewImage = bridge().review.image;
 const reviewRevert = bridge().review.revert;
 const reviewOpen = bridge().review.open;
 const spendByDay = bridge().spendByDay;
@@ -2127,18 +2129,20 @@ function App({ views }: { views: SessionViews }) {
       {session !== null && (reviewing || reviewOpened === session) && (
         <div key={session} className="kd-window-review" hidden={!reviewing}>
           <Suspense fallback={null}>
-            <ReviewView
-              sessionId={session}
-              diff={reviewDiff}
-              reviewed={reviewed}
-              send={(text) => views.send(session, text)}
-              lines={reviewLines}
-              revert={reviewRevert}
-              open={reviewOpen}
-              ask={askOf(askReview, session)}
-              onAskShown={askShown}
-              approvalWaiting={sessions.find((s) => s.info.id === session)?.approval ?? null}
-            />
+            <ReadImage value={(blob) => reviewImage(session, blob)}>
+              <ReviewView
+                sessionId={session}
+                diff={reviewDiff}
+                reviewed={reviewed}
+                send={(text) => views.send(session, text)}
+                lines={reviewLines}
+                revert={reviewRevert}
+                open={reviewOpen}
+                ask={askOf(askReview, session)}
+                onAskShown={askShown}
+                approvalWaiting={sessions.find((s) => s.info.id === session)?.approval ?? null}
+              />
+            </ReadImage>
           </Suspense>
         </div>
       )}
@@ -2323,6 +2327,9 @@ const views = new SessionViews();
 bridge().sessions((list) => views.sync(list));
 createRoot(root).render(
   <StrictMode>
-    <App views={views} />
+    {/* Every pull request's diff reads its pictures from the blobs kept for pull requests; a session's review sets its own. */}
+    <ReadImage value={bridge().pulls.image}>
+      <App views={views} />
+    </ReadImage>
   </StrictMode>,
 );

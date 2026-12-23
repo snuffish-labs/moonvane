@@ -43,6 +43,7 @@ import { type Gap, gapLines, gapsIn, gapsOf } from "./gaps.js";
 import { generatedLast, isGenerated } from "./generated.js";
 import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { useHoveredName } from "./hovered-name.js";
+import { BinaryDiff } from "./ImageDiff.js";
 import { useFileInView } from "./in-view.js";
 import { guidesOf, indentOf } from "./indent.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
@@ -568,16 +569,16 @@ function scrollLines(e: KeyboardEvent): boolean {
 }
 
 /**
- * A file's Wrap: its unified lines wrap until W or the header's Wrap unwraps them; split lines always wrap, and a folded
- * file shows no Wrap.
+ * A file's Wrap: its unified lines wrap until W or the header's Wrap unwraps them; split lines always wrap, and a file
+ * that shows no lines (folded, or binary) shows no Wrap.
  */
-function useWrap(split: boolean, folded: boolean) {
+function useWrap(split: boolean, folded: boolean, binary: boolean) {
   const [wrap, setWrap] = useState(true);
   const toggle = () => setWrap(!wrap);
   return {
     // The article's data-wrap, which the CSS wraps by.
     data: wrap && !split ? true : undefined,
-    button: split || folded ? null : { on: wrap, toggle },
+    button: split || folded || binary ? null : { on: wrap, toggle },
     onKeyDown: (e: KeyboardEvent) => {
       if (split) return;
       if (!wrap && scrollLines(e)) {
@@ -830,7 +831,7 @@ export function FileDiffView(props: FileDiffProps) {
   const wholeFile = file.status === "added" || file.status === "deleted";
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
   const lineTarget = useLineTarget();
-  const wrap = useWrap(split, folded);
+  const wrap = useWrap(split, folded, file.binary);
   useStayOnFold(article, folded);
   useHoveredName(article);
   const range = usePickRange(article, comments);
@@ -1003,7 +1004,7 @@ export function FileDiffView(props: FileDiffProps) {
         onGoTo={(line) => goTo(line, (row) => row.scrollIntoView?.({ block: "start" }))}
       />
       {note}
-      {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
+      <BinaryDiff file={file} shown={!folded && drawn} />
       {!folded && large && (
         <p className="kd-review-note">
           {foldedAs}{" "}

@@ -59,9 +59,12 @@ describe("the last test run", () => {
 });
 
 describe("how a session's work was checked", () => {
-  const edit = (id: string, name = "Edit") =>
-    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input: {} }] } });
+  const edit = (id: string, name = "Edit", file = "/work/src/cart.ts") => {
+    const input = name === "NotebookEdit" ? { notebook_path: file } : { file_path: file };
+    return JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
+  };
   const record = (...lines: string[]) => lines.join("\n");
+  const checked = (transcript: string) => checkedOf(transcript, "/work");
   const passed = "Tests  212 passed (212)";
 
   it("says tests passed, and how many, when a run started after the last edit", () => {
@@ -75,34 +78,34 @@ describe("how a session's work was checked", () => {
       call("d", "git status"),
       result("d", "nothing to commit"),
     );
-    expect(checkedOf(transcript)).toEqual({ tests: "passed", count: 212 });
+    expect(checked(transcript)).toEqual({ tests: "passed", count: 212 });
   });
 
   it("says only that tests ran where the runner's output doesn't say for sure how they went", () => {
     const edited = [edit("a", "Write"), result("a", "File created")];
-    expect(checkedOf(record(...edited, call("b", "go test ./..."), result("b", "ok")))).toEqual({ tests: "ran" });
+    expect(checked(record(...edited, call("b", "go test ./..."), result("b", "ok")))).toEqual({ tests: "ran" });
     // Two packages each printed a summary, and a pipe hid the exit code: one of them may have failed.
     const two = "Tests  4 passed (4)\nTests  1 failed | 2 passed (3)";
-    expect(checkedOf(record(...edited, call("b", "npm test 2>&1 | tail -20"), result("b", two)))).toEqual({
+    expect(checked(record(...edited, call("b", "npm test 2>&1 | tail -20"), result("b", two)))).toEqual({
       tests: "ran",
     });
   });
 
   it("says no test ran since the last edit, also when one ran before it or none ran at all", () => {
     const after = record(call("a", "npm test"), result("a", passed), edit("b"), result("b", "The file was updated"));
-    expect(checkedOf(after)).toEqual({ tests: "none" });
-    expect(checkedOf(record(edit("a", "NotebookEdit"), result("a", "Updated cell 2")))).toEqual({ tests: "none" });
+    expect(checked(after)).toEqual({ tests: "none" });
+    expect(checked(record(edit("a", "NotebookEdit"), result("a", "Updated cell 2")))).toEqual({ tests: "none" });
   });
 
   it("says the last run failed, also when its command exited 0 but its own count has failures", () => {
     const edited = [edit("a"), result("a", "The file was updated")];
     expect(
-      checkedOf(record(...edited, call("b", "npm test"), result("b", "Tests  1 failed | 9 passed (10)", true))),
+      checked(record(...edited, call("b", "npm test"), result("b", "Tests  1 failed | 9 passed (10)", true))),
     ).toEqual({
       tests: "failed",
     });
     expect(
-      checkedOf(record(...edited, call("b", "npm test | tail -5"), result("b", "Tests  1 failed | 9 passed (10)"))),
+      checked(record(...edited, call("b", "npm test | tail -5"), result("b", "Tests  1 failed | 9 passed (10)"))),
     ).toEqual({ tests: "failed" });
   });
 
@@ -115,12 +118,27 @@ describe("how a session's work was checked", () => {
       edit("c"),
       result("c", "String to replace not found in file", true),
     );
-    expect(checkedOf(transcript)).toEqual({ tests: "passed", count: 212 });
+    expect(checked(transcript)).toEqual({ tests: "passed", count: 212 });
+  });
+
+  it("counts only the files in the session's folder as edits", () => {
+    const tested = [edit("a"), result("a", "The file was updated"), call("b", "npm test"), result("b", passed)];
+    const outside = record(
+      ...tested,
+      edit("c", "Write", "/tmp/pr-body.md"),
+      result("c", "File created"),
+      edit("d", "Edit", "/work-two/notes.md"),
+      result("d", "The file was updated"),
+    );
+    expect(checked(outside)).toEqual({ tests: "passed", count: 212 });
+    expect(checked(record(edit("a", "Write", "/tmp/pr-body.md"), result("a", "File created")))).toBeNull();
+    const inside = record(...tested, edit("c", "Write", "docs/notes.md"), result("c", "File created"));
+    expect(checked(inside)).toEqual({ tests: "none" });
   });
 
   it("is nothing for a session that edited no file", () => {
-    expect(checkedOf(record(call("a", "npm test"), result("a", passed)))).toBeNull();
-    expect(checkedOf("")).toBeNull();
+    expect(checked(record(call("a", "npm test"), result("a", passed)))).toBeNull();
+    expect(checked("")).toBeNull();
   });
 });
 

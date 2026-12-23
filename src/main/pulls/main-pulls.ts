@@ -44,6 +44,7 @@ const PULLS_GET = "pulls:get";
 const PULLS_SYNC = "pulls:sync";
 const PULLS_DIFF = "pulls:diff";
 const PULLS_LINES = "pulls:lines";
+const PULLS_IMAGE = "pulls:image";
 const PULLS_DEFINITIONS = "pulls:definitions";
 const PULLS_THREADS = "pulls:threads";
 const PULLS_AVATAR = "pulls:avatar";
@@ -85,8 +86,8 @@ export function rangeIn(value: unknown): PushRange | null {
   return rangeOf(typeof value === "object" && value !== null ? (value as Record<string, unknown>).range : undefined);
 }
 
-/** A git blob id the page sent to `pulls:lines`. */
-export function parseLinesBlob(blob: unknown): string {
+/** A git blob id the page sent to `pulls:lines` or `pulls:image`. */
+export function parseBlob(blob: unknown): string {
   if (typeof blob !== "string") throw new Error("A blob id is text");
   return blob;
 }
@@ -154,6 +155,7 @@ export interface ServePullsDeps<HandleEvent> {
     | "state"
     | "diff"
     | "lines"
+    | "image"
     | "definitions"
     | "threads"
     | "avatar"
@@ -208,7 +210,8 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
   handle(PULLS_GET, () => devOps.state());
   handle(PULLS_SYNC, () => devOps.readPullsNow());
   handle(PULLS_DIFF, (value) => devOps.diff(pullKeyOf(value), rangeIn(value)));
-  handle(PULLS_LINES, (blob) => devOps.lines(parseLinesBlob(blob)));
+  handle(PULLS_LINES, (blob) => devOps.lines(parseBlob(blob)));
+  handle(PULLS_IMAGE, (blob) => devOps.image(parseBlob(blob)));
   handle(PULLS_DEFINITIONS, (value) => devOps.definitions(pullKeyOf(value), definitionAskOf(value)));
   handle(PULLS_THREADS, (value) => devOps.threads(pullKeyOf(value)));
   handle(PULLS_AVATAR, (value) => devOps.avatar(avatarRefOf(value)));

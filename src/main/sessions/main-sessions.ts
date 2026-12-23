@@ -91,6 +91,7 @@ const REVIEW_DIFF = "review:diff";
 const REVIEW_CHANGED = "review:changed";
 const REVIEW_DONE = "review:done";
 const REVIEW_LINES = "review:lines";
+const REVIEW_IMAGE = "review:image";
 const REVIEW_REVERT = "review:revert";
 const REVIEW_OPEN = "review:open";
 /** Plan runs and handoffs (plan M4). */
@@ -224,7 +225,7 @@ export interface MainSessionsDeps<
   reviewedIn: AzureDevOps["reviewedIn"];
   /** Shows the review session of a pull request, or starts it on the past conversation `resume`; its id. */
   reopenReview: (key: Parameters<AzureDevOps["review"]>[0], resume: string) => string;
-  reviews: Pick<Reviews, "diff" | "changed" | "reviewed" | "lines" | "revert" | "editorLink">;
+  reviews: Pick<Reviews, "diff" | "changed" | "reviewed" | "lines" | "image" | "revert" | "editorLink">;
   looked: Pick<Looked, "look">;
   plans: Pick<
     Plans,
@@ -607,6 +608,11 @@ export function serveSessions<
     if (typeof sessionId !== "string" || typeof blob !== "string")
       throw new Error("MoonVane got a lines request it can't read.");
     return reviews.lines(sessionId, blob);
+  });
+  handle(REVIEW_IMAGE, (sessionId, blob) => {
+    if (typeof sessionId !== "string" || typeof blob !== "string")
+      throw new Error("MoonVane got an image request it can't read.");
+    return reviews.image(sessionId, blob);
   });
   handle(REVIEW_REVERT, (sessionId, path, hunk) => {
     if (typeof sessionId !== "string" || typeof path !== "string")

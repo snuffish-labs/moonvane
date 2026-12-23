@@ -58,6 +58,9 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 8. Drag over the code to select it, and copy it with ⌘C. You get the code alone, without line numbers, signs or the
    comments between lines, so it can be pasted straight into a file.
 
+A new, changed or deleted image shows as a picture with its size in pixels, a changed one as it was before beside how it
+is after. Click one to see it at full size; Esc closes it. Other binary files say only that they changed.
+
 A file with more than 1,000 changed lines starts folded as _Large diff_, and a generated file as _Generated_. Press
 **Show** to read it.
 
