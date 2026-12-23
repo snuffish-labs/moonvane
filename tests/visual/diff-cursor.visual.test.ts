@@ -155,6 +155,14 @@ describe("the cursor in a review's code", () => {
     await article.locator(".kd-diff-code", { hasText: "SoftFruit" }).first().dblclick();
     for (const key of ["Control+x", "Delete", "Control+v"]) await page.keyboard.press(key);
     expect(await codeOf(page)).toEqual(before);
+    // Everything selected, where the selection can end on no line.
+    await page.keyboard.press("Control+a");
+    for (const key of ["q", "Backspace", "Control+x", "Control+v"]) await page.keyboard.press(key);
+    expect(await codeOf(page)).toEqual(before);
+    await composes();
+    await expect.poll(() => codeOf(page)).toEqual(before);
+    expect(await article.locator(".kd-review-lines").innerText()).not.toContain("か");
+    await article.locator(".kd-diff-code", { hasText: "SoftFruit" }).first().dblclick();
     // The word selected, dragged onto another line.
     const word = await page.evaluate(() => {
       const { x, y, width, height } = (getSelection() as Selection).getRangeAt(0).getBoundingClientRect();

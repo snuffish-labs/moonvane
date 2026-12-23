@@ -1,7 +1,7 @@
 import type { FileDiff, Hunk, DiffLine as Line } from "@moonvane/core";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
-import { cursorRow, fieldProps } from "./code-field.js";
+import { cursorRow, fieldProps, inCode } from "./code-field.js";
 
 export const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -105,7 +105,7 @@ export function useLineTarget() {
     isTarget: (line: Line, side: LineTarget["side"]) => target?.line === line && target.side === side,
     pick: (e: MouseEvent) => {
       // The Menu key in code is on the cursor's line.
-      const row = (e.target as Element).closest(".kd-review-row") ?? cursorRow();
+      const row = (e.target as Element).closest(".kd-review-row") ?? (inCode(e.target) ? cursorRow() : null);
       const hit = row && rows.current.get(row);
       if (hit) setTarget(hit);
       else e.stopPropagation();

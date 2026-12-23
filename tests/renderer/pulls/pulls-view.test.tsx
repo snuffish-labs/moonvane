@@ -5012,6 +5012,17 @@ describe("peeking at a definition (RX18)", () => {
   const peekOf = (name: string) => screen.findByRole("dialog", { name: `Definition of ${name}` });
   const noPeek = () => expect(screen.queryByRole("dialog", { name: /^Definition of/ })).toBeNull();
 
+  it("looks up a name of the cursor's line once the arrow keys took it from the one clicked", async () => {
+    const { name, pay, onLine, gd, definitions } = await open(() => found(STEP));
+    onLine();
+    fireEvent.click(name, { clientX: 5, clientY: 5 });
+    // Within one file the focus stays where it was.
+    clickInLine(3, { removed: true, within: pay });
+    gd();
+    await waitFor(() => expect(definitions).toHaveBeenCalled());
+    expect(definitions.mock.lastCall?.[1]).toBe("pay");
+  });
+
   it("looks up the line's names in turn with gd, and Esc closes the peek but not the review", async () => {
     const { review, onLine, gd, definitions } = await open((name) =>
       name === "retry" ? found(STEP) : found({ path: "src/pay.ts", at: [3], lines: ["", "", "function pay(card) {}"] }),

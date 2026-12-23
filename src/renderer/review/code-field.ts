@@ -37,6 +37,15 @@ export function cursorRow(): HTMLElement | null {
   return field?.contains(row) ? row : null;
 }
 
+/** The cursor's line and column, to tell whether it moved; null while the focus isn't in code. */
+export function cursorAt(): { row: HTMLElement; column: number } | null {
+  const row = cursorRow();
+  const selection = window.getSelection();
+  return row && selection?.focusNode
+    ? { row, column: columnOf(row, selection.focusNode, selection.focusOffset) }
+    : null;
+}
+
 /** What has the focus, as closely as the page says: the cursor's line in code, else the element. */
 export const focusedAt = (): Element | null => cursorRow() ?? document.activeElement;
 
@@ -98,14 +107,12 @@ export function goToTop(file: HTMLElement): void {
 
 /** The status bar's words for the cursor: its line and column, and how much is selected. Null outside code. */
 export function cursorWords(): string | null {
-  const row = cursorRow();
-  const selection = window.getSelection();
-  if (!row || !selection?.focusNode) return null;
-  const { old, new: now } = row.querySelector<HTMLElement>(".kd-diff-line")?.dataset ?? {};
+  const at = cursorAt();
+  if (!at) return null;
+  const { old, new: now } = at.row.querySelector<HTMLElement>(".kd-diff-line")?.dataset ?? {};
   const line = now === undefined ? `old line ${old}` : `Ln ${now}`;
-  const column = columnOf(row, selection.focusNode, selection.focusOffset) + 1;
-  const selected = selection.toString().length;
-  return `${line}, Col ${column}${selected > 0 ? ` · ${selected} selected` : ""}`;
+  const selected = window.getSelection()?.toString().length ?? 0;
+  return `${line}, Col ${at.column + 1}${selected > 0 ? ` · ${selected} selected` : ""}`;
 }
 
 /** An end of the selection: its row and column, and the text it stands in, which says whether React redrew it. */
@@ -166,10 +173,10 @@ const DROPS = ["drop", "dragstart"];
 
 const fromBox = (e: Event) => e.target instanceof Element && e.target.closest("textarea, input") !== null;
 
-/** The line of `file` that something typed would go in: a cursor stays in the code while the review has the focus. */
-const heldRow = (file: HTMLElement) => {
-  const row = rowOf(window.getSelection()?.focusNode ?? null);
-  return row?.closest(FIELD) && file.contains(row) ? row : null;
+/** Whether something typed would go in `file`'s code: the cursor stays there while the review around it has the focus. */
+const holdsCursor = (file: HTMLElement) => {
+  const node = window.getSelection()?.focusNode ?? null;
+  return file.contains(node) && !!(node instanceof Element ? node : node?.parentElement)?.closest(FIELD);
 };
 
 /**
@@ -201,7 +208,7 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
     // focusout comes before the next element has the focus.
     const left = () => queueMicrotask(follow);
     const refuse = (e: Event) => {
-      if (!fromBox(e) && heldRow(file)) e.preventDefault();
+      if (!fromBox(e) && holdsCursor(file)) e.preventDefault();
     };
     const refuseDrop = (e: Event) => {
       if (!fromBox(e) && (e.target as Element).closest?.(FIELD)) e.preventDefault();
@@ -210,10 +217,13 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
     // what it wrote in the cursor's line goes as the line is drawn afresh.
     const begin = (e: Event) => {
       const selection = window.getSelection();
-      const row = fromBox(e) ? null : heldRow(file);
-      if (!row || !selection?.focusNode) return;
-      const column = columnOf(row, selection.focusNode, selection.focusOffset);
-      selection.collapse(selection.focusNode, selection.focusOffset);
+      if (fromBox(e) || !selection?.focusNode || !holdsCursor(file)) return;
+      // With everything selected the cursor can be on no line.
+      const held = rowOf(selection.focusNode);
+      const row = held ?? firstRow(file);
+      if (!row) return;
+      const column = held ? columnOf(row, selection.focusNode, selection.focusOffset) : 0;
+      selection.collapse(...pointAt(row, column));
       wrote.current = { row: [...file.querySelectorAll(ROW)].indexOf(row), column };
     };
     const end = (e: Event) => {

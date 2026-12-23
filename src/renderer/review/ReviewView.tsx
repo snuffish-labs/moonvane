@@ -883,7 +883,7 @@ export function FileDiffView(props: FileDiffProps) {
     return (
       <div
         // Drawn afresh once an input method wrote in the lines.
-        key={writes}
+        key={`${side} ${writes}`}
         className="kd-review-row"
         style={{ "--hang": hangOf(l.text), "--guides": `${guides}ch` } as CSSProperties}
         ref={lineTarget.track({ line: l, side, hunk, commentable })}

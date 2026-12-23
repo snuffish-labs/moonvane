@@ -14,7 +14,7 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
 import { typing } from "../keys.js";
-import { inCode } from "../review/code-field.js";
+import { cursorAt, inCode } from "../review/code-field.js";
 import { type Definition, definitionsOf } from "../review/definition.js";
 import { useNear } from "../review/near.js";
 import type { Place } from "./GoTo.js";
@@ -73,6 +73,12 @@ const CONTROL = 'button, a, summary, select, [role="button"], [role^="menu"], [r
 const answersEnter = (target: EventTarget) =>
   typing(target) || inCode(target) || (target instanceof Element && target.closest(CONTROL) !== null);
 
+/** Whether the cursor in code went elsewhere since it was `at`, as the arrow keys take it, which leave the focus. */
+function cursorMoved(at: ReturnType<typeof cursorAt>): boolean {
+  const now = cursorAt();
+  return now?.row !== at?.row || now?.column !== at?.column;
+}
+
 /** Whether an answer is worth opening for a pointer that only rested on a name. */
 const says = (a: Answer) => a.state !== "found" || a.all.length > 0;
 
@@ -106,7 +112,7 @@ export function usePeek(props: {
   // Closed by going to a line, which takes the focus: the peek doesn't give it back then.
   const [went, setWent] = useState(false);
   // Where the pointer last moved; none once the focus moved after it, so gd reads what you used last.
-  const pointer = useRef<Pointer | null>(null);
+  const pointer = useRef<(Pointer & { cursor: ReturnType<typeof cursorAt> }) | null>(null);
   // The names gd goes through while the peek is open.
   const turn = useRef<{ names: NamePlace[]; at: number }>({ names: [], at: 0 });
   // An answer to an older question is dropped.
@@ -187,7 +193,7 @@ export function usePeek(props: {
       stopTimers();
       return;
     }
-    pointer.current = { over: e.target as Element, x: e.clientX, y: e.clientY };
+    pointer.current = { over: e.target as Element, x: e.clientX, y: e.clientY, cursor: cursorAt() };
     // A press picks a line or selects text, and a peek gd opened stays until it is closed.
     if (e.type !== "mousemove" || e.buttons !== 0 || (open && peek?.by === "keys")) return;
     if (open && markedUnder(pointer.current)?.name === peek?.place.name) stopTimers();
@@ -201,7 +207,7 @@ export function usePeek(props: {
     if (again) turn.current = { names, at: (at + 1) % names.length };
     else {
       const selected = namesSelected();
-      const under = pointer.current ? namesUnder(pointer.current) : [];
+      const under = pointer.current && !cursorMoved(pointer.current.cursor) ? namesUnder(pointer.current) : [];
       turn.current = { names: [selected, under, namesByFocus()].find((l) => l.length > 0) ?? [], at: 0 };
     }
     const place = turn.current.names[turn.current.at];
