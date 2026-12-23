@@ -1,0 +1,176 @@
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { type Browser, chromium, type Page } from "playwright-core";
+import { preview } from "vite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { MISSING, sprint51, team } from "./devops-data.js";
+import { settingsStub } from "./settings-bridge.js";
+import { sideBySide } from "./side-by-side.js";
+
+/**
+ * The DevOps part of `npm run compare`: opens the built window as each board of the DevOps mockups shows it, at 1440×900
+ * in Mocha and Latte, and writes it beside the board to dist/screenshots/compare. The boards are drawn from
+ * docs/design/devops/mockups.html itself, so they have no render to keep. As in compare.visual.test.ts, only a page
+ * error fails: how close they come is for the PR's author and reviewer to judge.
+ */
+const root = resolve(import.meta.dirname, "..", "..");
+const mockups = `file://${resolve(root, "docs", "design", "devops", "mockups.html")}`;
+const out = resolve(root, "dist", "screenshots", "compare");
+let server: Awaited<ReturnType<typeof preview>>;
+let browser: Browser;
+let url: string;
+
+const now = Date.now();
+const synced = {
+  state: "synced",
+  at: new Date(now - 60_000).toISOString(),
+  error: null,
+  signInRefused: false,
+  offline: false,
+  next: null,
+} as const;
+const base: BridgeData = {
+  ...{ past: [], decisions: "[]", sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] },
+  work: { ...synced, items: [], failures: [] },
+  discussions: { ...synced, items: [], failures: [] },
+};
+const noSprint = { team, sprints: [], sprint: null };
+const toSprint = (p: Page) => p.getByRole("tab", { name: "Sprint" }).click();
+
+/** Each board, what the window is given to show it, and the way there from DevOps. `as` tells two builds of one board apart. */
+const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page) => Promise<void> }[] = [
+  {
+    board: "my-empty",
+    data: base,
+    open: (p) => p.getByText(/^Nothing in Azure DevOps is yours/).waitFor(),
+  },
+  {
+    board: "sprint-picker",
+    data: { ...base, sprint: sprint51(now) },
+    open: async (p) => {
+      await toSprint(p);
+      await p.getByRole("button", { name: "Open Move the monthly payout report to the new ledger here" }).click();
+      await p.getByRole("button", { name: "Sprint: Sprint 51" }).click();
+      await p.getByRole("menuitem", { name: /^Sprint 52/ }).waitFor();
+    },
+  },
+  {
+    board: "loading",
+    data: { ...base, sprint: noSprint, sprintFails: null },
+    open: async (p) => {
+      await toSprint(p);
+      await p.getByText(/^Reading the sprint from/).waitFor();
+    },
+  },
+  {
+    board: "loading",
+    as: "loading-my-work",
+    data: { ...base, work: { state: "syncing" } },
+    open: (p) => p.getByText(/^Reading your work items from/).waitFor(),
+  },
+  {
+    board: "error-first",
+    data: { ...base, sprint: noSprint, sprintFails: "Azure DevOps answered 503 Service Unavailable for /shop" },
+    open: async (p) => {
+      await toSprint(p);
+      await p.getByText(/^Couldn't read the sprint/).waitFor();
+    },
+  },
+  {
+    board: "error-first",
+    as: "error-first-my-work",
+    data: {
+      ...base,
+      work: {
+        ...{ state: "failed", signInRefused: false, offline: false, next: null },
+        error: "Azure DevOps answered 503 Service Unavailable for /shop",
+      },
+    },
+    open: (p) => p.getByText(/^Couldn't read your work items/).waitFor(),
+  },
+];
+
+beforeAll(async () => {
+  server = await preview({
+    configFile: resolve(root, "vite.renderer.config.ts"),
+    preview: { port: 4177, strictPort: false },
+  });
+  const local = server.resolvedUrls?.local[0];
+  if (!local) throw new Error("vite preview printed no local URL");
+  url = new URL("index.html", local).href;
+  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  mkdirSync(out, { recursive: true });
+}, 60_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
+});
+
+type Mode = "mocha" | "latte";
+
+/** A board of the mockups, as `window.mock` shows it. */
+async function boardOf(board: string, theme: Mode): Promise<Buffer> {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1100 }, reducedMotion: "reduce" });
+  await page.goto(mockups);
+  await page.evaluate(`mock.set({ w: 1440, theme: "${theme}", fit: 0 }); mock.show("${board}")`);
+  await page.evaluate("document.fonts.ready");
+  const shot = await page.locator("#app").screenshot();
+  await page.close();
+  return shot;
+}
+
+describe.each(["mocha", "latte"] as const)("the DevOps boards beside the build in %s", (mode) => {
+  const newPage = async (errors: string[]) => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      colorScheme: mode === "mocha" ? "dark" : "light",
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    page.on("pageerror", (e) => errors.push(e.message));
+    return page;
+  };
+  const write = async (page: Page, board: string, as: string) => {
+    const build = await page.screenshot();
+    await sideBySide(page, `${as} · ${mode}`, await boardOf(board, mode), build, resolve(out, `${as}-${mode}.png`));
+    await page.close();
+  };
+
+  it.each(BOARDS.map((b) => ({ as: b.board, ...b })))(
+    "writes $as beside its board",
+    async ({ board, as, data, open }) => {
+      const errors: string[] = [];
+      const page = await newPage(errors);
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await windowReady(page);
+      await page.keyboard.press("Meta+Shift+d");
+      await open(page);
+      await write(page, board, as);
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
+
+  it("writes connect-missing beside its board", async () => {
+    const errors: string[] = [];
+    const page = await newPage(errors);
+    await page.addInitScript(settingsStub);
+    // The stub's sign-in has the rights of a token for one organization, one of them missing.
+    await page.addInitScript(`(() => {
+      const { settings } = window.moonvane;
+      const account = settings.devOps.account;
+      settings.devOps.account = async () => ({ ...(await account()), rights: ${JSON.stringify(MISSING)} });
+      const onChange = settings.onChange;
+      settings.onChange = (fn) => onChange((now) => fn({ ...now, team: ${JSON.stringify({ ...team, organization: "contoso" })} }));
+    })()`);
+    await page.goto(new URL("settings.html", url).href);
+    await page.evaluate("document.fonts.ready");
+    await page.getByRole("button", { name: "Accounts", exact: true }).click();
+    await page.getByText("✗ Missing").waitFor();
+    await write(page, "connect-missing", "connect-missing");
+    expect(errors).toEqual([]);
+  }, 60_000);
+});

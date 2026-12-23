@@ -31,6 +31,12 @@ function wordsOf(error: string): { head: string; why: string } {
   return { head: `Azure DevOps answered with an error (${status}).`, why: why ? sentence(why) : "" };
 }
 
+/** The same in one line, for where nothing was read before. */
+export function saidBy(error: string): string {
+  const { head, why } = wordsOf(error);
+  return why ? `${head} ${why}` : head;
+}
+
 type What = "items" | "discussions";
 const SOME: Record<What, string> = { items: "Some of your items", discussions: "Some discussions" };
 

@@ -71,7 +71,7 @@ import { FIRST_LOOK, modeKey, viewKey } from "./sprint/ViewMenu.js";
 import { TypeIcon } from "./TypeIcon.js";
 import { Threads } from "./threads/Threads.js";
 import { threadWords, waitingCount } from "./threads/words.js";
-import { WorkBand } from "./WorkBand.js";
+import { saidBy, WorkBand } from "./WorkBand.js";
 import { ageSince, agoSince } from "./when.js";
 import { Claude, ItemMark, OpenSession, useClaude, useStartKey, type WithClaude } from "./with-claude.js";
 import "./devops.css";
@@ -363,7 +363,7 @@ function Body(props: Actions & { read: Read; what: string; empty: ReactNode; chi
   if (read.state === "syncing") return <Reading what={what} />;
   if (read.state === "failed")
     return (
-      <EmptyState scene="signed-out" line={`Couldn't read ${what}, and nothing was read before. ${read.error}`}>
+      <EmptyState scene="signed-out" line={`Couldn't read ${what}, and nothing was read before. ${saidBy(read.error)}`}>
         <Fix refused={read.signInRefused} {...actions} />
       </EmptyState>
     );
@@ -390,6 +390,7 @@ const FOOT: readonly (readonly [readonly string[], string, (readonly Keys[])?])[
   [["V"], "group, filter", ["sprint", "board"]],
   [["V"], "order, done", ["all"]],
   [["S"], "start with Claude", LISTS],
+  [["U"], "stand-up", ["work", "opens"]],
 ];
 
 function footOf(shown: DevOpsTab, { read }: SprintState, look: SprintLook, opens: boolean): Keys {
@@ -591,12 +592,27 @@ function ReadPage(
         )}
       </Body>
     );
+  // A read that left something out, or an older one, can't tell.
+  const nobodyWaits =
+    discussions.state === "synced" &&
+    !discussions.error &&
+    discussions.failures.length === 0 &&
+    waitingCount(discussions) === 0;
   return (
     <Body
       read={work}
       what="your work items"
       empty={
-        rows.builds.length === 0 ? <EmptyState scene="calm" line="Nothing in Azure DevOps is yours right now." /> : null
+        rows.builds.length === 0 ? (
+          <EmptyState
+            scene="calm"
+            line={`Nothing in Azure DevOps is yours right now${nobodyWaits ? ", and nobody waits for you" : ""}.`}
+          >
+            <Button variant="secondary" onClick={() => onTab("sprint")}>
+              See the sprint
+            </Button>
+          </EmptyState>
+        ) : null
       }
       {...actions}
     >

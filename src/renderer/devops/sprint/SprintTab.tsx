@@ -10,7 +10,7 @@ import type { TabWords } from "../groups.js";
 import type { OpenItem } from "../item/WorkItemPage.js";
 import { type Place, START } from "../place.js";
 import { Reading } from "../Reading.js";
-import { WorkBand } from "../WorkBand.js";
+import { saidBy, WorkBand } from "../WorkBand.js";
 import { agoSince } from "../when.js";
 import type { Sending } from "./Board.js";
 import { sprintStatus } from "./progress.js";
@@ -133,7 +133,10 @@ export function SprintPage(props: {
   if (!read) {
     if (state.reading) return <Reading what="the sprint" />;
     return (
-      <EmptyState scene="signed-out" line={`Couldn't read the sprint. ${error?.text}`}>
+      <EmptyState
+        scene="signed-out"
+        line={`Couldn't read the sprint, and nothing was read before. ${saidBy(error?.text ?? "")}`}
+      >
         {fix}
       </EmptyState>
     );
@@ -175,7 +178,7 @@ export function SprintPage(props: {
         onOpen={({ id, title }) => onOpen({ organization: team.organization, id, title })}
       >
         {error ? (
-          <EmptyState scene="signed-out" line={`Couldn't read ${at.name}. ${error.text}`}>
+          <EmptyState scene="signed-out" line={`Couldn't read ${at.name}. ${saidBy(error.text)}`}>
             {fix}
           </EmptyState>
         ) : (

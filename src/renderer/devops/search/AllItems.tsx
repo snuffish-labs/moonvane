@@ -17,6 +17,7 @@ import type { AllAt } from "../place.js";
 import { Reading } from "../Reading.js";
 import type { ReadAt } from "../sprint/SprintTab.js";
 import { TypeIcon } from "../TypeIcon.js";
+import { saidBy } from "../WorkBand.js";
 import { ageSince, agoSince } from "../when.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
 import type { Search } from "./useSearch.js";
@@ -250,7 +251,7 @@ export function AllItems(props: {
       </div>
       {search.state === "reading" && <Reading what="all items" />}
       {search.state === "failed" && (
-        <EmptyState scene="signed-out" line={`Couldn't read the items. ${search.error.text}`}>
+        <EmptyState scene="signed-out" line={`Couldn't read the items. ${saidBy(search.error.text)}`}>
           {search.error.refused ? (
             <Button variant="secondary" kbd={modKey(mac, ",")} onClick={onSettings}>
               Sign in again

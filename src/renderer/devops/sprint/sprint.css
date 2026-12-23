@@ -222,6 +222,9 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
+.kd-ctx-item[aria-current]:has(> span > .kd-sprint-about) {
+  background: var(--surface-high);
+}
 .kd-sprint-about {
   display: block;
   color: var(--fg-2);

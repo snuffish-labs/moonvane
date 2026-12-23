@@ -383,6 +383,20 @@ it("says each state of its own: reading, nothing yours, no sign-in", () => {
   expect(onReadNow).not.toHaveBeenCalled();
 });
 
+it("says that nobody waits for you once your discussions say so, and goes to the sprint", () => {
+  const actions = { onReadNow: () => {}, onSignIn: () => {} };
+  const view = (discussions: Work) => (
+    <View {...OTHERS} {...actions} work={read([])} discussions={discussions as Discussions} now={NOW} items={ITEMS} />
+  );
+  const failures = [{ organization: "shop", error: "Azure DevOps answered 503.", partial: false }];
+  const { rerender } = render(view(read([], { failures })));
+  expect(screen.getByText("Nothing in Azure DevOps is yours right now.")).toBeTruthy();
+  rerender(view(read([])));
+  expect(screen.getByText("Nothing in Azure DevOps is yours right now, and nobody waits for you.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "See the sprint" }));
+  expect(screen.getByRole("tab", { name: "Sprint" }).getAttribute("aria-selected")).toBe("true");
+});
+
 it("says why nothing could be read, and tries again on its button and key", () => {
   const { onReadNow } = show({
     state: "failed",
@@ -391,7 +405,7 @@ it("says why nothing could be read, and tries again on its button and key", () =
     offline: false,
     next: null,
   });
-  expect(screen.getByText(/nothing was read before\. Azure DevOps answered 503\./)).toBeTruthy();
+  expect(screen.getByText(/nothing was read before\. Azure DevOps answered with an error \(503\)\./)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /^Try again/ }));
   press();
   expect(onReadNow).toHaveBeenCalledTimes(2);

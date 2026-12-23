@@ -181,7 +181,7 @@ it("says why the items couldn't be read, and reads them again", async () => {
     .mockRejectedValueOnce(new Error("No network"))
     .mockResolvedValue(found([]));
   show(find);
-  expect(await screen.findByText("Couldn't read the items. No network")).toBeTruthy();
+  expect(await screen.findByText("Couldn't read the items. No network.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /^Try again/ }));
   await waitFor(() => expect(screen.getByRole("heading").textContent).toBe("Nothing is open"));
 });
