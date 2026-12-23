@@ -13,6 +13,7 @@ const file = (path: string): FileDiff => ({
   ...{ path, status: "modified", binary: false, added: 1, removed: 0, blob: null, hunks: [] },
 });
 const HEIGHT = 1000;
+const NO_CHAPTERS: [] = [];
 
 /** An open review whose diffs, 600 tall, are laid out as the browser would: `above`, then each file 1000 tall. */
 function review(scrollTop: number, above = 0) {
@@ -24,7 +25,7 @@ function review(scrollTop: number, above = 0) {
   const articles = [...diffs.children];
   const listed = [file("src/b.ts"), file("src/a.ts"), file("docs/c.md")];
   const { result } = renderHook(() => {
-    const order = useFileOrder({ current: root }, listed, true);
+    const order = useFileOrder({ current: root }, listed, NO_CHAPTERS);
     order.files.forEach((f, at) => {
       const el = articles[listed.indexOf(f)] as HTMLElement;
       el.getBoundingClientRect = () => new DOMRect(0, above + at * HEIGHT - diffs.scrollTop, 800, HEIGHT);
@@ -40,7 +41,7 @@ it("keeps the place of every open review when one of them is switched", () => {
   act(() => one.order().onFolders(true));
   // By folder: docs/c.md, src/a.ts, src/b.ts. The first read src/b.ts, the other src/a.ts.
   expect(one.order().files.map((f) => f.path)).toEqual(["docs/c.md", "src/a.ts", "src/b.ts"]);
-  expect(other.order().folders).toBe(true);
+  expect(other.order().chapters).toBeNull();
   expect(one.diffs.scrollTop).toBe(2300);
   expect(other.diffs.scrollTop).toBe(1200);
   act(() => other.order().onFolders(false));

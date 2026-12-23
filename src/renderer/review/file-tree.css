@@ -1,0 +1,72 @@
+/* A review's file tree (boards FT-session and FT-folders): rows of one height, each one step in for every row it is in. */
+.kd-tree {
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+}
+.kd-tree-row {
+  display: flex;
+  box-sizing: border-box;
+  height: var(--diff-head);
+  padding-left: calc(var(--space-2) + var(--depth) * var(--space-3));
+  color: var(--fg);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+.kd-tree-row:hover {
+  background: var(--line-hover);
+}
+/* A folder, a chapter or the generated files: a chevron where a file has its viewed box, then a bold name. */
+.kd-tree-head {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0 var(--space-2) 0 0;
+  border: 0;
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.kd-tree-head:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+.kd-tree-head > .kd-list-chevron {
+  flex: none;
+  margin: 0 calc((var(--control-sm) - var(--icon-sm)) / 2);
+}
+.kd-tree-head > .kd-ring {
+  margin-right: var(--space-1);
+}
+.kd-tree-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-tree-end {
+  flex: none;
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-tree-row[data-kind="chapter"] > .kd-tree-head {
+  color: var(--fg);
+}
+.kd-tree-row[data-kind="chapter"] .kd-tree-end {
+  color: var(--fg-2);
+}
+.kd-tree-row[data-kind="generated"] {
+  border-top: var(--rule) dashed var(--line-frame);
+}
+.kd-tree-row[data-kind="generated"] > .kd-tree-head {
+  font-weight: 400;
+}
+.kd-tree .kd-file-menu {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
