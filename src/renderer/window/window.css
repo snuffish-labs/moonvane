@@ -890,6 +890,11 @@ body,
 .kd-window-status:hover {
   color: var(--fg);
 }
+/* Where the cursor is in a review's code. */
+.kd-window-cursor {
+  flex: none;
+  white-space: nowrap;
+}
 /* The pane keys while a workspace's panes show (board Workspace · A): Space w, and v, s and t in the sidebar. */
 .kd-window-hint {
   display: flex;

@@ -13,10 +13,13 @@ import {
   useState,
 } from "react";
 import { typing } from "../keys.js";
+import { cursorRow } from "./code-field.js";
 import { lastLine, type Part, type Spot, wholeLines } from "./comments.js";
 
 const ROW = ".kd-review-row[data-at]";
 const PLUS = "button.kd-review-add";
+/** What a press on a line's numbers or + is on: they are drawn on the row, whose code is an element of its own. */
+const GUTTER = `${ROW}, ${ROW} > .kd-diff-line, ${PLUS}`;
 
 /** The line a row takes a comment on; null for a row that takes none, such as a split diff's old side of a kept line. */
 function spotOfRow(row: HTMLElement | null | undefined): Spot | null {
@@ -146,8 +149,7 @@ export function usePickRange(
     }),
     onMouseDown: (e: MouseEvent) => {
       // On a Mac, Control-click is a right-click: it opens the line's menu.
-      if (!write || e.button !== 0 || e.ctrlKey || !(e.target as Element).closest(".kd-diff-no, .kd-review-add"))
-        return;
+      if (!write || e.button !== 0 || e.ctrlKey || !(e.target as Element).matches(GUTTER)) return;
       const from = spotOfRow(rowAt(e.target));
       if (!from) return;
       // A drag from a number would select the code it passes.
@@ -295,20 +297,21 @@ export function selectedLines(review: Element | null): Spot | null {
 }
 
 /**
- * C: a comment on the code selected in `diffs`, or with none, what the + in focus comments on. False when the key isn't
- * C or there is neither.
+ * C: a comment on the code selected in `diffs`, or with none, on the cursor's line or what the + in focus comments on.
+ * False when the key isn't C or there is none of them.
  */
 export function commentOnSelection(e: KeyboardEvent, diffs: HTMLElement | null, write: (spot: Spot) => void): boolean {
   if (e.key !== "c" || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return false;
   const range = diffs && selectedRange(diffs);
   const plus = (e.target as Element).closest<HTMLElement>(PLUS);
-  if (!range && !plus) return false;
+  const on = range ?? spotOfRow(cursorRow());
+  if (!on && !plus) return false;
   e.preventDefault();
-  if (!range) {
+  if (!on) {
     plus?.click();
     return true;
   }
   window.getSelection()?.removeAllRanges();
-  write(range);
+  write(on);
   return true;
 }

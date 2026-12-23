@@ -463,7 +463,7 @@
   width: 100cqi;
 }
 .kd-review-hunk .kd-diff-line {
-  grid-template-columns: var(--diff-gutter) max-content;
+  grid-template-columns: var(--diff-gutter) minmax(max-content, 1fr);
 }
 /* Wrap (unified, on unless W turns it off): a long line wraps at the pane's width, its wrapped part 4ch past the line's
    own indentation (--hang, set per row) so it reads as the same line; the numbers and sign stay on its first row.
@@ -480,7 +480,7 @@
 
 /* A selection holds code alone: not the numbers, the signs and their words, or what stands between lines. A press in a
    note selects its words instead (data-selects-notes). */
-.kd-review-lines :is(.kd-diff-no, .kd-diff-sign, .kd-sr-only, .kd-review-add, .kd-review-hunk-head, .kd-review-gap),
+.kd-review-lines :is(.kd-review-add, .kd-review-hunk-head, .kd-review-gap),
 .kd-review-diffs:not([data-selects-notes]) .kd-review-span {
   user-select: none;
 }
@@ -505,10 +505,21 @@
 /* The line under the pointer, and the name the pointer is on, answer at once and never fade: a sweep down the file must
    not smear. */
 .kd-review-row:hover .kd-diff-line {
-  background-image: linear-gradient(var(--line-hover) 0 0);
+  --line-band: var(--line-hover);
 }
-.kd-review-row:not([data-range]):hover .kd-diff-line:is([data-kind="ctx"], [data-whole-file]) .kd-diff-no {
-  color: var(--fg-2);
+.kd-review-row:hover .kd-diff-line[data-kind="ctx"] {
+  --line-number: var(--fg-2);
+}
+/* The line the cursor is on is a step stronger, so the two never read as one. */
+.kd-review-row[data-cursor] .kd-diff-line {
+  --line-band: var(--line-cursor);
+}
+.kd-review-row[data-cursor] .kd-diff-line[data-kind="ctx"] {
+  --line-number: var(--fg);
+}
+.kd-review-row[data-cursor] .kd-diff-line::before,
+.kd-review-row[data-cursor] .kd-diff-line::after {
+  font-weight: 600;
 }
 ::highlight(kd-hovered-name) {
   background-color: var(--name-hover);
@@ -545,15 +556,50 @@
   opacity: 1;
 }
 
-/* Its line number starts one too, and a drag down the numbers picks a range: its numbers on solid --primary, as the board
-   draws them. Stretched, to cover the whole height of a line that wraps. */
-.kd-review-row[data-at] .kd-diff-no {
+/* In a field the + and a suggestion's dot are drawn as the numbers are, so the cursor passes them by. */
+[role="textbox"] .kd-review-row[data-at]::before {
+  content: "+" / "";
+  position: absolute;
+  left: 0;
+  z-index: var(--z-raised);
+  width: var(--space-4);
+  color: var(--accent);
+  font: 600 var(--text-sm) / var(--diff-row) var(--font-mono);
+  text-align: center;
+  cursor: pointer;
+  opacity: 0;
+}
+[role="textbox"] .kd-review-row[data-at]:hover::before,
+:root[data-pointer="coarse"] [role="textbox"] .kd-review-row[data-at]::before {
+  opacity: 1;
+}
+
+/* A line's numbers start one too, and a drag down them picks a range: its gutter on solid --primary. Stretched, to cover
+   the whole height of a line that wraps. */
+.kd-review-row[data-at] .kd-diff-line {
   cursor: pointer;
 }
-.kd-review-row[data-range] .kd-diff-line .kd-diff-no {
+.kd-review-row[data-at] .kd-diff-code {
+  cursor: text;
+}
+.kd-review-row[data-range] .kd-diff-line::before,
+.kd-review-row[data-range] .kd-diff-line::after {
   align-self: stretch;
   background: var(--primary);
   color: var(--on-primary);
+}
+
+/* A file's lines as a text field (DX5): the cursor says where the focus is, so the field has no ring. Lines break as
+   they do elsewhere, not as in the browser's own fields. */
+.kd-review-lines[role="textbox"] {
+  outline: 0;
+  caret-color: var(--accent);
+  line-break: auto;
+  overflow-wrap: normal;
+}
+/* Nothing under a line is no stop for the cursor. */
+.kd-review-span:empty {
+  display: none;
 }
 
 /* The selected code a comment is being written on (RX20). In --fg, as syntax colours aren't measured on --pick-surface. */
@@ -707,8 +753,12 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.kd-review-hunk[data-split] .kd-diff-no:empty {
-  display: none;
+.kd-review-hunk[data-split] .kd-diff-line::before {
+  content: attr(data-old) attr(data-new) / var(--diff-word, "");
+}
+.kd-review-hunk[data-split] .kd-diff-line::after {
+  content: var(--diff-sign, " ") / "";
+  grid-column: 2;
 }
 .kd-review-hunk[data-split] .kd-review-row + .kd-review-row,
 .kd-review-hunk[data-split] .kd-review-empty + .kd-review-row {
@@ -748,7 +798,8 @@
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 /* A dot at the left of a line Claude has a suggestion on, where the line's + shows. */
-.kd-review-mark {
+.kd-review-row[data-suggested]::after {
+  content: "";
   position: absolute;
   top: calc((var(--diff-row) - var(--dot)) / 2);
   left: calc((var(--space-4) - var(--dot)) / 2);
@@ -757,8 +808,8 @@
   border-radius: var(--radius-full);
   background: var(--accent);
 }
-.kd-review-row:is(:hover, :has(.kd-review-add:focus-visible)) .kd-review-mark,
-:root[data-pointer="coarse"] .kd-review-mark {
+.kd-review-row[data-suggested]:is(:hover, :has(.kd-review-add:focus-visible))::after,
+:root[data-pointer="coarse"] .kd-review-row[data-suggested]::after {
   opacity: 0;
 }
 /* Claude's suggested comments on a teammate's pull request: N moves the focus to the next one. */

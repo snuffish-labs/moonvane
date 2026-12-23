@@ -9,7 +9,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 /** A letter pressed as a key: not in a box, where it is text (your own comment, Post's sheet), and with no modifier. */
 const isPlain = (e: KeyboardEvent) =>
   !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) &&
-  (e.target as Element).closest("input, textarea, [contenteditable]") === null;
+  (e.target as Element).closest("input, textarea") === null;
 
 /** Which suggestions of one source you handled, kept under `at`. */
 function useHandled(at: string, onError: (message: string) => void) {
@@ -174,7 +174,7 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
   const on = (spot: Spot) => (spot.removed ? [] : placed.filter((c) => c.path === spot.path && c.line === spot.line));
   const inline = (spot: Spot): ReactNode => on(spot).map((c) => card(c, false));
   // Decorative: the suggestion under the line says it in words.
-  const mark = (spot: Spot): ReactNode => on(spot).length > 0 && <span className="kd-review-mark" />;
+  const mark = (spot: Spot): boolean => on(spot).length > 0;
   const rest = ready ? offered.filter((c) => isOld(c) || !isShown(c.path, c.line)) : [];
   const above: ReactNode = rest.length > 0 && (
     <section className="kd-review-conversation" aria-label="Claude's other suggestions">

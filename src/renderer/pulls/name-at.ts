@@ -1,6 +1,8 @@
 // The name in the diff that the peek looks up (plan RX18): the one selected, under the pointer, or on the
 // line the focus is in. Rows say their file and code in the page, so all three read it from there.
 
+import { focusedAt } from "../review/code-field.js";
+
 /**
  * A name in a line of the diff: the file it is read in, whether a grammar marks it there as a function or a type, and
  * where it is drawn, for the peek to open at.
@@ -88,7 +90,7 @@ export function nameUnder(pointer: Pointer): Range | null {
 
 /** The names gd looks up from the focus: those on its line; from a hunk's head, on the first line it changes. */
 export function namesByFocus(): NamePlace[] {
-  const el = document.activeElement;
+  const el = focusedAt();
   const hunk = el?.closest(".kd-review-hunk-head")?.closest(".kd-review-hunk");
   const changed = hunk?.querySelector('.kd-diff-line:not([data-kind="ctx"])')?.closest(".kd-review-row");
   const code = (el?.closest(".kd-review-row") ?? changed)?.querySelector(CODE);

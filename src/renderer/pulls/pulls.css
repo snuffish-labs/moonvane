@@ -1317,8 +1317,8 @@
 .kd-threads-lines > [data-here] {
   background: var(--pick-surface);
 }
-.kd-threads-lines > [data-here] .kd-diff-line[data-kind="ctx"] .kd-diff-no {
-  color: var(--fg);
+.kd-threads-lines > [data-here] .kd-diff-line[data-kind="ctx"] {
+  --diff-state: var(--fg);
 }
 .kd-threads-settle {
   display: flex;
@@ -1647,8 +1647,12 @@
 .kd-tour-code .kd-diff-line {
   --diff-gutter: calc(var(--gutter-number) + 0.5ch) 3.5ch;
 }
-.kd-tour-code .kd-diff-no:empty {
-  display: none;
+.kd-tour-code .kd-diff-line::before {
+  content: attr(data-old) attr(data-new) / var(--diff-word, "");
+}
+.kd-tour-code .kd-diff-line::after {
+  content: var(--diff-sign, " ") / "";
+  grid-column: 2;
 }
 .kd-tour-code .kd-diff-code {
   text-indent: min(var(--hang), 40cqi) hanging;

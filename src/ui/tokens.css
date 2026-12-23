@@ -128,6 +128,7 @@
      name the pointer is on. */
   --code-selection: color-mix(in oklab, var(--pick) 34%, transparent);
   --line-hover: color-mix(in oklab, var(--fg) 5%, transparent);
+  --line-cursor: color-mix(in oklab, var(--fg) 7%, transparent);
   --name-hover: color-mix(in oklab, var(--accent) 22%, transparent);
   --indent-guide: light-dark(#dce0e8, #313244);
 

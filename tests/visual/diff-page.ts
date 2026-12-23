@@ -45,7 +45,7 @@ export function diffPages(port: number) {
     await page.getByRole("button", { name: "Start review" }).click();
     const article = page.getByRole("article", { name: PATH });
     await article.locator(".kd-code").first().waitFor();
-    await article.getByRole("button", { name: "Comment on line 37", exact: true }).click();
+    await commentOn(article, 37);
     await page.keyboard.type(DRAFT);
     await article.getByRole("button", { name: /Add to my review/ }).click();
     await article.getByText(DRAFT).waitFor();
@@ -59,6 +59,10 @@ export const lineWith = (article: Locator, text: string, kind?: "add" | "del" | 
     hasText: text,
     has: article.page().locator(`.kd-diff-line${kind ? `[data-kind="${kind}"]` : ""}`),
   });
+
+/** Presses a line's + in the unified view, which is drawn at the line's left edge. */
+export const commentOn = (article: Locator, line: number, side: "old" | "new" = "new") =>
+  article.locator(`.kd-review-row[data-side="${side}"][data-at="${line}"]`).click({ position: { x: 8, y: 10 } });
 
 /** Where `text` starts, ends and has its middle in a line's code, brought into sight first. */
 export async function placeOf(line: Locator, text: string) {
