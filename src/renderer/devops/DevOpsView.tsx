@@ -805,6 +805,7 @@ export function DevOpsView(
   const { look, onLook } = useLook(sprint, team, onError);
   const follow = (to: Team) =>
     void sprint.follow(to).catch((err: unknown) => onError(`Couldn't follow ${to.name}: ${errorText(err)}`));
+  const [picking, onPicking] = useState(false);
   const from = open.at(-2);
   const draftingTo = (key: string): Drafting => ({
     draft: at.drafts[key],
@@ -844,6 +845,7 @@ export function DevOpsView(
           page={page}
           now={now}
           bridge={sprint}
+          {...{ picking, onPicking }}
           onFollow={follow}
           onSettings={() => onSignIn()}
         />
@@ -888,6 +890,7 @@ export function DevOpsView(
               onReadNow={readNow}
               sending={{ items, onLate: onError }}
               onGoTo={goTo}
+              onPickTeam={() => onPicking(true)}
               onSettings={() => onSignIn()}
             />
           )}
