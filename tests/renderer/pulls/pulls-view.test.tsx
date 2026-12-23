@@ -2068,6 +2068,91 @@ describe("the pull request inbox", () => {
     expect(screen.getByRole("navigation", { name: "Changed files" })).toBeTruthy();
   });
 
+  it("lists the files by folder instead of in Claude's order, the diffs with them, and remembers it", async () => {
+    const chapter = (title: string, paths: string[]) => ({ title, story: "", note: "", paths, minutes: 3 });
+    const paths = ["src/web/pay.ts", "src/api/pay.ts", "README.md", "package-lock.json", "src/web/cart.ts"];
+    const read = {
+      summary: "",
+      order: paths.map((path) => ({ path, why: "" })),
+      comments: [],
+      signals: null,
+      chapters: [chapter("Paying", ["src/web/pay.ts", "src/api/pay.ts"]), chapter("The rest", ["src/web/cart.ts"])],
+      walk: null,
+    };
+    const view = (firstRead: InboxPull["firstRead"]) => (
+      <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
+        onReviewing={() => undefined}
+        inbox={synced([pull(7, "waiting", { firstRead })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
+        diff={() => Promise.resolve(paths.map((path): FileDiff => ({ ...changed, path, hunks: [] })))}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        lines={noLines}
+        threads={noThreads}
+        post={noPost}
+      />
+    );
+    const open = async (firstRead: InboxPull["firstRead"]) => {
+      render(view(firstRead));
+      fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+      return within(await screen.findByRole("navigation", { name: "Changed files" }));
+    };
+    const diffs = () =>
+      within(screen.getByRole("region", { name: "Diffs" }))
+        .getAllByRole("article")
+        .map((a) => a.getAttribute("aria-label"));
+    const walk = await open({ state: "read", read });
+    const pressed = () => walk.getAllByRole("button", { pressed: true }).map((b) => b.textContent);
+    expect(pressed()).toEqual(["Suggested", "Unified"]);
+    expect(diffs()).toEqual(["src/web/pay.ts", "src/api/pay.ts", "README.md", "src/web/cart.ts", "package-lock.json"]);
+
+    fireEvent.click(walk.getByRole("button", { name: "Folders" }));
+    expect(pressed()).toEqual(["Folders", "Unified"]);
+    expect(walk.queryByRole("group", { name: "Paying" })).toBeNull();
+    // The generated file stays last, in its own group.
+    const inFolders = ["src/api/pay.ts", "src/web/cart.ts", "src/web/pay.ts", "README.md", "package-lock.json"];
+    expect(diffs()).toEqual(inFolders);
+    expect(walk.getAllByRole("checkbox").map((c) => c.getAttribute("aria-label"))).toEqual(
+      inFolders.map((path) => `Viewed ${path}`),
+    );
+    // V goes down the list as it stands: the first file not viewed.
+    fireEvent.keyDown(screen.getByRole("region", { name: "Review !7" }), { key: "v" });
+    expect(walk.getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/api/pay.ts" }).checked).toBe(true);
+
+    // A folder folds its rows, not its diffs, and stays folded while the tree is hidden.
+    fireEvent.click(walk.getByRole("button", { name: "web", expanded: true }));
+    expect(walk.queryByRole("checkbox", { name: "Viewed src/web/pay.ts" })).toBeNull();
+    expect(walk.getByRole("checkbox", { name: "Viewed src/api/pay.ts" })).toBeTruthy();
+    expect(diffs()).toEqual(inFolders);
+    const review = screen.getByRole("region", { name: "Review !7" });
+    fireEvent.keyDown(review, { key: "b", metaKey: true });
+    fireEvent.keyDown(review, { key: "b", metaKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "web", expanded: false }));
+    expect(screen.getByRole("button", { name: "web", expanded: true })).toBeTruthy();
+
+    // Another review opens the same way, until you pick Claude's order again.
+    cleanup();
+    const again = await open({ state: "read", read });
+    expect(diffs()).toEqual(inFolders);
+    fireEvent.click(again.getByRole("button", { name: "Suggested" }));
+    expect(diffs()[0]).toBe("src/web/pay.ts");
+
+    // Without a first read there is no order to suggest: the folders, and no switch.
+    cleanup();
+    const unread = await open(null);
+    expect(diffs()).toEqual(inFolders);
+    expect(unread.queryByRole("button", { name: "Suggested" })).toBeNull();
+  });
+
   it("shows a context rail beside the diffs that follows the file in view; ⌘\\ hides it; ticks survive a reload", async () => {
     const backfill: FileDiff = {
       ...changed,
