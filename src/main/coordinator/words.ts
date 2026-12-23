@@ -44,7 +44,7 @@ type Decision = {
 
 type Kept = {
   typed: Typed[];
-  /** The work items home named in messages to it, `#4215, Report export`: others wrote the titles. */
+  /** The work items home named in messages to it, by number and title: others wrote the titles. */
   items: string[];
   words: Word[];
   decisions: Decision[];
