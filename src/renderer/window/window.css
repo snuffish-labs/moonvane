@@ -565,7 +565,9 @@ body,
   background: var(--surface-high);
 }
 .kd-workspace-member:hover .kd-session-path,
-.kd-workspace-member[aria-current="true"] .kd-session-path {
+.kd-workspace-member[aria-current="true"] .kd-session-path,
+.kd-workspace-member:hover .kd-session-status[data-checked],
+.kd-workspace-member[aria-current="true"] .kd-session-status[data-checked] {
   color: var(--fg-2);
 }
 .kd-workspace-member:focus-visible {
