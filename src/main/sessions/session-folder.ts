@@ -43,7 +43,8 @@ const NAMED_FILES = 3;
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-const inGit = (dir: string): boolean => existsSync(join(dir, ".git")) || (dirname(dir) !== dir && inGit(dirname(dir)));
+export const inGit = (dir: string): boolean =>
+  existsSync(join(dir, ".git")) || (dirname(dir) !== dir && inGit(dirname(dir)));
 
 /** The first paragraph of Claude's last words in a stored conversation's last turn, and how that turn ended. */
 export function lastResult(messages: readonly UIMessage[]): Pick<LastSession, "result" | "end"> {

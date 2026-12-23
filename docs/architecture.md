@@ -198,6 +198,13 @@ in the same file's list, written in the same rename; a launch maps each place to
 **Names.** A session's row is named after its task: main reads its Claude Code title, summary or first prompt
 (core's `sessionTitle`) once the host names the session, and again after each turn. A name the user gave wins.
 
+**Work left.** `WorkLeft` (`src/main/sessions/work-left.ts`) reads the files not committed and the commits not pushed in
+each session's folder, once for sessions that share one, and `Sessions.noteWorkLeft` puts them on the list for the row.
+It reads when a session is ready, when a turn ends, when a window comes to the front, and every 10 s while the main
+window is in front. It never fetches: a commit counts as pushed when a remote-tracking branch has it, or, in MoonVane's
+clones, a pull request's branch or target as it was fetched. A folder with no remote has no commits to push. Read-only sessions are left out,
+and a folder git can't read is logged once and shown as `?`.
+
 **Folders main accepts.** Main starts a session, runs a plan or reads a folder's settings only in a folder it handed
 the page itself (`KnownFolders` in `src/main/app/shell.ts`): one from the folder picker, a dropped folder, a recent folder,
 one from History or a session's own. Any other path is refused, even one that exists, so a compromised page can't

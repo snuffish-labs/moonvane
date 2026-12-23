@@ -81,6 +81,8 @@ export type SessionInfo = {
   ended?: PullEnd;
   /** What its session never pushed, once your own pull request ended; null when that couldn't be read. */
   unpushed?: Unpushed | null;
+  /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
+  workLeft?: Unpushed | null;
   /** The work item it was started from, kept across restarts and launches; absent for any other session. */
   item?: SessionItem;
 };
@@ -593,6 +595,19 @@ export class Sessions {
         this.changed();
       });
     }
+  }
+
+  /** Notes on every session in `cwd` that can write what the folder holds that isn't committed or pushed. */
+  noteWorkLeft(cwd: string, left: Unpushed | null): void {
+    const now = left && left.commits + left.files === 0 ? undefined : left;
+    let changed = false;
+    for (const entry of this.entries.values()) {
+      const { workLeft: before, ...info } = entry.info;
+      if (info.cwd !== cwd || info.readOnly || JSON.stringify(before) === JSON.stringify(now)) continue;
+      entry.info = now === undefined ? info : { ...info, workLeft: now };
+      changed = true;
+    }
+    if (changed) this.changed();
   }
 
   /** Finish review sent the review of `pull`: its session, if it has one, is marked done until the next push. */

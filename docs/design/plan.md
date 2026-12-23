@@ -1009,6 +1009,14 @@ Three screens started a session: home, the ⌘N sheet and the empty session's sk
 - ✓ **NS1.** The sky replaces home and the ⌘N sheet, with the folder, mode, model and Run as phases in its message box
   ([#1080](https://github.com/snuffish-labs/moonvane/issues/1080)).
 
+## SW · Work left in a session's folder
+
+Snuffish asked on 2026-12-23 for a mark on sessions with uncommitted or unpushed work, and picked *Small counts* of the
+four boards on the [canvas](https://claude.ai/artifact/Fe6tLuWVUjcX5hNhB3xhnx).
+
+- ✓ **SW1.** The files not committed and the commits not pushed, at the end of a session row's path line
+  ([#1260](https://github.com/snuffish-labs/moonvane/issues/1260)).
+
 ## Azure DevOps out of main
 
 From an architecture review on 2026-12-17 ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md),

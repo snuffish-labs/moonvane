@@ -581,6 +581,8 @@ function useRows(
         stopped: s.info.state !== "running",
         starting: s.starting,
         ...(s.info.item && { item: s.info.item }),
+        // Once its pull request ended, the status line says it in words.
+        ...(s.info.workLeft !== undefined && !s.info.ended && { workLeft: s.info.workLeft }),
       };
       if (s.info.pull) return reviewRow(row, s.info.pull, reviews.get(s.info.id));
       return s.info.own ? ownRow(row, s.info.own, comments) : row;

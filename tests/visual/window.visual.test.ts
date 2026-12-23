@@ -460,6 +460,89 @@ function splitData(): BridgeData {
   };
 }
 
+describe("the work left in a session's folder", () => {
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)("ends the row's path line, which gives up its room first, in %s", async (mode, colorScheme) => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme });
+    const hello = (cwd: string, more: object) => [
+      {
+        type: "hello",
+        context: { cwd, forkOf: null, sessionId: null },
+        auth: "subscription",
+        threadId: cwd,
+        messages: [],
+        cards: [],
+        openScreens: [],
+        busy: false,
+        ...more,
+      },
+    ];
+    const question = {
+      kind: "question",
+      id: "q1",
+      sessionId: "1",
+      questions: [
+        { question: "Which page?", header: "Page", multiSelect: false, options: [{ label: "Home", description: "" }] },
+      ],
+    };
+    const base = { state: "running", startedAt: now } as const;
+    const long = "/Users/me/Projects/customers/contoso/web-shop-checkout";
+    await page.addInitScript(installBridge, {
+      past: [],
+      sessions: [
+        { ...base, id: "1", title: "Fix login redirect", cwd: "/Users/me/app", workLeft: { files: 3, commits: 0 } },
+        { ...base, id: "2", title: "Export invoices", cwd: "/Users/me/shop", workLeft: { files: 5, commits: 1 } },
+        {
+          ...base,
+          id: "3",
+          title: "Tidy settings page",
+          cwd: "/Users/me/moonvane",
+          workLeft: { files: 3, commits: 2 },
+        },
+        { ...base, id: "4", title: "Update the README", cwd: "/Users/me/notes", done: true },
+        { ...base, id: "5", title: "Speed up checkout", cwd: long, workLeft: { files: 128, commits: 12 } },
+      ],
+      said: {
+        "1": hello("/Users/me/app", { cards: [question] }),
+        "2": hello("/Users/me/shop", { busy: true }),
+        "3": hello("/Users/me/moonvane", {}),
+        "4": hello("/Users/me/notes", {}),
+        "5": hello(long, {}),
+      },
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+    } satisfies BridgeData);
+    await page.goto(url);
+    await windowReady(page);
+    const row = (name: string) => page.locator(".kd-sidebar .kd-session", { hasText: name });
+    await row("Tidy settings page").click();
+    await row("Fix login redirect").getByText("Question").waitFor();
+    await row("Export invoices").getByText("Working").waitFor();
+    const words = (name: string) =>
+      row(name)
+        .getByRole("img")
+        .evaluateAll((marks) => marks.map((m) => m.getAttribute("aria-label")));
+    expect(await words("Fix login redirect")).toEqual(["3 files not committed"]);
+    expect(await words("Export invoices")).toEqual(["5 files not committed", "1 commit not pushed"]);
+    expect(await words("Update the README")).toEqual([]);
+    // The long path is cut, and its counts end where the short ones' do.
+    const ends = await page.locator(".kd-sidebar .kd-session-path").evaluateAll((lines) =>
+      lines.flatMap((line) => {
+        const last = line.querySelector(".kd-session-left:last-child")?.getBoundingClientRect();
+        return last ? [line.getBoundingClientRect().right - last.right] : [];
+      }),
+    );
+    expect(ends).toEqual([0, 0, 0, 0]);
+    const where = row("Speed up checkout").locator(".kd-session-where");
+    expect(await where.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await page.screenshot({ path: resolve(shots, `window-work-left-${mode}.png`) });
+    await page.close();
+  });
+});
+
 describe("a workspace laid out in panes", () => {
   it.each([
     ["mocha", "dark"],

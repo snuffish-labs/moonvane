@@ -341,7 +341,31 @@
   white-space: normal;
 }
 .kd-session-path {
+  display: flex;
+  gap: var(--space-2);
   color: var(--fg-3);
+}
+.kd-session-where {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* What isn't committed or pushed, at the path line's end; a long path gives up its room first. */
+.kd-session-left {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-half);
+  color: var(--fg);
+}
+.kd-session-left > svg {
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--stroke-2);
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 /* --fg-3 never sits on --surface-high. */
 .kd-session:hover .kd-session-path,

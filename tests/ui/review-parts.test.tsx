@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DraftComment } from "../../src/ui/components/Comment.js";
 import { DiffLine, FileRow } from "../../src/ui/components/Diff.js";
-import { SessionRow } from "../../src/ui/components/SessionRow.js";
+import { SessionRow, type WorkLeft } from "../../src/ui/components/SessionRow.js";
 
 afterEach(cleanup);
 
@@ -27,6 +27,33 @@ describe("SessionRow", () => {
     expect(row.querySelector("kbd")?.textContent).toBe("⌘1");
     fireEvent.click(row);
     expect(onSelect).toHaveBeenCalled();
+  });
+
+  it("ends the path line with what isn't committed or pushed, in words too, and leaves out a 0", () => {
+    const row = (workLeft?: WorkLeft) => (
+      <SessionRow
+        name="kladler"
+        state="idle"
+        status="Idle"
+        age="2m"
+        path="~/src/kladler"
+        workLeft={workLeft}
+        selected={false}
+        onSelect={() => undefined}
+      />
+    );
+    const words = () => screen.queryAllByRole("img").map((m) => [m.textContent, m.getAttribute("aria-label")]);
+    const view = render(row({ files: 1, commits: 2 }));
+    expect(words()).toEqual([
+      ["1", "1 file not committed"],
+      ["2", "2 commits not pushed"],
+    ]);
+    view.rerender(row({ files: 0, commits: 1 }));
+    expect(words()).toEqual([["1", "1 commit not pushed"]]);
+    view.rerender(row(null));
+    expect(words()).toEqual([["?", "Couldn't read what isn't committed or pushed"]]);
+    view.rerender(row());
+    expect(words()).toEqual([]);
   });
 });
 
