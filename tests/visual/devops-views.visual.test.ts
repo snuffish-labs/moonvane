@@ -1,0 +1,170 @@
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+import axe from "axe-core";
+import { type Browser, chromium, type Page } from "playwright-core";
+import { preview } from "vite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import {
+  failedBuild,
+  foundWork,
+  myWork,
+  SPLIT,
+  sprint50,
+  sprint51,
+  sprint52,
+  standUp,
+  TEAMMATES,
+} from "./devops-data.js";
+import { ITEMS } from "./item-data.js";
+
+/**
+ * Opens the DevOps views that no other visual test shows, with the example data of their mockups, screenshots each to
+ * dist/screenshots from 900 px to ultrawide and runs axe over it.
+ */
+const root = resolve(import.meta.dirname, "..", "..");
+const shots = resolve(root, "dist", "screenshots");
+let server: Awaited<ReturnType<typeof preview>>;
+let browser: Browser;
+let url: string;
+
+beforeAll(async () => {
+  server = await preview({
+    configFile: resolve(root, "vite.renderer.config.ts"),
+    preview: { port: 4186, strictPort: false },
+  });
+  const local = server.resolvedUrls?.local[0];
+  if (!local) throw new Error("vite preview printed no local URL");
+  url = new URL("index.html", local).href;
+  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  mkdirSync(shots, { recursive: true });
+}, 60_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await new Promise<void>((done, fail) => (server ? server.httpServer.close((e) => (e ? fail(e) : done())) : done()));
+});
+
+const now = Date.now();
+const base: BridgeData = {
+  ...{ past: [], decisions: "[]", sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] },
+  work: myWork(now),
+  builds: failedBuild(now, [9052]),
+};
+const row = (name: RegExp) => async (p: Page) => {
+  await p.getByRole("button", { name }).focus();
+  await p.keyboard.press("l");
+};
+const sprint = async (p: Page) => {
+  await p.getByRole("tab", { name: "Sprint" }).click();
+  await p.getByRole("button", { name: /^Sprint: / }).waitFor();
+};
+
+type View = {
+  name: string;
+  data: BridgeData;
+  open: (p: Page) => Promise<void>;
+  ready: (p: Page) => ReturnType<Page["locator"]>;
+  /** What axe looks at: a sheet without the page under it, whose keys the sheet has. */
+  of?: string;
+};
+const VIEWS: View[] = [
+  {
+    name: "my-build-failed",
+    data: base,
+    open: row(/^Refund webhook writes/),
+    ready: (p) => p.getByRole("button", { name: /^Fix in a session/ }),
+  },
+  {
+    name: "my-untouched",
+    data: base,
+    open: row(/^Replace the old currency list/),
+    ready: (p) => p.getByRole("button", { name: /^Keep it/ }),
+  },
+  {
+    name: "stand-up",
+    data: { ...base, standUp: standUp(now) },
+    open: (p) => p.getByRole("button", { name: /^Stand-up/ }).click(),
+    ready: (p) => p.getByRole("button", { name: /^Copy/ }),
+    of: ".kd-sheet",
+  },
+  {
+    name: "all-items",
+    data: { ...base, sprint: sprint51(now), found: foundWork(now) },
+    open: (p) => p.getByRole("tab", { name: "All items" }).click(),
+    ready: (p) => p.getByRole("heading", { name: /^214 open items/ }),
+  },
+  {
+    name: "sprint-previous",
+    data: { ...base, sprint: sprint50(now) },
+    open: sprint,
+    ready: (p) => p.getByRole("heading", { name: /^Sprint 50 finished/ }),
+  },
+  {
+    name: "sprint-view-menu",
+    data: { ...base, sprint: sprint52(now) },
+    open: async (p) => {
+      await sprint(p);
+      await p.keyboard.press("v");
+    },
+    ready: (p) => p.getByRole("menuitemradio", { name: "Person" }),
+  },
+  {
+    name: "item-split",
+    data: {
+      ...base,
+      ...{ sprint: sprint52(now), items: { 9063: { ...ITEMS.item, id: 9063 } }, split: SPLIT, teammates: TEAMMATES },
+    },
+    open: async (p) => {
+      await sprint(p);
+      await p.getByRole("button", { name: /^Pay with a gift card/ }).focus();
+      await p.keyboard.press("t");
+    },
+    ready: (p) => p.getByRole("button", { name: /^Create 6 tasks/ }),
+    of: ".kd-sheet",
+  },
+];
+
+describe.each([
+  ["mocha", "dark"],
+  ["latte", "light"],
+] as const)("the DevOps views in %s", (mode, colorScheme) => {
+  it.each(VIEWS)(
+    "shows $name from 900 px to ultrawide, without a serious axe issue",
+    async ({ name, data, open, ready, of = "html" }) => {
+      const wrong: string[] = [];
+      const window = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      window.setDefaultTimeout(10_000);
+      window.on("pageerror", (e) => wrong.push(e.message));
+      await window.addInitScript(installBridge, data);
+      await window.goto(url);
+      await windowReady(window);
+      await window.keyboard.press("Meta+Shift+d");
+      await open(window);
+      await ready(window).waitFor();
+      await window.addScriptTag({ content: axe.source });
+      for (const [width, height] of [
+        [900, 812],
+        [1440, 900],
+        [3440, 1440],
+      ] as const) {
+        await window.setViewportSize({ width, height });
+        await window.screenshot({ path: resolve(shots, `${name}-${width}-${mode}.png`) });
+        const spills = await window.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+        if (spills) wrong.push(`wider than ${width}`);
+        const results = (await window.evaluate(`axe.run("${of}")`)) as axe.AxeResults;
+        for (const v of results.violations)
+          if (v.impact === "serious" || v.impact === "critical")
+            wrong.push(`${width}: ${v.id} ${v.nodes.map((n) => n.target).join(", ")}`);
+      }
+      await window.close();
+      expect(wrong).toEqual([]);
+    },
+    30_000,
+  );
+});
