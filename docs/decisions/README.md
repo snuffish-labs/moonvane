@@ -83,6 +83,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0075. A review's code is a read-only text field, not an editor engine](0075-a-read-only-field-for-code.md) | Accepted | 2026-12-23 |
 | [0076. Review leaves out what came in from main](0076-review-leaves-out-main.md) | Accepted | 2026-12-23 |
 | [0072. A coordinator's sessions work in worktrees in the profile, which inherit their repository's trust](0072-worktrees-for-a-coordinators-sessions.md) | Accepted | 2026-12-23 |
+| [0077. The plan strip says where you are, and the Plan pane lists the phases](0077-the-strip-says-where-the-pane-lists.md) | Accepted | 2026-12-23 |
 
 ## Adding a record
 

@@ -46,7 +46,7 @@ do.
 | Phase done card | The card a session shows when Claude says its phase is done, with MoonVane's checks and the handoff to review. |
 | Plan | A piece of work run as a chain of phases, read from the headings of `plan.md`. |
 | Plan pane | The pane beside a plan's session that lists its phases, read from the plan file, with this session's marked. |
-| Plan strip | The bar above a session with the context meter and, in a plan's session, its phases and the one under way. |
+| Plan strip | The bar above a session with the context meter and, in a plan's session, the plan's name and which phase it is on. |
 | Pull key | What names one pull request in the PR inbox: its organization, repository and id. Every operation on a pull request takes one. |
 | PR inbox | The Pull requests view (⇧⌘P): what to review next and why, your own pull requests, and all active ones. |
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |

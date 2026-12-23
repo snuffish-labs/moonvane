@@ -1,5 +1,5 @@
-// The Plan pane beside the session's chat (board I · 1 A phase ends, plan HO2b): the plan's phases as rows, read from
-// its file, with this session's phase marked and what comes next.
+// The Plan pane beside the session's chat (HO2b, board I-Plan): the plan's phases as rows, read from its file, with this
+// session's phase marked and what comes next.
 
 import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import type { PlanView } from "../../main/plans/plans.js";
@@ -11,41 +11,23 @@ import { type PanelRange, usePanelSize, useWidth } from "../panel-size.js";
 import { MaximizeIcon } from "../window/MaximizeIcon.js";
 import { useCoversChat } from "../window/maximize.js";
 
-/** "612k tokens", as the strip's meter writes them. */
-const tokensOf = (tokens: number) => `${Math.round(tokens / 1000)}k tokens`;
-
-const sessionOf = (number: number, tokens: number | null) =>
-  tokens === null ? `Session ${number}` : `Session ${number} · ${tokensOf(tokens)}`;
-
 /**
- * What a phase's row says under its name: this session's phase with what its context holds, an earlier one that wrote
- * a handoff with what it used then, the first phase not done after this one as Next, and the rest as done or not
- * started.
+ * What a phase's row says under its name: how it stands, then the tokens its session holds, or used when it wrote its
+ * handoff. The first phase not done after this session's is Next.
  */
-function stateOf(plan: PlanView, number: number, done: boolean, tokens: number | null): string {
-  if (number === plan.current) return sessionOf(number, tokens);
+function stateOf(plan: PlanView, phase: PlanView["phases"][number], held: number | null): string {
+  const { number, done } = phase;
+  const current = number === plan.current;
   const handoff = plan.handoffs.find((h) => h.number === number);
-  if (handoff) return sessionOf(number, handoff.tokens);
-  if (done) return "Done";
   const next = plan.phases.find((p) => p.number > plan.current && !p.done);
-  return next?.number === number ? "Next" : "Not started";
-}
-
-/** A phase's handoff as a link that opens it; this session's phase says when it has none yet. */
-function HandoffLine(props: {
-  plan: PlanView;
-  number: number;
-  handoff: PlanView["handoffs"][number] | undefined;
-  onOpen: (file: string) => void;
-}) {
-  const { plan, number, handoff } = props;
-  if (handoff)
-    return (
-      <button type="button" className="kd-plan-row-handoff" onClick={() => props.onOpen(handoff.file)}>
-        Handoff {number} → {number + 1}
-      </button>
-    );
-  return number === plan.current ? <span className="kd-plan-row-note">Handoff not written yet</span> : null;
+  const tokens = current ? held : (handoff?.tokens ?? null);
+  const state = () => {
+    if (done) return "Done";
+    if (current) return "Under way";
+    if (handoff) return "Handed off";
+    return next === phase ? "Next" : "Not started";
+  };
+  return tokens === null ? state() : `${state()} · ${Math.round(tokens / 1000)}k tokens`;
 }
 
 /**
@@ -58,9 +40,9 @@ function planRange(room: number, split: boolean): PanelRange {
 }
 
 /**
- * The pane: its header names the plan and how many phases it has, with Screens (back to vc's stage) and Review; the
- * rows follow the plan file as it changes. `tokens` is this session's context, from the strip's meter; a handoff's
- * link opens it in the handoff sheet.
+ * The pane: its header counts the phases done and has the stage's own Hide and Maximize; under it the plan file, and
+ * rows that follow it as it changes. The strip names the plan. `tokens` is this session's context, from the strip's
+ * meter; a handoff's link opens it in the handoff sheet.
  */
 export function PlanPane(props: {
   plan: PlanView;
@@ -70,8 +52,7 @@ export function PlanPane(props: {
   onMaximize: () => void;
   /** The workspace beside it is laid out in panes. */
   split: boolean;
-  onScreens: () => void;
-  onReview: () => void;
+  onHide: () => void;
   onOpenHandoff: (file: string) => void;
   /** While the session starts, the pane lies under the starting state's scrim and takes no clicks or focus. */
   starting: boolean;
@@ -84,8 +65,7 @@ export function PlanPane(props: {
     beside.current = pane.current?.parentElement ?? null;
   }, []);
   const width = usePanelSize("plan", planRange(useWidth(beside), props.split));
-  const phases = `${plan.phases.length} ${plan.phases.length === 1 ? "phase" : "phases"}`;
-  const named = plan.title ? `${plan.title} · ${phases}` : phases;
+  const done = plan.phases.filter((p) => p.done).length;
   return (
     // Named apart from the strip, which is the Plan region too.
     <section
@@ -100,15 +80,12 @@ export function PlanPane(props: {
       {!maximized && <Divider {...width} className="kd-plan-divider" what="plan" dir="row" side="after" step={16} />}
       <header className="kd-plan-pane-head">
         <h2 className="kd-plan-pane-title">Plan</h2>
-        <span className="kd-plan-pane-sub" title={named}>
-          {named}
+        <span className="kd-plan-pane-sub">
+          {done} of {plan.phases.length} done
         </span>
         <span className="kd-plan-pane-gap" />
-        <Button variant="quiet" onClick={props.onScreens}>
-          Screens
-        </Button>
-        <Button variant="quiet" onClick={props.onReview}>
-          Review
+        <Button variant="quiet" onClick={props.onHide}>
+          Hide plan
         </Button>
         <Button variant="quiet" {...(maximized ? { kbd: "Esc" } : {})} onClick={onMaximize}>
           <MaximizeIcon maximized={maximized} />
@@ -116,10 +93,7 @@ export function PlanPane(props: {
         </Button>
       </header>
       <div className="kd-plan-pane-body">
-        <p className="kd-plan-pane-note">
-          Read from the headings and checkboxes in <code>{plan.file}</code>. A handoff joins phases that run in
-          different sessions.
-        </p>
+        <p className="kd-plan-pane-file">{plan.file}</p>
         <ol className="kd-plan-rows">
           {plan.phases.map((p) => {
             const handoff = plan.handoffs.find((h) => h.number === p.number);
@@ -128,13 +102,21 @@ export function PlanPane(props: {
                 <StatusRing state={p.done ? "done" : "idle"} size={14} />
                 <span className="kd-plan-row-text">
                   <span className="kd-plan-row-name">
-                    {/* The ring is decorative, and this session's row says its session, not that it is done. */}
-                    {p.done && p.number === plan.current && <span className="kd-sr-only">Done: </span>}
                     <span className="kd-plan-row-number">{p.number}</span>
                     {p.name}
                   </span>
-                  <span className="kd-plan-row-state">{stateOf(plan, p.number, p.done, tokens)}</span>
-                  <HandoffLine plan={plan} number={p.number} handoff={handoff} onOpen={props.onOpenHandoff} />
+                  <span className="kd-plan-row-state">
+                    {stateOf(plan, p, tokens)}
+                    {handoff && (
+                      <button
+                        type="button"
+                        className="kd-plan-row-handoff"
+                        onClick={() => props.onOpenHandoff(handoff.file)}
+                      >
+                        Handoff {p.number} → {p.number + 1}
+                      </button>
+                    )}
+                  </span>
                 </span>
               </>
             );
