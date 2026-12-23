@@ -3,7 +3,7 @@
 // plan list with cached transcript tokens. No Electron import, so tests run it on real files and git repositories.
 
 import { type FSWatcher, watch } from "node:fs";
-import { access, readFile, stat } from "node:fs/promises";
+import { access, readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 import type { Pull } from "@moonvane/azure-devops/protocol";
 import { findTranscript, PROJECTS_ROOT, sessionCwd } from "@moonvane/core/cwd";
@@ -111,6 +111,71 @@ async function pastHandoff(file: string, cwd: string): Promise<PastHandoff> {
 const DEFAULT_PLANS = [join("docs", "plan.md"), "plan.md"];
 /** Upper bound on a question passed to `handoff:ask` (16 KiB), rejecting oversized IPC prompts. */
 export const MAX_ASK_QUESTION = 16_384;
+
+/** Where the folder's other plans are, one Markdown file each. */
+const PLANS_FOLDER = join("docs", "plans");
+
+/** A plan with a phase left to do, as home's Run as phases lists it: its file, what it is called, and what is next. */
+export type OpenPlan = {
+  /** The plan file's full path, which `plan:run` takes back. */
+  file: string;
+  /** The plan's title, else its file as the folder names it. */
+  name: string;
+  /** How many phases it has. */
+  phases: number;
+  /** The first phase not done. */
+  next: { number: number; name: string };
+};
+
+/** Null for a file or folder that isn't there, or whose parent is a file; any other failure is thrown on. */
+function goneIsNull(err: NodeJS.ErrnoException): null {
+  if (err.code === "ENOENT" || err.code === "ENOTDIR") return null;
+  throw err;
+}
+
+/** Every file in `cwd` that may be a plan: the default ones, then those in `docs/plans`, the last changed first. */
+async function planFiles(cwd: string): Promise<string[]> {
+  const folder = join(cwd, PLANS_FOLDER);
+  const names = (await readdir(folder).catch(goneIsNull)) ?? [];
+  const own = await Promise.all(
+    names
+      .filter((name) => name.endsWith(".md"))
+      .map(async (name) => {
+        const file = join(folder, name);
+        // A link to nothing, a file deleted since the listing, or a folder named like one.
+        const found = await stat(file).catch(goneIsNull);
+        return found?.isFile() ? [{ file, at: found.mtimeMs }] : [];
+      }),
+  );
+  return [
+    ...DEFAULT_PLANS.map((name) => join(cwd, name)),
+    ...own
+      .flat()
+      .sort((a, b) => b.at - a.at)
+      .map((p) => p.file),
+  ];
+}
+
+/** `file` as an open plan; null when it isn't there, isn't a plan, or every phase of it is done. */
+async function openPlan(file: string, cwd: string): Promise<OpenPlan | null> {
+  const text = await readFile(file, "utf8").catch(goneIsNull);
+  if (text === null) return null;
+  let plan: Plan;
+  try {
+    plan = readPlan(text);
+  } catch {
+    // Not a plan: the folder may hold other notes. One the user picks by hand still says why it can't run.
+    return null;
+  }
+  const next = plan.phases.find((p) => !p.done);
+  if (!next) return null;
+  return {
+    file,
+    name: plan.title ?? relative(cwd, file),
+    phases: plan.phases.length,
+    next: { number: next.number, name: next.name },
+  };
+}
 
 /** The plan file to run in `cwd` without asking: `docs/plan.md`, else `plan.md`; null when neither is there. */
 async function defaultPlanFile(cwd: string): Promise<string | null> {
@@ -236,18 +301,31 @@ export class Plans {
   /**
    * Run as phases (`plan:run`): starts a new session in the folder on the plan's first phase not done (`docs/plan.md`,
    * else `plan.md`, else the file `pickPlan` asks the user for). Resolves with the session and first message, or null
-   * when the user cancels picking a file. `item`: the work item the session is for.
+   * when the user cancels picking a file. `item`: the work item the session is for. With `file` it runs that plan, one
+   * `open` lists, and with `file` null the one the user picks.
    */
   async run(arg: unknown, item: SessionItem | null = null): Promise<{ id: string; message: string } | null> {
-    const { cwd, mode, model } = isObject(arg) ? arg : {};
+    const { cwd, mode, model, file: asked } = isObject(arg) ? arg : {};
     if (typeof cwd !== "string") throw new Error("A plan run's folder must be a string");
     const folder = this.#deps.folder(cwd);
-    const file = (await defaultPlanFile(folder)) ?? (await this.#deps.pickPlan(folder));
+    const listed = asked === undefined ? await defaultPlanFile(folder) : asked;
+    // The page names the file, so it can only be one of the folder's plans: never any other path on disk.
+    if (listed !== null && !(await planFiles(folder)).includes(String(listed)))
+      throw new Error("MoonVane runs only a plan it listed or one you pick.");
+    const file = listed === null ? await this.#deps.pickPlan(folder) : String(listed);
     if (!file) return null;
     const { phase, message } = await this.#nextPhase(file, folder);
     const id = await this.#sessions().start(folder, modeOf(mode), null, null, modelOf(model), null, item);
     await this.#link(id, file, folder, phase);
     return { id, message };
+  }
+
+  /** The folder's plans with a phase left to do (`plan:open`), its default ones first, then the last changed. */
+  async open(cwd: unknown): Promise<OpenPlan[]> {
+    if (typeof cwd !== "string") throw new Error("A plan's folder must be a string");
+    const folder = this.#deps.folder(cwd);
+    const plans = await Promise.all((await planFiles(folder)).map((file) => openPlan(file, folder)));
+    return plans.filter((plan) => plan !== null);
   }
 
   /** What window session `id`'s plan strip shows (`plan:get`); null when it runs no phase of a plan. */

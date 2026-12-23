@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Pull } from "@moonvane/azure-devops/protocol";
@@ -315,6 +315,62 @@ describe("Plans", () => {
       const done = makeHarness();
       await expect(done.plans.run({ cwd: bare })).rejects.toThrow("Every phase of plan.md is done");
       expect(done.picked).toEqual([]);
+    });
+  });
+
+  describe("open", () => {
+    it("lists the plans with a phase left to do, the default one first, then the last changed", async () => {
+      const h = makeHarness();
+      const folder = join(h.cwd, "docs", "plans");
+      mkdirSync(folder);
+      const write = (name: string, text: string, at: number) => {
+        writeFileSync(join(folder, name), text);
+        utimesSync(join(folder, name), at, at);
+      };
+      write("old.md", "## 1. Build\n- [ ] Update it\n", 1000);
+      write("new.md", "# Move to Node 26\n\n## 1. Build\n- [x] Update it\n\n## 2. Tests\n- [ ] Run them\n", 2000);
+      write("done.md", "# Done\n\n## 1. Build\n- [x] Update it\n", 3000);
+      write("notes.md", "# Notes\n\nNot a plan.\n", 4000);
+      expect(await h.plans.open(h.cwd)).toEqual([
+        { file: h.plan, name: "Checkout rewrite", phases: 3, next: { number: 2, name: "Checkout screens" } },
+        { file: join(folder, "new.md"), name: "Move to Node 26", phases: 2, next: { number: 2, name: "Tests" } },
+        {
+          ...{ file: join(folder, "old.md"), name: join("docs", "plans", "old.md"), phases: 1 },
+          next: { number: 1, name: "Build" },
+        },
+      ]);
+      expect(await h.plans.open(h.root)).toEqual([]);
+    });
+
+    it("passes over a link to nothing, a folder named like a plan, and a file where docs would be", async () => {
+      const h = makeHarness();
+      mkdirSync(join(h.cwd, "docs", "plans", "folder.md"), { recursive: true });
+      symlinkSync(join(h.root, "gone.md"), join(h.cwd, "docs", "plans", "link.md"));
+      expect((await h.plans.open(h.cwd)).map((p) => p.file)).toEqual([h.plan]);
+      const bare = join(h.root, "bare");
+      mkdirSync(bare);
+      writeFileSync(join(bare, "docs"), "");
+      writeFileSync(join(bare, "plan.md"), PLAN);
+      expect((await h.plans.open(bare)).map((p) => p.file)).toEqual([join(bare, "plan.md")]);
+      expect((await h.plans.run({ cwd: bare }))?.message).toContain("Do phase 2 of plan.md");
+      await h.cleanup();
+    });
+
+    it("runs a listed plan or one the user picks, and no other file the page names", async () => {
+      const other = join(mkdtempSync(join(tmpdir(), "plans-other-")), "plan.md");
+      writeFileSync(other, PLAN);
+      const h = makeHarness({ pickPlan: async () => other });
+      mkdirSync(join(h.cwd, "docs", "plans"));
+      const file = join(h.cwd, "docs", "plans", "node.md");
+      writeFileSync(file, "## 1. Build\n- [ ] Update it\n");
+      expect((await h.plans.run({ cwd: h.cwd, file }))?.message).toContain(
+        `Do phase 1 of ${join("docs", "plans", "node.md")}: Build.`,
+      );
+      // docs/plan.md is there, but null asks for a file all the same.
+      await h.plans.run({ cwd: h.cwd, file: null });
+      expect([h.picked, h.plans.view("2")?.path]).toEqual([[h.cwd], other]);
+      await expect(h.plans.run({ cwd: h.cwd, file: other })).rejects.toThrow("runs only a plan it listed");
+      await h.cleanup();
     });
   });
 

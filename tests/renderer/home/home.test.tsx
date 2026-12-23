@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
+import type { OpenPlan } from "../../../src/main/plans/plans.js";
 import type { SessionFolder } from "../../../src/main/sessions/session-folder.js";
 import { Home, type HomeProps, useHomeDraft } from "../../../src/renderer/home/Home.js";
 import { SetupChecks } from "../../../src/renderer/home/SetupChecks.js";
@@ -30,6 +31,7 @@ async function home(changes: Partial<HomeProps> = {}) {
     pickFolder: vi.fn(async (): Promise<string | null> => "/home/me/elsewhere"),
     readFolder: vi.fn(async (cwd: string) => folderWith(`Last in ${cwd}`)),
     onStart: vi.fn(async () => undefined),
+    openPlans: vi.fn(async (): Promise<OpenPlan[]> => []),
     onRunPlan: vi.fn(async () => undefined),
     onReview: vi.fn(async () => undefined),
     onContinue: vi.fn(async () => undefined),
@@ -229,12 +231,63 @@ describe("home", () => {
     expect(box().value).toBe("Go");
   });
 
-  it("runs the folder's plan as phases, with the message, and says why it can't", async () => {
-    const onRunPlan = vi.fn(async () => Promise.reject(new Error("Every phase of docs/plan.md is done")));
-    await home({ onRunPlan });
-    write(" Keep the old API working. ");
-    fireEvent.click(button("Run as phases"));
-    expect((await screen.findByRole("alert")).textContent).toBe("Every phase of docs/plan.md is done");
-    expect(onRunPlan).toHaveBeenCalledWith(at(KLADLER), { text: "Keep the old API working.", images: [] });
+  describe("Run as phases", () => {
+    const plan = (name: string, number: number): OpenPlan => ({
+      ...{ file: `${KLADLER}/docs/plans/${name}.md`, name, phases: 5 },
+      next: { number, name: "Order emails" },
+    });
+    const openPlans = vi.fn(async () => [plan("Checkout rewrite", 3), plan("Move to Node 26", 1)]);
+    const menu = async () => {
+      fireEvent.click(button("Run as phases"));
+      return screen.findByRole("menu", { name: "Run as phases" });
+    };
+
+    it("lists the folder's unfinished plans and runs the one picked, with the message", async () => {
+      const { onRunPlan } = await home({ openPlans });
+      write(" Keep the old API working. ");
+      const items = within(await menu()).getAllByRole("menuitem");
+      expect(items.map((i) => i.textContent)).toEqual([
+        "Checkout rewritephase 3 of 5 · Order emails1",
+        "Move to Node 26phase 1 of 5 · Order emails2",
+        "Choose a plan file…O",
+      ]);
+      expect(openPlans).toHaveBeenCalledWith(KLADLER);
+      fireEvent.click(items[1] as HTMLElement);
+      await waitFor(() =>
+        expect(onRunPlan).toHaveBeenCalledWith(
+          at(KLADLER),
+          { text: "Keep the old API working.", images: [] },
+          `${KLADLER}/docs/plans/Move to Node 26.md`,
+        ),
+      );
+    });
+
+    it("answers to a plan's number and to O for any other file, and says why a plan can't run", async () => {
+      const onRunPlan = vi.fn(async () => Promise.reject(new Error("The plan has no phases")));
+      await home({ openPlans, onRunPlan });
+      fireEvent.keyDown(await menu(), { key: "1" });
+      await waitFor(() => expect(onRunPlan.mock.lastCall?.at(2)).toBe(`${KLADLER}/docs/plans/Checkout rewrite.md`));
+      expect((await screen.findByRole("alert")).textContent).toBe("The plan has no phases");
+      expect(screen.queryByRole("menu")).toBeNull();
+      fireEvent.keyDown(await menu(), { key: "o" });
+      await waitFor(() => expect(onRunPlan.mock.lastCall?.at(2)).toBeNull());
+    });
+
+    it("opens no menu for a folder left before its plans were read", async () => {
+      let read = (_plans: OpenPlan[]) => {};
+      await home({ openPlans: vi.fn(() => new Promise<OpenPlan[]>((resolve) => (read = resolve))) });
+      fireEvent.click(button("Run as phases"));
+      fireEvent.click(await within(await folders()).findByRole("menuitem", { name: /^dotfiles/ }));
+      expect(title()).toBe("What’s next in dotfiles?");
+      await act(async () => read([plan("Checkout rewrite", 3)]));
+      expect(screen.queryByRole("menu", { name: "Run as phases" })).toBeNull();
+    });
+
+    it("says when the plans can't be read, and opens no menu", async () => {
+      await home({ openPlans: vi.fn(async () => Promise.reject(new Error("EACCES"))) });
+      fireEvent.click(button("Run as phases"));
+      expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read the folder's plans: EACCES");
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
   });
 });

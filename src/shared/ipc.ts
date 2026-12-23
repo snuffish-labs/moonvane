@@ -75,7 +75,7 @@ import type { AppError } from "../main/app/error-banner.js";
 import type { FeedbackReport, FeedbackSent } from "../main/feedback/feedback.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PhaseDone } from "../main/plans/phase-checks.js";
-import type { PastPlan, PlanView } from "../main/plans/plans.js";
+import type { OpenPlan, PastPlan, PlanView } from "../main/plans/plans.js";
 import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
 import type { ChangedFile, ReviewScope } from "../main/sessions/review.js";
 import type { SessionFolder } from "../main/sessions/session-folder.js";
@@ -344,15 +344,19 @@ export type FeedbackBridge = {
 
 /** Plans run as phases (plan M4, HO2b). */
 export type PlanBridge = {
+  /** The folder's plans with a phase left to do, for home's Run as phases. */
+  open(cwd: string): Promise<OpenPlan[]>;
   /**
    * Run as phases: starts a session in `cwd` on the plan's first phase not done (`docs/plan.md`, else `plan.md`, else
    * a file the user picks). Resolves with the session and the first message to send it; null when the user cancels.
+   * `file`: the plan to run, one `open` listed; null asks the user for one.
    */
   run(
     cwd: string,
     mode?: PermissionMode,
     model?: string,
     item?: SessionItem,
+    file?: string | null,
   ): Promise<{ id: string; message: string } | null>;
   /** Calls `fn` with session `id`'s plan now, null when it runs none, then after each edit to the plan file. */
   watch(id: string, fn: (view: PlanView | null) => void): () => void;
