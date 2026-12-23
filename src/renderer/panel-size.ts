@@ -16,7 +16,7 @@ const onChange = (fn: () => void) => {
 };
 
 /**
- * A panel's size, kept on this computer under `name` (decision 0064) and shared by every panel drawn with that name.
+ * A panel's size, kept on this computer under `name` (decision 0065) and shared by every panel drawn with that name.
  * A size the range has no room for now is drawn at the nearest that fits, and comes back once there is room. Spread
  * the result on the panel's `Divider`; `value` is the size to draw.
  */

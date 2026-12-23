@@ -359,7 +359,7 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 
 ### Divider
 
-- One component (`src/ui/components/Divider.tsx`, [decision 0064](docs/decisions/0064-panels-you-can-resize.md)) beside everything you can resize (canvas [*Resizable panels*](https://claude.ai/artifact/NERtbnAK34goTPPny4CBcn)).
+- One component (`src/ui/components/Divider.tsx`, [decision 0065](docs/decisions/0065-panels-you-can-resize.md)) beside everything you can resize (canvas [*Resizable panels*](https://claude.ai/artifact/NERtbnAK34goTPPny4CBcn)).
 - `--space-2` wide to grab, centred on the panel's own hairline, which is all that shows at rest. A `--focus-width` by `--space-12` bar in `--accent`, `--radius-full`, shows halfway along it on hover, focus and while it is dragged, and focus adds the focus outline inside it. The pointer is `col-resize` or `row-resize`.
 - Drag it, or focus it and press the arrow keys along it: 16px a press for a width in pixels. A double-click puts the panel back at its usual size. The size is kept for the next launch.
 - What the panel stands beside keeps a least width, which lowers the panel's largest size in a narrow window. Where panels stack there is no divider.
