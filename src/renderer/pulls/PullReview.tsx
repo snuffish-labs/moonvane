@@ -20,7 +20,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
-import { focusLine, goToTop, inCode } from "../review/code-field.js";
+import { backToCode, goToTop, inCode, isSelecting, land, letGo, useCursor } from "../review/code-field.js";
 import { lastLine, linesOf, placeKey, type Spot, suggestionOf } from "../review/comments.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { ReviewBody } from "../review/panels.js";
@@ -32,6 +32,7 @@ import {
   isViewed,
   Quote,
   SuggestedChange,
+  selectionKeys,
   type Viewed,
 } from "../review/ReviewView.js";
 import { WithRuler } from "../review/Ruler.js";
@@ -438,11 +439,7 @@ export function PullReview({
   // Finish review while open, with the vote picked from its ▾, if any.
   const [posting, setPosting] = useState<Posting | null>(null);
   // What has the focus, for the keys the foot lists on Files.
-  const [focusOn, setFocusOn] = useState<FocusOn>("diffs");
-  // A card that A or X took away leaves the focus on the page, and no focus event says so: checked after each draw.
-  useEffect(() => {
-    if (focusOn !== "diffs" && !root.current?.contains(document.activeElement)) setFocusOn("diffs");
-  });
+  const [focusOn, setFocusOn] = useFocusOn(root);
   // A draft Finish review's Jump asked for, shown once Files draws it.
   const [jumping, setJumping] = useState<PostComment | PostSettle | null>(null);
   // The review's tab (board PRD-Threads): the files, or every thread in one list.
@@ -476,10 +473,13 @@ export function PullReview({
       setDraftError(`Claude couldn't start reading this pull request: ${errorText(err)}`),
     );
   }, [readYours, organization, repositoryId, id, head]);
-  // The box, its buttons and a draft's Discard go away when used; the review keeps the focus, so Esc and V still work.
+  // The box, its buttons and a draft's Discard go away when used; the cursor goes back to its line, or else the
+  // review takes the focus, so Esc and V still work.
   // Overview's own section takes the focus there: its keys (J, K, C) are not the review's.
-  const refocus = () =>
-    (root.current?.querySelector<HTMLElement>(".kd-overview") ?? root.current)?.focus({ preventScroll: true });
+  const refocus = () => {
+    const overview = root.current?.querySelector<HTMLElement>(".kd-overview");
+    if (overview || !backToCode(root.current)) (overview ?? root.current)?.focus({ preventScroll: true });
+  };
   // Keeps the drafts without moving the focus, which stays in Finish review when it removes one.
   const keepDrafts = (next: PullDraft[]) => {
     try {
@@ -818,6 +818,7 @@ export function PullReview({
       )}
     </>
   );
+  const onZenKey = zen.keys((e) => askLines.onKey(e) || commentOnSelection(e, root.current, setWriting) || onTabKey(e));
   const askBox = <AskBox claude={claude} stopped={stopped} question={question} changed={changed} onGo={onGo} />;
   const walk = (
     <Walkthrough
@@ -852,7 +853,8 @@ export function PullReview({
       onKeyDown={motions.keys(
         peek.keys(
           suggestions.keys(
-            zen.keys((e) => askLines.onKey(e) || commentOnSelection(e, root.current, setWriting) || onTabKey(e)),
+            // Esc lets a selection go before it leaves zen.
+            (e) => letGo(e) || onZenKey(e),
           ),
         ),
       )}
@@ -1420,7 +1422,8 @@ function goToFile(root: HTMLElement | null, path: string) {
 function goToLine(root: HTMLElement | null, path: string, line: number) {
   goToFile(root, path);
   const file = labelled(root, ".kd-review-file", path);
-  lineIn(file, line)?.scrollIntoView?.({ block: "center" });
+  const row = lineIn(file, line);
+  if (row) land(row);
 }
 
 /** The row of a line of `file` that takes a comment: of its lines now, or with `removed`, of those it lost. */
@@ -1442,13 +1445,13 @@ function goToPlace(
   const { path, line } = going;
   jump.current = going;
   const file = labelled(root, ".kd-review-file", path);
-  const land = (row: HTMLElement) => {
-    row.scrollIntoView?.({ block: "center" });
-    if (!keep) focusLine(row);
+  const arrive = (row: HTMLElement) => {
+    if (keep) row.scrollIntoView?.({ block: "center" });
+    else land(row);
   };
   const row = line === null ? null : lineIn(file, line);
   if (row) {
-    land(row);
+    arrive(row);
     return;
   }
   if (line === null && file && !keep) {
@@ -1460,7 +1463,7 @@ function goToPlace(
   if (!keep) file?.focus({ preventScroll: true });
   // Reading the file can take a while: by then the focus may have moved on, or ⌘P gone elsewhere.
   const stayed = () => (keep ? jump.current === going : file?.contains(document.activeElement));
-  if (line !== null) view?.goTo(line, (opened) => stayed() && land(opened));
+  if (line !== null) view?.goTo(line, (opened) => stayed() && arrive(opened));
 }
 
 /** A thread's card in the context rail: the thread, under its line or above the files, wherever it is drawn. */
@@ -1488,20 +1491,32 @@ function goToDraft(root: HTMLElement | null, to: PostComment | PostSettle): bool
   // A comment whose line isn't drawn (its file viewed, or outside the chapter or pushes shown) waits in Your other
   // drafts; a thread not under a shown line is drawn above the files, so the lookup above finds it there.
   const other = root?.querySelector<HTMLElement>('[aria-label="Your other drafts"]');
-  (line ?? other ?? file)?.scrollIntoView?.({ block: line ? "center" : "start" });
-  if (line) focusLine(line);
-  else file?.focus({ preventScroll: true });
+  if (line) land(line);
+  else {
+    (other ?? file)?.scrollIntoView?.({ block: "start" });
+    file?.focus({ preventScroll: true });
+  }
   return file !== undefined;
 }
 
 /** Where the focus is on Files, which picks the keys the foot lists (board V-PR, RX6). */
-type FocusOn = "suggestion" | "line" | "files" | "diffs";
+type FocusOn = "suggestion" | "line" | "selection" | "files" | "diffs";
 
 function focusOf(target: EventTarget): FocusOn {
   if (!(target instanceof Element) || typing(target)) return "diffs";
   if (target.closest("[data-suggestion]")) return "suggestion";
   if (inCode(target) || target.closest(".kd-review-add")) return "line";
   return target.closest(".kd-pull-walk") ? "files" : "diffs";
+}
+
+function useFocusOn(root: RefObject<HTMLElement | null>): [FocusOn, (on: FocusOn) => void] {
+  const selecting = useCursor(isSelecting);
+  const [on, setOn] = useState<FocusOn>("diffs");
+  // A card that A or X took away leaves the focus on the page, and no focus event says so: checked after each draw.
+  useEffect(() => {
+    if (on !== "diffs" && !root.current?.contains(document.activeElement)) setOn("diffs");
+  });
+  return [selecting && on === "line" ? "selection" : on, setOn];
 }
 
 const ALL_KEYS: [string, string] = ["?", "all keys"];
@@ -1522,6 +1537,7 @@ function keysFor(
       ["X", "discard"],
       ["N", "next"],
     ],
+    selection: selectionKeys(mac),
     line: [
       ["↵", "comment on the line"],
       ["⇧+arrows", "select"],
@@ -1543,7 +1559,7 @@ function keysFor(
       ["Esc", "pull requests"],
     ],
   };
-  return [...keys[focus], ALL_KEYS];
+  return focus === "selection" ? keys.selection : [...keys[focus], ALL_KEYS];
 }
 
 /** Why Claude put each file where it is in its reading order, by path. */

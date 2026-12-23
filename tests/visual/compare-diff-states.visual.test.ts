@@ -54,11 +54,15 @@ const GROUNDS = {
     hover: { line: "#262737", name: "#4a4260", guide: "#313244", number: "rgb(186, 194, 222)" },
     cursor: { line: "#292a3b", number: "rgb(205, 214, 244)", weight: "600", caret: "rgb(203, 166, 247)" },
     selection: { add: "#545668", ctx: "#584c72", del: "#694c6b", cursor: "#5c5d71" },
+    writing: { add: "#545668", del: "#694c6b" },
+    commented: { add: "#3f464e", del: "#573b52" },
   },
   latte: {
     hover: { line: "#e6e8ed", name: "#d1c1ed", guide: "#dce0e8", number: "rgb(92, 95, 119)" },
     cursor: { line: "#e3e6ea", number: "rgb(76, 79, 105)", weight: "600", caret: "rgb(135, 55, 237)" },
     selection: { add: "#bfb6e6", ctx: "#cbb2f3", del: "#d6a8e9", cursor: "#b7aee0" },
+    writing: { add: "#bfb6e6", del: "#d6a8e9" },
+    commented: { add: "#c9cde3", del: "#e5bee7" },
   },
 };
 
@@ -127,6 +131,30 @@ describe.each(["mocha", "latte"] as const)("the diff's states beside their board
       cursor: await at(last),
     }).toEqual(GROUNDS[mode].selection);
     await compare(page, "DX-selection", mode);
+    await page.close();
+  });
+
+  it("holds the code of a comment being written as DX-writing, and marks it at rest as DX-commented", async () => {
+    const { page, article } = await open(mode);
+    await toTop(article);
+    const signature = lineWith(article, "AllocateAsync(", "add");
+    await placeOf(signature, "AllocateAsync");
+    const from = await placeOf(lineWith(article, "RoomFullException"), "RoomFullException");
+    const to = await placeOf(signature, "AllocateAsync");
+    await dragOver(page, { x: from.left, y: from.y }, { x: to.right, y: to.y });
+    await page.keyboard.press("c");
+    await page.keyboard.type("Say what happens when every room is full.");
+    const grounds = async () => ({
+      add: await pixel(page, await groundOf(lineWith(article, "/// </summary>").last(), 40)),
+      del: await pixel(page, await groundOf(lineWith(article, "AllocateAsync(", "del"), 40)),
+    });
+    expect(await grounds()).toEqual(GROUNDS[mode].writing);
+    await compare(page, "DX-writing", mode);
+    await page.keyboard.press("Meta+Enter");
+    await page.getByText("Say what happens when every room is full.").waitFor();
+    await page.mouse.move(5, 5);
+    expect(await grounds()).toEqual(GROUNDS[mode].commented);
+    await compare(page, "DX-commented", mode);
     await page.close();
   });
 });

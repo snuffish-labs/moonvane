@@ -6,8 +6,8 @@ import { selectedRange } from "./range.js";
 type Place = { left: number; top: number };
 
 /**
- * Where the button goes in `diffs`, whose scroll it follows: over the first line of the selection in sight, or under
- * the last one when the first is too near the file's header. None while the selection is out of sight.
+ * Where the button goes in `diffs`, whose scroll it follows: under the last line of the selection in sight, from where
+ * its code ends. None while the selection is out of sight.
  */
 function placeOf(diffs: HTMLElement, button: { width: number; height: number }): Place | null {
   const pane = diffs.getBoundingClientRect();
@@ -16,11 +16,10 @@ function placeOf(diffs: HTMLElement, button: { width: number; height: number }):
   const seen = [...(window.getSelection()?.getRangeAt(0).getClientRects() ?? [])].filter(
     (r) => r.width > 0 && r.bottom >= top && r.top <= pane.bottom,
   );
-  const [first, last] = [seen.at(0), seen.at(-1)];
-  if (!first || !last) return null;
-  const over = first.top - button.height >= top;
-  const y = over ? first.top - button.height : Math.min(last.bottom, pane.bottom - button.height);
-  const left = Math.max(0, Math.min((over ? first : last).left - pane.left, diffs.clientWidth - button.width));
+  const last = seen.at(-1);
+  if (!last) return null;
+  const y = Math.min(last.bottom, pane.bottom - button.height);
+  const left = Math.max(0, Math.min(last.right - pane.left, diffs.clientWidth - button.width));
   return { left, top: y - pane.top + diffs.scrollTop };
 }
 

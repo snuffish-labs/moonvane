@@ -3,8 +3,10 @@
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { codeLine, commentOnLine, gutterOf } from "../../helpers/code-lines.js";
+import { codeLine, commentOnLine, cursorLine, gutterOf } from "../../helpers/code-lines.js";
+import { markedCode, withHighlights } from "../../helpers/highlights.js";
 import "../../helpers/setup-ui-sdk.js";
+import { cursorRow } from "../../../src/renderer/review/code-field.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 
 afterEach(cleanup);
@@ -375,8 +377,8 @@ describe("commenting on several lines (RX12)", () => {
       window.getSelection()?.addRange(range);
       fireEvent.mouseUp(document);
     };
-    const marked = () => [...document.querySelectorAll(".kd-diff-picked")].map((el) => el.textContent).join("|");
-    const quote = () => document.querySelector(".kd-review-quote")?.textContent;
+    const held = () => markedCode().held.join("|");
+    const quiet = () => markedCode().quiet.join("|");
     const box = () => screen.getByRole("textbox", { name: /^Comment on/ });
     const add = (text: string) => {
       fireEvent.change(box(), { target: { value: text } });
@@ -384,6 +386,7 @@ describe("commenting on several lines (RX12)", () => {
     };
     // Range has no layout in jsdom: what is selected is where the pane is.
     beforeEach(() => {
+      withHighlights();
       Range.prototype.getClientRects = () => [new DOMRect(0, 0, 1, 0)] as unknown as DOMRectList;
     });
     // Colouring redraws a line, which drops a selection in it, so it comes first.
@@ -393,19 +396,27 @@ describe("commenting on several lines (RX12)", () => {
       return file;
     };
 
-    it("offers Comment at a selected word, quotes and marks the word, and sends it with the comment", async () => {
+    it("offers Comment at a selected word, marks the word in its line alone, and sends it with the comment", async () => {
       const send = vi.fn();
       await startColoured(send);
       expect(screen.queryByRole("button", { name: /^Comment ?C$/ })).toBeNull();
       selectPart(["new two", 4], ["new two", 7]);
       fireEvent.click(screen.getByRole("button", { name: /^Comment ?C$/ }));
       expect(box().getAttribute("aria-label")).toBe("Comment on src/a.ts line 22");
-      expect(quote()).toBe("two");
-      expect(marked()).toBe("two");
+      expect(held()).toBe("two");
       expect(screen.queryByRole("button", { name: /^Comment ?C$/ })).toBeNull();
       add("Say which");
-      expect(marked()).toBe("");
-      expect(quote()).toBe("two");
+      // At rest the word stays marked in its line, and its card doesn't repeat it.
+      expect(held()).toBe("");
+      expect(quiet()).toBe("two");
+      const card = screen.getByText("Say which").closest("article") as HTMLElement;
+      expect(within(card).queryByText("two")).toBeNull();
+      fireEvent.mouseEnter(card);
+      expect([held(), quiet()]).toEqual(["two", ""]);
+      fireEvent.mouseLeave(card);
+      expect([held(), quiet()]).toEqual(["", "two"]);
+      act(() => within(card).getByRole("button", { name: "Discard" }).focus());
+      expect(held()).toBe("two");
       // Kept as it was written, for the next time the review opens.
       expect(JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[sid][0].part).toEqual({
         from: 4,
@@ -444,8 +455,7 @@ describe("commenting on several lines (RX12)", () => {
       fireEvent.click(screen.getByRole("button", { name: view }));
       selectPart(["new one", 4], ["new three", 3]);
       fireEvent.keyDown(file, { key: "c" });
-      expect(quote()).toBe("one\n\nnew");
-      expect(marked()).toBe("one|new");
+      expect(held()).toBe("one|new");
       expect(picked()).toEqual(["new one", "", "new three"]);
     });
 
@@ -465,12 +475,12 @@ describe("commenting on several lines (RX12)", () => {
         for (const part of on()) {
           selectPart(["new one", 4], ["new two", 3]);
           press(part("new two"));
-          expect(quote()).toBe("one\nnew");
+          expect(held()).toBe("one|new");
           fireEvent.keyDown(box(), { key: "Escape" });
           selectPart(["new one", 4], ["new two", 3]);
           press(part("new three"));
           expect(box().getAttribute("aria-label")).toBe("Comment on src/a.ts line 23");
-          expect(quote()).toBeUndefined();
+          expect(held()).toBe("new three");
           fireEvent.keyDown(box(), { key: "Escape" });
         }
       },
@@ -482,7 +492,7 @@ describe("commenting on several lines (RX12)", () => {
       selectPart(["old one", 4], ["old two", 3]);
       fireEvent.keyDown(file, { key: "c" });
       expect(picked()).toEqual(["old one", "old two"]);
-      expect(quote()).toBe("one\nold");
+      expect(held()).toBe("one|old");
     });
 
     it("says where lines between the selected ones are of the other side", async () => {
@@ -506,7 +516,10 @@ describe("commenting on several lines (RX12)", () => {
       selectPart(["old one", 4], ["old two", 3]);
       fireEvent.keyDown(file, { key: "c" });
       expect(box().getAttribute("aria-label")).toBe("Comment on src/a.ts lines 20–22");
-      expect(quote()).toBe("one\n…\nold");
+      expect(held()).toBe("one|const keep = 1;|old");
+      add("Why?");
+      const [draft] = JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[sid];
+      expect(draft.part.text).toBe("one\n…\nold");
     });
 
     it("leaves out a Windows line end", async () => {
@@ -517,7 +530,6 @@ describe("commenting on several lines (RX12)", () => {
       });
       selectPart(["new one\r", 4], ["new two\r", 8]);
       fireEvent.keyDown(file, { key: "c" });
-      expect(quote()).toBe("one\nnew two");
       add("Why?");
       const [draft] = JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[sid];
       expect(draft.part).toEqual({ from: 4, to: 7, text: "one\nnew two" });
@@ -527,13 +539,13 @@ describe("commenting on several lines (RX12)", () => {
       const file = await startColoured();
       selectPart(["new one", 0], ["new two", 7]);
       fireEvent.keyDown(file, { key: "c" });
-      expect(quote()).toBeUndefined();
+      expect(held()).toBe("new one|new two");
       fireEvent.keyDown(box(), { key: "Escape" });
       selectPart(["new one", 4], ["new one", 7]);
       fireEvent.keyDown(file, { key: "c" });
-      expect(quote()).toBe("one");
+      expect(held()).toBe("one");
       fireEvent.keyDown(box(), { key: "g", metaKey: true });
-      expect(quote()).toBeUndefined();
+      expect(held()).toBe("new one");
       fireEvent.keyDown(box(), { key: "Enter", metaKey: true });
       const [draft] = JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[sid];
       expect(draft).toMatchObject({ line: 21, before: ["new one"] });
@@ -1679,17 +1691,18 @@ describe("ReviewView", () => {
     expect(first.textContent).toContain("hunk 1 of 2");
     expect(first.textContent).toContain("hunk 2 of 2");
     const review = screen.getByRole("region", { name: "Review changes" });
-    const heads = () => [...document.querySelectorAll(".kd-review-hunk-head")];
+    // The first line each hunk changes, which both hunks here number alike.
+    const changes = () => [...document.querySelectorAll('.kd-review-row:has([data-kind="del"])')];
     fireEvent.keyDown(review, { key: "j" });
-    expect(document.activeElement).toBe(heads()[0]);
+    expect(cursorRow()).toBe(changes()[0]);
     fireEvent.keyDown(review, { key: "j" });
-    expect(document.activeElement).toBe(heads()[1]);
+    expect(cursorRow()).toBe(changes()[1]);
     fireEvent.keyDown(review, { key: "k" });
-    expect(document.activeElement).toBe(heads()[0]);
+    expect(cursorRow()).toBe(changes()[0]);
     fireEvent.keyDown(review, { key: "]" });
-    expect(document.activeElement).toBe(screen.getByRole("article", { name: "z.ts" }));
+    expect(cursorLine()).toBe("z.ts 4");
     fireEvent.keyDown(review, { key: "[" });
-    expect(document.activeElement).toBe(first);
+    expect(cursorLine()).toBe("src/a.ts 4");
     expect(review.querySelector(".kd-review-legend")?.textContent).toBe("J K hunk[ ] fileV viewed⌘P find file⌘L chat");
   });
 

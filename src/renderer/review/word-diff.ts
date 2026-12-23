@@ -96,7 +96,7 @@ export function marksOf(lines: readonly Line[]): Map<Line, Range[]> {
   return marks;
 }
 
-type Piece = Token & { marked: boolean; picked?: true };
+type Piece = Token & { marked: boolean };
 
 const holds = (r: Range, at: number) => r.from <= at && at < r.to;
 
@@ -106,12 +106,12 @@ function cutsOf(text: string, at: number, ranges: readonly Range[]): number[] {
   return [...new Set([0, ...edges, text.length])].sort((x, y) => x - y);
 }
 
-/** A line's tokens cut at its marks and at `pick`, each piece saying whether it is marked and whether it is picked. */
-export function marked(tokens: readonly Token[], ranges: readonly Range[], pick: Range | null = null): Piece[] {
+/** A line's tokens cut at its marks, each piece saying whether it is marked. */
+export function marked(tokens: readonly Token[], ranges: readonly Range[]): Piece[] {
   const out: Piece[] = [];
   let at = 0;
   for (const t of tokens) {
-    const cuts = cutsOf(t.text, at, pick ? [...ranges, pick] : ranges);
+    const cuts = cutsOf(t.text, at, ranges);
     for (const [k, to] of cuts.slice(1).entries()) {
       const from = cuts[k] ?? 0;
       const place = at + from;
@@ -119,7 +119,6 @@ export function marked(tokens: readonly Token[], ranges: readonly Range[], pick:
         ...t,
         text: t.text.slice(from, to),
         marked: ranges.some((r) => holds(r, place)),
-        ...(pick && holds(pick, place) ? { picked: true } : {}),
       });
     }
     at += t.text.length;

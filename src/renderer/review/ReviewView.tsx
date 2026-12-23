@@ -22,7 +22,9 @@ import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { isMac, modKey, typing, windowKey } from "../keys.js";
-import { goToTop, useCodeField } from "./code-field.js";
+import { move } from "../pulls/motions.js";
+import { backToCode, goToTop, isSelecting, letGo, useCodeField, useCursor } from "./code-field.js";
+import { useMarked } from "./commented.js";
 import {
   type DraftComment,
   isBefore,
@@ -53,7 +55,6 @@ import { WithRuler } from "./Ruler.js";
 import { backToWriting, commentOnSelection, copyCode, selectFrom, selectionOn, usePickRange } from "./range.js";
 import { SelectionComment } from "./SelectionComment.js";
 import { splitRows } from "./split.js";
-import { moveFocus } from "./walk.js";
 import { marked, marksOf } from "./word-diff.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
@@ -65,12 +66,12 @@ const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "uncommitted", label: "Not committed" },
 ];
 
-/** J K move between hunks, [ ] between files: the focus goes to the next one in the diffs, which scroll to it. */
-const WALK: Record<string, { selector: string; step: 1 | -1 }> = {
-  j: { selector: ".kd-review-hunk-head", step: 1 },
-  k: { selector: ".kd-review-hunk-head", step: -1 },
-  "]": { selector: ".kd-review-file", step: 1 },
-  "[": { selector: ".kd-review-file", step: -1 },
+/** J K move between hunks, [ ] between files: the cursor goes to the next one in the diffs, which scroll to it. */
+const WALK: Record<string, { to: "change" | "file"; step: 1 | -1 }> = {
+  j: { to: "change", step: 1 },
+  k: { to: "change", step: -1 },
+  "]": { to: "file", step: 1 },
+  "[": { to: "file", step: -1 },
 };
 
 /** What a key does in the review; letters typed in a box are text. */
@@ -89,6 +90,13 @@ const legendOf = (mac: boolean): [string, string][] => [
   ["V", "viewed"],
   [modKey(mac, "P"), "find file"],
   [modKey(mac, "L"), "chat"],
+];
+
+/** The keys that act on selected code, while some is. */
+export const selectionKeys = (mac: boolean): [string, string][] => [
+  ["C", "comment on the selection"],
+  [modKey(mac, "C"), "copy"],
+  ["Esc", "let go"],
 ];
 
 const DRAFT_STORE = "kladler.reviewDrafts";
@@ -298,6 +306,7 @@ export function ReviewView(props: ReviewProps) {
     if (file) toggle(file);
   };
 
+  const selecting = useCursor(isSelecting);
   const filter = useRef<HTMLInputElement>(null);
   const diffs = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -312,16 +321,19 @@ export function ReviewView(props: ReviewProps) {
 
   const write = (spot: Spot | null) => {
     if (spot === null || !backToWriting(diffs.current)) setWriting(spot);
+    if (spot === null) refocus();
   };
+  // The box, or a draft's Discard, goes with the focus in it.
+  const refocus = () => backToCode(diffs.current) || diffs.current?.focus({ preventScroll: true });
   const onKeyDown = (e: KeyboardEvent) => {
-    if (commentOnSelection(e, diffs.current, write)) return;
+    if (letGo(e) || commentOnSelection(e, diffs.current, write)) return;
     const key = keyOf(e);
     if (!key) return;
     e.preventDefault();
     if (key === "viewed") markWithKey(e.target as Element);
     else if (key === "filter") filter.current?.focus();
     else if (key === "approve" || key === "changes") finish(key);
-    else moveFocus(diffs.current, key.selector, key.step);
+    else if (diffs.current) move(diffs.current, key.to, key.step, false);
   };
 
   return (
@@ -443,9 +455,12 @@ export function ReviewView(props: ReviewProps) {
                       onWrite: write,
                       onAdd: (d) => {
                         setDrafts([...drafts, d]);
-                        setWriting(null);
+                        write(null);
                       },
-                      onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
+                      onDiscard: (d) => {
+                        setDrafts(drafts.filter((x) => x !== d));
+                        refocus();
+                      },
                     }}
                     lines={() => lines(sessionId, f.blob ?? "")}
                     onRead={(count) => inView.onRead(f, count)}
@@ -459,7 +474,7 @@ export function ReviewView(props: ReviewProps) {
               </section>
             </WithRuler>
             <footer className="kd-review-legend">
-              {legendOf(mac).map(([keys, what]) => (
+              {(selecting ? selectionKeys(mac) : legendOf(mac)).map(([keys, what]) => (
                 <span key={what}>
                   {keys} {what}
                 </span>
@@ -840,6 +855,7 @@ export function FileDiffView(props: FileDiffProps) {
   const writes = useCodeField(article);
   const field = isField(file, drawn, split);
   const range = usePickRange(article, comments);
+  useMarked(article, range.held, "held");
   const readWhole = () => {
     if (whole.state !== "unread" && whole.state !== "error") return;
     setWhole({ state: "reading" });
@@ -902,9 +918,8 @@ export function FileDiffView(props: FileDiffProps) {
           newNo={newNo}
           wholeFile={wholeFile}
         >
-          {marked(colours.tokensOf(l), marks.get(l) ?? [], range.part(l, side)).map((t, j) => {
-            const code = t.role ? <Code kind={t.role}>{t.text}</Code> : t.text;
-            const text = t.picked ? <mark className="kd-diff-picked">{code}</mark> : code;
+          {marked(colours.tokensOf(l), marks.get(l) ?? []).map((t, j) => {
+            const text = t.role ? <Code kind={t.role}>{t.text}</Code> : t.text;
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
               <Fragment key={j}>{t.marked ? <mark className="kd-diff-mark">{text}</mark> : text}</Fragment>
@@ -1263,15 +1278,7 @@ export function Drafts({
       {drafts
         .filter((d) => under(d, spot))
         .map((d) => (
-          <article key={`${placeKey(d)} ${d.text}`} className="kd-comment kd-review-draft">
-            <DraftHead at={d} />
-            <CommentText text={d.text} before={d.before ?? null} note={suggestedNote} />
-            <span>
-              <Button variant="quiet" onClick={() => onDiscard(d)}>
-                Discard
-              </Button>
-            </span>
-          </article>
+          <DraftCard key={`${placeKey(d)} ${d.text}`} draft={d} note={suggestedNote} onDiscard={() => onDiscard(d)} />
         ))}
       {writing && under(writing, spot) && (
         // Another range is another box, so it takes the focus as it opens.
@@ -1289,22 +1296,45 @@ export function Drafts({
   );
 }
 
-/** The code a comment on part of its lines is about; nothing for one on lines whole. */
+/** A comment you wrote, whose code lights up in the file while the card is pointed at or has the focus. */
+function DraftCard(props: { draft: DraftComment; note: string | undefined; onDiscard: () => void }) {
+  const { draft, note, onDiscard } = props;
+  const card = useRef<HTMLElement>(null);
+  const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
+  // A comment on one line whole stands right under it, so only what is less or more than that stays marked.
+  const rests = draft.part !== undefined || draft.end !== undefined;
+  useMarked(card, draft, pointed || focused ? "held" : rests ? "quiet" : null);
+  return (
+    <article
+      ref={card}
+      className="kd-comment kd-review-draft"
+      onMouseEnter={() => setPointed(true)}
+      onMouseLeave={() => setPointed(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    >
+      <DraftHead at={draft} />
+      <CommentText text={draft.text} before={draft.before ?? null} note={note} />
+      <span>
+        <Button variant="quiet" onClick={onDiscard}>
+          Discard
+        </Button>
+      </span>
+    </article>
+  );
+}
+
+/** The code a comment on part of its lines is about, where its file isn't there to mark it in. */
 export const Quote = ({ part }: { part: Part | undefined }) =>
   part ? <blockquote className="kd-review-quote">{part.text}</blockquote> : null;
 
-/**
- * Whose comment it is, which lines one on a range covers (one on a single line sits under it), and the code one on part
- * of its lines is about.
- */
+/** Whose comment it is, and which lines one on a range covers; one on a single line sits under it. */
 const DraftHead = ({ at }: { at: Spot }) => (
-  <>
-    <header className="kd-comment-head kd-review-draft-head">
-      <span>You · draft{at.end !== undefined && ` lines ${linesOf(at)}`}</span>
-      <span>only you see it</span>
-    </header>
-    <Quote part={at.part} />
-  </>
+  <header className="kd-comment-head kd-review-draft-head">
+    <span>You · draft{at.end !== undefined && ` lines ${linesOf(at)}`}</span>
+    <span>only you see it</span>
+  </header>
 );
 
 /** A hunk's Revert: asks once, then takes the hunk out of the file. */
@@ -1417,6 +1447,7 @@ function CommentBox({
   const suggested = suggestionOf(text);
   // A suggested change replaces its lines whole, so that is what its comment is on.
   const at = suggested ? wholeLines(spot) : spot;
+  useMarked(input, at, "held");
   const add = () => {
     if (text.trim()) onAdd({ ...at, text, ...(suggested && picked ? { before: picked } : {}) });
   };

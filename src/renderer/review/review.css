@@ -581,12 +581,6 @@
 .kd-review-row[data-at] .kd-diff-code {
   cursor: text;
 }
-.kd-review-row[data-range] .kd-diff-line::before,
-.kd-review-row[data-range] .kd-diff-line::after {
-  align-self: stretch;
-  background: var(--primary);
-  color: var(--on-primary);
-}
 
 /* A file's lines as a text field (DX5): the cursor says where the focus is, so the field has no ring. Lines break as
    they do elsewhere, not as in the browser's own fields. */
@@ -601,21 +595,43 @@
   display: none;
 }
 
-/* The selected code a comment is being written on (RX20). In --fg, as syntax colours aren't measured on --pick-surface. */
-.kd-diff-picked,
-.kd-diff-picked .kd-code {
-  background: var(--pick-surface);
-  color: var(--fg);
+/* The code a comment is on (DX6): as a selection while it is written or its card is pointed at, else a step under one. */
+::highlight(kd-commented) {
+  background-color: var(--code-commented);
 }
-/* The surface alone is faint on an added line's. */
-.kd-diff-picked {
-  text-decoration: underline var(--focus-width) var(--accent);
-  text-underline-offset: var(--space-half);
+::highlight(kd-commenting) {
+  background-color: var(--code-selection);
 }
 
-/* Comment, at the code selected: over the lines beside it, in the diffs' own scroll, and under a file's stuck header. */
+/* Where a jump landed: one fade, or lit for a moment under reduced motion. */
+.kd-review-row[data-landed] .kd-diff-line {
+  animation: kd-line-landed var(--motion-rise) ease-out;
+}
+@keyframes kd-line-landed {
+  from {
+    box-shadow:
+      inset var(--diff-bar) 0 var(--bar, transparent),
+      inset 0 0 0 100vmax var(--line-landed);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kd-review-row[data-landed] .kd-diff-line {
+    animation-name: kd-line-lit;
+  }
+}
+@keyframes kd-line-lit {
+  from,
+  to {
+    box-shadow:
+      inset var(--diff-bar) 0 var(--bar, transparent),
+      inset 0 0 0 100vmax var(--line-lit);
+  }
+}
+
+/* Comment, at the end of the code selected: under it, over the lines there, in the diffs' own scroll. */
 .kd-review-selection {
   position: absolute;
+  padding: var(--space-half) var(--space-2) 0 0;
 }
 .kd-review-selection .kd-button {
   background: var(--surface-raised);
