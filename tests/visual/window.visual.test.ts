@@ -685,6 +685,42 @@ describe("a workspace laid out in panes", () => {
   );
 });
 
+describe("the sidebar's divider", () => {
+  it("drags the sidebar wider, keeps it after a reload, and leaves the view its room in a narrow window", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    await page.addInitScript(installBridge, splitData());
+    await page.goto(url);
+    await windowReady(page);
+    const divider = page.getByRole("separator", { name: /Resize sidebar/ });
+    const widths = () =>
+      page.evaluate(() =>
+        [".kd-sidebar", ".kd-window-main"].map((s) => document.querySelector(s)?.getBoundingClientRect().width),
+      );
+    expect(await widths()).toEqual([240, 1200]);
+    await page.mouse.move(240, 450);
+    await page.mouse.down();
+    await page.mouse.move(340, 450, { steps: 4 });
+    await page.screenshot({ path: resolve(shots, "window-sidebar-wide.png") });
+    await page.mouse.up();
+    expect(await widths()).toEqual([340, 1100]);
+    await page.reload();
+    await windowReady(page);
+    expect(await widths()).toEqual([340, 1100]);
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await expect.poll(widths).toEqual([280, 720]);
+    await page.setViewportSize({ width: 900, height: 900 });
+    await expect.poll(widths).toEqual([52, 848]);
+    expect(await divider.isVisible()).toBe(false);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await divider.dblclick();
+    expect(await widths()).toEqual([240, 1200]);
+    await page.close();
+    expect(errors).toEqual([]);
+  }, 60_000);
+});
+
 describe("dragging a session", () => {
   it.each([
     ["mocha", "dark"],

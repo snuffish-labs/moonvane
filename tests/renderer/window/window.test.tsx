@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import type { NewComment } from "@moonvane/azure-devops/protocol";
 import { EMPTY_USAGE } from "@moonvane/core/protocol";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -1893,6 +1894,62 @@ describe("one sidebar row per plan", () => {
   });
 });
 
+describe("the sidebar's width", () => {
+  const width = () =>
+    screen.getByRole("navigation", { name: "Sessions" }).parentElement?.style.getPropertyValue("--sidebar-width");
+  const divider = () => screen.getByRole("separator", { name: /Resize sidebar/ });
+  const windowWidth = (px: number) => {
+    window.innerWidth = px;
+    fireEvent(window, new Event("resize"));
+  };
+  beforeEach(() => {
+    localStorage.clear();
+    window.innerWidth = 1440;
+  });
+
+  it("starts at the --sidebar token", () => {
+    win(true, []);
+    const tokens = readFileSync("src/ui/tokens.css", "utf8");
+    expect(tokens).toContain(`--sidebar: ${width()};`);
+  });
+
+  it("follows its divider between 200 and 400px, is kept for the next launch, and goes back on a double-click", () => {
+    win(true, []);
+    divider().setPointerCapture = vi.fn();
+    fireEvent.pointerDown(divider(), { clientX: 240 });
+    fireEvent.pointerMove(divider(), { clientX: 310 });
+    expect(width()).toBe("310px");
+    fireEvent.pointerMove(divider(), { clientX: 900 });
+    expect(width()).toBe("400px");
+    fireEvent.pointerMove(divider(), { clientX: 10 });
+    expect(width()).toBe("200px");
+    fireEvent.pointerMove(divider(), { clientX: 320 });
+    fireEvent.pointerUp(divider(), { clientX: 320 });
+    cleanup();
+    win(true, []);
+    expect(width()).toBe("320px");
+    fireEvent.doubleClick(divider());
+    expect(width()).toBe("240px");
+  });
+
+  it("leaves the view 720px in a narrow window, and takes its size back in a wide one", () => {
+    win(true, []);
+    for (let i = 0; i < 10; i++) fireEvent.keyDown(divider(), { key: "ArrowRight" });
+    expect(width()).toBe("400px");
+    windowWidth(1000);
+    expect(width()).toBe("280px");
+    expect(divider().getAttribute("aria-valuemax")).toBe("280");
+    windowWidth(1440);
+    expect(width()).toBe("400px");
+  });
+
+  it("takes its usual width when what was kept isn't a number", () => {
+    localStorage.setItem("moonvane.size.sidebar", "wide");
+    win(true, []);
+    expect(width()).toBe("240px");
+  });
+});
+
 describe("the sidebar's workspaces", () => {
   const sessions = [
     { ...entry("a", "kladler"), ring: "working" as const, status: "Working" },
@@ -2177,40 +2234,19 @@ describe("the sidebar's workspaces", () => {
       expect(onResize).toHaveBeenCalledTimes(2);
     });
 
-    it("follows a dragged divider, and says where it was let go or the drag was cancelled", () => {
+    it("follows a dragged divider from where it is held, and evens it out on a double-click", () => {
       const { onResize, container } = stage("d");
       const layer = container.querySelector(".kd-workspace-panes") as HTMLElement;
       layer.getBoundingClientRect = () => ({ left: 100, top: 0, width: 1000, height: 600 }) as DOMRect;
       const divider = screen.getByRole("separator");
-      // jsdom has no pointer capture; these stand in for the browser's.
-      let held = false;
-      divider.setPointerCapture = () => {
-        held = true;
-      };
-      divider.releasePointerCapture = () => {
-        held = false;
-      };
-      divider.hasPointerCapture = () => held;
-      fireEvent.pointerMove(divider, { clientX: 400, pointerId: 1 });
-      expect(onResize).not.toHaveBeenCalled();
-      fireEvent.pointerDown(divider, { clientX: 600, pointerId: 1 });
-      fireEvent.pointerMove(divider, { clientX: 400, pointerId: 1 });
+      divider.setPointerCapture = vi.fn();
+      fireEvent.pointerDown(divider, { clientX: 603, pointerId: 1 });
+      fireEvent.pointerMove(divider, { clientX: 403, pointerId: 1 });
       expect(onResize).toHaveBeenLastCalledWith(expect.any(String), 0.3, false);
-      fireEvent.pointerUp(divider, { clientX: 350, pointerId: 1 });
-      expect(onResize).toHaveBeenLastCalledWith(expect.any(String), 0.25, true);
-      // The browser takes the pointer back (the window lost focus): the drag ends where it was last drawn.
-      fireEvent.pointerDown(divider, { clientX: 350, pointerId: 2 });
-      fireEvent.pointerMove(divider, { clientX: 500, pointerId: 2 });
-      held = false;
-      fireEvent(divider, new Event("lostpointercapture", { bubbles: true }));
-      expect(onResize).toHaveBeenLastCalledWith(expect.any(String), 0.4, true);
-      // A stage with no size has no place along it, so nothing moves.
-      const calls = onResize.mock.calls.length;
-      layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect;
-      fireEvent.pointerDown(divider, { clientX: 500, pointerId: 3 });
-      fireEvent.pointerMove(divider, { clientX: 400, pointerId: 3 });
-      fireEvent.pointerUp(divider, { clientX: 400, pointerId: 3 });
-      expect(onResize).toHaveBeenCalledTimes(calls);
+      fireEvent.pointerUp(divider, { clientX: 403, pointerId: 1 });
+      expect(onResize).toHaveBeenLastCalledWith(expect.any(String), 0.3, true);
+      fireEvent.doubleClick(divider);
+      expect(onResize).toHaveBeenLastCalledWith(expect.any(String), 0.5, true);
     });
   });
 

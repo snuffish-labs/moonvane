@@ -947,3 +947,39 @@
 .kd-report[data-failed] {
   color: var(--error);
 }
+
+/* The divider beside anything you can resize: its bar shows on hover, focus and while it is dragged. */
+.kd-divider {
+  z-index: var(--z-raised);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.kd-divider[data-dir="row"] {
+  width: var(--space-2);
+  cursor: col-resize;
+}
+.kd-divider[data-dir="col"] {
+  height: var(--space-2);
+  cursor: row-resize;
+}
+.kd-divider > span {
+  border-radius: var(--radius-full);
+}
+.kd-divider[data-dir="row"] > span {
+  width: var(--focus-width);
+  height: var(--space-12);
+}
+.kd-divider[data-dir="col"] > span {
+  width: var(--space-12);
+  height: var(--focus-width);
+}
+.kd-divider:hover > span,
+.kd-divider:focus-visible > span {
+  background: var(--accent);
+}
+.kd-divider:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}

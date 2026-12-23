@@ -1,14 +1,12 @@
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, useRef } from "react";
+import type { CSSProperties } from "react";
 import type { Zone } from "../../shared/workspaces.js";
+import { Divider } from "../../ui/components/Divider.js";
 import { PullIcon } from "../../ui/components/SessionRow.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { type SessionDrag, zoneAt } from "./drag.js";
 import { MaximizeIcon } from "./MaximizeIcon.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
 import type { DividerEntry, PaneEntry, SessionEntry, WorkspaceEntry } from "./Window.js";
-
-/** How far an arrow key moves a divider: a twentieth of the space its split shares. */
-const STEP = 0.05;
 
 /** A box's place as the CSS that draws it reads it: shares of the stage in `--x`, `--y`, `--w` and `--h`. */
 const placed = (b: { x: number; y: number; w: number; h: number }, more: Record<string, number> = {}) =>
@@ -114,66 +112,26 @@ function Pane({
   );
 }
 
-/** Where the pointer is along a divider's split, as the share of its first side; null while the stage has no size. */
-function ratioAt(e: PointerEvent<HTMLElement>, d: DividerEntry): number | null {
-  const stage = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
-  const r =
-    d.dir === "row"
-      ? ((e.clientX - stage.left) / stage.width - d.x) / d.w
-      : ((e.clientY - stage.top) / stage.height - d.y) / d.h;
-  return Number.isFinite(r) ? r : null;
-}
-
-/** A divider between a split's sides: dragged, or moved with the arrow keys along its split. */
-function Divider({ d, onResize }: { d: DividerEntry; onResize: PanesProps["onResize"] }) {
-  const back = d.dir === "row" ? "ArrowLeft" : "ArrowUp";
-  const on = d.dir === "row" ? "ArrowRight" : "ArrowDown";
-  const key = (e: KeyboardEvent) => {
-    if (e.key !== back && e.key !== on) return;
-    e.preventDefault();
-    onResize(d.split, d.ratio + (e.key === on ? STEP : -STEP), true);
-  };
+/** The divider between a split's sides, which shares its space between them in percent. */
+function PaneDivider({ d, onResize }: { d: DividerEntry; onResize: PanesProps["onResize"] }) {
   const at = d.dir === "row" ? d.x + d.w * d.ratio : d.y + d.h * d.ratio;
-  // Where the drag last drew it, so a drag the browser cancels (no pointerup) still ends there.
-  const last = useRef<number | null>(null);
-  const end = () => {
-    if (last.current !== null) onResize(d.split, last.current, true);
-    last.current = null;
-  };
   return (
-    // biome-ignore lint/a11y/useSemanticElements: an <hr> takes no focus or keys; a focusable separator is ARIA's splitter.
-    <div
+    <Divider
       className="kd-workspace-divider"
-      role="separator"
-      tabIndex={0}
-      data-dir={d.dir}
-      aria-orientation={d.dir === "row" ? "vertical" : "horizontal"}
-      aria-label="Resize panes. Arrow keys move it."
-      aria-valuenow={Math.round(d.ratio * 100)}
-      aria-valuemin={15}
-      aria-valuemax={85}
+      what="panes"
+      dir={d.dir}
+      value={d.ratio * 100}
+      min={15}
+      max={85}
+      step={5}
+      unit={(divider) => {
+        const stage = (divider.parentElement as HTMLElement).getBoundingClientRect();
+        return (d.dir === "row" ? stage.width * d.w : stage.height * d.h) / 100;
+      }}
+      onResize={(share, done) => onResize(d.split, share / 100, done)}
+      onReset={() => onResize(d.split, 0.5, true)}
       style={placed(d, { "--at": at })}
-      onKeyDown={key}
-      onPointerDown={(e) => {
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-      }}
-      onPointerMove={(e) => {
-        const r = e.currentTarget.hasPointerCapture(e.pointerId) ? ratioAt(e, d) : null;
-        if (r === null) return;
-        last.current = r;
-        onResize(d.split, r, false);
-      }}
-      onPointerUp={(e) => {
-        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-        last.current = ratioAt(e, d) ?? last.current;
-        end();
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      }}
-      onLostPointerCapture={end}
-    >
-      <span />
-    </div>
+    />
   );
 }
 
@@ -195,7 +153,7 @@ export function Panes(props: PanesProps) {
         <Pane key={p.id} {...props} pane={p} focused={p.id === focused && props.row.panes.length > 1} />
       ))}
       {props.row.dividers.map((d) => (
-        <Divider key={d.split} d={d} onResize={props.onResize} />
+        <PaneDivider key={d.split} d={d} onResize={props.onResize} />
       ))}
     </div>
   );
