@@ -69,6 +69,8 @@ export type BridgeData = {
   sprintLooks?: Settings["sprintLooks"];
   /** Work items as their pages show them, by number. */
   items?: Record<number, WorkItemDetails>;
+  /** Why no item can be read now, so what was read last shows. */
+  itemsFail?: string;
   /** Who changed what in some of them. */
   histories?: Record<number, ItemHistory>;
   /** Claude's draft reply to each, by number. */
@@ -427,7 +429,10 @@ export function installBridge(data: BridgeData): void {
         const [item, check] = [data.items?.[id], data.checks?.[id]];
         return item && check ? { at: check.at, item, check } : null;
       },
-      read: async ({ id }) => (data.unsent ? refused() : (data.items?.[id] ?? refused())),
+      read: async ({ id }) => {
+        if (data.itemsFail) throw new Error(data.itemsFail);
+        return data.unsent ? refused() : (data.items?.[id] ?? refused());
+      },
       check: refused,
       history: async ({ id }) => data.histories?.[id] ?? refused(),
       split: async () => data.split ?? refused(),

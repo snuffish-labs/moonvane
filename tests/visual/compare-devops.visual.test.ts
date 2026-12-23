@@ -5,10 +5,13 @@ import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { draftOfFix } from "../../src/renderer/devops/start/item-draft.js";
 import { messageWith } from "../../src/renderer/devops/start/message.js";
+import { details } from "../renderer/devops/work-item-details.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { failedBuild, MISSING, SIZES, sprint51, team } from "./devops-data.js";
+import { FOLLOWS, HELLO, ITEMS, itemData, session, story, WAITS, work } from "./item-data.js";
 import { settingsStub } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
+import { DRAFT, discussions, SUMMARY, THREADS } from "./thread-data.js";
 
 /**
  * The DevOps part of `npm run compare`: opens the built window as each board of the DevOps mockups shows it, at 1440×900
@@ -46,6 +49,72 @@ const builds = failedBuild(now);
 const [build] = builds.state === "synced" ? builds.items : [];
 if (!build?.step || "error" in build.step) throw new Error("The failed build has no step that failed");
 const fix = await draftOfFix(build, build.step, { start: async () => ({ folder: cwd, discussions: true }) }, null);
+
+/** Opens an item from My work. */
+const toItem = (title: string) => (p: Page) => p.getByRole("button", { name: title }).click();
+const retries = toItem(story.title);
+const items: BridgeData = {
+  ...itemData,
+  builds,
+  discussions: discussions(THREADS),
+  drafts: { 9012: DRAFT },
+  sprint: sprint51(now),
+};
+const ready = (p: Page) => p.getByRole("complementary", { name: "Details" }).waitFor();
+/** The sheet that shows what a move to Resolved sends. */
+const toMove = async (p: Page) => {
+  await retries(p);
+  await ready(p);
+  await p.keyboard.press("m");
+  await p.getByRole("menuitem", { name: /Resolved/ }).waitFor();
+  await p.keyboard.press("3");
+  await p.getByRole("textbox", { name: "Comment" }).fill("The retries are in !1493 and tested, @Anna L.");
+};
+const toEdit = async (p: Page) => {
+  await retries(p);
+  await ready(p);
+  await p.keyboard.press("i");
+  await p.getByRole("textbox", { name: "The description of #9012" }).waitFor();
+};
+const toStart = async (p: Page) => {
+  await toItem(ITEMS["item-task"].title)(p);
+  await ready(p);
+  await p.keyboard.press("s");
+  await p.getByRole("list", { name: "What Claude reads" }).waitFor();
+};
+/** Opens Threads, and there the discussion of one item. */
+const toThread = (title: string | null) => async (p: Page) => {
+  await p.getByRole("tab", { name: /^Threads/ }).click();
+  if (title) await p.getByRole("button", { name: title }).click();
+};
+const threads: BridgeData = {
+  ...base,
+  sprint: sprint51(now),
+  discussions: discussions(THREADS),
+  items: Object.fromEntries(THREADS.map(({ id, title, comments }) => [id, details(id, { title, comments })])),
+  drafts: { 9012: DRAFT },
+  summaries: { 9040: SUMMARY },
+};
+const needsYou: BridgeData = {
+  ...base,
+  discussions: discussions(THREADS.filter((t) => t.waits === "you")),
+  builds,
+};
+/** A session whose pull request asks to change its work items. */
+const followed = (name: string): BridgeData => {
+  const follow = FOLLOWS[name];
+  if (!follow) throw new Error(`No ${name}`);
+  return {
+    ...base,
+    sessions: [session("1", "Stop retries on cancel")],
+    follows: [{ item: { organization: "shop", id: 9106 }, sessions: ["1"], at: now, follow }],
+    said: { "1": [HELLO] },
+  };
+};
+const toFollow = async (p: Page) => {
+  await p.keyboard.press("Meta+1");
+  await p.getByRole("button", { name: /^Send \d changes/ }).waitFor();
+};
 
 /** Each board, what the window is given to show it, and the way there from DevOps. `as` tells two builds of one board apart. */
 const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page) => Promise<void> }[] = [
@@ -137,6 +206,130 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
       await p.getByText(/^The build on feature/).waitFor();
     },
   },
+  { board: "item", data: items, open: retries },
+  { board: "item-bug", data: items, open: toItem(ITEMS["item-bug"].title) },
+  { board: "item-task", data: items, open: toItem(ITEMS["item-task"].title) },
+  { board: "item-thin", data: items, open: toItem(ITEMS["item-thin"].title) },
+  { board: "item-unchecked", data: { ...items, checks: {} }, open: retries },
+  {
+    board: "item-history",
+    data: items,
+    open: async (p) => {
+      await retries(p);
+      await ready(p);
+      await p.keyboard.press("h");
+      await p.getByRole("button", { name: "Show 13 older changes" }).waitFor();
+    },
+  },
+  {
+    board: "item-move",
+    data: items,
+    open: async (p) => {
+      await retries(p);
+      await ready(p);
+      await p.keyboard.press("m");
+      await p.getByRole("menuitem", { name: /Resolved/ }).waitFor();
+    },
+  },
+  {
+    board: "item-send",
+    data: items,
+    open: toMove,
+  },
+  {
+    board: "item-refused",
+    data: items,
+    open: async (p) => {
+      await toMove(p);
+      await p.keyboard.press("Meta+Enter");
+      await p.getByRole("combobox", { name: "Resolved Reason" }).waitFor();
+    },
+  },
+  { board: "item-edit", data: items, open: toEdit },
+  {
+    board: "item-conflict",
+    data: items,
+    open: async (p) => {
+      await toEdit(p);
+      const field = p.getByRole("textbox", { name: "The description of #9012" });
+      await field.fill((await field.inputValue()).replace("for a while", "for up to three days"));
+      await p.keyboard.press("Meta+Enter");
+      await p.getByRole("dialog", { name: "Edit #9012's description" }).waitFor();
+      await p.keyboard.press("Meta+Enter");
+      await p.getByRole("button", { name: /^Keep theirs/ }).waitFor();
+    },
+  },
+  {
+    board: "read-only",
+    data: { ...items, items: { ...items.items, 9012: { ...ITEMS.item, readOnly: "any" } } },
+    open: retries,
+  },
+  {
+    board: "expired",
+    data: {
+      ...items,
+      work: { ...work, error: "Azure DevOps refused the sign-in.", signInRefused: true },
+      itemsFail: "Azure DevOps refused the sign-in",
+    },
+    open: retries,
+  },
+  {
+    board: "offline-outbox",
+    data: {
+      ...items,
+      work: { ...work, error: "MoonVane can't reach Azure DevOps", offline: true },
+      unsent: [WAITS],
+    },
+    open: async (p) => {
+      await retries(p);
+      await p.keyboard.press("w");
+      await p.getByRole("dialog", { name: "Waits to go out" }).waitFor();
+    },
+  },
+  { board: "threads", data: threads, open: toThread(null) },
+  {
+    board: "threads-long",
+    data: threads,
+    open: async (p) => {
+      await toThread("Move the monthly payout report")(p);
+      await p.getByText("in short. Only you see it.").waitFor();
+    },
+  },
+  {
+    board: "threads-edit",
+    data: threads,
+    open: async (p) => {
+      await toThread(null)(p);
+      await p.getByRole("button", { name: "Draft with Claude" }).waitFor();
+      await p.keyboard.press("d");
+      await p.getByText("Claude's draft").waitFor();
+      await p.keyboard.press("e");
+      await p.getByRole("button", { name: "Post to #9012" }).waitFor();
+    },
+  },
+  { board: "threads-empty", data: { ...base, discussions: discussions([]) }, open: toThread(null) },
+  {
+    board: "needs-you",
+    data: needsYou,
+    open: async (p) => {
+      await p.keyboard.press("Meta+0");
+      await p.getByRole("heading", { name: /^Should the email/ }).waitFor();
+    },
+  },
+  {
+    board: "needs-you-build",
+    data: needsYou,
+    open: async (p) => {
+      await p.keyboard.press("Meta+0");
+      await p.getByRole("heading", { name: /^Should the email/ }).waitFor();
+      for (let i = 0; i < 3; i++) await p.keyboard.press("j");
+      await p.getByRole("heading", { name: /^The build failed/ }).waitFor();
+    },
+  },
+  { board: "follow-opened", data: followed("follow-opened"), open: toFollow },
+  { board: "follow-merged", data: followed("follow-merged"), open: toFollow },
+  { board: "start", data: { ...items, starts: { ...session("9", ""), cwd } }, open: toStart },
+  { board: "start-no-folder", data: items, open: toStart },
 ];
 
 beforeAll(async () => {

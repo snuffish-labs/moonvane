@@ -75,49 +75,44 @@ describe("surface decisions", () => {
       await surf.screenshot({ path: resolve(shots, `surface-decisions-combined-${mode}.png`) });
       await surf.getByRole("button", { name: "Show options" }).click();
     },
-    15_000,
   );
 
-  it.each(["mocha", "latte"] as const)(
-    "fits long titles and scores out of ten from 300px up in %s",
-    async (mode) => {
-      const { locator: surf, selector } = surfaceIn(mode, "Decisions with long content");
-      const columns = surf.locator(".kd-surf-matrix thead");
-      for (const [width, inColumns] of [
-        [300, false],
-        [600, false],
-        [1000, true],
-      ] as const) {
-        await surf.evaluate((el, w) => Object.assign(el.style, { width: `${w}px`, boxSizing: "border-box" }), width);
-        const past = await surf.evaluate((el) => {
-          const right = el.getBoundingClientRect().right;
-          return [...el.querySelectorAll("*")]
-            .filter((part) => !part.closest(".kd-surf-pre, .kd-sr-only, .kd-surf-accept"))
-            .filter((part) => part.getBoundingClientRect().right > right || part.scrollWidth > part.clientWidth + 1)
-            .filter((part) => part.clientWidth > 0)
-            .map((part) => part.className);
-        });
-        expect(past, `${width}px`).toEqual([]);
-        expect(await columns.isVisible(), `${width}px`).toBe(inColumns);
-        await expectNoSeriousAxe(selector);
-      }
-      // In a stack in a row, a matrix keeps the room it would have had alone.
-      const [alone, inRow] = await surf.locator(".kd-surf-matrix-wrap").evaluate((matrix) => {
-        const before = matrix.getBoundingClientRect().width;
-        const row = document.createElement("div");
-        row.className = "kd-surf-hstack";
-        const stack = document.createElement("div");
-        stack.className = "kd-surf-vstack";
-        matrix.replaceWith(row);
-        row.append(stack);
-        stack.append(matrix);
-        const after = matrix.getBoundingClientRect().width;
-        row.replaceWith(matrix);
-        return [before, after];
+  it.each(["mocha", "latte"] as const)("fits long titles and scores out of ten from 300px up in %s", async (mode) => {
+    const { locator: surf, selector } = surfaceIn(mode, "Decisions with long content");
+    const columns = surf.locator(".kd-surf-matrix thead");
+    for (const [width, inColumns] of [
+      [300, false],
+      [600, false],
+      [1000, true],
+    ] as const) {
+      await surf.evaluate((el, w) => Object.assign(el.style, { width: `${w}px`, boxSizing: "border-box" }), width);
+      const past = await surf.evaluate((el) => {
+        const right = el.getBoundingClientRect().right;
+        return [...el.querySelectorAll("*")]
+          .filter((part) => !part.closest(".kd-surf-pre, .kd-sr-only, .kd-surf-accept"))
+          .filter((part) => part.getBoundingClientRect().right > right || part.scrollWidth > part.clientWidth + 1)
+          .filter((part) => part.clientWidth > 0)
+          .map((part) => part.className);
       });
-      expect(inRow).toBe(alone);
-      await surf.evaluate((el) => el.removeAttribute("style"));
-    },
-    15_000,
-  );
+      expect(past, `${width}px`).toEqual([]);
+      expect(await columns.isVisible(), `${width}px`).toBe(inColumns);
+      await expectNoSeriousAxe(selector);
+    }
+    // In a stack in a row, a matrix keeps the room it would have had alone.
+    const [alone, inRow] = await surf.locator(".kd-surf-matrix-wrap").evaluate((matrix) => {
+      const before = matrix.getBoundingClientRect().width;
+      const row = document.createElement("div");
+      row.className = "kd-surf-hstack";
+      const stack = document.createElement("div");
+      stack.className = "kd-surf-vstack";
+      matrix.replaceWith(row);
+      row.append(stack);
+      stack.append(matrix);
+      const after = matrix.getBoundingClientRect().width;
+      row.replaceWith(matrix);
+      return [before, after];
+    });
+    expect(inRow).toBe(alone);
+    await surf.evaluate((el) => el.removeAttribute("style"));
+  });
 });
