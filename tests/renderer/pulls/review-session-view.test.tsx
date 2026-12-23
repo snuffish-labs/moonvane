@@ -14,6 +14,7 @@ import { forget, spent, unsentOf } from "../../../src/renderer/pulls/ended.js";
 import { OwnPull } from "../../../src/renderer/pulls/OwnPull.js";
 import { ReviewSession } from "../../../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../../../src/renderer/session/session-client.js";
+import { codeLine, commentOnLine, focusedFile, selectLines } from "../../helpers/code-lines.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 
 // Wide enough for the context rail, which holds Ask Claude.
@@ -192,7 +193,8 @@ describe("a review session's view", () => {
     await within(await review(1)).findByRole("article", { name: "package.json" });
     const file = await within(mine).findByRole("article", { name: "package.json" });
     fireEvent.click(within(mine).getByTitle("package.json"));
-    expect(document.activeElement).toBe(file);
+    expect(file.contains(document.activeElement)).toBe(true);
+    expect(focusedFile()).toBe("package.json");
     fireEvent.keyDown(mine, { key: "l", metaKey: true });
     fireEvent.keyDown(mine, { key: "l", ctrlKey: true });
     expect(mine.contains(document.activeElement)).toBe(true);
@@ -246,7 +248,8 @@ describe("a review session's view", () => {
     it("waits until the comment you are writing is done, so its text stays", async () => {
       const { diff, props } = setup();
       const view = render(<Box {...props} />);
-      fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1" }));
+      await waitFor(() => expect(codeLine(1)).toBeTruthy());
+      commentOnLine(1);
       const box = await screen.findByRole("textbox", { name: /^Comment on/ });
       fireEvent.change(box, { target: { value: "Why a brace?" } });
       view.rerender(<Box {...props} asked={{ part: "new" }} />);
@@ -287,12 +290,14 @@ describe("a review session's view", () => {
       const { diff, props } = setup();
       const view = render(<Box {...props} asked={{ part: "new" }} />);
       await showsNew(diff);
-      fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1, removed" }));
+      await waitFor(() => expect(codeLine(1, { removed: true })).toBeTruthy());
+      commentOnLine(1, { removed: true });
       expect((await screen.findByRole("alert")).textContent).toContain("removed between two pushes");
       expect(screen.queryByRole("textbox", { name: /^Comment on/ })).toBeNull();
       view.rerender(<Box {...props} asked={{ part: "whole" }} />);
       await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-      fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1, removed" }));
+      await waitFor(() => expect(codeLine(1, { removed: true })).toBeTruthy());
+      commentOnLine(1, { removed: true });
       expect(await screen.findByRole("textbox", { name: /^Comment on/ })).toBeTruthy();
     });
   });
@@ -819,17 +824,15 @@ describe("Ask Claude in a review session", () => {
     await waitFor(() => expect(diffs.contains(document.activeElement)).toBe(true));
   });
 
-  it("asks about the lines picked with the keys, and not about a comment being written", async () => {
+  it("asks about the lines selected with the keys, and not about a comment being written", async () => {
     const { claude } = running();
     await open({ claude });
-    const file = within(screen.getByRole("article", { name: "package.json" }));
-    const plus = (line: number) => file.getByRole("button", { name: new RegExp(`line ${line}$`) });
-    plus(2).focus();
-    fireEvent.keyDown(plus(2), { key: "ArrowDown", shiftKey: true });
+    // Colouring redraws a line, which drops a selection in it, so the press comes straight after.
+    selectLines(2, 3);
     fireEvent.pointerDown(box());
     expect(chat().getByText("package.json:2–3")).toBeTruthy();
     fireEvent.click(chat().getByRole("button", { name: "Remove the lines from the question" }));
-    fireEvent.click(plus(1));
+    commentOnLine(1);
     fireEvent.pointerDown(box());
     expect(chat().queryByText(/^package.json:/)).toBeNull();
   });
