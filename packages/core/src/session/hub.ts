@@ -724,6 +724,7 @@ export class SessionHub {
       this.opts.onHostMsg?.({ type: "work" });
     }
     this.openTurns.push(id);
+    if (by) this.opts.onHostMsg?.({ type: "said" });
     this.broadcastSnapshot();
     this.setBusy(true);
   }

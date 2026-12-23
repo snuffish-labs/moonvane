@@ -58,7 +58,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
 
-- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, and start its sessions in worktrees. [Sessions](#sessions)
+- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`); core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, and wake it when something happens in them. [Sessions](#sessions)
 
 - **Workspaces.** `src/shared/workspaces.ts`, `src/main/windows/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
 
@@ -184,6 +184,37 @@ one whose host failed gets its brief when it is restarted, or on the next launch
 `read_session` say `startedByYou` from it, and each start passes `--started-by-coordinator`, with which the host adds a
 paragraph to the system prompt: a coordinator may write to the session, and isn't the person it works for.
 
+**Wakes.** `Wakes` (`src/main/coordinator/wakes.ts`) tells a coordinator what happened in the sessions it started
+([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and
+Needs you, and each process that ended, and holds a fact for:
+
+- a turn that ended: what the session is about and the first 500 characters of Claude's last answer in that turn, read
+  from the stored conversation;
+
+- a turn in which Claude called `work_done`: also how the work was checked (`checkedIn`) and what isn't pushed or
+  committed (`workLeftIn`);
+
+- a card or a blocking screen that opened: its line from `summaryOf`, and for a question card the questions and options;
+
+- your answer to one, and for a question what you picked;
+
+- a message you sent the session;
+
+- its process that ended, with the exit code and the error.
+
+An approval's fact carries the tool's name and nothing of what it would run, and your answer to one only "allowed" or
+"denied". The facts go 60 s after the first, in one `say` by `moonvane`, one line per fact with the time first and the
+session as a `session:<id>` link. They wait longer while the coordinator isn't running, its turn runs, its last wake
+hasn't had its turn or a card of its own waits, so at most one wake is on its way. The host posts `said` when Claude gets
+it; when the process ends before that, the facts are held again. A wake lists at most 50 facts. Beyond that its last line
+counts the turn ends a later one of the same session replaced, then the oldest other facts. Facts live in memory, so a
+quit drops those not told. A new kind of fact is one more
+call of `Wakes`' `#note`.
+
+The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, and how many more there are.
+`said.jsonl` keeps it, so the window reads when a coordinator was last woken, by what and how often from the conversation,
+also after a restart. The end of a turn on a wake doesn't turn the Dock icon to done, unless you wrote into that turn.
+
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.
 
@@ -192,7 +223,7 @@ it as the user's own message would, but tells main of no `sent`
 ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). It waits until no turn or `! <cmd>` runs.
 Claude gets it under a line that names who wrote it, with `client_composed`, so nothing in it runs as a command or
 attaches a file. Core's `said.ts` keeps who wrote it by message id in `~/.moonvane/said.jsonl`, and `history.ts` reads
-that back when the session is opened again. The briefs of a coordinator's sessions are the only ones main sends.
+that back when the session is opened again. Main sends two kinds: the briefs of a coordinator's sessions, and a coordinator's wakes.
 
 **Review sessions.** `pulls.review` asks for the read-only session of a teammate's pull request. `Sessions.review` gives
 the one it has, or lists a new one at once and starts it when `AzureDevOps.review`'s checkout has put the branch in the
