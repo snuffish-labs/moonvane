@@ -139,16 +139,15 @@ const gaps = (page: Page) =>
       const pen = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
       pen.font = getComputedStyle(start).font;
       const ellipsis = pen.measureText("…").width;
-      let shown = 0;
+      const widths = [0];
       // A filter's marks split a name into several texts.
       const texts = document.createTreeWalker(start, NodeFilter.SHOW_TEXT);
       for (let node = texts.nextNode(); node; node = texts.nextNode())
         for (let n = 1; n <= (node.textContent ?? "").length; n++) {
           text.setEnd(node, n);
-          const width = text.getBoundingClientRect().width + ellipsis;
-          if (width <= box.width) shown = width;
+          widths.push(text.getBoundingClientRect().width + ellipsis);
         }
-      return [box.width - shown];
+      return [box.width - Math.max(...widths.filter((width) => width <= box.width))];
     }),
   );
 
