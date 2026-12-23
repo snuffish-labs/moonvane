@@ -30,6 +30,7 @@ const A: OpenSession = {
   push: null,
   item: null,
   coordinator: null,
+  startedBy: null,
 };
 
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -134,6 +135,7 @@ describe("WorkspaceStore", () => {
         push: null,
         item: null,
         coordinator: null,
+        startedBy: null,
       },
       {
         cwd: "/work/b",
@@ -151,6 +153,7 @@ describe("WorkspaceStore", () => {
         push: null,
         item: { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" },
         coordinator: null,
+        startedBy: 2,
       },
       {
         cwd: "/work/c",
@@ -168,6 +171,7 @@ describe("WorkspaceStore", () => {
         push: null,
         item: null,
         coordinator: { mode: "auto", model: "opus" },
+        startedBy: null,
       },
     ];
     const savedWorkspaces = [
@@ -232,6 +236,8 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"handoff":{"file":"/a/h.md"}}]', /handoff is not one/],
       ['[{"cwd":"/a","resume":null,"mode":null,"coordinator":true}]', /coordinator is not one/],
       ['[{"cwd":"/a","resume":null,"mode":null,"coordinator":{"mode":"yolo"}}]', /mode must be one of/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"startedBy":"1"}]', /startedBy is not a place/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"startedBy":0}]', /started by one that is no coordinator/],
       ['[{"cwd":"/a","resume":null,"mode":null,"item":{"id":9108}}]', /named by its organization/],
     ];
     for (const [content, pattern] of cases) {

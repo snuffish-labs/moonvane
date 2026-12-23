@@ -3,6 +3,7 @@
 // run them on real folders.
 
 import { execFile } from "node:child_process";
+import { isAbsolute, relative, resolve } from "node:path";
 import type { Pull } from "@moonvane/azure-devops/protocol";
 import type { OpenPull, TestRun } from "@moonvane/core";
 import { type Checked, isTestCommand, testCounts } from "../../shared/test-runs.js";
@@ -85,7 +86,18 @@ export function lastTestRun(transcript: string): TestRun | null {
 /** The tools Claude changes a file with, as the chat counts them. */
 const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 
-const isEdit = (block: Block) => block.type === "tool_use" && typeof block.name === "string" && EDITS.has(block.name);
+/**
+ * A call that changes a file in `cwd`. A file outside it, such as a scratch note or a pull request's description, isn't
+ * the work the tests check; a call that names no file counts, so a test run is never claimed for it.
+ */
+function isEdit(block: Block, cwd: string): boolean {
+  if (block.type !== "tool_use" || typeof block.name !== "string" || !EDITS.has(block.name)) return false;
+  const input = block.input as { file_path?: unknown; notebook_path?: unknown } | undefined;
+  const file = input?.file_path ?? input?.notebook_path;
+  if (typeof file !== "string") return true;
+  const inside = relative(cwd, resolve(cwd, file));
+  return !inside.startsWith("..") && !isAbsolute(inside);
+}
 
 /** How a test run ended, from its result; `count` is null where its output doesn't say for sure. */
 function endOf(result: Block): { failed: boolean; count: number | null } {
@@ -103,9 +115,10 @@ function ranOf({ failed, count }: { failed: boolean; count: number | null }): Ch
 
 /**
  * How the work in a transcript was checked, for a done session's row (plan AW1): whether a test run started after the
- * last edit that went through, and how it ended. Null when the session edited nothing, so there is nothing to check.
+ * last edit in `cwd` that went through, and how it ended. Null when the session edited nothing there, so there is
+ * nothing to check.
  */
-export function checkedOf(transcript: string): Checked | null {
+export function checkedOf(transcript: string, cwd: string): Checked | null {
   const edits = new Set<unknown>();
   const started = new Map<unknown, number>();
   let step = 0;
@@ -114,7 +127,7 @@ export function checkedOf(transcript: string): Checked | null {
   let last = { started: 0, failed: false, count: null as number | null };
   for (const { block } of blocksOf(transcript)) {
     step += 1;
-    if (isEdit(block)) edits.add(block.id);
+    if (isEdit(block, cwd)) edits.add(block.id);
     if (testCommand(block) !== null) started.set(block.id, step);
     if (block.type !== "tool_result") continue;
     if (edits.has(block.tool_use_id) && block.is_error !== true) edited = step;

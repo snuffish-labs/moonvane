@@ -2,11 +2,12 @@ import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { MainMsg } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
+import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
 
 /** A session's host process, which is ready at once: what crosses the process boundary is faked, nothing else. */
@@ -54,8 +55,11 @@ function setup() {
   const forked = new Map<string, FakeProcess>();
   const said: UIMessage[] = [];
   const cards = new Set<string>();
+  /** Names of the folders no session can start in. */
+  const broken = new Set<string>();
   const sessions: Sessions = new Sessions(
-    (_cwd, _start, id) => {
+    (cwd, _start, id) => {
+      if (broken.has(basename(cwd))) throw new Error("Session host is not built");
       const p = new FakeProcess();
       forked.set(id, p);
       return p;
@@ -75,6 +79,7 @@ function setup() {
     nameOf: (id) => sessions.list().find((s) => s.id === id)?.title ?? "untitled",
     cardWaits: (id) => cards.has(id),
     conversation,
+    worktrees: new Worktrees(join(root, "worktrees")),
   });
   const say = (id: string, msg: object) => forked.get(id)?.say(msg);
   /** What session `id` hears back when it calls a tool. */
@@ -82,7 +87,7 @@ function setup() {
     await coordinators.answer(id, 3, call);
     return forked.get(id)?.posted.at(-1);
   };
-  return { sessions, coordinators, forked, said, cards, conversation, say, ask };
+  return { sessions, coordinators, forked, said, cards, broken, conversation, say, ask };
 }
 
 const message = (role: "user" | "assistant", ...texts: string[]): UIMessage => ({
@@ -169,6 +174,79 @@ describe("starting a coordinator", () => {
   });
 });
 
+describe("a coordinator's sessions", () => {
+  it("start in worktrees of their own, in the picks kept with it, and it is told which are its own", async () => {
+    const web = repo("shop-web");
+    const { sessions, coordinators, ask } = setup();
+    const id = await coordinators.start(web, { mode: "auto", model: "opus" });
+    const started = await coordinators.startSessions(id, [
+      { name: "Date filter", folder: web, branch: "lanes/4211-date-filter" },
+      { name: "Payment timeouts", folder: web, branch: "lanes/4215-timeouts" },
+    ]);
+    const other = await sessions.start(web, null, null, "Upgrade");
+    expect(started).toEqual([
+      { id: "2", name: "Date filter", branch: "lanes/4211-date-filter", folder: expect.stringContaining("worktrees") },
+      { id: "3", name: "Payment timeouts", branch: "lanes/4215-timeouts", folder: expect.any(String) },
+    ]);
+    expect(sessions.open().slice(1, 3)).toMatchObject([
+      { cwd: started[0]?.folder, title: "Date filter", mode: "auto", model: "opus", startedBy: 0 },
+      { cwd: started[1]?.folder, title: "Payment timeouts", mode: "auto", model: "opus", startedBy: 0 },
+    ]);
+    expect(await ask(id, { tool: "list_sessions" })).toMatchObject({
+      value: {
+        sessions: [
+          { id: "2", branch: "lanes/4211-date-filter", startedByYou: true },
+          { id: "3", startedByYou: true },
+          { id: other, startedByYou: false },
+        ],
+      },
+    });
+    expect(await ask(id, { tool: "read_session", id: "2" })).toMatchObject({ value: { startedByYou: true } });
+  });
+
+  it("don't start for any other session, nor in a folder that isn't the coordinator's", async () => {
+    const web = repo("shop-web");
+    const api = repo("shop-api");
+    const { sessions, coordinators } = setup();
+    const id = await coordinators.start(web, PICKS);
+    const ordinary = await sessions.start(web, null);
+    const wanted = { name: "Date filter", folder: web, branch: "lanes/4211" };
+    await expect(coordinators.startSessions(ordinary, [wanted])).rejects.toThrow("Only a coordinator");
+    await expect(
+      coordinators.startSessions(id, [wanted, { name: "Timeouts", folder: api, branch: "lanes/4215" }]),
+    ).rejects.toThrow(`Timeouts: ${api} isn't this coordinator's folder.`);
+    expect(sessions.list()).toHaveLength(2);
+    expect(String(git(web, "branch", "--list", "lanes/*"))).toBe("");
+  });
+
+  it("leave no worktree when the coordinator is archived while they are made", async () => {
+    const web = repo("shop-web");
+    const { sessions, coordinators } = setup();
+    const id = await coordinators.start(web, PICKS);
+    const starting = coordinators.startSessions(id, [{ name: "Date filter", folder: web, branch: "lanes/4211" }]);
+    await Promise.all([
+      expect(starting).rejects.toThrow("The coordinator was archived meanwhile, so nothing started."),
+      sessions.archive(id),
+    ]);
+    expect(sessions.list()).toEqual([]);
+    expect(String(git(web, "branch", "--list", "lanes/*"))).toBe("");
+  });
+
+  it("go on when one of them doesn't start, which says why and keeps its row", async () => {
+    const web = repo("shop-web");
+    const { sessions, coordinators, broken } = setup();
+    const id = await coordinators.start(web, PICKS);
+    broken.add("lanes-4211");
+    expect(
+      await coordinators.startSessions(id, [
+        { name: "Date filter", folder: web, branch: "lanes/4211" },
+        { name: "Timeouts", folder: web, branch: "lanes/4215" },
+      ]),
+    ).toMatchObject([{ name: "Date filter", error: "Session host is not built" }, { id: "3" }]);
+    expect(sessions.list()).toMatchObject([{ id }, { state: "stopped", startedBy: id }, { state: "running" }]);
+  });
+});
+
 describe("a coordinator's tools", () => {
   async function working() {
     const web = repo("shop-web");
@@ -192,11 +270,11 @@ describe("a coordinator's tools", () => {
         sessions: [
           {
             ...{ id: timeouts, name: "Payment timeouts", folder: tree, branch: "4211", state: "idle", task: null },
-            ...{ waits: [], done: false, checked: null },
+            ...{ startedByYou: false, waits: [], done: false, checked: null },
           },
           {
             ...{ id: upgrade, name: "Upgrade", folder: web, branch: "main", state: "idle", task: null },
-            ...{ waits: [], done: false, checked: null },
+            ...{ startedByYou: false, waits: [], done: false, checked: null },
           },
         ],
       },

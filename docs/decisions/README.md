@@ -79,6 +79,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0070. Closing the window leaves MoonVane in the menu bar](0070-closing-leaves-the-menu-bar.md) | Accepted | 2026-12-23 |
 | [0071. A coordinator is a session without file tools](0071-a-coordinator-is-a-session-without-file-tools.md) | Accepted | 2026-12-23 |
 | [0073. Code has thirteen roles, and variables stay plain](0073-thirteen-code-roles.md) | Accepted | 2026-12-23 |
+| [0072. A coordinator's sessions work in worktrees in the profile, which inherit their repository's trust](0072-worktrees-for-a-coordinators-sessions.md) | Accepted | 2026-12-23 |
 
 ## Adding a record
 
