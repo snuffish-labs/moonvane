@@ -1,12 +1,17 @@
-/** The browser's highlights, which jsdom has none of. A module that draws them needs it before the page renders. */
+class Highlight extends Set<Range> {
+  constructor(...ranges: Range[]) {
+    super(ranges);
+  }
+}
+
+/** The browser's highlights, which jsdom has none of: what marks code looks for them each time it does. */
 export function withHighlights(): void {
-  Object.assign(globalThis, { CSS: { highlights: new Map() }, Highlight: class extends Set<Range> {} });
+  Object.assign(globalThis, { CSS: { highlights: new Map() }, Highlight });
 }
 
 /** The code under a highlight, one range after the other in the page's order. */
 const under = (name: string) =>
-  [...(CSS.highlights.get(name) ?? [])]
-    .map((range) => range as Range)
+  ([...(CSS.highlights.get(name) ?? [])] as Range[])
     .sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b))
     .map(String);
 

@@ -736,6 +736,15 @@
   font-size: var(--text-sm);
   resize: vertical;
 }
+.kd-review-input:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-review-box .kd-review-input {
+  box-sizing: border-box;
+  min-height: calc(var(--control-md) * 2);
+  font-size: var(--text-base);
+}
 
 .kd-review-foot {
   display: flex;

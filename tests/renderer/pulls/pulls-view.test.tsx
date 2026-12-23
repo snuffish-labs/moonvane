@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { pullsCount, pullsStatus, pullsWords } from "../../../src/renderer/pulls/count.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
 import { PullsView, sourceOf } from "../../../src/renderer/pulls/PullsView.js";
+import { pointAt } from "../../../src/renderer/review/code-field.js";
 import {
   BOX,
   clickInLine,
@@ -5082,6 +5083,19 @@ describe("peeking at a definition (RX18)", () => {
     fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
     gd();
     await peekOf("retry");
+  });
+
+  it("takes the name at the cursor before the line's others", async () => {
+    const { name, onLine, gd, definitions } = await open(() => found(STEP));
+    onLine();
+    const code = name.closest(".kd-diff-code") as HTMLElement;
+    // Between the a and the r of `card`, by the column, since colours split the line into texts.
+    window.getSelection()?.collapse(...pointAt(code, (code.textContent ?? "").indexOf("card") + 2));
+    gd();
+    await peekOf("card");
+    gd();
+    await peekOf("retry");
+    expect(definitions.mock.calls.map((call) => call[1])).toEqual(["card", "retry"]);
   });
 
   it("lists the declarations when more than one fits, and shows the one picked", async () => {

@@ -109,7 +109,8 @@ export function land(row: HTMLElement): void {
 
 /** The line lights up and fades, or stands lit a moment under reduced motion: the CSS says which. */
 function markLanding(row: HTMLElement): void {
-  row.removeAttribute("data-landed");
+  // One at a time, so a key held down leaves no trail.
+  for (const lit of document.querySelectorAll("[data-landed]")) lit.removeAttribute("data-landed");
   // Laid out without it, so that landing on the same line again starts over.
   void row.offsetWidth;
   row.setAttribute("data-landed", "");

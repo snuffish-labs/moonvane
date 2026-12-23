@@ -1,7 +1,7 @@
 import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import { DRAFT, PATH } from "./diff-data.js";
-import { cursorOn, cursorPlace, diffPages, dragOver, lineWith, placeOf } from "./diff-page.js";
+import { cursorOn, cursorPlace, diffPages, dragOver, highlighted, lineWith, placeOf } from "./diff-page.js";
 
 /** The cursor in a review's code: a read-only text field over the real view, in a real browser (DX5, decision 0072). */
 const open = diffPages(4190);
@@ -33,6 +33,12 @@ async function onLine37(os: "mac" | "windows" = "mac") {
   await expect.poll(() => cursorPlace(page)).toBe("Ln 37, Col 24");
   return { page, article, click };
 }
+
+const mode = (page: Page) => page.evaluate(() => document.querySelector(".kd-mode")?.textContent);
+const keyRow = (page: Page) => page.evaluate(() => document.querySelector(".kd-pull-keys")?.textContent);
+/** The lines a key just went to, by their numbers. */
+const landed = (page: Page) =>
+  page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-landed]")].map((row) => row.dataset.at));
 
 describe("the cursor in a review's code", () => {
   it("goes where a click is, and the status bar says its line, its column and how much is selected", async () => {
@@ -259,6 +265,96 @@ describe("the cursor in a review's code", () => {
     expect(text).toContain("removed:             var room = await");
     // The numbers are drawn and not said, as they are not in the text the cursor goes through.
     expect(text).not.toMatch(/37\s*(added|var)/);
+    await page.close();
+  });
+});
+
+describe("the review's keys from the cursor", () => {
+  it("comments on the lines selected, marks their code in the file, and puts the cursor back", async () => {
+    const { page, article } = await onLine37();
+    expect(await mode(page)).toBe("NORMAL");
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press("Shift+ArrowDown");
+    await expect.poll(() => cursorPlace(page)).toContain("Ln 39, Col 14");
+    await expect.poll(() => mode(page)).toBe("VISUAL");
+    expect(await keyRow(page)).toBe("C comment on the selection⌘C copyEsc let go");
+    // It stands under where the selection ends.
+    const comment = await page.getByRole("button", { name: /^Comment ?C$/ }).boundingBox();
+    const end = await article.locator('.kd-review-row[data-side="new"][data-at="39"] .kd-diff-code').boundingBox();
+    if (!comment || !end) throw new Error("Not shown");
+    expect(comment.y - (end.y + end.height)).toBeGreaterThanOrEqual(0);
+    expect(comment.y - (end.y + end.height)).toBeLessThan(6);
+    await page.keyboard.press("c");
+    await article.getByRole("textbox", { name: `Comment on ${PATH} lines 37–39` }).waitFor();
+    await expect.poll(() => mode(page)).toBe("INSERT");
+    const code = [`await _rooms.${LINE};`, "if (room is null)", "{"];
+    expect(await highlighted(page, "kd-commenting")).toEqual(code);
+    await page.keyboard.type("Skip it instead.");
+    await page.keyboard.press("Meta+Enter");
+    await expect.poll(() => cursorPlace(page)).toBe("Ln 39, Col 14");
+    expect(await mode(page)).toBe("NORMAL");
+    const card = article.getByRole("article").filter({ hasText: "Skip it instead." });
+    expect(await card.textContent()).not.toContain("room is null");
+    expect(await highlighted(page, "kd-commented")).toEqual(code);
+    expect(await highlighted(page, "kd-commenting")).toEqual([]);
+    await card.hover();
+    expect(await highlighted(page, "kd-commenting")).toEqual(code);
+    await page.mouse.move(5, 5);
+    await card.getByRole("button", { name: "Discard" }).focus();
+    expect(await highlighted(page, "kd-commenting")).toEqual(code);
+    await page.keyboard.press("Enter");
+    expect(await highlighted(page, "kd-commented")).toEqual([]);
+    await expect.poll(() => cursorPlace(page)).toBe("Ln 39, Col 14");
+    await page.close();
+  });
+
+  it("comments on the cursor's line with C, and puts the cursor back on Esc", async () => {
+    const { page, article } = await onLine37();
+    await page.keyboard.press("c");
+    await article.getByRole("textbox", { name: `Comment on ${PATH} line 37` }).waitFor();
+    await page.keyboard.press("Escape");
+    await expect.poll(() => cursorPlace(page)).toBe("Ln 37, Col 24");
+    await page.close();
+  });
+
+  it("lets a selection go with Esc before it leaves zen", async () => {
+    const { page } = await onLine37();
+    await page.keyboard.press("Shift+Z");
+    const zen = page.getByRole("button", { name: /^Leave zen/ });
+    await zen.waitFor();
+    await page.keyboard.press("Shift+ArrowDown");
+    await expect.poll(() => mode(page)).toBe("VISUAL");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => cursorPlace(page)).toBe("Ln 38, Col 24");
+    expect(await zen.isVisible()).toBe(true);
+    await page.keyboard.press("Escape");
+    await zen.waitFor({ state: "hidden" });
+    await page.close();
+  });
+
+  it("moves with N, the motions, gg and G, and lights the line it went to for a moment", async () => {
+    const { page } = await onLine37();
+    const goes = async (keys: string, place: string) => {
+      for (const key of keys) await page.keyboard.press(key);
+      await expect.poll(() => cursorPlace(page), { message: keys }).toBe(place);
+      expect(await landed(page), keys).toEqual([/\d+(?=,)/.exec(place)?.[0]]);
+    };
+    await goes("n", "Ln 41, Col 17");
+    await goes("gg", "Ln 15, Col 9");
+    await goes("]c", "Ln 18, Col 5");
+    await goes("]s", "Ln 41, Col 17");
+    await goes("G", "Ln 51, Col 1");
+    await expect.poll(() => landed(page)).toEqual([]);
+    // It stands lit where motion is reduced, as in these tests, and fades out elsewhere, for as long.
+    const plays = async () => {
+      await goes("gg", "Ln 15, Col 9");
+      return page.evaluate(() =>
+        document.getAnimations().map((a) => [(a as CSSAnimation).animationName, a.effect?.getTiming().duration]),
+      );
+    };
+    expect(await plays()).toContainEqual(["kd-line-lit", 600]);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    expect(await plays()).toContainEqual(["kd-line-landed", 600]);
     await page.close();
   });
 });

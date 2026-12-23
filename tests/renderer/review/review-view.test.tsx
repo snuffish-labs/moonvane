@@ -3,7 +3,7 @@
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { codeLine, commentOnLine, cursorLine, gutterOf } from "../../helpers/code-lines.js";
+import { codeLine, commentOnLine, cursorLine, gutterOf, selectLines } from "../../helpers/code-lines.js";
 import { markedCode, withHighlights } from "../../helpers/highlights.js";
 import "../../helpers/setup-ui-sdk.js";
 import { cursorRow } from "../../../src/renderer/review/code-field.js";
@@ -1703,6 +1703,19 @@ describe("ReviewView", () => {
     expect(cursorLine()).toBe("z.ts 4");
     fireEvent.keyDown(review, { key: "[" });
     expect(cursorLine()).toBe("src/a.ts 4");
+    // Selected code has keys of its own, and Esc lets it go; the cursor comes back to its line from a comment's box.
+    const legend = () => review.querySelector(".kd-review-legend")?.textContent;
+    const press = (key: string) => fireEvent.keyDown(document.activeElement ?? review, { key });
+    await act(async () => selectLines(4, 5, { within: first }));
+    expect(legend()).toBe("C comment on the selection⌘C copyEsc let go");
+    await act(async () => void press("Escape"));
+    expect(window.getSelection()?.isCollapsed).toBe(true);
+    expect(cursorLine()).toBe("src/a.ts 5");
+    press("c");
+    press("Escape");
+    expect(screen.queryByRole("textbox", { name: /^Comment on/ })).toBeNull();
+    expect(cursorLine()).toBe("src/a.ts 5");
+    screen.getByRole("article", { name: "z.ts" }).focus();
     expect(review.querySelector(".kd-review-legend")?.textContent).toBe("J K hunk[ ] fileV viewed⌘P find file⌘L chat");
   });
 
