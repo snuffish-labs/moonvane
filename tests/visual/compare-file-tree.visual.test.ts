@@ -196,6 +196,14 @@ describe("the file tree beside its boards", () => {
         .evaluateAll((counts) => counts.map((c) => c.getBoundingClientRect().right));
       expect(edges).toHaveLength(4);
       expect(new Set(edges).size).toBe(1);
+      // The marked row keeps its own fill under the pointer, so its --fg-2 text stays at 4.5:1.
+      const plain: boolean[] = [];
+      for (const name of [/^docs/, /^tests/]) {
+        const row = list.getByRole("listitem").filter({ has: page.getByRole("button", { name }) });
+        await row.hover();
+        plain.push(await row.evaluate((el) => getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)"));
+      }
+      expect(plain).toEqual([true, false]);
       await compare(page, "session", "FT-folded", mode, { focused: true });
     }, 60_000);
 
