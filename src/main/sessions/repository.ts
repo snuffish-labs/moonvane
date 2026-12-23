@@ -1,7 +1,7 @@
 // Which repository a past session's folder belongs to, for History's This project and the Decision Log. It reads git's
 // own files instead of running git: History asks for hundreds of folders at once.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 /** What `<folder>/.git` says the repository's root is, or null when `folder` is no checkout. */
@@ -37,3 +37,9 @@ export function repositoryOf(cwd: string): string {
     if (dirname(folder) === folder) return cwd;
   }
 }
+
+/** A folder's path as git writes it, so one opened through a link is the same repository; as given when it is gone. */
+export const onDisk = (path: string): string => (existsSync(path) ? realpathSync(path) : path);
+
+/** `repositoryOf` with links followed, so two folders of one repository always give the same path. */
+export const repositoryIn = (folder: string): string => onDisk(repositoryOf(onDisk(folder)));

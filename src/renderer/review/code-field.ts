@@ -1,4 +1,4 @@
-// The cursor in a file's code (DX5, decision 0072): each file's lines are one text field that nothing typed changes, so
+// The cursor in a file's code (DX5, decision 0075): each file's lines are one text field that nothing typed changes, so
 // the browser gives them a real cursor, the platform's own keys and a selection. Where the cursor is, is read from the
 // page alone, as the ranges in range.ts are.
 
