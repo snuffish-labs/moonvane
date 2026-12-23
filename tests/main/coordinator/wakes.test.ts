@@ -247,6 +247,21 @@ describe("waking a coordinator", () => {
     expect((await s.wokenTimes(2))[1]?.by).toMatchObject({ wake: { headline: "#4220 ended a turn" } });
   });
 
+  it("tells a session's report as a fact of its own, beside the end of its turn", async () => {
+    const s = await setup();
+    const report = { done: "The upgrade,\n318 tests pass", left: " ", learned: "The lockfile is “pinned”" };
+    s.turn(s.upgrade, { type: "report", ...report });
+    await s.wait(WAKE_MS);
+    const [first] = await s.wokenTimes(1);
+    expect(first?.by).toEqual(wakeBy("#4220 reported", 1));
+    const link = `[#4220 Dependency upgrade](session:${s.sessions.linkOf(s.upgrade)})`;
+    expect(first?.text.split("\n")).toEqual([
+      `08:58 ${link} reported: done “The upgrade, 318 tests pass”; left nothing; learned “The lockfile is "pinned"”`,
+      `08:58 ${link} ended a turn. It said nothing in it.`,
+    ]);
+    expect(s.sessions.list().find((x) => x.id === s.upgrade)?.done).toBeFalsy();
+  });
+
   it("says so when what a session did can't be read, and still wakes", async () => {
     const s = await setup();
     s.say(s.upgrade, { type: "session", id: CLAUDE });

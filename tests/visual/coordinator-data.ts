@@ -1,6 +1,7 @@
 import {
   type ProposalCard,
   type QuestionCard,
+  REPORT_TOOL,
   SAID_FLAG,
   type SaidBy,
   TURN_FLAG,
@@ -337,6 +338,139 @@ export function sessionAsks(): BridgeData {
     said: {
       ...said,
       "2": [{ ...loginHello, ...coordinatorHello(19), messages: conversation([WAKES.ended, WAKES.card]) }],
+    },
+  };
+}
+
+/** `count` lines that no other text has, for an edit whose size is known. */
+const lines = (name: string, count: number) => Array.from({ length: count }, (_, i) => `${name} ${i}`).join("\n");
+
+/** A call of Claude's that went well, and what it was answered. */
+const did = (id: string, name: string, input: Record<string, unknown>, content = ""): UIMessage["parts"] => [
+  { ...{ type: "tool-call", id, name, arguments: "", input }, state: "input-complete" },
+  { type: "tool-result", toolCallId: id, content, state: "complete" },
+];
+
+/** An earlier turn of the export's session, from who started it to how it opened its answer. */
+interface Earlier {
+  words: string;
+  by?: SaidBy;
+  answer: string;
+  steps: number;
+  files: number;
+  /** How long it took, and when it ended. */
+  minutes: number;
+  at: number;
+}
+
+/** The messages of an earlier turn, whose steps edit `files` files and read the rest. */
+function earlier({ words, by, answer, steps, files, minutes, at }: Earlier): UIMessage[] {
+  const id = `turn-${at}`;
+  const calls = Array.from({ length: steps }, (_, i) =>
+    did(`${id}-${i}`, i < files ? "Edit" : "Read", { file_path: `reports/export/${i}.ts` }),
+  );
+  return [
+    asked(id, words, { startedAt: at - minutes * MINUTE, endedAt: at, end: "done" }, by),
+    { id: `${id}-answer`, role: "assistant", parts: [...calls.flat(), { type: "text", content: answer }] },
+  ];
+}
+
+/** The export's turns before its last, as far as the app has words for them. The board gives no day, so all are today's. */
+const EARLIER: Earlier[] = [
+  {
+    ...{ words: members[1]?.brief ?? "", by: BRIEF, answer: "The export button goes in the list's toolbar." },
+    ...{ steps: 6, files: 3, minutes: 125, at: clockAt(8, 41) },
+  },
+  {
+    words: "Build on #4211's branch, lanes/4211-date-filter. You both change reports/list, and #4211 goes first.",
+    by: { who: "coordinator", label: "decided without you" },
+    answer: "The PDF library is not in the project. Should I add it?",
+    ...{ steps: 8, files: 0, minutes: 110, at: clockAt(10, 50) },
+  },
+  {
+    ...{ words: "Yes, add it. Pin the version.", answer: "The PDF library is added and pinned." },
+    ...{ steps: 5, files: 5, minutes: 38, at: clockAt(12, 44) },
+  },
+];
+
+/** What the export's last turn changed: the file, and how many lines it added and took out. */
+const CHANGED: [file: string, added: number, removed: number][] = [
+  ["package.json", 1, 0],
+  ["lockfile.json", 24, 0],
+  ["index.ts", 2, 1],
+  ["strings.ts", 6, 0],
+  ["export.ts", 58, 4],
+  ["pdf.ts", 63, 0],
+  ["toolbar.tsx", 12, 5],
+  ["list.tsx", 9, 10],
+  ["export.test.ts", 37, 0],
+];
+
+/** #4215 is done: it reported to its coordinator at the end of its last answer (board CO-session-done). */
+export function sessionReports(): BridgeData {
+  const before = briefedSessions();
+  const endedAt = clockAt(9, 9);
+  const passed = [321, 326, 318, 326];
+  const startedAt = clockAt(8, 41);
+  const build = {
+    ...{ id: "6", title: "Fix build 1223.4", cwd: WEB, state: "running" as const, startedAt, begunAt: startedAt },
+    ...{ startedBy: "2", turns: 2, branch: { name: "lanes/build-1223.4", pushed: true } },
+  };
+  const its = [...before.sessions.filter((s) => s.startedBy === "2"), build].map((s, i) => ({
+    ...{ ...s, done: true as const, branch: { name: s.branch?.name ?? "", pushed: true } },
+    checked: { tests: "passed" as const, count: passed[i] ?? 0 },
+  }));
+  const report = {
+    done: "the PDF export and its tests, 326 tests pass",
+    left: "nothing",
+    learned: "the PDF library's version is pinned in the manifest",
+  };
+  const last: UIMessage[] = [
+    asked(
+      "restart",
+      "Go on with what you were doing when MoonVane quit.",
+      { startedAt: endedAt - 64 * MINUTE, endedAt, end: "done" },
+      { who: "coordinator", label: "decided without you" },
+    ),
+    {
+      ...{ id: "restart-answer", role: "assistant" },
+      parts: [
+        ...CHANGED.flatMap(([file, added, removed]) =>
+          did(file, "Edit", {
+            ...{ file_path: `reports/export/${file}`, new_string: lines("new", added) },
+            old_string: removed > 0 ? lines("old", removed) : "",
+          }),
+        ),
+        ...did("test-export", "Bash", { command: "npm test -- export" }, " Tests  9 passed (9)"),
+        ...did("test", "Bash", { command: "npm test" }, " Tests  326 passed (326)"),
+        ...did("report", REPORT_TOOL, report),
+        ...did("done", "mcp__kladler-phase__work_done", {}),
+        { type: "text", content: "The report list has a PDF export, built on #4211." },
+      ],
+    },
+  ];
+  const used = usedFiveHours(11);
+  const [five, week] = used.rateLimits;
+  // The window is newer than the other boards' one, which is over by then.
+  const usage = {
+    ...used,
+    rateLimits: [
+      { ...five, resetsAt: clockAt(18, 0) / 1000 },
+      { ...week, utilization: 38 },
+    ],
+  };
+  const context = { cwd: WEB, forkOf: null, sessionId: null };
+  return {
+    ...before,
+    sessions: [...before.sessions.filter((s) => s.id === "2"), ...its, login],
+    workspaces: [
+      { id: "w1", root: { kind: "pane", id: "p1", tabs: ["2", "3", "4", "5", "6"], active: "4" }, focus: "4" },
+      { id: "w2", root: { kind: "pane", id: "p2", tabs: ["1"], active: "1" }, focus: "1" },
+    ],
+    said: {
+      ...before.said,
+      ...Object.fromEntries(its.map(({ id }) => [id, [{ ...loginHello, threadId: id, context, usage }]])),
+      "4": [{ ...loginHello, threadId: "4", context, usage, messages: [...EARLIER.flatMap(earlier), ...last] }],
     },
   };
 }

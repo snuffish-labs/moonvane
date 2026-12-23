@@ -13,7 +13,7 @@ import {
   tool,
 } from "@anthropic-ai/claude-agent-sdk";
 import { Agent, type AgentConfig } from "../agent.js";
-import { coordinatorFeature, STARTED_PROMPT } from "../coordinator.js";
+import { coordinatorFeature, reportTool, STARTED_PROMPT } from "../coordinator.js";
 import { sessionCwd } from "../cwd.js";
 import { buildSdkEnv, loadToken } from "../env.js";
 import type { Feature } from "../feature.js";
@@ -21,7 +21,7 @@ import { folderSettings, trustFingerprint, worktreeFingerprint } from "../folder
 import { historyMessages, promptText, rewindPoint, sessionTitle, storedMessages } from "../history.js";
 import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
-import { type ContextMsg, PERMISSION_MODES, type PermissionMode } from "../protocol.js";
+import { type ContextMsg, PERMISSION_MODES, type PermissionMode, type Report } from "../protocol.js";
 import { keepSaid, keepSaidOfCopy } from "../said.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
 import {
@@ -153,7 +153,8 @@ function buildCombinedFeature(
   onPhaseDone: () => void,
   onWorkDone: () => void,
   compact: ReturnType<typeof createCompactHold>,
-  startedByCoordinator: boolean,
+  /** Takes the session's reports; null for a session no coordinator started, which has nobody to report to. */
+  onReport: ((report: Report) => void) | null,
 ): Feature {
   const phaseServer = createSdkMcpServer({
     name: "kladler-phase",
@@ -177,6 +178,7 @@ function buildCombinedFeature(
           return { content: [{ type: "text", text: "Noted by MoonVane. Nothing more is needed for it." }] };
         },
       ),
+      ...(onReport ? [reportTool(onReport)] : []),
     ],
   });
 
@@ -204,7 +206,7 @@ function buildCombinedFeature(
   };
 
   return {
-    prompt: [surfaceFeature.prompt, WORK_DONE_PROMPT, ...(startedByCoordinator ? [STARTED_PROMPT] : [])].join("\n\n"),
+    prompt: [surfaceFeature.prompt, WORK_DONE_PROMPT, ...(onReport ? [STARTED_PROMPT] : [])].join("\n\n"),
     mcpServers: {
       ...surfaceFeature.mcpServers,
       "kladler-phase": phaseServer,
@@ -616,7 +618,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           () => opts.host.postMessage({ type: "phase-done" }),
           () => opts.host.postMessage({ type: "work-done" }),
           compact,
-          args.startedByCoordinator,
+          args.startedByCoordinator ? (report) => opts.host.postMessage({ type: "report", ...report }) : null,
         );
 
   const launch = launcher({

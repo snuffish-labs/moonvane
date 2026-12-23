@@ -1,4 +1,4 @@
-import type { TurnInfo } from "@moonvane/core/protocol";
+import type { Report, TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { memo, useContext, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -51,6 +51,25 @@ function Reply({
   );
 }
 
+/** What the session told its coordinator, as a paragraph of the answer. */
+function ReportLine({ report }: { report: Report }) {
+  const parts = [
+    ["Done", report.done],
+    ["Left", report.left],
+    ["Learned", report.learned],
+  ] as const;
+  const said = parts.map(([name, text]) => {
+    // On one line, so that the three stay one paragraph.
+    const words = text.replace(/\s+/g, " ").trim() || "nothing";
+    return `${name}: ${words}${/[.!?…]["'”’)]*$/.test(words) ? "" : "."}`;
+  });
+  return (
+    <div className="kd-msg kd-read kd-report">
+      <ReplyMarkdown source={`**Report to the coordinator.** ${said.join(" ")}`} />
+    </div>
+  );
+}
+
 interface ClaudeTurnProps {
   /** Claude's messages of the turn, and the session's notes among them. */
   messages: readonly UIMessage[];
@@ -94,6 +113,7 @@ export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
       {shown.map((s) => {
         if (s.kind === "note") return <SessionNote key={s.key} message={s.message} />;
         if (s.kind === "answers") return <Answered key={s.key} what="answered" words={s.answers.join(" · ")} />;
+        if (s.kind === "report") return <ReportLine key={s.key} report={s.report} />;
         if (s.kind === "started")
           return (
             <Answered key={s.key} what="started" words={`${s.sessions} ${s.sessions === 1 ? "session" : "sessions"}`} />

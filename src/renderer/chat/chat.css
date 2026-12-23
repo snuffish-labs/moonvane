@@ -315,6 +315,10 @@
   flex-direction: column;
   gap: var(--space-1);
 }
+/* The turn's headline says all of the reply, so the report stands right under what the turn did. */
+.kd-reply:has(+ .kd-report):has(> .kd-msg > .kd-md:empty) {
+  display: none;
+}
 .kd-reply-actions {
   display: flex;
   justify-content: flex-end;

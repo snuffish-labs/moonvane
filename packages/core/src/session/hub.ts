@@ -18,6 +18,7 @@ import {
   type ImageInput,
   type ProposedMsg,
   READ_ONLY_REASON,
+  REPORT_TOOL,
   type SaidBy,
   type SlashCommandInfo,
   STOPPED_WAITING,
@@ -116,6 +117,7 @@ export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   ...SURFACE_MCP_TOOLS,
   PHASE_DONE_TOOL,
   WORK_DONE_TOOL,
+  REPORT_TOOL,
 ]);
 
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,100}$/;

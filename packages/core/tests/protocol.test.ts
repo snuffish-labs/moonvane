@@ -26,6 +26,10 @@ describe("protocol edge parsers", () => {
     expect(hostMsgOf({ type: "work" })).toEqual({ type: "work" });
     expect(hostMsgOf({ type: "sent", text: "Do phase 2" })).toEqual({ type: "sent", text: "Do phase 2" });
     expect(hostMsgOf({ type: "work-done" })).toEqual({ type: "work-done" });
+    const report = { type: "report", done: "The export", left: "", learned: "" };
+    expect(hostMsgOf({ ...report, more: 1 })).toEqual(report);
+    expect(hostMsgOf({ ...report, done: " " })).toBeNull();
+    expect(hostMsgOf({ ...report, left: undefined })).toBeNull();
     const asked = { question: "Which?", at: 5 };
     expect(hostMsgOf({ type: "asked", asked })).toEqual({ type: "asked", asked });
     expect(hostMsgOf({ type: "asked", asked: null })).toEqual({ type: "asked", asked: null });

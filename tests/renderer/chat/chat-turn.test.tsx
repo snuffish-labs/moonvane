@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { STEERED_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
+import { REPORT_TOOL, STEERED_FLAG, TURN_FLAG } from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -330,6 +330,10 @@ describe("a coordinator's start_sessions", () => {
 });
 
 describe("nowDoing", () => {
+  it("says that a session reports to its coordinator", () => {
+    expect(nowDoing(call("r", REPORT_TOOL, {}))).toBe("Reporting to the coordinator");
+  });
+
   const called = (name: string, description: string): ToolCall => ({
     type: "tool-call",
     id: "c",
@@ -432,6 +436,17 @@ describe("turnResult", () => {
     expect(t && turnResult(t)).toBeNull();
   });
 
+  it("is still the last reply when Claude reports or says it is done after it", () => {
+    const after = [call("r", REPORT_TOOL, { done: "It" }), call("w", "mcp__kladler-phase__work_done", {})];
+    const info = { startedAt: 1, endedAt: 2, end: "done" as const };
+    const [t] = groupTurns([
+      { ...you("u", "Fix it"), metadata: { [TURN_FLAG]: info } },
+      claude("a", [said("Fixed.")]),
+      claude("b", after),
+    ]);
+    expect(t && turnResult(t)).toEqual({ key: "a:0", source: "Fixed." });
+  });
+
   it("is none while the turn runs, and when it was stopped", () => {
     expect(turn("Fixed.", null)).toBeNull();
     expect(turn("Fixed.", "stopped")).toBeNull();
@@ -461,6 +476,45 @@ describe("ClaudeTurn", () => {
     expect(container.textContent).toContain("One thing.✓You answered ThisThanks.");
   });
 
+  const turnOf = (message: UIMessage, results: ToolResults, live = false) =>
+    render(<ClaudeTurn messages={[message]} results={results} live={live} result={null} />).container;
+  const rowsOf = (container: HTMLElement) =>
+    [...container.querySelectorAll(".kd-receipt-row")].map((r) => r.textContent);
+
+  const reported = (id: string, input: object, state: "complete" | "error" = "complete") =>
+    [call(id, REPORT_TOOL, { ...input }), result(id, state)] as const;
+  const report = { done: "the export,\n326 tests pass", left: "", learned: "The version is `pinned`." };
+
+  it("ends the answer with what it reported to the coordinator, and has no row or step for it nor for work_done", () => {
+    const parts = [
+      bash("npm test"),
+      result("npm test", "complete"),
+      ...reported("r", report),
+      call("w", "mcp__kladler-phase__work_done", {}),
+      result("w", "complete"),
+      said("It is in.\n\nThe rest."),
+    ];
+    const container = turnOf(claude("m", parts), toolResults([claude("m", parts)]));
+    expect(rowsOf(container)).toEqual(["✓npm testdone"]);
+    expect(screen.getByRole("button", { name: "Show the step" })).toBeTruthy();
+    expect([...container.querySelectorAll(".kd-read")].map((r) => r.textContent)).toEqual([
+      "It is in.The rest.",
+      "Report to the coordinator. Done: the export, 326 tests pass. Left: nothing. Learned: The version is pinned.",
+    ]);
+    expect(container.querySelector(".kd-report strong")?.textContent).toBe("Report to the coordinator.");
+  });
+
+  it("shows a report only once it went, and one that was refused as a failed call", () => {
+    const [asked] = reported("r", report);
+    const waiting = turnOf(claude("m", [asked]), new Map(), true);
+    expect([waiting.querySelector(".kd-report"), rowsOf(waiting)]).toEqual([null, []]);
+    cleanup();
+    const parts = [...reported("r", { ...report, done: "" }, "error")];
+    const refused = turnOf(claude("m", parts), toolResults([claude("m", parts)]));
+    expect(refused.querySelector(".kd-report")).toBeNull();
+    expect(rowsOf(refused)).toEqual(["✗reportfailed"]);
+  });
+
   it("leaves out the paragraph the result line shows", () => {
     const message = claude("m", [said("Fixed it.\n\nThe rest.")]);
     const { container } = render(<ClaudeTurn messages={[message]} results={new Map()} live={false} result="m:0" />);
@@ -476,11 +530,6 @@ describe("ClaudeTurn", () => {
     expect(screen.queryByText("Fixed it.")).toBeNull();
     expect(screen.getByRole("button", { name: /Wrap/ }).getAttribute("aria-pressed")).toBe("true");
   });
-
-  const turnOf = (message: UIMessage, results: ToolResults, live = false) =>
-    render(<ClaudeTurn messages={[message]} results={results} live={live} result={null} />).container;
-  const rowsOf = (container: HTMLElement) =>
-    [...container.querySelectorAll(".kd-receipt-row")].map((r) => r.textContent);
 
   it("says in words which commands failed, still run or were stopped", () => {
     const message = claude("m", [bash("a"), bash("b"), bash("c")]);
