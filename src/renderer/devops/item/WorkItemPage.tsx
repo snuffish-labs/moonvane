@@ -9,7 +9,7 @@ import type {
   WorkItemKey,
   WorkItemPerson,
 } from "@moonvane/azure-devops/protocol";
-import { GitBranch, GitPullRequest, Paperclip } from "lucide-react";
+import { ChevronDown, GitBranch, GitPullRequest, Paperclip } from "lucide-react";
 import {
   type ReactNode,
   type RefObject,
@@ -37,7 +37,7 @@ import { when } from "../WorkBand.js";
 import { agoSince } from "../when.js";
 import { StartButton, useClaude, useStart } from "../with-claude.js";
 import { History } from "./History.js";
-import { MoveMenu } from "./Move.js";
+import { MoveMenu, useMoveSheet } from "./Move.js";
 import { type Drafting, Reply } from "./Reply.js";
 import { listOf, ReadPicture, RichText, wordsOf } from "./RichText.js";
 import { type Checked, foundOf, useCheck } from "./use-check.js";
@@ -657,6 +657,10 @@ export function WorkItemPage(props: {
   const root = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
   const move = useRef<HTMLButtonElement>(null);
+  const toMove = useCallback(() => move.current?.focus(), []);
+  const moving = useMoveSheet({
+    ...{ move: items.move, onChanged: again, onLate: props.drafting.onLate, onClosed: toMove },
+  });
   useEffect(() => main.current?.focus(), []);
   // On the window: a button that goes away once pressed, such as Try again, leaves the focus nowhere. Before the paint,
   // so that a key answers as soon as its button shows.
@@ -685,9 +689,22 @@ export function WorkItemPage(props: {
           {props.from}
         </Button>
         <Named item={item} open={props.item} />
-        {item && <MoveMenu {...{ item, items }} button={move} onChanged={again} onLate={props.drafting.onLate} />}
+        {item && (
+          <MoveMenu
+            states={items.states}
+            button={move}
+            disabled={item.readOnly === "any"}
+            load={async () => item}
+            onPick={moving.ask}
+            onClosed={toMove}
+          >
+            <span>{item.state}</span>
+            <ChevronDown size={14} aria-hidden="true" />
+          </MoveMenu>
+        )}
         {item && <InDevOps item={item} />}
       </header>
+      {moving.sheet}
       {item?.readOnly && <ReadOnly what={item.readOnly} onSettings={props.onSettings} />}
       <ItemBody
         {...{ shown, items, now, onOpen, details, main, history, onHistory }}

@@ -134,8 +134,11 @@ remembers what you pick for each team.
 
 Press **B** to see the sprint as a board, in the columns of your team's own taskboard, or one for each state when the
 team made none. J and K go through a column, H and L to the one beside it, and ↵ opens the task. What is done waits in
-a narrow column until you open it. **V** groups the tasks by item or person, or not at all. The board only shows where
-the tasks are: you can't move them yet, and items without tasks show only under **Items**.
+a narrow column until you open it. **V** groups the tasks by item or person, or not at all. Items without
+tasks show only under **Items**.
+
+Press **M** on a task to move it to another state. You see what is sent before anything is, as on its page, and the task
+changes column once Azure DevOps has taken it.
 
 Press **[** for the sprint before and **]** for the one after, or pick any of them in the menu on the sprint's name. A
 past sprint says how many of its items were finished. A coming one says which items aren't ready: they have no tasks yet,

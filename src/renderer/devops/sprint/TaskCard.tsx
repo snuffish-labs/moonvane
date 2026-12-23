@@ -1,6 +1,7 @@
 // A task of a sprint, under its item in the list and on the board: its state, title and number, and who has it.
 
 import type { SprintWork } from "@moonvane/azure-devops/protocol";
+import type { ReactNode } from "react";
 import { Avatar } from "../../pulls/Avatar.js";
 import { StateRing } from "../StateRing.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
@@ -23,8 +24,10 @@ export function TaskCard(props: {
   onOpen: () => void;
   picked?: boolean;
   onFocus?: () => void;
+  /** What moves it, on the board's picked task. */
+  move?: ReactNode;
 }) {
-  const { organization, task, onOpen, picked, onFocus } = props;
+  const { organization, task, onOpen, picked, onFocus, move } = props;
   const key = { organization, id: task.id };
   const startKey = useStartKey();
   return (
@@ -50,6 +53,7 @@ export function TaskCard(props: {
           <span className="kd-list-number">#{task.id}</span>
           {task.blocked && <Blocked />}
           {task.assigned && <Person person={task.assigned} />}
+          {move}
         </span>
       </div>
     </li>
