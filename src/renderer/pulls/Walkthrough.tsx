@@ -20,7 +20,7 @@ type Props = {
   /** Whether the list goes by folder instead of Claude's suggested order, as it does without a first read. */
   folders: boolean;
   onFolders: (folders: boolean) => void;
-  /** The folders folded in the folder view, by path. */
+  /** The folders folded in the folder view, by path; those of the generated files apart, as their tree is. */
   shut: ReadonlySet<string>;
   onShut: (folder: string) => void;
   /** Claude's chapters from its first read; null without one. */
@@ -90,7 +90,7 @@ export function Walkthrough(props: Props) {
         <ul>{inFolder.map(row)}</ul>
       </div>
     ));
-  const inside = (folder: Folder<FileDiff>): ReactNode => (
+  const inside = (folder: Folder<FileDiff>, of = ""): ReactNode => (
     <>
       {folder.folders.map((f) => (
         // biome-ignore lint/a11y/useSemanticElements: a group of the tree's rows, not a form, which a fieldset would say.
@@ -99,19 +99,19 @@ export function Walkthrough(props: Props) {
             type="button"
             className="kd-pull-tree-head kd-pull-tree-dir"
             title={f.path}
-            aria-expanded={!shut.has(f.path)}
-            onClick={() => onShut(f.path)}
+            aria-expanded={!shut.has(of + f.path)}
+            onClick={() => onShut(of + f.path)}
           >
-            <Chevron open={!shut.has(f.path)} />
+            <Chevron open={!shut.has(of + f.path)} />
             <span className="kd-pull-tree-name">{f.name}</span>
           </button>
-          {!shut.has(f.path) && <div className="kd-pull-tree-inside">{inside(f)}</div>}
+          {!shut.has(of + f.path) && <div className="kd-pull-tree-inside">{inside(f, of)}</div>}
         </div>
       ))}
       {folder.files.length > 0 && <ul>{folder.files.map(row)}</ul>}
     </>
   );
-  const listOf = (list: FileDiff[]) => (asTree ? inside(folderTree(list)) : folders(list));
+  const listOf = (list: FileDiff[], of?: string) => (asTree ? inside(folderTree(list), of) : folders(list));
 
   return (
     <nav className="kd-pull-walk" aria-label="Changed files">
@@ -163,7 +163,7 @@ export function Walkthrough(props: Props) {
         })}
         {listOf(loose)}
       </div>
-      <GeneratedGroup files={generated}>{listOf(generated)}</GeneratedGroup>
+      <GeneratedGroup files={generated}>{listOf(generated, "generated:")}</GeneratedGroup>
       <p className="kd-pull-walk-count">
         {seen} of {toReview.length} files viewed
       </p>

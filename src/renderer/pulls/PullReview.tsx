@@ -826,7 +826,7 @@ export function PullReview({
       pull={pull}
       files={listed}
       folders={order.folders}
-      onFolders={(on) => order.onFolders(on, rail.current?.path)}
+      onFolders={order.onFolders}
       shut={order.shut}
       onShut={order.onShut}
       chapters={chapters}

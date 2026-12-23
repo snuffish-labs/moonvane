@@ -355,6 +355,17 @@ describe.each([
         return Math.max(...ends.map((el) => el.getBoundingClientRect().right - edge));
       });
     expect(await past()).toBeLessThanOrEqual(0);
+
+    // Back at the top, a switch shows another first file, and the rail beside it follows.
+    const rail = page.getByRole("complementary", { name: "Context" });
+    const top = (y: number) => page.locator(".kd-review-diffs").evaluate((el, to) => el.scrollTo(0, to), y);
+    await top(100);
+    await top(0);
+    await rail.getByText("Order.cs").waitFor();
+    await walk.getByRole("button", { name: "Folders" }).click();
+    await rail.getByText("orders.md").waitFor();
+    await walk.getByRole("button", { name: "Suggested" }).click();
+    await rail.getByText("Order.cs").waitFor();
     await page.screenshot({ path: resolve(shots, `review-suggested-${mode}.png`) });
 
     await reading.getByText("step20();").evaluate((line) => line.scrollIntoView({ block: "center" }));

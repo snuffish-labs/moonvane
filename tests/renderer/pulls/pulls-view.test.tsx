@@ -2070,7 +2070,7 @@ describe("the pull request inbox", () => {
 
   it("lists the files by folder instead of in Claude's order, the diffs with them, and remembers it", async () => {
     const chapter = (title: string, paths: string[]) => ({ title, story: "", note: "", paths, minutes: 3 });
-    const paths = ["src/web/pay.ts", "src/api/pay.ts", "README.md", "package-lock.json", "src/web/cart.ts"];
+    const paths = ["src/web/pay.ts", "src/api/pay.ts", "README.md", "src/web/package-lock.json", "src/web/cart.ts"];
     const read = {
       summary: "",
       order: paths.map((path) => ({ path, why: "" })),
@@ -2113,13 +2113,19 @@ describe("the pull request inbox", () => {
     const walk = await open({ state: "read", read });
     const pressed = () => walk.getAllByRole("button", { pressed: true }).map((b) => b.textContent);
     expect(pressed()).toEqual(["Suggested", "Unified"]);
-    expect(diffs()).toEqual(["src/web/pay.ts", "src/api/pay.ts", "README.md", "src/web/cart.ts", "package-lock.json"]);
+    expect(diffs()).toEqual([
+      "src/web/pay.ts",
+      "src/api/pay.ts",
+      "README.md",
+      "src/web/cart.ts",
+      "src/web/package-lock.json",
+    ]);
 
     fireEvent.click(walk.getByRole("button", { name: "Folders" }));
     expect(pressed()).toEqual(["Folders", "Unified"]);
     expect(walk.queryByRole("group", { name: "Paying" })).toBeNull();
     // The generated file stays last, in its own group.
-    const inFolders = ["src/api/pay.ts", "src/web/cart.ts", "src/web/pay.ts", "README.md", "package-lock.json"];
+    const inFolders = ["src/api/pay.ts", "src/web/cart.ts", "src/web/pay.ts", "README.md", "src/web/package-lock.json"];
     expect(diffs()).toEqual(inFolders);
     expect(walk.getAllByRole("checkbox").map((c) => c.getAttribute("aria-label"))).toEqual(
       inFolders.map((path) => `Viewed ${path}`),
@@ -2128,10 +2134,11 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(screen.getByRole("region", { name: "Review !7" }), { key: "v" });
     expect(walk.getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/api/pay.ts" }).checked).toBe(true);
 
-    // A folder folds its rows, not its diffs, and stays folded while the tree is hidden.
+    // A folder folds its rows, not its diffs nor the generated files' folder, and stays folded while the tree is hidden.
     fireEvent.click(walk.getByRole("button", { name: "web", expanded: true }));
     expect(walk.queryByRole("checkbox", { name: "Viewed src/web/pay.ts" })).toBeNull();
     expect(walk.getByRole("checkbox", { name: "Viewed src/api/pay.ts" })).toBeTruthy();
+    expect(walk.getByRole("checkbox", { name: "Viewed src/web/package-lock.json" })).toBeTruthy();
     expect(diffs()).toEqual(inFolders);
     const review = screen.getByRole("region", { name: "Review !7" });
     fireEvent.keyDown(review, { key: "b", metaKey: true });
