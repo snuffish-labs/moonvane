@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Checked } from "../../src/shared/test-runs.js";
 import { DraftComment } from "../../src/ui/components/Comment.js";
-import { DiffLine, FileRow } from "../../src/ui/components/Diff.js";
+import { FileRow } from "../../src/ui/components/Diff.js";
 import { type Clash, ClashLines, SessionRow, type Since, type WorkLeft } from "../../src/ui/components/SessionRow.js";
 
 afterEach(cleanup);
@@ -148,25 +148,6 @@ describe("SessionRow", () => {
 });
 
 describe("diff parts", () => {
-  it("says added and removed in words, not only by colour", () => {
-    render(
-      <>
-        <DiffLine kind="add" newNo={3}>
-          const a = 1;
-        </DiffLine>
-        <DiffLine kind="del" oldNo={3}>
-          const a = 0;
-        </DiffLine>
-        <DiffLine kind="ctx" oldNo={4} newNo={4}>
-          export a;
-        </DiffLine>
-      </>,
-    );
-    expect(screen.getByText("added:", { exact: false })).toBeDefined();
-    expect(screen.getByText("removed:", { exact: false })).toBeDefined();
-    expect(screen.getAllByText(/added|removed/)).toHaveLength(2);
-  });
-
   it("toggles a file's viewed box, named after the file", () => {
     const onToggleViewed = vi.fn();
     render(

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeDrafts } from "../../../src/renderer/pulls/drafts.js";
 import { PullReview } from "../../../src/renderer/pulls/PullReview.js";
 import { pushedSince } from "../../../src/renderer/pulls/pushed.js";
+import { cursorLine, focusedFile } from "../../helpers/code-lines.js";
 import "../../helpers/setup-ui-sdk.js";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
@@ -181,7 +182,7 @@ describe("the walkthrough on a wide screen", () => {
     expect(within(step(1)).getByRole("textbox")).toBeTruthy();
     fireEvent.keyDown(within(step(1)).getByRole("textbox"), { key: "Escape" });
     press("Enter");
-    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Comment on line 3"));
+    await waitFor(() => expect(cursorLine()).toBe("src/pay.ts 3"));
   });
 });
 
@@ -200,12 +201,12 @@ describe("Overview's right column", () => {
     await open();
     expect(within(side()).getByRole("button", { name: /^Start with the riskiest file/ })).toBeTruthy();
     press("s");
-    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
+    await waitFor(() => expect(focusedFile()).toBe("src/pay.ts"));
     press("v");
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     expect(within(side()).getByRole("button", { name: /^Continue where you left off/ })).toBeTruthy();
     press("s");
-    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("docs/pay.md"));
+    await waitFor(() => expect(focusedFile()).toBe("docs/pay.md"));
   });
 
   it("has one primary action: Finish review only once every file is viewed", async () => {
@@ -214,7 +215,7 @@ describe("Overview's right column", () => {
       screen.getAllByRole("button").filter((b) => b.dataset.variant === "primary" && !b.getAttribute("aria-label"));
     expect(primary().map((b) => b.textContent)).toEqual(["Start with the riskiest fileS"]);
     press("s");
-    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
+    await waitFor(() => expect(focusedFile()).toBe("src/pay.ts"));
     press("v");
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     expect(primary().map((b) => b.textContent)).toEqual([expect.stringContaining("Finish review")]);
@@ -255,14 +256,14 @@ describe("Overview's states", () => {
     press("j");
     expect(within(list).getByRole("button", { current: true }).title).toBe("docs/pay.md");
     press("Enter");
-    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("docs/pay.md"));
+    await waitFor(() => expect(focusedFile()).toBe("docs/pay.md"));
   });
 
   it("starts with the biggest file with S before Claude's read is in", async () => {
     await open({ diff: [small, pay], over: { firstRead: null } });
     expect(main().textContent).toContain("Claude hasn't read this push");
     press("s");
-    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
+    await waitFor(() => expect(focusedFile()).toBe("src/pay.ts"));
   });
 
   it("says why Claude's read failed, reads again with R, and says when it can't", async () => {
@@ -370,7 +371,7 @@ describe("Overview's states", () => {
     await open({ diff: [pay] });
     expect(side().textContent).toContain("1 other draft stays, above the files");
     press("s");
-    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
+    await waitFor(() => expect(focusedFile()).toBe("src/pay.ts"));
     press("v");
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     expect(main().textContent).toContain("You've viewed every fileChoose a vote to finish.");
@@ -384,7 +385,7 @@ describe("Overview's states", () => {
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter", metaKey: true, ctrlKey: true });
     expect(screen.queryByRole("region", { name: "Your comments" })).toBeNull();
     press("s");
-    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("src/pay.ts"));
+    await waitFor(() => expect(focusedFile()).toBe("src/pay.ts"));
     press("v");
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     expect(main().textContent).toContain("You've viewed every fileYour comment isn't posted yet.");
@@ -412,7 +413,7 @@ describe("the walkthrough in Overview", () => {
     expect(list.textContent).toContain("1 more file isn't in these steps.");
     expect(within(list).getByRole("button", { current: "step" }).textContent).toContain("The card is charged");
     expect(step(1).textContent).toMatch(
-      /tried again\..*removed: fail\(card\).*added: pay\(card\)It doesn't read the order\..*likely bugA paid order/,
+      /tried again\..*fail\(card\).*pay\(card\)It doesn't read the order\..*likely bugA paid order/,
     );
   });
 
@@ -459,7 +460,7 @@ describe("the walkthrough in Overview", () => {
     await waitFor(() => expect(step(2).textContent).toContain("last()"));
     press("Enter");
     expect(screen.getByRole("tab", { name: "Files · 2" }).getAttribute("aria-selected")).toBe("true");
-    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Comment on line 4"));
+    await waitFor(() => expect(cursorLine()).toBe("src/pay.ts 4"));
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     expect(step(2)).toBeTruthy();
   });

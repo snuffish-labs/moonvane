@@ -2,6 +2,7 @@
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { codeLine, commentOnLine } from "../../helpers/code-lines.js";
 import "../../helpers/setup-ui-sdk.js";
 import type { ReviewScope } from "../../../src/main/sessions/review.js";
 import { type ReviewAsk, ReviewView } from "../../../src/renderer/review/ReviewView.js";
@@ -65,8 +66,9 @@ describe("the Review tab asked for from the chat", () => {
     await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "uncommitted"));
     expect(screen.getByRole("button", { name: "Not committed" }).getAttribute("aria-pressed")).toBe("true");
     rerender(view(null));
-    fireEvent.click(await screen.findByRole("button", { name: /^Comment on/ }));
-    const comment = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /comment/i });
+    await waitFor(() => expect(codeLine(1)).toBeTruthy());
+    commentOnLine(1);
+    const comment = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Comment on/ });
     fireEvent.change(comment, { target: { value: "Why?" } });
     const read = diff.mock.calls.length;
     rerender(view("uncommitted"));
