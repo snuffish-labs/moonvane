@@ -22,6 +22,7 @@ import { historyMessages, promptText, rewindPoint, sessionTitle, storedMessages 
 import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
 import { type ContextMsg, PERMISSION_MODES, type PermissionMode } from "../protocol.js";
+import { keepSaid, keepSaidOfCopy } from "../said.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
 import {
   appendShownBefore,
@@ -428,6 +429,16 @@ function keepShown(hub: SessionHub, sessionId: string | null): void {
   }
 }
 
+/** Keeps who said the copied messages of a rewound session, for after a restart. */
+function keepSaidBefore(hub: SessionHub, idOf: ReadonlyMap<string, string>): void {
+  try {
+    keepSaidOfCopy(idOf);
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    hub.notice(`After a restart, the messages that aren't yours will show as yours: ${why}`);
+  }
+}
+
 /** Starts the session's Claude Code, and another in its place for each rewind. */
 function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   const { hub, boot, trusted } = l;
@@ -450,6 +461,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     hub.reset({ cwd: boot.cwd, sessionId: next.sessionId, forkOf: null }, next.history);
     hub.surfaces.broker.rewindTo(messageId, next.idOf);
     keepShown(hub, next.sessionId);
+    keepSaidBefore(hub, next.idOf);
     l.host.postMessage({ type: "session", id: next.sessionId });
     hub.setProjectSettings(trusted);
     if (next.notice) hub.notice(next.notice);
@@ -517,6 +529,15 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
         appendSurfaceRecord(sessionId, record);
       } catch {
         // Non-fatal: surface persistence must never interrupt an active session.
+      }
+    },
+    onSaid: (messageId, by) => {
+      try {
+        keepSaid(messageId, by);
+      } catch (err) {
+        hub.notice(
+          `After a restart, the next message will show as yours: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     },
     onStage: (sessionId, stage) => {

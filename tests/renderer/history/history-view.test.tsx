@@ -320,6 +320,30 @@ describe("History", () => {
     expect(history.preview).toHaveBeenCalledTimes(2);
   });
 
+  it("names the coordinator over what it wrote in the preview", async () => {
+    const history = fakeHistory();
+    const by = { who: "coordinator" as const, label: "brief" };
+    history.preview = vi.fn(async () => ({
+      first: "Go",
+      recent: [{ role: "user" as const, text: "Rebase first", by }],
+    }));
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={history}
+        mac
+        now={NOW}
+        project={null}
+        synced
+        start={vi.fn()}
+        onReopened={vi.fn()}
+      />,
+    );
+    await waitFor(() =>
+      expect(document.querySelector(".kd-history-preview-line")?.textContent).toBe("CoordinatorRebase first"),
+    );
+  });
+
   it("narrows to the project the window showed last with This project, and offers it only with one", async () => {
     const { unmount } = render(
       <HistoryView

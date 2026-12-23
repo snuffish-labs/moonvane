@@ -8,6 +8,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { bridge } from "../bridge.js";
 import { useAttachments } from "../chat/images.js";
+import { saidBy } from "../chat/said.js";
 import { type SurfaceLinks, SurfaceLinksContext } from "../chat/surface-links.js";
 import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
 import { type PanelRange, shareOfParent, usePanelSize, useWidth } from "../panel-size.js";
@@ -160,7 +161,7 @@ function MountedSession({
   const history = useMemo(() => {
     const out: string[] = [];
     for (const m of snap.messages) {
-      if (m.role !== "user") continue;
+      if (m.role !== "user" || saidBy(m)) continue;
       const text = extractText(m);
       // A click or reply on a surface is DSL the user never wrote.
       if (!text || parseSurfaceChatMessage(text)) continue;
@@ -264,8 +265,9 @@ function MountedSession({
                     live && !snap.state.busy
                       ? (m) => {
                           client.send({ type: "rewind", messageId: m.id });
-                          // A click or reply on a surface is DSL the user never wrote, so there is nothing to edit.
-                          if (parseSurfaceChatMessage(extractText(m))) return;
+                          // The coordinator's words would go out as the user's, and a click or reply on a surface is
+                          // DSL the user never wrote, so there is nothing to edit.
+                          if (saidBy(m) || parseSurfaceChatMessage(extractText(m))) return;
                           // A stored message has only a placeholder for each image.
                           const words = m.parts.filter((p) => p.type !== "text" || p.content !== "[image]");
                           setDraft(extractText({ ...m, parts: words }));
