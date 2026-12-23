@@ -1111,6 +1111,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             viewed={false}
             changed
             onToggleViewed={() => undefined}
+            onPick={() => undefined}
           />
           <FileRow
             status="A"
@@ -1120,6 +1121,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             viewed
             changed={false}
             onToggleViewed={() => undefined}
+            onPick={() => undefined}
           />
         </div>
         <div>

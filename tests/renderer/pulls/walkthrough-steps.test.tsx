@@ -483,6 +483,21 @@ describe("the walkthrough in Overview", () => {
     expect(step(1)).toBeTruthy();
   });
 
+  it("says which code a draft on part of a line is about, since the step doesn't mark it", async () => {
+    writeDrafts(`contoso/r-web-shop/${lastId + 1}`, [
+      {
+        path: "src/pay.ts",
+        line: 3,
+        removed: false,
+        text: "Which one?",
+        head: "abc",
+        part: { from: 4, to: 8, text: "card" },
+      },
+    ]);
+    await open();
+    await waitFor(() => expect(step(1).querySelector("blockquote")?.textContent).toBe("card"));
+  });
+
   it("goes back to a comment being written rather than drop it for another step", async () => {
     await open();
     press("c");

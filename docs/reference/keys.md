@@ -14,6 +14,7 @@ layout types them, Option included (Swerty on a Mac types its punctuation with �
 | --- | --- | --- |
 | INSERT | Focus is in a text field | Type. Single letters never act. |
 | NORMAL | Focus is anywhere else | Single keys act, as the tables below say. |
+| VISUAL | Code is selected in a review | Single keys act, and C and ↵ comment on the selection. Esc lets it go. |
 | SPACE | After the leader key | The next key does what the panel says; after W (and W M) the panel shows the pane keys and waits for one more. The panel shows after a pause (400 ms by default). Esc, any other key, a click outside or another app closes it. |
 | HINTS | After F | A label typed clicks what it labels. Backspace takes a letter back; Esc or any other key closes them. |
 | COMMAND | After : | The command line lists the commands that match, best first, with the palette's matching ([decision 0018](../decisions/0018-fuzzy-search.md)). Tab completes, ↑ and ↓ pick, ↵ runs, Esc closes. |

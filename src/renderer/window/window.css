@@ -689,6 +689,7 @@ body,
   color: var(--working);
 }
 /* The board's accent on the pick surface is 4.01:1 in Latte; --fg keeps the surface and passes AA in both. */
+.kd-mode[data-mode="visual"],
 .kd-mode[data-mode="space"],
 .kd-mode[data-mode="hints"],
 .kd-mode[data-mode="command"] {
