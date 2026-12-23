@@ -90,7 +90,7 @@ function PieceOfWork(props: {
   now: number;
 }) {
   const { coordinator, members, all, now } = props;
-  const { usage, settings } = coordinator;
+  const { info, usage, settings } = coordinator;
   const window = planReading(
     all.map((s) => s.usage),
     "five_hour",
@@ -102,7 +102,7 @@ function PieceOfWork(props: {
         <div className="kd-surf-row-main">
           <RowWords
             title="Coordinator"
-            subtitle={[tokensWords(usage), settings && menuLabel(settings, usage.model, null)]
+            subtitle={[tokensWords(info.tokens ?? 0), settings && menuLabel(settings, usage.model, null)]
               .filter(Boolean)
               .join(" · ")}
           />

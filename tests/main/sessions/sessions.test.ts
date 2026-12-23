@@ -541,6 +541,7 @@ describe("Sessions", () => {
         startedBy: null,
         begunAt: null,
         turns: 0,
+        tokens: 0,
         brief: null,
       },
     ]);
@@ -678,6 +679,7 @@ describe("Sessions", () => {
         startedBy: null,
         begunAt: null,
         turns: 0,
+        tokens: 0,
         brief: null,
       },
     ]);
@@ -944,6 +946,7 @@ describe("Sessions", () => {
       startedBy: null,
       begunAt: null,
       turns: 0,
+      tokens: 0,
       brief: null,
     }));
     const back = sessions.bringBack(saved);
@@ -1005,6 +1008,7 @@ describe("Sessions", () => {
       startedBy: null,
       begunAt: null,
       turns: 0,
+      tokens: 0,
       brief: null,
     }));
     const back = sessions.bringBack(saved);
@@ -1229,7 +1233,7 @@ describe("starting from a handoff", () => {
     expect(next.starts.map((s) => s.startedByCoordinator)).toEqual([false, true]);
   });
 
-  it("counts a session's turns and keeps when its coordinator started it, across a restart and a launch", async () => {
+  it("counts a session's turns and tokens, and keeps when its coordinator started it, across a restart and a launch", async () => {
     const { sessions, forked, last } = setup();
     const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
     last().ready();
@@ -1242,6 +1246,7 @@ describe("starting from a handoff", () => {
     expect(sessions.list()[1]).not.toHaveProperty("turns");
     const turn = () => {
       last().emit("message", { type: "turn" });
+      last().emit("message", { type: "spent", usd: 0.1, tokens: 1000 });
       last().emit("message", { type: "idle" });
     };
     turn();
@@ -1251,10 +1256,10 @@ describe("starting from a handoff", () => {
     last().ready();
     await restarted;
     turn();
-    expect(sessions.list()[1]).toMatchObject({ begunAt, turns: 3 });
+    expect(sessions.list()[1]).toMatchObject({ begunAt, turns: 3, tokens: 3000 });
     const next = setup();
     next.sessions.bringBack(sessions.open());
-    expect(next.sessions.list()[1]).toMatchObject({ begunAt, turns: 3 });
+    expect(next.sessions.list()[1]).toMatchObject({ begunAt, turns: 3, tokens: 3000 });
     expect(next.sessions.list()[0]).not.toHaveProperty("begunAt");
   });
 

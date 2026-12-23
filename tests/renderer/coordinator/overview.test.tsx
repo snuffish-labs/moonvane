@@ -31,9 +31,9 @@ const lane = (id: string, info: Partial<SessionInfo>, more: Partial<SessionSnaps
   snap(id, { startedBy: "co", begunAt: NOW, ...info }, more);
 
 /** Draws the overview of the coordinator `co` among `sessions`. */
-function show(sessions: readonly SessionSnapshot[], co: Partial<SessionSnapshot> = {}) {
+function show(sessions: readonly SessionSnapshot[], co: Partial<SessionSnapshot> = {}, tokens = 0) {
   vi.useFakeTimers({ now: NOW });
-  const all = [snap("co", { coordinator: { mode: null, model: null } }, co), ...sessions];
+  const all = [snap("co", { coordinator: { mode: null, model: null }, tokens }, co), ...sessions];
   const onOpen = vi.fn();
   const views = { subscribe: () => () => undefined, getSnapshot: () => all };
   render(<CoordinatorOverview views={views} id="co" tools={null} onOpen={onOpen} />);
@@ -104,20 +104,26 @@ describe("CoordinatorOverview", () => {
 
   it("says what a session asks, and how one stopped with what it left", () => {
     const left = { commits: 0, files: 3 };
+    const over = { state: "stopped" as const };
     show([
       lane("1", { title: "#4211", turns: 4 }, { ring: "waiting", card: question("Include the end date?") }),
       lane("2", { title: "#4215" }, { ring: "waiting", status: "Surface" }),
-      lane("3", { title: "#4216", error: "killed", exitCode: 1, workLeft: left, turns: 2 }, stopped),
-      lane("4", { title: "#4217", error: "no such folder" }, stopped),
-      lane("5", { title: "#4218" }, stopped),
+      lane("3", { title: "#4216", ...over, error: "killed", exitCode: 1, workLeft: left, turns: 2 }, stopped),
+      lane("4", { title: "#4217", ...over, error: "no such folder" }, stopped),
+      lane("5", { title: "#4218", ...over }, stopped),
+      // Claude Code ended by itself, or doesn't answer, in a process that main still runs.
+      lane("6", { title: "#4219" }, stopped),
+      lane("7", { title: "#4220" }, { ...stopped, unreachable: true }),
     ]);
     expect(line("#4211")).toBe("Asks: Include the end date? · 4 turns");
     expect(line("#4215")).toBe("Surface");
     expect(line("#4216")).toBe("The session's process ended · 2 turns · 3 files not committed");
     expect(line("#4217")).toBe("The session didn't start");
     expect(line("#4218")).toBe("You stopped it");
-    const rings = [...screen.getByRole("region", { name: "Stopped · 3" }).querySelectorAll("[data-state]")];
-    expect(rings.map((r) => r.getAttribute("data-state"))).toEqual(["error", "error", "idle"]);
+    expect(line("#4219")).toBe("The session's process ended");
+    expect(line("#4220")).toBe("MoonVane can't reach it");
+    const rings = [...screen.getByRole("region", { name: "Stopped · 5" }).querySelectorAll("[data-state]")];
+    expect(rings.map((r) => r.getAttribute("data-state"))).toEqual(["error", "error", "idle", "error", "error"]);
   });
 
   it("says that it has no sessions, and where those it proposes are", () => {
@@ -144,9 +150,8 @@ describe("CoordinatorOverview", () => {
       readOnly: false,
       coordinator: true as const,
     };
-    const usage = { ...EMPTY_USAGE, tokens: { input: 1200, output: 800, cacheRead: 3000, cacheWrite: 100 } };
     const lanes = ["1", "2", "3"].map((id) => lane(id, { title: id }, working));
-    show(lanes, { usage, settings: { ...settings, models: [{ ...sonnet, efforts: ["low"] }] } });
+    show(lanes, { settings: { ...settings, models: [{ ...sonnet, efforts: ["low"] }] } }, 5100);
     expect(line("Coordinator")).toBe("5k tokens · Sonnet · low");
     const running = screen.getByRole("progressbar", { name: "Sessions running" });
     expect(running.getAttribute("aria-valuetext")).toBe("3 of 3");

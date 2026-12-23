@@ -69,6 +69,8 @@ export type OpenSession = {
   begunAt: number | null;
   /** The turns it has run, a `! <cmd>` too. */
   turns: number;
+  /** The tokens its turns took. */
+  tokens: number;
 };
 
 /**
@@ -139,6 +141,8 @@ export type SessionInfo = {
   begunAt?: number;
   /** The turns it has run, a `! <cmd>` too, kept across restarts and launches; absent for none. */
   turns?: number;
+  /** The tokens its turns took, kept as they are; absent for none. */
+  tokens?: number;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -265,6 +269,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   brief: null,
   begunAt: null,
   turns: 0,
+  tokens: 0,
 };
 
 /** Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file. */
@@ -490,6 +495,7 @@ export class Sessions {
       brief,
       begunAt,
       turns,
+      tokens,
     } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
@@ -511,6 +517,7 @@ export class Sessions {
         ...(startedBy !== null ? { startedBy } : {}),
         ...(begunAt !== null ? { begunAt } : {}),
         ...(turns > 0 ? { turns } : {}),
+        ...(tokens > 0 ? { tokens } : {}),
       },
       child: null,
       stopping: false,
@@ -663,6 +670,7 @@ export class Sessions {
       brief: e.brief,
       begunAt: e.info.begunAt ?? null,
       turns: e.info.turns ?? 0,
+      tokens: e.info.tokens ?? 0,
     }));
   }
 
@@ -1006,6 +1014,10 @@ export class Sessions {
     if (msg.type === "turn" || msg.type === "idle") entry.turning = msg.type === "turn";
     if (msg.type === "turn") {
       entry.info = { ...entry.info, turns: (entry.info.turns ?? 0) + 1 };
+      this.changed();
+    }
+    if (msg.type === "spent") {
+      entry.info = { ...entry.info, tokens: (entry.info.tokens ?? 0) + msg.tokens };
       this.changed();
     }
     if (msg.type === "work") this.onWork(entry);

@@ -27,7 +27,7 @@
   align-self: center;
   fill: none;
   stroke: var(--fg-2);
-  stroke-width: var(--stroke-3);
+  stroke-width: var(--stroke-icon);
   stroke-linejoin: round;
 }
 .kd-works-in-folder > strong {

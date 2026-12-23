@@ -96,13 +96,18 @@ export function connectHostPort(
   on: { plan: () => void; context: (msg: ContextMsg) => void },
 ): void {
   let reported = 0;
+  let counted = 0;
   const client: SessionClient<SessionServerMsg> = {
     send: (msg) => {
       for (const out of hostMsgsOf(msg)) port.postMessage(out);
       if (msg.type !== "usage" || msg.usage.costUsd === reported) return;
       const usd = msg.usage.costUsd > reported ? msg.usage.costUsd - reported : msg.usage.costUsd;
       reported = msg.usage.costUsd;
-      if (usd > 0) port.postMessage({ type: "spent", usd });
+      const { input, output, cacheRead, cacheWrite } = msg.usage.tokens;
+      const total = input + output + cacheRead + cacheWrite;
+      const tokens = total >= counted ? total - counted : total;
+      counted = total;
+      if (usd > 0) port.postMessage({ type: "spent", usd, tokens });
     },
   };
   hub.connect(client);

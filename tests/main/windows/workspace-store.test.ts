@@ -33,6 +33,7 @@ const A: OpenSession = {
   startedBy: null,
   begunAt: null,
   turns: 0,
+  tokens: 0,
   brief: null,
 };
 
@@ -141,6 +142,7 @@ describe("WorkspaceStore", () => {
         startedBy: null,
         begunAt: null,
         turns: 0,
+        tokens: 0,
         brief: null,
       },
       {
@@ -162,6 +164,7 @@ describe("WorkspaceStore", () => {
         startedBy: 2,
         begunAt: 1_781_500_000_000,
         turns: 6,
+        tokens: 5200,
         brief: "Fix the dates.",
       },
       {
@@ -183,6 +186,7 @@ describe("WorkspaceStore", () => {
         startedBy: null,
         begunAt: null,
         turns: 0,
+        tokens: 0,
         brief: null,
       },
     ];
@@ -253,6 +257,7 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"brief":1}]', /brief is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"begunAt":"now"}]', /begunAt is not a time/],
       ['[{"cwd":"/a","resume":null,"mode":null,"turns":null}]', /turns is not a number/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"tokens":"many"}]', /tokens is not a number/],
       ['[{"cwd":"/a","resume":null,"mode":null,"item":{"id":9108}}]', /named by its organization/],
     ];
     for (const [content, pattern] of cases) {

@@ -92,8 +92,8 @@ export type HostMsg =
   /** Whether a shell, subagent or workflow runs beside the turns, whenever that changes: it can outlive its turn. */
   | { type: "background"; running: boolean }
   | { type: "trust"; cwd: string; fingerprint: string }
-  /** Spend since the last report, in dollars at API prices: main adds it to the day's total. */
-  | { type: "spent"; usd: number }
+  /** Spend since the last report, in dollars at API prices, which main adds to the day's total, and the tokens it bought. */
+  | { type: "spent"; usd: number; tokens: number }
   /** Claude called phase_done: main checks the phase the session runs, if it runs a plan's. */
   | { type: "phase-done" }
   /** Claude itself got something to do: a turn of its own or a message in one, where `turn` is also a `! <cmd>`. */
@@ -218,9 +218,10 @@ export type PoolMainMsg =
 export type PoolHostMsg =
   { type: "log"; id: string; stream: "stdout" | "stderr"; text: string } | { type: "exit"; id: string; code: number };
 
-/** A turn's spend, in dollars: a positive, finite number, or not a message at all. */
-function spentOf(usd: unknown): HostMsg | null {
-  return typeof usd === "number" && Number.isFinite(usd) && usd > 0 ? { type: "spent", usd } : null;
+/** A turn's spend: positive, finite dollars and a finite number of tokens, or not a message at all. */
+function spentOf(usd: unknown, tokens: unknown): HostMsg | null {
+  if (typeof usd !== "number" || !Number.isFinite(usd) || usd <= 0) return null;
+  return typeof tokens === "number" && Number.isFinite(tokens) && tokens >= 0 ? { type: "spent", usd, tokens } : null;
 }
 
 function sentOf(text: unknown): HostMsg | null {
@@ -402,7 +403,7 @@ const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set(["ready", "turn", "idle"
 /** The messages of one type each, by that type. */
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
   ["sent", (m) => sentOf(m.text)],
-  ["spent", (m) => spentOf(m.usd)],
+  ["spent", (m) => spentOf(m.usd, m.tokens)],
   ["trust", trustOf],
   ["asked", askedOf],
   ["background", (m) => backgroundOf(m.running)],

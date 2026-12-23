@@ -1,7 +1,6 @@
 // What a coordinator's overview says (plan CO3), from what main and each session already report: its sessions in groups,
 // a line for each, and the figures of the whole piece of work. No turn is spent on any of it.
 
-import type { UsageInfo } from "@moonvane/core/protocol";
 import { summaryOf } from "../../shared/cards.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import type { SessionSnapshot } from "../session/session-views.js";
@@ -32,9 +31,12 @@ export const groupsOf = (members: readonly SessionSnapshot[]): Group[] =>
     (g) => g.members.length > 0,
   );
 
-/** A session's ring, with the cross a row in the sidebar has no room to explain: its process ended by itself. */
+/** Whether a stopped session was stopped by you. Main lists one whose Claude Code ended by itself as running still. */
+const byYou = ({ state, error }: SessionSnapshot["info"]) => state === "stopped" && error === undefined;
+
+/** A session's ring, with the cross a row in the sidebar has no room to explain: it stopped by itself. */
 export const ringOf = ({ ring, status, info }: SessionSnapshot): RingState =>
-  status === "Stopped" && info.error !== undefined ? "error" : ring;
+  status === "Stopped" && !byYou(info) ? "error" : ring;
 
 function cut(task: string): string {
   const line = task.replace(/\s+/g, " ").trim();
@@ -48,9 +50,10 @@ function checkedWords({ checked }: SessionSnapshot["info"]): string | null {
   return checked.tests === "failed" ? "the last test run failed" : "no tests run since the last edit";
 }
 
-function stoppedWords({ error, exitCode }: SessionSnapshot["info"]): string {
-  if (error === undefined) return "You stopped it";
-  return exitCode === undefined ? "The session didn't start" : "The session's process ended";
+function stoppedWords({ info, unreachable }: SessionSnapshot): string {
+  if (byYou(info)) return "You stopped it";
+  if (info.state === "stopped" && info.exitCode === undefined) return "The session didn't start";
+  return info.state !== "stopped" && unreachable ? "MoonVane can't reach it" : "The session's process ended";
 }
 
 /** The line under a session's name: what it does, asks or how it ended, then its counts. */
@@ -65,7 +68,7 @@ export function lineOf(session: SessionSnapshot): string {
       card === null ? status : card.kind === "question" ? `Asks: ${summaryOf(card)}` : summaryOf(card),
       turns,
     ],
-    Stopped: () => [stoppedWords(info), turns, left?.files ? `${counted(left.files, "file")} not committed` : null],
+    Stopped: () => [stoppedWords(session), turns, left?.files ? `${counted(left.files, "file")} not committed` : null],
     "Ready for review": () => [
       checkedWords(info),
       changed,
@@ -97,8 +100,5 @@ export function sinceWords(members: readonly SessionSnapshot[], now: number): st
   return `Since ${new Date(first).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
 }
 
-/** "5k tokens": what a session's turns took. */
-export function tokensWords({ tokens }: UsageInfo): string {
-  const n = tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite;
-  return `${n < 1000 ? n : `${Math.round(n / 1000)}k`} tokens`;
-}
+/** "5k tokens". */
+export const tokensWords = (n: number) => `${n < 1000 ? n : `${Math.round(n / 1000)}k`} tokens`;

@@ -272,6 +272,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     brief = null,
     begunAt = null,
     turns = 0,
+    tokens = 0,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -301,15 +302,21 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     startedBy: placeOf(startedBy, file),
     // Files written before a coordinator could start sessions have no brief.
     brief: textOf(brief, "brief is not text", file),
-    ...ranOf(begunAt, turns, file),
+    ...ranOf(begunAt, turns, tokens, file),
   };
 }
 
-/** When a coordinator started a session, and the turns it ran; files written before those were kept have neither. */
-function ranOf(begunAt: unknown, turns: unknown, file: string): Pick<OpenSession, "begunAt" | "turns"> {
+/** When a coordinator started a session, and the turns and tokens it ran; files from before those were kept have none. */
+function ranOf(
+  begunAt: unknown,
+  turns: unknown,
+  tokens: unknown,
+  file: string,
+): Pick<OpenSession, "begunAt" | "turns" | "tokens"> {
   if (begunAt !== null && typeof begunAt !== "number") throw new Error(`${file}: a session's begunAt is not a time`);
   if (typeof turns !== "number") throw new Error(`${file}: a session's turns is not a number`);
-  return { begunAt, turns };
+  if (typeof tokens !== "number") throw new Error(`${file}: a session's tokens is not a number`);
+  return { begunAt, turns, tokens };
 }
 
 /** What a coordinator's sessions start with; files written before coordinators, and every other session, have none. */

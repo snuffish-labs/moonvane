@@ -58,8 +58,8 @@ export const beforeCoordinator: BridgeData = {
 /** What shop-web's folder says to the strip over its coordinator. */
 const worksIn = { branch: "main", remote: "Azure DevOps" };
 
-/** The coordinator's settings, and `tokens` its turns took: what the overview's last card says of it. */
-function coordinating(tokens: number) {
+/** The coordinator's settings, as the overview's last card says them. */
+function coordinating() {
   const sonnet = {
     value: "sonnet",
     displayName: "Sonnet",
@@ -69,7 +69,7 @@ function coordinating(tokens: number) {
   };
   return {
     settings: { model: "sonnet", effort: "low", mode: "auto", models: [sonnet], readOnly: false, coordinator: true },
-    usage: { ...loginHello.usage, model: "claude-sonnet-5-5", tokens: { ...loginHello.usage.tokens, input: tokens } },
+    usage: { ...loginHello.usage, model: "claude-sonnet-5-5" },
   };
 }
 
@@ -130,7 +130,7 @@ export function briefedSessions(startedAt: number): BridgeData {
   return {
     ...beforeCoordinator,
     sessions: [
-      { ...open, id: "2", title: "Coordinator · shop-web", coordinator: { mode: null, model: null } },
+      { ...open, id: "2", title: "Coordinator · shop-web", coordinator: { mode: null, model: null }, tokens: 5000 },
       ...members.map(({ title, task, turns }, i) => ({
         ...{ ...open, id: String(i + 3), title, task, turns, startedBy: "2", begunAt: startedAt },
       })),
@@ -139,7 +139,7 @@ export function briefedSessions(startedAt: number): BridgeData {
     worksIn,
     said: {
       "1": [loginHello],
-      "2": [{ ...workingHello("2", asked("goal", COORDINATE_GOAL), []), ...coordinating(5000) }],
+      "2": [{ ...workingHello("2", asked("goal", COORDINATE_GOAL), []), ...coordinating() }],
       ...Object.fromEntries(
         members.map(({ brief, files }, i) => {
           const id = String(i + 3);
@@ -194,6 +194,7 @@ export function proposesSessions(): BridgeData {
       {
         ...{ id: "2", title: "Coordinator · shop-web", cwd: WEB, state: "running", startedAt },
         coordinator: { mode: null, model: null },
+        tokens: 3000,
       },
       login,
     ],
@@ -203,7 +204,7 @@ export function proposesSessions(): BridgeData {
       "1": [loginHello],
       "2": [
         {
-          ...{ ...loginHello, ...coordinating(3000), threadId: "2", busy: true, context },
+          ...{ ...loginHello, ...coordinating(), threadId: "2", busy: true, context },
           ...{ messages: [goal, answer], cards: [proposal] },
         },
       ],
