@@ -4,7 +4,7 @@
 
 import { existsSync } from "node:fs";
 import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed, WorkItemKey } from "@moonvane/azure-devops/protocol";
-import { type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@moonvane/core/protocol";
+import { type ChatQuestion, type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import type { HandoffLink } from "../plans/handoffs.js";
 
@@ -77,6 +77,8 @@ export type SessionInfo = {
   pull?: ReviewPull;
   /** Your own pull request it works on, kept across restarts and launches; absent for any other session. */
   own?: ReviewPull;
+  /** What Claude asks in the chat and waits to hear on; absent while it asks nothing there. */
+  asked?: ChatQuestion;
   /** A push came to that pull request, and you haven't opened the session since. */
   push?: ReviewPush;
   /** Claude is reading a push for it now. */
@@ -735,7 +737,7 @@ export class Sessions {
   }
 
   private spawn(entry: Entry): Promise<void> {
-    const { exitCode: _code, error: _error, readingPush: _reading, ...info } = entry.info;
+    const { exitCode: _code, error: _error, readingPush: _reading, asked: _asked, ...info } = entry.info;
     const { id, cwd } = info;
     entry.stopping = false;
     entry.telling = null;
@@ -821,6 +823,17 @@ export class Sessions {
     });
   }
 
+  /** How the session's work goes: its turns, what Claude said of them, and what it asks at their end. */
+  private onProgress(entry: Entry, msg: HostMsg): void {
+    if (msg.type === "turn" || msg.type === "idle") entry.turning = msg.type === "turn";
+    if (msg.type === "work") this.onWork(entry);
+    if (msg.type === "work-done") entry.claimed = true;
+    if (msg.type !== "asked") return;
+    const { asked: _, ...info } = entry.info;
+    entry.info = msg.asked ? { ...info, asked: msg.asked } : info;
+    this.changed();
+  }
+
   private onHostMessage(entry: Entry, child: SessionProcess, data: unknown, onReady: () => void): void {
     const { id } = entry.info;
     if (this.entries.get(id) !== entry || entry.child !== child) return;
@@ -839,9 +852,7 @@ export class Sessions {
       this.changed();
     }
     if (msg.type === "told") this.onTold(entry, msg.id);
-    if (msg.type === "turn" || msg.type === "idle") entry.turning = msg.type === "turn";
-    if (msg.type === "work") this.onWork(entry);
-    if (msg.type === "work-done") entry.claimed = true;
+    this.onProgress(entry, msg);
     if (msg.type === "ready") {
       onReady();
       if (entry.info.state !== "running") return;

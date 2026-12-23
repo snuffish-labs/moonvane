@@ -2,6 +2,7 @@ import type { Discussion, ExplainedBuild, FailedStep, NewComment } from "@moonva
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
+  type AskedInChat,
   type PastAsk,
   pushWords,
   quickSurfaceReply,
@@ -23,6 +24,7 @@ import { CardView } from "../chat/Cards.js";
 import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
+import { Asked, type AskedEntry, askedEntry } from "./Asked.js";
 import { type BuildEntry, BuildView, buildEntry, buildWords, fixable, logUrl } from "./Build.js";
 import { Earlier } from "./Earlier.js";
 import { type MentionEntry, MentionView, mentionEntry } from "./Mention.js";
@@ -38,15 +40,18 @@ const ORDER_LABEL: Record<QueueOrder, string> = {
 const placeOf = (c: NewComment) =>
   c.path === null ? "" : c.line ? `${c.path.slice(c.path.lastIndexOf("/") + 1)}:${c.line}` : c.path;
 
-/** What Needs you walks through: the sessions' cards, then the mentions and the failed builds. */
-export type Entry = Waiting | MentionEntry | BuildEntry;
+type CardEntry = Waiting | MentionEntry | BuildEntry;
+/** What Needs you walks through: the sessions' cards, then the mentions, the failed builds and what Claude asked in the chats. */
+export type Entry = CardEntry | AskedEntry;
+const isAsked = (item: Entry): item is AskedEntry => "asked" in item;
 type Kind = Entry["card"]["kind"];
 
 export const entriesOf = (
   waiting: readonly Waiting[],
   mentions: readonly Discussion[],
   builds: readonly ExplainedBuild[],
-): readonly Entry[] => [...waiting, ...mentions.map(mentionEntry), ...builds.map(buildEntry)];
+  asked: readonly AskedInChat[],
+): readonly Entry[] => [...waiting, ...mentions.map(mentionEntry), ...builds.map(buildEntry), ...asked.map(askedEntry)];
 
 /** What a card asks for, as its row and the open card's head name it (board C-queue). */
 const KIND: Record<Kind, string> = {
@@ -58,6 +63,7 @@ const KIND: Record<Kind, string> = {
   surface: "Surface",
   mention: "Mention",
   build: "Build",
+  asked: "Asked",
 };
 
 /**
@@ -223,7 +229,7 @@ function OpenAskBody({
 
 /** The open card, by what it is; `skip` is null with nothing to skip to. */
 function OpenBody(props: {
-  item: Entry;
+  item: CardEntry;
   covered: boolean;
   mac: boolean;
   skip: (() => void) | null;
@@ -265,6 +271,13 @@ const buildLegend = (build: ExplainedBuild, mac: boolean): [string[], string][] 
   [["O"], "open the log"],
 ];
 
+/** Needs you's keys while a question from a chat is open: it is answered there. */
+const ASKED_LEGEND: [string[], string][] = [
+  [["J", "K"], "move"],
+  [["S"], "skip"],
+  [["↵"], "answer in the chat"],
+];
+
 /** Needs you's keys, as the row under the cards lists them. */
 const legendOf = (mac: boolean): [string[], string][] => [
   [["J", "K"], "move"],
@@ -278,6 +291,7 @@ const legendOf = (mac: boolean): [string[], string][] => [
 
 function legendFor(item: Entry | undefined, mac: boolean): [string[], string][] {
   if (item && "build" in item) return buildLegend(item.build, mac);
+  if (item && isAsked(item)) return ASKED_LEGEND;
   return item && "mention" in item ? MENTION_LEGEND : legendOf(mac);
 }
 
@@ -301,6 +315,7 @@ const CHIP: Record<Kind, Filter> = {
   surface: "screens",
   mention: "devops",
   build: "devops",
+  asked: "questions",
 };
 
 /** Whether the filter shows the card, or an earlier ask of its kind. */
@@ -346,6 +361,10 @@ interface NeedsYouProps {
   mentions: readonly Discussion[];
   /** The failed builds on your branches (plan DO17), after the mentions until a later one passes. */
   builds: readonly ExplainedBuild[];
+  /** What Claude asked in the chats (plan AW2), after the builds until its session gets a message. */
+  asked: readonly AskedInChat[];
+  /** Shows a session with its message box focused, to answer what Claude asked there. */
+  onAnswerInChat: (sessionId: string) => void;
   /** Has home start a session that fixes a build, from its failed step. */
   onFix: (build: ExplainedBuild, step: FailedStep) => void;
   /** Why some of them may be missing, or null. */
@@ -394,19 +413,19 @@ interface NeedsYouProps {
   onReopen: (claudeSession: string) => void;
 }
 
-function wordsOf(item: Entry): string {
+function wordsOf(item: CardEntry): string {
   if ("build" in item) return buildWords(item.build);
   return "mention" in item ? `${item.mention.comment.author.name}: ${item.mention.comment.text}` : summaryOf(item.card);
 }
 
 /** What the card's way out of Needs you is called, and its key. */
-function wayOf(item: Entry): { label: string; keys: string } {
+function wayOf(item: CardEntry): { label: string; keys: string } {
   if ("build" in item) return { label: "Open the log", keys: "O" };
   return { label: "mention" in item ? "Open the item" : "Show session", keys: "↵" };
 }
 
 /** When the card began to wait. */
-function sinceOf(item: Entry): number {
+function sinceOf(item: CardEntry): number {
   if ("build" in item) return Date.parse(item.build.finished);
   return "mention" in item ? Date.parse(item.mention.comment.created) : item.since;
 }
@@ -430,6 +449,8 @@ export function NeedsYou(props: NeedsYouProps) {
     queue,
     mentions,
     builds,
+    asked,
+    onAnswerInChat,
     buildsTrouble,
     onFix,
     onOpenItem,
@@ -456,8 +477,8 @@ export function NeedsYou(props: NeedsYouProps) {
     earlier,
     onReopen,
   } = props;
-  const waited = (item: Entry) => ageOf(Math.max(0, now - sinceOf(item)));
-  const about = (item: Entry) => {
+  const waited = (item: CardEntry) => ageOf(Math.max(0, now - sinceOf(item)));
+  const about = (item: CardEntry) => {
     if ("build" in item) return item.build.branch;
     return "mention" in item ? `#${item.mention.id}` : sessionName(item.sessionId);
   };
@@ -465,12 +486,14 @@ export function NeedsYou(props: NeedsYouProps) {
     (item: Entry) => {
       if ("build" in item) window.open(logUrl(item.build), "_blank", "noopener");
       else if ("mention" in item) onOpenItem(item.mention);
+      else if (isAsked(item)) onAnswerInChat(item.asked.sessionId);
       else onShowSession(item.sessionId);
     },
-    [onOpenItem, onShowSession],
+    [onOpenItem, onAnswerInChat, onShowSession],
   );
-  const entries = useMemo(() => entriesOf(queue, mentions, builds), [queue, mentions, builds]);
+  const entries = useMemo(() => entriesOf(queue, mentions, builds, asked), [queue, mentions, builds, asked]);
   const shown = useMemo(() => filtered(entries, filter), [entries, filter]);
+  const cards = shown.filter((item): item is CardEntry => !isAsked(item));
   const section = useRef<HTMLElement>(null);
   const current = shownCard(shown, open);
   // J, K and S open a card in place without moving focus, so nothing else would bring it into sight.
@@ -604,7 +627,7 @@ export function NeedsYou(props: NeedsYouProps) {
       {entries.length > 0 && shown.length === 0 && (
         <p className="kd-needs-empty">Nothing here. {entries.length} waiting under All.</p>
       )}
-      {shown.map((item) =>
+      {cards.map((item) =>
         item === current ? (
           <ContextMenu
             key={item.card.id}
@@ -666,6 +689,15 @@ export function NeedsYou(props: NeedsYouProps) {
         ),
       )}
       {buildsTrouble && <p className="kd-needs-empty">Some failed builds may be missing. {buildsTrouble}</p>}
+      <Asked
+        entries={shown.filter(isAsked)}
+        open={current?.card.id}
+        sessionName={sessionName}
+        now={now}
+        onOpen={onOpen}
+        onAnswer={onAnswerInChat}
+        skip={shown.length > 1 ? skip : null}
+      />
       {pushes.length > 0 && (
         <section className="kd-needs-pulls" aria-label="Your reviews">
           <h2 className="kd-needs-pulls-title">Your reviews</h2>

@@ -8,6 +8,7 @@ import { copyShots } from "../../scripts/docs-screenshots.ts";
 const PICTURES = [
   ["home", "compare/build/New-session"],
   ["needs-you", "compare/build/C-queue"],
+  ["needs-you-asked", "compare/build/AW-asked"],
   ["chat", "compare/build/CT-open"],
   ["review", "compare/build/V-Review"],
   ["pr-inbox", "compare/build/PL-list"],

@@ -9,7 +9,7 @@ import type {
   FailedBuild,
   ReviewPush,
 } from "@moonvane/azure-devops/protocol";
-import type { Card, WaitingScreen, WaitingSurface } from "@moonvane/core/protocol";
+import type { Card, ChatQuestion, WaitingScreen, WaitingSurface } from "@moonvane/core/protocol";
 
 /** A vc screen waiting for the user's pick, as Needs you holds it beside the cards. */
 export type ScreenAsk = WaitingScreen & { kind: "screen" };
@@ -85,6 +85,9 @@ export function buildsTrouble(read: Builds): string | null {
 
 /** A failed build's id among Needs you's cards; its failed jobs can run again under the same number. */
 export const buildId = (b: FailedBuild) => `build:${b.organization}/${b.project}/${b.id}/${b.finished}`;
+
+/** A question Claude asked as plain text in a session's chat, which waits for a message to that session (decision 0064). */
+export type AskedInChat = ChatQuestion & { sessionId: string };
 
 /** A push to the pull request a review session is for, which waits for you to open the session. */
 export type WaitingPush = { sessionId: string; name: string; push: ReviewPush };

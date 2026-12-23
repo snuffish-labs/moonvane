@@ -3,11 +3,12 @@
 import { BASH_FLAG, type BashResult } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { RingState } from "../../ui/components/StatusRing.js";
+import { clock } from "../clock.js";
 import { endedTitle } from "./EndedEarly.js";
 import { splitFences } from "./fences.js";
 import type { News } from "./Missed.js";
 import { openingText } from "./markdown-profiles.js";
-import { clock, lasted, stoppedBeforeAnswer, type Turn, toolResults } from "./turn.js";
+import { lasted, stoppedBeforeAnswer, type Turn, toolResults } from "./turn.js";
 import { filesChanged, turnParts } from "./turn-steps.js";
 import { commandProblem, parseSurfaceChatMessage, textOf } from "./UserMessage.js";
 

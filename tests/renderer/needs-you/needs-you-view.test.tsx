@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
 import type { Discussion, ExplainedBuild, NewComment } from "@moonvane/azure-devops/protocol";
-import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  type AskedInChat,
   type PastAsk,
   quickSurfaceReply,
   summaryOf,
@@ -65,6 +66,8 @@ function NeedsYou(
     | "mac"
     | "mentions"
     | "builds"
+    | "asked"
+    | "onAnswerInChat"
     | "buildsTrouble"
     | "onFix"
     | "onOpenItem"
@@ -79,6 +82,8 @@ function NeedsYou(
     onReopen?: (claudeSession: string) => void;
     mentions?: Discussion[];
     builds?: ExplainedBuild[];
+    asked?: AskedInChat[];
+    onAnswerInChat?: (sessionId: string) => void;
     buildsTrouble?: string | null;
     onFix?: (b: ExplainedBuild) => void;
     onOpenItem?: (d: Discussion) => void;
@@ -101,6 +106,8 @@ function NeedsYou(
       mac
       mentions={[]}
       builds={[]}
+      asked={[]}
+      onAnswerInChat={() => undefined}
       buildsTrouble={null}
       onFix={() => undefined}
       onOpenItem={() => undefined}
@@ -859,5 +866,61 @@ describe("a card's menu", () => {
     expect(screen.getByRole("button", { name: /^Answer/ }).textContent).toBe("AnswerCtrl↵");
     expect(document.querySelector(".kd-needs-legend")?.textContent).toContain("Ctrl↵ answer");
     expect(document.body.textContent).not.toContain("⌘");
+  });
+});
+
+const MINUTE = 60_000;
+const firstAsked: AskedInChat = {
+  sessionId: "1",
+  question: "Which work item may I use as a test?",
+  at: NOW - 130 * MINUTE,
+};
+const secondAsked: AskedInChat = { sessionId: "2", question: "A setting or a constant?", at: NOW - 34 * MINUTE };
+
+/** Needs you with the open card held as the window holds it. */
+function Held(props: { queue: Waiting[]; onAnswerInChat: (sessionId: string) => void }) {
+  const [card, setCard] = useState<string | null>(null);
+  const calls = { answer: vi.fn(), undo: vi.fn(), sessionName: name, onOpen: setCard };
+  return <NeedsYou asked={[firstAsked, secondAsked]} sending={[]} said="" open={card} {...calls} {...props} />;
+}
+
+describe("Asked in the chat", () => {
+  function open(queue: Waiting[]) {
+    const onAnswerInChat = vi.fn();
+    render(<Held queue={queue} onAnswerInChat={onAnswerInChat} />);
+    return onAnswerInChat;
+  }
+  const group = () => screen.getByRole("region", { name: "Asked in the chat" });
+  const answerButton = () => within(group()).queryByRole("button", { name: /^Answer/ });
+
+  it("stands under the cards with the question, its session, and when it was asked", () => {
+    open([approval]);
+    expect(within(group()).getByRole("heading").textContent).toBe("Asked in the chat · 2");
+    const card = document.getElementById("kd-needs-a") as HTMLElement;
+    expect(card.compareDocumentPosition(group()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(group().textContent).toContain("“Which work item may I use as a test?”");
+    expect(group().textContent).toMatch(/session 1 · asked .+ · waits 2h 10m/);
+    expect(group().textContent).toMatch(/session 2 · asked .+ · waits 34m/);
+    // The approval is the open card, so no question is open.
+    expect(answerButton()).toBeNull();
+  });
+
+  it("is walked with J, and ↵ or Answer goes to that session's chat", () => {
+    const onAnswerInChat = open([approval]);
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onAnswerInChat).toHaveBeenLastCalledWith("1");
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.click(answerButton() as HTMLElement);
+    expect(onAnswerInChat).toHaveBeenLastCalledWith("2");
+  });
+
+  it("shows under All and Questions only", () => {
+    open([]);
+    expect(answerButton()).not.toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /Approvals/ }));
+    expect(screen.queryByRole("region", { name: "Asked in the chat" })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /Questions/ }));
+    expect(answerButton()).not.toBeNull();
   });
 });

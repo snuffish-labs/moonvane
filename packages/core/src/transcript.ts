@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { type ContentPart, type StreamChunk, StreamProcessor, type UIMessage } from "@tanstack/ai";
+import { closingQuestion } from "./chat-question.js";
 import { notice, wentOnAfter } from "./history.js";
 import {
   BASH_FLAG,
   type BashResult,
+  type ChatQuestion,
   type ImageInput,
   STEERED_FLAG,
   TURN_FLAG,
@@ -12,6 +14,10 @@ import {
 } from "./protocol.js";
 
 const MESSAGE_LIMIT = 500;
+
+/** The last call or words in a message of Claude's; undefined when it has neither yet. */
+const lastPart = (m: UIMessage) =>
+  m.parts.findLast((p) => p.type === "tool-call" || (p.type === "text" && p.content.trim() !== ""));
 
 /**
  * The chat transcript of the app session, built by the same state machine the browser runs.
@@ -159,6 +165,23 @@ export class Transcript {
       if (text) return text;
     }
     return null;
+  }
+
+  /**
+   * What Claude's last reply asks, while it is the last thing in the chat: its turn is done, and nothing was sent
+   * after it. Like the chat's result line, a turn that ended on a tool call has no reply.
+   */
+  question(): ChatQuestion | null {
+    const all = this.proc.getMessages();
+    const at = all.findLastIndex((m) => m.role === "user" || (m.role === "assistant" && lastPart(m) !== undefined));
+    const last = all[at];
+    const part = last?.role === "assistant" ? lastPart(last) : undefined;
+    if (part?.type !== "text") return null;
+    const turn = all.slice(0, at).findLast((m) => m.role === "user" && !m.metadata?.[STEERED_FLAG]);
+    const info = turn?.metadata?.[TURN_FLAG] as TurnInfo | undefined;
+    if (info?.end !== "done" || info.endedAt === undefined) return null;
+    const question = closingQuestion(part.content);
+    return question === null ? null : { question, at: info.endedAt };
   }
 
   /** Plain JSON, safe to send over the WebSocket. */

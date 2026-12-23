@@ -267,9 +267,40 @@ export function focusPane(main: HTMLElement, step: -1 | 1): void {
   if (pane) focusIn(pane);
 }
 
-/** m under Space: the shown session's message box, with the caret at the end as ⌘L puts it. */
-export function focusMessageBox(main: HTMLElement): void {
-  const box = [...main.querySelectorAll<HTMLTextAreaElement>("textarea.kd-composer-box")].find(drawn);
+function focusBox(box: HTMLTextAreaElement | undefined): void {
   box?.focus();
   box?.setSelectionRange(box.value.length, box.value.length);
+}
+
+const messageBoxes = (main: HTMLElement) =>
+  [...main.querySelectorAll<HTMLTextAreaElement>("textarea.kd-composer-box")].filter(drawn);
+
+/** m under Space: the shown session's message box, with the caret at the end as ⌘L puts it. */
+export function focusMessageBox(main: HTMLElement): void {
+  focusBox(messageBoxes(main)[0]);
+}
+
+/**
+ * The same for `session`, just shown, whose box may not be drawn or take text yet. Esc or a focus the user moves
+ * meanwhile wins, as in `useViewFocus`.
+ */
+export function focusMessageBoxOf(main: HTMLElement, session: string): void {
+  const tryNow = () => {
+    const box = messageBoxes(main).find((b) => b.closest<HTMLElement>("[data-session]")?.dataset.session === session);
+    focusBox(box);
+    return box !== undefined && document.activeElement === box;
+  };
+  if (tryNow()) return;
+  const late = new MutationObserver(() => {
+    if (!idle(main) || tryNow()) stop();
+  });
+  const onEsc = (e: KeyboardEvent) => e.key === "Escape" && stop();
+  const timer = setTimeout(() => stop(), LATE_MS);
+  const stop = () => {
+    late.disconnect();
+    clearTimeout(timer);
+    window.removeEventListener("keydown", onEsc);
+  };
+  late.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "disabled"] });
+  window.addEventListener("keydown", onEsc);
 }
