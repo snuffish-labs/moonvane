@@ -78,17 +78,19 @@ interface FileRowProps {
   changed: boolean;
   /** Claude suggests a comment on the file. */
   suggested?: boolean | undefined;
+  /** The file is the one in view in the diffs. */
+  current?: boolean | undefined;
   onToggleViewed: () => void;
   /** A click on the row, beside its checkbox: go to the file in the diffs. */
   onPick: () => void;
 }
 
 export function FileRow(props: FileRowProps) {
-  const { status, name, path, title, adds, dels, viewed, changed, suggested, onToggleViewed, onPick } = props;
+  const { status, name, path, title, adds, dels, viewed, changed, suggested, current, onToggleViewed, onPick } = props;
   return (
     <div className="kd-file">
       <input type="checkbox" aria-label={`Viewed ${path}`} checked={viewed} onChange={onToggleViewed} />
-      <button type="button" className="kd-file-go" title={title} onClick={onPick}>
+      <button type="button" className="kd-file-go" title={title} aria-current={current || undefined} onClick={onPick}>
         <span className="kd-file-status">{status}</span>
         <span className="kd-file-name">{name}</span>
         {changed && <span className="kd-pill kd-file-changed">changed</span>}

@@ -428,6 +428,7 @@ export function ReviewView(props: ReviewProps) {
           files={
             <FileList
               files={files}
+              here={inView.file?.path}
               isViewed={(f) => isViewed(viewed, f)}
               isChanged={(f) => isChanged(viewed, f)}
               onToggleViewed={toggle}
@@ -441,7 +442,7 @@ export function ReviewView(props: ReviewProps) {
           rail={null}
           railShown={false}
         >
-          <div className="kd-review-main">
+          <div ref={inView.onShown} className="kd-review-main">
             <WithRuler file={inView.file} notes={drafts.map((d) => ({ ...d, kind: "draft" }))} whole={inView.whole}>
               <section
                 ref={diffs}

@@ -32,6 +32,8 @@ export function FilesProgress({ files, isViewed }: { files: FileDiff[]; isViewed
 
 type Props = {
   files: FileDiff[];
+  /** The path of the file in view in the diffs, which the list marks and follows. */
+  here: string | undefined;
   isViewed: (f: FileDiff) => boolean;
   isChanged: (f: FileDiff) => boolean;
   onToggleViewed: (f: FileDiff) => void;
@@ -49,7 +51,17 @@ type Props = {
  * The review's file column (board FT-session): how many are viewed, a filter, and the files as a tree with the generated
  * ones folded at its end, with Hide viewed at its foot. A click goes to the file.
  */
-export function FileList({ files, isViewed, isChanged, onToggleViewed, onPick, onOpen, filter, mac = isMac() }: Props) {
+export function FileList({
+  files,
+  here,
+  isViewed,
+  isChanged,
+  onToggleViewed,
+  onPick,
+  onOpen,
+  filter,
+  mac = isMac(),
+}: Props) {
   const [query, setQuery] = useState("");
   const [hideViewed, setHideViewed] = useState(false);
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
@@ -76,6 +88,7 @@ export function FileList({ files, isViewed, isChanged, onToggleViewed, onPick, o
       <div className="kd-review-files-list">
         <FileTree
           rows={rows}
+          here={here}
           onTurn={(row) => {
             if (query === "") setTurned(turn(turned, row.id));
           }}

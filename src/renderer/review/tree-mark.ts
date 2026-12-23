@@ -1,0 +1,50 @@
+// The mark on the file in view in a review's file tree (plan FT3): which row has it, and the list's scroll after it.
+
+import { type RefObject, useLayoutEffect, useRef } from "react";
+import { motionOn } from "../chat/motion.js";
+import type { Folder, Row } from "./tree.js";
+
+const inFolder = (folder: Folder, path: string): boolean =>
+  folder.inside.some((entry) => ("inside" in entry ? inFolder(entry, path) : entry.path === path));
+
+/** Which row stands for the file at `path`: its own, or the folded one that holds it; -1 while the list has neither. */
+export function rowOf(rows: readonly Row[], path: string | undefined): number {
+  if (path === undefined) return -1;
+  return rows.findIndex((row) => {
+    if (row.kind === "file") return row.file.path === path;
+    if (row.open) return false;
+    return row.kind === "folder" ? inFolder(row.folder, path) : row.files.some((f) => f.path === path);
+  });
+}
+
+/**
+ * Scrolls the list just enough to show row `at`, with one more past it, each time the file in view becomes another one.
+ * A list you scroll or fold yourself stays where you put it. The rows needn't be drawn: they all have one height.
+ */
+export function useKeptInSight(list: RefObject<HTMLUListElement | null>, at: number, path: string | undefined): void {
+  const opened = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `at` also changes as you fold rows, which moves no list.
+  useLayoutEffect(() => {
+    const glides = opened.current;
+    opened.current = true;
+    const rows = list.current;
+    const box = rows?.parentElement;
+    const height = rows?.querySelector<HTMLElement>(".kd-tree-row")?.offsetHeight;
+    // A hidden list has no height.
+    if (!rows || !box || !height || at < 0) return;
+    const pad = Number.parseFloat(getComputedStyle(rows).paddingTop);
+    const top = rows.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop + pad + at * height;
+    const over = top < box.scrollTop;
+    if (!over && top + height <= box.scrollTop + box.clientHeight) {
+      // The list may still be on its way to the last file, past this one: it stops here.
+      box.scrollTo({ top: box.scrollTop });
+      return;
+    }
+    // With the list's own room too, so that at its ends it is all the way there.
+    const past = height + pad;
+    box.scrollTo({
+      top: over ? top - past : top + height + past - box.clientHeight,
+      behavior: glides && motionOn() ? "smooth" : "auto",
+    });
+  }, [path]);
+}

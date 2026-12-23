@@ -193,6 +193,20 @@ export function useChapters<F extends { path: string }>(chapters: Chapter[] | nu
   return { lens, setLens, at, openAt: folded ? null : at, setAt, step, read, show, showAll, listed, chapter, onKey };
 }
 
+/**
+ * Opens the chapter of the file in view (`path`) each time the diffs move to another file. Until then one you folded
+ * stays folded, and one you opened to look in it stays open.
+ */
+export function useChapterInView(chapters: Chapter[] | null, path: string | undefined, open: (at: number) => void) {
+  const now = chapters ? path : undefined;
+  const [was, setWas] = useState<string>();
+  if (now === was) return;
+  // As it draws, so the list never shows the file's mark on a chapter that is about to open.
+  setWas(now);
+  const at = chapters?.findIndex((c) => c.paths.some((p) => p === now)) ?? -1;
+  if (at >= 0) open(at);
+}
+
 /** The review header's switch between the files and the chapters, while the read has chapters. */
 export function LensSwitch(props: {
   chapters: boolean;
