@@ -29,6 +29,7 @@ import { type PushRange, pullDiff, withLineEnds } from "./diff.js";
 import { askEnd, endKey, type PullEnd, type PullEnds, readEnds, writeEnds } from "./ends.js";
 import { type FirstRead, type FirstReadAsk, firstReadContext, firstReadOf, firstReadRequest } from "./first-read.js";
 import { FirstReads } from "./first-reads.js";
+import { type Follow, itemsOf, whenMerged, whenOpened } from "./follow.js";
 import { type PullRef, SignInRefused, Unreachable } from "./get.js";
 import { type ItemHistory, readHistory } from "./history.js";
 import { type GroupedPull, groupPulls, keepVote, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
@@ -149,12 +150,15 @@ import { readChanged } from "./work.js";
 import { type WorkCopy, workCopyFile } from "./work-copy.js";
 import {
   type Edit,
+  type Linked,
+  type LinkedPull,
   type Made,
   type Move,
   type Moved,
   type NewTasks,
   postChange,
   postComment,
+  postLink,
   postTasks,
   type ReplyTo,
   type Sent,
@@ -1065,8 +1069,36 @@ export class AzureDevOps {
     });
   }
 
+  /**
+   * What to do to the work items now that a session's pull request `pull` opened or was merged, `key` being the item it
+   * started from (plan DO16). `link`: you weren't asked to link it yet. Null when there is nothing left to do.
+   */
+  async follow(
+    key: WorkItemKey,
+    { pull, when, link }: Pick<Follow, "pull" | "when"> & { link: boolean },
+  ): Promise<Follow | null> {
+    const read = { item: (at: WorkItemKey) => this.item(at), states: (at: WorkItemKey) => this.itemStates(at) };
+    const follow =
+      when === "opened"
+        ? await whenOpened(key, pull, read)
+        : await whenMerged(
+            key,
+            { pull, link, linked: await this.withAuth((auth) => itemsOf(pull, auth, this.deps.fetch)) },
+            read,
+          );
+    return follow.changes.length > 0 ? follow : null;
+  }
+
+  // A write to Azure DevOps: only your Send on the card that shows the link sends it (decision 0059).
+  async link(key: WorkItemKey, pull: LinkedPull): Promise<Linked> {
+    return this.sendTo(key, "link", async () => {
+      const { item, auth } = await this.asYou(key);
+      return postLink(item, pull, auth, this.deps.fetch);
+    });
+  }
+
   /** Sends one change to an item at a time, and remembers when this sign-in may not. */
-  private async sendTo<T extends Sent | Moved | Made>(
+  private async sendTo<T extends Sent | Moved | Made | Linked>(
     key: WorkItemKey,
     what: string,
     go: () => Promise<T>,
