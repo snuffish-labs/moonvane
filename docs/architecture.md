@@ -126,7 +126,7 @@ detaches the hung handle and warns in the log so sibling sessions stay alive
 Code's turn, but only while one runs, then ends the CLI: a CLI still starting never answers an interrupt.
 Quitting stops every session, waits up to 3 s for them to exit, then disposes the shared pool process.
 The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. Closing the
-window quits. On macOS it asks first when a session is in a turn or a card waits for an answer
+window quits. On macOS it asks first when a session is in a turn, has background work or a card waits for an answer
 ([decision 0067](decisions/0067-closing-the-window-quits.md)).
 
 **Resuming.** Each host tells main which Claude Code session it runs. A restart forks the host with

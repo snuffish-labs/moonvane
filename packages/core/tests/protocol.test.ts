@@ -11,6 +11,7 @@ describe("protocol edge parsers", () => {
     expect(hostMsgOf({ type: "told", id: "c2" })).toEqual({ type: "told", id: "c2" });
     expect(hostMsgOf({ type: "turn" })).toEqual({ type: "turn" });
     expect(hostMsgOf({ type: "idle" })).toEqual({ type: "idle" });
+    expect(hostMsgOf({ type: "background", running: true })).toEqual({ type: "background", running: true });
     expect(hostMsgOf({ type: "phase-done" })).toEqual({ type: "phase-done" });
     expect(hostMsgOf({ type: "work" })).toEqual({ type: "work" });
     expect(hostMsgOf({ type: "work-done" })).toEqual({ type: "work-done" });
@@ -50,6 +51,7 @@ describe("protocol edge parsers", () => {
       { type: "session", id: 1 },
       { type: "told" },
       { type: "asked" },
+      { type: "background" },
       { type: "asked", asked: { question: "Which?" } },
       { type: "spent", usd: 0 },
       { type: "spent", usd: Number.NaN },

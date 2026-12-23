@@ -12,8 +12,8 @@ still running.
 ## Decision
 
 - **Closing the main window on macOS quits**, the same way ⌘Q does.
-- **It asks first when a session is busy:** one is in a turn, or its card waits for an answer. Cancel leaves the window
-  and the sessions as they are.
+- **It asks first when a session is busy:** one is in a turn, runs a shell, subagent or workflow in the
+  background, or its card waits for an answer. Cancel leaves the window and the sessions as they are.
 - **⌘Q doesn't ask**, as before. Closing the window on other systems quits without asking, as before.
 
 ## Consequences

@@ -271,6 +271,8 @@ export class Alerts {
   private known: ReadonlySet<string> = new Set();
   private notices = new Map<string, NoticeHandle>();
   private working = new Set<string>();
+  /** The sessions with a shell, subagent or workflow running beside their turns. */
+  private background = new Set<string>();
   private doneUnseen = false;
   private dockShown = "";
 
@@ -284,9 +286,9 @@ export class Alerts {
     return this.waiting.length + this.besideCards;
   }
 
-  /** How many sessions quitting would stop in their work: those in a turn, and those whose card waits for an answer. */
+  /** How many sessions quitting would stop in their work: those in a turn, with background work, or with a card that waits. */
   get busySessions(): number {
-    return new Set([...this.working, ...this.waiting.map((w) => w.sessionId)]).size;
+    return new Set([...this.working, ...this.background, ...this.waiting.map((w) => w.sessionId)]).size;
   }
 
   private get besideCards(): number {
@@ -384,13 +386,19 @@ export class Alerts {
     this.applyDock();
   }
 
+  /** A session's background work started, or the last of it ended. */
+  onBackground(sessionId: string, running: boolean): void {
+    if (running) this.background.add(sessionId);
+    else this.background.delete(sessionId);
+  }
+
   /**
-   * Drops non-running sessions from `working`, takes the pushes that wait for you to open a review, alerts for each new
+   * Drops non-running sessions from `working` and `background`, takes the pushes that wait for you to open a review, alerts for each new
    * one, and refreshes the badge, the Dock icon and the tray.
    */
   onSessionsChanged(list: readonly Pick<SessionInfo, "id" | "state" | "push">[]): void {
-    for (const id of [...this.working]) {
-      if (!list.some((s) => s.id === id && s.state === "running")) this.working.delete(id);
+    for (const ids of [this.working, this.background]) {
+      for (const id of [...ids]) if (!list.some((s) => s.id === id && s.state === "running")) ids.delete(id);
     }
     const wasEmpty = this.onlyDevOps;
     const before = new Set(this.pushes.map(pushKey));
