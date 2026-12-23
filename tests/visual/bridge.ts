@@ -10,6 +10,7 @@ import type {
   PullIteration,
   PullThread,
   PushRead,
+  ReplyDraft,
   SprintChoice,
   SprintFound,
   StandUp,
@@ -57,6 +58,8 @@ export type BridgeData = {
   items?: Record<number, WorkItemDetails>;
   /** Who changed what in some of them. */
   histories?: Record<number, ItemHistory>;
+  /** Claude's draft reply to each, by number. */
+  drafts?: Record<number, ReplyDraft>;
   /** What Claude found of the criteria of some of them, an hour or so ago. */
   checks?: Record<number, CriteriaCheck>;
   /** Where a work item can go; refused without it. */
@@ -385,7 +388,7 @@ export function installBridge(data: BridgeData): void {
       history: async ({ id }) => data.histories?.[id] ?? refused(),
       split: refused,
       createTasks: refused,
-      draft: refused,
+      draft: async ({ id }) => data.drafts?.[id] ?? refused(),
       sumUp: refused,
       organizations: async () => ["shop"],
       picture: refused,

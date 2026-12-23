@@ -188,3 +188,14 @@
 .kd-thread-comments .kd-write textarea {
   min-height: calc(2lh + 2 * var(--space-2) + 2 * var(--rule));
 }
+/* Claude's draft joins the comment that it answers. */
+.kd-thread-waits:has(+ li > .kd-write[data-claude]) {
+  margin-bottom: 0;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.kd-thread-waits + li > .kd-write[data-claude] {
+  margin-top: 0;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}

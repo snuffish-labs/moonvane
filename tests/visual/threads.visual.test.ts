@@ -214,6 +214,12 @@ it("shows the end of a long discussion, and pages through it with the focus in t
   await window.close();
 });
 
+const DRAFT = {
+  after: 4,
+  from: "orders.ts:18",
+  text: "In the customer’s. The order keeps the language they checked out in, so the email uses that and falls back to the shop’s.",
+};
+
 it("shows a reply to the discussion that waits", async () => {
   const items = Object.fromEntries(THREADS.map(({ id, title }) => [id, details(id, { title })]));
   for (const colorScheme of ["dark", "light"] as const) {
@@ -227,22 +233,28 @@ it("shows a reply to the discussion that waits", async () => {
       work,
       discussions: discussions(THREADS),
       items,
+      drafts: { 9012: DRAFT },
       diffs: [],
     } satisfies BridgeData);
     await window.goto(url);
     await windowReady(window);
     await window.keyboard.press("Control+Shift+d");
     await window.getByRole("tab", { name: /^Threads/ }).click();
-    await window.keyboard.press("r");
-    await window.keyboard.type(
-      "In the customer’s. The order keeps the language they checked out in, so the email uses that and falls back to the shop’s.",
-    );
+    const mode = colorScheme === "dark" ? "mocha" : "latte";
+    await window.getByRole("button", { name: "Draft with Claude" }).waitFor();
+    await window.keyboard.press("d");
+    await window.getByText("Claude's draft").waitFor();
+    await window.screenshot({ path: resolve(shots, `threads-draft-1440-${mode}.png`) });
+    await window.addScriptTag({ content: axe.source });
+    const results = (await window.evaluate("axe.run(document)")) as axe.AxeResults;
+    const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(serious.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
+    await window.keyboard.press("e");
     const post = window.getByRole("button", { name: "Post to #9012" });
     await expect.poll(() => post.isEnabled()).toBe(true);
     // All of it shows without scrolling to it.
     const [button, foot] = await Promise.all([post.boundingBox(), window.locator(".kd-work-foot").boundingBox()]);
     expect((button?.y ?? 0) + (button?.height ?? 0)).toBeLessThan(foot?.y ?? 0);
-    const mode = colorScheme === "dark" ? "mocha" : "latte";
     await window.screenshot({ path: resolve(shots, `threads-reply-1440-${mode}.png`) });
     await window.getByRole("button", { name: "Move the monthly payout report" }).click();
     await window.screenshot({ path: resolve(shots, `threads-more-1440-${mode}.png`) });

@@ -366,6 +366,7 @@ const FOOT: readonly (readonly [readonly string[], string, (readonly Keys[])?])[
   [["N"], "next that waits", ["threads"]],
   [["PgUp", "PgDn"], "scroll the discussion", ["threads"]],
   [["R"], "reply", ["threads"]],
+  [["D"], "draft with Claude", ["threads"]],
   [["X"], "not now, put back", ["threads"]],
   [["↵"], "open"],
   [["/"], "find", ["all"]],

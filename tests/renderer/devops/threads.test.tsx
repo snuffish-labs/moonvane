@@ -5,6 +5,7 @@ import type {
   Discussions,
   ItemComment,
   KnownItem,
+  ReplyDraft,
   ReplyTo,
   Sent,
   Work,
@@ -13,7 +14,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
@@ -95,11 +96,12 @@ function View(props: {
   onSetAside?: (thread: Discussion, aside: boolean) => void;
   item?: (key: { id: number }) => Promise<WorkItemDetails>;
   known?: () => Promise<KnownItem | null>;
+  draft?: () => Promise<ReplyDraft>;
   comment?: (key: { id: number }, reply: ReplyTo) => Promise<Sent>;
   onSignIn?: () => void;
 }) {
   const { discussions, onReadNow, onSetAside = () => {}, item = never, comment = never, onSignIn = vi.fn() } = props;
-  const { known = async () => null } = props;
+  const { known = async () => null, draft = never } = props;
   const [open, setOpen] = useState<readonly OpenItem[]>([]);
   const [at, setAt] = useState(DEVOPS_START);
   const items = {
@@ -116,7 +118,7 @@ function View(props: {
     history: vi.fn(),
     split: vi.fn(),
     createTasks: vi.fn(),
-    draft: vi.fn(),
+    draft,
     sumUp: vi.fn(),
   };
   return (
@@ -479,4 +481,105 @@ it("says that the item is an older read when it couldn't be read now", async () 
   const known = async () => ({ at: new Date(NOW - 2 * HOUR).toISOString(), item: details(1) });
   showReplies({ known, item: () => Promise.reject(new Error("answered 503")) });
   expect((await screen.findByRole("alert")).textContent).toMatch(/^This is the item as it was read .*answered 503/);
+});
+
+describe("Claude's draft", () => {
+  const from = { after: 2, from: "orders.ts:18" };
+  const text = "In the customer's.";
+  /** The tab with Item 1's draft asked for with D. */
+  async function drafting(draft: () => Promise<ReplyDraft>) {
+    const sent: string[] = [];
+    const onSetAside = vi.fn();
+    const comment = async (_: unknown, reply: ReplyTo): Promise<Sent> => {
+      sent.push(reply.text);
+      return { state: "sent" };
+    };
+    const becomes = showReplies({ draft, comment, onSetAside });
+    await screen.findByRole("button", { name: /^Draft with Claude/ });
+    fireEvent.keyDown(document.body, { key: "d" });
+    return { sent, onSetAside, becomes };
+  }
+
+  it("comes under the comment on D, and is sent only from the sheet", async () => {
+    let give = (_: ReplyDraft) => {};
+    const { sent, onSetAside } = await drafting(() => new Promise((resolve) => (give = resolve)));
+    expect(screen.getByRole("status").textContent).toBe("Claude is drafting a reply…");
+    // It comes also while you look at another.
+    goTo("Item 4");
+    await act(async () => give({ ...from, text }));
+    expect(screen.queryByText(text)).toBeNull();
+    goTo("Item 1");
+    expect(screen.getByRole("status").textContent).toBe("Claude's draft, from orders.ts:18. Only you see it.");
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^Not now/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /^Not now/ }));
+    expect(onSetAside).toHaveBeenCalledOnce();
+    fireEvent.click(row("Item 1"), { detail: 1 });
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Post to #1/ }).disabled).toBe(false),
+    );
+    fireEvent.keyDown(document.body, { key: "Enter", ctrlKey: true });
+    expect((await screen.findByRole("dialog")).textContent).toContain(text);
+    expect(sent).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+    await waitFor(() => expect(sent).toEqual([text]));
+    await waitFor(() => expect(field().value).toBe(""));
+  });
+
+  it("is edited with E, until you are done or it is gone", async () => {
+    await drafting(async () => ({ ...from, text }));
+    await screen.findByText(text);
+    fireEvent.keyDown(document.body, { key: "e" });
+    expect(document.activeElement).toBe(field());
+    expect(field().value).toBe(text);
+    expect(screen.getByText("#1 gets exactly this text, as you.")).toBeTruthy();
+    fireEvent.change(field(), { target: { value: `${text} Yes.` } });
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText(`${text} Yes.`)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Edit/ }));
+    fireEvent.change(field(), { target: { value: "" } });
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.change(field(), { target: { value: "No" } });
+    expect(screen.queryByText(/^Claude's draft/)).toBeNull();
+  });
+
+  it("never replaces what you write while Claude does", async () => {
+    let give = (_: ReplyDraft) => {};
+    await drafting(() => new Promise((resolve) => (give = resolve)));
+    field().focus();
+    fireEvent.change(field(), { target: { value: "Mine" } });
+    await act(async () => give({ ...from, text }));
+    expect(field().value).toBe("Mine");
+  });
+
+  it("says why it didn't come, and can be asked again", async () => {
+    const draft = vi.fn<() => Promise<ReplyDraft>>();
+    draft.mockRejectedValueOnce(new Error("out of usage")).mockResolvedValueOnce({ ...from, text });
+    await drafting(draft);
+    expect((await screen.findByRole("alert")).textContent).toBe("Claude couldn't draft a reply: out of usage");
+    fireEvent.click(screen.getByRole("button", { name: /^Draft with Claude/ }));
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  it("comes also when a read drops the discussion while Claude writes", async () => {
+    let give = (_: ReplyDraft) => {};
+    const { becomes } = await drafting(() => new Promise((resolve) => (give = resolve)));
+    becomes(ALL.slice(1));
+    await act(async () => give({ ...from, text }));
+    expect(within(screen.getByRole("region", { name: "Item 1" })).getByText(text)).toBeTruthy();
+  });
+
+  it("isn't called older when Claude knew a comment that doesn't show yet", async () => {
+    await drafting(async () => ({ ...from, after: 3, from: null, text }));
+    expect((await screen.findByText(/^Claude's draft/)).textContent).toBe("Claude's draft. Only you see it.");
+  });
+
+  it("says that it is older than the last comment", async () => {
+    await drafting(async () => ({ ...from, after: 1, from: null, text }));
+    expect((await screen.findByText(/^Claude's draft/)).textContent).toBe(
+      "Claude's draft, written before the last comment. Only you see it.",
+    );
+  });
 });
