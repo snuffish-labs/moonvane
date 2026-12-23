@@ -43,7 +43,7 @@ import {
 } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsIn, gapsOf } from "./gaps.js";
-import { generatedLast, isGenerated } from "./generated.js";
+import { isGenerated } from "./generated.js";
 import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { useHoveredName } from "./hovered-name.js";
 import { BinaryDiff } from "./ImageDiff.js";
@@ -57,6 +57,7 @@ import { WithRuler } from "./Ruler.js";
 import { backToWriting, commentOnSelection, copyCode, selectFrom, usePickRange } from "./range.js";
 import { SelectionComment } from "./SelectionComment.js";
 import { splitRows } from "./split.js";
+import { inListOrder } from "./tree.js";
 import { marked, marksOf, runsOf } from "./word-diff.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
@@ -293,8 +294,8 @@ export function ReviewView(props: ReviewProps) {
     );
   };
 
-  // In the file list's order: the generated files come last, so V and [ ] reach them after the rest.
-  const files = loaded.state === "ready" ? generatedLast(loaded.files) : [];
+  // In the file list's order, so V and [ ] go down it: folders before files, and the generated ones last.
+  const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
 
   const inView = useFileInView(files);
 

@@ -6,7 +6,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { fuzzyMatch } from "../fuzzy.js";
 import { useActiveInView, usePointerMoved } from "../in-view.js";
 import { isMac, modKey, typing, windowKey } from "../keys.js";
-import { STATUS } from "../review/FileList.js";
+import { STATUS } from "../review/FileTree.js";
 import { gapsOf } from "../review/gaps.js";
 import { isGenerated } from "../review/generated.js";
 import { errorText } from "../review/menus.js";

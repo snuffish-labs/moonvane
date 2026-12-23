@@ -25,7 +25,7 @@ import {
   scrolledHello,
   yoursHello,
 } from "./cart.js";
-import { beforeCoordinator, briefedSessions, COORDINATE_GOAL } from "./coordinator-data.js";
+import { beforeCoordinator, briefedSessions, COORDINATE_GOAL, proposesSessions } from "./coordinator-data.js";
 import { brokenLabels } from "./labels.js";
 import { fourPulls, missingList, orderDiffs, pullList, readingList } from "./pull-list-data.js";
 import { settingsStub } from "./settings-bridge.js";
@@ -1325,6 +1325,18 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("button", { name: /^Continue / }).waitFor();
     },
     data: beforeCoordinator,
+  },
+  {
+    board: "CO-proposes",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Start 3 sessions" }).waitFor();
+      await p.getByText("on Opus 5.5 · high").waitFor();
+    },
+    // Read as the page opens, so the card has waited a minute.
+    get data() {
+      return proposesSessions();
+    },
   },
   {
     board: "CO-session",

@@ -1408,7 +1408,7 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - ✓ **FT0.** The boards and this section
   ([#1390](https://github.com/snuffish-labs/moonvane/issues/1390)).
 
-- **FT1.** One tree in both reviews, drawn from a flat list of rows, boards `FT-session` and `FT-folders`
+- ✓ **FT1.** One tree in both reviews, drawn from a flat list of rows, boards `FT-session` and `FT-folders`
   ([#1391](https://github.com/snuffish-labs/moonvane/issues/1391)).
 
 - **FT2.** The row: the status ring, fixed columns and names cut in the middle, boards `FT-states` and `FT-narrow`
@@ -1445,7 +1445,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - ✓ **CO1.** Start a coordinator from New session, board `CO-new`
   ([#1335](https://github.com/snuffish-labs/moonvane/issues/1335)).
 
-- **CO2.** It proposes sessions, and you start them in worktrees, boards `CO-proposes` and `CO-session`
+- ✓ **CO2.** It proposes sessions, and you start them in worktrees, boards `CO-proposes` and `CO-session`
   ([#1336](https://github.com/snuffish-labs/moonvane/issues/1336)).
 
 - **CO3.** Its view: its sessions in the sidebar, where it works and the overview, board `CO-working`

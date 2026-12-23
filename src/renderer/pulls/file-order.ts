@@ -2,9 +2,8 @@
 
 import type { FileDiff } from "@moonvane/core";
 import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { generatedLast } from "../review/generated.js";
 import { IN_VIEW_AT } from "../review/in-view.js";
-import { inFolderOrder } from "./tree.js";
+import { inListOrder, type ListChapter, turn } from "../review/tree.js";
 
 /** Kept on this computer, so the next review and the next start list files the same way. */
 const STORE = "moonvane.pullFiles";
@@ -25,10 +24,15 @@ function placeIn(diffs: Element | null | undefined): { file: Element; top: numbe
 }
 
 /**
- * The order of the files `listed` in Files, which every open review shares. `suggested` is whether Claude's first read
- * gives them an order; without one they go by folder. The folders you folded are kept while the review is open.
+ * The order of the files `listed` in Files, which every open review shares. `suggested` is the chapters of Claude's first
+ * read, none when it has none; without a read there is no order to suggest, and the files go by folder. The rows you
+ * folded or opened are kept while the review is open.
  */
-export function useFileOrder(root: RefObject<HTMLElement | null>, listed: FileDiff[], suggested: boolean) {
+export function useFileOrder(
+  root: RefObject<HTMLElement | null>,
+  listed: FileDiff[],
+  suggested: readonly ListChapter[] | null,
+) {
   const reading = useRef<ReturnType<typeof placeIn>>(null);
   // Every open review reorders when one is switched, so each notes its own place before it draws again.
   const subscribe = useCallback(
@@ -45,9 +49,10 @@ export function useFileOrder(root: RefObject<HTMLElement | null>, listed: FileDi
     [root],
   );
   const picked = useSyncExternalStore(subscribe, () => localStorage.getItem(STORE) === "folders");
-  const folders = picked || !suggested;
-  const files = useMemo(() => (folders ? generatedLast(inFolderOrder(listed)) : listed), [folders, listed]);
-  const [shut, setShut] = useState<ReadonlySet<string>>(new Set());
+  const chapters = picked ? null : suggested;
+  const folders = chapters === null;
+  const files = useMemo(() => inListOrder(listed, chapters), [listed, chapters]);
+  const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
   // The diffs change order with the list: the file being read goes back to where it was on the screen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `folders` is what moved the files.
   useLayoutEffect(() => {
@@ -61,13 +66,10 @@ export function useFileOrder(root: RefObject<HTMLElement | null>, listed: FileDi
   }, [folders]);
   return {
     files,
-    folders,
+    /** The chapters the list goes by; null when it goes by folder. */
+    chapters,
     onFolders: keep,
-    shut,
-    onShut: (folder: string) => {
-      const next = new Set(shut);
-      if (!next.delete(folder)) next.add(folder);
-      setShut(next);
-    },
+    turned,
+    onTurn: (id: string) => setTurned(turn(turned, id)),
   };
 }

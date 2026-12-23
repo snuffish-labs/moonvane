@@ -155,6 +155,35 @@ describe("Needs you", () => {
     expect(onHandOff).toHaveBeenCalledWith("4");
   });
 
+  it("lists a coordinator's proposal under Approvals, with the sessions it starts, Open, Skip and Start", () => {
+    const proposal: Waiting = {
+      sessionId: "5",
+      since: NOW - 60_000,
+      card: {
+        ...{ id: "p", kind: "proposal", folder: "/work/shop-web", mode: null, model: null },
+        sessions: [{ name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports/filters" }],
+      },
+    };
+    const { answer, onOpen } = view([proposal, question]);
+    expect(screen.getByText(/^Proposal · session 5$/)).toBeTruthy();
+    expect(screen.getByText("Fix it.", { exact: false }).textContent).toContain("#4211 Date filter");
+    const card = screen.getByRole("region", { name: "Start 1 session?" });
+    expect([...card.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+      "Edit a briefE",
+      "Open↵",
+      "SkipS",
+      "Start 1 session⌘↵",
+    ]);
+    expect(screen.queryByRole("button", { name: /Deny/ })).toBeNull();
+    expect(screen.getByText("edit a brief")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Skip/ }));
+    expect(onOpen).toHaveBeenLastCalledWith("q");
+    fireEvent.click(screen.getByRole("button", { name: /^Start 1 session/ }));
+    expect(answer).toHaveBeenCalledWith(proposal, { start: ["Fix it."] });
+    fireEvent.click(screen.getByRole("radio", { name: "Approvals 1" }));
+    expect(screen.getByRole("region", { name: "Start 1 session?" })).toBeTruthy();
+  });
+
   it("shows the selected sort order beside the heading", () => {
     const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), said: "", open: null, sessionName: name };
     const { rerender } = render(<NeedsYou queue={[trust]} sending={[]} order="least-sure" {...props} />);
