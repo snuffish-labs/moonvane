@@ -81,6 +81,8 @@ export interface SessionEntry {
   starting?: boolean;
   /** Claude can't change files in it, so its menu's Run as phases is off. */
   readOnly?: boolean;
+  /** A coordinator (decision 0071): it changes no file, so it has no Review tab and is neither handed off nor run as phases. */
+  coordinator?: boolean;
   /** The work item it was started from. */
   item?: WorkItemKey;
   /** A review session (RS2): its row starts with the pull request's icon, and it isn't renamed or handed off. */
@@ -228,12 +230,15 @@ type KeyProps = Pick<
 > & {
   /** The selected session reviews a pull request (RS2), so only Mark done and Archive act on it. */
   pull: boolean;
+  /** The selected session is a coordinator, so Review and Hand off don't act on it. */
+  coordinator: boolean;
 };
 
 /** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘D Mark done, ⌘⌫ Archive, ⇧⌘H Hand off. */
 function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
   const review = p.review;
   if (review === null || (p.pull && key !== "d" && key !== "backspace")) return undefined;
+  if (p.coordinator && (key === "⇧r" || key === "⇧h")) return undefined;
   // There it asks for re-review.
   if (key === "⇧r") return p.pullView ? undefined : () => p.onReview(!review);
   if (key === "r") return p.onRename;
@@ -273,7 +278,8 @@ type LeaderProps = KeyProps &
 function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): (() => void) | undefined {
   const as = /^[1-9]$/.test(key) ? key : LEADER_AS[key];
   if (as) return keyAction(as, p);
-  if (key === "a" && p.review !== null && !p.pull) return () => window.dispatchEvent(new Event(OPEN_SUBAGENTS));
+  if (key === "a" && p.review !== null && !p.pull && !p.coordinator)
+    return () => window.dispatchEvent(new Event(OPEN_SUBAGENTS));
   if (key === "z" && p.zen !== null) return () => window.dispatchEvent(new Event(TOGGLE_ZEN));
   if (key === "m" && main)
     return () => {
@@ -317,14 +323,17 @@ function afterLeader(
 
 /**
  * The sessions with a place in a row; `all`, with plans' earlier phases, which have no row of their own; and the one
- * shown: a review session (`pull`), or an `ordinary` one, with a Review tab, a message box and a folder to start in.
+ * shown: a review session (`pull`), or an `ordinary` one, with a message box and a folder to start in, and a Review tab
+ * unless it is a coordinator.
  */
 function sessionsIn(rows: readonly WorkspaceEntry[], selected: string | null, review: boolean | null) {
   const sessions = rows.flatMap((r) => r.sessions);
   const all = sessions.flatMap((s) => [s, ...(s.earlierPhases ?? [])]);
   const shown = all.find((s) => s.id === selected);
   const pull = shown?.pull === true;
-  return { sessions, all, shown, pull, ordinary: review !== null && !pull };
+  const coordinator = shown?.coordinator === true;
+  const ordinary = review !== null && !pull;
+  return { sessions, all, shown, pull, coordinator, ordinary, reviewable: ordinary && !coordinator };
 }
 
 /** The status bar's words for what shows from Azure DevOps: the item home starts from, your work, the inbox, or the open review. */
@@ -364,7 +373,7 @@ function lineCommands(p: LeaderProps, mac: boolean, sessionId: string | null): L
   };
   const review = p.review;
   const surfaceCmds: LineCommand[] =
-    review === null || p.pull
+    review === null || p.pull || p.coordinator
       ? []
       : [
           {
@@ -645,14 +654,14 @@ function CrumbTabs(props: {
   mac: boolean;
   /** What covers it now; null for its view. */
   over: string | null;
-  /** It reviews a pull request, so it has no Review tab. */
-  pull: boolean;
+  /** It has a Review tab: it neither reviews a pull request nor is a coordinator. */
+  reviewable: boolean;
   review: boolean | null;
   onReview: (open: boolean) => void;
   pullView: boolean | null;
   onPullView: (open: boolean) => void;
 }) {
-  const { mac, over, pull, review, onReview, pullView, onPullView } = props;
+  const { mac, over, reviewable, review, onReview, pullView, onPullView } = props;
   return (
     <>
       {over && (
@@ -666,7 +675,7 @@ function CrumbTabs(props: {
           Pull request
         </Button>
       )}
-      {review === false && !pullView && !pull && (
+      {review === false && !pullView && reviewable && (
         <Button variant="quiet" kbd={modKey(mac, "R", true)} onClick={() => onReview(true)}>
           Review
         </Button>
@@ -713,7 +722,10 @@ function Breadcrumb(props: {
       ) : (
         <span className="kd-crumb-title">{shown ? shown.name : own}</span>
       )}
-      <CrumbTabs {...{ mac, over, review, onReview, pullView, onPullView }} pull={shown?.pull === true} />
+      <CrumbTabs
+        {...{ mac, over, review, onReview, pullView, onPullView }}
+        reviewable={!shown?.pull && !shown?.coordinator}
+      />
     </nav>
   );
 }
@@ -816,9 +828,10 @@ export function Window(props: WindowProps) {
   const mode = useKeyMode();
   const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys, vim.keys.command);
   const [listing, openMessages, toggleMessages] = useMessagesList();
-  const { sessions, all, shown, pull, ordinary } = sessionsIn(rows, selected, review);
+  const { sessions, all, shown, pull, coordinator, ordinary, reviewable } = sessionsIn(rows, selected, review);
   const acts: LeaderProps = {
     pull,
+    coordinator,
     rows,
     onSelect,
     onNext,
@@ -864,6 +877,7 @@ export function Window(props: WindowProps) {
       if (key === null || (key === "backspace" && (e.repeat || typing(e.target) || inDialog(e.target)))) return;
       const act = keyAction(key, {
         pull,
+        coordinator,
         rows,
         onSelect,
         onNext,
@@ -885,6 +899,7 @@ export function Window(props: WindowProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [
     pull,
+    coordinator,
     mac,
     rows,
     onSelect,
@@ -1044,7 +1059,7 @@ export function Window(props: WindowProps) {
         <LeaderPanel
           leader={vim.keys.leader}
           typed={typedKeys}
-          {...leaderPanelOf(typedKeys, mac, ordinary, paneSession !== null, props.zen !== null)}
+          {...leaderPanelOf(typedKeys, mac, reviewable, paneSession !== null, props.zen !== null)}
           onClose={closeLeader}
         />
       )}

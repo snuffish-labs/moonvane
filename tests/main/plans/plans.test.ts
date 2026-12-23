@@ -655,7 +655,7 @@ describe("Plans", () => {
       await h.cleanup();
     });
 
-    it("refuses a read-only, stopped or unknown session", async () => {
+    it("refuses a read-only, stopped or unknown session, and a coordinator", async () => {
       const h = makeHarness();
       await h.sessions.start(h.cwd, null, CLAUDE);
       const { info } = h.live.get("1") as FakeSession;
@@ -663,6 +663,10 @@ describe("Plans", () => {
       info.readOnly = true;
       await expect(run()).rejects.toThrow("A read-only session can't run a phase");
       delete info.readOnly;
+      info.coordinator = { mode: null, model: null };
+      await expect(run()).rejects.toThrow("A coordinator can't run a phase");
+      await expect(h.plans.writeHandoff("1")).rejects.toThrow("A coordinator can't hand off");
+      delete info.coordinator;
       info.state = "stopped";
       await expect(run()).rejects.toThrow("The session isn't running");
       await expect(h.plans.run({ session: "9", file: h.plan })).rejects.toThrow("No session 9");

@@ -262,6 +262,11 @@ export class NeedsYou {
     return inOrder(counted, order);
   }
 
+  /** Whether a card or screen in the session waits for an answer, also a screen the settings leave out of the count. */
+  waitsIn(sessionId: string): boolean {
+    return this.items.some((w) => w.sessionId === sessionId && !this.held.has(heldKey(sessionId, w.card.id)));
+  }
+
   /**
    * After a setting changed what counts or its order: cards that stopped counting close as if they left, and cards
    * that started counting alert as if they just arrived.

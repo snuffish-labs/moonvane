@@ -9,6 +9,8 @@ import type { ChatColumn } from "../../../src/renderer/chat/ChatColumn.js";
 // with them.
 const made = vi.hoisted(() => new Map<string, { open: number; close: number }>());
 const sent = vi.hoisted(() => [] as unknown[]);
+/** The sessions that are in the middle of a turn. */
+const busy = vi.hoisted(() => new Set<string>());
 /** How the fake session answers a settings change: with the settings it then reports, or not at all. */
 const reply = vi.hoisted(() => ({
   settings: (_m: Record<string, unknown>, s: Record<string, unknown>): Record<string, unknown> | null => s,
@@ -35,7 +37,7 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
     let state = {
       connected: false,
       unreachable: false,
-      busy: false,
+      busy: busy.has(id),
       stopped: false,
       cards: [],
       waitingSurfaces: 0,
@@ -232,6 +234,15 @@ describe("SessionViews", () => {
     ]);
     await views.sendFirst("1", "Thanks");
     expect(sent).toHaveLength(3);
+  });
+
+  it("sends a first message behind the turn a session is in the middle of", async () => {
+    busy.add("1");
+    const views = new SessionViews();
+    views.sync([info("1", "running")]);
+    await views.sendFirst("1", "Do #4211 too");
+    busy.clear();
+    expect(sent).toEqual([{ id: "1", type: "chat", text: "Do #4211 too", behind: true }]);
   });
 
   it("sends a first message's images, and runs a first ! line in the shell", async () => {

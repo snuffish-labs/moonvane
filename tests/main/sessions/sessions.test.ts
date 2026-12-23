@@ -8,7 +8,13 @@ import type { HostMsg, MainMsg, PoolMainMsg } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startFromHandoff } from "../../../src/main/plans/handoffs.js";
 import { KILL_MS, type PoolPort, type PoolProcess, SessionPool } from "../../../src/main/sessions/session-pool.js";
-import { READY_MS, type SessionInfo, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
+import {
+  READY_MS,
+  type SessionInfo,
+  type SessionProcess,
+  type SessionStart,
+  Sessions,
+} from "../../../src/main/sessions/sessions.js";
 
 /**
  * A session's host process: what crosses the process boundary is faked, nothing else.
@@ -37,7 +43,7 @@ class FakeProcess extends EventEmitter implements SessionProcess {
 
 function setup() {
   const forked: FakeProcess[] = [];
-  const starts: { resume: string | null; mode: string | null; from: string | null }[] = [];
+  const starts: SessionStart[] = [];
   const lists: SessionInfo[][] = [];
   const died: SessionInfo[] = [];
   const exited: string[] = [];
@@ -455,8 +461,15 @@ describe("Sessions", () => {
     last().ready();
     await restarted;
     expect(starts).toEqual([
-      { resume: null, mode: "plan", model: "sonnet", from: null, readOnly: false },
-      { resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: "plan", model: null, from: null, readOnly: false },
+      { resume: null, mode: "plan", model: "sonnet", from: null, readOnly: false, coordinator: false },
+      {
+        resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
+        mode: "plan",
+        model: null,
+        from: null,
+        readOnly: false,
+        coordinator: false,
+      },
     ]);
     expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
     expect(sessions.open()).toMatchObject([{ mode: "plan", model: null }]);
@@ -503,6 +516,7 @@ describe("Sessions", () => {
         head: null,
         push: null,
         item: null,
+        coordinator: null,
       },
     ]);
   });
@@ -523,7 +537,14 @@ describe("Sessions", () => {
     last().ready();
     await started;
     expect(starts).toEqual([
-      { resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b", mode: null, model: null, from: null, readOnly: false },
+      {
+        resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
+        mode: null,
+        model: null,
+        from: null,
+        readOnly: false,
+        coordinator: false,
+      },
     ]);
   });
 
@@ -542,8 +563,8 @@ describe("Sessions", () => {
     last().ready();
     expect(await again).toBe("1");
     expect(starts).toEqual([
-      { resume: claude, mode: null, model: null, from: null, readOnly: false },
-      { resume: claude, mode: null, model: null, from: null, readOnly: false },
+      { resume: claude, mode: null, model: null, from: null, readOnly: false, coordinator: false },
+      { resume: claude, mode: null, model: null, from: null, readOnly: false, coordinator: false },
     ]);
     expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
   });
@@ -561,8 +582,8 @@ describe("Sessions", () => {
     last().ready();
     await restarted;
     expect(starts).toEqual([
-      { resume: null, mode: null, model: null, from: past, readOnly: false },
-      { resume: own, mode: null, model: null, from: null, readOnly: false },
+      { resume: null, mode: null, model: null, from: past, readOnly: false, coordinator: false },
+      { resume: own, mode: null, model: null, from: null, readOnly: false, coordinator: false },
     ]);
   });
 
@@ -595,6 +616,7 @@ describe("Sessions", () => {
         head: null,
         push: null,
         item: null,
+        coordinator: null,
       },
     ]);
     sessions.rename("1", " ");
@@ -856,6 +878,7 @@ describe("Sessions", () => {
       head: null,
       push: null,
       item: null,
+      coordinator: null,
     }));
     const back = sessions.bringBack(saved);
     // One batched changed event for all N restored sessions, not N separate notifications.
@@ -912,6 +935,7 @@ describe("Sessions", () => {
       head: null,
       push: null,
       item: null,
+      coordinator: null,
     }));
     const back = sessions.bringBack(saved);
     expect(lists).toHaveLength(1);
@@ -1057,7 +1081,7 @@ describe("starting from a handoff", () => {
     await vi.waitFor(() => expect(forked).toHaveLength(2));
     forked[1]?.ready();
     const { id, message } = await started;
-    expect(starts[1]).toEqual({ resume: null, mode: "acceptEdits", model: "opus", from: null, readOnly: false });
+    expect(starts[1]).toMatchObject({ resume: null, mode: "acceptEdits", model: "opus", from: null });
     expect(message).toBe(
       "Go on from the handoff the last phase wrote: read 2-to-3.md first. Then read the files it names:\n\n" +
         "- src/payments/gateway.ts\n- src/payments/errors.ts",
@@ -1082,6 +1106,33 @@ describe("starting from a handoff", () => {
     await restarted;
     expect(sessions.list()[0]?.item).toEqual(item);
     expect(sessions.open()).toMatchObject([{ item }]);
+  });
+
+  it("starts a coordinator as one on every start, and keeps what its sessions start with into the next launch", async () => {
+    const { sessions, forked, last, starts } = setup();
+    const coordinator = { mode: "auto" as const, model: "opus" };
+    const started = sessions.start("/work/a", null, null, "Coordinator · a", null, null, null, coordinator);
+    last().ready();
+    const id = await started;
+    // Its sessions' picks are never its own.
+    expect(starts[0]).toMatchObject({ mode: null, model: null, coordinator: true });
+    expect(sessions.list()[0]).toMatchObject({ title: "Coordinator · a", coordinator });
+    const restarted = sessions.restart(id);
+    await vi.waitFor(() => expect(forked).toHaveLength(2));
+    last().ready();
+    await restarted;
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    expect(next.sessions.list()[0]).toMatchObject({ title: "Coordinator · a", coordinator });
+    expect([starts[1]?.coordinator, next.starts[0]?.coordinator]).toEqual([true, true]);
+  });
+
+  it("notes no work left on a coordinator, whose folder other sessions change", () => {
+    const { sessions } = setup();
+    void sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
+    void sessions.start("/work/a", null);
+    sessions.noteWorkLeft("/work/a", { files: 2, commits: 0 });
+    expect(sessions.list().map((s) => s.workLeft)).toEqual([undefined, { files: 2, commits: 0 }]);
   });
 
   it("keeps the link across a restart and in what the next launch brings back", async () => {

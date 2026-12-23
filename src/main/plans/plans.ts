@@ -668,6 +668,7 @@ export class Plans {
     const sessions = this.#sessions();
     const info = sessions.list().find((s) => s.id === id);
     if (!info) throw new Error(`No session ${id}`);
+    if (info.coordinator) throw new Error("A coordinator can't hand off: it has no work of its own.");
     const sessionId = sessions.claudeSession(id);
     if (!sessionId) throw new Error("This session has no conversation to hand off yet");
     // The next session would have every tool, in the teammate's folder and on the word of a Claude that read its branch.
@@ -736,6 +737,7 @@ export class Plans {
     const claude = this.#sessions().claudeSession(id);
     if (info.readOnly || (claude !== null && isMarkedReadOnly(claude)))
       throw new Error("A read-only session can't run a phase: Claude can't change files in it.");
+    if (info.coordinator) throw new Error("A coordinator can't run a phase: it can't change files.");
     if (info.state === "stopped") throw new Error("The session isn't running. Restart it to run a phase in it.");
     return { id, cwd: info.cwd };
   }

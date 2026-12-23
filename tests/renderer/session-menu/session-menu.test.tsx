@@ -87,6 +87,19 @@ describe("the session menu", () => {
     expect(screen.getByRole("button", { name: "Run as phases…" })).toHaveProperty("disabled", true);
   });
 
+  it("shows a coordinator no mode, and nothing that needs a tool or a setting it doesn't have", () => {
+    const over = { mode: "dontAsk", coordinator: true } as const;
+    expect(menuLabel({ ...settings, model: "sonnet", effort: "low", ...over }, null, null)).toBe("Sonnet 5.5 · low");
+    const change = menu(true, over);
+    expect(screen.queryByRole("radiogroup", { name: "Mode" })).toBeNull();
+    expect(screen.getByText(/so it has no mode/)).toBeTruthy();
+    for (const name of [/^Hand off/, /^Run as phases/, /^Reset to my settings/])
+      expect(screen.getByRole("button", { name })).toHaveProperty("disabled", true);
+    // Its own model and effort change as any session's do.
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Effort" })).getByText("high"));
+    expect(change).toHaveBeenCalledWith({ type: "set-effort", effort: "high" });
+  });
+
   it("under Default with no Default row, offers the running model's efforts, as vc allows them", () => {
     const models = [
       {

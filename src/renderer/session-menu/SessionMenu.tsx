@@ -2,7 +2,13 @@
 // the status bar. A change applies from Claude's next reply; the menu shows what the session reports in effect, so a
 // refused change snaps back.
 
-import { EFFORT_LEVELS, type EffortLevel, PERMISSION_MODES, READ_ONLY_REASON } from "@moonvane/core/protocol";
+import {
+  COORDINATOR_REASON,
+  EFFORT_LEVELS,
+  type EffortLevel,
+  PERMISSION_MODES,
+  READ_ONLY_REASON,
+} from "@moonvane/core/protocol";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useState } from "react";
@@ -52,14 +58,25 @@ function effortsOf(s: SessionSettings, current: string | null): EffortLevel[] {
 /** A session started without a mode runs in the user's own Claude Code default, which the session doesn't report. */
 const OWN_MODE = "Your default mode";
 
+/** The mode in words, unless there is none to say: Ask is the ordinary one, and a coordinator has none. */
+function modeWords({ mode, coordinator }: SessionSettings): string | null {
+  if (coordinator || mode === "default") return null;
+  return mode === null ? OWN_MODE : (MODE_NAMES[mode] ?? mode);
+}
+
+/** What the menu says under the modes. */
+function modeNote({ mode, coordinator }: SessionSettings): string | undefined {
+  if (coordinator) return COORDINATOR_REASON;
+  return mode === null ? "Your Claude Code settings choose the mode; pick one to set it here." : MODE_NOTES[mode];
+}
+
 /**
  * The trigger's words in the status bar: `Opus 5.5 · high · ctx 41%`. Ask goes unsaid; any other mode shows, and so
  * does the user's own default, which may be one that edits without asking.
  */
 export function menuLabel(s: SessionSettings, current: string | null, context: { percent: number } | null): string {
   const model = modelRow(s, current)?.displayName ?? s.model ?? "Default model";
-  const mode = s.mode === "default" ? null : s.mode === null ? OWN_MODE : (MODE_NAMES[s.mode] ?? s.mode);
-  return [model, s.effort, mode, context === null ? null : `ctx ${Math.round(context.percent)}%`]
+  return [model, s.effort, modeWords(s), context === null ? null : `ctx ${Math.round(context.percent)}%`]
     .filter(Boolean)
     .join(" · ");
 }
@@ -167,7 +184,8 @@ export function SessionMenu(props: {
   // A model switch keeps the effort; one the new model doesn't take still shows, so the row says what is set.
   if (settings.effort !== null && !efforts.some((e) => e.value === settings.effort))
     efforts.push({ value: settings.effort, label: `${settings.effort} (not for this model)` });
-  const mode = settings.mode;
+  // A coordinator changes no file, so it has no work to hand off and can't run a phase.
+  const reads = settings.readOnly || settings.coordinator === true;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger className="kd-session-menu-trigger">
@@ -191,21 +209,22 @@ export function SessionMenu(props: {
           disabled={!live}
           onPick={(v) => change({ type: "set-effort", effort: EFFORT_LEVELS.find((e) => e === v) ?? null })}
         />
-        <Choice
-          name="Mode"
-          value={mode ?? DEFAULT}
-          options={PERMISSION_MODES.map((m) => ({ value: m, label: MODE_NAMES[m] ?? m }))}
-          disabled={!live || settings.readOnly}
-          onPick={(v) => change({ type: "set-mode", mode: v })}
-        />
-        <p className="kd-session-menu-note">
-          {mode === null ? "Your Claude Code settings choose the mode; pick one to set it here." : MODE_NOTES[mode]}
-        </p>
+        {!settings.coordinator && (
+          <Choice
+            name="Mode"
+            value={settings.mode ?? DEFAULT}
+            options={PERMISSION_MODES.map((m) => ({ value: m, label: MODE_NAMES[m] ?? m }))}
+            disabled={!live || settings.readOnly}
+            onPick={(v) => change({ type: "set-mode", mode: v })}
+          />
+        )}
+        <p className="kd-session-menu-note">{modeNote(settings)}</p>
         <p className="kd-session-menu-note">
           {live ? "Changes apply from Claude's next reply." : "The session isn't running, so it can't change."}
         </p>
         <div className="kd-session-menu-actions">
-          <Button variant="secondary" disabled={!live} onClick={onReset}>
+          {/* A coordinator runs on none of the user's settings, so there is nothing of theirs to go back to. */}
+          <Button variant="secondary" disabled={!live || settings.coordinator} onClick={onReset}>
             Reset to my settings
           </Button>
           <Button variant="secondary" disabled={!live} onClick={onCompact}>
@@ -217,12 +236,12 @@ export function SessionMenu(props: {
             <Button
               variant="quiet"
               kbd={modKey(mac, "H", true)}
-              disabled={props.starting || settings.readOnly}
+              disabled={props.starting || reads}
               onClick={closing(props.onHandOff)}
             >
               Hand off…
             </Button>
-            <Button variant="quiet" disabled={settings.readOnly} onClick={closing(props.onRunPlan)}>
+            <Button variant="quiet" disabled={reads} onClick={closing(props.onRunPlan)}>
               Run as phases…
             </Button>
           </div>

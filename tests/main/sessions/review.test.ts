@@ -23,13 +23,14 @@ function repo(): string {
 const paths = (files: { path: string }[]) => files.map((f) => f.path);
 
 describe("Reviews", () => {
-  it("keeps the start of your own pull request's session once its branch is checked out, and none of a read-only one", () => {
+  it("keeps the start of your own pull request's session once its branch is checked out, and none of a read-only one or a coordinator", () => {
     const pull = { organization: "o", repositoryId: "r", id: 7, title: "t", repository: "web", source: "s" };
     const s: SessionInfo = { id: "1", cwd: "/p", state: "starting", startedAt: 0 };
     expect(hasStart(s)).toBe(true);
     expect(hasStart({ ...s, own: pull })).toBe(false);
     expect(hasStart({ ...s, own: pull, state: "running" })).toBe(true);
     expect(hasStart({ ...s, readOnly: true, state: "running" })).toBe(false);
+    expect(hasStart({ ...s, coordinator: { mode: null, model: null }, state: "running" })).toBe(false);
   });
 
   it("shows the whole session from how the folder was when it started, not from the last commit", async () => {
