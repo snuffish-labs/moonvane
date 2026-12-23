@@ -34,6 +34,7 @@ import "./chat/fold.css";
 import "./chat/composer.css";
 import "./chat/mine.css";
 import "./chat/band.css";
+import "./chat/proposal.css";
 import "./chat/receipt.css";
 import "./chat/ended.css";
 import "./window/window.css";
@@ -584,7 +585,9 @@ function useLastSession(selected: string | null, views: SessionViews, show: (id:
   };
   // A coordinator has no tool to show a past surface with.
   const opens = info.state === "running" && !info.coordinator;
-  return { folder: info.cwd, running: opens ? { name: nameOf(info), open } : undefined };
+  // A coordinator's session has its worktree to itself; its project is where the coordinator works.
+  const home = views.getSnapshot().find((s) => s.info.id === info.startedBy)?.info.cwd;
+  return { folder: home ?? info.cwd, running: opens ? { name: nameOf(info), open } : undefined };
 }
 
 /** Tells main which session you look at: the one shown, while the window has the focus (plan AW3). */

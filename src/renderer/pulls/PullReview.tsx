@@ -45,7 +45,7 @@ import { ageOf } from "../window/sessions.js";
 import { useAskLines } from "./AskLines.js";
 import { Avatar } from "./Avatar.js";
 import { type Asked, useAsked } from "./asked.js";
-import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
+import { Chapters, LensSwitch, useChapterInView, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
 import { draftsKey, type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
@@ -574,6 +574,10 @@ export function PullReview({
   });
   // In a narrow review there is no room beside the diffs, and the rail isn't shown.
   const rail = useRail(listed, narrow);
+  useChapterInView({
+    ...{ chapters, lens, root, open: lensOf.setAt },
+    inView: { file: rail.current, restart: rail.restart },
+  });
   const checks = useChecks(key, setDraftError);
   useEffect(() => {
     if (tab !== "files" || lens !== "files" || jumping === null) return;
@@ -1055,6 +1059,7 @@ export function PullReview({
             )}
             <WithRuler file={rail.current} notes={rulerNotes} whole={rail.whole}>
               <section
+                ref={rail.onShown}
                 className="kd-review-diffs"
                 aria-label="Diffs"
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.

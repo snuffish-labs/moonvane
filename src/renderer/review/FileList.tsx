@@ -52,7 +52,7 @@ export function ListFoot(props: { hideViewed: boolean; onHideViewed: () => void;
 
 type Props = {
   files: FileDiff[];
-  /** The path of the file in view in the diffs. */
+  /** The path of the file in view in the diffs, which the list marks and follows. */
   here: string | undefined;
   isViewed: (f: FileDiff) => boolean;
   isChanged: (f: FileDiff) => boolean;

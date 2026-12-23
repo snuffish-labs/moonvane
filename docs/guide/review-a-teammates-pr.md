@@ -135,7 +135,8 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 ![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments on lines the diff doesn't show as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread and a suggestion folded to one line under a line marked with a Spark, and the context rail on the right with Claude's read of the file, what to check and its thread](images/pr-review-latte.png#gh-light-mode-only)
 
 1. Pick a file in the tree on the left to go to it. Claude's chapters come first, in the order to read them: click one to
-   open it and see its files in their folders. A chapter's ring is ticked once you've viewed all its files; press it
+   open it and see its files in their folders. The file you're reading is marked in the tree, and its chapter opens as you
+   get to it. A chapter's ring is ticked once you've viewed all its files; press it
    to mark them all viewed, and again to take that back. A folder has such a ring at its end when you point at it. A
    Spark marks a file Claude suggests a comment on. A number after a speech bubble counts your drafts and the open
    threads on the file. Press the ring before a file to mark it viewed; it turns into an orange dot when the file changes

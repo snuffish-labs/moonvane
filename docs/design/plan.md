@@ -1414,7 +1414,7 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - ✓ **FT2.** The row: the status ring, fixed columns and names cut in the middle, boards `FT-states` and `FT-narrow`
   ([#1392](https://github.com/snuffish-labs/moonvane/issues/1392)).
 
-- **FT3.** The file in view is marked and followed, board `FT-session`
+- ✓ **FT3.** The file in view is marked and followed, board `FT-session`
   ([#1393](https://github.com/snuffish-labs/moonvane/issues/1393)).
 
 - ✓ **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
@@ -1445,7 +1445,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - ✓ **CO1.** Start a coordinator from New session, board `CO-new`
   ([#1335](https://github.com/snuffish-labs/moonvane/issues/1335)).
 
-- **CO2.** It proposes sessions, and you start them in worktrees, boards `CO-proposes` and `CO-session`
+- ✓ **CO2.** It proposes sessions, and you start them in worktrees, boards `CO-proposes` and `CO-session`
   ([#1336](https://github.com/snuffish-labs/moonvane/issues/1336)).
 
 - **CO3.** Its view: its sessions in the sidebar, where it works and the overview, board `CO-working`

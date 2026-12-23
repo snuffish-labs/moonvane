@@ -14,6 +14,14 @@ import type { Ask, Waiting } from "../../../src/shared/cards.js";
 
 const approval: Card = { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" };
 
+const proposal: Card = {
+  ...{ id: "p1", kind: "proposal", folder: "/code/shop-web", mode: null, model: null },
+  sessions: [
+    { name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports/filters" },
+    { name: "#4215 Report export", brief: "Add it.", branch: "lanes/4215", owns: "reports/export" },
+  ],
+};
+
 const question = (over: Partial<QuestionCard["questions"][number]> = {}, more = 0): QuestionCard => ({
   id: "q1",
   kind: "question",
@@ -226,7 +234,14 @@ describe("Alerts notifications and card actions", () => {
     h.alerts.onCardOpened(waiting("1", trust), false);
     h.alerts.onCardOpened(waiting("1", { id: "c1", kind: "compact" }), false);
     h.alerts.onCardOpened(waiting("1", screen), false);
+    h.alerts.onCardOpened(waiting("1", proposal), false);
 
+    expect(h.notices[8]?.spec).toMatchObject({
+      title: "Start 2 sessions?",
+      body: "#4211 Date filter, #4215 Report export",
+      actions: [],
+    });
+    expect(answerFor(proposal, 0)).toBeNull();
     expect(h.notices[0]?.spec).toMatchObject({
       title: "Claude wants to use Bash",
       body: `${"x".repeat(199)}…`,

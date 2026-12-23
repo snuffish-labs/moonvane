@@ -1,4 +1,4 @@
-import { SAID_FLAG, type SaidBy, TURN_FLAG } from "@moonvane/core/protocol";
+import { type ProposalCard, SAID_FLAG, type SaidBy, TURN_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { BridgeData } from "./bridge.js";
@@ -119,6 +119,61 @@ export function briefedSessions(startedAt: number): BridgeData {
           return [id, [workingHello(id, asked(`${id}-brief`, brief, BRIEF), files)]];
         }),
       ),
+    },
+  };
+}
+
+const MINUTE = 60_000;
+
+const proposal: ProposalCard = {
+  ...{ id: "proposal", kind: "proposal", folder: WEB, mode: null, model: null },
+  sessions: [
+    {
+      ...{ name: "#4211 Date filter", brief: "Fix the date filter on the report list, with a test." },
+      ...{ owns: "reports/filters", branch: "lanes/4211-date-filter" },
+    },
+    {
+      ...{ name: "#4215 Report export", brief: "Add a PDF export to the report list." },
+      ...{ owns: "reports/export · may read reports/list", branch: "lanes/4215-report-export" },
+    },
+    {
+      ...{ name: "#4220 Dependency upgrade", brief: "Upgrade the dependencies the work item names. Tests must pass." },
+      ...{ owns: "the manifest and the lockfile", branch: "lanes/4220-dependency-upgrade" },
+    },
+  ],
+};
+
+/** The coordinator proposes its first three sessions, which wait for Start (board CO-proposes). */
+export function proposesSessions(): BridgeData {
+  const startedAt = Date.now() - 2 * MINUTE;
+  const goal: UIMessage = {
+    ...{ id: "goal", role: "user", parts: [{ type: "text", content: COORDINATE_GOAL }] },
+    metadata: { [TURN_FLAG]: { startedAt } },
+  };
+  const answer: UIMessage = {
+    ...{ id: "answer", role: "assistant" },
+    parts: [
+      { type: "text", content: "Three sessions, each in a worktree of its own. Nothing has started." },
+      {
+        ...{ type: "tool-call", id: "start", name: "mcp__moonvane-coordinator__start_sessions", arguments: "" },
+        ...{ input: { sessions: proposal.sessions.map((s) => ({ ...s, folder: WEB })) }, state: "input-complete" },
+      },
+    ],
+  };
+  const context = { cwd: WEB, forkOf: null, sessionId: null };
+  return {
+    ...beforeCoordinator,
+    sessions: [
+      {
+        ...{ id: "2", title: "Coordinator · shop-web", cwd: WEB, state: "running", startedAt },
+        coordinator: { mode: null, model: null },
+      },
+      login,
+    ],
+    waiting: [{ sessionId: "2", card: proposal, since: Date.now() - MINUTE }],
+    said: {
+      "1": [loginHello],
+      "2": [{ ...loginHello, threadId: "2", busy: true, context, messages: [goal, answer], cards: [proposal] }],
     },
   };
 }

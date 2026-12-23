@@ -11,7 +11,7 @@ type Props = {
   pull: InboxPull;
   /** The files shown, in the order of the list. */
   files: FileDiff[];
-  /** The path of the file in view in the diffs. */
+  /** The path of the file in view in the diffs, which the list marks and follows. */
   here: string | undefined;
   /** Claude's chapters while the list goes by its suggested order; null while it goes by folder. */
   chapters: readonly ListChapter[] | null;
@@ -94,6 +94,8 @@ export function Walkthrough(props: Props) {
       </div>
       <div className="kd-review-files-list">
         <FileTree
+          // Another order is another list, so it opens on the file in view.
+          key={chapters ? "suggested" : "folders"}
           rows={rows}
           here={here}
           filesIn={filesUnder(files, chapters)}

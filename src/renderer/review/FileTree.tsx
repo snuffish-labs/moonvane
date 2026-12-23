@@ -1,10 +1,11 @@
 import type { FileDiff } from "@moonvane/core";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useRef } from "react";
 import { CutName } from "../../ui/components/CutName.js";
 import { FileCounts, FileMarks, FileRow, ViewedRing } from "../../ui/components/Diff.js";
 import { Chevron } from "../list/ListGroup.js";
 import { branchOf, type Holder, type Row } from "./tree.js";
 import { useFocusKept } from "./tree-focus.js";
+import { rowOf, useKeptInSight } from "./tree-mark.js";
 import "./file-tree.css";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -39,7 +40,10 @@ const chapterName = ({ at, chapter }: Extract<Row, { kind: "chapter" }>) => `${a
 
 type Props = {
   rows: Row[];
-  /** The path of the file in view in the diffs: the guide of the folder it is in is stronger. */
+  /**
+   * The path of the file in view in the diffs: its row is marked, or the folded one that holds it, and the guide of the
+   * folder it is in is stronger.
+   */
   here: string | undefined;
   /** All that is in a row that holds others, for its sum and its ring, also what the list leaves out (`filesUnder`). */
   filesIn: (row: Holder) => FileDiff[];
@@ -64,14 +68,18 @@ type Props = {
 
 /**
  * A review's files as a file explorer shows them (boards FT-session and FT-folders), the same in a session's review and
- * a pull request's: one flat list of rows of one height, each as far in as its depth says.
+ * a pull request's: one flat list of rows of one height, each as far in as its depth says. The list follows the file
+ * in view.
  */
 export function FileTree(props: Props) {
   const { rows, here, filesIn, onTurn, isViewed, isChanged, onToggleViewed, onMarkAll, onPick } = props;
   const { suggested, comments, why, around } = props;
   const branch = branchOf(rows, here);
-  const focus = useFocusKept();
-  const file = (f: FileDiff) => {
+  const focus = useFocusKept(here);
+  const list = useRef<HTMLUListElement>(null);
+  const at = rowOf(rows, here);
+  useKeptInSight(list, at, here);
+  const file = (f: FileDiff, current: boolean) => {
     const path = f.oldPath ? `${f.oldPath} → ${f.path}` : f.path;
     const because = why?.get(f.path);
     const row = (
@@ -86,6 +94,7 @@ export function FileTree(props: Props) {
         viewed={isViewed(f)}
         changed={isChanged(f)}
         suggested={suggested?.has(f.path)}
+        current={current}
         comments={comments.get(f.path) ?? 0}
         onToggleViewed={() => onToggleViewed(f)}
         onPick={() => onPick(f)}
@@ -122,7 +131,7 @@ export function FileTree(props: Props) {
       />
     );
   };
-  const holder = (row: Holder) => {
+  const holder = (row: Holder, current: boolean) => {
     const { says, title, end } = headOf(row);
     return (
       <>
@@ -131,6 +140,7 @@ export function FileTree(props: Props) {
           className="kd-tree-head"
           title={title}
           aria-expanded={row.open}
+          aria-current={current || undefined}
           onClick={() => onTurn(row)}
         >
           <Chevron open={row.open} />
@@ -143,18 +153,26 @@ export function FileTree(props: Props) {
     );
   };
   return (
-    <ul className="kd-tree" {...focus}>
+    // The mark is the list's own, at its row's place, so it can glide from one row to the next.
+    <ul
+      ref={list}
+      className="kd-tree"
+      data-marked={at >= 0 || undefined}
+      style={{ "--here": at } as CSSProperties}
+      {...focus}
+    >
       {rows.map((row, i) => (
         <li
           key={row.id}
           className="kd-tree-row"
           data-kind={row.kind}
+          data-here={i === at || undefined}
           // On the row, so V finds the file from its viewed box as well as from its name.
           data-path={row.kind === "file" ? row.file.path : undefined}
           data-branch={(branch && i >= branch.from && i <= branch.to) || undefined}
           style={{ "--depth": row.depth, "--branch": branch?.depth } as CSSProperties}
         >
-          {row.kind === "file" ? file(row.file) : holder(row)}
+          {row.kind === "file" ? file(row.file, i === at) : holder(row, i === at)}
         </li>
       ))}
     </ul>

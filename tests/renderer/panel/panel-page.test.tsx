@@ -80,6 +80,22 @@ describe("the menu-bar answer panel's page", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("starts a proposal again after one that couldn't, which comes back as the same card", async () => {
+    const answer = vi.fn(async () => true);
+    const proposal: Waiting = {
+      ...{ sessionId: "1", since: 0 },
+      card: {
+        ...{ id: "p", kind: "proposal", folder: "/work/shop-web", mode: null, model: null, problem: "No git here." },
+        sessions: [{ name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports" }],
+      },
+    };
+    await open([proposal], answers(answer));
+    const start = () => act(async () => void fireEvent.click(screen.getByRole("button", { name: /^Start 1/ })));
+    await start();
+    await start();
+    expect(answer).toHaveBeenCalledTimes(2);
+  });
+
   it("sends a surface's choice as its reply", async () => {
     const answer = vi.fn(async () => true);
     await open([surface], answers(answer));

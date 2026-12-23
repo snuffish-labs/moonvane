@@ -8,7 +8,7 @@ import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
 import "../../helpers/setup-ui-sdk.js";
 import type { HandoffLink } from "../../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../../src/main/plans/phase-checks.js";
-import { ChatColumn } from "../../../src/renderer/chat/ChatColumn.js";
+import { ChatColumn, type WatchWaits } from "../../../src/renderer/chat/ChatColumn.js";
 
 afterEach(cleanup);
 
@@ -53,7 +53,7 @@ function column(
       askPhase: (question: string) => Promise<string>;
       onItsOwn: boolean;
       watchPhases: (fn: (done: PhaseDone | null) => void) => () => void;
-      watchWaits: (fn: (since: ReadonlyMap<string, number>) => void) => () => void;
+      watchWaits: WatchWaits;
     }
   > = {},
 ) {
@@ -240,8 +240,8 @@ describe("ChatColumn", () => {
 
   it("says on your side of the turn that Claude waits for you, since when and what for", () => {
     const waits = new Map([["a", Date.now() - 5 * 60_000]]);
-    const watchWaits = (fn: (since: ReadonlyMap<string, number>) => void) => {
-      fn(waits);
+    const watchWaits: WatchWaits = (fn) => {
+      fn(waits, new Set());
       return () => {};
     };
     const bash = { ...approval, tool: "Bash" };
@@ -254,6 +254,28 @@ describe("ChatColumn", () => {
     cleanup();
     column({ cards: [], busy: true, working: true });
     expect(screen.queryByText("Waiting for you")).toBeNull();
+  });
+
+  it("keeps the whole message box under a proposal, where you say what you want instead", () => {
+    const line = () => box().closest("[data-line]");
+    column({ cards: [approval], draft: "" });
+    expect(line()).not.toBeNull();
+    cleanup();
+    const waits = { id: "p", kind: "proposal" as const, folder: "/r", mode: null, model: null, sessions: [] };
+    // Needs you holds your Start for as long as you can undo it there.
+    let hold: (held: ReadonlySet<string>) => void = () => {};
+    const watchWaits: WatchWaits = (fn) => {
+      hold = (held) => fn(new Map(), held);
+      return () => {};
+    };
+    column({ cards: [waits], draft: "", busy: true, watchWaits });
+    expect(line()).toBeNull();
+    const buttons = () => screen.getAllByRole<HTMLButtonElement>("button", { name: /^(Edit a brief|Start 0)/ });
+    expect(buttons().map((b) => b.disabled)).toEqual([false, false]);
+    act(() => hold(new Set(["p"])));
+    expect(buttons().map((b) => b.disabled)).toEqual([true, true]);
+    expect(screen.getByText(/^You started this from Needs you/)).toBeTruthy();
+    expect(screen.getByText("with a proposal", { exact: false }).closest(".kd-turn-mine")).not.toBeNull();
   });
 
   it("answers a card with its id", () => {
