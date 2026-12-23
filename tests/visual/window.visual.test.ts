@@ -1808,6 +1808,16 @@ describe("a review session", () => {
       return { left: beside - nav.getBoundingClientRect().height, width: nav.getBoundingClientRect().width };
     });
     expect(over).toEqual({ left: 0, width: 300 });
+    // The heads of the files under it, which stick to the top of the diffs, stay under it.
+    const onTop = await tree.evaluate((nav) => {
+      const { right } = nav.getBoundingClientRect();
+      const heads = [...(nav.closest(".kd-pull-review")?.querySelectorAll(".kd-review-file-head") ?? [])];
+      return heads.map((head) => {
+        const { left, top, height } = head.getBoundingClientRect();
+        return nav.contains(document.elementFromPoint((left + right) / 2, top + height / 2));
+      });
+    });
+    expect(onTop).toEqual([true, true]);
     // Half of a wider window: the tree fits beside the diffs, the rail doesn't.
     await page.setViewportSize({ width: 1920, height: 900 });
     await review.and(page.locator(":not([data-narrow])")).waitFor();
