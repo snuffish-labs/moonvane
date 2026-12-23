@@ -3,19 +3,21 @@
 
 import type { Sprint, SprintCategory, SprintItem, SprintWork } from "@moonvane/azure-devops/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { SprintLook } from "../../../shared/settings.js";
 import { Button } from "../../../ui/components/Button.js";
 import { EmptyState } from "../../../ui/components/EmptyState.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
+import { Spark } from "../../../ui/components/Spark.js";
 import { type Column, GroupedList, ListFold, ListFolds, ListGroup, ListRow } from "../../list/ListGroup.js";
+import { type Found, TasksSheet } from "../item/Tasks.js";
 import type { Place } from "../place.js";
 import { RowToggle } from "../RowToggle.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
-import { Board, type Moving } from "./Board.js";
-import { asksFor } from "./keys.js";
+import { Board, type Sending } from "./Board.js";
+import { asksFor, isKey } from "./keys.js";
 import { arranged, daysStill, doneOf, isBare, isYours, type Outlook, outlookOf, peopleOf } from "./progress.js";
 import { Blocked, Person, TaskCard } from "./TaskCard.js";
 import { ViewMenu } from "./ViewMenu.js";
@@ -99,6 +101,8 @@ function Tasks(props: {
   );
 }
 
+const waitsForTasks = (item: SprintItem) => item.category === "proposed" && item.missing === "tasks";
+
 function whyOf(item: SprintItem, still: boolean, now: number): ReactNode {
   if (item.category === "proposed" && item.missing) {
     if (item.missing === "tasks") return "No tasks yet";
@@ -109,7 +113,18 @@ function whyOf(item: SprintItem, still: boolean, now: number): ReactNode {
   return still ? `Nothing moved for ${daysStill(item, now)} days` : null;
 }
 
-function cellsOf(item: SprintItem, still: boolean, now: number): ReactNode[] {
+/** T, on an item that waits for tasks: Claude suggests them (board item-split). */
+function SplitButton({ item, onSplit }: { item: SprintItem; onSplit: () => void }) {
+  return (
+    <button type="button" className="kd-sprint-split" tabIndex={-1} onClick={onSplit}>
+      <Spark size={12} />
+      Tasks <span className="kd-sr-only">for {item.title}</span>
+      <Kbd keys="T" />
+    </button>
+  );
+}
+
+function cellsOf(item: SprintItem, still: boolean, now: number, onSplit: () => void): ReactNode[] {
   const { tasks } = item;
   const days = daysStill(item, now);
   return [
@@ -123,6 +138,8 @@ function cellsOf(item: SprintItem, still: boolean, now: number): ReactNode[] {
     </span>,
     tasks.length > 0 ? (
       <Strip key="tasks" tasks={tasks} />
+    ) : waitsForTasks(item) ? (
+      <SplitButton key="tasks" item={item} onSplit={onSplit} />
     ) : (
       <span key="tasks" className="kd-sprint-state">
         <StateRing category={item.category} size={14} />
@@ -148,8 +165,16 @@ function Pace({ label, done, all }: { label: string; done: number; all: number }
   );
 }
 
-function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlook; now: number }) {
-  const { organization, sprint, items, outlook, now, place, onPlace, onOpen } = props;
+function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlook; now: number; sending: Sending }) {
+  const { organization, sprint, items, outlook, now, place, onPlace, onOpen, sending } = props;
+  const [splitting, setSplitting] = useState<SprintItem | null>(null);
+  // What you made of each suggestion, for when its sheet opens again.
+  const [splits, setSplits] = useState<Record<number, Found | null>>({});
+  const splitId = splitting?.id;
+  const onFound = useCallback(
+    (found: Found | null) => splitId !== undefined && setSplits((was) => ({ ...was, [splitId]: found })),
+    [splitId],
+  );
   const startKey = useStartKey();
   const { picked, open, doneShown } = place;
   const setPicked = (to: string) => onPlace(() => ({ picked: to }));
@@ -160,6 +185,12 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
     if (document.activeElement === document.body)
       list.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
   }, []);
+  // Once its sheet is gone the item has the focus again; until then nothing under it takes it.
+  const split = useRef(false);
+  useEffect(() => {
+    if (split.current && !splitting) list.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
+    split.current = splitting !== null;
+  }, [splitting]);
   // Unfolding takes away the button that had focus: the first item it showed gets it.
   useEffect(() => {
     if (doneShown) list.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
@@ -174,8 +205,14 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
       open: new Set(on ? [...was.open, id] : [...was.open].filter((o) => o !== id)),
     }));
   const onKey = (e: KeyboardEvent) => {
-    const asked = asksFor(e);
     const item = items.find((i) => String(i.id) === shown);
+    // A task under an item has the focus without picking it.
+    const onTask = e.target instanceof Element && e.target.closest(".kd-sprint-stages") !== null;
+    if (item && !onTask && waitsForTasks(item) && isKey(e, "t")) {
+      e.preventDefault();
+      return setSplitting(item);
+    }
+    const asked = asksFor(e);
     if (!asked || (item ? item.tasks.length === 0 : asked === "close")) return;
     e.preventDefault();
     if (item) toggle(item.id, asked === "open");
@@ -201,7 +238,10 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
       onFocus={() => setPicked(String(i.id))}
       onKeyDown={startKey({ organization, id: i.id })}
       columns={COLUMNS}
-      cells={cellsOf(i, still.includes(i), now)}
+      cells={cellsOf(i, still.includes(i), now, () => {
+        setPicked(String(i.id));
+        setSplitting(i);
+      })}
       {...(i.tasks.length > 0
         ? {
             body: open.has(i.id) ? (
@@ -255,6 +295,17 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
           )}
         </GroupedList>
       </div>
+      {splitting && (
+        <TasksSheet
+          item={{ organization, id: splitting.id, title: splitting.title }}
+          items={sending.items}
+          found={splits[splitting.id] ?? null}
+          onFound={onFound}
+          onChanged={sending.onSent}
+          onLate={sending.onLate}
+          onClose={() => setSplitting(null)}
+        />
+      )}
     </>
   );
 }
@@ -318,9 +369,9 @@ type Looks = { sprint: Sprint; look: SprintLook; onLook: (look: SprintLook) => v
 
 /** The sprint's items as `look` asks for them, or why there are none; `whole` is how it goes, before the look hides any. */
 function Shown(
-  props: At & Looks & { items: SprintItem[]; whole: Outlook; mine: boolean; board: boolean; moving: Moving },
+  props: At & Looks & { items: SprintItem[]; whole: Outlook; mine: boolean; board: boolean; sending: Sending },
 ) {
-  const { sprint, look, onLook, now, items, whole, mine, board, moving, ...at } = props;
+  const { sprint, look, onLook, now, items, whole, mine, board, sending, ...at } = props;
   if (sprint.items.length === 0)
     return <EmptyState scene="sessions" line={`${sprint.name} has no items${sprint.when === "past" ? "" : " yet"}.`} />;
   if (items.length === 0)
@@ -339,7 +390,7 @@ function Shown(
         mine={mine}
         group={look.boardGroup}
         lead={whole.lead}
-        {...{ moving, ...at }}
+        {...{ sending, ...at }}
       />
     );
   const outlook = arranged(whole, look);
@@ -351,7 +402,7 @@ function Shown(
         </Button>
       </EmptyState>
     );
-  return <Items key={sprint.id} sprint={sprint} items={items} outlook={outlook} now={now} {...at} />;
+  return <Items key={sprint.id} sprint={sprint} items={items} outlook={outlook} {...{ now, sending }} {...at} />;
 }
 
 /** A sprint, or what its page says without one, under the row that goes to another. */
@@ -362,7 +413,7 @@ export function SprintView(
       sprint: Sprint | null;
       /** The team's name: how its sprints show is remembered for it. */
       team: string;
-      moving: Moving;
+      sending: Sending;
       children: ReactNode;
     },
 ) {
