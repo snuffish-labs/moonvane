@@ -57,6 +57,24 @@ describe("the uses of the name at the cursor", () => {
     await page.close();
   });
 
+  it("marks nothing for the object the code is in, which is drawn as a name", async () => {
+    const pullDiffs = (allocator.pullDiffs ?? []).map((f) => ({
+      ...f,
+      hunks: f.hunks.map((h) => ({
+        ...h,
+        lines: h.lines.map((l) => ({ ...l, text: l.text.replace("_log", "this") })),
+      })),
+    }));
+    const { page, article } = await open("mocha", "mac", { ...allocator, pullDiffs });
+    await clickOn(page, lineWith(article, "this = log;"), "log");
+    await uses(page).toEqual([]);
+    await clickOn(page, lineWith(article, "Harvest harvest,"), "harvest");
+    await uses(page).toEqual(times("harvest", 7));
+    await clickOn(page, lineWith(article, "this.LogWarning"), "this");
+    await uses(page).toEqual([]);
+    await page.close();
+  });
+
   it("marks them in the cursor's own file, and in lines drawn while it is there", async () => {
     const [file] = allocator.pullDiffs ?? [];
     if (!file) throw new Error("The review has no file");

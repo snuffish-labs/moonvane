@@ -7,11 +7,13 @@ import { cursorRow } from "./code-field.js";
 const HIGHLIGHT = "kd-name-uses";
 // A shorter name, such as `i`, is in too many places to say anything.
 const SHORTEST = 3;
+// The grammars colour these as variables, but each stands for the object the code is in, which every method names.
+const OWN = new Set(["this", "self", "super"]);
 
 /** The uses to mark in `file`: none while the cursor isn't on a name there, nor when that is its only use. */
 function usesAtCursor(file: Element): Range[] {
   const name = file.contains(cursorRow()) ? nameAtCursor() : null;
-  const uses = name && name.length >= SHORTEST ? usesOf(file, name) : [];
+  const uses = name && name.length >= SHORTEST && !OWN.has(name) ? usesOf(file, name) : [];
   return uses.length > 1 ? uses : [];
 }
 
