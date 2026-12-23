@@ -62,6 +62,10 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    in the diff, a right-click gives the system's menu, so its Copy copies the selection.
 8. Drag over the code to select it, and copy it with ⌘C. You get the code alone, without line numbers, signs or the
    comments between lines, so it can be pasted straight into a file.
+9. Click in the code to put a cursor there. It moves and selects as in an editor: the arrows, a word at a time with
+   ⌥← and ⌥→ (Ctrl+← and Ctrl+→ on Windows), to the line's ends with ⌘← and ⌘→ (Home and End), and to the file's ends
+   with ⌘↑ and ⌘↓ (Ctrl+Home and Ctrl+End). Hold ⇧ to select. The status bar says the line and the column. Nothing you
+   type changes the code; Tab goes on to the next button. The Split view has no cursor.
 
 A new, changed or deleted image shows as a picture with its size in pixels, a changed one as it was before beside how it
 is after. Click one to see it at full size; Esc closes it. Other binary files say only that they changed.
@@ -73,8 +77,8 @@ A file with more than 1,000 changed lines starts folded as _Large diff_, and a g
 
 1. Press **+** beside a line, or its number, and write a comment. For a word or any other part of the code, select it
    and press **Comment** (C): the comment is on just that, and quotes it. For several lines, drag down their numbers;
-   hidden lines between them open. With the keyboard, go to a line's **+** with Tab, press
-   ⇧↓ or ⇧↑ to pick more lines, then ↵. **Add to my review** (⌘↵) keeps it as a draft; Esc cancels.
+   hidden lines between them open. With the keyboard, put the cursor on a line, or select with ⇧ and the arrows, and
+   press ↵. In Split, go to a line's **+** with Tab and press ⇧↓ or ⇧↑ first. **Add to my review** (⌘↵) keeps it as a draft; Esc cancels.
    To suggest the code itself, press **Suggestion** (⌘G) on new lines: the box gets a `suggestion` block holding the
    lines, which you edit into what they should be. Under the text, the change shows as a small diff, and Claude gets it
    as the lines before and after.

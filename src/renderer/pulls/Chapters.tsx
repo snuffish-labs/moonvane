@@ -138,7 +138,7 @@ type ChapterKey = "lens" | "read";
 function chapterKeyOf(e: KeyboardEvent, inChapters: boolean): ChapterKey | null {
   const target = e.target as Element;
   // Letters typed in a box are text, and ↵ on a button is that button's.
-  if (target.closest("input, textarea, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return null;
+  if (target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return null;
   if (e.shiftKey) return e.key === "C" ? "lens" : null;
   if (!inChapters) return null;
   return e.key === "Enter" && !target.closest("button, a") ? "read" : null;
