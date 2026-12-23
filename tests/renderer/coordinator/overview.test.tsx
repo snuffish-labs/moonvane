@@ -23,7 +23,7 @@ function snap(id: string, info: Partial<SessionInfo>, more: Partial<SessionSnaps
   return {
     info: { id, cwd: "/work/shop-web", state: "running", startedAt: NOW, ...info },
     ...{ connected: true, unreachable: false, ring: "idle", status: "Idle", since: NOW, usage: EMPTY_USAGE },
-    ...{ approval: null, card: null, settings: null, starting: false, reviewIn: null },
+    ...{ approval: null, card: null, proposes: null, settings: null, starting: false, reviewIn: null },
     ...more,
   };
 }
