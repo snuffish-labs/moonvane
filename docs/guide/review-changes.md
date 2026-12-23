@@ -61,6 +61,8 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    ⌥← and ⌥→ (Ctrl+← and Ctrl+→ on Windows), to the line's ends with ⌘← and ⌘→ (Home and End), and to the file's ends
    with ⌘↑ and ⌘↓ (Ctrl+Home and Ctrl+End). Hold ⇧ to select. The status bar says the line and the column. Nothing you
    type changes the code; Tab goes on to the next button. The Split view has no cursor.
+10. Put the cursor on a name, or double-click it, to see where else the file says it: the lines shown get a grey ground
+    behind each use, a comment's too.
 
 A new, changed or deleted image shows as a picture with its size in pixels, a changed one as it was before beside how it
 is after. Click one to see it at full size; Esc closes it. Other binary files say only that they changed.
