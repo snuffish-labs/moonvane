@@ -836,6 +836,50 @@ describe("ReviewView", () => {
     expect(screen.getByRole("textbox", { name: "Comment on src/a.ts line 4" })).toBeTruthy();
   });
 
+  it("has the cursor on Split's old side where only that has lines, and under a card of a line removed alone", async () => {
+    const gone: FileDiff = {
+      ...changed,
+      status: "deleted",
+      hunks: [
+        {
+          oldStart: 1,
+          oldLines: 2,
+          newStart: 0,
+          newLines: 0,
+          section: "",
+          lines: [
+            { kind: "del", text: "first", old: 1 },
+            { kind: "del", text: "second", old: 2 },
+          ],
+        },
+      ],
+    };
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([gone])}
+      />,
+    );
+    await screen.findByRole("article", { name: "src/a.ts" });
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    expect(screen.getByRole("textbox", { name: "Old lines of src/a.ts" })).toBeTruthy();
+    expect(document.querySelectorAll('.kd-review-row[contenteditable="false"]')).toHaveLength(0);
+    commentOnLine(2, { removed: true });
+    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 2" });
+    fireEvent.change(box, { target: { value: "Still used?" } });
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    selectLines(1, undefined, { removed: true });
+    const discard = screen.getByRole("button", { name: "Discard" });
+    await act(async () => discard.focus());
+    fireEvent.click(discard);
+    expect(cursorLine()).toBe("src/a.ts old 2");
+  });
+
   it("brings back a viewed file that changed since, marked changed", async () => {
     let now = changed;
     render(

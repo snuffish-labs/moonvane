@@ -216,6 +216,22 @@ describe("the split view's two sides", () => {
     await page.close();
   });
 
+  it("mark the other uses of a name, but not the one use an unchanged line shows twice", async () => {
+    const { page, line } = await inSplit("old");
+    const uses = (word: string) =>
+      expect.poll(() => highlighted(page, "kd-name-uses").then((all) => all.filter((use) => use === word).length));
+    const on = async (no: number, word: string) => {
+      const { x, y } = await placeOf(line(no), word);
+      await page.mouse.click(x, y);
+      await expect.poll(() => cursorPlace(page)).toContain(`old line ${no}`);
+    };
+    await on(21, "pallets");
+    await uses("pallets").toBeGreaterThan(2);
+    await on(35, "Complete");
+    await uses("Complete").toBe(0);
+    await page.close();
+  });
+
   it("keep the cursor on its side through the motions, an opened gap and Wrap's other view", async () => {
     const { page, article } = await inSplit("old");
     const goes = async (keys: string, place: string) => {

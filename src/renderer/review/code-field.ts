@@ -61,13 +61,16 @@ function sideOf(row: Element): Side | null {
  * of the other, so the browser is told to pass by the closed one, as it passes by a comment. To a screen reader the
  * field holds the open side alone.
  */
-function openSide(field: HTMLElement, side: Side): void {
+function openSide(field: HTMLElement, wanted: Side): void {
   const split = field.querySelector("[data-split]") !== null;
+  const rows = [...field.querySelectorAll<HTMLElement>(ROW)];
+  // A deleted file has no lines on the new side.
+  const side = rows.some((row) => sideOf(row) === wanted) ? wanted : wanted === "old" ? "new" : "old";
   const path = field.closest(".kd-review-file")?.getAttribute("aria-label");
   field.setAttribute("aria-label", `${split ? { old: "Old lines", new: "New lines" }[side] : "Lines"} of ${path}`);
   if (!split) return;
   field.dataset.side = side;
-  for (const row of field.querySelectorAll<HTMLElement>(ROW)) {
+  for (const row of rows) {
     const open = sideOf(row) === side;
     if (open !== row.hasAttribute("aria-hidden")) continue;
     if (open) row.removeAttribute("contenteditable");
@@ -161,8 +164,8 @@ export function lineOver(card: Element): HTMLElement | null {
   const old = under?.dataset.under === "old";
   let row = under?.previousElementSibling;
   // Under a pair of Split's, the cards of both sides follow the two lines.
-  while (row && (row.matches(".kd-review-span") || (old && sideOf(row) !== "old"))) row = row.previousElementSibling;
-  return row instanceof HTMLElement && row.matches(`${FIELD} ${ROW}`) ? row : null;
+  while (row && !(row.matches(ROW) && (!old || sideOf(row) === "old"))) row = row.previousElementSibling;
+  return row instanceof HTMLElement && row.closest(FIELD) ? row : null;
 }
 
 const firstRow = (file: HTMLElement) => file.querySelector<HTMLElement>(`${FIELD} ${OPEN_ROW}`);
