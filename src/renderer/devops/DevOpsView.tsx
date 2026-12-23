@@ -22,7 +22,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { buildId } from "../../shared/cards.js";
-import type { ItemsBridge, SearchBridge, SprintBridge, WorkBridge } from "../../shared/ipc.js";
+import type { ItemsBridge, OutboxBridge, SearchBridge, SprintBridge, WorkBridge } from "../../shared/ipc.js";
 import type { Settings, SprintLook } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
@@ -49,6 +49,7 @@ import {
 import type { Drafting } from "./item/Reply.js";
 import { type OpenItem, WorkItemBeside, WorkItemPage } from "./item/WorkItemPage.js";
 import { OldRow, useLetGo } from "./OldRow.js";
+import { OutboxBand, useOutbox } from "./Outbox.js";
 import { type DevOpsAt, type DevOpsTab, threadKey } from "./place.js";
 import { Reading } from "./Reading.js";
 import { StandUpSheet } from "./StandUpSheet.js";
@@ -689,6 +690,8 @@ export function DevOpsView(
     onFix: OnFix;
     sprint: SprintBridge;
     search: SearchBridge;
+    /** What you approved while offline. */
+    outbox: OutboxBridge;
     /** The words of the tab that shows; null for My work, and as the view goes. */
     onWords: (words: TabWords | null) => void;
     onError: (message: string) => void;
@@ -728,6 +731,12 @@ export function DevOpsView(
   const item = open.at(-1);
   const readable = work.state !== "signed-out";
   const reads = useReads(props);
+  const outbox = useOutbox({
+    ...{ bridge: props.outbox, items, at, onAt, onError },
+    onOpen: (next) => onOpen([next]),
+  });
+  const { list } = outbox;
+  const waits = outbox.waiting.length > 0;
   const { shown, read, words, page, readNow } = reads;
   const { state, team, signed, goTo } = reads.sprint;
   const synced = shown === "threads" ? discussions : work;
@@ -738,12 +747,17 @@ export function DevOpsView(
   const { onKey: standUpKey } = standUp;
   const ownKey = useCallback(
     (e: KeyboardEvent) => {
+      if (waits && e.key === "w" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        list();
+        return true;
+      }
       if (shown !== "sprint") return standUpKey(e);
       return (
         sprintKey(e, state, goTo) || (view.current !== null && (viewKey(e, view.current) || modeKey(e, view.current)))
       );
     },
-    [shown, state, goTo, standUpKey],
+    [shown, state, goTo, standUpKey, waits, list],
   );
   useViewKeys(view, { readable, item, tab, onTab: setTab, readNow, ownKey });
   useRowFocus(view, tab, item);
@@ -784,6 +798,8 @@ export function DevOpsView(
             onAt((was) => ({ ...was, edits: { ...was.edits, [key]: change(was.edits[key]) } }));
           }}
           onSettings={() => onSignIn()}
+          outbox={outbox}
+          offline={work.state !== "signed-out" && work.state !== "syncing" && work.offline}
         />
       </Claude>
     );
@@ -814,6 +830,7 @@ export function DevOpsView(
           onSignIn={onSignIn}
         />
       )}
+      <OutboxBand waiting={outbox.waiting} now={now} onList={list} />
       <Claude value={props.claude}>
         <div className="kd-work-main" role="tabpanel" aria-label={TAB_NAMES[shown]}>
           {shown === "all" && (
@@ -855,6 +872,7 @@ export function DevOpsView(
         </div>
       </Claude>
       {standUp.sheet}
+      {outbox.sheet}
       {readable && <Foot on={footOf(shown, state, look, opensIn(props, keep.kept))} />}
     </section>
   );

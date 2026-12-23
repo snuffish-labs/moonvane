@@ -6,6 +6,7 @@ import type {
   ItemChange,
   ItemHistory,
   NearItem,
+  Unsent,
   Work,
   WorkItemDetails,
   WorkItemPerson,
@@ -291,6 +292,21 @@ const session = (id: string, title: string, done?: true) => ({
   ...(done && { done }),
 });
 
+const UNSENT = { organization: "shop", id: 9012, title: story.title, rev: 23 };
+const WAITS: Unsent = {
+  ...{ ...UNSENT, key: "a", held: null },
+  approved: {
+    comment: {
+      ...{ draft: "a", mentions: [] },
+      text: "In the customer’s. The order keeps the language they checked out in, so the email uses that and falls back to the shop’s.",
+    },
+  },
+};
+const MOVED: Unsent = {
+  ...{ ...UNSENT, key: "b", held: { why: "changed", rev: 25, now: "Resolved" } },
+  approved: { change: { what: "state", rev: 23, from: "Active", to: "Closed", comment: null, filled: [] } },
+};
+
 const SIZES = [
   { width: 900, height: 812 },
   { width: 1440, height: 900 },
@@ -433,6 +449,25 @@ it.each([
     await unchecked.getByRole("button", { name: "Show 13 older changes" }).waitFor();
     await shoot(unchecked, "item-history");
     await unchecked.close();
+    const offline = await devOps({
+      ...data,
+      work: { ...work, error: "MoonVane can't reach Azure DevOps", offline: true },
+      unsent: [WAITS],
+    });
+    await offline.getByRole("button", { name: story.title }).click();
+    await shoot(offline, "item-offline");
+    await offline.keyboard.press("w");
+    await offline.getByRole("dialog", { name: "Waits to go out" }).waitFor();
+    await offline.screenshot({ path: resolve(shots, `outbox-1440-${mode}.png`) });
+    await check(offline, "what waits", ".kd-sheet");
+    await offline.close();
+    const held = await devOps({ ...data, unsent: [MOVED, WAITS] });
+    await held.getByText("A change wasn't sent.").waitFor();
+    await held.keyboard.press("w");
+    await held.getByRole("button", { name: /^Send it anyway/ }).waitFor();
+    await held.screenshot({ path: resolve(shots, `outbox-held-1440-${mode}.png`) });
+    await check(held, "what was held", ".kd-sheet");
+    await held.close();
     expect(wrong).toEqual([]);
   },
   60_000,

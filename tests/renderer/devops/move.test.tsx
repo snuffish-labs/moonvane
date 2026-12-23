@@ -92,12 +92,12 @@ it("offers the states it can go to, and shows all that is sent before it sends i
   expect(onChanged).toHaveBeenCalledOnce();
 });
 
-it("says that a move waits while you are offline", async () => {
+it("is done with a move that waits while you are offline", async () => {
   const { onLate } = show(async () => ({ state: "waits" }));
   await toResolved();
   press(/^Send 1 change/);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(onLate).toHaveBeenCalledWith(expect.stringContaining("Move #9012 to Resolved: it waits"));
+  expect(onLate).not.toHaveBeenCalled();
 });
 
 it("asks for the field a rule wants, in Azure DevOps's words, and sends it with the move", async () => {

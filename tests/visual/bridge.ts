@@ -20,6 +20,7 @@ import type {
   TaskSuggestion,
   Teammate,
   ThreadSuggestion,
+  Unsent,
   Work,
   WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
@@ -67,6 +68,8 @@ export type BridgeData = {
   drafts?: Record<number, ReplyDraft>;
   /** What Claude says of the start of a long discussion, by number. */
   summaries?: Record<number, string>;
+  /** What waits to go out, which also means that no item can be read. */
+  unsent?: readonly Unsent[];
   /** What Claude found of the criteria of some of them, an hour or so ago. */
   checks?: Record<number, CriteriaCheck>;
   /** Where a work item can go; refused without it. */
@@ -386,7 +389,14 @@ export function installBridge(data: BridgeData): void {
         return () => {};
       },
     },
-    outbox: { onChange: () => () => undefined, drop: async () => undefined, send: async () => undefined },
+    outbox: {
+      onChange: (fn) => {
+        fn(data.unsent ?? []);
+        return () => {};
+      },
+      drop: async () => undefined,
+      send: async () => undefined,
+    },
     discussions: {
       onChange: (fn) => {
         fn(data.discussions ?? { state: "signed-out" });
@@ -400,7 +410,7 @@ export function installBridge(data: BridgeData): void {
         const [item, check] = [data.items?.[id], data.checks?.[id]];
         return item && check ? { at: check.at, item, check } : null;
       },
-      read: async ({ id }) => data.items?.[id] ?? refused(),
+      read: async ({ id }) => (data.unsent ? refused() : (data.items?.[id] ?? refused())),
       check: refused,
       history: async ({ id }) => data.histories?.[id] ?? refused(),
       split: async () => data.split ?? refused(),

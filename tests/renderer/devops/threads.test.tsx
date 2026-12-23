@@ -21,6 +21,7 @@ import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { dayOf, threadWords } from "../../../src/renderer/devops/threads/words.js";
 import "../../helpers/setup-ui-sdk.js";
+import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
 
 afterEach(cleanup);
@@ -134,6 +135,7 @@ function View(props: {
       onOpen={setOpen}
       onAt={setAt}
       search={{ find: never, more: never }}
+      outbox={NOTHING_WAITS}
       sprint={{
         onTeam: () => () => {},
         read: never,

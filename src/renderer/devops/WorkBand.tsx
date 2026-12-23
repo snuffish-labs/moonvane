@@ -42,7 +42,7 @@ const leftOut = (failures: Synced["failures"], what: What) =>
       : ` ${what === "items" ? "Items" : "Discussions"} in ${f.organization} are from an earlier read, or missing.`,
   );
 
-function Band({
+export function Band({
   tone,
   title,
   action,
