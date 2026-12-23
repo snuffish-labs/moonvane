@@ -1033,7 +1033,7 @@ fix what differs ([#1264](https://github.com/snuffish-labs/moonvane/issues/1264)
 - ✓ **VC2.** Say when you have no access to the team you follow (board *no-access*)
   ([#1266](https://github.com/snuffish-labs/moonvane/issues/1266)).
 
-- **VC3.** Start fixing a failed build right away (board *follow-fix*)
+- ✓ **VC3.** Start fixing a failed build right away (board *follow-fix*)
   ([#1267](https://github.com/snuffish-labs/moonvane/issues/1267)).
 
 - **VC4.** Show how much each sprint holds in the sprint menu (board *sprint-picker*)
