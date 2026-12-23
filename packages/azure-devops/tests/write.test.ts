@@ -253,9 +253,10 @@ describe("a move", () => {
     ...{ what: "state" as const, rev: 23, from: "Active", to: "Resolved", comment: null, filled: [] },
     ...more,
   });
-  type Rev = { state: string; by: string; sprint?: string; history?: string | undefined };
+  type Rev = { state: string; by: string; assigned?: string; sprint?: string; history?: string | undefined };
 
-  const fieldsOf = ({ state, by, sprint = "Pay ments\\Sprint 51", history }: Rev) => ({
+  const fieldsOf = ({ state, by, assigned, sprint = "Pay ments\\Sprint 51", history }: Rev) => ({
+    ...(assigned && { "System.AssignedTo": { id: assigned } }),
     "System.State": state,
     "System.IterationPath": sprint,
     "System.ChangedBy": { id: by },
@@ -338,6 +339,27 @@ describe("a move", () => {
     const moved = board();
     moved.change({ state: "Active", by: ANNA, sprint: "Pay ments" });
     expect(await post(moved.get, sprint)).toEqual({ state: "changed", now: "Pay ments" });
+  });
+
+  it("makes it nobody's too when asked, and never takes it from someone who got it meanwhile", async () => {
+    const backlog = moveOf({
+      ...move({ what: "sprint", from: "Pay ments\\Sprint 51", to: "Pay ments" }),
+      unassign: true,
+    });
+    const { get, patches } = board((save) => {
+      save();
+      return lost();
+    });
+    expect(await post(get, backlog)).toEqual({ state: "sent" });
+    expect(patches[0]?.body).toContainEqual({ op: "add", path: "/fields/System.AssignedTo", value: "" });
+    const taken = board();
+    taken.change({ state: "Active", by: ANNA, assigned: ANNA });
+    expect(await post(taken.get, backlog)).toEqual({ state: "changed", now: "Pay ments\\Sprint 51" });
+    expect(taken.patches).toHaveLength(1);
+    // You moved it yourself elsewhere, and kept it.
+    const kept = board(lost);
+    kept.change({ state: "Active", by: YOU, assigned: YOU, sprint: "Pay ments" });
+    expect(await post(kept.get, backlog, [backlog])).toEqual({ state: "changed", now: "Pay ments" });
   });
 
   it("goes once more when only something else in the item changed", async () => {

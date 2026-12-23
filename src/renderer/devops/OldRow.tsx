@@ -1,10 +1,13 @@
 // A row of My work that nobody has touched for over a month (plan DO21, board my-untouched). It opens in place to ask
-// whether it is still yours to do.
+// whether it is still yours to do, and to let go of it.
 
 import type { WorkItemRow } from "@moonvane/azure-devops/protocol";
-import type { KeyboardEvent } from "react";
+import { type KeyboardEvent, useRef, useState } from "react";
+import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
 import { type Column, ListRow } from "../list/ListGroup.js";
+import { errorText } from "../window/actions.js";
+import { lettingGo, useChangeSheet, type Way } from "./item/Move.js";
 import { RowToggle } from "./RowToggle.js";
 import { asksFor } from "./sprint/keys.js";
 import { TypeIcon } from "./TypeIcon.js";
@@ -15,6 +18,53 @@ function dayOf(iso: string, now: number): string {
   const at = new Date(iso);
   const year = at.getFullYear() === new Date(now).getFullYear() ? {} : ({ year: "numeric" } as const);
   return at.toLocaleDateString("en-GB", { day: "numeric", month: "long", ...year });
+}
+
+const WAYS: Record<string, Way> = { b: "backlog", x: "finished" };
+
+/** What you asked of an old item, by its key, until the sheet shows it; `error` says why it can't. */
+type Asked = { key: string; way: Way; error: string | null };
+
+/** Letting go of old items: each is read when you ask, and only Send on `sheet` sends the move. */
+export function useLetGo(props: {
+  items: Pick<ItemsBridge, "read" | "states" | "sprints" | "move" | "edit">;
+  onLate: (why: string) => void;
+  onClosed: () => void;
+  /** Whether you are still in the list, and not in something that opened over it. */
+  here: () => boolean;
+}) {
+  const { items, onLate, onClosed, here } = props;
+  const [asked, setAsked] = useState<Asked | null>(null);
+  // Only what was asked last, of a row that is still open, brings the sheet.
+  const turn = useRef(0);
+  const { ask, sheet } = useChangeSheet({
+    items,
+    // Main moves only an item it has read with this sign-in, so Try again needs it read.
+    onChanged: (item) => {
+      items.read(item).catch((err: unknown) => onLate(`Couldn't read #${item.id} again: ${errorText(err)}`));
+    },
+    onLate,
+    onClosed,
+  });
+  const forget = () => {
+    turn.current += 1;
+    setAsked(null);
+  };
+  const letGo = (key: string, { organization, id }: WorkItemRow, way: Way) => {
+    if (asked?.key === key && asked.way === way && asked.error === null) return;
+    forget();
+    const mine = turn.current;
+    setAsked({ key, way, error: null });
+    lettingGo(items, { organization, id }, way).then(
+      (asking) => {
+        if (mine !== turn.current) return;
+        setAsked(null);
+        if (here()) ask(asking);
+      },
+      (err: unknown) => mine === turn.current && setAsked({ key, way, error: errorText(err) }),
+    );
+  };
+  return { asked, letGo, forget, sheet };
 }
 
 export function OldRow(props: {
@@ -31,19 +81,25 @@ export function OldRow(props: {
   onOpen: () => void;
   /** It is still yours: it goes back among the others until it changes. */
   onKeep: () => void;
+  /** Asks on a sheet before it goes to the backlog or is finished. */
+  onLetGo: (way: Way) => void;
+  /** What was asked of this row and hasn't come to a sheet. */
+  asked: Asked | null;
   /** S. */
   onStart: (e: KeyboardEvent) => void;
 }) {
-  const { item, now, columns, cells, picked, open, onPick, onToggle, onOpen, onKeep, onStart } = props;
+  const { item, now, columns, cells, picked, open, onPick, onToggle, onOpen, onKeep, onLetGo, asked, onStart } = props;
   const onKey = (e: KeyboardEvent) => {
-    const asked = asksFor(e);
-    if (asked) {
+    const toggle = asksFor(e);
+    const way = WAYS[e.key];
+    if (toggle) {
       e.preventDefault();
-      if (asked === "close") e.currentTarget.querySelector<HTMLElement>(".kd-list-title")?.focus();
-      onToggle(asked === "open");
-    } else if (open && e.key === "y" && !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat)) {
+      if (toggle === "close") e.currentTarget.querySelector<HTMLElement>(".kd-list-title")?.focus();
+      onToggle(toggle === "open");
+    } else if (open && (way || e.key === "y") && !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat)) {
       e.preventDefault();
-      onKeep();
+      if (way) onLetGo(way);
+      else onKeep();
     } else onStart(e);
   };
   return (
@@ -67,10 +123,21 @@ export function OldRow(props: {
           <div className="kd-work-old">
             <p>Is this still yours to do? Nothing has happened since {dayOf(item.changed, now)}.</p>
             <div className="kd-work-ways">
-              <Button variant="secondary" kbd="Y" onClick={onKeep}>
+              <Button variant="secondary" kbd="B" onClick={() => onLetGo("backlog")}>
+                Move to the backlog…
+              </Button>
+              <Button variant="secondary" kbd="X" onClick={() => onLetGo("finished")}>
+                Close it…
+              </Button>
+              <Button variant="quiet" kbd="Y" onClick={onKeep}>
                 Keep it
               </Button>
             </div>
+            {asked && (
+              <p role={asked.error === null ? "status" : "alert"}>
+                {asked.error === null ? "Reading where it can go…" : `Nothing was sent. ${asked.error}`}
+              </p>
+            )}
           </div>
         ) : null
       }
