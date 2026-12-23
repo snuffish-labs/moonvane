@@ -83,6 +83,7 @@ describe("a session's filter", () => {
     render(
       <FileList
         {...{ files, isViewed, onPick, isChanged: () => false, onToggleViewed: () => undefined }}
+        comments={new Map()}
         onOpen={() => Promise.resolve()}
         filter={{ current: null }}
         mac
@@ -100,6 +101,9 @@ describe("a session's filter", () => {
     expect(marked()).toEqual(["Harv", "Harv", "Harv", "Harv", "harv", "Harv"]);
     type("uhp");
     expect(marked()).toEqual(["U", "H", "P"]);
+    // Over the place where a long name is cut, each part has its own letters.
+    type("endpoint");
+    expect(marked()).toEqual(["En", "dpoint"]);
     // Spaces alone are nothing to look for.
     type("  ");
     expect([count(), marked()]).toEqual(["", []]);

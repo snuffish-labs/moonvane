@@ -28,6 +28,8 @@ type Props = {
   onToggle: (f: FileDiff) => void;
   /** The files Claude has a suggested comment on that is still to add or discard. */
   suggested: ReadonlySet<string>;
+  /** How many comments are on each file, by path: your drafts and the open threads. */
+  comments: ReadonlyMap<string, number>;
   split: boolean;
   onSplit: (split: boolean) => void;
   /** What narrowed the files (a chapter, two pushes), and the way back to all of them. */
@@ -44,7 +46,7 @@ type Props = {
  */
 export function Walkthrough(props: Props) {
   const { pull, files, filter, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
-  const { suggested, split, onSplit, narrowed, onPick, ask } = props;
+  const { suggested, comments, split, onSplit, narrowed, onPick, ask } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   // While it filters every row is open, so a match shows wherever it is.
   const rows = rowsOf(filter.matches, chapters, filter.query === "" ? { turned, at } : null);
@@ -100,6 +102,7 @@ export function Walkthrough(props: Props) {
           onToggleViewed={onToggle}
           onPick={(f) => onPick(f.path)}
           suggested={suggested}
+          comments={comments}
           why={new Map(read?.order.map((o) => [o.path, o.why]))}
         />
         <NoMatch filter={filter} />

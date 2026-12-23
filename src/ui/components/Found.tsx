@@ -1,10 +1,18 @@
-/** `text` with the letters a filter found in it marked, by their places in it. */
-export function Found({ text, at }: { text: string; at: ReadonlySet<number> | undefined }) {
+type Props = {
+  text: string;
+  /** The places of the letters in the whole name. */
+  at: ReadonlySet<number> | undefined;
+  /** Where in the name `text` starts. */
+  from: number;
+};
+
+/** A name's part with the letters a filter found in it marked. */
+export function Found({ text, at, from }: Props) {
   // Neighbours together, so a run is one mark.
   const runs: { text: string; on: boolean }[] = [];
   for (let i = 0; i < text.length; i++) {
     const last = runs.at(-1);
-    const on = at?.has(i) === true;
+    const on = at?.has(from + i) === true;
     if (last?.on === on) last.text += text.charAt(i);
     else runs.push({ text: text.charAt(i), on });
   }

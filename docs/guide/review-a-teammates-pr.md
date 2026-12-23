@@ -135,8 +135,10 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 ![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments on lines the diff doesn't show as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread and a suggestion folded to one line under a line marked with a Spark, and the context rail on the right with Claude's read of the file, what to check and its thread](images/pr-review-latte.png#gh-light-mode-only)
 
 1. Pick a file in the tree on the left to go to it. Claude's chapters come first, in the order to read them: click one to
-   open it and see its files in their folders. A chapter's ring fills once you've viewed all its files, and a dot marks a file
-   Claude suggests a comment on. To browse the files as in a file explorer instead, press **Folders** over the list:
+   open it and see its files in their folders. A chapter's ring is ticked once you've viewed all its files, and a
+   Spark marks a file Claude suggests a comment on. A number after a speech bubble counts your drafts and the open
+   threads on the file. Press the ring before a file to mark it viewed; it turns into an orange dot when the file changes
+   after that. To browse the files as in a file explorer instead, press **Folders** over the list:
    every file by folder, with the diffs in the same order. MoonVane remembers which one you use.
    Press / to filter the tree: type a part of a file's name, the first letters of its words or a part of its folder. ↵ goes
    to the first match, ↓ into the tree, and Esc clears the box. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
