@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { describe, expect, it, vi } from "vitest";
-import { askHost, type HostProcess, WATCHDOG_GRACE_MS } from "../src/host-ask.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { askHost, type HostProcess, STOP, STOP_GRACE_MS, WATCHDOG_GRACE_MS } from "../src/host-ask.js";
 
 /** A host's utilityProcess: what crosses the process boundary is faked, nothing else. */
 class FakeHost extends EventEmitter implements HostProcess {
@@ -10,12 +10,14 @@ class FakeHost extends EventEmitter implements HostProcess {
   stderr = new PassThrough();
   sent: unknown[] = [];
   killed = false;
+  up = true;
   postMessage(msg: unknown): void {
     this.sent.push(msg);
   }
+  /** As Electron's: nothing, before the process is up. */
   kill(): boolean {
-    this.killed = true;
-    return true;
+    this.killed = this.up;
+    return this.up;
   }
 }
 
@@ -77,6 +79,8 @@ describe("askHost", () => {
       const failed = expect(answer).rejects.toThrow("Claude's handoff took longer than 10 minutes and was stopped");
       await vi.advanceTimersByTimeAsync(10 * 60_000);
       await failed;
+      expect(child.sent.at(-1)).toBe(STOP);
+      await vi.advanceTimersByTimeAsync(STOP_GRACE_MS);
       expect(child.killed).toBe(true);
     } finally {
       vi.useRealTimers();
@@ -94,6 +98,8 @@ describe("askHost", () => {
       expect(child.killed).toBe(false);
       await vi.advanceTimersByTimeAsync(WATCHDOG_GRACE_MS);
       await failed;
+      expect(child.sent.at(-1)).toBe(STOP);
+      await vi.advanceTimersByTimeAsync(STOP_GRACE_MS);
       expect(child.killed).toBe(true);
     } finally {
       vi.useRealTimers();
@@ -108,10 +114,62 @@ describe("askHost", () => {
       const failed = expect(answer).rejects.toThrow("Claude's handoff took longer than 1 minutes and was stopped");
       await vi.advanceTimersByTimeAsync(60_000);
       await failed;
+      expect(child.sent.at(-1)).toBe(STOP);
+      await vi.advanceTimersByTimeAsync(STOP_GRACE_MS);
       expect(child.killed).toBe(true);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("cancelled", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    async function cancelled(up = true) {
+      const { child, host } = setup();
+      child.up = up;
+      const cancel = new AbortController();
+      const answer = askHost(host, { cwd: "/work/a" }, text, cancel.signal);
+      cancel.abort();
+      await expect(answer).rejects.toThrow("Claude's handoff was cancelled");
+      expect(child.sent).toEqual([{ cwd: "/work/a" }, STOP]);
+      return child;
+    }
+
+    it("tells the host to stop, and leaves one that does to end by itself", async () => {
+      const child = await cancelled();
+      child.emit("exit", 0);
+      await vi.advanceTimersByTimeAsync(STOP_GRACE_MS);
+      expect(child.killed).toBe(false);
+    });
+
+    it("kills a host that doesn't stop in time", async () => {
+      const child = await cancelled();
+      await vi.advanceTimersByTimeAsync(STOP_GRACE_MS - 1);
+      expect(child.killed).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(child.killed).toBe(true);
+    });
+
+    it("kills one that comes up only after that, as it does", async () => {
+      const child = await cancelled(false);
+      await vi.advanceTimersByTimeAsync(STOP_GRACE_MS);
+      expect(child.killed).toBe(false);
+      child.up = true;
+      child.emit("spawn");
+      expect(child.killed).toBe(true);
+    });
+  });
+
+  it("leaves a host that answered alone when its ask is cancelled later", async () => {
+    const answered = setup();
+    const later = new AbortController();
+    const done = askHost(answered.host, { cwd: "/work/a" }, text, later.signal);
+    answered.child.emit("message", "done");
+    later.abort();
+    expect(await done).toBe("done");
+    expect(answered.child.sent).toHaveLength(1);
   });
 
   it("ignores a late exit after the host already answered", async () => {

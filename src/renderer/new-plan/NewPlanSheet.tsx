@@ -1,22 +1,22 @@
-// The New plan sheet (plan PN2, board Written by hand): a plan's name, phases and steps written by hand. Save only keeps
-// it as a file in the folder's docs/plans/; Start phase 1 saves it and runs it, as Run as phases does.
+// The New plan sheet: Claude drafts a plan from a goal (plan PN3), or you write its name, phases and steps by hand (PN2).
+// Save only keeps it as a file in the folder's docs/plans/; Start phase 1 saves it and runs it, as Run as phases does.
 
 import type { PlanDraft } from "@moonvane/core/plan";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { PhaseEnding } from "../../main/plans/saved-plans.js";
 import { slug } from "../../shared/slug.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { type Next, StartsWith } from "../handoff/StartsWith.js";
 import { modKey } from "../keys.js";
-import { PlanEditor, usePlanEditing } from "./PlanEditor.js";
+import { errorText } from "../window/actions.js";
+import { AskClaude } from "./AskClaude.js";
+import { type Drafting, useDrafting } from "./drafting.js";
+import { GoalStep } from "./GoalStep.js";
+import { type PlanEditing, PlanEditor, usePlanEditing } from "./PlanEditor.js";
 import { addPhase, blankPlan, counted, missing, written } from "./plan-draft.js";
-
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
-
-/** The file from its folder, as the board writes it: `docs/plans/checkout-rewrite.md`. */
-const inFolder = (file: string) => /docs[\\/]plans[\\/].*$/.exec(file)?.[0].replaceAll("\\", "/") ?? file;
+import { inFolder, useSaving } from "./saving.js";
 
 /** Where the plan is kept, or will be: main puts a number after the name when it is taken. */
 function whereText(name: string, file: string | null, git: boolean): string {
@@ -59,29 +59,31 @@ function useEnding(read: () => Promise<PhaseEnding>, onError: (message: string) 
   return ending;
 }
 
-/** Cancel, Save only and Start phase 1; or, before a plan with text in it is dropped, whether to. */
+/** What the footer asks before something you wrote goes, and the button that does it. */
+const ASKS = {
+  discard: { note: "Discard this plan? What you wrote isn't saved.", yes: "Discard" },
+  replace: { note: "Replace this plan? Claude's draft takes its place.", yes: "Replace it" },
+};
+
+/** The footer's note and buttons; or, before something you wrote goes, whether it may. */
 function Foot(props: {
-  mac: boolean;
-  asking: boolean;
-  busy: string | null;
-  lacks: string | null;
+  asking: keyof typeof ASKS | null;
+  yes: () => void;
   keep: () => void;
-  discard: () => void;
-  cancel: () => void;
-  saveOnly: () => void;
-  start: () => void;
+  note: string | null;
+  cancel: (() => void) | null;
+  children: ReactNode;
 }) {
-  const { mac, asking, busy, lacks } = props;
-  const off = busy !== null || lacks !== null;
+  const { asking, cancel } = props;
   if (asking)
     return (
       // Its own footer, not the other's buttons with new words, so Keep writing is new and takes the focus.
       <footer key="asking" className="kd-handoff-foot">
         <p className="kd-sheet-note" role="alert">
-          Discard this plan? What you wrote isn't saved.
+          {ASKS[asking].note}
         </p>
-        <Button variant="quiet" onClick={props.discard}>
-          Discard
+        <Button variant="quiet" onClick={props.yes}>
+          {ASKS[asking].yes}
         </Button>
         <Button variant="primary" kbd="Esc" autoFocus onClick={props.keep}>
           Keep writing
@@ -91,17 +93,12 @@ function Foot(props: {
   return (
     <footer className="kd-handoff-foot">
       <p className="kd-sheet-note" role="status">
-        {busy ?? lacks}
+        {props.note}
       </p>
-      <Button variant="quiet" disabled={busy !== null} onClick={props.cancel}>
+      <Button variant="quiet" disabled={cancel === null} onClick={cancel ?? undefined}>
         Cancel
       </Button>
-      <Button variant="secondary" kbd={modKey(mac, "S")} disabled={off} onClick={props.saveOnly}>
-        Save only
-      </Button>
-      <Button variant="primary" kbd={modKey(mac, "↵")} disabled={off} onClick={props.start}>
-        Start phase 1
-      </Button>
+      {props.children}
     </footer>
   );
 }
@@ -115,15 +112,118 @@ function keyOf(e: KeyboardEvent, mac: boolean): "save" | "start" | "phase" | "no
   return enter ? "start" : e.key.toLowerCase() === "s" ? "save" : "none";
 }
 
+/** What the sheet says under its name, on the goal step, of Claude's plan and of your own. */
+const aboutText = (folder: string, of: "goal" | "drafted" | "own", git: boolean) =>
+  ({
+    goal: `Claude reads ${folder} and splits the work into phases, one session each.`,
+    drafted: `Claude read ${folder} and drafted this. Edit anything; nothing runs until you start it.`,
+    own: `In ${folder}. Each phase runs in its own session${git ? ", and a handoff joins them" : ""}.`,
+  })[of];
+
+/** Beside the plan: what it is for, what phase 1 starts with, and what follows a phase. */
+function Side(
+  props: { goal: string | null; ending: PhaseEnding | null } & Omit<Parameters<typeof StartsWith>[0], "title">,
+) {
+  const { goal, ending, ...starts } = props;
+  return (
+    <aside className="kd-handoff-side" aria-label="How the plan runs">
+      {goal && (
+        <section className="kd-handoff-next">
+          <h3 className="kd-handoff-caps">Goal</h3>
+          <p className="kd-newplan-goal">{goal}</p>
+        </section>
+      )}
+      <StartsWith title="Phase 1 starts with" {...starts} />
+      <section className="kd-handoff-next">
+        <h3 className="kd-handoff-caps">When a phase is done</h3>
+        {ending && <p className="kd-sheet-note">{endText(ending, starts.folder)}</p>}
+      </section>
+    </aside>
+  );
+}
+
+/** The plan to edit, with its file over it and the line to tell Claude what it is for under it. */
+function EditStep(props: {
+  editing: PlanEditing;
+  mac: boolean;
+  git: boolean;
+  file: string | null;
+  error: string | null;
+  drafting: Drafting;
+  readOnly: boolean;
+  onDraft: () => void;
+}) {
+  const { editing, error, drafting, readOnly } = props;
+  const { draft } = editing;
+  return (
+    <>
+      <p className="kd-handoff-file">
+        <span>{whereText(draft.name, props.file, props.git)}</span>
+        <span>{counted(draft)}</span>
+      </p>
+      <PlanEditor editing={editing} mac={props.mac} readOnly={readOnly} />
+      {error && (
+        <p className="kd-sheet-note kd-sheet-error" role="alert">
+          {error}
+        </p>
+      )}
+      {!drafting.drafted && (
+        <AskClaude
+          words={drafting.words}
+          setWords={drafting.setWords}
+          label="Or tell Claude what the plan is for"
+          act="Draft it"
+          disabled={readOnly}
+          onAsk={props.onDraft}
+        />
+      )}
+    </>
+  );
+}
+
+/** What the footer offers beside Cancel on each step. */
+function StepButtons(props: { mac: boolean; drafting: Drafting; off: boolean; save: () => void; start: () => void }) {
+  const { mac, drafting, off } = props;
+  const { step, goal, failure } = drafting;
+  if (step === "edit")
+    return (
+      <>
+        <Button variant="secondary" kbd={modKey(mac, "S")} disabled={off} onClick={props.save}>
+          Save only
+        </Button>
+        <Button variant="primary" kbd={modKey(mac, "↵")} disabled={off} onClick={props.start}>
+          Start phase 1
+        </Button>
+      </>
+    );
+  return (
+    <>
+      <Button variant="secondary" onClick={drafting.writeMyself}>
+        Write it myself
+      </Button>
+      {step === "goal" && (
+        <Button variant="primary" kbd={modKey(mac, "↵")} disabled={goal.trim() === ""} onClick={drafting.start}>
+          {failure ? "Try again" : "Draft the phases"}
+        </Button>
+      )}
+    </>
+  );
+}
+
 /** Mounted while open, for the project folder named `folder`. */
 export function NewPlanSheet(props: {
   mac: boolean;
   folder: string;
   /** The model and mode picked on home, which phase 1 starts with until others are picked here. */
   picks: Next;
+  /** What was written on home, which the plan is made from. */
+  goal: string;
   /** The model a session starts on without a pick, in words; null while unknown. */
   defaultModel: string | null;
   ending: () => Promise<PhaseEnding>;
+  /** Has Claude draft a plan from a goal; null when it was stopped. */
+  draftFrom: (goal: string) => Promise<PlanDraft | null>;
+  cancelDraft: () => void;
   /** Saves the plan as a new file, or over `file`, and resolves with where it is. */
   save: (draft: PlanDraft, file: string | null) => Promise<string>;
   /** Says where the plan went, once Save only has saved it. */
@@ -135,84 +235,58 @@ export function NewPlanSheet(props: {
   const { mac, folder, onClose } = props;
   const editing = usePlanEditing(blankPlan);
   const { draft } = editing;
+  const main = useRef<HTMLDivElement>(null);
+  const drafting = useDrafting({ editing, main, goal: props.goal, ask: props.draftFrom, cancel: props.cancelDraft });
+  const { step, goal, drafted, failure } = drafting;
   const [next, setNext] = useState(props.picks);
-  const [error, setError] = useState<string | null>(null);
-  /** The file this plan was saved to, and the plan as it was then: a start that failed leaves both. */
-  const [saved, setSaved] = useState<{ file: string; draft: PlanDraft } | null>(null);
-  // Said in the footer meanwhile; a second ⌘↵ would start a second session.
-  const [busy, setBusy] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<keyof typeof ASKS | null>(null);
+  const { file, saved, busy, error, setError, save, start } = useSaving({
+    ...{ draft, main, next, save: props.save, start: props.start, onSaved: props.onSaved, onClose },
+  });
   const ending = useEnding(props.ending, setError);
   const git = ending?.git ?? false;
   const lacks = missing(draft);
-  const main = useRef<HTMLDivElement>(null);
 
-  const close = () => {
-    if (busy !== null) return;
-    if (asking) keep();
-    else if (written(draft) && draft !== saved?.draft) setAsking(true);
+  const keep = () => {
+    setAsking(null);
+    if (step === "edit") editing.refocus();
+  };
+  const yes = () => {
+    setAsking(null);
+    if (asking === "replace") drafting.start();
     else onClose();
   };
-  const keep = () => {
-    setAsking(false);
-    // Back to the phase you were in; the button that had the focus is gone.
-    editing.edit({ draft, at: { phase: editing.phase, step: null } });
+  const close = () => {
+    if (busy !== null) return;
+    if (asking) return keep();
+    if (step === "drafting") return drafting.stop();
+    if ((written(draft) && !saved) || drafting.unkept(saved)) setAsking("discard");
+    else onClose();
   };
-  /** Saves the plan, then does `then` with its file; what fails is said, and the sheet stays. */
-  const save = async (doing: string, then: (file: string) => Promise<void> | void, failed: string) => {
-    if (busy !== null || lacks !== null || asking) return;
-    setBusy(doing);
-    setError(null);
-    // A button that goes off drops the focus, and the next key would be the window's.
-    if (document.activeElement instanceof HTMLButtonElement) main.current?.focus();
-    let what = "Couldn't save the plan";
-    try {
-      const file = await props.save(draft, saved?.file ?? null);
-      setSaved({ file, draft });
-      what = failed;
-      await then(file);
-      onClose();
-    } catch (err) {
-      setError(`${what}: ${errorText(err)}`);
-      setBusy(null);
-    }
-  };
-  const saveOnly = () =>
-    void save(
-      "Saving the plan…",
-      (file) => props.onSaved(`Saved the plan to ${inFolder(file)}`),
-      "Couldn't close the plan",
-    );
-  const start = () =>
-    void save("Starting phase 1…", (file) => props.start(file, next), "The plan is saved, but phase 1 didn't start");
-
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     // The window behind has keys of its own: ⌘N would take the caret to home's box, ⌘1 the window to another session.
     e.stopPropagation();
-    const act = {
-      save: saveOnly,
-      start,
-      phase: () => busy === null && !asking && editing.edit(addPhase(draft)),
-      none: null,
-    }[keyOf(e, mac)];
-    if (!act) return;
+    const key = keyOf(e, mac);
+    if (key === "none") return;
     e.preventDefault();
-    act();
+    if (asking) return;
+    if (step === "goal" && key === "start") drafting.start();
+    if (step === "edit" && busy === null) ({ save, start, phase: () => editing.edit(addPhase(draft)) })[key]();
   };
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogBackdrop className="kd-scrim" />
       <DialogContent
-        className="kd-sheet kd-handoff"
+        className={`kd-sheet kd-handoff${step === "edit" ? "" : " kd-newplan-short"}`}
         aria-label="New plan"
-        initialFocus=".kd-newplan-title"
+        initialFocus=".kd-newplan-goalbox"
         onKeyDown={onKeyDown}
       >
         <header className="kd-handoff-head">
           <div className="kd-handoff-heading">
             <h2 className="kd-handoff-title">New plan</h2>
             <p className="kd-sheet-note">
-              In {folder}. Each phase runs in its own session{git && ", and a handoff joins them"}.
+              {aboutText(folder, step === "edit" ? (drafted ? "drafted" : "own") : "goal", git)}
             </p>
           </div>
           <button type="button" className="kd-handoff-close" aria-label="Close, Esc" onClick={close}>
@@ -221,32 +295,48 @@ export function NewPlanSheet(props: {
         </header>
         <div className="kd-handoff-body">
           <div className="kd-handoff-main" ref={main} tabIndex={-1}>
-            <p className="kd-handoff-file">
-              <span>{whereText(draft.name, saved?.file ?? null, git)}</span>
-              <span>{counted(draft)}</span>
-            </p>
-            <PlanEditor editing={editing} mac={mac} readOnly={busy !== null || asking} />
-            {error && (
-              <p className="kd-sheet-note kd-sheet-error" role="alert">
-                {error}
-              </p>
+            {step === "edit" ? (
+              <EditStep
+                {...{ editing, mac, git, file, error, drafting }}
+                readOnly={busy !== null || asking !== null}
+                onDraft={() => (written(draft) ? setAsking("replace") : drafting.start())}
+              />
+            ) : (
+              <GoalStep
+                goal={goal}
+                setGoal={drafting.setGoal}
+                drafting={step === "drafting"}
+                failure={failure}
+                asking={asking !== null}
+              />
             )}
           </div>
-          <aside className="kd-handoff-side" aria-label="How the plan runs">
-            <StartsWith
-              title="Phase 1 starts with"
+          {step === "edit" && (
+            <Side
+              goal={draft.goal}
+              ending={ending}
               next={next}
               defaultModel={props.defaultModel}
               folder={folder}
               set={setNext}
             />
-            <section className="kd-handoff-next">
-              <h3 className="kd-handoff-caps">When a phase is done</h3>
-              {ending && <p className="kd-sheet-note">{endText(ending, folder)}</p>}
-            </section>
-          </aside>
+          )}
         </div>
-        <Foot {...{ mac, asking, busy, lacks, keep, saveOnly, start }} discard={onClose} cancel={close} />
+        <Foot
+          asking={asking}
+          yes={yes}
+          keep={keep}
+          note={
+            {
+              goal: failure ? "What you wrote is still here." : "Drafting changes no files.",
+              drafting: null,
+              edit: busy ?? lacks,
+            }[step]
+          }
+          cancel={busy === null ? close : null}
+        >
+          <StepButtons mac={mac} drafting={drafting} off={busy !== null || lacks !== null} save={save} start={start} />
+        </Foot>
       </DialogContent>
     </Dialog>
   );

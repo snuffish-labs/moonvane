@@ -11,8 +11,27 @@ export type HostProcess = {
   postMessage(msg: unknown): void;
   once(event: "message", fn: (data: unknown) => void): unknown;
   once(event: "exit", fn: (code: number) => void): unknown;
+  once(event: "spawn", fn: () => void): unknown;
   kill(): boolean;
 };
+
+/** Main's message that ends an ask: the host stops its query, which takes Claude Code with it, and exits. */
+export const STOP = { type: "stop" };
+/** How long a host gets to end itself before main kills it. */
+export const STOP_GRACE_MS = 2_000;
+
+/**
+ * Stops a host. A message, since `kill` does nothing before the process is up and on Windows ends it without a word,
+ * and Claude Code would go on alone; a process that isn't up yet gets the message once it is. One that doesn't end
+ * itself in time is killed.
+ */
+export function stopHost(child: HostProcess): void {
+  const timer = setTimeout(() => {
+    if (!child.kill()) child.once("spawn", () => child.kill());
+  }, STOP_GRACE_MS);
+  child.once("exit", () => clearTimeout(timer));
+  child.postMessage(STOP);
+}
 
 export type Host = {
   /** What the user and the log call it, such as "Claude's handoff". */
@@ -45,12 +64,14 @@ function watchdogFor(
 
 /**
  * Forks `host` in `request.cwd`, sends it `request` and resolves with its one answer, which `parse` checks. Rejects
- * when the answer doesn't parse, or the process ends or runs out of time first.
+ * when the answer doesn't parse, or the process ends or runs out of time first. Aborting `signal` stops the process and
+ * rejects too.
  */
 export function askHost<R extends { cwd: string; timeoutMs?: number | undefined }, T>(
   host: Host,
   request: R,
   parse: (value: unknown) => T,
+  signal?: AbortSignal,
 ): Promise<T> {
   const { name, log } = host;
   const watchdog = watchdogFor(host.timeoutMs, request.timeoutMs);
@@ -66,16 +87,23 @@ export function askHost<R extends { cwd: string; timeoutMs?: number | undefined 
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
       stdout?.close();
       stderr?.close();
       fn();
     };
+    const cancel = () =>
+      finish(() => {
+        stopHost(child);
+        reject(new Error(`${name} was cancelled`));
+      });
+    signal?.addEventListener("abort", cancel, { once: true });
     const timer =
       watchdog === null
         ? undefined
         : setTimeout(() => {
             finish(() => {
-              child.kill();
+              stopHost(child);
               reject(new Error(`${name} took longer than ${watchdog.labelMs / 60_000} minutes and was stopped`));
             });
           }, watchdog.waitMs);
@@ -95,7 +123,7 @@ export function askHost<R extends { cwd: string; timeoutMs?: number | undefined 
       child.postMessage(request);
     } catch (err) {
       finish(() => {
-        child.kill();
+        stopHost(child);
         reject(err);
       });
     }

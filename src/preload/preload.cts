@@ -276,6 +276,9 @@ const bridge: MoonVaneBridge = {
     runIn: (session, file) => ipcRenderer.invoke("plan:run", { session, file }),
     save: (cwd, draft, file) => ipcRenderer.invoke("plan:save", cwd, draft, file),
     ending: (cwd) => ipcRenderer.invoke("plan:ending", cwd),
+    draft: (cwd, goal) => ipcRenderer.invoke("plan:draft", cwd, goal),
+    change: (cwd, draft, asked) => ipcRenderer.invoke("plan:change", cwd, draft, asked),
+    cancelDraft: () => ipcRenderer.invoke("plan:draft-cancel"),
     watch(id, fn) {
       type View = Parameters<typeof fn>[0];
       return subscribe("plan:changed", "plan:get", {

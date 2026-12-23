@@ -1,0 +1,89 @@
+import { type ChildProcess, fork } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { STOP, STOP_GRACE_MS } from "../src/host-ask.js";
+import type { ReadOnlyRequest } from "../src/read-only.js";
+
+const homes: string[] = [];
+afterEach(() => {
+  for (const dir of homes.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+const runs = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** The host in a process of its own, with a Claude Code that never answers and doesn't mind losing its input. */
+function start() {
+  const home = mkdtempSync(join(tmpdir(), "read-only-host-"));
+  homes.push(home);
+  const bin = join(home, ".local", "bin");
+  mkdirSync(bin, { recursive: true });
+  const pidFile = join(home, "pid");
+  writeFileSync(
+    join(bin, "claude"),
+    `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nsetInterval(() => {}, 1000);\n`,
+    { mode: 0o755 },
+  );
+  const host = fork(join(import.meta.dirname, "..", "src", "read-only-host.ts"), [], {
+    execArgv: [
+      "--experimental-strip-types",
+      "--no-warnings",
+      "--conditions=@moonvane/source",
+      "--import",
+      join(import.meta.dirname, "fixtures", "utility-process.mjs"),
+    ],
+    env: { ...process.env, HOME: home },
+    stdio: ["ignore", "inherit", "inherit", "ipc"],
+  });
+  const request: ReadOnlyRequest = { cwd: home, prompt: "Read", timeoutMs: 60_000, what: "A read", token: "tok" };
+  const ended = new Promise((resolve) => host.once("exit", resolve));
+  const claude = async () => {
+    await vi.waitFor(() => expect(readFileSync(pidFile, "utf8")).toMatch(/^\d+$/), 20_000);
+    return Number(readFileSync(pidFile, "utf8"));
+  };
+  return { host, request, ended, claude, pidFile };
+}
+
+// Windows runs no script as `claude`.
+describe.skipIf(process.platform === "win32")("the read-only host", () => {
+  it.each([
+    ["main's stop", (host: ChildProcess) => void host.send(STOP)],
+    ["SIGTERM", (host: ChildProcess) => void host.kill()],
+  ])("ends on %s and takes Claude Code with it", { timeout: 30_000 }, async (_what, stop) => {
+    const { host, request, ended, claude } = start();
+    host.send(request);
+    const pid = await claude();
+    try {
+      expect(runs(pid)).toBe(true);
+      const at = Date.now();
+      stop(host);
+      expect(await ended).toBe(0);
+      // By itself, before main would kill it.
+      expect(Date.now() - at).toBeLessThan(STOP_GRACE_MS);
+      await vi.waitFor(() => expect(runs(pid)).toBe(false), 5_000);
+    } finally {
+      if (runs(pid)) process.kill(pid, "SIGKILL");
+    }
+  });
+
+  it.each([
+    ["right after it was asked", true],
+    ["before it was asked anything", false],
+  ])("ends without a Claude Code left running when main stops it %s", { timeout: 30_000 }, async (_when, ask) => {
+    const { host, request, ended, pidFile } = start();
+    if (ask) host.send(request);
+    host.send(STOP);
+    if (!ask) host.send(request);
+    expect(await ended).toBe(0);
+    const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : null;
+    if (pid !== null) await vi.waitFor(() => expect(runs(pid)).toBe(false), 5_000);
+  });
+});

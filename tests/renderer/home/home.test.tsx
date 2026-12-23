@@ -250,7 +250,7 @@ describe("home", () => {
       expect(items.map((i) => i.textContent)).toEqual([
         "Checkout rewritephase 3 of 5 · Order emails1",
         "Move to Node 26phase 1 of 5 · Order emails2",
-        "New plan…N",
+        "New plan from what you wrote…N",
         "Choose a plan file…O",
       ]);
       expect(openPlans).toHaveBeenCalledWith(KLADLER);
@@ -280,13 +280,12 @@ describe("home", () => {
       write(" Keep the old API working. ");
       fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "sonnet" } });
       fireEvent.keyDown(await menu(), { key: "n" });
-      expect(onNewPlan).toHaveBeenCalledWith(at(KLADLER, null, "sonnet"), {
-        text: "Keep the old API working.",
-        images: [],
-      });
+      // The message is the plan's goal, so phase 1 doesn't get it a second time.
+      const first = { text: "", images: [] };
+      expect(onNewPlan).toHaveBeenCalledWith(at(KLADLER, null, "sonnet"), first, "Keep the old API working.");
       expect(onRunPlan).not.toHaveBeenCalled();
       expect(box().value).toBe(" Keep the old API working. ");
-      fireEvent.click(within(await menu()).getByRole("menuitem", { name: /^New plan/ }));
+      fireEvent.click(within(await menu()).getByRole("menuitem", { name: /^New plan from what you wrote…/ }));
       expect(onNewPlan).toHaveBeenCalledTimes(2);
     });
 

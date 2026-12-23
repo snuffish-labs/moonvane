@@ -25,6 +25,7 @@ const LEAN_SUBPATHS = [
   "host-ask",
   "json-file",
   "plan",
+  "plan-draft",
   "protocol",
   "read-only",
 ] as const;
@@ -53,6 +54,7 @@ describe("@moonvane/core lean subpath isolation", () => {
       import("../src/host-ask.js"),
       import("../src/json-file.js"),
       import("../src/plan.js"),
+      import("../src/plan-draft.js"),
       import("../src/protocol.js"),
       import("../src/read-only.js"),
     ]);

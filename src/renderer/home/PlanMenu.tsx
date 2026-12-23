@@ -27,6 +27,8 @@ export function PlanWords({ plan, at }: { plan: OpenPlan; at: number }) {
 export function PlanMenu(props: {
   folder: string | null;
   disabled: boolean;
+  /** Home's message box has text, which the new plan starts from. */
+  written: boolean;
   read: (cwd: string) => Promise<OpenPlan[]>;
   onError: (message: string) => void;
   /** Runs the next phase of a plan, or of one the user picks when `file` is null. */
@@ -101,7 +103,7 @@ export function PlanMenu(props: {
         ))}
         {plans && plans.length > 0 && <MenuSeparator className="kd-ctx-rule" />}
         <MenuItem className="kd-ctx-item" value="new" onSelect={startNew}>
-          <span>New plan…</span>
+          <span>{props.written ? "New plan from what you wrote…" : "New plan…"}</span>
           <Kbd keys="N" />
         </MenuItem>
         <MenuItem className="kd-ctx-item" value="choose" onSelect={() => onRun(null)}>

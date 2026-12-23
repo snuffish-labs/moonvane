@@ -122,8 +122,8 @@ export type HomeProps = {
    * when it is null, with the message, if any, after the one naming the phase.
    */
   onRunPlan: (at: StartIn, first: FirstMessage, file: string | null) => Promise<void>;
-  /** New plan: the sheet to write one in, for this folder; the message goes with its phase 1. */
-  onNewPlan: (at: StartIn, first: FirstMessage) => void;
+  /** New plan: the sheet to make one in for this folder, from `goal`, the message; `first` goes with its phase 1. */
+  onNewPlan: (at: StartIn, first: FirstMessage, goal: string) => void;
   /** The folder's plans with a phase left to do (`moonvane.plan.open()`). */
   openPlans: (cwd: string) => Promise<OpenPlan[]>;
   /** Review on the uncommitted files: a session of its own, opened on its Review tab. */
@@ -300,11 +300,20 @@ export function Home(props: HomeProps) {
       setStarting(false);
     }
   };
+  const parts = draft.from?.parts ?? [];
+  const pictures = () => images.attachments.map(({ mimeType, data }) => ({ mimeType, data }));
   const first = (): FirstMessage => ({
     // A `!` line runs in the user's shell, so what others wrote in Azure DevOps never goes with one.
-    text: messageWith(draft.message.trim(), command === null ? (draft.from?.parts ?? []) : []),
-    images: images.attachments.map(({ mimeType, data }) => ({ mimeType, data })),
+    text: messageWith(draft.message.trim(), command === null ? parts : []),
+    images: pictures(),
   });
+  const newPlan = (cwd: string) =>
+    props.onNewPlan(
+      { cwd, mode: draft.mode, model: draft.model },
+      // The plan keeps the message as its goal, so phase 1 gets only what came with it.
+      { text: messageWith("", parts).trim(), images: pictures() },
+      draft.message.trim(),
+    );
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -375,9 +384,8 @@ export function Home(props: HomeProps) {
                 read={props.openPlans}
                 onError={setError}
                 onRun={(file) => void run((at) => props.onRunPlan(at, first(), file))}
-                onNew={() =>
-                  folder !== null && props.onNewPlan({ cwd: folder, mode: draft.mode, model: draft.model }, first())
-                }
+                written={draft.message.trim() !== ""}
+                onNew={() => folder !== null && newPlan(folder)}
               />
             </div>
           }

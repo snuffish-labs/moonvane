@@ -3,12 +3,13 @@
 
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { buildSdkEnv, claudePath, loadToken } from "./env.js";
+import { STOP } from "./host-ask.js";
 import { isObject } from "./json-file.js";
 import { type ReadOnlyReply, type ReadOnlyRequest, runReadOnly } from "./read-only.js";
 
 type ParentPort = {
   postMessage(msg: ReadOnlyReply): void;
-  once(event: "message", fn: (e: { data: unknown }) => void): unknown;
+  on(event: "message", fn: (e: { data: unknown }) => void): unknown;
 };
 
 const port = (process as unknown as { parentPort?: ParentPort }).parentPort;
@@ -34,11 +35,29 @@ function requestOf(data: unknown): ReadOnlyRequest {
   return data as ReadOnlyRequest;
 }
 
-port.once("message", ({ data }) => {
+// SIGTERM's default ends this process without an "exit" event, which is where the SDK kills Claude Code, so Claude would
+// go on working alone.
+process.once("SIGTERM", () => process.exit(0));
+
+/** How long Claude Code gets to leave by itself. */
+const LEAVE_MS = 1_000;
+/** The one query, once it is asked. */
+let asked: AbortController | null = null;
+
+port.on("message", ({ data }) => {
+  if (isObject(data) && data.type === STOP.type) {
+    // Ending the query closes Claude Code's input, which it leaves on, also on Windows; this process then ends below.
+    // One still there after that gets the SDK's SIGTERM as this process exits, before main's own kill.
+    asked?.abort();
+    setTimeout(() => process.exit(0), asked ? LEAVE_MS : 0);
+    return;
+  }
+  const abort = new AbortController();
+  asked = abort;
   const run = async (): Promise<ReadOnlyReply> => {
     const request = requestOf(data);
     const cfg = { claudePath: claudePath(), env: buildSdkEnv(process.env, request.token ?? loadToken()), query };
-    const done = await runReadOnly(request, cfg);
+    const done = await runReadOnly(request, cfg, abort);
     return { type: "done", ...done };
   };
   run()

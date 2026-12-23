@@ -150,6 +150,7 @@ function createHarness(
     save: vi.fn(async () => "plan.md"),
     ending: vi.fn(() => ({ phaseEnd: "auto" as const, git: true })),
   };
+  const drafts = { draft: vi.fn(async () => null), change: vi.fn(async () => null), cancel: vi.fn() };
   const inbox: { pull: InboxPull | null; ended: "completed" | null; synced: boolean } = {
     pull: null,
     ended: null,
@@ -241,6 +242,7 @@ function createHarness(
     looked,
     plans,
     savedPlans,
+    drafts,
     flushNeedsYou,
     pickFolder: async () => (overrides.pickedFolder === undefined ? repoB : overrides.pickedFolder),
     openSettings,
@@ -298,6 +300,7 @@ function createHarness(
     looked,
     plans,
     savedPlans,
+    drafts,
     flushNeedsYou,
     openSettings,
     controlWindow,
@@ -792,5 +795,17 @@ describe("serveSessions Plans and Handoffs channels", () => {
     expect(h.savedPlans.save).toHaveBeenCalledWith(h.repoA, draft, null);
     expect(await h.invoke("plan:ending", h.repoA)).toEqual({ phaseEnd: "auto", git: true });
     expect(h.savedPlans.ending).toHaveBeenCalledWith(h.repoA);
+  });
+
+  it("hands a goal and a change to drafts, and stops them on cancel", async () => {
+    const h = createHarness();
+    const answer = { name: "Checkout rewrite", goal: "One page", phases: [] };
+    h.drafts.draft.mockResolvedValue(answer as never);
+    expect(await h.invoke("plan:draft", h.repoA, "One page")).toBe(answer);
+    expect(h.drafts.draft).toHaveBeenCalledWith(h.repoA, "One page");
+    await h.invoke("plan:change", h.repoA, answer, "Split it");
+    expect(h.drafts.change).toHaveBeenCalledWith(h.repoA, answer, "Split it");
+    await h.invoke("plan:draft-cancel");
+    expect(h.drafts.cancel).toHaveBeenCalledOnce();
   });
 });

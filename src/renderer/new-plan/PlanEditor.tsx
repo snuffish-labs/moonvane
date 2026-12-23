@@ -18,6 +18,8 @@ export type PlanEditing = {
   /** Makes a change that moves the caret. */
   edit: (edit: Edit | null) => void;
   enterPhase: (phase: number) => void;
+  /** Puts the caret back in the phase it was in last. */
+  refocus: () => void;
 };
 
 /** A plan being edited, from `start`. */
@@ -39,7 +41,8 @@ export function usePlanEditing(start: () => PlanDraft): PlanEditing {
     if (next.at.phase !== null) enterPhase(next.at.phase);
     setCaret(next.at);
   };
-  return { draft, phase, root, change, edit, enterPhase };
+  const refocus = () => setCaret({ phase, step: null });
+  return { draft, phase, root, change, edit, enterPhase, refocus };
 }
 
 /** One line of the plan, as tall as its text. */

@@ -21,7 +21,7 @@ flowchart LR
   end
   Host["Shared session host (pool)<br/>@moonvane/core + @moonvane/dsl"]
   Sync["Azure DevOps sync<br/>packages/azure-devops"]
-  Ask["Read-only host<br/>first read, PR questions, handoffs"]
+  Ask["Read-only host<br/>first read, PR questions, handoffs, plans"]
   Main --> Win
   Main --> Set
   Main --> Panel
@@ -41,7 +41,7 @@ flowchart LR
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces, `phase_done` and `work_done`. Each Claude Code CLI runs as a child process. |
 | Azure DevOps sync | While signed in | Lists the pull requests that concern you, your open work items, your discussions and the failed builds on your branches, each every 5 minutes. Reads only. |
-| Read-only host | One query, with a time limit | Claude reads a pull request, answers a question about one, or writes a handoff, with Read, Grep and Glob only. |
+| Read-only host | One query, with a time limit | Claude reads a pull request, answers a question about one, writes a handoff or drafts a plan, with Read, Grep and Glob only. |
 
 Every child is an Electron `utilityProcess` on the app's own Node, so a launch from the Dock needs no Node on `PATH`,
 and Electron ends them when the app quits.
@@ -74,7 +74,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Review.** `src/main/sessions/review.ts`; core's `diff.ts`. What Claude changed, from git snapshots. [Review](#review)
 
-- **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`, `src/main/plans/saved-plans.ts` (`SavedPlans`); core's `plan.ts`, `handoff.ts`, `read-only.ts`. Run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
+- **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`, `src/main/plans/drafts.ts` (`PlanDrafts`), `src/main/plans/saved-plans.ts` (`SavedPlans`); core's `plan.ts`, `plan-draft.ts`, `handoff.ts`, `read-only.ts`. Draft a plan from a goal, run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
 
 - **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
 
@@ -431,6 +431,14 @@ several phases; its last one is what it comes back to and what a handoff goes on
 watches each active plan file's folder, since editors often save by replacing the file, and pushes the phases to the
 window on each change.
 
+**Drafting a plan.** `PlanDrafts` (`src/main/plans/drafts.ts`) has Claude split a goal into phases. `plan.draft` runs
+core's `draftReadRequest` in the same read-only host as a handoff, but resumes no session: Claude reads the folder with
+Read, Grep and Glob and answers through a JSON schema, which `draftOf` checks once. The goal stays in the user's words.
+The answer is a `PlanDraft`, not a file. The window has one draft at a time: a new one stops the one before, and
+`plan.cancelDraft` stops the host's process ([Stopping a read-only host](#stopping-a-read-only-host)). A cancelled draft answers null; a failure
+is logged and thrown. `plan.change` sends the plan back with a change in the user's words, over the same path: the
+answer is the whole plan and a sentence on what Claude did.
+
 **Writing a plan.** `SavedPlans` (`src/main/plans/saved-plans.ts`) saves what the New plan sheet sends. `moonvane.plan.save` checks
 the draft, turns it into Markdown with core's `planMarkdown`, which `readPlan` reads back as the same phases, and writes
 it to a new file in the folder's `docs/plans/`. It then adds that file to the `.git/info/exclude` of the repository the
@@ -449,7 +457,7 @@ checks when the tick lands so the card catches up, while next-step progression s
 **Writing a handoff.** Main forks core's `read-only-host` in the session's folder. It resumes the session's Claude Code
 conversation as a fork (`forkSession`, `persistSession: false`), so the session and History are untouched, with
 Read, Grep and Glob only, no settings, and a JSON schema for the outline. The child stops itself after 5 minutes, and
-`askHost` kills a wedged process 10 seconds past that limit. Main adds its
+`askHost` stops a wedged process 10 seconds past that limit. Main adds its
 own checks (branch, last commit, uncommitted paths, tokens, last test run, open pull request), and saves the handoff as
 Markdown in `<repo>/docs/handoffs/<session title>/<from>-to-<to>.md`, adding `/docs/handoffs/` once to the
 repository's `.git/info/exclude`. A handoff written mid-phase puts the phase's open boxes first in its next steps.
@@ -751,6 +759,15 @@ so nothing of it runs: git gets an argument list and no shell, with hooks off an
 text. Main keeps the lines that look like declarations and sends at most 12 files; the window, which has the grammars,
 picks among them. A search ends after 10 seconds, or when the next one starts.
 
+### Stopping a read-only host
+
+Cancelling an ask, running out of time and quitting MoonVane all end a read-only host with `stopHost` in core's
+`host-ask.ts`. It posts a stop message, which waits until the process is up, since Electron's `kill` does nothing before
+that and gives a Windows process no signal to act on. The host ends its query, which closes Claude Code's input; Claude
+Code gets a second to leave, and where there are signals the Agent SDK then sends it SIGTERM as the host exits. Main
+kills a host that is still there after 2 seconds, or as soon as it is up when it starts later than that. Quitting waits
+for the hosts beside the sessions, for at most 3 seconds.
+
 ### Claude on pull requests
 
 Every Claude query on a pull request runs in core's read-only host (`read-only-host`, `runReadOnly` in core) forked in
@@ -804,7 +821,7 @@ plans and handoffs, the read-only host, the review's git diffs (`diff.ts`), the 
 `session-store.ts`, `last-session.ts`, `shell-quote.ts`, `tabs.ts`). `packages/dsl` (`@moonvane/dsl`) defines the
 indentation-based surface DSL parser, typed AST, schema validator, patch engine and reply serializer shared by the host
 and renderer. Main and `@moonvane/azure-devops` import core's lean subpaths (`cwd`, `default-model`, `diff`, `env`,
-`git-feeds`, `handoff`, `history`, `host-ask`, `json-file`, `last-session`, `lifecycle`, `lock`, `plan`, `process`,
+`git-feeds`, `handoff`, `history`, `host-ask`, `json-file`, `last-session`, `lifecycle`, `lock`, `plan`, `plan-draft`, `process`,
 `protocol`, `read-only`, `session-store`, `shell-quote`, `tabs`) so callers never pull the Agent SDK at launch. At run time both
 packages load from their built `dist` (`npm run core:build`, part of `npm run build`).
 

@@ -65,6 +65,10 @@
       "@moonvane/source": "./src/plan.ts",
       "default": "./dist/plan.js"
     },
+    "./plan-draft": {
+      "@moonvane/source": "./src/plan-draft.ts",
+      "default": "./dist/plan-draft.js"
+    },
     "./pool": {
       "@moonvane/source": "./src/pool.ts",
       "default": "./dist/pool.js"

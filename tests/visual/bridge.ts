@@ -28,6 +28,7 @@ import type {
   WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
+import type { PlanDraft } from "@moonvane/core/plan";
 import type { SessionPreview } from "@moonvane/core/protocol";
 import type { Page } from "playwright-core";
 import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
@@ -120,6 +121,8 @@ export type BridgeData = {
   follows?: ItemFollow[];
   /** Plans in any folder with a phase left to do; none without. */
   openPlans?: OpenPlan[];
+  /** The plan Claude drafts, or why it couldn't; null while it is still at it, and refused without one. */
+  planDraft?: PlanDraft | string | null;
   /** History's plans run as phases; none without. */
   pastPlans?: PastPlan[];
   /** A teammate's pull request's changes, for any one opened; without them, opening one is refused. */
@@ -312,6 +315,14 @@ export function installBridge(data: BridgeData): void {
       runIn: refused,
       save: refused,
       ending: async () => ({ phaseEnd: "auto", git: true }),
+      draft: async () => {
+        if (data.planDraft === undefined) return refused();
+        if (data.planDraft === null) return new Promise<never>(() => undefined);
+        if (typeof data.planDraft === "string") throw new Error(data.planDraft);
+        return data.planDraft;
+      },
+      change: refused,
+      cancelDraft: async () => undefined,
       stop: refused,
       unqueued: refused,
       watch: (id, fn) => {

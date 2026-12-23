@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import type { HostProcess } from "@moonvane/core/host-ask";
+import { type HostProcess, STOP } from "@moonvane/core/host-ask";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HostRegistry, type QuitDeps, QuitSequence, quitFromTray } from "../../../src/main/app/quit.js";
 
@@ -45,30 +45,31 @@ function event() {
 }
 
 describe("HostRegistry", () => {
-  it("tracks active askHost processes, drops exited ones and kills remaining ones on dispose", () => {
+  it("stops the askHost processes still running on dispose, and resolves once they have all ended", async () => {
     const registry = new HostRegistry();
-    const handoff = registry.track(fakeHost());
-    const prRead = registry.track(fakeHost());
-    const prAsk = registry.track(fakeHost());
-    expect(registry.size).toBe(3);
-
-    // Exited naturally before quit: removed from tracking and not killed on dispose.
-    prRead.emitExit(0);
+    const [handoff, read, ask] = [fakeHost(), fakeHost(), fakeHost()];
+    for (const host of [handoff, read, ask]) registry.track(host);
+    read.emitExit();
     expect(registry.size).toBe(2);
 
-    expect(registry.dispose()).toBe(2);
-    expect(registry.size).toBe(0);
-    expect(handoff.killed).toBe(true);
-    expect(prAsk.killed).toBe(true);
-    expect(prRead.killed).toBe(false);
+    const gone = vi.fn();
+    const disposed = registry.dispose().then(gone);
+    expect(handoff.postMessage).toHaveBeenCalledWith(STOP);
+    expect(ask.postMessage).toHaveBeenCalledWith(STOP);
+    expect(read.postMessage).not.toHaveBeenCalled();
+    handoff.emitExit();
+    await Promise.resolve();
+    expect(gone).not.toHaveBeenCalled();
+    ask.emitExit();
+    await disposed;
   });
 
-  it("immediately kills any late askHost forked after dispose", () => {
+  it("stops an askHost process forked after dispose at once", async () => {
     const registry = new HostRegistry();
-    registry.dispose();
+    await registry.dispose();
     const late = registry.track(fakeHost());
-    expect(late.killed).toBe(true);
-    expect(registry.size).toBe(0);
+    expect(late.postMessage).toHaveBeenCalledWith(STOP);
+    late.emitExit();
   });
 });
 

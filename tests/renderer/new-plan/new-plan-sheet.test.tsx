@@ -10,9 +10,13 @@ afterEach(cleanup);
 const FILE = "/work/shop-web/docs/plans/checkout-rewrite.md";
 
 type Props = Parameters<typeof NewPlanSheet>[0];
-async function sheet(over: Partial<Props> = {}) {
+/** The sheet as it opens, on the goal. */
+async function goalStep(over: Partial<Props> = {}) {
   const props = {
     ...{ mac: true, folder: "shop-web", picks: { model: null, mode: null }, defaultModel: "Opus 5.5 · high" },
+    goal: "",
+    draftFrom: vi.fn<Props["draftFrom"]>(async () => null),
+    cancelDraft: vi.fn(),
     ending: vi.fn(async (): Promise<PhaseEnding> => ({ phaseEnd: "auto", git: true })),
     save: vi.fn<Props["save"]>(async () => FILE),
     onSaved: vi.fn(),
@@ -22,6 +26,12 @@ async function sheet(over: Partial<Props> = {}) {
   };
   render(<NewPlanSheet {...props} />);
   await act(async () => undefined);
+  return props;
+}
+/** The sheet once you go on to write the plan yourself. */
+async function sheet(over: Partial<Props> = {}) {
+  const props = await goalStep(over);
+  fireEvent.click(button(/^Write it myself/));
   return props;
 }
 const line = (name: string) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
@@ -51,7 +61,7 @@ describe("NewPlanSheet", () => {
     type("Phase 2", "Pay");
     await press("ArrowUp", { altKey: true });
     expect(focused()).toBe("Phase 1");
-    expect(lines()).toEqual(["Checkout rewrite", "Pay", "", "Map the cart", "List"]);
+    expect(lines()).toEqual(["Checkout rewrite", "Pay", "", "Map the cart", "List", ""]);
     fireEvent.change(screen.getByRole("combobox", { name: "Mode" }), { target: { value: "plan" } });
     fireEvent.keyDown(line("Phase 1"), { key: "Enter", metaKey: true });
     fireEvent.keyDown(line("Phase 1"), { key: "Enter", metaKey: true });
@@ -146,5 +156,199 @@ describe("NewPlanSheet", () => {
     phaseEnd = "off";
     await act(async () => void window.dispatchEvent(new Event("focus")));
     expect(screen.getByText(/shows a Phase done card/)).toBeTruthy();
+  });
+});
+
+describe("NewPlanSheet from a goal", () => {
+  const GOAL = "Rewrite the checkout as one page";
+  const PLAN = { name: "Checkout rewrite", goal: "main's own", phases: [{ name: "Map the cart", steps: ["List"] }] };
+  const box = () => line("What should be done at the end?");
+  /** A draft that answers when the test says so. */
+  function held() {
+    const asks: { resolve: (plan: typeof PLAN | null) => void; reject: (err: Error) => void }[] = [];
+    const draftFrom = vi.fn<Props["draftFrom"]>(() => new Promise((resolve, reject) => asks.push({ resolve, reject })));
+    const answer = (what: typeof PLAN | null | Error) =>
+      act(async () => {
+        const ask = asks.shift();
+        if (what instanceof Error) ask?.reject(what);
+        else ask?.resolve(what);
+      });
+    return { draftFrom, answer };
+  }
+
+  it("opens on home's text, and drafts a plan to edit with ⌘↵", async () => {
+    const { draftFrom, answer } = held();
+    const props = await goalStep({ goal: GOAL, draftFrom });
+    expect(document.activeElement).toBe(box());
+    expect(box().selectionStart).toBe(GOAL.length);
+    fireEvent.change(box(), { target: { value: `${GOAL}, in Dutch\n` } });
+    await press("Enter", { metaKey: true });
+    expect(draftFrom.mock.calls).toEqual([[`${GOAL}, in Dutch`]]);
+    expect(document.activeElement?.className).toBe("kd-handoff-main");
+    expect(screen.getByText("Drafting the phases…").getAttribute("role")).toBe("status");
+    await answer(PLAN);
+    expect(focused()).toBe("Plan name");
+    expect(lines()).toEqual(["Checkout rewrite", "Map the cart", "List", ""]);
+    expect(
+      screen.getByText("Claude read shop-web and drafted this. Edit anything; nothing runs until you start it."),
+    ).toBeTruthy();
+    // The plan keeps your words, not what main made of them.
+    await press("s", { metaKey: true });
+    expect(vi.mocked(props.save).mock.calls[0]?.[0]).toEqual({ ...PLAN, goal: `${GOAL}, in Dutch` });
+    expect(props.cancelDraft).not.toHaveBeenCalled();
+  });
+
+  it("doesn't draft from nothing", async () => {
+    const props = await goalStep({ goal: " " });
+    expect(button(/^Draft the phases/).disabled).toBe(true);
+    await press("Enter", { metaKey: true });
+    expect(props.draftFrom).not.toHaveBeenCalled();
+  });
+
+  it("says the time Claude has taken outside the status, so it isn't read again each second", async () => {
+    vi.useFakeTimers();
+    try {
+      await goalStep({ goal: GOAL, draftFrom: held().draftFrom });
+      await press("Enter", { metaKey: true });
+      act(() => void vi.advanceTimersByTime(24_000));
+      expect(screen.getByText("24s").closest("[role=status]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["Esc", () => press("Escape")],
+    ["Cancel", async () => void fireEvent.click(button(/^Cancel/))],
+  ])("stops Claude with %s and goes back to the goal, and a late answer changes nothing", async (_key, cancel) => {
+    const { draftFrom, answer } = held();
+    const props = await goalStep({ goal: GOAL, draftFrom });
+    await press("Enter", { metaKey: true });
+    await cancel();
+    expect(props.cancelDraft).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(box());
+    expect(box().value).toBe(GOAL);
+    await answer(PLAN);
+    expect(box().value).toBe(GOAL);
+    // Home still has the goal, so nothing to ask.
+    await press("Escape");
+    expect(props.onClose).toHaveBeenCalledOnce();
+  });
+
+  it("goes back to the goal when main stopped the draft itself", async () => {
+    const { draftFrom, answer } = held();
+    const props = await goalStep({ goal: GOAL, draftFrom });
+    await press("Enter", { metaKey: true });
+    await answer(null);
+    expect(document.activeElement).toBe(box());
+    expect(props.cancelDraft).not.toHaveBeenCalled();
+  });
+
+  it("stops Claude when the sheet goes, and only while it drafts", async () => {
+    const props = await goalStep({ goal: GOAL, draftFrom: held().draftFrom });
+    await press("Enter", { metaKey: true });
+    cleanup();
+    expect(props.cancelDraft).toHaveBeenCalledOnce();
+    const idle = await goalStep({ goal: GOAL });
+    cleanup();
+    expect(idle.cancelDraft).not.toHaveBeenCalled();
+  });
+
+  it("keeps the goal when a draft fails, says why, and tries again", async () => {
+    const { draftFrom, answer } = held();
+    await goalStep({ goal: GOAL, draftFrom });
+    await press("Enter", { metaKey: true });
+    const why = "it took longer than 5 minutes and was stopped";
+    await answer(new Error(`Error invoking remote method 'plan:draft': Error: ${why}`));
+    expect(screen.getByRole("alert").textContent).toBe(`Claude couldn't draft the plan: ${why}.`);
+    expect(document.activeElement).toBe(box());
+    expect(box().value).toBe(GOAL);
+    fireEvent.click(button(/^Try again/));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await answer(PLAN);
+    expect(line("Plan name").value).toBe("Checkout rewrite");
+  });
+
+  it("goes on to an empty plan with Write it myself, which stops Claude and keeps the goal", async () => {
+    const props = await goalStep({ goal: GOAL, draftFrom: held().draftFrom });
+    await press("Enter", { metaKey: true });
+    fireEvent.click(button(/^Write it myself/));
+    expect(props.cancelDraft).toHaveBeenCalledOnce();
+    expect(focused()).toBe("Plan name");
+    expect(line("Or tell Claude what the plan is for").value).toBe(GOAL);
+    type("Plan name", "Checkout");
+    type("Phase 1", "Map");
+    await press("s", { metaKey: true });
+    const phases = [{ name: "Map", steps: [] }];
+    expect(vi.mocked(props.save).mock.calls[0]?.[0]).toEqual({ name: "Checkout", goal: GOAL, phases });
+  });
+
+  it("moves the caret to the plan's name each time a plan opens", async () => {
+    const { draftFrom, answer } = held();
+    await goalStep({ goal: GOAL, draftFrom });
+    fireEvent.click(button(/^Write it myself/));
+    fireEvent.click(button(/^Draft it/));
+    await answer(new Error("vc exited"));
+    fireEvent.click(button(/^Write it myself/));
+    expect(focused()).toBe("Plan name");
+    fireEvent.click(button(/^Draft it/));
+    await answer(PLAN);
+    expect(focused()).toBe("Plan name");
+  });
+
+  it("asks before a goal is discarded with the plan, though its line was cleared, until it is saved", async () => {
+    const start = async () => Promise.reject(new Error("vc exited"));
+    const props = await goalStep({ start });
+    fireEvent.change(box(), { target: { value: GOAL } });
+    fireEvent.click(button(/^Write it myself/));
+    type("Or tell Claude what the plan is for", "");
+    await press("Escape");
+    expect(props.onClose).not.toHaveBeenCalled();
+    await press("Escape");
+    type("Plan name", "Checkout");
+    type("Phase 1", "Map");
+    await press("Enter", { metaKey: true });
+    fireEvent.click(button(/^Cancel/));
+    expect(props.onClose).toHaveBeenCalledOnce();
+  });
+
+  it("asks before a goal you wrote here is discarded, and goes back to it", async () => {
+    const props = await goalStep();
+    fireEvent.change(box(), { target: { value: GOAL } });
+    await press("Escape");
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(document.activeElement?.textContent).toBe("Keep writingEsc");
+    await press("Escape");
+    expect(document.activeElement).toBe(box());
+  });
+
+  it("drafts from the line under your own plan with ↵, and asks before it replaces one with text", async () => {
+    const { draftFrom, answer } = held();
+    const props = await sheet({ draftFrom });
+    const ASK = "Or tell Claude what the plan is for";
+    expect(button(/^Draft it/).disabled).toBe(true);
+    type("Phase 1", "My own phase");
+    type(ASK, GOAL);
+    act(() => line(ASK).focus());
+    await press("Enter");
+    expect(draftFrom).not.toHaveBeenCalled();
+    await press("Escape");
+    expect(focused()).toBe("Phase 1");
+    fireEvent.click(button(/^Draft it/));
+    fireEvent.click(button(/^Replace it/));
+    expect(draftFrom.mock.calls).toEqual([[GOAL]]);
+    // Stopped, it is your plan again.
+    await press("Escape");
+    expect(props.cancelDraft).toHaveBeenCalledOnce();
+    expect(focused()).toBe("Phase 1");
+    expect(lines()).toEqual(["", "My own phase", "", GOAL]);
+    type("Phase 1", "");
+    act(() => line(ASK).focus());
+    await press("Enter");
+    // The first is the stopped draft's, come late.
+    await answer({ ...PLAN, name: "Late" });
+    await answer(PLAN);
+    expect(line("Plan name").value).toBe("Checkout rewrite");
+    expect(screen.queryByRole("textbox", { name: ASK })).toBeNull();
   });
 });

@@ -31,7 +31,7 @@ import type { InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
 import { listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
-import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
+import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import type { HostMsg } from "@moonvane/core/protocol";
 import {
   app,
@@ -83,6 +83,7 @@ import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
+import { PlanDrafts } from "./plans/drafts.js";
 import { Plans } from "./plans/plans.js";
 import { SavedPlans } from "./plans/saved-plans.js";
 import { Follows, followAnswerOf } from "./pulls/follows.js";
@@ -375,7 +376,7 @@ function sessionMeta(id: string): { sessionName: string; cwd: string; claudeSess
 const plans = new Plans({
   file: join(app.getPath("userData"), "plans.json"),
   sessions: () => sessions,
-  ask: (request, parse) => askHost(handoffHostOf(), request, parse),
+  ask: (request, parse) => askHost(planHostOf("Claude's handoff"), request, parse),
   pickPlan: pickPlanFile,
   folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
   yourPulls: () => yourPulls(),
@@ -394,6 +395,13 @@ const savedPlans = new SavedPlans({
   folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
   phaseEnd: () => settingsStore.current.phaseEnd,
   hasRun: (file) => plans.hasRun(file),
+});
+
+/** Plans Claude drafts from a goal, before they are files. */
+const drafts = new PlanDrafts({
+  ask: (request, parse, signal) => askHost(planHostOf("Claude's plan"), request, parse, signal),
+  folder: (cwd) => knownFolders.check(cwd, app.getPath("home")),
+  log,
 });
 
 function vcPassThrough(argv: string[]): string[] {
@@ -843,7 +851,7 @@ const doneChecks = new DoneChecks({
   failed: (id, err) => log.error(`reading how session ${id}'s work was checked`, err),
 });
 
-/** Every active `askHost` utilityProcess (handoffs, Ask phase N, PR reads and PR questions), killed on quit. */
+/** Every active `askHost` utilityProcess (handoffs, Ask phase N, PR reads and PR questions), stopped on quit. */
 const readOnlyHosts = new HostRegistry();
 
 /** Forks a host module of MoonVane's build in `cwd`, for one ask, passing the active Claude token over IPC. */
@@ -857,9 +865,9 @@ function forkHost(path: string, name: string, cwd: string): HostProcess {
     stdout: child.stdout,
     stderr: child.stderr,
     postMessage(msg: unknown) {
-      const token = claudeAccount.token();
-      const payload = typeof msg === "object" && msg !== null ? { ...(msg as Record<string, unknown>), token } : msg;
-      child.postMessage(payload);
+      // Without a token no request goes out, but the host still has to stop.
+      if (msg === STOP || typeof msg !== "object" || msg === null) child.postMessage(msg);
+      else child.postMessage({ ...msg, token: claudeAccount.token() });
     },
     once: (event, fn) => child.once(event as never, fn as never),
     kill: () => child.kill(),
@@ -867,12 +875,12 @@ function forkHost(path: string, name: string, cwd: string): HostProcess {
 }
 
 /**
- * A read-only fork of a session in its own process: it answers once, with the outline (a handoff) or the answer to a
- * question (Ask phase N), and stops itself after 5 minutes (with main's watchdog behind it).
+ * Claude's read-only host in its own process: it answers once, with the outline (a handoff), the answer to a question
+ * (Ask phase N) or a plan, and stops itself after 5 minutes (with main's watchdog behind it).
  */
-const handoffHostOf = (): Host => ({
-  name: "Claude's handoff",
-  fork: (cwd) => forkHost(readOnlyHost(root, app.isPackaged ? process.resourcesPath : null), "Claude's handoff", cwd),
+const planHostOf = (name: string): Host => ({
+  name,
+  fork: (cwd) => forkHost(readOnlyHost(root, app.isPackaged ? process.resourcesPath : null), name, cwd),
   log,
 });
 
@@ -894,7 +902,7 @@ const yourPulls = (): InboxPull[] | null => yourPullsOf(devOps.state());
 let sessions: Sessions | null = null;
 let sessionPool: SessionPool | null = null;
 
-/** How long quitting waits for sessions to exit cleanly before killing the shared pool process. */
+/** How long quitting waits for sessions and read-only hosts to exit cleanly before killing the shared pool process. */
 const QUIT_DRAIN_MS = 3_000;
 /** How long quitting waits for queued open-sessions.json and settings writes to land on disk. */
 const STORE_FLUSH_MS = 2_000;
@@ -914,15 +922,13 @@ const quitSequence = new QuitSequence({
     workspaceStore.freezeForQuit();
     settingsStore.dispose();
     alerts.clearAll();
-    readOnlyHosts.dispose();
     devOps.stop();
   },
   drainSessions: () => {
     const active = sessions;
-    if (!active) return Promise.resolve();
-    return Promise.allSettled(active.list().map((s) => Promise.resolve().then(() => active.stop(s.id)))).then(
-      () => undefined,
-    );
+    const stops = (active?.list() ?? []).map((s) => Promise.resolve().then(() => active?.stop(s.id)));
+    // Quitting before a host has ended would cut off its stop, and leave Claude Code running.
+    return Promise.allSettled([...stops, readOnlyHosts.dispose()]).then(() => undefined);
   },
   disposePool: () => sessionPool?.dispose(),
   flushStores: () => Promise.allSettled([workspaceStore.flushed(), settingsStore.flushed()]).then(() => undefined),
@@ -1271,6 +1277,7 @@ app.whenReady().then(async () => {
       looked,
       plans,
       savedPlans,
+      drafts,
       flushNeedsYou: (id) => needsYou.flush(QUIT_FLUSH_MS, id),
       pickFolder: async () => {
         const options: OpenDialogOptions = {

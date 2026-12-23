@@ -25,6 +25,7 @@ import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
+import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
 import { FIND_MAX } from "../settings/main-settings.js";
@@ -96,6 +97,9 @@ const PLAN_OPEN = "plan:open";
 const PLAN_RUN = "plan:run";
 const PLAN_SAVE = "plan:save";
 const PLAN_ENDING = "plan:ending";
+const PLAN_DRAFT = "plan:draft";
+const PLAN_CHANGE = "plan:change";
+const PLAN_DRAFT_CANCEL = "plan:draft-cancel";
 const PLAN_GET = "plan:get";
 const PLAN_STOP = "plan:stop";
 const PLAN_UNQUEUED = "plan:unqueued";
@@ -234,6 +238,7 @@ export interface MainSessionsDeps<
     | "past"
   >;
   savedPlans: Pick<SavedPlans, "save" | "ending">;
+  drafts: Pick<PlanDrafts, "draft" | "change" | "cancel">;
   flushNeedsYou: (sessionId: string) => Promise<void>;
   pickFolder: () => Promise<string | null>;
   openSettings: (find?: string) => void;
@@ -309,6 +314,7 @@ export function serveSessions<
     looked,
     plans,
     savedPlans,
+    drafts,
     flushNeedsYou,
     pickFolder,
     openSettings,
@@ -603,6 +609,9 @@ export function serveSessions<
   });
   handle(PLAN_SAVE, (cwd, draft, file) => savedPlans.save(cwd, draft, file));
   handle(PLAN_ENDING, (cwd) => savedPlans.ending(cwd));
+  handle(PLAN_DRAFT, (cwd, goal) => drafts.draft(cwd, goal));
+  handle(PLAN_CHANGE, (cwd, draft, asked) => drafts.change(cwd, draft, asked));
+  handle(PLAN_DRAFT_CANCEL, () => drafts.cancel());
   handle(PLAN_GET, (id) => plans.view(id));
   handle(PHASE_GET, (id) => plans.phaseChecks(id));
   handle(PLAN_STOP, (id) => plans.stop(id));

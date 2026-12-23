@@ -120,7 +120,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: altKey(mac, "↵"), name: "Add a phase, in the New plan sheet" },
         { keys: `${altKey(mac, "↑")} / ${altKey(mac, "↓")}`, name: "Move the phase, in the New plan sheet" },
         { keys: modKey(mac, "S"), name: "Save the plan, in the New plan sheet" },
-        { keys: modKey(mac, "↵"), name: "Start phase 1, in the New plan sheet" },
+        { keys: modKey(mac, "↵"), name: "Draft the plan or start phase 1, in the New plan sheet" },
         { keys: modKey(mac, "."), name: "Stop every running subagent, in the subagents panel" },
         { keys: modKey(mac, "⌫"), name: "Archive the session" },
         { keys: "↵", name: "Send the message" },
