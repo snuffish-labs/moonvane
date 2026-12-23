@@ -80,6 +80,7 @@ import {
   staysInWindow,
 } from "./app/shell.js";
 import { Coordinators } from "./coordinator/coordinator.js";
+import { Worktrees, worktreeRepository } from "./coordinator/worktrees.js";
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
@@ -537,7 +538,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       pool.spawn(
         id,
         cwd,
-        sessionArgs(extra, start),
+        sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd)),
         JSON.stringify(settingsStore.current.trustedFolders),
         claudeAccount.token(),
       ),
@@ -901,6 +902,10 @@ async function pickPlanFile(folder: string): Promise<string | null> {
 /** The user's own pull requests in Azure DevOps; null while the inbox has none to say, as when signed out. */
 const yourPulls = (): InboxPull[] | null => yourPullsOf(devOps.state());
 
+/** Where the sessions a coordinator starts get their worktrees. */
+const worktreesDir = () => join(app.getPath("userData"), "worktrees");
+const worktrees = new Worktrees(worktreesDir());
+
 let sessions: Sessions | null = null;
 /** What a coordinator is told of its repository's sessions (decision 0071). */
 const coordinators = new Coordinators({
@@ -908,6 +913,7 @@ const coordinators = new Coordinators({
   nameOf: (id) => sessionMeta(id).sessionName,
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
+  worktrees,
 });
 let sessionPool: SessionPool | null = null;
 
@@ -937,7 +943,7 @@ const quitSequence = new QuitSequence({
     const active = sessions;
     const stops = (active?.list() ?? []).map((s) => Promise.resolve().then(() => active?.stop(s.id)));
     // Quitting before a host has ended would cut off its stop, and leave Claude Code running.
-    return Promise.allSettled([...stops, readOnlyHosts.dispose()]).then(() => undefined);
+    return Promise.allSettled([...stops, readOnlyHosts.dispose(), worktrees.stop()]).then(() => undefined);
   },
   disposePool: () => sessionPool?.dispose(),
   flushStores: () => Promise.allSettled([workspaceStore.flushed(), settingsStore.flushed()]).then(() => undefined),
