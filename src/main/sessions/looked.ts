@@ -62,13 +62,24 @@ export class Looked {
     for (const s of shown) if (!this.looking.has(s)) this.looking.set(s, now);
   }
 
-  /** A session ended a turn: it, and every session that shares its folder, counts again. */
+  /**
+   * A session ended a turn: it, and every session that shares its folder, counts again. Not one you are looking at:
+   * its row keeps what you came for, and what it does while you watch is seen.
+   */
   turnEnded(id: string): void {
     const sessions = this.opts.sessions();
     const cwd = sessions.find((s) => s.id === id)?.cwd;
     const mark = this.marks.get(id);
-    if (mark) mark.turns += 1;
-    for (const s of sessions) if (s.cwd === cwd && counted(s)) this.after(s.id, () => this.recount(s.id));
+    if (mark && !this.watched(id)) mark.turns += 1;
+    for (const s of sessions) {
+      if (s.cwd === cwd && counted(s) && !this.watched(s.id)) this.after(s.id, () => this.recount(s.id));
+    }
+  }
+
+  /** Whether a session has been shown long enough to count as looked at. */
+  private watched(id: string): boolean {
+    const since = this.looking.get(id);
+    return since !== undefined && this.opts.now() - since >= LOOKED_MS;
   }
 
   private lookedAway(id: string): void {

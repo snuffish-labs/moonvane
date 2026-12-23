@@ -101,6 +101,26 @@ describe("what changed since you looked", () => {
     await said({ "1": { added: 1, removed: 0, turns: 1 }, "2": { added: 1, removed: 0, turns: 1 } });
   });
 
+  it("keeps the count as it was while you watch a session, and starts from nothing when you leave", async () => {
+    const cwd = repo("work");
+    const { looked, wait, said, keeps } = await setup({ "1": cwd, "2": cwd, "3": repo("other") });
+    writeFileSync(join(cwd, "a.txt"), "b\n");
+    looked.turnEnded("1");
+    const first = { added: 1, removed: 1, turns: 1 };
+    await said({ "1": first, "2": { ...first, turns: 0 } });
+    looked.look("1");
+    wait(LOOKED_MS);
+    writeFileSync(join(cwd, "new.txt"), "1\n2\n");
+    looked.turnEnded("1");
+    // The session beside it in the folder isn't watched, so it counts on.
+    await said({ "1": first, "2": { added: 3, removed: 1, turns: 0 } });
+    looked.look("3");
+    await keeps("1");
+    writeFileSync(join(cwd, "new.txt"), "1\n");
+    looked.turnEnded("1");
+    await said({ "1": { added: 0, removed: 1, turns: 1 }, "2": { added: 2, removed: 1, turns: 0 } });
+  });
+
   it("doesn't count a session passed on the way to another as looked at", async () => {
     const cwd = repo("work");
     const { looked, wait, said } = await setup({ "1": cwd, "2": repo("other") });
