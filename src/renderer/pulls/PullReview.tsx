@@ -49,6 +49,7 @@ import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
 import { draftsKey, type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
+import { useFileOrder } from "./file-order.js";
 import { type Place, useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
 import { useMotions } from "./motions.js";
@@ -535,7 +536,9 @@ export function PullReview({
   );
   const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
   const lensOf = useChapters(chapters, files, () => focusReview());
-  const { lens, listed } = lensOf;
+  const { lens } = lensOf;
+  const order = useFileOrder(root, lensOf.listed, pull.firstRead?.state === "read");
+  const listed = order.files;
   const peek = usePeek({
     root,
     pull: { organization, repositoryId, id },
@@ -825,6 +828,10 @@ export function PullReview({
     <Walkthrough
       pull={pull}
       files={listed}
+      folders={order.folders}
+      onFolders={order.onFolders}
+      shut={order.shut}
+      onShut={order.onShut}
       chapters={chapters}
       at={lensOf.at}
       onAt={lensOf.setAt}
