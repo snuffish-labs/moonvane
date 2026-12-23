@@ -82,7 +82,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0075. A review's code is a read-only text field, not an editor engine](0075-a-read-only-field-for-code.md) | Accepted | 2026-12-23 |
 | [0072. A coordinator's sessions work in worktrees in the profile, which inherit their repository's trust](0072-worktrees-for-a-coordinators-sessions.md) | Accepted | 2026-12-23 |
 | [0073. MoonVane can say something to a session, and the chat shows who spoke](0073-moonvane-can-say-something-to-a-session.md) | Accepted | 2026-12-23 |
-| [0076. MoonVane wakes a coordinator with facts, and an approval's command isn't one](0076-moonvane-wakes-a-coordinator-with-facts.md) | Accepted | 2026-12-23 |
+| [0077. MoonVane wakes a coordinator with facts, and an approval's command isn't one](0077-moonvane-wakes-a-coordinator-with-facts.md) | Accepted | 2026-12-23 |
 
 ## Adding a record
 

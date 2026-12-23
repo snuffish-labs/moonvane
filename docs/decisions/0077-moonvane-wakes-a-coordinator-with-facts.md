@@ -1,4 +1,4 @@
-# 0076. MoonVane wakes a coordinator with facts, and an approval's command isn't one
+# 0077. MoonVane wakes a coordinator with facts, and an approval's command isn't one
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
