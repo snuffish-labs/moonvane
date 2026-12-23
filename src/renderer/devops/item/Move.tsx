@@ -32,16 +32,49 @@ type Target = Pick<Move, "what" | "from" | "to"> & {
   name: string;
   /** Whether its tasks should be done by then. */
   finishes: boolean;
+  /** Whether it is yours now and nobody's afterwards. */
+  unassign?: true;
 };
 /** An edit to ask about. `name`: what people call what it edits. */
 type Edited = Pick<Edit, "what" | "from" | "to" | "markdown"> & { name: string };
-type Asking = { item: WorkItemDetails; to: Target | Edited };
+export type Asking = { item: WorkItemDetails; to: Target | Edited };
 
 const isEdit = (to: Target | Edited): to is Edited => "markdown" in to;
+const unassigns = (to: Target | Edited) => !isEdit(to) && to.unassign === true;
 
 /** What people call a state, or a sprint by its path. */
 const calledOf = (what: Move["what"], value: string) =>
   what === "state" ? value : (sprintOf({ sprint: value }) ?? "no sprint");
+
+/** Where someone can let go of an item: the backlog of the team you follow, or the first state that finishes it. */
+export type Way = "backlog" | "finished";
+
+/** The move that lets go of an item, for the sheet to show, from the item as it is now. Throws why there is none. */
+export async function lettingGo(
+  items: Pick<ItemsBridge, "read" | "states" | "sprints">,
+  key: { organization: string; id: number },
+  way: Way,
+): Promise<Asking> {
+  const item = await items.read(key);
+  if (item.readOnly === "any") throw new Error("This sign-in may not change work items here.");
+  if (way === "backlog") {
+    const sprints = await items.sprints(item);
+    // None for another project; without the backlog when that is where it is.
+    if (sprints.length === 0)
+      throw new Error("It is of another project than the team you follow, so its backlog isn't known.");
+    const to = sprints.find((s) => s.kind === "backlog");
+    if (!to) throw new Error("It is in the backlog already.");
+    const unassign = item.assigned?.you ? ({ unassign: true } as const) : {};
+    return {
+      item,
+      to: { what: "sprint", from: item.sprint, to: to.path, name: to.name, finishes: false, ...unassign },
+    };
+  }
+  const to = (await items.states(item)).find((s) => s.category === "finished");
+  if (!to) throw new Error(`The team's process doesn't let it go from ${item.state} to a state that finishes it.`);
+  if (to.name === item.state) throw new Error(`It is ${item.state} already.`);
+  return { item, to: { what: "state", from: item.state, to: to.name, name: to.name, finishes: true } };
+}
 
 const SPRINT_KEYS: Record<SprintChoice["kind"], string> = { sprint: "N", backlog: "B" };
 
@@ -198,7 +231,7 @@ export function useChangeSheet(props: {
 }): { ask: (asking: Asking) => void; sheet: ReactNode } {
   const { items, onChanged, onSent, onSince, onLate, onClosed } = props;
   const [asking, ask] = useState<Asking | null>(null);
-  const [texts, setTexts] = useState<Record<number, string>>({});
+  const [texts, setTexts] = useState<Record<string, string>>({});
   const closed = useRef(false);
   // Not before the sheet is gone: until then nothing under it takes the focus.
   useEffect(() => {
@@ -207,13 +240,14 @@ export function useChangeSheet(props: {
     onClosed();
   });
   if (!asking) return { ask, sheet: null };
-  const { id } = asking.item;
-  const onText = (text: string) => setTexts((was) => ({ ...was, [id]: text }));
+  const { organization, id } = asking.item;
+  const key = `${organization}/${id}`;
+  const onText = (text: string) => setTexts((was) => ({ ...was, [key]: text }));
   const sheet = (
     <ChangeSheet
       {...asking}
       {...{ items, onText, onLate, onSince }}
-      text={texts[id] ?? ""}
+      text={texts[key] ?? ""}
       onChanged={() => onChanged(asking.item)}
       onClose={(how) => {
         if (how === "sent") {
@@ -351,7 +385,7 @@ function useSending({ item, to, items, onChanged, onSince, onLate, onClose }: Sh
     };
     const sending = isEdit(to)
       ? items.edit(item, { ...change, what: to.what, markdown: to.markdown })
-      : items.move(item, { ...change, what: to.what });
+      : items.move(item, { ...change, what: to.what, ...(to.unassign && { unassign: true }) });
     sending.then(
       (moved) => {
         onChanged();
@@ -433,7 +467,7 @@ function ChangeSheet(props: SheetProps) {
       wrong={answer && saidOf(answer, to)}
       {...{ busy, over }}
       note="This is everything that is sent, as you."
-      send={sends(1 + asks.length + (said ? 1 : 0), busy, answer)}
+      send={sends(1 + asks.length + (said ? 1 : 0) + (unassigns(to) ? 1 : 0), busy, answer)}
       disabled={sending.missing}
       onSend={send}
       onClose={() => onClose("unsent")}
@@ -444,6 +478,14 @@ function ChangeSheet(props: SheetProps) {
           #{item.id} {item.title}
         </dd>
         <Becomes to={to} />
+        {unassigns(to) && (
+          <>
+            <dt>Assigned</dt>
+            <dd className="kd-move-state">
+              <del>You</del> to <strong>nobody</strong>
+            </dd>
+          </>
+        )}
         {asks.map((asked) => (
           <div key={asked.field} className="kd-move-asked">
             <dt>{asked.name}</dt>
