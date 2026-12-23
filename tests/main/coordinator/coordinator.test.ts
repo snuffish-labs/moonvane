@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MainMsg } from "@moonvane/core/protocol";
@@ -44,7 +44,9 @@ function repo(name: string): string {
   const cwd = join(root, name);
   mkdirSync(cwd);
   git(cwd, "init", "-q", "-b", "main");
-  git(cwd, "commit", "-q", "--allow-empty", "-m", "First");
+  writeFileSync(join(cwd, "README.md"), `# ${name}\n`);
+  git(cwd, "add", ".");
+  git(cwd, "commit", "-q", "-m", "First");
   return cwd;
 }
 
@@ -96,8 +98,12 @@ describe("starting a coordinator", () => {
     git(web, "worktree", "add", "-q", "-b", "4211", tree);
     const { sessions, coordinators } = setup();
     expect(coordinators.of(web)).toBeNull();
-    const id = await coordinators.start(web, { mode: "auto", model: "opus" });
-    expect(await coordinators.start(tree, { mode: "plan", model: "haiku" })).toBe(id);
+    // It runs in the repository's own folder, which stays when the worktree goes.
+    const id = await coordinators.start(tree, { mode: "auto", model: "opus" });
+    expect(await coordinators.start(web, { mode: "plan", model: "haiku" })).toBe(id);
+    const link = join(root, "link");
+    symlinkSync(web, link);
+    expect(await coordinators.start(link, PICKS)).toBe(id);
     // The second start changes nothing of what the first one's sessions start with.
     expect(sessions.list()).toMatchObject([
       { id, cwd: web, title: "Coordinator · shop-web", coordinator: { mode: "auto", model: "opus" } },
@@ -113,6 +119,53 @@ describe("starting a coordinator", () => {
     await sessions.stop(id);
     expect(await coordinators.start(web, PICKS)).toBe(id);
     expect(sessions.list()).toMatchObject([{ id, state: "running" }]);
+  });
+
+  it("stays in the worktree of a clone that has nothing checked out", async () => {
+    // As MoonVane keeps the repository of a pull request it checks out.
+    const clone = repo("r1");
+    rmSync(join(clone, "README.md"));
+    const tree = join(root, "r1-fix-12");
+    git(clone, "worktree", "add", "-q", "-b", "fix", tree);
+    const { sessions, coordinators } = setup();
+    await coordinators.start(tree, PICKS);
+    expect(sessions.list()).toMatchObject([{ cwd: tree, title: "Coordinator · r1-fix-12" }]);
+  });
+
+  it("waits for one that is starting, and starts one that is stopping again", async () => {
+    const web = repo("shop-web");
+    const { sessions, coordinators } = setup();
+    const first = coordinators.start(web, PICKS);
+    expect(sessions.list()).toMatchObject([{ state: "starting" }]);
+    const id = await coordinators.start(web, PICKS);
+    expect(sessions.list()).toMatchObject([{ id, state: "running" }]);
+    expect(await first).toBe(id);
+    const stopping = sessions.stop(id);
+    expect(await Promise.all([coordinators.start(web, PICKS), coordinators.start(web, PICKS)])).toEqual([id, id]);
+    await stopping;
+    expect(sessions.list()).toMatchObject([{ id, state: "running" }]);
+  });
+
+  it("starts a new one when the one it has is being archived", async () => {
+    const web = repo("shop-web");
+    const { sessions, coordinators } = setup();
+    const id = await coordinators.start(web, PICKS);
+    const archived = sessions.archive(id);
+    const next = await coordinators.start(web, PICKS);
+    await archived;
+    expect(next).not.toBe(id);
+    expect(sessions.list()).toMatchObject([{ id: next, state: "running" }]);
+  });
+
+  it("says why the one it has didn't start", async () => {
+    const web = repo("shop-web");
+    const { sessions, coordinators, forked } = setup();
+    const first = coordinators.start(web, PICKS);
+    const second = coordinators.start(web, PICKS);
+    forked.get(sessions.list()[0]?.id ?? "")?.emit("exit", 1);
+    await expect(first).rejects.toThrow();
+    await expect(second).rejects.toThrow();
+    expect(sessions.list()).toHaveLength(1);
   });
 });
 

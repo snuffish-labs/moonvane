@@ -580,7 +580,9 @@ function useLastSession(selected: string | null, views: SessionViews, show: (id:
     views.sendChat(info.id, message);
     show(info.id);
   };
-  return { folder: info.cwd, running: info.state === "running" ? { name: nameOf(info), open } : undefined };
+  // A coordinator has no tool to show a past surface with.
+  const opens = info.state === "running" && !info.coordinator;
+  return { folder: info.cwd, running: opens ? { name: nameOf(info), open } : undefined };
 }
 
 /** Tells main which session you look at: the one shown, while the window has the focus (plan AW3). */

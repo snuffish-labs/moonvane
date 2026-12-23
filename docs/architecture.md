@@ -154,8 +154,9 @@ resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`)
 `coordinated` message with the same number, for at most 10 s. An error in it reaches Claude as a tool error, so main decides what each
 call may do.
 
-`Coordinators` (`src/main/coordinator/coordinator.ts`) keeps one per repository, by `repositoryOf` of the session's folder.
-Its `start` gives the one there is, started again if it stopped, or a new one through `Sessions.start`. `answer` tells
+`Coordinators` (`src/main/coordinator/coordinator.ts`) keeps one per repository, by `repositoryOf` of the session's folder,
+with links followed. Its `start` gives the one there is once it runs (`Sessions.ensureRunning`), or a new one through
+`Sessions.start`, in the repository's own folder also when you picked a worktree of it. `answer` tells
 a coordinator of its own repository's sessions and refuses every other session that asks. A waiting card goes to it only as
 "card", never what the card would run. `Sessions` saves with a coordinator the mode and model its sessions start with. Where
 main asks git about a session, `hasWork` in `sessions.ts` leaves a coordinator out as it does a read-only one: it has no

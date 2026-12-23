@@ -2,7 +2,8 @@
 // Starts them, and answers what their tools ask from what main already holds. No Electron import, so tests drive it
 // directly.
 
-import { basename } from "node:path";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { basename, join } from "node:path";
 import { git } from "@moonvane/core/diff";
 import type { CoordinateCall } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
@@ -16,10 +17,10 @@ const LAST_ANSWER = 4000;
 
 type CoordinatorsDeps = {
   /** Null until main has made them. */
-  sessions: () => Pick<Sessions, "list" | "start" | "restart" | "send" | "working" | "claudeSession"> | null;
+  sessions: () => Pick<Sessions, "list" | "start" | "ensureRunning" | "send" | "working" | "claudeSession"> | null;
   /** The name the window shows a session under. */
   nameOf: (id: string) => string;
-  /** Whether a card in the session waits for the user. */
+  /** Whether a card or screen in the session waits for the user. */
   cardWaits: (id: string) => boolean;
   /** The messages of a Claude Code session, as stored on disk. */
   conversation: (claudeSession: string) => Promise<UIMessage[]>;
@@ -43,6 +44,21 @@ type SessionNow = {
   /** How a done session's work was checked; null when it isn't done, or edited nothing. */
   checked: string | null;
 };
+
+/** A folder's path as git writes it, so one opened through a link is the same repository; as given when it is gone. */
+const onDisk = (path: string) => (existsSync(path) ? realpathSync(path) : path);
+const repositoryIn = (folder: string) => onDisk(repositoryOf(onDisk(folder)));
+
+/**
+ * Where `folder`'s coordinator runs: the repository's own folder, since a worktree goes once its branch has landed.
+ * `folder` itself outside git, and where that folder has no files to read: a bare repository, or the clone MoonVane
+ * keeps the worktrees of a pull request in.
+ */
+function homeOf(folder: string): string {
+  const root = repositoryOf(folder);
+  const checkedOut = existsSync(join(root, ".git")) && readdirSync(root).some((name) => name !== ".git");
+  return checkedOut ? root : folder;
+}
 
 const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -72,24 +88,32 @@ export class Coordinators {
 
   /** The coordinator of the repository `folder` is in; null while it has none. */
   of(folder: string): SessionInfo | null {
-    const repository = repositoryOf(folder);
+    const repository = repositoryIn(folder);
     return (
       this.#sessions()
         .list()
-        .find((s) => s.coordinator && repositoryOf(s.cwd) === repository) ?? null
+        .find((s) => s.coordinator && repositoryIn(s.cwd) === repository) ?? null
     );
   }
 
   /**
-   * The id of the coordinator of `folder`'s repository, running or about to: the one it has, which keeps what its
-   * sessions start with, or a new one whose sessions start with `startsWith`.
+   * The id of the coordinator of `folder`'s repository, once it runs: the one it has, which keeps what its sessions
+   * start with, or a new one whose sessions start with `startsWith`.
    */
   async start(folder: string, startsWith: StartsWith): Promise<string> {
     const open = this.of(folder);
-    const name = `Coordinator · ${basename(folder)}`;
-    if (!open) return this.#sessions().start(folder, null, null, name, null, null, null, startsWith);
-    if (open.state === "stopped") await this.#sessions().restart(open.id);
-    return open.id;
+    if (!open) {
+      const cwd = homeOf(folder);
+      return this.#sessions().start(cwd, null, null, `Coordinator · ${basename(cwd)}`, null, null, null, startsWith);
+    }
+    try {
+      await this.#sessions().ensureRunning(open.id);
+      return open.id;
+    } catch (err) {
+      if (this.of(folder)?.id === open.id) throw err;
+    }
+    // It was being archived: the message is for a new one.
+    return this.start(folder, startsWith);
   }
 
   /** Answers call `ask` of session `id`, with why when it can't: the call waits for one or the other. */
@@ -106,10 +130,10 @@ export class Coordinators {
       .list()
       .find((s) => s.id === id);
     if (!asker?.coordinator) throw new Error("Only a coordinator can ask about other sessions.");
-    const repository = repositoryOf(asker.cwd);
+    const repository = repositoryIn(asker.cwd);
     const others = this.#sessions()
       .list()
-      .filter((s) => s.id !== id && repositoryOf(s.cwd) === repository);
+      .filter((s) => s.id !== id && repositoryIn(s.cwd) === repository);
     if (call.tool === "list_sessions") return { sessions: await Promise.all(others.map((s) => this.#now(s))) };
     const session = others.find((s) => s.id === call.id);
     // The same words for one that is elsewhere: another repository's sessions are none of its business.

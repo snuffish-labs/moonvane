@@ -461,6 +461,10 @@ describe("serveSessions IPC handlers", () => {
     await expect(h.invoke("session:start", { ...coordinate, cwd: h.repoB })).rejects.toThrow();
     await expect(h.invoke("session:start", { ...coordinate, coordinate: "yes" })).rejects.toThrow("a coordinator");
     await expect(h.invoke("session:start", { ...coordinate, model: "gpt" })).rejects.toThrow("model must be");
+    const teammates = `${h.repoA}-pr-7`;
+    mkdirSync(teammates);
+    h.knownFolders.hand([teammates]);
+    await expect(h.invoke("session:start", { ...coordinate, cwd: teammates })).rejects.toThrow("no coordinator starts");
     expect(h.coordinators.start).not.toHaveBeenCalled();
     expect(await h.invoke("session:start", coordinate)).toBe("7");
     expect(h.coordinators.start).toHaveBeenCalledWith(h.repoA, { mode: "auto", model: "opus" });
@@ -470,6 +474,19 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("folders:read", h.repoA)).not.toHaveProperty("coordinator");
     h.coordinators.of.mockReturnValue({ id: "7", cwd: h.repoA, state: "running", startedAt: 0 });
     expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator: "repo-a" });
+  });
+
+  it("gives a coordinator none of its folder's changes, which it has no Review for", async () => {
+    const h = createHarness();
+    execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
+    writeFileSync(join(h.repoA, "cart.ts"), "export {};\n");
+    const [ordinary] = h.sessions.list();
+    if (!ordinary) throw new Error("No session");
+    const session = { ...ordinary, cwd: h.repoA };
+    h.sessions.list.mockReturnValue([session]);
+    expect(await h.invoke("session:folder", "1")).toMatchObject({ branch: "main", uncommitted: 1 });
+    h.sessions.list.mockReturnValue([Object.assign(session, { coordinator: { mode: null, model: null } })]);
+    expect(await h.invoke("session:folder", "1")).toMatchObject({ branch: "main", uncommitted: 0, files: [] });
   });
 
   it("runs a plan for a work item, and remembers its folder only when it started", async () => {

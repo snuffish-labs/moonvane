@@ -323,6 +323,25 @@ describe("WorkspaceStore", () => {
     await fail.store.flushed();
   });
 
+  it("opens the launch in a session of its own when only a coordinator is in --dir", async () => {
+    const project = tempDir("proj-a-");
+    const file = join(tempDir(), "open-sessions.json");
+    const coordinator = { ...A, cwd: project, coordinator: { mode: null, model: null } };
+    writeFileSync(file, JSON.stringify({ sessions: [coordinator], workspaces: [] }));
+    const { store, sessions, forked } = harness(file);
+    const restoring = store.restore(sessions, { dir: project, baseDir: tmpdir() });
+    await vi.waitFor(() => expect(forked).toHaveLength(2));
+    for (const f of forked) f.proc.ready();
+    const { first, failures } = await restoring;
+    expect(first).toBe("2");
+    expect(await failures).toEqual([]);
+    expect(sessions.list()).toMatchObject([
+      { id: "1", coordinator: {} },
+      { id: "2", cwd: project },
+    ]);
+    await store.flushed();
+  });
+
   it("starts a new session for a --dir not in saved sessions and makes it first", async () => {
     const projectA = tempDir("proj-a-");
     const projectB = tempDir("proj-b-");

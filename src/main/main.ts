@@ -906,7 +906,7 @@ let sessions: Sessions | null = null;
 const coordinators = new Coordinators({
   sessions: () => sessions,
   nameOf: (id) => sessionMeta(id).sessionName,
-  cardWaits: (id) => needsYou.waiting.some((w) => w.sessionId === id),
+  cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
 });
 let sessionPool: SessionPool | null = null;

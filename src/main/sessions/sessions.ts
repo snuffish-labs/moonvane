@@ -201,6 +201,8 @@ type Entry = {
   endAsked: string | null;
   /** Between a turn's start and its end; a `! <cmd>` is one too. */
   turning: boolean;
+  /** Its last start: resolves once it was ready, rejects with why it wasn't. */
+  ready: Promise<void>;
   /** Claude said the work is finished, and MoonVane's checks haven't agreed yet. */
   claimed: boolean;
   /** The commit whose failure was said, so it is said once. */
@@ -343,7 +345,8 @@ export class Sessions {
   own(cwd: string, pull: ReviewPull, checkout: () => Promise<unknown>): { id: string; ready: Promise<void> } {
     const all = [...this.entries.values()];
     // Of several there, one that runs: a stopped one started beside it would edit the same files.
-    const here = all.filter((e) => e.info.cwd === cwd);
+    // Nor a coordinator, which can't edit them at all.
+    const here = all.filter((e) => e.info.cwd === cwd && !e.info.coordinator);
     const running = here.findLast((e) => e.child || e.info.state !== "stopped");
     const open = all.find((e) => samePull(e.info.own, pull)) ?? running ?? here.at(-1);
     if (open && !open.info.own) {
@@ -466,6 +469,7 @@ export class Sessions {
       asked: null,
       endAsked: null,
       turning: false,
+      ready: Promise.resolve(),
       claimed: false,
       failed: null,
     };
@@ -805,6 +809,19 @@ export class Sessions {
     await this.spawn(entry);
   }
 
+  /**
+   * Resolves once a session runs: as it does, once its start is done, or started again when it stopped or is stopping.
+   * Rejects as `start` does, and when it was archived.
+   */
+  async ensureRunning(id: string): Promise<void> {
+    const entry = this.entry(id);
+    if (entry.stopping && entry.child) await this.stop(id);
+    if (this.entries.get(id) !== entry) throw new Error(`Session ${id} was archived`);
+    // With its process gone it forks at once, so a second call finds it starting and waits for that same start.
+    if (entry.info.state === "stopped") await this.restart(id);
+    else await entry.ready;
+  }
+
   /** Ends every process without waiting, for quitting the app. */
   stopAll(): void {
     for (const entry of this.entries.values()) {
@@ -820,6 +837,11 @@ export class Sessions {
   }
 
   private spawn(entry: Entry): Promise<void> {
+    entry.ready = this.fresh(entry);
+    return entry.ready;
+  }
+
+  private fresh(entry: Entry): Promise<void> {
     const { exitCode: _code, error: _error, readingPush: _reading, asked: _asked, ...info } = entry.info;
     const { id, cwd } = info;
     entry.stopping = false;

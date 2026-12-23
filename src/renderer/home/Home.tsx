@@ -312,6 +312,12 @@ export function Home(props: HomeProps) {
     text: messageWith(draft.message.trim(), command === null ? parts : []),
     images: pictures(),
   });
+  const send = () => {
+    // It may be in the middle of an answer, when the shell takes no line.
+    if (draft.coordinate && command !== null)
+      return setError("A coordinator takes a message, not a command. Turn Coordinate off to run this in a session.");
+    void run((at) => props.onStart(at, first(), draft.coordinate));
+  };
   const newPlan = (cwd: string) =>
     props.onNewPlan(
       { cwd, mode: draft.mode, model: draft.model },
@@ -350,7 +356,7 @@ export function Home(props: HomeProps) {
           oneLine={false}
           value={draft.message}
           onChange={draft.setMessage}
-          onSend={() => void run((at) => props.onStart(at, first(), draft.coordinate))}
+          onSend={send}
           onEscape={() => false}
           // What is written while a session starts would go with the message it takes.
           disabled={draft.starting}

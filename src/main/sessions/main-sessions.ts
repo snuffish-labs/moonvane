@@ -424,6 +424,9 @@ export function serveSessions<
     if (typeof coordinate !== "boolean") throw new Error("A start takes whether it goes to a coordinator");
     const folder = knownFolders.check(cwd, home);
     const from = item === null ? null : sessionItemOf(item);
+    // The coordinator runs in the repository's own folder, which doesn't say whose branch was asked from.
+    if (coordinate && isTeammates(folder))
+      throw new Error(`${folder} holds a teammate's pull request, so no coordinator starts for it.`);
     // A coordinator outlives the item it is first asked about, so the item isn't its own.
     const id = coordinate
       ? await coordinators.start(folder, { mode: modeOf(mode), model: modelOf(model) })
@@ -468,12 +471,15 @@ export function serveSessions<
     const sessionId = idOf(id);
     const session = sessions.list().find((s) => s.id === sessionId);
     if (!session) throw new Error(`No session ${sessionId}`);
-    return readAt(session.cwd);
+    const read = await readAt(session.cwd);
+    // It has no Review to show them in, and none of them are its own.
+    return session.coordinator ? { ...read, uncommitted: 0, files: [] } : read;
   });
   handle(FOLDERS_READ, async (cwd) => {
     const folder = knownFolders.check(cwd, home);
     const read = await readAt(folder);
-    return coordinators.of(folder) ? { ...read, coordinator: basename(repositoryOf(folder)) } : read;
+    const coordinator = coordinators.of(folder);
+    return coordinator ? { ...read, coordinator: basename(coordinator.cwd) } : read;
   });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id) => {

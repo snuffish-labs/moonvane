@@ -131,6 +131,16 @@ describe("home", () => {
     await waitFor(() => expect(onStart).toHaveBeenCalledExactlyOnceWith(at(DOTFILES), first, true));
   });
 
+  it("keeps a ! line while Coordinate is on, and says how to run it", async () => {
+    const { onStart } = await home();
+    write("! npm test");
+    fireEvent.click(button("Coordinate"));
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(screen.getByRole("alert").textContent).toContain("Turn Coordinate off to run this in a session.");
+    expect(onStart).not.toHaveBeenCalled();
+    expect((box() as HTMLTextAreaElement).value).toBe("! npm test");
+  });
+
   it("sends a slash command and a ! line as written, but no ! without a command", async () => {
     const { onStart } = await home();
     write("!  ");

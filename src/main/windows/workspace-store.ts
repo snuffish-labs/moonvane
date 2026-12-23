@@ -160,7 +160,8 @@ export class WorkspaceStore {
       Promise.all([...back.map((s) => s.back), ...more]).then(() => failures);
     if (!opts.dir) return { first: back[0]?.id ?? null, failures: settled() };
     const cwd = projectFolder(opts.dir, opts.baseDir);
-    const there = back.find((s) => s.cwd === cwd);
+    // A coordinator there can't work in the folder, so it is no session to open the launch on.
+    const there = back.find((s, i) => s.cwd === cwd && !saved.sessions[i]?.coordinator);
     if (there) {
       // Should it not come back, the launch folder gets a new session all the same.
       const fresh = there.back.then((ok) =>

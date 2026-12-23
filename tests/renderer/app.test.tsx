@@ -257,6 +257,26 @@ describe("starting a session", () => {
     expect(reviewShown()).toBe(true);
   });
 
+  it("offers to open a past surface in the session shown last, and not in a coordinator", async () => {
+    const { surface } = parseAndValidateSurface('surface "pick" title="Pick one" slot=stage { text "Body" }');
+    if (!surface) throw new Error("Invalid test DSL");
+    const past = { sessionId: "p", title: "Old work", cwd: "/work/a", lastModified: 1, gitBranch: null };
+    const history = {
+      list: async () => [{ ...past, screens: 1, decisions: 0, repository: "/work/a" }],
+      screens: async () => [{ sessionId: "p", file: "/work/a/pick.json", at: 2, surfaceId: "pick", surface }],
+    };
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    await open({ sessions: [info("a"), coordinator] }, { history });
+    const shownFrom = async (name: string) => {
+      await act(async () => void fireEvent.click(row(name)));
+      await press("y", { ctrlKey: true });
+      await screen.findByRole("button", { name: "Open in a new session" });
+      return screen.queryAllByRole("button", { name: /^Open in “/ }).map((b) => b.textContent);
+    };
+    expect(await shownFrom("Session a")).toEqual(["Open in “Session a”"]);
+    expect(await shownFrom("Session b")).toEqual([]);
+  });
+
   it("says when a work item is read too late to start from, and doesn't keep saying that it is being read", async () => {
     let give = (_: typeof TASK) => {};
     const read = () => new Promise<typeof TASK>((resolve) => (give = resolve));
