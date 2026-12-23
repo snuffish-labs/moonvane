@@ -20,6 +20,7 @@ import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { PastDecision, PastSession } from "../../src/shared/ipc.js";
+import { details } from "../renderer/devops/work-item-details.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
 
@@ -124,6 +125,18 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
       await p.getByRole("tab", { name: "Sprint" }).click();
       await p.getByText("Board", { exact: true }).click();
       await p.getByRole("region", { name: "In review" }).waitFor();
+    },
+  },
+  {
+    name: "devops-board-move",
+    keys: ["Meta+Shift+d"],
+    open: async (p) => {
+      await p.getByRole("tab", { name: "Sprint" }).click();
+      await p.getByText("Board", { exact: true }).click();
+      await p.getByRole("button", { name: "Say when a card has expired" }).focus();
+      // With the mouse: the card's title covers what isn't above it.
+      await p.getByRole("button", { name: /^Move/ }).click();
+      await p.getByRole("menuitem", { name: "In review" }).waitFor();
     },
   },
   { name: "history", keys: ["Meta+y"], open: (p) => p.getByRole("heading", { name: "History" }).waitFor() },
@@ -289,6 +302,13 @@ describe.each([
         next: null,
       },
       sprint,
+      items: { 9035: details(9035, { title: "Say when a card has expired" }) },
+      states: [
+        { name: "New", category: "proposed" },
+        { name: "Active", category: "inProgress" },
+        { name: "In review", category: "resolved" },
+        { name: "Closed", category: "finished" },
+      ],
       diffs: [],
     };
     await page.addInitScript(installBridge, data);

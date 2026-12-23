@@ -108,3 +108,11 @@
 .kd-board-fold > :first-child {
   writing-mode: vertical-rl;
 }
+/* Above the cover of the title, which opens the task, and as tall as the line it stands on, so a task keeps its height when it is picked. */
+.kd-board-move {
+  position: relative;
+  margin-block: calc((var(--control-sm) - var(--control-md)) / 2);
+}
+.kd-sprint-task-foot > .kd-board-move:not(.kd-sprint-person + *) {
+  margin-left: auto;
+}

@@ -2,6 +2,7 @@
 
 import type {
   KnownSprint,
+  Moved,
   Sprint,
   SprintItem,
   SprintName,
@@ -10,6 +11,7 @@ import type {
   Team,
   TeamChoices,
   Work,
+  WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
@@ -19,6 +21,7 @@ import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import type { Settings, SprintLook } from "../../../src/shared/settings.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
+import { details } from "./work-item-details.js";
 
 afterEach(() => {
   cleanup();
@@ -155,7 +158,7 @@ async function show(...answers: (SprintRead | Error)[]) {
   const claude = { sessions: [], onStart: vi.fn(), onSession: vi.fn() };
   const items = {
     known: async () => null,
-    read: () => new Promise<never>(() => {}),
+    read: vi.fn((): Promise<WorkItemDetails> => new Promise(() => {})),
     start: vi.fn(),
     picture: vi.fn(),
     organizations: vi.fn(),
@@ -195,6 +198,7 @@ async function show(...answers: (SprintRead | Error)[]) {
     ...calls,
     ...words,
     ...claude,
+    items,
     push: (team: Team) => act(async () => push(team)),
     work: (w: Work) => rerender(view(w)),
   };
@@ -554,6 +558,7 @@ const column = (name: string) => screen.getByRole("region", { name });
 const tasksIn = (name: string) =>
   within(column(name))
     .queryAllByRole("button")
+    .filter((b) => b.classList.contains("kd-list-title"))
     .map((b) => b.textContent);
 const press = (key: string) =>
   act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key }));
@@ -599,6 +604,85 @@ it("starts a session from a task on the board with S, and names the board's own 
   expect(screen.getByText("next column, previous")).toBeTruthy();
   await press("s");
   expect(onStart).toHaveBeenLastCalledWith({ organization: TEAM.organization, id: 11 });
+});
+
+/** The board, with task 11 at the sheet that moves it from Ready to Test, whose Send is answered with `answer`. */
+async function toTest(answer: Moved, after: Sprint) {
+  const shown = await show(readOf(boardSprint()), readOf(after));
+  const { items } = shown;
+  items.read.mockResolvedValue({ ...details(11), title: "Task 11", state: "New", rev: 4 });
+  items.states.mockResolvedValue([
+    { name: "New", category: "proposed" },
+    { name: "In test", category: "inProgress" },
+  ]);
+  items.move.mockResolvedValue(answer);
+  await press("b");
+  expect(items.read).not.toHaveBeenCalled();
+  await press("m");
+  await screen.findByRole("menuitem", { name: /In test/, hidden: true });
+  // A click in the menu doesn't open the task under it.
+  fireEvent.click(screen.getByRole("menuitem", { name: /In test/, hidden: true }));
+  expect(screen.getByRole("dialog", { name: "Move #11 to In test" }).textContent).toContain("New to In test");
+  expect(items.move).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /^Send 1 change/ }));
+  return shown;
+}
+const task11 = () => screen.getByRole("button", { name: "Task 11" });
+
+it("moves a task on the board with M once Send is pressed, and shows it in its new column", async () => {
+  const after = boardSprint();
+  const [first] = after.items;
+  if (first?.tasks[0]) first.tasks[0].column = "Test";
+  const { items, read } = await toTest({ state: "sent" }, after);
+  await waitFor(() => expect(tasksIn("Test")).toEqual(["Task 11", "Task 12"]));
+  expect(items.move.mock.calls[0]?.[1]).toMatchObject({ rev: 4, from: "New", to: "In test" });
+  expect(tasksIn("Ready")).toEqual(["Task 41", "Alone"]);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(document.activeElement).toBe(task11());
+});
+
+const REFUSED: Moved = { state: "refused", error: "Rule Error", mayNot: null, asks: [] };
+
+it("leaves a task where it stands when its move is refused, and reads it and the sprint again", async () => {
+  const { read, items } = await toTest(REFUSED, boardSprint());
+  expect((await screen.findByRole("alert")).textContent).toContain("Rule Error");
+  // Main moves only what it has read with this sign-in, so Try again needs it.
+  expect(items.read).toHaveBeenCalledTimes(2);
+  expect(read).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole("button", { name: /^Close/ }));
+  expect(tasksIn("Ready")).toContain("Task 11");
+  await waitFor(() => expect(document.activeElement).toBe(task11()));
+});
+
+it("keeps the sheet and its comment when a read puts the task in another column, and after another task was picked", async () => {
+  const after = boardSprint();
+  const [first] = after.items;
+  if (first?.tasks[0]) first.tasks[0].column = "Test";
+  await toTest(REFUSED, after);
+  await waitFor(() => expect(within(column("Ready")).queryByText("Task 11")).toBeNull());
+  const comment = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Comment" });
+  fireEvent.change(comment(), { target: { value: "Ready to try" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Close/ }));
+  await waitFor(() => expect(document.activeElement).toBe(task11()));
+  act(() => screen.getByRole("button", { name: "Task 12" }).focus());
+  act(() => task11().focus());
+  await press("m");
+  fireEvent.click(await screen.findByRole("menuitem", { name: /In test/, hidden: true }));
+  expect(comment().value).toBe("Ready to try");
+});
+
+it("says why a task on the board can't be moved, in its menu, and goes back to the task", async () => {
+  const { items, read } = await show(readOf(boardSprint()));
+  await press("b");
+  items.read.mockResolvedValue({ ...details(11), readOnly: "any" });
+  await press("m");
+  expect((await screen.findByRole("alert", { hidden: true })).textContent).toContain("Work Items (Read & write)");
+  // The menu's keys are not the board's.
+  await press("l");
+  await press("Escape");
+  await waitFor(() => expect(document.activeElement).toBe(task11()));
+  expect(items.states).not.toHaveBeenCalled();
+  expect(read).toHaveBeenCalledTimes(1);
 });
 
 it("unfolds what is done, opens a task's page, and comes back to the task", async () => {

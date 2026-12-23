@@ -14,7 +14,7 @@ import { RowToggle } from "../RowToggle.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
 import { ItemMark, useStartKey } from "../with-claude.js";
-import { Board } from "./Board.js";
+import { Board, type Moving } from "./Board.js";
 import { asksFor } from "./keys.js";
 import { arranged, daysStill, doneOf, isBare, isYours, type Outlook, outlookOf, peopleOf } from "./progress.js";
 import { Blocked, Person, TaskCard } from "./TaskCard.js";
@@ -317,8 +317,10 @@ function Choices({ look, onLook }: { look: SprintLook; onLook: (look: SprintLook
 type Looks = { sprint: Sprint; look: SprintLook; onLook: (look: SprintLook) => void; now: number };
 
 /** The sprint's items as `look` asks for them, or why there are none; `whole` is how it goes, before the look hides any. */
-function Shown(props: At & Looks & { items: SprintItem[]; whole: Outlook; mine: boolean; board: boolean }) {
-  const { sprint, look, onLook, now, items, whole, mine, board, ...at } = props;
+function Shown(
+  props: At & Looks & { items: SprintItem[]; whole: Outlook; mine: boolean; board: boolean; moving: Moving },
+) {
+  const { sprint, look, onLook, now, items, whole, mine, board, moving, ...at } = props;
   if (sprint.items.length === 0)
     return <EmptyState scene="sessions" line={`${sprint.name} has no items${sprint.when === "past" ? "" : " yet"}.`} />;
   if (items.length === 0)
@@ -330,7 +332,16 @@ function Shown(props: At & Looks & { items: SprintItem[]; whole: Outlook; mine: 
       </EmptyState>
     );
   if (board)
-    return <Board sprint={sprint} items={items} mine={mine} group={look.boardGroup} lead={whole.lead} {...at} />;
+    return (
+      <Board
+        sprint={sprint}
+        items={items}
+        mine={mine}
+        group={look.boardGroup}
+        lead={whole.lead}
+        {...{ moving, ...at }}
+      />
+    );
   const outlook = arranged(whole, look);
   if (isBare(outlook))
     return (
@@ -351,6 +362,7 @@ export function SprintView(
       sprint: Sprint | null;
       /** The team's name: how its sprints show is remembered for it. */
       team: string;
+      moving: Moving;
       children: ReactNode;
     },
 ) {

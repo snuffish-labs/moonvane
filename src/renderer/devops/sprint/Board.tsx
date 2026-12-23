@@ -1,9 +1,21 @@
 // The sprint as a board (plan DO7; boards sprint-board, sprint-board-scrum, sprint-board-custom): its tasks in the
-// columns of the team's own taskboard. Nothing moves here yet: a task opens its page.
+// columns of the team's own taskboard. A task opens its page; M moves the picked one (plan DO12, board
+// sprint-board-move), which stays where it is until Azure DevOps has taken it.
 
 import type { Sprint, SprintItem, SprintWork } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import type { ItemsBridge } from "../../../shared/ipc.js";
 import type { BoardGroup } from "../../../shared/settings.js";
+import { errorText } from "../../window/actions.js";
+import { MoveMenu, useMoveSheet } from "../item/Move.js";
 import type { Place } from "../place.js";
 import { boardOf, type Column } from "./board-columns.js";
 import { asksFor } from "./keys.js";
@@ -24,14 +36,35 @@ function useUltrawide(): boolean {
   return wide;
 }
 
+export type Moving = {
+  items: Pick<ItemsBridge, "read" | "states" | "move">;
+  /** A task may have moved. */
+  onMoved: () => void;
+  onLate: (why: string) => void;
+};
+
+/** M on the picked task, whose item is read only then. */
+function MoveTask(props: Pick<ComponentProps<typeof MoveMenu>, "states" | "load" | "onPick" | "onClosed">) {
+  const button = useRef<HTMLButtonElement>(null);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: only keeps a click in the menu from opening the task.
+    <span className="kd-board-move" onClick={(e) => e.stopPropagation()}>
+      <MoveMenu button={button} {...props}>
+        Move
+      </MoveMenu>
+    </span>
+  );
+}
+
 type Shown = {
   organization: string;
   picked: string | undefined;
   onPick: (id: number) => void;
   onOpen: (task: SprintWork) => void;
+  move: (id: number) => ReactNode;
 };
 
-function ColumnTile({ name, groups, count, organization, picked, onPick, onOpen }: Column & Shown) {
+function ColumnTile({ name, groups, count, organization, picked, onPick, onOpen, move }: Column & Shown) {
   return (
     <section className="kd-board-column" aria-label={name}>
       <h3 className="kd-sprint-stage">
@@ -53,6 +86,7 @@ function ColumnTile({ name, groups, count, organization, picked, onPick, onOpen 
                   organization={organization}
                   task={t}
                   picked={String(t.id) === picked}
+                  move={String(t.id) === picked && move(t.id)}
                   onFocus={() => onPick(t.id)}
                   onOpen={() => {
                     onPick(t.id);
@@ -68,8 +102,15 @@ function ColumnTile({ name, groups, count, organization, picked, onPick, onOpen 
   );
 }
 
-/** H and L go to the task at the same height in the next column that has any. */
-function sideways(e: KeyboardEvent<HTMLElement>): void {
+/** H and L go to the task at the same height in the next column that has any, and M moves the one you are on. */
+function onBoardKey(e: KeyboardEvent<HTMLElement>): void {
+  // The menu and the sheet of a move have keys of their own.
+  if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+  if (e.key === "m" && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    e.currentTarget.querySelector<HTMLElement>(".kd-board-move > button")?.click();
+    return;
+  }
   const asked = asksFor(e);
   if (!asked) return;
   // At the outermost column too: Settings › Vim may give a free H and L to the panes.
@@ -95,8 +136,9 @@ export function Board(props: {
   place: Place;
   onPlace: (change: (was: Place) => Partial<Place>) => void;
   onOpen: (task: SprintWork) => void;
+  moving: Moving;
 }) {
-  const { organization, sprint, items, mine, group, lead, place, onPlace, onOpen } = props;
+  const { organization, sprint, items, mine, group, lead, place, onPlace, onOpen, moving } = props;
   const wide = useUltrawide();
   const board = useRef<HTMLDivElement>(null);
   const doneShown = wide || place.doneShown;
@@ -106,11 +148,27 @@ export function Board(props: {
   const picked = place.picked !== null && ids.includes(place.picked) ? place.picked : ids[0];
   const folded = done.reduce((sum, c) => sum + c.count, 0);
   const title = done.length === 1 ? done[0]?.name : "Done";
+  const toPicked = useCallback(
+    () => board.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true }),
+    [],
+  );
   // What was shown before took itself away as it brought the board.
   useEffect(() => {
-    if (document.activeElement === document.body)
-      board.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
-  }, []);
+    if (document.activeElement === document.body) toPicked();
+  }, [toPicked]);
+  // Over the whole board, so a read that puts the task in another column leaves the sheet as it is.
+  const { ask, sheet } = useMoveSheet({
+    move: moving.items.move,
+    onChanged: (item) => {
+      moving.onMoved();
+      // Main moves only an item it has read with this sign-in, so Try again needs it read.
+      moving.items
+        .read(item)
+        .catch((err: unknown) => moving.onLate(`Couldn't read #${item.id} again: ${errorText(err)}`));
+    },
+    onLate: moving.onLate,
+    onClosed: toPicked,
+  });
   const [first, ...middle] = open;
   const tile = (c: Column) => (
     <ColumnTile
@@ -120,6 +178,14 @@ export function Board(props: {
       picked={picked}
       onPick={(id) => onPlace(() => ({ picked: String(id) }))}
       onOpen={onOpen}
+      move={(id) => (
+        <MoveTask
+          states={moving.items.states}
+          load={() => moving.items.read({ organization, id })}
+          onPick={ask}
+          onClosed={toPicked}
+        />
+      )}
     />
   );
   const showDone = () => {
@@ -129,23 +195,22 @@ export function Board(props: {
   // Unfolding takes away the button that had focus: the first task it showed gets it.
   const unfolded = useRef(place.doneShown);
   useEffect(() => {
-    if (place.doneShown && !unfolded.current)
-      board.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
+    if (place.doneShown && !unfolded.current) toPicked();
     unfolded.current = place.doneShown;
-  }, [place.doneShown]);
+  }, [place.doneShown, toPicked]);
   return (
     <>
       <p className="kd-board-lead">
         <strong>{lead}</strong> {bare}
       </p>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: H and L act on the task that has focus. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: H, L and M act on the task that has focus. */}
       <div
         ref={board}
         className="kd-board"
         data-middle={Math.min(middle.length, 3)}
         data-wide={wide || undefined}
         data-all={doneShown || undefined}
-        onKeyDown={sideways}
+        onKeyDown={onBoardKey}
       >
         {first && tile(first)}
         {middle.length > 0 && <div className="kd-board-middle">{middle.map(tile)}</div>}
@@ -162,6 +227,7 @@ export function Board(props: {
               </button>
             )}
       </div>
+      {sheet}
     </>
   );
 }
