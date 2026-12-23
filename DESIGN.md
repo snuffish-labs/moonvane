@@ -249,6 +249,13 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 - Footer: right-aligned Skip (secondary, in Needs you only) and Answer (primary, `⌘↵` chip).
 - Answered: the card collapses to one line with `✓` and the chosen label, `--done`.
 
+### Rows of a coordinator
+
+A coordinator's proposal (board `CO-proposes`) in the turn it was written in, and on its card in Needs you.
+
+- A list between 1px `--line-frame` rules, at most `--chat-text` wide, `--space-4` under the headline. Each row, `--space-3` over and under: a 14px idle ring, `--space-3`, then the session's name in weight 600 and its brief after it, `--text-base`. Under them in mono `--text-xs` `--fg-2`: "owns reports/filters · branch lanes/4211-date-filter", which wraps. The text keeps `--space-3` free at the right.
+- In its card, Edit a brief (quiet, `E`) stands at the left of the answers, and Start n sessions (primary, `⌘↵`) last; Needs you puts Open and Skip between them. Editing gives each brief a text box, two lines or more, under its session's name in `--text-sm` weight 600, and the button says Done editing (`Esc`). Why nothing started stands on top in `--error`.
+
 ### Status pill
 
 - Height 20px, `--radius-full`, padding 0 `--space-2` 0 5px, gap 5px, mono `--text-xs` weight 600.
@@ -668,7 +675,8 @@ Something moves in the chat only when Claude or you did something, once, and nev
 - Under it the question in `--text-lg` weight 600, the command or folder in a mono `--text-sm` box on `--surface-raised`, the note, then the answers: right-aligned with the primary last, a quiet one (Review this turn) or Remember at the left. Deny… swaps them for a note field, Back and Deny (`↵`).
 - A question's options and its Other field are on `--surface-raised`, two side by side, or one to a row in a chat 540px wide or less. The picked one's edge is `--primary`, two rules wide. They have no number chips: 1 to 9 pick in Needs you only.
 - At most 60% of the chat's height, and less in a chat too short to leave the message box its room. Past that the band scrolls as one, and its answers stay at its bottom. The next card starts at its top, and for half a second takes no pointer click, so a double-click on Allow can't answer a card you haven't read. A handoff banner over it is one line, without the file and its size, in a chat 480px tall or less, or 540px wide or less.
-- While it shows, the message box is one line, with no hints; a stopped session, shell mode and waiting images (in a chat over 480px tall) keep the whole box.
+- A coordinator's proposal has no rows and no Deny here: the [rows](#rows-of-a-coordinator) stand in the turn above, and the head says "The coordinator is waiting for you".
+- While it shows, the message box is one line, with no hints. Under a proposal it keeps the whole box, since what you want instead goes there; a stopped session, shell mode and waiting images (in a chat over 480px tall) keep the whole box.
 
 ### Message box
 
