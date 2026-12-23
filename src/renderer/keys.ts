@@ -261,6 +261,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "D", name: "Have Claude draft a reply, in Threads" },
         { keys: "P", name: "Show or hide the earlier messages of a long discussion, in Threads" },
         { keys: "E", name: "Edit Claude's draft, on a work item's page and in Threads" },
+        { keys: "I", name: "Edit the text of the work item, on its page" },
         { keys: "⇥ / ⇧⇥", name: "Step between My work, Sprint, Threads and All items" },
         { keys: "N", name: "Go to the next discussion that waits for you, in Threads" },
         { keys: "X", name: "Say Not now to the discussion that waits for you, or take that back, in Threads" },

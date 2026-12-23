@@ -1,0 +1,47 @@
+/* Editing an item's title and texts (board item-edit). */
+.kd-item-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  /* The button is taller than the words; the section is as high as one without it. */
+  height: var(--leading-xs);
+}
+.kd-item-retitle {
+  margin-right: auto;
+}
+.kd-item-head:has(> .kd-item-retitle) > .kd-item-mono {
+  margin-right: 0;
+}
+.kd-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-edit-field {
+  field-sizing: content;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--item-text);
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  color: var(--fg);
+  font: var(--text-md) / var(--leading-read) var(--font-ui);
+  resize: none;
+  /* Room for Save, under it. */
+  scroll-margin-bottom: var(--space-16);
+}
+textarea.kd-edit-field {
+  min-height: calc(5lh + 2 * var(--space-2));
+}
+.kd-edit-field:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}

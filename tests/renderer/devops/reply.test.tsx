@@ -61,6 +61,8 @@ function Page(
       now={NOW}
       onOpen={vi.fn()}
       drafting={{ draft, onDraft: setDraft, onLate }}
+      editing={undefined}
+      onEditing={vi.fn()}
     />
   );
 }
