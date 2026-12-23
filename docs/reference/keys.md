@@ -173,7 +173,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | ↵ | Open the work item |
 | S | Start a session from the work item in the list, fix its failed build, or go to the session that is open |
 | R | Write in the discussion, on a work item's page and in Threads |
-| M | Move the work item to another state, from its page or the board |
+| M | Move the work item to another state or sprint, from its page or the board |
 | D | Have Claude draft a reply, in Threads |
 | E | Edit Claude's draft, on a work item's page and in Threads |
 | ⇥ / ⇧⇥ | Step between My work, Sprint, Threads and All items |

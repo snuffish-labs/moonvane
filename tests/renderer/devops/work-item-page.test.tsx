@@ -111,6 +111,7 @@ function show(
     organizations: vi.fn(),
     comment: vi.fn(),
     states: vi.fn(),
+    sprints: vi.fn(),
     move: vi.fn(),
     draft: vi.fn(),
     sumUp: vi.fn(),

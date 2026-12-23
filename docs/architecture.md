@@ -580,9 +580,9 @@ before that draft is sent another time. It forgets that when MoonVane quits. Azu
 you may write, so a refused comment marks the item, or everything for a token without the right, as read only until you
 sign in again.
 
-**Moving a work item.** A move carries the revision you saw, so Azure DevOps refuses it when the item has changed, and
-takes it once however often it is sent. Main reads the item again after a refusal. When only another field changed, the
-move goes once more. When the state changed, or you had filled something in, you are asked again. When a rule of the
+**Moving a work item.** A move changes the state or the sprint. It carries the revision you saw, so
+Azure DevOps refuses it when the item has changed, and takes it once however often it is sent. Main reads the item again after a refusal. When only another field changed, the
+move goes once more. When what you move changed, or you had filled something in, you are asked again. When a rule of the
 team's process wants a field, main says which and what it can be (`moves.ts`). A move that got no answer is looked for
 in the item's next revision, as a comment is in the discussion.
 

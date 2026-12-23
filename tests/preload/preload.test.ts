@@ -426,7 +426,9 @@ describe("preload pullKey unpacking", () => {
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:picture", args: [{ organization: "shop", src: "a" }] });
     void env.bridge.items.states(fullItem);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:states", args: [{ organization: "shop", id: 1 }] });
-    const move = { rev: 2, from: "Active", to: "Closed", comment: null, filled: [] };
+    void env.bridge.items.sprints(fullItem);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:sprints", args: [{ organization: "shop", id: 1 }] });
+    const move = { what: "state" as const, rev: 2, from: "Active", to: "Closed", comment: null, filled: [] };
     void env.bridge.items.move(fullItem, move);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:move", args: [{ organization: "shop", id: 1, ...move }] });
     const tasks = { sprint: "Payments", children: [], tasks: [{ title: "Read the balance", hours: 3 }] };

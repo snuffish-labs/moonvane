@@ -82,10 +82,12 @@ Press **H** to see who changed what in the item, newest first. **Show older chan
 ## Move a work item
 
 1. Open the work item and press **M**, or click its state at the top.
-2. Pick the new state. A sheet shows everything that will be sent. You can add a comment to it.
+2. Pick the new state, the next sprint or the backlog. A sheet shows everything that will be sent. You can add a comment to it.
 3. Press **Send** (⌘↵). The item is moved as you.
 
-If your team's process wants another field first, such as a reason, the sheet asks for it. If someone else has changed the state in the meantime, nothing is sent and the sheet says what it is now.
+If your team's process wants another field first, such as a reason, the sheet asks for it. If someone else has moved it in the meantime, nothing is sent and the sheet says where it is now.
+
+The sprint and the backlog are those of the team you follow, so they show only on items of its project.
 
 ## Check the acceptance criteria
 

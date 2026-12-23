@@ -88,6 +88,7 @@ async function open(...answers: (() => Promise<Sent>)[]) {
     history: vi.fn(),
     createTasks: vi.fn(),
     states: vi.fn(),
+    sprints: vi.fn(),
     move: vi.fn(),
     split: vi.fn(),
     draft: vi.fn(),

@@ -51,6 +51,7 @@ export type {
 } from "./pull-ask.js";
 export { NEXT_STEPS, newsOf } from "./pull-ask.js";
 export type { FixState, Unpushed } from "./pull-clones.js";
+export type { SprintChoice } from "./sprint.js";
 export type { PullThread, ThreadStatus } from "./threads.js";
 export type { ViewedFile } from "./viewed.js";
 export type { Made, Move, Moved, NewTasks, ReplyTo, Sent } from "./write.js";

@@ -132,7 +132,7 @@ import { heeding } from "./retry-after.js";
 import { tokenRights } from "./rights.js";
 import { findWork, type moreOf, moreWork } from "./search.js";
 import { splitRequest, splitsIn, tasksOf } from "./split.js";
-import { readSprint, readTeams } from "./sprint.js";
+import { readSprint, readTeams, type SprintChoice, sprintsFrom } from "./sprint.js";
 import { gapsIn, hasFacts, lastWorkday, type StandUpSession, standUpOf, standUpRequest } from "./stand-up.js";
 import {
   type Asked,
@@ -1006,6 +1006,15 @@ export class AzureDevOps {
     const item = this.items.get(itemAt(key))?.item;
     if (!item) throw new Error(`#${key.id} isn't open`);
     return this.withAuth((auth) => statesFrom(item, auth, this.deps.fetch));
+  }
+
+  /** Where an opened item can go among the sprints of the team you follow; nowhere when it is of another project. */
+  async itemSprints(key: WorkItemKey): Promise<SprintChoice[]> {
+    const item = this.items.get(itemAt(key))?.item;
+    if (!item) throw new Error(`#${key.id} isn't open`);
+    const { team } = this.deps.readSettings();
+    if (team?.organization !== item.organization || team.project !== item.project) return [];
+    return this.withAuth((auth) => sprintsFrom(item, team, auth, this.deps.fetch));
   }
 
   // A write to Azure DevOps: only your Send on the sheet that shows the move sends it (decision 0059).
