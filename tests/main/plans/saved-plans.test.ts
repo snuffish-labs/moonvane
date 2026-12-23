@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type PlanDraft, readPlan } from "@moonvane/core/plan";
 import { afterEach, describe, expect, it } from "vitest";
+import { KnownFolders } from "../../../src/main/app/shell.js";
 import { SavedPlans } from "../../../src/main/plans/saved-plans.js";
 
 const dirs: string[] = [];
@@ -51,6 +52,21 @@ describe("SavedPlans", () => {
       phases: [{ number: 1, name: "Map the cart", done: false, open: ["Write docs/cart.md"] }],
     });
     expect(seen(repo)).toBe("");
+  });
+
+  it("saves in a session's folder after the session is archived, and in no folder main doesn't know", async () => {
+    const repo = repository();
+    const other = repository();
+    let listed = [{ cwd: repo }];
+    const known = new KnownFolders(() => listed);
+    const check = (cwd: unknown) => known.check(cwd, repo);
+    const plans = new SavedPlans({ folder: check, phaseEnd: () => "ask", hasRun: () => false });
+    // Run a phase reads the folder's plans while the session is open; New plan… is reached from there.
+    check(repo);
+    listed = [];
+    expect(await plans.save(repo, draft, null)).toBe(join(repo, "docs", "plans", "checkout-rewrite.md"));
+    await expect(plans.save(other, draft, null)).rejects.toThrow("isn't a folder you picked, dropped or worked in");
+    expect(existsSync(join(other, "docs"))).toBe(false);
   });
 
   it("writes over no file that was there, and leaves that one in git's sight", async () => {

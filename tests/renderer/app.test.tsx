@@ -595,6 +595,41 @@ describe("a row's menu", () => {
     expect(screen.queryByRole("dialog", { name: "Run a phase" })).toBeNull();
   });
 
+  it.each([
+    ["This session", "b", 0],
+    ["A new session", "c", 1],
+  ])(
+    "writes a new plan from the row's session and starts it in %s, with nothing from home",
+    async (where, id, news) => {
+      const runIn = vi.fn(async () => ({ id: "b", message: "Do phase 1" }));
+      const run = vi.fn(async () => ({ id: "c", message: "Do phase 1" }));
+      const file = "/work/b/docs/plans/checkout.md";
+      const save = vi.fn(async () => file);
+      const w = await open({ sessions: two }, { plan: { runIn, run, save } });
+      await press("n", { ctrlKey: true });
+      const message = await screen.findByRole("textbox", { name: /^Message/ });
+      fireEvent.change(message, { target: { value: "Fix the login" } });
+      await pickFromRow("Session b", "Run as phases");
+      const dialog = await screen.findByRole("dialog", { name: "Run a phase" });
+      fireEvent.click(within(dialog).getByRole("radio", { name: new RegExp(`^${where}`) }));
+      await click(/^New plan/, dialog);
+      const sheet = await screen.findByRole("dialog", { name: "New plan" });
+      expect(screen.queryByRole("dialog", { name: "Run a phase" })).toBeNull();
+      const box = (name: string) => within(sheet).getByRole<HTMLTextAreaElement>("textbox", { name });
+      expect(box("What should be done at the end?").value).toBe("");
+      await click(/^Write it myself/, sheet);
+      fireEvent.change(box("Plan name"), { target: { value: "Checkout" } });
+      fireEvent.change(box("Phase 1"), { target: { value: "Map the cart" } });
+      await click(/^Start phase 1/, sheet);
+      expect(save).toHaveBeenCalledWith("/work/b", expect.objectContaining({ goal: null }), null);
+      expect(runIn.mock.calls).toEqual(news ? [] : [["b", file]]);
+      expect(run.mock.calls).toEqual(news ? [["/work/b", undefined, undefined, undefined, file]] : []);
+      await w.list(news ? [...two, info("c")] : two);
+      await waitFor(() => expect(w.heard).toContainEqual([id, { type: "send", text: "Do phase 1" }]));
+      expect(front()).toBe(`Session ${id}`);
+    },
+  );
+
   it("queues the phase's message while Claude works", async () => {
     const runIn = async (id: string) => ({ id, message: "Do phase 1" });
     const w = await open({ sessions: two }, { plan: { runIn } });

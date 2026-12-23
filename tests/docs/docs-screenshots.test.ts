@@ -17,6 +17,8 @@ const PICTURES = [
   ["pr-threads", "compare/build/PRD-Threads"],
   ["pr-iterations", "compare/build/PRD-Iterations"],
   ["your-pr", "compare/build/F-Author"],
+  ["new-plan", "compare/build/PN-draft"],
+  ["run-phase", "compare/build/PN-run-here"],
   ["phase-done", "compare/build/I-Phase"],
   ["handoff", "compare/build/I-Handoff"],
   ["next-phase", "compare/build/I-Next"],
