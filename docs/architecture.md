@@ -167,7 +167,7 @@ through its `spawn`, which refuses one that isn't read-only in a folder `AzureDe
 
 **What MoonVane says.** `Sessions.say` posts a `say` with the text and who it is by, and `SessionHub.say` starts a turn on
 it as the user's own message would, but tells main of no `sent`
-([decision 0072](decisions/0072-moonvane-can-say-something-to-a-session.md)). It waits until no turn or `! <cmd>` runs.
+([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). It waits until no turn or `! <cmd>` runs.
 Claude gets it under a line that names who wrote it, with `client_composed`, so nothing in it runs as a command or
 attaches a file. Core's `said.ts` keeps who wrote it by message id in `~/.moonvane/said.jsonl`, and `history.ts` reads
 that back when the session is opened again. Nothing in the app sends one yet; CO2's proposal card will.

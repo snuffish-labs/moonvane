@@ -147,7 +147,7 @@ export type MainMsg =
   AnswerMsg | SurfaceReplyMsg | FeedMsg | CoordinatedMsg | ContextMsg | SayMsg | { type: "tab" } | { type: "plan" };
 /** What Claude should know before its first turn: it joins the conversation, and Claude isn't asked to answer it. */
 export type ContextMsg = { type: "context"; id: string; text: string };
-/** What MoonVane says to a session in the user's place (decision 0072): it starts a turn, after the one that runs. */
+/** What MoonVane says to a session in the user's place (decision 0073): it starts a turn, after the one that runs. */
 export type SayMsg = { type: "say"; text: string; by: SaidBy };
 /** Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so. */
 export type SaidBy = { who: "coordinator" | "moonvane"; label: string };

@@ -1,4 +1,4 @@
-# 0072. MoonVane can say something to a session, and the chat shows who spoke
+# 0073. MoonVane can say something to a session, and the chat shows who spoke
 
 - **Status:** Accepted
 - **Date:** 2026-12-23

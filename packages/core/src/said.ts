@@ -1,4 +1,4 @@
-// Who wrote the messages MoonVane says to a session (decision 0072). Claude Code's transcript doesn't keep it, so each
+// Who wrote the messages MoonVane says to a session (decision 0073). Claude Code's transcript doesn't keep it, so each
 // one is kept here by its message id, for when the session is opened again.
 
 import { appendFileSync, mkdirSync } from "node:fs";

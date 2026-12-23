@@ -10,7 +10,7 @@ do.
 | Asked in the chat | Needs you's quiet group of questions Claude wrote as plain text at the end of a turn, instead of with a question card ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)). |
 | Band | What waits on you in a session, between its turns and the message box: an approval, a question, folder trust or a phase that is done ([decision 0046](decisions/0046-chat-in-two-sides.md)). |
 | Board | One drawing on the redesign canvas. A UI change names its board and matches it ([decision 0013](decisions/0013-build-what-the-board-shows.md)). |
-| Brief | The first message of a session a coordinator starts: what to do and which paths to keep to. The chat shows it as the coordinator's, not yours ([decision 0072](decisions/0072-moonvane-can-say-something-to-a-session.md)). |
+| Brief | The first message of a session a coordinator starts: what to do and which paths to keep to. The chat shows it as the coordinator's, not yours ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). |
 | Chapter | A part of a teammate's pull request that Claude groups for reading, with what it does, what to check and about how long it takes. |
 | Code view | The one frame every code block, snippet and file is shown in: a header with its name, line count, Copy, Wrap and Open, then the coloured code ([decision 0024](decisions/0024-shiki-code-view.md)). |
 | Context rail | The column right of a teammate's pull request's diffs (⌘\\): for the file in view, why Claude put it there, its chapter's checks to tick, where its names are used in the pull request and its threads. |
