@@ -37,7 +37,7 @@ type WakesDeps = {
 /** Something that happened, for the coordinator to hear of. */
 type Fact = {
   at: number;
-  /** What the window says of it: `#4220 ended a turn`. */
+  /** What the window says of it: the session's short name and `ended a turn`. */
   headline: string;
   /** What the coordinator reads, on one line; null while part of it is being read. */
   text: string | null;
@@ -84,7 +84,7 @@ const cut = (text: string, most: number) => (text.length > most ? `${text.slice(
 const quote = (text: string) => `“${cut(oneLine(text), QUOTED).replace(/[“”]/g, '"')}”`;
 const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** `#4220` for `#4220 Dependency upgrade`; the whole name of a session without a work item's number. */
+/** The work item's number a session's name starts with; the whole name of one without. */
 const shortName = (name: string) => /^#\d+/.exec(name)?.[0] ?? cut(oneLine(name), 60);
 
 const linkTo = (id: string, name: string) => `[${oneLine(name).replace(/[[\]\\]/g, "\\$&")}](session:${id})`;
