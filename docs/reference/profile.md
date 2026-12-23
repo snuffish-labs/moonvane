@@ -32,6 +32,7 @@ doesn't list, or one listed here is gone from it.
 | `pull-comments.json` | The reviewers' comments you have seen on each of your own pull requests, so Needs you lists only new ones until you open the PR. | `packages/azure-devops/src/comments.ts`. |
 | `pull-reviews.json` | Your vote and the source head on each pull request when the vote changed or you posted it here, so the inbox can say *updated*. | `packages/azure-devops/src/inbox.ts`. |
 | `pull-viewed.json` | The files you marked viewed in each open pull request, each with the version you saw, so a file that changed since counts as not viewed. | `packages/azure-devops/src/viewed.ts`. |
+| `pull-follows.json` | The pull requests opened from sessions of a work item, with that item, and which of the two offers for each, to link it and to close its tasks, you sent or said Not now to. A pull request goes once it is abandoned, or merged and answered. | `src/main/pulls/follows.ts`, when a sync finds one and when you answer. |
 | `pull-list.json` | The last good list of pull requests, mode 600, so the inbox shows it at launch while a new one is read. Titles, names, descriptions and your unanswered comments are in it. Signing out of Azure DevOps removes it. | `packages/azure-devops/src/kept-inbox.ts`. |
 | `pull-ends.json` | How each pull request you had a review session for ended, completed or abandoned, so History says it. | `packages/azure-devops/src/ends.ts`. |
 | `first-reads.json` | Claude's first read of each pull request, by head. | `packages/azure-devops/src/first-reads.ts`. |

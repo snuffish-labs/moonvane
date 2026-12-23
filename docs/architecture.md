@@ -594,6 +594,13 @@ sprint. Main stops at the first one that isn't made and says how many were. It r
 sends, and after a task that got no answer. One with the same title that you made since the sheet opened counts as
 made, so trying again makes only the rest. Nothing is sent when the item is in another sprint than the sheet shows.
 
+**Following a pull request.** After each sync main looks at the sessions that started from a work item: does the branch
+in their folder have a pull request of yours (`src/main/pulls/follows.ts`)? When one opens, and again when it is merged,
+the package reads the items and works out what to send (`follow.ts`): the link, the moves and the hours. The session
+shows it on a card, and only its Send sends the ticked lines, one after the other. `pull-follows.json` keeps which offers
+you have answered. A draft waits until it is ready, and an abandoned pull request is forgotten. Settings can turn the
+offers off (`followPulls`).
+
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
 head while your vote stands is "updated". The window orders them by what to do next and says why

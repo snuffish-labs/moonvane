@@ -10,12 +10,14 @@ import type {
   Discussions,
   Edit,
   FixState,
+  Follow,
   FoundItem,
   Inbox,
   InboxRepo,
   ItemHistory,
   KnownItem,
   KnownSprint,
+  Linked,
   Made,
   MergeAsk,
   MergeState,
@@ -70,6 +72,7 @@ import type { FeedbackReport, FeedbackSent } from "../main/feedback/feedback.js"
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PhaseDone } from "../main/plans/phase-checks.js";
 import type { PastPlan, PlanView } from "../main/plans/plans.js";
+import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
 import type { ChangedFile, ReviewScope } from "../main/sessions/review.js";
 import type { SessionFolder } from "../main/sessions/session-folder.js";
 import type { SessionInfo, SessionItem } from "../main/sessions/sessions.js";
@@ -476,6 +479,7 @@ export type MoonVaneBridge = {
   discussions: DiscussionsBridge;
   builds: BuildsBridge;
   items: ItemsBridge;
+  follows: FollowsBridge;
   search: SearchBridge;
   feedback: FeedbackBridge;
 };
@@ -565,6 +569,16 @@ export type ItemsBridge = {
   createTasks(item: WorkItemKey, tasks: NewTasks): Promise<Made>;
   /** Changes the title or a text of an item read before, as you: only Send on the sheet that shows it may. */
   edit(item: WorkItemKey, edit: Edit): Promise<Moved>;
+  /** Links a pull request to an item read before, as you: only Send on the card that shows it may. */
+  link(item: WorkItemKey, pull: Follow["pull"]): Promise<Linked>;
+};
+
+/** What a session offers to do to its work item when its pull request opens or is merged (plan DO16). */
+export type FollowsBridge = {
+  /** Calls `fn` with the offers now and after each change; returns an unsubscribe. */
+  onChange(fn: (offers: ItemFollow[]) => void): () => void;
+  /** An offer you sent or said Not now to: it isn't made again. */
+  answer(answer: FollowAnswer): Promise<void>;
 };
 
 /**
