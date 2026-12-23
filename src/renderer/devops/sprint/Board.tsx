@@ -37,14 +37,14 @@ function useUltrawide(): boolean {
 }
 
 export type Moving = {
-  items: Pick<ItemsBridge, "read" | "states" | "move">;
+  items: Pick<ItemsBridge, "read" | "states" | "sprints" | "move">;
   /** A task may have moved. */
   onMoved: () => void;
   onLate: (why: string) => void;
 };
 
 /** M on the picked task, whose item is read only then. */
-function MoveTask(props: Pick<ComponentProps<typeof MoveMenu>, "states" | "load" | "onPick" | "onClosed">) {
+function MoveTask(props: Pick<ComponentProps<typeof MoveMenu>, "items" | "load" | "onPick" | "onClosed">) {
   const button = useRef<HTMLButtonElement>(null);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: only keeps a click in the menu from opening the task.
@@ -180,7 +180,7 @@ export function Board(props: {
       onOpen={onOpen}
       move={(id) => (
         <MoveTask
-          states={moving.items.states}
+          items={moving.items}
           load={() => moving.items.read({ organization, id })}
           onPick={ask}
           onClosed={toPicked}

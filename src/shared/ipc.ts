@@ -35,6 +35,7 @@ import type {
   SearchRead,
   Sent,
   SetAside,
+  SprintChoice,
   SprintRead,
   StandUp,
   StateChoice,
@@ -553,7 +554,9 @@ export type ItemsBridge = {
   comment(item: WorkItemKey, reply: ReplyTo): Promise<Sent>;
   /** The states an item read before can go to, and the one it is in, in the process's order. */
   states(item: WorkItemKey): Promise<StateChoice[]>;
-  /** Moves an item read before to another state, as you: only Send on the sheet that shows it may. */
+  /** The sprint after the current one, or the current one, and the backlog, for an item of the followed team's project. */
+  sprints(item: WorkItemKey): Promise<SprintChoice[]>;
+  /** Moves an item read before to another state or sprint, as you: only Send on the sheet that shows it may. */
   move(item: WorkItemKey, move: Move): Promise<Moved>;
 };
 

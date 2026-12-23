@@ -194,18 +194,28 @@ export async function postComment(
   return sendOnce(item, sending, now, auth, get);
 }
 
+/** What a move changes: an item's state, or the sprint it is in, by its path. */
+const FIELD = { state: "System.State", sprint: "System.IterationPath" } as const;
+
 /**
- * A move as the sheet shows it: from the state you saw, at the revision you saw, with a comment if you wrote one, and
- * what you filled in where a rule of the team's process asked for it.
+ * A move as the sheet shows it: from the state or the sprint you saw, at the revision you saw, with a comment if you
+ * wrote one, and what you filled in where a rule of the team's process asked for it.
  */
-export type Move = { rev: number; from: string; to: string; comment: Said | null; filled: Filled[] };
+export type Move = {
+  what: keyof typeof FIELD;
+  rev: number;
+  from: string;
+  to: string;
+  comment: Said | null;
+  filled: Filled[];
+};
 type Filled = { field: string; value: string };
 
 export type Moved =
   | { state: "sent" }
   /** An earlier try that was not the same did arrive, so this one wasn't sent. */
   | { state: "arrived" }
-  /** It was changed since you saw it, and is in the state `now`: maybe the same one. Nothing was sent. */
+  /** It was changed since you saw it, and its state or sprint is `now`: maybe the same one. Nothing was sent. */
   | { state: "changed"; now: string }
   /** Azure DevOps didn't take it. `asks`: the fields it wants first. */
   | (Refused & { asks: AskedField[] })
@@ -213,7 +223,7 @@ export type Moved =
   | { state: "unsure"; error: string; tries: Move[] };
 
 /** What the move itself sets, which no filled in field may say otherwise. */
-const OWN = new Set(["system.state", "system.history", "system.rev", "system.id"]);
+const OWN = new Set(["system.state", "system.iterationpath", "system.history", "system.rev", "system.id"]);
 
 const isFilled = (value: unknown): value is Filled =>
   isObject(value) &&
@@ -225,8 +235,9 @@ const isFilled = (value: unknown): value is Filled =>
 
 /** A move from the window, checked where it enters main. */
 export function moveOf(value: unknown): Move {
-  const { rev, from, to, comment, filled } = isObject(value) ? value : {};
+  const { what, rev, from, to, comment, filled } = isObject(value) ? value : {};
   if (
+    (what !== "state" && what !== "sprint") ||
     !Number.isSafeInteger(rev) ||
     typeof from !== "string" ||
     typeof to !== "string" ||
@@ -235,8 +246,9 @@ export function moveOf(value: unknown): Move {
     !Array.isArray(filled) ||
     !filled.every(isFilled)
   )
-    throw new Error("A move is a revision, two states and what was filled in");
+    throw new Error("A move is a revision, two states or sprints and what was filled in");
   return {
+    what,
     rev: Number(rev),
     from,
     to,
@@ -252,14 +264,14 @@ const itemUrl = ({ organization, id }: WorkItemKey) => `${orgUrl(organization)}/
 const fieldsOf = (item: Json) => (isObject(item.fields) ? item.fields : {});
 
 /** Azure DevOps refuses it unless the item still has the revision, so of all tries at one revision one can count. */
-function patch({ item, auth, get }: Mover, { rev, to, comment, filled }: Move): Promise<Response> {
+function patch({ item, auth, get }: Mover, { what, rev, to, comment, filled }: Move): Promise<Response> {
   const add = (field: string, value: string) => ({ op: "add", path: `/fields/${field}`, value });
   return send(`${itemUrl(item)}?${API}`, auth, get, {
     method: "PATCH",
     type: "application/json-patch+json",
     body: [
       { op: "test", path: "/rev", value: rev },
-      add("System.State", to),
+      add(FIELD[what], to),
       ...filled.map(({ field, value }) => add(field, value)),
       ...(comment ? [add("System.History", htmlOf(comment))] : []),
     ],
@@ -267,7 +279,7 @@ function patch({ item, auth, get }: Mover, { rev, to, comment, filled }: Move): 
 }
 
 /** Whether the revision after the one you saw is this move: it can't be at any other. */
-async function landed({ item, you, auth, get }: Mover, { rev, to, comment, filled }: Move): Promise<boolean> {
+async function landed({ item, you, auth, get }: Mover, { what, rev, to, comment, filled }: Move): Promise<boolean> {
   const url = `${orgUrl(item.organization)}/_apis/wit/workItems/${item.id}/revisions/${rev + 1}?${API}`;
   const next = await getJson(url, auth, get).catch((err: unknown) => {
     if (err instanceof DevOpsRefused && err.status === 404) return null;
@@ -275,9 +287,9 @@ async function landed({ item, you, auth, get }: Mover, { rev, to, comment, fille
   });
   if (!next) return false;
   const fields = fieldsOf(next);
-  const { "System.State": state, "System.ChangedBy": by, "System.History": history } = fields;
+  const { "System.ChangedBy": by, "System.History": history } = fields;
   return (
-    state === to &&
+    fields[FIELD[what]] === to &&
     isObject(by) &&
     by.id === you &&
     (!comment || wordsOf(String(history)) === wordsOf(htmlOf(comment))) &&
@@ -308,12 +320,12 @@ async function sinceRefused(mover: Mover, move: Move, tries: Move[], refused: De
   try {
     const arrived = await arrivedAs(mover, move, tries);
     if (arrived) return arrived;
-    const now = await getJson(`${itemUrl(item)}?fields=System.State&${API}`, auth, get);
-    const state = fieldsOf(now)["System.State"];
-    if (typeof state !== "string" || typeof now.rev !== "number") throw new Error("Azure DevOps sent no state");
+    const now = await getJson(`${itemUrl(item)}?fields=${FIELD[move.what]}&${API}`, auth, get);
+    const at = fieldsOf(now)[FIELD[move.what]];
+    if (typeof at !== "string" || typeof now.rev !== "number") throw new Error("Azure DevOps sent no state or sprint");
     if (now.rev === move.rev) return no();
     // What you filled in may be what changed, so that is yours to see first.
-    return state === move.from && move.filled.length === 0 ? now.rev : { state: "changed", now: state };
+    return at === move.from && move.filled.length === 0 ? now.rev : { state: "changed", now: at };
   } catch {
     // It was refused all the same, and Azure DevOps said why.
     return no();
@@ -321,7 +333,7 @@ async function sinceRefused(mover: Mover, move: Move, tries: Move[], refused: De
 }
 
 /**
- * Moves an item to another state as you. `before`, its tries that ended unsure, are looked for before anything is sent.
+ * Moves an item to another state or sprint as you. `before`, its tries that ended unsure, are looked for before anything is sent.
  * When only something else in the item changed, it goes once more at the new revision. Throws when the item can't be
  * read first; then nothing more was sent.
  */

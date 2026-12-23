@@ -700,7 +700,7 @@ export function WorkItemPage(props: {
         <Named item={item} open={props.item} />
         {item && (
           <MoveMenu
-            states={items.states}
+            items={items}
             button={move}
             disabled={item.readOnly === "any"}
             load={async () => item}

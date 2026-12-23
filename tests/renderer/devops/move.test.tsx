@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import type { Move, Moved, StateChoice, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import type { Move, Moved, SprintChoice, StateChoice, WorkItemDetails } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useRef } from "react";
+import { type ComponentProps, useRef } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { MoveMenu, useMoveSheet } from "../../../src/renderer/devops/item/Move.js";
@@ -12,7 +12,7 @@ afterEach(cleanup);
 const ANNA = { id: "00000000-0000-4000-8000-000000000008", name: "Anna L." };
 const ITEM: WorkItemDetails = {
   ...details(9012),
-  ...{ title: "Retry card payments", state: "Active", rev: 23, createdBy: ANNA },
+  ...{ title: "Retry card payments", state: "Active", sprint: "Payments\\Sprint 51", rev: 23, createdBy: ANNA },
   related: {
     parent: null,
     beside: [],
@@ -25,14 +25,14 @@ const STATES: StateChoice[] = [
   { name: "Resolved", category: "resolved" },
 ];
 
-type Shown = { states: () => Promise<StateChoice[]> } & Omit<Parameters<typeof useMoveSheet>[0], "onClosed">;
-function Page({ states, ...sheet }: Shown) {
+type Shown = Pick<ComponentProps<typeof MoveMenu>, "items"> & Omit<Parameters<typeof useMoveSheet>[0], "onClosed">;
+function Page({ items, ...sheet }: Shown) {
   const button = useRef<HTMLButtonElement>(null);
   const onClosed = () => button.current?.focus();
   const moving = useMoveSheet({ ...sheet, onClosed });
   return (
     <>
-      <MoveMenu {...{ states, button, onClosed }} load={async () => ITEM} onPick={moving.ask}>
+      <MoveMenu {...{ items, button, onClosed }} load={async () => ITEM} onPick={moving.ask}>
         {ITEM.state}
       </MoveMenu>
       {moving.sheet}
@@ -44,14 +44,15 @@ function Page({ states, ...sheet }: Shown) {
 function show(...answers: (() => Promise<Moved>)[]) {
   const sent: Move[] = [];
   const states = vi.fn(async () => STATES);
+  const sprints = vi.fn(async (): Promise<SprintChoice[]> => []);
   const move = vi.fn((_: unknown, asked: Move) => {
     sent.push(asked);
     return answers[sent.length - 1]?.() ?? new Promise<Moved>(() => {});
   });
   const onChanged = vi.fn();
   const onLate = vi.fn();
-  const { unmount } = render(<Page {...{ states, move, onChanged, onLate }} />);
-  return { sent, states, onChanged, onLate, unmount };
+  const { unmount } = render(<Page {...{ move, onChanged, onLate }} items={{ states, sprints }} />);
+  return { sent, states, sprints, onChanged, onLate, unmount };
 }
 
 const openMenu = () => fireEvent.click(screen.getByRole("button", { name: /^Active/ }));
@@ -83,7 +84,7 @@ it("offers the states it can go to, and shows all that is sent before it sends i
   press(/^Send 2 changes/);
   expect(sent).toEqual([
     {
-      ...{ rev: 23, from: "Active", to: "Resolved", filled: [] },
+      ...{ what: "state", rev: 23, from: "Active", to: "Resolved", filled: [] },
       comment: { text: "In test, @Anna L.", mentions: [{ ...ANNA, at: 9 }] },
     },
   ]);
@@ -172,4 +173,44 @@ it("says why it can't tell where the item can go", async () => {
   states.mockRejectedValueOnce(new Error("offline"));
   openMenu();
   expect((await screen.findByRole("alert", { hidden: true })).textContent).toContain("offline");
+});
+
+it("offers the next sprint and the backlog, and says what stays behind", async () => {
+  const { sent, sprints } = show(async () => ({ state: "changed", now: "Payments\\Sprint 53" }));
+  sprints.mockResolvedValue([
+    { kind: "sprint", name: "Sprint 52", path: "Payments\\Sprint 52" },
+    { kind: "backlog", name: "Backlog", path: "Payments" },
+  ]);
+  openMenu();
+  await screen.findByRole("menuitem", { name: /Backlog/, hidden: true });
+  const names = screen.getAllByRole("menuitem", { hidden: true }).map((m) => m.textContent);
+  expect(names.slice(3)).toEqual(["Sprint 52…N", "Backlog…B"]);
+  fireEvent.keyDown(screen.getByRole("menu", { hidden: true }), { key: "n" });
+  const sheet = await screen.findByRole("dialog", { name: "Move #9012 to Sprint 52" });
+  expect(facts(sheet)[1]).toBe("Sprint 51 to Sprint 52");
+  expect(sheet.textContent).toContain("One of its tasks isn't done: #9108. It stays in its sprint.");
+  press(/^Send 1 change/);
+  expect(sent).toEqual([
+    {
+      ...{ what: "sprint", rev: 23, from: "Payments\\Sprint 51", to: "Payments\\Sprint 52" },
+      ...{ comment: null, filled: [] },
+    },
+  ]);
+  expect(await alert()).toContain("Someone moved it to Sprint 53. Nothing was sent.");
+});
+
+it("offers the states while the sprints are still being read", async () => {
+  const { sprints } = show();
+  sprints.mockReturnValue(new Promise(() => {}));
+  await toResolved();
+});
+
+it("still offers the states when the sprints can't be read, and says why", async () => {
+  const { sprints } = show();
+  sprints.mockRejectedValue(new Error("Azure DevOps answered 503."));
+  openMenu();
+  expect(await screen.findAllByRole("menuitem", { hidden: true })).toHaveLength(3);
+  expect((await screen.findByRole("alert", { hidden: true })).textContent).toBe(
+    "Couldn't read the sprints. Azure DevOps answered 503.",
+  );
 });

@@ -1162,7 +1162,7 @@ Sending, always after an approval:
 - ✓ **DO11.** Reply to a discussion from MoonVane
   ([#1130](https://github.com/snuffish-labs/moonvane/issues/1130)).
 
-- **DO12.** Move a work item from its page and the board
+- ✓ **DO12.** Move a work item from its page and the board
   ([#1131](https://github.com/snuffish-labs/moonvane/issues/1131)).
 
 - **DO13.** Edit a work item's text, and see its history

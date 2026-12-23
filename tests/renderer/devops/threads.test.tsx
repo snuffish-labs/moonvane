@@ -109,6 +109,7 @@ function View(props: {
     picture: vi.fn(),
     organizations: vi.fn(),
     states: vi.fn(),
+    sprints: vi.fn(),
     move: vi.fn(),
     comment,
     check: vi.fn(),

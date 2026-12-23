@@ -309,6 +309,10 @@ describe.each([
         { name: "In review", category: "resolved" },
         { name: "Closed", category: "finished" },
       ],
+      sprints: [
+        { kind: "sprint", name: "Sprint 52", path: "Payments\\Sprint 52" },
+        { kind: "backlog", name: "Backlog", path: "Payments" },
+      ],
       diffs: [],
     };
     await page.addInitScript(installBridge, data);

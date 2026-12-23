@@ -1,4 +1,4 @@
-// Moving an item to another state (plan DO12, decision 0059): the menu, and the sheet that shows all that is sent. Only
+// Moving an item to another state or sprint (plan DO12, decision 0059): the menu, and the sheet that shows all that is sent. Only
 // the sheet's Send sends it.
 
 import {
@@ -6,11 +6,12 @@ import {
   type Move,
   type Moved,
   mentionsIn,
+  type SprintChoice,
   type StateChoice,
   type WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
@@ -18,45 +19,66 @@ import { Kbd } from "../../../ui/components/Kbd.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
 import { isMac, modKey } from "../../keys.js";
 import { errorText } from "../../window/actions.js";
+import { sprintOf } from "../groups.js";
 import { Named, peopleOf, sendKey } from "./Reply.js";
 import "./move.css";
 
 /** Where an item can go, or why nothing can be picked. */
-type Choices = { item: WorkItemDetails; states: StateChoice[] } | { error: string };
-type Asking = { item: WorkItemDetails; to: StateChoice };
+type Choices =
+  | { item: WorkItemDetails; states: StateChoice[]; sprints: SprintChoice[] | { error: string } | null }
+  | { error: string };
+
+/** A move to ask about: from and to as Azure DevOps has them, and by the names people read. */
+type Target = Pick<Move, "what" | "from" | "to"> & {
+  name: string;
+  /** Whether its tasks should be done by then. */
+  finishes: boolean;
+};
+type Asking = { item: WorkItemDetails; to: Target };
+
+/** What people call a state, or a sprint by its path. */
+const calledOf = (what: Move["what"], value: string) =>
+  what === "state" ? value : (sprintOf({ sprint: value }) ?? "no sprint");
+
+const SPRINT_KEYS: Record<SprintChoice["kind"], string> = { sprint: "N", backlog: "B" };
 
 /** The button that M opens to where an item can go (boards item-move, sprint-board-move). */
 export function MoveMenu(props: {
   /** What the button says. */
   children: ReactNode;
-  states: ItemsBridge["states"];
+  items: Pick<ItemsBridge, "states" | "sprints">;
   button: RefObject<HTMLButtonElement | null>;
   disabled?: boolean;
   /** The item as it is now, asked for each time the menu opens. */
   load: () => Promise<WorkItemDetails>;
-  /** Another state than its own was picked: `useMoveSheet` asks before it is sent. */
+  /** Another state or sprint than its own was picked: `useMoveSheet` asks before it is sent. */
   onPick: (asking: Asking) => void;
   /** The menu is gone with nothing picked. */
   onClosed: () => void;
 }) {
-  const { children, states, button, disabled, load, onPick, onClosed } = props;
+  const { children, items, button, disabled, load, onPick, onClosed } = props;
   const [open, setOpen] = useState(false);
   const [choices, setChoices] = useState<Choices | null>(null);
   // Only what the menu that is open now asked for counts.
   const turn = useRef(0);
-  const read = async (): Promise<Choices> => {
+  const read = async (show: (found: Choices) => void) => {
     const item = await load();
-    if (item.readOnly === "any") return { error: "Your sign-in lacks Work Items (Read & write), so moves are off." };
-    return { item, states: await states(item) };
+    if (item.readOnly === "any")
+      return show({ error: "Your sign-in lacks Work Items (Read & write), so moves are off." });
+    const reading = items
+      .sprints(item)
+      .catch((err: unknown) => ({ error: `Couldn't read the sprints. ${errorText(err)}` }));
+    const states = await items.states(item);
+    show({ item, states, sprints: null });
+    show({ item, states, sprints: await reading });
   };
   const openIt = () => {
     turn.current += 1;
     const mine = turn.current;
     setOpen(true);
     setChoices(null);
-    void read()
-      .catch((err: unknown) => ({ error: `Couldn't read where it can go. ${errorText(err)}` }))
-      .then((found) => mine === turn.current && setChoices(found));
+    const show = (found: Choices) => mine === turn.current && setChoices(found);
+    read(show).catch((err: unknown) => show({ error: `Couldn't read where it can go. ${errorText(err)}` }));
   };
   const picked = useRef(false);
   const wasOpen = useRef(false);
@@ -67,23 +89,32 @@ export function MoveMenu(props: {
   }, [open, onClosed]);
   // It opens before there is an item in it to take the focus.
   const menu = useRef<HTMLDivElement>(null);
+  const ready = choices !== null;
   useEffect(() => {
-    if (open && choices) menu.current?.focus();
-  }, [open, choices]);
+    if (open && ready) menu.current?.focus();
+  }, [open, ready]);
   const found = choices && "states" in choices ? choices : null;
   const listed = found?.states ?? [];
-  const pick = (to: StateChoice) => {
+  const sprints = Array.isArray(found?.sprints) ? found.sprints : [];
+  const pick = (to: Omit<Target, "from">) => {
     setOpen(false);
-    if (!found || to.name === found.item.state) return;
+    const from = found?.item[to.what];
+    if (!found || from === undefined || to.to === from) return;
     picked.current = true;
-    onPick({ item: found.item, to });
+    onPick({ item: found.item, to: { ...to, from } });
   };
+  const toState = ({ name, category }: StateChoice) =>
+    pick({ what: "state", to: name, name, finishes: category === "resolved" || category === "finished" });
+  const toSprint = ({ name, path }: SprintChoice) => pick({ what: "sprint", to: path, name, finishes: false });
   const onKeyDown = (e: KeyboardEvent) => {
-    const to = /^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey ? listed[Number(e.key) - 1] : undefined;
-    if (!to) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const state = /^[1-9]$/.test(e.key) ? listed[Number(e.key) - 1] : undefined;
+    const sprint = sprints.find((s) => SPRINT_KEYS[s.kind].toLowerCase() === e.key);
+    if (!state && !sprint) return;
     e.preventDefault();
     e.stopPropagation();
-    pick(to);
+    if (state) toState(state);
+    else if (sprint) toSprint(sprint);
   };
   return (
     <Menu open={open} onOpenChange={(next) => (next ? openIt() : setOpen(false))}>
@@ -110,7 +141,7 @@ export function MoveMenu(props: {
             value={to.name}
             label={to.name}
             aria-current={to.name === found?.item.state || undefined}
-            onSelect={() => pick(to)}
+            onSelect={() => toState(to)}
           >
             <span className="kd-move-to">
               {to.name}
@@ -119,6 +150,23 @@ export function MoveMenu(props: {
             {i < 9 && <Kbd keys={String(i + 1)} />}
           </MenuItem>
         ))}
+        {sprints.length > 0 && <MenuSeparator className="kd-ctx-rule" />}
+        {sprints.map((to) => (
+          <MenuItem key={to.kind} className="kd-ctx-item" value={to.path} label={to.name} onSelect={() => toSprint(to)}>
+            {to.name}…
+            <Kbd keys={SPRINT_KEYS[to.kind]} />
+          </MenuItem>
+        ))}
+        {found?.sprints === null && (
+          <p className="kd-move-note" role="status">
+            Reading the sprints…
+          </p>
+        )}
+        {found?.sprints && "error" in found.sprints && (
+          <p className="kd-move-note" role="alert">
+            {found.sprints.error}
+          </p>
+        )}
         {!found && (
           <p className="kd-move-note" role={choices ? "alert" : "status"}>
             {choices && "error" in choices ? choices.error : "Reading where it can go…"}
@@ -129,7 +177,7 @@ export function MoveMenu(props: {
   );
 }
 
-/** The sheet a picked state opens, in `sheet`, and `ask`, which opens it. What was written stays with its item until it is sent. */
+/** The sheet a picked state or sprint opens, in `sheet`, and `ask`, which opens it. What was written stays with its item until it is sent. */
 export function useMoveSheet(props: {
   move: ItemsBridge["move"];
   /** The item has changed, or is not as it shows. */
@@ -173,7 +221,7 @@ const COMMENT = "System.History";
 type Answer = Exclude<Moved, { state: "sent" }> | { state: "failed"; error: string };
 
 /** What the sheet says when the item didn't just move. */
-function saidOf(answer: Answer, { from }: Pick<Move, "from">): { head: string; why: string } {
+function saidOf(answer: Answer, { what, from }: Target): { head: string; why: string } {
   switch (answer.state) {
     case "failed":
       return { head: "It wasn't moved", why: answer.error };
@@ -190,7 +238,7 @@ function saidOf(answer: Answer, { from }: Pick<Move, "from">): { head: string; w
         why:
           answer.now === from
             ? "Nothing was sent. Close this and look at it before you move it."
-            : `Someone moved it to ${answer.now}. Nothing was sent.`,
+            : `Someone moved it to ${calledOf(what, answer.now)}. Nothing was sent.`,
       };
     case "arrived":
       return { head: "An earlier try had arrived after all", why: "This one wasn't sent. Close this to see the item." };
@@ -202,16 +250,17 @@ function saidOf(answer: Answer, { from }: Pick<Move, "from">): { head: string; w
   }
 }
 
-/** Which of its tasks stay as they are when the item is resolved or finished. */
-function openTasks(item: WorkItemDetails, to: StateChoice): string | null {
-  if ((to.category !== "resolved" && to.category !== "finished") || "error" in item.related) return null;
+/** Which of its tasks stay as they are when the item is resolved or finished, or goes to another sprint. */
+function openTasks(item: WorkItemDetails, { what, finishes }: Target): string | null {
+  if ((what === "state" && !finishes) || "error" in item.related) return null;
   // One whose state couldn't be told may well be done.
   const open = item.related.children.filter((c) => c.category !== null && c.category !== "finished");
   if (open.length === 0) return null;
   const named = new Intl.ListFormat("en").format(open.map((c) => `#${c.id}`));
+  const [one, more] = what === "state" ? ["open", "open"] : ["in its sprint", "in their sprint"];
   return open.length === 1
-    ? `One of its tasks isn't done: ${named}. It stays open.`
-    : `${open.length} of its tasks aren't done: ${named}. They stay open.`;
+    ? `One of its tasks isn't done: ${named}. It stays ${one}.`
+    : `${open.length} of its tasks aren't done: ${named}. They stay ${more}.`;
 }
 
 /** A field that a rule of the team's process asked for. */
@@ -231,7 +280,7 @@ function Asked(props: { asked: AskedField; value: string; disabled: boolean; onV
   );
 }
 
-/** Sends the move from the state the item had when the sheet opened, and keeps what came of it. */
+/** Sends the move from where the item was when the sheet opened, and keeps what came of it. */
 function useMoving({ item, to, move, onChanged, onLate, onClose }: SheetProps, comment: Move["comment"]) {
   const [asks, setAsks] = useState<AskedField[]>([]);
   const [filled, setFilled] = useState<Record<string, string>>({});
@@ -255,7 +304,7 @@ function useMoving({ item, to, move, onChanged, onLate, onClose }: SheetProps, c
 
   const answered = (next: Answer) => {
     if (gone.current) {
-      const { head, why } = saidOf(next, { from: item.state });
+      const { head, why } = saidOf(next, to);
       onLate(`#${item.id} to ${to.name}: ${head}. ${why}`);
     }
     setBusy(false);
@@ -266,7 +315,7 @@ function useMoving({ item, to, move, onChanged, onLate, onClose }: SheetProps, c
     setBusy(true);
     setAnswer(null);
     move(item, {
-      ...{ rev: item.rev, from: item.state, to: to.name, comment },
+      ...{ what: to.what, rev: item.rev, from: to.from, to: to.to, comment },
       filled: asks.map(({ field }) => ({ field, value: filled[field]?.trim() ?? "" })),
     }).then(
       (moved) => {
@@ -329,7 +378,7 @@ function MoveSheet(props: SheetProps) {
   };
 
   const title = `Move #${item.id} to ${to.name}`;
-  const wrong = answer && saidOf(answer, { from: item.state });
+  const wrong = answer && saidOf(answer, to);
   const stays = openTasks(item, to);
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose("unsent")}>
@@ -356,9 +405,9 @@ function MoveSheet(props: SheetProps) {
             <dd>
               #{item.id} {item.title}
             </dd>
-            <dt>State</dt>
+            <dt>{to.what === "state" ? "State" : "Sprint"}</dt>
             <dd className="kd-move-state">
-              <del>{item.state}</del> to <strong>{to.name}</strong>
+              <del>{calledOf(to.what, to.from)}</del> to <strong>{to.name}</strong>
             </dd>
             {asks.map((asked) => (
               <div key={asked.field} className="kd-move-asked">

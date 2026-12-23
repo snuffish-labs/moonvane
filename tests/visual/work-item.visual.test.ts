@@ -314,6 +314,10 @@ it.each([
         { name: "Resolved", category: "resolved" },
         { name: "Closed", category: "finished" },
       ],
+      sprints: [
+        { kind: "sprint", name: "Sprint 52", path: "Payments\\Sprint 52" },
+        { kind: "backlog", name: "Backlog", path: "Payments" },
+      ],
       itemMoved: {
         ...{ state: "refused", mayNot: null },
         error: "TF401320: Rule Error for field Resolved Reason. Error code: Required, HasValues, InvalidEmpty.",

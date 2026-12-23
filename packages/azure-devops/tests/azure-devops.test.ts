@@ -1608,7 +1608,7 @@ describe("a work item you open", () => {
   type Answer = [part: string, answer: () => Response | Promise<Response>];
 
   /** Azure DevOps holding item 9012, whose title says how many times it was read. `first` answers before the rest. */
-  async function opened(first: Answer[] = []) {
+  async function opened(first: Answer[] = [], reading?: Reading) {
     let reads = 0;
     const answers: Answer[] = [
       ...first,
@@ -1619,10 +1619,13 @@ describe("a work item you open", () => {
       ["/comments?", () => Response.json({ comments: [] })],
       ["/workitems/9012?", () => Response.json({ rev: 1, fields: { ...fields, "System.Title": `Read ${++reads}` } })],
     ];
-    const t = devOps((async (input, init) => {
-      const answer = answers.find(([part]) => String(input).includes(part))?.[1];
-      return answer ? answer() : devOpsFetch(input, init);
-    }) as typeof fetch);
+    const t = devOps(
+      (async (input, init) => {
+        const answer = answers.find(([part]) => String(input).includes(part))?.[1];
+        return answer ? answer() : devOpsFetch(input, init);
+      }) as typeof fetch,
+      reading,
+    );
     await t.d.signIn({ kind: "token", token: "good" });
     await t.asked();
     return t;
@@ -1753,7 +1756,7 @@ describe("a work item you open", () => {
           }),
       ],
     ]);
-    const move = { rev: 1, from: "Doing", to: "Done", comment: null, filled: [] };
+    const move = { what: "state" as const, rev: 1, from: "Doing", to: "Done", comment: null, filled: [] };
     await expect(d.move(KEY, move)).rejects.toThrow(/#9012/);
     await expect(d.itemStates(KEY)).rejects.toThrow(/#9012/);
     await d.item(KEY);
@@ -1763,6 +1766,25 @@ describe("a work item you open", () => {
     expect(await sent).toMatchObject({ state: "refused", mayNot: "item" });
     expect(patches).toEqual(["sent"]);
     expect(d.knownItem(KEY)?.item.readOnly).toBeUndefined();
+  });
+
+  it("can go to a sprint of the team you follow only when it is of that team's project", async () => {
+    const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+    const reading: Reading = { readCode: false, neverRead: {} };
+    const { d } = await opened(
+      [
+        ["/teamsettings/iterations?", () => Response.json({ value: [] })],
+        ["/teamsettings?", () => Response.json({ backlogIteration: { path: "Later" } })],
+      ],
+      reading,
+    );
+    await expect(d.itemSprints(KEY)).rejects.toThrow(/#9012/);
+    await d.item(KEY);
+    expect(await d.itemSprints(KEY)).toEqual([]);
+    reading.team = { ...team, project: "Checkout" };
+    expect(await d.itemSprints(KEY)).toEqual([]);
+    reading.team = team;
+    expect(await d.itemSprints(KEY)).toEqual([{ kind: "backlog", name: "Backlog (Later)", path: "Payments\\Later" }]);
   });
 
   it("isn't moved again when no answer came but the first try arrived", async () => {
@@ -1797,7 +1819,14 @@ describe("a work item you open", () => {
     child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
     await vi.waitFor(() => expect(child.discussions).toHaveLength(1));
     child.reply({ type: "discussed", items: [], failures: [], answered: true, wait: 0 });
-    const move = { rev: 1, from: "Doing", to: "Done", comment: { text: "Tested", mentions: [] }, filled: [] };
+    const move = {
+      what: "state" as const,
+      rev: 1,
+      from: "Doing",
+      to: "Done",
+      comment: { text: "Tested", mentions: [] },
+      filled: [],
+    };
     expect((await d.move(KEY, move)).state).toBe("unsure");
     // Not known yet, so nothing more is sent.
     expect((await d.move(KEY, move)).state).toBe("unsure");

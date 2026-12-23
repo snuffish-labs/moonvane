@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Sprint, SprintItem, Team } from "../src/protocol.js";
-import { readSprint, readTeams, sprintDays, stillBefore } from "../src/sprint.js";
+import { readSprint, readTeams, sprintDays, sprintsFrom, stillBefore } from "../src/sprint.js";
 
 const TEAM: Team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Payments Team" };
 const WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday"];
@@ -31,6 +31,8 @@ type Shop = {
   /** The team's own taskboard, each column with the task states it takes, and where the tasks are on it. */
   board?: [name: string, states: string[]][];
   placed?: Record<number, string>;
+  /** The path of the team's backlog, without the project. */
+  backlog?: string;
 };
 
 const BUG_STATES = ["New", "Triage", "Active", "Fixed", "Closed"];
@@ -55,7 +57,7 @@ function azure(shop: Shop, asked: number[][] = []) {
     [/\/Sprint%2050\/teamdaysoff\?/, () => ({ daysOff: shop.offBefore ?? [] })],
     [/\/Sprint%2049\/teamdaysoff\?/, () => ({ daysOff: shop.offLongAgo ?? [] })],
     [/\/teamdaysoff\?/, () => ({ daysOff: shop.off ?? [] })],
-    [/\/teamsettings\?/, () => ({ workingDays: WEEK })],
+    [/\/teamsettings\?/, () => ({ workingDays: WEEK, backlogIteration: { path: shop.backlog ?? "" } })],
     [
       /\/backlogconfiguration\?/,
       () => ({
@@ -460,4 +462,21 @@ it("still lists the rest when an organization refuses or a team's sprint can't b
     teams: [{ name: "Payments", yours: { error: expect.stringContaining("503") } }],
     failures: [{ organization: "closed", error: "The sign-in needs Project and Team (Read)." }],
   });
+});
+
+it("offers an item the sprint after the current one, or the current one, and the backlog", async () => {
+  const sprints = [{ ...NOW, name: "Sprint 50", frame: "past" }, NOW, { ...NOW, name: "Sprint 52", frame: "future" }];
+  const from = async (sprint: string, shop: Shop = { sprints }) =>
+    (await sprintsFrom({ sprint }, TEAM, "Basic x", azure(shop))).map(({ kind, name, path }) => [kind, name, path]);
+  const backlog = ["backlog", "Backlog", TEAM.project];
+  expect(await from("Payments\\Sprint 51")).toEqual([["sprint", "Sprint 52", "Payments\\Sprint 52"], backlog]);
+  expect(await from("Payments\\Sprint 50")).toEqual([["sprint", "Sprint 51", "Payments\\Sprint 51"], backlog]);
+  // In the backlog already.
+  expect(await from(TEAM.project)).toEqual([["sprint", "Sprint 51", "Payments\\Sprint 51"]]);
+  // The last sprint, of a team whose backlog is a sprint of its own.
+  expect(await from("Payments\\Sprint 51", { backlog: "\\Later" })).toEqual([
+    ["backlog", "Backlog (Later)", `${TEAM.project}\\Later`],
+  ]);
+  // Every sprint is over.
+  expect(await from("Payments\\Sprint 50", { sprints: [{ ...NOW, frame: "past" }] })).toEqual([backlog]);
 });

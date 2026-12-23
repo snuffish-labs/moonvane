@@ -239,13 +239,14 @@ it("takes from the window only a text and people who can be named", () => {
 describe("a move", () => {
   const MOVED = { ...ITEM, type: "User Story", state: "Active" };
   const move = (more: Partial<Move> = {}): Move => ({
-    ...{ rev: 23, from: "Active", to: "Resolved", comment: null, filled: [] },
+    ...{ what: "state" as const, rev: 23, from: "Active", to: "Resolved", comment: null, filled: [] },
     ...more,
   });
-  type Rev = { state: string; by: string; history?: string | undefined };
+  type Rev = { state: string; by: string; sprint?: string; history?: string | undefined };
 
-  const fieldsOf = ({ state, by, history }: Rev) => ({
+  const fieldsOf = ({ state, by, sprint = "Pay ments\\Sprint 51", history }: Rev) => ({
     "System.State": state,
+    "System.IterationPath": sprint,
     "System.ChangedBy": { id: by },
     ...(history && { "System.History": history }),
   });
@@ -262,7 +263,12 @@ describe("a move", () => {
       patches.push({ url, type: new Headers(init.headers).get("content-type"), body });
       const value = (path: string) => body.find((op) => op.path === path)?.value;
       const save = () => {
-        change({ state: String(value("/fields/System.State")), by: YOU, history: value("/fields/System.History") });
+        change({
+          state: value("/fields/System.State") ?? "Active",
+          by: YOU,
+          history: value("/fields/System.History"),
+          sprint: value("/fields/System.IterationPath") ?? "Pay ments\\Sprint 51",
+        });
       };
       if (Number(value("/rev")) !== last()) return Response.json({ message: "Old" }, { status: 412 });
       if (answer) return answer(save);
@@ -303,6 +309,24 @@ describe("a move", () => {
         ],
       },
     ]);
+  });
+
+  it("changes the sprint instead when that is what moves, whatever its state has become", async () => {
+    const [from, to] = ["Pay ments\\Sprint 51", "Pay ments\\Sprint 52"];
+    const sprint = move({ what: "sprint", from, to });
+    const { get, patches, change } = board((save) => {
+      save();
+      return lost();
+    });
+    change({ state: "Closed", by: ANNA });
+    expect(await post(get, sprint)).toEqual({ state: "sent" });
+    expect(patches[1]?.body).toEqual([
+      { op: "test", path: "/rev", value: 24 },
+      { op: "add", path: "/fields/System.IterationPath", value: to },
+    ]);
+    const moved = board();
+    moved.change({ state: "Active", by: ANNA, sprint: "Pay ments" });
+    expect(await post(moved.get, sprint)).toEqual({ state: "changed", now: "Pay ments" });
   });
 
   it("goes once more when only something else in the item changed", async () => {
@@ -415,10 +439,12 @@ describe("a move", () => {
     for (const bad of [
       null,
       { ...move(), rev: "23" },
+      { ...move(), what: "title" },
       { ...move(), to: "Active" },
       { ...move(), comment: { text: " ", mentions: [] } },
       { ...move(), comment: undefined },
       { ...move(), filled: [{ field: "System.State", value: "Closed" }] },
+      { ...move(), filled: [{ field: "System.IterationPath", value: "Pay ments" }] },
       { ...move(), filled: [{ field: "Shop/Reason", value: "Fixed" }] },
       { ...move(), filled: [{ field: "Shop.Reason", value: "" }] },
     ])

@@ -504,3 +504,36 @@ export async function readTeams(
   );
   return { teams: (await Promise.all(read)).flat(), failures };
 }
+
+/** Where an item can go among the followed team's sprints: `path` is what Azure DevOps calls it. */
+export type SprintChoice = { kind: "sprint" | "backlog"; name: string; path: string };
+
+/**
+ * The sprint after the current one for an item in that, else the current one; and the team's backlog. Only the ones the
+ * item isn't in.
+ */
+export async function sprintsFrom(
+  item: { sprint: string },
+  team: Team,
+  auth: string,
+  get: typeof fetch,
+): Promise<SprintChoice[]> {
+  const [iterations, settings] = await Promise.all([
+    iterationsOf(team, auth, get),
+    getJson(`${teamUrl(team)}/teamsettings?${API}`, auth, get),
+  ]);
+  const current = currentOf(iterations);
+  // After the last sprint there is none to go to.
+  const now = current?.frame === "past" ? undefined : current;
+  const next = now?.path === item.sprint ? iterations[iterations.indexOf(now) + 1] : now;
+  const root = isObject(settings.backlogIteration) ? settings.backlogIteration : {};
+  // It leaves out the project, whose own sprint is "", where the sprints' paths start with it.
+  const under = textOf(root, "path", "the team's backlog").replace(/^\\/, "");
+  const backlog = under === "" ? team.project : `${team.project}\\${under}`;
+  const own = under.split("\\").at(-1);
+  const choices: SprintChoice[] = [
+    ...(next ? [{ kind: "sprint" as const, name: next.name, path: next.path }] : []),
+    { kind: "backlog", name: own ? `Backlog (${own})` : "Backlog", path: backlog },
+  ];
+  return choices.filter((c) => c.path !== item.sprint);
+}

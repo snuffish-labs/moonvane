@@ -10,6 +10,7 @@ import type {
   PullIteration,
   PullThread,
   PushRead,
+  SprintChoice,
   SprintFound,
   StandUp,
   StateChoice,
@@ -60,6 +61,7 @@ export type BridgeData = {
   checks?: Record<number, CriteriaCheck>;
   /** Where a work item can go; refused without it. */
   states?: StateChoice[];
+  sprints?: SprintChoice[];
   /** What Azure DevOps says to a move; refused without it. */
   itemMoved?: Moved;
   /** Reviewers' new comments on your own pull requests; none without it. */
@@ -389,6 +391,7 @@ export function installBridge(data: BridgeData): void {
       start: async () => ({ folder: null, discussions: true }),
       comment: refused,
       states: async () => data.states ?? refused(),
+      sprints: async () => data.sprints ?? [],
       move: async () => data.itemMoved ?? refused(),
     },
     search: { find: async () => null, more: refused },
