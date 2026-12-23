@@ -101,7 +101,7 @@ export function criteriaRequest(cwd: string, ask: CriteriaAsk): ReadOnlyRequest 
 }
 
 /** `path` as it is in the folder, or null when no file there has it: one outside it doesn't count. */
-async function fileIn(cwd: string, path: string): Promise<string | null> {
+export async function fileIn(cwd: string, path: string): Promise<string | null> {
   try {
     const [root, file] = await Promise.all([realpath(cwd), realpath(resolve(cwd, path))]);
     const inside = relative(root, file);

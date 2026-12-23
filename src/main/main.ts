@@ -21,6 +21,7 @@ import {
   searchOf,
   setAsideOf,
   signInFile,
+  upToOf,
   workItemKeyOf,
 } from "@moonvane/azure-devops";
 import type { InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
@@ -211,6 +212,8 @@ const ITEM_READ = "item:read";
 const ITEM_CHECK = "item:check";
 const ITEM_SPLIT = "item:split";
 const ITEM_HISTORY = "item:history";
+const ITEM_DRAFT = "item:draft";
+const ITEM_SUM_UP = "item:sum-up";
 const ITEM_ORGANIZATIONS = "item:organizations";
 const ITEM_PICTURE = "item:picture";
 const ITEM_COMMENT = "item:comment";
@@ -1241,6 +1244,8 @@ app.whenReady().then(async () => {
       return devOps.checkCriteria(workItemKeyOf(check), pull, criteria);
     });
     handle(ITEM_HISTORY, (item) => devOps.history(workItemKeyOf(item), beforeOf(item)));
+    handle(ITEM_DRAFT, (item) => devOps.draftReply(workItemKeyOf(item)));
+    handle(ITEM_SUM_UP, (ask) => devOps.sumUp(workItemKeyOf(ask), upToOf(ask)));
     handle(ITEM_ORGANIZATIONS, () => devOps.organizations());
     handle(SEARCH_FIND, (search) => devOps.findItems(searchOf(search)));
     handle(SEARCH_MORE, (more) => devOps.moreItems(moreOf(more)));

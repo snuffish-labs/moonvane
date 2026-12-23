@@ -114,6 +114,8 @@ function View(props: {
     check: vi.fn(),
     history: vi.fn(),
     split: vi.fn(),
+    draft: vi.fn(),
+    sumUp: vi.fn(),
   };
   return (
     <DevOpsView

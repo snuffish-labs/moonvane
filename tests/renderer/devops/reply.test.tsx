@@ -89,6 +89,8 @@ async function open(...answers: (() => Promise<Sent>)[]) {
     states: vi.fn(),
     move: vi.fn(),
     split: vi.fn(),
+    draft: vi.fn(),
+    sumUp: vi.fn(),
   };
   const { unmount } = render(
     <Claude value={{ sessions: [], onStart: vi.fn(), onSession: vi.fn() }}>
