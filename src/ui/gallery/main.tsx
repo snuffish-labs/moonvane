@@ -1124,7 +1124,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         </div>
         <div>
           <DiffLine kind="ctx" oldNo={11} newNo={11}>
-            <Code kind="keyword">export</Code> <Code kind="keyword">function</Code> Spark(
+            <Code kind="keyword">export</Code> <Code kind="keyword">function</Code> <Code kind="function">Spark</Code>(
             <Code kind="punct">{"{"}</Code> size <Code kind="punct">{"}"}</Code>)
           </DiffLine>
           <DiffLine kind="del" oldNo={12}>
@@ -1134,7 +1134,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           </DiffLine>
           <DiffLine kind="add" newNo={12}>
             {"  "}
-            <Code kind="keyword">return</Code> <Code kind="component">{"<Spark"}</Code> <Code kind="attr">size</Code>=
+            <Code kind="keyword">return</Code> <Code kind="type">{"<Spark"}</Code> <Code kind="attr">size</Code>=
             <Code kind="punct">{"{"}</Code>
             <Code kind="number">16</Code>
             <Code kind="punct">{"}"}</Code>

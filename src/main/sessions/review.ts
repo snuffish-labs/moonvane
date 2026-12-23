@@ -5,6 +5,7 @@
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import {
+  blobBase64,
   blobLines,
   branchBase,
   diffSince,
@@ -121,6 +122,13 @@ export class Reviews {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
     return blobLines(session.cwd, blob);
+  }
+
+  /** A picture's bytes in base64 from session `id`'s repository, by its blob id, now or before the change. */
+  image(id: string, blob: string): Promise<string> {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to review`);
+    return blobBase64(session.cwd, blob);
   }
 
   /** The link that opens `path` (relative to session `id`'s folder, or absolute) in the editor, at `line`. */

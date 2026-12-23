@@ -42,6 +42,8 @@ export type FileDiff = {
    * Null when git prints no index line (a rename or mode change with the same content).
    */
   blob: string | null;
+  /** The git blob id a binary file had before, for its picture then; absent for a new or text file. */
+  oldBlob?: string;
   hunks: Hunk[];
   /**
    * What the repository's `.gitattributes` say of `linguist-generated`: true where set, false where unset, absent
@@ -53,14 +55,22 @@ export type FileDiff = {
 // Byte limit for one diff; git's output past it is an error, not a silent cut.
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
-export function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv, input?: string | Buffer): Promise<string> {
+export function git(
+  cwd: string,
+  args: string[],
+  env?: NodeJS.ProcessEnv,
+  input?: string | Buffer,
+  encoding: "utf8" | "base64" = "utf8",
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = execFile(
       "git",
       ["-C", cwd, "-c", "core.quotePath=false", ...args],
-      { encoding: "utf8", maxBuffer: MAX_OUTPUT, env: env ? { ...process.env, ...env } : process.env },
+      { encoding, maxBuffer: MAX_OUTPUT, env: env ? { ...process.env, ...env } : process.env },
       (err, out, stderr) => {
-        if (err) reject(new Error(`git ${args[0]} failed in ${cwd}: ${stderr.trim() || err.message}`));
+        // execFile encodes both streams alike, and git's reason is text whatever the output is.
+        const why = Buffer.from(stderr, encoding).toString().trim();
+        if (err) reject(new Error(`git ${args[0]} failed in ${cwd}: ${why || err.message}`));
         else resolve(out);
       },
     );
@@ -459,14 +469,23 @@ export async function withGenerated<F extends { path: string }>(
   });
 }
 
+/** Reads a blob by its id. An id is all hex, so nothing the page sends reaches git as a path or an option. */
+async function readBlob(cwd: string, blob: string, encoding: "utf8" | "base64"): Promise<string> {
+  if (!/^[0-9a-f]{40,64}$/.test(blob)) throw new Error(`Not a git blob id: ${blob}`);
+  return git(cwd, ["cat-file", "blob", blob], undefined, undefined, encoding);
+}
+
+/** A file's bytes in base64, by the blob id a diff gave (`FileDiff.blob` or `oldBlob`): the picture a review shows. */
+export function blobBase64(cwd: string, blob: string): Promise<string> {
+  return readBlob(cwd, blob, "base64");
+}
+
 /**
  * A file's lines as git holds them, by the blob id a diff gave (`FileDiff.blob`): the Review tab's "show more lines"
- * reads the unchanged lines between hunks from it. A blob id is all hex, so nothing the page sends reaches git as
- * a path or an option.
+ * reads the unchanged lines between hunks from it.
  */
 export async function blobLines(cwd: string, blob: string): Promise<string[]> {
-  if (!/^[0-9a-f]{40,64}$/.test(blob)) throw new Error(`Not a git blob id: ${blob}`);
-  const text = await git(cwd, ["cat-file", "blob", blob]);
+  const text = await readBlob(cwd, blob, "utf8");
   const lines = text.split("\n");
   if (lines.at(-1) === "") lines.pop();
   return lines;
@@ -599,7 +618,11 @@ function parseFile([header = "", ...rest]: string[]): FileDiff {
     } else if (hunk) addLine(file, hunk, line, next);
     else readMeta(file, line);
   }
-  return file;
+  const before = rest
+    .find((l) => l.startsWith("index "))
+    ?.slice("index ".length)
+    .split("..")[0];
+  return file.binary && before && file.status !== "added" ? { ...file, oldBlob: before } : file;
 }
 
 function addLine(file: FileDiff, hunk: Hunk, line: string, next: { old: number; new: number }): void {

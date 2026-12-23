@@ -397,7 +397,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 
 - ✓ **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
-  lines (the unchanged lines between hunks, read by blob id over `moonvane.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `moonvane.review.revert`).
+  lines (the unchanged lines between hunks, read by blob id over `moonvane.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `moonvane.review.revert`); ✓ images as pictures, before beside after
+  (`moonvane.review.image`).
 
 - **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
   one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files. The `?` shortcuts
@@ -1376,7 +1377,7 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 - ✓ **DX2.** A quiet gutter that takes the state's colour, and 20px rows
   ([#1356](https://github.com/snuffish-labs/moonvane/issues/1356)).
 
-- **DX3.** Thirteen code roles, with italics
+- ✓ **DX3.** Thirteen code roles, with italics
   ([#1357](https://github.com/snuffish-labs/moonvane/issues/1357)).
 
 - ✓ **DX4.** A selection of code alone, and lines that answer the pointer

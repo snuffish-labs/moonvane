@@ -427,6 +427,20 @@ describe("Reviews", () => {
     await expect(reviews.diff("1", "session")).rejects.toThrow(/not a git repository/);
   });
 
+  it("reads a changed picture as it was and as it is from the session's repository", async () => {
+    const cwd = repo();
+    const was = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0xff]);
+    const now = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0xfe, 0x80]);
+    writeFileSync(join(cwd, "a.png"), was);
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "a.png"), now);
+    const [file] = await reviews.diff("1", "session");
+    expect(await reviews.image("1", file?.oldBlob ?? "")).toBe(was.toString("base64"));
+    expect(await reviews.image("1", file?.blob ?? "")).toBe(now.toString("base64"));
+    expect(() => reviews.image("9", file?.blob ?? "")).toThrow("No session 9 to review");
+  });
+
   it("reads a changed file's lines from the session's repository", async () => {
     const cwd = repo();
     const reviews = new Reviews();
