@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byFolder } from "../../../src/renderer/pulls/tree.js";
+import { byFolder, type Folder, folderTree, inFolderOrder } from "../../../src/renderer/pulls/tree.js";
 
 const labels = (paths: string[]) =>
   byFolder(paths.map((path) => ({ path }))).map((g) => [g.label, g.files.map((f) => f.path)]);
@@ -39,5 +39,49 @@ describe("byFolder", () => {
 
   it("has no folders for no files", () => {
     expect(byFolder([])).toEqual([]);
+  });
+});
+
+describe("folderTree", () => {
+  const paths = [
+    "src/web/pay.ts",
+    "README.md",
+    "src/api/routes/pay.ts",
+    "src/web/cart/total.ts",
+    "docs/a/b/pay.md",
+    "src/web/Api.ts",
+  ];
+  const files = paths.map((path) => ({ path }));
+
+  it("has each folder's folders, then its files, by name, and joins a folder that holds only another", () => {
+    const rows = (folder: Folder<{ path: string }>, by = ""): string[] => [
+      ...folder.folders.flatMap((f) => [`${by}${f.name}/`, ...rows(f, `${by}  `)]),
+      ...folder.files.map((f) => `${by}${f.path.split("/").at(-1)}`),
+    ];
+    expect(rows(folderTree(files))).toEqual([
+      "docs/a/b/",
+      "  pay.md",
+      "src/",
+      "  api/routes/",
+      "    pay.ts",
+      "  web/",
+      "    cart/",
+      "      total.ts",
+      "    Api.ts",
+      "    pay.ts",
+      "README.md",
+    ]);
+    expect(folderTree(files).folders.map((f) => f.path)).toEqual(["docs/a/b/", "src/"]);
+  });
+
+  it("orders the files as the tree shows them", () => {
+    expect(inFolderOrder(files).map((f) => f.path)).toEqual([
+      "docs/a/b/pay.md",
+      "src/api/routes/pay.ts",
+      "src/web/cart/total.ts",
+      "src/web/Api.ts",
+      "src/web/pay.ts",
+      "README.md",
+    ]);
   });
 });
