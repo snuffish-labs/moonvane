@@ -538,6 +538,28 @@ describe("SessionHub control messages", () => {
     expect(calls.steered).toEqual(["also this"]);
   });
 
+  it("tells main each time Claude gets work, and not of a command the user runs", async () => {
+    const posted: string[] = [];
+    const { hub, tab } = setup({
+      onHostMsg: (m) => void posted.push(m.type),
+      shell: async (command) => ({ command, output: "", exitCode: 0, timedOut: false }),
+    });
+    const works = () => posted.filter((t) => t === "work").length;
+    hub.attachAgent(fakeAgent().agent);
+    hub.handle(tab, { type: "bash", command: "git push" });
+    await new Promise((r) => setImmediate(r));
+    expect(works()).toBe(0);
+    hub.handle(tab, { type: "send", text: "first" });
+    expect(works()).toBe(1);
+    hub.handle(tab, { type: "send", text: "also this", now: true });
+    expect(works()).toBe(2);
+    // A queued message is work once its turn starts.
+    hub.handle(tab, { type: "send", text: "next" });
+    expect(works()).toBe(2);
+    hub.onAgentChunk({ type: EventType.RUN_FINISHED, threadId: "t", runId: "r", timestamp: 0 } as StreamChunk);
+    expect(works()).toBe(3);
+  });
+
   it("shows what Claude was given to know, in the turn that runs or on its own, and starts no turn for it", () => {
     const { hub, tab, sent } = setup();
     const { agent, calls } = fakeAgent();

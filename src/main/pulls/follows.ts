@@ -52,10 +52,11 @@ async function pullsOf(cwd: string, yours: readonly InboxPull[]): Promise<{ bran
 
 /**
  * The items whose work the branch of a folder may be. The items of a project start in the same folder, so with more
- * than one session at work there, the branch has to name the item.
+ * than one session at work there, the branch has to name the item. One that Claude said is finished was at work until
+ * then, so it may have opened a pull request made before that.
  */
-function itemsOn(branch: string, here: readonly SessionInfo[]): WorkItemKey[] {
-  const going = here.filter((s) => !s.done);
+function itemsOn(branch: string, here: readonly SessionInfo[], pull: InboxPull): WorkItemKey[] {
+  const going = here.filter((s) => !s.done || (s.doneByClaude ?? 0) >= Date.parse(pull.created));
   const at = going.length > 0 ? going : here;
   const numbers: string[] = branch.match(/\d+/g) ?? [];
   const named = at.flatMap(({ item }) => (item && numbers.includes(String(item.id)) ? [item] : []));
@@ -173,7 +174,7 @@ export class Follows {
     for (const cwd of new Set(sessions.flatMap((s) => (s.item ? [s.cwd] : [])))) {
       const { branch, pulls } = await pullsOf(cwd, yours);
       const here = sessions.filter((s) => s.cwd === cwd);
-      for (const item of itemsOn(branch, here)) for (const pull of pulls) this.add(item, pull);
+      for (const pull of pulls) for (const item of itemsOn(branch, here, pull)) this.add(item, pull);
     }
     return this.kept.length > before;
   }

@@ -129,9 +129,14 @@ function createCompactHold(ask: (signal: AbortSignal) => Promise<boolean>) {
   };
 }
 
+/** When Claude calls work_done. Its result asks nothing of Claude, so it never commits or pushes for the mark's sake. */
+const WORK_DONE_PROMPT = `## When the work is finished
+MoonVane marks a session done once you say its work is finished. Call \`work_done\` when everything the user asked for in this session is done and checked, and nothing is left to do, to ask or to wait for. Call it once, as the last thing in the turn, before your closing words. Don't call it after only answering a question or making a plan, for one phase of a plan with more to go (that is \`phase_done\`), or while something is unfinished or failing. It doesn't ask you to commit or push: do that only when the user wants it. Don't mention the call to the user.`;
+
 function buildCombinedFeature(
   surfaceFeature: Feature,
   onPhaseDone: () => void,
+  onWorkDone: () => void,
   compact: ReturnType<typeof createCompactHold>,
 ): Feature {
   const phaseServer = createSdkMcpServer({
@@ -145,6 +150,15 @@ function buildCombinedFeature(
         async () => {
           onPhaseDone();
           return { content: [{ type: "text", text: "Phase completion noted by MoonVane." }] };
+        },
+      ),
+      tool(
+        "work_done",
+        "Tell MoonVane that everything the user asked for in this session is finished, so it can mark the session done.",
+        {},
+        async () => {
+          onWorkDone();
+          return { content: [{ type: "text", text: "Noted by MoonVane. Nothing more is needed for it." }] };
         },
       ),
     ],
@@ -174,7 +188,7 @@ function buildCombinedFeature(
   };
 
   return {
-    prompt: surfaceFeature.prompt,
+    prompt: `${surfaceFeature.prompt}\n\n${WORK_DONE_PROMPT}`,
     mcpServers: {
       ...surfaceFeature.mcpServers,
       "kladler-phase": phaseServer,
@@ -545,6 +559,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
         askerFor: (toolUseId) => hub.askerFor(toolUseId),
       }),
       () => opts.host.postMessage({ type: "phase-done" }),
+      () => opts.host.postMessage({ type: "work-done" }),
       compact,
     );
 

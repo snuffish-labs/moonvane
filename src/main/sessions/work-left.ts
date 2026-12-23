@@ -39,6 +39,8 @@ type WorkLeftOptions = {
   note: (cwd: string, left: Unpushed | null) => void;
   /** A folder that could be read before, or never was, can't be read now. */
   failed: (cwd: string, err: unknown) => void;
+  /** Every folder has been read since the last time a read was asked for. */
+  settled: () => void;
   inFront: () => boolean;
 };
 
@@ -66,6 +68,7 @@ export class WorkLeft {
       await Promise.all([...folders].map((cwd) => this.readOne(cwd)));
     } while (this.again);
     this.reading = false;
+    this.opts.settled();
     if (this.opts.inFront()) this.timer = setTimeout(() => void this.look(), WORK_LEFT_MS);
   }
 

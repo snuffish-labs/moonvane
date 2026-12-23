@@ -760,6 +760,7 @@ const workLeft = new WorkLeft({
   read: workLeftIn,
   note: (cwd, left) => sessions?.noteWorkLeft(cwd, left),
   failed: (cwd, err) => log.error(`reading what isn't committed or pushed in ${cwd}`, err),
+  settled: () => sessions?.markFinished((id) => needsYou.waiting.some((w) => w.sessionId === id)),
   inFront: () => !quitting && win?.isFocused() === true,
 });
 

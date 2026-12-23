@@ -34,6 +34,8 @@ export type OpenSession = {
   handoff: HandoffLink | null;
   /** The user marked its work finished (Mark done). */
   done: boolean;
+  /** When MoonVane made that mark because Claude said so; Claude's next work takes it off. Null when it didn't. */
+  doneByClaude: number | null;
   /** It runs with `--read-only` on every start, since it may have ended before core could mark it. */
   readOnly: boolean;
   /** The pull request it reviews; null for any other session. */
@@ -67,6 +69,8 @@ export type SessionInfo = {
   handoff?: HandoffLink;
   /** The user marked its work finished (Mark done, ⌘D), kept across restarts and launches; absent until then. */
   done?: true;
+  /** MoonVane made that mark because Claude said the work is finished (decision 0063), and when: Claude's next work takes it off. */
+  doneByClaude?: number;
   /** It can only read (decision 0050), on every start; absent for any other session. */
   readOnly?: true;
   /** The teammate's pull request it reviews, kept across restarts and launches; absent for any other session. */
@@ -164,6 +168,10 @@ type Entry = {
   asked: string | null;
   /** The sync that was last asked how its pull request ended. */
   endAsked: string | null;
+  /** Between a turn's start and its end; a `! <cmd>` is one too. */
+  turning: boolean;
+  /** Claude said the work is finished, and MoonVane's checks haven't agreed yet. */
+  claimed: boolean;
   /** The commit whose failure was said, so it is said once. */
   failed: string | null;
 };
@@ -187,6 +195,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   title: null,
   handoff: null,
   done: false,
+  doneByClaude: null,
   readOnly: false,
   pull: null,
   own: null,
@@ -373,7 +382,8 @@ export class Sessions {
   }
 
   private register(start: OpenSession, from: string | null): Entry {
-    const { cwd, resume, mode, model, title, handoff, done, readOnly, pull, own, head, push, item } = start;
+    const { cwd, resume, mode, model, title, handoff, done, doneByClaude, readOnly, pull, own, head, push, item } =
+      start;
     const id = String(this.nextId++);
     const entry: Entry = {
       info: {
@@ -384,6 +394,7 @@ export class Sessions {
         ...titled(title),
         ...(handoff ? { handoff } : {}),
         ...marked(done),
+        ...(done && doneByClaude !== null ? { doneByClaude } : {}),
         ...(readOnly ? { readOnly } : {}),
         ...(pull ? { pull } : {}),
         ...(own ? { own } : {}),
@@ -401,6 +412,8 @@ export class Sessions {
       telling: null,
       asked: null,
       endAsked: null,
+      turning: false,
+      claimed: false,
       failed: null,
     };
     this.entries.set(id, entry);
@@ -520,6 +533,7 @@ export class Sessions {
       title: e.info.title ?? null,
       handoff: e.info.handoff ?? null,
       done: e.info.done === true,
+      doneByClaude: e.info.doneByClaude ?? null,
       readOnly: e.info.readOnly === true,
       pull: e.info.pull ?? null,
       own: e.info.own ?? null,
@@ -558,7 +572,8 @@ export class Sessions {
   /** Mark done (⌘D) and Mark not done: whether the session's work is finished. It keeps running either way. */
   markDone(id: string, done: boolean): void {
     const entry = this.entry(id);
-    const { done: _old, push: _seen, ...info } = entry.info;
+    const { done: _old, doneByClaude: _by, push: _seen, ...info } = entry.info;
+    entry.claimed = false;
     entry.info = { ...info, ...marked(done) };
     this.changed();
   }
@@ -595,6 +610,32 @@ export class Sessions {
         this.changed();
       });
     }
+  }
+
+  /**
+   * Marks done each session whose work Claude said is finished, once its turn is over, nothing in it `waits` for you and
+   * its folder has nothing left to commit or push. The others keep Claude's word until Claude has work again.
+   */
+  markFinished(waits: (id: string) => boolean): void {
+    let changed = false;
+    for (const entry of this.entries.values()) {
+      const { id, state, done, workLeft } = entry.info;
+      if (!entry.claimed || entry.turning || state !== "running" || workLeft !== undefined || waits(id)) continue;
+      entry.claimed = false;
+      if (done) continue;
+      entry.info = { ...entry.info, done: true, doneByClaude: Date.now() };
+      changed = true;
+    }
+    if (changed) this.changed();
+  }
+
+  /** Claude has work again, so what it said of the work before no longer holds. */
+  private onWork(entry: Entry): void {
+    entry.claimed = false;
+    const { done: _, doneByClaude, ...info } = entry.info;
+    if (doneByClaude === undefined) return;
+    entry.info = info;
+    this.changed();
   }
 
   /** Notes on every session in `cwd` that can write what the folder holds that isn't committed or pushed. */
@@ -699,6 +740,8 @@ export class Sessions {
     entry.stopping = false;
     entry.telling = null;
     entry.asked = null;
+    entry.turning = false;
+    entry.claimed = false;
     entry.info = { ...info, state: "starting", startedAt: Date.now() };
     let child: SessionProcess;
     try {
@@ -796,6 +839,9 @@ export class Sessions {
       this.changed();
     }
     if (msg.type === "told") this.onTold(entry, msg.id);
+    if (msg.type === "turn" || msg.type === "idle") entry.turning = msg.type === "turn";
+    if (msg.type === "work") this.onWork(entry);
+    if (msg.type === "work-done") entry.claimed = true;
     if (msg.type === "ready") {
       onReady();
       if (entry.info.state !== "running") return;
