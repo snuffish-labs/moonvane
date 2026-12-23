@@ -273,6 +273,56 @@ describe("starting a session", () => {
     expect(await title()).toBe("What’s next in a?");
   });
 
+  describe("with the New plan sheet", () => {
+    const sheet = () => screen.findByRole("dialog", { name: "New plan" });
+    async function openSheet() {
+      await click(/^Run as phases/, await newSession());
+      const menu = await screen.findByRole("menu", { name: "Run as phases" });
+      await act(async () => void fireEvent.keyDown(menu, { key: "n" }));
+      return sheet();
+    }
+    const line = (name: string) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
+
+    it("keeps the window's keys in the sheet", async () => {
+      await open({ sessions: two });
+      await press("n", { ctrlKey: true });
+      const over = await openSheet();
+      const name = line("Plan name");
+      act(() => name.focus());
+      for (const key of ["n", "1", "0", "k", "r", "d"]) await press(key, { ctrlKey: true });
+      expect(document.activeElement).toBe(name);
+      expect(screen.getAllByRole("dialog")).toEqual([over]);
+      expect(document.querySelector(".kd-home")).toBeTruthy();
+    });
+
+    it("starts phase 1 for the work item home had as it opened, though home has forgotten it since", async () => {
+      const run = vi.fn(async () => ({ id: "c", message: "Do phase 1" }));
+      const save = vi.fn(async () => "/work/shop/docs/plans/checkout.md");
+      let jump: (id: string | null) => void = () => undefined;
+      const needsYou = { onJump: (fn: typeof jump) => ((jump = fn), () => undefined) };
+      const items = { read: async () => TASK, start: async () => ({ folder: "/work/shop", discussions: true }) };
+      await open({ sessions: two, work: withTask }, { plan: { run, save }, items, needsYou });
+      await press("k", { ctrlKey: true });
+      const search = await screen.findByRole("combobox");
+      fireEvent.change(search, { target: { value: "#9108" } });
+      await act(async () => void fireEvent.keyDown(search, { key: "Enter", ctrlKey: true }));
+      expect(await title()).toBe("Start #9108 in shop?");
+      await openSheet();
+      fireEvent.change(line("Plan name"), { target: { value: "Checkout" } });
+      fireEvent.change(line("Phase 1"), { target: { value: "Map the cart" } });
+      await act(async () => jump("b"));
+      const entry = [...document.querySelectorAll(".kd-sidebar-entry")].find((e) =>
+        e.textContent?.includes("New session"),
+      );
+      await act(async () => void fireEvent.click(entry as HTMLElement));
+      expect(document.querySelector(".kd-home h2")?.textContent).not.toContain("#9108");
+      await act(async () => void fireEvent.keyDown(line("Phase 1"), { key: "Enter", ctrlKey: true }));
+      const item = { organization, id, project, title: name };
+      const file = "/work/shop/docs/plans/checkout.md";
+      await waitFor(() => expect(run).toHaveBeenCalledWith("/work/shop", undefined, undefined, item, file));
+    });
+  });
+
   it("reviews uncommitted files from home in a session of its own", async () => {
     const start = vi.fn(async () => "c");
     const folder = { branch: "main", uncommitted: 1, files: ["a.ts"], earlier: 0, last: null };

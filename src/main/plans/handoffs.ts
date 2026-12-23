@@ -17,6 +17,7 @@ import {
 } from "@moonvane/core/handoff";
 import type { PermissionMode } from "@moonvane/core/protocol";
 import { readOnlyReplyOf } from "@moonvane/core/read-only";
+import { slug } from "../../shared/slug.js";
 import type { SessionItem } from "../sessions/sessions.js";
 import { lastTestRun, openPull } from "./phase-checks.js";
 
@@ -55,7 +56,7 @@ export function answerOf(value: unknown): string {
 }
 
 /** Runs git in `cwd`: its output, or null when it exits 1 (git's "there is none"); any other failure throws. */
-function git(cwd: string, args: string[]): Promise<string | null> {
+export function git(cwd: string, args: string[]): Promise<string | null> {
   return new Promise((resolve, reject) => {
     execFile("git", ["-C", cwd, ...args], { encoding: "utf8" }, (err, out, stderr) => {
       if (!err) resolve(out.trim());
@@ -105,20 +106,8 @@ export async function handoffChecks(
   return { branch, commit, uncommitted, tokens: contextTokens(transcript), tests: lastTestRun(transcript), pull };
 }
 
-/** A folder name from a title: `Checkout rewrite` is `checkout-rewrite`. */
-function slug(title: string): string {
-  const s = title
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 60);
-  return s || "session";
-}
-
-/** Adds the handoff folder to the repository's own ignore list, unless it is there. */
-async function exclude(root: string): Promise<void> {
+/** Adds `line`, a path from the root, to the repository's own ignore list, unless it is there. */
+export async function exclude(root: string, line: string): Promise<void> {
   const file = await git(root, ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"]);
   if (!file) throw new Error(`git can't say where ${root} keeps its ignore list`);
   let text = "";
@@ -128,8 +117,8 @@ async function exclude(root: string): Promise<void> {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
     await mkdir(dirname(file), { recursive: true });
   }
-  if (text.split("\n").some((l) => l.trim() === EXCLUDE)) return;
-  await appendFile(file, `${text && !text.endsWith("\n") ? "\n" : ""}${EXCLUDE}\n`);
+  if (text.split("\n").some((l) => l.trim() === line)) return;
+  await appendFile(file, `${text && !text.endsWith("\n") ? "\n" : ""}${line}\n`);
 }
 
 /** Saves `outline` over the one in the handoff `file`, keeping its title, phases and checks, and reads the file back. */
@@ -153,12 +142,12 @@ export async function saveHandoff(
     throw new Error(`Handoffs are kept in a git repository: ${err.message}`);
   });
   if (!root) throw new Error(`git can't say which repository ${cwd} is in`);
-  const folder = join(root, FOLDER, slug(title));
+  const folder = join(root, FOLDER, slug(title, "session"));
   await mkdir(folder, { recursive: true });
   const ends = (await readdir(folder)).map((f) => /^\d+-to-(\d+)\.md$/.exec(f)?.[1]).filter((n) => n !== undefined);
   const from = Math.max(1, ...ends.map(Number));
   const file = join(folder, `${from}-to-${from + 1}.md`);
-  await exclude(root);
+  await exclude(root, EXCLUDE);
   await writeFile(file, handoffMarkdown({ title, from, to: from + 1, outline, checks }), { flag: "wx" });
   return { ...readHandoff(await readFile(file, "utf8")), file };
 }

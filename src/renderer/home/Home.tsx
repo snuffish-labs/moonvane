@@ -122,6 +122,8 @@ export type HomeProps = {
    * when it is null, with the message, if any, after the one naming the phase.
    */
   onRunPlan: (at: StartIn, first: FirstMessage, file: string | null) => Promise<void>;
+  /** New plan: the sheet to write one in, for this folder; the message goes with its phase 1. */
+  onNewPlan: (at: StartIn, first: FirstMessage) => void;
   /** The folder's plans with a phase left to do (`moonvane.plan.open()`). */
   openPlans: (cwd: string) => Promise<OpenPlan[]>;
   /** Review on the uncommitted files: a session of its own, opened on its Review tab. */
@@ -373,6 +375,9 @@ export function Home(props: HomeProps) {
                 read={props.openPlans}
                 onError={setError}
                 onRun={(file) => void run((at) => props.onRunPlan(at, first(), file))}
+                onNew={() =>
+                  folder !== null && props.onNewPlan({ cwd: folder, mode: draft.mode, model: draft.model }, first())
+                }
               />
             </div>
           }

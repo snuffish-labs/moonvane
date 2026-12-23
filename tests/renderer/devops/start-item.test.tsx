@@ -124,6 +124,7 @@ function Held(props: { from: ItemDraft; onStart: () => Promise<void>; pickFolder
         readFolder={async () => ({ branch: "main", uncommitted: 0, files: [], earlier: 0, last: null })}
         openPlans={async () => []}
         onRunPlan={none}
+        onNewPlan={() => undefined}
         onReview={none}
         onContinue={none}
         onResume={() => undefined}

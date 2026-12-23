@@ -33,6 +33,7 @@ async function home(changes: Partial<HomeProps> = {}) {
     onStart: vi.fn(async () => undefined),
     openPlans: vi.fn(async (): Promise<OpenPlan[]> => []),
     onRunPlan: vi.fn(async () => undefined),
+    onNewPlan: vi.fn(),
     onReview: vi.fn(async () => undefined),
     onContinue: vi.fn(async () => undefined),
     onResume: vi.fn(),
@@ -249,6 +250,7 @@ describe("home", () => {
       expect(items.map((i) => i.textContent)).toEqual([
         "Checkout rewritephase 3 of 5 · Order emails1",
         "Move to Node 26phase 1 of 5 · Order emails2",
+        "New plan…N",
         "Choose a plan file…O",
       ]);
       expect(openPlans).toHaveBeenCalledWith(KLADLER);
@@ -271,6 +273,21 @@ describe("home", () => {
       expect(screen.queryByRole("menu")).toBeNull();
       fireEvent.keyDown(await menu(), { key: "o" });
       await waitFor(() => expect(onRunPlan.mock.lastCall?.at(2)).toBeNull());
+    });
+
+    it("opens the New plan sheet with N for the folder, the picks and the message, and leaves home as it was", async () => {
+      const { onNewPlan, onRunPlan } = await home({ openPlans });
+      write(" Keep the old API working. ");
+      fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "sonnet" } });
+      fireEvent.keyDown(await menu(), { key: "n" });
+      expect(onNewPlan).toHaveBeenCalledWith(at(KLADLER, null, "sonnet"), {
+        text: "Keep the old API working.",
+        images: [],
+      });
+      expect(onRunPlan).not.toHaveBeenCalled();
+      expect(box().value).toBe(" Keep the old API working. ");
+      fireEvent.click(within(await menu()).getByRole("menuitem", { name: /^New plan/ }));
+      expect(onNewPlan).toHaveBeenCalledTimes(2);
     });
 
     it("opens no menu for a folder left before its plans were read", async () => {
