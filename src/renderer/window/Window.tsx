@@ -453,7 +453,7 @@ function ModeChip({ chip, vim }: { chip: string; vim: VimSettings }) {
     <span
       className="kd-mode"
       data-mode={chip}
-      title="Keyboard mode: INSERT while you type, NORMAL where keys act, SPACE while the leader waits for a key, HINTS while labels show, COMMAND on the command line"
+      title="Keyboard mode: INSERT while you type, NORMAL where keys act, VISUAL while code is selected, SPACE while the leader waits for a key, HINTS while labels show, COMMAND on the command line"
     >
       {chip.toUpperCase()}
     </span>

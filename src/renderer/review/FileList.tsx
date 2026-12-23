@@ -44,6 +44,8 @@ type Props = {
   isViewed: (f: FileDiff) => boolean;
   isChanged: (f: FileDiff) => boolean;
   onToggleViewed: (f: FileDiff) => void;
+  /** A click on a file: go to it in the diffs. */
+  onPick: (f: FileDiff) => void;
   /** Opens the file in the editor, as the bridge's `moonvane.review.open` does. */
   onOpen: (f: FileDiff) => Promise<void>;
   /** The filter box, which ⌘P focuses. */
@@ -54,9 +56,9 @@ type Props = {
 
 /**
  * The review's file column (board V-Review): how many are viewed, a filter, and the files by folder with the generated
- * ones folded at the end, with Hide viewed and Group by folder at its foot.
+ * ones folded at the end, with Hide viewed and Group by folder at its foot. A click goes to the file.
  */
-export function FileList({ files, isViewed, isChanged, onToggleViewed, onOpen, filter, mac = isMac() }: Props) {
+export function FileList({ files, isViewed, isChanged, onToggleViewed, onPick, onOpen, filter, mac = isMac() }: Props) {
   const [query, setQuery] = useState("");
   const [hideViewed, setHideViewed] = useState(false);
   const [grouped, setGrouped] = useState(true);
@@ -89,6 +91,7 @@ export function FileList({ files, isViewed, isChanged, onToggleViewed, onOpen, f
           viewed={isViewed(f)}
           changed={isChanged(f)}
           onToggleViewed={() => onToggleViewed(f)}
+          onPick={() => onPick(f)}
         />
       </ContextMenu>
     );
