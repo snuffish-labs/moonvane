@@ -63,7 +63,7 @@ import { dirFromArgv } from "./app/cli-launch.js";
 import { diagnostics, type Versions } from "./app/diagnostics.js";
 import { ErrorBannerQueue } from "./app/error-banner.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./app/log.js";
-import { HostRegistry, QuitSequence } from "./app/quit.js";
+import { HostRegistry, QuitSequence, quitFromClose } from "./app/quit.js";
 import {
   allowsPermission,
   appLogsDir,
@@ -594,6 +594,13 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   jumpKey: JUMP_KEY,
   jumpChannel: NEEDS_YOU_JUMP,
   isQuitting: () => quitting,
+  quitFromClose: () =>
+    void quitFromClose({
+      busySessions: () => alerts.busySessions,
+      ask: (question) => (win ? dialog.showMessageBox(win, question) : dialog.showMessageBox(question)),
+      // On the next turn: the window's close event is still being handled.
+      quit: () => setImmediate(() => app.quit()),
+    }).catch(showFailure("MoonVane couldn't ask before quitting", "asking to quit")),
   statusRingEnabled: () => settingsStore.current.statusRing,
   systemJumpEnabled: () => settingsStore.current.systemJump,
   log,

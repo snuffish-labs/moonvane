@@ -284,6 +284,11 @@ export class Alerts {
     return this.waiting.length + this.besideCards;
   }
 
+  /** How many sessions quitting would stop in their work: those in a turn, and those whose card waits for an answer. */
+  get busySessions(): number {
+    return new Set([...this.working, ...this.waiting.map((w) => w.sessionId)]).size;
+  }
+
   private get besideCards(): number {
     return this.pushes.length + this.mentions.length + this.builds.length + this.comments.length;
   }

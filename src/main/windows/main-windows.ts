@@ -168,6 +168,8 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
   jumpKey: string;
   jumpChannel: string;
   isQuitting: () => boolean;
+  /** The main window was closed on macOS: quits, or asks first when that would stop a session's work. */
+  quitFromClose: () => void;
   statusRingEnabled: () => boolean;
   systemJumpEnabled: () => boolean;
   log: Log;
@@ -547,15 +549,15 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     this.openLinksOnPress(w, (target) => staysInWindow(target, url));
     this.attachContextMenu(w);
     w.on("close", (e) => {
-      if (onWindowClose(this.deps.platform, this.deps.isQuitting()) === "hide") {
+      if (onWindowClose(this.deps.platform, this.deps.isQuitting()) === "ask") {
         e.preventDefault();
-        w.hide();
+        this.deps.quitFromClose();
       }
     });
     w.on("closed", () => {
       this.main = null;
       this.notifyWindows();
-      // The hidden panel would keep the app from quitting once its window is gone (Linux closes, macOS hides).
+      // The hidden panel would keep the app from quitting once its window is gone (Linux closes it first, macOS quits first).
       this.panel?.destroy();
     });
     // Showing the window answers nothing; the user answers in the card there.
