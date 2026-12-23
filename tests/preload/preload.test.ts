@@ -438,7 +438,9 @@ describe("preload pullKey unpacking", () => {
     const move = { what: "state" as const, rev: 2, from: "Active", to: "Closed", comment: null, filled: [] };
     void env.bridge.items.move(fullItem, move);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:move", args: [{ organization: "shop", id: 1, ...move }] });
-    const tasks = { sprint: "Payments", children: [], tasks: [{ title: "Read the balance", hours: 3 }] };
+    void env.bridge.items.teammates(fullItem);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:teammates", args: [{ organization: "shop", id: 1 }] });
+    const tasks = { sprint: "Payments", children: [], tasks: [{ title: "Read the balance", hours: 3, who: null }] };
     void env.bridge.items.createTasks(fullItem, tasks);
     expect(env.invokeCalls.at(-1)).toEqual({
       channel: "item:create-tasks",

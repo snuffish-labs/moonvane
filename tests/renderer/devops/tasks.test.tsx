@@ -15,6 +15,10 @@ const ITEM: WorkItemDetails = {
   sprint: SPRINT,
   related: { parent: null, beside: [], children: [details(9070)] },
 };
+const PEOPLE = [
+  { id: "u1", name: "Elif Demir" },
+  { id: "u2", name: "Jonas Berg" },
+];
 let item = ITEM;
 afterEach(() => {
   item = ITEM;
@@ -54,14 +58,15 @@ function Page({ onClose, ...props }: Omit<ComponentProps<typeof TasksSheet>, "it
 function show(...answers: (() => Promise<Made>)[]) {
   const sent: NewTasks[] = [];
   const read = vi.fn(async () => item);
-  const split = vi.fn(async () => SUGGESTED);
+  const split = vi.fn(async (): Promise<TaskSuggestion> => SUGGESTED);
+  const teammates = vi.fn(async () => PEOPLE);
   const createTasks = vi.fn((_: unknown, asked: NewTasks) => {
     sent.push(asked);
     return answers[sent.length - 1]?.() ?? new Promise<Made>(() => {});
   });
   const calls = { onChanged: vi.fn(), onLate: vi.fn(), onClose: vi.fn() };
-  const { unmount } = render(<Page items={{ read, split, createTasks }} {...calls} />);
-  return { sent, read, split, ...calls, unmount };
+  const { unmount } = render(<Page items={{ read, split, teammates, createTasks }} {...calls} />);
+  return { sent, read, split, teammates, ...calls, unmount };
 }
 
 const press = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
@@ -79,9 +84,13 @@ it("makes only the ticked tasks, as you edited them, and only when you say so", 
   if (!first) throw new Error("no title");
   fireEvent.change(first, { target: { value: " Read both balances " } });
   fireEvent.change(screen.getByRole("textbox", { name: "Hours for “Tell support”" }), { target: { value: "0,5" } });
+  // A title of its own by now.
+  fireEvent.change(screen.getByRole("combobox", { name: "Who gets “ Read both balances ”" }), {
+    target: { value: "u2" },
+  });
   tick("Take the gift card first");
   expect(screen.getByText("2 tasks, 3.5 h, under #9063")).toBeTruthy();
-  expect(screen.getByRole("dialog").textContent).toContain("area and Sprint 52, with nobody assigned");
+  expect(screen.getByRole("dialog").textContent).toContain("area and Sprint 52. Azure DevOps tells whoever gets one.");
   expect(sent).toEqual([]);
   press(/^Create 2 tasks/);
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
@@ -90,8 +99,8 @@ it("makes only the ticked tasks, as you edited them, and only when you say so", 
       sprint: SPRINT,
       children: [9070],
       tasks: [
-        { title: "Read both balances", hours: 3 },
-        { title: "Tell support", hours: 0.5 },
+        { title: "Read both balances", hours: 3, who: "u2" },
+        { title: "Tell support", hours: 0.5, who: null },
       ],
     },
   ]);
@@ -131,7 +140,11 @@ it("says which tasks exist when one is refused, and makes only the rest on the n
   tick("Take the gift card first");
   press(/^Create 1 task/);
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-  expect(sent[1]).toEqual({ sprint: SPRINT, children: [9070, 9071], tasks: [{ title: "Tell support", hours: null }] });
+  expect(sent[1]).toEqual({
+    sprint: SPRINT,
+    children: [9070, 9071],
+    tasks: [{ title: "Tell support", hours: null, who: null }],
+  });
 });
 
 it("keeps a task that got no answer as it was sent, so the next try can find it", async () => {
@@ -206,4 +219,19 @@ it("doesn't ask Claude when no task could be made, or the item's own tasks can't
   expect(document.activeElement?.closest("[role=dialog]")).not.toBeNull();
   expect(await alert()).toBe("Couldn't suggest tasks. Timed out");
   expect(split).not.toHaveBeenCalled();
+});
+
+it("still makes tasks for nobody when it can't be read who is in the team", async () => {
+  const { read, teammates, sent } = show();
+  teammates.mockRejectedValueOnce(new Error("Azure DevOps answered 503."));
+  await ready();
+  expect(await screen.findByText(/Couldn't read who is in the team. Azure DevOps answered 503./)).toBeTruthy();
+  expect(screen.queryByRole("combobox")).toBeNull();
+  press(/^Cancel/);
+  press(/^Open/);
+  // Opened again, it asks again, for an item a new sign-in may have to read first.
+  expect(await screen.findAllByRole("combobox")).toHaveLength(3);
+  expect(read).toHaveBeenCalledTimes(2);
+  press(/^Create 3 tasks/);
+  await waitFor(() => expect(sent[0]?.tasks.map((task) => task.who)).toEqual([null, null, null]));
 });

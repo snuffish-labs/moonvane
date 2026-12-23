@@ -96,6 +96,7 @@ import type {
   TaskSuggestion,
   Team,
   TeamChoices,
+  Teammate,
   Work,
   WorkSearch,
   WorkTrouble,
@@ -135,7 +136,7 @@ import { heeding } from "./retry-after.js";
 import { tokenRights } from "./rights.js";
 import { findWork, type moreOf, moreWork } from "./search.js";
 import { splitRequest, splitsIn, tasksOf } from "./split.js";
-import { readSprint, readTeams, type SprintChoice, sprintsFrom } from "./sprint.js";
+import { membersOf, readSprint, readTeams, type SprintChoice, sprintsFrom } from "./sprint.js";
 import { gapsIn, hasFacts, lastWorkday, type StandUpSession, standUpOf, standUpRequest } from "./stand-up.js";
 import {
   type Asked,
@@ -299,6 +300,8 @@ export class AzureDevOps {
   private readonly unsure = new Map<string, SentBefore>();
   /** Moves that got no answer, by `itemAt`, as `unsure` keeps comments. */
   private readonly unsureMoves = new Map<string, (Move | Edit)[]>();
+  /** What each teammate is assigned a task by, of those the window was last given. */
+  private readonly accounts = new Map<string, string>();
   /** The text of each draft that has arrived, so a sheet that is still open doesn't send it again. */
   private readonly arrived = new Map<string, string>();
   /** The items a comment or a move is on its way to, by `itemAt`. */
@@ -609,6 +612,7 @@ export class AzureDevOps {
     this.summaries.clear();
     this.known = { states: new Map(), you: new Map() };
     this.readOnly = new Set();
+    this.accounts.clear();
   }
 
   /** The PR inbox (plan M3, R3), each pull request with its first read, and your own with its threads to work through. */
@@ -978,6 +982,18 @@ export class AzureDevOps {
     return { tasks, like: like.map((l) => l.id) };
   }
 
+  /** The people in the team you follow, who can get an opened item's tasks; none for an item of another project. */
+  async teammates(key: WorkItemKey): Promise<Teammate[]> {
+    const item = this.items.get(itemAt(key))?.item;
+    if (!item) throw new Error(`#${key.id} isn't open`);
+    const { team } = this.deps.readSettings();
+    if (team?.organization !== item.organization || team.project !== item.project) return [];
+    const { known } = this;
+    const members = await membersOf(team, await this.auth(), this.deps.fetch);
+    if (this.known === known) for (const { id, account } of members) this.accounts.set(id, account);
+    return members.map(({ account: _, ...person }) => person);
+  }
+
   /**
    * What `search` asks for in the project of the team you follow (plan DO9); null until you follow one. Ends the
    * search before it.
@@ -1155,7 +1171,14 @@ export class AzureDevOps {
   // A write to Azure DevOps: only Create on the sheet that shows the tasks sends it (decision 0059).
   async createTasks(key: WorkItemKey, tasks: NewTasks): Promise<Made> {
     return this.sendTo(key, "split", async () => {
-      const sent = await postTasks({ ...(await this.asYou(key)), get: this.deps.fetch }, tasks);
+      const you = await this.asYou(key);
+      // A new sign-in forgets them, and the sheet may have been open since before it.
+      if (tasks.tasks.some(({ who }) => who !== null && !this.accounts.has(who))) await this.teammates(key);
+      const sent = await postTasks({ ...you, get: this.deps.fetch }, tasks, (id) => {
+        const account = this.accounts.get(id);
+        if (!account) throw new Error("Someone you picked isn't in the team you follow now, so nothing was sent");
+        return account;
+      });
       if (sent.made.length > 0) this.readWorkNow();
       return sent;
     });

@@ -424,6 +424,9 @@ export type StandUp = { since: string; text: StandUpText | null; gaps: string[] 
  */
 export type TaskSuggestion = { tasks: { title: string; hours: number | null }[]; like: number[] };
 
+/** Someone in a team, by their id in the organization. */
+export type Teammate = { id: string; name: string; avatar?: string };
+
 /** An item of a project, yours or not, open or done (plan DO9). */
 export type FoundItem = NearItem & {
   project: string;
