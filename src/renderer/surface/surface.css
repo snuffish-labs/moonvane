@@ -18,6 +18,14 @@
   line-height: var(--leading-base);
 }
 
+/* The header and the open note's bar. Only the stage keeps them in view as one; elsewhere they lie as if it wasn't there. */
+.kd-surf-top {
+  display: contents;
+}
+.kd-surf-after:empty {
+  display: none;
+}
+
 .kd-surf-header {
   display: flex;
   flex-wrap: wrap;
@@ -1825,6 +1833,9 @@ button.kd-surf-asks:focus-visible {
   box-sizing: border-box;
   min-width: var(--inspector);
   max-width: 100%;
+  /* On the stage it stays in view with the header, so a long list scrolls in itself. */
+  max-height: 50cqh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);

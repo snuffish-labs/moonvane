@@ -511,7 +511,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       const before = await session.getAttribute("style");
       const roomUnderStage = () =>
         stage.evaluate((pane: HTMLElement) => {
-          pane.scrollTop = pane.scrollHeight;
+          for (const part of [pane, pane.querySelector(".kd-stage-primary")]) part?.scrollTo(0, part.scrollHeight);
           const last = pane.querySelector(".kd-stage")?.getBoundingClientRect().bottom ?? Number.NaN;
           const spill = Math.max(...[...pane.querySelectorAll("button")].map((b) => b.getBoundingClientRect().bottom));
           return pane.getBoundingClientRect().bottom - Math.max(last, spill);
@@ -534,6 +534,73 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       });
       expect(await pin.innerText()).toBe("Pin");
       await session.evaluate((el: HTMLElement, style) => el.setAttribute("style", style ?? ""), before);
+    },
+    30_000,
+  );
+
+  it.each(["mocha", "latte"] as const)(
+    "keeps the stage's header and an open note in view to the end of what scrolls in %s",
+    async (mode) => {
+      // Its own page: the pinned surface another test unpinned is back.
+      const fresh = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+      await fresh.goto(page.url());
+      const session = fresh.locator(`[data-theme="${mode}"] .kd-session-view`);
+      const stage = session.locator(".kd-session-stage-pane");
+      const dock = session.getByRole("region", { name: "Pinned surface" });
+      const tall = (height: number) =>
+        session.evaluate((el: HTMLElement, h) => {
+          Object.assign(el.style, { position: "fixed", inset: "0 auto auto 0", zIndex: "1", width: "1000px" });
+          el.style.height = `${h}px`;
+        }, height);
+      const pin = stage.getByRole("button", { name: "Pin", exact: true });
+      /** Scrolls the stage to its end, and says what a click on the middle of `part` would then hit. */
+      const atEnd = async (part: Locator) => {
+        const scrolled = await stage.evaluate((pane) => {
+          const parts = [pane, pane.querySelector(".kd-stage-primary")];
+          for (const each of parts) each?.scrollTo(0, each.scrollHeight);
+          return Math.max(...parts.map((each) => each?.scrollTop ?? 0));
+        });
+        expect(scrolled).toBeGreaterThan(40);
+        return part.evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        });
+      };
+      // Split with the expanded dock, over the collapsed one, and alone: each scrolls another way.
+      await tall(640);
+      expect(await atEnd(pin)).toBe(true);
+      await dock.getByRole("button", { name: "Collapse" }).click();
+      await tall(400);
+      expect(await atEnd(pin)).toBe(true);
+      await dock.getByRole("button", { name: "Unpin" }).click();
+      await stage.getByRole("tab", { name: /^Deployment Strategy/ }).click();
+      expect(await atEnd(pin)).toBe(true);
+      await session.screenshot({ path: resolve(shots, `stage-scrolled-${mode}.png`) });
+
+      await stage.getByRole("button", { name: "Comment", exact: true }).click();
+      await stage.locator(".kd-surf-pin").first().click();
+      const note = stage.getByRole("textbox", { name: /^Comment note for/ });
+      expect(await atEnd(note)).toBe(true);
+      expect(await atEnd(pin)).toBe(true);
+      await session.screenshot({ path: resolve(shots, `stage-scrolled-note-${mode}.png`) });
+
+      await stage.getByRole("button", { name: "Done" }).click();
+      // Back up with the keyboard, focus never ends behind the header.
+      await stage.getByRole("button", { name: "Copy DSL" }).focus();
+      for (let stop = 0; stop < 8; stop++) {
+        await fresh.keyboard.press("Shift+Tab");
+        const behind = await stage.evaluate((pane) => {
+          const at = document.activeElement;
+          const head = pane.querySelector(".kd-surf-top");
+          if (!at || !head || head.contains(at) || !head.parentElement?.contains(at)) return false;
+          return at.getBoundingClientRect().bottom <= head.getBoundingClientRect().bottom;
+        });
+        expect(behind).toBe(false);
+      }
+      // Too low for both, the surface gets the room.
+      await tall(200);
+      expect(await atEnd(pin)).toBe(false);
+      await fresh.close();
     },
     30_000,
   );
