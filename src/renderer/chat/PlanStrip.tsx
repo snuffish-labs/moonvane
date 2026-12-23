@@ -41,6 +41,9 @@ export function PlanStrip(props: {
   );
 }
 
+/** A longer plan has no rings on the strip: they would leave no room for the words, which say the same. */
+const MOST_RINGS = 12;
+
 /**
  * Where the session is in its plan, in one button that shows or hides the Plan pane, which lists the phases: the plan's
  * name, a ring per phase with this session's outlined, and `Phase 2/5 · Payment service`.
@@ -61,13 +64,15 @@ function Where({ plan, pane, onPane }: { plan: PlanView; pane: boolean; onPane: 
       >
         <PlanIcon />
         <span className="kd-plan-name">{called}</span>{" "}
-        <span className="kd-plan-rings" aria-hidden="true">
-          {phases.map((p) => (
-            <span key={p.number} className="kd-plan-ring" data-current={p.number === current || undefined}>
-              <StatusRing state={p.done ? "done" : "idle"} size={14} />
-            </span>
-          ))}
-        </span>
+        {phases.length <= MOST_RINGS && (
+          <span className="kd-plan-rings" aria-hidden="true">
+            {phases.map((p) => (
+              <span key={p.number} className="kd-plan-ring" data-current={p.number === current || undefined}>
+                <StatusRing state={p.done ? "done" : "idle"} size={14} />
+              </span>
+            ))}
+          </span>
+        )}
         <span className="kd-plan-at">{at}</span>
       </button>
       {plan.error && (

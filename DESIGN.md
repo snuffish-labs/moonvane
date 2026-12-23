@@ -276,8 +276,8 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
   pane: `--space-8` tall, `--radius-1`, inline padding `--space-2`, gap `--space-2`, on `--surface-high` while hovered or
   while the pane shows. In it, a 14px link icon, the plan's name (its file when it has no title) in `--text-sm` weight 600
   `--fg`, a 14px status ring per phase (done or idle), and `Phase 2/5 · Payment service` in `--text-sm` `--fg-2`. This
-  session's ring stands in a `--rule` `--pick` circle on `--pick-surface`. Where there is no room the rings go first, a
-  whole one at a time, then the two texts are cut. A plan file that can't be read says why in `--error` `--text-xs` after
+  session's ring stands in a `--rule` `--pick` circle on `--pick-surface`. A strip
+  under 800px and a plan of more than 12 phases have no rings, and what doesn't fit of the two texts is cut. A plan file that can't be read says why in `--error` `--text-xs` after
   the button, and the rest stays as last read.
 - The **Plan pane** lists the phases: `--plan-pane` wide, beside the chat, a `--rule` `--line` hairline on its left. Its
   header is `--space-8` tall with inline padding `--space-4`: "Plan" `--text-sm` weight 600, `2 of 5 done` in mono

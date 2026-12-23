@@ -23,8 +23,8 @@ function stateOf(plan: PlanView, phase: PlanView["phases"][number], held: number
   const tokens = current ? held : (handoff?.tokens ?? null);
   const state = () => {
     if (done) return "Done";
-    if (current) return "Under way";
     if (handoff) return "Handed off";
+    if (current) return "Under way";
     return next === phase ? "Next" : "Not started";
   };
   return tokens === null ? state() : `${state()} · ${Math.round(tokens / 1000)}k tokens`;

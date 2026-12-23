@@ -139,6 +139,25 @@ describe("PlanStrip", () => {
     expect(rings.map((r) => r.hasAttribute("data-current"))).toEqual([false, true, false]);
   });
 
+  it("has no rings for a plan too long for them, and still says which phase it is on", () => {
+    const phases = Array.from({ length: 13 }, (_, i) => ({ number: i + 1, name: `Part ${i + 1}`, done: i < 11 }));
+    const plan = { file: "plan.md", path: "/plan.md", title: "Long", phases, current: 12, handoffs: [], error: null };
+    const { container } = render(
+      <PlanStrip
+        starting={false}
+        warnAt={null}
+        mac
+        plan={plan}
+        onHandOff={vi.fn()}
+        context={null}
+        pane
+        onPane={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Long Phase 12/13 · Part 12" })).toBeTruthy();
+    expect(container.querySelector(".kd-ring")).toBeNull();
+  });
+
   it("says why the plan file can't be read, keeping what it read last", () => {
     const plan = {
       file: "plan.md",

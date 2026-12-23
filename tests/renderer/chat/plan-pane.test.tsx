@@ -164,18 +164,19 @@ describe("the Plan pane", () => {
       phases: plan.phases.map((p) => ({ ...p, done: false })),
       handoffs: [{ number: 1, file: "1-to-2.md", tokens: 318_000 }],
     };
-    render(
+    const pane = (shown: PlanView) => (
       <PlanPane
         split={false}
         starting={false}
         maximized={false}
         onMaximize={vi.fn()}
-        plan={open}
+        plan={shown}
         tokens={197_000}
         onHide={vi.fn()}
         onOpenHandoff={vi.fn()}
-      />,
+      />
     );
+    const { rerender } = render(pane(open));
     expect(
       rows()
         .map((r) => r.textContent)
@@ -185,6 +186,9 @@ describe("the Plan pane", () => {
       "2Payment serviceUnder way · 197k tokens",
       "3Checkout UINext",
     ]);
+    // This session's own phase, once it wrote its handoff.
+    rerender(pane({ ...open, handoffs: [{ number: 2, file: "2-to-3.md", tokens: 197_000 }] }));
+    expect(rows()[1]?.textContent).toBe("2Payment serviceHanded off · 197k tokensHandoff 2 → 3");
   });
 
   it("hides from its header", () => {

@@ -567,6 +567,7 @@
   height: var(--space-12);
   padding: 0 var(--space-4);
   border-bottom: var(--rule) solid var(--line);
+  container: kd-plan-strip / inline-size;
 }
 /* Where the session is in its plan (board I-Plan): one button, on --surface-high while the pane it shows is there. */
 .kd-plan-where {
@@ -605,15 +606,16 @@
   color: var(--fg);
   font-weight: 600;
 }
-/* A plan of many phases gives way here first, a whole ring at a time: the words after them say where you are. */
 .kd-plan-rings {
   display: flex;
-  flex: 0 999 auto;
-  flex-wrap: wrap;
-  height: calc(var(--ring-md) + 2 * var(--space-half) + 2 * var(--rule));
+  flex: none;
   gap: var(--space-half);
-  min-width: 0;
-  overflow: hidden;
+}
+/* All of them or none: some of them would leave this session's phase out. */
+@container kd-plan-strip (max-width: 799px) {
+  .kd-plan-rings {
+    display: none;
+  }
 }
 .kd-plan-ring {
   display: flex;
@@ -636,7 +638,9 @@
   stroke-width: var(--stroke-2);
 }
 .kd-plan-error {
-  min-width: 0;
+  /* Cut before where the session is, which stays as last read, but never out of sight. */
+  flex: 0 999 auto;
+  min-width: 20ch;
   overflow: hidden;
   color: var(--error);
   font-size: var(--text-xs);

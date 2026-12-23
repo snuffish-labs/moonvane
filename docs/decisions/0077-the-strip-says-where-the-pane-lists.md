@@ -21,5 +21,6 @@ pane's header had Screens, which hid the pane, beside Review, which the title ba
 ## Consequences
 
 - With the pane hidden, the strip names only the phase under way; the others are one click away.
-- The strip is as wide for twelve phases as its rings are, so it no longer cuts the plan off halfway.
+- The strip no longer cuts the plan off halfway: it has every ring, or in a narrow strip and a plan of more than 12
+  phases none, and the words always say which phase this is.
 - "Handoff not written yet" is gone: a phase without a handoff has no link, and Phase done offers to write one.
