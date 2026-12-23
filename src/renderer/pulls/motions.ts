@@ -57,6 +57,12 @@ function cursorIn(diffs: HTMLElement): Element | null {
   return at !== null && at !== diffs && diffs.contains(at) ? at : null;
 }
 
+/** A file takes the cursor on its first line, and the rest the focus itself. */
+function landOn(el: HTMLElement | undefined): void {
+  if (el?.matches(SELECTORS.file)) goToTop(el);
+  else el?.focus();
+}
+
 /**
  * Moves the focus to the next (`by` 1) or previous `kind` in `diffs`, counted from the focus, going round the ends
  * with `wrap`; from no focus, the first or the last. Says where it landed, as the status bar shows it.
@@ -76,9 +82,7 @@ export function move(diffs: HTMLElement, kind: Kind, by: 1 | -1, wrap: boolean):
     if (!wrap) return `No ${by === 1 ? "next" : "previous"} ${kind}`;
     to = (to + all.length) % all.length;
   }
-  const landed = all[to];
-  if (kind === "file" && landed) goToTop(landed);
-  else landed?.focus();
+  landOn(all[to]);
   return `${kind} ${to + 1} of ${all.length}`;
 }
 

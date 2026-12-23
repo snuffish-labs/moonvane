@@ -22,6 +22,7 @@ import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { isMac, modKey, typing, windowKey } from "../keys.js";
+import { goToTop, useCodeField } from "./code-field.js";
 import {
   type DraftComment,
   isBefore,
@@ -38,7 +39,6 @@ import {
   type Verdict,
   wholeLines,
 } from "./comments.js";
-import { goToTop, useCodeField } from "./code-field.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsIn, gapsOf } from "./gaps.js";
 import { generatedLast, isGenerated } from "./generated.js";
@@ -792,6 +792,9 @@ function lastShown(file: FileDiff, open: ReadonlySet<number>, whole: Whole): num
   return Math.max(end.old, end.new) + after;
 }
 
+/** The unified lines are one text field with a cursor; Split's two columns run through each other in the page. */
+const isField = (file: FileDiff, drawn: boolean, split: boolean) => !split && drawn && file.hunks.length > 0;
+
 export function FileDiffView(props: FileDiffProps) {
   const {
     ref,
@@ -835,8 +838,7 @@ export function FileDiffView(props: FileDiffProps) {
   useStayOnFold(article, folded);
   useHoveredName(article);
   const writes = useCodeField(article);
-  // The unified lines are one text field with a cursor; Split's two columns run through each other in the page.
-  const field = !split && drawn && file.hunks.length > 0;
+  const field = isField(file, drawn, split);
   const range = usePickRange(article, comments);
   const readWhole = () => {
     if (whole.state !== "unread" && whole.state !== "error") return;

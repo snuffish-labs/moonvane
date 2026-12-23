@@ -13,7 +13,7 @@ import {
   useState,
 } from "react";
 import { typing } from "../keys.js";
-import { cursorRow } from "./code-field.js";
+import { cursorRow, inCode } from "./code-field.js";
 import { lastLine, type Part, type Spot, wholeLines } from "./comments.js";
 
 const ROW = ".kd-review-row[data-at]";
@@ -297,11 +297,12 @@ export function selectedLines(review: Element | null): Spot | null {
 }
 
 /**
- * C: a comment on the code selected in `diffs`, or with none, on the cursor's line or what the + in focus comments on.
- * False when the key isn't C or there is none of them.
+ * C, and ↵ in code: a comment on the code selected in `diffs`, or with none, on the cursor's line or what the + in focus
+ * comments on. False when the key is another or there is none of them.
  */
 export function commentOnSelection(e: KeyboardEvent, diffs: HTMLElement | null, write: (spot: Spot) => void): boolean {
-  if (e.key !== "c" || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return false;
+  if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return false;
+  if (e.key !== "c" && !(e.key === "Enter" && !e.shiftKey && inCode(e.target))) return false;
   const range = diffs && selectedRange(diffs);
   const plus = (e.target as Element).closest<HTMLElement>(PLUS);
   const on = range ?? spotOfRow(cursorRow());

@@ -14,6 +14,7 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
 import { typing } from "../keys.js";
+import { inCode } from "../review/code-field.js";
 import { type Definition, definitionsOf } from "../review/definition.js";
 import { useNear } from "../review/near.js";
 import type { Place } from "./GoTo.js";
@@ -67,10 +68,10 @@ function showsIt(files: readonly FileDiff[], at: Definition): boolean {
   return hunks.length > 0 && hunks.every((h) => h.lines.every(same));
 }
 
-/** What answers ↵ itself: a button, a link, a field, a menu, or a sheet over the review. */
+/** What answers ↵ itself: a line of code, a button, a link, a field, a menu, or a sheet over the review. */
 const CONTROL = 'button, a, summary, select, [role="button"], [role^="menu"], [role="dialog"]:not(.kd-peek)';
 const answersEnter = (target: EventTarget) =>
-  typing(target) || (target instanceof Element && target.closest(CONTROL) !== null);
+  typing(target) || inCode(target) || (target instanceof Element && target.closest(CONTROL) !== null);
 
 /** Whether an answer is worth opening for a pointer that only rested on a name. */
 const says = (a: Answer) => a.state !== "found" || a.all.length > 0;

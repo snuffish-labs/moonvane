@@ -1522,7 +1522,13 @@ function keysFor(
       ["X", "discard"],
       ["N", "next"],
     ],
-    line: [["↵", "comment"], ["⇧↑ ⇧↓", "more lines"], ["V", "viewed"], ["N", "next suggestion"], ...ask],
+    line: [
+      ["↵", "comment on the line"],
+      ["⇧+arrows", "select"],
+      ["N", "next suggestion"],
+      ["]c", "next change"],
+      ["V", "viewed"],
+    ],
     files: [
       ["↵", "open"],
       ["V", "viewed"],

@@ -8,8 +8,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 /** A letter pressed as a key: not in a box, where it is text (your own comment, Post's sheet), and with no modifier. */
 const isPlain = (e: KeyboardEvent) =>
-  !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) &&
-  (e.target as Element).closest("input, textarea") === null;
+  !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) && (e.target as Element).closest("input, textarea") === null;
 
 /** Which suggestions of one source you handled, kept under `at`. */
 function useHandled(at: string, onError: (message: string) => void) {

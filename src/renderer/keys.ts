@@ -25,7 +25,10 @@ const PICKS = /^(radio|checkbox|button|submit|reset)$/;
 export function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target instanceof HTMLInputElement) return !PICKS.test(target.type);
-  return (target.isContentEditable && !target.closest('[aria-readonly="true"]')) || /^(TEXTAREA|SELECT)$/.test(target.tagName);
+  return (
+    (target.isContentEditable && !target.closest('[aria-readonly="true"]')) ||
+    /^(TEXTAREA|SELECT)$/.test(target.tagName)
+  );
 }
 
 /**

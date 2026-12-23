@@ -125,6 +125,14 @@ function selectionIn(file: HTMLElement): { anchor: End; focus: End } | null {
   return anchor && focus && file.contains(anchor.row) && file.contains(focus.row) ? { anchor, focus } : null;
 }
 
+/** Selects again what was selected, where its lines are still there but were drawn anew under it. */
+function putBack({ anchor, focus }: { anchor: End; focus: End }): void {
+  if (stands(anchor) && stands(focus)) return;
+  if (!anchor.row.isConnected || !focus.row.isConnected) return;
+  const [from, to] = [pointAt(anchor.row, anchor.column), pointAt(focus.row, focus.column)];
+  window.getSelection()?.setBaseAndExtent(...from, ...to);
+}
+
 /**
  * ⇥ and ⇧⇥ from code go to the next or the previous control from the cursor's line; the browser would count from the
  * file's top, which may be far away.
@@ -235,13 +243,7 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
     // The lines went with the cursor in them, as V folds the file it is in: the file has the focus for the next key.
     if (went && at.current && document.activeElement === document.body) file.focus({ preventScroll: true });
     if (went) at.current = null;
-    if (!inCode(document.activeElement) || !file.contains(document.activeElement)) return;
-    const kept = at.current;
-    if (!kept || (stands(kept.anchor) && stands(kept.focus)) || !kept.anchor.row.isConnected || !kept.focus.row.isConnected)
-      return;
-    window
-      .getSelection()
-      ?.setBaseAndExtent(...pointAt(kept.anchor.row, kept.anchor.column), ...pointAt(kept.focus.row, kept.focus.column));
+    if (at.current && inCode(document.activeElement) && file.contains(document.activeElement)) putBack(at.current);
   });
   return writes;
 }
