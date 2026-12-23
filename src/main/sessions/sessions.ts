@@ -4,7 +4,14 @@
 
 import { existsSync } from "node:fs";
 import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed, WorkItemKey } from "@moonvane/azure-devops/protocol";
-import { type ChatQuestion, type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@moonvane/core/protocol";
+import {
+  type ChatQuestion,
+  type HostMsg,
+  hostMsgOf,
+  type MainMsg,
+  type PermissionMode,
+  type SaidBy,
+} from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
 import type { Checked } from "../../shared/test-runs.js";
 import type { HandoffLink } from "../plans/handoffs.js";
@@ -286,6 +293,11 @@ export class Sessions {
     if (entry?.info.state !== "running" || !entry.child) return false;
     entry.child.postMessage(msg);
     return true;
+  }
+
+  /** Has Claude take a turn in a running session on what `by` wrote, after the one that runs; false when it isn't running. */
+  say(id: string, text: string, by: SaidBy): boolean {
+    return this.send(id, { type: "say", text, by });
   }
 
   /** Hands a window tab port to a running session's host; false when the session is absent or not running. */

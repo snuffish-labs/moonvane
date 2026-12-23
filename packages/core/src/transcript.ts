@@ -7,6 +7,8 @@ import {
   type BashResult,
   type ChatQuestion,
   type ImageInput,
+  SAID_FLAG,
+  type SaidBy,
   STEERED_FLAG,
   TURN_FLAG,
   type TurnEnd,
@@ -62,6 +64,11 @@ export class Transcript {
       this.proc.addUserMessage(parts, id);
     }
     this.trim();
+  }
+
+  /** User message `id` was written by someone else. */
+  markSaid(id: string, by: SaidBy): void {
+    this.flag(id, SAID_FLAG, by);
   }
 
   /** The turn that user message `id` asked for starts. */

@@ -127,6 +127,15 @@ const subagent: SubagentInfo = {
 };
 
 describe("the mounted session view's message box", () => {
+  it("shows what the coordinator says under its name, and ↑ brings back only what you wrote", async () => {
+    const { hub } = await mount();
+    send("Use UTC");
+    act(() => hub.say("Fix the date filter.", { who: "coordinator", label: "brief" }));
+    await screen.findByRole("heading", { name: "Coordinator · brief" });
+    press(box(), "ArrowUp");
+    expect(box().value).toBe("Use UTC");
+  });
+
   it("runs `! cmd` in the session's shell and clears the box", async () => {
     const shell = vi.fn(async (command: string) => ({ command, output: "ok", exitCode: 0, timedOut: false }));
     const { sent } = await mount({ shell });

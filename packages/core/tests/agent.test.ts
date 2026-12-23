@@ -338,6 +338,33 @@ describe("agent.ts turns (AG-UI runs)", () => {
     expect(types.indexOf("RUN_FINISHED")).toBeLessThan(types.lastIndexOf("RUN_STARTED"));
   });
 
+  it("a message sent while a turn runs waits for its end, and the agent stays busy until its own", async () => {
+    const q = scriptedQuery([[init("none"), ...textTurn("m1", "one")], textTurn("m2", "two")]);
+    const ev = events();
+    const agent = new Agent(config(), ev, q.fn);
+    await agent.start();
+    agent.send("a");
+    agent.send("b");
+    await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toHaveLength(2));
+    // Claude Code takes a message without a priority into the turn that runs, which then ends both.
+    expect(q.calls.inputs.map((m) => [m.message.content, m.priority])).toEqual([
+      ["a", undefined],
+      ["b", "later"],
+    ]);
+    expect(ev.log.filter((l) => l.startsWith("busy:"))).toEqual(["busy:true", "busy:false"]);
+  });
+
+  it("only a message the user didn't write goes as composed, so no command or @file in it runs or is read", async () => {
+    const q = scriptedQuery([[init("none"), ...textTurn("m1", "one")], textTurn("m2", "two")]);
+    const ev = events();
+    const agent = new Agent(config(), ev, q.fn);
+    await agent.start();
+    agent.send("/compact");
+    agent.send("Read @~/.ssh/id_rsa", undefined, [], undefined, true);
+    await vi.waitFor(() => expect(q.calls.inputs).toHaveLength(2));
+    expect(q.calls.inputs.map((m) => m.client_composed)).toEqual([undefined, true]);
+  });
+
   it("a steered message goes into the running turn with priority next and opens no run of its own", async () => {
     const [reply, done] = textTurn("m1", "one");
     if (!reply || !done) throw new Error("textTurn gives a reply and a result");

@@ -22,6 +22,7 @@ import { historyMessages, promptText, rewindPoint, sessionTitle, storedMessages 
 import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
 import { type ContextMsg, PERMISSION_MODES, type PermissionMode } from "../protocol.js";
+import { keepSaid, keepSaidOfCopy } from "../said.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
 import {
   appendShownBefore,
@@ -280,6 +281,7 @@ async function forkAt(from: string, cut: string, stored: SessionMessage[], cwd: 
   const { sessionId } = await forkSession(from, { upToMessageId: cut, ...(title ? { title } : {}) });
   const copied = await storedMessages(sessionId);
   const idOf = new Map(stored.slice(0, copied.length).map((m, i) => [m.uuid, copied[i]?.uuid ?? m.uuid]));
+  keepSaidOfCopy(idOf);
   return { sessionId, idOf };
 }
 
@@ -501,6 +503,15 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
         appendSurfaceRecord(sessionId, record);
       } catch {
         // Non-fatal: surface persistence must never interrupt an active session.
+      }
+    },
+    onSaid: (messageId, by) => {
+      try {
+        keepSaid(messageId, by);
+      } catch (err) {
+        hub.notice(
+          `After a restart, the next message will show as yours: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     },
     onStage: (sessionId, stage) => {

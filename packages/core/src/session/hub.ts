@@ -17,11 +17,13 @@ import {
   type HostMsg,
   type ImageInput,
   READ_ONLY_REASON,
+  type SaidBy,
   type SlashCommandInfo,
   type SubagentInfo,
   type TurnEnd,
   type UsageInfo,
 } from "../protocol.js";
+import { attributed, writerOf } from "../said.js";
 import { SurfaceController } from "../surfaces/controller.js";
 import { SURFACE_MCP_TOOLS } from "../surfaces/feature.js";
 import { MainFeeds, readFeed } from "../surfaces/feeds.js";
@@ -98,6 +100,8 @@ export type SessionHubOptions = {
   onRewind?: (messageId: string) => Promise<void>;
   /** Keeps the session's stage when a turn or the session ends, for when it is resumed. */
   onStage?: (sessionId: string, stage: readonly StageSurface[]) => void;
+  /** Keeps who wrote a message that isn't the user's, by its id, before Claude Code gets it. */
+  onSaid?: (messageId: string, by: SaidBy) => void;
   /** Persists closed/answered surface records once `context.sessionId` is known. */
   onSurfaceRecord?: (sessionId: string, record: Omit<SurfaceHistoryRecord, "sessionId">) => void;
 };
@@ -648,6 +652,7 @@ export class SessionHub {
       if (this.bashRun === ctl) {
         this.bashRun = null;
         if (thread === this.threadId) this.setBusy(false);
+        for (const run of this.held.splice(0)) run();
       }
     }
   }
@@ -661,12 +666,31 @@ export class SessionHub {
     this.broadcastSnapshot();
   }
 
-  submit(text: string, runId?: string, images: ImageInput[] = []): void {
+  /**
+   * Has Claude take a turn on what someone else than the user wrote. Main hears of no `sent`, so it never counts as the
+   * user's.
+   */
+  say(text: string, by: SaidBy): void {
+    if (this.stopped || this.agent?.isClosed) {
+      this.notice(`Claude didn't get a message from ${writerOf(by)}. ${AGENT_STOPPED}`);
+      return;
+    }
+    // A `! <cmd>` ends as if nothing else ran, so the turn waits for it.
+    if (!this.agent || this.bashRun) {
+      this.held.push(() => this.say(text, by));
+      return;
+    }
+    this.submit(text, undefined, [], by);
+  }
+
+  submit(text: string, runId?: string, images: ImageInput[] = [], by?: SaidBy): void {
     if (!this.agent) throw new Error("no agent");
     const id = randomUUID();
+    if (by) this.opts.onSaid?.(id, by);
     this.surfaces.broker.checkpoint(id);
-    this.agent.send(text, runId, images, id);
+    this.agent.send(by ? attributed(text, by) : text, runId, images, id, by !== undefined);
     this.transcript.addUser(text, images, id);
+    if (by) this.transcript.markSaid(id, by);
     if (this.openTurns.length === 0) {
       this.transcript.startTurn(id, this.clock.now());
       this.opts.onHostMsg?.({ type: "work" });

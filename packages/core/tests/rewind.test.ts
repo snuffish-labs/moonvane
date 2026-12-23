@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { UIMessage } from "@tanstack/ai";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { historyPreview, listHistory } from "../src/history.js";
 import type { HostPort } from "../src/pool.js";
-import type { HostMsg } from "../src/protocol.js";
+import { type HostMsg, SAID_FLAG } from "../src/protocol.js";
 import { runSession } from "../src/session/session-host.js";
 import { readStage, summarizeSurfaceHistory } from "../src/surfaces/history-store.js";
 
@@ -139,20 +140,28 @@ function session(argv: string[] = []) {
     return open;
   };
   const wait = (check: () => void) => vi.waitFor(check, { timeout: 10_000 });
+  /** Has Claude answer what `ask` sends, and waits for the turn's end. */
+  const turnOf = async (ask: () => void) => {
+    const idle = () => posted.filter((m) => m.type === "idle").length;
+    const next = idle() + 1;
+    ask();
+    await wait(() => expect(idle()).toBe(next));
+  };
   return {
     posted,
+    /** The user messages, each with who wrote it when that isn't the user. */
+    said: () =>
+      messages().flatMap((m) =>
+        m.role === "user" ? [[m.parts[0]?.type === "text" && m.parts[0].content, m.metadata?.[SAID_FLAG]]] : [],
+      ),
+    sayTurn: (text: string, by: object) => turnOf(() => main.emit("message", { data: { type: "say", text, by } })),
     shown,
     words,
     surfaces,
     send,
     wait,
     ids: () => posted.flatMap((m) => (m.type === "session" ? [m.id] : [])),
-    turn: async (text: string) => {
-      const idle = () => posted.filter((m) => m.type === "idle").length;
-      const next = idle() + 1;
-      send({ type: "send", text });
-      await wait(() => expect(idle()).toBe(next));
-    },
+    turn: (text: string) => turnOf(() => send({ type: "send", text })),
     rewind: (text: string) => {
       const target = messages().findLast(
         (m) => m.role === "user" && m.parts.some((p) => "content" in p && p.content === text),
@@ -343,6 +352,54 @@ describe("a rewind", () => {
     expect(opened?.chunk?.value).toMatchObject({ id: "plan-v2", previousReply: { surfaceId: "plan", pick: ["a"] } });
     expect(summarizeSurfaceHistory().decisions.map((d) => d.id)).toEqual(["plan"]);
     await restarted.stop();
+  }, 30_000);
+});
+
+describe("what MoonVane said to a session", () => {
+  const BRIEF = { who: "coordinator", label: "brief" };
+
+  it("is still the coordinator's once the session is opened again, copied or rewound, and in History", async () => {
+    const first = session();
+    await first.sayTurn("Fix the date filter.", BRIEF);
+    await first.turn("Use UTC");
+    const saw = [
+      ["Fix the date filter.", BRIEF],
+      ["Use UTC", undefined],
+    ];
+    expect(first.said()).toEqual(saw);
+    const id = String(first.ids().at(-1));
+    await first.stop();
+    expect(await historyPreview(id)).toMatchObject({ first: "Fix the date filter." });
+    expect((await listHistory()).map((s) => s.title)).toEqual(["Fix the date filter."]);
+
+    const copy = session(["--fork", id]);
+    await copy.wait(() => expect(copy.said()).toEqual(saw));
+    await copy.stop();
+
+    const again = session(["--resume", id]);
+    await again.wait(() => expect(again.said()).toEqual(saw));
+    await again.sayTurn("The end date counts too.", { who: "moonvane", label: "note" });
+    again.rewind("Use UTC");
+    await again.wait(() => expect(again.ids().at(-1)).not.toBe(id));
+    const rewound = String(again.ids().at(-1));
+    await again.stop();
+
+    // The rewind's copy has ids of its own.
+    const last = session(["--resume", rewound]);
+    await last.wait(() => expect(last.said()).toEqual([["Fix the date filter.", BRIEF]]));
+    await last.stop();
+  }, 30_000);
+
+  it("says so when who said it can't be kept, and Claude still gets it", async () => {
+    writeFileSync(join(home, ".moonvane"), "");
+    const s = session();
+    await s.sayTurn("Fix the date filter.", BRIEF);
+    expect(s.words()).toEqual([
+      expect.stringMatching(/^After a restart, the next message will show as yours: /),
+      "Fix the date filter.",
+      expect.stringContaining("Fix the date filter."),
+    ]);
+    await s.stop();
   }, 30_000);
 });
 

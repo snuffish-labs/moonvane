@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { answerMsgOf, coordinatedMsgOf, feedMsgOf, hostMsgOf, poolHostMsgOf, poolMainMsgOf } from "../src/protocol.js";
+import {
+  answerMsgOf,
+  coordinatedMsgOf,
+  feedMsgOf,
+  hostMsgOf,
+  poolHostMsgOf,
+  poolMainMsgOf,
+  sayMsgOf,
+} from "../src/protocol.js";
 
 describe("protocol edge parsers", () => {
   it("parses valid HostMsg variants and rejects malformed payloads", () => {
@@ -98,6 +106,20 @@ describe("protocol edge parsers", () => {
     expect(coordinatedMsgOf(refused)).toEqual(refused);
     for (const bad of [null, { ...value, ask: "1" }, { ...value, value: [] }, { type: "coordinated", ask: 1 }]) {
       expect(coordinatedMsgOf(bad)).toBeNull();
+    }
+  });
+
+  it("parses SayMsg and refuses one that doesn't say who speaks", () => {
+    const say = { type: "say", text: "Fix the date filter.", by: { who: "coordinator", label: "brief" } };
+    expect(sayMsgOf({ ...say, extra: 1 })).toEqual(say);
+    for (const bad of [
+      null,
+      { ...say, text: 1 },
+      { type: "say", text: "Hi" },
+      { ...say, by: { who: "you", label: "brief" } },
+      { ...say, by: { who: "moonvane" } },
+    ]) {
+      expect(sayMsgOf(bad)).toBeNull();
     }
   });
 

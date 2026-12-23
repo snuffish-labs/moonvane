@@ -409,7 +409,8 @@ export class Agent {
     this.subagents.handle(msg);
     this.tasks.handle(msg);
     this.routeToTurn(msg);
-    if (msg.type === "result") this.setBusy(false);
+    // The next message may already wait for this turn's end.
+    if (msg.type === "result") this.setBusy(this.turns.length > 0);
     return true;
   }
 
@@ -468,14 +469,18 @@ export class Agent {
   /**
    * `runId` is the id the browser made for this turn; without one the server makes its own.
    * `uuid` becomes the message's id in the stored session, so a rewind can find it there.
+   * `composed`: the user didn't write the text, so Claude Code runs no `/command` in it and attaches no `@file`.
    */
-  send(text: string, runId?: string, images: ImageInput[] = [], uuid?: string): void {
+  send(text: string, runId?: string, images: ImageInput[] = [], uuid?: string, composed = false): void {
     if (this.closed) throw new Error("the agent has stopped");
     this.openTurn(runId);
     this.queue.push({
       type: "user",
       message: { role: "user", content: userContent(text, images) },
       parent_tool_use_id: null,
+      // Without it Claude Code takes the message into the turn that runs, and no result ever ends its own.
+      ...(this.turns.length > 1 ? { priority: "later" as const } : {}),
+      ...(composed ? { client_composed: true as const } : {}),
       ...stamp(uuid),
     });
     this.setBusy(true);
