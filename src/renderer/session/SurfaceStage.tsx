@@ -477,7 +477,7 @@ export function SurfaceStage({
         </p>
       )}
 
-      <div ref={primaryRef} className="kd-stage-primary">
+      <div ref={primaryRef} className="kd-stage-primary" tabIndex={-1}>
         {viewingStreaming && stageStreaming ? (
           <StreamingStagePreview streaming={stageStreaming} onHostAction={onHostAction} />
         ) : active ? (

@@ -517,10 +517,11 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       const session = fresh.locator(`[data-theme="${mode}"] .kd-session-view`);
       const stage = session.locator(".kd-session-stage-pane");
       const dock = session.getByRole("region", { name: "Pinned surface" });
-      await session.evaluate((el: HTMLElement) => {
-        Object.assign(el.style, { position: "fixed", inset: "0 auto auto 0", zIndex: "1", width: "1000px" });
-        el.style.height = "320px";
-      });
+      const tall = (height: number) =>
+        session.evaluate((el: HTMLElement, h) => {
+          Object.assign(el.style, { position: "fixed", inset: "0 auto auto 0", zIndex: "1", width: "1000px" });
+          el.style.height = `${h}px`;
+        }, height);
       const pin = stage.getByRole("button", { name: "Pin", exact: true });
       /** Scrolls the stage to its end, and says what a click on the middle of `part` would then hit. */
       const atEnd = async (part: Locator) => {
@@ -536,8 +537,10 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
         });
       };
       // Split with the expanded dock, over the collapsed one, and alone: each scrolls another way.
+      await tall(640);
       expect(await atEnd(pin)).toBe(true);
       await dock.getByRole("button", { name: "Collapse" }).click();
+      await tall(400);
       expect(await atEnd(pin)).toBe(true);
       await dock.getByRole("button", { name: "Unpin" }).click();
       await stage.getByRole("tab", { name: /^Deployment Strategy/ }).click();
@@ -550,6 +553,23 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       expect(await atEnd(note)).toBe(true);
       expect(await atEnd(pin)).toBe(true);
       await session.screenshot({ path: resolve(shots, `stage-scrolled-note-${mode}.png`) });
+
+      await stage.getByRole("button", { name: "Done" }).click();
+      // Back up with the keyboard, focus never ends behind the header.
+      await stage.getByRole("button", { name: "Copy DSL" }).focus();
+      for (let stop = 0; stop < 8; stop++) {
+        await fresh.keyboard.press("Shift+Tab");
+        const behind = await stage.evaluate((pane) => {
+          const at = document.activeElement;
+          const head = pane.querySelector(".kd-surf-top");
+          if (!at || !head || head.contains(at) || !head.parentElement?.contains(at)) return false;
+          return at.getBoundingClientRect().bottom <= head.getBoundingClientRect().bottom;
+        });
+        expect(behind).toBe(false);
+      }
+      // Too low for both, the surface gets the room.
+      await tall(200);
+      expect(await atEnd(pin)).toBe(false);
       await fresh.close();
     },
     30_000,

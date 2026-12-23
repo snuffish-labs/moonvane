@@ -22,6 +22,9 @@
 .kd-surf-top {
   display: contents;
 }
+.kd-surf-after:empty {
+  display: none;
+}
 
 .kd-surf-header {
   display: flex;
@@ -1831,7 +1834,7 @@ button.kd-surf-asks:focus-visible {
   min-width: var(--inspector);
   max-width: 100%;
   /* On the stage it stays in view with the header, so a long list scrolls in itself. */
-  max-height: 50dvh;
+  max-height: 50cqh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;

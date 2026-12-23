@@ -13,7 +13,16 @@ import {
   sourcesOf,
   validateSurface,
 } from "@moonvane/dsl";
-import { type KeyboardEvent, type ReactNode, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "../../ui/components/Button.js";
 import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
@@ -496,9 +505,11 @@ export function SurfaceRenderer({
     [summary, readOnly, state, acceptRecommended],
   );
 
+  const afterRef = useRef<HTMLDivElement>(null);
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLElement>) => {
-      if (!summary || readOnly) return;
+      // What stands after the surface has its own keys: ⌘↵ in a template's name doesn't send the surface.
+      if (!summary || readOnly || afterRef.current?.contains(e.target as Node)) return;
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
         e.preventDefault();
         sendReply();
@@ -586,7 +597,9 @@ export function SurfaceRenderer({
           onSend={() => sendReply()}
         />
       )}
-      {after}
+      <div ref={afterRef} className="kd-surf-after">
+        {after}
+      </div>
     </section>
   );
 }
