@@ -60,6 +60,7 @@ async function open(item: WorkItemDetails, ...answers: (() => Promise<Moved>)[])
       states: vi.fn(),
       sprints: vi.fn(),
       move: vi.fn(),
+      link: vi.fn(),
       split: vi.fn(),
       createTasks: vi.fn(),
       draft: vi.fn(),

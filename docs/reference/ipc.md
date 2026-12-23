@@ -111,6 +111,10 @@ sending to the page, which listens with `on`.
 | `item:move` | ask | `items.move(item, move)` | Moves an item read before to another state or sprint, as you, and says whether Azure DevOps took it or which fields it wants. A write to Azure DevOps: only Send on the sheet that shows it. |
 | `item:create-tasks` | ask | `items.createTasks(item, tasks)` | Makes tasks under an item read before, as you, one after the other, and says which were made and why the next wasn't. A write to Azure DevOps: only Create on the sheet that shows them. |
 | `item:edit` | ask | `items.edit(item, edit)` | Changes the title, description or acceptance criteria of an item read before, as you, and says whether Azure DevOps took it or someone changed the same text. A write to Azure DevOps: only Send on the sheet that shows it. |
+| `item:link` | ask | `items.link(item, pull)` | Links a pull request to an item read before, as you, and says whether Azure DevOps took it. A write to Azure DevOps: only Send on the card that shows it. |
+| `follows:get` | ask | `follows.onChange(fn)` | What the sessions started from work items offer to do to them, now that their pull requests opened or were merged, once. |
+| `follows:changed` | push | `follows.onChange(fn)` | The same, after each change. |
+| `follows:answer` | ask | `follows.answer(answer)` | An offer you sent or said Not now to, so it isn't made again. Kept in the profile; nothing goes to Azure DevOps. |
 
 ## Review and pull requests
 

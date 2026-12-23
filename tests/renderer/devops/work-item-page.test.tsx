@@ -116,6 +116,7 @@ function show(
     draft: vi.fn(),
     sumUp: vi.fn(),
     edit: vi.fn(),
+    link: vi.fn(),
     check: vi.fn((_: unknown, __: unknown) => new Promise<CriteriaCheck>(() => {})),
     history: vi.fn((_: unknown, __: number | null) => new Promise<ItemHistory>(() => {})),
     split: vi.fn(),

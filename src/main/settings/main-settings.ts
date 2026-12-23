@@ -82,6 +82,7 @@ export interface MainSettingsDeps {
     team: (team: Team | null) => void;
     sprintLooks: (looks: Settings["sprintLooks"]) => void;
     keptItems: (kept: Settings["keptItems"]) => void;
+    followPulls: () => void;
   };
   onSettingsChanged: () => void;
   onQueueSettingsChanged: () => void;
@@ -310,6 +311,7 @@ export class MainSettings {
     if (change.workingSpinner) this.deps.notifyMain.workingSpinner(this.settings.workingSpinner);
     if (Object.keys(vimOf(this.settings)).some((k) => k in change)) this.deps.notifyMain.vimKeys(this.vimKeys());
     if ("team" in change) this.deps.notifyMain.team(this.settings.team);
+    if ("followPulls" in change) this.deps.notifyMain.followPulls();
     if ("sprintLooks" in change) this.deps.notifyMain.sprintLooks(this.settings.sprintLooks);
     if ("keptItems" in change) this.deps.notifyMain.keptItems(this.settings.keptItems);
     if ("repoCheckouts" in change) this.deps.notifyMain.repoCheckouts(this.settings.repoCheckouts);

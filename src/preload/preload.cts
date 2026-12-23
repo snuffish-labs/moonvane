@@ -202,6 +202,12 @@ const bridge: MoonVaneBridge = {
     createTasks: ({ organization, id }, tasks) =>
       ipcRenderer.invoke("item:create-tasks", { organization, id, ...tasks }),
     edit: ({ organization, id }, edit) => ipcRenderer.invoke("item:edit", { organization, id, ...edit }),
+    link: ({ organization, id }, { projectId, repositoryId, id: number }) =>
+      ipcRenderer.invoke("item:link", { organization, id, pull: { projectId, repositoryId, id: number } }),
+  },
+  follows: {
+    onChange: (fn) => subscribe("follows:changed", "follows:get", { onPush: fn, onInitial: fn }),
+    answer: ({ item, pull, when }) => ipcRenderer.invoke("follows:answer", { item, pull: pullKey(pull), when }),
   },
   search: {
     find: (search) => ipcRenderer.invoke("search:find", search),
