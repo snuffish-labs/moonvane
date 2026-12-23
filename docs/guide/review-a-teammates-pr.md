@@ -164,14 +164,14 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    review, E to edit it first, or X to discard it. Suggestions on lines the diff doesn't show wait above the files.
 6. To write your own comment, press **+** beside a line, or its number. For a word or any other part of the code, select
    it and press **Comment** (C): the comment is on just that, here and in Azure DevOps. For several lines, drag down
-   their numbers, or press ⇧↓ or ⇧↑ from a line's **+** and then ↵; the range stays on
+   their numbers, or select them with ⇧ and the arrows from the cursor and press ↵; the range stays on
    one side, old lines or new. To suggest the code itself, press **Suggestion** (⌘G) on new lines and edit the lines
    it puts in the box; the change shows as a small diff, and posts as Azure DevOps' own suggestion, which the author
    applies with **Apply changes** and commits. Teammates' threads show under their lines too, with their suggested
    changes drawn the same way.
 7. Press ⌘L to ask Claude about the pull request. The conversation stands beside the diffs, or in a sheet under them
    while the rail is hidden, and is still there when you come back to the review. To ask about some lines,
-   select them (or pick them with ⇧↓ from a line's **+**) and press ⌘L: a box opens under the last one. Its answer can
+   select them and press ⌘L: a box opens under the last one. Its answer can
    become your comment on those lines with **Turn into comment** (C); **Ask more** (⌘L) goes on, and Esc closes the box.
    Press ⌘L on the same lines to see it again. Click a `file:line` in an answer to go to that line. A comment Claude suggests shows as a draft at its line, with the
    same keys as in step 5. Where **Settings › Accounts** has Claude read no code, there is no one to ask, so ⌘L does

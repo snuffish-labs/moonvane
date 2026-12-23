@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { typing } from "../keys.js";
+import { focusedAt, focusLine, goToTop } from "../review/code-field.js";
 
 /** What a pull request's review moves to by key (plan RX13, decision 0040). */
 type Kind = "change" | "thread" | "suggestion" | "file";
@@ -50,10 +51,16 @@ const SELECTORS: Record<Kind, string> = {
   file: ".kd-review-file",
 };
 
-/** The element the focus is on inside `diffs`, or null when it is on the diffs themselves or elsewhere. */
+/** The line or the element the focus is on inside `diffs`, or null when it is on the diffs themselves or elsewhere. */
 function cursorIn(diffs: HTMLElement): Element | null {
-  const at = document.activeElement;
-  return at instanceof Element && at !== diffs && diffs.contains(at) ? at : null;
+  const at = focusedAt();
+  return at !== null && at !== diffs && diffs.contains(at) ? at : null;
+}
+
+/** A file takes the cursor on its first line, and the rest the focus itself. */
+function landOn(el: HTMLElement | undefined): void {
+  if (el?.matches(SELECTORS.file)) goToTop(el);
+  else el?.focus();
 }
 
 /**
@@ -75,7 +82,7 @@ export function move(diffs: HTMLElement, kind: Kind, by: 1 | -1, wrap: boolean):
     if (!wrap) return `No ${by === 1 ? "next" : "previous"} ${kind}`;
     to = (to + all.length) % all.length;
   }
-  all[to]?.focus();
+  landOn(all[to]);
   return `${kind} ${to + 1} of ${all.length}`;
 }
 
@@ -85,12 +92,14 @@ function end(diffs: HTMLElement, to: "top" | "bottom"): string | null {
   if (!file) return null;
   const path = file.getAttribute("aria-label") ?? "";
   if (to === "top") {
-    file.focus();
+    goToTop(file);
     return `Top of ${path}`;
   }
-  // Its last line, from that line's +; a file whose rows aren't drawn yet ends at its last hunk's head.
-  const last = [...file.querySelectorAll<HTMLElement>("button.kd-review-add, .kd-review-hunk-head")].at(-1) ?? file;
-  last.focus();
+  // A file whose rows aren't drawn yet ends at its last hunk's head.
+  const last = [...file.querySelectorAll<HTMLElement>(".kd-review-row[data-at], .kd-review-hunk-head")].at(-1) ?? file;
+  last.scrollIntoView?.({ block: "nearest" });
+  if (last.matches(".kd-review-row")) focusLine(last);
+  else last.focus({ preventScroll: true });
   return `Bottom of ${path}`;
 }
 

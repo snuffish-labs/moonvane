@@ -1,6 +1,7 @@
 import type { FileDiff, Hunk, DiffLine as Line } from "@moonvane/core";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
+import { cursorRow, fieldProps, inCode } from "./code-field.js";
 
 export const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -103,7 +104,8 @@ export function useLineTarget() {
     },
     isTarget: (line: Line, side: LineTarget["side"]) => target?.line === line && target.side === side,
     pick: (e: MouseEvent) => {
-      const row = (e.target as Element).closest(".kd-review-row");
+      // The Menu key in code is on the cursor's line.
+      const row = (e.target as Element).closest(".kd-review-row") ?? (inCode(e.target) ? cursorRow() : null);
       const hit = row && rows.current.get(row);
       if (hit) setTarget(hit);
       else e.stopPropagation();
@@ -111,15 +113,20 @@ export function useLineTarget() {
   };
 }
 
-/** The one menu of a file's diff lines, over `children` (its hunks): titled `PATH · LINE n` for the line it is on. */
+/**
+ * The one menu of a file's diff lines, over `children` (its hunks): titled `PATH · LINE n` for the line it is on. The
+ * area it opens on is the lines' text field, where they are one.
+ */
 export function LinesMenu<Spot extends { line: number }>({
   path,
+  field,
   lines,
   spotOf,
   actions,
   children,
 }: {
   path: string;
+  field: boolean;
   lines: ReturnType<typeof useLineTarget>;
   spotOf: (line: Line) => Spot;
   actions: LineActions<Spot>;
@@ -130,6 +137,7 @@ export function LinesMenu<Spot extends { line: number }>({
   return (
     <ContextMenu
       className="kd-review-lines"
+      {...(field ? fieldProps(path) : {})}
       top={{ kind: "title", title: path, ...(spot ? { at: `line ${spot.line}` } : {}) }}
       groups={target && spot ? lineMenu(target, spot, actions) : []}
       onContextMenuCapture={lines.pick}

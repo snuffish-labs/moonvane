@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BridgeData } from "./bridge.js";
 import { installBridge, windowReady } from "./bridge.js";
 import { allocator, DRAFT, PATH } from "./diff-data.js";
+import { commentOn } from "./diff-page.js";
 import { sideBySide } from "./side-by-side.js";
 
 /**
@@ -55,7 +56,7 @@ async function open(mode: "mocha" | "latte", data = allocator): Promise<{ page: 
   return { page, article };
 }
 async function draft(page: Page, article: Locator) {
-  await article.getByRole("button", { name: "Comment on line 37", exact: true }).click();
+  await commentOn(article, 37);
   await page.keyboard.type(DRAFT);
   await article.getByRole("button", { name: /Add to my review/ }).click();
   await article.getByText(DRAFT).waitFor();
@@ -84,12 +85,11 @@ const barOf = (shadows: string) => {
 /** A line's gutter: its colours, and where it stands from its file's left edge. */
 async function gutter(line: Locator) {
   const seen = await line.evaluate((el) => {
-    const sign = el.querySelector(".kd-diff-sign") as HTMLElement;
     const code = el.querySelector(".kd-diff-code") as HTMLElement;
     const edge = (el.closest(".kd-review-lines") as HTMLElement).getBoundingClientRect().left;
     return {
-      numbers: [...el.querySelectorAll(".kd-diff-no")].map((n) => getComputedStyle(n).color),
-      sign: getComputedStyle(sign).color,
+      // The old number, then the new one with the sign: both are drawn, not text.
+      numbers: ["::before", "::after"].map((drawn) => getComputedStyle(el, drawn).color),
       bar: getComputedStyle(el).boxShadow,
       ground: el.getBoundingClientRect().left - edge,
       code: Math.round(code.getBoundingClientRect().left - edge),
@@ -100,15 +100,13 @@ async function gutter(line: Locator) {
   return {
     ...seen,
     numbers: seen.numbers.map(hex),
-    sign: hex(seen.sign),
     bar: barOf(seen.bar),
   };
 }
 
-/** What the board gives a line's gutter: its numbers' and its sign's colour, its bar's, and the code's column after it. */
-const gutterOf = (number: string, sign: string, bar: string | null) => ({
+/** What the board gives a line's gutter: the colour of its numbers and sign, its bar's, and the code's column after it. */
+const gutterOf = (number: string, bar: string | null) => ({
   numbers: [number, number],
-  sign,
   bar: bar && [bar, "3px 0px 0px 0px inset"],
   ground: 0,
   code: 102,
@@ -117,14 +115,14 @@ const gutterOf = (number: string, sign: string, bar: string | null) => ({
 });
 const GUTTER = {
   mocha: {
-    plain: gutterOf("#81869e", "#cdd6f4", null),
-    add: gutterOf("#a6e3a1", "#a6e3a1", "#a6e3a1"),
-    del: gutterOf("#f38ba8", "#f38ba8", "#f38ba8"),
+    plain: gutterOf("#81869e", null),
+    add: gutterOf("#a6e3a1", "#a6e3a1"),
+    del: gutterOf("#f38ba8", "#f38ba8"),
   },
   latte: {
-    plain: gutterOf("#656879", "#4c4f69", null),
-    add: gutterOf("#047600", "#047600", "#047600"),
-    del: gutterOf("#c3002d", "#c3002d", "#c3002d"),
+    plain: gutterOf("#656879", null),
+    add: gutterOf("#047600", "#047600"),
+    del: gutterOf("#c3002d", "#c3002d"),
   },
 };
 
@@ -223,12 +221,13 @@ describe("the diff beside its board", () => {
       expect(await tokensOf(article, "line")).toMatchObject(TOKENS[mode].line);
       expect(await tokensOf(article, "word")).toMatchObject(TOKENS[mode].word);
       // Claude's suggestion, in the room the line's + shows in.
-      const mark = article
-        .locator(".kd-review-row", { hasText: "AllocationResult.Partial" })
-        .locator(".kd-review-mark");
+      const suggested = article.locator(".kd-review-row", { hasText: "AllocationResult.Partial" });
       expect(
-        await mark.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]),
-      ).toEqual([5, 7, 6, 6]);
+        await suggested.evaluate((el) => {
+          const dot = getComputedStyle(el, "::after");
+          return [dot.left, dot.top, dot.width, dot.height];
+        }),
+      ).toEqual(["5px", "7px", "6px", "6px"]);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await page.mouse.move(5, 5);
       const build = await page.screenshot({ path: resolve(out, "build", `DX-diff-${mode}.png`) });
@@ -241,20 +240,22 @@ describe("the diff beside its board", () => {
       const { page, article } = await open(mode, long);
       const apart = () =>
         article.locator(".kd-diff-line").evaluateAll((lines) => {
-          const words = document.createRange();
-          const at = lines.map((line) => {
-            const parts = [...line.querySelectorAll(".kd-diff-no, .kd-diff-sign")];
-            return parts
-              .filter((part) => part.textContent.trim())
-              .map((part) => {
-                words.selectNodeContents(part);
-                return words.getBoundingClientRect();
-              });
-          });
+          // The numbers are drawn, so their width is counted: every character of the font is as wide.
+          const probe = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+          probe.font = getComputedStyle(lines[0] as Element).font;
+          const character = probe.measureText("0").width;
+          const wide = (line: HTMLElement) => {
+            const { old = "", new: now = "" } = line.dataset;
+            // Unified, the new number stands with the sign after it; split, one number stands before the sign.
+            const [first, second] = line.closest("[data-split]")
+              ? [old.length + now.length, 1]
+              : [old.length, now.length + 2];
+            const room = (drawn: string) => Number.parseFloat(getComputedStyle(line, drawn).width) + 0.5;
+            return first * character > room("::before") || second * character > room("::after");
+          };
           return {
             lines: lines.length,
-            touching: at.filter((parts) => parts.some((part, i) => part.right > (parts[i + 1]?.left ?? Infinity) - 4))
-              .length,
+            touching: lines.filter((line) => wide(line as HTMLElement)).length,
             code: [
               ...new Set(
                 lines.map((line) => {
