@@ -61,7 +61,7 @@
 /* A secondary button that is on, until it is pressed again. */
 .kd-button[data-variant="secondary"][aria-pressed="true"] {
   border-color: var(--pick);
-  background: var(--pick-surface);
+  background: var(--surface-high);
 }
 /* Disabled is a colour shift, not opacity. */
 .kd-button:disabled,

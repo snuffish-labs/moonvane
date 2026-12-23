@@ -1314,9 +1314,13 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "CO-new",
     keys: ["Meta+n"],
     open: async (p) => {
+      // Home opens in the folder of the session shown last, shop-api.
+      await p.keyboard.press("Meta+o");
+      await p.getByRole("menuitem", { name: /^shop-web/ }).click();
       await p.getByRole("textbox", { name: "Message Claude" }).fill(COORDINATE_GOAL);
-      await p.getByRole("button", { name: "Coordinate" }).press("Space");
-      await p.locator(".kd-home-tools").getByRole("button", { name: "Coordinate", pressed: true }).waitFor();
+      await p.getByRole("button", { name: "Coordinate" }).click();
+      await p.getByRole("button", { name: "Coordinate", pressed: true }).waitFor();
+      await p.mouse.move(0, 0);
       await p.getByRole("button", { name: /^Continue / }).waitFor();
     },
     data: beforeCoordinator,
