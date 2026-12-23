@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { type RefObject, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 /** The sizes a panel can take, in the unit its divider uses. */
 export interface PanelRange {
@@ -35,4 +35,20 @@ export function usePanelSize(name: string, { usual, min, max }: PanelRange) {
     onResize: (size: number) => write(() => localStorage.setItem(store, String(size))),
     onReset: () => write(() => localStorage.removeItem(store)),
   };
+}
+
+/** The width of `ref`'s element, for a range that depends on the room there is; 0 until it is drawn. */
+export function useWidth(ref: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(0);
+  // Before the first paint, so a panel doesn't jump to its size.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setWidth(el.offsetWidth);
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(el);
+    return () => resized.disconnect();
+  }, [ref]);
+  return width;
 }

@@ -18,7 +18,7 @@ const isZenKey = (e: KeyboardEvent) =>
   e.key === "Z" && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e.target);
 
 /** What zen mode hides, or shows again in the full header's place. */
-const HIDES = ".kd-pull-head, .kd-pull-tabs, .kd-pull-walk, .kd-pull-rail";
+const HIDES = ".kd-pull-head, .kd-pull-tabs, .kd-pull-walk, .kd-pull-rail, .kd-review-divider";
 
 /** Esc alone, which leaves zen before it leaves the review. */
 const isEsc = (e: KeyboardEvent) => e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;

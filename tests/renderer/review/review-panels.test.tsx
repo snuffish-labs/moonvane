@@ -52,13 +52,15 @@ describe("the panels beside the diffs", () => {
     expect(widths()).toEqual([300, 256]);
   });
 
-  it("leave the diffs 600px: a divider stops there, and doesn't push the other panel", () => {
+  it("leave the diffs 600px: the rail stops there, and makes way for the list", () => {
     roomOf(1200);
     const widths = body();
     press("context", "ArrowLeft", 20);
     expect(widths()).toEqual([300, 300]);
+    press("file list", "ArrowRight", 2);
+    expect(widths()).toEqual([332, 268]);
     press("file list", "ArrowRight", 20);
-    expect(widths()).toEqual([300, 300]);
+    expect(widths()).toEqual([380, 220]);
     press("file list", "ArrowLeft", 20);
     press("context", "ArrowLeft", 20);
     expect(widths()).toEqual([220, 380]);

@@ -1,8 +1,8 @@
 // The panels beside a review's diffs, threads and overview, and the dividers that size them (DESIGN.md › Layout).
 
-import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useRef } from "react";
 import { Divider } from "../../ui/components/Divider.js";
-import { type PanelRange, usePanelSize } from "../panel-size.js";
+import { type PanelRange, usePanelSize, useWidth } from "../panel-size.js";
 
 /** A panel's widths in pixels, the name its width is kept under, and what its divider calls it. */
 interface Panel extends PanelRange {
@@ -37,21 +37,10 @@ const MAIN = 600;
 
 const within = ({ min, max }: PanelRange, width: number) => Math.max(min, Math.min(max, width));
 
-/** The element's width, kept current; unlimited until it is drawn. */
-function useWidth(root: RefObject<HTMLElement | null>): number {
-  const [width, setWidth] = useState(Number.POSITIVE_INFINITY);
-  // Before the first paint, so a panel too wide for its room doesn't show first.
-  useLayoutEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    // A session that isn't shown has no width: it keeps the layout it had.
-    const measure = () => el.offsetWidth > 0 && setWidth(el.offsetWidth);
-    measure();
-    const resized = new ResizeObserver(measure);
-    resized.observe(el);
-    return () => resized.disconnect();
-  }, [root]);
-  return width;
+/** The room `root` has for panels once the rest has its own; no limit until it is drawn. */
+function useRoomBeside(root: RefObject<HTMLElement | null>): number {
+  const width = useWidth(root);
+  return width === 0 ? Number.POSITIVE_INFINITY : width - MAIN;
 }
 
 const PanelDivider = ({ panel, size }: { panel: Panel; size: ReturnType<typeof usePanelSize> }) => (
@@ -60,7 +49,7 @@ const PanelDivider = ({ panel, size }: { panel: Panel; size: ReturnType<typeof u
 
 /** The one panel beside `root`'s content: the style that sets its width, for `root`, and its divider, for between the two. */
 export function useSidePanel(root: RefObject<HTMLElement | null>, panel: Panel) {
-  const size = usePanelSize(panel.name, { ...panel, max: within(panel, useWidth(root) - MAIN) });
+  const size = usePanelSize(panel.name, { ...panel, max: within(panel, useRoomBeside(root)) });
   return {
     style: { "--panel-width": `${size.value}px` } as CSSProperties,
     divider: <PanelDivider panel={panel} size={size} />,
@@ -81,13 +70,14 @@ export function ReviewBody(props: {
 }) {
   const { files, filesShown, rail, railShown, children } = props;
   const root = useRef<HTMLDivElement>(null);
-  const room = useWidth(root) - MAIN;
+  const room = useRoomBeside(root);
   const list = usePanelSize(FILES.name, FILES);
   const context = usePanelSize(RAIL.name, RAIL);
-  const railWidth = within(RAIL, Math.min(context.value, room - (filesShown ? list.value : 0)));
-  const listMax = within(FILES, room - (railShown ? railWidth : 0));
+  // Up to where the rail is at its smallest: the rail makes way for a list that is dragged wider.
+  const listMax = within(FILES, room - (railShown ? RAIL.min : 0));
   const listWidth = Math.min(list.value, listMax);
   const railMax = within(RAIL, room - (filesShown ? listWidth : 0));
+  const railWidth = Math.min(context.value, railMax);
   return (
     <div
       ref={root}
