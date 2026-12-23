@@ -170,6 +170,29 @@ describe("making worktrees", () => {
     expect(readdirSync(join(root, readdirSync(root)[0] ?? ""))).toEqual([]);
   });
 
+  it("leaves nothing however early in a start MoonVane quits", async () => {
+    for (let ms = 0; ms < 40; ms += 2) {
+      const quits = new Worktrees(root);
+      const making = quits.make([wanted("One", "lanes/1")], () => undefined).catch((err: Error) => err.message);
+      await new Promise((r) => setTimeout(r, ms));
+      await quits.stop();
+      const made = await making;
+      // On a fast machine it can be there before the quit; anything else is a start that left nothing.
+      if (Array.isArray(made)) break;
+      expect(made).toBe("One: MoonVane is quitting, so nothing started.");
+      expect(left()).toEqual(NOTHING);
+    }
+  }, 30_000);
+
+  it("makes one of a repository with a submodule, also when git goes into those by itself", async () => {
+    git(web, "-c", "protocol.file.allow=always", "submodule", "add", "-q", repo(join(top, "code", "kit")), "kit");
+    git(web, "commit", "-q", "-m", "Kit");
+    git(web, "config", "submodule.recurse", "true");
+    const [made] = await make([wanted("Date filter", "lanes/4211")]);
+    expect(readdirSync(made?.folder ?? "").sort()).toEqual([".git", ".gitmodules", "README.md", "kit"]);
+    expect(git(made?.folder ?? "", "status", "--porcelain")).toBe("");
+  });
+
   it("refuses a submodule, whose worktrees couldn't be told to be its own", async () => {
     git(web, "-c", "protocol.file.allow=always", "submodule", "add", "-q", repo(join(top, "code", "kit")), "kit");
     await expect(make([wanted("Date filter", "lanes/4211", join(web, "kit"))])).rejects.toThrow(

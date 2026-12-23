@@ -28,9 +28,11 @@ time a coordinator starts sessions.
   fail again.
 - The branch is made in a command of its own, before the worktree. Then MoonVane knows that the branch is its own to
   take back, and never deletes one you made a moment earlier.
-- The repository's git hooks and its `core.fsmonitor` command don't run. They would run outside any session and any
-  approval, and a session can set one. The repository's checkout filters do run, since Git LFS is one: without them the
-  worktree would have the wrong files. They run in every checkout you make yourself, too.
+- The hooks in the repository's hooks folder and its `core.fsmonitor` command don't run: they would run where nobody sees
+  what they do, or that they hang. This is no wall against a session that can write `.git/config`. Checkout filters named
+  there do run, since Git LFS is one and the worktree would have the wrong files without them. Git 2.54 and later are said
+  to run hooks named there too, which isn't checked. Whoever can write that file already gets a command run by the next
+  git command you type.
 - A submodule, or a clone whose git folder is elsewhere, is refused. Its worktrees name that git folder as their
   repository, so MoonVane couldn't tell that they belong to the folder you trusted.
 

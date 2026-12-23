@@ -15,30 +15,48 @@ type Planned = Wanted & { repository: string; dir: string };
 
 /** Caps a git command that hangs, so one stalled checkout can't hold up every later start. */
 const GIT_TIMEOUT_MS = 120_000;
+const QUITTING = "MoonVane is quitting, so nothing started.";
 /** Room for the names of every branch of a big repository. */
 const MAX_OUTPUT = 16 * 1024 * 1024;
 
+/** What git runs with here, whatever its settings say. */
+const SETTINGS = [
+  // Neither hooks nor a file monitor: they would run where nobody sees what they do, or that they hang.
+  ...["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"],
+  // A new worktree has no submodules yet, and a reset that goes into them fails.
+  ...["-c", "submodule.recurse=false"],
+];
+
+/** Runs git in `cwd`, until it ends or, stopped by `signal` or the timeout, has exited. */
 function git(cwd: string, args: string[], signal?: AbortSignal): Promise<string> {
   return new Promise((done, fail) => {
-    execFile(
+    if (signal?.aborted) throw new Error(QUITTING);
+    const child = execFile(
       "git",
-      // Neither hooks nor a file monitor: a session can set one, and here it would run without anyone having allowed it.
-      ["-C", cwd, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args],
+      ["-C", cwd, ...SETTINGS, ...args],
       // Never asks on a terminal for a password, as a checkout that fetches large files could.
       {
         encoding: "utf8",
         maxBuffer: MAX_OUTPUT,
         timeout: GIT_TIMEOUT_MS,
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-        ...(signal ? { signal } : {}),
       },
       (err, out, stderr) => {
+        signal?.removeEventListener("abort", stop);
+        if (signal?.aborted) return fail(new Error(QUITTING));
         if (!err) return done(out);
-        if (signal?.aborted) return fail(new Error("MoonVane is quitting, so nothing started."));
         const why = err.killed ? `it didn't finish within ${GIT_TIMEOUT_MS / 1000} s` : stderr.trim() || err.message;
         fail(new Error(`git ${args[0]} failed in ${cwd}: ${why}`));
       },
     );
+    // By hand, since execFile's own signal reports back while git still runs, and what is undone then would race it.
+    const stop = () => {
+      child.kill();
+      // A filter git had started can hold these open long after git is gone.
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    };
+    signal?.addEventListener("abort", stop);
   });
 }
 
@@ -141,11 +159,12 @@ async function makeOne(planned: Planned, undo: (() => Promise<unknown>)[], signa
   const { folder, branch, dir } = planned;
   // The branch in a command of its own: when that fails the branch isn't MoonVane's, and taking it back would delete
   // yours. Without a branch to follow, whatever git's settings say, or a push could go to the one it started from.
-  await git(folder, ["branch", "--no-track", branch, "HEAD"], signal);
+  await git(folder, ["branch", "--no-track", branch, "HEAD"]);
   undo.push(() => git(folder, ["branch", "-D", branch]));
-  await git(folder, ["worktree", "add", "--quiet", "--no-checkout", dir, branch], signal);
+  await git(folder, ["worktree", "add", "--quiet", "--no-checkout", dir, branch]);
   undo.push(() => git(folder, ["worktree", "remove", "--force", dir]));
-  // The files last, by a git that writes them itself: one that `worktree add` starts would go on after a timeout.
+  // The files last, by a git that writes them itself: one that `worktree add` starts would go on after a timeout. Only
+  // this takes long, so only this is stopped halfway: git may have finished a short command as it was stopped.
   await git(dir, ["reset", "--quiet", "--hard"], signal);
 }
 

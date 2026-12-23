@@ -135,6 +135,12 @@ describe("shell.ts", () => {
     ]);
   });
 
+  it("starts one in its worktree, not where the launch starts, also once its coordinator is gone", () => {
+    const start = { resume: null, mode: null, model: null, from: null, readOnly: false, coordinator: false };
+    const args = sessionArgs(["--fork", "abc"], { ...start, startedByCoordinator: false }, "/work/shop-web");
+    expect(args).toEqual(["--worktree-of", "/work/shop-web"]);
+  });
+
   it("starts a session in the sheet's mode and model instead of the launch's, and passes the launch's on otherwise", () => {
     const extra = ["--permission-mode", "plan", "--brief", "Fix it"];
     expect(

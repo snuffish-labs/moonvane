@@ -117,8 +117,9 @@ const TAKES_VALUE = new Set(["--fork", "--brief", "--permission-mode", "--model"
 export function sessionArgs(extra: readonly string[], start: SessionStart, worktreeOf: string | null): string[] {
   const { resume, mode, model, from, readOnly, coordinator, startedByCoordinator } = start;
   const chosen = [...(mode ? ["--permission-mode", mode] : []), ...(model ? ["--model", model] : [])];
+  const ownStart = resume || from || readOnly || coordinator || startedByCoordinator || worktreeOf !== null;
   const drop = new Set([
-    ...(resume || from || readOnly || coordinator || startedByCoordinator ? START_FLAGS : []),
+    ...(ownStart ? START_FLAGS : []),
     ...(coordinator ? ["--permission-mode", "--model"] : []),
     ...chosen.filter((a) => a.startsWith("--")),
   ]);
