@@ -636,17 +636,21 @@ describe("making tasks", () => {
   const make = (get: typeof fetch, titles: string[], children = [1]) =>
     postTasks(
       { item: PARENT, you: YOU, auth: "Basic x", get },
-      { sprint: SPRINT, children, tasks: titles.map((title) => ({ title, hours: null })) },
+      { sprint: SPRINT, children, tasks: titles.map((title) => ({ title, hours: null, who: null })) },
+      () => "",
     );
 
   it("makes each under the item, in its area and sprint, as the kind of task the team has", async () => {
     const { get, posts } = story();
     const tasks = [
-      { title: "Read the balance", hours: 2.5 },
-      { title: "Refund both", hours: null },
+      { title: "Read the balance", hours: 2.5, who: ANNA },
+      { title: "Refund both", hours: null, who: null },
     ];
     const mover = { item: PARENT, you: YOU, auth: "Basic x", get };
-    expect(await postTasks(mover, { sprint: SPRINT, children: [1], tasks })).toEqual({ state: "sent", made: [2, 3] });
+    const accountOf = (id: string) => (id === ANNA ? "anna@shop.test" : "");
+    expect(await postTasks(mover, { sprint: SPRINT, children: [1], tasks }, accountOf)).toEqual({
+      ...{ state: "sent", made: [2, 3] },
+    });
     const parent = {
       op: "add",
       path: "/relations/-",
@@ -663,10 +667,12 @@ describe("making tasks", () => {
         { op: "add", path: "/fields/System.AreaPath", value: "Pay ments\\Checkout" },
         { op: "add", path: "/fields/System.IterationPath", value: SPRINT },
         { op: "add", path: "/fields/Microsoft.VSTS.Scheduling.RemainingWork", value: 2.5 },
+        { op: "add", path: "/fields/System.AssignedTo", value: "anna@shop.test" },
         parent,
       ],
     });
-    // No hours are sent as none, not as 0.
+    // No hours are sent as none, not as 0, and nobody as nobody.
+    expect(posts[1]?.body.map((op) => op.path)).not.toContain("/fields/System.AssignedTo");
     expect(posts[1]?.body.map((op) => op.path)).not.toContain("/fields/Microsoft.VSTS.Scheduling.RemainingWork");
   });
 
@@ -724,16 +730,16 @@ describe("making tasks", () => {
 
   it("takes only titles that Azure DevOps can have, and hours over none", () => {
     const ask = (task: unknown) => () => newTasksOf({ sprint: SPRINT, children: [], tasks: [task] });
-    expect(ask({ title: " Read it ", hours: 1 })()).toEqual({
+    expect(ask({ title: " Read it ", hours: 1, who: null })()).toEqual({
       sprint: SPRINT,
       children: [],
-      tasks: [{ title: "Read it", hours: 1 }],
+      tasks: [{ title: "Read it", hours: 1, who: null }],
     });
     for (const bad of [
-      { title: " ", hours: 1 },
-      { title: "x".repeat(256), hours: 1 },
-      { title: "A", hours: 0 },
-      { title: "A" },
+      { title: " ", hours: 1, who: null },
+      { title: "x".repeat(256), hours: 1, who: null },
+      { title: "A", hours: 0, who: null },
+      { title: "A", hours: 1 },
     ])
       expect(ask(bad)).toThrow(/titles with hours/);
     expect(() => newTasksOf({ sprint: SPRINT, children: [], tasks: [] })).toThrow();

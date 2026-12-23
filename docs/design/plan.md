@@ -1185,7 +1185,7 @@ With Claude:
 - ✓ **DO18.** Check acceptance criteria against the pull request
   ([#1137](https://github.com/snuffish-labs/moonvane/issues/1137)).
 
-- **DO19.** Break a story into tasks with Claude
+- ✓ **DO19.** Break a story into tasks with Claude
   ([#1138](https://github.com/snuffish-labs/moonvane/issues/1138)).
 
 - ✓ **DO20.** Write a stand-up summary

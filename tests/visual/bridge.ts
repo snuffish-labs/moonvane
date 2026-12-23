@@ -18,6 +18,7 @@ import type {
   StandUp,
   StateChoice,
   TaskSuggestion,
+  Teammate,
   ThreadSuggestion,
   Work,
   WorkItemDetails,
@@ -78,6 +79,8 @@ export type BridgeData = {
   /** The tasks Claude suggests, and what Azure DevOps says to them; refused without it. */
   split?: TaskSuggestion;
   tasksMade?: Made;
+  /** Who can get them. */
+  teammates?: Teammate[];
   /** Reviewers' new comments on your own pull requests; none without it. */
   comments?: NewComment[];
   diffs: FileDiff[];
@@ -400,6 +403,7 @@ export function installBridge(data: BridgeData): void {
       check: refused,
       history: async ({ id }) => data.histories?.[id] ?? refused(),
       split: async () => data.split ?? refused(),
+      teammates: async () => data.teammates ?? refused(),
       createTasks: async () => data.tasksMade ?? refused(),
       draft: async ({ id }) => data.drafts?.[id] ?? refused(),
       sumUp: async ({ id }, upTo) => {

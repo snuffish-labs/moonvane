@@ -1665,6 +1665,42 @@ describe("a work item you open", () => {
     await late;
   });
 
+  it("makes a task for someone in the team, also after a new sign-in, and sends nothing for anyone else", async () => {
+    const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+    const anna = { id: "a1", displayName: "Anna Lind", uniqueName: "anna@shop.test" };
+    const team1 = { id: "g1", displayName: "[Payments]\\\\Testers", uniqueName: "vstfs:///x", isContainer: true };
+    const posts: string[] = [];
+    const { d } = await opened(
+      [
+        ["/members?", () => Response.json({ value: [{ identity: team1 }, { identity: anna }] })],
+        ["TaskCategory", () => Response.json({ defaultWorkItemType: { name: "Task" } })],
+        [
+          "/workitems/$Task",
+          () => {
+            posts.push("sent");
+            return Response.json({ id: 9101 });
+          },
+        ],
+      ],
+      { readCode: false, neverRead: {}, team },
+    );
+    await d.item(KEY);
+    // The window gets no accounts, and a group can't have a task.
+    expect(await d.teammates(KEY)).toEqual([{ id: "a1", name: "Anna Lind" }]);
+    const make = (who: string) =>
+      d.createTasks(KEY, {
+        sprint: "Payments",
+        children: [],
+        tasks: [{ title: "Read the balance", hours: null, who }],
+      });
+    await expect(make("someone")).rejects.toThrow("so nothing was sent");
+    expect(posts).toEqual([]);
+    // The sheet is still open with Anna picked; Try again reads the item, and not who is in the team.
+    await d.signIn({ kind: "token", token: "good" });
+    await d.item(KEY);
+    expect(await make("a1")).toEqual({ state: "sent", made: [9101] });
+  });
+
   it("is known as its newest read has it, also when an older one ends later", async () => {
     let answer: (res: Response) => void = () => {};
     const slow = new Promise<Response>((resolve) => {
@@ -1759,7 +1795,7 @@ describe("a work item you open", () => {
     const move = { what: "state" as const, rev: 1, from: "Doing", to: "Done", comment: null, filled: [] };
     await expect(d.change(KEY, move)).rejects.toThrow(/#9012/);
     await expect(d.itemStates(KEY)).rejects.toThrow(/#9012/);
-    const tasks = { sprint: "Payments", children: [], tasks: [{ title: "Read it", hours: null }] };
+    const tasks = { sprint: "Payments", children: [], tasks: [{ title: "Read it", hours: null, who: null }] };
     await expect(d.createTasks(KEY, tasks)).rejects.toThrow(/#9012/);
     await d.item(KEY);
     expect(await d.itemStates(KEY)).toEqual([{ name: "Doing", category: "inProgress" }]);

@@ -24,7 +24,7 @@
 }
 .kd-split-row {
   display: grid;
-  grid-template-columns: var(--icon) minmax(0, 1fr) auto;
+  grid-template-columns: var(--icon) minmax(0, 1fr) auto auto;
   gap: var(--space-2);
   align-items: center;
   min-height: var(--control-md);
@@ -84,4 +84,45 @@
 .kd-split-hours input[type="text"] {
   width: var(--space-12);
   text-align: right;
+}
+.kd-split-made {
+  grid-column: 3 / -1;
+}
+.kd-split-who {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  width: calc(var(--space-16) * 2);
+  margin-left: var(--space-3);
+}
+/* As in the sprint under the sheet. */
+.kd-split-who > .kd-pulls-avatar {
+  background: var(--fg-3);
+}
+.kd-split-who > select {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: var(--control-md);
+  padding: 0 var(--space-1);
+  border: var(--rule) solid transparent;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-overflow: ellipsis;
+  appearance: none;
+  field-sizing: content;
+}
+.kd-split-who > select > option {
+  background: var(--surface-raised);
+}
+.kd-split-who > select:hover:enabled {
+  border-color: var(--line-control);
+}
+.kd-split-who > select:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.kd-split-row[data-off] .kd-split-who > select {
+  color: var(--fg-2);
 }

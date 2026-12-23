@@ -14,6 +14,7 @@ import type {
   Team,
   TeamChoice,
   TeamChoices,
+  Teammate,
 } from "./protocol.js";
 
 const API = "api-version=7.1";
@@ -449,12 +450,29 @@ export async function readSprint(
   return { sprints, sprint: { ...sprint, days, stillBefore: stillBefore(calendar, today), columns, items } };
 }
 
+const membersUrl = (team: Team) =>
+  `${orgUrl(team.organization)}/_apis/projects/${at(team.projectId)}/teams/${at(team.id)}/members?$top=${MOST_TEAMS}&${API}`;
+
+/** The people in a team by name; `account` is what a work item is assigned to them by. */
+export async function membersOf(
+  team: Team,
+  auth: string,
+  get: typeof fetch,
+): Promise<(Teammate & { account: string })[]> {
+  const members = listOf(await getJson(membersUrl(team), auth, get), "value", "team members");
+  return members
+    .flatMap(({ identity }) => {
+      // A group in the team can't have a task.
+      if (!isObject(identity) || identity.isContainer === true) return [];
+      const { id, displayName: name, uniqueName: account } = identity;
+      if (typeof id !== "string" || typeof name !== "string" || typeof account !== "string") return [];
+      return [{ id, name, account, ...avatarOf(team.organization, identity) }];
+    })
+    .toSorted((a, b) => a.name.localeCompare(b.name));
+}
+
 async function aboutTeam(team: Team, auth: string, get: typeof fetch) {
-  const members = `${orgUrl(team.organization)}/_apis/projects/${at(team.projectId)}/teams/${at(team.id)}/members`;
-  const [sprints, people] = await Promise.all([
-    iterationsOf(team, auth, get),
-    getJson(`${members}?$top=${MOST_TEAMS}&${API}`, auth, get),
-  ]);
+  const [sprints, people] = await Promise.all([iterationsOf(team, auth, get), getJson(membersUrl(team), auth, get)]);
   return { sprint: currentOf(sprints)?.name ?? null, people: listOf(people, "value", "team members").length };
 }
 

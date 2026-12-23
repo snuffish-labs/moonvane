@@ -37,7 +37,7 @@ function useUltrawide(): boolean {
 }
 
 export type Sending = {
-  items: Pick<ItemsBridge, "read" | "states" | "sprints" | "move" | "edit" | "split" | "createTasks">;
+  items: Pick<ItemsBridge, "read" | "states" | "sprints" | "move" | "edit" | "split" | "teammates" | "createTasks">;
   /** A task may have moved, or be new. */
   onSent: () => void;
   onLate: (why: string) => void;
