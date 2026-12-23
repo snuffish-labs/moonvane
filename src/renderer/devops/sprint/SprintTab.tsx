@@ -223,6 +223,7 @@ export function SprintPage(props: {
           })
         }
         organization={team.organization}
+        readAt={state.at}
         sending={{ ...sending, onSent: onReadNow }}
         elsewhere={
           <div className="kd-sprint-fixes">

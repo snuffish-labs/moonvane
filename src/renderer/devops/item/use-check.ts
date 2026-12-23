@@ -47,7 +47,7 @@ const asks = new Map<string, Asked>();
 export function useCheck(
   { organization, id }: WorkItemKey,
   known: KnownItem | null,
-  items: ItemsBridge,
+  items: Pick<ItemsBridge, "check">,
   onFound: (check: CriteriaCheck) => void,
 ): Checked | null {
   const at = `${organization}/${id}`;

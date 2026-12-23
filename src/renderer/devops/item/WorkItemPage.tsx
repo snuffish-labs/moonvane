@@ -74,7 +74,12 @@ const done = (items: NearItem[]) => items.filter((i) => i.category === "finished
  * The item as it was last read, then as it is now, asked for after `wait` ms and again for a new `listRead`; `error` is
  * why the last read failed.
  */
-export function useItem({ organization, id }: WorkItemKey, items: ItemsBridge, wait = 0, listRead = "") {
+export function useItem(
+  { organization, id }: WorkItemKey,
+  items: Pick<ItemsBridge, "known" | "read" | "check">,
+  wait = 0,
+  listRead = "",
+) {
   const [known, setKnown] = useState<KnownItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [times, setTimes] = useState(0);
@@ -139,7 +144,7 @@ const SAYS: Record<CriterionCheck["state"], string> = {
 };
 
 /** Its word stands at the end of the row, so the ring says nothing. */
-function CriterionRing({ state }: { state: CriterionCheck["state"] }) {
+export function CriterionRing({ state }: { state: CriterionCheck["state"] }) {
   if (state === "met" || state === "notStarted")
     return <StatusRing state={state === "met" ? "done" : "idle"} size={16} />;
   return (

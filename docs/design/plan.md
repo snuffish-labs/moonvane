@@ -1059,7 +1059,7 @@ fix what differs ([#1264](https://github.com/snuffish-labs/moonvane/issues/1264)
 - ✓ **VC10.** Offer the next sprint, the finder and *All items* where a sprint is empty or a team has none (boards
   *sprint-empty* and *sprint-none*) ([#1293](https://github.com/snuffish-labs/moonvane/issues/1293))
 
-- **VC11.** Show the picked task beside the sprint board (board *sprint-board*)
+- ✓ **VC11.** Show the picked task beside the sprint board (board *sprint-board*)
   ([#1294](https://github.com/snuffish-labs/moonvane/issues/1294))
 
 ## Azure DevOps out of main

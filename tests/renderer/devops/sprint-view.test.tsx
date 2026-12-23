@@ -165,7 +165,7 @@ async function show(...answers: (SprintRead | Error)[]) {
   const claude = { sessions: [], onStart: vi.fn(), onSession: vi.fn() };
   const items = {
     known: vi.fn(async (): Promise<KnownItem | null> => null),
-    read: vi.fn((): Promise<WorkItemDetails> => new Promise(() => {})),
+    read: vi.fn((_: { id: number }): Promise<WorkItemDetails> => new Promise(() => {})),
     start: vi.fn(),
     picture: vi.fn(),
     organizations: vi.fn(),
@@ -840,6 +840,56 @@ it("shows every column beside the others in an ultrawide window, what is done to
   await press("b");
   expect(tasksIn("Released")).toEqual(["Task 13"]);
   expect(screen.queryByRole("button", { name: "Released 1, show them" })).toBeNull();
+});
+
+it("shows the picked task beside the board in a wide window, with what it is for, and moves it from there", async () => {
+  vi.stubGlobal("matchMedia", windowOf(true));
+  const { items, onStart } = await show(readOf(boardSprint()));
+  const said = (text: string) => ({ format: "markdown" as const, text });
+  const story = { ...{ organization: "shop", id: 1, type: "Story", title: "Fewer lost orders" }, assigned: null };
+  const parent = {
+    ...story,
+    state: "Active",
+    category: "inProgress" as const,
+    criteria: said("- One email\n- No double charge"),
+  };
+  items.read.mockImplementation(async ({ id }) =>
+    details(id, { description: said(`What ${id} says`), related: { parent, children: [], beside: [] } }),
+  );
+  await press("b");
+  const panel = screen.getByRole("complementary", { name: "#11" });
+  expect(await within(panel).findByText("What 11 says")).toBeTruthy();
+  const wanted = within(panel).getByRole("list", { name: "What it has to make true" });
+  expect(
+    within(wanted)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent),
+  ).toEqual(["One email", "No double charge"]);
+  fireEvent.click(within(panel).getByRole("button", { name: /^Start with Claude/ }));
+  expect(onStart).toHaveBeenLastCalledWith({ organization: TEAM.organization, id: 11 });
+  // Move is there alone, not on the card too.
+  expect(screen.getAllByRole("button", { name: /^Move/ })).toEqual([
+    within(panel).getByRole("button", { name: /^Move/ }),
+  ]);
+  items.states.mockResolvedValue([{ name: "In test", category: "inProgress" }]);
+  await press("m");
+  fireEvent.click(await screen.findByRole("menuitem", { name: /In test/, hidden: true }));
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "Move #11 to In test" })).getByRole("button", { name: /^Cancel/ }),
+  );
+  act(() => screen.getByRole("button", { name: "Task 12" }).focus());
+  expect(await screen.findByText("What 12 says")).toBeTruthy();
+  expect(screen.queryByRole("complementary", { name: "#11" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Fewer lost orders" }));
+  expect(await screen.findByText("What 1 says")).toBeTruthy();
+});
+
+it("says why the picked task couldn't be read beside the board", async () => {
+  vi.stubGlobal("matchMedia", windowOf(true));
+  const { items } = await show(readOf(boardSprint()));
+  items.read.mockRejectedValue(new Error("Azure DevOps answered 500"));
+  await press("b");
+  expect(await screen.findByText("Couldn't read what it says: Azure DevOps answered 500")).toBeTruthy();
 });
 
 it("has Claude suggest the tasks of an item that has none, with T or its button, and comes back to it", async () => {

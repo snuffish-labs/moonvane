@@ -44,9 +44,11 @@ const DONE = "done";
 /** `change` goes on what is newest: a click and the focus it moves can come before the view draws again. */
 type At = {
   organization: string;
+  /** When the sprint was read. */
+  readAt: string;
   place: Place;
   onPlace: (change: (was: Place) => Partial<Place>) => void;
-  onOpen: (work: SprintWork) => void;
+  onOpen: (work: Pick<SprintWork, "id" | "title">) => void;
 };
 /** A chevron and the type's icon stand before the title. */
 export const MARK = "calc(var(--ring-md) * 2 + var(--space-3))";

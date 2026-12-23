@@ -20,28 +20,31 @@ import type { Place } from "../place.js";
 import { boardOf, type Column } from "./board-columns.js";
 import { asksFor } from "./keys.js";
 import { TaskCard } from "./TaskCard.js";
+import { TaskPanel } from "./TaskPanel.js";
 import "./board.css";
 
 const isOffline = (err: unknown) => errorText(err) === UNREACHABLE;
 
 /** From here on every column stands beside the others, and what is done shows. */
 const ULTRAWIDE = "(min-width: 2200px)";
+/** From here on the picked task stands beside the columns. */
+const BESIDE = "(min-width: 1440px)";
 
-function useUltrawide(): boolean {
-  const [wide, setWide] = useState(() => window.matchMedia(ULTRAWIDE).matches);
+function useWindow(width: string): boolean {
+  const [wide, setWide] = useState(() => window.matchMedia(width).matches);
   useEffect(() => {
-    const query = window.matchMedia(ULTRAWIDE);
+    const query = window.matchMedia(width);
     const changed = () => setWide(query.matches);
     query.addEventListener("change", changed);
     return () => query.removeEventListener("change", changed);
-  }, []);
+  }, [width]);
   return wide;
 }
 
 export type Sending = {
   items: Pick<
     ItemsBridge,
-    "read" | "known" | "states" | "sprints" | "move" | "edit" | "split" | "teammates" | "createTasks"
+    "read" | "known" | "check" | "states" | "sprints" | "move" | "edit" | "split" | "teammates" | "createTasks"
   >;
   /** A task may have moved, or be new. */
   onSent: () => void;
@@ -66,7 +69,8 @@ type Shown = {
   picked: string | undefined;
   onPick: (id: number) => void;
   onOpen: (task: SprintWork) => void;
-  move: (id: number) => ReactNode;
+  /** What moves a task, on its card; null while the panel has it. */
+  move: ((id: number) => ReactNode) | null;
 };
 
 function ColumnTile({ name, groups, count, organization, picked, onPick, onOpen, move }: Column & Shown) {
@@ -91,7 +95,7 @@ function ColumnTile({ name, groups, count, organization, picked, onPick, onOpen,
                   organization={organization}
                   task={t}
                   picked={String(t.id) === picked}
-                  move={String(t.id) === picked && move(t.id)}
+                  move={String(t.id) === picked && move?.(t.id)}
                   onFocus={() => onPick(t.id)}
                   onOpen={() => {
                     onPick(t.id);
@@ -113,7 +117,8 @@ function onBoardKey(e: KeyboardEvent<HTMLElement>): void {
   if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
   if (e.key === "m" && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
     e.preventDefault();
-    e.currentTarget.querySelector<HTMLElement>(".kd-board-move > button")?.click();
+    // On its card, or in the panel beside the columns.
+    e.currentTarget.parentElement?.querySelector<HTMLElement>(".kd-board-move > button")?.click();
     return;
   }
   const asked = asksFor(e);
@@ -140,17 +145,21 @@ export function Board(props: {
   lead: string;
   place: Place;
   onPlace: (change: (was: Place) => Partial<Place>) => void;
-  onOpen: (task: SprintWork) => void;
+  onOpen: (item: Pick<SprintWork, "id" | "title">) => void;
   sending: Sending;
+  readAt: string;
 }) {
-  const { organization, sprint, items, mine, group, lead, place, onPlace, onOpen, sending } = props;
-  const wide = useUltrawide();
+  const { organization, sprint, items, mine, group, lead, place, onPlace, onOpen, sending, readAt } = props;
+  const beside = useWindow(BESIDE);
+  const wide = useWindow(ULTRAWIDE);
   const board = useRef<HTMLDivElement>(null);
   const doneShown = wide || place.doneShown;
   const { open, done, bare } = boardOf(sprint.columns, items, { mine, group });
   const shown = doneShown ? [...open, ...done] : open;
-  const ids = shown.flatMap((c) => c.groups.flatMap((g) => g.tasks.map((t) => String(t.id))));
+  const tasks = shown.flatMap((c) => c.groups.flatMap((g) => g.tasks));
+  const ids = tasks.map((t) => String(t.id));
   const picked = place.picked !== null && ids.includes(place.picked) ? place.picked : ids[0];
+  const task = beside && tasks.find((t) => String(t.id) === picked);
   const folded = done.reduce((sum, c) => sum + c.count, 0);
   const title = done.length === 1 ? done[0]?.name : "Done";
   const toPicked = useCallback(
@@ -175,6 +184,21 @@ export function Board(props: {
     onLate: sending.onLate,
     onClosed: toPicked,
   });
+  const move = (id: number) => (
+    <MoveTask
+      items={sending.items}
+      load={() =>
+        sending.items.read({ organization, id }).catch(async (err: unknown) => {
+          // Without network it moves from what was last read of it, and Azure DevOps refuses it if that is old.
+          const known = isOffline(err) ? await sending.items.known({ organization, id }) : null;
+          if (known) return known.item;
+          throw err;
+        })
+      }
+      onPick={ask}
+      onClosed={toPicked}
+    />
+  );
   const [first, ...middle] = open;
   const tile = (c: Column) => (
     <ColumnTile
@@ -184,21 +208,7 @@ export function Board(props: {
       picked={picked}
       onPick={(id) => onPlace(() => ({ picked: String(id) }))}
       onOpen={onOpen}
-      move={(id) => (
-        <MoveTask
-          items={sending.items}
-          load={() =>
-            sending.items.read({ organization, id }).catch(async (err: unknown) => {
-              // Without network it moves from what was last read of it, and Azure DevOps refuses it if that is old.
-              const known = isOffline(err) ? await sending.items.known({ organization, id }) : null;
-              if (known) return known.item;
-              throw err;
-            })
-          }
-          onPick={ask}
-          onClosed={toPicked}
-        />
-      )}
+      move={task ? null : move}
     />
   );
   const showDone = () => {
@@ -240,6 +250,15 @@ export function Board(props: {
               </button>
             )}
       </div>
+      {task && (
+        <TaskPanel
+          key={task.id}
+          {...{ organization, task, readAt, onOpen }}
+          items={sending.items}
+          move={move(task.id)}
+          onRest={toPicked}
+        />
+      )}
       {sheet}
     </>
   );

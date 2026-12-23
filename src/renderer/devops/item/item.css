@@ -356,7 +356,7 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.kd-item-broke {
+.kd-item-broke.kd-item-line > svg {
   color: var(--error);
 }
 .kd-item-line > :is(svg, .kd-ring) {
