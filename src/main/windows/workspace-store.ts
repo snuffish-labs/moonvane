@@ -22,7 +22,7 @@ import {
 } from "../../shared/workspaces.js";
 import { modelOf, modeOf, projectFolder } from "../app/shell.js";
 import type { HandoffLink } from "../plans/handoffs.js";
-import type { OpenSession, ReviewPull, Sessions } from "../sessions/sessions.js";
+import type { OpenSession, ReviewPull, Sessions, StartsWith } from "../sessions/sessions.js";
 
 /** The file: the sessions, and the sidebar's workspaces naming them by their place in that list (decision 0026). */
 type OpenSessions = { sessions: OpenSession[]; workspaces: SavedWorkspace[] };
@@ -160,7 +160,8 @@ export class WorkspaceStore {
       Promise.all([...back.map((s) => s.back), ...more]).then(() => failures);
     if (!opts.dir) return { first: back[0]?.id ?? null, failures: settled() };
     const cwd = projectFolder(opts.dir, opts.baseDir);
-    const there = back.find((s) => s.cwd === cwd);
+    // A coordinator there can't work in the folder, so it is no session to open the launch on.
+    const there = back.find((s, i) => s.cwd === cwd && !saved.sessions[i]?.coordinator);
     if (there) {
       // Should it not come back, the launch folder gets a new session all the same.
       const fresh = there.back.then((ok) =>
@@ -259,6 +260,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     head = null,
     push = null,
     item: from = null,
+    coordinator = null,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -286,7 +288,15 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     head,
     push: pushOf(push, file),
     item: fromItemOf(from),
+    coordinator: startsWithOf(coordinator, file),
   };
+}
+
+/** What a coordinator's sessions start with; files written before coordinators, and every other session, have none. */
+function startsWithOf(value: unknown, file: string): StartsWith | null {
+  if (value === null) return null;
+  if (!isObject(value)) throw new Error(`${file}: a session's coordinator is not one`);
+  return { mode: modeOf(value.mode), model: modelOf(value.model) };
 }
 
 /** The pull request a session reviews (decision 0050), or your own it works on (decision 0054); null for neither. */

@@ -25,14 +25,14 @@ export class DoneChecks {
 
   constructor(private opts: DoneChecksOptions) {}
 
-  /** Reads each done session that hasn't been read since it was marked. */
+  /** Reads each done session that hasn't been read since it was marked; a coordinator has no work to check. */
   look(): void {
-    for (const s of this.opts.sessions()) if (s.done && s.checked === undefined) this.ask(s.id);
+    for (const s of this.opts.sessions()) if (s.done && !s.coordinator && s.checked === undefined) this.ask(s.id);
   }
 
   /** A session's turn ended: in it, a done session may have edited or run tests. */
   turnEnded(id: string): void {
-    if (this.opts.sessions().some((s) => s.id === id && s.done)) this.ask(id);
+    if (this.opts.sessions().some((s) => s.id === id && s.done && !s.coordinator)) this.ask(id);
   }
 
   private ask(id: string): void {

@@ -1401,7 +1401,7 @@ while you are away and tells you what needs you. It has tools for sessions and n
 to a session only under a word of yours. The boards are `CO-*` in [`boards`](boards), from the prototype approved on
 2026-12-23; tracking issue [#1333](https://github.com/snuffish-labs/moonvane/issues/1333), which says what can run side by side.
 
-- **CO1.** Start a coordinator from New session, board `CO-new`
+- ✓ **CO1.** Start a coordinator from New session, board `CO-new`
   ([#1335](https://github.com/snuffish-labs/moonvane/issues/1335)).
 
 - **CO2.** It proposes sessions, and you start them in worktrees, boards `CO-proposes` and `CO-session`

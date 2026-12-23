@@ -58,6 +58,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
 
+- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`); core's `coordinator.ts`. One session per repository that watches the others: start it, and answer what its tools ask from what main holds. [Sessions](#sessions)
+
 - **Workspaces.** `src/shared/workspaces.ts`, `src/main/windows/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
 
 - **Session port.** `src/main/sessions/main-sessions.ts` (`serveSessions`), `src/preload/preload.cts`; `packages/core/src/session/host-port.ts`. Connect the window to a session's host and serve session, workspace, folder, history, review, plan and handoff IPC. [The session port](#the-session-port)
@@ -151,6 +153,14 @@ asks no folder trust, refuses `set-mode`, and starts on Sonnet at low effort unl
 resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`) posts `coordinate` to main with an `ask` number and waits for the
 `coordinated` message with the same number, for at most 10 s. An error in it reaches Claude as a tool error, so main decides what each
 call may do.
+
+`Coordinators` (`src/main/coordinator/coordinator.ts`) keeps one per repository, by `repositoryOf` of the session's folder,
+with links followed. Its `start` gives the one there is once it runs (`Sessions.ensureRunning`), or a new one through
+`Sessions.start`, in the repository's own folder also when you picked a worktree of it. `answer` tells
+a coordinator of its own repository's sessions and refuses every other session that asks. A waiting card goes to it only as
+"card", never what the card would run. `Sessions` saves with a coordinator the mode and model its sessions start with. Where
+main asks git about a session, `hasWork` in `sessions.ts` leaves a coordinator out as it does a read-only one: it has no
+Review, work-left count or merge forecast, and `DoneChecks` skips it too.
 
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.

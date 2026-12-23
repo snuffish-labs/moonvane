@@ -595,6 +595,15 @@ describe("a session row's right-click menu", () => {
     expect(actions.runPlan).not.toHaveBeenCalled();
   });
 
+  it("has Hand off and Run as phases off on a coordinator", () => {
+    const { actions } = menuWin({ rows: oneRowEach([{ ...entry("a", "kladler"), coordinator: true }]) });
+    open("kladler");
+    for (const name of [/^Hand off/, /^Run as phases/])
+      expect(screen.getByRole("menuitem", { name }).getAttribute("aria-disabled")).toBe("true");
+    choose("Run as phases");
+    expect(actions.runPlan).not.toHaveBeenCalled();
+  });
+
   it("outlines the row it is open on and leaves it unselected", () => {
     menuWin();
     open("dotfiles");

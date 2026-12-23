@@ -288,7 +288,9 @@ export class SessionViews {
       if (this.archived.has(first.id)) first.failed(new Error("The session was archived"));
       else if (view?.snap.info.state === "stopped") first.failed(new Error("The session isn't running"));
       else if (view?.snap.info.state === "running") {
-        sendFirstTo(view.session, first, begun.has(first.id));
+        // One that ran already, as a repository's coordinator, may be in the middle of an answer.
+        const busy = view.session.getSnapshot().state.busy;
+        sendFirstTo(view.session, first, busy || begun.has(first.id));
         begun.add(first.id);
         first.sent();
       } else return true;
