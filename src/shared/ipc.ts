@@ -61,6 +61,7 @@ import type {
   WorkSearch,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, HandoffOutline, Hunk, StoredSurfaceDecision } from "@moonvane/core";
+import type { PlanDraft } from "@moonvane/core/plan";
 import type {
   AnswerMsg,
   PermissionMode,
@@ -76,6 +77,7 @@ import type { FeedbackReport, FeedbackSent } from "../main/feedback/feedback.js"
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PhaseDone } from "../main/plans/phase-checks.js";
 import type { OpenPlan, PastPlan, PlanView } from "../main/plans/plans.js";
+import type { PhaseEnding } from "../main/plans/saved-plans.js";
 import type { FollowAnswer, ItemFollow } from "../main/pulls/follows.js";
 import type { ChangedFile, ReviewScope } from "../main/sessions/review.js";
 import type { SessionFolder } from "../main/sessions/session-folder.js";
@@ -358,6 +360,13 @@ export type PlanBridge = {
     item?: SessionItem,
     file?: string | null,
   ): Promise<{ id: string; message: string } | null>;
+  /**
+   * Saves a plan written by hand as a new file in `cwd`'s `docs/plans/`, which git doesn't see, or over `file`, one this
+   * saved before; resolves with the file, for `run`.
+   */
+  save(cwd: string, draft: PlanDraft, file: string | null): Promise<string>;
+  /** What follows a phase of a plan in `cwd`: Settings' At the end of a phase, and whether git can keep a handoff. */
+  ending(cwd: string): Promise<PhaseEnding>;
   /** Calls `fn` with session `id`'s plan now, null when it runs none, then after each edit to the plan file. */
   watch(id: string, fn: (view: PlanView | null) => void): () => void;
   /**

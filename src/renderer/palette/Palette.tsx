@@ -127,22 +127,24 @@ export function Palette(props: {
             </span>
           ))}
         </div>
-        <div className="kd-palette-tabs" role="tablist" aria-label="Show">
-          {tabs.map(({ tab: t, count }) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              className="kd-palette-tab"
-              aria-selected={t === tab}
-              aria-controls="kd-palette-list"
-              tabIndex={-1}
-              onClick={() => pick(t)}
-            >
-              {t}
-              {count !== null && <span className="kd-palette-count"> {count}</span>}
-            </button>
-          ))}
+        <div className="kd-palette-tabs">
+          <div className="kd-palette-tablist" role="tablist" aria-label="Show">
+            {tabs.map(({ tab: t, count }) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                className="kd-palette-tab"
+                aria-selected={t === tab}
+                aria-controls="kd-palette-list"
+                tabIndex={-1}
+                onClick={() => pick(t)}
+              >
+                {t}
+                {count !== null && <span className="kd-palette-count"> {count}</span>}
+              </button>
+            ))}
+          </div>
           <Kbd keys="⇥" />
         </div>
         <div id="kd-palette-list" className="kd-palette-list" role="listbox" aria-label="Results">

@@ -383,6 +383,7 @@ function GalleryHome() {
       onStart={async () => undefined}
       openPlans={async () => []}
       onRunPlan={async () => undefined}
+      onNewPlan={() => undefined}
       onReview={async () => undefined}
       onContinue={async () => undefined}
       onResume={() => undefined}

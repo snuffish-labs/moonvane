@@ -35,18 +35,6 @@
   align-items: center;
   gap: var(--space-2);
 }
-/* In a window too narrow for one row, whole tabs go to the next one; a tab's name never breaks. */
-.kd-keys-scopes > .kd-segmented {
-  flex-wrap: wrap;
-}
-/* Each tab draws the rule on its left and top; the control's edge clips the outer ones. Tabs fill a row that wrapped. */
-.kd-keys-scopes .kd-segment {
-  flex-grow: 1;
-  margin: calc(-1 * var(--rule)) 0 0 calc(-1 * var(--rule));
-  border-top: var(--rule) solid var(--line-control);
-  border-left: var(--rule) solid var(--line-control);
-  white-space: nowrap;
-}
 .kd-keys-scopes > .kd-kbd {
   margin-left: auto;
 }

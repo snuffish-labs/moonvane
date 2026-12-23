@@ -113,7 +113,7 @@ const DEFAULT_PLANS = [join("docs", "plan.md"), "plan.md"];
 export const MAX_ASK_QUESTION = 16_384;
 
 /** Where the folder's other plans are, one Markdown file each. */
-const PLANS_FOLDER = join("docs", "plans");
+export const PLANS_FOLDER = join("docs", "plans");
 
 /** A plan with a phase left to do, as home's Run as phases lists it: its file, what it is called, and what is next. */
 export type OpenPlan = {
@@ -326,6 +326,11 @@ export class Plans {
     const folder = this.#deps.folder(cwd);
     const plans = await Promise.all((await planFiles(folder)).map((file) => openPlan(file, folder)));
     return plans.filter((plan) => plan !== null);
+  }
+
+  /** Whether a run of the plan `file` is kept, also once the file is gone. */
+  hasRun(file: string): boolean {
+    return this.#runs.some((run) => run.file === file);
   }
 
   /** What window session `id`'s plan strip shows (`plan:get`); null when it runs no phase of a plan. */

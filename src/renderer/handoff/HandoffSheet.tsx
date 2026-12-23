@@ -11,9 +11,9 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { elapsed } from "../chat/turn.js";
-import { MODELS, MODES } from "../home/choices.js";
 import { modKey } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
+import { type Next, StartsWith } from "./StartsWith.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -88,56 +88,6 @@ function tokensAbout(d: Draft): string {
 
 /** The file from the repository's root, as the board writes it: `docs/handoffs/checkout-rewrite/1-to-2.md`. */
 const inRepo = (file: string) => /docs[\\/]handoffs[\\/].*$/.exec(file)?.[0].replaceAll("\\", "/") ?? file;
-
-/** The next session's model and mode, as home offers them; null keeps the user's own. */
-type Next = { model: string | null; mode: PermissionMode | null };
-
-/** Next session (board 2): the model and mode it starts with, in the folder this session ran in. */
-function NextSession(props: { next: Next; defaultModel: string | null; tokens: string; set: (next: Next) => void }) {
-  const { next, defaultModel, tokens, set } = props;
-  return (
-    <section className="kd-handoff-next" aria-labelledby="kd-handoff-next">
-      <h3 id="kd-handoff-next" className="kd-handoff-caps">
-        Next session
-      </h3>
-      <div className="kd-handoff-chips">
-        <span className="kd-select">
-          <select
-            className="kd-handoff-chip"
-            aria-label="Model"
-            value={next.model ?? ""}
-            onChange={(e) =>
-              set({ ...next, model: MODELS.find((m) => (m.value ?? "") === e.target.value)?.value ?? null })
-            }
-          >
-            {MODELS.map((m) => (
-              <option key={m.label} value={m.value ?? ""}>
-                {m.value === null ? (defaultModel ?? m.label) : m.label}
-              </option>
-            ))}
-          </select>
-        </span>
-        <span className="kd-select">
-          <select
-            className="kd-handoff-chip"
-            aria-label="Mode"
-            value={next.mode ?? ""}
-            onChange={(e) => set({ ...next, mode: MODES.find((m) => m.value === e.target.value)?.value ?? null })}
-          >
-            <option value="">Your mode</option>
-            {MODES.map((m) => (
-              <option key={m.value} value={m.value}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </span>
-        <span className="kd-handoff-chip">Same folder</span>
-      </div>
-      <p className="kd-handoff-starts">Starts fresh with this handoff, {tokens}</p>
-    </section>
-  );
-}
 
 /** "212 passed · 1m": the last test run, how many passed if it said, and how long ago. */
 function testsText(tests: HandoffChecks["tests"]): string {
@@ -357,7 +307,15 @@ export function HandoffSheet(props: {
           {handoff && draft && (
             <Checks handoff={handoff}>
               {!readOnly && (
-                <NextSession next={next} defaultModel={defaultModel} tokens={tokensAbout(draft)} set={setNext} />
+                <StartsWith
+                  title="Next session"
+                  next={next}
+                  defaultModel={defaultModel}
+                  folder="Same folder"
+                  set={setNext}
+                >
+                  <p className="kd-handoff-starts">Starts fresh with this handoff, {tokensAbout(draft)}</p>
+                </StartsWith>
               )}
             </Checks>
           )}

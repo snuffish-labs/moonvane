@@ -17,6 +17,7 @@ import type { Waiting } from "../../src/shared/cards.js";
 import type { PastSession } from "../../src/shared/ipc.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, phaseHello as cartPhaseHello, endedHello, scrolledHello, yoursHello } from "./cart.js";
+import { brokenLabels } from "./labels.js";
 import { fourPulls, missingList, pullList, readingList } from "./pull-list-data.js";
 import { settingsStub } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
@@ -1200,6 +1201,17 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: { ...newSession, openPlans },
   },
   {
+    board: "PN-own",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Run as phases" }).click();
+      await p.getByRole("menuitem", { name: /^New plan/ }).waitFor();
+      await p.keyboard.press("n");
+      await p.getByText(/git-ignored$/).waitFor();
+    },
+    data: newSession,
+  },
+  {
     board: "C-queue",
     keys: ["Meta+0"],
     open: (p) => p.getByRole("heading", { name: "Needs you" }).waitFor(),
@@ -1915,6 +1927,7 @@ describe.each([
       });
       expect(scrolled).toBe(0);
       // The build alone too: `npm run docs:screenshots` takes the guide's pictures from here.
+      expect(await brokenLabels(page)).toEqual([]);
       const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
       const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
       await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
@@ -2249,6 +2262,7 @@ describe("an open pull request at other widths beside its board", () => {
         width > 2000 ? [1, 0] : [0, 1],
       );
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      expect(await brokenLabels(page)).toEqual([]);
       const build = await page.screenshot({ path: resolve(out, "build", `${board}-${mode}.png`) });
       const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
       await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`), width, height);
@@ -2280,6 +2294,7 @@ describe("the chat in a narrow window beside its board", () => {
       await windowReady(page);
       for (const key of wide.keys) await page.keyboard.press(key);
       await wide.open(page);
+      expect(await brokenLabels(page)).toEqual([]);
       const build = await page.screenshot();
       const render = readFileSync(resolve(boards, `CT-narrow-${mode}.png`));
       await sideBySide(page, `CT-narrow · ${mode}`, render, build, resolve(out, `CT-narrow-${mode}.png`), 900);
@@ -2416,6 +2431,7 @@ describe("the Settings boards beside the build", () => {
       await page.evaluate("document.fonts.ready");
       await page.getByRole("button", { name: section, exact: true }).click();
       await page.getByRole("heading", { level: 1, name: section }).waitFor();
+      expect(await brokenLabels(page)).toEqual([]);
       const build = await page.screenshot();
       const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
       await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`));
@@ -2569,6 +2585,7 @@ describe("the mocha-only boards beside the build", () => {
       await windowReady(page);
       for (const key of keys) await page.keyboard.press(key);
       await open(page);
+      expect(await brokenLabels(page)).toEqual([]);
       const build = await page.screenshot({ path: resolve(out, "build", `${board}-mocha.png`) });
       const render = readFileSync(resolve(boards, `${board}-mocha.png`));
       await sideBySide(page, `${board} · mocha`, render, build, resolve(out, `${board}-mocha.png`));

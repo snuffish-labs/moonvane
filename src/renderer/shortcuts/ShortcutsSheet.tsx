@@ -1,10 +1,12 @@
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useState } from "react";
+import type { KeyMap } from "../../shared/key-map.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { findShortcuts, type ShortcutGroup, type ShortcutScope } from "../keys.js";
+import type { ShortcutScope } from "../keys.js";
 import { stepTabs } from "../tabs.js";
+import { findShortcuts, type SessionKey, type ShortcutGroup, shortcutGroups } from "./shortcut-groups.js";
 import "./shortcuts.css";
 
 /**
@@ -13,12 +15,17 @@ import "./shortcuts.css";
  * MoonVane's window mounts it while open, so each open starts afresh.
  */
 export function ShortcutsSheet(props: {
-  groups: readonly ShortcutGroup[];
+  mac: boolean;
+  /** The session view's own keys. */
+  session: readonly SessionKey[];
+  /** The key map, for the leader, hint and command line keys as bound. */
+  keys: KeyMap;
   scope: ShortcutScope;
   onKeyboardSettings: () => void;
   onClose: () => void;
 }) {
-  const { groups, onKeyboardSettings, onClose } = props;
+  const { onKeyboardSettings, onClose } = props;
+  const groups = shortcutGroups(props.mac, props.session, props.keys);
   const [scope, setScope] = useState<ShortcutGroup["title"]>(props.scope);
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";

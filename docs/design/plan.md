@@ -1346,7 +1346,7 @@ to a running plan: Claude drafts the phases, you edit them, and phase 1 starts. 
 - ✓ **PN1.** Run as phases on home is a menu of the folder's unfinished plans, or any other plan file, board `PN-menu`
   ([#1311](https://github.com/snuffish-labs/moonvane/issues/1311)).
 
-- **PN2.** The New plan sheet: write a plan's phases and steps by hand, save it or start phase 1, board *Written by hand*
+- ✓ **PN2.** The New plan sheet: write a plan's phases and steps by hand, save it or start phase 1, board `PN-own`
   ([#1312](https://github.com/snuffish-labs/moonvane/issues/1312)).
 
 - **PN3.** Claude drafts the phases from a goal, boards *The goal*, *Claude drafts* and *The draft*

@@ -110,6 +110,7 @@
 
 .kd-stage-tab {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
@@ -126,6 +127,11 @@
   border-color: var(--accent);
   color: var(--fg);
   font-weight: 600;
+}
+/* Claude names these; one too long for the stage is cut, with the whole name on hover. */
+.kd-stage-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .kd-stage-tab-streaming {
   border-style: dashed;

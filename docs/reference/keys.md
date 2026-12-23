@@ -1,7 +1,7 @@
 # Keyboard shortcuts
 
-Every key MoonVane's window answers to, from `shortcutGroups` in `src/renderer/keys.ts`, the same list the window's
-`?` sheet shows. How to use them is in [Use the keyboard](../guide/use-the-keyboard.md).
+Every key MoonVane's window answers to, from `shortcutGroups` in `src/renderer/shortcuts/shortcut-groups.ts`, the same
+list the window's `?` sheet shows. How to use them is in [Use the keyboard](../guide/use-the-keyboard.md).
 
 Keys are written for the Mac; on Linux, Ctrl stands in for ⌘, and ⌥⌘J is Ctrl+Alt+J. `:` and `?` work however your
 layout types them, Option included (Swerty on a Mac types its punctuation with ⌥).
@@ -104,6 +104,10 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⇧⌘E | Go on with the session in a terminal |
 | ⌘S | Save the handoff, in the handoff sheet |
 | ⌘↵ | Start the next session, in the handoff sheet |
+| ⌥↵ | Add a phase, in the New plan sheet |
+| ⌥↑ / ⌥↓ | Move the phase, in the New plan sheet |
+| ⌘S | Save the plan, in the New plan sheet |
+| ⌘↵ | Start phase 1, in the New plan sheet |
 | ⌘. | Stop every running subagent, in the subagents panel |
 | ⌘⌫ | Archive the session |
 | ↵ | Send the message |

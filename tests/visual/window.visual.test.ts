@@ -23,6 +23,8 @@ import type { PastDecision, PastSession } from "../../src/shared/ipc.js";
 import { details } from "../renderer/devops/work-item-details.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
+import { brokenLabels } from "./labels.js";
+import { pullList } from "./pull-list-data.js";
 
 /**
  * Opens the built main window (`npm run build`'s dist/renderer) in Chromium at 1440×900 with no session running and
@@ -317,13 +319,13 @@ describe.each([
     };
     await page.addInitScript(installBridge, data);
     const issues: string[] = [];
-    const spilled: string[] = [];
+    const broken: string[] = [];
     for (const view of VIEWS) {
       await page.goto(url);
       await windowReady(page);
       for (const key of view.keys) await page.keyboard.press(key);
       await view.open(page);
-      spilled.push(...(await spilledButtons(page)).map((b) => `${view.name}: ${b}`));
+      broken.push(...(await brokenLabels(page)).map((b) => `${view.name}: ${b}`));
       await page.screenshot({ path: resolve(shots, `window-${view.name}-${mode}.png`) });
       await page.addScriptTag({ content: axe.source });
       // A string script: tests typecheck without the DOM lib's window.axe.
@@ -339,21 +341,70 @@ describe.each([
     await page.close();
     expect(errors).toEqual([]);
     expect(issues).toEqual([]);
-    expect(spilled).toEqual([]);
+    expect(broken).toEqual([]);
   }, 90_000);
 });
 
-/**
- * Each shown button whose content doesn't fit in it, by its text: a button's height is fixed, so a label too long
- * for it spills out (issue 717).
- */
-function spilledButtons(page: Page): Promise<string[]> {
-  return page.$$eval(".kd-button", (buttons) =>
-    buttons
-      .filter((b) => b.clientWidth > 0 && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1))
-      .map((b) => b.textContent ?? ""),
-  );
-}
+describe("the palette's tabs", () => {
+  const open = async (page: Page) => {
+    await page.addInitScript(installBridge, {
+      past,
+      sessions: [],
+      waiting: [],
+      inbox: { state: "synced", at: new Date(now).toISOString(), pulls: pullList(now), failures: [], error: null },
+      work: {
+        state: "synced",
+        at: new Date(now).toISOString(),
+        items: [workItem(9012, "User Story", "Active", "inProgress", 2)],
+        failures: [],
+        error: null,
+        signInRefused: false,
+        offline: false,
+        next: null,
+      },
+      diffs: [],
+    } satisfies BridgeData);
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("Meta+k");
+    await page.getByRole("tab", { name: "Work items" }).waitFor();
+  };
+  const rows = (page: Page) =>
+    page.getByRole("tab").evaluateAll((tabs) => new Set(tabs.map((t) => (t as HTMLElement).offsetTop)).size);
+
+  it.each([
+    { width: 1440, mode: "mocha", rows: 1 },
+    { width: 1440, mode: "latte", rows: 1 },
+    { width: 520, mode: "mocha", rows: 2 },
+  ] as const)("keep each name on one line in a window $width wide in $mode", async ({ width, mode, rows: most }) => {
+    const page = await browser.newPage({
+      viewport: { width, height: 900 },
+      colorScheme: mode === "mocha" ? "dark" : "light",
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    await open(page);
+    // Every tab there is, with Pull requests and Work items synced.
+    expect(await page.getByRole("tab").allTextContents()).toEqual([
+      "All",
+      "Needs you",
+      "Sessions",
+      "Screens and decisions",
+      "Pull requests",
+      "Work items",
+      "Commands",
+      "Settings",
+    ]);
+    expect(await rows(page)).toBe(most);
+    expect(await brokenLabels(page)).toEqual([]);
+    await page.screenshot({ path: resolve(shots, `window-palette-tabs-${width}-${mode}.png`) });
+    // A count on each tab makes them wider.
+    await page.locator(".kd-palette-find").fill("e");
+    await page.getByRole("tab", { name: /^All \d/ }).waitFor();
+    expect(await brokenLabels(page)).toEqual([]);
+    await page.close();
+  });
+});
 
 describe("the shortcuts sheet's scope tabs", () => {
   /** How many rows the tabs take, how many lines their tallest name takes, and how far the ⇥ chip is past the keys. */
@@ -1773,6 +1824,13 @@ describe("a review session", () => {
     await page.setViewportSize({ width: 2560, height: 900 });
     await rail.waitFor();
     await review.locator(".kd-pull-progress").waitFor();
+    // In the narrowest pane, the review's tabs that don't fit go to a second row.
+    await page.setViewportSize({ width: 960, height: 900 });
+    await review.and(page.locator("[data-narrow]")).waitFor();
+    const tabs = await review.getByRole("tab").all();
+    expect(new Set(await Promise.all(tabs.map(async (t) => (await t.boundingBox())?.y))).size).toBe(2);
+    expect(await brokenLabels(page)).toEqual([]);
+    await page.screenshot({ path: resolve(shots, "review-split-narrowest.png") });
     await page.close();
     expect(errors).toEqual([]);
   }, 30_000);
@@ -2183,7 +2241,7 @@ describe("a surface in Needs you", () => {
         }),
       );
       expect(rows).toEqual(Array(4).fill({ inside: true, onTitleLine: true }));
-      expect(await spilledButtons(page)).toEqual([]);
+      expect(await brokenLabels(page)).toEqual([]);
       await page.addScriptTag({ content: axe.source });
       const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
       const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");

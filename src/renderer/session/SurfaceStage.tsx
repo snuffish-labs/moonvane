@@ -76,7 +76,9 @@ function StageSwitcher({
           className="kd-stage-tab"
           onClick={() => onSelect(s.id)}
         >
-          <span>{s.summary.title || s.id}</span>
+          <span className="kd-stage-tab-name" title={s.summary.title || s.id}>
+            {s.summary.title || s.id}
+          </span>
           {s.summary.confidence && <span className="kd-surf-badge">{s.summary.confidence}</span>}
         </button>
       ))}
@@ -89,7 +91,7 @@ function StageSwitcher({
           className="kd-stage-tab kd-stage-tab-streaming"
           onClick={() => onSelect(STREAMING_TAB_ID)}
         >
-          <span>{streaming.title || streaming.surfaceId || "Streaming…"}</span>
+          <span className="kd-stage-tab-name">{streaming.title || streaming.surfaceId || "Streaming…"}</span>
           <span className="kd-surf-badge">{streaming.committing ? "saving" : "live"}</span>
         </button>
       )}
@@ -275,7 +277,9 @@ function PinnedSurfaceDock({
               className="kd-stage-tab"
               onClick={() => onSelect(s.id)}
             >
-              <span>{s.summary.title || s.id}</span>
+              <span className="kd-stage-tab-name" title={s.summary.title || s.id}>
+                {s.summary.title || s.id}
+              </span>
             </button>
           ))}
         </div>

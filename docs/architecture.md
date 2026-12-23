@@ -74,7 +74,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Review.** `src/main/sessions/review.ts`; core's `diff.ts`. What Claude changed, from git snapshots. [Review](#review)
 
-- **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`; core's `plan.ts`, `handoff.ts`, `read-only.ts`. Run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
+- **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`, `src/main/plans/saved-plans.ts` (`SavedPlans`); core's `plan.ts`, `handoff.ts`, `read-only.ts`. Run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
 
 - **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
 
@@ -422,6 +422,13 @@ reads its phases with core's `readPlan`, and starts a session whose first messag
 `Plans` keeps which session runs which phase in `plans.json`, so a resumed session finds its run after a launch. It
 watches each active plan file's folder, since editors often save by replacing the file, and pushes the phases to the
 window on each change.
+
+**Writing a plan.** `SavedPlans` (`src/main/plans/saved-plans.ts`) saves what the New plan sheet sends. `moonvane.plan.save` checks
+the draft, turns it into Markdown with core's `planMarkdown`, which `readPlan` reads back as the same phases, and writes
+it to a new file in the folder's `docs/plans/`. It then adds that file to the `.git/info/exclude` of the repository the
+file is really in ([decision 0069](decisions/0069-where-written-plans-are-kept.md)). It writes over a file only if it
+saved that file itself since launch. `plan.run` starts phase 1 from it. `moonvane.plan.ending(cwd)` tells the sheet what
+`phaseEnd` is and whether the folder is in git, without which no handoff can be kept.
 
 **Checking a phase.** A phase ends when an edit ticks its last box or Claude calls `@moonvane/core`'s `phase_done` tool. `Plans` then
 runs two things concurrently so slow checks never hold up the next step: it checks the phase rather than taking
