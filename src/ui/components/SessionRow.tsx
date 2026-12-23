@@ -14,7 +14,8 @@ interface SessionRowProps {
   state: RingState;
   /** "Question", "Working", "Done"… shown with the age as "Question · 2m". */
   status: string;
-  age: string;
+  /** Absent where the status says all there is. */
+  age?: string | undefined;
   path: string;
   /** How a done session's work was checked: said after the status, in place of the age. */
   checked?: Checked | undefined;
@@ -145,7 +146,7 @@ function checkedWords(checked: Checked): string {
 
 interface StatusLineProps {
   status: string;
-  age: string;
+  age: string | undefined;
   /** A pull request's session: what it says shows whole, and a review's has no age. */
   pull?: boolean | undefined;
   own?: boolean | undefined;
@@ -157,7 +158,7 @@ export function StatusLine({ status, age, pull, own, checked }: StatusLineProps)
   if (!checked) {
     return (
       <span className="kd-session-status" data-wrap={pull || own || undefined}>
-        {pull ? status : `${status} · ${age}`}
+        {pull || age === undefined ? status : `${status} · ${age}`}
       </span>
     );
   }

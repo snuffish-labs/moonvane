@@ -429,6 +429,13 @@ body,
   .kd-workspace > .kd-session .kd-session-clash {
     display: none;
   }
+  /* A session a coordinator started stands under its row, its ring in that row's words' column. */
+  .kd-workspace-listed > .kd-session {
+    padding-left: calc(var(--space-3) + var(--ring-md) + var(--space-2));
+  }
+  .kd-workspace-listed > .kd-workspace-under {
+    padding-left: calc(var(--space-3) + 2 * (var(--ring-md) + var(--space-2)));
+  }
 }
 .kd-workspace-row {
   anchor-name: --kd-workspace;
@@ -645,9 +652,10 @@ body,
   font: var(--text-xs) / var(--leading-xs) var(--font-ui);
 }
 
-/* A session dragged over a row (WS4) joins it when dropped. */
+/* A session dragged over a row (WS4) joins it when dropped; over any of a coordinator's, the coordinator's shows it. */
 .kd-workspace[data-drop] > .kd-workspace-row,
-.kd-workspace[data-drop] > .kd-session {
+.kd-workspace[data-drop] > .kd-session,
+.kd-workspace-led[data-drop] > :first-child > .kd-session {
   outline: var(--focus-width) solid var(--pick);
   outline-offset: calc(var(--focus-width) * -1);
 }
@@ -1204,6 +1212,10 @@ body,
   .kd-sidebar .kd-session {
     grid-template-columns: var(--ring-md);
     justify-content: center;
+  }
+  /* With no room to indent them, a coordinator and its sessions are told from the next row by having no rule between. */
+  .kd-workspace-led > :not(:last-child) > .kd-session {
+    border-bottom-color: transparent;
   }
   /* Split is off: the shown session takes the whole stage, and the panes beside it wait out of sight. */
   .kd-workspace-panes,

@@ -5,6 +5,7 @@ import { ClashLines, PathLine, PullIcon, SessionRow, SinceLine, StatusLine } fro
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import type { SessionDrag } from "./drag.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
+import { isLed } from "./sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
 
 /** The order a row's ring picks from: what needs you first, as the status bar says it. */
@@ -80,6 +81,78 @@ function Under({ session, shown, vimKeys, actions }: UnderProps) {
   );
 }
 
+type KeyContext = Pick<WorkspaceRowProps, "vimKeys" | "actions" | "onPlace">;
+
+/**
+ * Whether the key was v, s or t, which places the row's session. Ahead of the window's listeners, so a view's own s
+ * (Needs you's Skip) doesn't take it too. Single letters, so they act only with Settings › Vim's Vim keys on, as j and
+ * k do.
+ */
+function places(session: string | null, e: KeyboardEvent, { vimKeys, onPlace }: KeyContext): boolean {
+  const key = vimKeys ? placeKeyOf(e) : null;
+  if (!key) return false;
+  e.preventDefault();
+  e.stopPropagation();
+  onPlace(session, key);
+  return true;
+}
+
+/** Whether the key was d, which opens what changed. A single letter, so it acts only with Vim keys on, as v, s and t do. */
+function diffs(s: SessionEntry, e: KeyboardEvent, { vimKeys, actions }: KeyContext): boolean {
+  if (!vimKeys || !diffKey(s, e)) return false;
+  e.preventDefault();
+  e.stopPropagation();
+  actions.diffSince(s.id);
+  return true;
+}
+
+interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd"> {
+  session: SessionEntry;
+  kbd: string | undefined;
+  /** It stands under its coordinator's row. */
+  listed?: boolean;
+  /** What makes the row take a dropped session. */
+  takes?: ReturnType<SessionDrag["target"]> & { "data-drop": boolean | undefined };
+}
+
+/** A session in a row of its own: alone in its workspace, or one of a coordinator's, which are always listed. */
+function PlainRow({ session, kbd, listed, takes, ...p }: PlainRowProps) {
+  const { selected, vimKeys, mac, actions, onSelect, drag, onPlace } = p;
+  const current = session.id === selected || session.earlierPhases?.some((e) => e.id === selected) === true;
+  return (
+    <RowMenu
+      className={listed ? "kd-workspace kd-workspace-listed" : "kd-workspace"}
+      session={session}
+      mac={mac}
+      vimKeys={vimKeys}
+      actions={actions}
+      onPlace={onPlace}
+      {...takes}
+      {...drag.source(session.id)}
+    >
+      <SessionRow
+        name={session.name}
+        state={session.ring}
+        status={session.status}
+        age={session.age}
+        path={session.path}
+        checked={session.checked}
+        since={session.since}
+        clashes={session.clashes}
+        workLeft={session.workLeft}
+        plan={session.earlierPhases !== undefined}
+        pull={session.pull === true}
+        own={session.own === true}
+        selected={current}
+        {...(kbd ? { kbd } : {})}
+        onSelect={() => onSelect(session.id)}
+        onKeyDown={(e) => diffs(session, e, p) || places(session.id, e, p)}
+      />
+      <Under session={session} shown={session.id === selected} vimKeys={vimKeys} actions={actions} />
+    </RowMenu>
+  );
+}
+
 /** A row's two-line words beside its ring or map: the focused session's name, the row's tag, a summary and a path. */
 function Words({ row, tag }: { row: WorkspaceEntry; tag: string }) {
   const more = row.sessions.length - 1;
@@ -121,7 +194,8 @@ function PaneMap({ row, onSelect }: { row: WorkspaceEntry; onSelect: (id: string
 /**
  * One row of WORKSPACES (board *Workspace · A*): a session alone as a session row; a group (one pane, several tabs)
  * with stacked rings; a split with its pane map. A row with several sessions slides its members out to the right
- * while the pointer or keyboard focus is on it; l or → steps into them, h, ← or Esc back.
+ * while the pointer or keyboard focus is on it; l or → steps into them, h, ← or Esc back. A coordinator's row lists
+ * them under it instead, always (board CO-working).
  */
 export function WorkspaceRow({
   row,
@@ -146,62 +220,21 @@ export function WorkspaceRow({
       () => ({ row: row.id }),
     ),
   };
-  // Ahead of the window's listeners, so a view's own s (Needs you's Skip) doesn't take it too.
-  // Single letters, so they act only with Settings › Vim's Vim keys on, as j and k do.
-  const place = (session: string | null, e: KeyboardEvent) => {
-    const key = vimKeys ? placeKeyOf(e) : null;
-    if (!key) return false;
-    e.preventDefault();
-    e.stopPropagation();
-    onPlace(session, key);
-    return true;
-  };
-  // A single letter, so it acts only with Vim keys on, as v, s and t do.
-  const diff = (s: SessionEntry, e: KeyboardEvent) => {
-    if (!vimKeys || !diffKey(s, e)) return false;
-    e.preventDefault();
-    e.stopPropagation();
-    actions.diffSince(s.id);
-    return true;
-  };
-  if (only) {
+  const plain = { selected, vimKeys, mac, actions, onSelect, drag, onPlace };
+  if (only) return <PlainRow session={only} {...plain} kbd={kbd} takes={takes} />;
+  if (isLed(row)) {
     return (
-      <RowMenu
-        className="kd-workspace"
-        session={only}
-        mac={mac}
-        vimKeys={vimKeys}
-        actions={actions}
-        onPlace={onPlace}
-        {...takes}
-        {...drag.source(only.id)}
-      >
-        <SessionRow
-          name={only.name}
-          state={only.ring}
-          status={only.status}
-          age={only.age}
-          path={only.path}
-          checked={only.checked}
-          since={only.since}
-          clashes={only.clashes}
-          workLeft={only.workLeft}
-          plan={only.earlierPhases !== undefined}
-          pull={only.pull === true}
-          own={only.own === true}
-          selected={current}
-          {...(kbd ? { kbd } : {})}
-          onSelect={() => onSelect(only.id)}
-          onKeyDown={(e) => diff(only, e) || place(only.id, e)}
-        />
-        <Under session={only} shown={only.id === selected} vimKeys={vimKeys} actions={actions} />
-      </RowMenu>
+      <section className="kd-workspace-led" aria-label={`${row.focus.name} and its sessions`} {...takes}>
+        {row.sessions.map((s, i) => (
+          <PlainRow key={s.id} session={s} {...plain} kbd={i === 0 ? kbd : undefined} listed={i > 0} />
+        ))}
+      </section>
     );
   }
   const split = row.panes.length > 1;
   // l steps into the members, which CSS shows while focus is in the row, at the session the row focuses.
   const into = (e: KeyboardEvent) => {
-    if (place(null, e) || (e.key !== "ArrowRight" && !(vimKeys && e.key === "l")) || !bare(e)) return;
+    if (places(null, e, plain) || (e.key !== "ArrowRight" && !(vimKeys && e.key === "l")) || !bare(e)) return;
     e.preventDefault();
     const members = self.current?.querySelectorAll<HTMLElement>(".kd-workspace-member");
     members?.[Math.max(0, row.sessions.indexOf(row.focus))]?.focus();
@@ -210,8 +243,7 @@ export function WorkspaceRow({
   const left = (e: FocusEvent) =>
     setWithin(e.relatedTarget instanceof Node && self.current?.contains(e.relatedTarget) === true);
   const back = (s: SessionEntry, e: KeyboardEvent) => {
-    const session = s.id;
-    if (diff(s, e) || place(session, e)) return;
+    if (diffs(s, e, plain) || places(s.id, e, plain)) return;
     const out = e.key === "ArrowLeft" || e.key === "Escape" || (vimKeys && e.key === "h");
     if (!out || !bare(e)) return;
     e.preventDefault();
