@@ -72,6 +72,7 @@ export const settingsStub = `(() => {
           stops: false,
         }),
         teams: async () => ({ teams, failures: [] }),
+        signOut: async () => 2,
       },
     },
   };

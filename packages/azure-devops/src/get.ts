@@ -3,7 +3,7 @@
 // No Electron import: callers pass `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
-import type { Pull } from "./protocol.js";
+import { type Pull, UNREACHABLE } from "./protocol.js";
 
 export type Json = Record<string, unknown>;
 
@@ -44,7 +44,7 @@ export class SignInRefused extends DevOpsRefused {
 /** No network, or none that reaches Azure DevOps. */
 export class Unreachable extends Error {
   constructor() {
-    super("MoonVane can't reach Azure DevOps");
+    super(UNREACHABLE);
   }
 }
 

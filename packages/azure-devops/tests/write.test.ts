@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mentionsIn } from "../src/mentions.js";
-import { statesFrom } from "../src/moves.js";
+import { statesFor, typeStates } from "../src/moves.js";
 import {
   type Edit,
   editOf,
@@ -602,14 +602,15 @@ it("knows where an item can go from its state, in the process's order", async ()
     return Response.json({ states, transitions });
   }) as typeof fetch;
   const story = { ...ITEM, type: "User Story", state: "Active" };
-  expect(await statesFrom(story, "Basic x", get)).toEqual([
+  const statesOf = async (item: typeof story) => statesFor(item, await typeStates(item, "Basic x", get));
+  expect(await statesOf(story)).toEqual([
     { name: "New", category: "proposed" },
     { name: "Active", category: "inProgress" },
     { name: "Closed", category: "finished" },
     { name: "Removed", category: "finished", removes: true },
   ]);
   expect(urls).toEqual(["https://dev.azure.com/shop/Pay%20ments/_apis/wit/workitemtypes/User%20Story?api-version=7.1"]);
-  await expect(statesFrom({ ...story, state: "Gone" }, "Basic x", get)).rejects.toThrow("Gone can go");
+  await expect(statesOf({ ...story, state: "Gone" })).rejects.toThrow("Gone can go");
 });
 
 describe("making tasks", () => {

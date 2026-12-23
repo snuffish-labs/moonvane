@@ -21,21 +21,33 @@ const typeUrl = ({ organization, project, type }: Typed) =>
 
 const objects = (value: unknown): Json[] => (Array.isArray(value) ? value.filter(isObject) : []);
 
-/** The states the item can move to and the one it is in, in the order the team's process has them. */
-export async function statesFrom(
-  item: Typed & { state: string },
-  auth: string,
-  get: typeof fetch,
-): Promise<StateChoice[]> {
-  const type = await getJson(`${typeUrl(item)}?${API}`, auth, get);
-  const allowed = isObject(type.transitions) ? type.transitions[item.state] : null;
-  if (!Array.isArray(allowed)) throw new Error(`Azure DevOps didn't say where a ${item.type} in ${item.state} can go`);
-  const next = new Set([item.state, ...objects(allowed).map(({ to }) => to)]);
-  return objects(type.states).flatMap(({ name, category }) =>
-    typeof name === "string" && next.has(name)
-      ? [{ name, category: CATEGORIES[String(category)] ?? null, ...(category === "Removed" && { removes: true }) }]
-      : [],
-  );
+/** The states of a type, in the order the team's process has them, and where each can go. */
+export type TypeStates = { states: StateChoice[]; next: Record<string, string[]> };
+
+/** Names a type in its project. */
+export const typeKey = ({ organization, project, type }: Omit<Typed, "id">) => `${organization}/${project}/${type}`;
+
+export async function typeStates(item: Typed, auth: string, get: typeof fetch): Promise<TypeStates> {
+  const { states, transitions } = await getJson(`${typeUrl(item)}?${API}`, auth, get);
+  const next = Object.entries(isObject(transitions) ? transitions : {}).map(([from, to]) => [
+    from,
+    objects(to).map((t) => String(t.to)),
+  ]);
+  return {
+    states: objects(states).flatMap(({ name, category }) =>
+      typeof name === "string"
+        ? [{ name, category: CATEGORIES[String(category)] ?? null, ...(category === "Removed" && { removes: true }) }]
+        : [],
+    ),
+    next: Object.fromEntries(next),
+  };
+}
+
+/** The states the item can move to and the one it is in. */
+export function statesFor({ type, state }: Typed & { state: string }, { states, next }: TypeStates): StateChoice[] {
+  const allowed = next[state];
+  if (!allowed) throw new Error(`Azure DevOps didn't say where a ${type} in ${state} can go`);
+  return states.filter(({ name }) => name === state || allowed.includes(name));
 }
 
 /** Azure DevOps's own words for the refusal, and the fields it wants filled in. */

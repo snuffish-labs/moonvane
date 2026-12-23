@@ -452,7 +452,9 @@ describe("serveDevOps IPC handlers", () => {
     ).toThrow();
 
     await handlers.get("devops:sign-out")?.(makeEvent("settings"));
-    expect(devOps.signOut).toHaveBeenCalledTimes(1);
+    expect(devOps.signOut).toHaveBeenLastCalledWith(0);
+    await handlers.get("devops:sign-out")?.(makeEvent("settings"), 2);
+    expect(devOps.signOut).toHaveBeenLastCalledWith(2);
 
     expect(await handlers.get("devops:teams")?.(makeEvent("settings"))).toEqual([]);
   });

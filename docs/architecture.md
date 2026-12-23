@@ -607,7 +607,9 @@ surely wasn't sent waits: one that got no answer is unsure, as above. Before eac
 isn't as you saw it, the change is held with what changed, and so are those after it to the same item; your own earlier
 change to it doesn't count, and what you approve while one still waits goes after it. An item that Azure DevOps fails on
 doesn't stop the others. One that MoonVane quit in the middle of is held as unsure, never sent again. They belong to
-the account that approved them, which is asked for before they go out.
+the account that approved them, which is asked for before they go out: signing out says how many wait before it drops
+them, and signing in as someone else is refused until then. The copy keeps where each type's states can go, so an item can
+be moved to another state without network.
 
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later

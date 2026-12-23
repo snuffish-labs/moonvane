@@ -1,7 +1,7 @@
 // A row of My work that nobody has touched for over a month (plan DO21, board my-untouched). It opens in place to ask
 // whether it is still yours to do, and to let go of it.
 
-import type { WorkItemRow } from "@moonvane/azure-devops/protocol";
+import { UNREACHABLE, type WorkItemRow } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, useRef, useState } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
@@ -41,7 +41,10 @@ export function useLetGo(props: {
     items,
     // Main moves only an item it has read with this sign-in, so Try again needs it read.
     onChanged: (item) => {
-      items.read(item).catch((err: unknown) => onLate(`Couldn't read #${item.id} again: ${errorText(err)}`));
+      items.read(item).catch((err: unknown) => {
+        // Without network the move waits, which the DevOps area shows.
+        if (errorText(err) !== UNREACHABLE) onLate(`Couldn't read #${item.id} again: ${errorText(err)}`);
+      });
     },
     onLate,
     onClosed,

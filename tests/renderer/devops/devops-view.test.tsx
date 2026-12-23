@@ -1,19 +1,21 @@
 // @vitest-environment jsdom
 
-import type {
-  Discussions,
-  ExplainedBuild,
-  FoundItem,
-  Move,
-  Moved,
-  SprintChoice,
-  StandUp,
-  StateChoice,
-  Work,
-  WorkItemDetails,
-  WorkItemKey,
-  WorkItemRow,
-  WorkTrouble,
+import {
+  type Discussions,
+  type ExplainedBuild,
+  type FoundItem,
+  type Move,
+  type Moved,
+  type SprintChoice,
+  type StandUp,
+  type StateChoice,
+  UNREACHABLE,
+  type Waits,
+  type Work,
+  type WorkItemDetails,
+  type WorkItemKey,
+  type WorkItemRow,
+  type WorkTrouble,
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
@@ -622,6 +624,7 @@ const OLD_ITEM = details(4, {
 /** An old item, open in place, as the item it is read as says, with the moves that were sent. */
 async function openedOld(over: Partial<WorkItemDetails> = {}) {
   const details = { ...OLD_ITEM, ...over };
+  const onError = vi.fn();
   const items = {
     ...ITEMS,
     read: vi.fn(async () => details),
@@ -638,12 +641,13 @@ async function openedOld(over: Partial<WorkItemDetails> = {}) {
         { kind: "backlog", name: "Backlog", path: "Payments" },
       ],
     ),
-    move: vi.fn(async (_: WorkItemKey, __: Move): Promise<Moved> => ({ state: "sent" })),
+    move: vi.fn(async (_: WorkItemKey, __: Move): Promise<Moved | Waits> => ({ state: "sent" })),
   };
   render(
     <View
       {...OTHERS}
       items={items}
+      onError={onError}
       now={NOW}
       onReadNow={vi.fn()}
       onSignIn={vi.fn()}
@@ -653,7 +657,7 @@ async function openedOld(over: Partial<WorkItemDetails> = {}) {
   const row = () => screen.getByRole("button", { name: "Item 4" });
   act(() => row().focus());
   fireEvent.keyDown(row(), { key: "l" });
-  return { items, row };
+  return { items, row, onError };
 }
 
 it("moves an old item to the backlog or closes it, only once its sheet is sent", async () => {
@@ -676,6 +680,18 @@ it("moves an old item to the backlog or closes it, only once its sheet is sent",
   expect(await screen.findByRole("dialog", { name: "Move #4 to Done" })).toBeTruthy();
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   expect(items.move).toHaveBeenCalledTimes(1);
+});
+
+it("closes the sheet of an old item whose move waits for a connection, without an error", async () => {
+  const { items, row, onError } = await openedOld();
+  fireEvent.keyDown(row(), { key: "b" });
+  const sheet = await screen.findByRole("dialog", { name: "Move #4 to Backlog" });
+  items.move.mockResolvedValue({ state: "waits" });
+  items.read.mockRejectedValue(new Error(UNREACHABLE));
+  fireEvent.click(within(sheet).getByRole("button", { name: /^Send 2 changes/ }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(items.read).toHaveBeenCalledTimes(2);
+  expect(onError).not.toHaveBeenCalled();
 });
 
 it("says in the row why an old item can't be moved, and asks nothing of a row you closed", async () => {

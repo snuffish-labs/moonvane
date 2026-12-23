@@ -226,6 +226,9 @@ When a read fails, the last ones stay, all but your discussions also after a res
 when they were read:
 
 - **You are offline.** MoonVane tries again by itself. Press **Try again** (⌘R) to do it now.
+  A reply, an edit or a move to another state that you send meanwhile waits, and goes out when you are back. Press W to
+  see what waits, and to edit it or remove it. If someone changed the item first, you are asked before yours goes out.
+  Moving an item to another sprint needs a connection.
 - **Azure DevOps answered with an error.** The band says when the next try is. **Try again** (⌘R) doesn't wait for it.
 - **Your Azure DevOps sign-in has run out.** Press **Sign in** (⌘,), then **Replace token** under
   Accounts, and type a new one. Don't sign out: that removes the kept items.

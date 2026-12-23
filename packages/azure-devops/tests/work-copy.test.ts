@@ -90,7 +90,16 @@ const opened: KnownItem = {
     criteria: [{ criterion: "Once", state: "met", path: "a.ts", note: "It does." }],
   },
 };
-const copy: WorkCopy = { account: "me", at, items: [item], failures: [], sprint, opened: [opened] };
+const TASK = { states: [{ name: "New", category: "proposed" as const }], next: { New: ["New"] } };
+const copy: WorkCopy = {
+  account: "me",
+  at,
+  items: [item],
+  failures: [],
+  sprint,
+  opened: [opened],
+  types: { "shop/Payments/Task": TASK },
+};
 
 function file() {
   const dir = mkdtempSync(join(tmpdir(), "kd-copy-"));

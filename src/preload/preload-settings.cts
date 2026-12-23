@@ -75,7 +75,7 @@ const bridge: Pick<MoonVaneBridge, "settings"> = {
     devOps: {
       account: () => ipcRenderer.invoke("devops:account"),
       signIn: (signIn) => ipcRenderer.invoke("devops:sign-in", signIn),
-      signOut: () => ipcRenderer.invoke("devops:sign-out"),
+      signOut: (drops) => ipcRenderer.invoke("devops:sign-out", drops),
       teams: () => ipcRenderer.invoke("devops:teams"),
     },
   },

@@ -311,6 +311,39 @@ function Failed(props: {
   );
 }
 
+/** What a sign-out would drop: the changes you approved that haven't gone out. */
+function WaitingRow({
+  waiting,
+  busy,
+  onKeep,
+  onDrop,
+}: {
+  waiting: number;
+  busy: boolean;
+  onKeep: () => void;
+  onDrop: () => void;
+}) {
+  const them = waiting === 1 ? "it" : "them";
+  return (
+    <div className="kd-settings-row" role="alert">
+      <div className="kd-settings-text">
+        <span className="kd-settings-label">
+          {waiting === 1 ? "1 change still waits" : `${waiting} changes still wait`} to go out
+        </span>
+        <span className="kd-settings-note">
+          You approved {them} for work items while offline. Signing out drops {them}.
+        </span>
+      </div>
+      <Button variant="secondary" disabled={busy} onClick={onKeep}>
+        Stay signed in
+      </Button>
+      <Button variant="secondary" disabled={busy} onClick={onDrop}>
+        Sign out and drop {them}
+      </Button>
+    </div>
+  );
+}
+
 export function Accounts({
   claude,
   devOps,
@@ -360,7 +393,10 @@ export function Accounts({
     };
   }, [signedIn, busy, account]);
 
+  /** How many changes stopped a sign-out. */
+  const [waiting, setWaiting] = useState(0);
   const act = (work: () => Promise<DevOpsState>) => {
+    setWaiting(0);
     setBusy(true);
     setError(null);
     work()
@@ -369,7 +405,12 @@ export function Accounts({
       .finally(() => setBusy(false));
   };
   const followed = followedWith(state, team);
-  const signOut = () => act(() => devOps.signOut().then(() => ({ state: "signed-out" }) as const));
+  const signOut = (drops: number) =>
+    act(async () => {
+      const waits = await devOps.signOut(drops);
+      setWaiting(waits);
+      return waits > 0 && state ? state : { state: "signed-out" };
+    });
 
   const tokenRows = (
     <TokenRows
@@ -404,7 +445,7 @@ export function Accounts({
                   {state.account.email ? `${state.account.email}, signed in` : "Signed in"} with {VIA[state.via]}
                 </span>
               </div>
-              <Button variant="secondary" disabled={busy} onClick={signOut}>
+              <Button variant="secondary" disabled={busy} onClick={() => signOut(0)}>
                 Sign out
               </Button>
             </div>
@@ -420,12 +461,15 @@ export function Accounts({
               </div>
             </div>
           )}
+          {waiting > 0 && (
+            <WaitingRow waiting={waiting} busy={busy} onKeep={() => setWaiting(0)} onDrop={() => signOut(waiting)} />
+          )}
           {state?.state === "signed-in" && <SyncRow sync={state.sync} />}
           {state?.state === "signed-in" && (
             <TeamRow team={followed} picking={picking} onChange={() => setPicking((open) => !open)} />
           )}
           {state?.state === "error" && (
-            <Failed state={state} busy={busy} onAsk={ask} onSignOut={signOut} onReplace={() => setError(null)}>
+            <Failed state={state} busy={busy} onAsk={ask} onSignOut={() => signOut(0)} onReplace={() => setError(null)}>
               {tokenRows}
             </Failed>
           )}

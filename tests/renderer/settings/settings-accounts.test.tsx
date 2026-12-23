@@ -45,7 +45,7 @@ function devOps(
   const bridge = {
     account: vi.fn(async () => now),
     signIn: vi.fn(signIn),
-    signOut: vi.fn(async () => undefined),
+    signOut: vi.fn(async (_drops: number) => 0),
     teams: vi.fn(async () => ({ teams: [], failures: [] })),
   };
   render(<Accounts claude={claude} devOps={bridge} team={null} follow={async () => undefined} />);
@@ -180,6 +180,20 @@ describe("Settings › Accounts", () => {
     expect(bridge.signOut).toHaveBeenCalled();
   });
 
+  it("says what a sign-out would drop, and signs out only when you say so again", async () => {
+    const bridge = devOps(signedIn);
+    bridge.signOut.mockImplementation(async (drops) => (drops === 2 ? 0 : 2));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("2 changes still wait to go out");
+    fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Sam Lind")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out and drop them" }));
+    expect(await screen.findByLabelText("Personal access token")).toBeTruthy();
+    expect(bridge.signOut.mock.calls).toEqual([[0], [0], [2]]);
+  });
+
   it("says why a kept sign-in no longer works, with Try again and Sign out", async () => {
     const bridge = devOps({ state: "error", via: "cli", error: "Run az login, then try again." });
     expect(await screen.findByText("Can't sign in with the Azure CLI")).toBeTruthy();
@@ -259,7 +273,7 @@ describe("Settings › Accounts · Your team", () => {
   ];
 
   function accounts(first: Team | null, teams: DevOpsBridge["teams"] = async () => ({ teams: CHOICES, failures: [] })) {
-    const bridge = { account: async () => signedIn, signIn: async () => signedIn, signOut: async () => {}, teams };
+    const bridge = { account: async () => signedIn, signIn: async () => signedIn, signOut: async () => 0, teams };
     render(<Window first={first} bridge={bridge} />);
   }
 

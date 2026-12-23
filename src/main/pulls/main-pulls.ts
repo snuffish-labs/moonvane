@@ -278,9 +278,9 @@ export function serveDevOps<HandleEvent>(deps: ServeDevOpsDeps<HandleEvent>): vo
     if (!fromSettings(e)) throw new Error("devops:sign-in is only for the Settings window");
     return devOps.signIn(signInOf(value));
   });
-  ipcMain.handle("devops:sign-out", (e) => {
+  ipcMain.handle("devops:sign-out", (e, drops) => {
     if (!fromSettings(e)) throw new Error("devops:sign-out is only for the Settings window");
-    return devOps.signOut();
+    return devOps.signOut(typeof drops === "number" ? drops : 0);
   });
   ipcMain.handle("devops:teams", (e) => {
     if (!fromSettings(e)) throw new Error("devops:teams is only for the Settings window");

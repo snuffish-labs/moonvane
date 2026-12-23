@@ -58,7 +58,7 @@ import { KeptInbox } from "./kept-inbox.js";
 import { KEPT_ITEMS, type KnownItem } from "./known-items.js";
 import { MentionNotes } from "./mention-notes.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
-import { type StateChoice, statesFrom } from "./moves.js";
+import { type StateChoice, statesFor, type TypeStates, typeKey, typeStates } from "./moves.js";
 import { type NamedRepo, readable } from "./never-read.js";
 import { type Approved, Outbox, type Unsent, type Waits } from "./outbox.js";
 import {
@@ -283,6 +283,9 @@ export class AzureDevOps {
   /** The items opened as last read, by `itemAt`, the one read last at the end: whose read it was, and which. */
   private readonly items = new Map<string, KnownItem & { account: string | null; read: number }>();
   private itemReads = 0;
+  /** Where the types of the items you opened can go, by `typeKey`, and those read with this sign-in. */
+  private readonly types = new Map<string, TypeStates>();
+  private readonly typesRead = new Set<string>();
   /** Claude's checks of items' criteria running now, by what each was asked, and the worktree each reads. */
   private readonly criteriaChecks = new Map<string, Promise<CriteriaCheck>>();
   private readonly checking = new Set<{ tree: string }>();
@@ -437,6 +440,7 @@ export class AzureDevOps {
     this.sprintKept = copy?.sprint ? { account: copy.account, known: copy.sprint } : null;
     for (const known of copy?.opened ?? [])
       this.items.set(itemAt(known.item), { ...known, account: this.workOf, read: 0 });
+    for (const [key, type] of Object.entries(copy?.types ?? {})) this.types.set(key, type);
     this.setWork(copy ? shown(copy) : { state: "syncing" });
     this.setDiscussions({ state: "syncing" });
     this.setBuilds({ state: "syncing" });
@@ -458,6 +462,7 @@ export class AzureDevOps {
     this.workOf = null;
     this.sprintKept = null;
     this.items.clear();
+    this.types.clear();
     this.copyLost = null;
     this.setWork(next);
     await this.workCopy.clear();
@@ -486,6 +491,10 @@ export class AzureDevOps {
   /** Signs in and syncs. Kept only once Azure DevOps takes it, so a wrong token never replaces a working sign-in. */
   async signIn(signIn: DevOpsSignIn): Promise<DevOpsState> {
     const next = await this.signedInAs(signIn);
+    if (!this.outbox.isFor(next.account.id))
+      throw new Error(
+        "What was approved with another sign-in still waits to go out. Sign in the way you did then, or sign out, which drops it.",
+      );
     // What the account before held goes before the new sign-in is kept (issue 570): a sync on its way dies with its
     // process, and an operation that finds its pull request afterwards finds none, so nothing pairs it with this one.
     this.forget({ state: "syncing" });
@@ -496,7 +505,7 @@ export class AzureDevOps {
         this.setWork({ ...this.work, ...NO_TROUBLE });
       else await this.dropWork({ state: "syncing" });
       // With nothing that waits, what a broken file left may be anyone's.
-      await this.outbox.only(this.outbox.waiting().length > 0 ? next.account.id : null);
+      if (this.outbox.waiting().length === 0) await this.outbox.only(null);
       await this.deps.signIns.write(signIn);
     } finally {
       // An item or a sprint asked for before it was kept was read with the sign-in before.
@@ -571,7 +580,10 @@ export class AzureDevOps {
     return of?.organization === team.organization && of.id === team.id ? kept.known : null;
   }
 
-  async signOut(): Promise<void> {
+  /** Gives how many changes you approved still wait, which stops it unless `drops` is that many; 0 once signed out. */
+  async signOut(drops = 0): Promise<number> {
+    const waits = this.outbox.waiting().length;
+    if (waits > 0 && waits !== drops) return waits;
     this.forget({ state: "signed-out" });
     // All go even when one can't.
     const gone = await Promise.allSettled([
@@ -581,6 +593,7 @@ export class AzureDevOps {
       this.outbox.only(null),
     ]);
     for (const g of gone) if (g.status === "rejected") throw g.reason;
+    return 0;
   }
 
   /** Drops the sync, inbox, cached reads and first reads of the sign-in there was, as a new sign-in or a sign-out does: `next` shows. */
@@ -610,6 +623,7 @@ export class AzureDevOps {
     this.searching?.abort();
     this.readFrom.clear();
     this.summaries.clear();
+    this.typesRead.clear();
     this.known = { states: new Map(), you: new Map() };
     this.readOnly = new Set();
     this.accounts.clear();
@@ -807,6 +821,8 @@ export class AzureDevOps {
       this.items.delete(itemAt(key));
       this.items.set(itemAt(key), { ...before, at: new Date().toISOString(), item, account, read });
       this.keepCopy();
+      // So that it can be moved without network. When it can't be read now, the menu asks again.
+      if (!this.typesRead.has(typeKey(item))) this.readType(item).catch(() => undefined);
     }
     return this.withRight(item);
   }
@@ -1125,7 +1141,26 @@ export class AzureDevOps {
   async itemStates(key: WorkItemKey): Promise<StateChoice[]> {
     const item = this.items.get(itemAt(key))?.item;
     if (!item) throw new Error(`#${key.id} isn't open`);
-    return this.withAuth((auth) => statesFrom(item, auth, this.deps.fetch));
+    const type = await this.readType(item).catch((err: unknown) => {
+      const last = this.types.get(typeKey(item));
+      if (last && err instanceof Unreachable) return last;
+      throw err;
+    });
+    // The next move goes out after those that wait, so it starts where they end.
+    const state = this.outbox.stateAfter(key) ?? item.state;
+    const choices = statesFor({ ...item, state }, type);
+    return state === item.state ? choices : choices.filter(({ name }) => name !== item.state);
+  }
+
+  private async readType(item: WorkItemDetails): Promise<TypeStates> {
+    const { known } = this;
+    const type = await this.withAuth((auth) => typeStates(item, auth, this.deps.fetch));
+    if (this.known === known) {
+      this.types.set(typeKey(item), type);
+      this.typesRead.add(typeKey(item));
+      this.keepCopy();
+    }
+    return type;
   }
 
   /** Where an opened item can go among the sprints of the team you follow; nowhere when it is of another project. */
@@ -2047,7 +2082,7 @@ export class AzureDevOps {
       .slice(-KEPT_ITEMS)
       .map(({ at, item, check }) => ({ at, item, ...(check && { check }) }));
     this.workCopy
-      .write({ account: workOf, at, items, failures, sprint, opened })
+      .write({ account: workOf, at, items, failures, sprint, opened, types: Object.fromEntries(this.types) })
       .catch((err: unknown) => this.deps.log.error("writing devops-work.json", err));
   }
 

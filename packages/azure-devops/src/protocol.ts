@@ -59,6 +59,9 @@ export type { ViewedFile } from "./viewed.js";
 export type { Edit, Linked, Made, Move, Moved, NewTasks, ReplyTo, Sent } from "./write.js";
 export type { DevOpsAccount, DevOpsSignIn };
 
+/** What a read or a send says without network, which is all that is left of its error in a window. */
+export const UNREACHABLE = "MoonVane can't reach Azure DevOps";
+
 /** Main asks for one read, of the pull requests, your work items or your discussions: how to sign in, and where to look. */
 export type SyncRequest = {
   type: "sync" | "work" | "discussions" | "builds";
