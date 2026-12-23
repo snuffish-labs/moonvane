@@ -160,58 +160,58 @@ function ActiveStageSurface({
 }) {
   const activity = surfaceActivityLabel(pendingAction, patching);
   return (
-    <>
-      <SurfaceRenderer
-        key={active.id}
-        surface={active.surface}
-        data={active.data}
-        previousSurface={active.previousSurface ?? null}
-        previousData={active.previousData}
-        previousReply={active.previousReply ?? null}
-        drafts={drafts}
-        commandSessionId={sessionId ?? null}
-        onReply={(reply, dslText) => onReply(active.id, reply, dslText)}
-        onAction={(name, payload, ui) => onAction(active.id, name, payload, ui)}
-        onHostAction={onHostAction}
-        meta={
-          <>
-            {formatAsker(active)}
-            {active.rev > 1 ? `, revision ${active.rev}` : ""}
-            {activity && (
-              <span role="status">
-                <StatusPill state="working" label={activity} />
-              </span>
-            )}
-          </>
-        }
-        tools={
-          <>
-            <StageTool label={pinned ? "Unpin" : "Pin"} Icon={Pin} onClick={onTogglePin} />
-            {onClose && <StageTool label="Hide stage" Icon={PanelRightClose} onClick={onClose} />}
-            {/* Last, so Restore comes where Maximize was, under the pointer. */}
-            {onMaximize &&
-              (maximized ? (
-                <StageTool label="Restore" Icon={Minimize2} kbd="Esc" onClick={onMaximize} />
-              ) : (
-                <StageTool label="Maximize" Icon={Maximize2} onClick={onMaximize} />
-              ))}
-          </>
-        }
-      />
-      <div key={`reuse ${active.id}`} className="kd-stage-reuse">
-        {onReopen && (
-          <OpenSurfaceButton
-            label="Open in a new session"
-            variant="quiet"
-            surface={active.surface}
-            data={active.data}
-            open={onReopen}
-          />
-        )}
-        <CopyDslButton surface={active.surface} data={active.data} />
-        {cwd && <SaveTemplateButton cwd={cwd} surface={active.surface} data={active.data} />}
-      </div>
-    </>
+    <SurfaceRenderer
+      key={active.id}
+      surface={active.surface}
+      data={active.data}
+      previousSurface={active.previousSurface ?? null}
+      previousData={active.previousData}
+      previousReply={active.previousReply ?? null}
+      drafts={drafts}
+      commandSessionId={sessionId ?? null}
+      onReply={(reply, dslText) => onReply(active.id, reply, dslText)}
+      onAction={(name, payload, ui) => onAction(active.id, name, payload, ui)}
+      onHostAction={onHostAction}
+      meta={
+        <>
+          {formatAsker(active)}
+          {active.rev > 1 ? `, revision ${active.rev}` : ""}
+          {activity && (
+            <span role="status">
+              <StatusPill state="working" label={activity} />
+            </span>
+          )}
+        </>
+      }
+      tools={
+        <>
+          <StageTool label={pinned ? "Unpin" : "Pin"} Icon={Pin} onClick={onTogglePin} />
+          {onClose && <StageTool label="Hide stage" Icon={PanelRightClose} onClick={onClose} />}
+          {/* Last, so Restore comes where Maximize was, under the pointer. */}
+          {onMaximize &&
+            (maximized ? (
+              <StageTool label="Restore" Icon={Minimize2} kbd="Esc" onClick={onMaximize} />
+            ) : (
+              <StageTool label="Maximize" Icon={Maximize2} onClick={onMaximize} />
+            ))}
+        </>
+      }
+      after={
+        <div className="kd-stage-reuse">
+          {onReopen && (
+            <OpenSurfaceButton
+              label="Open in a new session"
+              variant="quiet"
+              surface={active.surface}
+              data={active.data}
+              open={onReopen}
+            />
+          )}
+          <CopyDslButton surface={active.surface} data={active.data} />
+          {cwd && <SaveTemplateButton cwd={cwd} surface={active.surface} data={active.data} />}
+        </div>
+      }
+    />
   );
 }
 
@@ -333,25 +333,32 @@ function resolveStageContent(snap: SurfaceStoreSnapshot) {
   const active = viewingStreaming ? null : (snap.stage.find((s) => s.id === snap.activeId) ?? snap.stage[0] ?? null);
   const activePinned = snap.pinned.find((s) => s.id === snap.activePinnedId) ?? snap.pinned[0] ?? null;
   const hasPrimary = Boolean((viewingStreaming && stageStreaming) || active);
-  return { stageStreaming, viewingStreaming, active, activePinned, hasPrimary };
+  return {
+    stageStreaming,
+    viewingStreaming,
+    active,
+    activePinned,
+    hasPrimary,
+    docked: hasPrimary && activePinned !== null,
+  };
 }
 
 /** The primary surface's share of a stage split with the expanded dock, in percent (DESIGN.md › Divider). */
 const DOCK_SPLIT = { usual: 50, min: 15, max: 85 };
 
 /**
- * Split with the dock, the primary surface scrolls on its own; otherwise, and in a narrow session view where the split
- * falls back to one scroll, the whole stage pane scrolls.
+ * Over a dock, the primary surface scrolls on its own; otherwise, and in a narrow session view where the split falls
+ * back to one scroll, the whole stage pane scrolls.
  */
-function scrollPaneOf(stage: HTMLElement | null, primary: HTMLElement | null, split: boolean): HTMLElement | null {
-  if (split && primary && getComputedStyle(primary).overflowY === "auto") return primary;
+function scrollPaneOf(stage: HTMLElement | null, primary: HTMLElement | null, docked: boolean): HTMLElement | null {
+  if (docked && primary && getComputedStyle(primary).overflowY === "auto") return primary;
   return stage?.parentElement ?? null;
 }
 
 function useHandoffScrollPreserve(
   stageRef: React.RefObject<HTMLElement | null>,
   primaryRef: React.RefObject<HTMLElement | null>,
-  split: boolean,
+  docked: boolean,
   viewingStreaming: boolean,
   streamingSurfaceId: string | null,
   activeSurfaceId: string | null,
@@ -364,7 +371,7 @@ function useHandoffScrollPreserve(
   }>({ kind: "empty", id: null, pane: null, scrollTop: 0 });
 
   useLayoutEffect(() => {
-    const pane = scrollPaneOf(stageRef.current, primaryRef.current, split);
+    const pane = scrollPaneOf(stageRef.current, primaryRef.current, docked);
     const prev = lastViewRef.current;
     const nextKind = viewingStreaming ? "streaming" : activeSurfaceId ? "active" : "empty";
     const nextId = viewingStreaming ? streamingSurfaceId : activeSurfaceId;
@@ -379,7 +386,7 @@ function useHandoffScrollPreserve(
     };
     pane.addEventListener("scroll", onScroll, { passive: true });
     return () => pane.removeEventListener("scroll", onScroll);
-  }, [stageRef, primaryRef, split, viewingStreaming, streamingSurfaceId, activeSurfaceId]);
+  }, [stageRef, primaryRef, docked, viewingStreaming, streamingSurfaceId, activeSurfaceId]);
 }
 
 function EmptyStage({ last }: { last: SurfaceStoreSnapshot["history"][number] | undefined }) {
@@ -428,12 +435,12 @@ export function SurfaceStage({
     dispatchHostAction(verb, args, { ...hostActions, onError: setActionError });
   };
 
-  const { stageStreaming, viewingStreaming, active, activePinned, hasPrimary } = resolveStageContent(snap);
-  const splitWithDock = hasPrimary && activePinned !== null && !dockCollapsed;
+  const { stageStreaming, viewingStreaming, active, activePinned, hasPrimary, docked } = resolveStageContent(snap);
+  const splitWithDock = docked && !dockCollapsed;
   useHandoffScrollPreserve(
     stageRef,
     primaryRef,
-    splitWithDock,
+    docked,
     viewingStreaming,
     stageStreaming?.surfaceId ?? null,
     active?.id ?? null,
@@ -444,6 +451,7 @@ export function SurfaceStage({
       ref={stageRef}
       className="kd-stage"
       aria-label="Surface stage"
+      data-docked={docked}
       data-split={splitWithDock || undefined}
       style={{ "--kd-split": split.value / 100 } as CSSProperties}
     >

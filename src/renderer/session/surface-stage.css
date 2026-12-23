@@ -98,6 +98,29 @@
   font-size: var(--text-2xl);
   line-height: var(--leading-2xl);
 }
+/* The header stays in view while its surface scrolls, so Hide stage and Restore are always at hand. */
+.kd-stage-primary .kd-surf-top {
+  container-type: scroll-state;
+  position: sticky;
+  top: 0;
+  z-index: var(--z-raised);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: calc(-1 * var(--space-3));
+  padding-bottom: var(--space-3);
+  background: var(--surface);
+}
+@container scroll-state(stuck: top) {
+  /* It sticks under the pane's padding; this covers what scrolls through that, and draws the line under the header. */
+  .kd-surf-top::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--space-4)) 0 0;
+    border-bottom: var(--rule) solid var(--line);
+    background: var(--surface);
+  }
+}
 
 .kd-stage-strip {
   display: flex;
@@ -199,14 +222,17 @@
   min-height: 0;
 }
 
-/* Split with the expanded dock, the stage fills its pane and each side scrolls on its own, at its share of it. */
-.kd-stage[data-split] {
+/* Over a dock the stage fills its pane and the primary surface scrolls on its own, so its header stays to the end. */
+.kd-stage[data-docked="true"] {
   flex: 1 1 0;
   min-height: 0;
 }
+.kd-stage[data-docked="true"] > .kd-stage-primary {
+  overflow-y: auto;
+}
+/* Split with the expanded dock, each side scrolls at its share of the stage. */
 .kd-stage[data-split] > .kd-stage-primary {
   flex: var(--kd-split) 1 0;
-  overflow-y: auto;
 }
 .kd-stage[data-split] > .kd-stage-dock {
   flex: calc(1 - var(--kd-split)) 1 0;
