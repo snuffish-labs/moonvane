@@ -1,4 +1,4 @@
-import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { BridgeData } from "./bridge.js";
 import { allocator } from "./diff-data.js";
@@ -85,6 +85,23 @@ const CHAPTERS = [
 /** The files the boards show as viewed, and the ones Claude suggests a comment on. */
 export const VIEWED = ["HarvestMapper.cs", "RoomRegistry.cs", "HarvestRow.tsx", "dates.ts"];
 const COMMENTED = ["UpdateHarvestParametersEndpoint.cs", "Harvest.cs", "RoomCard.tsx"];
+/** The files that changed after they were viewed. */
+export const CHANGED = ["UpdatePalletTemplateSubareaEndpoint.cs", "ColdStoreScanner.cs"];
+/** How many comments are on a file: drafts of yours, and in a pull request open threads. */
+const DRAFTED = {
+  "DashboardTotals.cs": 1,
+  "UpdateHarvestParametersEndpoint.cs": 1,
+  "CreatePalletTemplateValidator.cs": 1,
+};
+const DISCUSSED = { "AllocationResult.cs": 1, "TemperatureBadge.tsx": 2 };
+/** The five files of board FT-states, which between them are in every state a row has. */
+const STATES = [
+  "ColdChainImpact.cs",
+  "UpdateHarvestParametersEndpoint.cs",
+  "UpdatePalletTemplateSubareaEndpoint.cs",
+  "RoomRegistry.cs",
+  "TemperatureBadge.tsx",
+];
 
 const STATUS = { A: "added", D: "deleted", M: "modified", R: "renamed" } as const;
 const listed = FILES.trim()
@@ -154,6 +171,35 @@ const pull: InboxPull = {
   },
 };
 
+const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+/** A comment on the first line of its file for each that `counts` gives the file. */
+const commentsOn = (counts: Record<string, number>) =>
+  files.flatMap(({ path, status }) =>
+    Array.from({ length: counts[nameOf(path)] ?? 0 }, () => ({
+      path,
+      line: 1,
+      removed: status === "deleted",
+      text: "Is this counted in crates or pallets?",
+    })),
+  );
+/** What the page's storage holds: a session has no threads, so there every comment is a draft. */
+export const DRAFTS = {
+  "kladler.reviewDrafts": { "1": commentsOn({ ...DRAFTED, ...DISCUSSED }) },
+  "kladler.pullDrafts": {
+    [`${pull.organization}/${pull.repositoryId}/${pull.id}`]: commentsOn(DRAFTED).map((d) => ({
+      ...d,
+      head: pull.head,
+    })),
+  },
+};
+const threads: PullThread[] = commentsOn(DISCUSSED).map(({ text, ...at }, id) => ({
+  ...at,
+  id,
+  status: "active",
+  comments: [{ id, author: "Anna L.", text, published: "2026-12-22T10:00:00Z" }],
+  iteration: null,
+}));
+
 /** The boards' files as a pull request's, and as what a session changed. */
 export const orchard: BridgeData = {
   ...allocator,
@@ -169,4 +215,8 @@ export const orchard: BridgeData = {
   inbox: { state: "synced", at: new Date().toISOString(), pulls: [pull], failures: [], error: null },
   diffs: files,
   pullDiffs: files,
+  threads,
 };
+
+const inStates = files.filter((f) => STATES.includes(nameOf(f.path)));
+export const states: BridgeData = { ...orchard, diffs: inStates, pullDiffs: inStates };

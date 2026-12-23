@@ -1,4 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
+import { CutName, fileNameCut } from "./CutName.js";
+import { Spark } from "./Spark.js";
+import { StatusRing } from "./StatusRing.js";
 
 export type CodeRole =
   | "keyword"
@@ -65,8 +68,10 @@ export function DiffLine({ kind, oldNo, newNo, wholeFile, children }: DiffLinePr
 }
 
 interface FileRowProps {
-  status: "A" | "M" | "D";
+  status: "added" | "deleted" | "modified" | "renamed";
   name: string;
+  /** What a renamed file was called. */
+  oldName?: string | undefined;
   /** The whole path, for the checkbox's name. */
   path: string;
   /** What the row says on hover: the path, and where the file came from or why it is read here. */
@@ -78,24 +83,75 @@ interface FileRowProps {
   changed: boolean;
   /** Claude suggests a comment on the file. */
   suggested?: boolean | undefined;
+  /** How many comments are on it: your drafts, and the threads still open. */
+  comments: number;
   onToggleViewed: () => void;
-  /** A click on the row, beside its checkbox: go to the file in the diffs. */
+  /** A click on the row, beside its ring: go to the file in the diffs. */
   onPick: () => void;
 }
 
+/** A modified file has no letter: most are, so it would say nothing. */
+const LETTER = { added: "A", deleted: "D", modified: "", renamed: "R" } as const;
+
+const count = (n: number, one: string, many = `${one}s`) => (n === 0 ? "" : `${n} ${n === 1 ? one : many}`);
+const listed = (parts: string[]) => parts.filter((part) => part !== "").join(", ");
+
+/** One file of a review's list: its viewed ring, its name, then in columns at the right what is on it and how it changed. */
 export function FileRow(props: FileRowProps) {
-  const { status, name, path, title, adds, dels, viewed, changed, suggested, onToggleViewed, onPick } = props;
+  const { status, name, oldName, path, title, adds, dels, viewed, changed, suggested = false, comments } = props;
+  const { onToggleViewed, onPick } = props;
+  const marks = listed([suggested ? "Claude suggests a comment" : "", count(comments, "comment")]);
+  // The row in words. On screen what stands after the name is signs, which are hidden from a screen reader.
+  const says = listed([
+    name,
+    oldName ? `renamed from ${oldName}` : status,
+    marks,
+    count(adds, "line added", "lines added"),
+    count(dels, "line removed", "lines removed"),
+  ]);
   return (
-    <div className="kd-file">
-      <input type="checkbox" aria-label={`Viewed ${path}`} checked={viewed} onChange={onToggleViewed} />
-      <button type="button" className="kd-file-go" title={title} onClick={onPick}>
-        <span className="kd-file-status">{status}</span>
-        <span className="kd-file-name">{name}</span>
-        {changed && <span className="kd-pill kd-file-changed">changed</span>}
-        {suggested && <span className="kd-file-suggested" role="img" aria-label="Claude suggests a comment here" />}
-        <span className="kd-file-counts">
+    <div className="kd-file" data-status={status} data-viewed={viewed || undefined}>
+      <span className="kd-file-viewed">
+        <input
+          type="checkbox"
+          aria-label={`Viewed ${path}`}
+          title={viewed ? "Viewed" : changed ? "Changed since you viewed it" : "Not viewed"}
+          checked={viewed}
+          onChange={onToggleViewed}
+        />
+        <StatusRing state={viewed ? "done" : changed ? "waiting" : "idle"} size={12} />
+      </span>
+      <button type="button" className="kd-file-go" aria-label={says} title={title} onClick={onPick}>
+        <CutName
+          name={name}
+          cut={fileNameCut(name)}
+          after={
+            oldName && (
+              <span className="kd-file-from" aria-hidden="true">
+                ← {oldName}
+              </span>
+            )
+          }
+        />
+        {marks && (
+          <span className="kd-file-marks" title={marks} aria-hidden="true">
+            {suggested && <Spark size={12} />}
+            {comments > 0 && (
+              <span className="kd-file-talk">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M2.5 3h11v8H7.5l-3 2.5V11h-2z" />
+                </svg>
+                {comments}
+              </span>
+            )}
+          </span>
+        )}
+        <span className="kd-file-counts" aria-hidden="true">
           {adds > 0 && <span data-kind="add">+{adds}</span>}
           {dels > 0 && <span data-kind="del">−{dels}</span>}
+        </span>
+        <span className="kd-file-status" title={status} aria-hidden="true">
+          {LETTER[status]}
         </span>
       </button>
     </div>

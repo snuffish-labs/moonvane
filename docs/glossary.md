@@ -61,7 +61,7 @@ do.
 | Spark (Crescent Vane) | MoonVane's icon (a crescent moon cradling a directional vane dart) and the shape of its spinners ([decision 0039](decisions/0039-crescent-vane-and-moonlit-orbit.md)). Moonlit orbit is the working spinner by default; Settings can pick another. |
 | Section | The `card` or `part` of a shared surface that one subagent owns and may patch ([DSL surfaces](reference/dsl-surfaces.md#shared-surfaces)). |
 | Stage | The pane beside a session's chat where MoonVane renders DSL surfaces (`SurfaceStage`). |
-| Status ring | The mark that shows a session's state: waiting, working, done or idle. |
+| Status ring | The mark that shows a session's state: waiting, working, done or idle. Before a file in a review's list it marks the file viewed: idle, done, or waiting when the file changed since. |
 | Step | One item of the [build plan](design/plan.md). One PR does one step, or one named part of it. |
 | Sticky scroll | The line under a file's stuck header in a review that names the class and method around the top line, each a link to where it starts. |
 | Suggested change | Code a review comment proposes for the lines it is on, written in a `suggestion` block (⌘G) and shown as a mini diff. Azure DevOps offers the author to apply it. Not Claude's *suggested comments*, which are drafts Claude writes for you. |
