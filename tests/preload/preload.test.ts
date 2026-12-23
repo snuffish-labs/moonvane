@@ -434,6 +434,8 @@ describe("preload pullKey unpacking", () => {
       channel: "item:check",
       args: [{ organization: "shop", id: 1, pull: 7, criteria: ["One email"] }],
     });
+    void env.bridge.items.split({ organization: "shop", id: 1 });
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:split", args: [{ organization: "shop", id: 1 }] });
     void env.bridge.items.history({ organization: "shop", id: 1 }, 200);
     expect(env.invokeCalls.at(-1)).toEqual({
       channel: "item:history",

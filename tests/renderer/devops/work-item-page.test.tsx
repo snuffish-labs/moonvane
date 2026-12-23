@@ -114,6 +114,7 @@ function show(
     move: vi.fn(),
     check: vi.fn((_: unknown, __: unknown) => new Promise<CriteriaCheck>(() => {})),
     history: vi.fn((_: unknown, __: number | null) => new Promise<ItemHistory>(() => {})),
+    split: vi.fn(),
     picture: () => Promise.reject(new Error("none")),
   };
   render(

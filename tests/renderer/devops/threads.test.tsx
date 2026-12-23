@@ -113,6 +113,7 @@ function View(props: {
     comment,
     check: vi.fn(),
     history: vi.fn(),
+    split: vi.fn(),
   };
   return (
     <DevOpsView

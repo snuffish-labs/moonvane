@@ -1642,6 +1642,26 @@ describe("a work item you open", () => {
     await expect(d.item(KEY)).rejects.toThrow("not signed in");
   });
 
+  it("gets tasks suggested by Claude from its text, in an empty folder, and none for the account before", async () => {
+    const { d, hosts } = await opened([["/iterations?", () => Response.json({ value: [] })]]);
+    const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+    const suggesting = d.suggestTasks(KEY, team);
+    await vi.waitFor(() => expect(hosts[0]?.child.sent).toHaveLength(1));
+    const [{ cwd, prompt }] = (hosts[0]?.child.sent ?? []) as [{ cwd: string; prompt: string }];
+    expect(readdirSync(cwd)).toEqual([]);
+    expect(prompt).toContain('Task #9012, "Read 1"');
+    const tasks = [{ title: "Read the balance", hours: null }];
+    hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: { tasks } });
+    expect(await suggesting).toEqual({ tasks, like: [] });
+    // Its sprint was read for how others were split.
+    expect(d.knownSprint(team)).toBeTruthy();
+    const late = expect(d.suggestTasks(KEY, team)).rejects.toThrow("sign-in changed while Claude split");
+    await vi.waitFor(() => expect(hosts[1]?.child.sent).toHaveLength(1));
+    await d.signOut();
+    hosts[1]?.child.reply({ type: "done", result: "", structuredOutput: { tasks } });
+    await late;
+  });
+
   it("is known as its newest read has it, also when an older one ends later", async () => {
     let answer: (res: Response) => void = () => {};
     const slow = new Promise<Response>((resolve) => {

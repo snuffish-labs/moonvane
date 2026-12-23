@@ -414,6 +414,12 @@ export type StandUpText = { did: string; next: string; inTheWay: string };
  */
 export type StandUp = { since: string; text: StandUpText | null; gaps: string[] };
 
+/**
+ * The tasks Claude suggests for an item (plan DO19), each with the hours it may take, null where the team fills none in.
+ * `like` are the items whose tasks it went by.
+ */
+export type TaskSuggestion = { tasks: { title: string; hours: number | null }[]; like: number[] };
+
 /** An item of a project, yours or not, open or done (plan DO9). */
 export type FoundItem = NearItem & {
   project: string;

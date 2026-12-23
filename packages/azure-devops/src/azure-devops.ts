@@ -80,6 +80,7 @@ import type {
   StandUp,
   SyncFailure,
   SyncProgress,
+  TaskSuggestion,
   Team,
   TeamChoices,
   Work,
@@ -120,6 +121,7 @@ import {
 import { heeding } from "./retry-after.js";
 import { tokenRights } from "./rights.js";
 import { findWork, type moreOf, moreWork } from "./search.js";
+import { splitRequest, splitsIn, tasksOf } from "./split.js";
 import { readSprint, readTeams } from "./sprint.js";
 import { gapsIn, hasFacts, lastWorkday, type StandUpSession, standUpOf, standUpRequest } from "./stand-up.js";
 import {
@@ -803,6 +805,35 @@ export class AzureDevOps {
     } finally {
       this.checking.delete(reading);
     }
+  }
+
+  /**
+   * The tasks Claude suggests for an item (plan DO19), from its text as it is now and how `team`, the one you follow,
+   * split others in its current sprint. Nothing is created.
+   */
+  async suggestTasks(key: WorkItemKey, team: Team | null): Promise<TaskSuggestion> {
+    const { turn } = this;
+    const account = this.whose();
+    const stillMine = () => {
+      // The Azure CLI can be signed in as someone else without a new turn; before the first sync nobody is known.
+      if (this.turn !== turn || (account !== null && this.whose() !== account))
+        throw new Error("The Azure DevOps sign-in changed while Claude split the item.");
+    };
+    const item = await this.item(key);
+    const follows = team !== null && team.organization === item.organization && team.project === item.project;
+    const read = follows ? (this.knownSprint(team)?.read ?? (await this.sprint(team, null))) : null;
+    if (read && !("sprint" in read)) throw new Error("refused" in read ? read.refused : read.offline);
+    const like = await splitsIn(
+      item.organization,
+      read?.sprint?.items ?? [],
+      item.id,
+      await this.auth(),
+      this.deps.fetch,
+    );
+    stillMine();
+    const tasks = await this.askAlone("split", (cwd) => this.askRead(splitRequest(cwd, item, like), tasksOf));
+    stillMine();
+    return { tasks, like: like.map((l) => l.id) };
   }
 
   /**
