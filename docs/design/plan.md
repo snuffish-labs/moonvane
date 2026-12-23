@@ -877,6 +877,8 @@ Bigger bets ([#754](https://github.com/snuffish-labs/moonvane/issues/754)):
 
 - ✓ **RX20.** Comment on a selected part of the code ([#1306](https://github.com/snuffish-labs/moonvane/issues/1306)).
 
+- ✓ **RX21.** Browse a pull request's files by folder ([#1380](https://github.com/snuffish-labs/moonvane/issues/1380)).
+
 ## RS · PR reviews as sessions
 
 Asked for by Snuffish on 2026-12-21 in tracking issue [#785](https://github.com/snuffish-labs/moonvane/issues/785): the
@@ -1394,6 +1396,44 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 
 - **DX8.** The cursor in the split view and in whole files
   ([#1362](https://github.com/snuffish-labs/moonvane/issues/1362)).
+
+## FT · One file tree for reviews
+
+A session's Review and a pull request's Files get the same file tree: a status ring to mark a file viewed, bold folders
+with guides, the file in view marked and followed, the arrow keys, and a filter that shows what it found. The
+[page](https://claude.ai/artifact/JAfG4GFL3ravYkJbFHBQ5z), direction 2, was picked on 2026-12-23; its boards are `FT-*` in
+[`boards`](boards), and the tracking issue is [#1400](https://github.com/snuffish-labs/moonvane/issues/1400). After
+FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it moves), FT6 and FT9 (the filter and the lens).
+
+- ✓ **FT0.** The boards and this section
+  ([#1390](https://github.com/snuffish-labs/moonvane/issues/1390)).
+
+- **FT1.** One tree in both reviews, drawn from a flat list of rows, boards `FT-session` and `FT-folders`
+  ([#1391](https://github.com/snuffish-labs/moonvane/issues/1391)).
+
+- **FT2.** The row: the status ring, fixed columns and names cut in the middle, boards `FT-states` and `FT-narrow`
+  ([#1392](https://github.com/snuffish-labs/moonvane/issues/1392)).
+
+- **FT3.** The file in view is marked and followed, board `FT-session`
+  ([#1393](https://github.com/snuffish-labs/moonvane/issues/1393)).
+
+- **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
+  ([#1394](https://github.com/snuffish-labs/moonvane/issues/1394)).
+
+- **FT5.** The arrow keys, board `FT-folded`
+  ([#1395](https://github.com/snuffish-labs/moonvane/issues/1395)).
+
+- **FT6.** A filter by name in both reviews, boards `FT-filter` and `FT-no-match`
+  ([#1396](https://github.com/snuffish-labs/moonvane/issues/1396)).
+
+- **FT7.** The line that names the folders scrolled away, board `FT-scrolled`
+  ([#1397](https://github.com/snuffish-labs/moonvane/issues/1397)).
+
+- **FT8.** A thousand files as quick as fifty
+  ([#1398](https://github.com/snuffish-labs/moonvane/issues/1398)).
+
+- **FT9.** The Chapters lens is retired, and a chapter's story and checks stand in the context rail, board `FT-suggested`
+  ([#1399](https://github.com/snuffish-labs/moonvane/issues/1399)).
 
 ## CO · Coordinator
 

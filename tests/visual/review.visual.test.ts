@@ -313,6 +313,102 @@ describe.each([
   }, 60_000);
 });
 
+describe.each([
+  ["mocha", "dark"],
+  ["latte", "light"],
+] as const)("the files by folder in %s", (mode, colorScheme) => {
+  it("keeps the lines being read in place, and every row's counts inside the list", async () => {
+    const LONG_NAME = "src/orders/registration/Operation.AsyncMutations.Retried.cs";
+    const nested = ["src/orders/Order.cs", LONG_NAME, "src/common/users/UserManager.cs", "docs/orders.md"];
+    const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
+    if (!read) throw new Error("The pull request has no first read");
+    const comments = [{ path: LONG_NAME, line: 5, text: "Is this retried twice?" }];
+    const chapters = [{ title: "Retried orders", story: "", note: "", paths: nested.slice(0, 2), minutes: 5 }];
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      colorScheme,
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const inbox = {
+      ...{ state: "synced" as const, at: new Date().toISOString(), failures: [], error: null },
+      pulls: [{ ...pull, firstRead: { state: "read" as const, read: { ...read, comments, chapters } } }],
+    };
+    const pullDiffs = [...nested, WIDE].map((path) => ({
+      ...file(path, [hunk(1, context(1, 40))]),
+      added: 132,
+      removed: 48,
+    }));
+    await page.addInitScript(installBridge, { ...data, inbox, pullDiffs, threads: [] });
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("Meta+Shift+p");
+    await page.getByRole("button", { name: "Start review" }).click();
+    const walk = page.getByRole("navigation", { name: "Changed files" });
+    const reading = page.getByRole("article", { name: "src/common/users/UserManager.cs" });
+    await reading.getByText("step20();").waitFor();
+
+    // How far any count, or the switch over the list, reaches past the list's inner edge.
+    const past = () =>
+      walk.evaluate((nav) => {
+        const edge = nav.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(nav).paddingRight);
+        const ends = [...nav.querySelectorAll(".kd-pull-counts, .kd-pull-walk-order")];
+        return Math.max(...ends.map((el) => el.getBoundingClientRect().right - edge));
+      });
+    expect(await past()).toBeLessThanOrEqual(0);
+
+    // Back at the top, a switch shows another first file, and the rail beside it follows.
+    const rail = page.getByRole("complementary", { name: "Context" });
+    const top = (y: number) => page.locator(".kd-review-diffs").evaluate((el, to) => el.scrollTo(0, to), y);
+    await top(100);
+    await top(0);
+    await rail.getByText("Order.cs").waitFor();
+    await walk.getByRole("button", { name: "Folders" }).click();
+    await rail.getByText("orders.md").waitFor();
+    await walk.getByRole("button", { name: "Suggested" }).click();
+    await rail.getByText("Order.cs").waitFor();
+    await page.screenshot({ path: resolve(shots, `review-suggested-${mode}.png`) });
+
+    await reading.getByText("step20();").evaluate((line) => line.scrollIntoView({ block: "center" }));
+    const at = async () => (await reading.getByText("step20();").boundingBox())?.y ?? Number.NaN;
+    const before = await at();
+    await walk.getByRole("button", { name: "Folders" }).click();
+    expect(await at()).toBeCloseTo(before, 0);
+    expect(await past()).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: resolve(shots, `review-folders-${mode}.png`) });
+    await walk.getByRole("button", { name: "Suggested" }).click();
+    expect(await at()).toBeCloseTo(before, 0);
+    await walk.getByRole("button", { name: "Folders" }).click();
+    await page.addScriptTag({ content: axe.source });
+    const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+    const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(issues.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+
+    // A list longer than the column leaves the switch over it whole.
+    const scope = walk.getByRole("group", { name: "Order of the files" });
+    const tall = (await scope.boundingBox())?.height;
+    await page.setViewportSize({ width: 1440, height: 420 });
+    expect((await scope.boundingBox())?.height).toBe(tall);
+    await page.screenshot({ path: resolve(shots, `review-folders-short-${mode}.png`) });
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // At the narrowest the list goes, the switch and the counts still fit.
+    await page.evaluate(() => localStorage.setItem("moonvane.size.review-files", "220"));
+    await page.reload();
+    await windowReady(page);
+    await page.keyboard.press("Meta+Shift+p");
+    await page.getByRole("button", { name: "Start review" }).click();
+    await walk.getByRole("button", { name: "Folders", pressed: true }).waitFor();
+    expect(Math.round((await walk.boundingBox())?.width ?? 0)).toBe(220);
+    expect(await past()).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: resolve(shots, `review-folders-narrow-${mode}.png`) });
+    expect(errors).toEqual([]);
+    await page.close();
+  }, 60_000);
+});
+
 /** What the overview ruler shows: its band's lines on the strip, and each mark's name and place, in shares of it. */
 function ruler(page: Page) {
   return page.locator(".kd-ruler").evaluate((strip) => {
