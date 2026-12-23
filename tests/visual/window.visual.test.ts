@@ -23,6 +23,7 @@ import type { PastDecision, PastSession } from "../../src/shared/ipc.js";
 import { details } from "../renderer/devops/work-item-details.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
+import { cursorOn } from "./diff-page.js";
 import { brokenLabels } from "./labels.js";
 import { pullList } from "./pull-list-data.js";
 
@@ -1668,9 +1669,10 @@ describe("a review session", () => {
       await page.emulateMedia({ colorScheme: mode });
       await row(page).click();
       const file = page.getByRole("article", { name: "src/a.ts" });
-      // From a line's +, ⇧↓ picks the next line too.
-      await file.getByRole("button", { name: /line 1$/ }).focus();
+      // From the cursor, the line and the next one.
+      await cursorOn(file, 1);
       await page.keyboard.press("Shift+ArrowDown");
+      await page.keyboard.press("Shift+End");
       await page.keyboard.press("Meta+l");
       const box = file.getByRole("region", { name: "Ask Claude about lines 1–2" });
       await box.getByText("Why three tries and not five?").waitFor();

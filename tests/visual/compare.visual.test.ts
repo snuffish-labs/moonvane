@@ -25,7 +25,6 @@ import {
   scrolledHello,
   yoursHello,
 } from "./cart.js";
-import { cursorOn } from "./diff-page.js";
 import { brokenLabels } from "./labels.js";
 import { fourPulls, missingList, orderDiffs, pullList, readingList } from "./pull-list-data.js";
 import { settingsStub } from "./settings-bridge.js";
@@ -1649,10 +1648,9 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+Shift+p"],
     open: async (p) => {
       const webhook = await openWebhook(p);
-      await cursorOn(webhook, 21);
+      await webhook.locator('.kd-review-row[data-side="new"][data-at="21"] .kd-review-add').focus();
       await p.keyboard.press("Shift+ArrowDown");
       await p.keyboard.press("Shift+ArrowDown");
-      await p.keyboard.press("Shift+End");
     },
     data: rangeData,
   },
