@@ -47,6 +47,9 @@ describe("the pointer on code", () => {
     expect(await point("_log = log;", "_log")).toEqual(["_log"]);
     expect(await point("private static readonly", "static")).toEqual([]);
     expect(await point("private static readonly", "SoftFruit")).toEqual(["SoftFruit"]);
+    // The line's band is a stronger ground, so its code takes a step there: subtext0 for Mocha's punctuation.
+    const bracket = lineWith(article, "private static readonly").locator('.kd-code[data-kind="punct"]').first();
+    expect(await bracket.evaluate((el) => getComputedStyle(el).color)).toBe("rgb(166, 173, 200)");
     expect(await point("Splits a harvest", "Splits")).toEqual([]);
     expect(await point("/// <summary>", "summary")).toEqual([]);
     expect(await point("_log = log;", "_log")).toEqual(["_log"]);
