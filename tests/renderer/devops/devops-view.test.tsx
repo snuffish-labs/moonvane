@@ -124,6 +124,7 @@ const ITEMS = {
   check: vi.fn(),
   history: vi.fn(),
   split: vi.fn(),
+  createTasks: vi.fn(),
   draft: vi.fn(),
   sumUp: vi.fn(),
 };
@@ -153,6 +154,7 @@ function show(
     check: vi.fn(),
     history: vi.fn(),
     split: vi.fn(),
+    createTasks: vi.fn(),
     draft: vi.fn(),
     sumUp: vi.fn(),
   };
@@ -306,6 +308,7 @@ function showBeside(work: Work) {
     check: vi.fn(),
     history: vi.fn(),
     split: vi.fn(),
+    createTasks: vi.fn(),
     draft: vi.fn(),
     sumUp: vi.fn(),
   };
