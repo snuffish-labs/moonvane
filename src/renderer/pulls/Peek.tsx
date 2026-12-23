@@ -14,9 +14,10 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
 import { typing } from "../keys.js";
-import { cursorAt, inCode } from "../review/code-field.js";
+import { cursorAt, inCode, letGo } from "../review/code-field.js";
 import { type Definition, definitionsOf } from "../review/definition.js";
 import { useNear } from "../review/near.js";
+import { openAt, useWholeFile, wholeFileProps } from "../review/whole-file.js";
 import type { Place } from "./GoTo.js";
 import { markedUnder, type NamePlace, namesByFocus, namesSelected, namesUnder, type Pointer } from "./name-at.js";
 import { type Use, usesOf } from "./used-in.js";
@@ -266,13 +267,14 @@ export function usePeek(props: {
     onFocus: () => {
       pointer.current = null;
     },
-    /** Esc closes an open peek and nothing else: caught on its way in, before a box where you write drops its text. */
+    /** Esc lets go of what is selected in an open peek, then closes it, and does nothing else: caught on its way in, before a box where you write drops its text. */
     onKeyDownCapture: (e: KeyboardEvent) => {
       if (open && e.key === "Enter") onEnter(e);
       if (!open || e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
-      close();
+      // As in the review itself: what is selected in the peek goes first.
+      if (!inPeek(e.target) || !letGo(e)) close();
     },
     /** The review's other keys, which hear none that are pressed in the peek. */
     keys: (others: (e: KeyboardEvent) => void) => (e: KeyboardEvent) => {
@@ -458,41 +460,45 @@ const CodeLines = ({ lines, first, at }: { lines: Lines; first: number; at: numb
   lines
     .map((line, i) => ({ line, no: first + i }))
     .map(({ line, no }) => (
-      <span key={no} className="kd-peek-line" data-at={no === at || undefined}>
-        <span className="kd-peek-no">{no}</span>
+      <span key={no} className="kd-peek-line" data-no={no} data-at={no === at || undefined}>
         <code className="kd-peek-text">
           <Tokens line={line} />
+          {/* An empty line's place for the cursor. */}
+          {line.every((t) => t.text === "") && <br />}
         </code>
       </span>
     ));
 
 /** The code around a declaration, with its line marked. */
 function Around({ at }: { at: Definition }) {
+  const box = useRef<HTMLPreElement>(null);
+  const writes = useWholeFile(box);
   const first = Math.max(1, at.line - ABOVE);
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
-    <pre className="kd-peek-code" tabIndex={0}>
-      <CodeLines lines={at.lines.slice(first - 1, at.line + BELOW)} first={first} at={at.line} />
+    <pre ref={box} className="kd-peek-code" {...wholeFileProps(at.path)}>
+      <CodeLines key={writes} lines={at.lines.slice(first - 1, at.line + BELOW)} first={first} at={at.line} />
     </pre>
   );
 }
 
-/** A declaration's whole file, for one the diff doesn't show, opened at the declaration. */
+/** A declaration's whole file, for one the diff doesn't show, opened with the cursor on the declaration. */
 function WholeFile({ at }: { at: Definition }) {
   const box = useRef<HTMLPreElement>(null);
+  const writes = useWholeFile(box);
   // Only the box scrolls: scrollIntoView would move the diffs behind the peek too.
   useLayoutEffect(() => {
     const row = box.current?.querySelector("[data-at]");
     if (!box.current || !row) return;
     const above = row.getBoundingClientRect().top - box.current.getBoundingClientRect().top;
     box.current.scrollTop += above - box.current.clientHeight / 3;
-  }, []);
+    openAt(box.current, at.line);
+  }, [at.line]);
   const starts = Array.from({ length: Math.ceil(at.lines.length / BLOCK) }, (_, i) => i * BLOCK);
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.
-    <pre ref={box} className="kd-peek-code" tabIndex={0}>
+    <pre ref={box} className="kd-peek-code" {...wholeFileProps(at.path)}>
       {starts.map((from) => (
-        <Block key={from} lines={at.lines.slice(from, from + BLOCK)} first={from + 1} at={at.line} />
+        // Drawn afresh once an input method wrote in the lines.
+        <Block key={`${from} ${writes}`} lines={at.lines.slice(from, from + BLOCK)} first={from + 1} at={at.line} />
       ))}
     </pre>
   );
@@ -508,8 +514,7 @@ function Block({ lines, first, at }: { lines: Lines; first: number; at: number }
       {drawn ? (
         <CodeLines lines={lines} first={first} at={at} />
       ) : (
-        <span className="kd-peek-line">
-          <span />
+        <span className="kd-peek-line" data-no={first} data-later="">
           <code className="kd-peek-text">{lines.map((l) => l.map((t) => t.text).join("")).join("\n")}</code>
         </span>
       )}
