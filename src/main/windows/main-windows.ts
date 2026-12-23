@@ -125,6 +125,8 @@ export interface WindowHandle {
   isDestroyed(): boolean;
   isMinimized(): boolean;
   isMaximized(): boolean;
+  isFullScreen(): boolean;
+  setFullScreen(on: boolean): void;
   minimize(): void;
   maximize(): void;
   unmaximize(): void;
@@ -136,7 +138,7 @@ export interface WindowHandle {
   destroy(): void;
   getBounds(): WindowRect;
   setPosition(x: number, y: number): void;
-  once(event: "ready-to-show", listener: () => void): unknown;
+  once(event: "ready-to-show" | "leave-full-screen", listener: () => void): unknown;
   on(event: "close", listener: (e: { preventDefault(): void }) => void): unknown;
   on(event: "closed" | "focus" | "blur", listener: () => void): unknown;
 }
@@ -390,6 +392,8 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
   private settings: Win | null = null;
   private tray: TrayHandle<MenuHandle> | null = null;
   private trayMenu: MenuHandle | null = null;
+  /** The main window was closed on macOS, so it is hidden until something opens it. */
+  private closed = false;
 
   constructor(deps: MainWindowsDeps<Win, MenuHandle>) {
     this.deps = deps;
@@ -556,9 +560,16 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     w.on("close", (e) => {
       if (onWindowClose(this.deps.platform, this.deps.isQuitting()) === "hide") {
         e.preventDefault();
-        w.hide();
-        // Without the Spark, the Dock icon is the only way back to the window.
-        if (this.tray) this.deps.setInDock(false);
+        const hide = () => {
+          w.hide();
+          this.closed = true;
+          this.leaveDock();
+        };
+        if (w.isFullScreen()) {
+          // Hidden in full screen, a window leaves its Space behind as a black screen.
+          w.once("leave-full-screen", hide);
+          w.setFullScreen(false);
+        } else hide();
       }
     });
     w.on("closed", () => {
@@ -592,8 +603,14 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     }
   }
 
+  /** Takes MoonVane out of the Dock once only the Spark is left: without it, the Dock icon is the way back. */
+  private leaveDock(): void {
+    if (this.closed && this.tray && !this.settings) this.deps.setInDock(false);
+  }
+
   showWindow(): void {
     if (!this.main) return;
+    this.closed = false;
     this.deps.setInDock(true);
     if (this.main.isMinimized()) this.main.restore();
     this.main.show();
@@ -753,6 +770,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     );
     w.on("closed", () => {
       this.settings = null;
+      this.leaveDock();
       this.notifyWindows();
       this.deps.settingsWindow.clearPendingFind();
     });

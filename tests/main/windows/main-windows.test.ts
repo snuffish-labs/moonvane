@@ -49,6 +49,7 @@ interface FakeWindow extends WindowHandle {
   destroyed: boolean;
   minimized: boolean;
   maximized: boolean;
+  fullScreen: boolean;
   visible: boolean;
   focusedCount: number;
   minimizedCount: number;
@@ -59,7 +60,7 @@ interface FakeWindow extends WindowHandle {
   destroyedCount: number;
   position: { x: number; y: number } | null;
   windowOpenHandler: ((details: { url: string }) => { action: "deny" }) | null;
-  emitWindow(event: "ready-to-show" | "closed" | "focus" | "blur"): void;
+  emitWindow(event: "ready-to-show" | "leave-full-screen" | "closed" | "focus" | "blur"): void;
   emitClose(): { defaultPrevented: boolean };
   emitContextMenu(params: ContextMenuEventParams): void;
   emitMouse(mouse: WindowInputEvent): void;
@@ -130,6 +131,7 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
     destroyed: false,
     minimized: false,
     maximized: false,
+    fullScreen: false,
     visible: options.show,
     focusedCount: 0,
     minimizedCount: 0,
@@ -156,6 +158,10 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
     isDestroyed: () => win.destroyed,
     isMinimized: () => win.minimized,
     isMaximized: () => win.maximized,
+    isFullScreen: () => win.fullScreen,
+    setFullScreen(on) {
+      win.fullScreen = on;
+    },
     minimize() {
       win.minimized = true;
       win.minimizedCount += 1;
@@ -885,6 +891,35 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     h.setStatusRing(false);
     h.windows.applyStatusRing();
     expect(h.setInDock.mock.lastCall).toEqual([true]);
+  });
+
+  it("leaves full screen before it hides, so no black screen stays behind", () => {
+    const h = createHarness({ platform: "darwin", statusRing: true });
+    const w = h.windows.createWindow(PAGE_URL);
+    h.windows.applyStatusRing();
+    w.emitWindow("ready-to-show");
+    w.fullScreen = true;
+    w.emitClose();
+    expect(w.fullScreen).toBe(false);
+    expect(w.visible).toBe(true);
+    w.emitWindow("leave-full-screen");
+    expect(w.visible).toBe(false);
+    expect(h.setInDock.mock.lastCall).toEqual([false]);
+  });
+
+  it("stays in the Dock while Settings is open, and leaves with it only when the main window is closed", () => {
+    const h = createHarness({ platform: "darwin", statusRing: true });
+    const w = h.windows.createWindow(PAGE_URL);
+    h.windows.applyStatusRing();
+    h.windows.openSettings();
+    h.createdWindows.at(-1)?.emitWindow("closed");
+    expect(h.setInDock).not.toHaveBeenCalled();
+
+    h.windows.openSettings();
+    w.emitClose();
+    expect(h.setInDock).not.toHaveBeenCalled();
+    h.createdWindows.at(-1)?.emitWindow("closed");
+    expect(h.setInDock.mock.lastCall).toEqual([false]);
   });
 
   it("creates and destroys the status ring tray, updates counts/menus, and escapes & on Linux", () => {
