@@ -102,6 +102,7 @@ import { hasStart, Reviews } from "./sessions/review.js";
 import { KILL_MS, SessionPool } from "./sessions/session-pool.js";
 import { type ReviewPull, Sessions } from "./sessions/sessions.js";
 import { spendFile } from "./sessions/spend.js";
+import { WorkLeft, workLeftIn } from "./sessions/work-left.js";
 import { ClaudeAccountStore, claudeTokenFile } from "./settings/claude-token.js";
 import { MainSettings } from "./settings/main-settings.js";
 import {
@@ -529,6 +530,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       message(id, msg) {
         needsYou.onHostMessage(id, msg);
         fromHost(all, id, msg);
+        if (msg.type === "ready" || msg.type === "idle") void workLeft.look();
       },
       badMessage(id, data) {
         log.warn(`ignored a message from the session in ${id}: ${JSON.stringify(data).slice(0, 200)}`);
@@ -752,6 +754,15 @@ async function versionText(): Promise<string> {
 /** What each session changed, for the Review tab (plan step 6). */
 const reviews = new Reviews();
 
+/** What each session's folder holds that isn't committed or pushed, for its row (plan SW1). */
+const workLeft = new WorkLeft({
+  sessions: () => sessions?.list() ?? [],
+  read: workLeftIn,
+  note: (cwd, left) => sessions?.noteWorkLeft(cwd, left),
+  failed: (cwd, err) => log.error(`reading what isn't committed or pushed in ${cwd}`, err),
+  inFront: () => !quitting && win?.isFocused() === true,
+});
+
 /** Every active `askHost` utilityProcess (handoffs, Ask phase N, PR reads and PR questions), killed on quit. */
 const readOnlyHosts = new HostRegistry();
 
@@ -853,7 +864,10 @@ app.on("browser-window-created", (_, w) => {
   settingsStore.reduceMotion(w.webContents);
 });
 // A finished turn is seen once any MoonVane window is in front: the main one, Settings or the answer panel.
-app.on("browser-window-focus", () => alerts.onAnyWindowFocused());
+app.on("browser-window-focus", () => {
+  alerts.onAnyWindowFocused();
+  void workLeft.look();
+});
 app.on("activate", () => showWindow());
 app.on("will-quit", (e) => quitSequence.onWillQuit(e));
 app.on("window-all-closed", () => app.quit());

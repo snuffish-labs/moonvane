@@ -317,6 +317,7 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 ### Session row
 
 - Three lines in the 240px sidebar: 14px ring, session name `--text-sm` weight 600, then status and age in mono `--text-xs` `--fg-2` (`Question · 2m`), then the project path in mono `--text-xs` `--fg-3` (`--fg-2` when selected). `⌘1`–`⌘9` at the right.
+- What isn't committed or pushed ends the path line, at the right (board [*Small counts*](https://claude.ai/artifact/Fe6tLuWVUjcX5hNhB3xhnx)): a pencil and the number of files, then an arrow up and the number of commits, in the line's own size in `--fg`, icons 1em with `--stroke-2` lines, `--space-half` before each number and `--space-2` between the two. Hovering one says it in words. A 0 isn't drawn, `?` after the pencil means git couldn't be read, and a long path is cut before they are. The ring stays as it is: this waits on nobody.
 - Selected: `--surface-high` fill. Rows are separated by a `--line` hairline.
 - A plan's row (one for all its phases) starts its name with the plan strip's 14px link icon in `--fg-2`, `--space-1` before the name, and its status line with the phase: `Phase 2/5 · Done · 1m`.
 - A review session's row starts its name with a 14px pull request icon in `--fg-2`, `--space-1` before the name. Its status line has no age and wraps to a second line rather than being cut: `Reviewing · 12 of 40 files · 3 drafts`. The third line is `repository @ branch`.

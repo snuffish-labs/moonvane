@@ -1018,6 +1018,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           status="Question"
           age="2m"
           path="~/src/kladler"
+          workLeft={{ files: 3, commits: 2 }}
           selected
           kbd="⌘1"
           onSelect={() => undefined}

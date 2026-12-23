@@ -1,6 +1,6 @@
 import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { PullIcon, SessionRow } from "../../ui/components/SessionRow.js";
+import { PathLine, PullIcon, SessionRow } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import type { SessionDrag } from "./drag.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
@@ -59,7 +59,7 @@ function Words({ row, tag }: { row: WorkspaceEntry; tag: string }) {
         {row.focus.name} +{more} <span className="kd-workspace-tag">{tag}</span>
       </span>
       <span className="kd-session-status">{summaryOf(row.sessions)}</span>
-      <span className="kd-session-path">{row.focus.path}</span>
+      <PathLine path={row.focus.path} workLeft={row.focus.workLeft} />
     </span>
   );
 }
@@ -143,6 +143,7 @@ export function WorkspaceRow({
           status={only.status}
           age={only.age}
           path={only.path}
+          workLeft={only.workLeft}
           plan={only.earlierPhases !== undefined}
           pull={only.pull === true}
           own={only.own === true}
@@ -243,7 +244,7 @@ export function WorkspaceRow({
               <span className="kd-session-status" data-wrap={s.pull || s.own}>
                 {s.pull ? s.status : `${s.status} · ${s.age}`}
               </span>
-              <span className="kd-session-path">{s.path}</span>
+              <PathLine path={s.path} workLeft={s.workLeft} />
             </span>
             <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-workspace-grip">
               <circle cx="6" cy="4" r="1.2" />

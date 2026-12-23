@@ -814,6 +814,24 @@ describe("Sessions", () => {
     expect(await back[2]?.ready).toBe("3");
   });
 
+  it("notes the work left on every session in the folder that can write, and drops it once there is none", async () => {
+    const { sessions, forked, lists } = setup();
+    const starts = [sessions.start("/work", null), sessions.start("/work", null), sessions.start("/other", null)];
+    for (const p of forked) p.ready();
+    await Promise.all(starts);
+    sessions.noteWorkLeft("/work", { files: 3, commits: 2 });
+    const left = () => sessions.list().map((s) => s.workLeft);
+    expect(left()).toEqual([{ files: 3, commits: 2 }, { files: 3, commits: 2 }, undefined]);
+    // The same again tells no window.
+    const told = lists.length;
+    sessions.noteWorkLeft("/work", { files: 3, commits: 2 });
+    expect(lists).toHaveLength(told);
+    sessions.noteWorkLeft("/work", null);
+    expect(left()).toEqual([null, null, undefined]);
+    sessions.noteWorkLeft("/work", { files: 0, commits: 0 });
+    expect(sessions.list().some((s) => "workLeft" in s)).toBe(false);
+  });
+
   it("errors on a session it doesn't know", async () => {
     const { sessions } = setup();
     expect(() => sessions.stop("9")).toThrow("No session 9");

@@ -6,6 +6,7 @@ import type { VimSettings } from "../../shared/settings.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import type { WorkLeft } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
@@ -53,6 +54,8 @@ export interface SessionEntry {
   status: string;
   age: string;
   path: string;
+  /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
+  workLeft?: WorkLeft;
   /** Marked done, so its menu offers Mark not done. */
   done?: boolean;
   /** Its process isn't running, so its menu's Back to CLI is off. */

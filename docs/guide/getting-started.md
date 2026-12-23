@@ -57,7 +57,9 @@ Each check should show a tick:
 If the folder has its own hooks, MCP servers or project settings, MoonVane shows what trusting it would load first.
 Read it, then press **Trust and load** (⌘↵) or **User settings only**.
 
-A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window.
+A row for the session appears under `WORKSPACES` in the sidebar, and its chat opens across the window. When the
+folder has files you haven't committed or commits you haven't pushed, the row ends with their numbers, after a pencil
+and an arrow up.
 
 ![A session with a chat and a surface: your messages at the left with how each turn went, two older turns folded to a row, what Claude changed and ran over its answer, and the surface on the stage](images/chat.png#gh-dark-mode-only)
 ![A session with a chat and a surface: your messages at the left with how each turn went, two older turns folded to a row, what Claude changed and ran over its answer, and the surface on the stage](images/chat-latte.png#gh-light-mode-only)
