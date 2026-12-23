@@ -87,7 +87,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | N | Go to the next one to review |
 | V | Open View: group, sort, and what to leave out; ⌫ in it has everything back |
 | / | Find a pull request; ↑ and ↓ move among them, ↵ opens one, Esc clears |
-| R | Sync with Azure DevOps now |
+| R | Sync with Azure DevOps now; have Claude read again, on an open pull request whose read failed |
 | S | Have Claude start on what is in the way of your own: a conflict, a failed build or comments |
 | M | Merge your own that is ready, once you confirm it |
 | L / H | Open the row or folded group, or close the row, then fold its group |

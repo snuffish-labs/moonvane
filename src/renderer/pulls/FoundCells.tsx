@@ -3,8 +3,8 @@
 import type { InboxPull, Remark } from "@moonvane/azure-devops/protocol";
 import { foundOf, minutesOf } from "./found.js";
 
-/** Three bars, as a signal: all of them for a likely bug, two for a question. */
-export function Bars({ kind }: { kind: Remark["kind"] }) {
+/** Three bars, as a signal: all of them for a likely bug, two for a question, outlines when Claude couldn't read it. */
+export function Bars({ kind }: { kind?: Remark["kind"] }) {
   return (
     <svg className="kd-pull-bars" data-kind={kind} width={12} height={12} viewBox="0 0 12 12" aria-hidden="true">
       <rect x="0.75" y="8" width="2.6" height="3.4" rx="0.8" />

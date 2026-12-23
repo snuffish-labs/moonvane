@@ -2,14 +2,15 @@
 
 import type { InboxPull, WorkItem } from "@moonvane/azure-devops/protocol";
 import { BookOpen, Check, ExternalLink, GitBranch } from "lucide-react";
+import { useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { Avatar } from "./Avatar.js";
-import { newsOf, policyLines, readLine, reviewersOf, saysOf, yourComments } from "./detail.js";
+import { newsOf, policyLines, readLine, reviewersOf, saysOf, stoppedBy, yourComments } from "./detail.js";
 import { Bars } from "./FoundCells.js";
 import { closerLook } from "./found.js";
 import type { NextStep } from "./NextStep.js";
-import { type NextPull, shortName } from "./next.js";
+import { keyOf, type NextPull, shortName } from "./next.js";
 import { VOTES, VoteMark } from "./PullList.js";
 
 /**
@@ -28,11 +29,45 @@ function opens({ pull, group }: NextPull): string {
   return (group === "review" || group === "deps") && pull.viewed ? "Go on reviewing" : "Start review";
 }
 
-type Acts = { onReview: () => void; onWhole: () => void; onSelfReview: () => void; step: NextStep };
+type Acts = {
+  onReview: () => void;
+  onWhole: () => void;
+  onSelfReview: () => void;
+  /** Has Claude read it once more; undefined where nothing can. */
+  onReadAgain: (() => Promise<void>) | undefined;
+  /** Whether R is Read again's: not while the list offers Try again, whose key it is. */
+  readKey: boolean;
+  step: NextStep;
+};
+
+/** Has Claude read a pull request again whose first read failed, and says why when it can't. */
+function ReadAgain({ keyed, onReadAgain }: { keyed: boolean; onReadAgain: () => Promise<void> }) {
+  const [refused, setRefused] = useState<string | null>(null);
+  return (
+    <>
+      <Button
+        variant="secondary"
+        // The list's R presses it.
+        {...(keyed ? { kbd: "R", "data-read-again": "" } : {})}
+        onClick={() => {
+          setRefused(null);
+          onReadAgain().catch((err: unknown) => setRefused(err instanceof Error ? err.message : String(err)));
+        }}
+      >
+        Read again
+      </Button>
+      {refused && (
+        <span className="kd-pulls-error" role="alert">
+          It couldn't be read again: {refused}
+        </span>
+      )}
+    </>
+  );
+}
 
 /** What it does, in a sentence, and what to do about it. `picked`: its row has the keys, so ↵ is its main button's. */
 function Says({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } & Acts) {
-  const { onReview, onWhole, onSelfReview, step } = acts;
+  const { onReview, onWhole, onSelfReview, onReadAgain, readKey, step } = acts;
   const { pull } = entry;
   const { by, text } = saysOf(pull);
   const line = readLine(pull.firstRead);
@@ -63,9 +98,10 @@ function Says({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } &
             Start review
           </Button>
         )}
+        {failed && onReadAgain && <ReadAgain key={keyOf(pull)} keyed={picked && readKey} onReadAgain={onReadAgain} />}
       </span>
       {step && <p className="kd-pulls-note">{typeof step === "string" ? step : step.note}</p>}
-      {line && <p className={failed ? "kd-pulls-error" : "kd-pulls-note"}>{line}</p>}
+      {line && <p className="kd-pulls-note">{line}</p>}
     </div>
   );
 }
@@ -73,6 +109,7 @@ function Says({ entry, picked, ...acts }: { entry: NextPull; picked: boolean } &
 function News({ entry }: { entry: NextPull }) {
   const { heading, what, more } = newsOf(entry);
   const look = closerLook(entry.pull.firstRead);
+  const stopped = stoppedBy(entry.pull);
   return (
     <div className="kd-pull-news">
       <h3 className="kd-pulls-caps">{heading}</h3>
@@ -83,6 +120,14 @@ function News({ entry }: { entry: NextPull }) {
           <Bars kind={look.kind} />
           <span>
             <strong>{look.kind === "bug" ? "Likely bug:" : "Worth asking:"}</strong> {look.text}
+          </span>
+        </p>
+      )}
+      {stopped && (
+        <p className="kd-pull-look">
+          <Bars />
+          <span>
+            <strong>{stopped.label}</strong> {stopped.text}
           </span>
         </p>
       )}
@@ -105,6 +150,8 @@ function WorkItemLink({ pull, item }: { pull: InboxPull; item: WorkItem }) {
 function Facts({ pull, branch }: { pull: InboxPull; branch: boolean }) {
   const items = "error" in pull.about ? [] : pull.about.workItems;
   const yours = pull.group === "yours" ? null : yourComments(pull);
+  // Said only when there is little else to go by: elsewhere the row's empty column is enough.
+  const unread = pull.firstRead?.state === "failed";
   return (
     <ul className="kd-pull-facts">
       {reviewersOf(pull).map((r) => (
@@ -128,6 +175,12 @@ function Facts({ pull, branch }: { pull: InboxPull; branch: boolean }) {
           <span className="kd-pull-fact">{text}</span>
         </li>
       ))}
+      {unread && !("error" in pull.checks) && pull.checks.build === "none" && (
+        <li>
+          <StatusRing state="idle" size={14} />
+          <span className="kd-pull-fact">No build on this branch</span>
+        </li>
+      )}
       {yours && (
         <li data-tone={yours.failed ? "error" : undefined}>
           <StatusRing state={yours.failed ? "error" : "idle"} size={14} />
@@ -135,9 +188,9 @@ function Facts({ pull, branch }: { pull: InboxPull; branch: boolean }) {
         </li>
       )}
       {"error" in pull.stats && (
-        <li data-tone="error">
-          <StatusRing state="error" size={14} />
-          <span className="kd-pull-fact">Couldn't count the changes: {pull.stats.error}</span>
+        <li title={pull.stats.error}>
+          <StatusRing state="idle" size={14} />
+          <span className="kd-pull-fact">Couldn't count the changes</span>
         </li>
       )}
       {items.map((item) => (
@@ -146,6 +199,12 @@ function Facts({ pull, branch }: { pull: InboxPull; branch: boolean }) {
           <WorkItemLink pull={pull} item={item} />
         </li>
       ))}
+      {unread && !("error" in pull.about) && items.length === 0 && (
+        <li>
+          <BookOpen aria-hidden="true" />
+          <span className="kd-pull-fact">No linked task</span>
+        </li>
+      )}
       {branch && (
         <li>
           <GitBranch aria-hidden="true" />

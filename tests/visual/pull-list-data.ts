@@ -402,3 +402,29 @@ export const pullList = (now: number): InboxPull[] =>
       ...over,
     }),
   );
+
+/** Board PL-four: a list this short has all its rows out. */
+export const fourPulls = (now: number): InboxPull[] =>
+  pullList(now).filter((p) => [1466, 1459, 1477, 1480].includes(p.id));
+
+/** Board PL-missing: a pull request nothing could be found out about, among the others. */
+export function missingList(now: number): InboxPull[] {
+  const pulls = pullList(now).filter((p) => p.id !== 1466);
+  const like = pulls.find((p) => p.id === 1479);
+  if (!like) throw new Error("No pull request of Jonas's to take the rest from");
+  return [
+    ...pulls,
+    {
+      ...like,
+      id: 1495,
+      title: "Import prices from the old system without stopping the nightly job",
+      source: "jb/import-prices-from-the-old-system-without-stopping-the-nightly-job",
+      group: "waiting",
+      created: new Date(now - 2 * DAY - 60_000).toISOString(),
+      reviewers: voted({ me: 0 }),
+      stats: { error: "Azure DevOps answered 503 Service Unavailable" },
+      checks: { build: "none", policies: { passed: 0, required: 0 }, list: [] },
+      firstRead: { state: "failed", error: "the clone took too long." },
+    },
+  ];
+}

@@ -1030,7 +1030,7 @@ describe("the pull request inbox", () => {
     expect(document.querySelector(".kd-list-body")).toBeNull();
   });
 
-  it("says in the open row why the changes can't be counted", () => {
+  it("says in the open row that the changes can't be counted, with why on hover", () => {
     view(
       synced([
         pull(1, "waiting"),
@@ -1039,9 +1039,75 @@ describe("the pull request inbox", () => {
     );
     const second = screen.getByRole("button", { name: /Change 2/ });
     fireEvent.click(second);
-    expect(
-      bodyOf("Change 2").getByText("Couldn't count the changes: Pull request 2 has no iteration to count yet"),
-    ).toBeTruthy();
+    expect(bodyOf("Change 2").getByTitle("Pull request 2 has no iteration to count yet").textContent).toBe(
+      "Couldn't count the changes",
+    );
+  });
+
+  it("keeps R for Try again while the sync failed, and a refused read with its own pull request", async () => {
+    const read: InboxPull["firstRead"] = { state: "failed", error: "the clone took too long." };
+    const about = { error: "403" };
+    const pulls = [pull(1, "waiting", { firstRead: read }), pull(2, "waiting", { firstRead: read, about })];
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      ...windowOf(false)(query),
+      matches: query.includes("min-width"),
+    }));
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const readAgain = vi.fn(() => Promise.reject(new Error("Claude is not signed in")));
+    const onSyncNow = vi.fn();
+    render(
+      <PullsView {...props()} inbox={synced(pulls, { error: "503" })} readAgain={readAgain} onSyncNow={onSyncNow} />,
+    );
+    act(() => screen.getByRole("button", { name: "Change 1" }).focus());
+    fireEvent.keyDown(screen.getByRole("button", { name: "Change 1" }), { key: "r" });
+    expect(onSyncNow).toHaveBeenCalledOnce();
+    expect(readAgain).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Read again" }));
+    expect(await screen.findByText(/^It couldn't be read again/)).toBeTruthy();
+    act(() => screen.getByRole("button", { name: "Change 2" }).focus());
+    expect(screen.queryByText(/^It couldn't be read again/)).toBeNull();
+    // Its description couldn't be read either, so the row has to say what stopped.
+    expect(screen.getByText("Claude couldn't read this push:")).toBeTruthy();
+  });
+
+  it("says what is known of one Claude couldn't read, and reads it again on R or its button", async () => {
+    const failed = pull(1, "waiting", {
+      firstRead: { state: "failed", error: "the clone took too long." },
+      checks: { build: "none", policies: { passed: 0, required: 0 }, list: [] },
+    });
+    const readAgain = vi.fn(() => Promise.reject(new Error("Claude is not signed in")));
+    const onSyncNow = vi.fn();
+    render(
+      <PullsView
+        {...props()}
+        inbox={synced([failed, pull(2, "waiting")])}
+        readAgain={readAgain}
+        onSyncNow={onSyncNow}
+      />,
+    );
+    const body = bodyOf("Change 1");
+    expect(body.getByText("Anna wrote no description, and Claude couldn't read this push.")).toBeTruthy();
+    expect(body.getByText("What we know")).toBeTruthy();
+    expect(body.getByText("feature/1 into main, web-shop")).toBeTruthy();
+    expect(body.getByText("Why it stopped:").parentElement?.textContent).toBe(
+      "Why it stopped: the clone took too long.",
+    );
+    expect(body.getByText("No build on this branch")).toBeTruthy();
+    expect(body.getByText("No linked task")).toBeTruthy();
+    const row = screen.getByRole("button", { name: "Change 1" });
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: "r" });
+    expect(readAgain).toHaveBeenCalledWith(failed);
+    expect((await body.findByRole("alert")).textContent).toBe("It couldn't be read again: Claude is not signed in");
+    fireEvent.click(body.getByRole("button", { name: /^Read again/ }));
+    expect(readAgain).toHaveBeenCalledTimes(2);
+    expect(onSyncNow).not.toHaveBeenCalled();
+    // On another row R syncs, as the one it stands on has nothing to read again.
+    const other = screen.getByRole("button", { name: "Change 2" });
+    act(() => other.focus());
+    fireEvent.keyDown(other, { key: "r" });
+    expect(onSyncNow).toHaveBeenCalledOnce();
+    expect(readAgain).toHaveBeenCalledTimes(2);
   });
 
   it("shows each row's build and votes, and lists the policies or why the checks can't be read in the open row", () => {
@@ -1428,7 +1494,10 @@ describe("the pull request inbox", () => {
     show({ state: "reading" });
     expect(says()).toEqual(["Anna writes", "Retries a card payment three times.", wait]);
     show({ state: "failed", error: "Claude is not signed in" });
-    expect(says()[2]).toBe("Claude couldn't read this push: Claude is not signed in");
+    expect(says()[2]).toBe("No time to go by until Claude has read it.");
+    expect(bodyOf("Change 1").getByText("Claude couldn't read this push:").parentElement?.textContent).toBe(
+      "Claude couldn't read this push: Claude is not signed in",
+    );
     show({ state: "read", read });
     expect(says()).toEqual(["Adds retries to payments.", "About 25 min to review. Tests added."]);
     expect(bodyOf("Change 1").getByText("Start with src/pay.ts. The change itself.")).toBeTruthy();

@@ -66,7 +66,8 @@ review** on that row (**Work through comments**, with **Start review** beside it
 review brings you back to its row, where J and K go on.
 
 Claude reads each pull request that waits on you in the background, in a clone MoonVane keeps for itself. Until the
-read is done, the open row says so, and you can start without it. Settings › Accounts can turn this off, for every repository or
+read is done, the open row says so, and you can start without it. If the read fails, the open row says why it stopped, and
+**Read again** (R) has Claude try once more. Settings › Accounts can turn this off, for every repository or
 for one.
 
 ## Have Claude start on your own

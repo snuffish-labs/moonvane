@@ -41,13 +41,16 @@ export function saysOf(pull: InboxPull): { by: "claude" | "author" | null; text:
   }
   if ("error" in pull.about) return { by: null, text: `Couldn't read the description: ${pull.about.error}` };
   const words = firstWords(pull.about.description);
-  return words === null ? { by: null, text: "It has no description." } : { by: "author", text: words };
+  if (words !== null) return { by: "author", text: words };
+  if (pull.firstRead?.state !== "failed") return { by: null, text: "It has no description." };
+  const author = pull.author.id === pull.me ? "You" : shortName(pull.author.name);
+  return { by: null, text: `${author} wrote no description, and Claude couldn't read this push.` };
 }
 
 /** How long a review takes and whether tests came with it, or how far Claude's read is; null when nobody asked it. */
 export function readLine(read: InboxPull["firstRead"]): string | null {
   if (!read) return null;
-  if (read.state === "failed") return `Claude couldn't read this push: ${read.error}`;
+  if (read.state === "failed") return "No time to go by until Claude has read it.";
   if (read.state !== "read") return "You can start now. Claude's read joins when it's done.";
   const { signals } = read.read;
   return (
@@ -98,6 +101,15 @@ function notAnswered({ comments }: InboxPull): string | null {
   return words && `Not answered yet: “${words}”`;
 }
 
+/** Why Claude's read failed; null when it didn't. */
+export function stoppedBy(pull: InboxPull): { label: string; text: string } | null {
+  if (pull.firstRead?.state !== "failed") return null;
+  // Without a description, the row's own sentence already says that the read failed.
+  const saidSo = !("error" in pull.about) && firstWords(pull.about.description) === null;
+  const label = saidSo ? "Why it stopped:" : "Claude couldn't read this push:";
+  return { label, text: pull.firstRead.error };
+}
+
 export type News = { heading: string; what: string; more: string | null };
 
 /** What is new in one that is yours to review, or why it is; `what`: its reason, as the row says it. */
@@ -123,6 +135,8 @@ function reviewNews(pull: InboxPull, what: string, why: Why | undefined): News {
       what: coming,
       more: "What it finds, how long a review takes and where to start show here.",
     };
+  if (read === "failed")
+    return { heading: "What we know", what, more: `${pull.source} into ${pull.target}, ${pull.repository}` };
   return { heading: "Why it is yours to review", what, more: readFirst(pull) };
 }
 
