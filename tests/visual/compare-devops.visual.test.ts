@@ -70,6 +70,18 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
     open: (p) => p.getByText(/^Reading your work items from/).waitFor(),
   },
   {
+    board: "no-access",
+    data: {
+      ...base,
+      sprint: noSprint,
+      sprintNoAccess: "You don't have access to the team Payments in shop, or it no longer exists",
+    },
+    open: async (p) => {
+      await toSprint(p);
+      await p.getByRole("button", { name: "Pick another team" }).waitFor();
+    },
+  },
+  {
     board: "error-first",
     data: { ...base, sprint: noSprint, sprintFails: "Azure DevOps answered 503 Service Unavailable for /shop" },
     open: async (p) => {
