@@ -36,7 +36,8 @@ import { TypeIcon } from "../TypeIcon.js";
 import { when } from "../WorkBand.js";
 import { agoSince } from "../when.js";
 import { StartButton, useClaude, useStart } from "../with-claude.js";
-import { canDescribe, EditButton, type Editing, Editor, type Edits, firstPart, type Part } from "./Edit.js";
+import { Conflict } from "./Conflict.js";
+import { canDescribe, EditButton, type Editing, Editor, type Edits, firstPart, type Part, useEdits } from "./Edit.js";
 import { History } from "./History.js";
 import { MoveMenu, useChangeSheet } from "./Move.js";
 import { type Drafting, Reply } from "./Reply.js";
@@ -489,16 +490,19 @@ function Body(props: {
   const wanted = !item.criteria && children.length === 0 ? parent?.criteria : null;
   const editing = edits?.editing?.what;
   const editor = (what: Part, title: string) =>
-    edits?.editing?.what === what && (
+    edits?.editing?.what === what &&
+    !edits.conflict && (
       <Section title={title}>
-        <Editor {...edits} editing={edits.editing} />
+        <Editor editing={edits.editing} edits={edits} />
       </Section>
     );
   const edit = (what: Part) =>
-    edits && !editing && <EditButton what={what} item={item} keyed={what === firstPart(item)} {...edits} />;
+    edits && !editing && <EditButton what={what} keyed={what === firstPart(item)} edits={edits} />;
   return (
     <>
       <div className="kd-item-column">
+        {edits?.sheet}
+        {edits?.conflict && <Conflict edits={edits} />}
         {props.children}
         {editor("title", "Title")}
         <Standing {...{ item, checked, now }} keyed={props.keyed} />
@@ -704,14 +708,11 @@ export function WorkItemPage(props: {
   const toMove = useCallback(() => move.current?.focus(), []);
   const { onLate } = props.drafting;
   const moving = useChangeSheet({ items, onChanged: again, onLate, onClosed: toMove });
-  const at = useRef<HTMLElement>(null);
   const { editing, onEditing } = props;
-  // One you began stays, with its sheet, when it turns out that you may only read.
-  const edits =
-    item && (item.readOnly !== "any" || editing)
-      ? { editing, onEditing, now: item, items, onChanged: again, onLate, at }
-      : undefined;
-  const writing = editing !== undefined;
+  const editable = useEdits({ editing, onEditing, item, items, onChanged: again, onLate });
+  // One you began stays when it turns out that you may only read.
+  const edits = item?.readOnly !== "any" || editing ? editable : undefined;
+  const writing = (edits ? edits.editing : editing) !== undefined;
   // The field you wrote in goes with the edit, and takes the focus with it.
   useEffect(() => {
     if (!writing) main.current?.focus();
@@ -720,6 +721,7 @@ export function WorkItemPage(props: {
   // so that a key answers as soon as its button shows.
   useLayoutEffect(() => {
     const keys = {
+      ...(edits?.conflict && { Enter: () => onEditing(() => undefined) }),
       Escape: onBack,
       c: () => checked?.ask?.(),
       d: () => setDetails((shown) => !shown),
@@ -727,13 +729,15 @@ export function WorkItemPage(props: {
       s: () => start(props.item),
       m: () => move.current?.click(),
       i: () => {
-        at.current?.focus();
-        at.current?.click();
+        edits?.at.current?.focus();
+        edits?.at.current?.click();
       },
     };
     const onKey = (e: KeyboardEvent) => {
+      // On a button or a link ↵ is its own.
+      if (e.key === "Enter" && e.target instanceof Element && e.target.closest("a, button")) return;
       if (windowKey(e, mac) === "r") again();
-      else if (!e.repeat && isOurs(e, root.current) && Object.hasOwn(keys, e.key)) keys[e.key as keyof typeof keys]();
+      else if (!e.repeat && isOurs(e, root.current) && Object.hasOwn(keys, e.key)) keys[e.key as keyof typeof keys]?.();
       else return;
       e.preventDefault();
     };
@@ -749,7 +753,7 @@ export function WorkItemPage(props: {
         <Named item={item} open={props.item} />
         {item && edits && !writing && (
           <span className="kd-item-retitle">
-            <EditButton what="title" item={item} keyed={firstPart(item) === "title"} {...edits} />
+            <EditButton what="title" keyed={firstPart(item) === "title"} edits={edits} />
           </span>
         )}
         {item && (

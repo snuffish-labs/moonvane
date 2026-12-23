@@ -11,6 +11,7 @@ import type {
   PullThread,
   PushRead,
   ReplyDraft,
+  RichText,
   SprintChoice,
   SprintFound,
   StandUp,
@@ -67,6 +68,8 @@ export type BridgeData = {
   /** Where a work item can go; refused without it. */
   states?: StateChoice[];
   sprints?: SprintChoice[];
+  /** The description someone else wrote while you edited it; without it an edit is refused. */
+  edited?: RichText;
   /** What Azure DevOps says to a move; refused without it. */
   itemMoved?: Moved;
   /** Reviewers' new comments on your own pull requests; none without it. */
@@ -402,7 +405,14 @@ export function installBridge(data: BridgeData): void {
       states: async () => data.states ?? refused(),
       sprints: async () => data.sprints ?? [],
       move: async () => data.itemMoved ?? refused(),
-      edit: refused,
+      // Someone else wrote in it meanwhile.
+      edit: async ({ id }) => {
+        const theirs = data.edited;
+        const had = data.items?.[id];
+        if (!theirs || !had || !data.items) return refused();
+        data.items[id] = { ...had, rev: had.rev + 1, description: theirs };
+        return { state: "changed", now: theirs.text };
+      },
     },
     search: { find: async () => null, more: refused },
     pulls: {

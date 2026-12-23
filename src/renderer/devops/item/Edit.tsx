@@ -1,7 +1,7 @@
 // Editing an item's title and texts (plan DO13, decision 0059): the field you write in. Only its sheet's Send sends it.
 
 import type { Edit, RichText, WorkItemDetails } from "@moonvane/azure-devops/protocol";
-import { type KeyboardEvent, type RefObject, useEffect, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
@@ -13,25 +13,31 @@ import "./edit.css";
 
 export type Part = Edit["what"];
 
-/** What you are writing in an item, and the item as it was when you began. */
-export type Editing = { what: Part; item: WorkItemDetails; typed: string };
+/**
+ * What you are writing in an item, and the item as it was when you began. `asked`: you have asked to save just this, and
+ * the text was another by then.
+ */
+export type Editing = { what: Part; item: WorkItemDetails; typed: string; asked?: true };
 
-/** Editing the item that shows. The window keeps what you write while another view shows. */
+type OnEditing = (change: (was: Editing | undefined) => Editing | undefined) => void;
+
+/** Editing the item that shows. */
 export type Edits = {
   editing: Editing | undefined;
-  onEditing: (change: (was: Editing | undefined) => Editing | undefined) => void;
+  onEditing: OnEditing;
   /** The item as it was last read. */
   now: WorkItemDetails;
-  items: Pick<ItemsBridge, "move" | "edit">;
-  /** The item has changed, or is not as it shows. */
-  onChanged: () => void;
-  /** Why it wasn't saved, or may not have been, when its sheet was gone by then. */
-  onLate: (why: string) => void;
+  /** The text has changed in Azure DevOps since you began, and what you asked to save is another. */
+  conflict: boolean;
+  /** Opens the sheet, which sends; not `canSave` when there is nothing new to send. */
+  save: () => void;
+  canSave: boolean;
+  sheet: ReactNode;
   /** What I goes to: the button that starts an edit, or the field while you write. */
   at: RefObject<HTMLElement | null>;
 };
 
-const CALLED: Record<Part, string> = {
+export const CALLED: Record<Part, string> = {
   title: "title",
   description: "description",
   criteria: "acceptance criteria",
@@ -47,11 +53,12 @@ export function firstPart(item: WorkItemDetails): Part {
   return item.criteria ? "criteria" : "title";
 }
 
-const typedOf = (what: Part, item: WorkItemDetails) => (what === "title" ? item.title : toEdit(item[what]));
+/** A title or text as you edit it; null for one with something in it that would be lost. */
+export const typedOf = (what: Part, item: WorkItemDetails) => (what === "title" ? item.title : toEdit(item[what]));
 
 /** Starts an edit, in Azure DevOps for a text with something in it that would be lost here. */
-export function EditButton(props: Edits & { what: Part; item: WorkItemDetails; keyed: boolean }) {
-  const { what, item, keyed, onEditing, at } = props;
+export function EditButton({ what, keyed, edits }: { what: Part; keyed: boolean; edits: Edits }) {
+  const { now: item, onEditing, at } = edits;
   const typed = typedOf(what, item);
   const ref = (el: HTMLElement | null) => {
     if (keyed) at.current = el;
@@ -98,27 +105,68 @@ function changeOf({ what, item, typed }: Editing) {
 
 const textOf = (what: Part, item: WorkItemDetails) => (what === "title" ? item.title : (item[what]?.text ?? ""));
 
-/** The field you write in, in the text's place (board item-edit). */
-export function Editor(props: Edits & { editing: Editing }) {
-  const { editing, onEditing, now, items, onChanged, onLate, at } = props;
-  const { what, typed } = editing;
-  // Something else in the item may have changed since you began, which is nothing to this text.
-  const item = textOf(what, now) === textOf(what, editing.item) ? now : editing.item;
-  const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+/**
+ * What you wrote as it stands to the item as it is now. Something else in it may have changed since you began, which is
+ * nothing to this text. One you haven't touched follows the one in Azure DevOps, and is let go when that can't be edited
+ * here.
+ */
+function standingOf(
+  began: Editing,
+  now: WorkItemDetails,
+): { editing?: Editing; to?: ReturnType<typeof changeOf>; changed?: boolean } {
+  const { what, item } = began;
+  const theirs = typedOf(what, now);
+  // Azure DevOps may write the same text in another way.
+  const same = textOf(what, now) === textOf(what, item) || (theirs !== null && theirs === typedOf(what, item));
+  if (!same && changeOf(began) === null)
+    return theirs === null ? {} : { editing: { what, item: now, typed: theirs }, to: null };
+  return { editing: same ? { ...began, item: now } : began, to: changeOf({ ...began, item: now }), changed: !same };
+}
+
+/** The edit of `item`, which the window keeps in `editing` while another view shows, and its sheet. */
+export function useEdits(props: {
+  editing: Editing | undefined;
+  onEditing: OnEditing;
+  /** Null until it is read. */
+  item: WorkItemDetails | null;
+  items: Pick<ItemsBridge, "move" | "edit">;
+  /** The item has changed, or is not as it shows. */
+  onChanged: () => void;
+  /** Why it wasn't saved, or may not have been, when its sheet was gone by then. */
+  onLate: (why: string) => void;
+}): Edits | undefined {
+  const { editing: began, onEditing, item, items, onChanged, onLate } = props;
+  const at = useRef<HTMLElement>(null);
+  // What you have written since, here or in another of its texts, is another edit.
+  const isSent = (was: Editing | undefined) => was?.what === began?.what && was?.typed === began?.typed;
   const { ask, sheet } = useChangeSheet({
     ...{ items, onChanged, onLate },
-    // What you have written since, here or in another of its texts, isn't sent.
-    onSent: () => onEditing((was) => (was?.what === what && was.typed === typed ? undefined : was)),
-    onClosed: () => field.current?.focus(),
+    onSent: () => onEditing((was) => (isSent(was) ? undefined : was)),
+    onSince: () => onEditing((was) => (was && isSent(was) ? { ...was, asked: true } : was)),
+    onClosed: () => at.current?.focus(),
   });
+  if (!item) return undefined;
+  const { editing, to = null, changed = false } = began ? standingOf(began, item) : {};
+  const conflict = changed && to !== null && editing?.asked === true;
+  const save = () => {
+    // Both show first, since it may have changed under your hands. Before that nothing takes the field from you.
+    if (changed && !conflict) onEditing((was) => was && { ...was, asked: true });
+    else if (to) ask({ item, to });
+  };
+  return { ...{ editing, onEditing, now: item, conflict, save, canSave: to !== null, sheet, at } };
+}
+
+/** The field you write in, in the text's place (board item-edit). */
+export function Editor({ editing, edits }: { editing: Editing; edits: Edits }) {
+  const { onEditing, at, save, canSave } = edits;
+  const { what, item, typed, asked } = editing;
+  const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   useEffect(() => {
     const { current } = field;
     at.current = current;
     current?.focus();
     current?.setSelectionRange(current.value.length, current.value.length);
   }, [at]);
-  const to = changeOf(editing);
-  const save = () => to && ask({ item, to });
   const cancel = () => onEditing(() => undefined);
   const onKeyDown = (e: KeyboardEvent) => {
     // Esc and ↵ belong to an input method's suggestions while they show.
@@ -133,22 +181,27 @@ export function Editor(props: Edits & { editing: Editing }) {
     className: "kd-edit-field",
     "aria-label": `The ${CALLED[what]} of #${item.id}`,
     value: typed,
-    onChange: (e: { target: { value: string } }) => onEditing(() => ({ ...editing, typed: e.target.value })),
+    onChange: (e: { target: { value: string } }) => onEditing(() => ({ what, item, typed: e.target.value })),
     onKeyDown,
   };
   return (
     <div className="kd-edit">
       {what === "title" ? <input type="text" maxLength={255} {...shared} /> : <textarea rows={5} {...shared} />}
       <div className="kd-edit-actions">
-        <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={!to} onClick={save}>
+        <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={!canSave} onClick={save}>
           Save to #{item.id}
         </Button>
         <Button variant="secondary" kbd="Esc" onClick={cancel}>
           Cancel
         </Button>
-        <p className="kd-item-note">Everyone on the item sees it. Azure DevOps keeps the old text in its history.</p>
+        {asked ? (
+          <p className="kd-item-note" role="alert">
+            The {CALLED[what]} changed in Azure DevOps, so nothing was sent.
+          </p>
+        ) : (
+          <p className="kd-item-note">Everyone on the item sees it. Azure DevOps keeps the old text in its history.</p>
+        )}
       </div>
-      {sheet}
     </div>
   );
 }

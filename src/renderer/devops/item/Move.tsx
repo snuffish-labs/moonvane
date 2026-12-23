@@ -190,11 +190,13 @@ export function useChangeSheet(props: {
   onChanged: (item: WorkItemDetails) => void;
   /** It was sent, maybe after the sheet was gone. */
   onSent?: () => void;
+  /** An edit wasn't sent, since its text is another now. The page says so, so the sheet goes. */
+  onSince?: () => void;
   /** Why it wasn't sent, or may not have been, when the sheet was gone by then. */
   onLate: (why: string) => void;
   onClosed: () => void;
 }): { ask: (asking: Asking) => void; sheet: ReactNode } {
-  const { items, onChanged, onSent, onLate, onClosed } = props;
+  const { items, onChanged, onSent, onSince, onLate, onClosed } = props;
   const [asking, ask] = useState<Asking | null>(null);
   const [texts, setTexts] = useState<Record<number, string>>({});
   const closed = useRef(false);
@@ -210,7 +212,7 @@ export function useChangeSheet(props: {
   const sheet = (
     <ChangeSheet
       {...asking}
-      {...{ items, onText, onLate }}
+      {...{ items, onText, onLate, onSince }}
       text={texts[id] ?? ""}
       onChanged={() => onChanged(asking.item)}
       onClose={(how) => {
@@ -304,7 +306,7 @@ const titleOf = ({ item, to }: Asking) =>
   isEdit(to) ? `Edit #${item.id}'s ${to.name}` : `Move #${item.id} to ${to.name}`;
 
 /** Sends the change to the item as it was when the sheet opened, and keeps what came of it. */
-function useSending({ item, to, items, onChanged, onLate, onClose }: SheetProps, comment: Move["comment"]) {
+function useSending({ item, to, items, onChanged, onSince, onLate, onClose }: SheetProps, comment: Move["comment"]) {
   const [asks, setAsks] = useState<AskedField[]>([]);
   const [filled, setFilled] = useState<Record<string, string>>({});
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -325,6 +327,12 @@ function useSending({ item, to, items, onChanged, onLate, onClose }: SheetProps,
     };
   }, []);
 
+  // One asked for before stays, since the next answer names only what is still missing.
+  const ask = (all: AskedField[]) => {
+    const fields = all.filter((a) => a.field !== COMMENT);
+    if (fields.length < all.length) setWantsComment(true);
+    setAsks((was) => [...was, ...fields.filter((a) => !was.some((w) => w.field === a.field))]);
+  };
   const answered = (next: Answer) => {
     if (gone.current) {
       const { head, why } = saidOf(next, to);
@@ -348,11 +356,10 @@ function useSending({ item, to, items, onChanged, onLate, onClose }: SheetProps,
       (moved) => {
         onChanged();
         if (moved.state === "sent") return onClose("sent");
-        // One asked for before stays, since the next answer names only what is still missing.
-        if (moved.state === "refused") {
-          const fields = moved.asks.filter((a) => a.field !== COMMENT);
-          if (fields.length < moved.asks.length) setWantsComment(true);
-          setAsks((was) => [...was, ...fields.filter((a) => !was.some((w) => w.field === a.field))]);
+        if (moved.state === "refused") ask(moved.asks);
+        if (moved.state === "changed" && isEdit(to) && moved.now !== to.from) {
+          onSince?.();
+          if (!gone.current) return onClose("unsent");
         }
         answered(moved);
       },
@@ -368,6 +375,7 @@ function useSending({ item, to, items, onChanged, onLate, onClose }: SheetProps,
 }
 
 type SheetProps = Asking & {
+  onSince: (() => void) | undefined;
   onChanged: () => void;
   onLate: (why: string) => void;
   items: Sends;
