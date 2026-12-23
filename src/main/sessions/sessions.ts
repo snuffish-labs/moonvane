@@ -52,10 +52,10 @@ export type OpenSession = {
 };
 
 /**
- * What changed in a session's folder since you last looked at the session (plan AW3): lines added and removed, and
- * the turns the session ended.
+ * What changed in a session's folder since you last looked at the session (plan AW3): lines added and removed, the
+ * turns the session ended, and when the count began.
  */
-export type SinceLooked = { added: number; removed: number; turns: number };
+export type SinceLooked = { added: number; removed: number; turns: number; at: number };
 
 export type SessionInfo = {
   id: string;

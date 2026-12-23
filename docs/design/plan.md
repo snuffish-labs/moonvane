@@ -1296,7 +1296,7 @@ AW3 and AW4 change the session row, so they go in that order.
 - ✓ **AW2.** A question Claude asks in the chat shows as a quiet row in Needs you, board *5A*
   ([#1276](https://github.com/snuffish-labs/moonvane/issues/1276)).
 
-- **AW3.** A session's row counts what changed since you looked, and Review shows that diff, board *3C*
+- ✓ **AW3.** A session's row counts what changed since you looked, and Review shows that diff, board *3C*
   ([#1277](https://github.com/snuffish-labs/moonvane/issues/1277)).
 
 - **AW4.** A session's row says when its work would conflict with another session's or with `main`, board *1A*

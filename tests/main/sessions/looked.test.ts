@@ -50,11 +50,15 @@ async function setup(folders: Record<string, string>, more: Partial<SessionInfo>
   looked.track(sessions);
   const wait = (ms: number) => void (now += ms);
   /** What the rows say once the reads asked for so far are done. */
-  const said = async (expected: Record<string, SinceLooked>) =>
-    vi.waitFor(() => expect(Object.fromEntries(rows)).toEqual(expected));
+  const said = async (expected: Record<string, Omit<SinceLooked, "at">>) =>
+    vi.waitFor(() =>
+      expect(Object.fromEntries([...rows].map(([id, { at: _, ...count }]) => [id, count]))).toEqual(expected),
+    );
+  /** When each row's count began. */
+  const began = () => Object.fromEntries([...rows].map(([id, since]) => [id, since.at]));
   /** Resolves once the folders of `ids` have been kept, in that order, since the start. */
   const keeps = (...ids: string[]) => vi.waitFor(() => expect(kept).toEqual(ids));
-  return { looked, sessions, failed, wait, said, keeps };
+  return { looked, sessions, failed, wait, said, began, keeps };
 }
 
 describe("what changed since you looked", () => {
@@ -67,6 +71,25 @@ describe("what changed since you looked", () => {
     writeFileSync(join(cwd, "new.txt"), "1\n2\n");
     looked.turnEnded("1");
     await said({ "1": { added: 3, removed: 1, turns: 2 } });
+  });
+
+  it("says when a count began: the session was first seen, or you looked away", async () => {
+    const cwd = repo("work");
+    const { looked, wait, said, began, keeps } = await setup({ "1": cwd });
+    wait(5000);
+    writeFileSync(join(cwd, "a.txt"), "b\n");
+    looked.turnEnded("1");
+    await said({ "1": { added: 1, removed: 1, turns: 1 } });
+    expect(began()).toEqual({ "1": 0 });
+    looked.look("1");
+    wait(LOOKED_MS);
+    looked.look(null);
+    await keeps("1");
+    wait(1000);
+    writeFileSync(join(cwd, "new.txt"), "1\n");
+    looked.turnEnded("1");
+    await said({ "1": { added: 1, removed: 0, turns: 1 } });
+    expect(began()).toEqual({ "1": 5000 + LOOKED_MS });
   });
 
   it("says nothing of a session that changed no line", async () => {

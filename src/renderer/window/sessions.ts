@@ -4,10 +4,20 @@ import type { ReviewPull, SessionInfo } from "../../main/sessions/sessions.js";
 import { type AskedInChat, pushWords, type Waiting, type WaitingPush } from "../../shared/cards.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
+import { clockTime } from "../clock.js";
 import type { Reviewing } from "../pulls/count.js";
 import { samePull } from "../pulls/same-pull.js";
 import type { SessionState } from "../session/types.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
+
+/**
+ * The sidebar head's "4 moved since 09:53": how many sessions' rows count changes since you looked, and when the
+ * earliest of those counts began, so "since" holds for each; null while none does.
+ */
+export function movedSince(rows: readonly WorkspaceEntry[], now: number): string | null {
+  const began = rows.flatMap((row) => row.sessions.flatMap((s) => (s.since ? [s.since.at] : [])));
+  return began.length === 0 ? null : `${began.length} moved since ${clockTime(Math.min(...began), now)}`;
+}
 
 /** What a session row says about its session: the ring and the word beside it. */
 export interface SessionStatus {

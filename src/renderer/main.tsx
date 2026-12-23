@@ -126,6 +126,7 @@ import {
   askedInChats,
   commentsOn,
   folderName,
+  movedSince,
   nameOf,
   oneRowEach,
   ownRow,
@@ -1746,6 +1747,7 @@ function App({ views }: { views: SessionViews }) {
     <Window
       mac={mac}
       rows={rows}
+      moved={movedSince(rows, now)}
       waiting={queue.waiting.length + pushes.length + mentions.length + builds.length + comments.length}
       pulls={pullsCount(inbox)}
       work={workCount(work)}

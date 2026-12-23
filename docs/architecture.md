@@ -218,7 +218,7 @@ to commit or push, so a push you make later still marks it. The mark carries its
 (`src/main/sessions/looked.ts`) takes that session and the active tab of each other pane of its workspace as looked at.
 When one has been looked at for 3 s and no longer is, `Reviews.lookedAway` keeps its folder as a tree, as it does at a
 turn's start. Each time a session ends a turn, `Reviews.sinceLooked` counts the lines added and removed since then for
-every session in that folder you aren't looking at, and `Sessions.noteSinceLooked` puts them on the list for the row with the turns ended
+every session in that folder you aren't looking at, and `Sessions.noteSinceLooked` puts them on the list for the row with the turns ended and when the count began, which the sidebar's head reads
 ([decision 0066](decisions/0066-looked-at-a-session.md)). Nothing of it is saved.
 
 **How a done session was checked.** `DoneChecks` (`src/main/sessions/done-checks.ts`) reads a done session's transcript,

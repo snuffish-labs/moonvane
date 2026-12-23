@@ -313,6 +313,12 @@ body,
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
+/* The list's heading, and how many sessions moved since you looked: beside it where both fit, else under it. */
+.kd-sidebar-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
 .kd-sidebar-list {
   display: flex;
   flex: 1;
