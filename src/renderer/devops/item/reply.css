@@ -45,7 +45,38 @@
 }
 .kd-write-actions {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+/* What you write yourself is posted from the right; Claude's draft has its buttons in a row under its text. */
+.kd-write:not([data-claude]) > .kd-write-actions > [data-variant="primary"] {
+  margin-left: auto;
+}
+.kd-write[data-claude] {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-3);
+  background: var(--pick-surface);
+}
+.kd-write-by {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
+}
+.kd-write-by[data-failed] {
+  color: var(--error);
+}
+.kd-write-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
 }
 .kd-send > .kd-sheet-bar {
   padding: 0 var(--space-2) 0 var(--space-4);
