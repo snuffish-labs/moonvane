@@ -516,6 +516,8 @@ describe("serveSessions IPC handlers", () => {
 
     await h.invoke("review:diff", "1", "branch");
     expect(h.reviews.diff).toHaveBeenCalledWith("1", "branch");
+    await h.invoke("review:diff", "1", "looked");
+    expect(h.reviews.diff).toHaveBeenLastCalledWith("1", "looked");
     expect(() => h.invoke("review:diff", "1", "bogus")).toThrow(/review request/);
     await h.invoke("review:changed", "1");
     expect(h.reviews.changed).toHaveBeenCalledWith("1");

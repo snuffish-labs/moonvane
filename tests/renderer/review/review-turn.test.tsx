@@ -2,6 +2,7 @@
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../helpers/setup-ui-sdk.js";
 import type { ReviewScope } from "../../../src/main/sessions/review.js";
 import { type ReviewAsk, ReviewView } from "../../../src/renderer/review/ReviewView.js";
 
@@ -36,6 +37,17 @@ describe("the Review tab asked for from the chat", () => {
     await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "turn"));
     expect(screen.getByRole("button", { name: "This turn" }).getAttribute("aria-pressed")).toBe("true");
     expect(shown).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches to Since I looked when the session's row asks", async () => {
+    render(view("looked"));
+    await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "looked"));
+    expect(screen.getByRole("button", { name: "Since I looked" }).getAttribute("aria-pressed")).toBe("true");
+    // Nothing since then: the whole session is one press away, as from the other narrow scopes.
+    const whole = await screen.findAllByRole("button", { name: "Whole session" });
+    expect(whole).toHaveLength(2);
+    fireEvent.click(whole[1] as HTMLElement);
+    await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "session"));
   });
 
   it("switches to Not committed when an empty session asks, and keeps a comment being typed when asked again", async () => {

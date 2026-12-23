@@ -21,12 +21,14 @@ flowchart LR
   Commit(["Your last commit"]) -->|"Not committed"| Now
   Start(["The session started"]) -->|"Whole session"| Now
   Last(["Your last Approve<br/>or Request changes"]) -->|"Since my review"| Now
+  Looked(["The row's count began"]) -->|"Since I looked"| Now
   Turn(["The latest turn started"]) -->|"This turn"| Now
 ```
 
 | Scope | Shows changes since |
 | --- | --- |
 | This turn | The latest turn started |
+| Since I looked | The count on the session's row in the sidebar began: when you had looked at the session and left it. It stays there until the row counts new changes. **Diff since I looked** on the row opens this one |
 | Since my review | You last pressed Approve or Request changes; this is where it opens |
 | Whole session | The session started |
 | Branch vs main | The branch left `main` (or `origin/HEAD`, or `master`) |
@@ -39,6 +41,7 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 1. Go through the file list. It counts how many you have viewed. Generated files, such as migrations and lock files,
    wait folded in the **Generated** group at its end and don't count
    ([decision 0037](../decisions/0037-generated-files.md)).
+   Drag the list's edge to make it wider or narrower; a double-click puts it back.
 2. Press V, or tick **Viewed** in a file's header, to mark the file viewed. It folds to its header. The header stays
    at the top of the diffs while you read the file, so its path is always in sight; press its name to go back to the
    file's top. Under it, a line names the class and method you are in; press one to go to where it starts.

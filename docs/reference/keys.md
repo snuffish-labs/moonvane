@@ -56,6 +56,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | gg / G | Go to the list's first or last row |
 | L / H | Step into a workspace's sessions in the sidebar, or back out |
 | V / S / T | Place the sidebar's session beside, below or as a tab of the shown one |
+| D | Show the diff since you looked, on a sidebar row that counts one |
 | W | Wrap the code block the focus is in |
 | ↵ | Open the code block the focus is in, large |
 | Space | Show the keys that can follow, at the view's foot |

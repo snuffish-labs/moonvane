@@ -1667,6 +1667,11 @@ function App({ views }: { views: SessionViews }) {
       if (info) openHome(info.cwd);
     },
     rename,
+    diffSince: (id) => {
+      setPicked(id);
+      setReviewing(true);
+      setAskReview({ id, ask: "looked" });
+    },
     markDone: (id) => {
       const info = infoOf(id);
       if (info) markDone(info, setNotice);

@@ -1,4 +1,5 @@
 import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
+import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { PathLine, PullIcon, SessionRow, SinceLine, StatusLine } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
@@ -47,6 +48,20 @@ const bare = (e: KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.altKey);
 /** v, s or t with no modifier, as the board's list takes them. */
 function placeKeyOf(e: KeyboardEvent): "v" | "s" | "t" | null {
   return bare(e) && !e.shiftKey && (e.key === "v" || e.key === "s" || e.key === "t") ? e.key : null;
+}
+
+/** d with no modifier, on a row that counts what changed since you looked. */
+const diffKey = (s: SessionEntry, e: KeyboardEvent) => s.since !== undefined && bare(e) && !e.shiftKey && e.key === "d";
+
+/** Diff since I looked, under the shown row's words (board 3C). */
+function DiffSince({ vimKeys, onDiff }: { vimKeys: boolean; onDiff: () => void }) {
+  return (
+    <div className="kd-workspace-since">
+      <Button variant="secondary" {...(vimKeys ? { kbd: "D" } : {})} onClick={onDiff}>
+        Diff since I looked
+      </Button>
+    </div>
+  );
 }
 
 /** A row's two-line words beside its ring or map: the focused session's name, the row's tag, a summary and a path. */
@@ -125,6 +140,14 @@ export function WorkspaceRow({
     onPlace(session, key);
     return true;
   };
+  // A single letter, so it acts only with Vim keys on, as v, s and t do.
+  const diff = (s: SessionEntry, e: KeyboardEvent) => {
+    if (!vimKeys || !diffKey(s, e)) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    actions.diffSince(s.id);
+    return true;
+  };
   if (only) {
     return (
       <RowMenu
@@ -152,8 +175,11 @@ export function WorkspaceRow({
           selected={current}
           {...(kbd ? { kbd } : {})}
           onSelect={() => onSelect(only.id)}
-          onKeyDown={(e) => place(only.id, e)}
+          onKeyDown={(e) => diff(only, e) || place(only.id, e)}
         />
+        {only.id === selected && only.since && (
+          <DiffSince vimKeys={vimKeys} onDiff={() => actions.diffSince(only.id)} />
+        )}
       </RowMenu>
     );
   }
@@ -168,8 +194,9 @@ export function WorkspaceRow({
   // Whether focus is still in the row once it leaves one of its buttons, for aria-expanded.
   const left = (e: FocusEvent) =>
     setWithin(e.relatedTarget instanceof Node && self.current?.contains(e.relatedTarget) === true);
-  const back = (session: string, e: KeyboardEvent) => {
-    if (place(session, e)) return;
+  const back = (s: SessionEntry, e: KeyboardEvent) => {
+    const session = s.id;
+    if (diff(s, e) || place(session, e)) return;
     const out = e.key === "ArrowLeft" || e.key === "Escape" || (vimKeys && e.key === "h");
     if (!out || !bare(e)) return;
     e.preventDefault();
@@ -232,7 +259,7 @@ export function WorkspaceRow({
             className="kd-workspace-member"
             aria-current={s.id === selected || undefined}
             onClick={() => onSelect(s.id)}
-            onKeyDown={(e) => back(s.id, e)}
+            onKeyDown={(e) => back(s, e)}
             onFocus={() => setWithin(true)}
             onBlur={left}
             {...drag.source(s.id)}
