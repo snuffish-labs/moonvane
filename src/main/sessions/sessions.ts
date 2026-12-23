@@ -51,6 +51,12 @@ export type OpenSession = {
   item: SessionItem | null;
 };
 
+/**
+ * What changed in a session's folder since you last looked at the session (plan AW3): lines added and removed, and
+ * the turns the session ended.
+ */
+export type SinceLooked = { added: number; removed: number; turns: number };
+
 export type SessionInfo = {
   id: string;
   /** The folder Claude Code works in. */
@@ -90,6 +96,8 @@ export type SessionInfo = {
   unpushed?: Unpushed | null;
   /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
   workLeft?: Unpushed | null;
+  /** What changed in its folder since you last looked at it; absent for nothing. */
+  sinceLooked?: SinceLooked;
   /** How a done session's work was checked, read from its transcript; null when it edited nothing or that can't be read, absent until it is read. */
   checked?: Checked | null;
   /** The work item it was started from, kept across restarts and launches; absent for any other session. */
@@ -654,6 +662,15 @@ export class Sessions {
       changed = true;
     }
     if (changed) this.changed();
+  }
+
+  /** Notes on a session what changed in its folder since you looked at it, or nothing; a gone session is left be. */
+  noteSinceLooked(id: string, since: SinceLooked | undefined): void {
+    const entry = this.entries.get(id);
+    if (!entry || JSON.stringify(entry.info.sinceLooked) === JSON.stringify(since)) return;
+    const { sinceLooked: _, ...info } = entry.info;
+    entry.info = since ? { ...info, sinceLooked: since } : info;
+    this.changed();
   }
 
   /** Notes on a done session how its work was checked; a session no longer done, or gone, is left be. */

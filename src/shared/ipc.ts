@@ -419,6 +419,8 @@ export type MoonVaneBridge = {
   markDone(id: string, done: boolean): Promise<void>;
   /** A review session was opened: the push that waited for that no longer does. */
   seePush(id: string): Promise<void>;
+  /** The session the window shows while it has the focus; null when it shows none, or isn't in front. */
+  look(id: string | null): Promise<void>;
   /** What an empty session shows of its folder: branch, uncommitted files and earlier sessions; rejects with why. */
   folderOf(id: string): Promise<SessionFolder>;
   /** The same of `cwd`, a folder main handed out, for home before there is a session in it. */

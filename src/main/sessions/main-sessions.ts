@@ -28,6 +28,7 @@ import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from
 import type { Plans } from "../plans/plans.js";
 import { FIND_MAX } from "../settings/main-settings.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
+import type { Looked } from "./looked.js";
 import { repositoryOf } from "./repository.js";
 import type { ReviewScope, Reviews } from "./review.js";
 import { sessionFolder } from "./session-folder.js";
@@ -47,6 +48,7 @@ const SESSION_RENAME = "session:rename";
 const SESSION_ARCHIVE = "session:archive";
 const SESSION_DONE = "session:done";
 const SESSION_SEE_PUSH = "session:see-push";
+const SESSION_LOOK = "session:look";
 const SESSION_FOLDER = "session:folder";
 const GONE = "Pull request no longer in your inbox";
 /** The sidebar's workspaces (plan M8). */
@@ -210,6 +212,7 @@ export interface MainSessionsDeps<
   /** Shows the review session of a pull request, or starts it on the past conversation `resume`; its id. */
   reopenReview: (key: Parameters<AzureDevOps["review"]>[0], resume: string) => string;
   reviews: Pick<Reviews, "diff" | "changed" | "reviewed" | "lines" | "revert" | "editorLink">;
+  looked: Pick<Looked, "look">;
   plans: Pick<
     Plans,
     | "run"
@@ -295,6 +298,7 @@ export function serveSessions<
     reviewedIn,
     reopenReview,
     reviews,
+    looked,
     plans,
     flushNeedsYou,
     pickFolder,
@@ -430,6 +434,7 @@ export function serveSessions<
     sessions.markDone(id, done);
   });
   handle(SESSION_SEE_PUSH, (id) => sessions.seePush(idOf(id)));
+  handle(SESSION_LOOK, (id) => looked.look(id === null ? null : idOf(id)));
   const readAt = (cwd: string) => {
     const open = sessions.open().flatMap((s) => s.resume ?? []);
     return sessionFolder(cwd, [...settings.archivedSessions(), ...open], {

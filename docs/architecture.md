@@ -212,6 +212,13 @@ isn't. Each time `WorkLeft` has read the folders,
 to commit or push, so a push you make later still marks it. The mark carries its time as `doneByClaude`, and the next
 `work` takes it off ([decision 0063](decisions/0063-a-session-marks-itself-done.md)).
 
+**Since you looked.** The page tells main which session it shows while it has the focus (`session:look`), and `Looked`
+(`src/main/sessions/looked.ts`) takes that session and the active tab of each other pane of its workspace as looked at.
+When one has been looked at for 3 s and no longer is, `Reviews.lookedAway` keeps its folder as a tree, as it does at a
+turn's start. Each time a session ends a turn, `Reviews.sinceLooked` counts the lines added and removed since then for
+every session in that folder, and `Sessions.noteSinceLooked` puts them on the list for the row with the turns ended
+([decision 0064](decisions/0064-looked-at-a-session.md)). Nothing of it is saved.
+
 **How a done session was checked.** `DoneChecks` (`src/main/sessions/done-checks.ts`) reads a done session's transcript,
 when it is marked and again after each turn it ends while done, and `Sessions.noteChecked` puts the answer on the list
 for the row. `checkedOf` (`src/main/plans/phase-checks.ts`) says whether a test run started after the last edit that went

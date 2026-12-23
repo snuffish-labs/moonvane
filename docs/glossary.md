@@ -28,6 +28,7 @@ do.
 | Iteration | One push to a pull request, as Azure DevOps counts them. The Iterations tab compares two. |
 | MoonVane | The desktop app. It runs every session and owns the chat, the cards and the window ([decision 0002](decisions/0002-kladler-orchestrates.md)). |
 | Leader | Space in normal mode: it opens a panel of the keys that can follow it. |
+| Looked at | A session is looked at while the focused window shows it. Its row counts what changed since you last did ([decision 0064](decisions/0064-looked-at-a-session.md)). |
 | Mocha, Latte | The dark and the light theme of Mocka, MoonVane's look ([DESIGN.md](../DESIGN.md)). |
 | Needs you | The queue of everything that waits on you, from every session: questions, approvals and screens to review. |
 | Normal mode | Focus is not in a text field, so single keys act instead of being typed. The status bar says which mode the keys are in. |

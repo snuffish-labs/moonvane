@@ -71,6 +71,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0062. A session opens in normal mode, not in its message box](0062-sessions-open-in-normal-mode.md) | Accepted | 2026-12-22 |
 | [0063. A session marks itself done when Claude says so and MoonVane agrees](0063-a-session-marks-itself-done.md) | Accepted | 2026-12-23 |
 | [0064. A question in the chat is found by a plain rule](0064-chat-questions-by-a-plain-rule.md) | Accepted | 2026-12-23 |
+| [0064. You have looked at a session when the focused window showed it](0064-looked-at-a-session.md) | Accepted | 2026-12-23 |
 
 ## Adding a record
 
