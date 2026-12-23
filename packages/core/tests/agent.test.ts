@@ -27,6 +27,7 @@ function config(over: Partial<AgentConfig> = {}): AgentConfig {
     forkOf: null,
     trusted: false,
     readOnly: false,
+    coordinator: false,
     feature: null,
     canUseTool: async () => ({ behavior: "allow" }),
     threadId: "thread-1",

@@ -62,6 +62,8 @@ export type AgentConfig = {
   trusted: boolean;
   /** Read tools only, whatever `trusted`, `permissionMode`, `canUseTool` and `feature` say (`readOnlyOptionsFor`). */
   readOnly: boolean;
+  /** A coordinator (decision 0071): the tools and the prompt of `feature` alone, whatever `trusted` and `permissionMode` say. */
+  coordinator: boolean;
   /** null keeps the settings' defaultMode. */
   permissionMode?: Options["permissionMode"] | null;
   /** Model to start with; null or absent keeps the settings' default. */
@@ -184,8 +186,28 @@ function readOnlyOptionsFor(cfg: AgentConfig): Options {
   };
 }
 
+/** A coordinator's options: none of Claude Code's tools or settings, and no `canUseTool`, so a call is allowed or refused. */
+function coordinatorOptionsFor(cfg: AgentConfig): Options {
+  const { mcpServers = {}, prompt = "" } = cfg.feature ?? {};
+  return {
+    pathToClaudeCodeExecutable: cfg.claudePath,
+    // The folder's sessions write its memory, and no settings doesn't leave it out.
+    env: { ...cfg.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" },
+    cwd: cfg.cwd,
+    includePartialMessages: true,
+    systemPrompt: prompt,
+    ...startOptions(cfg),
+    ...READ_ONLY_OPTIONS,
+    tools: [],
+    mcpServers,
+    // Every tool of its own servers.
+    allowedTools: Object.keys(mcpServers).map((server) => `mcp__${server}`),
+  };
+}
+
 export function buildOptions(cfg: AgentConfig): Options {
   if (cfg.readOnly) return readOnlyOptionsFor(cfg);
+  if (cfg.coordinator) return coordinatorOptionsFor(cfg);
   return {
     pathToClaudeCodeExecutable: cfg.claudePath,
     env: cfg.env,

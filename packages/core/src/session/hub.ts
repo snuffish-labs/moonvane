@@ -7,6 +7,7 @@ import type { UsageUpdate } from "../agent.js";
 import { STOPPED_CODE, TOKEN_REJECTED } from "../agui.js";
 import type { BackgroundTask } from "../background-tasks.js";
 import { CardBroker } from "../cards.js";
+import { CoordinatorCalls } from "../coordinator.js";
 import { type Clock, realClock } from "../lifecycle.js";
 import {
   answerMsgOf,
@@ -146,6 +147,8 @@ export class SessionHub {
   readonly surfaces: SurfaceController;
   /** The surface feeds that Electron main reads. */
   readonly mainFeeds: MainFeeds;
+  /** What a coordinator's tools ask Electron main. */
+  readonly coordinatorCalls: CoordinatorCalls;
   threadId: string;
   private tabs: Tabs<SessionServerMsg>;
   private transcript = new Transcript();
@@ -208,6 +211,10 @@ export class SessionHub {
       threadId: () => this.threadId,
     };
     this.mainFeeds = new MainFeeds((ask, name) => this.opts.onHostMsg?.({ type: "feed", ask, name }), this.clock);
+    this.coordinatorCalls = new CoordinatorCalls(
+      (ask, call) => this.opts.onHostMsg?.({ type: "coordinate", ask, call }),
+      this.clock,
+    );
     this.surfaces = new SurfaceController({
       hub: core,
       ...(opts.onHostMsg ? { onHostMsg: opts.onHostMsg } : {}),

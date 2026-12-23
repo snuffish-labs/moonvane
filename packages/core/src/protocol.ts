@@ -93,7 +93,12 @@ export type HostMsg =
   | { type: "surface"; surface: WaitingSurface }
   | { type: "surface-closed"; id: string; outcome?: SurfaceOutcome }
   /** An open surface shows a feed that only main can read; it answers with a `FeedMsg` that has the same `ask`. */
-  | { type: "feed"; ask: number; name: MainFeed };
+  | { type: "feed"; ask: number; name: MainFeed }
+  /** A coordinator called one of its tools; main answers with a `CoordinatedMsg` that has the same `ask`. */
+  | { type: "coordinate"; ask: number; call: CoordinateCall };
+
+/** What a coordinator's tools ask main (decision 0071), by the tool's name. */
+export type CoordinateCall = { tool: "list_sessions" } | { tool: "read_session"; id: string };
 
 /** A question Claude wrote as plain text at the end of a turn: the sentence, and when that turn ended (ms since the epoch). */
 export type ChatQuestion = { question: string; at: number };
@@ -135,13 +140,20 @@ export type SurfaceOutcome = {
 /**
  * What MoonVane's main process sends a session host: an answer, a surface reply, a new tab of the session for the
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text,
- * what a feed reads, or `plan` once the session runs a phase of a plan, so it holds its first automatic compact (plan HO4d).
+ * what a feed reads, what a coordinator's tool asked for, or `plan` once the session runs a phase of a plan, so it holds
+ * its first automatic compact (plan HO4d).
  */
-export type MainMsg = AnswerMsg | SurfaceReplyMsg | FeedMsg | ContextMsg | { type: "tab" } | { type: "plan" };
+export type MainMsg =
+  AnswerMsg | SurfaceReplyMsg | FeedMsg | CoordinatedMsg | ContextMsg | { type: "tab" } | { type: "plan" };
 /** What Claude should know before its first turn: it joins the conversation, and Claude isn't asked to answer it. */
 export type ContextMsg = { type: "context"; id: string; text: string };
 /** What a feed main reads shows now, for the session host's `ask`. */
 export type FeedMsg = { type: "feed"; ask: number; value: Record<string, unknown> };
+/** Main's answer to a coordinator's `ask`: what the tool returns, or why main refused it, which the model reads. */
+export type CoordinatedMsg = { type: "coordinated"; ask: number } & (
+  | { value: Record<string, unknown> }
+  | { error: string }
+);
 /** An answer to an open card, from a notification. */
 export type AnswerMsg = { type: "answer"; id: string; answer: CardAnswer };
 /** A serialized `@moonvane/dsl` reply block sent back to resolve an open blocking surface. */
@@ -190,6 +202,18 @@ function askedOf(m: Record<string, unknown>): HostMsg | null {
 function feedAskOf(m: Record<string, unknown>): HostMsg | null {
   if (m.type !== "feed" || typeof m.ask !== "number" || m.name !== "azdo.prChecks") return null;
   return { type: "feed", ask: m.ask, name: m.name };
+}
+
+function coordinateCallOf(call: unknown): CoordinateCall | null {
+  if (typeof call !== "object" || call === null) return null;
+  const { tool, id } = call as Record<string, unknown>;
+  if (tool === "list_sessions") return { tool };
+  return tool === "read_session" && typeof id === "string" ? { tool, id } : null;
+}
+
+function coordinateOf(m: Record<string, unknown>): HostMsg | null {
+  const call = coordinateCallOf(m.call);
+  return call && typeof m.ask === "number" ? { type: "coordinate", ask: m.ask, call } : null;
 }
 
 function trustOf(m: Record<string, unknown>): HostMsg | null {
@@ -330,6 +354,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["asked", askedOf],
   ["background", (m) => backgroundOf(m.running)],
   ["feed", feedAskOf],
+  ["coordinate", coordinateOf],
 ]);
 
 /** A message from the session host, checked where it enters; null for anything else. */
@@ -394,6 +419,16 @@ export function feedMsgOf(data: unknown): FeedMsg | null {
   if (type !== "feed" || typeof ask !== "number") return null;
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   return { type, ask, value: value as FeedMsg["value"] };
+}
+
+/** Main's answer to a coordinator, checked where it enters the host; null for anything else. */
+export function coordinatedMsgOf(data: unknown): CoordinatedMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, ask, value, error } = data as Record<string, unknown>;
+  if (type !== "coordinated" || typeof ask !== "number") return null;
+  if (typeof error === "string") return { type, ask, error };
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  return { type, ask, value: value as Record<string, unknown> };
 }
 
 /** What main has a session know, checked where it enters the host; null for anything else. */
@@ -546,6 +581,8 @@ export const PERMISSION_MODES = ["default", "acceptEdits", "plan", "auto"] as co
 export type PermissionMode = (typeof PERMISSION_MODES)[number];
 /** Why a read-only session refuses a change of mode or a `! <cmd>` run (decision 0050). */
 export const READ_ONLY_REASON = "Read-only: a teammate's pull request";
+/** Why a coordinator refuses a change of mode (decision 0071). */
+export const COORDINATOR_REASON = "A coordinator has no tool to ask you about, so it has no mode.";
 export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type EffortLevel = (typeof EFFORT_LEVELS)[number];
 

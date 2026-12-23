@@ -1,4 +1,5 @@
 import {
+  COORDINATOR_REASON,
   EFFORT_LEVELS,
   type EffortLevel,
   type ModelOption,
@@ -27,6 +28,8 @@ export type SessionSettings = {
   models: ModelOption[];
   /** The session only reads, for good: its mode can't change. */
   readOnly: boolean;
+  /** The session is a coordinator: no tool of its asks, so its mode can't change either. */
+  coordinator?: true;
 };
 
 export type SettingsMsg =
@@ -41,6 +44,7 @@ export type SettingsInitial = {
   effort?: EffortLevel | null | undefined;
   mode?: string | null | undefined;
   readOnly?: boolean | undefined;
+  coordinator?: boolean | undefined;
 };
 
 export type SettingsHub = {
@@ -59,12 +63,14 @@ export class SettingsController {
     initial: SettingsInitial = {},
   ) {
     const readOnly = initial.readOnly ?? false;
+    const coordinator = initial.coordinator ?? false;
     this.settings = {
       model: initial.model ?? null,
       effort: initial.effort ?? null,
-      mode: readOnly ? READ_ONLY_OPTIONS.permissionMode : (initial.mode ?? null),
+      mode: readOnly || coordinator ? READ_ONLY_OPTIONS.permissionMode : (initial.mode ?? null),
       models: [],
       readOnly,
+      ...(coordinator ? { coordinator } : {}),
     };
   }
 
@@ -156,6 +162,7 @@ export class SettingsController {
     const agent = this.hub.agent();
     try {
       if (msg.type === "set-mode" && this.settings.readOnly) throw new Error(READ_ONLY_REASON);
+      if (msg.type === "set-mode" && this.settings.coordinator) throw new Error(COORDINATOR_REASON);
       if (!agent?.control) throw new Error("Wait for Claude Code to start.");
       if (agent.isClosed) throw new Error(AGENT_STOPPED);
       const control = agent.control;

@@ -88,6 +88,13 @@ export function StepList(props: {
   );
 }
 
+const StepRemark = ({ remark }: { remark: Remark }) => (
+  <div className="kd-tour-remark" data-kind={remark.kind}>
+    <RemarkMark kind={remark.kind} />
+    <p>{remark.text}</p>
+  </div>
+);
+
 /** The open step: what happens, the real lines with Claude's notes under them, and what to look at. */
 export function StepView(props: {
   step: Step;
@@ -128,12 +135,7 @@ export function StepView(props: {
       {among && <StandMark stand={among.stand} />}
       <p className="kd-tour-text">{step.text}</p>
       {file && <StepCode step={step} file={file} lines={lines} comments={comments} mac={mac} among={among} />}
-      {step.remark && (
-        <div className="kd-tour-remark" data-kind={step.remark.kind}>
-          <RemarkMark kind={step.remark.kind} />
-          <p>{step.remark.text}</p>
-        </div>
-      )}
+      {step.remark && <StepRemark remark={step.remark} />}
     </article>
   );
 }
@@ -174,6 +176,50 @@ export function StepColumns(props: {
       </div>
       <Rest steps={steps} files={files} />
     </div>
+  );
+}
+
+/** Every step under the one before it, to read beside the list: its title, its lines and what to look at. */
+export function StepStory(props: {
+  steps: Step[];
+  /** Null while they are read. */
+  files: FileDiff[] | null;
+  /** Why they couldn't be. */
+  error: string | null;
+  lines: (blob: string) => Promise<string[]>;
+  mac: boolean;
+}) {
+  const { steps, files, error, lines, mac } = props;
+  return (
+    <>
+      <h3 className="kd-pulls-caps">In {steps.length === 1 ? "1 step" : `${steps.length} steps`}</h3>
+      {error && (
+        <p className="kd-review-error" role="alert">
+          Couldn't read the changes: {error}
+        </p>
+      )}
+      <ol className="kd-tour-story" aria-label="Steps">
+        {steps.map((step, i) => {
+          const file = files?.find((f) => f.path === step.path);
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: one read's steps, never reordered; two can share a title.
+            <li key={i}>
+              <span className="kd-tour-no">{i + 1}</span>
+              <div className="kd-tour">
+                <b>{step.title}</b>
+                {file ? (
+                  <StepCode {...{ step, file, lines, mac }} comments={null} among={undefined} />
+                ) : (
+                  <code className="kd-tour-path">{step.path}</code>
+                )}
+                {step.remark && <StepRemark remark={step.remark} />}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {files && <Rest steps={steps} files={files} />}
+    </>
   );
 }
 
@@ -218,9 +264,11 @@ function rowsOf(step: Step, file: FileDiff, whole: string[] | null): { rows: Lin
 }
 
 function StepCode(
-  props: Pick<Parameters<typeof StepView>[0], "step" | "lines" | "comments" | "mac"> & {
+  props: Pick<Parameters<typeof StepView>[0], "step" | "lines" | "mac"> & {
     file: FileDiff;
     among: Parameters<typeof StepView>[0]["among"];
+    /** Null where the lines are only read, beside the list. */
+    comments: FileComments | null;
   },
 ) {
   const { step, file, lines, comments, mac, among } = props;
@@ -246,14 +294,14 @@ function StepCode(
   // The lines a comment on the step covers: those of the file now, which a step can end past.
   const from = rows.find((l) => l.new !== undefined)?.new;
   const to = rows.findLast((l) => l.new !== undefined)?.new;
-  const { writing } = comments;
+  const writing = comments?.writing ?? null;
   const picked =
     writing && rows.filter((l) => l.new && l.new >= writing.line && l.new <= (writing.end ?? writing.line));
   return (
     <div className="kd-tour-code">
       <header className="kd-tour-file">
         <code>{file.path}</code>
-        {from !== undefined && to !== undefined && !waits && (
+        {comments && from !== undefined && to !== undefined && !waits && (
           <Button
             variant="quiet"
             {...key("C")}
@@ -311,12 +359,14 @@ function StepCode(
                   {n.text}
                 </p>
               ))}
-            <Drafts
-              comments={comments}
-              spot={{ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" }}
-              picked={picked && picked.map((p) => p.text)}
-              mac={mac}
-            />
+            {comments && (
+              <Drafts
+                comments={comments}
+                spot={{ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" }}
+                picked={picked && picked.map((p) => p.text)}
+                mac={mac}
+              />
+            )}
           </div>
         ))}
     </div>

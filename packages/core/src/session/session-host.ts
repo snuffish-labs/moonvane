@@ -13,6 +13,7 @@ import {
   tool,
 } from "@anthropic-ai/claude-agent-sdk";
 import { Agent, type AgentConfig } from "../agent.js";
+import { coordinatorFeature } from "../coordinator.js";
 import { sessionCwd } from "../cwd.js";
 import { buildSdkEnv, loadToken } from "../env.js";
 import type { Feature } from "../feature.js";
@@ -41,6 +42,7 @@ type ParsedArgs = {
   resume: string | null;
   fork: string | null;
   readOnly: boolean;
+  coordinator: boolean;
 };
 
 function takeFlagValue(
@@ -64,6 +66,12 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
   }
 }
 
+/**
+ * Whether `flag` is there, looked for anywhere, so a flag before it that lost its value can't take it and hand out write
+ * tools; in any form, since `--read-only=…` ignored would do the same.
+ */
+const hasFlag = (argv: readonly string[], flag: string) => argv.some((arg) => arg.split("=")[0] === flag);
+
 const VALUE_FLAGS = new Set(["--permission-mode", "--model", "--resume", "--fork"]);
 
 function parseHostArgs(argv: readonly string[]): ParsedArgs {
@@ -72,9 +80,8 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     model: null,
     resume: null,
     fork: null,
-    // Looked for anywhere, so a flag before it that lost its value can't take it and hand out write tools; in any form,
-    // since `--read-only=…` ignored would do the same.
-    readOnly: argv.some((arg) => arg.split("=")[0] === "--read-only"),
+    readOnly: hasFlag(argv, "--read-only"),
+    coordinator: hasFlag(argv, "--coordinator"),
   };
   for (let i = 0; i < argv.length; i += 1) {
     const raw = argv[i] ?? "";
@@ -221,6 +228,10 @@ export function runSession(opts: SessionRunOpts): Promise<void> {
   return runInSessionContext(sessionCtx, () => runSessionInner(opts, errOut));
 }
 
+/** What a coordinator starts on: it answers in a few lines from what main tells it. */
+const COORDINATOR_MODEL = "sonnet";
+const COORDINATOR_EFFORT = "low";
+
 type SessionBootstrap = {
   args: ParsedArgs;
   token: string;
@@ -231,6 +242,8 @@ type SessionBootstrap = {
 
 function loadBootstrap(opts: SessionRunOpts, errOut: (s: string) => void): SessionBootstrap | null {
   const args = parseHostArgs(opts.argv);
+  // Claude Code goes on with a session's own model, which the session menu may have changed, but not with its effort.
+  if (args.coordinator && !args.resume && !args.fork) args.model ??= COORDINATOR_MODEL;
   try {
     return {
       args,
@@ -340,6 +353,7 @@ function createSessionAgent(
       ...start,
       trusted,
       readOnly: boot.readOnly,
+      coordinator: boot.args.coordinator,
       canUseTool: hub.cards.canUseTool,
       threadId: hub.threadId,
       feature,
@@ -464,6 +478,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const boot = loadBootstrap(opts, errOut);
   if (!boot) return;
   const { args, cwd, remembered, readOnly } = boot;
+  const effort = args.coordinator ? COORDINATOR_EFFORT : null;
 
   let stopping = false;
   let agent: Agent | null = null;
@@ -475,7 +490,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   const hub = new SessionHub({
     context: { cwd, sessionId: args.resume, forkOf: args.fork, ...(args.resume ? { resumed: true } : {}) },
-    settings: { mode: args.permissionMode, model: args.model, readOnly },
+    settings: { mode: args.permissionMode, model: args.model, effort, readOnly, coordinator: args.coordinator },
     onHostMsg: (msg) => opts.host.postMessage(msg),
     onRewind: async (messageId) => {
       if (!rewind) throw new Error("Claude Code has not started yet.");
@@ -537,9 +552,10 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
 
   await hydrateHistory(hub, cwd, args);
 
-  // A read-only session loads none of the folder's settings, so there is nothing to trust, remembered or not.
+  // These load none of the folder's settings, so there is nothing to trust, remembered or not.
   const trusted =
     !readOnly &&
+    !args.coordinator &&
     (await askFolderTrust(hub, cwd, remembered, (dir, fp) => {
       remembered.set(dir, fp);
       opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp });
@@ -553,15 +569,17 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   if (kit) hub.surfaces.broker.useMacros(kit.macros);
   // One for each agent: an MCP server serves one connection.
   const featureFor = (): Feature =>
-    buildCombinedFeature(
-      createSurfaceFeature(hub.surfaces.broker, {
-        ...(kit?.prompt ? { extraPrompt: kit.prompt } : {}),
-        askerFor: (toolUseId) => hub.askerFor(toolUseId),
-      }),
-      () => opts.host.postMessage({ type: "phase-done" }),
-      () => opts.host.postMessage({ type: "work-done" }),
-      compact,
-    );
+    args.coordinator
+      ? coordinatorFeature(hub.coordinatorCalls)
+      : buildCombinedFeature(
+          createSurfaceFeature(hub.surfaces.broker, {
+            ...(kit?.prompt ? { extraPrompt: kit.prompt } : {}),
+            askerFor: (toolUseId) => hub.askerFor(toolUseId),
+          }),
+          () => opts.host.postMessage({ type: "phase-done" }),
+          () => opts.host.postMessage({ type: "work-done" }),
+          compact,
+        );
 
   const launch = launcher({
     hub,
@@ -593,6 +611,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     resume: args.resume ? { id: args.resume, fork: false } : null,
     permissionMode: args.permissionMode,
     model: args.model,
+    effort,
   });
 
   return donePromise;
