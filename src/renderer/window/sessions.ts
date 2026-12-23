@@ -219,6 +219,7 @@ export function reviewRow(row: SessionEntry, pull: ReviewPull, open: Reviewing |
 /**
  * The sidebar's WORKSPACES from main's workspaces and the session rows (decision 0026). A session with no row of its
  * own (a plan's earlier phase) leaves its pane; a pane left with none goes from the map, and a row with none goes.
+ * A coordinator leads its row, before the others in the order they started, and is what the row opens.
  */
 export function workspaceRows(workspaces: readonly Workspace[], entries: readonly SessionEntry[]): WorkspaceEntry[] {
   const byId = new Map(entries.map((e) => [e.id, e]));
@@ -229,8 +230,10 @@ export function workspaceRows(workspaces: readonly Workspace[], entries: readonl
       const active = byId.get(pane.active) ?? tabs[0];
       return active ? [{ id: pane.id, x, y, w: width, h, tabs, active }] : [];
     });
-    const sessions = panes.flatMap((p) => p.tabs);
-    const focus = byId.get(w.focus) ?? sessions[0];
+    const tabs = panes.flatMap((p) => p.tabs);
+    const lead = tabs.find((t) => t.coordinator);
+    const sessions = lead ? [lead, ...entries.filter((e) => e !== lead && tabs.includes(e))] : tabs;
+    const focus = lead ?? byId.get(w.focus) ?? sessions[0];
     // A pane that went from the map would leave a divider with nothing on one side, so none then.
     const splits = panes.length === all.length ? dividers(w.root) : [];
     const lines = splits.map(({ split, x, y, w: width, h }) => ({
@@ -249,7 +252,7 @@ export function workspaceRows(workspaces: readonly Workspace[], entries: readonl
 /**
  * The workspace the stage lays out in panes for the shown session (WS3): its row when it holds more than one session,
  * else null and the session shows alone. The pane holding the session shows it, as main is told to (`pick`) and may
- * not have answered yet. While that pane is `maximized` (TL14) it is the only one, at the stage's full size.
+ * not have answered yet. A coordinator's row in one pane needs no tabs over it: the sidebar lists its sessions. While that pane is `maximized` (TL14) it is the only one, at the stage's full size.
  */
 export function stageOf(
   rows: readonly WorkspaceEntry[],
@@ -257,7 +260,7 @@ export function stageOf(
   maximized: string | null = null,
 ): WorkspaceEntry | null {
   const row = rows.find((r) => r.sessions.some((s) => s.id === session));
-  if (!row || row.sessions.length < 2) return null;
+  if (!row || row.sessions.length < 2 || (isLed(row) && row.panes.length === 1)) return null;
   const panes = row.panes.map((p) => {
     const shown = p.tabs.find((t) => t.id === session);
     return shown ? { ...p, active: shown } : p;
@@ -266,6 +269,9 @@ export function stageOf(
   if (max && panes.length > 1) return { ...row, panes: [{ ...max, x: 0, y: 0, w: 1, h: 1 }], dividers: [] };
   return { ...row, panes };
 }
+
+/** Whether a row is a coordinator's, which lists its sessions under it instead of sliding them out. */
+export const isLed = (row: WorkspaceEntry): boolean => row.sessions[0]?.coordinator === true;
 
 /** Each session in a row of its own, as the sidebar shows them until main's workspaces come. */
 export function oneRowEach(entries: readonly SessionEntry[]): WorkspaceEntry[] {

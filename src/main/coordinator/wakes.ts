@@ -1,0 +1,379 @@
+// When MoonVane wakes a coordinator, and with what (decision 0076). It holds what happened in the sessions a coordinator
+// started and says it in one message, once the coordinator is idle. Between two wakes the coordinator runs nothing. No
+// Electron import, so tests drive it directly.
+
+import type { Unpushed } from "@moonvane/azure-devops/protocol";
+import { type CardAnswer, type HostMsg, STEERED_FLAG, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import type { UIMessage } from "@tanstack/ai";
+import { type Ask, summaryOf } from "../../shared/cards.js";
+import type { Checked } from "../../shared/test-runs.js";
+import type { SessionInfo, Sessions } from "../sessions/sessions.js";
+import { checkedWords, lastAnswerOf } from "./coordinator.js";
+
+/** How long the first fact of a wake waits for others to go with it. */
+export const WAKE_MS = 60_000;
+/** The most facts a wake lists. */
+const MOST = 50;
+/** Characters of anything a fact quotes. */
+const QUOTED = 500;
+
+type WakesDeps = {
+  /** Null until main has made them. */
+  sessions: () => Pick<Sessions, "list" | "say" | "working" | "claudeSession"> | null;
+  /** The name the window shows a session under. */
+  nameOf: (id: string) => string;
+  /** Whether a card or screen in the session waits for the user. */
+  cardWaits: (id: string) => boolean;
+  /** The messages of a Claude Code session, as stored on disk. */
+  conversation: (claudeSession: string) => Promise<UIMessage[]>;
+  /** How the work in a Claude Code session in `cwd` was checked; null when it edited nothing. */
+  checked: (claudeSession: string, cwd: string) => Promise<Checked | null>;
+  /** What a folder holds that isn't committed or pushed. */
+  workLeft: (cwd: string) => Promise<Unpushed>;
+  /** Something a fact about session `id` tells couldn't be read; the fact says so too. */
+  failed: (id: string, err: unknown) => void;
+};
+
+/** Something that happened, for the coordinator to hear of. */
+type Fact = {
+  at: number;
+  /** What the window says of it: the session's short name and `ended a turn`. */
+  headline: string;
+  /** What the coordinator reads, on one line; null while part of it is being read. */
+  text: string | null;
+  /** The session it is about. */
+  session: string;
+  /** A turn of that session ended, with `done` when Claude said the work is finished. */
+  turn?: "ended" | "done";
+};
+
+/** What a coordinator hasn't heard yet. */
+type Held = {
+  facts: Fact[];
+  /** How many older ones left `facts` for newer ones. */
+  turnEnds: number;
+  others: number;
+  /** `WAKE_MS` went by since the first. */
+  due: boolean;
+};
+
+/** What a running session of a coordinator did that no fact tells yet. */
+type Seen = {
+  /** Claude had something to do since its last turn ended: a `! <cmd>` ends as a turn does. */
+  worked: boolean;
+  /** Claude said in this turn that the work is finished. */
+  done: boolean;
+  /** The cards and screens told of that are still open. */
+  open: Set<string>;
+};
+
+const KINDS: Record<Ask["kind"], string> = {
+  approval: "an approval card",
+  question: "a question card",
+  trust: "a folder trust card",
+  compact: "a card",
+  proposal: "a proposal",
+  screen: "a screen",
+  surface: "a screen",
+};
+
+/** On one line, so that nothing quoted can pass for a fact of its own. */
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+const cut = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
+/** With its own quotation marks made plain, so that it can't end here and go on as MoonVane's words. */
+const quote = (text: string) => `“${cut(oneLine(text), QUOTED).replace(/[“”]/g, '"')}”`;
+const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** The work item's number a session's name starts with; the whole name of one without. */
+const shortName = (name: string) => /^#\d+/.exec(name)?.[0] ?? cut(oneLine(name), 60);
+
+const linkTo = (id: string, name: string) => `[${oneLine(name).replace(/[[\]\\]/g, "\\$&")}](session:${id})`;
+
+/** `08:58`, with the day when that isn't `now`'s. */
+function timeOf(at: number, now: number): string {
+  // Swedish writes both as they are wanted here: 2026-12-23 and 08:58.
+  const day = (ms: number) => new Date(ms).toLocaleDateString("sv-SE");
+  const time = new Date(at).toLocaleTimeString("sv-SE", { timeStyle: "short" });
+  return day(at) === day(now) ? time : `${day(at)} ${time}`;
+}
+
+function askOf(msg: HostMsg): Ask | null {
+  if (msg.type === "card") return msg.card;
+  if (msg.type === "screen") return { ...msg.screen, kind: "screen" };
+  return msg.type === "surface" ? { ...msg.surface, kind: "surface" } : null;
+}
+
+/** What a card asks. An approval's command stays out, as it does in Needs you's Earlier (`summaryOf`). */
+function askWords(ask: Ask): string {
+  if (ask.kind !== "question") return quote(summaryOf(ask));
+  return ask.questions
+    .map((q) => `${quote(q.question)} Options: ${q.options.map((o) => quote(o.label)).join(", ")}.`)
+    .join(" ");
+}
+
+function answerWords(answer: CardAnswer): string {
+  if ("decision" in answer) return answer.decision === "deny" ? "denied" : "allowed";
+  if ("trusted" in answer) return answer.trusted ? "trusted" : "not trusted";
+  if ("compact" in answer) return answer.compact ? "compact" : "hand off";
+  if ("start" in answer) return "start";
+  return Object.entries(answer.answers)
+    .map(([question, picked]) => `${quote(question)} ${quote(picked)}`)
+    .join(", ");
+}
+
+type Closed = Extract<HostMsg, { type: "card-closed" | "screen-closed" | "surface-closed" }>;
+
+/** The user's answer to what closed; null when it left without one. */
+function answerIn(msg: Closed): string | null {
+  const { outcome } = msg;
+  if (!outcome || "cancelled" in outcome) return null;
+  if ("answer" in outcome) return answerWords(outcome.answer);
+  if (outcome.status !== "sent") return null;
+  const picks = "choices" in outcome ? outcome.choices : outcome.picks;
+  return quote(picks.join(", ") || ("action" in outcome && outcome.action) || "sent");
+}
+
+/**
+ * Claude's last words in the turn that ended at `at`, in a stored conversation; null when it said nothing in it. A
+ * message the user had queued may stand after that turn already, with nothing under it or as a later turn.
+ */
+function turnAnswerOf(messages: readonly UIMessage[], at: number): string | null {
+  const starts = messages.flatMap((m, i) => (m.role === "user" && !m.metadata?.[STEERED_FLAG] ? [i] : []));
+  const turns = [-1, ...starts].map((start, n) => ({
+    ran: messages[start]?.metadata?.[TURN_FLAG] as TurnInfo | undefined,
+    said: messages.slice(start + 1, starts[n]).filter((m) => m.role === "assistant"),
+  }));
+  const ended = turns.findLast(({ ran, said }) => (ran ? ran.startedAt <= at : said.length > 0));
+  return ended ? lastAnswerOf(ended.said) : null;
+}
+
+function leftWords({ commits, files }: Unpushed): string {
+  const left = [
+    ...(commits > 0 ? [`${counted(commits, "commit")} not pushed`] : []),
+    ...(files > 0 ? [`${counted(files, "file")} not committed`] : []),
+  ];
+  return left.join(", ") || "nothing left to commit or push";
+}
+
+/**
+ * Keeps the `MOST` facts that say most and counts the rest: first the turn ends a later one of the same session
+ * replaces, oldest first, then what isn't a turn's end.
+ */
+function sumUp(held: Held): void {
+  while (held.facts.length > MOST) {
+    const { facts } = held;
+    const replaced = facts.findIndex(
+      (f, i) => f.turn === "ended" && facts.some((later, j) => j > i && later.turn && later.session === f.session),
+    );
+    const at =
+      replaced >= 0
+        ? replaced
+        : Math.max(
+            0,
+            facts.findIndex((f) => !f.turn),
+          );
+    const [out] = facts.splice(at, 1);
+    if (out?.turn) held.turnEnds += 1;
+    else held.others += 1;
+  }
+}
+
+function wakeText({ facts, turnEnds, others }: Held, now: number): string {
+  const earlier = [
+    ...(turnEnds > 0 ? [counted(turnEnds, "earlier turn end")] : []),
+    ...(others > 0 ? [counted(others, "other earlier fact")] : []),
+  ];
+  return [
+    ...facts.map((f) => `${timeOf(f.at, now)} ${f.text}`),
+    ...(earlier.length > 0 ? [`and ${earlier.join(" and ")}`] : []),
+  ].join("\n");
+}
+
+export class Wakes {
+  #deps: WakesDeps;
+  /** By the coordinator's id. */
+  #held = new Map<string, Held>();
+  /** The wake of each coordinator that went to its host and not yet to Claude, by the coordinator's id. */
+  #sent = new Map<string, Held>();
+  /** The coordinators in a turn on a wake that the user hasn't written into. */
+  #onWake = new Set<string>();
+  /** The running sessions of coordinators. */
+  #seen = new Map<string, Seen>();
+
+  constructor(deps: WakesDeps) {
+    this.#deps = deps;
+  }
+
+  /** Whether session `id` is a coordinator in a turn nobody asked for, so that its end is no news. */
+  onWake(id: string): boolean {
+    return this.#onWake.has(id);
+  }
+
+  /** A message from a session's host, after the sessions and Needs you took it. */
+  heard(id: string, msg: HostMsg): void {
+    const session = this.#session(id);
+    if (session?.coordinator) this.#heardCoordinator(id, msg);
+    else if (session?.startedBy !== undefined) this.#heardSession(session, session.startedBy, msg);
+  }
+
+  /** A session's process ended. */
+  exited(id: string): void {
+    this.#onWake.delete(id);
+    this.#takeBack(id);
+    const session = this.#session(id);
+    // One that never ran has nothing to tell: whoever started it heard why.
+    if (!this.#seen.delete(id) || session?.startedBy === undefined) return;
+    const why = session.error === undefined ? "The person stopped it." : quote(session.error);
+    const name = this.#deps.nameOf(id);
+    this.#hold(session.startedBy, {
+      at: Date.now(),
+      headline: `${shortName(name)}'s process ended`,
+      text: `${linkTo(id, name)} stopped: its process ended with exit code ${session.exitCode}. ${why}`,
+      session: id,
+    });
+  }
+
+  #heardCoordinator(id: string, msg: HostMsg): void {
+    if (msg.type === "said") {
+      this.#sent.delete(id);
+      this.#onWake.add(id);
+    } else if (msg.type === "idle" || msg.type === "sent") this.#onWake.delete(id);
+    // What may have been in the way of a wake is gone.
+    if (["ready", "idle", "card-closed"].includes(msg.type)) this.#wake(id);
+  }
+
+  #heardSession(session: SessionInfo, by: string, msg: HostMsg): void {
+    if (msg.type === "ready") this.#seen.set(session.id, { worked: false, done: false, open: new Set() });
+    const seen = this.#seen.get(session.id);
+    if (!seen) return;
+    if (msg.type === "work") {
+      seen.worked = true;
+      seen.done = false;
+    } else if (msg.type === "work-done") seen.done = true;
+    else if (msg.type === "idle" && seen.worked) {
+      seen.worked = false;
+      void this.#turnEnded(session, by, seen.done);
+    } else if (msg.type === "sent") {
+      this.#note(session, by, "took up your reply", `got a message from the person: ${quote(msg.text)}`);
+    } else this.#heardAsk(session, by, seen, msg);
+  }
+
+  #heardAsk(session: SessionInfo, by: string, seen: Seen, msg: HostMsg): void {
+    const ask = askOf(msg);
+    // A surface comes again each time Claude changes it.
+    if (ask && !seen.open.has(ask.id)) {
+      seen.open.add(ask.id);
+      const put = `put up ${KINDS[ask.kind]}`;
+      this.#note(session, by, put, `${put} for the person: ${askWords(ask)}`);
+    }
+    if (msg.type !== "card-closed" && msg.type !== "screen-closed" && msg.type !== "surface-closed") return;
+    seen.open.delete(msg.id);
+    const answer = answerIn(msg);
+    if (answer !== null) this.#note(session, by, "got your answer", `got the person's answer to its card: ${answer}`);
+  }
+
+  /** A fact about `session` for coordinator `by`: `what` as the window says it, `text` as the coordinator reads it. */
+  #note(session: SessionInfo, by: string, what: string, text: string): void {
+    const name = this.#deps.nameOf(session.id);
+    this.#hold(by, {
+      at: Date.now(),
+      headline: `${shortName(name)} ${what}`,
+      text: `${linkTo(session.id, name)} ${text}`,
+      session: session.id,
+    });
+  }
+
+  /** Its turn ended, with `done` when Claude said the work is finished: what it says and left is read right away. */
+  async #turnEnded({ id, cwd }: SessionInfo, by: string, done: boolean): Promise<void> {
+    const name = this.#deps.nameOf(id);
+    const what = done ? "reported that it is done" : "ended a turn";
+    const at = Date.now();
+    const turn = done ? "done" : "ended";
+    const fact: Fact = { at, headline: `${shortName(name)} ${what}`, text: null, session: id, turn };
+    this.#hold(by, fact);
+    const claude = this.#sessions()?.claudeSession(id) ?? null;
+    const read = (of: string, words: Promise<string>) =>
+      words.catch((err: unknown) => {
+        this.#deps.failed(id, err);
+        return `${of} couldn't be read.`;
+      });
+    const [work, answer] = await Promise.all([
+      done ? read("How its work stands", this.#workWords(claude, cwd)) : null,
+      read("Its last answer", this.#answerWords(claude, at)),
+    ]);
+    const task = this.#session(id)?.task;
+    fact.text = [
+      `${linkTo(id, name)} ${what}.`,
+      ...(work === null ? [] : [work]),
+      ...(task === undefined ? [] : [`Its task: ${quote(task)}.`]),
+      answer,
+    ].join(" ");
+    this.#wake(by);
+  }
+
+  async #workWords(claude: string | null, cwd: string): Promise<string> {
+    const checked = claude === null ? null : await this.#deps.checked(claude, cwd);
+    const left = leftWords(await this.#deps.workLeft(cwd));
+    return `MoonVane checked: ${checked === null ? "it edited nothing" : checkedWords(checked)}; ${left}.`;
+  }
+
+  async #answerWords(claude: string | null, at: number): Promise<string> {
+    const answer = claude === null ? null : turnAnswerOf(await this.#deps.conversation(claude), at);
+    return answer === null ? "It said nothing in it." : `Its last answer: ${quote(answer)}`;
+  }
+
+  #hold(coordinator: string, fact: Fact): void {
+    let held = this.#held.get(coordinator);
+    if (!held) {
+      const first: Held = { facts: [], turnEnds: 0, others: 0, due: false };
+      this.#held.set(coordinator, first);
+      setTimeout(() => {
+        first.due = true;
+        this.#wake(coordinator);
+      }, WAKE_MS);
+      held = first;
+    }
+    held.facts.push(fact);
+    sumUp(held);
+  }
+
+  /** The host of coordinator `id` ended with a wake Claude never got: it is held again, for the next one. */
+  #takeBack(id: string): void {
+    const sent = this.#sent.get(id);
+    if (!sent) return;
+    this.#sent.delete(id);
+    const since = this.#held.get(id);
+    if (since) {
+      sent.facts.push(...since.facts);
+      sent.turnEnds += since.turnEnds;
+      sent.others += since.others;
+      sumUp(sent);
+    }
+    this.#held.set(id, sent);
+  }
+
+  /** Says what is held for a coordinator, once it is due and read, and the coordinator could take it at once. */
+  #wake(id: string): void {
+    const held = this.#held.get(id);
+    const [first] = held?.facts ?? [];
+    if (!held?.due || !first || held.facts.some((f) => f.text === null)) return;
+    const sessions = this.#sessions();
+    if (this.#session(id)?.state !== "running" || sessions?.working(id) !== false) return;
+    if (this.#sent.has(id) || this.#deps.cardWaits(id)) return;
+    const more = held.facts.length - 1 + held.turnEnds + held.others;
+    const wake = { at: first.at, headline: first.headline, more };
+    if (!sessions.say(id, wakeText(held, Date.now()), { who: "moonvane", label: "wake", wake })) return;
+    this.#held.delete(id);
+    this.#sent.set(id, held);
+  }
+
+  #session(id: string): SessionInfo | undefined {
+    return this.#sessions()
+      ?.list()
+      .find((s) => s.id === id);
+  }
+
+  #sessions() {
+    return this.#deps.sessions();
+  }
+}

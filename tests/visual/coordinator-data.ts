@@ -81,6 +81,7 @@ const members = [
     title: "#4211 Date filter",
     task: "Reading how the filter builds its query",
     turns: 3,
+    branch: "lanes/4211-date-filter",
     brief:
       "Fix the date filter on the report list, work item #4211, with a test. You own reports/filters. Report when you are done or stuck.",
     files: ["filters.ts", "list.ts", "query.ts", "range.ts", "utc.ts", "filters.test.ts"],
@@ -89,6 +90,7 @@ const members = [
     title: "#4215 Report export",
     task: "Choosing where the export button goes",
     turns: 3,
+    branch: "lanes/4215-report-export",
     brief:
       "Add a PDF export to the report list, work item #4215. You own reports/export. Report when you are done or stuck.",
     files: ["toolbar.tsx"],
@@ -97,6 +99,7 @@ const members = [
     title: "#4220 Dependency upgrade",
     task: "Running the install",
     turns: 2,
+    branch: "lanes/4220-upgrades",
     brief: "Upgrade the dependencies work item #4220 names. You own the manifest. Report when you are done or stuck.",
     files: ["package.json"],
   },
@@ -120,7 +123,7 @@ function workingHello(id: string, message: UIMessage, files: readonly string[]) 
   };
 }
 
-/** Three sessions work on the briefs their coordinator gave them at `startedAt` (board CO-session). */
+/** Three sessions work on the briefs their coordinator gave them at `startedAt` (boards CO-session and CO-working). */
 export function briefedSessions(startedAt: number): BridgeData {
   const asked = (id: string, content: string, by?: SaidBy): UIMessage => ({
     ...{ id, role: "user", parts: [{ type: "text", content }] },
@@ -131,12 +134,17 @@ export function briefedSessions(startedAt: number): BridgeData {
     ...beforeCoordinator,
     sessions: [
       { ...open, id: "2", title: "Coordinator · shop-web", coordinator: { mode: null, model: null }, tokens: 5000 },
-      ...members.map(({ title, task, turns }, i) => ({
+      ...members.map(({ title, task, turns, branch }, i) => ({
         ...{ ...open, id: String(i + 3), title, task, turns, startedBy: "2", begunAt: startedAt },
+        branch: { name: branch, pushed: false },
       })),
       login,
     ],
     worksIn,
+    workspaces: [
+      { id: "w1", root: { kind: "pane", id: "p1", tabs: ["2", "3", "4", "5"], active: "2" }, focus: "2" },
+      { id: "w2", root: { kind: "pane", id: "p2", tabs: ["1"], active: "1" }, focus: "1" },
+    ],
     said: {
       "1": [loginHello],
       "2": [{ ...workingHello("2", asked("goal", COORDINATE_GOAL), []), ...coordinating() }],
@@ -165,7 +173,7 @@ const proposal: ProposalCard = {
     },
     {
       ...{ name: "#4220 Dependency upgrade", brief: "Upgrade the dependencies the work item names. Tests must pass." },
-      ...{ owns: "the manifest and the lockfile", branch: "lanes/4220-dependency-upgrade" },
+      ...{ owns: "the manifest and the lockfile", branch: "lanes/4220-upgrades" },
     },
   ],
 };

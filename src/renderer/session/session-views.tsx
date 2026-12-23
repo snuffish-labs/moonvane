@@ -44,6 +44,8 @@ export interface SessionSnapshot extends SessionStatus {
   approval: string | null;
   /** The card that waits first, for its coordinator's overview; null for none. */
   card: Card | null;
+  /** How many sessions a coordinator's proposal that waits would start, or null. */
+  proposes: number | null;
   /** For the session menu: the model, effort and mode in effect; null until the session reports them. */
   settings: SessionSettings | null;
   /** Its view shows the starting state, so the plan strip over the view takes no clicks either. */
@@ -61,6 +63,7 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.usage === b.usage &&
   a.approval === b.approval &&
   a.card === b.card &&
+  a.proposes === b.proposes &&
   a.settings === b.settings &&
   a.starting === b.starting;
 
@@ -547,6 +550,7 @@ export class SessionViews {
         usage: session.getSnapshot().state.usage,
         approval: null,
         card: null,
+        proposes: null,
         settings: null,
         starting: true,
         reviewIn: null,
@@ -569,6 +573,7 @@ export class SessionViews {
     const { ring, status } = rowStatus(info, state);
     const since = status === view.snap.status ? view.snap.since : Date.now();
     const approval = state.cards.find((c) => c.kind === "approval");
+    const proposal = state.cards.find((c) => c.kind === "proposal");
     return {
       info,
       connected: state.connected,
@@ -579,6 +584,7 @@ export class SessionViews {
       usage: state.usage,
       approval: approval?.kind === "approval" ? approval.tool : null,
       card: state.cards[0] ?? null,
+      proposes: proposal?.kind === "proposal" ? proposal.sessions.length : null,
       settings: state.settings,
       // As the view decides when to show its starting state.
       starting: !state.started && state.cards.length === 0 && !state.stopped,

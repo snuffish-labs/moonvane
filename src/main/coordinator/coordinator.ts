@@ -84,7 +84,7 @@ function homeOf(folder: string): string {
 
 const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-function checkedWords(checked: Checked): string {
+export function checkedWords(checked: Checked): string {
   if (checked.tests === "passed") return `${checked.count} tests passed after its last edit`;
   if (checked.tests === "failed") return "its last test run failed";
   if (checked.tests === "ran") return "tests ran after its last edit, and their output doesn't say how they went";
@@ -92,7 +92,7 @@ function checkedWords(checked: Checked): string {
 }
 
 /** Claude's last words in a stored conversation, cut to `LAST_ANSWER`; null when it has said nothing. */
-function lastAnswerOf(messages: readonly UIMessage[]): string | null {
+export function lastAnswerOf(messages: readonly UIMessage[]): string | null {
   const text = messages
     .filter((m) => m.role === "assistant")
     .flatMap((m) => m.parts.flatMap((p) => (p.type === "text" && p.content.trim() ? [p.content.trim()] : [])))
