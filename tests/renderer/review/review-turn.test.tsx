@@ -51,6 +51,11 @@ describe("the Review tab asked for from the chat", () => {
     await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "session"));
   });
 
+  it("switches to Branch vs main when a finished plan asks", async () => {
+    render(view("branch"));
+    await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "branch"));
+  });
+
   it("switches to Branch vs main for a file the session's work would conflict in", async () => {
     render(view({ path: "src/needs-you.ts", branch: true }));
     await waitFor(() => expect(diff).toHaveBeenLastCalledWith("1", "branch"));

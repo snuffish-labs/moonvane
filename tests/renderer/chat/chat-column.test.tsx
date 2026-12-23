@@ -69,6 +69,7 @@ function column(
     onOpenHandoff: vi.fn(),
     askPhase: vi.fn(),
     onWriteHandoff: vi.fn(),
+    onReviewPlan: vi.fn(),
     onItsOwn: false,
     onStop: vi.fn(),
     watchPhases: vi.fn(() => () => {}),
@@ -121,6 +122,7 @@ const box = () => screen.getByLabelText("Message Claude") as HTMLTextAreaElement
 const done: PhaseDone = {
   phase: 2,
   name: "Payment service",
+  plan: null,
   file: "plan.md",
   ticked: true,
   tests: null,
@@ -208,6 +210,11 @@ describe("ChatColumn", () => {
     fireEvent.click(screen.getByRole("button", { name: "Compact instead" }));
     expect(send).toHaveBeenCalledWith("/compact");
     expect(screen.queryByRole("region", { name: /is done$/ })).toBeNull();
+    cleanup();
+    const { onReviewPlan } = column({ cards: [], watchPhases });
+    act(() => push({ ...done, plan: "Checkout rewrite" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Review the changes/ }));
+    expect(onReviewPlan).toHaveBeenCalledOnce();
     cleanup();
     column({ cards: [approval], watchPhases });
     act(() => push(done));
@@ -423,6 +430,7 @@ describe("ChatColumn", () => {
             onOpenHandoff={vi.fn()}
             askPhase={vi.fn()}
             onWriteHandoff={vi.fn()}
+            onReviewPlan={vi.fn()}
             onItsOwn={false}
             onStop={vi.fn()}
             watchPhases={vi.fn(() => () => {})}

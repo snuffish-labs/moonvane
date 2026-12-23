@@ -142,7 +142,11 @@ compact?** in Needs you. **Hand off** opens the handoff sheet; **Compact** lets 
 goes on meanwhile, the next automatic compact always runs, and a `/compact` you send is never held. If the
 conversation can't go on without compacting, Claude Code compacts it anyway, and the question closes.
 
-The plan's last phase has nothing after it, so it keeps only the card. If writing the handoff fails, the status bar
+After the last phase there is nothing to hand off to, so none of that happens. The card says the plan is done instead,
+such as **Checkout rewrite is done**: **Review the changes** (⌘↵) opens the Review tab on everything the branch changed,
+and **Close** puts the card away. Add a phase to the plan file and the ordinary card comes back.
+
+If writing the handoff fails, the status bar
 says why and the card can still write it; if the handoff was written but the next phase couldn't start, the sheet
 opens on it so you can start it from there.
 

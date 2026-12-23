@@ -1368,6 +1368,9 @@ to a running plan: Claude drafts the phases, you edit them, and phase 1 starts. 
 - ✓ **PN7.** One place for each thing in the plan strip and the Plan pane, drawn the same way in both, board `I-Plan`
   ([#1406](https://github.com/snuffish-labs/moonvane/issues/1406)).
 
+- ✓ **PN8.** After the last phase the card says the plan is done and leads to the review, board `CT-state-plan-done`
+  ([#1416](https://github.com/snuffish-labs/moonvane/issues/1416)).
+
 ## DX · Diffs that read like an editor
 
 A review's diff gets more contrast between the code and what surrounds it, and a read-only text cursor with the

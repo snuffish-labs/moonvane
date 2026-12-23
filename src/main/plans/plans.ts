@@ -115,6 +115,11 @@ async function pastHandoff(file: string, cwd: string): Promise<PastHandoff> {
   }
 }
 
+/** What the plan is called once every phase but `phase`, which just ended, is done; null while another one is left. */
+function finished(view: PlanView, phase: number): string | null {
+  return view.phases.every((p) => p.done || p.number === phase) ? (view.title ?? view.file) : null;
+}
+
 /** The plan files a run picks without asking, in the order it looks for them. */
 const DEFAULT_PLANS = [join("docs", "plan.md"), "plan.md"];
 /** Upper bound on a question passed to `handoff:ask` (16 KiB), rejecting oversized IPC prompts. */
@@ -910,6 +915,7 @@ export class Plans {
     const done = (p: Plan | null | undefined, phase: number) => p?.phases.find((x) => x.number === phase)?.done;
     for (const [id, running] of this.#running) {
       if (running.run.file !== file) continue;
+      if (plan) this.#replan(id);
       const state = this.#phaseState(file, running.phase);
       if (state.ticked) continue;
       // Only a phase read as done before is skipped: a half-written file can read without it.
@@ -917,6 +923,16 @@ export class Plans {
       state.ticked = true;
       this.#endPhase(id, running, state);
     }
+  }
+
+  /** Tells the card of session `id` when an edit finished its plan, or gave a finished one another phase. */
+  #replan(id: string): void {
+    const [done, view] = [this.#done.get(id), this.#view(id)];
+    if (!done || !view) return;
+    const now = { ...done, plan: finished(view, done.phase) };
+    if (now.plan === done.plan) return;
+    this.#done.set(id, now);
+    this.#deps.onPhaseDone(id, now);
   }
 
   /** Marks a phase ended, computes whether it is the last phase right now, and runs checks and next-step concurrently. */
@@ -952,6 +968,7 @@ export class Plans {
     const done: PhaseDone = {
       phase,
       name: view.phases.find((p) => p.number === phase)?.name ?? `Phase ${phase}`,
+      plan: finished(view, phase),
       file: basename(view.file),
       ticked: view.phases.find((p) => p.number === phase)?.done ?? false,
       tests: checks.tests,
@@ -967,11 +984,11 @@ export class Plans {
     const phaseEnd = this.#deps.phaseEnd();
     if (phaseEnd === "off" || state.advanced) return;
     state.advanced = true;
+    if (last) return;
     if (phaseEnd === "ask") {
       this.#deps.onPhaseNext({ from, step: "ask" });
       return;
     }
-    if (last) return;
     let file: string | null = null;
     try {
       file = (await this.writeHandoff(from)).file;

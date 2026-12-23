@@ -149,7 +149,7 @@ type Loaded =
  * What Review was asked to show: This turn, what changed since you looked, what isn't committed, or one file among all
  * the session changed, or among all its `branch` changed since it left main.
  */
-export type ReviewAsk = "turn" | "looked" | "uncommitted" | { path: string; branch?: true };
+export type ReviewAsk = "turn" | "looked" | "uncommitted" | "branch" | { path: string; branch?: true };
 
 type ReviewProps = {
   sessionId: string;

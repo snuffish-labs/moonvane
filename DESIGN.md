@@ -311,6 +311,10 @@ A coordinator's proposal (board `CO-proposes`) in the turn it was written in, an
 - A `--text-sm` `--fg-2` note on the tokens the session holds, then a primary **Write the handoff** with its ⌘↵ chip,
   a secondary **Keep going here** and a quiet **Compact instead**, from the left.
 
+- When every phase of the plan is done (board *CT-state-plan-done*), the card is the plan's: "Checkout rewrite is done" in
+  its head, the plan file "ticks every phase" in its first check, and no note on tokens. Its buttons are a primary
+  **Review the changes** with the ⌘↵ chip and a secondary **Close**.
+
 ### Link and move card
 
 - When the pull request of a session that started from a work item opens or is merged (boards *follow-opened* and

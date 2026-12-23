@@ -452,7 +452,8 @@ describe("Plans", () => {
       expect(h.plans.calledDone("1")).toBe(true);
       await h.untilPhaseDones(3);
       expect(h.phaseDones.at(-1)).toMatchObject(["1", { phase: 3, name: "Ship it" }]);
-      expect(h.phaseNexts).toHaveLength(2);
+      // Only phase 2 asked for a handoff: phase 3 is the last.
+      expect(h.phaseNexts).toHaveLength(1);
       await h.cleanup();
     });
 
@@ -829,6 +830,25 @@ describe("Plans", () => {
       await h.untilPhaseDones(2);
       expect(h.phaseDones[1]?.[1]).toMatchObject({ phase: 2, ticked: true });
       expect(h.phaseNexts).toEqual([{ from: "1", step: "ask" }]);
+      await h.cleanup();
+    });
+
+    it("says the plan is done after its last phase and asks for no handoff, until the plan gets another phase", async () => {
+      const h = makeHarness({ phaseEnd: "ask" });
+      const allButLast = PLAN.replace("[ ] Cart", "[x] Cart").replace("[ ] Pay", "[x] Pay");
+      writeFileSync(h.plan, allButLast);
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const all = allButLast.replaceAll("[ ]", "[x]");
+      writeFileSync(h.plan, all);
+      await h.untilPhaseDones(1);
+      expect(h.phaseDones[0]?.[1]).toMatchObject({ phase: 3, ticked: true, plan: h.plans.view("1")?.title });
+      expect(h.phaseNexts).toEqual([]);
+
+      writeFileSync(h.plan, `${all}\n## 4. Follow up\n- [ ] Tell support\n`);
+      await h.untilPhaseDones(2);
+      expect(h.phaseDones[1]?.[1]).toMatchObject({ phase: 3, plan: null });
+      expect(h.plans.phaseChecks("1")).toMatchObject({ plan: null });
       await h.cleanup();
     });
 
