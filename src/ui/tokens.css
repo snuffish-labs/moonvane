@@ -135,26 +135,37 @@
   --line-landed: color-mix(in oklab, var(--accent) 38%, transparent);
   --line-lit: color-mix(in oklab, var(--accent) 24%, transparent);
   --name-hover: color-mix(in oklab, var(--accent) 22%, transparent);
+  --name-use: color-mix(in oklab, var(--fg) 14%, transparent);
   --indent-guide: light-dark(#dce0e8, #313244);
 
-  /* Syntax colours for diffs: Catppuccin, with Latte darkened for 4.5:1 on the diff surfaces. */
-  --code-keyword: light-dark(#7f2be4, #cba6f7);
-  --code-tag: light-dark(#0954e2, #89b4fa);
-  --code-component: light-dark(#006b72, #94e2d5);
-  --code-attr: light-dark(#984c00, #f9e2af);
-  --code-string: light-dark(#007100, #a6e3a1);
-  --code-number: light-dark(#bd2100, #fab387);
-  --code-punct: light-dark(#5d6073, #a6adc8);
-  --code-comment: light-dark(#5d6073, #a6adc8);
-  /* The same on a -word-surface, where Latte needs a darker step. */
+  /* Syntax colours: Catppuccin, with Latte darkened for 4.5:1 on the page grounds and the diff's two. */
+  --code-keyword: light-dark(#8737ee, #cba6f7);
+  --code-function: light-dark(#155ded, #89b4fa);
+  --code-type: light-dark(#a15400, #f9e2af);
+  --code-attr: light-dark(#a15400, #f9e2af);
+  --code-string: light-dark(#0f7a00, #a6e3a1);
+  --code-number: light-dark(#c72d00, #fab387);
+  --code-operator: light-dark(#006eab, #89dceb);
+  --code-property: light-dark(#4e5ed0, #b4befe);
+  --code-parameter: light-dark(#c9253c, #eba0ac);
+  --code-tag: light-dark(#007389, #74c7ec);
+  --code-punct: light-dark(#65687b, #9399b2);
+  --code-comment: light-dark(#65687b, #9399b2);
+  --code-doc: light-dark(#5c5f77, #bac2de);
+  /* The same on a stronger ground, such as a -word-surface, where Latte takes a darker step. */
   --word-keyword: light-dark(#7a23de, #cba6f7);
-  --word-tag: light-dark(#024fdd, #89b4fa);
-  --word-component: light-dark(#00656c, #94e2d5);
+  --word-function: light-dark(#024fdd, #89b4fa);
+  --word-type: light-dark(#934700, #f9e2af);
   --word-attr: light-dark(#934700, #f9e2af);
   --word-string: light-dark(#006c00, #a6e3a1);
   --word-number: light-dark(#b81800, #fab387);
+  --word-operator: light-dark(#00609c, #89dceb);
+  --word-property: light-dark(#4350c1, #b4befe);
+  --word-parameter: light-dark(#b90b30, #eba0ac);
+  --word-tag: light-dark(#00657a, #74c7ec);
   --word-punct: light-dark(#595b6e, #a6adc8);
   --word-comment: light-dark(#595b6e, #a6adc8);
+  --word-doc: light-dark(#585b72, #bac2de);
 
   /* Type */
   --font-ui: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;

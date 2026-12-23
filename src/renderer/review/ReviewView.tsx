@@ -49,13 +49,14 @@ import { useHoveredName } from "./hovered-name.js";
 import { useFileInView } from "./in-view.js";
 import { guidesOf, indentOf } from "./indent.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
+import { useNameUses } from "./name-uses.js";
 import { useNear } from "./near.js";
 import { ReviewBody } from "./panels.js";
 import { WithRuler } from "./Ruler.js";
 import { backToWriting, commentOnSelection, copyCode, selectFrom, selectionOn, usePickRange } from "./range.js";
 import { SelectionComment } from "./SelectionComment.js";
 import { splitRows } from "./split.js";
-import { marked, marksOf } from "./word-diff.js";
+import { marked, marksOf, runsOf } from "./word-diff.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
   { scope: "turn", label: "This turn" },
@@ -852,6 +853,7 @@ export function FileDiffView(props: FileDiffProps) {
   const wrap = useWrap(split, folded);
   useStayOnFold(article, folded);
   useHoveredName(article);
+  useNameUses(article);
   const writes = useCodeField(article);
   const field = isField(file, drawn, split);
   const range = usePickRange(article, comments);
@@ -918,11 +920,22 @@ export function FileDiffView(props: FileDiffProps) {
           newNo={newNo}
           wholeFile={wholeFile}
         >
-          {marked(colours.tokensOf(l), marks.get(l) ?? []).map((t, j) => {
-            const text = t.role ? <Code kind={t.role}>{t.text}</Code> : t.text;
+          {runsOf(marked(colours.tokensOf(l), marks.get(l) ?? [])).map((run, i) => {
+            const words = run.map((t, j) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its run is its identity.
+              <Fragment key={j}>
+                {t.role ? (
+                  <Code kind={t.role} inside={t.in}>
+                    {t.text}
+                  </Code>
+                ) : (
+                  t.text
+                )}
+              </Fragment>
+            ));
             return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
-              <Fragment key={j}>{t.marked ? <mark className="kd-diff-mark">{text}</mark> : text}</Fragment>
+              // biome-ignore lint/suspicious/noArrayIndexKey: a run's place in its line is its identity.
+              <Fragment key={i}>{run[0]?.marked ? <mark className="kd-diff-mark">{words}</mark> : words}</Fragment>
             );
           })}
           {/* An empty line's place for the cursor. */}

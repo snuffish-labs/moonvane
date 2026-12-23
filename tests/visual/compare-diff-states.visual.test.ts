@@ -56,6 +56,7 @@ const GROUNDS = {
     selection: { add: "#545668", ctx: "#584c72", del: "#694c6b", cursor: "#5c5d71" },
     writing: { add: "#545668", del: "#694c6b" },
     commented: { add: "#3f464e", del: "#573b52" },
+    uses: { add: "#31433c", del: "#4c3740" },
   },
   latte: {
     hover: { line: "#e6e8ed", name: "#d1c1ed", guide: "#dce0e8", number: "rgb(92, 95, 119)" },
@@ -63,6 +64,7 @@ const GROUNDS = {
     selection: { add: "#bfb6e6", ctx: "#cbb2f3", del: "#d6a8e9", cursor: "#b7aee0" },
     writing: { add: "#bfb6e6", del: "#d6a8e9" },
     commented: { add: "#c9cde3", del: "#e5bee7" },
+    uses: { add: "#c8dfd0", del: "#e6ced4" },
   },
 };
 
@@ -134,7 +136,8 @@ describe.each(["mocha", "latte"] as const)("the diff's states beside their board
     await page.close();
   });
 
-  it("holds the code of a comment being written as DX-writing, and marks it at rest as DX-commented", async () => {
+  /** Selects from the middle of a comment to a method's name, over a removed line, and writes a comment on it. */
+  const write = async () => {
     const { page, article } = await open(mode);
     await toTop(article);
     const signature = lineWith(article, "AllocateAsync(", "add");
@@ -148,13 +151,44 @@ describe.each(["mocha", "latte"] as const)("the diff's states beside their board
       add: await pixel(page, await groundOf(lineWith(article, "/// </summary>").last(), 40)),
       del: await pixel(page, await groundOf(lineWith(article, "AllocateAsync(", "del"), 40)),
     });
+    return { page, article, grounds };
+  };
+
+  it("holds the code of a comment being written as DX-writing", async () => {
+    const { page, article, grounds } = await write();
     expect(await grounds()).toEqual(GROUNDS[mode].writing);
+    // The card starts where the code does.
+    const [card, code] = [article.locator(".kd-review-box"), lineWith(article, "_log = log;").locator(".kd-diff-code")];
+    expect((await card.boundingBox())?.x).toBeCloseTo((await code.boundingBox())?.x ?? 0, 0);
     await compare(page, "DX-writing", mode);
+    await page.close();
+  });
+
+  it("marks the code of a comment at rest as DX-commented", async () => {
+    const { page, article, grounds } = await write();
     await page.keyboard.press("Meta+Enter");
-    await page.getByText("Say what happens when every room is full.").waitFor();
-    await page.mouse.move(5, 5);
+    await article.getByText("Say what happens when every room is full.").waitFor();
     expect(await grounds()).toEqual(GROUNDS[mode].commented);
     await compare(page, "DX-commented", mode);
+    await page.close();
+  });
+
+  it("marks a name's other uses as DX-uses", async () => {
+    const { page, article } = await open(mode);
+    await toTop(article);
+    const name = await placeOf(lineWith(article, "Harvest harvest,"), "harvest");
+    await page.mouse.dblclick(name.x, name.y);
+    await page.mouse.move(5, 5);
+    await page.getByText("7 selected").waitFor();
+    const at = async (line: Locator) => {
+      const use = await placeOf(line, "harvest");
+      return pixel(page, { x: use.left + 2, y: use.top + 2 });
+    };
+    expect({
+      add: await at(lineWith(article, "Splits a harvest")),
+      del: await at(lineWith(article, "Chunk(40)")),
+    }).toEqual(GROUNDS[mode].uses);
+    await compare(page, "DX-uses", mode);
     await page.close();
   });
 });

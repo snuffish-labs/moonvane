@@ -1,7 +1,7 @@
 // The name in the diff that the peek looks up (plan RX18): the one selected, under the pointer, or on the
 // line the focus is in. Rows say their file and code in the page, so all three read it from there.
 
-import { focusedAt } from "../review/code-field.js";
+import { cursorRow, focusedAt } from "../review/code-field.js";
 
 /**
  * A name in a line of the diff: the file it is read in, whether a grammar marks it there as a function or a type, and
@@ -11,10 +11,10 @@ export type NamePlace = { name: string; path: string; marked: boolean; at: Range
 
 const CODE = ".kd-diff-code";
 const NAME = /[\p{L}_$][\p{L}\p{N}_$]*/gu;
-/** Tokens whose words name nothing: `return`, a string's text, a comment's. */
-const WORDS = '.kd-code:is([data-kind="keyword"], [data-kind="string"], [data-kind="number"], [data-kind="comment"])';
+/** Tokens whose words name nothing: `return`, a string's text, all of a comment. */
+const WORDS = '.kd-code:is([data-kind="keyword"], [data-kind="string"], [data-kind="number"], [data-inside="comment"])';
 /** The functions and types, which a grammar marks: what a line is about, and what a resting pointer looks up. */
-const MARKED = '.kd-code:is([data-kind="tag"], [data-kind="component"])';
+const MARKED = '.kd-code:is([data-kind="function"], [data-kind="type"], [data-kind="tag"])';
 
 /** The names in a line's code, in its order. */
 function namesIn(code: Element): NamePlace[] {
@@ -31,6 +31,24 @@ function namesIn(code: Element): NamePlace[] {
       at.setEnd(node, m.index + m[0].length);
       found.push({ name: m[0], path, at, marked: Boolean(token?.closest(MARKED)) });
     }
+  }
+  return found;
+}
+
+/** Every place in `file`'s drawn lines that says `name` as a whole word, a comment's too. */
+export function usesOf(file: Element, name: string): Range[] {
+  const found: Range[] = [];
+  for (const code of file.querySelectorAll(`.kd-review-row ${CODE}`)) {
+    if (!code.textContent.includes(name)) continue;
+    const texts = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode())
+      for (const m of (node.textContent ?? "").matchAll(NAME)) {
+        if (m[0] !== name) continue;
+        const at = document.createRange();
+        at.setStart(node, m.index);
+        at.setEnd(node, m.index + name.length);
+        found.push(at);
+      }
   }
   return found;
 }
@@ -69,6 +87,15 @@ export function namesSelected(): NamePlace[] {
   const text = selection.toString().trim();
   const first = names.find((n) => n.name === text && range.isPointInRange(n.at.startContainer, n.at.startOffset));
   return first ? withRest(first, names) : [];
+}
+
+/** The name the cursor is on, or the one selected; null on more than a name, and on a word that names nothing. */
+export function nameAtCursor(): string | null {
+  const { isCollapsed = true, focusNode = null, focusOffset = 0 } = window.getSelection() ?? {};
+  const code = cursorRow()?.querySelector(CODE);
+  if (!code || !focusNode) return null;
+  if (!isCollapsed) return namesSelected()[0]?.name ?? null;
+  return namesIn(code).find((n) => n.at.isPointInRange(focusNode, focusOffset))?.name ?? null;
 }
 
 const under = (names: NamePlace[], pointer: Pointer) =>

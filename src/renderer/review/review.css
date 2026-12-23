@@ -522,6 +522,10 @@
 .kd-review-row[data-cursor] .kd-diff-line::after {
   font-weight: 600;
 }
+/* The other uses of the name the cursor is on. */
+::highlight(kd-name-uses) {
+  background-color: var(--name-use);
+}
 ::highlight(kd-hovered-name) {
   background-color: var(--name-hover);
 }
@@ -845,6 +849,15 @@
   font: 400 var(--text-base) / var(--leading-base) var(--font-mono);
 }
 .kd-review-hunk:not([data-split]) .kd-review-suggestion > * {
+  font-family: var(--font-ui);
+}
+/* So does a comment of yours. Its first line and a suggested change in it are code's font themselves. */
+.kd-review-hunk:not([data-split]) .kd-review-draft {
+  margin: var(--space-2) var(--space-3) var(--space-2) calc(var(--space-4) + 2 * var(--gutter-number) + 5ch);
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+}
+.kd-review-hunk:not([data-split]) .kd-review-draft > :not(.kd-comment-head, .kd-suggested) {
   font-family: var(--font-ui);
 }
 

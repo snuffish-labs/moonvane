@@ -125,3 +125,14 @@ export function marked(tokens: readonly Token[], ranges: readonly Range[]): Piec
   }
   return out;
 }
+
+/** The pieces in runs, marked and not by turns, so changed words in a row share one mark. */
+export function runsOf(pieces: readonly Piece[]): Piece[][] {
+  const runs: Piece[][] = [];
+  for (const piece of pieces) {
+    const run = runs.at(-1);
+    if (run?.[0]?.marked === piece.marked) run.push(piece);
+    else runs.push([piece]);
+  }
+  return runs;
+}

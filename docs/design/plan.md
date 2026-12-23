@@ -1376,7 +1376,7 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 - ✓ **DX2.** A quiet gutter that takes the state's colour, and 20px rows
   ([#1356](https://github.com/snuffish-labs/moonvane/issues/1356)).
 
-- **DX3.** Thirteen code roles, with italics
+- ✓ **DX3.** Thirteen code roles, with italics
   ([#1357](https://github.com/snuffish-labs/moonvane/issues/1357)).
 
 - ✓ **DX4.** A selection of code alone, and lines that answer the pointer
@@ -1388,7 +1388,7 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 - **DX6.** The review's keys from the cursor, and a comment straight from a selection
   ([#1360](https://github.com/snuffish-labs/moonvane/issues/1360)).
 
-- **DX7.** Other uses of the name at the cursor
+- ✓ **DX7.** Other uses of the name at the cursor
   ([#1361](https://github.com/snuffish-labs/moonvane/issues/1361)).
 
 - **DX8.** The cursor in the split view and in whole files
