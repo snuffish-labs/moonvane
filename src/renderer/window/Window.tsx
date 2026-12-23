@@ -11,6 +11,7 @@ import {
 import type { WindowControlAction } from "../../shared/ipc.js";
 import type { VimKeys } from "../../shared/key-map.js";
 import type { VimSettings } from "../../shared/settings.js";
+import type { Checked } from "../../shared/test-runs.js";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
@@ -66,6 +67,8 @@ export interface SessionEntry {
   path: string;
   /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
   workLeft?: WorkLeft;
+  /** How its work was checked, on a row that says Done. */
+  checked?: Checked;
   /** Marked done, so its menu offers Mark not done. */
   done?: boolean;
   /** Its process isn't running, so its menu's Back to CLI is off. */

@@ -1290,7 +1290,7 @@ the [canvas](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp) on 2026-12-23; t
 sits, and the rest of the view stays as its own board shows it. AW2 owns Needs you and can run beside the others. AW1,
 AW3 and AW4 change the session row, so they go in that order.
 
-- **AW1.** A done session's row says whether tests ran after its last edit, board *2A*
+- ✓ **AW1.** A done session's row says whether tests ran after its last edit, board *2A*
   ([#1275](https://github.com/snuffish-labs/moonvane/issues/1275)).
 
 - ✓ **AW2.** A question Claude asks in the chat shows as a quiet row in Needs you, board *5A*
