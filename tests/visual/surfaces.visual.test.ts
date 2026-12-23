@@ -130,7 +130,6 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       await surf.evaluate((el) => el.style.removeProperty("width"));
     },
     // Typing with every surface of the gallery on the page takes about as long as the default 5 s.
-    15_000,
   );
 
   it("leaves a click on a disclosure in a row that opens a page to the disclosure", async () => {
@@ -206,7 +205,6 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       await surf.evaluate((el) => el.removeAttribute("style"));
       if (before) await page.setViewportSize(before);
     },
-    15_000,
   );
 
   it.each(["mocha", "latte"] as const)(
