@@ -1759,6 +1759,8 @@ describe("a work item you open", () => {
     const move = { what: "state" as const, rev: 1, from: "Doing", to: "Done", comment: null, filled: [] };
     await expect(d.move(KEY, move)).rejects.toThrow(/#9012/);
     await expect(d.itemStates(KEY)).rejects.toThrow(/#9012/);
+    const tasks = { sprint: "Payments", children: [], tasks: [{ title: "Read it", hours: null }] };
+    await expect(d.createTasks(KEY, tasks)).rejects.toThrow(/#9012/);
     await d.item(KEY);
     expect(await d.itemStates(KEY)).toEqual([{ name: "Doing", category: "inProgress" }]);
     const sent = d.move(KEY, move);

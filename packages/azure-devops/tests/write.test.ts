@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { mentionsIn } from "../src/mentions.js";
 import { statesFrom } from "../src/moves.js";
-import { type Move, moveOf, postComment, postMove, replyToOf, type SentBefore } from "../src/write.js";
+import {
+  type Move,
+  moveOf,
+  newTasksOf,
+  postComment,
+  postMove,
+  postTasks,
+  replyToOf,
+  type SentBefore,
+} from "../src/write.js";
 
 const ANNA = "00000000-0000-4000-8000-000000000008";
 const YOU = "00000000-0000-4000-8000-000000000009";
@@ -473,4 +482,154 @@ it("knows where an item can go from its state, in the process's order", async ()
   ]);
   expect(urls).toEqual(["https://dev.azure.com/shop/Pay%20ments/_apis/wit/workitemtypes/User%20Story?api-version=7.1"]);
   await expect(statesFrom({ ...story, state: "Gone" }, "Basic x", get)).rejects.toThrow("Gone can go");
+});
+
+describe("making tasks", () => {
+  const SPRINT = "Pay ments\\Sprint 52";
+  const PARENT = { ...ITEM, type: "User Story" };
+  const lost = () => {
+    throw new TypeError("fetch failed");
+  };
+
+  /** An item with one task of Anna's in Azure DevOps. `answer` says how it answers a new task, by its title. */
+  function story(answer: Record<string, (save: () => void) => Response> = {}, sprint = SPRINT) {
+    const tasks = [{ id: 1, title: "Old one", by: ANNA }];
+    const posts: { url: string; type: string | null; body: { path: string; value: unknown }[] }[] = [];
+    let down = false;
+    const post = (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { path: string; value: unknown }[];
+      posts.push({ url, type: new Headers(init.headers).get("content-type"), body });
+      const title = String(body.find((op) => op.path === "/fields/System.Title")?.value);
+      const save = () => tasks.push({ id: tasks.length + 1, title, by: YOU });
+      if (answer[title]) return answer[title](save);
+      save();
+      return Response.json({ id: tasks.length });
+    };
+    const batch = (init: RequestInit) => {
+      const { ids } = JSON.parse(String(init.body)) as { ids: number[] };
+      const value = tasks
+        .filter((t) => ids.includes(t.id))
+        .map((t) => ({ id: t.id, fields: { "System.Title": t.title, "System.CreatedBy": { id: t.by } } }));
+      return Response.json({ value });
+    };
+    const get = (async (url: string, init: RequestInit = {}) => {
+      if (down) return lost();
+      if (url.includes("workitemsbatch")) return batch(init);
+      if (init.method === "POST") return post(url, init);
+      if (url.includes("TaskCategory")) return Response.json({ defaultWorkItemType: { name: "Dev Task" } });
+      return Response.json({
+        fields: { "System.IterationPath": sprint, "System.AreaPath": "Pay ments\\Checkout" },
+        relations: tasks.map((t) => ({
+          rel: "System.LinkTypes.Hierarchy-Forward",
+          url: `https://dev.azure.com/shop/_apis/wit/workItems/${t.id}`,
+        })),
+      });
+    }) as typeof fetch;
+    return { get, posts, tasks, goDown: () => (down = true), comeBack: () => (down = false) };
+  }
+  const make = (get: typeof fetch, titles: string[], children = [1]) =>
+    postTasks(
+      { item: PARENT, you: YOU, auth: "Basic x", get },
+      { sprint: SPRINT, children, tasks: titles.map((title) => ({ title, hours: null })) },
+    );
+
+  it("makes each under the item, in its area and sprint, as the kind of task the team has", async () => {
+    const { get, posts } = story();
+    const tasks = [
+      { title: "Read the balance", hours: 2.5 },
+      { title: "Refund both", hours: null },
+    ];
+    const mover = { item: PARENT, you: YOU, auth: "Basic x", get };
+    expect(await postTasks(mover, { sprint: SPRINT, children: [1], tasks })).toEqual({ state: "sent", made: [2, 3] });
+    const parent = {
+      op: "add",
+      path: "/relations/-",
+      value: {
+        rel: "System.LinkTypes.Hierarchy-Reverse",
+        url: "https://dev.azure.com/shop/_apis/wit/workitems/9012",
+      },
+    };
+    expect(posts[0]).toEqual({
+      url: "https://dev.azure.com/shop/Pay%20ments/_apis/wit/workitems/$Dev%20Task?api-version=7.1",
+      type: "application/json-patch+json",
+      body: [
+        { op: "add", path: "/fields/System.Title", value: "Read the balance" },
+        { op: "add", path: "/fields/System.AreaPath", value: "Pay ments\\Checkout" },
+        { op: "add", path: "/fields/System.IterationPath", value: SPRINT },
+        { op: "add", path: "/fields/Microsoft.VSTS.Scheduling.RemainingWork", value: 2.5 },
+        parent,
+      ],
+    });
+    // No hours are sent as none, not as 0.
+    expect(posts[1]?.body.map((op) => op.path)).not.toContain("/fields/Microsoft.VSTS.Scheduling.RemainingWork");
+  });
+
+  it("stops at the first one Azure DevOps refuses, and says which were made", async () => {
+    const { get, posts } = story({ B: () => Response.json({ message: "Activity is needed" }, { status: 400 }) });
+    expect(await make(get, ["A", "B", "C"])).toMatchObject({
+      state: "refused",
+      error: expect.stringContaining("Activity is needed"),
+      mayNot: null,
+      made: [2],
+    });
+    expect(posts).toHaveLength(2);
+  });
+
+  it("goes on when no answer came but the task is there", async () => {
+    const { get, posts } = story({
+      A: (save) => {
+        save();
+        return new Response("", { status: 502 });
+      },
+    });
+    expect(await make(get, ["A", "B"])).toEqual({ state: "sent", made: [2, 3] });
+    expect(posts).toHaveLength(2);
+  });
+
+  it("makes only the rest on the next try, also when the one without an answer arrived later", async () => {
+    let arrive = () => {};
+    const board = story({
+      B: (save) => {
+        arrive = save;
+        board.goDown();
+        return lost();
+      },
+    });
+    expect(await make(board.get, ["A", "B", "C"])).toMatchObject({ state: "unsure", made: [2] });
+    // Still away: it can't tell, so it doesn't send.
+    await expect(make(board.get, ["B", "C"], [1, 2])).rejects.toThrow("fetch failed");
+    arrive();
+    board.comeBack();
+    expect(await make(board.get, ["B", "C"], [1, 2])).toEqual({ state: "sent", made: [3, 4] });
+    expect(board.tasks.map((t) => t.title)).toEqual(["Old one", "A", "B", "C"]);
+  });
+
+  it("makes one that only someone else has made", async () => {
+    const { get, tasks } = story();
+    tasks.push({ id: 2, title: "A", by: ANNA });
+    expect(await make(get, ["A"])).toEqual({ state: "sent", made: [3] });
+  });
+
+  it("sends nothing when the item is in another sprint than the sheet showed", async () => {
+    const { get, posts } = story({}, "Pay ments\\Sprint 53");
+    expect(await make(get, ["A"])).toEqual({ state: "changed", made: [] });
+    expect(posts).toEqual([]);
+  });
+
+  it("takes only titles that Azure DevOps can have, and hours over none", () => {
+    const ask = (task: unknown) => () => newTasksOf({ sprint: SPRINT, children: [], tasks: [task] });
+    expect(ask({ title: " Read it ", hours: 1 })()).toEqual({
+      sprint: SPRINT,
+      children: [],
+      tasks: [{ title: "Read it", hours: 1 }],
+    });
+    for (const bad of [
+      { title: " ", hours: 1 },
+      { title: "x".repeat(256), hours: 1 },
+      { title: "A", hours: 0 },
+      { title: "A" },
+    ])
+      expect(ask(bad)).toThrow(/titles with hours/);
+    expect(() => newTasksOf({ sprint: SPRINT, children: [], tasks: [] })).toThrow();
+  });
 });

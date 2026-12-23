@@ -115,6 +115,7 @@ function View(props: {
     check: vi.fn(),
     history: vi.fn(),
     split: vi.fn(),
+    createTasks: vi.fn(),
     draft: vi.fn(),
     sumUp: vi.fn(),
   };

@@ -109,6 +109,7 @@ sending to the page, which listens with `on`.
 | `item:states` | ask | `items.states(item)` | The states an item read before can go to, and the one it is in, in the order the team's process has them. |
 | `item:sprints` | ask | `items.sprints(item)` | Where an item read before can go among the sprints of the team you follow: the one after the current sprint, or the current one when it isn't in that, and the backlog. Empty for an item of another project. |
 | `item:move` | ask | `items.move(item, move)` | Moves an item read before to another state or sprint, as you, and says whether Azure DevOps took it or which fields it wants. A write to Azure DevOps: only Send on the sheet that shows it. |
+| `item:create-tasks` | ask | `items.createTasks(item, tasks)` | Makes tasks under an item read before, as you, one after the other, and says which were made and why the next wasn't. A write to Azure DevOps: only Create on the sheet that shows them. |
 
 ## Review and pull requests
 

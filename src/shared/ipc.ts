@@ -15,11 +15,13 @@ import type {
   ItemHistory,
   KnownItem,
   KnownSprint,
+  Made,
   MergeAsk,
   MergeState,
   Move,
   Moved,
   NewComment,
+  NewTasks,
   PostComment,
   PostOutcome,
   PostReply,
@@ -558,6 +560,8 @@ export type ItemsBridge = {
   sprints(item: WorkItemKey): Promise<SprintChoice[]>;
   /** Moves an item read before to another state or sprint, as you: only Send on the sheet that shows it may. */
   move(item: WorkItemKey, move: Move): Promise<Moved>;
+  /** Makes tasks under an item read before, as you, in order until one isn't made; only from the sheet that shows them. */
+  createTasks(item: WorkItemKey, tasks: NewTasks): Promise<Made>;
 };
 
 /**

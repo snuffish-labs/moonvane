@@ -15,6 +15,7 @@ import {
   criteriaToCheck,
   moreOf,
   moveOf,
+  newTasksOf,
   type PullSession,
   pictureOf,
   replyToOf,
@@ -220,6 +221,7 @@ const ITEM_COMMENT = "item:comment";
 const ITEM_STATES = "item:states";
 const ITEM_SPRINTS = "item:sprints";
 const ITEM_MOVE = "item:move";
+const ITEM_CREATE_TASKS = "item:create-tasks";
 
 /** All items (src/shared/ipc.ts's SearchBridge; written in src/preload/preload.cts too). */
 const SEARCH_FIND = "search:find";
@@ -1258,6 +1260,7 @@ app.whenReady().then(async () => {
     handle(ITEM_STATES, (key) => devOps.itemStates(workItemKeyOf(key)));
     handle(ITEM_SPRINTS, (key) => devOps.itemSprints(workItemKeyOf(key)));
     handle(ITEM_MOVE, (ask) => devOps.move(workItemKeyOf(ask), moveOf(ask)));
+    handle(ITEM_CREATE_TASKS, (ask) => devOps.createTasks(workItemKeyOf(ask), newTasksOf(ask)));
     servePulls({
       ipcMain: ipc,
       handle,
