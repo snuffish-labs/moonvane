@@ -893,6 +893,7 @@ body,
 /* Where the cursor is in a review's code. */
 .kd-window-cursor {
   flex: none;
+  padding-right: var(--space-3);
   white-space: nowrap;
 }
 /* The pane keys while a workspace's panes show (board Workspace · A): Space w, and v, s and t in the sidebar. */

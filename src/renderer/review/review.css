@@ -493,10 +493,12 @@
 }
 
 /* A guide every four columns up to the line's indentation (--guides, set per row). An empty line is as tall as the rest,
-   so they run through it. */
+   so they run through it. The line's band lies over them too. */
 .kd-review-row .kd-diff-code {
   min-height: var(--diff-row);
-  background-image: repeating-linear-gradient(to right, var(--indent-guide) 0 var(--rule), transparent var(--rule) 4ch);
+  background-image:
+    repeating-linear-gradient(to right, var(--band, transparent) 0 var(--rule), transparent var(--rule) 4ch),
+    repeating-linear-gradient(to right, var(--indent-guide) 0 var(--rule), transparent var(--rule) 4ch);
   background-repeat: no-repeat;
   background-size: var(--guides) 100%;
 }
