@@ -502,74 +502,92 @@ button.kd-session-clash:focus-visible {
 }
 
 .kd-diff-line {
+  /* The old number, the new one and the sign, after the room at the left that a line's bar and + stand in. */
+  --diff-gutter: calc(var(--gutter-number) + 0.5ch) calc(var(--gutter-number) + 1ch) 3.5ch;
   display: grid;
-  grid-template-columns: 4ch 4ch 2ch minmax(0, 1fr);
-  align-items: center;
+  grid-template-columns: var(--diff-gutter) minmax(0, 1fr);
+  align-items: start;
   min-height: var(--diff-row);
-  padding-right: var(--space-2);
+  padding-left: var(--space-4);
   font: 400 var(--text-base) / var(--diff-row) var(--font-mono);
+  font-variant-ligatures: none;
   color: var(--fg);
+  /* The state's bar, then a band over the line's ground. */
+  box-shadow:
+    inset var(--diff-bar) 0 var(--bar, transparent),
+    inset 0 0 0 100vmax var(--band, transparent);
 }
 .kd-diff-line[data-kind="add"] {
+  --diff-sign: "+";
+  --diff-word: "added: ";
   background: var(--added-surface);
+  --bar: var(--done);
 }
 .kd-diff-line[data-kind="del"] {
+  --diff-sign: "−";
+  --diff-word: "removed: ";
   background: var(--removed-surface);
+  --bar: var(--error);
 }
-.kd-diff-no {
-  padding-right: var(--space-1);
-  color: var(--fg-3);
+/* The numbers and the sign are drawn, not text: a cursor and a selection never go into them. After the slash is what a
+   screen reader hears for them. */
+.kd-diff-line::before,
+.kd-diff-line::after {
+  grid-row: 1;
+  color: var(--bar, var(--line-number));
   text-align: right;
+  white-space: pre;
 }
-/* Latte's --fg-3 falls under 4.5:1 on the added and removed surfaces. */
-.kd-diff-line[data-kind="add"] .kd-diff-no,
-.kd-diff-line[data-kind="del"] .kd-diff-no {
-  color: var(--fg-2);
+/* The zero-width space keeps an added line's box, which has no old number, so that its word is said too. */
+.kd-diff-line::before {
+  content: "\200b" attr(data-old) / var(--diff-word, "");
+  padding-right: 0.5ch;
 }
-.kd-diff-line[data-kind="add"] .kd-diff-sign {
-  color: var(--done);
-}
-.kd-diff-line[data-kind="del"] .kd-diff-sign {
-  color: var(--error);
+.kd-diff-line::after {
+  content: attr(data-new) " " var(--diff-sign, " ") / "";
+  grid-column: 2 / span 2;
+  padding-right: 2ch;
 }
 /* A file that is all added or all removed keeps the plain code surface, so its syntax colours read as in any file and a
-   tint keeps meaning "this line changed"; a bar at the gutter's edge says which. */
+   tint keeps meaning "this line changed"; the bar and the gutter's colour say which. */
 .kd-diff-line[data-whole-file] {
   background: none;
 }
-.kd-diff-line[data-whole-file] .kd-diff-no {
-  color: var(--fg-3);
-}
-/* Stretched, so the bar runs the whole height of a line that wraps. */
-.kd-diff-line[data-whole-file] .kd-diff-sign {
-  align-self: stretch;
-  text-align: center;
-}
-.kd-diff-line[data-whole-file][data-kind="add"] .kd-diff-sign {
-  box-shadow: inset var(--diff-bar) 0 var(--done);
-}
-.kd-diff-line[data-whole-file][data-kind="del"] .kd-diff-sign {
-  box-shadow: inset var(--diff-bar) 0 var(--error);
-}
 /* The session host's stylesheet gives every code element a chip's fill and padding; a diff line is the row itself. */
 .kd-diff-code {
+  grid-row: 1;
+  grid-column: -2 / -1;
+  align-self: stretch;
   overflow: hidden;
-  padding: 0;
+  padding: 0 var(--space-3) 0 0;
   border-radius: 0;
   background: none;
   font: inherit;
   white-space: pre;
 }
-/* The words that changed in a changed line: on a stronger ground, where the code takes the --word-* colours. */
-.kd-diff-mark {
+/* Code on a stronger ground takes the --word-* colours: a changed line's changed words, a review's line under the
+   pointer, the line a peek opens at, and a surface's line with a comment. */
+:is(
+  .kd-diff-mark,
+  .kd-review-row:hover .kd-diff-line,
+  .kd-peek-line[data-at],
+  .kd-surf-code-line[data-commented="true"]
+) {
   --code-keyword: var(--word-keyword);
-  --code-tag: var(--word-tag);
-  --code-component: var(--word-component);
+  --code-function: var(--word-function);
+  --code-type: var(--word-type);
   --code-attr: var(--word-attr);
   --code-string: var(--word-string);
   --code-number: var(--word-number);
+  --code-operator: var(--word-operator);
+  --code-property: var(--word-property);
+  --code-parameter: var(--word-parameter);
+  --code-tag: var(--word-tag);
   --code-punct: var(--word-punct);
   --code-comment: var(--word-comment);
+  --code-doc: var(--word-doc);
+}
+.kd-diff-mark {
   border-radius: var(--radius-1);
   box-decoration-break: clone;
   background: var(--added-word-surface);
@@ -581,11 +599,11 @@ button.kd-session-clash:focus-visible {
 .kd-code[data-kind="keyword"] {
   color: var(--code-keyword);
 }
-.kd-code[data-kind="tag"] {
-  color: var(--code-tag);
+.kd-code[data-kind="function"] {
+  color: var(--code-function);
 }
-.kd-code[data-kind="component"] {
-  color: var(--code-component);
+.kd-code[data-kind="type"] {
+  color: var(--code-type);
 }
 .kd-code[data-kind="attr"] {
   color: var(--code-attr);
@@ -596,11 +614,29 @@ button.kd-session-clash:focus-visible {
 .kd-code[data-kind="number"] {
   color: var(--code-number);
 }
+.kd-code[data-kind="operator"] {
+  color: var(--code-operator);
+}
+.kd-code[data-kind="property"] {
+  color: var(--code-property);
+}
+.kd-code[data-kind="parameter"] {
+  color: var(--code-parameter);
+}
+.kd-code[data-kind="tag"] {
+  color: var(--code-tag);
+}
 .kd-code[data-kind="punct"] {
   color: var(--code-punct);
 }
 .kd-code[data-kind="comment"] {
   color: var(--code-comment);
+}
+.kd-code[data-kind="doc"] {
+  color: var(--code-doc);
+}
+.kd-code:is([data-kind="parameter"], [data-kind="comment"], [data-kind="doc"]) {
+  font-style: italic;
 }
 
 .kd-file {

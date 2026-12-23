@@ -20,6 +20,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
+import { focusLine, goToTop, inCode } from "../review/code-field.js";
 import { lastLine, linesOf, placeKey, type Spot, suggestionOf } from "../review/comments.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { ReviewBody } from "../review/panels.js";
@@ -759,10 +760,10 @@ export function PullReview({
     const file = listed.find((f) => f.path === path) ?? listed.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);
   };
-  // ⇥ and ⇧⇥ step the tabs. The tab shown may unmount the element with focus, so the review takes it and Tab keeps
-  // stepping.
+  // ⇥ and ⇧⇥ step the tabs, but from the code they go to the next control. The tab shown may unmount the element with
+  // focus, so the review takes it and Tab keeps stepping.
   const onTabKey = (e: KeyboardEvent) => {
-    if (!typing(e.target) && stepTabs(e, REVIEW_TABS, tab, openTab)) refocus();
+    if (!typing(e.target) && !inCode(e.target) && stepTabs(e, REVIEW_TABS, tab, openTab)) refocus();
     else onKeyDown(e);
   };
 
@@ -1412,19 +1413,22 @@ function ReviewTabs(props: {
 /** The review `root`, not the page, is searched: other review sessions stay in the page, hidden or beside this one. */
 function goToFile(root: HTMLElement | null, path: string) {
   const file = labelled(root, ".kd-review-file", path);
-  file?.scrollIntoView?.({ block: "start" });
-  file?.focus({ preventScroll: true });
+  if (file) goToTop(file);
 }
 
 /** A use from the context rail: its line, when its file draws it (not viewed, near enough to be drawn), else the file. */
 function goToLine(root: HTMLElement | null, path: string, line: number) {
   goToFile(root, path);
   const file = labelled(root, ".kd-review-file", path);
-  labelled(file, ".kd-review-add", `Comment on line ${line}`)?.scrollIntoView?.({ block: "center" });
+  lineIn(file, line)?.scrollIntoView?.({ block: "center" });
 }
 
+/** The row of a line of `file` that takes a comment: of its lines now, or with `removed`, of those it lost. */
+const lineIn = (file: HTMLElement | undefined, line: number, removed = false) =>
+  file?.querySelector<HTMLElement>(`.kd-review-row[data-side="${removed ? "old" : "new"}"][data-at="${line}"]`);
+
 /**
- * Where the palette went: the line's +, which takes the focus so the review's keys go on from there, else the file's
+ * Where the palette went: the line, which takes the focus so the review's keys go on from there, else the file's
  * top. A line the diff hides is gone to from there, once its file's `view` has opened the gap; the top is where the
  * file says so if it can't. With `keep` the palette stays open and keeps the focus.
  */
@@ -1438,19 +1442,25 @@ function goToPlace(
   const { path, line } = going;
   jump.current = going;
   const file = labelled(root, ".kd-review-file", path);
-  const plus = () => labelled(file, ".kd-review-add", `Comment on line ${line}`);
-  const show = (at: HTMLElement | undefined, block: ScrollLogicalPosition) => {
-    at?.scrollIntoView?.({ block });
-    if (!keep) at?.focus({ preventScroll: true });
+  const land = (row: HTMLElement) => {
+    row.scrollIntoView?.({ block: "center" });
+    if (!keep) focusLine(row);
   };
-  if (line !== null && plus()) {
-    show(plus(), "center");
+  const row = line === null ? null : lineIn(file, line);
+  if (row) {
+    land(row);
     return;
   }
-  show(file, "start");
+  if (line === null && file && !keep) {
+    goToTop(file);
+    return;
+  }
+  // The file itself holds the focus while its line is read, which says that the focus hasn't moved on.
+  file?.scrollIntoView?.({ block: "start" });
+  if (!keep) file?.focus({ preventScroll: true });
   // Reading the file can take a while: by then the focus may have moved on, or ⌘P gone elsewhere.
-  const stayed = () => (keep ? jump.current === going : document.activeElement === file);
-  if (line !== null) view?.goTo(line, () => stayed() && show(plus(), "center"));
+  const stayed = () => (keep ? jump.current === going : file?.contains(document.activeElement));
+  if (line !== null) view?.goTo(line, (opened) => stayed() && land(opened));
 }
 
 /** A thread's card in the context rail: the thread, under its line or above the files, wherever it is drawn. */
@@ -1474,12 +1484,13 @@ function goToDraft(root: HTMLElement | null, to: PostComment | PostSettle): bool
     return false;
   }
   const file = labelled(root, ".kd-review-file", to.path);
-  const line = labelled(file, ".kd-review-add", `Comment on line ${lastLine(to)}${to.removed ? ", removed" : ""}`);
+  const line = lineIn(file, lastLine(to), to.removed);
   // A comment whose line isn't drawn (its file viewed, or outside the chapter or pushes shown) waits in Your other
   // drafts; a thread not under a shown line is drawn above the files, so the lookup above finds it there.
   const other = root?.querySelector<HTMLElement>('[aria-label="Your other drafts"]');
   (line ?? other ?? file)?.scrollIntoView?.({ block: line ? "center" : "start" });
-  file?.focus({ preventScroll: true });
+  if (line) focusLine(line);
+  else file?.focus({ preventScroll: true });
   return file !== undefined;
 }
 
@@ -1489,7 +1500,7 @@ type FocusOn = "suggestion" | "line" | "files" | "diffs";
 function focusOf(target: EventTarget): FocusOn {
   if (!(target instanceof Element) || typing(target)) return "diffs";
   if (target.closest("[data-suggestion]")) return "suggestion";
-  if (target.closest(".kd-review-add")) return "line";
+  if (inCode(target) || target.closest(".kd-review-add")) return "line";
   return target.closest(".kd-pull-walk") ? "files" : "diffs";
 }
 
@@ -1511,7 +1522,13 @@ function keysFor(
       ["X", "discard"],
       ["N", "next"],
     ],
-    line: [["↵", "comment"], ["⇧↑ ⇧↓", "more lines"], ["V", "viewed"], ["N", "next suggestion"], ...ask],
+    line: [
+      ["↵", "comment on the line"],
+      ["⇧+arrows", "select"],
+      ["N", "next suggestion"],
+      ["]c", "next change"],
+      ["V", "viewed"],
+    ],
     files: [
       ["↵", "open"],
       ["V", "viewed"],

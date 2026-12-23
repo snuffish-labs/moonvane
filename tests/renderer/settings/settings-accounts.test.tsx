@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { DevOpsState, Team, TeamChoice } from "@moonvane/azure-devops/protocol";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClaudeAccountState } from "../../../src/main/settings/claude-token.js";
@@ -234,6 +234,8 @@ describe("Settings › Accounts", () => {
     const bridge = devOps(signedIn);
     await screen.findByText("Sam Lind");
     bridge.account.mockResolvedValue({ state: "error", via: "token", error: "It ran out" });
+    // The name can show a moment before Settings listens for the window's focus: let React's effects run first.
+    await act(async () => {});
     fireEvent.focus(window);
     expect(await screen.findByRole("button", { name: "Replace token" })).toBeTruthy();
   });

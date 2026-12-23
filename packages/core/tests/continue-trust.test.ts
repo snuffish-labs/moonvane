@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,7 +44,7 @@ afterAll(() => {
 });
 
 /** Continues the past session, answering its trust card, and returns the cards it asked and the CLI's settings. */
-async function continuePast(trusted: boolean, remembered: Record<string, string> = {}) {
+async function continuePast(trusted: boolean, remembered: Record<string, string> = {}, args: string[] = []) {
   const cards: Card[] = [];
   let answer = (_data: unknown): void => undefined;
   const host: HostPort = {
@@ -59,7 +59,7 @@ async function continuePast(trusted: boolean, remembered: Record<string, string>
   };
   let stop = (_reason: string): void => undefined;
   const done = runSession({
-    argv: ["--fork", PAST],
+    argv: ["--fork", PAST, ...args],
     cwd: root,
     pageOrigin: "app://moonvane",
     liveKey: "",
@@ -95,5 +95,12 @@ describe("continuing a past session", () => {
   it("doesn't ask while the folder's remembered settings are the same", async () => {
     const remembered = { [project]: trustFingerprint(project) };
     expect(await continuePast(false, remembered)).toEqual({ asked: [], sources: "user,project,local" });
+  }, 20_000);
+
+  it("asks in the past session's folder when main named another as a worktree MoonVane made", async () => {
+    const twin = join(root, "twin");
+    cpSync(project, twin, { recursive: true });
+    const remembered = { [twin]: trustFingerprint(twin) };
+    expect((await continuePast(false, remembered, ["--worktree-of", twin])).asked).toEqual(["trust"]);
   }, 20_000);
 });

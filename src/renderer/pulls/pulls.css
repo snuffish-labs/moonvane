@@ -1317,6 +1317,9 @@
 .kd-threads-lines > [data-here] {
   background: var(--pick-surface);
 }
+.kd-threads-lines > [data-here] .kd-diff-line[data-kind="ctx"] {
+  --line-number: var(--fg);
+}
 .kd-threads-settle {
   display: flex;
   align-items: center;
@@ -1642,11 +1645,14 @@
 }
 /* One number a line, and long lines wrap, 4ch past their own indentation as in Files. */
 .kd-tour-code .kd-diff-line {
-  grid-template-columns: 5ch 2ch minmax(0, 1fr);
-  align-items: start;
+  --diff-gutter: calc(var(--gutter-number) + 0.5ch) 3.5ch;
 }
-.kd-tour-code .kd-diff-no:empty {
-  display: none;
+.kd-tour-code .kd-diff-line::before {
+  content: attr(data-old) attr(data-new) / var(--diff-word, "");
+}
+.kd-tour-code .kd-diff-line::after {
+  content: var(--diff-sign, " ") / "";
+  grid-column: 2;
 }
 .kd-tour-code .kd-diff-code {
   text-indent: min(var(--hang), 40cqi) hanging;
@@ -1656,7 +1662,7 @@
 .kd-tour-note {
   width: fit-content;
   max-width: 60ch;
-  margin: var(--space-1) var(--space-3) var(--space-1) 9ch;
+  margin: var(--space-1) var(--space-3) var(--space-1) calc(var(--space-4) + 9ch);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-1);
   background: var(--pick-surface);

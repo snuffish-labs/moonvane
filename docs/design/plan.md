@@ -397,7 +397,8 @@ Built after M1 has been used for a while, in the order Snuffish misses them.
 
 - ✓ **Review, the rest:** ✓ viewed state per file and blob, kept per session while the window lives, with "changed"
   on a file Claude edits after you viewed it (the scopes came in M1 step 6); ✓ V marks a file viewed; ✓ show more
-  lines (the unchanged lines between hunks, read by blob id over `moonvane.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `moonvane.review.revert`).
+  lines (the unchanged lines between hunks, read by blob id over `moonvane.review.lines`); ✓ split diff (Unified/Split, comments stay on their side's line); ✓ revert one hunk (in a changed file, after asking; `moonvane.review.revert`); ✓ images as pictures, before beside after
+  (`moonvane.review.image`).
 
 - **Settings:** the ⌘, window with search and the sections from the Settings map, plus Accounts. Klådler settings in
   one `settings.json`; Sessions and Permissions read and write Claude Code's own settings files. The `?` shortcuts
@@ -1341,8 +1342,7 @@ side.
 [Run as phases](../guide/run-a-plan-as-phases.md) needs a plan file someone already wrote. These steps go from a goal
 to a running plan: Claude drafts the phases, you edit them, and phase 1 starts. The
 [canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt) was approved on 2026-12-23; tracking issue
-[#1310](https://github.com/snuffish-labs/moonvane/issues/1310). It runs in two lanes:
-DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
+[#1310](https://github.com/snuffish-labs/moonvane/issues/1310). One lane, in order.
 
 - ✓ **PN1.** Run as phases on home is a menu of the folder's unfinished plans, or any other plan file, board `PN-menu`
   ([#1311](https://github.com/snuffish-labs/moonvane/issues/1311)).
@@ -1374,16 +1374,16 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 - ✓ **DX1.** Deeper grounds for added and removed lines, and changed words on a ground
   ([#1355](https://github.com/snuffish-labs/moonvane/issues/1355)).
 
-- **DX2.** A quiet gutter that takes the state's colour, and 20px rows
+- ✓ **DX2.** A quiet gutter that takes the state's colour, and 20px rows
   ([#1356](https://github.com/snuffish-labs/moonvane/issues/1356)).
 
-- **DX3.** Thirteen code roles, with italics
+- ✓ **DX3.** Thirteen code roles, with italics
   ([#1357](https://github.com/snuffish-labs/moonvane/issues/1357)).
 
 - ✓ **DX4.** A selection of code alone, and lines that answer the pointer
   ([#1358](https://github.com/snuffish-labs/moonvane/issues/1358)).
 
-- **DX5.** A text cursor in a review's code
+- ✓ **DX5.** A text cursor in a review's code
   ([#1359](https://github.com/snuffish-labs/moonvane/issues/1359)).
 
 - **DX6.** The review's keys from the cursor, and a comment straight from a selection

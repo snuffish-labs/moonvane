@@ -38,7 +38,10 @@ const page = ["surface", "surface-raised"];
 const states = ["waiting", "working", "done", "error", "info"];
 // Settings' Accent: each colour stands in for --accent, --pick and --primary, so it meets the same pairs.
 const accents = ["pink", "blue", "teal", "green", "peach", "red"].map((a) => `accent-${a}`);
-const roles = ["keyword", "tag", "component", "attr", "string", "number", "punct", "comment"];
+const roles = [
+  ...["keyword", "function", "type", "attr", "string", "number", "operator", "property", "parameter", "tag"],
+  ...["punct", "comment", "doc"],
+];
 const code = roles.map((k) => `code-${k}`);
 
 const pairs: (readonly [fg: string, bg: string, min: number])[] = [
@@ -64,11 +67,15 @@ const pairs: (readonly [fg: string, bg: string, min: number])[] = [
   ["fg-2", "error-surface", TEXT],
   // Diff lines: the code, the line numbers and the signs on added and removed rows.
   ...["fg", "fg-2"].flatMap((fg) => ["added-surface", "removed-surface"].map((bg) => [fg, bg, TEXT] as const)),
+  ...page.map((bg) => ["line-number", bg, TEXT] as const),
   ["done", "added-surface", TEXT],
   ["error", "removed-surface", TEXT],
-  // Their changed words.
+  // Code on a stronger ground: the diff's changed words, the line a peek opens at, a surface's line with a comment.
   ...["fg", ...roles.map((k) => `word-${k}`)].flatMap((fg) =>
-    ["added-word-surface", "removed-word-surface"].map((bg) => [fg, bg, TEXT] as const),
+    [
+      ...["added-word-surface", "removed-word-surface", "surface-high", "pick-surface"],
+      ...accents.map((a) => a.replace("accent", "pick-surface")),
+    ].map((bg) => [fg, bg, TEXT] as const),
   ),
   ...states.map((s) => [s, `${s}-surface`, TEXT] as const),
   ...["line-control", "focus", "series-1", "series-2", "series-3"].flatMap((fg) =>
@@ -79,12 +86,31 @@ const pairs: (readonly [fg: string, bg: string, min: number])[] = [
   ),
 ];
 
+/** `ground` with a band of --fg over it, whose share its token gives. */
+function banded(ground: string, band: string, mode: Mode): string {
+  const share = Number(css.match(new RegExp(`--${band}: color-mix\\(in oklab, var\\(--fg\\) (\\d+)%`))?.[1]) / 100;
+  const [under, over] = [value(ground, mode), value("fg", mode)];
+  const mixed = [1, 3, 5].map((i) => {
+    const [a, b] = [under, over].map((hex) => Number.parseInt(hex.slice(i, i + 2), 16)) as [number, number];
+    return Math.round(a * (1 - share) + b * share);
+  });
+  return `#${mixed.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
 describe("Mocka contrast", () => {
   for (const mode of ["mocha", "latte"] as const) {
     it.each(pairs)(`${mode}: --%s on --%s is at least %d:1`, (fg, bg, min) => {
       expect(contrast(value(fg, mode), value(bg, mode))).toBeGreaterThanOrEqual(min);
     });
   }
+
+  it.each(["mocha", "latte"] as const)("%s: code keeps its contrast on the line under the pointer", (mode) => {
+    for (const ground of ["surface-raised", "added-surface", "removed-surface"])
+      for (const role of roles) {
+        const ratio = contrast(value(`word-${role}`, mode), banded(ground, "line-hover", mode));
+        expect(ratio, `--word-${role} on --${ground}`).toBeGreaterThanOrEqual(TEXT);
+      }
+  });
 
   it("measures the published Latte subtext0 as too faint for --fg-3, so the check has teeth", () => {
     expect(contrast("#6c6f85", value("surface", "latte"))).toBeLessThan(TEXT);

@@ -1,7 +1,6 @@
 import type { InboxPull, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { DraftComment, FoldedDraft } from "../../ui/components/Comment.js";
-import { Spark } from "../../ui/components/Spark.js";
 import type { Spot } from "../review/comments.js";
 import { type AskedComment, readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";
 
@@ -9,8 +8,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 /** A letter pressed as a key: not in a box, where it is text (your own comment, Post's sheet), and with no modifier. */
 const isPlain = (e: KeyboardEvent) =>
-  !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) &&
-  (e.target as Element).closest("input, textarea, [contenteditable]") === null;
+  !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) && (e.target as Element).closest("input, textarea") === null;
 
 /** Which suggestions of one source you handled, kept under `at`. */
 function useHandled(at: string, onError: (message: string) => void) {
@@ -61,7 +59,7 @@ type Options = {
 /**
  * Claude's suggested comments, from its first read of this push (plan M3 T4b) and the conversation, as dashed drafts only you see: under
  * their line, or above the files when the diff doesn't show it. Each one is added to your drafts (A), edited first (E)
- * or discarded (X); N goes to the next. Under its line, one shows folded until it is current (plan RX10), and a Spark in
+ * or discarded (X); N goes to the next. Under its line, one shows folded until it is current (plan RX10), and a dot in
  * the gutter marks the line. Handled ones don't come back.
  */
 export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, onError, refocus }: Options) {
@@ -175,12 +173,7 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
   const on = (spot: Spot) => (spot.removed ? [] : placed.filter((c) => c.path === spot.path && c.line === spot.line));
   const inline = (spot: Spot): ReactNode => on(spot).map((c) => card(c, false));
   // Decorative: the suggestion under the line says it in words.
-  const mark = (spot: Spot): ReactNode =>
-    on(spot).length > 0 && (
-      <span className="kd-review-mark">
-        <Spark size={12} />
-      </span>
-    );
+  const mark = (spot: Spot): boolean => on(spot).length > 0;
   const rest = ready ? offered.filter((c) => isOld(c) || !isShown(c.path, c.line)) : [];
   const above: ReactNode = rest.length > 0 && (
     <section className="kd-review-conversation" aria-label="Claude's other suggestions">

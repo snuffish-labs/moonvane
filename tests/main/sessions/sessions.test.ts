@@ -473,7 +473,15 @@ describe("Sessions", () => {
     last().ready();
     await restarted;
     expect(starts).toEqual([
-      { resume: null, mode: "plan", model: "sonnet", from: null, readOnly: false, coordinator: false },
+      {
+        resume: null,
+        mode: "plan",
+        model: "sonnet",
+        from: null,
+        readOnly: false,
+        coordinator: false,
+        startedByCoordinator: false,
+      },
       {
         resume: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b",
         mode: "plan",
@@ -481,6 +489,7 @@ describe("Sessions", () => {
         from: null,
         readOnly: false,
         coordinator: false,
+        startedByCoordinator: false,
       },
     ]);
     expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
@@ -529,6 +538,7 @@ describe("Sessions", () => {
         push: null,
         item: null,
         coordinator: null,
+        startedBy: null,
       },
     ]);
   });
@@ -556,6 +566,7 @@ describe("Sessions", () => {
         from: null,
         readOnly: false,
         coordinator: false,
+        startedByCoordinator: false,
       },
     ]);
   });
@@ -575,8 +586,24 @@ describe("Sessions", () => {
     last().ready();
     expect(await again).toBe("1");
     expect(starts).toEqual([
-      { resume: claude, mode: null, model: null, from: null, readOnly: false, coordinator: false },
-      { resume: claude, mode: null, model: null, from: null, readOnly: false, coordinator: false },
+      {
+        resume: claude,
+        mode: null,
+        model: null,
+        from: null,
+        readOnly: false,
+        coordinator: false,
+        startedByCoordinator: false,
+      },
+      {
+        resume: claude,
+        mode: null,
+        model: null,
+        from: null,
+        readOnly: false,
+        coordinator: false,
+        startedByCoordinator: false,
+      },
     ]);
     expect(sessions.list()).toMatchObject([{ id: "1", state: "running" }]);
   });
@@ -594,8 +621,24 @@ describe("Sessions", () => {
     last().ready();
     await restarted;
     expect(starts).toEqual([
-      { resume: null, mode: null, model: null, from: past, readOnly: false, coordinator: false },
-      { resume: own, mode: null, model: null, from: null, readOnly: false, coordinator: false },
+      {
+        resume: null,
+        mode: null,
+        model: null,
+        from: past,
+        readOnly: false,
+        coordinator: false,
+        startedByCoordinator: false,
+      },
+      {
+        resume: own,
+        mode: null,
+        model: null,
+        from: null,
+        readOnly: false,
+        coordinator: false,
+        startedByCoordinator: false,
+      },
     ]);
   });
 
@@ -629,6 +672,7 @@ describe("Sessions", () => {
         push: null,
         item: null,
         coordinator: null,
+        startedBy: null,
       },
     ]);
     sessions.rename("1", " ");
@@ -891,6 +935,7 @@ describe("Sessions", () => {
       push: null,
       item: null,
       coordinator: null,
+      startedBy: null,
     }));
     const back = sessions.bringBack(saved);
     // One batched changed event for all N restored sessions, not N separate notifications.
@@ -948,6 +993,7 @@ describe("Sessions", () => {
       push: null,
       item: null,
       coordinator: null,
+      startedBy: null,
     }));
     const back = sessions.bringBack(saved);
     expect(lists).toHaveLength(1);
@@ -1137,6 +1183,49 @@ describe("starting from a handoff", () => {
     next.sessions.bringBack(sessions.open());
     expect(next.sessions.list()[0]).toMatchObject({ title: "Coordinator · a", coordinator });
     expect([starts[1]?.coordinator, next.starts[0]?.coordinator]).toEqual([true, true]);
+  });
+
+  it("starts a coordinator's session in its picks, and still knows who started it after a restart and a launch", async () => {
+    const { sessions, forked, last, starts } = setup();
+    const picks = { mode: "auto" as const, model: "opus" };
+    void sessions.start("/work/b", null);
+    const coordinator = sessions.start("/work/a", null, null, "Coordinator · a", null, null, null, picks);
+    for (const p of forked) p.ready();
+    const by = await coordinator;
+    await expect(sessions.startFor("1", "/trees/a", "Dates")).rejects.toThrow("Session 1 is not a coordinator");
+    const started = sessions.startFor(by, "/trees/a", "Dates");
+    last().ready();
+    const id = await started;
+    expect(starts[2]).toMatchObject({ mode: "auto", model: "opus", coordinator: false, startedByCoordinator: true });
+    expect(starts.slice(0, 2)).toMatchObject([{ startedByCoordinator: false }, { startedByCoordinator: false }]);
+    expect(sessions.list()[2]).toMatchObject({ cwd: "/trees/a", title: "Dates", startedBy: by });
+    expect(sessions.list()[2]).not.toHaveProperty("coordinator");
+    const restarted = sessions.restart(id);
+    await vi.waitFor(() => expect(forked).toHaveLength(4));
+    last().ready();
+    await restarted;
+    expect(starts[3]).toMatchObject({ startedByCoordinator: true });
+
+    // Ids start again at 1 each launch, and the first session doesn't come back: the place in the list says who it was.
+    await sessions.stop("1");
+    expect(sessions.open()).toMatchObject([{ startedBy: null }, { startedBy: 0 }]);
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    expect(next.sessions.list()).toMatchObject([{ id: "1", coordinator: picks }, { startedBy: "1" }]);
+    expect(next.starts.map((s) => s.startedByCoordinator)).toEqual([false, true]);
+  });
+
+  it("leaves a coordinator's sessions ordinary ones once it is archived", async () => {
+    const { sessions, forked, last } = setup();
+    const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
+    last().ready();
+    const started = sessions.startFor(await coordinator, "/trees/a", "Dates");
+    last().ready();
+    const id = await started;
+    await sessions.archive(await coordinator);
+    expect(forked).toHaveLength(2);
+    expect(sessions.list()).toMatchObject([{ id, state: "running" }]);
+    expect(sessions.list()[0]).not.toHaveProperty("startedBy");
   });
 
   it("notes no work left on a coordinator, whose folder other sessions change", () => {

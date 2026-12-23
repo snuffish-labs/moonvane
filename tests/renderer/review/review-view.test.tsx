@@ -3,6 +3,7 @@
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { codeLine, commentOnLine, gutterOf } from "../../helpers/code-lines.js";
 import "../../helpers/setup-ui-sdk.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 
@@ -94,7 +95,7 @@ describe("commenting on several lines (RX12)", () => {
   const code = (text: string) =>
     [...document.querySelectorAll<HTMLElement>(".kd-diff-code")].find((el) => el.textContent === text) as HTMLElement;
   const row = (text: string) => code(text).closest(".kd-review-row") as HTMLElement;
-  const number = (text: string) => row(text).querySelector(".kd-diff-no:not(:empty)") as HTMLElement;
+  const number = (text: string) => gutterOf(row(text));
   const picked = () => [...document.querySelectorAll("[data-range] .kd-diff-code")].map((el) => el.textContent);
   const drag = (from: string, over: string[]) => {
     fireEvent.mouseDown(number(from));
@@ -151,7 +152,7 @@ describe("commenting on several lines (RX12)", () => {
     file.focus();
     drag("new one", []);
     fireEvent.mouseUp(window);
-    fireEvent.click(screen.getByRole("button", { name: "Comment on line 23" }));
+    commentOnLine(23);
     select("new one", "new three");
     fireEvent.keyDown(file, { key: "c" });
     expect(screen.getByRole("textbox", { name: /^Comment on/ })).toBe(box);
@@ -171,9 +172,14 @@ describe("commenting on several lines (RX12)", () => {
   const press = (key: string, shiftKey = false) =>
     fireEvent.keyDown(document.activeElement as HTMLElement, { key, shiftKey });
 
-  it.each(["Unified", "Split"])("grows and shrinks a range with ⇧↓ and ⇧↑ from a focused +, in %s", async (view) => {
-    await start();
-    fireEvent.click(screen.getByRole("button", { name: view }));
+  /** Split still has a + to focus on each line; Unified's lines are a text field, which selects with ⇧ by itself. */
+  const startSplit = async (...args: Parameters<typeof start>) => {
+    await start(...args);
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+  };
+
+  it("grows and shrinks a range with ⇧↓ and ⇧↑ from a focused +, in Split", async () => {
+    await startSplit();
     act(() => plus("new one").focus());
     press("ArrowDown", true);
     press("ArrowDown", true);
@@ -188,7 +194,7 @@ describe("commenting on several lines (RX12)", () => {
   });
 
   it("keeps a range picked with the keys on its side, and C writes on it", async () => {
-    await start();
+    await startSplit();
     act(() => plus("old two").focus());
     // The next line down is an added one: there is no more of the old side.
     press("ArrowDown", true);
@@ -200,7 +206,7 @@ describe("commenting on several lines (RX12)", () => {
   });
 
   it("writes on the lines picked with the keys from a mouse click on their +", async () => {
-    await start();
+    await startSplit();
     act(() => plus("new one").focus());
     press("ArrowDown", true);
     const held = plus("new two");
@@ -211,7 +217,7 @@ describe("commenting on several lines (RX12)", () => {
   });
 
   it("moves the focus into the box when an empty one is open under the same line", async () => {
-    await start();
+    await startSplit();
     fireEvent.click(plus("new three"));
     act(() => plus("new two").focus());
     press("ArrowDown", true);
@@ -220,7 +226,7 @@ describe("commenting on several lines (RX12)", () => {
   });
 
   it("lets go of the lines picked with the keys on Esc, or when the focus moves on", async () => {
-    await start();
+    await startSplit();
     act(() => plus("new one").focus());
     press("ArrowDown", true);
     press("Escape");
@@ -286,7 +292,7 @@ describe("commenting on several lines (RX12)", () => {
     HTMLElement.prototype.scrollIntoView = scrolled;
     onTestFinished(() => void delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView);
     let done: (lines: string[]) => void = () => undefined;
-    await start(noSend, apart, () => new Promise((resolve) => (done = resolve)));
+    await startSplit(noSend, apart, () => new Promise((resolve) => (done = resolve)));
     act(() => plus("top").focus());
     press("ArrowDown", true);
     press("ArrowDown", true);
@@ -443,25 +449,32 @@ describe("commenting on several lines (RX12)", () => {
       expect(picked()).toEqual(["new one", "", "new three"]);
     });
 
-    it("comments on the selection from the + or the number of a line in it, and on the line from another's", async () => {
-      await startColoured();
-      const press = (el: HTMLElement) => {
-        fireEvent.mouseDown(el);
-        fireEvent.mouseUp(el);
-        fireEvent.click(el);
-      };
-      for (const on of [plus, number]) {
-        selectPart(["new one", 4], ["new two", 3]);
-        press(on("new two"));
-        expect(quote()).toBe("one\nnew");
-        fireEvent.keyDown(box(), { key: "Escape" });
-        selectPart(["new one", 4], ["new two", 3]);
-        press(on("new three"));
-        expect(box().getAttribute("aria-label")).toBe("Comment on src/a.ts line 23");
-        expect(quote()).toBeUndefined();
-        fireEvent.keyDown(box(), { key: "Escape" });
-      }
-    });
+    it.each([
+      ["Unified", () => [number]],
+      ["Split", () => [plus, number]],
+    ])(
+      "comments on the selection from the + or the number of a line in it, else on that line, in %s",
+      async (view, on) => {
+        await startColoured();
+        fireEvent.click(screen.getByRole("button", { name: view }));
+        const press = (el: HTMLElement) => {
+          fireEvent.mouseDown(el);
+          fireEvent.mouseUp(el);
+          fireEvent.click(el);
+        };
+        for (const part of on()) {
+          selectPart(["new one", 4], ["new two", 3]);
+          press(part("new two"));
+          expect(quote()).toBe("one\nnew");
+          fireEvent.keyDown(box(), { key: "Escape" });
+          selectPart(["new one", 4], ["new two", 3]);
+          press(part("new three"));
+          expect(box().getAttribute("aria-label")).toBe("Comment on src/a.ts line 23");
+          expect(quote()).toBeUndefined();
+          fireEvent.keyDown(box(), { key: "Escape" });
+        }
+      },
+    );
 
     it("stays on the removed side in Split, though the page puts the new side's cells between its lines", async () => {
       const file = await startColoured();
@@ -571,8 +584,8 @@ describe("suggesting a change (RX17)", () => {
       [...document.querySelectorAll<HTMLElement>(".kd-diff-code")]
         .find((el) => el.textContent === text)
         ?.closest(".kd-review-row") as HTMLElement;
-    fireEvent.mouseDown(at("    add(scan);").querySelector(".kd-diff-no:not(:empty)") as HTMLElement);
-    fireEvent.mouseOver(at("    add(report);").querySelector(".kd-diff-no:not(:empty)") as HTMLElement);
+    fireEvent.mouseDown(gutterOf(at("    add(scan);")));
+    fireEvent.mouseOver(gutterOf(at("    add(report);")));
     fireEvent.mouseUp(window);
     const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Comment on src/a.ts lines 21–22" });
     fireEvent.change(box, { target: { value: "One loop:" } });
@@ -613,9 +626,10 @@ describe("suggesting a change (RX17)", () => {
         mac
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Comment on line 5, removed" }));
+    await waitFor(() => expect(codeLine(5, { removed: true })).toBeTruthy());
+    commentOnLine(5, { removed: true });
     expect(screen.queryByRole("button", { name: /^Suggestion/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5" }));
+    commentOnLine(5);
     expect(screen.getByRole("button", { name: /^Suggestion/ })).toBeTruthy();
   });
 });
@@ -639,8 +653,13 @@ describe("ReviewView", () => {
     expect(files.textContent).toContain("old-b.ts → b.ts");
     const file = screen.getByRole("article", { name: "src/a.ts" });
     expect(file.textContent).toContain("@@ −4,2 +4,2 @@ function a()");
-    expect(file.textContent).toContain("removed: old line");
-    expect(file.textContent).toContain("added: new line");
+    // Said and shown by the style, from the line's kind, so that neither is in what is selected and copied.
+    const kinds = [...file.querySelectorAll(".kd-diff-line")].map((l) => [l.getAttribute("data-kind"), l.textContent]);
+    expect(kinds).toEqual([
+      ["ctx", "keep"],
+      ["del", "old line"],
+      ["add", "new line"],
+    ]);
     expect(screen.getByText(/0 of 2 viewed/)).toBeTruthy();
   });
 
@@ -784,12 +803,33 @@ describe("ReviewView", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Show 3 unchanged lines" }));
     expect(lines).toHaveBeenCalledWith(sid, "b1");
     const article = screen.getByRole("article", { name: "src/a.ts" });
-    await screen.findByRole("button", { name: "Comment on line 1" });
+    await waitFor(() => expect(codeLine(1)).toBeTruthy());
     expect(article.textContent).toContain("three");
     fireEvent.click(screen.getByRole("button", { name: "Show the rest of the file" }));
-    await screen.findByRole("button", { name: "Comment on line 7" });
+    await waitFor(() => expect(codeLine(7)).toBeTruthy());
     expect(article.textContent).toContain("seven");
     expect(lines).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the numbers room for the longest one it shows, more once the rest of a long file is open", async () => {
+    const file = Array.from({ length: 1200 }, (_, i) => `line ${i + 1}`);
+    render(
+      <ReviewView
+        lines={() => Promise.resolve(file)}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed])}
+      />,
+    );
+    const article = await screen.findByRole("article", { name: "src/a.ts" });
+    const room = () => article.style.getPropertyValue("--gutter-number");
+    expect(room()).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Show the rest of the file" }));
+    await waitFor(() => expect(codeLine(1200)).toBeTruthy());
+    expect(room()).toBe("4ch");
   });
 
   it("says why the unchanged lines couldn't be read", async () => {
@@ -831,7 +871,7 @@ describe("ReviewView", () => {
     fireEvent.keyDown(within(screen.getByRole("article", { name: "src/a.ts" })).getByRole("heading"), { key: "v" });
     expect((await listBox("src/a.ts")).checked).toBe(false);
     // Typing a comment is not a shortcut.
-    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5, removed" }));
+    commentOnLine(5, { removed: true });
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), { key: "v" });
     expect(screen.getByText(/1 of 2 viewed/)).toBeTruthy();
   });
@@ -974,7 +1014,7 @@ describe("ReviewView", () => {
     );
     const requestChanges = await screen.findByRole("button", { name: /Request changes/ });
     expect((requestChanges as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5" }));
+    commentOnLine(5);
     const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" });
     fireEvent.change(box, { target: { value: "Keep the old name." } });
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
@@ -1007,7 +1047,8 @@ describe("ReviewView", () => {
         send={send}
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Comment on line 5, removed" }));
+    await waitFor(() => expect(codeLine(5, { removed: true })).toBeTruthy());
+    commentOnLine(5, { removed: true });
     const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" });
     fireEvent.change(box, { target: { value: "Fine to drop." } });
     fireEvent.click(screen.getByRole("button", { name: /^Add to my review/ }));
@@ -1033,7 +1074,8 @@ describe("ReviewView", () => {
         send={send}
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Comment on line 5, removed" }));
+    await waitFor(() => expect(codeLine(5, { removed: true })).toBeTruthy());
+    commentOnLine(5, { removed: true });
     fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
       target: { value: "Fine to drop." },
     });
@@ -1716,7 +1758,7 @@ describe("ReviewView", () => {
     expect(review.querySelector(".kd-review-legend")?.textContent).toBe(
       "J K hunk[ ] fileV viewedCtrlP find fileCtrlL chat",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5" }));
+    commentOnLine(5);
     expect(review.textContent).not.toContain("⌘");
   });
 
@@ -1735,7 +1777,7 @@ describe("ReviewView", () => {
       />,
     );
     await screen.findByRole("article", { name: "src/a.ts" });
-    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5" }));
+    commentOnLine(5);
     fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
       target: { value: "Keep the retry bounded." },
     });
@@ -1793,7 +1835,7 @@ describe("ReviewView", () => {
     expect(screen.queryByText("Keep the retry bounded.")).toBeNull();
 
     // Discarding a draft also removes it from storage.
-    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5" }));
+    commentOnLine(5);
     fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
       target: { value: "Drop me." },
     });
@@ -1830,7 +1872,7 @@ describe("ReviewView", () => {
     );
     expect((await screen.findByRole("alert")).textContent).toContain("Couldn't read your drafts");
     await screen.findByRole("article", { name: "src/a.ts" });
-    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5" }));
+    commentOnLine(5);
     fireEvent.change(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" }), {
       target: { value: "Still on screen." },
     });

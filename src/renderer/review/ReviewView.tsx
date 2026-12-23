@@ -18,10 +18,11 @@ import {
 } from "react";
 import type { ReviewScope } from "../../main/sessions/review.js";
 import { Button } from "../../ui/components/Button.js";
-import { Code, DiffLine } from "../../ui/components/Diff.js";
+import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { isMac, modKey, typing, windowKey } from "../keys.js";
+import { goToTop, useCodeField } from "./code-field.js";
 import {
   type DraftComment,
   isBefore,
@@ -43,6 +44,7 @@ import { type Gap, gapLines, gapsIn, gapsOf } from "./gaps.js";
 import { generatedLast, isGenerated } from "./generated.js";
 import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { useHoveredName } from "./hovered-name.js";
+import { BinaryDiff } from "./ImageDiff.js";
 import { useFileInView } from "./in-view.js";
 import { guidesOf, indentOf } from "./indent.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
@@ -304,7 +306,7 @@ export function ReviewView(props: ReviewProps) {
     if (loaded.state === "ready" && loaded.scope !== scope) return;
     const articles = diffs.current?.querySelectorAll<HTMLElement>(".kd-review-file") ?? [];
     const file = [...articles].find((el) => el.getAttribute("aria-label") === goTo);
-    file?.focus();
+    if (file) goToTop(file);
     // A file Claude has changed back has no diff in the new read either; the view then shows the rest.
     if (file || loaded.state === "error" || loaded.round === round) setGoTo(null);
   }, [goTo, loaded, scope, round]);
@@ -497,8 +499,8 @@ type FileDiffProps = {
    * from one line to another, null where the diff doesn't hold them all.
    */
   notesAt?: (spot: Spot, linesAt: (from: number, to: number) => string[] | null) => ReactNode;
-  /** What marks a line in the gutter, such as the Spark on a line Claude suggests a comment on. */
-  markAt?: (spot: Spot) => ReactNode;
+  /** Whether a line has a dot in the gutter, as one Claude suggests a comment on does. */
+  markAt?: (spot: Spot) => boolean;
   /** Draw the file now, near the view or not: it holds notes or drafts that keys like N walk to. */
   keepDrawn?: boolean;
   /** The file's lines now, read when a gap is first opened. */
@@ -568,16 +570,16 @@ function scrollLines(e: KeyboardEvent): boolean {
 }
 
 /**
- * A file's Wrap: its unified lines wrap until W or the header's Wrap unwraps them; split lines always wrap, and a folded
- * file shows no Wrap.
+ * A file's Wrap: its unified lines wrap until W or the header's Wrap unwraps them; split lines always wrap, and a file
+ * that shows no lines (folded, or binary) shows no Wrap.
  */
-function useWrap(split: boolean, folded: boolean) {
+function useWrap(split: boolean, folded: boolean, binary: boolean) {
   const [wrap, setWrap] = useState(true);
   const toggle = () => setWrap(!wrap);
   return {
     // The article's data-wrap, which the CSS wraps by.
     data: wrap && !split ? true : undefined,
-    button: split || folded ? null : { on: wrap, toggle },
+    button: split || folded || binary ? null : { on: wrap, toggle },
     onKeyDown: (e: KeyboardEvent) => {
       if (split) return;
       if (!wrap && scrollLines(e)) {
@@ -631,7 +633,7 @@ function topLineOf(article: HTMLElement, pane: Element): number | null {
   // Only the file under the pane's top has its rows measured: every drawn file listens as the diffs scroll.
   if (!head || file.top >= paneTop || file.bottom <= paneTop) return null;
   // jsdom has no stylesheet, so no row height: the line measured there is the one right under the header.
-  const stickyLine = Number.parseFloat(getComputedStyle(article).getPropertyValue("--diff-row")) || 0;
+  const stickyLine = Number.parseFloat(getComputedStyle(article).getPropertyValue("--diff-head")) || 0;
   const below = head.getBoundingClientRect().bottom + stickyLine;
   const rows = article.querySelectorAll<HTMLElement>(".kd-review-row[data-line]");
   // Rows run down the file in order, so the first one reaching below the line is found by halving.
@@ -782,6 +784,18 @@ function usePicked(file: FileDiff, whole: Whole, writing: Spot | null | undefine
   return { linesAt, picked };
 }
 
+/** The highest line number the file shows, on either side: its last hunk's, or its last line's once that gap is open. */
+function lastShown(file: FileDiff, open: ReadonlySet<number>, whole: Whole): number {
+  const last = file.hunks.at(-1);
+  if (!last) return 0;
+  const end = { old: last.oldStart + last.oldLines - 1, new: last.newStart + last.newLines - 1 };
+  const after = open.has(file.hunks.length) && whole.state === "read" ? whole.lines.length - end.new : 0;
+  return Math.max(end.old, end.new) + after;
+}
+
+/** The unified lines are one text field with a cursor; Split's two columns run through each other in the page. */
+const isField = (file: FileDiff, drawn: boolean, split: boolean) => !split && drawn && file.hunks.length > 0;
+
 export function FileDiffView(props: FileDiffProps) {
   const {
     ref,
@@ -817,13 +831,15 @@ export function FileDiffView(props: FileDiffProps) {
   const [reverting, setReverting] = useState<Reverting>(null);
   // An added or deleted file is all one hunk: taking it out is reverting the file, which this doesn't do.
   const revertable = revert && (file.status === "modified" || file.status === "renamed");
-  // A new or deleted file is all one kind of line, so a tint would say nothing: a gutter bar marks its rows instead.
+  // A new or deleted file is all one kind of line, so a tint would say nothing: the bar and the gutter mark its rows.
   const wholeFile = file.status === "added" || file.status === "deleted";
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
   const lineTarget = useLineTarget();
-  const wrap = useWrap(split, folded);
+  const wrap = useWrap(split, folded, file.binary);
   useStayOnFold(article, folded);
   useHoveredName(article);
+  const writes = useCodeField(article);
+  const field = isField(file, drawn, split);
   const range = usePickRange(article, comments);
   const readWhole = () => {
     if (whole.state !== "unread" && whole.state !== "error") return;
@@ -867,6 +883,8 @@ export function FileDiffView(props: FileDiffProps) {
     const newNo = side === "old" ? undefined : l.new;
     return (
       <div
+        // Drawn afresh once an input method wrote in the lines.
+        key={`${side} ${writes}`}
         className="kd-review-row"
         style={{ "--hang": hangOf(l.text), "--guides": `${guides}ch` } as CSSProperties}
         ref={lineTarget.track({ line: l, side, hunk, commentable })}
@@ -874,12 +892,10 @@ export function FileDiffView(props: FileDiffProps) {
         // The new side's line, which the sticky scroll line follows.
         data-line={newNo}
         data-target={lineTarget.isTarget(l, side) || undefined}
+        data-suggested={(commentable && markAt?.(spot)) || undefined}
       >
-        {commentable && markAt?.(spot)}
-        {comments && commentable ? (
+        {split && comments && commentable && (
           <AddButton on={range.of(spot)} onWrite={(on) => comments.onWrite(selectionOn(article.current, spot) ?? on)} />
-        ) : (
-          <span className="kd-review-add" />
         )}
         <DiffLine
           kind={l.kind === "context" ? "ctx" : l.kind}
@@ -888,13 +904,21 @@ export function FileDiffView(props: FileDiffProps) {
           wholeFile={wholeFile}
         >
           {marked(colours.tokensOf(l), marks.get(l) ?? [], range.part(l, side)).map((t, j) => {
-            const code = t.role ? <Code kind={t.role}>{t.text}</Code> : t.text;
+            const code = t.role ? (
+              <Code kind={t.role} inside={t.in}>
+                {t.text}
+              </Code>
+            ) : (
+              t.text
+            );
             const text = t.picked ? <mark className="kd-diff-picked">{code}</mark> : code;
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
               <Fragment key={j}>{t.marked ? <mark className="kd-diff-mark">{text}</mark> : text}</Fragment>
             );
           })}
+          {/* An empty line's place for the cursor. */}
+          {l.text === "" && <br />}
         </DiffLine>
       </div>
     );
@@ -936,7 +960,9 @@ export function FileDiffView(props: FileDiffProps) {
           // biome-ignore lint/suspicious/noArrayIndexKey: see above.
           <div key={`${key} ${i}`}>
             {cell(l, "both", hunk, guidesAt(l))}
-            <div className="kd-review-span">{notes(l)}</div>
+            <div className="kd-review-span" contentEditable={false}>
+              {notes(l)}
+            </div>
           </div>
         ));
   };
@@ -954,6 +980,7 @@ export function FileDiffView(props: FileDiffProps) {
         key={`gap ${before}`}
         type="button"
         className="kd-review-gap"
+        contentEditable={false}
         data-line={gap.from}
         disabled={open.has(before) && whole.state === "reading"}
         onClick={() => openGap(gap)}
@@ -970,6 +997,7 @@ export function FileDiffView(props: FileDiffProps) {
       aria-label={file.path}
       tabIndex={-1}
       data-wrap={wrap.data}
+      style={numbersTo(lastShown(file, open, whole))}
       onKeyDown={(e) => {
         range.onKeyDown?.(e);
         wrap.onKeyDown(e);
@@ -984,10 +1012,7 @@ export function FileDiffView(props: FileDiffProps) {
     >
       <FileHeader
         file={file}
-        onTop={() => {
-          article.current?.scrollIntoView?.({ block: "start" });
-          article.current?.focus({ preventScroll: true });
-        }}
+        onTop={() => article.current && goToTop(article.current)}
         {...(openAt ? { onOpen: openFile } : {})}
         wrap={wrap.button}
         {...(viewed ? { viewed } : {})}
@@ -995,7 +1020,7 @@ export function FileDiffView(props: FileDiffProps) {
         onGoTo={(line) => goTo(line, (row) => row.scrollIntoView?.({ block: "start" }))}
       />
       {note}
-      {!folded && file.binary && <p className="kd-review-note">Binary file, not shown.</p>}
+      <BinaryDiff file={file} shown={!folded && drawn} />
       {!folded && large && (
         <p className="kd-review-note">
           {foldedAs}{" "}
@@ -1017,6 +1042,7 @@ export function FileDiffView(props: FileDiffProps) {
       {!folded && (
         <LinesMenu
           path={file.path}
+          field={field}
           lines={lineTarget}
           spotOf={spotOf}
           actions={{
@@ -1031,6 +1057,7 @@ export function FileDiffView(props: FileDiffProps) {
               {gapView(i)}
               <div
                 className="kd-review-hunk-head"
+                contentEditable={false}
                 tabIndex={-1}
                 data-line={file.status === "deleted" ? h.oldStart : h.newStart}
               >
@@ -1044,14 +1071,14 @@ export function FileDiffView(props: FileDiffProps) {
                 </span>
               </div>
               {reverting?.hunk === h && reverting.state === "error" && (
-                <p className="kd-review-error" role="alert">
+                <p className="kd-review-error" role="alert" contentEditable={false}>
                   {reverting.message}
                 </p>
               )}
               {shut?.has(i) ? (
                 h.lines.map((l, j) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: a line's place in its hunk is its identity.
-                  <div key={j} className="kd-review-span">
+                  <div key={j} className="kd-review-span" contentEditable={false}>
                     {notes(l)}
                   </div>
                 ))
@@ -1075,7 +1102,7 @@ export function FileDiffView(props: FileDiffProps) {
   );
 }
 
-/** The + beside a line: a comment on it, or on the range picked with the keys up to it. */
+/** The + beside a line in Split: a comment on it, or on the range picked with the keys up to it. */
 function AddButton({ on, onWrite }: { on: Spot; onWrite: (spot: Spot) => void }) {
   const lines = `${on.end === undefined ? "line" : "lines"} ${linesOf(on)}`;
   return (
@@ -1098,7 +1125,6 @@ const later = (l: Line, deleted: boolean) => (
     // The line along the file, which the overview ruler scrolls to.
     data-line={deleted ? l.old : l.new}
   >
-    <span className="kd-review-add" />
     <code className="kd-diff-code">{l.text}</code>
   </div>
 );
