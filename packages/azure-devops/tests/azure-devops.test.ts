@@ -1682,7 +1682,7 @@ describe("a work item you open", () => {
           },
         ],
       ],
-      { team },
+      { readCode: false, neverRead: {}, team },
     );
     await d.item(KEY);
     // The window gets no accounts, and a group can't have a task.
