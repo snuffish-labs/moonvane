@@ -1362,6 +1362,37 @@ to a running plan: Claude drafts the phases, you edit them, and phase 1 starts. 
 - ✓ **PN6.** Run a phase in a session you have worked in, from its menus, boards `PN-run-here` and `PN-running-here`
   ([#1316](https://github.com/snuffish-labs/moonvane/issues/1316)).
 
+## DX · Diffs that read like an editor
+
+A review's diff gets more contrast between the code and what surrounds it, and a read-only text cursor with the
+platform's own keys, where selecting leads straight to a comment. The
+[board](https://claude.ai/artifact/6kijG9ovNmv6eV3qZWpogZ), direction 2, was picked on 2026-12-23; tracking issue
+[#1354](https://github.com/snuffish-labs/moonvane/issues/1354). One lane, in order.
+
+- ✓ **DX1.** Deeper grounds for added and removed lines, and changed words on a ground
+  ([#1355](https://github.com/snuffish-labs/moonvane/issues/1355)).
+
+- **DX2.** A quiet gutter that takes the state's colour, and 20px rows
+  ([#1356](https://github.com/snuffish-labs/moonvane/issues/1356)).
+
+- **DX3.** Thirteen code roles, with italics
+  ([#1357](https://github.com/snuffish-labs/moonvane/issues/1357)).
+
+- **DX4.** A selection of code alone, and lines that answer the pointer
+  ([#1358](https://github.com/snuffish-labs/moonvane/issues/1358)).
+
+- **DX5.** A text cursor in a review's code
+  ([#1359](https://github.com/snuffish-labs/moonvane/issues/1359)).
+
+- **DX6.** The review's keys from the cursor, and a comment straight from a selection
+  ([#1360](https://github.com/snuffish-labs/moonvane/issues/1360)).
+
+- **DX7.** Other uses of the name at the cursor
+  ([#1361](https://github.com/snuffish-labs/moonvane/issues/1361)).
+
+- **DX8.** The cursor in the split view and in whole files
+  ([#1362](https://github.com/snuffish-labs/moonvane/issues/1362)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
