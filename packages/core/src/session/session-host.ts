@@ -19,11 +19,11 @@ import { sessionCwd } from "../cwd.js";
 import { buildSdkEnv, loadToken } from "../env.js";
 import type { Feature } from "../feature.js";
 import { folderSettings, trustFingerprint, worktreeFingerprint } from "../folder-settings.js";
-import { historyMessages, promptText, rewindPoint, sessionTitle, storedMessages } from "../history.js";
+import { historyMessages, promptText, rewindPoint, sessionTitle, storedMessages, toUIMessages } from "../history.js";
 import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
 import { type ContextMsg, PERMISSION_MODES, type PermissionMode, SAID_FLAG } from "../protocol.js";
-import { keepSaid, keepSaidOfCopy } from "../said.js";
+import { keepSaid, keepSaidOfCopy, unattributed } from "../said.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
 import {
   appendShownBefore,
@@ -299,6 +299,12 @@ async function forkAt(from: string, cut: string, stored: SessionMessage[], cwd: 
   return { sessionId, idOf };
 }
 
+/** What a message says when the user wrote it. */
+function yourWords(m: UIMessage): string[] {
+  const text = promptText(m);
+  return m.role === "user" && m.metadata?.[SAID_FLAG] === undefined && unattributed(text) === text ? [text] : [];
+}
+
 /**
  * The session a rewind to just before a message goes on in (null: a fresh one, before the first message), and the
  * chat up to there.
@@ -327,7 +333,10 @@ async function rewound(hub: SessionHub, messageId: string, cwd: string, trusted:
   // Again, after the waits: a message sent meanwhile stops the rewind rather than get lost in it.
   hub.rewindTarget(messageId);
   const idOf = fork?.idOf ?? new Map<string, string>();
+  // The chat holds only the newest part of a long conversation, so what is left is read from the stored one too.
+  const kept = stored.slice(0, stored.findIndex((m) => m.uuid === next.resumeAt) + 1);
   return {
+    left: [...new Set([...toUIMessages(kept, Number.POSITIVE_INFINITY), ...next.history].flatMap(yourWords))],
     sessionId: fork?.sessionId ?? null,
     idOf,
     history: next.history.map((m) => ({ ...m, id: idOf.get(m.id) ?? m.id })),
@@ -440,10 +449,6 @@ function keepSaidBefore(hub: SessionHub, idOf: ReadonlyMap<string, string>): voi
   }
 }
 
-/** The user's own messages in a chat. */
-const yoursIn = (messages: readonly UIMessage[]): string[] =>
-  messages.filter((m) => m.role === "user" && m.metadata?.[SAID_FLAG] === undefined).map(promptText);
-
 /** Starts the session's Claude Code, and another in its place for each rewind. */
 function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   const { hub, boot, trusted } = l;
@@ -468,7 +473,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     keepShown(hub, next.sessionId);
     keepSaidBefore(hub, next.idOf);
     l.host.postMessage({ type: "session", id: next.sessionId });
-    if (boot.args.coordinator) l.host.postMessage({ type: "rewound", left: yoursIn(next.history) });
+    if (boot.args.coordinator) l.host.postMessage({ type: "rewound", left: next.left });
     hub.setProjectSettings(trusted);
     if (next.notice) hub.notice(next.notice);
     return {

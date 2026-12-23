@@ -3,6 +3,7 @@
 
 import type { ExplainedBuild, FailedStep, WorkItemDetails, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import type { SessionItem } from "../../../main/sessions/sessions.js";
+import { itemNamed } from "../../../shared/copied.js";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { errorText } from "../../window/actions.js";
 import { contextOf } from "./context.js";
@@ -26,8 +27,6 @@ export type ItemDraft = {
   /** What Azure DevOps wouldn't give, so it isn't among the parts. */
   missing: string[];
 };
-
-const firstWords = ({ id, title }: Pick<SessionItem, "id" | "title">) => `Do #${id}, ${title.replace(/[\s.]+$/, "")}.`;
 
 /** The item's parent with all that is written in it, or why there is none though it has one. */
 async function parentOf(
@@ -62,7 +61,7 @@ export async function draftFrom(key: WorkItemKey, items: Pick<ItemsBridge, "read
     verb: "Start",
     name: `#${id}`,
     code: project,
-    words: firstWords(item),
+    words: `Do ${itemNamed(item)}.`,
     folder,
     missing,
     parts: contextOf(details, parent, discussions),

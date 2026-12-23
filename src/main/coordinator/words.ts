@@ -8,7 +8,7 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
-import { ownPart } from "../../shared/copied.js";
+import { itemNamed, ownPart } from "../../shared/copied.js";
 
 /** The fewest characters a quote may have. */
 const SHORTEST = 8;
@@ -44,13 +44,15 @@ type Decision = {
 
 type Kept = {
   typed: Typed[];
+  /** The work items home named in messages to it, `#4215, Report export`: others wrote the titles. */
+  items: string[];
   words: Word[];
   decisions: Decision[];
   /** A session of its was open when that was last looked at: once none is, its words end. */
   working: boolean;
 };
 
-const NOTHING: Kept = { typed: [], words: [], decisions: [], working: false };
+const NOTHING: Kept = { typed: [], items: [], words: [], decisions: [], working: false };
 
 const ENDED: Record<Ending["why"], string> = {
   "taken back": "The person took that word back",
@@ -66,19 +68,21 @@ const oneLine = (text: string) =>
     .trim();
 const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
 
-/** Part of a written word or number, and what can join two: `non-breaking`, `don't`, `1,500`. */
+/** Part of a written word or number, and what can join two: `non-breaking`, `don't`, `1,500`, or a mark no one sees. */
 const LETTER = "[\\p{L}\\p{M}\\p{N}]";
-const JOINT = "['’.,:/_\\p{Pd}]";
+const JOINT = "['’.,:/_\\p{Pd}\\p{Cf}]";
+/** Before a number and after one what makes it another: `-50`, `1 500`, `10%`, and `C++`. */
+const BEFORE_NUMBER = "(?<![-−+±~<>≤≥]|\\p{N}\\s)(?=\\p{N})|(?!\\p{N})";
+const AFTER = "(?![%‰+#]|(?<=\\p{N})\\s\\p{N}|(?<=\\p{N})\\s[%‰])";
+
+const patternOf = (quote: string) => oneLine(quote).split(" ").map(escaped).join("\\s+");
 
 /**
  * Finds `quote` in a message: letter for letter but for case and runs of spaces, and never from or to the middle of a
  * word or number. Otherwise "able to land" would be found in "unable to land".
  */
 const finderOf = (quote: string) =>
-  new RegExp(
-    `(?<!${LETTER}${JOINT}?)${oneLine(quote).split(" ").map(escaped).join("\\s+")}(?!${JOINT}?${LETTER})`,
-    "giu",
-  );
+  new RegExp(`(?<!${LETTER}${JOINT}?)(?:${BEFORE_NUMBER})${patternOf(quote)}(?!${JOINT}?${LETTER})${AFTER}`, "giu");
 
 export class Words {
   #file: string;
@@ -103,6 +107,14 @@ export class Words {
       renameSync(this.#file, broken);
       throw new Error(`It is set aside as ${broken}: ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+
+  /** Home names `item` in the message it is about to send a coordinator. */
+  named(coordinator: string, item: { id: number; title: string }): void {
+    const kept = this.#of(coordinator);
+    const name = itemNamed(item);
+    if (kept.items.includes(name)) return;
+    this.#note({ ...this.#kept, [coordinator]: { ...kept, items: [...kept.items, name] } });
   }
 
   /** The user sent `text` to a coordinator. What came along from Azure DevOps isn't theirs. */
@@ -152,7 +164,7 @@ export class Words {
     if (!/\p{L}/u.test(asked)) throw new Error(`“${asked}” says nothing: quote words the person typed.`);
     const kept = this.#of(coordinator);
     const finder = finderOf(asked);
-    const typed = kept.typed.toReversed();
+    const typed = kept.typed.map((t) => ({ ...t, text: without(kept.items, t.text) })).toReversed();
     for (const { at, text } of typed) {
       const found = standing(text, at, kept.words).match(finder)?.[0];
       if (found === undefined) continue;
@@ -233,14 +245,19 @@ function ending(words: readonly Word[], why: Ending["why"], over: (word: Word) =
 }
 
 /**
- * A message without what the user took back since they sent it, so no other quote brings that back. A null character
- * stands for each, which no quote can reach over.
+ * A message without what the user took back since they sent it, so no other quote brings that back.
  */
 function standing(text: string, at: number, words: readonly Word[]): string {
-  return words
-    .filter((w) => w.ended?.why === "taken back" && w.ended.at >= at)
-    .reduce((left, w) => left.replace(finderOf(w.quote), "\0"), text);
+  const back = words.filter((w) => w.ended?.why === "taken back" && w.ended.at >= at);
+  return without(
+    back.map((w) => w.quote),
+    text,
+  );
 }
+
+/** `text` with a null character for each of `parts`, which no quote can reach over. */
+const without = (parts: readonly string[], text: string): string =>
+  parts.reduce((left, part) => left.replace(new RegExp(patternOf(part), "giu"), "\0"), text);
 
 const isTime = (v: unknown): v is number => typeof v === "number";
 const isText = (v: unknown): v is string => typeof v === "string";
@@ -256,6 +273,7 @@ const listOf = <T>(v: unknown, is: (one: unknown) => one is T): v is T[] => Arra
 const isKept = (v: unknown): v is Kept =>
   isObject(v) &&
   listOf(v.typed, isTyped) &&
+  listOf(v.items, isText) &&
   listOf(v.words, isWord) &&
   listOf(v.decisions, isDecision) &&
   typeof v.working === "boolean";

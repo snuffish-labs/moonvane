@@ -201,10 +201,11 @@ words from its sessions' rows in one function, `coordinatorStatus` (`src/rendere
 keeps in `coordinators.json`, by the coordinator's link, what you typed to it, the words it noted and what it sent.
 
 - What you typed comes from `sent` alone, which the hub posts for nothing but your own messages. `ownPart`
-  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps.
+  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps. `Coordinators.start` tells `Words` which item home
+  names in the message to come, so no quote reaches into its title.
 
 - `note_word` finds the quote in one of those messages and keeps it as you typed it. It refuses one that is shorter than
-  8 characters, has no letter, begins or ends inside a word or number, or stands in no message.
+  8 characters, has no letter, begins or ends inside a word or number (`10` of `10%` too), or stands in no message.
 
 - `message_session` goes on only for a session with this coordinator as its `startedBy` that isn't marked done, with a good
   word of this coordinator, a text of at most `MESSAGE_CHARS` and a summary. It then writes the decision, and only then
@@ -214,8 +215,8 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
 - `follow` hears each list of sessions. When none of a coordinator's is open any more, its words end and what you typed goes.
   A coordinator that was archived is forgotten.
 
-- After a rewind the coordinator's host posts `rewound` with your messages that are still in the conversation. The others
-  go, with the words from them.
+- After a rewind the coordinator's host posts `rewound` with your messages that are still in the conversation, read from
+  the stored one, since the chat holds only its newest part. The others go, with the words from them.
 
 **Wakes.** `Wakes` (`src/main/coordinator/wakes.ts`) tells a coordinator what happened in the sessions it started
 ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and

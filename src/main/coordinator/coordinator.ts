@@ -19,7 +19,7 @@ import type { UIMessage } from "@tanstack/ai";
 import type { Checked } from "../../shared/test-runs.js";
 import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
-import type { SessionInfo, Sessions, StartsWith } from "../sessions/sessions.js";
+import type { SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions/sessions.js";
 import type { Words } from "./words.js";
 import type { Worktrees } from "./worktrees.js";
 
@@ -146,9 +146,16 @@ export class Coordinators {
 
   /**
    * The id of the coordinator of `folder`'s repository, once it runs: the one it has, which keeps what its sessions
-   * start with, or a new one whose sessions start with `startsWith`.
+   * start with, or a new one whose sessions start with `startsWith`. `item` is the one home named in the message that
+   * comes next.
    */
-  async start(folder: string, startsWith: StartsWith): Promise<string> {
+  async start(folder: string, startsWith: StartsWith, item: SessionItem | null = null): Promise<string> {
+    const id = await this.#running(folder, startsWith);
+    if (item) this.#deps.words.named(this.#sessions().linkOf(id), item);
+    return id;
+  }
+
+  async #running(folder: string, startsWith: StartsWith): Promise<string> {
     const open = this.of(folder);
     if (!open) {
       const cwd = homeOf(folder);
@@ -161,7 +168,7 @@ export class Coordinators {
       if (this.of(folder)?.id === open.id) throw err;
     }
     // It was being archived: the message is for a new one.
-    return this.start(folder, startsWith);
+    return this.#running(folder, startsWith);
   }
 
   /**

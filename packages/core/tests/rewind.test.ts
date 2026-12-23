@@ -1,5 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { UIMessage } from "@tanstack/ai";
@@ -377,6 +387,35 @@ describe("a coordinator's rewind", () => {
     expect(other.posted.some((m) => m.type === "rewound")).toBe(false);
     await other.stop();
   }, 30_000);
+
+  it("counts a message from before the part of a long conversation the chat holds as left", async () => {
+    const id = randomUUID();
+    const folder = join(home, ".claude", "projects", project.replace(/[^a-zA-Z0-9]/g, "-"));
+    const texts = ["#4211 goes first.", ...Array.from({ length: 200 }, (_, i) => `Look again, ${i}.`), "And again."];
+    let parentUuid: string | null = null;
+    const lines = texts.flatMap((text) =>
+      (["user", "assistant"] as const).map((type) => {
+        const message = { role: type, content: type === "user" ? text : [{ type: "text", text: "Ok." }] };
+        const uuid = randomUUID();
+        const entry = { ...{ type, uuid, parentUuid, message, sessionId: id, cwd: project }, isSidechain: false };
+        parentUuid = uuid;
+        return JSON.stringify({ ...entry, timestamp: new Date().toISOString() });
+      }),
+    );
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${id}.jsonl`), `${lines.join("\n")}\n`);
+
+    const s = session(["--coordinator", "--resume", id]);
+    await s.wait(() => expect(s.words()).toContain("And again."));
+    expect(s.words()).not.toContain("#4211 goes first.");
+    await s.started(1);
+    s.rewind("And again.");
+    await s.wait(() => expect(s.posted.some((m) => m.type === "rewound")).toBe(true));
+    const [left] = s.posted.flatMap((m) => (m.type === "rewound" ? [m.left] : []));
+    expect(left).toContain("#4211 goes first.");
+    expect(left).not.toContain("And again.");
+    await s.stop();
+  }, 30_000);
 });
 
 describe("what MoonVane said to a session", () => {
@@ -397,6 +436,7 @@ describe("what MoonVane said to a session", () => {
       ["Use UTC", undefined],
     ];
     expect(first.said()).toEqual(saw);
+    expect(statSync(join(home, ".moonvane", "said.jsonl")).mode & 0o777).toBe(0o600);
     const id = String(first.ids().at(-1));
     await first.stop();
     expect(await historyPreview(id)).toMatchObject({ first: "Fix the date filter." });
