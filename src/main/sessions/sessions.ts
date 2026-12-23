@@ -58,10 +58,11 @@ export type OpenSession = {
 export type SinceLooked = { added: number; removed: number; turns: number; at: number };
 
 /**
- * Another session whose folder, a different checkout of the same repository, would conflict with this one's if the two
- * were merged now (plan AW4), and the files it would conflict in.
+ * What a session's folder would conflict with if the two were merged now (plan AW4), and the files it would conflict
+ * in: another session's folder, a different checkout of the same repository, or the branch its work lands on as last
+ * fetched, with the pull request that last changed the first file there when its commit names one.
  */
-export type WouldConflict = { session: string; files: string[] };
+export type WouldConflict = { files: string[] } & ({ session: string } | { branch: string; pull?: number });
 
 export type SessionInfo = {
   id: string;

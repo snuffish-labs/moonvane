@@ -28,7 +28,8 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
   conflict with Needs you groups · needs-you.ts" on both rows, with the other session's name and the first file.
   MoonVane asks git each time a session ends a turn, on the folders as they are, committed or not. The sessions
   aren't told, so which one gives way is yours to say. Pick the line to see what that session's branch did to the
-  file, in Review.
+  file, in Review. A row says the same when `main` has moved under it: "Would conflict with main since PR 214 ·
+  README.md". That is `main` as you last fetched it, since MoonVane doesn't fetch on its own.
 
 ## See a workspace
 

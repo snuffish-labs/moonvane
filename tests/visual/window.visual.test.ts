@@ -754,7 +754,13 @@ describe("sessions whose work would conflict", () => {
           title: "Needs you groups",
           wouldConflict: [{ session: "1", files: [...files, "README.md", "src/a.ts"] }],
         },
-        { ...base, id: "3", cwd: "/Users/me/moonvane", title: "Payment retries" },
+        {
+          ...base,
+          id: "3",
+          cwd: "/Users/me/moonvane",
+          title: "Payment retries",
+          wouldConflict: [{ branch: "main", pull: 214, files: ["README.md"] }],
+        },
         { ...base, id: "4", cwd: folder("earlier-filters"), title: "Earlier filters" },
       ],
       said: Object.fromEntries(
@@ -780,8 +786,9 @@ describe("sessions whose work would conflict", () => {
     expect(await line("Needs you groups").textContent()).toBe(
       "Would conflict with Sidebar counts · needs-you.ts and 2 more",
     );
-    expect(await line("Payment retries").count()).toBe(0);
-    for (const name of ["Sidebar counts", "Needs you groups"]) {
+    expect(await line("Payment retries").textContent()).toBe("Would conflict with main since PR 214 · README.md");
+    expect(await line("Earlier filters").count()).toBe(0);
+    for (const name of ["Sidebar counts", "Needs you groups", "Payment retries"]) {
       const fits = (el: Element) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight;
       expect(await line(name).evaluate(fits)).toBe(true);
       // The words wrap beside the mark, in the row's words' column.
@@ -800,7 +807,7 @@ describe("sessions whose work would conflict", () => {
       "Would conflict with Sidebar counts · needs-you.ts and 2 more",
     );
     const box = (name: string) => row(name).evaluate((el) => [el.clientHeight, getComputedStyle(el).borderBottomWidth]);
-    expect(await box("Needs you groups")).toEqual(await box("Payment retries"));
+    expect(await box("Needs you groups")).toEqual(await box("Earlier filters"));
     await page.setViewportSize({ width: 1440, height: 900 });
     // Picking a line opens that session's Review on the branch's changes.
     await line("Needs you groups").click();

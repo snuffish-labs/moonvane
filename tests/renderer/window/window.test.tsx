@@ -6,6 +6,7 @@ import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within }
 import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PlanView } from "../../../src/main/plans/plans.js";
+import type { WouldConflict } from "../../../src/main/sessions/sessions.js";
 import { OPEN_SUBAGENTS } from "../../../src/renderer/chat/open-subagents.js";
 import { FolderDrop } from "../../../src/renderer/home/FolderDrop.js";
 import { TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
@@ -1811,6 +1812,25 @@ describe("a session row's status", () => {
       [{ id: "a", name: "kladler", file: "README.md", path: "README.md", more: 0 }],
       undefined,
     ]);
+  });
+
+  it("names the branch a row's work lands on after the sessions, with the pull request when one is known", () => {
+    const rows = [entry("a", "kladler"), entry("b", "dotfiles")];
+    const found = new Map<string, WouldConflict[]>([
+      [
+        "a",
+        [
+          { session: "b", files: ["src/a.ts"] },
+          { branch: "main", pull: 214, files: ["docs/README.md", "src/a.ts"] },
+        ],
+      ],
+      ["b", [{ branch: "release/2", files: ["src/a.ts"] }]],
+    ]);
+    expect(withClashes(rows, found).map((r) => r.clashes?.map((c) => `${c.name} · ${c.file} +${c.more}`))).toEqual([
+      ["dotfiles · a.ts +0", "main since PR 214 · README.md +1"],
+      ["release/2 · a.ts +0"],
+    ]);
+    expect(withClashes(rows, found)[0]?.clashes?.[1]?.path).toBe("docs/README.md");
   });
 
   it("names the session by the name it was given, else what it is about, else its folder", () => {

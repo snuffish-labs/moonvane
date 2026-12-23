@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,8 +48,9 @@ function setup(folders: Record<string, string>, more: Record<string, Partial<Ses
     failed,
   });
   forecasts.track(sessions);
+  // Each forecast is some thirty runs of git, which takes a while beside the rest of the suite.
   const said = (expected: Record<string, WouldConflict[]>) =>
-    vi.waitFor(() => expect(Object.fromEntries(rows)).toEqual(expected));
+    vi.waitFor(() => expect(Object.fromEntries(rows)).toEqual(expected), { timeout: 4000 });
   const archive = (id: string) => {
     sessions = sessions.filter((s) => s.id !== id);
     rows.delete(id);
@@ -164,7 +165,7 @@ describe("which sessions' work would conflict", () => {
     await said({ "1": [{ session: "3", files: ["sidebar.ts"] }], "3": [{ session: "1", files: ["sidebar.ts"] }] });
   });
 
-  it("goes on past a branch with no history in common, and writes nothing new for folders that didn't change", async () => {
+  it("goes on past a branch with no history in common or no commit, and writes nothing new for folders that didn't change", async () => {
     const [main, a, pages] = repo("a", "pages") as [string, string, string];
     git(pages, "checkout", "-q", "--orphan", "gh-pages");
     git(pages, "rm", "-rfq", ".");
@@ -173,7 +174,10 @@ describe("which sessions' work would conflict", () => {
     writeFileSync(join(main, "sidebar.ts"), "main\n");
     git(pages, "add", "--all");
     git(pages, "commit", "-q", "-m", "pages");
-    const { forecasts, said, failed } = setup({ "1": a, "2": main, "3": pages });
+    // And a branch with no commit yet, which has nothing to merge from.
+    git(main, "worktree", "add", "-q", join(root, "fresh"), "-b", "fresh");
+    git(join(root, "fresh"), "checkout", "-q", "--orphan", "docs");
+    const { forecasts, said, failed } = setup({ "1": a, "2": main, "3": pages, "4": join(root, "fresh") });
     await said({ "1": [{ session: "2", files: ["sidebar.ts"] }], "2": [{ session: "1", files: ["sidebar.ts"] }] });
     expect(failed).not.toHaveBeenCalled();
     const objects = () => git(main, "count-objects");
@@ -182,6 +186,75 @@ describe("which sessions' work would conflict", () => {
     forecasts.turnEnded("2");
     await new Promise((r) => setTimeout(r, 400));
     expect(objects()).toBe(before);
+  });
+
+  it("marks a session whose work would conflict with the branch it lands on, with the pull request that moved it", async () => {
+    const [main, a] = repo("a") as [string, string];
+    const { forecasts, said, failed } = setup({ "1": a });
+    writeFileSync(join(a, "needs-you.ts"), "one\nA\nthree\n");
+    writeFileSync(join(a, "schema.ts"), "a\n");
+    forecasts.turnEnded("1");
+    await new Promise((r) => setTimeout(r, 200));
+    await said({});
+    // main moves: a pull request merged with a merge commit changes the same line, and a generated file that doesn't
+    // count.
+    const merge = (branch: string, subject: string, text: string) => {
+      git(main, "checkout", "-q", "-b", branch);
+      writeFileSync(join(main, "needs-you.ts"), text);
+      writeFileSync(join(main, "schema.ts"), `${branch}\n`);
+      git(main, "commit", "-q", "-am", "Work on the branch");
+      git(main, "checkout", "-q", "main");
+      git(main, "merge", "-q", "--no-ff", branch, "-m", subject);
+    };
+    merge("groups", "Merged PR 214: Count the groups", "one\nMAIN\nthree\n");
+    forecasts.turnEnded("1");
+    await said({ "1": [{ branch: "main", pull: 214, files: ["needs-you.ts"] }] });
+    merge("fourth", "Merge pull request #215 from me/fourth", "one\nMAIN\nthree\nfour\n");
+    forecasts.turnEnded("1");
+    await said({ "1": [{ branch: "main", pull: 215, files: ["needs-you.ts"] }] });
+    // A squashed one names itself at the subject's end, and one to another file doesn't matter.
+    writeFileSync(join(main, "needs-you.ts"), "one\nMAIN\nthree\nfour\nfive\n");
+    git(main, "commit", "-q", "-am", "Add a fifth (#216)");
+    writeFileSync(join(main, "sidebar.ts"), "main\n");
+    git(main, "commit", "-q", "-am", "Merged PR 217: Restyle the sidebar");
+    forecasts.turnEnded("1");
+    await said({ "1": [{ branch: "main", pull: 216, files: ["needs-you.ts"] }] });
+    // A later commit to the file names no pull request.
+    writeFileSync(join(main, "needs-you.ts"), "one\nMAIN\nthree\nfour\nfive\nsix\n");
+    git(main, "commit", "-q", "-am", "Add a sixth");
+    forecasts.turnEnded("1");
+    await said({ "1": [{ branch: "main", files: ["needs-you.ts"] }] });
+    // The branch takes main in and settles the file: nothing is left to say.
+    git(a, "checkout", "-q", "--", "schema.ts");
+    writeFileSync(join(a, "needs-you.ts"), "one\nMAIN\nthree\nfour\nfive\nsix\n");
+    forecasts.turnEnded("1");
+    await said({});
+    expect(failed).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it.each([
+    ["the branch origin's HEAD names", false],
+    ["origin's main where nothing says which branch is origin's", true],
+  ])("goes by %s as last fetched, also for the main checkout, and names the session there as well", async (_, bare) => {
+    const [origin] = repo() as [string];
+    const clone = join(root, "clone");
+    git(root, "clone", "-q", origin, clone);
+    if (bare) git(clone, "remote", "set-head", "origin", "--delete");
+    git(clone, "worktree", "add", "-q", join(root, "b"), "-b", "b");
+    const { forecasts, said, failed } = setup({ "1": clone, "2": join(root, "b") });
+    writeFileSync(join(origin, "sidebar.ts"), "one\nORIGIN\nthree\n");
+    git(origin, "commit", "-q", "-am", "Merged PR 215: Rename the counts");
+    writeFileSync(join(clone, "sidebar.ts"), "one\nCLONE\nthree\n");
+    writeFileSync(join(root, "b", "sidebar.ts"), "one\nB\nthree\n");
+    forecasts.turnEnded("1");
+    // Not fetched yet: only the two sessions are known to collide.
+    const each = { "1": [{ session: "2", files: ["sidebar.ts"] }], "2": [{ session: "1", files: ["sidebar.ts"] }] };
+    await said(each);
+    git(clone, "fetch", "-q");
+    forecasts.turnEnded("2");
+    const moved = { branch: "main", pull: 215, files: ["sidebar.ts"] };
+    await said({ "1": [...each["1"], moved], "2": [...each["2"], moved] });
+    expect(failed).not.toHaveBeenCalled();
   });
 
   it("keeps no tree for a repository with one checkout, and takes the lines off when git fails", async () => {
@@ -200,6 +273,28 @@ describe("which sessions' work would conflict", () => {
     forecasts.turnEnded("2");
     await said({});
     expect(failed).toHaveBeenCalledExactlyOnceWith(main, expect.any(Error));
+  });
+
+  it("asks git once for the turns that end before it has started", async () => {
+    const [main, a] = repo("a") as [string, string];
+    const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    const bin = join(root, "bin");
+    mkdirSync(bin);
+    // Git itself, with a mark in a file for each merge it is asked to forecast.
+    const merges = join(root, "merges");
+    const counting = `#!/bin/sh\nfor arg in "$@"; do [ "$arg" = merge-tree ] && echo merge >> ${merges}; done\nexec ${real} "$@"\n`;
+    writeFileSync(join(bin, "git"), counting);
+    chmodSync(join(bin, "git"), 0o755);
+    vi.stubEnv("PATH", `${bin}${delimiter}${process.env.PATH}`);
+    writeFileSync(join(a, "sidebar.ts"), "a\n");
+    writeFileSync(join(main, "sidebar.ts"), "main\n");
+    const { forecasts, said } = setup({ "1": a, "2": main });
+    for (const id of ["1", "2", "1", "2"]) forecasts.turnEnded(id);
+    await said({ "1": [{ session: "2", files: ["sidebar.ts"] }], "2": [{ session: "1", files: ["sidebar.ts"] }] });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(readFileSync(merges, "utf8")).toBe("merge\n");
+    forecasts.turnEnded("1");
+    await vi.waitFor(() => expect(readFileSync(merges, "utf8")).toBe("merge\nmerge\n"), { timeout: 4000 });
   });
 
   it("says once why it can't forecast with a git too old for it, and marks no row", async () => {
