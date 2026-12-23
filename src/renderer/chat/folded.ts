@@ -61,13 +61,13 @@ function outcomeTitle(turn: Turn, reply: string): string {
 
 /**
  * What came of a coordinator's turn whose sessions you started: what it proposed, in the sentence it opened with, and
- * when you did. Null for a turn without one.
+ * when you did. Null for a turn without one, and where a session didn't start: the reply says which.
  */
 function startedOutcome(shown: readonly Shown[], now: number): Pick<FoldedTurn, "title" | "facts"> | null {
   const at = shown.findIndex((s) => s.kind === "started");
   const started = shown[at];
   const before = shown[at - 1];
-  if (started?.kind !== "started") return null;
+  if (started?.kind !== "started" || started.failed) return null;
   const lead = before?.kind === "text" ? openingText(before.text) : "";
   return {
     title: cut(/^.*?[.!?](?=\s|$)/.exec(lead)?.[0] ?? lead) || count(started.sessions, "session"),

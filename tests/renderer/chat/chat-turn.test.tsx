@@ -295,6 +295,7 @@ describe("a coordinator's start_sessions", () => {
       key: "a:1",
       sessions: 2,
       at: null,
+      failed: false,
     });
     render(
       <ClaudeTurn

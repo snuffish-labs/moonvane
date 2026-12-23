@@ -78,5 +78,6 @@
   list-style: none;
   font-size: var(--text-base);
   line-height: var(--leading-base);
+  white-space: normal;
   overflow-wrap: anywhere;
 }

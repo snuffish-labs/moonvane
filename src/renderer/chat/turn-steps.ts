@@ -34,7 +34,7 @@ export type Step =
 export type Shown =
   | { kind: "text"; key: string; text: string; last: boolean }
   | { kind: "answers"; key: string; answers: string[] }
-  | { kind: "started"; key: string; sessions: number; at: number | null }
+  | { kind: "started"; key: string; sessions: number; at: number | null; failed: boolean }
   | { kind: "note"; key: string; message: UIMessage };
 
 /** A longer text than this has something to say of its own, even on the way to a call. */
@@ -85,11 +85,14 @@ function stepOf(
   return null;
 }
 
-/** When you started a proposal's sessions, which main puts in its result; null where that isn't there. */
-function startedAt(output: string): number | null {
+/**
+ * What main's result of a proposal says: when you started its sessions, null where that isn't there, and whether one of
+ * them didn't start.
+ */
+function startOf(output: string): { at: number | null; failed: boolean } {
   // The result can be JSON in a JSON string, so its quotes can be escaped.
   const at = /startedAt\\?":(\d+)/.exec(output)?.[1];
-  return at === undefined ? null : Number(at);
+  return { at: at === undefined ? null : Number(at), failed: /[{,]\\?"error\\?":/.test(output) };
 }
 
 /** What you did to a question or a proposal, once you have. */
@@ -97,7 +100,7 @@ function yoursOf(call: ToolCall, key: string, outputs: ReadonlyMap<string, strin
   if (isProposal(call.name)) {
     const { sessions } = toolInput(call);
     if (results.get(call.id) !== "done" || !Array.isArray(sessions)) return [];
-    return [{ kind: "started", key, sessions: sessions.length, at: startedAt(outputs.get(call.id) ?? "") }];
+    return [{ kind: "started", key, sessions: sessions.length, ...startOf(outputs.get(call.id) ?? "") }];
   }
   const answers = answersOf(call, outputs.get(call.id) ?? "");
   return answers.length > 0 ? [{ kind: "answers", key, answers }] : [];

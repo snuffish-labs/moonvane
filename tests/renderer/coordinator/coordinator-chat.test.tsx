@@ -61,17 +61,21 @@ const card: QuestionCard = {
 };
 const asks = (sessionId: string, since = NOW - 2 * MINUTE): Waiting => ({ sessionId, card, since });
 
-function chat(messages: UIMessage[], more: { sessions?: SessionSnapshot[]; busy?: boolean; waiting?: Waiting[] } = {}) {
+function chat(
+  messages: UIMessage[],
+  more: { sessions?: SessionSnapshot[]; busy?: boolean; waiting?: Waiting[]; stopped?: boolean } = {},
+) {
   let sessions: readonly SessionSnapshot[] = [co, ...(more.sessions ?? [filter(), upgrade])];
   const changed = new Set<() => void>();
   let queue: (waiting: readonly Waiting[]) => void = () => undefined;
   const on = { onOpen: vi.fn(), onNeedsYou: vi.fn() };
   const slot: ChatSlotProps = {
     ...{ messages, busy: more.busy ?? false, working: more.busy ?? false, errors: [], queued: [] },
-    ...{ sendQueuedNow: vi.fn(), deleteQueued: vi.fn(), live: true, loaded: true, visible: true, stopped: false },
+    ...{ sendQueuedNow: vi.fn(), deleteQueued: vi.fn(), live: true, loaded: true, visible: true },
     ...{ draft: "", rewind: undefined, commands: [], history: [], attachments: [], focusSignal: 0, cards: [] },
     ...{ setDraft: vi.fn(), send: vi.fn(), stop: vi.fn(), attach: vi.fn(), removeAttachment: vi.fn() },
     ...{ replaceAttachment: vi.fn(), answer: vi.fn() },
+    stopped: more.stopped ?? false,
     subagents: { list: [], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c },
   };
   render(
@@ -207,6 +211,12 @@ describe("a coordinator between two turns", () => {
     expect(screen.queryByRole("button", { name: /Answer in Needs you/ })).toBeNull();
   });
 
+  it("isn't asleep once its process has stopped, since nothing wakes it then", () => {
+    chat([woken(0), claude("a", text("Fine."))], { stopped: true });
+    expect(state()).toMatch(/^Done/);
+    expect(screen.queryByText("Asleep")).toBeNull();
+  });
+
   it("says that you stopped it, not that it sleeps", () => {
     chat([you("u", "Hi", { startedAt: NOW, endedAt: NOW, end: "stopped" }), claude("a", text("He"))]);
     expect(screen.queryByText("Asleep")).toBeNull();
@@ -249,6 +259,15 @@ describe("the turn whose sessions you started", () => {
     chat([you("u", "Do both", turn(NOW)), claude("a", ...start([{}, {}, {}], output)), you("n", "Next")]);
     expect(fold().getByText("Three sessions, each in a worktree of its own.")).toBeTruthy();
     expect(fold().getByText(`You started them at ${time(WOKEN)}`)).toBeTruthy();
+  });
+
+  it("folds to its answer when one of them didn't start", () => {
+    const sessions = [{ name: "#4211" }, { name: "#4220", error: "The session ended before it was ready." }];
+    // As a stored conversation can have it: JSON in JSON.
+    const output = JSON.stringify([{ type: "text", text: JSON.stringify({ startedAt: WOKEN, sessions }) }]);
+    chat([you("u", "Do both", turn(NOW)), claude("a", ...start([{}, {}], output)), you("n", "Next")]);
+    expect(fold().getByText("They run.")).toBeTruthy();
+    expect(fold().queryByText(/^You started/)).toBeNull();
   });
 
   it("leaves the time out where a stored conversation doesn't have it, and says it of one session", () => {

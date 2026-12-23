@@ -64,7 +64,8 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
     <SessionLinksContext.Provider value={find}>
       <ChatColumn
         {...chat}
-        rest={rest}
+        // Nothing wakes one that stopped, so its turn says how it ended.
+        rest={chat.stopped ? undefined : rest}
         under={<UnderTurn waits={waits} messages={chat.messages} onNeedsYou={onNeedsYou} />}
       />
     </SessionLinksContext.Provider>
