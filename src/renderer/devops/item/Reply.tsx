@@ -310,9 +310,6 @@ export function Reply(
   );
 }
 
-/** What is said of a change that couldn't go out yet. */
-export const WAITS = "waits, since you are offline. It goes out when you are back.";
-
 type Answer = Exclude<Sent, { state: "sent" }> | { state: "failed"; error: string };
 
 /** What the sheet says when the comment didn't just arrive. */
@@ -396,10 +393,10 @@ function SendSheet(
     setAnswer(null);
     comment(item, { draft: draft.id, text, mentions }).then(
       (sent) => {
+        // What waits is listed over the page.
         if (sent.state === "sent" || sent.state === "waits") {
           // What you have written since is a comment of its own.
           onDraft((was) => (was && was.text !== draft.text ? { id: crypto.randomUUID(), text: was.text } : undefined));
-          if (sent.state === "waits") onLate(`Your comment on #${item.id} ${WAITS}`);
           onChanged();
           return onClose("sent");
         }

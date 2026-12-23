@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
+import { ONLINE } from "./no-outbox.js";
 
 afterEach(cleanup);
 
@@ -127,6 +128,7 @@ function show(
   render(
     <Claude value={claude}>
       <WorkItemPage
+        {...ONLINE}
         item={{ ...KEY, title: "Search is slow" }}
         from="My work"
         items={items}

@@ -7,6 +7,7 @@ import "../../helpers/setup-ui-sdk.js";
 import type { Editing } from "../../../src/renderer/devops/item/Edit.js";
 import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
+import { ONLINE } from "./no-outbox.js";
 import { html, details as itemOf } from "./work-item-details.js";
 
 afterEach(cleanup);
@@ -35,6 +36,7 @@ function Page(
   return (
     <Claude value={{ sessions: [], onStart: vi.fn(), onSession: vi.fn() }}>
       <WorkItemPage
+        {...ONLINE}
         {...{ item, items, onBack, editing }}
         {...{ from: "My work", now: 0, onOpen: vi.fn(), onSettings: vi.fn() }}
         onEditing={setEditing}

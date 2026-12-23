@@ -1,0 +1,364 @@
+// What you approved for work items while offline (plan DO14, board offline-outbox): the band that says so, and the sheet
+// that lists it, where each can be removed, edited, or sent after all when its item has changed.
+
+import type { ReplyTo, Unsent, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import type { ItemsBridge, OutboxBridge } from "../../shared/ipc.js";
+import { Button } from "../../ui/components/Button.js";
+import { isMac, modKey } from "../keys.js";
+import { errorText } from "../window/actions.js";
+import { CALLED, type Editing } from "./item/Edit.js";
+import { toEdit } from "./item/editable.js";
+import { calledOf } from "./item/Move.js";
+import { RichText } from "./item/RichText.js";
+import type { OpenItem } from "./item/WorkItemPage.js";
+import { type DevOpsAt, threadKey } from "./place.js";
+import { Band, when } from "./WorkBand.js";
+import "./outbox.css";
+
+type Change = Extract<Unsent["approved"], { change: unknown }>["change"];
+
+const changeOf = ({ approved }: Unsent): Change | null => ("change" in approved ? approved.change : null);
+/** Whether the item is nobody's afterwards. */
+const unassigns = (change: Change) => "unassign" in change && change.unassign === true;
+const isMove = (change: Change) => change.what === "state" || change.what === "sprint";
+/** What a change sets, by the name people read. */
+const named = (change: Change, value: string) =>
+  change.what === "state" || change.what === "sprint" ? calledOf(change.what, value) : value;
+
+/** Those that you have to say something about. */
+const heldOf = (waiting: readonly Unsent[]) => waiting.filter(({ held }) => held && held.why !== "going");
+
+/** Why it wasn't sent, and what may help. */
+function whyOf(one: Unsent): string | null {
+  const { held, id } = one;
+  const change = changeOf(one);
+  switch (held?.why) {
+    case undefined:
+      return null;
+    case "going":
+      return "On its way now.";
+    case "refused":
+      return `It wasn't sent: ${held.error}`;
+    case "arrived":
+      return "An earlier try had arrived after all, so this one wasn't sent. Look at the item.";
+    case "unsure":
+      return "No answer came, so it may have arrived. Look at the item before you send it again.";
+    case "changed":
+      if (change && unassigns(change))
+        return `#${id} has changed since you approved this, and someone else may have it now. Look at the item.`;
+      if (!change || held.now === null) return `#${id} has changed since you approved this.`;
+      if (isMove(change)) return `#${id} was moved to ${named(change, held.now)} since you approved this.`;
+      return "The same text has changed since you approved this. Edit shows both.";
+  }
+}
+
+/** Whether it can go out as it is to the item as it is now. */
+function canSend(one: Unsent): boolean {
+  const { held } = one;
+  if (held?.why === "refused") return true;
+  if (held?.why !== "changed") return false;
+  const change = changeOf(one);
+  // Nobody loses the item to a move approved before they got it.
+  if (change && unassigns(change)) return false;
+  // Another text of someone else isn't written over unseen.
+  return !change || held.now === null || (isMove(change) && held.now !== change.to);
+}
+
+/** The band while something waits or was held, and over an item's page while you are `offline`, with when it was read. */
+export function OutboxBand(props: {
+  waiting: readonly Unsent[];
+  offline?: { readAt: string; onRetry: () => void } | undefined;
+  now: number;
+  onList: () => void;
+}) {
+  const { waiting, offline, now, onList } = props;
+  const held = heldOf(waiting);
+  const [first] = held;
+  const button = (says: string) => (
+    <Button variant="secondary" kbd="W" onClick={onList}>
+      {says}
+    </Button>
+  );
+  const wrong = first && (
+    <Band
+      tone="error"
+      title={held.length === 1 ? "A change wasn't sent." : `${held.length} changes weren't sent.`}
+      action={button("Look at it")}
+    >
+      {whyOf(first)}
+    </Band>
+  );
+  const count = waiting.length;
+  const waits = `${count} ${count === 1 ? "waits" : "wait"} to go out`;
+  if (offline)
+    return (
+      <>
+        {wrong}
+        <Band
+          tone="plain"
+          title="You are offline."
+          action={
+            count > 0 && !wrong ? (
+              button(waits)
+            ) : (
+              <Button variant="secondary" kbd={modKey(isMac(), "R")} onClick={offline.onRetry}>
+                Try again
+              </Button>
+            )
+          }
+        >
+          This is what was read {when(offline.readAt, now)}. What you send waits here and goes out when you are back.
+        </Band>
+      </>
+    );
+  if (wrong) return wrong;
+  if (count === 0) return null;
+  return (
+    <Band tone="plain" title={count === 1 ? "A change waits." : `${count} changes wait.`} action={button(waits)}>
+      What you sent while offline goes out when you are back.
+    </Band>
+  );
+}
+
+const Quoted = ({ said }: { said: Pick<ReplyTo, "text"> }) => <q className="kd-outbox-said">{said.text}</q>;
+
+/** What it does to its item, all of it. */
+function What({ one }: { one: Unsent }): ReactNode {
+  const { approved, id, title } = one;
+  if ("comment" in approved)
+    return (
+      <>
+        #{id}: <Quoted said={approved.comment} />
+      </>
+    );
+  const { change } = approved;
+  const { comment, filled } = change;
+  const long = change.what === "description" || change.what === "criteria";
+  return (
+    <>
+      #{id} {title}
+      {long ? (
+        <>
+          : the {CALLED[change.what]} becomes
+          <div className="kd-outbox-text">
+            {change.to === "" ? (
+              "Nothing"
+            ) : (
+              <RichText text={{ format: change.markdown ? "markdown" : "html", text: change.to }} />
+            )}
+          </div>
+        </>
+      ) : (
+        <span className="kd-move-state">
+          , <del>{named(change, change.from)}</del> to <strong>{named(change, change.to)}</strong>
+        </span>
+      )}
+      {unassigns(change) && ", assigned to nobody"}
+      {filled.map(({ field, value }) => `, ${field.split(".").at(-1)}: ${value}`)}
+      {comment && (
+        <>
+          , with <Quoted said={comment} />
+        </>
+      )}
+    </>
+  );
+}
+
+const kindOf = (one: Unsent) => {
+  const change = changeOf(one);
+  if (!change) return "Reply";
+  return isMove(change) ? "Move" : "Edit";
+};
+
+/** Mounted while open (board offline-outbox). J and K go through what waits, and the buttons act on the one picked. */
+function OutboxSheet(props: {
+  waiting: readonly Unsent[];
+  onRemove: (one: Unsent) => void;
+  onEdit: (one: Unsent) => void;
+  onSend: (one: Unsent) => void;
+  onOpen: (one: Unsent) => void;
+  onClose: () => void;
+}) {
+  const { waiting, onRemove, onEdit, onSend, onOpen, onClose } = props;
+  const [key, setKey] = useState<string | null>(null);
+  const [first] = waiting;
+  const picked = waiting.find((w) => w.key === key) ?? heldOf(waiting)[0] ?? first;
+  const body = useRef<HTMLDivElement>(null);
+  // A button that goes with the one it acted on takes the focus with it.
+  useEffect(() => {
+    if (!body.current?.closest("[role=dialog]")?.contains(document.activeElement)) body.current?.focus();
+  });
+  // The one the keys act on is never out of sight.
+  const pickedKey = picked?.key;
+  useEffect(() => {
+    if (pickedKey) body.current?.querySelector("li[aria-current]")?.scrollIntoView?.({ block: "nearest" });
+  }, [pickedKey]);
+  // The last one went out, or you removed it.
+  useEffect(() => {
+    if (!picked) onClose();
+  }, [picked, onClose]);
+  if (!picked) return null;
+  const change = changeOf(picked);
+  const going = picked.held?.why === "going";
+  const editable = !going && (!change || !isMove(change));
+  const step = (by: number) => setKey(waiting[waiting.indexOf(picked) + by]?.key ?? picked.key);
+  const acts: Record<string, (() => void) | false> = {
+    j: () => step(1),
+    k: () => step(-1),
+    ArrowDown: () => step(1),
+    ArrowUp: () => step(-1),
+    Backspace: !going && (() => onRemove(picked)),
+    e: editable && (() => onEdit(picked)),
+    o: () => onOpen(picked),
+  };
+  // The view behind it has keys of its own.
+  const onKeyDown = (e: KeyboardEvent) => {
+    e.stopPropagation();
+    const mod = e.metaKey || e.ctrlKey;
+    const act = mod ? e.key === "Enter" && canSend(picked) && (() => onSend(picked)) : acts[e.key];
+    if (!act || e.repeat || e.altKey) return;
+    e.preventDefault();
+    act();
+  };
+  const several = waiting.length > 1;
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogBackdrop className="kd-scrim" />
+      <DialogContent className="kd-sheet kd-send" aria-label="Waits to go out" onKeyDown={onKeyDown}>
+        <header className="kd-sheet-bar">
+          <h2 className="kd-sheet-title">Waits to go out</h2>
+          <Button variant="quiet" kbd="Esc" onClick={onClose}>
+            Close
+          </Button>
+        </header>
+        <div className="kd-sheet-body" ref={body} tabIndex={-1}>
+          <p className="kd-outbox-lead">
+            It goes out in this order when you are back online. If someone changed the item meanwhile, MoonVane asks you
+            first.
+          </p>
+          <ul className="kd-outbox-list">
+            {waiting.map((one) => {
+              const why = whyOf(one);
+              return (
+                <li key={one.key} aria-current={(several && one === picked) || undefined}>
+                  {/* biome-ignore lint/a11y/useKeyWithClickEvents: J and K pick one with the keys. */}
+                  <dl className="kd-send-facts" onClick={() => setKey(one.key)}>
+                    <dt>{kindOf(one)}</dt>
+                    <dd>
+                      <What one={one} />
+                      {why && <p className="kd-outbox-why">{why}</p>}
+                    </dd>
+                  </dl>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <footer className="kd-sheet-actions">
+          <Button variant="quiet" kbd="O" onClick={() => onOpen(picked)}>
+            Open #{picked.id}
+          </Button>
+          <span className="kd-outbox-gap" />
+          <Button variant="secondary" kbd="⌫" disabled={going} onClick={() => onRemove(picked)}>
+            Remove it
+          </Button>
+          {editable && (
+            <Button variant="secondary" kbd="E" onClick={() => onEdit(picked)}>
+              Edit
+            </Button>
+          )}
+          {canSend(picked) && (
+            <Button variant="primary" kbd={modKey(isMac(), "↵")} onClick={() => onSend(picked)}>
+              {picked.held?.why === "refused" ? "Try again" : "Send it anyway"}
+            </Button>
+          )}
+        </footer>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type TextChange = Extract<Change, { markdown: boolean }>;
+
+/** The item as you saw it when you approved the edit, which is what yours is held against. */
+const asSeen = (item: WorkItemDetails, { what, from, rev, markdown }: TextChange) => ({
+  ...item,
+  rev,
+  [what]: what === "title" ? from : from === "" ? null : { format: markdown ? "markdown" : "html", text: from },
+});
+
+type Place = (was: DevOpsAt) => DevOpsAt;
+
+/** Puts a reply back in its field. Throws when you are writing another one there. */
+function toDraft(one: Unsent, { draft, text }: ReplyTo, at: DevOpsAt): Place {
+  const key = threadKey(one);
+  if (at.drafts[key]?.text.trim()) throw new Error(`You are writing another reply to #${one.id}. Send that first.`);
+  return (was) => ({ ...was, drafts: { ...was.drafts, [key]: { id: draft, text } } });
+}
+
+const asTyped = ({ what, to, markdown }: TextChange) =>
+  what === "title" ? to : toEdit(to === "" ? null : { format: markdown ? "markdown" : "html", text: to });
+
+/**
+ * Puts an edited title or text back in its field, and the comment that went with it in the reply's. Throws when you are
+ * writing there already.
+ */
+async function toEditing(one: Unsent, at: DevOpsAt, items: Pick<ItemsBridge, "known">): Promise<Place> {
+  const { approved, held, id } = one;
+  const key = threadKey(one);
+  if (!("change" in approved) || !("markdown" in approved.change)) throw new Error("A move isn't edited");
+  const { change } = approved;
+  if (at.edits[key]) throw new Error(`You are editing #${id} already. Save or cancel that first.`);
+  const known = await items.known(one);
+  const typed = asTyped(change);
+  if (!known || typed === null) throw new Error(`#${id} has to be read again first`);
+  const asked = held?.why === "changed" && held.now !== null;
+  const editing: Editing = { what: change.what, item: asSeen(known.item, change), typed, ...(asked && { asked }) };
+  const { comment } = change;
+  const reply = comment && toDraft(one, { ...comment, draft: crypto.randomUUID() }, at);
+  return (was) => ({ ...(reply ? reply(was) : was), edits: { ...was.edits, [key]: editing } });
+}
+
+/** What waits, and its sheet: `list` opens it. An edit goes back to where it was written, and waits no more. */
+export function useOutbox(props: {
+  bridge: OutboxBridge;
+  items: Pick<ItemsBridge, "known">;
+  at: DevOpsAt;
+  onAt: (change: (was: DevOpsAt) => DevOpsAt) => void;
+  onOpen: (item: OpenItem) => void;
+  onError: (message: string) => void;
+}): { waiting: readonly Unsent[]; list: () => void; sheet: ReactNode } {
+  const { bridge, items, at, onAt, onOpen, onError } = props;
+  const [waiting, setWaiting] = useState<readonly Unsent[]>([]);
+  const [open, setOpen] = useState(false);
+  useEffect(
+    () => bridge.onChange(setWaiting, (err) => onError(`Couldn't read what waits to go out: ${err.message}`)),
+    [bridge, onError],
+  );
+  const failed = (err: unknown) => onError(errorText(err));
+  const close = useCallback(() => setOpen(false), []);
+  const list = useCallback(() => setOpen(true), []);
+  const show = (one: Unsent) => {
+    close();
+    onOpen({ organization: one.organization, id: one.id, title: one.title });
+  };
+  const edit = async (one: Unsent) => {
+    const back = "comment" in one.approved ? toDraft(one, one.approved.comment, at) : await toEditing(one, at, items);
+    await bridge.drop(one.key);
+    onAt(back);
+    show(one);
+  };
+  const sheet = open && (
+    <OutboxSheet
+      waiting={waiting}
+      onRemove={(one) => void bridge.drop(one.key).catch(failed)}
+      onEdit={(one) => void edit(one).catch(failed)}
+      onSend={(one) => void bridge.send(one.key).catch(failed)}
+      onOpen={show}
+      onClose={close}
+    />
+  );
+  return { waiting, list, sheet };
+}

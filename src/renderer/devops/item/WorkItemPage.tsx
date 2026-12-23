@@ -30,7 +30,9 @@ import { Avatar } from "../../pulls/Avatar.js";
 import { errorText } from "../../window/actions.js";
 import { ageOf } from "../../window/sessions.js";
 import { sessionsOf } from "../groups.js";
+import { OutboxBand, type useOutbox } from "../Outbox.js";
 import { isOurs } from "../ours.js";
+import { threadKey } from "../place.js";
 import { StateRing } from "../StateRing.js";
 import { TypeIcon } from "../TypeIcon.js";
 import { when } from "../WorkBand.js";
@@ -589,6 +591,8 @@ function ItemBody(
     /** Where you write to the team, on a page that takes the keys. */
     reply?: ReactNode;
     edits?: Edits | undefined;
+    /** A band over it says so already. */
+    offline?: boolean;
   } & Shown,
 ) {
   const { shown, items, details, onDetails, main, history, onHistory } = props;
@@ -597,7 +601,11 @@ function ItemBody(
   const readPicture = useCallback((src: string) => items.picture(organization, src), [items, organization]);
   return (
     <>
-      <ReadFailed shown={shown} now={props.now} keyed={main !== undefined} />
+      <ReadFailed
+        shown={props.offline ? { ...shown, error: null } : shown}
+        now={props.now}
+        keyed={main !== undefined}
+      />
       <ReadPicture value={readPicture}>
         <div className="kd-item-body">
           <div ref={main} className="kd-item-main" {...(main && { tabIndex: -1, "data-view-focus": "" })}>
@@ -694,14 +702,25 @@ export function WorkItemPage(props: {
   editing: Editing | undefined;
   onEditing: Edits["onEditing"];
   onSettings: () => void;
+  outbox: ReturnType<typeof useOutbox>;
+  /** Whether the last read of your work found no network. */
+  offline: boolean;
 }) {
-  const { items, now, onBack, onOpen } = props;
+  const { items, now, onBack, onOpen, outbox } = props;
   const shown = useItem(props.item, items);
   const { item, again, checked } = shown;
   const [details, setDetails] = useState(false);
   const [history, setHistory] = useState(false);
   const onHistory = () => setHistory((shown) => !shown);
   const start = useStart();
+  const mine = outbox.waiting.filter((w) => threadKey(w) === threadKey(props.item)).length;
+  const waited = useRef(mine);
+  // One that went out has changed the item.
+  useEffect(() => {
+    if (mine < waited.current) again();
+    waited.current = mine;
+  }, [mine, again]);
+  const offline = props.offline && shown.error !== null && shown.at !== undefined;
   const root = useRef<HTMLElement>(null);
   const main = useRef<HTMLDivElement>(null);
   const move = useRef<HTMLButtonElement>(null);
@@ -728,6 +747,7 @@ export function WorkItemPage(props: {
       h: onHistory,
       s: () => start(props.item),
       m: () => move.current?.click(),
+      w: () => outbox.waiting.length > 0 && outbox.list(),
       i: () => {
         edits?.at.current?.focus();
         edits?.at.current?.click();
@@ -772,10 +792,16 @@ export function WorkItemPage(props: {
         {item && <InDevOps item={item} />}
       </header>
       {moving.sheet}
+      {outbox.sheet}
+      <OutboxBand
+        {...{ now, waiting: outbox.waiting, onList: outbox.list }}
+        offline={offline ? { readAt: shown.at ?? "", onRetry: again } : undefined}
+      />
       {item?.readOnly && <ReadOnly what={item.readOnly} onSettings={props.onSettings} />}
       <ItemBody
         {...{ shown, items, now, onOpen, details, main, edits, history, onHistory }}
         id={props.item}
+        offline={offline}
         onDetails={() => setDetails(!details)}
         reply={
           item && (

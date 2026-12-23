@@ -33,6 +33,7 @@ import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 import type { SearchBridge } from "../../../src/shared/ipc.js";
+import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
 
 /** A window at least 2000px wide, or a narrower one. */
@@ -91,6 +92,7 @@ const onKept: Keeping["onKept"] = (fn) => {
 const OTHERS = {
   discussions: { state: "syncing" } as Discussions,
   onSetAside: () => {},
+  outbox: NOTHING_WAITS,
   sprint: {
     onTeam: () => () => {},
     read: never,

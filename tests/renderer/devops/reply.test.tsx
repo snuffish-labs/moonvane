@@ -9,6 +9,7 @@ import "../../helpers/setup-ui-sdk.js";
 import type { Draft } from "../../../src/renderer/devops/item/Reply.js";
 import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
+import { ONLINE } from "./no-outbox.js";
 
 afterEach(cleanup);
 
@@ -55,6 +56,7 @@ function Page(
   const [draft, setDraft] = useState<Draft>();
   return (
     <WorkItemPage
+      {...ONLINE}
       {...rest}
       item={ITEM}
       from="My work"
@@ -149,13 +151,12 @@ it("sends nothing when the keys that opened the sheet are held down, or when it 
   expect(field().value).toBe("Yes");
 });
 
-it("says that a comment waits while you are offline, and is done with it", async () => {
-  const { onLate } = await open(async () => ({ state: "waits" }));
+it("is done with a comment that waits while you are offline", async () => {
+  await open(async () => ({ state: "waits" }));
   write("Yes");
   postKey(field());
   postKey(await sheet());
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(onLate).toHaveBeenCalledWith(expect.stringContaining("#9012 waits, since you are offline"));
   expect(field().value).toBe("");
 });
 

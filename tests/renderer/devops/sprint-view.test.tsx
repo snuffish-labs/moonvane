@@ -23,6 +23,7 @@ import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import type { Settings, SprintLook } from "../../../src/shared/settings.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
+import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
 
 afterEach(() => {
@@ -183,6 +184,7 @@ async function show(...answers: (SprintRead | Error)[]) {
       work={work}
       discussions={{ state: "syncing" }}
       onSetAside={() => {}}
+      outbox={NOTHING_WAITS}
       now={NOW}
       onStandUp={vi.fn()}
       keeping={{ onKept: () => () => {}, keep: vi.fn() }}

@@ -17,7 +17,7 @@ import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { errorText } from "../../window/actions.js";
 import { sprintOf } from "../groups.js";
-import { Named, peopleOf, WAITS } from "./Reply.js";
+import { Named, peopleOf } from "./Reply.js";
 import { RichText } from "./RichText.js";
 import { SendFrame } from "./SendFrame.js";
 import "./move.css";
@@ -43,7 +43,7 @@ const isEdit = (to: Target | Edited): to is Edited => "markdown" in to;
 const unassigns = (to: Target | Edited) => !isEdit(to) && to.unassign === true;
 
 /** What people call a state, or a sprint by its path. */
-const calledOf = (what: Move["what"], value: string) =>
+export const calledOf = (what: Move["what"], value: string) =>
   what === "state" ? value : (sprintOf({ sprint: value }) ?? "no sprint");
 
 /** Where someone can let go of an item: the backlog of the team you follow, or the first state that finishes it. */
@@ -375,10 +375,6 @@ function useSending({ item, to, items, onChanged, onSince, onLate, onClose }: Sh
     setBusy(false);
     setAnswer(next);
   };
-  const went = (how: "sent" | "waits") => {
-    if (how === "waits") onLate(`${titleOf({ item, to })}: it ${WAITS}`);
-    onClose("sent");
-  };
   const send = () => {
     if (busy || over || missing) return;
     setBusy(true);
@@ -393,7 +389,8 @@ function useSending({ item, to, items, onChanged, onSince, onLate, onClose }: Sh
     sending.then(
       (moved) => {
         onChanged();
-        if (moved.state === "sent" || moved.state === "waits") return went(moved.state);
+        // What waits is listed over the page.
+        if (moved.state === "sent" || moved.state === "waits") return onClose("sent");
         if (moved.state === "refused") ask(moved.asks);
         if (moved.state === "changed" && isEdit(to) && moved.now !== to.from) {
           onSince?.();

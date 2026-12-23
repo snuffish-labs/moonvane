@@ -1791,6 +1791,7 @@ function App({ views }: { views: SessionViews }) {
               onFix={startFix}
               sprint={bridge().sprint}
               search={bridge().search}
+              outbox={bridge().outbox}
               onWords={setTabWords}
               onError={setNotice}
               items={bridge().items}
