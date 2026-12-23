@@ -43,7 +43,7 @@ import {
 } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsIn, gapsOf } from "./gaps.js";
-import { generatedLast, isGenerated } from "./generated.js";
+import { isGenerated } from "./generated.js";
 import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { useHoveredName } from "./hovered-name.js";
 import { BinaryDiff } from "./ImageDiff.js";
@@ -57,6 +57,7 @@ import { WithRuler } from "./Ruler.js";
 import { backToWriting, commentOnSelection, copyCode, selectFrom, usePickRange } from "./range.js";
 import { SelectionComment } from "./SelectionComment.js";
 import { splitRows } from "./split.js";
+import { inListOrder } from "./tree.js";
 import { marked, marksOf, runsOf } from "./word-diff.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
@@ -293,16 +294,16 @@ export function ReviewView(props: ReviewProps) {
     );
   };
 
-  // In the file list's order: the generated files come last, so V and [ ] reach them after the rest.
-  const files = loaded.state === "ready" ? generatedLast(loaded.files) : [];
+  // In the file list's order, so V and [ ] go down it: folders before files, and the generated ones last.
+  const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
 
   const inView = useFileInView(files);
 
   // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
   const markWithKey = (target: Element) => {
     const inFile = target.closest(".kd-review-file");
-    // A Viewed box in the file list belongs to its own row, which Space ticks: V there would mark some other file.
-    if (!inFile && target instanceof HTMLInputElement) return;
+    // A row in the file list has its own Viewed box, which Space ticks: V there would mark some other file.
+    if (target.closest(".kd-file")) return;
     const path = inFile?.getAttribute("aria-label");
     const file = files.find((f) => f.path === path) ?? files.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);
@@ -311,6 +312,12 @@ export function ReviewView(props: ReviewProps) {
   const filter = useRef<HTMLInputElement>(null);
   const diffs = useRef<HTMLElement>(null);
   const selecting = useCursor(() => isSelecting() && diffs.current?.contains(document.activeElement) === true);
+  // A click in the file list: the file's top at the diffs' top, with the focus, so V marks it and [ ] go on from it.
+  const pick = (f: FileDiff) => {
+    const articles = diffs.current?.querySelectorAll<HTMLElement>(".kd-review-file") ?? [];
+    const file = [...articles].find((el) => el.getAttribute("aria-label") === f.path);
+    if (file) goToTop(file);
+  };
   useEffect(() => {
     if (goTo === null || loaded.state === "loading") return;
     if (loaded.state === "ready" && loaded.scope !== scope) return;
@@ -424,6 +431,7 @@ export function ReviewView(props: ReviewProps) {
               isViewed={(f) => isViewed(viewed, f)}
               isChanged={(f) => isChanged(viewed, f)}
               onToggleViewed={toggle}
+              onPick={pick}
               onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
               filter={filter}
               mac={mac}

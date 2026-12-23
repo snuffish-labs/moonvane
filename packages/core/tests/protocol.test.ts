@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { answerMsgOf, coordinatedMsgOf, feedMsgOf, hostMsgOf, poolHostMsgOf, poolMainMsgOf } from "../src/protocol.js";
+import {
+  answerMsgOf,
+  coordinatedMsgOf,
+  feedMsgOf,
+  hostMsgOf,
+  poolHostMsgOf,
+  poolMainMsgOf,
+  proposedMsgOf,
+  sayMsgOf,
+  startedMsgOf,
+} from "../src/protocol.js";
 
 describe("protocol edge parsers", () => {
   it("parses valid HostMsg variants and rejects malformed payloads", () => {
@@ -98,6 +108,38 @@ describe("protocol edge parsers", () => {
     expect(coordinatedMsgOf(refused)).toEqual(refused);
     for (const bad of [null, { ...value, ask: "1" }, { ...value, value: [] }, { type: "coordinated", ask: 1 }]) {
       expect(coordinatedMsgOf(bad)).toBeNull();
+    }
+  });
+
+  it("parses a proposal's ask, its card and its start, and refuses a session that isn't whole", () => {
+    const session = { name: "#4211 Date filter", brief: "Fix it.", folder: "/shop-web", branch: "4211", owns: "a" };
+    const ask = { type: "coordinate", ask: 1, call: { tool: "start_sessions", sessions: [session] } };
+    expect(hostMsgOf({ ...ask, call: { ...ask.call, sessions: [{ ...session, extra: 1 }] } })).toEqual(ask);
+    for (const sessions of [undefined, "all", [null], [session, { ...session, brief: 1 }]]) {
+      expect(hostMsgOf({ ...ask, call: { ...ask.call, sessions } })).toBeNull();
+    }
+
+    const card = { id: "p1", kind: "proposal", folder: "/shop-web", mode: null, model: null, sessions: [] };
+    expect(proposedMsgOf({ type: "proposed", ask: 1, card, extra: 1 })).toEqual({ type: "proposed", ask: 1, card });
+    for (const bad of [null, { ...card, kind: "approval" }, { ...card, id: 1 }]) {
+      expect(proposedMsgOf({ type: "proposed", ask: 1, card: bad })).toBeNull();
+    }
+    const started = { type: "started", id: "p1", start: ["Fix it."] };
+    expect(startedMsgOf({ ...started, extra: 1 })).toEqual(started);
+    for (const start of [undefined, "Fix it.", [1]]) expect(startedMsgOf({ ...started, start })).toBeNull();
+  });
+
+  it("parses SayMsg and refuses one that doesn't say who speaks", () => {
+    const say = { type: "say", text: "Fix the date filter.", by: { who: "coordinator", label: "brief" } };
+    expect(sayMsgOf({ ...say, extra: 1 })).toEqual(say);
+    for (const bad of [
+      null,
+      { ...say, text: 1 },
+      { type: "say", text: "Hi" },
+      { ...say, by: { who: "you", label: "brief" } },
+      { ...say, by: { who: "moonvane" } },
+    ]) {
+      expect(sayMsgOf(bad)).toBeNull();
     }
   });
 

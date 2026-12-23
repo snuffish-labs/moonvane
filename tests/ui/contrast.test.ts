@@ -57,6 +57,7 @@ const pairs: (readonly [fg: string, bg: string, min: number])[] = [
   // The band over the message box: what waits on you.
   ["fg", "waiting-surface", TEXT],
   ["fg-2", "waiting-surface", TEXT],
+  ["error", "waiting-surface", TEXT],
   // Phase done in that band, with a check that failed.
   ["fg", "done-surface", TEXT],
   ["error", "done-surface", TEXT],

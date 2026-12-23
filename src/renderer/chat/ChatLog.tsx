@@ -1,4 +1,4 @@
-import { STEERED_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import { type ProposalCard, STEERED_FLAG, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
@@ -15,17 +15,20 @@ import { ResultLine } from "./Markdown.js";
 import { Missed } from "./Missed.js";
 import { useBecomesSpark } from "./moon.js";
 import { useTurnEnd } from "./motion.js";
+import { ProposedSessions } from "./Proposal.js";
+import { saidBy } from "./said.js";
 import {
   elapsed,
   groupTurns,
   nowDoing,
+  proposalLine,
   type ToolResults,
   type Turn,
   toolResults,
   turnEnding,
   turnResult,
 } from "./turn.js";
-import { isYours, parseSurfaceChatMessage, SessionNote, SurfaceTitles, textOf, UserMessage } from "./UserMessage.js";
+import { isYours, SessionNote, SurfaceTitles, surfaceReplyOf, UserMessage } from "./UserMessage.js";
 import { useWaited } from "./WaitingBand.js";
 
 /** Text that stops changing this long is done; the turn is then wrapping up (hooks, bookkeeping). */
@@ -133,8 +136,8 @@ interface ChatLogProps {
   onMissed: (missed: boolean) => void;
   /** Rewinds to just before one of the user's messages; undefined while the chat can't be rewound. */
   onRewind: ((message: UIMessage) => void) | undefined;
-  /** What the running turn waits for you with, and since when; null while nothing does. */
-  waiting: { since: number | undefined; what: string } | null;
+  /** What the running turn waits for you with, since when, and the sessions it proposes; null while nothing does. */
+  waiting: { since: number | undefined; what: string; proposal?: ProposalCard | null } | null;
   /** Surfaces drawn in the conversation, and the Phase done card, on Claude's side after the newest turn. */
   cards: ReactNode;
   /** The turn in which you ask an earlier phase's session, after the newest. */
@@ -177,7 +180,7 @@ export function ChatLog(props: ChatLogProps) {
     news: news && `${newest?.user?.id} ${news.what}`,
   });
   const must = turns.filter((t) => t === newest || t === live || asksOn(t)).map(idOf);
-  const replied = Boolean(newest?.user && parseSurfaceChatMessage(textOf(newest.user)));
+  const replied = Boolean(newest?.user && surfaceReplyOf(newest.user));
   const folding = useFolding({ log: place.log, must, sent: props.sent, replied, pinned: place.pinned });
   const { onScroll, missed } = place;
   const { onMissed } = props;
@@ -195,24 +198,31 @@ export function ChatLog(props: ChatLogProps) {
       <SessionNote key={m.id} message={m} />
     );
 
+  const words = ({ user, rest }: Turn) => {
+    // Your messages sent into the running turn stand on your side too, though Claude read them midway.
+    const mine = rest.filter(isYours);
+    if (!user && mine.length === 0) return null;
+    const theirs = user !== null && saidBy(user) !== undefined;
+    return (
+      <div className="kd-turn-words">
+        {!theirs && <h3 className="kd-sr-only">You</h3>}
+        {user && yours(user)}
+        {theirs && mine.length > 0 && <h3 className="kd-said-by">You</h3>}
+        {mine.map(yours)}
+      </div>
+    );
+  };
+
   const refOf = (t: Turn) => (t === newest ? place.newest : undefined);
   const row = (t: Turn) => {
     const isRunning = working && t === live;
-    const result = turnResult(t);
-    // Your messages sent into the running turn stand on your side too, though Claude read them midway.
-    const mine = t.rest.filter(isYours);
+    const result = turnResult(t) ?? proposalLine(t);
     const claudes = t.rest.filter((m) => !isYours(m));
     return (
       <div ref={refOf(t)} className="kd-turn" data-turn={idOf(t)}>
-        <div className="kd-turn-mine">
+        <div className="kd-turn-mine" data-said={t.user && saidBy(t.user)?.who}>
           <div className="kd-turn-stick">
-            {(t.user || mine.length > 0) && (
-              <div className="kd-turn-words">
-                <h3 className="kd-sr-only">You</h3>
-                {t.user && yours(t.user)}
-                {mine.map(yours)}
-              </div>
-            )}
+            {words(t)}
             {isRunning && <Working since={t.info?.startedAt ?? busySince} onStop={props.onStop} />}
             {props.waiting && t === live && <WaitsForYou {...props.waiting} />}
             {t.info && <Ending info={t.info} />}
@@ -232,6 +242,7 @@ export function ChatLog(props: ChatLogProps) {
               info={t.info}
             />
           )}
+          {props.waiting?.proposal && t === live && <ProposedSessions card={props.waiting.proposal} />}
         </div>
       </div>
     );

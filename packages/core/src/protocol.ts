@@ -37,7 +37,25 @@ export type FolderSettings = {
 export type TrustCard = { id: string; kind: "trust"; cwd: string; settings: FolderSettings };
 /** A plan session's first automatic compact, held (plan HO4d): hand off, or let the compact go on. */
 export type CompactCard = { id: string; kind: "compact" };
-export type Card = ApprovalCard | QuestionCard | TrustCard | CompactCard;
+/** A session a coordinator proposes. `owns` says in a line which paths it should keep to: nothing enforces it. */
+export type ProposedSession = { name: string; brief: string; branch: string; owns: string };
+/**
+ * The sessions a coordinator asks to start (decision 0071), each in a worktree of its own of `folder`, in `mode` and on
+ * `model` (null: the user's own). Main makes the card and changes it. No session takes its answer: main does.
+ */
+export type ProposalCard = {
+  id: string;
+  kind: "proposal";
+  folder: string;
+  mode: PermissionMode | null;
+  model: string | null;
+  sessions: ProposedSession[];
+  /** Start was pressed, and main is making the worktrees. */
+  starting?: true;
+  /** Why the last Start started nothing. */
+  problem?: string;
+};
+export type Card = ApprovalCard | QuestionCard | TrustCard | CompactCard | ProposalCard;
 
 export type ApprovalAnswer = { decision: "allow" | "always" | "deny"; note?: string };
 export type QuestionAnswer = { answers: Record<string, string>; annotations?: Record<string, { notes?: string }> };
@@ -45,7 +63,9 @@ export type QuestionAnswer = { answers: Record<string, string>; annotations?: Re
 export type TrustAnswer = { trusted: boolean; remember?: boolean };
 /** `compact`: let the next automatic compact go through; false hands off instead (the window opens the sheet). */
 export type CompactAnswer = { compact: boolean };
-export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer | CompactAnswer;
+/** `start`: the brief each proposed session starts with, in the card's order, as the user left it. */
+export type StartAnswer = { start: string[] };
+export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer | CompactAnswer | StartAnswer;
 /** How a card closed: with the answer the session took, or cancelled (interrupted, stopped, its tab lost) and why. */
 export type CardOutcome = { answer: CardAnswer } | { cancelled: string };
 /** How a screen closed: sent with the user's picks, replaced by a newer screen, or cancelled. */
@@ -98,7 +118,10 @@ export type HostMsg =
   | { type: "coordinate"; ask: number; call: CoordinateCall };
 
 /** What a coordinator's tools ask main (decision 0071), by the tool's name. */
-export type CoordinateCall = { tool: "list_sessions" } | { tool: "read_session"; id: string };
+export type CoordinateCall =
+  | { tool: "list_sessions" }
+  | { tool: "read_session"; id: string }
+  | { tool: "start_sessions"; sessions: (ProposedSession & { folder: string })[] };
 
 /** A question Claude wrote as plain text at the end of a turn: the sentence, and when that turn ended (ms since the epoch). */
 export type ChatQuestion = { question: string; at: number };
@@ -140,13 +163,26 @@ export type SurfaceOutcome = {
 /**
  * What MoonVane's main process sends a session host: an answer, a surface reply, a new tab of the session for the
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text,
- * what a feed reads, what a coordinator's tool asked for, or `plan` once the session runs a phase of a plan, so it holds
- * its first automatic compact (plan HO4d).
+ * what a feed reads, what a coordinator's tool asked for, a coordinator's proposal and its start, what MoonVane says to
+ * Claude, or `plan` once the session runs a phase of a plan, so it holds its first automatic compact (plan HO4d).
  */
 export type MainMsg =
-  AnswerMsg | SurfaceReplyMsg | FeedMsg | CoordinatedMsg | ContextMsg | { type: "tab" } | { type: "plan" };
+  | AnswerMsg
+  | SurfaceReplyMsg
+  | FeedMsg
+  | CoordinatedMsg
+  | ProposedMsg
+  | StartedMsg
+  | ContextMsg
+  | SayMsg
+  | { type: "tab" }
+  | { type: "plan" };
 /** What Claude should know before its first turn: it joins the conversation, and Claude isn't asked to answer it. */
 export type ContextMsg = { type: "context"; id: string; text: string };
+/** What MoonVane says to a session in the user's place (decision 0073): it starts a turn, after the one that runs. */
+export type SayMsg = { type: "say"; text: string; by: SaidBy };
+/** Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so. */
+export type SaidBy = { who: "coordinator" | "moonvane"; label: string };
 /** What a feed main reads shows now, for the session host's `ask`. */
 export type FeedMsg = { type: "feed"; ask: number; value: Record<string, unknown> };
 /** Main's answer to a coordinator's `ask`: what the tool returns, or why main refused it, which the model reads. */
@@ -154,6 +190,10 @@ export type CoordinatedMsg = { type: "coordinated"; ask: number } & (
   | { value: Record<string, unknown> }
   | { error: string }
 );
+/** The card for a coordinator's `start_sessions`, its `ask`: a new one, or the open one as it is now. */
+export type ProposedMsg = { type: "proposed"; ask: number; card: ProposalCard };
+/** The user started proposal `id` with these briefs, and nothing can take that back any more: its card closes. */
+export type StartedMsg = { type: "started"; id: string } & StartAnswer;
 /** An answer to an open card, from a notification. */
 export type AnswerMsg = { type: "answer"; id: string; answer: CardAnswer };
 /** A serialized `@moonvane/dsl` reply block sent back to resolve an open blocking surface. */
@@ -204,10 +244,23 @@ function feedAskOf(m: Record<string, unknown>): HostMsg | null {
   return { type: "feed", ask: m.ask, name: m.name };
 }
 
+const isText = (v: unknown): v is string => typeof v === "string";
+
+function wantedSessionOf(v: unknown): (ProposedSession & { folder: string }) | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { name, brief, folder, branch, owns } = v as Record<string, unknown>;
+  const ok = isText(name) && isText(brief) && isText(folder) && isText(branch) && isText(owns);
+  return ok ? { name, brief, folder, branch, owns } : null;
+}
+
 function coordinateCallOf(call: unknown): CoordinateCall | null {
   if (typeof call !== "object" || call === null) return null;
-  const { tool, id } = call as Record<string, unknown>;
+  const { tool, id, sessions } = call as Record<string, unknown>;
   if (tool === "list_sessions") return { tool };
+  if (tool === "start_sessions" && Array.isArray(sessions)) {
+    const wanted = sessions.map(wantedSessionOf).filter((s) => s !== null);
+    return wanted.length === sessions.length ? { tool, sessions: wanted } : null;
+  }
   return tool === "read_session" && typeof id === "string" ? { tool, id } : null;
 }
 
@@ -431,11 +484,43 @@ export function coordinatedMsgOf(data: unknown): CoordinatedMsg | null {
   return { type, ask, value: value as Record<string, unknown> };
 }
 
+/** A coordinator's proposal from main, checked where it enters the host: its shape only, as main made the card. */
+export function proposedMsgOf(data: unknown): ProposedMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, ask, card } = data as Record<string, unknown>;
+  if (type !== "proposed" || typeof ask !== "number" || typeof card !== "object" || card === null) return null;
+  const { id, kind } = card as Record<string, unknown>;
+  return typeof id === "string" && kind === "proposal" ? { type, ask, card: card as ProposalCard } : null;
+}
+
+/** That main started a proposal, checked where it enters the host; null for anything else. */
+export function startedMsgOf(data: unknown): StartedMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, id, start } = data as Record<string, unknown>;
+  if (type !== "started" || typeof id !== "string" || !Array.isArray(start) || !start.every(isText)) return null;
+  return { type, id, start };
+}
+
 /** What main has a session know, checked where it enters the host; null for anything else. */
 export function contextMsgOf(data: unknown): ContextMsg | null {
   if (typeof data !== "object" || data === null) return null;
   const { type, id, text } = data as Record<string, unknown>;
   return type === "context" && typeof id === "string" && typeof text === "string" ? { type, id, text } : null;
+}
+
+/** Who wrote a message, from main or from the file that keeps it; null for anything else. */
+export function saidByOf(data: unknown): SaidBy | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { who, label } = data as Record<string, unknown>;
+  return (who === "coordinator" || who === "moonvane") && typeof label === "string" ? { who, label } : null;
+}
+
+/** What main says to a session, checked where it enters the host; null for anything else. */
+export function sayMsgOf(data: unknown): SayMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, text, by } = data as Record<string, unknown>;
+  const said = saidByOf(by);
+  return type === "say" && typeof text === "string" && said ? { type, text, by: said } : null;
 }
 
 /** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */
@@ -534,6 +619,9 @@ export function previewDoc(html: string): string {
   );
 }
 
+/** How many of the sessions a coordinator started may be open at a time; one marked done doesn't count. */
+export const OPEN_SESSIONS = 3;
+
 /** The image types Claude takes. */
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
 /** The most characters one message may have; a longer one is refused. */
@@ -574,6 +662,8 @@ export type TurnEnd = "done" | "stopped" | "error";
 export const STOPPED_WAITING = "The user stopped the turn.";
 /** Metadata flag on a user message sent into a running turn: it belongs to that turn. */
 export const STEERED_FLAG = "mvSteered";
+/** Metadata flag on a user message that MoonVane sent in the user's place: who wrote it (a SaidBy under the flag). */
+export const SAID_FLAG = "mvSaid";
 export type BashResult = { command: string; output: string; exitCode: number | null; timedOut: boolean };
 
 /** Permission modes a session starts in or switches to; bypassPermissions and dontAsk are left out on purpose. */
@@ -650,7 +740,12 @@ export type StoredSession = {
 export type RecentFolder = { path: string; name: string; lastUsed: number; sessions: number };
 
 /** One message of a past session's preview, as plain text. */
-export type PreviewLine = { role: "user" | "assistant"; text: string };
+export type PreviewLine = {
+  role: "user" | "assistant";
+  text: string;
+  /** Who wrote it, when it stands as the user's but isn't. */
+  by?: SaidBy;
+};
 
 /** History's preview of a past session: the message it started with, and the last ones after it. */
 export type SessionPreview = { first: string | null; recent: PreviewLine[] };

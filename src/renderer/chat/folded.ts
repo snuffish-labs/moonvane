@@ -8,15 +8,16 @@ import { endedTitle } from "./EndedEarly.js";
 import { splitFences } from "./fences.js";
 import type { News } from "./Missed.js";
 import { openingText } from "./markdown-profiles.js";
+import { saidBy, signature } from "./said.js";
 import { lasted, stoppedBeforeAnswer, type Turn, toolResults } from "./turn.js";
 import { filesChanged, turnParts } from "./turn-steps.js";
-import { commandProblem, parseSurfaceChatMessage, textOf } from "./UserMessage.js";
+import { commandProblem, surfaceReplyOf, textOf } from "./UserMessage.js";
 
 /** The row shows two lines, so what it is read out as needn't be longer than this. */
 const MAX_WORDS = 200;
 
 export interface FoldedTurn {
-  /** What you wrote, sent or picked. */
+  /** What you wrote, sent or picked; what someone else wrote, after who that is. */
   words: string;
   /** Your words are a `! <cmd>`. */
   command: boolean;
@@ -33,14 +34,19 @@ export interface FoldedTurn {
 const cut = (text: string) => (text.length > MAX_WORDS ? `${text.slice(0, MAX_WORDS).trimEnd()}…` : text);
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
-/** Your message in a line or two: its first paragraph, what you did on a surface, or how many images it is. */
-function yourWords(message: UIMessage, surface: string | undefined): string {
+/**
+ * The turn's message in a line or two: its first paragraph, after who wrote it when that isn't you, what you did on a
+ * surface, or how many images it is.
+ */
+function wordsOf(message: UIMessage, surface: string | undefined): string {
   const text = textOf(message).trim();
-  const reply = parseSurfaceChatMessage(text);
+  const by = saidBy(message);
+  const reply = surfaceReplyOf(message);
   if (reply) return `Your ${reply.kind} on ${surface ?? reply.surfaceId}: ${reply.words.replaceAll("\n", ", ")}`;
   const [lead] = splitFences(text);
   if (!lead) return "";
   const words = lead.kind === "code" ? lead.code : (lead.text.split(/\n\s*\n/, 1)[0] ?? "");
+  if (by) return cut(`${signature(by)}: ${words.trim()}`);
   return cut(words.trim()) || count(message.parts.filter((p) => p.type === "image").length, "image");
 }
 
@@ -65,8 +71,8 @@ function commandOutcome(rest: readonly UIMessage[]): Pick<FoldedTurn, "ring" | "
 /** The row of a turn: your words, what came of it, its facts and when. `surface` is the title of what you replied on. */
 export function foldedTurn(turn: Turn & { user: UIMessage }, surface: string | undefined, now: number): FoldedTurn {
   const { user, rest, info } = turn;
-  const words = yourWords(user, surface);
-  const command = textOf(user).startsWith("! ");
+  const words = wordsOf(user, surface);
+  const command = !saidBy(user) && textOf(user).startsWith("! ");
   // Claude can go on by itself after a command, in the command's turn, which is then told as one of Claude's.
   if (command && !info && !rest.some((m) => m.role === "assistant")) {
     return { words, command, ...commandOutcome(rest), when: null };

@@ -183,7 +183,8 @@ export function Panel(props: {
     if (sent.current.has(item.card.id)) return;
     sent.current.add(item.card.id);
     void answer(item, a).then((took) => {
-      if (!took) sent.current.delete(item.card.id);
+      // A proposal comes back under its own id when nothing could start.
+      if (!took || item.card.kind === "proposal") sent.current.delete(item.card.id);
     });
   };
   const found = shownId ? waiting.findIndex((w) => w.card.id === shownId) : -1;

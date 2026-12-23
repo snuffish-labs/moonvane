@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
   BASH_FLAG,
+  SAID_FLAG,
   STEERED_FLAG,
   STOPPED_WAITING,
   type SubagentInfo,
@@ -116,6 +117,23 @@ describe("ChatLog", () => {
     const steered = { ...you("s", "Also this"), metadata: { [STEERED_FLAG]: true } };
     log({ messages: [you("u", "Go"), claude("a", [said("Hm")]), steered, claude("a2", [said("Both")])] });
     expect(rows()[0]).toEqual(["YouGoAlso this", "ClaudeHmBothPreview"]);
+  });
+
+  it("heads a message that isn't yours with who wrote it, off your colour, and what you add to its turn with You", () => {
+    const brief = { ...you("u", "Fix it"), metadata: { [SAID_FLAG]: { who: "coordinator", label: "brief" } } };
+    const steered = { ...you("s", "Use UTC"), metadata: { [STEERED_FLAG]: true } };
+    const side = () => document.querySelector(".kd-turn-mine");
+    const headings = () => [...(side()?.querySelectorAll("h3") ?? [])].map((h) => h.textContent);
+    log({ messages: [brief, claude("a", [said("Hm")])] });
+    expect(headings()).toEqual(["Coordinator · brief"]);
+    expect(side()?.getAttribute("data-said")).toBe("coordinator");
+    cleanup();
+    log({ messages: [brief, claude("a", [said("Hm")]), steered] });
+    expect(rows()[0]?.[0]).toBe("Coordinator · briefFix itYouUse UTC");
+    expect(headings()).toEqual(["Coordinator · brief", "You"]);
+    cleanup();
+    log({ messages: [you("u", "Go")] });
+    expect(side()?.hasAttribute("data-said")).toBe(false);
   });
 
   it("puts what a ! command printed under it on your side", () => {
@@ -605,6 +623,28 @@ describe("older turns", () => {
     chat({ messages: [...messages, you("next", "Next")] });
     expect(names()).toEqual([name]);
     expect(document.querySelector(".kd-fold-mine")?.hasAttribute("data-command")).toBe(name.startsWith("! "));
+  });
+
+  it("name who wrote a message that isn't yours, off your colour, and never read it as a command or a reply", () => {
+    const from = (id: string, content: string, who: string, label: string) => [
+      { ...you(id, content), metadata: { [SAID_FLAG]: { who, label } } },
+      claude(`${id}-a`, [said("Ok")]),
+    ];
+    chat({
+      messages: [
+        ...from("u1", "Fix it.\n\nWith a test.", "coordinator", "brief"),
+        ...from("u2", "! ls", "coordinator", "brief"),
+        ...from("u3", 'reply "receipt" { note "Ship it" }', "moonvane", "note"),
+        you("next", "Next"),
+      ],
+    });
+    expect(names()).toEqual([
+      "Coordinator · brief: Fix it. Ok.",
+      "Coordinator · brief: ! ls. Ok.",
+      'MoonVane · note: reply "receipt" { note "Ship it" }. Ok.',
+    ]);
+    expect(folds().map((row) => row.dataset.said)).toEqual(["coordinator", "coordinator", "moonvane"]);
+    expect(document.querySelector(".kd-fold-mine[data-command]")).toBeNull();
   });
 
   it("open in place from their row, stay open as the chat goes on, and fold again", () => {

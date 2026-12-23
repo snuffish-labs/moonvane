@@ -67,29 +67,37 @@ export function DiffLine({ kind, oldNo, newNo, wholeFile, children }: DiffLinePr
 interface FileRowProps {
   status: "A" | "M" | "D";
   name: string;
-  /** The whole path, for the checkbox's name, when `name` is only the file's name under its folder. */
-  path?: string;
+  /** The whole path, for the checkbox's name. */
+  path: string;
+  /** What the row says on hover: the path, and where the file came from or why it is read here. */
+  title: string;
   adds: number;
   dels: number;
   viewed: boolean;
   /** The file changed after it was marked viewed. */
   changed: boolean;
+  /** Claude suggests a comment on the file. */
+  suggested?: boolean | undefined;
   onToggleViewed: () => void;
+  /** A click on the row, beside its checkbox: go to the file in the diffs. */
+  onPick: () => void;
 }
 
-export function FileRow({ status, name, path, adds, dels, viewed, changed, onToggleViewed }: FileRowProps) {
+export function FileRow(props: FileRowProps) {
+  const { status, name, path, title, adds, dels, viewed, changed, suggested, onToggleViewed, onPick } = props;
   return (
     <div className="kd-file">
-      <input type="checkbox" aria-label={`Viewed ${path ?? name}`} checked={viewed} onChange={onToggleViewed} />
-      <span className="kd-file-status">{status}</span>
-      <span className="kd-file-name">{name}</span>
-      {changed && <span className="kd-pill kd-file-changed">changed</span>}
-      <span className="kd-file-count" data-kind="add">
-        +{adds}
-      </span>
-      <span className="kd-file-count" data-kind="del">
-        −{dels}
-      </span>
+      <input type="checkbox" aria-label={`Viewed ${path}`} checked={viewed} onChange={onToggleViewed} />
+      <button type="button" className="kd-file-go" title={title} onClick={onPick}>
+        <span className="kd-file-status">{status}</span>
+        <span className="kd-file-name">{name}</span>
+        {changed && <span className="kd-pill kd-file-changed">changed</span>}
+        {suggested && <span className="kd-file-suggested" role="img" aria-label="Claude suggests a comment here" />}
+        <span className="kd-file-counts">
+          {adds > 0 && <span data-kind="add">+{adds}</span>}
+          {dels > 0 && <span data-kind="del">−{dels}</span>}
+        </span>
+      </button>
     </div>
   );
 }

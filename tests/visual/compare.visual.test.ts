@@ -25,7 +25,7 @@ import {
   scrolledHello,
   yoursHello,
 } from "./cart.js";
-import { beforeCoordinator, COORDINATE_GOAL } from "./coordinator-data.js";
+import { beforeCoordinator, briefedSessions, COORDINATE_GOAL, proposesSessions } from "./coordinator-data.js";
 import { brokenLabels } from "./labels.js";
 import { fourPulls, missingList, orderDiffs, pullList, readingList } from "./pull-list-data.js";
 import { settingsStub } from "./settings-bridge.js";
@@ -1327,6 +1327,32 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: beforeCoordinator,
   },
   {
+    board: "CO-proposes",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Start 3 sessions" }).waitFor();
+      await p.getByText("on Opus 5.5 · high").waitFor();
+    },
+    // Read as the page opens, so the card has waited a minute.
+    get data() {
+      return proposesSessions();
+    },
+  },
+  {
+    board: "CO-session",
+    keys: ["Meta+2"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Coordinator · brief" }).waitFor();
+      // A row counts from when the window saw its session start, so the clock moves on rather than the data back.
+      await p.clock.fastForward("17:02");
+      await p.getByText("Working · 17m").first().waitFor();
+    },
+    // Read as the page opens, so the turn starts with the window.
+    get data() {
+      return briefedSessions(Date.now());
+    },
+  },
+  {
     board: "PN-menu",
     keys: ["Meta+n"],
     open: async (p) => {
@@ -1601,6 +1627,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await startReview(p);
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
       await p.getByText(/^Reviewing · 0 of 5 files/).waitFor();
+      await p.locator(".kd-review-row .kd-code").first().waitFor();
     },
     data: { ...reviewData, review: reviewSession },
   },
@@ -1986,7 +2013,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "V-Review",
     // Account header, the board's session, then its Review tab.
     keys: ["Meta+3", "Meta+Shift+r"],
-    open: (p) => p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).waitFor(),
+    open: (p) => p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).locator(".kd-code").first().waitFor(),
     data: { past, sessions, waiting: [], inbox: { state: "signed-out" }, diffs },
   },
   {
@@ -2107,6 +2134,11 @@ describe.each([
       });
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
+      // The CO boards were drawn with a wider sidebar than the usual one, and some of them a while after the window opened.
+      if (board.startsWith("CO-")) {
+        await page.clock.install();
+        await page.addInitScript(() => localStorage.setItem("moonvane.size.sidebar", "256"));
+      }
       await page.addInitScript(installBridge, data);
       await page.goto(url);
       await windowReady(page);

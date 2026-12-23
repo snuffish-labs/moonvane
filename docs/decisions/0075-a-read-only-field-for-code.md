@@ -30,7 +30,7 @@ a budget of 1,660 kB.
 - **What stands between the lines isn't editable**, so the browser steps over it.
 - **Numbers, signs and the + are drawn by the style, not elements**, so the cursor never goes into them. The words
   *added* and *removed* are said through the drawn text's alternative.
-- **Split view opens one of its sides at a time** ([decision 0076](0076-split-opens-one-side.md)), since its two sides run
+- **Split view opens one of its sides at a time** ([decision 0077](0077-split-opens-one-side.md)), since its two sides run
   through each other in the page.
 - **A whole file is the same kind of field**: the peek's code and a code block opened large (`whole-file.ts`). Its far
   lines are drawn only as they come near, so its cursor is kept as a line and a column. A code block inside a reply stays

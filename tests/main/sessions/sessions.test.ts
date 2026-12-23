@@ -286,6 +286,18 @@ describe("Sessions", () => {
     expect(lists.at(-1)).toMatchObject([{ state: "running" }]);
   });
 
+  it("says something to a running session only, with who says it", async () => {
+    const { sessions, last } = setup();
+    const by = { who: "coordinator", label: "brief" } as const;
+    const started = sessions.start("/work/a", null);
+    expect(sessions.say("1", "Fix the date filter.", by)).toBe(false);
+    last().ready();
+    await started;
+    expect(sessions.say("1", "Fix the date filter.", by)).toBe(true);
+    expect(sessions.say("9", "Fix the date filter.", by)).toBe(false);
+    expect(last().posted).toEqual([{ msg: { type: "say", text: "Fix the date filter.", by } }]);
+  });
+
   it("parses HostMsg once per message, reports badMessage for malformed payloads, and drops stale-child messages", async () => {
     const { sessions, forked, exited, messages, badMessages } = setup();
     const started = sessions.start("/work/a", null);
@@ -527,6 +539,7 @@ describe("Sessions", () => {
         item: null,
         coordinator: null,
         startedBy: null,
+        brief: null,
       },
     ]);
   });
@@ -661,6 +674,7 @@ describe("Sessions", () => {
         item: null,
         coordinator: null,
         startedBy: null,
+        brief: null,
       },
     ]);
     sessions.rename("1", " ");
@@ -924,6 +938,7 @@ describe("Sessions", () => {
       item: null,
       coordinator: null,
       startedBy: null,
+      brief: null,
     }));
     const back = sessions.bringBack(saved);
     // One batched changed event for all N restored sessions, not N separate notifications.
@@ -982,6 +997,7 @@ describe("Sessions", () => {
       item: null,
       coordinator: null,
       startedBy: null,
+      brief: null,
     }));
     const back = sessions.bringBack(saved);
     expect(lists).toHaveLength(1);
@@ -1180,8 +1196,10 @@ describe("starting from a handoff", () => {
     const coordinator = sessions.start("/work/a", null, null, "Coordinator · a", null, null, null, picks);
     for (const p of forked) p.ready();
     const by = await coordinator;
-    await expect(sessions.startFor("1", "/trees/a", "Dates")).rejects.toThrow("Session 1 is not a coordinator");
-    const started = sessions.startFor(by, "/trees/a", "Dates");
+    await expect(sessions.startFor("1", "/trees/a", "Dates", "Fix the dates.")).rejects.toThrow(
+      "Session 1 is not a coordinator",
+    );
+    const started = sessions.startFor(by, "/trees/a", "Dates", "Fix the dates.");
     last().ready();
     const id = await started;
     expect(starts[2]).toMatchObject({ mode: "auto", model: "opus", coordinator: false, startedByCoordinator: true });
@@ -1203,11 +1221,45 @@ describe("starting from a handoff", () => {
     expect(next.starts.map((s) => s.startedByCoordinator)).toEqual([false, true]);
   });
 
+  it("says a session its coordinator's brief at each start until Claude Code keeps its conversation", async () => {
+    const { sessions, last } = setup();
+    const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
+    last().ready();
+    const said = [{ msg: { type: "say", text: "Fix the dates.", by: { who: "coordinator", label: "brief" } } }];
+    const started = sessions.startFor(await coordinator, "/trees/a", "Dates", "Fix the dates.");
+    expect(last().posted).toEqual([]);
+    last().emit("exit", 1);
+    await expect(started).rejects.toThrow();
+    expect(sessions.open()).toMatchObject([{ brief: null }, { brief: "Fix the dates." }]);
+
+    // Its first process never ran, so the next launch says it.
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    const p = next.last();
+    p.ready();
+    expect(p.posted).toEqual(said);
+    // Claude Code hadn't begun when that one ended.
+    const again = next.sessions.restart("2");
+    await new Promise((r) => setImmediate(r));
+    next.last().ready();
+    await again;
+    expect(next.last()).not.toBe(p);
+    expect(next.last().posted).toEqual(said);
+
+    next.last().emit("message", { type: "session", id: "1a2b3c4d-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    expect(next.sessions.open()).toMatchObject([{ brief: null }, { brief: null }]);
+    const resumed = next.sessions.restart("2");
+    await new Promise((r) => setImmediate(r));
+    next.last().ready();
+    await resumed;
+    expect(next.last().posted).toEqual([]);
+  });
+
   it("leaves a coordinator's sessions ordinary ones once it is archived", async () => {
     const { sessions, forked, last } = setup();
     const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
     last().ready();
-    const started = sessions.startFor(await coordinator, "/trees/a", "Dates");
+    const started = sessions.startFor(await coordinator, "/trees/a", "Dates", "Fix the dates.");
     last().ready();
     const id = await started;
     await sessions.archive(await coordinator);

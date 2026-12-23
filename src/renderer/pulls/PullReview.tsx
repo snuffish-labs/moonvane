@@ -49,6 +49,7 @@ import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
 import { draftsKey, type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
+import { useFileOrder } from "./file-order.js";
 import { type Place, useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
 import { useMotions } from "./motions.js";
@@ -97,6 +98,11 @@ const REMOVED_BETWEEN =
   "This line was removed between two pushes, so Azure DevOps would put the comment somewhere else. Comment on a line beside it, or show all changes first.";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+const NO_CHAPTERS: Chapter[] = [];
+/** What Files goes by in Claude's order; null without a read. One kept from before reads had chapters still orders them. */
+const suggestedOf = ({ firstRead }: InboxPull) =>
+  firstRead?.state === "read" ? (firstRead.read.chapters ?? NO_CHAPTERS) : null;
 
 /** The head each review first opened at in this window: what was pushed after it is new to you. */
 const openedAt = new Map<string, string | null>();
@@ -535,7 +541,9 @@ export function PullReview({
   );
   const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
   const lensOf = useChapters(chapters, files, () => focusReview());
-  const { lens, listed } = lensOf;
+  const { lens } = lensOf;
+  const order = useFileOrder(root, lensOf.listed, suggestedOf(pull));
+  const listed = order.files;
   const peek = usePeek({
     root,
     pull: { organization, repositoryId, id },
@@ -825,13 +833,16 @@ export function PullReview({
     <Walkthrough
       pull={pull}
       files={listed}
-      chapters={chapters}
-      at={lensOf.at}
+      chapters={order.chapters}
+      onFolders={order.onFolders}
+      turned={order.turned}
+      onTurn={order.onTurn}
+      at={lensOf.openAt}
       onAt={lensOf.setAt}
       isViewed={(f) => isViewed(viewed, f)}
+      isChanged={(f) => isChanged(viewed, f)}
       onToggle={toggle}
       suggested={suggestions.paths}
-      seen={seen}
       split={split}
       onSplit={setSplit}
       narrowed={narrowedBy(lensOf.chapter, range, pull.target, () => setRange(null))}

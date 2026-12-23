@@ -1,6 +1,6 @@
 // Native mountSessionView: renders MoonVane's session view + Starting overlay for one SessionClient into a stage node.
 
-import type { ImageInput } from "@moonvane/core/protocol";
+import type { ImageInput, StartAnswer } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
@@ -8,6 +8,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { bridge } from "../bridge.js";
 import { useAttachments } from "../chat/images.js";
+import { saidBy } from "../chat/said.js";
 import { type SurfaceLinks, SurfaceLinksContext } from "../chat/surface-links.js";
 import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
 import { type PanelRange, shareOfParent, usePanelSize, useWidth } from "../panel-size.js";
@@ -160,7 +161,7 @@ function MountedSession({
   const history = useMemo(() => {
     const out: string[] = [];
     for (const m of snap.messages) {
-      if (m.role !== "user") continue;
+      if (m.role !== "user" || saidBy(m)) continue;
       const text = extractText(m);
       // A click or reply on a surface is DSL the user never wrote.
       if (!text || parseSurfaceChatMessage(text)) continue;
@@ -184,7 +185,11 @@ function MountedSession({
         return;
       }
       const images: ImageInput[] = attachments.take().map((a) => ({ mimeType: a.mimeType, data: a.data }));
-      client.sendChat(text, images);
+      // A proposal has no Deny: what you write instead turns it down, and goes in once its turn has stopped.
+      const [card] = client.getSnapshot().state.cards;
+      const instead = card?.kind === "proposal" && !card.starting;
+      client.sendChat(text, images, instead);
+      if (instead) client.send({ type: "interrupt" });
       setDraft("");
     },
     [attachments, client],
@@ -206,6 +211,17 @@ function MountedSession({
     }),
     [sessionId, surfaceSnap.stage, surfaceSnap.pinned],
   );
+
+  // To main and not to the session, which can't start others.
+  const startProposal = (id: string, answer: StartAnswer) => {
+    setAttachError(null);
+    bridge()
+      .needsYou.answer(sessionId, { type: "answer", id, answer })
+      .then(
+        (took) => !took && setAttachError("Nothing started from here: the proposal was already started or closed."),
+        (err: unknown) => setAttachError(`Nothing started: ${err instanceof Error ? err.message : String(err)}`),
+      );
+  };
 
   const list = snap.state.subagents;
   const subagents = useMemo(
@@ -264,8 +280,9 @@ function MountedSession({
                     live && !snap.state.busy
                       ? (m) => {
                           client.send({ type: "rewind", messageId: m.id });
-                          // A click or reply on a surface is DSL the user never wrote, so there is nothing to edit.
-                          if (parseSurfaceChatMessage(extractText(m))) return;
+                          // The coordinator's words would go out as the user's, and a click or reply on a surface is
+                          // DSL the user never wrote, so there is nothing to edit.
+                          if (saidBy(m) || parseSurfaceChatMessage(extractText(m))) return;
                           // A stored message has only a placeholder for each image.
                           const words = m.parts.filter((p) => p.type !== "text" || p.content !== "[image]");
                           setDraft(extractText({ ...m, parts: words }));
@@ -297,7 +314,10 @@ function MountedSession({
                   },
                   focusSignal,
                   cards: snap.state.cards,
-                  answer: (id, answer) => client.send({ type: "answer", id, answer }),
+                  answer: (id, answer) => {
+                    if ("start" in answer) startProposal(id, answer);
+                    else client.send({ type: "answer", id, answer });
+                  },
                   subagents: { ...subagents, noteSent: snap.state.noteSent, overlay: (children) => children },
                 })}
               </SurfaceLinksContext.Provider>

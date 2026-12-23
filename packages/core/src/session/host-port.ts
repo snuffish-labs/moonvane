@@ -11,6 +11,9 @@ import {
   coordinatedMsgOf,
   feedMsgOf,
   type HostMsg,
+  proposedMsgOf,
+  sayMsgOf,
+  startedMsgOf,
   surfaceReplyMsgOf,
 } from "../protocol.js";
 import { SESSION_CAPS } from "./caps.js";
@@ -40,6 +43,19 @@ function isPlan(data: unknown): boolean {
 
 function isTab(data: unknown): boolean {
   return typeof data === "object" && data !== null && (data as Record<string, unknown>).type === "tab";
+}
+
+/** Takes what main sends for what the host asked it, a surface's feed or a coordinator's tool; false for anything else. */
+function takesAnswer(hub: SessionHub, data: unknown): boolean {
+  const feed = feedMsgOf(data);
+  if (feed) hub.mainFeeds.answer(feed);
+  const coordinated = coordinatedMsgOf(data);
+  if (coordinated) hub.coordinatorCalls.answer(coordinated);
+  const proposed = proposedMsgOf(data);
+  if (proposed) hub.propose(proposed);
+  const started = startedMsgOf(data);
+  if (started) hub.cards.started(started.id, started.start);
+  return [feed, coordinated, proposed, started].some((msg) => msg !== null);
 }
 
 /** Attaches one Electron renderer window tab to `hub` over a transferred `MessagePort`. */
@@ -72,7 +88,7 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 /**
  * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
  * and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `CoordinatedMsg`,
- * `ContextMsg` and `plan` messages.
+ * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg` and `plan` messages.
  */
 export function connectHostPort(
   hub: SessionHub,
@@ -102,14 +118,10 @@ export function connectHostPort(
       hub.handle(client, msg);
       return;
     }
-    const feed = feedMsgOf(e.data);
-    if (feed) {
-      hub.mainFeeds.answer(feed);
-      return;
-    }
-    const coordinated = coordinatedMsgOf(e.data);
-    if (coordinated) {
-      hub.coordinatorCalls.answer(coordinated);
+    if (takesAnswer(hub, e.data)) return;
+    const say = sayMsgOf(e.data);
+    if (say) {
+      hub.say(say.text, say.by);
       return;
     }
     if (isPlan(e.data)) {
