@@ -80,6 +80,7 @@ describe("diffSince", () => {
     expect(files.get("new.png")).not.toHaveProperty("oldBlob");
     expect(files.get("a.txt")).not.toHaveProperty("oldBlob");
     await expect(blobBase64(cwd, "HEAD:a.png")).rejects.toThrow("Not a git blob id");
+    await expect(blobBase64(cwd, "1".repeat(40))).rejects.toThrow(/fatal: .*1{40}/);
   });
 
   it("counts untracked files as added and leaves ignored ones out", async () => {

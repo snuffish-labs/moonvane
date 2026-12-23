@@ -68,7 +68,9 @@ export function git(
       ["-C", cwd, "-c", "core.quotePath=false", ...args],
       { encoding, maxBuffer: MAX_OUTPUT, env: env ? { ...process.env, ...env } : process.env },
       (err, out, stderr) => {
-        if (err) reject(new Error(`git ${args[0]} failed in ${cwd}: ${stderr.trim() || err.message}`));
+        // execFile encodes both streams alike, and git's reason is text whatever the output is.
+        const why = Buffer.from(stderr, encoding).toString().trim();
+        if (err) reject(new Error(`git ${args[0]} failed in ${cwd}: ${why || err.message}`));
         else resolve(out);
       },
     );
