@@ -2,13 +2,20 @@
 
 import type {
   Builds,
+  FoundItem,
+  FoundWork,
   SprintCategory,
   SprintFound,
   SprintName,
   SprintSize,
   SprintWork,
+  StandUp,
+  TaskSuggestion,
   Team,
+  Teammate,
   TokenRights,
+  Work,
+  WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
 
 const DAY = 24 * 3_600_000;
@@ -170,7 +177,7 @@ export const SIZES: Record<string, SprintSize> = {
 };
 
 /** The failed build of boards needs-you-build, my-build-failed and follow-fix. */
-export const failedBuild = (now: number): Builds => ({
+export const failedBuild = (now: number, items: number[] = []): Builds => ({
   state: "synced",
   at: new Date(now).toISOString(),
   failures: [],
@@ -187,7 +194,7 @@ export const failedBuild = (now: number): Builds => ({
         repository: "api",
         id: 5,
         pipeline: "refunds",
-        items: [],
+        items,
         pull: 1468,
       },
       branch: "feature/9052-mask-logs",
@@ -215,4 +222,209 @@ export const failedBuild = (now: number): Builds => ({
       },
     },
   ],
+});
+
+/** Boards sprint-board-scrum and sprint-board-custom: the same sprint with the columns of another process. */
+export function withColumns(found: SprintFound, names: Record<Step, string>, extra: string[] = []): SprintFound {
+  if (!found.sprint) throw new Error("No sprint to give other columns");
+  const renamed = new Map(Object.entries(STATES).map(([step, { state }]) => [state, names[step as Step]]));
+  const all = [...new Set([names.t, names.d, ...extra, names.r, names.x])];
+  return {
+    ...found,
+    sprint: {
+      ...found.sprint,
+      columns: all.map((name) => ({ name, done: name === names.x })),
+      items: found.sprint.items.map((i) => ({
+        ...i,
+        tasks: i.tasks.map((t) => ({
+          ...t,
+          state: renamed.get(t.state) ?? t.state,
+          column: renamed.get(t.state) ?? null,
+        })),
+      })),
+    },
+  };
+}
+
+type Other = [id: number, type: "User Story" | "Bug", title: string, who: Person | null, category: SprintCategory];
+/** Another sprint of the team, with items that have no tasks here. */
+function other(now: number, id: string, rows: Other[], missing: Record<number, "tasks" | "criteria"> = {}) {
+  const found = sprint51(now);
+  const name = found.sprints.find((s) => s.id === id);
+  if (!name) throw new Error(`No sprint ${id}`);
+  const states = { proposed: "New", inProgress: "Active", resolved: "In review", finished: "Closed" };
+  return {
+    ...found,
+    sprint: {
+      ...name,
+      days: { gone: name.when === "past" ? 10 : 0, all: 10 },
+      stillBefore: new Date(now - 3 * DAY).toISOString().slice(0, 10),
+      columns: [],
+      items: rows.map(([number, type, title, who, category]) => ({
+        ...{ id: number, type, title, state: states[category], category, blocked: false, column: null },
+        assigned: who && { name: PEOPLE[who], me: who === "SN" },
+        changed: new Date(now - 5 * DAY).toISOString(),
+        url: `https://dev.azure.com/shop/shop/_workitems/edit/${number}`,
+        epic: null,
+        tasks: [],
+        ...(name.when === "coming" && { missing: missing[number] ?? null }),
+      })),
+    },
+  } satisfies SprintFound;
+}
+
+/** Board sprint-previous. */
+export const sprint50 = (now: number) =>
+  other(now, "s50", [
+    [8921, "User Story", "Pick a delivery day at checkout", "ED", "finished"],
+    [8934, "User Story", "Payment pending, from checkout to support", "SN", "inProgress"],
+    [8940, "Bug", "Discount is taken twice on returned orders", "JB", "finished"],
+    [8902, "User Story", "Payouts in the ledger", "AL", "finished"],
+    [8977, "User Story", "Refund part of an order from the admin", "MR", "inProgress"],
+  ]);
+
+/** Boards sprint-next and item-split. */
+export const sprint52 = (now: number) =>
+  other(
+    now,
+    "s52",
+    [
+      [9063, "User Story", "Pay with a gift card and a card in the same order", null, "proposed"],
+      [9056, "User Story", "Merchants choose which currencies they show", null, "proposed"],
+      [9060, "User Story", "Tell the customer when a saved card is about to expire", "JB", "proposed"],
+      [
+        9058,
+        "Bug",
+        "Two receipts are sent when the payment page is reloaded at exactly the wrong moment",
+        "MR",
+        "proposed",
+      ],
+      [9049, "User Story", "Export refunds for accounting", "AL", "proposed"],
+    ],
+    { 9063: "tasks", 9056: "criteria" },
+  );
+
+/** Board item-split. */
+export const SPLIT: TaskSuggestion = {
+  tasks: [
+    { title: "Read the gift card’s balance at checkout", hours: 3 },
+    { title: "Take the gift card first, then the rest from the card", hours: 6 },
+    { title: "Give both back when the order is refunded", hours: 5 },
+    { title: "Show both payments on the receipt", hours: 2 },
+    { title: "Test: the card is declined after the gift card is used", hours: 3 },
+    { title: "Tell support how a split refund looks", hours: 1 },
+  ],
+  like: [9012],
+};
+export const TEAMMATES: Teammate[] = Object.entries(PEOPLE).map(([id, name]) => ({ id, name }));
+
+const mine =
+  (id: number, type: string, title: string, days: number, over: Partial<WorkItemRow> = {}) =>
+  (now: number): WorkItemRow => ({
+    ...{ organization: "shop", project: "Payments", id, type, title, state: "Active", category: "inProgress" },
+    sprint: "Payments\\Sprint 51",
+    changed: new Date(now - days * DAY).toISOString(),
+    url: `https://dev.azure.com/shop/Payments/_workitems/edit/${id}`,
+    ...over,
+  });
+const TODO = { state: "To do", category: "proposed" } as const;
+const MINE = [
+  mine(9012, "User Story", "Retry declined card payments before the order is cancelled", 0),
+  mine(9052, "Bug", "Refund webhook writes the first six digits of the card to the log", 0),
+  mine(9106, "Task", "Stop retrying when the order is cancelled", 0, { state: "Doing" }),
+  mine(9108, "Task", "Email the customer when the last retry fails", 3, TODO),
+  mine(9163, "Task", "Test that fails when a log line holds card digits", 4, TODO),
+  mine(9170, "Task", "Text for the support guide", 2, { state: "In review", category: "resolved" }),
+  mine(8412, "Task", "Replace the old currency list", 47, { sprint: "Payments\\Sprint 46" }),
+  mine(8377, "Task", "Try the bank’s new sandbox", 63, { sprint: "Payments\\Sprint 44" }),
+];
+/** Boards my-work, my-untouched, my-build-failed and stand-up. */
+export const myWork = (now: number): Extract<Work, { state: "synced" }> => ({
+  ...{ state: "synced", at: new Date(now - 60_000).toISOString(), failures: [], error: null },
+  ...{ signInRefused: false, offline: false, next: null },
+  items: MINE.map((item) => item(now)),
+});
+
+/** Board stand-up. */
+export const standUp = (now: number): StandUp => ({
+  since: new Date(now - 3 * DAY).toISOString(),
+  text: {
+    did: "Finished the worker that charges a card again, and opened !1493. Masked card data on the refund webhook’s normal path.",
+    next: "Stop retries when an order is cancelled (Claude is on it), then the email for the last failed try. Fix the build on the card data bug.",
+    inTheWay: "Nothing.",
+  },
+  gaps: [],
+});
+
+type Found = [
+  id: number,
+  type: "User Story" | "Bug",
+  title: string,
+  epic: string | null,
+  who: Person | null,
+  state: string,
+  sprint: number | null,
+  days: number,
+];
+const FOUND: Found[] = [
+  [9063, "User Story", "Pay with a gift card and a card in the same order", "Fewer lost orders", "AL", "New", null, 0],
+  [9062, "Bug", "Order list jumps to the top after a refund", "Refunds without support", "ED", "New", null, 0],
+  [9061, "User Story", "Search is slow for merchants with more than 100,000 orders", null, null, "New", null, 1],
+  [
+    9060,
+    "User Story",
+    "Tell the customer when a saved card is about to expire",
+    "Fewer lost orders",
+    "JB",
+    "Ready",
+    52,
+    1,
+  ],
+  [9056, "User Story", "Merchants choose which currencies they show", "Sell in more countries", null, "New", null, 3],
+  [
+    9052,
+    "Bug",
+    "Refund webhook writes the first six digits of the card to the log",
+    "Card data stays safe",
+    "SN",
+    "Active",
+    51,
+    0,
+  ],
+  [9049, "User Story", "Export refunds for accounting", "Refunds without support", "AL", "Ready", 52, 4],
+  [
+    9040,
+    "User Story",
+    "Move the monthly payout report to the new ledger",
+    "Accounting trusts our numbers",
+    "AL",
+    "Active",
+    51,
+    0,
+  ],
+  [
+    9012,
+    "User Story",
+    "Retry declined card payments before the order is cancelled",
+    "Fewer lost orders",
+    "SN",
+    "Active",
+    51,
+    0,
+  ],
+];
+/** Boards all-items, all-items-found and all-items-no-match. */
+export const foundWork = (now: number): FoundWork => ({
+  ...{ team, total: 214, old: 31, rest: [] },
+  items: FOUND.map(([id, type, title, epic, who, state, sprint, days]): FoundItem => {
+    const at = new Date(now - days * DAY).toISOString();
+    return {
+      ...{ organization: "shop", project: "shop", id, type, title, state, created: at, changed: at },
+      category: state === "Active" ? "inProgress" : "proposed",
+      assigned: who && { name: PEOPLE[who], ...(who === "SN" && { you: true as const }) },
+      sprint: sprint ? `shop\\Sprint ${sprint}` : "shop",
+      parent: epic === null ? null : { id: 8800, title: epic },
+      url: `https://dev.azure.com/shop/shop/_workitems/edit/${id}`,
+    };
+  }),
 });

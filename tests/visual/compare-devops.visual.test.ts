@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import type { SprintFound, TokenRights } from "@moonvane/azure-devops/protocol";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -7,7 +8,21 @@ import { draftOfFix } from "../../src/renderer/devops/start/item-draft.js";
 import { messageWith } from "../../src/renderer/devops/start/message.js";
 import { details } from "../renderer/devops/work-item-details.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
-import { failedBuild, MISSING, SIZES, sprint51, team } from "./devops-data.js";
+import {
+  failedBuild,
+  foundWork,
+  MISSING,
+  myWork,
+  SIZES,
+  SPLIT,
+  sprint50,
+  sprint51,
+  sprint52,
+  standUp,
+  TEAMMATES,
+  team,
+  withColumns,
+} from "./devops-data.js";
 import { FOLLOWS, HELLO, ITEMS, itemData, session, story, WAITS, work } from "./item-data.js";
 import { settingsStub } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
@@ -114,6 +129,46 @@ const followed = (name: string): BridgeData => {
 const toFollow = async (p: Page) => {
   await p.keyboard.press("Meta+1");
   await p.getByRole("button", { name: /^Send \d changes/ }).waitFor();
+};
+
+/** My work with a failed build, two old items and a session on one task. */
+const mine: BridgeData = {
+  ...base,
+  work: myWork(now),
+  builds: failedBuild(now, [9052]),
+  discussions: discussions(THREADS),
+  sprint: sprint51(now),
+  sessions: [
+    {
+      ...session("1", "Stop retries on cancel"),
+      item: { organization: "shop", project: "Payments", id: 9106, title: "Stop retrying when the order is cancelled" },
+    },
+  ],
+  standUp: standUp(now),
+};
+const mineReady = (p: Page) => p.getByRole("heading", { name: "Needs you, 1", exact: true }).waitFor();
+/** Opens a row of My work in place. */
+const toRow = (title: RegExp) => async (p: Page) => {
+  await p.getByRole("button", { name: title }).focus();
+  await p.keyboard.press("l");
+};
+const toBoard = async (p: Page) => {
+  await toSprint(p);
+  await p.getByRole("button", { name: /^Sprint: / }).waitFor();
+  await p.keyboard.press("b");
+  await p.locator(".kd-board").waitFor();
+};
+const inSprint = (sprint: SprintFound): BridgeData => ({ ...base, sprint, sprintSizes: SIZES });
+const atSprint = async (p: Page) => {
+  await toSprint(p);
+  await p.getByRole("button", { name: /^Sprint: / }).waitFor();
+};
+const all: BridgeData = { ...base, sprint: sprint51(now), found: foundWork(now) };
+const toAll = async (p: Page, words = "", found?: RegExp) => {
+  await p.getByRole("tab", { name: "All items" }).click();
+  if (!found) return;
+  await p.getByRole("textbox", { name: "Find by words or number" }).fill(words);
+  await p.getByRole("heading", { name: found }).waitFor();
 };
 
 /** Each board, what the window is given to show it, and the way there from DevOps. `as` tells two builds of one board apart. */
@@ -330,6 +385,138 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
   { board: "follow-merged", data: followed("follow-merged"), open: toFollow },
   { board: "start", data: { ...items, starts: { ...session("9", ""), cwd } }, open: toStart },
   { board: "start-no-folder", data: items, open: toStart },
+  { board: "my-work", data: mine, open: mineReady },
+  { board: "my-build-failed", data: mine, open: toRow(/^Refund webhook writes/) },
+  { board: "my-untouched", data: mine, open: toRow(/^Replace the old currency list/) },
+  {
+    board: "stand-up",
+    data: mine,
+    open: async (p) => {
+      await mineReady(p);
+      await p.keyboard.press("u");
+      await p
+        .getByRole("dialog", { name: "Stand-up" })
+        .getByText(/^Finished the worker/)
+        .waitFor();
+    },
+  },
+  {
+    board: "error",
+    data: { ...mine, work: { ...myWork(now), error: "Azure DevOps answered 503 Service Unavailable for /shop" } },
+    open: (p) => p.getByText(/503/).waitFor(),
+  },
+  {
+    board: "palette",
+    data: mine,
+    open: async (p) => {
+      await mineReady(p);
+      await p.keyboard.press("Meta+k");
+      await p.locator(".kd-palette-find").fill("#90");
+      await p.getByRole("option", { name: /#?9012/ }).waitFor();
+    },
+  },
+  {
+    board: "sprint",
+    data: inSprint(sprint51(now)),
+    open: async (p) => {
+      await atSprint(p);
+      await p.keyboard.press("l");
+    },
+  },
+  {
+    board: "sprint-mine",
+    data: inSprint(sprint51(now)),
+    open: async (p) => {
+      await atSprint(p);
+      await p.getByText("Mine", { exact: true }).click();
+    },
+  },
+  { board: "sprint-board", data: inSprint(sprint51(now)), open: toBoard },
+  {
+    board: "sprint-board-move",
+    data: {
+      ...inSprint(sprint51(now)),
+      items: { 90402: { ...ITEMS["item-task"], id: 90402 } },
+      states: itemData.states ?? [],
+      sprints: itemData.sprints ?? [],
+    },
+    open: async (p) => {
+      await toBoard(p);
+      await p.locator(".kd-board .kd-list-title").first().focus();
+      await p.keyboard.press("m");
+      await p.getByRole("menuitem").first().waitFor();
+    },
+  },
+  {
+    board: "sprint-board-scrum",
+    data: inSprint(withColumns(sprint51(now), { t: "To Do", d: "In Progress", r: "In Progress", x: "Done" })),
+    open: toBoard,
+  },
+  {
+    board: "sprint-board-custom",
+    data: inSprint(withColumns(sprint51(now), { t: "To do", d: "Doing", r: "Review", x: "Done" }, ["Test"])),
+    open: toBoard,
+  },
+  { board: "sprint-previous", data: inSprint(sprint50(now)), open: atSprint },
+  { board: "sprint-next", data: inSprint(sprint52(now)), open: atSprint },
+  {
+    board: "sprint-view-menu",
+    data: inSprint(sprint51(now)),
+    open: async (p) => {
+      await atSprint(p);
+      await p.keyboard.press("v");
+      await p.getByRole("menu", { name: "View" }).waitFor();
+    },
+  },
+  {
+    board: "sprint-empty",
+    data: { ...base, sprint: { ...sprint51(now), sprint: { ...sprint52(now).sprint, items: [] } } },
+    open: atSprint,
+  },
+  { board: "sprint-none", data: { ...base, sprint: noSprint }, open: toSprint },
+  {
+    board: "item-split",
+    data: {
+      ...inSprint(sprint52(now)),
+      items: { 9063: { ...ITEMS.item, id: 9063 } },
+      split: SPLIT,
+      teammates: TEAMMATES,
+    },
+    open: async (p) => {
+      await atSprint(p);
+      await p.getByRole("button", { name: /^Pay with a gift card/ }).focus();
+      await p.keyboard.press("t");
+      await p.getByRole("dialog").getByRole("textbox").nth(5).waitFor();
+    },
+  },
+  {
+    board: "offline",
+    data: {
+      ...base,
+      sprintOffline: { at: new Date(now - 60 * 60_000).toISOString(), read: sprint51(now) },
+    },
+    open: atSprint,
+  },
+  { board: "all-items", data: all, open: (p) => toAll(p) },
+  { board: "all-items-found", data: all, open: (p) => toAll(p, "refund", /with “refund”/) },
+  { board: "all-items-no-match", data: all, open: (p) => toAll(p, "voucher", /with “voucher”/) },
+];
+
+/** The boards of Settings › Accounts: what differs from the stub's sign-in, the team followed, and a text to wait for. */
+const HAS: TokenRights = { ...MISSING, workItems: "has" };
+const contoso = { ...team, organization: "contoso" };
+const CONNECT = [
+  { board: "connect", account: { rights: HAS }, follows: contoso, ready: "✓ Has it" },
+  { board: "connect-first", account: { state: "signed-out" }, follows: null, ready: "Personal access token" },
+  { board: "connect-team", account: { rights: HAS }, follows: null, ready: "✓ Has it" },
+  {
+    board: "connect-expired",
+    account: { state: "error", via: "token", error: "Azure DevOps says the token ran out" },
+    follows: contoso,
+    ready: "Azure DevOps says the token ran out",
+  },
+  // The rights of a token for one organization, one of them missing.
+  { board: "connect-missing", account: { rights: MISSING }, follows: contoso, ready: "✗ Missing" },
 ];
 
 beforeAll(async () => {
@@ -370,6 +557,7 @@ describe.each(["mocha", "latte"] as const)("the DevOps boards beside the build i
       reducedMotion: "reduce",
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
     });
+    page.setDefaultTimeout(10_000);
     page.on("pageerror", (e) => errors.push(e.message));
     return page;
   };
@@ -395,23 +583,26 @@ describe.each(["mocha", "latte"] as const)("the DevOps boards beside the build i
     60_000,
   );
 
-  it("writes connect-missing beside its board", async () => {
-    const errors: string[] = [];
-    const page = await newPage(errors);
-    await page.addInitScript(settingsStub);
-    // The stub's sign-in has the rights of a token for one organization, one of them missing.
-    await page.addInitScript(`(() => {
-      const { settings } = window.moonvane;
-      const account = settings.devOps.account;
-      settings.devOps.account = async () => ({ ...(await account()), rights: ${JSON.stringify(MISSING)} });
-      const onChange = settings.onChange;
-      settings.onChange = (fn) => onChange((now) => fn({ ...now, team: ${JSON.stringify({ ...team, organization: "contoso" })} }));
-    })()`);
-    await page.goto(new URL("settings.html", url).href);
-    await page.evaluate("document.fonts.ready");
-    await page.getByRole("button", { name: "Accounts", exact: true }).click();
-    await page.getByText("✗ Missing").waitFor();
-    await write(page, "connect-missing", "connect-missing");
-    expect(errors).toEqual([]);
-  }, 60_000);
+  it.each(CONNECT)(
+    "writes $board beside its board",
+    async ({ board, account, follows, ready }) => {
+      const errors: string[] = [];
+      const page = await newPage(errors);
+      await page.addInitScript(settingsStub);
+      await page.addInitScript(`(() => {
+        const { settings } = window.moonvane;
+        const account = settings.devOps.account;
+        settings.devOps.account = async () => ({ ...(await account()), ...${JSON.stringify(account)} });
+        const onChange = settings.onChange;
+        settings.onChange = (fn) => onChange((now) => fn({ ...now, team: ${JSON.stringify(follows)} }));
+      })()`);
+      await page.goto(new URL("settings.html", url).href);
+      await page.evaluate("document.fonts.ready");
+      await page.getByRole("button", { name: "Accounts", exact: true }).click();
+      await page.getByText(ready).first().waitFor();
+      await write(page, board, board);
+      expect(errors).toEqual([]);
+    },
+    60_000,
+  );
 });
