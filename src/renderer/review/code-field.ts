@@ -229,9 +229,9 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
     const file = article.current;
     if (!file) return;
     const first = firstRow(file);
-    const [came, went] = [first && !had.current, !first && had.current];
+    const [came, went] = [!had.current, !first && had.current];
     had.current = first !== null;
-    if (came && document.activeElement === file) putCursor(first);
+    if (first && came && document.activeElement === file) putCursor(first);
     // The lines went with the cursor in them, as V folds the file it is in: the file has the focus for the next key.
     if (went && at.current && document.activeElement === document.body) file.focus({ preventScroll: true });
     if (went) at.current = null;

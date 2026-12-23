@@ -44,7 +44,8 @@ async function pixel(page: Page, at: { x: number; y: number }): Promise<string> 
 async function groundOf(line: Locator, x: number) {
   const box = await line.first().locator(".kd-diff-code").boundingBox();
   if (!box) throw new Error("The line isn't shown");
-  return { x: box.x + (x < 0 ? box.width + x : x), y: box.y + 2 };
+  // A ground's edge is drawn on the nearest whole pixel.
+  return { x: Math.round(box.x) + (x < 0 ? box.width + x : x), y: box.y + 2 };
 }
 
 /** The boards' own pixels. */
@@ -66,12 +67,12 @@ describe.each(["mocha", "latte"] as const)("the diff's states beside their board
     const line = lineWith(article, "_log = log;");
     const name = await placeOf(line, "_log");
     await page.mouse.move(name.x, name.y);
-    const number = line.locator(".kd-diff-no").last();
+    const number = line.locator(".kd-diff-line");
     expect({
       line: await pixel(page, await groundOf(line, -8)),
       name: await pixel(page, { x: name.left + 1, y: name.top + 1 }),
       guide: await pixel(page, await groundOf(lineWith(article, "}").first(), 0)),
-      number: await number.evaluate((el) => getComputedStyle(el).color),
+      number: await number.evaluate((el) => getComputedStyle(el, "::after").color),
     }).toEqual(GROUNDS[mode].hover);
     await compare(page, "DX-hover", mode);
     await page.close();

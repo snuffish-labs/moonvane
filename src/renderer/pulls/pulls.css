@@ -1318,7 +1318,7 @@
   background: var(--pick-surface);
 }
 .kd-threads-lines > [data-here] .kd-diff-line[data-kind="ctx"] {
-  --diff-state: var(--fg);
+  --line-number: var(--fg);
 }
 .kd-threads-settle {
   display: flex;

@@ -497,7 +497,6 @@
 .kd-review-row .kd-diff-code {
   min-height: var(--diff-row);
   background-image: repeating-linear-gradient(to right, var(--indent-guide) 0 var(--rule), transparent var(--rule) 4ch);
-  background-origin: content-box;
   background-repeat: no-repeat;
   background-size: var(--guides) 100%;
 }
@@ -505,14 +504,14 @@
 /* The line under the pointer, and the name the pointer is on, answer at once and never fade: a sweep down the file must
    not smear. */
 .kd-review-row:hover .kd-diff-line {
-  --line-band: var(--line-hover);
+  --band: var(--line-hover);
 }
 .kd-review-row:hover .kd-diff-line[data-kind="ctx"] {
   --line-number: var(--fg-2);
 }
 /* The line the cursor is on is a step stronger, so the two never read as one. */
 .kd-review-row[data-cursor] .kd-diff-line {
-  --line-band: var(--line-cursor);
+  --band: var(--line-cursor);
 }
 .kd-review-row[data-cursor] .kd-diff-line[data-kind="ctx"] {
   --line-number: var(--fg);
@@ -539,7 +538,6 @@
   position: absolute;
   top: 0;
   left: 0;
-  z-index: var(--z-raised);
   width: var(--space-4);
   height: var(--diff-row);
   padding: 0;
@@ -561,7 +559,6 @@
   content: "+" / "";
   position: absolute;
   left: 0;
-  z-index: var(--z-raised);
   width: var(--space-4);
   color: var(--accent);
   font: 600 var(--text-sm) / var(--diff-row) var(--font-mono);

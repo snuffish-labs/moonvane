@@ -504,30 +504,32 @@ button.kd-session-clash:focus-visible {
   align-items: start;
   min-height: var(--diff-row);
   padding-left: var(--space-4);
-  /* The line's bar, over the band that a line under the pointer or the cursor takes (--line-band, in a review). */
-  box-shadow: inset var(--diff-bar) 0 var(--diff-state, transparent), inset 0 0 0 100vmax var(--line-band, transparent);
   font: 400 var(--text-base) / var(--diff-row) var(--font-mono);
   font-variant-ligatures: none;
   color: var(--fg);
+  /* The state's bar, then a band over the line's ground. */
+  box-shadow:
+    inset var(--diff-bar) 0 var(--bar, transparent),
+    inset 0 0 0 100vmax var(--band, transparent);
 }
 .kd-diff-line[data-kind="add"] {
-  --diff-state: var(--done);
   --diff-sign: "+";
   --diff-word: "added: ";
   background: var(--added-surface);
+  --bar: var(--done);
 }
 .kd-diff-line[data-kind="del"] {
-  --diff-state: var(--error);
   --diff-sign: "−";
   --diff-word: "removed: ";
   background: var(--removed-surface);
+  --bar: var(--error);
 }
 /* The numbers and the sign are drawn, not text: a cursor and a selection never go into them. After the slash is what a
    screen reader hears for them. */
 .kd-diff-line::before,
 .kd-diff-line::after {
   grid-row: 1;
-  color: var(--diff-state, var(--line-number));
+  color: var(--bar, var(--line-number));
   text-align: right;
   white-space: pre;
 }
@@ -545,19 +547,15 @@ button.kd-session-clash:focus-visible {
 .kd-diff-line[data-whole-file] {
   background: none;
 }
-/* The session host's stylesheet gives every code element a chip's fill and padding; a diff line is the row itself.
-   Stretched, so the hairline between the gutter and the code runs the whole height of a line that wraps, or is empty.
-   The hairline is a step into the gutter, so it never touches a line's first letter. */
+/* The session host's stylesheet gives every code element a chip's fill and padding; a diff line is the row itself. */
 .kd-diff-code {
   grid-row: 1;
   grid-column: -2 / -1;
   align-self: stretch;
   overflow: hidden;
-  margin-left: calc(-1 * var(--space-1));
-  padding: 0 var(--space-3) 0 var(--space-1);
+  padding: 0 var(--space-3) 0 0;
   border-radius: 0;
   background: none;
-  box-shadow: inset var(--rule) 0 var(--line);
   font: inherit;
   white-space: pre;
 }
