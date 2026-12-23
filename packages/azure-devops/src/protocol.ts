@@ -53,7 +53,7 @@ export { NEXT_STEPS, newsOf } from "./pull-ask.js";
 export type { FixState, Unpushed } from "./pull-clones.js";
 export type { PullThread, ThreadStatus } from "./threads.js";
 export type { ViewedFile } from "./viewed.js";
-export type { Move, Moved, ReplyTo, Sent } from "./write.js";
+export type { Made, Move, Moved, NewTasks, ReplyTo, Sent } from "./write.js";
 export type { DevOpsAccount, DevOpsSignIn };
 
 /** Main asks for one read, of the pull requests, your work items or your discussions: how to sign in, and where to look. */
