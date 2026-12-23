@@ -79,6 +79,16 @@
   font: 600 var(--text-md) / var(--leading-base) var(--font-ui);
   overflow-wrap: anywhere;
 }
+/* Beside both buttons the words would keep a few letters to a line, so the buttons go under them. */
+@container kd-column (max-width: 360px) {
+  .kd-queued > li {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .kd-queued-text {
+    flex-basis: 100%;
+  }
+}
 
 .kd-composer-frame {
   display: flex;
@@ -232,8 +242,12 @@
       padding: var(--ring);
     }
     > .kd-queued > li {
+      flex-wrap: nowrap;
       padding: 0 0 0 var(--space-4);
       border-color: transparent;
+    }
+    .kd-queued-text {
+      flex-basis: 0;
     }
     .kd-queued-label {
       display: none;

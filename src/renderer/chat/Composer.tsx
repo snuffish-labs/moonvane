@@ -111,6 +111,8 @@ interface ComposerProps {
   queued: readonly { id: string; text: string }[];
   /** Send now on a queued message: it goes into the running turn instead of after it. */
   onSendNow: (id: string) => void;
+  /** Delete on a queued message: it is never sent. */
+  onDelete: (id: string) => void;
   /** Slash commands and skills for the `/` menu. */
   commands: readonly SlashCommandInfo[];
   /** Messages the user sent, oldest first. */
@@ -159,7 +161,11 @@ function Foot(props: { tools: ReactNode; hint: ReactNode; send: string; disabled
 }
 
 /** There while a message waits, so the first one slides out of the box. */
-function Queued(props: { messages: ComposerProps["queued"]; onSendNow: (id: string) => void }) {
+function Queued(props: {
+  messages: ComposerProps["queued"];
+  onSendNow: (id: string) => void;
+  onDelete: (id: string) => void;
+}) {
   const ref = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
     if (ref.current) slideOut(ref.current);
@@ -173,6 +179,9 @@ function Queued(props: { messages: ComposerProps["queued"]; onSendNow: (id: stri
             {/* Only a message of images has no text. */}
             <span className="kd-queued-words">{q.text || "Pasted images"}</span>
           </span>
+          <Button variant="quiet" onClick={() => props.onDelete(q.id)}>
+            Delete
+          </Button>
           <Button variant="secondary" onClick={() => props.onSendNow(q.id)}>
             Send now
           </Button>
@@ -291,7 +300,17 @@ export function Composer(props: ComposerProps) {
           {error}
         </p>
       ))}
-      {props.queued.length > 0 && <Queued messages={props.queued} onSendNow={props.onSendNow} />}
+      {props.queued.length > 0 && (
+        <Queued
+          messages={props.queued}
+          onSendNow={props.onSendNow}
+          onDelete={(id) => {
+            props.onDelete(id);
+            // The button goes away with its message, so the focus would be lost.
+            box.current?.focus();
+          }}
+        />
+      )}
       <div
         ref={setFrame}
         className="kd-composer-frame"

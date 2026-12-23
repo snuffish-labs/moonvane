@@ -2537,6 +2537,8 @@ describe("the message box in a short chat (issues 981 and 999)", () => {
       } else {
         await expectStripInLine(page, width, height);
         if (height <= 480) await expectOneLine(queued);
+        // The buttons never squeeze the first message's words out of sight.
+        else expect(await bottom(queued.locator(".kd-queued-words").first())).toBeLessThanOrEqual(await bottom(queued));
         await expectAsks(page);
       }
       // A pasted image stays in sight too, with the button that removes it.
