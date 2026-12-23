@@ -123,7 +123,7 @@ its files.
 
 On Files, Vim's motions move through the diffs: ]c and [c go to the next or previous change, ]t and [t to a thread, ]s
 and [s to one of Claude's suggestions, and ]f and [f to a file. gg and G go to the top and bottom of the file you are
-in, and zc folds the change you are in to its header (zo opens it again). The status bar says where you landed, such
+in. The cursor goes along to the line, which lights up for a moment. zc folds the change you are in to its header (zo opens it again). The status bar says where you landed, such
 as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on in Settings › Vim.
 
 ![Chapters on the Files tab: Claude's reading order in three chapters with their files and minutes, chapter 2 open on the right with what to read carefully, its three files to tick off and Read this chapter](images/pr-chapters.png#gh-dark-mode-only)

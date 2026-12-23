@@ -1,8 +1,9 @@
 // Where focus goes in the window's normal mode (plan M2 K1, decision 0016): into the view you pick, and back out of a
 // text field on Esc.
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect } from "react";
 import type { VimSettings } from "../../shared/settings.js";
 import { typing } from "../keys.js";
+import { isSelecting, useCursor } from "../review/code-field.js";
 
 /** Where a view's keys start: its open card or first row, which takes focus when it is shown, or its message box. */
 const TARGET = "[data-view-focus]";
@@ -117,24 +118,13 @@ function leaveField(e: KeyboardEvent, main: HTMLElement | null, vim: VimSettings
   return true;
 }
 
-/** The keyboard's mode: typing into a field, or normal, where single keys act. */
-export type KeyMode = "normal" | "insert";
+/** The keyboard's mode: typing into a field, code selected, or normal. Single keys act in the last two. */
+export type KeyMode = "normal" | "insert" | "visual";
 
-/** The mode, from where focus is: INSERT in a text field, NORMAL anywhere else. */
-export function useKeyMode(): KeyMode {
-  const [mode, setMode] = useState<KeyMode>(() => (typing(document.activeElement) ? "insert" : "normal"));
-  useEffect(() => {
-    // focusout comes before the next focusin, so read where focus landed once both have run.
-    const update = () => queueMicrotask(() => setMode(typing(document.activeElement) ? "insert" : "normal"));
-    document.addEventListener("focusin", update);
-    document.addEventListener("focusout", update);
-    return () => {
-      document.removeEventListener("focusin", update);
-      document.removeEventListener("focusout", update);
-    };
-  }, []);
-  return mode;
-}
+const modeNow = (): KeyMode => (typing(document.activeElement) ? "insert" : isSelecting() ? "visual" : "normal");
+
+/** The mode, from where focus is: INSERT in a text field, VISUAL while code is selected in a review, NORMAL elsewhere. */
+export const useKeyMode = (): KeyMode => useCursor(modeNow);
 
 /** A list j/k walk through: the attribute holds the selector of its rows (`data-nav-list=".kd-history-row"`). */
 const LIST = "[data-nav-list]";

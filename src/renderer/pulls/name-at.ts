@@ -115,11 +115,17 @@ export function nameUnder(pointer: Pointer): Range | null {
   return (code && under(namesIn(code), pointer)?.at) ?? null;
 }
 
-/** The names gd looks up from the focus: those on its line; from a hunk's head, on the first line it changes. */
+/**
+ * The names gd looks up from the focus: the one at the cursor, then the others on its line; from a hunk's head, those
+ * on the first line it changes.
+ */
 export function namesByFocus(): NamePlace[] {
   const el = focusedAt();
   const hunk = el?.closest(".kd-review-hunk-head")?.closest(".kd-review-hunk");
   const changed = hunk?.querySelector('.kd-diff-line:not([data-kind="ctx"])')?.closest(".kd-review-row");
   const code = (el?.closest(".kd-review-row") ?? changed)?.querySelector(CODE);
-  return code ? inTurn(namesIn(code)) : [];
+  const names = code ? namesIn(code) : [];
+  const { focusNode, focusOffset } = window.getSelection() ?? {};
+  const at = focusNode && names.find((n) => n.at.isPointInRange(focusNode, focusOffset ?? 0));
+  return at ? withRest(at, names) : inTurn(names);
 }
