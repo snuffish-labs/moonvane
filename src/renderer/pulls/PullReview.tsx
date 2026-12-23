@@ -473,12 +473,13 @@ export function PullReview({
       setDraftError(`Claude couldn't start reading this pull request: ${errorText(err)}`),
     );
   }, [readYours, organization, repositoryId, id, head]);
+  // Overview's own section takes the focus there: its keys (J, K, C) are not the review's.
+  const overview = () => root.current?.querySelector<HTMLElement>(".kd-overview");
+  const focusReview = () => (overview() ?? root.current)?.focus({ preventScroll: true });
   // The box, its buttons and a draft's Discard go away when used; the cursor goes back to its line, or else the
   // review takes the focus, so Esc and V still work.
-  // Overview's own section takes the focus there: its keys (J, K, C) are not the review's.
   const refocus = () => {
-    const overview = root.current?.querySelector<HTMLElement>(".kd-overview");
-    if (overview || !backToCode(root.current)) (overview ?? root.current)?.focus({ preventScroll: true });
+    if (overview() || !backToCode(root.current)) focusReview();
   };
   // Keeps the drafts without moving the focus, which stays in Finish review when it removes one.
   const keepDrafts = (next: PullDraft[]) => {
@@ -533,7 +534,7 @@ export function PullReview({
     [loaded, pull.firstRead],
   );
   const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
-  const lensOf = useChapters(chapters, files, () => refocus());
+  const lensOf = useChapters(chapters, files, () => focusReview());
   const { lens, listed } = lensOf;
   const peek = usePeek({
     root,
@@ -763,7 +764,7 @@ export function PullReview({
   // ⇥ and ⇧⇥ step the tabs, but from the code they go to the next control. The tab shown may unmount the element with
   // focus, so the review takes it and Tab keeps stepping.
   const onTabKey = (e: KeyboardEvent) => {
-    if (!typing(e.target) && !inCode(e.target) && stepTabs(e, REVIEW_TABS, tab, openTab)) refocus();
+    if (!typing(e.target) && !inCode(e.target) && stepTabs(e, REVIEW_TABS, tab, openTab)) focusReview();
     else onKeyDown(e);
   };
 

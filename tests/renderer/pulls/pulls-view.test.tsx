@@ -4800,7 +4800,10 @@ describe("moving through a review by motions (RX13)", () => {
         { path: "src/pay.ts", why: "" },
         { path: "src/b.ts", why: "" },
       ],
-      comments: [{ path: "src/b.ts", line: 10, text: "Log this." }],
+      comments: [
+        { path: "src/b.ts", line: 10, text: "Log this." },
+        { path: "src/b.ts", line: 10, text: "Name it." },
+      ],
       signals: { minutes: 5, likelyBugs: 0, testsAdded: false },
       chapters: [],
       walk: null,
@@ -4869,8 +4872,12 @@ describe("moving through a review by motions (RX13)", () => {
     expect(landed()).toBe("thread 1 of 1");
     keys("]", "s");
     expect(cursorLine()).toBe("src/b.ts 10");
-    expect(landed()).toBe("suggestion 1 of 1");
-    // Landing on a folded suggestion opens it, and its keys work from its line.
+    expect(landed()).toBe("suggestion 1 of 2");
+    // Landing on a folded suggestion opens it, and its keys work from its line, which another can share.
+    expect(current()?.textContent).toContain("Log this.");
+    keys("]", "s");
+    expect(landed()).toBe("suggestion 2 of 2");
+    expect(current()?.textContent).toContain("Name it.");
     expect(current()?.textContent).toContain("Add to my review");
     keys("a");
     expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();

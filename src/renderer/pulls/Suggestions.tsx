@@ -76,7 +76,8 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
   // biome-ignore lint/correctness/useExhaustiveDependencies: another current suggestion is why it scrolls.
   useLayoutEffect(() => {
     // In braces: Chromium's returns a promise, which React would take for the effect's cleanup.
-    document.querySelector('[data-suggestion][data-current="true"]')?.scrollIntoView?.({ block: "nearest" });
+    const review = document.activeElement?.closest(".kd-review");
+    review?.querySelector('[data-suggestion][data-current="true"]')?.scrollIntoView?.({ block: "nearest" });
   }, [current]);
 
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read.comments : [];

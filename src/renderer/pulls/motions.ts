@@ -78,10 +78,16 @@ export function landOn(el: HTMLElement, kind: Kind): void {
   if (line) land(line);
 }
 
+/** Where a motion can stop: what takes the cursor or the focus there, and the element it goes to. */
+type Stop = readonly [at: HTMLElement, el: HTMLElement];
+
 /** Which of `stops` is the next (`by` 1) or the previous from `from`; past either end when there is none. */
-function stepFrom(from: Element | null, stops: (readonly [HTMLElement, HTMLElement])[], by: 1 | -1): number {
+function stepFrom(from: Element | null, stops: Stop[], by: 1 | -1): number {
   if (!from) return by === 1 ? 0 : stops.length - 1;
-  const on = stops.findIndex(([at, el]) => at.contains(from) || el.contains(from));
+  const holds = ([at, el]: Stop) => at.contains(from) || el.contains(from);
+  // Two suggestions can share a line, and the current one is where N or ]s went.
+  const current = stops.findIndex((stop) => holds(stop) && stop[1].dataset.current === "true");
+  const on = current >= 0 ? current : stops.findIndex(holds);
   if (on >= 0) return on + by;
   // Between two of them, the one before the focus counts as the one it is on, so ]c goes to the next change.
   const before = stops.filter(([at]) => at.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING).length;
@@ -95,8 +101,10 @@ function stepFrom(from: Element | null, stops: (readonly [HTMLElement, HTMLEleme
 export function move(diffs: HTMLElement, kind: Kind, by: 1 | -1, wrap: boolean): string {
   const all = [...diffs.querySelectorAll<HTMLElement>(SELECTORS[kind])];
   if (all.length === 0) return `No ${kind}s`;
-  // Two threads under one line are one stop: from there the next would be the same line again.
-  const stops = [...new Map(all.map((el) => [lineOf(el, kind) ?? el, el] as const).reverse()).entries()].reverse();
+  const each = all.map((el): Stop => [lineOf(el, kind) ?? el, el]);
+  // Two threads under one line are one stop: from there the next would be the same line again. A suggestion opens as it
+  // is gone to, so each is a stop of its own.
+  const stops = kind === "suggestion" ? each : each.filter(([at], i) => each.findIndex((s) => s[0] === at) === i);
   let to = stepFrom(cursorIn(diffs), stops, by);
   if (to < 0 || to >= stops.length) {
     if (!wrap) return `No ${by === 1 ? "next" : "previous"} ${kind}`;

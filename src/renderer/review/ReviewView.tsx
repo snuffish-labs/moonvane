@@ -307,9 +307,9 @@ export function ReviewView(props: ReviewProps) {
     if (file) toggle(file);
   };
 
-  const selecting = useCursor(isSelecting);
   const filter = useRef<HTMLInputElement>(null);
   const diffs = useRef<HTMLElement>(null);
+  const selecting = useCursor(() => isSelecting() && diffs.current?.contains(document.activeElement) === true);
   useEffect(() => {
     if (goTo === null || loaded.state === "loading") return;
     if (loaded.state === "ready" && loaded.scope !== scope) return;
@@ -1278,12 +1278,15 @@ export function Drafts({
   spot,
   picked,
   mac,
+  quoted = false,
 }: {
   comments: FileComments;
   spot: Spot;
   /** The new side's lines the box is on, for a suggested change; null on removed lines, or while they're read. */
   picked: string[] | null;
   mac: boolean;
+  /** Whether a draft says which code it is on, where the file isn't there to mark it in, as in Overview's steps. */
+  quoted?: boolean;
 }) {
   const { drafts, writing, onWrite, onAdd, onDiscard, suggestedNote } = comments;
   return (
@@ -1291,7 +1294,13 @@ export function Drafts({
       {drafts
         .filter((d) => under(d, spot))
         .map((d) => (
-          <DraftCard key={`${placeKey(d)} ${d.text}`} draft={d} note={suggestedNote} onDiscard={() => onDiscard(d)} />
+          <DraftCard
+            key={`${placeKey(d)} ${d.text}`}
+            draft={d}
+            quoted={quoted}
+            note={suggestedNote}
+            onDiscard={() => onDiscard(d)}
+          />
         ))}
       {writing && under(writing, spot) && (
         // Another range is another box, so it takes the focus as it opens.
@@ -1310,8 +1319,8 @@ export function Drafts({
 }
 
 /** A comment you wrote, whose code lights up in the file while the card is pointed at or has the focus. */
-function DraftCard(props: { draft: DraftComment; note: string | undefined; onDiscard: () => void }) {
-  const { draft, note, onDiscard } = props;
+function DraftCard(props: { draft: DraftComment; quoted: boolean; note: string | undefined; onDiscard: () => void }) {
+  const { draft, quoted, note, onDiscard } = props;
   const card = useRef<HTMLElement>(null);
   const [pointed, setPointed] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -1328,6 +1337,7 @@ function DraftCard(props: { draft: DraftComment; note: string | undefined; onDis
       onBlur={() => setFocused(false)}
     >
       <DraftHead at={draft} />
+      {quoted && <Quote part={draft.part} />}
       <CommentText text={draft.text} before={draft.before ?? null} note={note} />
       <span>
         <Button variant="quiet" onClick={onDiscard}>
