@@ -155,6 +155,10 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
 - **The review's layout.** At 1440×900, a teammate's pull request with a line too long for its file
   (`tests/visual/review.visual.test.ts`): with Wrap off it scrolls inside the file and nothing else moves, in Mocha
   and Latte, and axe over it. The overview ruler's marks stay inside it, and a press or a drag on it scrolls.
+- **Labels on one line.** In every view the main window, Settings and Compare shoot, `brokenLabels`
+  (`tests/visual/labels.ts`) fails on a tab, button or key chip whose label takes a second line or spills out. It sees
+  only what is drawn, so give the example data every tab a view can have. The palette has a test of its own, in a wide
+  and a narrow window.
 - **Compare.** The side-by-sides below.
 
 The screenshots go to `dist/screenshots`, which CI uploads as the `screenshots` artifact with each PR.
