@@ -326,8 +326,8 @@ describe("shell.ts", () => {
     expect(pageFile("/w", "app://other/")).toBeNull();
   });
 
-  it("closing asks to quit on macOS until the app quits, and closes elsewhere", () => {
-    expect(onWindowClose("darwin", false)).toBe("ask");
+  it("closing hides on macOS until the app quits, and closes elsewhere", () => {
+    expect(onWindowClose("darwin", false)).toBe("hide");
     expect(onWindowClose("darwin", true)).toBe("close");
     expect(onWindowClose("win32", false)).toBe("close");
     expect(onWindowClose("linux", false)).toBe("close");

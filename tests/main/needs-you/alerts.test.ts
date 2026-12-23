@@ -605,6 +605,13 @@ describe("Alerts Dock state machine and Status ring entries", () => {
     expect(h.dockIcons.at(-1)).toBe("dock-idle.png");
   });
 
+  it("draws the Dock icon again when MoonVane comes back to the Dock", () => {
+    const h = harness({ dockIcon: "auto" });
+    h.alerts.onSettingsChanged();
+    h.alerts.onDockShown();
+    expect(h.dockIcons).toEqual(["dock-idle.png", "dock-idle.png"]);
+  });
+
   it("counts a session as busy once while its turn runs or its card waits", () => {
     const h = harness();
     expect(h.alerts.busySessions).toBe(0);

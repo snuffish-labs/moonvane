@@ -431,6 +431,13 @@ export class Alerts {
     this.applyDock();
   }
 
+  /** MoonVane is back in the Dock, with a new tile that needs its icon and badge again. */
+  onDockShown(): void {
+    this.dockShown = "";
+    this.applyDock();
+    this.applyBadge();
+  }
+
   /** Re-evaluates Auto's Dock icon when the OS appearance flips. */
   onThemeUpdated(): void {
     this.applyDock();

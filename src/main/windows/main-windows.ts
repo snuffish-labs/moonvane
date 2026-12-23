@@ -147,7 +147,7 @@ export interface TrayIconSpec {
 }
 
 export interface TrayHandle<MenuHandle> {
-  setTitle(title: string): void;
+  setImage(path: string): void;
   setToolTip(toolTip: string): void;
   setContextMenu(menu: MenuHandle | null): void;
   popUpContextMenu(menu?: MenuHandle): void;
@@ -168,8 +168,10 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
   jumpKey: string;
   jumpChannel: string;
   isQuitting: () => boolean;
-  /** The main window was closed on macOS: quits, or asks first when that would stop a session's work. */
-  quitFromClose: () => void;
+  /** Quits from the Spark's menu, or asks first when that would stop a session's work. */
+  quitFromTray: () => void;
+  /** Shows MoonVane in the macOS Dock, or takes it out while only the Spark is left. */
+  setInDock: (shown: boolean) => void;
   statusRingEnabled: () => boolean;
   systemJumpEnabled: () => boolean;
   log: Log;
@@ -260,6 +262,7 @@ export function trayMenuTemplate(
     answerFromOutside: (sessionId: string, cardId: string, index: number) => void;
     showPanel: () => void;
     showWindow: () => void;
+    quit: () => void;
   },
 ): MenuItemSpec[] {
   const items: MenuItemSpec[] = entries.map((e) => {
@@ -285,6 +288,8 @@ export function trayMenuTemplate(
     { type: "separator" },
     { label: "Answer in a panel", click: () => actions.showPanel() },
     { label: "Open MoonVane", click: () => actions.showWindow() },
+    { type: "separator" },
+    { label: "Quit MoonVane", click: () => actions.quit() },
   ];
 }
 
@@ -549,15 +554,17 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     this.openLinksOnPress(w, (target) => staysInWindow(target, url));
     this.attachContextMenu(w);
     w.on("close", (e) => {
-      if (onWindowClose(this.deps.platform, this.deps.isQuitting()) === "ask") {
+      if (onWindowClose(this.deps.platform, this.deps.isQuitting()) === "hide") {
         e.preventDefault();
-        this.deps.quitFromClose();
+        w.hide();
+        // Without the Spark, the Dock icon is the only way back to the window.
+        if (this.tray) this.deps.setInDock(false);
       }
     });
     w.on("closed", () => {
       this.main = null;
       this.notifyWindows();
-      // The hidden panel would keep the app from quitting once its window is gone (Linux closes it first, macOS quits first).
+      // The hidden panel would keep the app from quitting once its window is gone (Linux closes, macOS hides).
       this.panel?.destroy();
     });
     // Showing the window answers nothing; the user answers in the card there.
@@ -587,6 +594,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
 
   showWindow(): void {
     if (!this.main) return;
+    this.deps.setInDock(true);
     if (this.main.isMinimized()) this.main.restore();
     this.main.show();
     this.main.focus();
@@ -601,11 +609,13 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     this.main?.webContents.send(this.deps.jumpChannel, id);
   }
 
-  /** The menu-bar status ring: the Spark, the count of waiting items, and a menu to answer or open them while minimised. */
+  /** The menu-bar status ring: the Spark, with a dot while something waits, and a menu to answer or open them while minimised. */
   showTray(count: number, entries: readonly TrayEntry[]): void {
     if (!this.tray) return;
-    // macOS shows text beside the icon; elsewhere the count is in the tooltip only.
-    this.tray.setTitle(count > 0 ? String(count) : "");
+    // A dot, not the count beside it: in a full menu bar macOS hides an item that grows.
+    if (this.deps.platform === "darwin") {
+      this.tray.setImage(join(this.deps.iconsDir, count > 0 ? "trayWaitingTemplate.png" : "trayTemplate.png"));
+    }
     this.tray.setToolTip(count > 0 ? `MoonVane · ${count} waiting` : "MoonVane · nothing waits");
     this.trayMenu = this.deps.menu.build(
       trayMenuTemplate(entries, this.deps.platform, {
@@ -613,6 +623,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
         answerFromOutside: (sessionId, cardId, index) => this.deps.alerts.answerFromOutside(sessionId, cardId, index),
         showPanel: () => this.showPanel(),
         showWindow: () => this.showWindow(),
+        quit: () => this.deps.quitFromTray(),
       }),
     );
     // On macOS a click opens the panel and a right-click the menu; Linux panels only ever show the menu.
@@ -624,6 +635,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     if (!this.deps.statusRingEnabled()) {
       this.tray?.destroy();
       this.tray = null;
+      this.deps.setInDock(true);
       return;
     }
     if (this.tray) return;

@@ -306,7 +306,7 @@ export const SECTIONS: Section[] = [
           {
             key: "statusRing",
             label: "Status ring in the menu bar",
-            note: "The Spark with the waiting count, a menu to answer cards and the answer panel.",
+            note: "The Spark, with a dot while something waits, a menu to answer cards and the answer panel.",
             options: ON_OFF,
           },
           {

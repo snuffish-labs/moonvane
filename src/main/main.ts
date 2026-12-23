@@ -63,7 +63,7 @@ import { dirFromArgv } from "./app/cli-launch.js";
 import { diagnostics, type Versions } from "./app/diagnostics.js";
 import { ErrorBannerQueue } from "./app/error-banner.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./app/log.js";
-import { HostRegistry, QuitSequence, quitFromClose } from "./app/quit.js";
+import { HostRegistry, QuitSequence, quitFromTray } from "./app/quit.js";
 import {
   allowsPermission,
   appLogsDir,
@@ -597,6 +597,9 @@ let panel: BrowserWindow | null = null;
 /** Generation per session for transcript title reads, so a restart or newer read drops older results. */
 const describeGen = new Map<string, number>();
 
+/** Names the Spark to macOS. Any UUID will do, but it must stay the same. */
+const TRAY_ID = "6f0b8a52-3c1d-4e7a-9b64-2d5e8c7f1a90";
+
 /** MoonVane's windows, page serving, context menus, link guards, tray, answer panel and app menu (src/main/windows/main-windows.ts). */
 const windows = new MainWindows<BrowserWindow, Menu>({
   platform: process.platform,
@@ -610,13 +613,29 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   jumpKey: JUMP_KEY,
   jumpChannel: NEEDS_YOU_JUMP,
   isQuitting: () => quitting,
-  quitFromClose: () =>
-    void quitFromClose({
+  quitFromTray: () =>
+    void quitFromTray({
       busySessions: () => alerts.busySessions,
-      ask: (question) => (win ? dialog.showMessageBox(win, question) : dialog.showMessageBox(question)),
-      // On the next turn: the window's close event is still being handled.
-      quit: () => setImmediate(() => app.quit()),
+      ask: (question) => {
+        // Another app is in front when the Spark's menu is used, and a hidden window can't hold the question.
+        app.focus({ steal: true });
+        return win?.isVisible() ? dialog.showMessageBox(win, question) : dialog.showMessageBox(question);
+      },
+      quit: () => app.quit(),
     }).catch(showFailure("MoonVane couldn't ask before quitting", "asking to quit")),
+  setInDock: (shown) => {
+    if (!app.dock || app.dock.isVisible() === shown) return;
+    if (!shown) app.dock.hide();
+    // An app back in the Dock isn't in front until it takes the focus again.
+    else
+      app.dock.show().then(
+        () => {
+          alerts.onDockShown();
+          app.focus({ steal: true });
+        },
+        showFailure("MoonVane couldn't go back to the Dock", "showing the Dock icon"),
+      );
+  },
   statusRingEnabled: () => settingsStore.current.statusRing,
   systemJumpEnabled: () => settingsStore.current.systemJump,
   log,
@@ -631,7 +650,8 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   createBrowserWindow: (options) => new BrowserWindow(options),
   createTray: ({ path, resizeHeight }) => {
     const icon = nativeImage.createFromPath(path);
-    return new Tray(resizeHeight === null ? icon : icon.resize({ height: resizeHeight }));
+    // The id lets macOS keep the Spark where the user dragged it (⌘-drag) the next time MoonVane starts.
+    return resizeHeight === null ? new Tray(icon, TRAY_ID) : new Tray(icon.resize({ height: resizeHeight }));
   },
   menu: {
     build: (template) => Menu.buildFromTemplate(template),
