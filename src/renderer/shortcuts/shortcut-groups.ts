@@ -235,7 +235,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "H / L", name: "Go to the column on the left or right, on the board" },
         { keys: "[ / ]", name: "Go to the sprint before or after, in Sprint" },
         { keys: "V", name: "Group the sprint and pick what it shows, in Sprint" },
-        { keys: "/", name: "Go to the find field, in All items" },
+        { keys: "/", name: "Go to the find field, in All items or from a sprint without items" },
         { keys: "V", name: "Pick the order and whether done items show, in All items" },
         {
           keys: modKey(mac, "R"),

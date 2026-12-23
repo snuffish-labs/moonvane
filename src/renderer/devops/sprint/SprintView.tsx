@@ -369,11 +369,23 @@ type Looks = { sprint: Sprint; look: SprintLook; onLook: (look: SprintLook) => v
 
 /** The sprint's items as `look` asks for them, or why there are none; `whole` is how it goes, before the look hides any. */
 function Shown(
-  props: At & Looks & { items: SprintItem[]; whole: Outlook; mine: boolean; board: boolean; sending: Sending },
+  props: At &
+    Looks & {
+      items: SprintItem[];
+      whole: Outlook;
+      mine: boolean;
+      board: boolean;
+      sending: Sending;
+      elsewhere: ReactNode;
+    },
 ) {
-  const { sprint, look, onLook, now, items, whole, mine, board, sending, ...at } = props;
+  const { sprint, look, onLook, now, items, whole, mine, board, sending, elsewhere, ...at } = props;
   if (sprint.items.length === 0)
-    return <EmptyState scene="sessions" line={`${sprint.name} has no items${sprint.when === "past" ? "" : " yet"}.`} />;
+    return (
+      <EmptyState scene="sessions" line={`${sprint.name} has no items${sprint.when === "past" ? "" : " yet"}.`}>
+        {elsewhere}
+      </EmptyState>
+    );
   if (items.length === 0)
     return (
       <EmptyState scene="calm" line={`Nothing in ${sprint.name} is yours.`}>
@@ -414,6 +426,8 @@ export function SprintView(
       /** The team's name: how its sprints show is remembered for it. */
       team: string;
       sending: Sending;
+      /** The buttons of a sprint without items, to where there are some. */
+      elsewhere: ReactNode;
       children: ReactNode;
     },
 ) {

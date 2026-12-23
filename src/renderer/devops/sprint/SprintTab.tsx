@@ -14,7 +14,7 @@ import { saidBy, WorkBand } from "../WorkBand.js";
 import { agoSince } from "../when.js";
 import type { Sending } from "./Board.js";
 import { sprintStatus } from "./progress.js";
-import { SprintNav } from "./SprintNav.js";
+import { SprintNav, stepFrom } from "./SprintNav.js";
 import { SprintView } from "./SprintView.js";
 import { TeamMenu } from "./TeamMenu.js";
 import { nameAt, type SprintState } from "./useSprint.js";
@@ -109,6 +109,13 @@ export function SprintBand(props: { state: ReadAt; now: number; onRetry: () => v
   return <WorkBand work={work} {...rest} />;
 }
 
+/** Whether the sprint you are at has no items and can still get some, so `/` goes to find them. */
+export function canFill(state: SprintState): boolean {
+  const at = nameAt(state);
+  const { sprint } = state.read ?? {};
+  return !!sprint && sprint.id === at?.id && sprint.when !== "past" && sprint.items.length === 0;
+}
+
 /** Another sprint starts from its first row. */
 function placeIn(team: string, sprint: string, place: Place): Place {
   const at = `${team}/${sprint}`;
@@ -130,6 +137,8 @@ export function SprintPage(props: {
   sizes: SprintBridge["sizes"];
   onPickTeam: () => void;
   onSettings: () => void;
+  /** Shows All items; `find` puts the cursor in its field. */
+  onAllItems: (find: boolean) => void;
 }) {
   const {
     state,
@@ -145,6 +154,7 @@ export function SprintPage(props: {
     sizes,
     onPickTeam,
     onSettings,
+    onAllItems,
   } = props;
   const { read, error } = state;
   const fix = error?.noAccess ? (
@@ -184,8 +194,16 @@ export function SprintPage(props: {
   const at = nameAt(state);
   if (!at)
     return (
-      <EmptyState scene="sessions" line={`${team.name} doesn't work in sprints, so there is no sprint to show.`} />
+      <EmptyState
+        scene="sessions"
+        line={`${team.name} doesn't work in sprints, so there is no sprint to show. All items has everything, newest first.`}
+      >
+        <Button variant="secondary" onClick={() => onAllItems(false)}>
+          All items
+        </Button>
+      </EmptyState>
     );
+  const next = stepFrom(read.sprints, at, 1);
   const here = sprint?.id === at.id ? sprint : null;
   return (
     <>
@@ -206,6 +224,20 @@ export function SprintPage(props: {
         }
         organization={team.organization}
         sending={{ ...sending, onSent: onReadNow }}
+        elsewhere={
+          <div className="kd-sprint-fixes">
+            {next && (
+              <Button variant="secondary" kbd="]" onClick={() => onGoTo(next.id)}>
+                Show {next.name}
+              </Button>
+            )}
+            {canFill(state) && (
+              <Button variant="secondary" kbd="/" onClick={() => onAllItems(true)}>
+                Find items to add
+              </Button>
+            )}
+          </div>
+        }
         onOpen={({ id, title }) => onOpen({ organization: team.organization, id, title })}
       >
         {error ? (
