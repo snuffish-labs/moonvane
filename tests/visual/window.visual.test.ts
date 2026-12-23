@@ -715,6 +715,81 @@ describe("what changed since you looked at a session", () => {
   );
 });
 
+describe("sessions whose work would conflict", () => {
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)("say so on their rows, each line whole beside its mark, in %s", async (mode, colorScheme) => {
+    // Twice the pixels, so the sidebar can be enlarged beside its board.
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme, deviceScaleFactor: 2 });
+    const hello = (cwd: string) => [
+      {
+        type: "hello",
+        context: { cwd, forkOf: null, sessionId: null },
+        auth: "subscription",
+        threadId: cwd,
+        messages: [],
+        cards: [],
+        openScreens: [],
+        busy: false,
+      },
+    ];
+    const base = { state: "running", startedAt: now } as const;
+    const folder = (name: string) => `/Users/me/worktrees/${name}`;
+    const files = ["src/renderer/needs-you/needs-you.ts"];
+    await page.addInitScript(installBridge, {
+      past: [],
+      sessions: [
+        {
+          ...base,
+          id: "1",
+          cwd: folder("sidebar-counts"),
+          title: "Sidebar counts",
+          wouldConflict: [{ session: "2", files }],
+        },
+        {
+          ...base,
+          id: "2",
+          cwd: folder("needs-you-groups"),
+          title: "Needs you groups",
+          wouldConflict: [{ session: "1", files: [...files, "README.md", "src/a.ts"] }],
+        },
+        { ...base, id: "3", cwd: "/Users/me/moonvane", title: "Payment retries" },
+        { ...base, id: "4", cwd: folder("earlier-filters"), title: "Earlier filters" },
+      ],
+      said: Object.fromEntries(
+        ["sidebar-counts", "needs-you-groups", "earlier-filters"]
+          .map((name, i) => [String(i === 2 ? 4 : i + 1), hello(folder(name))])
+          .concat([["3", hello("/Users/me/moonvane")]]),
+      ),
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+    } satisfies BridgeData);
+    await page.goto(url);
+    await windowReady(page);
+    const row = (name: string) => page.locator(".kd-sidebar .kd-session", { hasText: new RegExp(`^${name}`) });
+    const line = (name: string) => row(name).locator(".kd-session-clash");
+    await row("Sidebar counts").click();
+    expect(await line("Sidebar counts").textContent()).toBe("Would conflict with Needs you groups · needs-you.ts");
+    expect(await line("Needs you groups").textContent()).toBe(
+      "Would conflict with Sidebar counts · needs-you.ts and 2 more",
+    );
+    expect(await line("Payment retries").count()).toBe(0);
+    for (const name of ["Sidebar counts", "Needs you groups"]) {
+      const fits = (el: Element) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight;
+      expect(await line(name).evaluate(fits)).toBe(true);
+      // The words wrap beside the mark, in the row's words' column.
+      const mark = await line(name).locator("svg").boundingBox();
+      const words = await line(name).boundingBox();
+      expect(mark?.x).toBe(words?.x);
+      expect(words?.height).toBeGreaterThan((mark?.height ?? 0) * 1.5);
+    }
+    await page.screenshot({ path: resolve(shots, `window-would-conflict-${mode}.png`) });
+    await page.close();
+  });
+});
+
 describe("a workspace laid out in panes", () => {
   it.each([
     ["mocha", "dark"],

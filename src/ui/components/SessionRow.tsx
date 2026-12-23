@@ -20,6 +20,8 @@ interface SessionRowProps {
   checked?: Checked | undefined;
   /** What changed since you looked at the session: a line of its own under the status; absent for nothing. */
   since?: Since | undefined;
+  /** The sessions its work would conflict with: a line each, under what changed. */
+  clashes?: readonly Clash[] | undefined;
   /** What the folder holds that isn't committed or pushed; absent for nothing. */
   workLeft?: WorkLeft | undefined;
   /** A plan's row (plan HO3a): its name starts with the plan strip's link icon. */
@@ -74,6 +76,23 @@ export function SinceLine({ since }: { since: Since | undefined }) {
       {since.turns > 0 && ` · ${counted(since.turns, "turn")}`}
     </span>
   );
+}
+
+/** Another session whose work would conflict with this one's: its name, the first file, and how many more files. */
+export type Clash = { id: string; name: string; file: string; more: number };
+
+const WARNING = "M7 1.5l5.5 10h-11zM7 6v2.6M7 10.2v.3";
+
+/** A row's lines for the sessions its work would conflict with if their folders were merged now, one each. */
+export function ClashLines({ clashes }: { clashes: readonly Clash[] | undefined }) {
+  return clashes?.map((clash) => (
+    <span key={clash.id} className="kd-session-clash">
+      <svg viewBox="0 0 14 14" aria-hidden="true">
+        <path d={WARNING} />
+      </svg>
+      {`Would conflict with ${clash.name} · ${clash.file}${clash.more > 0 ? ` and ${clash.more} more` : ""}`}
+    </span>
+  ));
 }
 
 /** A row's last line: where the session works, then the files not committed and the commits not pushed there. */
@@ -131,7 +150,7 @@ export function StatusLine({ status, age, pull, own, checked }: StatusLineProps)
 
 /** Three lines in the sidebar: name, status and age, project path. */
 export function SessionRow(props: SessionRowProps) {
-  const { name, state, status, age, path, checked, since, workLeft, plan, pull, own, selected, kbd } = props;
+  const { name, state, status, age, path, checked, since, clashes, workLeft, plan, pull, own, selected, kbd } = props;
   return (
     <button
       type="button"
@@ -155,6 +174,7 @@ export function SessionRow(props: SessionRowProps) {
       {kbd && <Kbd keys={kbd} />}
       <StatusLine status={status} age={age} pull={pull} own={own} checked={checked} />
       <SinceLine since={since} />
+      <ClashLines clashes={clashes} />
       <PathLine path={path} workLeft={workLeft} />
     </button>
   );

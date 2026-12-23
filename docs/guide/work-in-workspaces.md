@@ -24,6 +24,10 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
   don't write to one conversation. History (⌘Y) can reopen it. While messages wait for Claude it does nothing and says
   so.
 - **Archive** (⌘⌫) says when messages still wait for Claude. Archive again to drop them.
+- Sessions that work in one repository, each in a worktree of its own, say when their work would collide: "Would
+  conflict with Needs you groups · needs-you.ts" on both rows, with the other session's name and the first file.
+  MoonVane asks git each time a session ends a turn, on the folders as they are, committed or not. The sessions
+  aren't told, so which one gives way is yours to say.
 
 ## See a workspace
 

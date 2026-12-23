@@ -583,6 +583,8 @@ body,
 .kd-workspace-member[aria-current="true"] .kd-session-path,
 .kd-workspace-member:hover .kd-session-status[data-checked],
 .kd-workspace-member[aria-current="true"] .kd-session-status[data-checked],
+.kd-workspace-member:hover .kd-session-clash,
+.kd-workspace-member[aria-current="true"] .kd-session-clash,
 .kd-workspace-member:hover .kd-session-since > span,
 .kd-workspace-member[aria-current="true"] .kd-session-since > span {
   color: var(--fg-2);

@@ -74,6 +74,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0064. A question in the chat is found by a plain rule](0064-chat-questions-by-a-plain-rule.md) | Accepted | 2026-12-23 |
 | [0066. You have looked at a session when the focused window showed it](0066-looked-at-a-session.md) | Accepted | 2026-12-23 |
 | [0067. Closing the window quits, and asks when a session is busy](0067-closing-the-window-quits.md) | Accepted | 2026-12-23 |
+| [0068. Sessions are told apart, not told: a merge forecast on their rows](0068-forecast-merges-between-sessions.md) | Accepted | 2026-12-23 |
 
 ## Adding a record
 

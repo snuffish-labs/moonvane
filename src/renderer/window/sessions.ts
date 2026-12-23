@@ -1,14 +1,38 @@
 import type { NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
 import type { PlanView } from "../../main/plans/plans.js";
-import type { ReviewPull, SessionInfo } from "../../main/sessions/sessions.js";
+import type { ReviewPull, SessionInfo, WouldConflict } from "../../main/sessions/sessions.js";
 import { type AskedInChat, pushWords, type Waiting, type WaitingPush } from "../../shared/cards.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
+import type { Clash } from "../../ui/components/SessionRow.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { clockTime } from "../clock.js";
 import type { Reviewing } from "../pulls/count.js";
 import { samePull } from "../pulls/same-pull.js";
 import type { SessionState } from "../session/types.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
+
+/**
+ * The rows with what each one's work would conflict with, as the sidebar says it: the other row by its name, once
+ * though several of its sessions share the folder (a plan's phases do), and the first file by its own name.
+ */
+export function withClashes(
+  rows: readonly SessionEntry[],
+  found: ReadonlyMap<string, readonly WouldConflict[]>,
+): SessionEntry[] {
+  const rowOf = (session: string) =>
+    rows.find((r) => r.id === session || r.earlierPhases?.some((e) => e.id === session));
+  return rows.map((row) => {
+    const clashes = new Map<string, Clash>();
+    for (const { session, files } of found.get(row.id) ?? []) {
+      const other = rowOf(session);
+      const [first = "", ...rest] = files;
+      const file = first.slice(first.lastIndexOf("/") + 1);
+      // No row: archived since git compared them, and main takes it off at its next look.
+      if (other) clashes.set(other.id, { id: other.id, name: other.name, file, more: rest.length });
+    }
+    return clashes.size === 0 ? row : { ...row, clashes: [...clashes.values()] };
+  });
+}
 
 /**
  * The sidebar head's "4 moved since 09:53": how many sessions' rows count changes since you looked, and when the

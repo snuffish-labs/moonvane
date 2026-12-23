@@ -136,6 +136,7 @@ import {
   reviewRow,
   stageOf,
   waitingPushes,
+  withClashes,
   workspaceRows,
 } from "./window/sessions.js";
 import {
@@ -593,7 +594,8 @@ function useRows(
   comments: readonly NewComment[],
 ): SessionEntry[] {
   const plans = usePlans(sessions.map((s) => s.info.id));
-  return planRows(
+  const found = new Map(sessions.flatMap((s) => (s.info.wouldConflict ? [[s.info.id, s.info.wouldConflict]] : [])));
+  const rows = planRows(
     sessions.map((s) => {
       const row = {
         id: s.info.id,
@@ -617,6 +619,7 @@ function useRows(
     }),
     plans,
   );
+  return withClashes(rows, found);
 }
 
 /**

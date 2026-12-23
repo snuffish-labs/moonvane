@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Checked } from "../../src/shared/test-runs.js";
 import { DraftComment } from "../../src/ui/components/Comment.js";
 import { DiffLine, FileRow } from "../../src/ui/components/Diff.js";
-import { SessionRow, type Since, type WorkLeft } from "../../src/ui/components/SessionRow.js";
+import { type Clash, SessionRow, type Since, type WorkLeft } from "../../src/ui/components/SessionRow.js";
 
 afterEach(cleanup);
 
@@ -55,6 +55,36 @@ describe("SessionRow", () => {
     expect(words()).toEqual([["?", "Couldn't read what isn't committed or pushed"]]);
     view.rerender(row());
     expect(words()).toEqual([]);
+  });
+
+  it("says which sessions its work would conflict with, a line each, with the first file and how many more", () => {
+    const row = (clashes?: Clash[]) => (
+      <SessionRow
+        name="kladler"
+        state="idle"
+        status="Idle"
+        age="2m"
+        path="~/src/kladler"
+        clashes={clashes}
+        selected={false}
+        onSelect={() => undefined}
+      />
+    );
+    const lines = () => [...document.querySelectorAll(".kd-session-clash")].map((l) => l.textContent);
+    const view = render(
+      row([
+        { id: "2", name: "Needs you groups", file: "needs-you.ts", more: 0 },
+        { id: "3", name: "Sidebar counts", file: "sidebar.ts", more: 2 },
+      ]),
+    );
+    expect(lines()).toEqual([
+      "Would conflict with Needs you groups · needs-you.ts",
+      "Would conflict with Sidebar counts · sidebar.ts and 2 more",
+    ]);
+    // Not by colour alone: each line starts with a mark.
+    expect(document.querySelectorAll(".kd-session-clash > svg")).toHaveLength(2);
+    view.rerender(row());
+    expect(lines()).toEqual([]);
   });
 
   it("says what changed since you looked on a line of its own, with the turns when there were any", () => {

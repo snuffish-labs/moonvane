@@ -100,6 +100,7 @@ import {
 } from "./pulls/main-pulls.js";
 import { pullChecks } from "./pulls/pull-checks.js";
 import { DoneChecks } from "./sessions/done-checks.js";
+import { Forecasts } from "./sessions/forecast.js";
 import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
 import { hasStart, Reviews } from "./sessions/review.js";
@@ -543,6 +544,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         if (msg.type === "ready" || msg.type === "idle") void workLeft.look();
         if (msg.type === "idle") doneChecks.turnEnded(id);
         if (msg.type === "idle") looked.turnEnded(id);
+        if (msg.type === "idle") forecasts.turnEnded(id);
       },
       badMessage(id, data) {
         log.warn(`ignored a message from the session in ${id}: ${JSON.stringify(data).slice(0, 200)}`);
@@ -559,6 +561,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         alerts.onSessionsChanged(list);
         doneChecks.look();
         looked.track(list);
+        forecasts.track(list);
         win?.webContents.send(SESSIONS_CHANGED, list);
         panel?.webContents.send(SESSIONS_CHANGED, list);
         workspaceStore.syncSessions(all);
@@ -783,6 +786,13 @@ const workLeft = new WorkLeft({
   failed: (cwd, err) => log.error(`reading what isn't committed or pushed in ${cwd}`, err),
   settled: () => sessions?.markFinished((id) => needsYou.waiting.some((w) => w.sessionId === id)),
   inFront: () => !quitting && win?.isFocused() === true,
+});
+
+/** Which sessions' work would conflict if merged now, for their rows (plan AW4). */
+const forecasts = new Forecasts({
+  sessions: () => sessions?.list() ?? [],
+  note: (id, clashes) => sessions?.noteWouldConflict(id, clashes),
+  failed: (repository, err) => log.error(`forecasting merges between the sessions in ${repository}`, err),
 });
 
 /** What changed in each session's folder since you last looked at the session, for its row (plan AW3). */

@@ -16,7 +16,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import type { Since, WorkLeft } from "../../ui/components/SessionRow.js";
+import type { Clash, Since, WorkLeft } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
@@ -69,6 +69,8 @@ export interface SessionEntry {
   workLeft?: WorkLeft;
   /** What changed in its folder since you looked at it, and when that count began; absent for nothing. */
   since?: Since & { at: number };
+  /** The sessions its work would conflict with if merged now; absent for none. */
+  clashes?: readonly Clash[];
   /** How its work was checked, on a row that says Done. */
   checked?: Checked;
   /** Marked done, so its menu offers Mark not done. */

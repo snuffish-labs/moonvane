@@ -27,6 +27,7 @@ import {
   shortPath,
   stageOf,
   statusOf,
+  withClashes,
   workspaceRows,
 } from "../../../src/renderer/window/sessions.js";
 import {
@@ -1776,6 +1777,22 @@ describe("a session row's status", () => {
 
   it("says how long in the largest whole unit", () => {
     expect([59_000, 120_000, 3 * 3_600_000 + 5, 26 * 3_600_000].map(ageOf)).toEqual(["now", "2m", "3h", "1d"]);
+  });
+
+  it("says a row's conflicts with the other row's name and the first file's own name, once for a plan's phases", () => {
+    const plan = { ...entry("3", "Sidebar plan"), earlierPhases: [entry("1", "phase one"), entry("2", "phase two")] };
+    const rows = [entry("a", "kladler"), plan, entry("b", "dotfiles")];
+    const files = ["src/renderer/needs-you/needs-you.ts", "README.md", "src/a.ts"];
+    const found = new Map([
+      // Every phase of the plan shares its folder, and one session was archived since git compared them.
+      ["a", ["1", "2", "3", "9"].map((session) => ({ session, files }))],
+      ["3", [{ session: "a", files: ["README.md"] }]],
+    ]);
+    expect(withClashes(rows, found).map((r) => r.clashes)).toEqual([
+      [{ id: "3", name: "Sidebar plan", file: "needs-you.ts", more: 2 }],
+      [{ id: "a", name: "kladler", file: "README.md", more: 0 }],
+      undefined,
+    ]);
   });
 
   it("names the session by the name it was given, else what it is about, else its folder", () => {

@@ -963,6 +963,25 @@ describe("Sessions", () => {
     sessions.noteSinceLooked("9", { added: 1, removed: 0, turns: 1, at: 5 });
   });
 
+  it("notes which sessions a session's work would conflict with, and drops them once there are none", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work", null);
+    last().ready();
+    await started;
+    const clashes = [{ session: "2", files: ["needs-you.ts", "sidebar.ts"] }];
+    sessions.noteWouldConflict("1", clashes);
+    expect(sessions.list()[0]?.wouldConflict).toEqual(clashes);
+    // The same again tells no window.
+    const told = lists.length;
+    sessions.noteWouldConflict("1", [{ session: "2", files: ["needs-you.ts", "sidebar.ts"] }]);
+    expect(lists).toHaveLength(told);
+    sessions.noteWouldConflict("1", undefined);
+    expect(sessions.list()[0]).not.toHaveProperty("wouldConflict");
+    expect(lists).toHaveLength(told + 1);
+    // A session archived while git compared.
+    sessions.noteWouldConflict("9", clashes);
+  });
+
   it("notes how a done session's work was checked, and forgets it with the mark", async () => {
     const { sessions, last, lists } = setup();
     const started = sessions.start("/work", null);
