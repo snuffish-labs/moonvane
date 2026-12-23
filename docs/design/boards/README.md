@@ -28,3 +28,9 @@ The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://clau
 
 `AW-asked` is board *5A* of the [While you're away canvas](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp), at 440×396 and
 twice the pixels: a sketch of the group alone, so the build beside it is the whole window.
+
+The `CO-*` boards come from [the coordinator's clickable prototype](https://claude.ai/artifact/EjoJhRfiUJykw6NiobjYqj)
+([#1333](https://github.com/snuffish-labs/moonvane/issues/1333)), at 1440×900 in both themes: one made-up day, a screen per
+state. `CO-new` is home with Coordinate on. `CO-session`, `CO-session-asked`, `CO-session-ended` and
+`CO-session-taken-back` are a session the coordinator started, and `CO-needs-card`, `CO-needs-asked` and `CO-needs-quiet`
+are Needs you. The others are the coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works in*.
