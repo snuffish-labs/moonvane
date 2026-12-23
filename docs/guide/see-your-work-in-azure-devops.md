@@ -26,6 +26,9 @@ shows the state by your team's own name, the sprint and when the item last chang
 Move with J and K, and press ↵ or click to open an item. In a window at least 2000 pixels wide,
 the item you are on also shows beside the list.
 
+Drag the edge between a list and what stands beside it to give either more room, here and in **Threads**, and the edge of an
+item's details the same way. A double-click puts it back.
+
 ## Fix a failed build
 
 1. Move to a row under **Needs you** and press L, or click its chevron. The row opens to why the build failed, as Claude read

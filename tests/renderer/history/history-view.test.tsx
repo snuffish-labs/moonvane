@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { SessionMatch, StoredSession } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PastPlan } from "../../../src/main/plans/plans.js";
 import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../../src/shared/ipc.js";
 import "../../helpers/setup-ui-sdk.js";
@@ -1126,5 +1126,56 @@ describe("a row's menu", () => {
     button.focus();
     act(() => void fireEvent.contextMenu(button));
     expect(screen.getByRole("menu", { name: "Tidy the dotfiles" })).toBeTruthy();
+  });
+});
+
+describe("the width of History's list", () => {
+  const show = async (width: number) => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(width);
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+      localStorage.clear();
+    });
+    render(
+      <HistoryView
+        handoff={handoffFake()}
+        history={fakeHistory()}
+        mac
+        now={NOW}
+        project={null}
+        synced
+        start={vi.fn()}
+        onReopened={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(names()).toHaveLength(2));
+    const divider = screen.getByRole("separator", { name: /Resize history list/ });
+    divider.setPointerCapture = vi.fn();
+    const drag = (by: number) => {
+      fireEvent.pointerDown(divider, { clientX: 0 });
+      fireEvent.pointerMove(divider, { clientX: by });
+      fireEvent.pointerUp(divider, { clientX: by });
+    };
+    const list = () => screen.getByRole("region", { name: "History" }).style.getPropertyValue("--history-list");
+    return { divider, drag, list };
+  };
+
+  it("starts at a third of a wide view and at least a dialog", async () => {
+    expect((await show(1200)).list()).toBe("560px");
+    cleanup();
+    expect((await show(2400)).list()).toBe("800px");
+  });
+
+  it("leaves the list and the preview 400px each, is kept, and goes back on a double-click", async () => {
+    const { drag, list } = await show(1200);
+    drag(-900);
+    expect(list()).toBe("400px");
+    drag(900);
+    expect(list()).toBe("800px");
+    cleanup();
+    const again = await show(1200);
+    expect(again.list()).toBe("800px");
+    fireEvent.doubleClick(again.divider);
+    expect(again.list()).toBe("560px");
   });
 });

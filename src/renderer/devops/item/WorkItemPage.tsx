@@ -11,6 +11,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import { ChevronDown, GitBranch, GitPullRequest, Paperclip } from "lucide-react";
 import {
+  type CSSProperties,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -22,10 +23,12 @@ import {
 } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
+import { Divider } from "../../../ui/components/Divider.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { Spark } from "../../../ui/components/Spark.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
 import { modKey, windowKey } from "../../keys.js";
+import { usePanelSize } from "../../panel-size.js";
 import { Avatar } from "../../pulls/Avatar.js";
 import { errorText } from "../../window/actions.js";
 import { ageOf } from "../../window/sessions.js";
@@ -577,6 +580,9 @@ export function ReadFailed(props: { shown: ReturnType<typeof useItem>; now: numb
   );
 }
 
+/** The width of an item's facts beside its text, in pixels (DESIGN.md › Layout). */
+const FACTS = { usual: 300, min: 240, max: 480 };
+
 /** The item's strips and all under its head. `main` is what scrolls, for a page that takes the focus and the keys. */
 function ItemBody(
   props: {
@@ -598,6 +604,7 @@ function ItemBody(
   const { shown, items, details, onDetails, main, history, onHistory } = props;
   const { item, error } = shown;
   const { organization, id } = props.id;
+  const facts = usePanelSize("devops-item", FACTS);
   const readPicture = useCallback((src: string) => items.picture(organization, src), [items, organization]);
   return (
     <>
@@ -641,10 +648,18 @@ function ItemBody(
             )}
           </div>
           {item && (
-            <aside className="kd-item-rail" aria-label="Details" data-open={details}>
-              <StartButton item={item} />
-              <Details {...{ item, history, onHistory, keyed: main !== undefined }} onOpen={props.onOpen} />
-            </aside>
+            <>
+              <Divider {...facts} className="kd-item-divider" what="details" dir="row" side="after" step={16} />
+              <aside
+                className="kd-item-rail"
+                aria-label="Details"
+                data-open={details}
+                style={{ "--item-facts": `${facts.value}px` } as CSSProperties}
+              >
+                <StartButton item={item} />
+                <Details {...{ item, history, onHistory, keyed: main !== undefined }} onOpen={props.onOpen} />
+              </aside>
+            </>
           )}
         </div>
       </ReadPicture>

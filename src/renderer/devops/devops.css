@@ -62,13 +62,20 @@
 .kd-work-split[data-wide="true"] {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  grid-template-columns: var(--work-list) minmax(0, 1fr);
   min-height: 0;
 }
 .kd-work-split[data-wide="true"] > .kd-work-page {
+  grid-area: 1 / 1;
   box-sizing: border-box;
   max-width: none;
   overflow-y: auto;
+}
+/* Over the list's edge, half of it on each side. */
+.kd-work-divider {
+  grid-area: 1 / 1;
+  justify-self: end;
+  margin-right: calc(-1 * var(--space-1));
 }
 .kd-work-split[data-wide="true"] > .kd-item {
   min-height: 0;

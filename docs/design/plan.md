@@ -1319,7 +1319,7 @@ side.
 - **RZ3.** The panels in a review
   ([#1286](https://github.com/snuffish-labs/moonvane/issues/1286)).
 
-- **RZ4.** History, the pull request list and DevOps
+- ✓ **RZ4.** History, the pull request list and DevOps
   ([#1287](https://github.com/snuffish-labs/moonvane/issues/1287)).
 
 ## Docs

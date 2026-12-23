@@ -36,3 +36,6 @@ export function usePanelSize(name: string, { usual, min, max }: PanelRange) {
     onReset: () => write(() => localStorage.removeItem(store)),
   };
 }
+
+/** A divider's `unit` where its panel has a percent of the box they share. */
+export const shareOfParent = (divider: HTMLElement) => (divider.parentElement as HTMLElement).offsetWidth / 100;

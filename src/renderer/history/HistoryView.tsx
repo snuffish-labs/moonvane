@@ -1,9 +1,10 @@
 import { SEARCH_MIN, type SessionMatch, type SessionPreview, type StoredSession } from "@moonvane/core/protocol";
 import type { DslNode, JsonObject } from "@moonvane/dsl";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { HandoffBridge, HistoryBridge, PastDecision, PastScreen, PastSession } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { Divider } from "../../ui/components/Divider.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { copyText, type Report, ReportButton } from "../../ui/components/ReportButton.js";
 import { PullIcon } from "../../ui/components/SessionRow.js";
@@ -11,6 +12,7 @@ import { cliCommand } from "../cli-command.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { usePointerMoved } from "../in-view.js";
 import { modKey } from "../keys.js";
+import { usePanelSize } from "../panel-size.js";
 import { CopyDslButton } from "../surface/CopyDslButton.js";
 import { OpenSurfaceButton } from "../surface/OpenSurfaceButton.js";
 import { SaveTemplateButton } from "../surface/SaveTemplateButton.js";
@@ -676,6 +678,27 @@ function NoMatches({ scope, query }: { scope: Scope; query: string }) {
   );
 }
 
+/** The least the list and the preview each keep, in pixels. */
+const SIDE_MIN = 400;
+
+/** The list's width: a third of the view and at least a dialog (`--dialog`), until you move its divider. */
+function useListWidth() {
+  const view = useRef<HTMLElement>(null);
+  const [width, setWidth] = useState(0);
+  // Before the first paint, so the list doesn't jump to its width.
+  useLayoutEffect(() => {
+    const el = view.current;
+    if (!el) return;
+    const measure = () => setWidth(el.offsetWidth);
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(el);
+    return () => resized.disconnect();
+  }, []);
+  const max = Math.max(SIDE_MIN, width - SIDE_MIN);
+  return { view, list: usePanelSize("history", { usual: Math.max(560, width / 3), min: SIDE_MIN, max }) };
+}
+
 /**
  * History (⌘Y, plan M2): Claude Code's past sessions in every project, searched by title, folder and transcript.
  * Reopen (↵) goes on with one in its folder; Continue in a new session (⌘↵) starts one from a copy of its conversation;
@@ -751,6 +774,7 @@ export function HistoryView({
   const shown = rows.find((r) => rowKey(r) === picked) ?? rows[0];
   const list = useOpenedRow(picked, shown, onOpened);
   const preview = usePreview(history, shown?.session.sessionId ?? null);
+  const { view, list: listWidth } = useListWidth();
 
   // Reopen goes on with the session itself; Continue starts a new one from a copy of its conversation.
   const open = async (id: string, how: "reopen" | "continueFrom", message?: string) => {
@@ -788,7 +812,12 @@ export function HistoryView({
   };
 
   return (
-    <section className="kd-history" aria-label="History">
+    <section
+      ref={view}
+      className="kd-history"
+      aria-label="History"
+      style={{ "--history-list": `${listWidth.value}px` } as CSSProperties}
+    >
       <div className="kd-history-main">
         <h1 className="kd-history-title">History</h1>
         <input
@@ -871,6 +900,7 @@ export function HistoryView({
           })}
         </ul>
       </div>
+      <Divider {...listWidth} className="kd-history-divider" what="history list" dir="row" step={16} />
       {shown?.plan && !shown.plan.phase && (
         <PlanPreview
           plan={shown.plan.plan}
