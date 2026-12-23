@@ -2,7 +2,7 @@
 // never orphans Claude CLI children, and coordinates Electron's `before-quit`/`will-quit` sequence so held answers,
 // session pool drain, open-sessions.json/settings persistence and session logs finish within bounded timeouts.
 
-import type { HostProcess } from "@moonvane/core/host-ask";
+import { type HostProcess, stopHost } from "@moonvane/core/host-ask";
 
 /**
  * Tracks every live `askHost` utilityProcess (handoffs, Ask phase N, PR reads and PR questions) so quitting terminates
@@ -12,16 +12,16 @@ export class HostRegistry {
   private active = new Set<HostProcess>();
   private disposed = false;
 
-  /** Registers `child` until it exits, or kills it at once if the app is already quitting. */
+  private empty: (() => void) | null = null;
+
+  /** Registers `child` until it exits, and stops it at once if the app is already quitting. */
   track<T extends HostProcess>(child: T): T {
-    if (this.disposed) {
-      child.kill();
-      return child;
-    }
     this.active.add(child);
     child.once("exit", () => {
       this.active.delete(child);
+      if (this.active.size === 0) this.empty?.();
     });
+    if (this.disposed) stopHost(child);
     return child;
   }
 
@@ -30,16 +30,12 @@ export class HostRegistry {
     return this.active.size;
   }
 
-  /** Kills every still-running tracked process and rejects any late forks; returns how many were signalled. */
-  dispose(): number {
+  /** Stops every still-running tracked process and rejects any late forks; resolves once they have all ended. */
+  dispose(): Promise<void> {
     this.disposed = true;
-    const live = [...this.active];
-    this.active.clear();
-    let killed = 0;
-    for (const child of live) {
-      if (child.kill()) killed += 1;
-    }
-    return killed;
+    for (const child of this.active) stopHost(child);
+    if (this.active.size === 0) return Promise.resolve();
+    return new Promise((resolve) => (this.empty = resolve));
   }
 }
 
@@ -48,9 +44,9 @@ export type QuitDeps = {
   hasPendingAnswers(): boolean;
   /** Flushes held answers and any settings write they trigger, before stopping sessions. */
   flushAnswers(): Promise<void>;
-  /** Marks quitting, freezes open-sessions persistence, clears alerts, stops devOps and kills tracked askHost children. */
+  /** Marks quitting, freezes open-sessions persistence, clears alerts and stops devOps. */
   beginShutdown(): void;
-  /** Sends stop to every active session and resolves once they have exited. */
+  /** Stops every active session and tracked askHost child, and resolves once they have exited. */
   drainSessions(): Promise<void>;
   /** Terminates the shared session pool process once sessions have drained or timed out. */
   disposePool(): void;
@@ -62,7 +58,7 @@ export type QuitDeps = {
   retriggerQuit(): void;
   /** Unregisters global shortcuts when `will-quit` runs. */
   unregisterShortcuts(): void;
-  /** Bound for waiting on graceful session drain before force-disposing the pool. */
+  /** Bound for waiting on sessions and askHost children to end before force-disposing the pool. */
   drainTimeoutMs: number;
   /** Bound for waiting on open-sessions.json and settings writes to land. */
   storeTimeoutMs: number;

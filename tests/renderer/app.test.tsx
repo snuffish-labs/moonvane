@@ -288,18 +288,48 @@ describe("starting a session", () => {
       await act(async () => void fireEvent.keyDown(menu, { key: "n" }));
       return sheet();
     }
+    const writeMyself = async () => fireEvent.click(await screen.findByRole("button", { name: /^Write it myself/ }));
     const line = (name: string) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
 
     it("keeps the window's keys in the sheet", async () => {
       await open({ sessions: two });
       await press("n", { ctrlKey: true });
       const over = await openSheet();
+      await writeMyself();
       const name = line("Plan name");
       act(() => name.focus());
       for (const key of ["n", "1", "0", "k", "r", "d"]) await press(key, { ctrlKey: true });
       expect(document.activeElement).toBe(name);
       expect(screen.getAllByRole("dialog")).toEqual([over]);
       expect(document.querySelector(".kd-home")).toBeTruthy();
+    });
+
+    it("drafts from home's text and its work item, and phase 1 gets the item's part alone", async () => {
+      const plan = { name: "Checkout", goal: null, phases: [{ name: "Map the cart", steps: ["List"] }] };
+      const draft = vi.fn(async (_cwd: string, _goal: string) => plan);
+      const save = vi.fn(async () => "/work/shop/docs/plans/checkout.md");
+      const run = vi.fn(async () => ({ id: "c", message: "Do phase 1" }));
+      const items = { read: async () => TASK, start: async () => ({ folder: "/work/shop", discussions: true }) };
+      const w = await open({ sessions: two, work: withTask }, { plan: { draft, save, run }, items });
+      await press("k", { ctrlKey: true });
+      const search = await screen.findByRole("combobox");
+      fireEvent.change(search, { target: { value: "#9108" } });
+      await act(async () => void fireEvent.keyDown(search, { key: "Enter", ctrlKey: true }));
+      await title();
+      await openSheet();
+      const goal = line("What should be done at the end?").value;
+      expect(goal).toMatch(/^Do #9108, /);
+      await click(/^Draft the phases/);
+      const [cwd, asked] = draft.mock.calls[0] ?? [];
+      expect(cwd).toBe("/work/shop");
+      const part = asked?.slice(goal.length).trim() ?? "";
+      expect(asked).toBe(`${goal}\n\n${part}`);
+      expect(part).toMatch(/^What follows was copied from Azure DevOps.*<\/azure-devops>$/s);
+      await click(/^Start phase 1/);
+      expect(save).toHaveBeenCalledWith("/work/shop", { ...plan, goal }, null);
+      await w.list([...two, info("c")]);
+      const text = `Do phase 1\n\n${part}`;
+      await waitFor(() => expect(w.heard).toContainEqual(["c", { type: "send", text }]));
     });
 
     it("starts phase 1 for the work item home had as it opened, though home has forgotten it since", async () => {
@@ -315,6 +345,7 @@ describe("starting a session", () => {
       await act(async () => void fireEvent.keyDown(search, { key: "Enter", ctrlKey: true }));
       expect(await title()).toBe("Start #9108 in shop?");
       await openSheet();
+      await writeMyself();
       fireEvent.change(line("Plan name"), { target: { value: "Checkout" } });
       fireEvent.change(line("Phase 1"), { target: { value: "Map the cart" } });
       await act(async () => jump("b"));

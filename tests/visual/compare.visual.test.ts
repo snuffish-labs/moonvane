@@ -1130,6 +1130,59 @@ const newSession: BridgeData = (() => {
   };
 })();
 
+/** What the PN boards write on home, and the plan Claude makes of it. */
+const PLAN_GOAL = "Rewrite the checkout as one page, with payments in a service of their own that survives retries";
+const planDraft = {
+  name: "Checkout rewrite",
+  goal: null,
+  phases: [
+    {
+      name: "Map the cart",
+      steps: ["List every place that reads or writes the cart", "Write the cart's states to docs/cart.md"],
+    },
+    {
+      name: "Payment service",
+      steps: [
+        "Move the card charge out of the checkout page into src/payments",
+        "Retry a failed charge with the same idempotency key",
+        "Test a timeout, a declined card and a double click",
+      ],
+    },
+    {
+      name: "One-page checkout",
+      steps: [
+        "Put address, delivery and payment on one page",
+        "Keep what is typed when the session expires",
+        "Test it with the keyboard only",
+      ],
+    },
+    {
+      name: "Turn it on",
+      steps: ["Put the new checkout behind the checkout-v2 flag", "Remove the old checkout pages once the flag is on"],
+    },
+  ],
+};
+/** Opens Run as phases with the PN boards' goal written on home. */
+const planMenu = async (p: Page) => {
+  await p.getByRole("textbox", { name: "Message Claude" }).fill(PLAN_GOAL);
+  await p.getByRole("button", { name: "Run as phases" }).click();
+  await p.getByRole("menuitem", { name: /^New plan/ }).waitFor();
+};
+const planGoal = async (p: Page) => {
+  await planMenu(p);
+  await p.keyboard.press("n");
+  await p.getByRole("textbox", { name: "What should be done at the end?" }).waitFor();
+};
+const draftPlan = async (p: Page) => {
+  await planGoal(p);
+  await p.keyboard.press("Meta+Enter");
+};
+/** Claude's plan, with the caret in phase 2 as drawn. */
+const drafted = async (p: Page) => {
+  await draftPlan(p);
+  await p.getByRole("textbox", { name: "Phase 2", exact: true }).click();
+};
+
 /** The plans the PN boards' folder has left to do. */
 const openPlans = [
   { name: "Checkout rewrite", phases: 5, next: { number: 3, name: "Order emails" } },
@@ -1261,10 +1314,32 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("button", { name: "Run as phases" }).click();
       await p.getByRole("menuitem", { name: /^New plan/ }).waitFor();
       await p.keyboard.press("n");
+      await p.getByRole("button", { name: "Write it myself" }).click();
       await p.getByText(/git-ignored$/).waitFor();
     },
     data: newSession,
   },
+  { board: "PN-menu-none", keys: ["Meta+n"], open: planMenu, data: newSession },
+  { board: "PN-goal", keys: ["Meta+n"], open: planGoal, data: newSession },
+  {
+    board: "PN-drafting",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await draftPlan(p);
+      await p.locator(".kd-sheet .kd-working-time").waitFor();
+    },
+    data: { ...newSession, planDraft: null },
+  },
+  {
+    board: "PN-failed",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await draftPlan(p);
+      await p.getByRole("alert").waitFor();
+    },
+    data: { ...newSession, planDraft: "it took longer than 5 minutes and was stopped" },
+  },
+  { board: "PN-draft", keys: ["Meta+n"], open: drafted, data: { ...newSession, planDraft } },
   {
     board: "C-queue",
     keys: ["Meta+0"],
@@ -2330,15 +2405,17 @@ describe("an open pull request at other widths beside its board", () => {
   );
 });
 
-describe("the chat in a narrow window beside its board", () => {
+describe("a narrow window beside its board", () => {
   it.each([
-    ["mocha", "dark"],
-    ["latte", "light"],
+    { board: "CT-narrow", from: "CT-open", mode: "mocha", colorScheme: "dark" },
+    { board: "CT-narrow", from: "CT-open", mode: "latte", colorScheme: "light" },
+    { board: "PN-narrow", from: "PN-draft", mode: "mocha", colorScheme: "dark" },
+    { board: "PN-narrow", from: "PN-draft", mode: "latte", colorScheme: "light" },
   ] as const)(
-    "writes CT-narrow in %s",
-    async (mode, colorScheme) => {
-      const wide = BOARDS.find((b) => b.board === "CT-open");
-      if (!wide) throw new Error("No CT-open board to take the chat's data from");
+    "writes $board in $mode",
+    async ({ board, from, mode, colorScheme }) => {
+      const wide = BOARDS.find((b) => b.board === from);
+      if (!wide) throw new Error(`No ${from} board to take the data from`);
       const page = await browser.newPage({
         viewport: { width: 900, height: 900 },
         colorScheme,
@@ -2354,8 +2431,8 @@ describe("the chat in a narrow window beside its board", () => {
       await wide.open(page);
       expect(await brokenLabels(page)).toEqual([]);
       const build = await page.screenshot();
-      const render = readFileSync(resolve(boards, `CT-narrow-${mode}.png`));
-      await sideBySide(page, `CT-narrow · ${mode}`, render, build, resolve(out, `CT-narrow-${mode}.png`), 900);
+      const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
+      await sideBySide(page, `${board} · ${mode}`, render, build, resolve(out, `${board}-${mode}.png`), 900);
       await page.close();
       expect(errors).toEqual([]);
     },

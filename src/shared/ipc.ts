@@ -62,6 +62,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, HandoffOutline, Hunk, StoredSurfaceDecision } from "@moonvane/core";
 import type { PlanDraft } from "@moonvane/core/plan";
+import type { PlanChange } from "@moonvane/core/plan-draft";
 import type {
   AnswerMsg,
   PermissionMode,
@@ -372,6 +373,18 @@ export type PlanBridge = {
   save(cwd: string, draft: PlanDraft, file: string | null): Promise<string>;
   /** What follows a phase of a plan in `cwd`: Settings' At the end of a phase, and whether git can keep a handoff. */
   ending(cwd: string): Promise<PhaseEnding>;
+  /**
+   * Has Claude read `cwd`, read-only, and split `goal` into a plan, which is no file yet. Null when it was cancelled, or
+   * when a newer draft took its place: the window has one at a time.
+   */
+  draft(cwd: string, goal: string): Promise<PlanDraft | null>;
+  /**
+   * Has Claude change `draft` as `asked`, read-only: the whole plan after it, and what Claude says it did. Null as
+   * `draft` is; it shares the window's one place.
+   */
+  change(cwd: string, draft: PlanDraft, asked: string): Promise<PlanChange | null>;
+  /** Stops the draft or change under way, which then resolves with null; does nothing without one. */
+  cancelDraft(): Promise<void>;
   /** Calls `fn` with session `id`'s plan now, null when it runs none, then after each edit to the plan file. */
   watch(id: string, fn: (view: PlanView | null) => void): () => void;
   /**

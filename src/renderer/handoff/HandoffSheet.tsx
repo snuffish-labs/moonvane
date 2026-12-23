@@ -9,11 +9,10 @@ import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type { WrittenHandoff } from "../../main/plans/handoffs.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { Spark } from "../../ui/components/Spark.js";
-import { elapsed } from "../chat/turn.js";
 import { modKey } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 import { type Next, StartsWith } from "./StartsWith.js";
+import { Working } from "./Working.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -59,20 +58,9 @@ function outlineOfDraft(d: Draft): HandoffOutline {
 
 /** The working line while Claude writes: the working spinner, as a running turn in the chat has it, and the time so far. */
 function Writing() {
-  const [since] = useState(Date.now);
-  const [now, setNow] = useState(since);
-  useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(tick);
-  }, []);
-  const secs = Math.floor((now - since) / 1000);
   return (
     <>
-      <div className="kd-working">
-        <Spark size={14} spinner="working" />
-        <span role="status">Writing the handoff…</span>
-        {secs >= 2 && <span className="kd-working-time">{elapsed(secs)}</span>}
-      </div>
+      <Working>Writing the handoff…</Working>
       <p className="kd-sheet-note">
         Claude is writing it from a copy of this session, which stays as it was. This takes a minute or two.
       </p>

@@ -1349,7 +1349,8 @@ to a running plan: Claude drafts the phases, you edit them, and phase 1 starts. 
 - ✓ **PN2.** The New plan sheet: write a plan's phases and steps by hand, save it or start phase 1, board `PN-own`
   ([#1312](https://github.com/snuffish-labs/moonvane/issues/1312)).
 
-- **PN3.** Claude drafts the phases from a goal, boards *The goal*, *Claude drafts* and *The draft*
+- ✓ **PN3.** Claude drafts the phases from a goal, boards `PN-menu-none`, `PN-goal`, `PN-drafting`, `PN-failed`, `PN-draft`
+  and `PN-narrow`
   ([#1313](https://github.com/snuffish-labs/moonvane/issues/1313)).
 
 - **PN4.** Ask Claude to change the plan before it starts, and undo it, boards *Asking for a change* and *The change*

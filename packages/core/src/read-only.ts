@@ -82,13 +82,14 @@ function resultOf(
 
 /**
  * Runs one read-only Claude Code query in `request.cwd`. Always disables session persistence, settings and write tools,
- * checks that the session runs on the user's subscription, and stops the query when `request.timeoutMs` elapses.
+ * checks that the session runs on the user's subscription, and stops the query when `request.timeoutMs` elapses or `abortController`
+ * aborts.
  */
 export async function runReadOnly(
   request: ReadOnlyRequest,
   cfg: ReadOnlyConfig,
+  abortController = new AbortController(),
 ): Promise<{ result: string; structuredOutput?: unknown }> {
-  const abortController = new AbortController();
   const timer = setTimeout(() => abortController.abort(), request.timeoutMs);
   const timeoutError = () =>
     new Error(`${request.what} took longer than ${request.timeoutMs / 60_000} minutes and was stopped`);

@@ -385,8 +385,10 @@ function useSetupChecks(home: boolean, onError: (message: string) => void): Reac
 const startAt = ({ cwd, mode, model }: StartIn, item?: SessionItem) =>
   bridge().start(cwd, mode ?? undefined, model ?? undefined, item);
 
-/** What home had when a plan was picked, or the New plan sheet opened: its folder, picks, message and work item. */
+/** What home had when a plan was picked: its folder, picks, message and work item. */
 type PlanFrom = { at: StartIn; first: FirstMessage; item: SessionItem | undefined };
+/** For the New plan sheet, home's message apart: it is the plan's goal, and `first` what came with it. */
+type NewPlanFrom = PlanFrom & { goal: string };
 
 /** Runs a plan's next phase with home's message, if any, after the line naming the phase; home is then blank again. */
 async function runFromHome(
@@ -404,7 +406,7 @@ async function runFromHome(
 
 /** The New plan sheet; nothing while none is open. In the window, not in home, so a jump to a session keeps its text. */
 function NewPlan(props: {
-  from: PlanFrom | null;
+  from: NewPlanFrom | null;
   draft: HomeProps["draft"];
   notice: (text: string) => void;
   onStarted: (id: string, message: string, images?: ImageInput[]) => void;
@@ -414,7 +416,8 @@ function NewPlan(props: {
   return from && <OpenNewPlan from={from} {...rest} />;
 }
 
-function OpenNewPlan({ from, draft, notice, onStarted, onClose }: Parameters<typeof NewPlan>[0] & { from: PlanFrom }) {
+function OpenNewPlan(props: Parameters<typeof NewPlan>[0] & { from: NewPlanFrom }) {
+  const { from, draft, notice, onStarted, onClose } = props;
   const { cwd, mode, model } = from.at;
   const defaultModel = useDefaultModel(notice);
   return (
@@ -424,7 +427,14 @@ function OpenNewPlan({ from, draft, notice, onStarted, onClose }: Parameters<typ
         folder={folderName(cwd)}
         picks={{ mode, model }}
         defaultModel={defaultModel}
+        goal={from.goal}
         ending={() => bridge().plan.ending(cwd)}
+        draftFrom={(goal) => bridge().plan.draft(cwd, [goal, from.first.text].filter(Boolean).join("\n\n"))}
+        cancelDraft={() =>
+          void bridge()
+            .plan.cancelDraft()
+            .catch((err: unknown) => notice(`Couldn't stop Claude: ${errorText(err)}`))
+        }
         save={(plan, file) => bridge().plan.save(cwd, plan, file)}
         onSaved={notice}
         start={(file, next) => runFromHome(draft, { ...from, at: { cwd, ...next } }, file, onStarted)}
@@ -440,7 +450,7 @@ function OpenNewPlan({ from, draft, notice, onStarted, onClose }: Parameters<typ
 /** Home, shown whenever no session is and on ⌘N: what each of its buttons starts. */
 function HomeView(
   props: Pick<HomeProps, "draft" | "lastFolder" | "now" | "covered" | "onContinue" | "onResume" | "onNewPlan"> & {
-    newPlan: PlanFrom | null;
+    newPlan: NewPlanFrom | null;
     onStarted: (id: string, message: string, images?: ImageInput[]) => void;
     onReview: (id: string) => void;
     onError: (m: string) => void;
@@ -1571,7 +1581,7 @@ function App({ views }: { views: SessionViews }) {
     [setWorkOpen, setPicked],
   );
   const homeDraft = useHomeDraft();
-  const [newPlan, setNewPlan] = useState<PlanFrom | null>(null);
+  const [newPlan, setNewPlan] = useState<NewPlanFrom | null>(null);
   // Every way to a new session: home, on `folder` or on the one it has.
   const openHome = (folder?: string) => {
     setNotice(null);
@@ -2083,7 +2093,7 @@ function App({ views }: { views: SessionViews }) {
           lastFolder={last.folder}
           covered={overlay !== null}
           newPlan={newPlan}
-          onNewPlan={(at, first) => setNewPlan({ at, first, item: homeDraft.from?.item ?? undefined })}
+          onNewPlan={(at, first, goal) => setNewPlan({ at, first, goal, item: homeDraft.from?.item ?? undefined })}
           now={now}
           onStarted={started}
           onReview={(id) => {

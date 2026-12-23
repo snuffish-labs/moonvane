@@ -75,11 +75,9 @@ export function removePhase(draft: PlanDraft, at: number): Edit {
   return { draft: { ...draft, phases }, at: { phase: Math.min(at, phases.length - 1), step: null } };
 }
 
-/** Whether anything is written in it, so that closing the sheet would lose something. */
+/** Whether its name, a phase or a step is written, so that closing the sheet would lose something. */
 export const written = (draft: PlanDraft) =>
-  [draft.name, draft.goal ?? "", ...draft.phases.flatMap((p) => [p.name, ...p.steps])].some(
-    (text) => text.trim() !== "",
-  );
+  [draft.name, ...draft.phases.flatMap((p) => [p.name, ...p.steps])].some((text) => text.trim() !== "");
 
 /** What a plan still lacks before it can be saved, in words; null when nothing. */
 export function missing(draft: PlanDraft): string | null {

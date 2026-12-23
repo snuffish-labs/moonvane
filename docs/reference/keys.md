@@ -107,7 +107,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌥↵ | Add a phase, in the New plan sheet |
 | ⌥↑ / ⌥↓ | Move the phase, in the New plan sheet |
 | ⌘S | Save the plan, in the New plan sheet |
-| ⌘↵ | Start phase 1, in the New plan sheet |
+| ⌘↵ | Draft the plan or start phase 1, in the New plan sheet |
 | ⌘. | Stop every running subagent, in the subagents panel |
 | ⌘⌫ | Archive the session |
 | ↵ | Send the message |
