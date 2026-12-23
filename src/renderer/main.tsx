@@ -76,6 +76,7 @@ import { DEVOPS_START, threadKey } from "./devops/place.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
 import { messageWith } from "./devops/start/message.js";
 import { drawMarks } from "./feedback/draw.js";
+import type { Next } from "./handoff/StartsWith.js";
 import { FolderDrop } from "./home/FolderDrop.js";
 import { type FirstMessage, Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
@@ -99,6 +100,7 @@ import { useSyncOnline } from "./pulls/use-sync-online.js";
 import type { YoursActions } from "./pulls/YourPull.js";
 import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
 import { dispatchSurfaceCommand } from "./session/surface-commands.js";
+import type { FromSession, RunPlace } from "./session-menu/RunIn.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
 import { UsageMeters } from "./usage/UsageMeters.js";
@@ -419,17 +421,43 @@ function NewPlan(props: {
 function OpenNewPlan(props: Parameters<typeof NewPlan>[0] & { from: NewPlanFrom }) {
   const { from, draft, notice, onStarted, onClose } = props;
   const { cwd, mode, model } = from.at;
+  return (
+    <PlanSheet
+      cwd={cwd}
+      from={null}
+      picks={{ mode, model }}
+      goal={from.goal}
+      beside={from.first.text}
+      notice={notice}
+      start={(file, next) => runFromHome(draft, { ...from, at: { cwd, ...next } }, file, onStarted)}
+      onClose={() => {
+        onClose();
+        draft.focus();
+      }}
+    />
+  );
+}
+
+/** The New plan sheet on the folder `cwd`. */
+function PlanSheet(
+  props: Pick<ComponentProps<typeof NewPlanSheet>, "from" | "picks" | "goal" | "start" | "onClose"> & {
+    cwd: string;
+    /** What Claude gets to read after the goal; the plan doesn't keep it. */
+    beside: string;
+    notice: (text: string) => void;
+  },
+) {
+  const { cwd, beside, notice, ...sheet } = props;
   const defaultModel = useDefaultModel(notice);
   return (
     <Suspense fallback={null}>
       <NewPlanSheet
+        {...sheet}
         mac={mac}
         folder={folderName(cwd)}
-        picks={{ mode, model }}
         defaultModel={defaultModel}
-        goal={from.goal}
         ending={() => bridge().plan.ending(cwd)}
-        draftFrom={(goal) => bridge().plan.draft(cwd, [goal, from.first.text].filter(Boolean).join("\n\n"))}
+        draftFrom={(goal) => bridge().plan.draft(cwd, [goal, beside].filter(Boolean).join("\n\n"))}
         change={(plan, asked) => bridge().plan.change(cwd, plan, asked)}
         cancelDraft={() =>
           void bridge()
@@ -438,11 +466,6 @@ function OpenNewPlan(props: Parameters<typeof NewPlan>[0] & { from: NewPlanFrom 
         }
         save={(plan, file) => bridge().plan.save(cwd, plan, file)}
         onSaved={notice}
-        start={(file, next) => runFromHome(draft, { ...from, at: { cwd, ...next } }, file, onStarted)}
-        onClose={() => {
-          onClose();
-          draft.focus();
-        }}
       />
     </Suspense>
   );
@@ -888,36 +911,78 @@ function Renaming(props: { session: SessionInfo | null; onClose: () => void }) {
   );
 }
 
-/** Why no phase can run in a session, in Run a phase's words; null when one can. */
-function whyNoPhase(session: SessionInfo): string | null {
-  return session.state === "stopped" ? "It isn't running." : null;
+/** What Run in says of a session; one that left the list can't be picked. */
+function fromSession(session: SessionSnapshot | undefined): FromSession {
+  if (!session) return { context: null, whyNot: "It was archived." };
+  return {
+    context: session.usage.context,
+    whyNot: session.info.state === "stopped" ? "It isn't running." : null,
+  };
 }
 
-/** Run a phase, for the session its menu was opened on; nothing while none is. */
-function RunningPhase(props: {
-  session: SessionSnapshot | undefined;
-  /** Shows the open session the phase runs in and sends it the message. */
+/** What a phase run from a session does once main has it: shows the session it runs in and sends it the message. */
+type AfterRun = {
   onJoined: (id: string, message: string) => void;
   onStarted: (id: string, message: string) => void;
-  onClose: () => void;
-}) {
-  const { session, onJoined, onStarted, onClose } = props;
+};
+
+/** Runs the next phase of plan `file` in a session or a new one in its folder; false when the user picks no file. */
+async function runFromSession(
+  { id, cwd }: Pick<SessionInfo, "id" | "cwd">,
+  file: string | null,
+  { where, mode, model }: Next & { where: RunPlace },
+  { onJoined, onStarted }: AfterRun,
+): Promise<boolean> {
+  const { plan } = bridge();
+  const ran = await (where === "this"
+    ? plan.runIn(id, file)
+    : plan.run(cwd, mode ?? undefined, model ?? undefined, undefined, file));
+  if (ran) (where === "this" ? onJoined : onStarted)(ran.id, ran.message);
+  return ran !== null;
+}
+
+/** Your own model and mode, as a session starts with when nothing else is picked. */
+const OWN: Next = { mode: null, model: null };
+
+/** Run a phase, for the session its menu was opened on, and the New plan sheet it opens; nothing while none is. */
+function RunningPhase(
+  props: AfterRun & {
+    /** The session the menu was opened on. */
+    id: string | null;
+    sessions: readonly SessionSnapshot[];
+    notice: (text: string) => void;
+    onClose: () => void;
+  },
+) {
+  const { id, sessions, notice, onClose, ...after } = props;
+  const session = sessions.find((s) => s.info.id === id);
+  // The folder is kept apart: a plan you are writing outlives its session.
+  const [planning, setPlanning] = useState<{ id: string; cwd: string; where: RunPlace } | null>(null);
+  if (planning)
+    return (
+      <PlanSheet
+        cwd={planning.cwd}
+        from={{ ...fromSession(sessions.find((s) => s.info.id === planning.id)), where: planning.where }}
+        picks={OWN}
+        goal=""
+        beside=""
+        notice={notice}
+        start={async (file, next, where) => void (await runFromSession(planning, file, { ...next, where }, after))}
+        onClose={() => setPlanning(null)}
+      />
+    );
   if (!session) return null;
-  const { id, cwd } = session.info;
+  const { cwd } = session.info;
   return (
     <Suspense fallback={null}>
       <RunPhase
+        {...fromSession(session)}
         folder={folderName(cwd)}
-        context={session.usage.context}
-        whyNot={whyNoPhase(session.info)}
         read={() => bridge().plan.open(cwd)}
-        run={async (file, where) => {
-          const { plan } = bridge();
-          const ran = await (where === "this"
-            ? plan.runIn(id, file)
-            : plan.run(cwd, undefined, undefined, undefined, file));
-          if (ran) (where === "this" ? onJoined : onStarted)(ran.id, ran.message);
-          return ran !== null;
+        run={(file, where) => runFromSession(session.info, file, { ...OWN, where }, after)}
+        onNew={(where) => {
+          setPlanning({ id: session.info.id, cwd, where });
+          onClose();
         }}
         onClose={onClose}
       />
@@ -2116,7 +2181,9 @@ function App({ views }: { views: SessionViews }) {
       />
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
       <RunningPhase
-        session={sessions.find((s) => s.info.id === phaseFor)}
+        id={phaseFor}
+        sessions={sessions}
+        notice={setNotice}
         onJoined={joined}
         onStarted={started}
         onClose={() => setPhaseFor(null)}

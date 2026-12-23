@@ -33,7 +33,7 @@ do.
 | Merge forecast | Whether a session's folder would merge with another session's, or with the branch it lands on as last fetched, if merged now, asked of git at each turn's end. A row says "Would conflict with" when not ([decision 0068](decisions/0068-forecast-merges-between-sessions.md)). |
 | Mocha, Latte | The dark and the light theme of Mocka, MoonVane's look ([DESIGN.md](../DESIGN.md)). |
 | Needs you | The queue of everything that waits on you, from every session: questions, approvals and screens to review. |
-| New plan sheet | The sheet where Claude drafts a plan from a goal, or you write it by hand, then save it or start its phase 1. The plan is a new file in the folder's `docs/plans/`, out of git ([decision 0069](decisions/0069-where-written-plans-are-kept.md)). |
+| New plan sheet | The sheet, opened from home or a session, where Claude drafts a plan from a goal, or you write it by hand, then save it or start its phase 1. The plan is a new file in the folder's `docs/plans/`, out of git ([decision 0069](decisions/0069-where-written-plans-are-kept.md)). |
 | Normal mode | Focus is not in a text field, so single keys act instead of being typed. The status bar says which mode the keys are in. |
 | Overview ruler | The strip at the right edge of a review's diffs that stands for the whole file in view: its changes, threads, suggestions and drafts, and a band over the lines in sight. |
 | Palette | The search ⌘K opens: sessions, cards, surfaces, commands and every setting. |

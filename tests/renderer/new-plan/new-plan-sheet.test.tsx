@@ -14,6 +14,7 @@ type Props = Parameters<typeof NewPlanSheet>[0];
 async function goalStep(over: Partial<Props> = {}) {
   const props = {
     ...{ mac: true, folder: "shop-web", picks: { model: null, mode: null }, defaultModel: "Opus 5.5 · high" },
+    from: null,
     goal: "",
     draftFrom: vi.fn<Props["draftFrom"]>(async () => null),
     change: vi.fn<Props["change"]>(async () => null),
@@ -72,8 +73,34 @@ describe("NewPlanSheet", () => {
       { name: "Map the cart", steps: ["List"] },
     ];
     expect(vi.mocked(props.save).mock.calls).toEqual([[{ name: "Checkout rewrite", goal: null, phases }, null]]);
-    expect(vi.mocked(props.start).mock.calls).toEqual([[FILE, { model: "sonnet", mode: "plan" }]]);
+    expect(vi.mocked(props.start).mock.calls).toEqual([[FILE, { model: "sonnet", mode: "plan" }, "new"]]);
+    expect(screen.queryByRole("radiogroup", { name: "Run in" })).toBeNull();
     expect(props.onClose).toHaveBeenCalledOnce();
+  });
+
+  it("runs phase 1 in the session it was opened from, and asks for a model and mode only for a new one", async () => {
+    const props = await sheet({ from: { context: { percent: 41.3 }, whyNot: null, where: "this" } });
+    const picks = () => screen.queryByRole("combobox", { name: "Model" });
+    expect(screen.getByRole("radio", { name: /^This session/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText(/Context is 41% full\.$/)).toBeTruthy();
+    expect(picks()).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /^A new session/ }));
+    expect(picks()).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /^This session/ }));
+    type("Plan name", "Checkout rewrite");
+    type("Phase 1", "Map the cart");
+    await act(async () => button(/^Start phase 1/).click());
+    expect(props.start).toHaveBeenCalledExactlyOnceWith(FILE, { model: null, mode: null }, "this");
+  });
+
+  it("starts a new session when the one it was opened from can't run the phase", async () => {
+    const props = await sheet({ from: { context: null, whyNot: "It isn't running.", where: "this" } });
+    expect(screen.getByText("It isn't running.")).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Model" })).toBeTruthy();
+    type("Plan name", "Checkout rewrite");
+    type("Phase 1", "Map the cart");
+    await act(async () => button(/^Start phase 1/).click());
+    expect(props.start).toHaveBeenCalledExactlyOnceWith(FILE, { model: null, mode: null }, "new");
   });
 
   it("takes an empty step out with ⌫, but not while the key is held down", async () => {

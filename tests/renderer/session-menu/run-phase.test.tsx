@@ -17,6 +17,7 @@ type Props = Parameters<typeof RunPhase>[0];
 async function open(over: Partial<Props> = {}) {
   const run = vi.fn<Props["run"]>(async () => true);
   const onClose = vi.fn();
+  const onNew = vi.fn();
   const read = async () => [plan("Checkout", 3), plan("Node")];
   render(
     <RunPhase
@@ -25,13 +26,14 @@ async function open(over: Partial<Props> = {}) {
       whyNot={null}
       read={read}
       run={run}
+      onNew={onNew}
       onClose={onClose}
       {...over}
     />,
   );
   // Once the plans are read, the dialog says so no more.
   await waitFor(() => expect(screen.queryByText("Reading the folder's plans…")).toBeNull());
-  return { run: over.run ?? run, onClose };
+  return { run: over.run ?? run, onNew, onClose };
 }
 const press = (key: string, more: object = {}) =>
   fireEvent.keyDown(document.activeElement as Element, { key, ...more });
@@ -68,6 +70,16 @@ describe("Run a phase", () => {
     press("o");
     expect(run).toHaveBeenLastCalledWith(null, "new");
     await waitFor(() => expect(runButton().disabled).toBe(false));
+  });
+
+  it("opens a new plan with N or its button, in the place picked", async () => {
+    const { run, onNew } = await open();
+    press("n");
+    expect(onNew).toHaveBeenLastCalledWith("this");
+    fireEvent.click(radio(/^A new session/));
+    fireEvent.click(screen.getByRole("button", { name: /^New plan/ }));
+    expect(onNew).toHaveBeenLastCalledWith("new");
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("offers a stopped session only a new one, and says why", async () => {

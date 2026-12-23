@@ -68,12 +68,14 @@ export function droppedFolder(raw: unknown): string | null {
 /**
  * The folders main handed the page (picked, dropped, recent, fix worktrees or from History) and the ones its sessions
  * run in: the only folders the page may start a session or run a plan in, or ask Claude Code's settings for. A page
- * that names any other folder is refused, even one that exists.
+ * that names any other folder is refused, even one that exists. A session's folder stays known once it was checked while
+ * the session was listed, so a plan being written in it can still be saved after the session is archived. A teammate's
+ * pull request (`readOnly`) isn't remembered.
  */
 export class KnownFolders {
   private handed = new Set<string>();
 
-  constructor(private running: () => readonly string[]) {}
+  constructor(private running: () => readonly { cwd: string; readOnly?: boolean }[]) {}
 
   /** Remembers folders as main hands them to the page. */
   hand(paths: readonly string[]): void {
@@ -84,11 +86,18 @@ export class KnownFolders {
   check(cwd: unknown, base: string): string {
     if (typeof cwd !== "string") throw new Error("A session's folder must be a string");
     const path = projectFolder(cwd, base);
-    if (this.handed.has(path) || this.running().includes(path)) return path;
+    if (this.knows(path)) return path;
     // A dropped symlink is canonicalized via realpathSync before `hand`: match its real directory too.
     const real = realpathSync(path);
-    if (this.handed.has(real) || this.running().includes(real)) return real;
+    if (this.knows(real)) return real;
     throw new Error(`${path} isn't a folder you picked, dropped or worked in, so MoonVane won't start Claude there.`);
+  }
+
+  private knows(path: string): boolean {
+    const here = this.running().filter((s) => s.cwd === path);
+    // Main's own session list is the evidence, never the page's word for it.
+    if (here.some((s) => !s.readOnly)) this.handed.add(path);
+    return here.length > 0 || this.handed.has(path);
   }
 }
 

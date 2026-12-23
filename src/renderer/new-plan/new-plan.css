@@ -143,6 +143,10 @@
   font: var(--text-base) / var(--leading-base) var(--font-ui);
   white-space: pre-wrap;
 }
+/* Beside the plan a long goal leaves room for where it runs. */
+.kd-handoff-side .kd-newplan-goal {
+  max-height: 25dvh;
+}
 /* One line, and up to four when what you ask is longer. */
 .kd-newplan-ask {
   display: flex;

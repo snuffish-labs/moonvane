@@ -122,7 +122,7 @@ function createHarness(
     resize: vi.fn(),
     even: vi.fn(),
   };
-  const knownFolders = new KnownFolders(() => [repoA]);
+  const knownFolders = new KnownFolders(() => [{ cwd: repoA }]);
   const reviews = {
     diff: vi.fn(async () => []),
     changed: vi.fn(async () => []),

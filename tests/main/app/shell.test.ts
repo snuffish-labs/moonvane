@@ -136,7 +136,7 @@ describe("shell.ts", () => {
     const home = mkdtempSync(join(tmpdir(), "kladler-known-"));
     const [picked, running, other] = ["picked", "running", "other"].map((n) => join(home, n));
     for (const f of [picked, running, other]) mkdirSync(f ?? "");
-    const known = new KnownFolders(() => [running ?? ""]);
+    const known = new KnownFolders(() => [{ cwd: running ?? "" }]);
     expect(() => known.check(picked, home)).toThrow("isn't a folder you picked, dropped or worked in");
     known.hand([picked ?? ""]);
     expect(known.check(picked, home)).toBe(picked);
@@ -147,6 +147,25 @@ describe("shell.ts", () => {
     expect(() => known.check(other, home)).toThrow(`${other} isn't a folder you picked, dropped or worked in`);
     expect(() => known.check(join(home, "gone"), home)).toThrow("does not exist");
     expect(() => known.check(42, home)).toThrow("A session's folder must be a string");
+  });
+
+  it("keeps a session's folder after the session is archived, only when main saw the session run there", () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "moonvane-archived-")));
+    const folder = (name: string) => {
+      mkdirSync(join(home, name));
+      return join(home, name);
+    };
+    const [asked, unasked, teammates] = [folder("asked"), folder("unasked"), folder("teammates")];
+    let listed = [{ cwd: asked }, { cwd: unasked }, { cwd: teammates, readOnly: true }];
+    const known = new KnownFolders(() => listed);
+    expect(known.check(asked, home)).toBe(asked);
+    expect(known.check(teammates, home)).toBe(teammates);
+    listed = [];
+    expect(known.check(asked, home)).toBe(asked);
+    expect(() => known.check(unasked, home)).toThrow("isn't a folder you picked, dropped or worked in");
+    expect(() => known.check(teammates, home)).toThrow("isn't a folder you picked, dropped or worked in");
+    // Asking doesn't make a folder known.
+    expect(() => known.check(unasked, home)).toThrow("isn't a folder you picked, dropped or worked in");
   });
 
   it("validates and canonicalizes dropped folder paths, refusing files, missing paths and traversals", () => {
