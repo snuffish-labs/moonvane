@@ -1386,7 +1386,7 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 - ✓ **DX5.** A text cursor in a review's code
   ([#1359](https://github.com/snuffish-labs/moonvane/issues/1359)).
 
-- **DX6.** The review's keys from the cursor, and a comment straight from a selection
+- ✓ **DX6.** The review's keys from the cursor, and a comment straight from a selection
   ([#1360](https://github.com/snuffish-labs/moonvane/issues/1360)).
 
 - ✓ **DX7.** Other uses of the name at the cursor
