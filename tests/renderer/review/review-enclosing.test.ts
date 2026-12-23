@@ -166,6 +166,18 @@ second\`;
   }
 }`;
     expect(await around(ts, "typescript", "go(text)")).toEqual(["1 class W", "2 run()"]);
+    // Neither a doc comment's tags and types nor the names in a template string make its line code.
+    const named = `class W {
+  run() {
+/**
+ * @param {Crate} crate - what to pick
+ */
+    const text = \`first
+\${crate.kind} of \${crate.size + 1}\`;
+    go(text);
+  }
+}`;
+    expect(await around(named, "typescript", "go(text)")).toEqual(["1 class W", "2 run()"]);
   });
 
   it("finds nothing at the top level, or for a file with no grammar", async () => {

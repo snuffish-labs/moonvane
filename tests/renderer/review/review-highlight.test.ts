@@ -25,6 +25,58 @@ describe("syntax colours", () => {
     expect(r).toContain("comment:// a minute");
   });
 
+  it("gives each of the thirteen roles to a token of TypeScript, and none to a variable", async () => {
+    const lines = await colourLines(
+      `/** Picks a {@link Crate}. */
+@Injectable()
+export class Harvest extends Base {
+  pick(crate: Crate, most = 40) {
+    const ripe = crate.fruit >= most;
+    return { ripe, by: "hand" }; // no machine
+  }
+}`,
+      "typescript",
+    );
+    const markup = await colourLines('<div className="row" />;', "tsx");
+    const r = [...lines, ...markup].flatMap(roles);
+    expect(r).toEqual(
+      expect.arrayContaining([
+        ...["comment:/**", "doc:Picks a", "tag:link", "type:Crate", "type:Base", "function:Injectable"],
+        ...["keyword:extends", "function:pick", "parameter:crate", "parameter:most", "operator:=", "number:40"],
+        ...["property:fruit", "operator:>=", "property:by", 'string:"hand"', "comment:// no machine"],
+        ...["tag:div", "attr:className", "punct:{"],
+      ]),
+    );
+    const plain = lines.flat().filter((t) => !t.role);
+    expect(plain.map((t) => t.text.trim()).filter(Boolean)).toEqual(["ripe", "crate", "most", "ripe"]);
+  });
+
+  it("gives them to C#'s, with a doc comment's tags and brackets apart from its words", async () => {
+    const lines = await colourLines(
+      `/// <param name="most">The most crates.</param>
+[Obsolete("Use Pick")]
+public FruitKind Pick(Crate crate, int most)
+{
+    _log.Write(crate.Kind); // no machine
+    return most >= 40 ? FruitKind.Plum : _last;
+}`,
+      "csharp",
+    );
+    expect(roles((lines[0] ?? []).filter((t) => t.text.trim()))).toEqual([
+      ...["comment:///", "punct:<", "tag:param", "attr:name", "punct:=", 'string:"most"', "punct:>"],
+      ...["doc:The most crates.", "punct:</", "tag:param", "punct:>"],
+    ]);
+    const r = lines.flatMap(roles);
+    expect(r).toEqual(
+      expect.arrayContaining([
+        ...["type:Obsolete", "keyword:public", "type:FruitKind", "function:Pick", "parameter:crate"],
+        ...["function:Write", "property:Kind", "comment:// no machine", "operator:>=", "number:40", "property:Plum"],
+      ]),
+    );
+    const plain = lines.flat().filter((t) => !t.role);
+    expect(plain.map((t) => t.text.trim()).filter(Boolean)).toEqual(["_log", "crate", "most", "FruitKind", "_last"]);
+  });
+
   it("colours a whole line however slow the machine is", async () => {
     // Each look at the clock is a second later, as on a CPU too busy to finish a line within Shiki's time limit.
     let now = 0;
@@ -64,7 +116,7 @@ describe("syntax colours", () => {
   it("colours multi-line TypeScript template strings accurately across lines", async () => {
     const lines = await colourLines("const msg = `hello\n  world`;\nconst n = 42;", "typescript");
     expect(roles(lines[0] ?? [])).toContain("keyword:const");
-    expect(roles(lines[1] ?? [])).toContain("string:world");
+    expect(roles(lines[1] ?? [])).toContain("string:world`");
     expect(roles(lines[2] ?? [])).toContain("number:42");
   });
 

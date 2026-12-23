@@ -3020,6 +3020,67 @@ describe("your side of the chat", () => {
   });
 });
 
+describe.each([
+  ["mocha", "dark", ["rgb(235, 160, 172)", "rgb(186, 194, 222)", "rgb(180, 190, 254)"]],
+  ["latte", "light", ["rgb(201, 37, 60)", "rgb(92, 95, 119)", "rgb(78, 94, 208)"]],
+] as const)("a code block in the chat in %s", (mode, colorScheme, [parameter, doc, property]) => {
+  it("takes the code roles, its parameters and comments in the bundled italic", async () => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      colorScheme,
+      reducedMotion: "reduce",
+    });
+    const code = [
+      "/** Splits a harvest into pallets. */",
+      "export function split(harvest: Harvest, most = 48): Pallet[] {",
+      '  if (harvest.crates.length === 0) throw new Error("No crates");',
+      "  // Soft fruit goes first.",
+      "  return chunk(harvest.crates, most);",
+      "}",
+    ].join("\n");
+    const change = "-const most = 40;\n+const most = 48;";
+    await page.addInitScript(installBridge, {
+      past,
+      sessions: [{ id: "1", title: "Pallet size", cwd: "/Users/me/work/orchard", state: "running", startedAt: now }],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: {
+        "1": [
+          yoursHello({
+            id: "a9",
+            role: "assistant",
+            parts: [{ type: "text", content: `\`\`\`ts\n${code}\n\`\`\`\n\n\`\`\`diff\n${change}\n\`\`\`` }],
+          }),
+        ],
+      },
+    } satisfies BridgeData);
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("Control+1");
+    const block = page.locator(".kd-code-block", { hasText: "Splits a harvest" });
+    const token = (kind: string) => block.locator(`.kd-code[data-kind="${kind}"]`).first();
+    const styleOf = (kind: string) =>
+      token(kind).evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).fontStyle]);
+    await token("parameter").waitFor();
+    expect(await styleOf("parameter")).toEqual([parameter, "italic"]);
+    expect(await styleOf("doc")).toEqual([doc, "italic"]);
+    expect(await styleOf("property")).toEqual([property, "normal"]);
+    // Drawn by the font's own italic, not the upright slanted by the browser.
+    await page.evaluate(() => document.fonts.ready);
+    expect(
+      await page.evaluate(() =>
+        [...document.fonts].some(
+          (f) => /JetBrains Mono/.test(f.family) && f.style === "italic" && f.status === "loaded",
+        ),
+      ),
+    ).toBe(true);
+    await block.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: resolve(shots, `chat-code-${mode}.png`) });
+    await page.close();
+  });
+});
+
 describe("the dialogs the chat opens", () => {
   it("fills the window with a code block but for a margin, and fits the image viewer to its image", async () => {
     const page = await browser.newPage({

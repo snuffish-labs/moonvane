@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff, DiffLine as Line } from "@moonvane/core";
@@ -497,6 +497,11 @@ describe.each([
     expect(opened?.y).toBeGreaterThanOrEqual(box.y + box.height);
     expect(await focused()).toBe(before);
     await page.screenshot({ path: resolve(shots, `review-peek-${mode}.png`) });
+    // The declaration's line stands on a stronger ground, so its code takes the darker step.
+    const declared = peek.locator('.kd-peek-line[data-at] .kd-code[data-kind="function"]').first();
+    expect(await declared.evaluate((el) => getComputedStyle(el).color)).toBe(
+      mode === "mocha" ? "rgb(137, 180, 250)" : "rgb(2, 79, 221)",
+    );
     await page.mouse.move((opened?.x ?? 0) + 60, (opened?.y ?? 0) + 60, { steps: 5 });
     await page.waitForTimeout(500);
     expect(await peek.isVisible()).toBe(true);
@@ -615,4 +620,74 @@ describe.each([
     await page.close();
     expect(errors).toEqual([]);
   }, 60_000);
+});
+
+/** The guide's own pictures, so a changed, a new, a deleted and a small one are real files of real sizes. */
+const guidePicture = (name: string) => readFileSync(resolve(root, "docs", "guide", "images", name)).toString("base64");
+const picture = (path: string, status: FileDiff["status"], blob: string, oldBlob?: string): FileDiff => ({
+  ...{ path, status, binary: true, added: 0, removed: 0, blob, hunks: [] },
+  ...(oldBlob ? { oldBlob } : {}),
+});
+const pictures: BridgeData = {
+  ...data,
+  pullDiffs: [
+    picture("docs/images/home.png", "modified", "home", "history"),
+    picture("docs/images/new-plan.png", "added", "plan"),
+    picture("docs/images/old.png", "deleted", "0".repeat(40), "history"),
+    picture("fonts/figtree.woff2", "modified", "font", "font-before"),
+  ],
+  images: {
+    home: guidePicture("home.png"),
+    history: guidePicture("home-latte.png"),
+    plan: guidePicture("new-plan.png"),
+  },
+};
+
+describe.each([
+  ["mocha", "dark"],
+  ["latte", "light"],
+] as const)("a review's pictures in %s", (mode, colorScheme) => {
+  it("fit in their file before beside after, stack in a narrow window, and open at full size until Esc", async () => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      colorScheme,
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    await page.addInitScript(installBridge, pictures);
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("Meta+Shift+p");
+    await page.getByRole("button", { name: "Start review" }).click();
+    const changed = page.getByRole("article", { name: "docs/images/home.png" });
+    await changed.getByText(/^Before · \d+ × \d+$/).waitFor();
+    await changed.getByText(/^After · \d+ × \d+$/).waitFor();
+    const boxes = async () => {
+      const [file, ...sides] = await Promise.all(
+        [changed, ...(await changed.locator("figure img").all())].map((l) => l.boundingBox()),
+      );
+      const [before, after] = sides;
+      if (!file || !before || !after) throw new Error("A picture has no box");
+      const fits = sides.every((s) => s && s.x >= file.x && s.x + s.width <= file.x + file.width);
+      return { fits, beside: before.y === after.y && after.x > before.x, below: after.y >= before.y + before.height };
+    };
+    expect(await boxes()).toEqual({ fits: true, beside: true, below: false });
+    await page.screenshot({ path: resolve(shots, `review-pictures-${mode}.png`) });
+    await changed.getByRole("button", { name: "View docs/images/home.png, after" }).click();
+    const viewer = page.getByRole("dialog", { name: "docs/images/home.png, after" });
+    await viewer.waitFor();
+    await page.screenshot({ path: resolve(shots, `review-picture-open-${mode}.png`) });
+    // V marks a file viewed and Esc leaves the review, but not from the picture over it.
+    await page.keyboard.press("v");
+    await page.keyboard.press("Escape");
+    await viewer.waitFor({ state: "hidden" });
+    await changed.locator("figure").first().waitFor();
+    await page.setViewportSize({ width: 560, height: 900 });
+    expect(await boxes()).toEqual({ fits: true, beside: false, below: true });
+    await page.screenshot({ path: resolve(shots, `review-pictures-narrow-${mode}.png`) });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("article", { name: "fonts/figtree.woff2" }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: resolve(shots, `review-pictures-end-${mode}.png`) });
+    await page.close();
+  });
 });

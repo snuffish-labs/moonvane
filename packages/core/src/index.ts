@@ -21,6 +21,7 @@ export { CardBroker, type CardEvents, MAX_ANSWER } from "./cards.js";
 export { findTranscript, PROJECTS_ROOT, sessionCwd, transcriptCwd } from "./cwd.js";
 export { claudeSources, type DefaultModelSources, defaultModel, modelName } from "./default-model.js";
 export {
+  blobBase64,
   blobLines,
   branchBase,
   cacheRepo,
