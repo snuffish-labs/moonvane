@@ -1757,13 +1757,13 @@ describe("a work item you open", () => {
       ],
     ]);
     const move = { what: "state" as const, rev: 1, from: "Doing", to: "Done", comment: null, filled: [] };
-    await expect(d.move(KEY, move)).rejects.toThrow(/#9012/);
+    await expect(d.change(KEY, move)).rejects.toThrow(/#9012/);
     await expect(d.itemStates(KEY)).rejects.toThrow(/#9012/);
     const tasks = { sprint: "Payments", children: [], tasks: [{ title: "Read it", hours: null }] };
     await expect(d.createTasks(KEY, tasks)).rejects.toThrow(/#9012/);
     await d.item(KEY);
     expect(await d.itemStates(KEY)).toEqual([{ name: "Doing", category: "inProgress" }]);
-    const sent = d.move(KEY, move);
+    const sent = d.change(KEY, move);
     await expect(d.comment(KEY, { draft: "d", text: "Yes", mentions: [] })).rejects.toThrow("already on its way");
     expect(await sent).toMatchObject({ state: "refused", mayNot: "item" });
     expect(patches).toEqual(["sent"]);
@@ -1829,11 +1829,11 @@ describe("a work item you open", () => {
       comment: { text: "Tested", mentions: [] },
       filled: [],
     };
-    expect((await d.move(KEY, move)).state).toBe("unsure");
+    expect((await d.change(KEY, move)).state).toBe("unsure");
     // Not known yet, so nothing more is sent.
-    expect((await d.move(KEY, move)).state).toBe("unsure");
+    expect((await d.change(KEY, move)).state).toBe("unsure");
     there = true;
-    expect(await d.move(KEY, move)).toEqual({ state: "sent" });
+    expect(await d.change(KEY, move)).toEqual({ state: "sent" });
     expect(patches).toBe(1);
     await vi.waitFor(() => expect(child.work).toHaveLength(2));
     await vi.waitFor(() => expect(child.discussions).toHaveLength(2));

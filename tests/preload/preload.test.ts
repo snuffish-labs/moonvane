@@ -437,6 +437,9 @@ describe("preload pullKey unpacking", () => {
       channel: "item:create-tasks",
       args: [{ organization: "shop", id: 1, ...tasks }],
     });
+    const edit = { ...move, what: "title" as const, markdown: false };
+    void env.bridge.items.edit(fullItem, edit);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "item:edit", args: [{ organization: "shop", id: 1, ...edit }] });
     void env.bridge.items.check({ organization: "shop", id: 1 }, { pull: 7, criteria: ["One email"] });
     expect(env.invokeCalls.at(-1)).toEqual({
       channel: "item:check",

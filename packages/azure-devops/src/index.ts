@@ -18,4 +18,4 @@ export { inboxRepos, neverReadChange } from "./never-read.js";
 export { postOf, readReply } from "./post.js";
 export { moreOf, searchOf } from "./search.js";
 export { viewedMarkOf } from "./viewed.js";
-export { moveOf, newTasksOf, replyToOf } from "./write.js";
+export { editOf, moveOf, newTasksOf, replyToOf } from "./write.js";

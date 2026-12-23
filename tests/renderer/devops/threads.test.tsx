@@ -113,6 +113,7 @@ function View(props: {
     states: vi.fn(),
     sprints: vi.fn(),
     move: vi.fn(),
+    edit: vi.fn(),
     comment,
     check: vi.fn(),
     history: vi.fn(),

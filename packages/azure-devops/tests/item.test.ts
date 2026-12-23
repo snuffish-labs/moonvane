@@ -300,7 +300,7 @@ describe("one work item", () => {
         },
       },
     });
-    expect(item.description).toEqual({ format: "markdown", text: "Ask @someone first" });
+    expect(item.description).toEqual({ format: "markdown", text: "Ask @someone first", named: true });
   });
 
   it.each([/workitemtypes/, /connectionData/])("is shown, and says why, when %s can't be read", async (down) => {

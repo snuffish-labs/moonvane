@@ -148,12 +148,13 @@ import { type ViewedFile, ViewedFiles, viewedKey } from "./viewed.js";
 import { readChanged } from "./work.js";
 import { type WorkCopy, workCopyFile } from "./work-copy.js";
 import {
+  type Edit,
   type Made,
   type Move,
   type Moved,
   type NewTasks,
+  postChange,
   postComment,
-  postMove,
   postTasks,
   type ReplyTo,
   type Sent,
@@ -286,7 +287,7 @@ export class AzureDevOps {
   /** Comments that got no answer, by draft: each is looked for before it is sent again, also after a new sign-in. */
   private readonly unsure = new Map<string, SentBefore>();
   /** Moves that got no answer, by `itemAt`, as `unsure` keeps comments. */
-  private readonly unsureMoves = new Map<string, Move[]>();
+  private readonly unsureMoves = new Map<string, (Move | Edit)[]>();
   /** The text of each draft that has arrived, so a sheet that is still open doesn't send it again. */
   private readonly arrived = new Map<string, string>();
   /** The items a comment or a move is on its way to, by `itemAt`. */
@@ -1017,15 +1018,15 @@ export class AzureDevOps {
     return this.withAuth((auth) => sprintsFrom(item, team, auth, this.deps.fetch));
   }
 
-  // A write to Azure DevOps: only your Send on the sheet that shows the move sends it (decision 0059).
-  async move(key: WorkItemKey, move: Move): Promise<Moved> {
+  // A write to Azure DevOps: only your Send on the sheet that shows the change sends it (decision 0059).
+  async change(key: WorkItemKey, change: Move | Edit): Promise<Moved> {
     const { unsureMoves } = this;
     const at = itemAt(key);
     const before = unsureMoves.get(at) ?? [];
-    return this.sendTo(key, "move", async () => {
+    return this.sendTo(key, `change of the ${change.what}`, async () => {
       const mover = this.asYou(key).then((you) => ({ ...you, get: this.deps.fetch }));
       const moved = await mover
-        .then((you) => postMove(you, move, before))
+        .then((you) => postChange(you, change, before))
         .catch((err: unknown): Moved => {
           // Nothing went out now, but an earlier try may still have arrived.
           if (before.length === 0) throw err;
@@ -1038,7 +1039,7 @@ export class AzureDevOps {
         // It stands elsewhere among your work now.
         this.readWorkNow();
         // What you answered with it no longer waits for you.
-        if (move.comment) this.readDiscussionsNow();
+        if (change.comment) this.readDiscussionsNow();
       }
       return moved;
     });

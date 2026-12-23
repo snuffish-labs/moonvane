@@ -29,7 +29,7 @@ const NO_TEXT = new Set(["table", "thead", "tbody", "tr", "ul", "ol"]);
 const OPENS = /^(https?|mailto):$/;
 
 /** The address of a link that may open, outside the app; null for a script's, a `data:` or a page's own. */
-function safeHref(href: string | null): string | null {
+export function safeHref(href: string | null): string | null {
   return href && URL.canParse(href) && OPENS.test(new URL(href).protocol) ? href : null;
 }
 
@@ -95,7 +95,7 @@ function nodeOf(node: Node, key: number): ReactNode {
 const nodesOf = (nodes: Iterable<Node>): ReactNode[] => [...nodes].map(nodeOf);
 
 // A parsed document is inert: its scripts don't run and its pictures don't load.
-const parsed = (html: string) => new DOMParser().parseFromString(html, "text/html").body;
+export const parsed = (html: string) => new DOMParser().parseFromString(html, "text/html").body;
 
 /** A work item's text as its author marked it up, built from allowed elements: their HTML is never inserted. */
 export const RichText = memo(function RichText({ text }: { text: Text }) {

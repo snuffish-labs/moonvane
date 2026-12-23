@@ -8,6 +8,7 @@ import type {
   DevOpsSignIn,
   DevOpsState,
   Discussions,
+  Edit,
   FixState,
   FoundItem,
   Inbox,
@@ -562,6 +563,8 @@ export type ItemsBridge = {
   move(item: WorkItemKey, move: Move): Promise<Moved>;
   /** Makes tasks under an item read before, as you, in order until one isn't made; only from the sheet that shows them. */
   createTasks(item: WorkItemKey, tasks: NewTasks): Promise<Made>;
+  /** Changes the title or a text of an item read before, as you: only Send on the sheet that shows it may. */
+  edit(item: WorkItemKey, edit: Edit): Promise<Moved>;
 };
 
 /**

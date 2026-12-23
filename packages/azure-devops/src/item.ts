@@ -20,7 +20,8 @@ const PULLS = 10;
 export type WorkItemKey = { organization: string; id: number };
 
 /** Text as its author wrote it. The window builds it from allowed elements, never from its HTML. */
-export type RichText = { format: "html" | "markdown"; text: string };
+/** `named`: the text names people whom Azure DevOps has by their id there, so this isn't what it holds. */
+export type RichText = { format: "html" | "markdown"; text: string; named?: true };
 
 /** `id` is theirs in the organization, to name them by; `avatar` names their picture, as a pull request's author's does. */
 export type WorkItemPerson = { name: string; id?: string; avatar?: string; you?: true };
@@ -153,13 +154,19 @@ export function personOf(
   return { name, ...(isText(id) && { id }), ...avatarOf(organization, value), ...(id === you && { you: true }) };
 }
 
+/**
+ * Whether nothing is in a text: Azure DevOps keeps the empty elements of one someone cleared. A picture is something,
+ * and so is an address in angle brackets, as Markdown has them.
+ */
+export const isBlank = (text: string) => text.replace(/<\/?(?!img\b)[a-z]\w*(?:\s[^>]*)?\/?>|&nbsp;|\s/gi, "") === "";
+
 function richTextOf(item: Json, field: string): RichText | null {
   const text = fieldsOf(item)[field];
-  if (!isText(text)) return null;
-  // Azure DevOps keeps the empty elements of a text someone cleared.
-  if (text.replace(/<(?!img\b)[^>]*>|&nbsp;|\s/gi, "") === "") return null;
+  if (!isText(text) || isBlank(text)) return null;
   const formats = isObject(item.multilineFieldsFormat) ? item.multilineFieldsFormat : {};
-  return formats[field] === "markdown" ? { format: "markdown", text: withNames(text, null) } : { format: "html", text };
+  if (formats[field] !== "markdown") return { format: "html", text };
+  const named = withNames(text, null);
+  return { format: "markdown", text: named, ...(named !== text && { named: true }) };
 }
 
 async function nearOf(id: unknown, fields: Json, r: Reader): Promise<NearItem> {
@@ -198,7 +205,7 @@ async function nearItems(ids: number[], r: Reader): Promise<NearItem[]> {
   return near;
 }
 
-const CRITERIA = "Microsoft.VSTS.Common.AcceptanceCriteria";
+export const CRITERIA = "Microsoft.VSTS.Common.AcceptanceCriteria";
 
 async function relatedOf(item: Json, id: number, r: Reader): Promise<WorkItemDetails["related"]> {
   try {
