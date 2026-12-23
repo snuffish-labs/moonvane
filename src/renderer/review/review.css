@@ -479,6 +479,41 @@
   overflow-wrap: anywhere;
 }
 
+/* A selection holds code alone: not the numbers, the signs and their words, or what stands between lines. A press in a
+   note selects its words instead (data-selects-notes). */
+.kd-review-lines :is(.kd-diff-no, .kd-diff-sign, .kd-sr-only, .kd-review-add, .kd-review-hunk-head, .kd-review-gap),
+.kd-review-diffs:not([data-selects-notes]) .kd-review-span {
+  user-select: none;
+}
+.kd-review-lines textarea {
+  user-select: text;
+}
+.kd-review-lines .kd-diff-code::selection,
+.kd-review-lines .kd-diff-code *::selection {
+  background: var(--code-selection);
+}
+
+/* A guide every four columns up to the line's indentation (--guides, set per row). An empty line is as tall as the rest,
+   so they run through it. */
+.kd-review-row .kd-diff-code {
+  min-height: var(--diff-row);
+  background-image: repeating-linear-gradient(to right, var(--indent-guide) 0 var(--rule), transparent var(--rule) 4ch);
+  background-repeat: no-repeat;
+  background-size: var(--guides) 100%;
+}
+
+/* The line under the pointer, and the name the pointer is on, answer at once and never fade: a sweep down the file must
+   not smear. */
+.kd-review-row:hover .kd-diff-line {
+  box-shadow: inset 0 0 0 100vmax var(--line-hover);
+}
+.kd-review-row:not([data-range]):hover .kd-diff-line:is([data-kind="ctx"], [data-whole-file]) .kd-diff-no {
+  color: var(--fg-2);
+}
+::highlight(kd-hovered-name) {
+  background-color: var(--name-hover);
+}
+
 /* A line takes a comment from the + at its left, shown on hover or focus. */
 .kd-review-row {
   display: flex;

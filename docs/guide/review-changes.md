@@ -55,6 +55,8 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    viewed** (V). Right-click a diff line for **Comment on this line**, **Open in editor at this line**, **Copy line**
    and, where its hunk can be reverted, **Revert this change…**, which asks as **Revert hunk** does. With text selected
    in the diff, a right-click gives the system's menu, so its Copy copies the selection.
+8. Drag over the code to select it, and copy it with ⌘C. You get the code alone, without line numbers, signs or the
+   comments between lines, so it can be pasted straight into a file.
 
 A file with more than 1,000 changed lines starts folded as _Large diff_, and a generated file as _Generated_. Press
 **Show** to read it.
