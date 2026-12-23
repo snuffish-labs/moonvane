@@ -291,8 +291,8 @@ export function ReviewView(props: ReviewProps) {
   // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
   const markWithKey = (target: Element) => {
     const inFile = target.closest(".kd-review-file");
-    // A Viewed box in the file list belongs to its own row, which Space ticks: V there would mark some other file.
-    if (!inFile && target instanceof HTMLInputElement) return;
+    // A row in the file list has its own Viewed box, which Space ticks: V there would mark some other file.
+    if (target.closest(".kd-file")) return;
     const path = inFile?.getAttribute("aria-label");
     const file = files.find((f) => f.path === path) ?? files.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);
@@ -300,6 +300,13 @@ export function ReviewView(props: ReviewProps) {
 
   const filter = useRef<HTMLInputElement>(null);
   const diffs = useRef<HTMLElement>(null);
+  // A click in the file list: the file's top at the diffs' top, with the focus, so V marks it and [ ] go on from it.
+  const pick = (f: FileDiff) => {
+    const articles = diffs.current?.querySelectorAll<HTMLElement>(".kd-review-file") ?? [];
+    const file = [...articles].find((el) => el.getAttribute("aria-label") === f.path);
+    file?.scrollIntoView?.({ block: "start" });
+    file?.focus({ preventScroll: true });
+  };
   useEffect(() => {
     if (goTo === null || loaded.state === "loading") return;
     if (loaded.state === "ready" && loaded.scope !== scope) return;
@@ -410,6 +417,7 @@ export function ReviewView(props: ReviewProps) {
               isViewed={(f) => isViewed(viewed, f)}
               isChanged={(f) => isChanged(viewed, f)}
               onToggleViewed={toggle}
+              onPick={pick}
               onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
               filter={filter}
               mac={mac}

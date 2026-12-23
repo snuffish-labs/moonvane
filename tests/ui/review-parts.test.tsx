@@ -167,13 +167,17 @@ describe("diff parts", () => {
     expect(screen.getAllByText(/added|removed/)).toHaveLength(2);
   });
 
-  it("toggles a file's viewed box, named after the file", () => {
+  it("toggles a file's viewed box, named after the file, and picks the file on a click beside it", () => {
     const onToggleViewed = vi.fn();
-    render(
-      <FileRow status="M" name="tokens.css" adds={3} dels={1} viewed={false} changed onToggleViewed={onToggleViewed} />,
-    );
+    const onPick = vi.fn();
+    const on = { onToggleViewed, onPick };
+    render(<FileRow status="M" name="tokens.css" adds={3} dels={1} viewed={false} changed {...on} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "Viewed tokens.css" }));
-    expect(onToggleViewed).toHaveBeenCalled();
+    expect(onToggleViewed).toHaveBeenCalledTimes(1);
+    expect(onPick).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("tokens.css"));
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onToggleViewed).toHaveBeenCalledTimes(1);
     expect(screen.getByText("changed")).toBeDefined();
   });
 
