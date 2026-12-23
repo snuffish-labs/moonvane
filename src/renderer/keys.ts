@@ -21,11 +21,14 @@ export const keyLabel = (key: string) => (key === "Space" ? "Space" : key.toUppe
 /** Inputs that take no text: a key pressed on one is still a shortcut. */
 const PICKS = /^(radio|checkbox|button|submit|reset)$/;
 
-/** Whether a key went into a text field, where single keys are text, not shortcuts. */
+/** Whether a key went into a text field, where single keys are text, not shortcuts. A review's code takes no text. */
 export function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target instanceof HTMLInputElement) return !PICKS.test(target.type);
-  return target.isContentEditable || /^(TEXTAREA|SELECT)$/.test(target.tagName);
+  return (
+    (target.isContentEditable && !target.closest('[aria-readonly="true"]')) ||
+    /^(TEXTAREA|SELECT)$/.test(target.tagName)
+  );
 }
 
 /**

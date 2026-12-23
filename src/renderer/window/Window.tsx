@@ -33,6 +33,7 @@ import {
 } from "../keys.js";
 import { usePanelSize } from "../panel-size.js";
 import { TOGGLE_ZEN } from "../pulls/count.js";
+import { CursorPlace } from "../review/CursorPlace.js";
 import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
 import type { SessionDrag } from "./drag.js";
@@ -482,6 +483,7 @@ function StatusWords(p: {
       </button>
       {p.hint}
       {p.sessionMenu}
+      <CursorPlace />
     </>
   );
 }

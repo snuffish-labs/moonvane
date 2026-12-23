@@ -3,6 +3,7 @@ import type { FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FileDiffView, ReviewView } from "../../../src/renderer/review/ReviewView.js";
+import { clickInLine } from "../../helpers/code-lines.js";
 import "../../helpers/setup-ui-sdk.js";
 
 afterEach(() => {
@@ -156,6 +157,17 @@ describe("a diff line's menu", () => {
     rightClick(lineRow("new line"));
     fireEvent.click(item("Comment on this line"));
     expect(await screen.findByRole("textbox", { name: "Comment on src/a.ts line 5" })).toBeTruthy();
+  });
+
+  it("is on the cursor's line with the Menu key, and doesn't open between the lines", async () => {
+    review();
+    const article = await screen.findByRole("article", { name: "src/a.ts" });
+    clickInLine(5, { within: article });
+    const head = article.querySelector(".kd-review-hunk-head") as HTMLElement;
+    rightClick(head);
+    expect(screen.queryByRole("menu")).toBeNull();
+    rightClick(document.activeElement as HTMLElement);
+    expect(screen.getByRole("menu", { name: "src/a.ts · line 5" })).toBeTruthy();
   });
 
   it("opens a removed line's comment on the old side", async () => {

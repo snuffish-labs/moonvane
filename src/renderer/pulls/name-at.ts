@@ -1,6 +1,8 @@
 // The name in the diff that the peek looks up (plan RX18): the one selected, under the pointer, or on the
 // line the focus is in. Rows say their file and code in the page, so all three read it from there.
 
+import { focusedAt } from "../review/code-field.js";
+
 /**
  * A name in a line of the diff: the file it is read in, whether a grammar marks it there as a function or a type, and
  * where it is drawn, for the peek to open at.
@@ -9,10 +11,10 @@ export type NamePlace = { name: string; path: string; marked: boolean; at: Range
 
 const CODE = ".kd-diff-code";
 const NAME = /[\p{L}_$][\p{L}\p{N}_$]*/gu;
-/** Tokens whose words name nothing: `return`, a string's text, a comment's. */
-const WORDS = '.kd-code:is([data-kind="keyword"], [data-kind="string"], [data-kind="number"], [data-kind="comment"])';
+/** Tokens whose words name nothing: `return`, a string's text, all of a comment. */
+const WORDS = '.kd-code:is([data-kind="keyword"], [data-kind="string"], [data-kind="number"], [data-inside="comment"])';
 /** The functions and types, which a grammar marks: what a line is about, and what a resting pointer looks up. */
-const MARKED = '.kd-code:is([data-kind="tag"], [data-kind="component"])';
+const MARKED = '.kd-code:is([data-kind="function"], [data-kind="type"], [data-kind="tag"])';
 
 /** The names in a line's code, in its order. */
 function namesIn(code: Element): NamePlace[] {
@@ -88,7 +90,7 @@ export function nameUnder(pointer: Pointer): Range | null {
 
 /** The names gd looks up from the focus: those on its line; from a hunk's head, on the first line it changes. */
 export function namesByFocus(): NamePlace[] {
-  const el = document.activeElement;
+  const el = focusedAt();
   const hunk = el?.closest(".kd-review-hunk-head")?.closest(".kd-review-hunk");
   const changed = hunk?.querySelector('.kd-diff-line:not([data-kind="ctx"])')?.closest(".kd-review-row");
   const code = (el?.closest(".kd-review-row") ?? changed)?.querySelector(CODE);
