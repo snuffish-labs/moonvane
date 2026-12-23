@@ -13,6 +13,8 @@ const shots = resolve(import.meta.dirname, "..", "..", "dist", "screenshots");
 
 const FILE = "src/Orchard.Api/Storage/CoolRoomRegistry.cs";
 const AT = 180;
+/** Where the review's cursor is when the peek opens. */
+const FROM = "Ln 37, Col 37";
 /** 400 lines, which are drawn a hundred at a time, with the declaration on line 180. */
 const REGISTRY = Array.from({ length: 400 }, (_, i) => {
   if (i + 1 === AT) return "    public Task<CoolRoom?> ColdestWithSpaceAsync(int crates)";
@@ -89,15 +91,14 @@ async function wholeFile() {
   await cursorOn(article, 37);
   const name = await placeOf(article.locator('.kd-review-row[data-side="new"][data-at="37"]'), "ColdestWithSpaceAsync");
   await page.mouse.click(name.left + 1, name.y);
-  await expect.poll(() => cursorPlace(page)).toMatch(/^Ln 37, /);
-  const from = await cursorPlace(page);
+  await expect.poll(() => cursorPlace(page)).toBe(FROM);
   await page.keyboard.press("g");
   await page.keyboard.press("d");
   const peek = page.locator(".kd-peek");
   await peek.getByText(`${FILE}:${AT}`).waitFor();
   await page.keyboard.press("Enter");
   await expect.poll(() => cursorPlace(page)).toBe(`Ln ${AT}, Col 5`);
-  return { page, article, peek, from };
+  return { page, article, peek };
 }
 
 describe("the cursor in a definition's whole file", () => {
@@ -152,7 +153,7 @@ describe("the cursor in a definition's whole file", () => {
   });
 
   it("lets a selection go with Esc, then closes, and the review's cursor is where it was", async () => {
-    const { page, peek, from } = await wholeFile();
+    const { page, peek } = await wholeFile();
     await page.keyboard.press("Shift+End");
     await expect.poll(() => cursorPlace(page)).toContain("selected");
     expect(await page.locator(".kd-mode").textContent()).toBe("VISUAL");
@@ -160,7 +161,7 @@ describe("the cursor in a definition's whole file", () => {
     await expect.poll(() => cursorPlace(page)).toBe(`Ln ${AT}, Col ${(REGISTRY[AT - 1] ?? "").length + 1}`);
     await page.keyboard.press("Escape");
     await peek.waitFor({ state: "detached" });
-    await expect.poll(() => cursorPlace(page)).toBe(from);
+    await expect.poll(() => cursorPlace(page)).toBe(FROM);
     await page.close();
   });
 });
