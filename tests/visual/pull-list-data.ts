@@ -1,7 +1,8 @@
 // The PL-* boards' pull requests: five to review, three of yours that need you, one to merge, six that wait for
 // others, five dependency updates and two drafts. All made up.
 
-import type { InboxPull, Reviewer, Vote } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, Reviewer, Step, Vote } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
 
 const PEOPLE = {
   me: "You",
@@ -41,11 +42,48 @@ type Row = {
     /** Likely bugs, or else questions, in words; the first shows in the open row. */
     bugs?: string[];
     asks?: string[];
+    /** Its walkthrough, in place of a step for each of the above. */
+    steps?: Step[];
   };
   /** Files, lines added and lines removed. */
   stats?: [files: number, added: number, removed: number];
   over?: Partial<InboxPull>;
 };
+
+const step = (title: string, path: string, from: number, to: number): Step => ({
+  ...{ title, text: "", path, from, to },
+  ...{ notes: [], remark: null },
+});
+
+/** The lines the first pull request's steps are about. */
+export const orderDiffs: FileDiff[] = [
+  added("OrderList.tsx", [
+    [
+      41,
+      [
+        "const last = useInView(lastRow)",
+        "useEffect(() => {",
+        "  if (last && !loading && next) loadPage(next)",
+        "}, [last, loading, next])",
+      ],
+    ],
+  ]),
+  added("orderPages.ts", [
+    [12, ["const kept = pages.get(customer.id)", "if (kept) return kept"]],
+    [27, ["const res = await fetch(url)", "if (!res.ok) return { orders: [], next: null }"]],
+  ]),
+];
+
+function added(path: string, hunks: [at: number, lines: string[]][]): FileDiff {
+  return {
+    ...{ path, status: "modified", binary: false, removed: 0, blob: null },
+    added: hunks.reduce((sum, [, lines]) => sum + lines.length, 0),
+    hunks: hunks.map(([at, lines]) => ({
+      ...{ oldStart: at, oldLines: 0, newStart: at, newLines: lines.length, section: "" },
+      lines: lines.map((text, i) => ({ kind: "add", new: at + i, text })),
+    })),
+  };
+}
 
 const ROWS: Row[] = [
   {
@@ -60,7 +98,14 @@ const ROWS: Row[] = [
       lead: "The order history loads 20 orders at a time as you scroll, instead of every order at once.",
       minutes: 6,
       first: { path: "OrderList.tsx", why: "It decides when the next page loads." },
-      asks: ["a failed page looks like the end of the list."],
+      steps: [
+        step("The next page loads when the last order comes into view", "OrderList.tsx", 41, 44),
+        step("Going back keeps the orders and your place in the list", "orderPages.ts", 12, 13),
+        {
+          ...step("A page that fails to load stops the list without a word", "orderPages.ts", 27, 28),
+          remark: { kind: "ask", text: "a failed page looks like the end of the list." },
+        },
+      ],
     },
     about: { description: "", item: { id: 9033, title: "Order history is slow for shops with many orders" } },
     age: 2 * DAY,
@@ -388,11 +433,13 @@ export const pullList = (now: number): InboxPull[] =>
               chapters: null,
               walk: {
                 lead: read.lead,
-                steps: [
-                  ...(read.bugs ?? []).map((text) => ({ kind: "bug" as const, text })),
-                  ...(read.asks ?? []).map((text) => ({ kind: "ask" as const, text })),
-                  null,
-                ].map((remark) => ({ title: "", text: "", path: read.first.path, from: 1, to: 1, notes: [], remark })),
+                steps:
+                  read.steps ??
+                  [
+                    ...(read.bugs ?? []).map((text) => ({ kind: "bug" as const, text })),
+                    ...(read.asks ?? []).map((text) => ({ kind: "ask" as const, text })),
+                    null,
+                  ].map((remark) => ({ ...step("What changes", read.first.path, 1, 1), remark })),
               },
             },
           }

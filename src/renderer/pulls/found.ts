@@ -35,6 +35,17 @@ export function foundOf(read: InboxPull["firstRead"]): Found | null {
   }
 }
 
+/** How much Claude found, in a sentence; null before it has read it. */
+export function riskOf(read: InboxPull["firstRead"]): string | null {
+  // A read from before these were asked for doesn't say that there is no bug.
+  if (read?.state !== "read" || (!read.read.signals && !read.read.walk)) return null;
+  const { kind, text } = foundIn(read.read);
+  const asks = remarks(read.read, "ask").length;
+  const worth = `${asks} ${asks === 1 ? "thing" : "things"} worth asking`;
+  const bugs = kind === "bug" ? text : "No likely bug";
+  return asks > 0 ? `${bugs}, ${worth}` : bugs;
+}
+
 /** The first thing to look at closely, a likely bug before a question; null without one. */
 export function closerLook(read: InboxPull["firstRead"]): Remark | null {
   if (read?.state !== "read") return null;

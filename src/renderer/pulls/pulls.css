@@ -253,6 +253,7 @@
   gap: var(--space-2);
 }
 .kd-pulls-actions > a {
+  box-sizing: border-box;
   text-decoration: none;
 }
 /* A thread still open stands out; a resolved one stays quiet. */
@@ -1575,6 +1576,34 @@
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+}
+.kd-tour-story {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-tour-story > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.kd-tour-story .kd-tour {
+  gap: var(--space-2);
+}
+.kd-tour-story b {
+  font-size: var(--text-md);
+  line-height: var(--space-6);
+}
+.kd-tour-path {
+  padding: 0;
+  background: none;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
+  overflow-wrap: anywhere;
 }
 .kd-tour-title {
   display: flex;

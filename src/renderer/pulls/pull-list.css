@@ -295,7 +295,17 @@
   align-items: start;
   gap: var(--space-6);
 }
-.kd-pull-panel-story > .kd-pulls-caps {
+.kd-pull-panel-facts,
+.kd-pull-panel-facts > section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.kd-pull-panel-facts {
+  gap: var(--space-4);
+}
+.kd-pull-panel-story > .kd-pulls-caps:not(:first-child) {
   margin-top: var(--space-4);
 }
 /* Its initials say who it is where there is no room for the name. */
