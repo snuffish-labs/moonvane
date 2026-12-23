@@ -42,12 +42,14 @@ import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsIn, gapsOf } from "./gaps.js";
 import { generatedLast, isGenerated } from "./generated.js";
 import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
+import { useHoveredName } from "./hovered-name.js";
 import { useFileInView } from "./in-view.js";
+import { guidesOf, indentOf } from "./indent.js";
 import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
 import { useNear } from "./near.js";
 import { ReviewBody } from "./panels.js";
 import { WithRuler } from "./Ruler.js";
-import { backToWriting, commentOnSelection, selectionOn, usePickRange } from "./range.js";
+import { backToWriting, commentOnSelection, copyCode, selectFrom, selectionOn, usePickRange } from "./range.js";
 import { SelectionComment } from "./SelectionComment.js";
 import { splitRows } from "./split.js";
 import { moveFocus } from "./walk.js";
@@ -543,16 +545,8 @@ function useDrawn(article: RefObject<HTMLElement | null>, file: FileDiff, keepDr
   return { foldedAs, large, drawn: (near || keepDrawn) && !large, setShowLarge };
 }
 
-/** How far a line's wrapped rows sit in: 4ch past its own indentation (a tab to the next of the browser's 8ch stops). */
-export function hangOf(text: string): string {
-  let indent = 0;
-  for (const c of text) {
-    if (c === " ") indent++;
-    else if (c === "\t") indent += 8 - (indent % 8);
-    else break;
-  }
-  return `${indent + 4}ch`;
-}
+/** How far a line's wrapped rows sit in: 4ch past its own indentation. */
+export const hangOf = (text: string): string => `${indentOf(text) + 4}ch`;
 
 /** W wraps or unwraps the file the focus is in; letters typed in a comment are text. */
 function isWrapKey(e: KeyboardEvent): boolean {
@@ -829,6 +823,7 @@ export function FileDiffView(props: FileDiffProps) {
   const lineTarget = useLineTarget();
   const wrap = useWrap(split, folded);
   useStayOnFold(article, folded);
+  useHoveredName(article);
   const range = usePickRange(article, comments);
   const readWhole = () => {
     if (whole.state !== "unread" && whole.state !== "error") return;
@@ -863,14 +858,17 @@ export function FileDiffView(props: FileDiffProps) {
     whole: whole.state,
   });
 
-  /** One line: the + that comments on it, and the line. `side` picks the numbers a split diff shows. */
-  const cell = (l: Line, side: "both" | "old" | "new", hunk: Hunk | undefined, commentable = true) => {
+  /**
+   * One line: the + that comments on it, and the line. `side` picks the numbers a split diff shows, and `guides` is how
+   * far its indent guides run.
+   */
+  const cell = (l: Line, side: "both" | "old" | "new", hunk: Hunk | undefined, guides: number, commentable = true) => {
     const spot = spotOf(l);
     const newNo = side === "old" ? undefined : l.new;
     return (
       <div
         className="kd-review-row"
-        style={{ "--hang": hangOf(l.text) } as CSSProperties}
+        style={{ "--hang": hangOf(l.text), "--guides": `${guides}ch` } as CSSProperties}
         ref={lineTarget.track({ line: l, side, hunk, commentable })}
         {...range.row(l, side, spot, commentable)}
         // The new side's line, which the sticky scroll line follows.
@@ -914,13 +912,20 @@ export function FileDiffView(props: FileDiffProps) {
   };
 
   // Lines only change when the whole list is replaced, so a line's place is its identity.
-  const rows = (ls: readonly Line[], key: string, hunk?: Hunk) =>
-    split
+  const rows = (ls: readonly Line[], key: string, hunk?: Hunk) => {
+    const columns = guidesOf(ls);
+    const guides = new Map(ls.map((l, i) => [l, columns[i] ?? 0]));
+    const guidesAt = (l: Line) => guides.get(l) ?? 0;
+    return split
       ? splitRows(ls).map((r, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: see above.
           <Fragment key={`${key} ${i}`}>
-            {r.left ? cell(r.left, "old", hunk, r.left !== r.right) : <div className="kd-review-empty" />}
-            {r.right ? cell(r.right, "new", hunk) : <div className="kd-review-empty" />}
+            {r.left ? (
+              cell(r.left, "old", hunk, guidesAt(r.left), r.left !== r.right)
+            ) : (
+              <div className="kd-review-empty" />
+            )}
+            {r.right ? cell(r.right, "new", hunk, guidesAt(r.right)) : <div className="kd-review-empty" />}
             <div className="kd-review-span">
               {r.left && r.left !== r.right && notes(r.left)}
               {r.right && notes(r.right)}
@@ -930,10 +935,11 @@ export function FileDiffView(props: FileDiffProps) {
       : ls.map((l, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: see above.
           <div key={`${key} ${i}`}>
-            {cell(l, "both", hunk)}
+            {cell(l, "both", hunk, guidesAt(l))}
             <div className="kd-review-span">{notes(l)}</div>
           </div>
         ));
+  };
 
   const gaps = new Map(gapsOf(file).map((g) => [g.before, g]));
   const gapView = (before: number) => {
@@ -970,7 +976,11 @@ export function FileDiffView(props: FileDiffProps) {
       }}
       onFocus={range.onFocus}
       onBlur={range.onBlur}
-      onMouseDown={range.onMouseDown}
+      onMouseDown={(e) => {
+        selectFrom(e);
+        range.onMouseDown(e);
+      }}
+      onCopy={copyCode}
     >
       <FileHeader
         file={file}

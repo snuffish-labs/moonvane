@@ -122,6 +122,13 @@
   --removed-surface: light-dark(#ffe3e6, #371e24);
   --removed-word-surface: light-dark(#ffc7cd, #5f2935);
 
+  /* What answers on a line of code, over whichever ground it stands on: the selection, the line under the pointer and the
+     name the pointer is on. */
+  --code-selection: color-mix(in oklab, var(--pick) 34%, transparent);
+  --line-hover: color-mix(in oklab, var(--fg) 5%, transparent);
+  --name-hover: color-mix(in oklab, var(--accent) 22%, transparent);
+  --indent-guide: light-dark(#dce0e8, #313244);
+
   /* Syntax colours for diffs: Catppuccin, with Latte darkened for 4.5:1 on the diff surfaces. */
   --code-keyword: light-dark(#7f2be4, #cba6f7);
   --code-tag: light-dark(#0954e2, #89b4fa);

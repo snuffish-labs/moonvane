@@ -3,7 +3,15 @@
 // which line they take a comment on (`data-side`, `data-at`), so both read a range from the rows alone.
 
 import type { DiffLine as Line } from "@moonvane/core";
-import { type FocusEvent, type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useState } from "react";
+import {
+  type ClipboardEvent,
+  type FocusEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type RefObject,
+  useEffect,
+  useState,
+} from "react";
 import { typing } from "../keys.js";
 import { lastLine, type Part, type Spot, wholeLines } from "./comments.js";
 
@@ -188,6 +196,33 @@ function heldBy(selected: Range, row: HTMLElement): { from: number; to: number }
   const from = before.toString().length;
   const to = Math.min(from + part.toString().length, codeOf(row).length);
   return to > from ? { from, to } : null;
+}
+
+/** A press in what stands under a line selects its words, and one anywhere else selects code alone: the CSS reads which. */
+export function selectFrom(e: MouseEvent) {
+  const at = e.target as Element;
+  at.closest(".kd-review-diffs")?.toggleAttribute("data-selects-notes", at.closest(".kd-review-span") !== null);
+}
+
+/** Copying from the lines gives their code alone, joined by newlines, with nothing for what stands between them. */
+export function copyCode(e: ClipboardEvent) {
+  const selection = window.getSelection();
+  if (typing(e.target) || !selection || selection.isCollapsed) return;
+  const selected = selection.getRangeAt(0);
+  const start = selected.startContainer;
+  if ((start instanceof Element ? start : start.parentElement)?.closest(".kd-review-span")) return;
+  const rows = [
+    ...(e.currentTarget.closest(".kd-review-diffs")?.querySelectorAll<HTMLElement>(".kd-review-row") ?? []),
+  ];
+  const lines = rows.flatMap((row) => {
+    const code = row.querySelector(".kd-diff-code");
+    if (!code || !selected.intersectsNode(code)) return [];
+    const held = heldBy(selected, row);
+    return [held ? codeOf(row).slice(held.from, held.to) : ""];
+  });
+  if (lines.length === 0) return;
+  e.preventDefault();
+  e.clipboardData.setData("text/plain", lines.join("\n"));
 }
 
 /**
