@@ -7,6 +7,8 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 const FIELD = '.kd-review-lines[role="textbox"]';
 const ROW = ".kd-review-row";
 const CODE = ".kd-diff-code";
+/** A line the cursor and a selection can go in: any in the unified view, one of the open side's in Split. */
+export const OPEN_ROW = `${ROW}:not([contenteditable="false"])`;
 
 /** What makes a file's lines the field. */
 export const fieldProps = (path: string) =>
@@ -46,6 +48,45 @@ export function cursorAt(): { row: HTMLElement; column: number } | null {
     : null;
 }
 
+type Side = "old" | "new";
+
+/** The side of Split a row is on; null in the unified view, whose rows are on both. */
+function sideOf(row: Element): Side | null {
+  if (!row.closest("[data-split]")) return null;
+  return row.querySelector<HTMLElement>(".kd-diff-line")?.dataset.new === undefined ? "old" : "new";
+}
+
+/**
+ * Opens one side of Split to the cursor. The two sides run through each other in the page, a line of the one and then
+ * of the other, so the browser is told to pass by the closed one, as it passes by a comment. To a screen reader the
+ * field holds the open side alone.
+ */
+function openSide(field: HTMLElement, side: Side): void {
+  const split = field.querySelector("[data-split]") !== null;
+  const path = field.closest(".kd-review-file")?.getAttribute("aria-label");
+  field.setAttribute("aria-label", `${split ? { old: "Old lines", new: "New lines" }[side] : "Lines"} of ${path}`);
+  if (!split) return;
+  field.dataset.side = side;
+  for (const row of field.querySelectorAll<HTMLElement>(ROW)) {
+    const open = sideOf(row) === side;
+    if (open !== row.hasAttribute("aria-hidden")) continue;
+    if (open) row.removeAttribute("contenteditable");
+    else row.setAttribute("contenteditable", "false");
+    if (open) row.removeAttribute("aria-hidden");
+    else row.setAttribute("aria-hidden", "true");
+  }
+}
+
+/** The row beside a row of Split, on its other side; null in the unified view, or where that side has no line there. */
+function rowBeside(row: Element): HTMLElement | null {
+  const side = sideOf(row);
+  const other = side === "old" ? row.nextElementSibling : side === "new" ? row.previousElementSibling : null;
+  return other instanceof HTMLElement && other.matches(ROW) ? other : null;
+}
+
+/** The row that takes a comment for `row`: itself, or for a kept line on Split's old side, the same line beside it. */
+export const takesComment = (row: HTMLElement | null) => (row && !row.dataset.at ? rowBeside(row) : row);
+
 /** What has the focus, as closely as the page says: the cursor's line in code, else the element. */
 export const focusedAt = (): Element | null => cursorRow() ?? document.activeElement;
 
@@ -82,10 +123,12 @@ export function firstColumn(row: HTMLElement): number {
 /** Where the cursor last was in any file's code. */
 let last: { row: HTMLElement; column: number } | null = null;
 
-/** Puts the cursor on a line, at its first character. False where the line is in no field, as in Split. */
+/** Puts the cursor on a line, at its first character. False where the line is in no field. */
 export function putCursor(row: HTMLElement, column = firstColumn(row)): boolean {
   const field = row.closest<HTMLElement>(FIELD);
   if (!field) return false;
+  const side = sideOf(row);
+  if (side && field.dataset.side !== side) openSide(field, side);
   field.focus({ preventScroll: true });
   // As on a tab that isn't shown.
   if (document.activeElement !== field) return false;
@@ -95,15 +138,10 @@ export function putCursor(row: HTMLElement, column = firstColumn(row)): boolean 
   return true;
 }
 
-/** Gives a line the focus: the cursor, or in Split its +. */
-export function focusLine(row: HTMLElement): void {
-  if (!putCursor(row)) row.querySelector<HTMLElement>("button.kd-review-add")?.focus({ preventScroll: true });
-}
-
 /** Goes to a line and gives it the focus, and marks once where that is. */
 export function land(row: HTMLElement): void {
   row.scrollIntoView?.({ block: "center" });
-  focusLine(row);
+  putCursor(row);
   markLanding(row);
 }
 
@@ -117,13 +155,17 @@ function markLanding(row: HTMLElement): void {
   row.addEventListener("animationend", () => row.removeAttribute("data-landed"), { once: true });
 }
 
-/** The line in a field that a card stands under: a thread, a suggestion, a comment. None above the files or in Split. */
+/** The line in a field that a card stands under: a thread, a suggestion, a comment. None above the files. */
 export function lineOver(card: Element): HTMLElement | null {
-  const row = card.closest(".kd-review-span")?.previousElementSibling;
+  const under = card.closest<HTMLElement>(".kd-review-span");
+  const old = under?.dataset.under === "old";
+  let row = under?.previousElementSibling;
+  // Under a pair of Split's, the cards of both sides follow the two lines.
+  while (row && (row.matches(".kd-review-span") || (old && sideOf(row) !== "old"))) row = row.previousElementSibling;
   return row instanceof HTMLElement && row.matches(`${FIELD} ${ROW}`) ? row : null;
 }
 
-const firstRow = (file: HTMLElement) => file.querySelector<HTMLElement>(`${FIELD} ${ROW}`);
+const firstRow = (file: HTMLElement) => file.querySelector<HTMLElement>(`${FIELD} ${OPEN_ROW}`);
 
 /**
  * Goes to a file's top with the cursor on its first line. While the file draws no lines it takes the focus itself, and
@@ -144,7 +186,8 @@ export function backToCode(review: Element | null): boolean {
   const was = last?.row.isConnected && review?.contains(last.row) ? last : null;
   const under = document.activeElement && lineOver(document.activeElement);
   // The lines a comment is being written on say so in the page.
-  if (under && under !== was?.row && !was?.row.hasAttribute("data-range")) return putCursor(under);
+  const on = takesComment(was?.row ?? null);
+  if (under && under !== on && !on?.hasAttribute("data-range")) return putCursor(under);
   return was !== null && putCursor(was.row, was.column);
 }
 
@@ -214,12 +257,39 @@ function putBack({ anchor, focus }: { anchor: End; focus: End }): void {
 }
 
 /**
+ * A selection dragged over Split's closed side goes on along its own: to the end of the line beside the pointer, or its
+ * start from the new side. The browser would leave it where the pointer crossed over.
+ */
+function dragAcross(e: MouseEvent): void {
+  const over = (e.target as Element).closest('.kd-review-row[contenteditable="false"], .kd-review-empty');
+  const own = over?.closest(FIELD)?.querySelector(`${OPEN_ROW} ${CODE}`)?.getBoundingClientRect();
+  if (!own) return;
+  const x = Math.min(Math.max(e.clientX, own.left + 1), own.right - 1);
+  const at = document.caretPositionFromPoint(x, e.clientY);
+  // Where its own side has no line, the selection stays as it was.
+  if (at && rowOf(at.offsetNode)?.matches(OPEN_ROW)) window.getSelection()?.extend(at.offsetNode, at.offset);
+}
+
+/** Takes the cursor to Split's other side: the line beside the cursor's, else the nearest after it, else before it. */
+function crossOver(row: HTMLElement): boolean {
+  const rows = [...(row.closest(FIELD)?.querySelectorAll<HTMLElement>(ROW) ?? [])];
+  const at = rows.indexOf(row);
+  const across = (r: HTMLElement) => sideOf(r) !== sideOf(row);
+  const to = rowBeside(row) ?? rows.slice(at).find(across) ?? rows.slice(0, at).findLast(across);
+  return to !== undefined && putCursor(to);
+}
+
+/**
  * ⇥ and ⇧⇥ from code go to the next or the previous control from the cursor's line; the browser would count from the
- * file's top, which may be far away.
+ * file's top, which may be far away. Split's old side comes before its new one, as if each were a field of its own.
  */
 function leaveCode(e: KeyboardEvent): void {
   const row = e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey ? cursorRow() : null;
   if (!row) return;
+  if (sideOf(row) === (e.shiftKey ? "new" : "old") && crossOver(row)) {
+    e.preventDefault();
+    return;
+  }
   const side = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
   const controls = [...document.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [tabindex]")];
   const others = controls.filter(
@@ -281,6 +351,21 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
     };
     // focusout comes before the next element has the focus.
     const left = () => queueMicrotask(follow);
+    let selecting = false;
+    const drag = (e: MouseEvent) => {
+      if (selecting && e.buttons === 1) dragAcross(e);
+    };
+    // A press on a line of Split's other side opens that side before the browser puts the cursor there.
+    const press = (e: MouseEvent) => {
+      const row = (e.target as Element).closest<HTMLElement>(ROW);
+      selecting = (e.target as Element).closest(CODE) !== null;
+      const field = row?.closest<HTMLElement>(FIELD);
+      const side = row && sideOf(row);
+      if (!field || !side || field.dataset.side === side) return;
+      // What is selected on the side that closes goes, as from any other field.
+      if (field.contains(window.getSelection()?.focusNode ?? null)) window.getSelection()?.removeAllRanges();
+      openSide(field, side);
+    };
     const refuse = (e: Event) => {
       if (!fromBox(e) && holdsCursor(file)) e.preventDefault();
     };
@@ -304,6 +389,8 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
       if (!fromBox(e) && wrote.current) setWrites((n) => n + 1);
     };
     document.addEventListener("selectionchange", follow);
+    file.addEventListener("mousedown", press);
+    file.addEventListener("mousemove", drag);
     file.addEventListener("focusin", follow);
     file.addEventListener("focusout", left);
     for (const type of WRITES) document.addEventListener(type, refuse);
@@ -313,6 +400,8 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
     document.addEventListener("compositionend", end);
     return () => {
       document.removeEventListener("selectionchange", follow);
+      file.removeEventListener("mousedown", press);
+      file.removeEventListener("mousemove", drag);
       file.removeEventListener("focusin", follow);
       file.removeEventListener("focusout", left);
       for (const type of WRITES) document.removeEventListener(type, refuse);
@@ -330,6 +419,12 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
     if (row) putCursor(row, wrote.current?.column);
     wrote.current = null;
   }, [article, writes]);
+
+  // After each draw, since an opened gap draws lines on both sides.
+  useLayoutEffect(() => {
+    const field = article.current?.querySelector<HTMLElement>(FIELD);
+    if (field) openSide(field, field.dataset.side === "old" ? "old" : "new");
+  });
 
   // After each draw, before the browser says the selection moved.
   useLayoutEffect(() => {

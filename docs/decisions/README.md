@@ -80,6 +80,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0071. A coordinator is a session without file tools](0071-a-coordinator-is-a-session-without-file-tools.md) | Accepted | 2026-12-23 |
 | [0073. Code has thirteen roles, and variables stay plain](0073-thirteen-code-roles.md) | Accepted | 2026-12-23 |
 | [0072. A review's code is a read-only text field, not an editor engine](0072-a-read-only-field-for-code.md) | Accepted | 2026-12-23 |
+| [0076. Split is one field that opens one side at a time](0076-split-opens-one-side.md) | Accepted | 2026-12-23 |
 
 ## Adding a record
 

@@ -53,7 +53,7 @@ import { useNameUses } from "./name-uses.js";
 import { useNear } from "./near.js";
 import { ReviewBody } from "./panels.js";
 import { WithRuler } from "./Ruler.js";
-import { backToWriting, commentOnSelection, copyCode, selectFrom, selectionOn, usePickRange } from "./range.js";
+import { backToWriting, commentOnSelection, copyCode, selectFrom, usePickRange } from "./range.js";
 import { SelectionComment } from "./SelectionComment.js";
 import { splitRows } from "./split.js";
 import { marked, marksOf, runsOf } from "./word-diff.js";
@@ -741,7 +741,7 @@ function useGoToLine(
 
 /**
  * Opens the gaps a picked range crosses, so the lines they hide show, marked as the others are. What opens may push the
- * box, or the + in focus, down out of sight: it is brought back into view.
+ * box down out of sight: it is brought back into view.
  */
 function useRangeGaps(
   article: RefObject<HTMLElement | null>,
@@ -764,7 +764,7 @@ function useRangeGaps(
     opening.current = false;
     const at = document.activeElement;
     if (article.current?.contains(at))
-      (at?.closest(".kd-review-box, .kd-ask-under") ?? at)?.scrollIntoView?.({ block: "nearest" });
+      at?.closest(".kd-review-box, .kd-ask-under")?.scrollIntoView?.({ block: "nearest" });
   });
 }
 
@@ -808,8 +808,8 @@ function lastShown(file: FileDiff, open: ReadonlySet<number>, whole: Whole): num
   return Math.max(end.old, end.new) + after;
 }
 
-/** The unified lines are one text field with a cursor; Split's two columns run through each other in the page. */
-const isField = (file: FileDiff, drawn: boolean, split: boolean) => !split && drawn && file.hunks.length > 0;
+/** A file's lines are one text field with a cursor, of which Split opens one side at a time. */
+const isField = (file: FileDiff, drawn: boolean) => drawn && file.hunks.length > 0;
 
 export function FileDiffView(props: FileDiffProps) {
   const {
@@ -855,7 +855,7 @@ export function FileDiffView(props: FileDiffProps) {
   useHoveredName(article);
   useNameUses(article);
   const writes = useCodeField(article);
-  const field = isField(file, drawn, split);
+  const field = isField(file, drawn);
   const range = usePickRange(article, comments);
   useMarked(article, range.held, "held");
   const readWhole = () => {
@@ -911,9 +911,6 @@ export function FileDiffView(props: FileDiffProps) {
         data-target={lineTarget.isTarget(l, side) || undefined}
         data-suggested={(commentable && markAt?.(spot)) || undefined}
       >
-        {split && comments && commentable && (
-          <AddButton on={range.of(spot)} onWrite={(on) => comments.onWrite(selectionOn(article.current, spot) ?? on)} />
-        )}
         <DiffLine
           kind={l.kind === "context" ? "ctx" : l.kind}
           oldNo={side === "new" ? undefined : l.old}
@@ -968,11 +965,17 @@ export function FileDiffView(props: FileDiffProps) {
             {r.left ? (
               cell(r.left, "old", hunk, guidesAt(r.left), r.left !== r.right)
             ) : (
-              <div className="kd-review-empty" />
+              <div className="kd-review-empty" contentEditable={false} />
             )}
-            {r.right ? cell(r.right, "new", hunk, guidesAt(r.right)) : <div className="kd-review-empty" />}
-            <div className="kd-review-span">
+            {r.right ? (
+              cell(r.right, "new", hunk, guidesAt(r.right))
+            ) : (
+              <div className="kd-review-empty" contentEditable={false} />
+            )}
+            <div className="kd-review-span" data-under="old" contentEditable={false}>
               {r.left && r.left !== r.right && notes(r.left)}
+            </div>
+            <div className="kd-review-span" contentEditable={false}>
               {r.right && notes(r.right)}
             </div>
           </Fragment>
@@ -1019,12 +1022,7 @@ export function FileDiffView(props: FileDiffProps) {
       tabIndex={-1}
       data-wrap={wrap.data}
       style={numbersTo(lastShown(file, open, whole))}
-      onKeyDown={(e) => {
-        range.onKeyDown?.(e);
-        wrap.onKeyDown(e);
-      }}
-      onFocus={range.onFocus}
-      onBlur={range.onBlur}
+      onKeyDown={wrap.onKeyDown}
       onMouseDown={(e) => {
         selectFrom(e);
         range.onMouseDown(e);
@@ -1120,21 +1118,6 @@ export function FileDiffView(props: FileDiffProps) {
         </LinesMenu>
       )}
     </article>
-  );
-}
-
-/** The + beside a line in Split: a comment on it, or on the range picked with the keys up to it. */
-function AddButton({ on, onWrite }: { on: Spot; onWrite: (spot: Spot) => void }) {
-  const lines = `${on.end === undefined ? "line" : "lines"} ${linesOf(on)}`;
-  return (
-    <button
-      type="button"
-      className="kd-review-add"
-      aria-label={`Comment on ${lines}${on.removed ? ", removed" : ""}`}
-      onClick={() => onWrite(on)}
-    >
-      +
-    </button>
   );
 }
 
