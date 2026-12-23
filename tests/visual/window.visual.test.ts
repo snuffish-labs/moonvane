@@ -646,7 +646,11 @@ describe("what changed since you looked at a session", () => {
         },
       ];
       const base = { state: "running", startedAt: now, cwd: "/Users/me/moonvane" } as const;
-      const since = (added: number, removed: number, turns: number) => ({ sinceLooked: { added, removed, turns } });
+      // The first began longest ago: the head names that time.
+      const left = new Date(now).setHours(9, 53, 0, 0);
+      const since = (added: number, removed: number, turns: number) => ({
+        sinceLooked: { added, removed, turns, at: left + added * 1000 },
+      });
       await page.addInitScript(installBridge, {
         past: [],
         sessions: [
@@ -681,6 +685,14 @@ describe("what changed since you looked at a session", () => {
       await expect.poll(looked).toBeNull();
       await row("Payment retries").click();
       await expect.poll(looked).toBe("1");
+      // The head counts the rows with a line, and stands whole under the heading in the sidebar's 240px.
+      const head = page.locator(".kd-sidebar-head");
+      const time = await page.evaluate(
+        (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        left + 12_000,
+      );
+      expect(await head.locator("p").textContent()).toBe(`4 moved since ${time}`);
+      expect(await head.locator("p").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       const diff = page.locator(".kd-sidebar").getByRole("button", { name: /^Diff since I looked/ });
       expect(await diff.count()).toBe(1);
       const box = (el: Locator) => el.evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
@@ -1035,7 +1047,7 @@ describe("the session of your own pull request", () => {
           state: "running",
           startedAt: now,
           own: { organization, repositoryId, repository, source, id, title },
-          sinceLooked: { added: 12, removed: 3, turns: 1 },
+          sinceLooked: { added: 12, removed: 3, turns: 1, at: now },
         },
         said: {
           "2": [

@@ -15,6 +15,7 @@ import { Drops, Panes } from "../../../src/renderer/window/Panes.js";
 import {
   ageOf,
   folderName,
+  movedSince,
   nameOf,
   oneRowEach,
   ownRow,
@@ -623,7 +624,7 @@ describe("a session row's right-click menu", () => {
   });
 
   it("opens the diff since you looked from a row with something new: the shown row's button, and D on any", () => {
-    const since = { added: 12, removed: 3, turns: 1 };
+    const since = { added: 12, removed: 3, turns: 1, at: 0 };
     const rows = oneRowEach([
       { ...entry("a", "kladler"), since },
       { ...entry("b", "dotfiles"), since },
@@ -645,7 +646,7 @@ describe("a session row's right-click menu", () => {
   });
 
   it("keeps the button off a plan's row while an earlier phase is shown, since the count is the newest phase's", () => {
-    const since = { added: 12, removed: 3, turns: 1 };
+    const since = { added: 12, removed: 3, turns: 1, at: 0 };
     const rows = oneRowEach([{ ...entry("a", "kladler"), since, earlierPhases: [entry("a0", "kladler")] }]);
     menuWin({ rows, selected: "a0" });
     expect(rowOf("kladler").getAttribute("aria-current")).toBe("true");
@@ -653,7 +654,7 @@ describe("a session row's right-click menu", () => {
   });
 
   it("leaves D alone with Settings › Vim's Vim keys off, and shows no key for it", () => {
-    const since = { added: 12, removed: 3, turns: 1 };
+    const since = { added: 12, removed: 3, turns: 1, at: 0 };
     const rows = oneRowEach([{ ...entry("a", "kladler"), since }, entry("b", "dotfiles")]);
     const { actions } = menuWin({ rows, vim: { ...VIM, vimKeys: false } });
     fireEvent.keyDown(rowOf("kladler"), { key: "d" });
@@ -2006,6 +2007,33 @@ describe("the sidebar's workspaces", () => {
     return move(group, "d", { pane: paneOf(group, "c"), zone: "right" }, newId);
   }
   const list = () => within(screen.getByRole("navigation", { name: "Sessions" }));
+
+  it("says in the list's head how many sessions moved since you looked, from when the earliest count began", () => {
+    const at = (hour: number, minute: number, day = 23) => new Date(2026, 11, day, hour, minute).getTime();
+    const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const since = (began: number) => ({ added: 1, removed: 0, turns: 1, at: began });
+    const now = at(12, 0);
+    const alone = oneRowEach([
+      { ...entry("a", "kladler"), since: since(at(10, 30)) },
+      entry("b", "dotfiles"),
+      { ...entry("c", "notes"), since: since(at(9, 53)) },
+    ]);
+    expect(movedSince(alone, now)).toBe(`2 moved since ${time(at(9, 53))}`);
+    // A session in a group counts as one alone does, and a count from another day says which.
+    const grouped = sessions.map((s) => (s.id === "b" ? { ...s, since: since(at(17, 6, 22)) } : s));
+    const rows = workspaceRows(layouts(), grouped);
+    expect(movedSince(rows, now)).toBe(`1 moved since ${time(at(17, 6))} yesterday`);
+    expect(movedSince(workspaceRows(layouts(), sessions), now)).toBeNull();
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      rows,
+      moved: movedSince(rows, now),
+    });
+    const head = () => screen.getByRole("heading", { name: "Workspaces" }).parentElement?.textContent;
+    expect(head()).toBe(`Workspaces1 moved since ${time(at(17, 6))} yesterday`);
+    cleanup();
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows });
+    expect(head()).toBe("Workspaces");
+  });
 
   it("draws a group and a split as one row each, named for the focused session, with ⌘1–9 per row", () => {
     const onSelect = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {

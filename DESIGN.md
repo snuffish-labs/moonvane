@@ -352,6 +352,7 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 
 ### Workspace row
 
+- While a row counts changes since you looked, the head of `WORKSPACES` says `4 MOVED SINCE 09:53` in the heading's own small caps and `--fg-2` (board [*3C*](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp#artboard-P3C)): at the right of the heading where both fit, under it in a sidebar too narrow for that. The rail of a narrow window leaves it out with the heading.
 - The sidebar's `WORKSPACES` (board *Workspace · A* on the [WORKSPACE canvas](https://claude.ai/artifact/KxiXB4WQz1Cdm9H5TFCgGX), [decision 0026](docs/decisions/0026-workspaces.md)). A workspace with one session is a session row. Rows keep the order the user arranged.
 - With several sessions the three lines are the focused session's name, then `+n` and a tag in mono `--fg-2` (`group · 2`, `3 panes`), then a summary in mono `--text-xs` `--fg-2` (`1 waits · 2 working`, else `Idle`), then the focused session's path.
 - A group (one pane, several tabs) leads with two stacked 14px rings: an idle ring behind, the most urgent session's ring in front, and a chevron under the key chip that turns 90° while its members show.
