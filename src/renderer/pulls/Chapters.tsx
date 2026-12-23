@@ -206,7 +206,7 @@ export function useChapterInView(props: {
   root: RefObject<HTMLElement | null>;
 }) {
   const { chapters, lens, inView, open, root } = props;
-  const [was, setWas] = useState<{ path?: string | undefined; lens: string; focused: boolean }>({
+  const [was, setWas] = useState<{ place?: string | undefined; lens: string; focused: boolean }>({
     lens,
     focused: false,
   });
@@ -214,20 +214,19 @@ export function useChapterInView(props: {
   useLayoutEffect(() => {
     if (was.focused && document.activeElement === document.body) root.current?.focus({ preventScroll: true });
   }, [was, root]);
-  // Without a read there is nothing to open; a file that is still in view once it is back hasn't moved.
-  const path = chapters ? inView.file?.path : was.path;
-  if (path === was.path && lens === was.lens) return;
-  // As it draws, so the list never shows the file's mark on a chapter that is about to open.
-  setWas({ path, lens, focused: root.current?.contains(document.activeElement) === true });
-  if (lens !== was.lens) {
-    // The diffs go, and are at their top when they are back.
-    if (lens === "chapters") inView.restart();
-    return;
-  }
+  const { file } = inView;
   // The list has the generated files in a row of their own, whatever chapter names them.
-  if (lens === "chapters" || !inView.file || isGenerated(inView.file)) return;
-  const at = chapters?.findIndex((c) => c.paths.some((p) => p === path)) ?? -1;
-  if (at >= 0) open(at);
+  const at = file && !isGenerated(file) ? (chapters?.findIndex((c) => c.paths.includes(file.path)) ?? -1) : -1;
+  // Without a read there is nothing to open. A push's new read can put the same file in another chapter.
+  const place = chapters && file ? `${file.path} in ${chapters[at]?.title}` : was.place;
+  if (place === was.place && lens === was.lens) return;
+  // As it draws, so the list never shows the file's mark on a chapter that is about to open.
+  setWas({ place, lens, focused: root.current?.contains(document.activeElement) === true });
+  if (lens === was.lens) {
+    if (lens === "files" && at >= 0) open(at);
+  }
+  // The diffs go, and are at their top when they are back.
+  else if (lens === "chapters") inView.restart();
 }
 
 /** The review header's switch between the files and the chapters, while the read has chapters. */

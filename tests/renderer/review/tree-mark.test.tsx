@@ -211,6 +211,18 @@ describe("the open chapter", () => {
     expect(opened()).toEqual(["false", "false", "false"]);
   });
 
+  it("is the file's in a new read that puts it in another chapter", async () => {
+    const again = await open("pull");
+    readTo("HarvestMapper.cs");
+    const moved = structuredClone(pull?.firstRead ?? null);
+    const chapters = moved?.state === "read" ? moved.read.chapters : null;
+    chapters?.[2]?.paths.push(...(chapters[1]?.paths.splice(0) ?? []));
+    again(null);
+    again(moved);
+    expect(list().getByRole("button", { name: THREE }).getAttribute("aria-expanded")).toBe("true");
+    expect(current()).toBe("HarvestMapper.cs");
+  });
+
   it("gives the review the focus of a row that goes as its chapter folds", async () => {
     await open("pull");
     list()

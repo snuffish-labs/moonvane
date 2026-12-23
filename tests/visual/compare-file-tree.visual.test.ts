@@ -223,6 +223,17 @@ describe("the mark on the file in view", () => {
     await page.close();
   });
 
+  it("is in sight again once a filter without it is cleared", async () => {
+    const page = await open("session", "mocha");
+    const filter = page.getByRole("searchbox", { name: "Filter files" });
+    await filter.fill("CHANGELOG");
+    await scrollDiffs(page, 12_000);
+    await expect.poll(() => page.locator("li[data-here]").count()).toBe(0);
+    await filter.fill("");
+    expect(await marked(page)).toMatchObject({ inSight: true, off: [0, 0, 0] });
+    await page.close();
+  });
+
   it("opens the list on the file in view when the order of the files is switched", async () => {
     const page = await open("pull", "mocha");
     await scrollDiffs(page, 6000);

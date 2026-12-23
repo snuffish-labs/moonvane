@@ -18,11 +18,12 @@ export function rowOf(rows: readonly Row[], path: string | undefined): number {
 }
 
 /**
- * Scrolls the list just enough to show row `at`, with one more past it, each time the file in view becomes another one.
- * A list you scroll or fold yourself stays where you put it. The rows needn't be drawn: they all have one height.
+ * Scrolls the list just enough to show row `at`, with one more past it, each time the file in view becomes another one, or
+ * its row comes back into a filtered list. A list you scroll or fold yourself stays where you put it. The rows needn't be drawn: they all have one height.
  */
 export function useKeptInSight(list: RefObject<HTMLUListElement | null>, at: number, path: string | undefined): void {
   const opened = useRef(false);
+  const listed = at >= 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `at` also changes as you fold rows, which moves no list.
   useLayoutEffect(() => {
     const glides = opened.current;
@@ -31,7 +32,7 @@ export function useKeptInSight(list: RefObject<HTMLUListElement | null>, at: num
     const box = rows?.parentElement;
     const height = rows?.querySelector<HTMLElement>(".kd-tree-row")?.offsetHeight;
     // A hidden list has no height.
-    if (!rows || !box || !height || at < 0) return;
+    if (!rows || !box || !height || !listed) return;
     const pad = Number.parseFloat(getComputedStyle(rows).paddingTop);
     const top = rows.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop + pad + at * height;
     const over = top < box.scrollTop;
@@ -46,5 +47,5 @@ export function useKeptInSight(list: RefObject<HTMLUListElement | null>, at: num
       top: over ? top - past : top + height + past - box.clientHeight,
       behavior: glides && motionOn() ? "smooth" : "auto",
     });
-  }, [path]);
+  }, [path, listed]);
 }
