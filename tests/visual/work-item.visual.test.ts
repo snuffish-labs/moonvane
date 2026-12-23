@@ -318,6 +318,10 @@ it.each([
         { kind: "sprint", name: "Sprint 52", path: "Payments\\Sprint 52" },
         { kind: "backlog", name: "Backlog", path: "Payments" },
       ],
+      edited: {
+        format: "html",
+        text: "<div>When a card is declined for a temporary reason, such as too little money on it, we cancel the order at once. About one order in thirty is lost this way. Try the card again at most three times before we give up, and tell the customer what is happening.</div>",
+      },
       itemMoved: {
         ...{ state: "refused", mayNot: null },
         error: "TF401320: Rule Error for field Resolved Reason. Error code: Required, HasValues, InvalidEmpty.",
@@ -405,13 +409,17 @@ it.each([
         await window.keyboard.press("i");
         await window.screenshot({ path: resolve(shots, `item-edit-1440-${mode}.png`) });
         await check(window, "the edit");
-        await window.keyboard.type(" Stop when the order is cancelled.");
+        const field = window.getByRole("textbox", { name: "The description of #9012" });
+        await field.fill((await field.inputValue()).replace("for a while", "for up to three days"));
         await window.keyboard.press("Meta+Enter");
         await window.getByRole("dialog", { name: "Edit #9012's description" }).waitFor();
         await window.screenshot({ path: resolve(shots, `item-saving-1440-${mode}.png`) });
         await check(window, "the edit's sheet", ".kd-sheet");
-        await window.keyboard.press("Escape");
-        await window.keyboard.press("Escape");
+        await window.keyboard.press("Meta+Enter");
+        await window.getByRole("button", { name: /^Keep theirs/ }).waitFor();
+        await window.screenshot({ path: resolve(shots, `item-conflict-1440-${mode}.png`) });
+        await check(window, "the conflict");
+        await window.keyboard.press("Enter");
       }
       await window.keyboard.press("Escape");
     }

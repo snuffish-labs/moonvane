@@ -103,8 +103,9 @@ Bold shows as `**bold**`, a link as `[its name](https://…)`, a point starts wi
 write new ones the same way. A text with something that would be lost here, such as a table or a picture, has **Edit in Azure DevOps**
 instead.
 
-What you have written stays on the page until you send it, press Esc or quit MoonVane. If someone else has changed the
-same text in the meantime, nothing is sent and the sheet says so.
+What you have written stays on the page until you send it, press Esc or quit MoonVane. If the same
+text changed in Azure DevOps in the meantime, nothing is sent and the page shows both. **Keep theirs** (↵) drops what you
+wrote, **Edit both together** (I) puts both in the field, and **Save mine over it…** opens the sheet again.
 
 ## Check the acceptance criteria
 

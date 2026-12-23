@@ -2,7 +2,7 @@
 import type { Edit, Moved, WorkItemDetails } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ComponentProps, useEffect, useState } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import type { Editing } from "../../../src/renderer/devops/item/Edit.js";
 import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js";
@@ -200,27 +200,132 @@ it("drops the edit when it was sent after the page was left, and says so when it
   await waitFor(() => expect(kept.editing).toBeUndefined());
 });
 
-it("saves over a change to something else, and never over one to the text", async () => {
-  const { sent, items } = await open(STORY, async () => ({ state: "changed", now: "Theirs" }));
+it("saves over a change to something else, and follows a text you haven't touched", async () => {
+  const { sent, items } = await open(STORY);
   key("i");
-  write(DESCRIPTION, "New words");
-  items.read.mockResolvedValue({ ...STORY, rev: 24, state: "Active" });
+  items.read.mockResolvedValue({ ...STORY, rev: 24, state: "Active", description: html("Try later.") });
   fireEvent.keyDown(window, { key: "r", ctrlKey: true });
   await screen.findByText("Active", { selector: "dd" });
-  items.read.mockResolvedValue({ ...STORY, rev: 25, description: html("Theirs") });
+  expect(field(DESCRIPTION).value).toBe("Try later.");
+  write(DESCRIPTION, "Try later today.");
+  items.read.mockResolvedValue({ ...STORY, rev: 25, state: "New", description: html("Try later.") });
+  fireEvent.keyDown(window, { key: "r", ctrlKey: true });
+  await screen.findByText("New", { selector: "dd" });
   fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
   send();
-  await screen.findByText(
-    "Someone changed the description. Nothing was sent, and what you wrote is still on the page.",
-  );
-  fireEvent.click(screen.getByRole("button", { name: /^Close/ }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
-  send();
-  expect(sent.map((s) => [s.rev, s.from])).toEqual([
-    [24, STORY.description?.text],
-    [24, STORY.description?.text],
-  ]);
+  expect(sent[0]).toMatchObject({ rev: 25, from: "Try later.", to: "<div>Try later today.</div>" });
+});
+
+describe("a text that changed while you wrote", () => {
+  const THEIRS = { ...STORY, rev: 24, description: html("Try the card at most three times before we give up.") };
+  /** You saved other words, and Azure DevOps has theirs by then. */
+  async function conflict(theirs: WorkItemDetails = THEIRS) {
+    const page = await open(
+      { ...STORY, description: html("Try the card again before we give up.") },
+      async () => ({ state: "changed", now: theirs.description?.text ?? "" }),
+      async () => ({ state: "sent" }),
+    );
+    key("i");
+    write(DESCRIPTION, "Try the card for three days before we give up.");
+    page.items.read.mockResolvedValue(theirs);
+    fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
+    send();
+    const card = await screen.findByRole("region", { name: "It changed while you wrote" });
+    return { ...page, card };
+  }
+  const press = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("shows both with what differs marked, and keeps theirs on ↵", async () => {
+    const { card, kept, sent } = await conflict();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect([...card.querySelectorAll("strong")].map((s) => s.textContent)).toEqual(["for", "days", "at most", "times"]);
+    expect(card.textContent).toContain("Try the card at most three times before we give up.");
+    // On another button it is that button's.
+    screen.getByRole("button", { name: /^Save mine/ }).focus();
+    key("Enter");
+    expect(kept.editing).toBeDefined();
+    screen.getByRole("button", { name: /^Save mine/ }).blur();
+    key("Enter");
+    expect(kept.editing).toBeUndefined();
+    expect(screen.queryByRole("region", { name: "It changed while you wrote" })).toBeNull();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("puts both in the field on I, and saves over theirs what you make of them", async () => {
+    const { sent } = await conflict();
+    key("i");
+    expect(field(DESCRIPTION).value).toBe("Try the card at most three times for three days before we give up.");
+    write(DESCRIPTION, "Try the card three times in three days before we give up.");
+    press(/^Save/);
+    send();
+    expect(sent[1]).toMatchObject({ rev: 24, from: THEIRS.description.text });
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: DESCRIPTION })).toBeNull());
+  });
+
+  it("saves yours over theirs only from the sheet, which shows both", async () => {
+    const { sent, kept } = await conflict();
+    press(/^Save mine over it/);
+    const sheet = await screen.findByRole("dialog", { name: "Edit #9012's description" });
+    expect(sheet.textContent).toContain(THEIRS.description.text);
+    expect(sent).toHaveLength(1);
+    send();
+    expect(sent[1]).toMatchObject({
+      ...{ rev: 24, from: THEIRS.description.text },
+      to: "<div>Try the card for three days before we give up.</div>",
+    });
+    await waitFor(() => expect(kept.editing).toBeUndefined());
+  });
+
+  it("leaves you the field until you save, when a read finds it changed", async () => {
+    const { items, sent } = await open(STORY);
+    key("i");
+    write(DESCRIPTION, "Half a th");
+    items.read.mockResolvedValue({ ...THEIRS, state: "Active" });
+    fireEvent.keyDown(window, { key: "r", ctrlKey: true });
+    await screen.findByText("Active", { selector: "dd" });
+    expect(document.activeElement).toBe(field(DESCRIPTION));
+    write(DESCRIPTION, "Half a thought");
+    press(/^Save/);
+    await screen.findByRole("region", { name: "It changed while you wrote" });
+    expect(sent).toEqual([]);
+  });
+
+  it("says that nothing was sent when theirs can't be read", async () => {
+    const { items } = await open(STORY, async () => ({ state: "changed", now: "Theirs" }));
+    key("i");
+    write(DESCRIPTION, "New words");
+    items.read.mockRejectedValue(new Error("offline"));
+    press(/^Save/);
+    send();
+    await screen.findByText("The description changed in Azure DevOps, so nothing was sent.");
+    expect(field(DESCRIPTION).value).toBe("New words");
+  });
+
+  it("is none when only the markup is new, or when you wrote nothing", async () => {
+    const { items } = await open(STORY);
+    key("i");
+    items.read.mockResolvedValue({ ...STORY, state: "Active", description: html("Try the card <b>again</b>.") });
+    write(DESCRIPTION, "New words");
+    fireEvent.keyDown(window, { key: "r", ctrlKey: true });
+    await screen.findByText("Active", { selector: "dd" });
+    press(/^Save/);
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    cleanup();
+    const table = await open(STORY);
+    key("i");
+    table.items.read.mockResolvedValue({ ...STORY, description: html("<table><tr><td>Bank</td></tr></table>") });
+    fireEvent.keyDown(window, { key: "r", ctrlKey: true });
+    await screen.findByText("Bank");
+    expect(screen.queryByRole("textbox", { name: DESCRIPTION })).toBeNull();
+    expect(screen.getByRole("link", { name: /^Edit in Azure DevOps/ })).toBeTruthy();
+  });
+
+  it("shows the words of a text it can't edit, and doesn't offer to edit both", async () => {
+    const { card } = await conflict({ ...THEIRS, description: html("<table><tr><td>Bank</td></tr></table>") });
+    expect(card.textContent).toContain("Bank");
+    expect(screen.queryByRole("button", { name: /^Edit both/ })).toBeNull();
+  });
 });
 
 it("keeps what you wrote while the sheet's answer was on its way", async () => {
