@@ -8,32 +8,45 @@ interface CoordinatorNow {
   own: SessionEntry;
   /** How many sessions its proposal that waits would start, or null. */
   proposes: number | null;
-  /** The sessions it started, wherever they stand in the sidebar, and whether a remote has each one's branch. */
-  its: readonly (Pick<SessionEntry, "ring"> & { pushed: boolean })[];
+  /** The sessions it started, wherever they stand in the sidebar, and whether a remote has each one's branch, if known. */
+  its: readonly (Pick<SessionEntry, "ring"> & { pushed: boolean | undefined })[];
 }
 
 /**
  * What a coordinator's row and the status bar say: how its sessions do, the most urgent first. Its own words while it
- * has none, waits for you or doesn't run, which its sessions don't tell.
+ * has none, waits for you or doesn't run, which its sessions don't tell; its own turn shows in the ring.
  */
 export function coordinatorStatus({
   own,
   proposes,
   its,
 }: CoordinatorNow): Pick<SessionEntry, "ring" | "status" | "age"> {
+  // The window keeps the cards of a process that ended, so before its proposal.
+  if (own.stopped || own.status === "Stopped") return own;
   if (proposes !== null) return { ring: "waiting", status: `Proposes ${sessionCount(proposes)}` };
-  if (its.length === 0 || own.ring === "waiting" || own.stopped) return own;
+  if (its.length === 0 || own.ring === "waiting") return own;
+  return itsStatus(its, own.ring === "working");
+}
+
+/** How a coordinator's sessions do, and the ring for it; `turning` while the coordinator's own turn runs. */
+function itsStatus(its: CoordinatorNow["its"], turning: boolean): Pick<SessionEntry, "ring" | "status"> {
   const count = (ring: SessionEntry["ring"]) => its.filter((s) => s.ring === ring).length;
   const [asks, working, done, idle] = [count("waiting"), count("working"), count("done"), count("idle")];
-  if (done === its.length)
-    return { ring: "done", status: its.some((s) => s.pushed) ? `${done} done` : `${done} done · nothing pushed` };
+  const allDone = done === its.length;
+  const unpushed = allDone && its.every((s) => s.pushed === false);
+  const asking = asks > 0 && `${asks} ${asks === 1 ? "needs" : "need"} you`;
   const parts = [
-    asks > 0 ? `${asks} ${asks === 1 ? "needs" : "need"} you` : sessionCount(its.length),
+    asking || (!allDone && sessionCount(its.length)),
     working > 0 && `${working} working`,
     done > 0 && `${done} done`,
     idle > 0 && `${idle} idle`,
+    unpushed && "nothing pushed",
   ];
-  return { ring: asks > 0 ? "waiting" : working > 0 ? "working" : "idle", status: parts.filter(Boolean).join(" · ") };
+  const resting = allDone ? "done" : "idle";
+  return {
+    ring: asking ? "waiting" : working > 0 || turning ? "working" : resting,
+    status: parts.filter(Boolean).join(" · "),
+  };
 }
 
 const sessionCount = (n: number) => (n === 1 ? "1 session" : `${n} sessions`);
@@ -62,9 +75,11 @@ export function coordinatorRows(
     const home = info?.startedBy === undefined ? undefined : byId.get(info.startedBy)?.info.cwd;
     if (home !== undefined) return startedRow(row, home, info?.branch?.name);
     if (!row.coordinator) return row;
-    const its = rows.flatMap(({ id, ring }) => {
-      const session = byId.get(id)?.info;
-      return session?.startedBy === row.id ? [{ ring, pushed: session.branch?.pushed === true }] : [];
+    const its = rows.flatMap(({ id, ring, earlierPhases = [] }) => {
+      // One you ran as phases goes on in the newest phase's session, on whose row it is.
+      const phases = [id, ...earlierPhases.map((e) => e.id)].map((phase) => byId.get(phase)?.info);
+      const started = phases.find((s) => s?.startedBy === row.id);
+      return started ? [{ ring, pushed: started.branch?.pushed }] : [];
     });
     const { age: _, ...rest } = row;
     const { ring, status, age } = coordinatorStatus({ own: row, proposes, its });

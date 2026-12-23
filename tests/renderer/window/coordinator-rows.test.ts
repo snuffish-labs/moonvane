@@ -28,7 +28,9 @@ describe("a coordinator's words", () => {
     expect(coordinatorStatus({ own, proposes: null, its: its(rings) })).toEqual({ ring, status });
   });
 
-  it("doesn't say that nothing is pushed once a remote has one of the branches", () => {
+  it("doesn't say that nothing is pushed once a remote has one of the branches, or while one isn't known", () => {
+    const unknown = [...its("dd"), { ring: "done" as const, pushed: undefined }];
+    expect(coordinatorStatus({ own, proposes: null, its: unknown }).status).toBe("3 done");
     const pushed = [...its("dd"), ...its("d", true)];
     expect(coordinatorStatus({ own, proposes: null, its: pushed })).toEqual({ ring: "done", status: "3 done" });
   });
@@ -47,7 +49,18 @@ describe("a coordinator's words", () => {
     const asks = row("c", { ring: "waiting", status: "Trust" });
     expect(coordinatorStatus({ own: asks, proposes: null, its: its("ww") })).toBe(asks);
     const stopped = row("c", { status: "Stopped", stopped: true });
-    expect(coordinatorStatus({ own: stopped, proposes: null, its: its("ww") })).toBe(stopped);
+    // Its process ended with the proposal still in the window, or Claude Code did inside a process that runs.
+    expect(coordinatorStatus({ own: stopped, proposes: 3, its: its("ww") })).toBe(stopped);
+    const exited = row("c", { status: "Stopped" });
+    expect(coordinatorStatus({ own: exited, proposes: null, its: its("ww") })).toBe(exited);
+  });
+
+  it("works while its own turn runs, unless one of its sessions needs you", () => {
+    const works = row("c", { ring: "working", status: "Working" });
+    const say = (rings: string) => coordinatorStatus({ own: works, proposes: null, its: its(rings) });
+    expect(say("dd")).toEqual({ ring: "working", status: "2 done · nothing pushed" });
+    expect(say("ii").ring).toBe("working");
+    expect(say("nd").ring).toBe("waiting");
   });
 });
 
@@ -73,6 +86,12 @@ describe("the rows of a coordinator and its sessions", () => {
     // Until its branch is read, and on a detached HEAD.
     expect(rows[2]?.path).toBe("shop-web");
     expect(rows[3]).toEqual(row("x"));
+  });
+
+  it("counts a session that goes on in the next phase's, which has the row", () => {
+    const next = row("n", { ring: "working", earlierPhases: [row("a", { ring: "done" })] });
+    const rows = coordinatorRows([own, next], [coordinator, info("a", { startedBy: "c" }), info("n")]);
+    expect(rows[0]).toMatchObject({ ring: "working", status: "1 session · 1 working" });
   });
 
   it("says a passed check in few words, and a failed or missing one as any row does", () => {
