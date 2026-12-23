@@ -54,6 +54,8 @@ export type OpenSession = {
   item: SessionItem | null;
   /** It is its repository's coordinator (decision 0071), and what its sessions start with; null for any other session. */
   coordinator: StartsWith | null;
+  /** The coordinator that started it, by its place in the saved list; null for any other session. */
+  startedBy: number | null;
 };
 
 /**
@@ -118,6 +120,8 @@ export type SessionInfo = {
   item?: SessionItem;
   /** It is its repository's coordinator, kept across restarts and launches, and what its sessions start with; absent for any other session. */
   coordinator?: StartsWith;
+  /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
+  startedBy?: string;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -131,6 +135,8 @@ export type SessionStart = {
   readOnly: boolean;
   /** A coordinator's tools only, and none of the folder's settings (decision 0071). */
   coordinator: boolean;
+  /** A coordinator started it and may write to it. */
+  startedByCoordinator: boolean;
 };
 
 /** The part of a session host process `Sessions` uses (a `SessionPool` handle or a test fake). */
@@ -236,6 +242,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   push: null,
   item: null,
   coordinator: null,
+  startedBy: null,
 };
 
 /** Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file. */
@@ -313,6 +320,13 @@ export class Sessions {
     coordinator: StartsWith | null = null,
   ): Promise<string> {
     return this.begin({ ...FRESH, cwd, mode, resume, title, model, handoff, item, coordinator }, null);
+  }
+
+  /** Starts a session named `title` in `cwd` for coordinator `by`, in the mode and on the model kept with it. */
+  async startFor(by: string, cwd: string, title: string): Promise<string> {
+    const { coordinator } = this.entry(by).info;
+    if (!coordinator) throw new Error(`Session ${by} is not a coordinator`);
+    return this.begin({ ...FRESH, cwd, title, ...coordinator }, null, by);
   }
 
   /** The listed session that reviews `pull`, unless it stopped; null without one. */
@@ -400,6 +414,10 @@ export class Sessions {
   bringBack(saved: OpenSession[]): { id: string; cwd: string; ready: Promise<string> }[] {
     if (saved.length === 0) return [];
     const batch = saved.map((s) => this.register(s, null));
+    for (const [i, { startedBy }] of saved.entries()) {
+      const [entry, by] = [batch[i], startedBy === null ? undefined : batch[startedBy]];
+      if (entry && by) entry.info = { ...entry.info, startedBy: by.info.id };
+    }
     this.batching = true;
     try {
       return batch.map((entry) => ({
@@ -421,7 +439,8 @@ export class Sessions {
     return this.begin({ ...FRESH, cwd }, from);
   }
 
-  private register(start: OpenSession, from: string | null): Entry {
+  /** Lists a session; `startedBy` is the coordinator that started it, since the place in `start` is a saved list's. */
+  private register(start: OpenSession, from: string | null, startedBy: string | null = null): Entry {
     const {
       cwd,
       resume,
@@ -456,6 +475,7 @@ export class Sessions {
         ...(push ? { push } : {}),
         ...(item ? { item } : {}),
         ...(coordinator ? { coordinator } : {}),
+        ...(startedBy !== null ? { startedBy } : {}),
       },
       child: null,
       stopping: false,
@@ -477,10 +497,10 @@ export class Sessions {
     return entry;
   }
 
-  private async begin(start: OpenSession, from: string | null): Promise<string> {
+  private async begin(start: OpenSession, from: string | null, startedBy: string | null = null): Promise<string> {
     // Refused before it is listed: a row for it would only fail again, at each launch too.
     this.refuse(start.cwd, isReadOnly(start, from));
-    const entry = this.register(start, from);
+    const entry = this.register(start, from, startedBy);
     await this.spawn(entry);
     return entry.info.id;
   }
@@ -582,7 +602,12 @@ export class Sessions {
 
   /** The sessions a launch would bring back: starting, running, or stopped unexpectedly (crashed). */
   open(): OpenSession[] {
-    return this.opened().map((e) => ({
+    const opened = this.opened();
+    const placeOf = (id: string | undefined) => {
+      const place = opened.findIndex((e) => e.info.id === id);
+      return place < 0 ? null : place;
+    };
+    return opened.map((e) => ({
       cwd: e.info.cwd,
       resume: e.resume,
       mode: e.mode,
@@ -598,6 +623,7 @@ export class Sessions {
       push: e.info.push ?? null,
       item: e.info.item ?? null,
       coordinator: e.info.coordinator ?? null,
+      startedBy: placeOf(e.info.startedBy),
     }));
   }
 
@@ -765,6 +791,11 @@ export class Sessions {
     // A restart waiting on the same exit may have forked again first; that process goes too.
     entry.stopping = true;
     entry.child?.kill();
+    // A coordinator's sessions go on as ordinary ones: no other coordinator started them.
+    for (const other of this.entries.values()) {
+      const { startedBy, ...info } = other.info;
+      if (startedBy === id) other.info = info;
+    }
     this.changed();
   }
 
@@ -873,6 +904,7 @@ export class Sessions {
           from: entry.resume ? null : entry.from,
           readOnly: entry.info.readOnly === true,
           coordinator: entry.info.coordinator !== undefined,
+          startedByCoordinator: entry.info.startedBy !== undefined,
         },
         id,
       );

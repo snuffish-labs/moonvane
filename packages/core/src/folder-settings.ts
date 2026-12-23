@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { FolderSettings } from "./protocol.js";
 import { KIT_DIR, kitFiles } from "./surfaces/kit.js";
 
@@ -156,10 +156,36 @@ export function folderSettings(folder: string): FolderSettings {
  */
 export function trustFingerprint(folder: string): string {
   const cwd = realpathSync(folder);
+  return fingerprintOf(projectFiles(cwd).map((name) => ({ name, path: join(cwd, name) })));
+}
+
+/** The order `projectFiles` gives a folder's own files in, which a fingerprint holds to. */
+const OWN_ORDER = [...PROJECT_FILES, KIT_DIR];
+
+/**
+ * The fingerprint `repository`, a main checkout, would have if it loaded what its worktree `folder` loads. So the
+ * worktree's is the remembered one when both load the same files, with the same bytes in those that run or allow
+ * things. What Claude Code takes from the main checkout for a worktree, such as `.claude/settings.local.json`, goes by
+ * its name there. A file from anywhere else goes by its whole path, which no fingerprint of `repository` holds.
+ */
+export function worktreeFingerprint(folder: string, repository: string): string {
+  const cwd = realpathSync(folder);
+  const inside = (dir: string, path: string): string | null => {
+    const name = relative(dir, path);
+    return name.startsWith("..") || isAbsolute(name) ? null : name.split(sep).join("/");
+  };
+  const place = (name: string) => (OWN_ORDER.includes(name) ? OWN_ORDER.indexOf(name) : OWN_ORDER.length);
+  const files = projectFiles(cwd)
+    .map((file) => join(cwd, file))
+    .map((path) => ({ name: inside(cwd, path) ?? inside(realpathSync(repository), path) ?? path, path }));
+  return fingerprintOf(files.sort((a, b) => place(a.name) - place(b.name)));
+}
+
+function fingerprintOf(files: { name: string; path: string }[]): string {
   const hash = createHash("sha256");
-  for (const file of projectFiles(cwd)) {
-    hash.update(`${file}\0`);
-    if (isSettingsFile(file) || isMcpFile(file)) hash.update(bytesOf(join(cwd, file))).update("\0");
+  for (const { name, path } of files) {
+    hash.update(`${name}\0`);
+    if (isSettingsFile(name) || isMcpFile(name)) hash.update(bytesOf(path)).update("\0");
   }
   return hash.digest("hex");
 }

@@ -58,7 +58,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
 
-- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`); core's `coordinator.ts`. One session per repository that watches the others: start it, and answer what its tools ask from what main holds. [Sessions](#sessions)
+- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, and start its sessions in worktrees. [Sessions](#sessions)
 
 - **Workspaces.** `src/shared/workspaces.ts`, `src/main/windows/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
 
@@ -161,6 +161,18 @@ a coordinator of its own repository's sessions and refuses every other session t
 "card", never what the card would run. `Sessions` saves with a coordinator the mode and model its sessions start with. Where
 main asks git about a session, `hasWork` in `sessions.ts` leaves a coordinator out as it does a read-only one: it has no
 Review, work-left count or merge forecast, and `DoneChecks` skips it too.
+
+**A coordinator's sessions.** `Coordinators.startSessions` starts sessions for a coordinator, each in a new worktree of
+the coordinator's folder ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). Nothing in the app
+calls it yet. `Worktrees.make` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then
+makes the branches and worktrees in the profile's `worktrees` folder, one git command at a time. When one fails,
+the coordinator is archived or MoonVane quits meanwhile, it takes back those it made, and no session starts. `Sessions.startFor` then starts each in the mode and on the model kept with the
+coordinator. One whose process fails keeps its row, and the others go on.
+
+`Sessions` keeps which coordinator started a session (`startedBy`) until that coordinator is archived.
+`open-sessions.json` names it by its place in the list, since ids start again at 1 each launch. `list_sessions` and
+`read_session` say `startedByYou` from it, and each start passes `--started-by-coordinator`, with which the host adds a
+paragraph to the system prompt: a coordinator may write to the session, and isn't the person it works for.
 
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.
@@ -533,6 +545,11 @@ a past one (`--fork`) or resumed asks like a new one, since the past one may hav
 The card and the fingerprint cover what Claude Code loads from other folders too (`folderSettings`): instructions,
 rules and `.mcp.json` from every folder above, skills, agents and commands up to the repository's folder, and
 `.claude/settings.local.json`, with its hooks, from the repository's main checkout, also in a worktree.
+
+A worktree MoonVane made has its repository's trust ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)).
+At each start main asks `worktreeRepository` whether the session's folder is one, and passes `--worktree-of` with the
+repository. The host then also skips the card when that repository is a trusted folder and `worktreeFingerprint` of the
+worktree is the fingerprint kept for it.
 
 The key map lives in `keys.json` ([decision 0022](decisions/0022-key-map-file.md)), checked against the keys the window
 and built-in views already hold; a file that can't be used is shown in an inline error banner. Spend is kept per local day in
