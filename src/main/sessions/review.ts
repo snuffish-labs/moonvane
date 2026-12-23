@@ -1,6 +1,6 @@
 // MoonVane: what Claude changed in each session, for the Review tab (plan step 6b). Each scope is a diff from a point
-// in time: the folder as the session found it, as it was when the latest turn started or the user last reviewed it,
-// where its branch left main, or its last commit.
+// in time: the folder as the session found it, as it was when the latest turn started or the user last reviewed it
+// (without what came in from main since), where its branch left main, or its last commit.
 
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
@@ -10,10 +10,12 @@ import {
   diffSince,
   type FileDiff,
   type Hunk,
+  type Point,
+  pointNow,
   repoRoot,
   revertHunk,
-  snapshot,
   withGenerated,
+  workSince,
 } from "@moonvane/core/diff";
 import { isGenerated } from "@moonvane/core/generated";
 import { lastCommit } from "@moonvane/core/git-feeds";
@@ -26,14 +28,11 @@ export type ReviewScope = "turn" | "looked" | "review" | "session" | "branch" | 
 /** A file the session changed: its full path, and the path its diff goes by, which starts at the repository's root. */
 export type ChangedFile = { file: string; path: string };
 
-type Point = { tree: string } | { error: Error };
+type Kept = Point | { error: Error };
 
 // Held as a result, not a rejected promise: a folder outside git is ordinary, and fails only when asked for a diff.
-function pointOf(cwd: string): Promise<Point> {
-  return snapshot(cwd).then(
-    (tree): Point => ({ tree }),
-    (err: unknown): Point => ({ error: err instanceof Error ? err : new Error(String(err)) }),
-  );
+function pointOf(cwd: string): Promise<Kept> {
+  return pointNow(cwd).catch((err: unknown): Kept => ({ error: err instanceof Error ? err : new Error(String(err)) }));
 }
 
 /**
@@ -47,12 +46,12 @@ export class Reviews {
     string,
     {
       cwd: string;
-      start: Promise<Point>;
-      turn?: Promise<Point>;
-      review?: Promise<Point>;
-      looked?: Promise<Point>;
+      start: Promise<Kept>;
+      turn?: Promise<Kept>;
+      review?: Promise<Kept>;
+      looked?: Promise<Kept>;
       /** Where the last count that found changes began: what Since I looked shows from. */
-      counted?: Promise<Point>;
+      counted?: Promise<Kept>;
     }
   >();
 
@@ -109,7 +108,7 @@ export class Reviews {
     const from = session.looked ?? session.start;
     const point = await from;
     if ("error" in point) throw point.error;
-    const files = await withGenerated(session.cwd, await diffSince(session.cwd, point.tree));
+    const files = await withGenerated(session.cwd, await workSince(session.cwd, point));
     const read = files.filter((f) => !isGenerated(f));
     const count = { added: read.reduce((n, f) => n + f.added, 0), removed: read.reduce((n, f) => n + f.removed, 0) };
     // Since I looked stays on what was counted while you read it, though looking away moves the mark.
@@ -152,7 +151,7 @@ export class Reviews {
     const since = { turn: session.turn, looked: session.counted, review: session.review, session: undefined }[scope];
     const point = await (since ?? session.start);
     if ("error" in point) throw point.error;
-    return withGenerated(session.cwd, await diffSince(session.cwd, point.tree));
+    return withGenerated(session.cwd, await workSince(session.cwd, point));
   }
 
   /** The files session `id` has changed since it started, without their diffs. */

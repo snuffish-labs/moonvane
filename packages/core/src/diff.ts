@@ -219,23 +219,136 @@ export async function mergeConflicts(a: Folder, b: Folder | { commit: string }):
   const parted = await answer(a.cwd, ["merge-base", ours, theirs]);
   if (!parted.ok) return [];
   const base = parted.out.trim();
-  // merge-tree takes commits, so each tree becomes one on the base.
-  const on = async (tree: string) =>
-    (await git(a.cwd, ["commit-tree", tree, "-p", base, "-m", "MoonVane merge forecast"], FORECAST_ENV)).trim();
-  const merge = [
-    "merge-tree",
-    "--write-tree",
-    "--name-only",
-    "--no-messages",
-    "-z",
-    await on(a.tree),
-    "commit" in b ? b.commit : await on(b.tree),
-  ];
-  const merged = await answer(a.cwd, merge).catch((err: Error) => {
-    throw new Error(`${err.message}. A merge forecast needs git 2.38 or newer`);
+  const other = "commit" in b ? b.commit : await onBase(a.cwd, b.tree, base);
+  return (await mergeTree(a.cwd, await onBase(a.cwd, a.tree, base), other)).conflicts;
+}
+
+/** A commit of `tree` on `base`, which no ref names: merge-tree takes commits. */
+async function onBase(cwd: string, tree: string, base: string): Promise<string> {
+  return (await git(cwd, ["commit-tree", tree, "-p", base, "-m", "MoonVane merge forecast"], FORECAST_ENV)).trim();
+}
+
+/** The tree two commits merge to, and the files in it that conflict. Changes no ref, index or working file. */
+async function mergeTree(cwd: string, ours: string, theirs: string): Promise<{ tree: string; conflicts: string[] }> {
+  const args = ["merge-tree", "--write-tree", "--name-only", "--no-messages", "--allow-unrelated-histories", "-z"];
+  const merged = await answer(cwd, [...args, ours, theirs]).catch((err: Error) => {
+    throw new Error(`${err.message}. This needs git 2.38 or newer`);
   });
   // The merged tree's id comes first, then the files that conflict.
-  return merged.ok ? [] : merged.out.split("\0").slice(1).filter(Boolean);
+  const [tree = "", ...files] = merged.out.split("\0");
+  return { tree, conflicts: merged.ok ? [] : files.filter(Boolean) };
+}
+
+/** A folder at a point in time: its tree, the commit it had checked out (none before the first), and when. */
+export type Point = { tree: string; head: string | undefined; at: number };
+
+/** The folder as it is now, as a point to compare with later. */
+export async function pointNow(cwd: string): Promise<Point> {
+  const at = Math.floor(Date.now() / 1000);
+  const head = await headOf(cwd);
+  return { tree: await snapshot(cwd), head, at };
+}
+
+/**
+ * What the work in the folder changed since `point`: what changed in it, without what came in from the branch it
+ * lands on, such as by a pull. The point is moved over the main line's new commits first, except those that hold
+ * work committed in this folder since, so a pull request merged and pulled back still shows
+ * ([decision 0072](../../../docs/decisions/0072-review-leaves-out-main.md)).
+ */
+export async function workSince(cwd: string, point: Point): Promise<FileDiff[]> {
+  return diffSince(cwd, await overMain(cwd, point));
+}
+
+async function overMain(cwd: string, point: Point): Promise<string> {
+  const [head, main] = [await headOf(cwd), await mainLine(cwd)];
+  if (!point.head || !head || !main || head === point.head) return point.tree;
+  const had = await answer(cwd, ["merge-base", point.head, main]);
+  const has = await answer(cwd, ["merge-base", head, main]);
+  if (!had.ok || !has.ok) return point.tree;
+  const to = has.out.trim();
+  let from = had.out.trim();
+  let { tree } = point;
+  for (const [i, own] of (await ownOnMain(cwd, from, to, point.at)).entries()) {
+    // A merge commit's first parent can lack the point's own commits, so the first step starts where main parted.
+    if (i === 0) from = (await git(cwd, ["merge-base", point.head, `${own}^`])).trim();
+    tree = await moveOver(cwd, tree, from, `${own}^`);
+    from = own;
+  }
+  return moveOver(cwd, tree, from, to);
+}
+
+/** `tree` with what changed from commit `from` to commit `to`; a file where the two clash stays as `tree` has it. */
+async function moveOver(cwd: string, tree: string, from: string, to: string): Promise<string> {
+  const target = (await git(cwd, ["rev-parse", `${to}^{tree}`])).trim();
+  if (target === (await git(cwd, ["rev-parse", `${from}^{tree}`])).trim()) return tree;
+  // Both on `from`, so the merge starts there also when `to` is the older one, as after switching to an old branch.
+  const merged = await mergeTree(cwd, await onBase(cwd, tree, from), await onBase(cwd, target, from));
+  return merged.conflicts.length === 0 ? merged.tree : withFilesOf(cwd, merged.tree, tree, merged.conflicts);
+}
+
+/** `tree` with each of `paths` as `source` has it, or gone where it has none. */
+async function withFilesOf(cwd: string, tree: string, source: string, paths: string[]): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "moonvane-tree-"));
+  try {
+    const env = { GIT_INDEX_FILE: join(dir, "index") };
+    await git(cwd, ["read-tree", tree], env);
+    const gone = paths.map((path) => `0 ${"0".repeat(tree.length)}\t${path}\0`).join("");
+    const kept = await git(cwd, ["ls-tree", "-r", "-z", "--full-tree", source, "--", ...paths]);
+    await git(cwd, ["update-index", "-z", "--index-info"], env, gone + kept);
+    return (await git(cwd, ["write-tree"], env)).trim();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+// How HEAD's reflog words a commit made in the folder, not one that came in: a commit, a merge that made one, and a
+// step of a rebase.
+const MADE_HERE =
+  /^(commit|cherry-pick|revert|am)\b|^[^:]*\((pick|reword|edit|squash|fixup|continue)\)|Merge made by the /;
+
+/**
+ * The commits from `from` to `to` on the main line that hold work committed in this folder since `at`, oldest first:
+ * the commit itself, or the merge or squash of its branch, which is what merging it into the commit before gives.
+ */
+async function ownOnMain(cwd: string, from: string, to: string, at: number): Promise<string[]> {
+  const landed = await filesByCommit(cwd, ["--reverse", "--first-parent", "-m", `${from}..${to}`]);
+  if (landed.size === 0) return [];
+  const log = await git(cwd, ["reflog", "--format=%H %gd %gs", "--date=unix", "HEAD"]);
+  const made = new Set<string>();
+  for (const line of log.split("\n")) {
+    const [, commit, when, how] = /^(\w+) \S*@\{(\d+)\} (.*)$/.exec(line) ?? [];
+    if (commit && how && Number(when) >= at && MADE_HERE.test(how)) made.add(commit);
+  }
+  if (made.size === 0) return [];
+  const mine = await filesByCommit(cwd, ["--no-walk", ...made]);
+  const own: string[] = [];
+  for (const [commit, files] of landed) {
+    for (const [candidate, touched] of mine) {
+      // Merging is the slow part, so only for a commit whose files are all in the landed one.
+      if ([...touched].some((f) => !files.has(f)) || !(await landedAs(cwd, candidate, commit))) continue;
+      own.push(commit);
+      break;
+    }
+  }
+  return own;
+}
+
+async function landedAs(cwd: string, candidate: string, landed: string): Promise<boolean> {
+  if (candidate === landed) return true;
+  const merged = await mergeTree(cwd, `${landed}^`, candidate);
+  return merged.conflicts.length === 0 && merged.tree === (await git(cwd, ["rev-parse", `${landed}^{tree}`])).trim();
+}
+
+/** The commits `git log` lists for `args`, in its order, each with the files it changed. */
+async function filesByCommit(cwd: string, args: string[]): Promise<Map<string, Set<string>>> {
+  const out = await git(cwd, ["log", "--format=%x01%H", "--name-only", "--no-renames", ...args, "--"]);
+  const commits = out.split("\x01").slice(1);
+  return new Map(
+    commits.map((entry) => {
+      const [commit = "", ...files] = entry.split("\n").filter(Boolean);
+      return [commit, new Set(files)];
+    }),
+  );
 }
 
 /**
@@ -244,12 +357,17 @@ export async function mergeConflicts(a: Folder, b: Folder | { commit: string }):
  * when `HEAD` already holds that commit or names none itself, which leaves nothing to merge.
  */
 export async function landsOn(cwd: string): Promise<{ branch: string; commit: string } | null> {
-  const ref = await firstRef(cwd, ["origin/HEAD", "origin/main", "origin/master", "main", "master"]);
+  const ref = await mainLine(cwd);
   if (!ref || !(await headOf(cwd))) return null;
   const commit = (await git(cwd, ["rev-parse", `${ref}^{commit}`])).trim();
   if ((await answer(cwd, ["merge-base", "--is-ancestor", commit, "HEAD"])).ok) return null;
   const name = (await git(cwd, ["rev-parse", "--abbrev-ref", ref])).trim();
   return { branch: name.replace(/^origin\//, ""), commit };
+}
+
+/** The branch the work in `cwd` lands on, as a ref: origin's as last fetched, else a local one. */
+function mainLine(cwd: string): Promise<string | undefined> {
+  return firstRef(cwd, ["origin/HEAD", "origin/main", "origin/master", "main", "master"]);
 }
 
 /**
@@ -377,9 +495,9 @@ function lineOf(value: unknown): DiffLine {
  * names, else a local `main` or `master`. For the Branch vs main scope.
  */
 export async function branchBase(cwd: string): Promise<string> {
-  const mainLine = await firstRef(cwd, ["origin/HEAD", "main", "master"]);
-  if (!mainLine) throw new Error(`No main branch in ${cwd}: neither origin/HEAD, main nor master exists`);
-  return (await git(cwd, ["merge-base", "HEAD", mainLine])).trim();
+  const main = await firstRef(cwd, ["origin/HEAD", "main", "master"]);
+  if (!main) throw new Error(`No main branch in ${cwd}: neither origin/HEAD, main nor master exists`);
+  return (await git(cwd, ["merge-base", "HEAD", main])).trim();
 }
 
 async function firstRef(cwd: string, refs: string[]): Promise<string | undefined> {

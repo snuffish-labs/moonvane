@@ -1,0 +1,36 @@
+# 0072. Review leaves out what came in from main
+
+- **Status:** Accepted
+- **Date:** 2026-12-23
+
+## Context
+
+This turn, Since I looked, Since my review and Whole session compare the folder now with a snapshot of it
+([decision 0009](0009-diff-snapshots.md)). When `main` is pulled or merged into the folder in between, everyone
+else's work is in that difference too: a session that changed 4 files showed 82.
+
+Main's new commits can't all be dropped, since a session's own work often comes back that way: its pull request is
+squashed into `main` and pulled. The files Claude's edit tools touched don't answer it either, since commands change
+files too.
+
+## Decision
+
+- **The snapshot is moved over main first.** What main's new commits in the folder changed is merged into the
+  snapshot in git's object store, and the folder is compared with the result. A file that both main and the session
+  changed shows the session's lines alone.
+- **The session's own merged work stays.** Main's commit is skipped when it holds a commit made in this folder since
+  the snapshot (`HEAD`'s reflog says which): it is that commit, or merging that commit into main's commit before it
+  gives exactly the same files, which is what a squash or a merge does.
+- **When in doubt, show it.** A file where main's changes clash with what the snapshot held shows both.
+- **Main** is the branch `origin/HEAD` names, as last fetched, else origin's or a local `main` or `master`.
+
+## Consequences
+
+- The row's count of what changed since you looked leaves out main as well, since it counts the same diff.
+- Work done in another checkout, such as an agent's worktree, that reaches this folder through main counts as main's.
+- A pull request whose conflicts were settled while merging it isn't recognised as the session's, so its work leaves
+  the diff once pulled.
+- Commits from other branches than main still show, and so does switching to another branch.
+- Sessions that share a folder still show each other's changes.
+- Once `HEAD` has moved, these scopes need git 2.38 or newer, as the merge forecast does
+  ([decision 0068](0068-forecast-merges-between-sessions.md)).

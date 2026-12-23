@@ -168,6 +168,120 @@ describe("Reviews", () => {
     expect(generated(await reviews.diff("1", "branch"))).toEqual(["deps.lock"]);
   });
 
+  describe("when main moves", () => {
+    /** A clone the session works in, and a colleague's clone that pushes to the same main. */
+    function clones() {
+      const origin = mkdtempSync(join(tmpdir(), "kladler-origin-"));
+      git(origin, "init", "-q", "--bare", "-b", "main");
+      const theirs = repo();
+      writeFileSync(join(theirs, "shared.txt"), "1\n2\n3\n4\n5\n6\n7\n8\n9\n");
+      commit(theirs, "shared");
+      git(theirs, "push", "-q", origin, "main");
+      git(theirs, "remote", "add", "origin", origin);
+      const cwd = mkdtempSync(join(tmpdir(), "kladler-clone-"));
+      git(cwd, "clone", "-q", origin, ".");
+      return { cwd, theirs };
+    }
+    const commit = (cwd: string, message: string) => {
+      git(cwd, "add", "--all");
+      git(cwd, "commit", "-q", "-m", message);
+    };
+    const land = (theirs: string, files: Record<string, string>) => {
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(theirs, name), text);
+      commit(theirs, "someone else's work");
+      git(theirs, "push", "-q", "origin", "main");
+    };
+    /** Merges the session's pushed `feature` branch into main, as a pull request does. */
+    const merge = (theirs: string, how: "--squash" | "--no-ff") => {
+      git(theirs, "fetch", "-q", "origin");
+      git(theirs, "merge", "-q", how, "--no-commit", "origin/feature");
+      commit(theirs, "the session's pull request");
+      git(theirs, "push", "-q", "origin", "main");
+    };
+
+    it("leaves out what a pull brought in, also from a file the session changed, in every scope and the row's count", async () => {
+      const { cwd, theirs } = clones();
+      writeFileSync(join(cwd, "before.txt"), "the user's own work\n");
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      await reviews.turnStarted("1");
+      await reviews.reviewed("1");
+      await reviews.lookedAway("1");
+      land(theirs, { "theirs.txt": "theirs\n", "shared.txt": "one\n2\n3\n4\n5\n6\n7\n8\n9\n" });
+      git(cwd, "pull", "-q", "--ff-only");
+      writeFileSync(join(cwd, "shared.txt"), "one\n2\n3\n4\n5\n6\n7\n8\nnine\n");
+      expect(await reviews.sinceLooked("1")).toEqual({ added: 1, removed: 1 });
+      for (const scope of ["session", "turn", "review", "looked"] as const) {
+        const files = await reviews.diff("1", scope);
+        expect(files.map((f) => [f.path, f.added, f.removed])).toEqual([["shared.txt", 1, 1]]);
+      }
+    });
+
+    it("leaves out main merged into the session's branch, and keeps what the session committed there", async () => {
+      const { cwd, theirs } = clones();
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      git(cwd, "switch", "-q", "-c", "feature");
+      writeFileSync(join(cwd, "claude.txt"), "1\n");
+      commit(cwd, "work");
+      land(theirs, { "theirs.txt": "theirs\n" });
+      git(cwd, "fetch", "-q");
+      git(cwd, "merge", "-q", "--no-edit", "origin/main");
+      expect(paths(await reviews.diff("1", "session"))).toEqual(["claude.txt"]);
+    });
+
+    it.each(["--squash", "--no-ff"] as const)(
+      "keeps the session's own work once its pull request is merged with %s and pulled back",
+      async (how) => {
+        const { cwd, theirs } = clones();
+        const reviews = new Reviews();
+        await reviews.track("1", cwd);
+        git(cwd, "switch", "-q", "-c", "feature");
+        writeFileSync(join(cwd, "reviewed.txt"), "1\n");
+        commit(cwd, "first");
+        await reviews.reviewed("1");
+        writeFileSync(join(cwd, "after.txt"), "2\n");
+        commit(cwd, "second");
+        git(cwd, "push", "-q", "origin", "feature");
+        land(theirs, { "earlier.txt": "theirs\n" });
+        merge(theirs, how);
+        land(theirs, { "later.txt": "theirs\n" });
+        git(cwd, "switch", "-q", "main");
+        git(cwd, "pull", "-q", "--ff-only");
+        expect(paths(await reviews.diff("1", "session"))).toEqual(["after.txt", "reviewed.txt"]);
+        expect(paths(await reviews.diff("1", "review"))).toEqual(["after.txt"]);
+      },
+    );
+
+    it("keeps what the session committed on main itself and pushed", async () => {
+      const { cwd, theirs } = clones();
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      land(theirs, { "theirs.txt": "theirs\n" });
+      writeFileSync(join(cwd, "claude.txt"), "1\n");
+      commit(cwd, "work");
+      git(cwd, "pull", "-q", "--rebase");
+      git(cwd, "push", "-q", "origin", "main");
+      expect(paths(await reviews.diff("1", "session"))).toEqual(["claude.txt"]);
+    });
+
+    it("shows a file whole where what came in clashes with what the folder held at the start", async () => {
+      const { cwd, theirs } = clones();
+      writeFileSync(join(cwd, "a.txt"), "mine\n");
+      const reviews = new Reviews();
+      await reviews.track("1", cwd);
+      land(theirs, { "a.txt": "theirs\n", "theirs.txt": "theirs\n" });
+      git(cwd, "checkout", "-q", "a.txt");
+      git(cwd, "pull", "-q", "--ff-only");
+      const [file, ...rest] = await reviews.diff("1", "session");
+      expect(rest).toEqual([]);
+      expect(file?.hunks[0]?.lines.map((l) => [l.kind, l.text])).toEqual([
+        ["del", "mine"],
+        ["add", "theirs"],
+      ]);
+    });
+  });
+
   it("lists the session's changed files by full path, also from a folder inside the repository", async () => {
     const root = repo();
     const cwd = join(root, "app");
