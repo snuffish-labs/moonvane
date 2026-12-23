@@ -7,6 +7,7 @@ import type {
   InboxPull,
   PostOutcome,
   PullThread,
+  Remark,
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -103,7 +104,7 @@ const thread = (
   ...over,
 });
 
-const view = (inbox: Inbox, onSignIn = vi.fn(), onTogether = vi.fn()) => {
+const view = (inbox: Inbox, onSignIn = vi.fn(), onTogether = vi.fn(), diff: () => Promise<FileDiff[]> = noDiff) => {
   const onSyncNow = vi.fn();
   render(
     <PullsView
@@ -116,7 +117,7 @@ const view = (inbox: Inbox, onSignIn = vi.fn(), onTogether = vi.fn()) => {
       now={NOW}
       onSignIn={onSignIn}
       onSyncNow={onSyncNow}
-      diff={noDiff}
+      diff={diff}
       iterations={noIterations}
       yours={noYours}
       open={null}
@@ -1023,11 +1024,78 @@ describe("the pull request inbox", () => {
     act(() => second.focus());
     const panel = within(screen.getByRole("complementary", { name: "Change 2" }));
     expect(panel.getByRole("list", { name: "Read in this order" }).textContent).toBe("src/pay.tsThe change itself.");
+    // Its read says nothing about bugs, so neither does the panel.
+    expect(panel.queryByRole("heading", { name: "Risk" })).toBeNull();
     expect(panel.getByText("feature/2").closest("li")?.textContent).toBe("feature/2into main, web-shop");
     fireEvent.click(second);
     // It has no body of its own then, so it neither opens nor closes.
     expect(second.getAttribute("aria-expanded")).toBeNull();
     expect(document.querySelector(".kd-list-body")).toBeNull();
+  });
+
+  it("shows Claude's walkthrough beside the list, with the lines of each step, and your comments and the risk", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      ...windowOf(false)(query),
+      matches: query.includes("min-width"),
+    }));
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const step = (title: string, path: string, remark: Remark | null) => ({
+      ...{ title, text: "", path, from: 3, to: 3, notes: [], remark },
+    });
+    const steps = [
+      step("The card is charged", "src/pay.ts", { kind: "ask", text: "What about a paid one?" }),
+      step("It waits", "src/wait.ts", null),
+    ];
+    const order = [{ path: "src/pay.ts", why: "The change itself." }];
+    const read = {
+      ...{ summary: "", order, comments: [], signals: null, chapters: null },
+      walk: { lead: "Retries.", steps },
+    };
+    const lines = [{ kind: "add" as const, new: 3, text: "pay(card)" }];
+    const file: FileDiff = {
+      ...{ path: "src/pay.ts", status: "modified", binary: false, added: 1, removed: 0, blob: null },
+      hunks: [{ oldStart: 3, oldLines: 0, newStart: 3, newLines: 1, section: "", lines }],
+    };
+    const comments = { open: 1, yours: { all: 2, answered: 1, unanswered: "Does it wait?" } };
+    const diff = vi.fn(async () => [file]);
+    const walked = pull(1, "waiting", { firstRead: { state: "read", read }, comments });
+    view(synced([walked]), vi.fn(), vi.fn(), diff);
+    const panel = within(screen.getByRole("complementary", { name: "Change 1" }));
+    // The steps are known at once, their lines only when you stay on it.
+    const [first, second] = within(panel.getByRole("list", { name: "Steps" })).getAllByRole("listitem");
+    expect(first?.textContent).toContain("The card is charged");
+    expect(second?.textContent).toContain("src/wait.ts");
+    expect(diff).not.toHaveBeenCalled();
+    expect(await panel.findByText("pay(card)")).toBeTruthy();
+    expect(panel.getByText("What about a paid one?")).toBeTruthy();
+    expect(panel.queryByRole("list", { name: "Read in this order" })).toBeNull();
+    // Comments are written in the review.
+    expect(panel.queryByRole("button", { name: /^Comment/ })).toBeNull();
+    expect(panel.getByRole("heading", { name: "Your comments, 1 of 2 answered" })).toBeTruthy();
+    expect(panel.getByText("Not answered yet: “Does it wait?”")).toBeTruthy();
+    expect(panel.getByText("No likely bug, 1 thing worth asking")).toBeTruthy();
+  });
+
+  it("says why the lines of the steps couldn't be read", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      ...windowOf(false)(query),
+      matches: query.includes("min-width"),
+    }));
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const steps = [{ title: "It waits", text: "", path: "src/wait.ts", from: 3, to: 3, notes: [], remark: null }];
+    const read = {
+      summary: "",
+      order: [],
+      comments: [],
+      signals: null,
+      chapters: null,
+      walk: { lead: "Waits.", steps },
+    };
+    view(synced([pull(1, "waiting", { firstRead: { state: "read", read } })]), vi.fn(), vi.fn(), () =>
+      Promise.reject(new Error("no clone")),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read the changes: no clone");
+    expect(screen.getByText("It waits")).toBeTruthy();
   });
 
   it("says in the open row that the changes can't be counted, with why on hover", () => {

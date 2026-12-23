@@ -31,7 +31,7 @@ import { MergeDialog, type MergePull } from "./MergeDialog.js";
 import { type NextStep, StepInRow } from "./NextStep.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
 import { type OwnStep, STEPS, stepOf } from "./own-step.js";
-import { hasNews, opensAuthorView, PullBody, PullPanel } from "./PullDetail.js";
+import { hasNews, opensAuthorView, PullBody, PullPanel, type ReadsPull } from "./PullDetail.js";
 import { PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
 import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
@@ -282,6 +282,7 @@ function InboxList(props: {
   onMergeFailed: (why: string) => void;
   startStep: (pull: InboxPull, step: OwnStep) => void;
   starting: readonly string[];
+  reads: ReadsPull;
 }) {
   const {
     inbox,
@@ -422,7 +423,7 @@ function InboxList(props: {
             step={5}
             unit={shareOfParent}
           />
-          <PullPanel entry={beside} picked={isPicked(beside.pull)} {...acts(beside)} />
+          <PullPanel entry={beside} picked={isPicked(beside.pull)} {...acts(beside)} {...props.reads} />
         </>
       )}
       {foot.length > 0 && <Foot keys={foot} />}
@@ -645,6 +646,7 @@ export function PullsView({
       onMergeFailed={onMergeFailed}
       startStep={startStep}
       starting={starting}
+      reads={{ diff, lines }}
     />
   );
 }

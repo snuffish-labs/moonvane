@@ -1050,7 +1050,7 @@ fix what differs ([#1264](https://github.com/snuffish-labs/moonvane/issues/1264)
 - ✓ **VC7.** Add visual checks for the DevOps views without one
   ([#1271](https://github.com/snuffish-labs/moonvane/issues/1271)).
 
-- **VC8.** Show Claude's walkthrough beside the pull request list in a wide window (board *PL-list-ultrawide*)
+- ✓ **VC8.** Show Claude's walkthrough beside the pull request list in a wide window (board *PL-list-ultrawide*)
   ([#1281](https://github.com/snuffish-labs/moonvane/issues/1281)).
 
 - ✓ **VC9.** Show who waits, the failed build and a lapsed sign-in on a work item's page (boards *item*, *item-bug* and

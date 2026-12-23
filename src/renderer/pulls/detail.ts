@@ -95,7 +95,7 @@ function readFirst(pull: InboxPull): string | null {
 const MENTION = /@<[^>]*>\s*/g;
 
 /** The first sentence of your oldest comment without an answer; null without one, or when it has no words. */
-function notAnswered({ comments }: InboxPull): string | null {
+export function notAnswered({ comments }: InboxPull): string | null {
   const text = "error" in comments ? undefined : comments.yours.unanswered;
   const words = text === undefined ? null : firstWords(text.replace(MENTION, ""));
   return words && `Not answered yet: “${words}”`;
