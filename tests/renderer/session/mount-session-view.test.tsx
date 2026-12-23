@@ -127,11 +127,23 @@ const subagent: SubagentInfo = {
 };
 
 describe("the mounted session view's message box", () => {
+  it("keeps your draft on a rewind to what the coordinator said, whose words would go out as yours", async () => {
+    const { hub, sent } = await mount();
+    act(() => hub.say("Read @~/notes.md", { who: "coordinator", label: "brief" }));
+    act(() => hub.setBusy(false));
+    type("My own words");
+    click("Rewind to here");
+    expect(sent.at(-1)).toMatchObject({ type: "rewind" });
+    expect(box().value).toBe("My own words");
+  });
+
   it("shows what the coordinator says under its name, and ↑ brings back only what you wrote", async () => {
     const { hub } = await mount();
-    send("Use UTC");
     act(() => hub.say("Fix the date filter.", { who: "coordinator", label: "brief" }));
     await screen.findByRole("heading", { name: "Coordinator · brief" });
+    send("Use UTC");
+    act(() => hub.setBusy(false));
+    press(box(), "ArrowUp");
     press(box(), "ArrowUp");
     expect(box().value).toBe("Use UTC");
   });

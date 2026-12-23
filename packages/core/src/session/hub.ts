@@ -173,6 +173,10 @@ export class SessionHub {
   private asked: ChatQuestion | null = null;
   private bashRun: AbortController | null = null;
   private held: (() => void)[] = [];
+  /** What MoonVane says next, once nothing runs. */
+  private unsaid: { text: string; by: SaidBy }[] = [];
+  /** The user message of the last turn that isn't the user's. */
+  private saidTurn: string | null = null;
   private subagentCalls = new Map<string, string>();
   /** Which session's surfaces at which revisions `onStage` got last; null before any were kept. */
   private keptStage: string | null = null;
@@ -291,6 +295,7 @@ export class SessionHub {
     this.agent = agent;
     void this.settings.loadModels(agent).catch(() => undefined);
     for (const run of this.held.splice(0)) run();
+    this.sayNext();
   }
 
   setAuth(auth: AuthState, error?: string): void {
@@ -314,7 +319,9 @@ export class SessionHub {
     if (this.busy === busy) return;
     this.busy = busy;
     this.broadcast({ type: "busy", busy });
-    if (!busy) this.keepStage();
+    if (busy) return;
+    this.keepStage();
+    this.sayNext();
   }
 
   /** Keeps the stage for a resume, when it changed: after each turn, so a crash loses at most the running one's. */
@@ -396,6 +403,7 @@ export class SessionHub {
     const kept = this.trackTurn(capped);
     this.broadcast({ type: "agui", chunk: capped });
     if (capped.type === EventType.RUN_ERROR) this.handleRunError(capped, kept);
+    this.sayNext();
   }
 
   /** Claude reads a message sent into its turn after the tool calls under way, so what those open comes before it. */
@@ -450,6 +458,7 @@ export class SessionHub {
     settle("stopped", this.cards, this.surfaces.broker);
     this.broadcast({ type: "stopped", resumable: false });
     if (error) this.notice(`Claude Code stopped: ${error.message}`);
+    for (const { by } of this.unsaid.splice(0)) this.noticeUnsaid(by);
   }
 
   /** The user message `id` and the chat before it, for a rewind. Throws when the chat can't be cut there now. */
@@ -573,8 +582,10 @@ export class SessionHub {
       client.send({ type: "error", message: AGENT_STOPPED });
       return;
     }
-    // "Send now" on a queued message: into the running turn. With no turn running it is an ordinary send.
-    if (msg.now === true && this.busy && this.agent.steer) {
+    // "Send now" on a queued message: into the running turn. With no turn running it is an ordinary send. So is one the
+    // window sent as its turn ended, when MoonVane was first and its turn now runs.
+    const now = msg.now === true || this.openTurns[0] === this.saidTurn;
+    if (now && this.busy && this.agent.steer) {
       const id = randomUUID();
       this.surfaces.broker.checkpoint(id);
       // While only a `! <cmd>` runs, Claude reads it at once.
@@ -652,7 +663,6 @@ export class SessionHub {
       if (this.bashRun === ctl) {
         this.bashRun = null;
         if (thread === this.threadId) this.setBusy(false);
-        for (const run of this.held.splice(0)) run();
       }
     }
   }
@@ -667,20 +677,27 @@ export class SessionHub {
   }
 
   /**
-   * Has Claude take a turn on what someone else than the user wrote. Main hears of no `sent`, so it never counts as the
-   * user's.
+   * Has Claude take a turn on what someone else than the user wrote, once nothing runs. Main hears of no `sent`, so it
+   * never counts as the user's.
    */
   say(text: string, by: SaidBy): void {
     if (this.stopped || this.agent?.isClosed) {
-      this.notice(`Claude didn't get a message from ${writerOf(by)}. ${AGENT_STOPPED}`);
+      this.noticeUnsaid(by);
       return;
     }
-    // A `! <cmd>` ends as if nothing else ran, so the turn waits for it.
-    if (!this.agent || this.bashRun) {
-      this.held.push(() => this.say(text, by));
-      return;
-    }
-    this.submit(text, undefined, [], by);
+    this.unsaid.push({ text, by });
+    this.sayNext();
+  }
+
+  /** Earlier, Claude Code would take it into the running turn, and the rest of that turn would stand under it. */
+  private sayNext(): void {
+    if (!this.agent || this.agent.isClosed || this.busy || this.openTurns.length > 0) return;
+    const next = this.unsaid.shift();
+    if (next) this.submit(next.text, undefined, [], next.by);
+  }
+
+  private noticeUnsaid(by: SaidBy): void {
+    this.notice(`Claude didn't get a message from ${writerOf(by)}. ${AGENT_STOPPED}`);
   }
 
   submit(text: string, runId?: string, images: ImageInput[] = [], by?: SaidBy): void {
@@ -690,7 +707,10 @@ export class SessionHub {
     this.surfaces.broker.checkpoint(id);
     this.agent.send(by ? attributed(text, by) : text, runId, images, id, by !== undefined);
     this.transcript.addUser(text, images, id);
-    if (by) this.transcript.markSaid(id, by);
+    if (by) {
+      this.transcript.markSaid(id, by);
+      this.saidTurn = id;
+    }
     if (this.openTurns.length === 0) {
       this.transcript.startTurn(id, this.clock.now());
       this.opts.onHostMsg?.({ type: "work" });

@@ -437,21 +437,57 @@ describe("what MoonVane says to a session", () => {
     expect(host.sent.at(-1)).toEqual({ type: "turn" });
   });
 
-  it("waits behind the running turn, and runs after it", () => {
+  it("waits until the running turn has ended, and runs one at a time after it", () => {
     const { hub, tab, posted, say, chat } = saying();
     const { agent, calls } = fakeAgent();
     hub.attachAgent(agent);
     hub.handle(tab, { type: "send", text: "First this" });
     say("Then this.");
-    expect(calls.steered).toEqual([]);
-    expect(calls.sent).toEqual(["First this", `${LINE}Then this.`]);
-    expect(posted.map((m) => m.type)).toEqual(["work", "sent"]);
+    say("And this.");
+    // The rest of the turn's answer would stand under it.
+    expect(chat()).toEqual([["First this", undefined]]);
+    expect(calls.sent).toEqual(["First this"]);
+    // Claude Code's result says it is done before the last of the turn has been read.
+    hub.setBusy(false);
+    expect(calls.sent).toEqual(["First this"]);
     hub.onAgentChunk(ended);
+    expect(calls.sent).toEqual(["First this", `${LINE}Then this.`]);
     expect(posted.map((m) => m.type)).toEqual(["work", "sent", "work"]);
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    expect(calls.steered).toEqual([]);
     expect(chat()).toEqual([
       ["First this", undefined],
       ["Then this.", BRIEF],
+      ["And this.", BRIEF],
     ]);
+  });
+
+  it("takes what you send while its turn runs into that turn, since the window may send it as the one before ends", () => {
+    const { hub, tab, posted, say } = saying();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    say("Fix the date filter.");
+    hub.handle(tab, { type: "send", text: "Use UTC" });
+    expect(calls.steered).toEqual(["Use UTC"]);
+    expect(calls.sent).toHaveLength(1);
+    expect(posted.at(-1)).toEqual({ type: "sent", text: "Use UTC" });
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    hub.handle(tab, { type: "send", text: "Thanks" });
+    expect(calls.sent.at(-1)).toBe("Thanks");
+  });
+
+  it("says in the chat that Claude didn't get what still waited when Claude Code stopped", () => {
+    const { hub, tab, say, sent, chat } = saying();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "send", text: "First this" });
+    say("Then this.");
+    hub.onAgentExit();
+    expect(calls.sent).toEqual(["First this"]);
+    expect(chat()).toEqual([["First this", undefined]]);
+    expect(notices(sent)).toEqual([`Claude didn't get a message from the coordinator. ${AGENT_STOPPED}`]);
   });
 
   it("keeps who said it before Claude gets it, under the message's id", () => {
@@ -470,8 +506,8 @@ describe("what MoonVane says to a session", () => {
     say("Before it starts");
     hub.attachAgent(agent);
     expect(calls.sent).toEqual([`${LINE}Before it starts`]);
-    hub.onAgentChunk(ended);
     hub.setBusy(false);
+    hub.onAgentChunk(ended);
 
     hub.handle(tab, { type: "bash", command: "sleep 60" });
     say("While it runs");

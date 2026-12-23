@@ -265,8 +265,9 @@ function MountedSession({
                     live && !snap.state.busy
                       ? (m) => {
                           client.send({ type: "rewind", messageId: m.id });
-                          // A click or reply on a surface is DSL the user never wrote, so there is nothing to edit.
-                          if (parseSurfaceChatMessage(extractText(m))) return;
+                          // The coordinator's words would go out as the user's, and a click or reply on a surface is
+                          // DSL the user never wrote, so there is nothing to edit.
+                          if (saidBy(m) || parseSurfaceChatMessage(extractText(m))) return;
                           // A stored message has only a placeholder for each image.
                           const words = m.parts.filter((p) => p.type !== "text" || p.content !== "[image]");
                           setDraft(extractText({ ...m, parts: words }));

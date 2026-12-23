@@ -338,20 +338,21 @@ describe("agent.ts turns (AG-UI runs)", () => {
     expect(types.indexOf("RUN_FINISHED")).toBeLessThan(types.lastIndexOf("RUN_STARTED"));
   });
 
-  it("a message sent while a turn runs waits for its end, and the agent stays busy until its own", async () => {
-    const q = scriptedQuery([[init("none"), ...textTurn("m1", "one")], textTurn("m2", "two")]);
+  it("ends the turn of each message Claude Code read in the running turn with that turn", async () => {
+    const [reply, done] = textTurn("m1", "one");
+    if (!reply || !done) throw new Error("textTurn gives a reply and a result");
+    const both = { ...done, user_message_uuids: ["a", "b"] } as SDKMessage;
+    const q = scriptedQuery([[init("none")], [reply, both], textTurn("m2", "two")]);
     const ev = events();
     const agent = new Agent(config(), ev, q.fn);
     await agent.start();
-    agent.send("a");
-    agent.send("b");
-    await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toHaveLength(2));
-    // Claude Code takes a message without a priority into the turn that runs, which then ends both.
-    expect(q.calls.inputs.map((m) => [m.message.content, m.priority])).toEqual([
-      ["a", undefined],
-      ["b", "later"],
-    ]);
-    expect(ev.log.filter((l) => l.startsWith("busy:"))).toEqual(["busy:true", "busy:false"]);
+    agent.send("a", "run-a", [], "a");
+    agent.send("b", "run-b", [], "b");
+    await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toEqual(["run-a", "run-b"]));
+    expect(ev.chunks.filter((c) => c.type === "TEXT_MESSAGE_CONTENT")).toHaveLength(1);
+    // What Claude writes next is the next message's.
+    agent.send("c", "run-c", [], "c");
+    await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toEqual(["run-a", "run-b", "run-c"]));
   });
 
   it("only a message the user didn't write goes as composed, so no command or @file in it runs or is read", async () => {

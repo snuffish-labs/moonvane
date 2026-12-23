@@ -26,9 +26,10 @@ The message's `uuid` is kept in all cases.
 
 - **Main sends `say` with the text and who it is by.** `by` is `coordinator` or `moonvane` with a label of a word or
   two, such as `brief`. `Sessions.say` is the only way to send one, and the window has none.
-- **It is a turn like any other, after the one that runs.** `Agent.send` gives a message that comes during a turn the
-  priority `later`. Without it Claude Code takes the message into the running turn, and its own turn never ends. The
-  same goes for a click on a surface during a turn, which was already meant to wait.
+- **It is a turn of its own, and starts once nothing runs.** `SessionHub` keeps it until then and sends one at a time.
+  Claude Code takes a message sent during a turn into that turn, and two sent with the priority `later` into one, so
+  the chat couldn't tell whose answer is whose. What the user sends while its turn runs goes into that turn, as Send now
+  does: the window sends a queued message when a turn ends, and MoonVane may have been first.
 - **Main never hears that the user sent something.** The host posts no `sent` for it, so what counts the user's messages
   doesn't count this one.
 - **Claude reads one line over it:** "Message from the coordinator, not from the person you work for:". It goes with
@@ -36,6 +37,8 @@ The message's `uuid` is kept in all cases.
 - **Who said it is kept by message id in `~/.moonvane/said.jsonl`.** It stands beside the read-only marks and the
   surfaces, since core reads it when it opens a session and core doesn't know Electron's profile. A rewind copies a
   conversation under new ids, so it writes them down too.
+- **A rewind to it leaves the message box alone.** Its words would otherwise go out again as the user's, without the line
+  and with its `@file`s attached.
 - **The chat never puts it on the user's colour.** It stands on `--surface-high` under a caps label with the name and the
   label, `COORDINATOR · BRIEF`, in weight 400. Folded, the row starts with "Coordinator · brief:". What the user adds
   while that turn runs stands in it under a label of its own, "You".
@@ -49,5 +52,8 @@ The message's `uuid` is kept in all cases.
 - `claude --resume` in a terminal shows the line over the message as part of it, since only MoonVane takes it off.
 - Without `said.jsonl` an old brief shows as the user's message, with the line over it. When it can't be written, a
   notice in the chat says so.
-- A session that has stopped shows a notice instead of the message. `Sessions.say` answers false only when no process
-  runs, so a sender that needs to know has to look at the session.
+- When Claude Code has stopped, or stops while the message still waits, a notice in the chat says Claude didn't get it.
+  `Sessions.say` answers false only when no process runs, so a sender that needs to know has to look at the session.
+- A click on a surface during a turn is taken into that turn too, which left its own turn open for good, and a `say`
+  would have waited behind it. The result names the messages it read (`user_message_uuids`), so `Agent` now ends the turn
+  of each.

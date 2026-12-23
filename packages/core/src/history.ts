@@ -372,7 +372,7 @@ export function rewindPoint(
   let hit = users.find((m) => m.id === target.messageId);
   if (!hit) {
     const byPlace = users[users.length - 1 - target.fromEnd];
-    if (byPlace && promptText(byPlace) === target.text.trim()) hit = byPlace;
+    if (byPlace && unattributed(promptText(byPlace)) === target.text.trim()) hit = byPlace;
   }
   if (!hit) throw new Error("That message is not in the saved session, so it cannot be rewound to.");
   const at = raw.findIndex((m) => m.uuid === hit.id);
@@ -496,7 +496,8 @@ function lineText(line: string): string {
     .flatMap((b) => {
       if (b.type === "tool_use" && SHOWS_SURFACE.has(String(b.name))) return [surfaceText(b)];
       if (b.type !== "text" || typeof b.text !== "string") return [];
-      return rec.type === "user" && HARNESS.test(b.text) ? [] : [b.text];
+      if (rec.type !== "user") return [b.text];
+      return HARNESS.test(b.text) ? [] : [unattributed(b.text)];
     })
     .join("\n");
 }

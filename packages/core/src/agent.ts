@@ -251,7 +251,7 @@ const stamp = (uuid?: string): { uuid?: NonNullable<SDKUserMessage["uuid"]> } =>
   uuid ? { uuid: uuid as NonNullable<SDKUserMessage["uuid"]> } : {};
 
 /** One send() to result pair. Its messages go through their own translator, so each turn is one AG-UI run. */
-type Turn = { chan: Channel<AgentSdkMessage> };
+type Turn = { chan: Channel<AgentSdkMessage>; uuid: string | undefined };
 
 /** One SDK query with streaming input, fed by the composer. */
 export class Agent {
@@ -409,8 +409,7 @@ export class Agent {
     this.subagents.handle(msg);
     this.tasks.handle(msg);
     this.routeToTurn(msg);
-    // The next message may already wait for this turn's end.
-    if (msg.type === "result") this.setBusy(this.turns.length > 0);
+    if (msg.type === "result") this.setBusy(false);
     return true;
   }
 
@@ -421,11 +420,18 @@ export class Agent {
     const opens = (msg.type === "assistant" || msg.type === "stream_event") && !isSubagentMessage(msg);
     const head = this.turns[0] ?? (opens ? this.openTurn() : undefined);
     if (!head) return;
-    head.chan.push(toAgentSdk(normalizeResult(msg)));
-    if (msg.type === "result") {
-      head.chan.end();
-      this.turns.shift();
+    if (msg.type !== "result") {
+      head.chan.push(toAgentSdk(msg));
+      return;
     }
+    // Claude Code takes a message sent during a turn into that turn, whose result is then the only one both get.
+    const read = new Set(msg.user_message_uuids);
+    const ends = (t: Turn) => t === head || (t.uuid !== undefined && read.has(t.uuid));
+    for (const turn of this.turns.filter(ends)) {
+      turn.chan.push(toAgentSdk(normalizeResult(msg)));
+      turn.chan.end();
+    }
+    this.turns = this.turns.filter((t) => !ends(t));
   }
 
   /** Ends every open turn with an error: the translator closes its tool calls, then we send RUN_ERROR. */
@@ -436,8 +442,8 @@ export class Agent {
   }
 
   /** Queues a turn for the next result and starts translating it; busy until that result. */
-  private openTurn(runId?: string): Turn {
-    const turn: Turn = { chan: new Channel<AgentSdkMessage>() };
+  private openTurn(runId?: string, uuid?: string): Turn {
+    const turn: Turn = { chan: new Channel<AgentSdkMessage>(), uuid };
     this.turns.push(turn);
     this.runTurn(turn, runId ?? `run-${randomUUID()}`);
     this.setBusy(true);
@@ -473,13 +479,11 @@ export class Agent {
    */
   send(text: string, runId?: string, images: ImageInput[] = [], uuid?: string, composed = false): void {
     if (this.closed) throw new Error("the agent has stopped");
-    this.openTurn(runId);
+    this.openTurn(runId, uuid);
     this.queue.push({
       type: "user",
       message: { role: "user", content: userContent(text, images) },
       parent_tool_use_id: null,
-      // Without it Claude Code takes the message into the turn that runs, and no result ever ends its own.
-      ...(this.turns.length > 1 ? { priority: "later" as const } : {}),
       ...(composed ? { client_composed: true as const } : {}),
       ...stamp(uuid),
     });
