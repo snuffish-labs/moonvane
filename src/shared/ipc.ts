@@ -50,7 +50,9 @@ import type {
   TeamChoices,
   Teammate,
   ThreadSuggestion,
+  Unsent,
   ViewedFile,
+  Waits,
   Work,
   WorkItemDetails,
   WorkItemKey,
@@ -481,6 +483,7 @@ export type MoonVaneBridge = {
   builds: BuildsBridge;
   items: ItemsBridge;
   follows: FollowsBridge;
+  outbox: OutboxBridge;
   search: SearchBridge;
   feedback: FeedbackBridge;
 };
@@ -515,6 +518,16 @@ export type WorkBridge = {
   onKept(fn: (kept: Settings["keptItems"]) => void, onError: (err: Error) => void): () => void;
   /** An old item is still yours, until it changes (plan DO21): kept in the profile only; `onKept` gives it back. */
   keep(item: Pick<WorkItemRow, "organization" | "id" | "changed">): Promise<void>;
+};
+
+/** What you approved for work items while offline, for the main window (plan DO14); main answers only MoonVane's page. */
+export type OutboxBridge = {
+  /** Calls `fn` with what waits, in the order it goes out, now and after each change; returns an unsubscribe. */
+  onChange(fn: (waiting: readonly Unsent[]) => void, onError: (err: Error) => void): () => void;
+  /** Drops one that waits, by its key. */
+  drop(key: string): Promise<void>;
+  /** Sends one that was held since someone changed its item, now that you were told of that. */
+  send(key: string): Promise<void>;
 };
 
 /** The discussions that concern you for the main window (plan DO8); main answers only MoonVane's page. */
@@ -557,21 +570,21 @@ export type ItemsBridge = {
   start(at: Pick<SessionItem, "organization" | "project"> & { repositoryId?: string }): Promise<ItemStart>;
   /**
    * Adds the comment to the discussion of an item read before, as you: only Send on the sheet that shows it may. Rejects
-   * when nothing was sent.
+   * when nothing was sent. Without network it waits, and goes out once there is one.
    */
-  comment(item: WorkItemKey, reply: ReplyTo): Promise<Sent>;
+  comment(item: WorkItemKey, reply: ReplyTo): Promise<Sent | Waits>;
   /** The states an item read before can go to, and the one it is in, in the process's order. */
   states(item: WorkItemKey): Promise<StateChoice[]>;
   /** The sprint after the current one, or the current one, and the backlog, for an item of the followed team's project. */
   sprints(item: WorkItemKey): Promise<SprintChoice[]>;
   /** Moves an item read before to another state or sprint, as you: only Send on the sheet that shows it may. */
-  move(item: WorkItemKey, move: Move): Promise<Moved>;
+  move(item: WorkItemKey, move: Move): Promise<Moved | Waits>;
   /** The people in the team you follow, who can get an item's tasks; none for an item of another project. */
   teammates(item: WorkItemKey): Promise<Teammate[]>;
   /** Makes tasks under an item read before, as you, in order until one isn't made; only from the sheet that shows them. */
   createTasks(item: WorkItemKey, tasks: NewTasks): Promise<Made>;
   /** Changes the title or a text of an item read before, as you: only Send on the sheet that shows it may. */
-  edit(item: WorkItemKey, edit: Edit): Promise<Moved>;
+  edit(item: WorkItemKey, edit: Edit): Promise<Moved | Waits>;
   /** Links a pull request to an item read before, as you: only Send on the card that shows it may. */
   link(item: WorkItemKey, pull: Follow["pull"]): Promise<Linked>;
 };

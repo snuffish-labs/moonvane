@@ -17,7 +17,7 @@ import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { errorText } from "../../window/actions.js";
 import { sprintOf } from "../groups.js";
-import { Named, peopleOf } from "./Reply.js";
+import { Named, peopleOf, WAITS } from "./Reply.js";
 import { RichText } from "./RichText.js";
 import { SendFrame } from "./SendFrame.js";
 import "./move.css";
@@ -375,6 +375,10 @@ function useSending({ item, to, items, onChanged, onSince, onLate, onClose }: Sh
     setBusy(false);
     setAnswer(next);
   };
+  const went = (how: "sent" | "waits") => {
+    if (how === "waits") onLate(`${titleOf({ item, to })}: it ${WAITS}`);
+    onClose("sent");
+  };
   const send = () => {
     if (busy || over || missing) return;
     setBusy(true);
@@ -389,7 +393,7 @@ function useSending({ item, to, items, onChanged, onSince, onLate, onClose }: Sh
     sending.then(
       (moved) => {
         onChanged();
-        if (moved.state === "sent") return onClose("sent");
+        if (moved.state === "sent" || moved.state === "waits") return went(moved.state);
         if (moved.state === "refused") ask(moved.asks);
         if (moved.state === "changed" && isEdit(to) && moved.now !== to.from) {
           onSince?.();

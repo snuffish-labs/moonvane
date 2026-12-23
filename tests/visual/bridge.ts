@@ -386,6 +386,7 @@ export function installBridge(data: BridgeData): void {
         return () => {};
       },
     },
+    outbox: { onChange: () => () => undefined, drop: async () => undefined, send: async () => undefined },
     discussions: {
       onChange: (fn) => {
         fn(data.discussions ?? { state: "signed-out" });

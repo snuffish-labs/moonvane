@@ -91,6 +91,10 @@ sending to the page, which listens with `on`.
 | `discussions:changed` | push | `discussions.onChange(fn, onError)` | Them again after each read, or why it failed. |
 | `discussions:read` | ask | `discussions.readNow()` | Reads them now, unless a read is on its way. |
 | `discussions:set-aside` | ask | `discussions.setAside(what)` | Not now to the mention that waits in a discussion, or that taken back. Kept in the profile; nothing goes to Azure DevOps. |
+| `outbox:get` | ask | `outbox.onChange(fn, onError)` | The changes to work items you approved while offline, once, in the order they go out. |
+| `outbox:changed` | push | `outbox.onChange(fn, onError)` | Them again each time one waits, goes out, is held or is dropped. |
+| `outbox:drop` | ask | `outbox.drop(key)` | Drops one that waits, by its key. |
+| `outbox:send` | ask | `outbox.send(key)` | Sends one that was held since someone changed its item, if nobody has again. A write to Azure DevOps: only after you were told what changed. |
 | `builds:get` | ask | `builds.onChange(fn, onError)` | The failed builds on your branches, with why each failed, once. |
 | `builds:changed` | push | `builds.onChange(fn, onError)` | Them again after each read and each cause Claude finds, or why the read failed. |
 | `item:known` | ask | `items.known(item)` | One work item as last read, maybe before this launch, and when; or null. |
@@ -105,7 +109,7 @@ sending to the page, which listens with `on`.
 | `search:more` | ask | `search.more(project, ids)` | The items with these numbers, at most 200. |
 | `item:start` | ask | `items.start(project)` | What a session from a work item of the project, or a build of one of its repositories, starts with: the repository's local checkout in Settings for a build, the folder the last one started in for an item, or null, and whether Claude may read discussions. |
 | `item:picture` | ask | `items.picture(organization, src)` | A picture in an item's text as a data URL. Refused for anything but an attachment in that organization, so the sign-in goes nowhere else. |
-| `item:comment` | ask | `items.comment(item, reply)` | Adds a comment to the discussion of an item read before, as you, and says whether it arrived. A write to Azure DevOps: only Send on the sheet that shows it. |
+| `item:comment` | ask | `items.comment(item, reply)` | Adds a comment to the discussion of an item read before, as you, and says whether it arrived, or that it waits for a connection. A write to Azure DevOps: only Send on the sheet that shows it. |
 | `item:states` | ask | `items.states(item)` | The states an item read before can go to, and the one it is in, in the order the team's process has them. |
 | `item:sprints` | ask | `items.sprints(item)` | Where an item read before can go among the sprints of the team you follow: the one after the current sprint, or the current one when it isn't in that, and the backlog. Empty for an item of another project. |
 | `item:move` | ask | `items.move(item, move)` | Moves an item read before to another state or sprint, as you, and says whether Azure DevOps took it or which fields it wants. A write to Azure DevOps: only Send on the sheet that shows it. |

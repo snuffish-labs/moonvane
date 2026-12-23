@@ -1,7 +1,7 @@
 // A session's pull request opened or was merged (plan DO16, boards follow-opened and follow-merged): what to do to its
 // work items, in the band over the message box. Only Send sends it, and only what is ticked (decision 0059).
 
-import type { FollowChange, Linked, Moved } from "@moonvane/azure-devops/protocol";
+import type { FollowChange, Linked, Moved, Waits } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { ItemFollow } from "../../main/pulls/follows.js";
 import type { FollowsBridge, ItemsBridge } from "../../shared/ipc.js";
@@ -24,7 +24,7 @@ type Result = { state: "sent" } | { state: "not"; why: string; over: boolean; re
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-function resultOf(answer: Linked | Moved): Result {
+function resultOf(answer: Linked | Moved | Waits): Result {
   switch (answer.state) {
     case "sent":
       return { state: "sent" };
@@ -35,6 +35,8 @@ function resultOf(answer: Linked | Moved): Result {
     case "refused":
       if (answer.mayNot) return { state: "not", why: "This sign-in may not change it.", over: true };
       return { state: "not", why: `Azure DevOps didn't take it: ${answer.error}`, over: false, refused: true };
+    case "waits":
+      return { state: "not", why: "You are offline, so it waits, and goes out when you are back.", over: true };
     case "unsure":
       return { state: "not", why: `No answer came: ${answer.error}. Try again looks first.`, over: false };
   }

@@ -178,6 +178,13 @@ describe("preload subscribe helpers", () => {
         b.discussions.onChange(fn as never, onError),
     },
     {
+      name: "outbox.onChange",
+      pushChannel: "outbox:changed",
+      getChannel: "outbox:get",
+      start: (b: MoonVaneBridge, fn: (v: unknown) => void, onError: (err: Error) => void) =>
+        b.outbox.onChange(fn as never, onError),
+    },
+    {
       name: "pulls.onChange",
       pushChannel: "pulls:changed",
       getChannel: "pulls:get",
@@ -496,6 +503,10 @@ describe("preload pullKey unpacking", () => {
     const aside = { organization: "shop", id: 1, comment: 5, aside: true };
     void env.bridge.discussions.setAside(aside);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "discussions:set-aside", args: [aside] });
+    void env.bridge.outbox.drop("k1");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "outbox:drop", args: ["k1"] });
+    void env.bridge.outbox.send("k1");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "outbox:send", args: ["k1"] });
     void env.bridge.pulls.avatar("org/aad.QW5h");
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:avatar", args: ["org/aad.QW5h"] });
 

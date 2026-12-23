@@ -2,6 +2,7 @@
 // the operations on one pull request in it, Claude's reads of them and new reviewer comments on your own. Main holds
 // one and passes in everything that needs Electron, so nothing here imports it and tests pass fakes.
 
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -59,6 +60,7 @@ import { MentionNotes } from "./mention-notes.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { type StateChoice, statesFrom } from "./moves.js";
 import { type NamedRepo, readable } from "./never-read.js";
+import { type Approved, Outbox, type Unsent, type Waits } from "./outbox.js";
 import {
   PostError,
   type PostOutcome,
@@ -273,6 +275,9 @@ export class AzureDevOps {
   private readonly buildListeners: ((builds: Builds) => void)[] = [];
   /** Which mentions in them are new since the first read. */
   private readonly mentions: MentionNotes;
+  /** What you approved while offline. */
+  private readonly outbox: Outbox;
+  private readonly outboxListeners: ((waiting: readonly Unsent[]) => void)[] = [];
   /** Why this launch had no copy to show, said beside a read that fails before any good one. */
   private copyLost: string | null = null;
   /** The items opened as last read, by `itemAt`, the one read last at the end: whose read it was, and which. */
@@ -335,7 +340,7 @@ export class AzureDevOps {
     private readonly deps: {
       /**
        * The profile folder, where pull-reviews.json, pull-comments.json, pull-viewed.json, pull-list.json,
-       * first-reads.json, devops-mentions.json, pull-blobs and pull-clones are kept.
+       * first-reads.json, devops-mentions.json, devops-outbox.json, pull-blobs and pull-clones are kept.
        */
       profile: string;
       signIns: SignInStore;
@@ -362,6 +367,9 @@ export class AzureDevOps {
     this.keptInbox = new KeptInbox(join(deps.profile, "pull-list.json"));
     this.workCopy = workCopyFile(join(deps.profile, "devops-work.json"));
     this.mentions = new MentionNotes(join(deps.profile, "devops-mentions.json"));
+    this.outbox = new Outbox(join(deps.profile, "devops-outbox.json"), () => {
+      for (const fn of this.outboxListeners) fn(this.outbox.waiting());
+    });
     this.viewed = new ViewedFiles(join(deps.profile, "pull-viewed.json"));
     this.firstReads = new FirstReads(
       join(deps.profile, "first-reads.json"),
@@ -404,6 +412,7 @@ export class AzureDevOps {
     }
     await this.viewed.load().catch((err: unknown) => this.deps.log.error("reading pull-viewed.json", err));
     await this.mentions.load().catch((err: unknown) => this.deps.log.error("reading devops-mentions.json", err));
+    await this.outbox.load().catch((err: unknown) => this.deps.log.error("reading devops-outbox.json", err));
     // Before the first sync: until it, no pull request can be opened, and nothing else touches the clones.
     await repairCheckouts(this.clones).catch((err: unknown) => this.deps.log.error("repairing PR worktrees", err));
     const signIn = await this.deps.signIns.read().catch(() => undefined);
@@ -411,6 +420,7 @@ export class AzureDevOps {
     if (signIn === null) {
       await this.keptInbox.remove().catch((err: unknown) => this.deps.log.error("removing pull-list.json", err));
       await this.workCopy.clear().catch((err: unknown) => this.deps.log.error("deleting devops-work.json", err));
+      await this.outbox.only(null).catch((err: unknown) => this.deps.log.error("deleting devops-outbox.json", err));
     }
     if (!signIn) return;
     const [kept, copy] = await Promise.all([
@@ -485,6 +495,8 @@ export class AzureDevOps {
       if (this.work.state === "synced" && next.account.id === this.workOf)
         this.setWork({ ...this.work, ...NO_TROUBLE });
       else await this.dropWork({ state: "syncing" });
+      // With nothing that waits, what a broken file left may be anyone's.
+      await this.outbox.only(this.outbox.waiting().length > 0 ? next.account.id : null);
       await this.deps.signIns.write(signIn);
     } finally {
       // An item or a sprint asked for before it was kept was read with the sign-in before.
@@ -566,6 +578,7 @@ export class AzureDevOps {
       this.deps.signIns.clear(),
       this.keptInbox.remove(),
       this.dropWork({ state: "signed-out" }),
+      this.outbox.only(null),
     ]);
     for (const g of gone) if (g.status === "rejected") throw g.reason;
   }
@@ -1016,8 +1029,83 @@ export class AzureDevOps {
     return readHistory(key, { before, rev }, await this.auth(), this.deps.fetch, known);
   }
 
-  // A write to Azure DevOps: only your Send on the sheet that shows the comment sends it (decision 0059).
-  async comment(key: WorkItemKey, reply: ReplyTo): Promise<Sent> {
+  /** What you approved while offline, in the order it goes out. Throws why, when what waited before this launch is lost. */
+  waiting(): readonly Unsent[] {
+    if (this.outbox.lost) throw this.outbox.lost;
+    return this.outbox.waiting();
+  }
+
+  /** Calls `fn` each time what waits has changed. */
+  onWaiting(fn: (waiting: readonly Unsent[]) => void): void {
+    this.outboxListeners.push(fn);
+  }
+
+  /** Drops one that waits. */
+  dropWaiting(key: string): Promise<void> {
+    return this.outbox.remove(key);
+  }
+
+  /** Sends one that was held, now that you were told how the item has changed. */
+  async sendHeld(key: string): Promise<void> {
+    await this.outbox.release(key);
+    if (this.me !== null) this.sendWaiting(this.me);
+  }
+
+  private async goOut(account: string): Promise<void> {
+    if (this.outbox.waiting().length === 0) return;
+    // Asked anew: the Azure CLI may be signed in as someone else since, who approved none of it.
+    if ((await this.signedInAs(await this.keptSignIn())).account.id !== account) return;
+    await this.outbox.goOut(
+      account,
+      (key) => this.item(key),
+      ({ organization, id, approved }) =>
+        "comment" in approved
+          ? this.commentNow({ organization, id }, approved.comment)
+          : this.changeNow({ organization, id }, approved.change),
+    );
+  }
+
+  private sendWaiting(account: string): void {
+    this.goOut(account).catch((err: unknown) =>
+      this.deps.log.warn(`azure devops: what waits to go out still does: ${String(err)}`),
+    );
+  }
+
+  /** Sends what you approved, after what waits for the same item, and without network keeps it until there is one. */
+  private async sendOrWait<T>(key: WorkItemKey, approved: Approved, send: () => Promise<T>): Promise<T | Waits> {
+    if (this.me !== null && this.outbox.isNext(key) && this.items.get(itemAt(key))?.account === this.me) {
+      const waits = await this.wait(key, approved, this.me);
+      this.sendWaiting(this.me);
+      return waits;
+    }
+    try {
+      return await send();
+    } catch (err) {
+      const account = this.whose();
+      if (!(err instanceof Unreachable) || account === null || this.items.get(itemAt(key))?.account !== account)
+        throw err;
+      const waits = await this.wait(key, approved, account);
+      // It shows that you are offline, or sends it when that is over already.
+      this.readWorkNow();
+      return waits;
+    }
+  }
+
+  private async wait(key: WorkItemKey, approved: Approved, account: string): Promise<Waits> {
+    const item = this.items.get(itemAt(key))?.item;
+    if (!item) throw new Error(`#${key.id} isn't open`);
+    const rev = "change" in approved ? approved.change.rev : item.rev;
+    await this.outbox.add(account, { ...key, key: randomUUID(), title: item.title, rev, approved });
+    this.deps.log.info(`azure devops: a change to ${key.organization} #${key.id} waits to go out`);
+    return { state: "waits" };
+  }
+
+  comment(key: WorkItemKey, reply: ReplyTo): Promise<Sent | Waits> {
+    return this.sendOrWait(key, { comment: reply }, () => this.commentNow(key, reply));
+  }
+
+  // A write to Azure DevOps: only your Send on the sheet that shows the comment leads here (decision 0059).
+  private async commentNow(key: WorkItemKey, reply: ReplyTo): Promise<Sent> {
     const { draft } = reply;
     const already = this.arrived.get(draft);
     if (already !== undefined) return { state: already === reply.text ? "sent" : "arrived" };
@@ -1049,8 +1137,12 @@ export class AzureDevOps {
     return this.withAuth((auth) => sprintsFrom(item, team, auth, this.deps.fetch));
   }
 
-  // A write to Azure DevOps: only your Send on the sheet that shows the change sends it (decision 0059).
-  async change(key: WorkItemKey, change: Move | Edit): Promise<Moved> {
+  change(key: WorkItemKey, change: Move | Edit): Promise<Moved | Waits> {
+    return this.sendOrWait(key, { change }, () => this.changeNow(key, change));
+  }
+
+  // A write to Azure DevOps: only your Send on the sheet that shows the change leads here (decision 0059).
+  private async changeNow(key: WorkItemKey, change: Move | Edit): Promise<Moved> {
     const { unsureMoves } = this;
     const at = itemAt(key);
     const before = unsureMoves.get(at) ?? [];
@@ -1171,11 +1263,14 @@ export class AzureDevOps {
   private async asYou(key: WorkItemKey): Promise<{ item: WorkItemDetails; you: string; auth: string }> {
     const item = this.items.get(itemAt(key))?.item;
     const { known } = this;
-    const reader = known.you.get(key.organization);
-    if (!item || !reader) throw new Error(`#${key.id} has to be read again first, so nothing was sent`);
+    const unread = new Error(`#${key.id} has to be read again first, so nothing was sent`);
+    if (!item) throw unread;
     const auth = await this.auth();
     // Asked anew: the Azure CLI may be signed in as someone else since you read the item.
     const you = await yourId(item.organization, auth, this.deps.fetch, new Map());
+    // An item from the profile's copy, which was never read with this sign-in.
+    const reader = known.you.get(key.organization);
+    if (!reader) throw unread;
     // It would go out as someone else than who approved it.
     if (this.known !== known || you !== (await reader)) {
       if (this.known === known) this.forgetItems();
@@ -1938,6 +2033,7 @@ export class AzureDevOps {
     this.workOf = this.me;
     this.setWork(shown({ at: at.toISOString(), items: all, failures }));
     this.keepCopy();
+    this.sendWaiting(this.me);
   }
 
   /** Writes what is known to the profile, once your work items are. */
@@ -2075,6 +2171,7 @@ export class AzureDevOps {
       this.setBuilds({ state: "syncing" });
     }
     if (this.workOf !== null && this.workOf !== id) await this.dropWork({ state: "syncing" });
+    await this.outbox.only(id);
   }
 
   private synced(result: Synced): void {

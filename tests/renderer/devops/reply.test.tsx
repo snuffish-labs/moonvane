@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 // Writing in an item's discussion (plan DO11): what the sheet shows is what is sent, and nothing goes without it.
 
-import type { ReplyTo, Sent, WorkItemDetails } from "@moonvane/azure-devops/protocol";
+import type { ReplyTo, Sent, Waits, WorkItemDetails } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -68,13 +68,13 @@ function Page(
 }
 
 /** The page. `answers` are what Azure DevOps says to each Send, in turn. */
-async function open(...answers: (() => Promise<Sent>)[]) {
+async function open(...answers: (() => Promise<Sent | Waits>)[]) {
   const sent: ReplyTo[] = [];
   let item = ITEM;
   const read = vi.fn(async () => item);
   const comment = vi.fn((_: unknown, reply: ReplyTo) => {
     sent.push(reply);
-    return answers[sent.length - 1]?.() ?? new Promise<Sent>(() => {});
+    return answers[sent.length - 1]?.() ?? new Promise<Sent | Waits>(() => {});
   });
   const onBack = vi.fn();
   const onLate = vi.fn();
@@ -147,6 +147,16 @@ it("sends nothing when the keys that opened the sheet are held down, or when it 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(sent).toEqual([]);
   expect(field().value).toBe("Yes");
+});
+
+it("says that a comment waits while you are offline, and is done with it", async () => {
+  const { onLate } = await open(async () => ({ state: "waits" }));
+  write("Yes");
+  postKey(field());
+  postKey(await sheet());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(onLate).toHaveBeenCalledWith(expect.stringContaining("#9012 waits, since you are offline"));
+  expect(field().value).toBe("");
 });
 
 it("tries the same comment again when no answer came, and keeps its text", async () => {

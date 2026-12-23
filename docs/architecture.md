@@ -601,6 +601,14 @@ shows it on a card, and only its Send sends the ticked lines, one after the othe
 you have answered. A draft waits until it is ready, and an abandoned pull request is forgotten. Settings can turn the
 offers off (`followPulls`).
 
+**Changes that wait.** Without network, what you approve for a work item isn't refused but kept in `devops-outbox.json`
+(`outbox.ts`), and goes out in that order after the next read of your work that Azure DevOps answers. Only a change that
+surely wasn't sent waits: one that got no answer is unsure, as above. Before each one the item is read again. When it
+isn't as you saw it, the change is held with what changed, and so are those after it to the same item; your own earlier
+change to it doesn't count, and what you approve while one still waits goes after it. An item that Azure DevOps fails on
+doesn't stop the others. One that MoonVane quit in the middle of is held as unsure, never sent again. They belong to
+the account that approved them, which is asked for before they go out.
+
 **Inbox.** The class groups each sync into waiting on you, updated, reviewed and yours (the package's `inbox.ts`).
 Azure DevOps keeps no time for a vote, so it remembers your vote and the source head in `pull-reviews.json`: a later
 head while your vote stands is "updated". The window orders them by what to do next and says why
