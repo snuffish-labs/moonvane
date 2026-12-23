@@ -1,11 +1,32 @@
 import type { CSSProperties, ReactNode } from "react";
 
-export type CodeRole = "keyword" | "tag" | "component" | "attr" | "string" | "number" | "punct" | "comment";
+export type CodeRole =
+  | "keyword"
+  | "function"
+  | "type"
+  | "attr"
+  | "string"
+  | "number"
+  | "operator"
+  | "property"
+  | "parameter"
+  | "tag"
+  | "punct"
+  | "comment"
+  | "doc";
 
-/** One syntax-coloured token in a diff line. */
-export function Code({ kind, children }: { kind: CodeRole; children: string }) {
+/** One syntax-coloured token; `inside` says it is in a comment or a string, whatever its role. */
+export function Code({
+  kind,
+  inside,
+  children,
+}: {
+  kind: CodeRole;
+  inside?: "comment" | "string" | undefined;
+  children: string;
+}) {
   return (
-    <span className="kd-code" data-kind={kind}>
+    <span className="kd-code" data-kind={kind} data-inside={inside}>
       {children}
     </span>
   );

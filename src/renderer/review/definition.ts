@@ -11,13 +11,13 @@ export type Definition = { path: string; line: number; lines: Token[][] };
 /** The languages whose colours tell a declaration from a call; in the others, such as Go, both look the same. */
 const TELLS_CALLS = new Set(["typescript", "tsx", "javascript", "jsx", "python", "csharp"]);
 
+/** The roles of a name a grammar marks. */
+const NAMING = new Set<Token["role"]>(["function", "type", "tag"]);
+
 /** What a line's grammar says it does with `name`: nothing for a constant, a field or a property, nor without one. */
 function saysOf(line: readonly Token[], name: string, lang: string): "declares" | "uses" | null {
   if (declaredOn(line, lang).some((d) => d.name === name)) return "declares";
-  return TELLS_CALLS.has(lang) &&
-    line.some((t) => (t.role === "tag" || t.role === "component") && t.text.trim() === name)
-    ? "uses"
-    : null;
+  return TELLS_CALLS.has(lang) && line.some((t) => NAMING.has(t.role) && t.text.trim() === name) ? "uses" : null;
 }
 
 /**

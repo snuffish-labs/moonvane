@@ -553,16 +553,29 @@ button.kd-session-clash:focus-visible {
   font: inherit;
   white-space: pre;
 }
-/* The words that changed in a changed line: on a stronger ground, where the code takes the --word-* colours. */
-.kd-diff-mark {
+/* Code on a stronger ground takes the --word-* colours: a changed line's changed words, a review's line under the
+   pointer, the line a peek opens at, and a surface's line with a comment. */
+:is(
+  .kd-diff-mark,
+  .kd-review-row:hover .kd-diff-line,
+  .kd-peek-line[data-at],
+  .kd-surf-code-line[data-commented="true"]
+) {
   --code-keyword: var(--word-keyword);
-  --code-tag: var(--word-tag);
-  --code-component: var(--word-component);
+  --code-function: var(--word-function);
+  --code-type: var(--word-type);
   --code-attr: var(--word-attr);
   --code-string: var(--word-string);
   --code-number: var(--word-number);
+  --code-operator: var(--word-operator);
+  --code-property: var(--word-property);
+  --code-parameter: var(--word-parameter);
+  --code-tag: var(--word-tag);
   --code-punct: var(--word-punct);
   --code-comment: var(--word-comment);
+  --code-doc: var(--word-doc);
+}
+.kd-diff-mark {
   border-radius: var(--radius-1);
   box-decoration-break: clone;
   background: var(--added-word-surface);
@@ -574,11 +587,11 @@ button.kd-session-clash:focus-visible {
 .kd-code[data-kind="keyword"] {
   color: var(--code-keyword);
 }
-.kd-code[data-kind="tag"] {
-  color: var(--code-tag);
+.kd-code[data-kind="function"] {
+  color: var(--code-function);
 }
-.kd-code[data-kind="component"] {
-  color: var(--code-component);
+.kd-code[data-kind="type"] {
+  color: var(--code-type);
 }
 .kd-code[data-kind="attr"] {
   color: var(--code-attr);
@@ -589,11 +602,29 @@ button.kd-session-clash:focus-visible {
 .kd-code[data-kind="number"] {
   color: var(--code-number);
 }
+.kd-code[data-kind="operator"] {
+  color: var(--code-operator);
+}
+.kd-code[data-kind="property"] {
+  color: var(--code-property);
+}
+.kd-code[data-kind="parameter"] {
+  color: var(--code-parameter);
+}
+.kd-code[data-kind="tag"] {
+  color: var(--code-tag);
+}
 .kd-code[data-kind="punct"] {
   color: var(--code-punct);
 }
 .kd-code[data-kind="comment"] {
   color: var(--code-comment);
+}
+.kd-code[data-kind="doc"] {
+  color: var(--code-doc);
+}
+.kd-code:is([data-kind="parameter"], [data-kind="comment"], [data-kind="doc"]) {
+  font-style: italic;
 }
 
 .kd-file {
