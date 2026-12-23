@@ -433,7 +433,8 @@ window on each change.
 
 **Drafting a plan.** `PlanDrafts` (`src/main/plans/drafts.ts`) has Claude split a goal into phases. `plan.draft` runs
 core's `draftReadRequest` in the same read-only host as a handoff, but resumes no session: Claude reads the folder with
-Read, Grep and Glob and answers through a JSON schema, which `draftOf` checks once. The goal stays in the user's words.
+Read, Grep and Glob and answers through a JSON schema, which `draftOf` checks once. The goal stays in the user's words;
+the New plan sheet sends what home read of a work item after it, and keeps only the words in the plan.
 The answer is a `PlanDraft`, not a file. The window has one draft at a time: a new one stops the one before, and
 `plan.cancelDraft` stops the host's process ([Stopping a read-only host](#stopping-a-read-only-host)). A cancelled draft answers null; a failure
 is logged and thrown. `plan.change` sends the plan back with a change in the user's words, over the same path: the

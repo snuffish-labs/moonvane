@@ -57,7 +57,7 @@ export class PlanDrafts {
     const plan = editedDraftOf(draft);
     if (plan.goal !== null) wordsOf(plan.goal, "The plan's goal", MAX_GOAL);
     const request = changeReadRequest({ cwd: this.#deps.folder(cwd), draft: plan, asked: words });
-    return this.#ask(request, "changing a plan", (output) => changeOf(output, plan.goal));
+    return this.#ask(request, "changing a plan", (output) => changeOf(output, plan));
   }
 
   /** Stops the draft or change under way, if there is one (`plan:draft-cancel`). */
