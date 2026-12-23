@@ -81,6 +81,13 @@
 .kd-msg-user:has(> .kd-review-note, > .kd-review-error) > .kd-mine-actions {
   opacity: 1;
 }
+/* Words that aren't yours close on the rule under them: their right-click menu has both, and the row opens to the keyboard. */
+@media not (pointer: coarse) {
+  .kd-msg-user[data-said] > .kd-mine-actions:not(:has(:focus-visible)) {
+    height: 0;
+    overflow: hidden;
+  }
+}
 @media (pointer: coarse) {
   .kd-mine-actions {
     opacity: 1;

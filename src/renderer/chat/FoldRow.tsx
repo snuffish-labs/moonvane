@@ -2,6 +2,7 @@ import type { UIMessage } from "@tanstack/ai";
 import { memo } from "react";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { type FoldedTurn, foldedTurn } from "./folded.js";
+import { saidBy } from "./said.js";
 import type { Turn } from "./turn.js";
 
 interface FoldRowProps {
@@ -64,6 +65,7 @@ export const FoldRow = memo(function FoldRow({ turn, surface, open, onToggle }: 
     <button
       type="button"
       className="kd-fold"
+      data-said={saidBy(turn.user)?.who}
       aria-live="off"
       aria-expanded={open}
       onClick={() => onToggle(turn.user.id)}

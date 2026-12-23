@@ -25,7 +25,7 @@ import {
   scrolledHello,
   yoursHello,
 } from "./cart.js";
-import { beforeCoordinator, COORDINATE_GOAL } from "./coordinator-data.js";
+import { beforeCoordinator, briefedSessions, COORDINATE_GOAL } from "./coordinator-data.js";
 import { brokenLabels } from "./labels.js";
 import { fourPulls, missingList, orderDiffs, pullList, readingList } from "./pull-list-data.js";
 import { settingsStub } from "./settings-bridge.js";
@@ -1327,6 +1327,20 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: beforeCoordinator,
   },
   {
+    board: "CO-session",
+    keys: ["Meta+2"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Coordinator · brief" }).waitFor();
+      // A row counts from when the window saw its session start, so the clock moves on rather than the data back.
+      await p.clock.fastForward("17:02");
+      await p.getByText("Working · 17m").first().waitFor();
+    },
+    // Read as the page opens, so the turn starts with the window.
+    get data() {
+      return briefedSessions(Date.now());
+    },
+  },
+  {
     board: "PN-menu",
     keys: ["Meta+n"],
     open: async (p) => {
@@ -2107,6 +2121,11 @@ describe.each([
       });
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
+      // The CO boards were drawn with a wider sidebar than the usual one, and some of them a while after the window opened.
+      if (board.startsWith("CO-")) {
+        await page.clock.install();
+        await page.addInitScript(() => localStorage.setItem("moonvane.size.sidebar", "256"));
+      }
       await page.addInitScript(installBridge, data);
       await page.goto(url);
       await windowReady(page);

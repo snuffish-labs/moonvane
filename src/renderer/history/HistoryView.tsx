@@ -1,4 +1,10 @@
-import { SEARCH_MIN, type SessionMatch, type SessionPreview, type StoredSession } from "@moonvane/core/protocol";
+import {
+  type PreviewLine,
+  SEARCH_MIN,
+  type SessionMatch,
+  type SessionPreview,
+  type StoredSession,
+} from "@moonvane/core/protocol";
 import type { DslNode, JsonObject } from "@moonvane/dsl";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type CSSProperties, Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -8,6 +14,7 @@ import { Divider } from "../../ui/components/Divider.js";
 import { ContextMenu, type MenuAction } from "../../ui/components/Menu.js";
 import { copyText, type Report, ReportButton } from "../../ui/components/ReportButton.js";
 import { PullIcon } from "../../ui/components/SessionRow.js";
+import { writerName } from "../chat/said.js";
 import { cliCommand } from "../cli-command.js";
 import { fuzzyMatches } from "../fuzzy.js";
 import { usePointerMoved } from "../in-view.js";
@@ -319,7 +326,7 @@ function PreviewPane(props: {
             {preview.preview.recent.map((line, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: lines have no id, and a past conversation never reorders
               <li key={i} className="kd-history-preview-line">
-                <span className="kd-history-preview-who">{line.role === "user" ? "You" : "Claude"}</span>
+                <span className="kd-history-preview-who">{lineWriter(line)}</span>
                 <p className="kd-history-preview-text">{plainText(line.text)}</p>
               </li>
             ))}
@@ -328,6 +335,12 @@ function PreviewPane(props: {
       )}
     </aside>
   );
+}
+
+/** Who wrote a line of the preview. */
+function lineWriter({ role, by }: PreviewLine): string {
+  if (by) return writerName(by);
+  return role === "user" ? "You" : "Claude";
 }
 
 /**
