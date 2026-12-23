@@ -25,6 +25,7 @@ import {
   scrolledHello,
   yoursHello,
 } from "./cart.js";
+import { cursorOn } from "./diff-page.js";
 import { brokenLabels } from "./labels.js";
 import { fourPulls, missingList, orderDiffs, pullList, readingList } from "./pull-list-data.js";
 import { settingsStub } from "./settings-bridge.js";
@@ -1630,11 +1631,12 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+Shift+p"],
     open: async (p) => {
       const webhook = await openWebhook(p);
-      const number = (n: number) =>
-        webhook.locator(`.kd-review-row[data-side="new"][data-at="${n}"] .kd-diff-no`).last();
-      await number(21).hover();
+      const number = (n: number) => webhook.locator(`.kd-review-row[data-side="new"][data-at="${n}"]`);
+      // The numbers are drawn at the line's left edge.
+      const position = { x: 40, y: 10 };
+      await number(21).hover({ position });
       await p.mouse.down();
-      await number(23).hover();
+      await number(23).hover({ position });
       await p.mouse.up();
       await p.keyboard.type(
         "These three belong together. Queue the retry in one place so a new event can't skip the log.",
@@ -1647,9 +1649,10 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+Shift+p"],
     open: async (p) => {
       const webhook = await openWebhook(p);
-      await webhook.locator('.kd-review-row[data-side="new"][data-at="21"] .kd-review-add').focus();
+      await cursorOn(webhook, 21);
       await p.keyboard.press("Shift+ArrowDown");
       await p.keyboard.press("Shift+ArrowDown");
+      await p.keyboard.press("Shift+End");
     },
     data: rangeData,
   },

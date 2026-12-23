@@ -17,6 +17,8 @@ export const fieldProps = (path: string) =>
     role: "textbox",
     "aria-multiline": true,
     "aria-readonly": true,
+    // Chromium tells a screen reader that whatever is contenteditable can be written in, over aria-readonly.
+    "aria-description": "Read-only",
     "aria-label": `Lines of ${path}`,
     spellCheck: false,
     tabIndex: 0,
@@ -157,10 +159,18 @@ function leaveCode(e: KeyboardEvent): void {
   next.focus();
 }
 
-/** What writes in a text field. Refused in code; a comment's own box, which stands between the lines, takes it. */
-const WRITES = ["beforeinput", "paste", "cut", "drop", "dragstart"];
+/** What writes where the cursor stands. Refused in code; a comment's own box, between the lines, takes it. */
+const WRITES = ["beforeinput", "paste", "cut"];
+/** What writes where the pointer is. */
+const DROPS = ["drop", "dragstart"];
 
 const fromBox = (e: Event) => e.target instanceof Element && e.target.closest("textarea, input") !== null;
+
+/** The line of `file` that something typed would go in: a cursor stays in the code while the review has the focus. */
+const heldRow = (file: HTMLElement) => {
+  const row = rowOf(window.getSelection()?.focusNode ?? null);
+  return row?.closest(FIELD) && file.contains(row) ? row : null;
+};
 
 /**
  * Keeps `article`'s field read-only and its cursor in place: marks the cursor's line (`data-cursor`), refuses what
@@ -191,36 +201,41 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
     // focusout comes before the next element has the focus.
     const left = () => queueMicrotask(follow);
     const refuse = (e: Event) => {
-      if ((e.target as Element).closest(FIELD) && !fromBox(e)) e.preventDefault();
+      if (!fromBox(e) && heldRow(file)) e.preventDefault();
+    };
+    const refuseDrop = (e: Event) => {
+      if (!fromBox(e) && (e.target as Element).closest?.(FIELD)) e.preventDefault();
     };
     // An input method or a dead key writes before it can be refused. It replaces what is selected, so nothing is, and
     // what it wrote in the cursor's line goes as the line is drawn afresh.
     const begin = (e: Event) => {
       const selection = window.getSelection();
-      const row = fromBox(e) ? null : cursorRow();
+      const row = fromBox(e) ? null : heldRow(file);
       if (!row || !selection?.focusNode) return;
       const column = columnOf(row, selection.focusNode, selection.focusOffset);
       selection.collapse(selection.focusNode, selection.focusOffset);
       wrote.current = { row: [...file.querySelectorAll(ROW)].indexOf(row), column };
     };
     const end = (e: Event) => {
-      if (!fromBox(e)) setWrites((n) => n + 1);
+      if (!fromBox(e) && wrote.current) setWrites((n) => n + 1);
     };
     document.addEventListener("selectionchange", follow);
     file.addEventListener("focusin", follow);
     file.addEventListener("focusout", left);
-    for (const type of WRITES) file.addEventListener(type, refuse);
+    for (const type of WRITES) document.addEventListener(type, refuse);
+    for (const type of DROPS) file.addEventListener(type, refuseDrop);
     file.addEventListener("keydown", leaveCode);
-    file.addEventListener("compositionstart", begin);
-    file.addEventListener("compositionend", end);
+    document.addEventListener("compositionstart", begin);
+    document.addEventListener("compositionend", end);
     return () => {
       document.removeEventListener("selectionchange", follow);
       file.removeEventListener("focusin", follow);
       file.removeEventListener("focusout", left);
-      for (const type of WRITES) file.removeEventListener(type, refuse);
+      for (const type of WRITES) document.removeEventListener(type, refuse);
+      for (const type of DROPS) file.removeEventListener(type, refuseDrop);
       file.removeEventListener("keydown", leaveCode);
-      file.removeEventListener("compositionstart", begin);
-      file.removeEventListener("compositionend", end);
+      document.removeEventListener("compositionstart", begin);
+      document.removeEventListener("compositionend", end);
     };
   }, [article]);
 

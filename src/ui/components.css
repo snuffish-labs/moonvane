@@ -533,8 +533,9 @@ button.kd-session-clash:focus-visible {
   text-align: right;
   white-space: pre;
 }
+/* The zero-width space keeps an added line's box, which has no old number, so that its word is said too. */
 .kd-diff-line::before {
-  content: attr(data-old) / var(--diff-word, "");
+  content: "\200b" attr(data-old) / var(--diff-word, "");
   padding-right: 0.5ch;
 }
 .kd-diff-line::after {

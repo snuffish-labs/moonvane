@@ -64,6 +64,16 @@ export const lineWith = (article: Locator, text: string, kind?: "add" | "del" | 
 export const commentOn = (article: Locator, line: number, side: "old" | "new" = "new") =>
   article.locator(`.kd-review-row[data-side="${side}"][data-at="${line}"]`).click({ position: { x: 8, y: 10 } });
 
+/** Puts the cursor on a line, before the first character of its code, with a click there. */
+export const cursorOn = (article: Locator, line: number, side: "old" | "new" = "new") =>
+  article
+    .locator(`.kd-review-row[data-side="${side}"][data-at="${line}"] .kd-diff-code`)
+    .click({ position: { x: 1, y: 10 } });
+
+/** Where the status bar says the cursor is, or null while it isn't in code. */
+export const cursorPlace = (page: Page) =>
+  page.evaluate(() => document.querySelector(".kd-window-cursor")?.textContent ?? null);
+
 /** Where `text` starts, ends and has its middle in a line's code, brought into sight first. */
 export async function placeOf(line: Locator, text: string) {
   await line.first().scrollIntoViewIfNeeded();
