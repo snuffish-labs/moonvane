@@ -589,7 +589,6 @@ button.kd-session-clash:focus-visible {
 }
 .kd-diff-mark {
   border-radius: var(--radius-1);
-  box-decoration-break: clone;
   background: var(--added-word-surface);
   color: inherit;
 }
