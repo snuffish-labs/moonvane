@@ -16,6 +16,7 @@ async function goalStep(over: Partial<Props> = {}) {
     ...{ mac: true, folder: "shop-web", picks: { model: null, mode: null }, defaultModel: "Opus 5.5 · high" },
     goal: "",
     draftFrom: vi.fn<Props["draftFrom"]>(async () => null),
+    change: vi.fn<Props["change"]>(async () => null),
     cancelDraft: vi.fn(),
     ending: vi.fn(async (): Promise<PhaseEnding> => ({ phaseEnd: "auto", git: true })),
     save: vi.fn<Props["save"]>(async () => FILE),
@@ -188,7 +189,7 @@ describe("NewPlanSheet from a goal", () => {
     expect(screen.getByText("Drafting the phases…").getAttribute("role")).toBe("status");
     await answer(PLAN);
     expect(focused()).toBe("Plan name");
-    expect(lines()).toEqual(["Checkout rewrite", "Map the cart", "List", ""]);
+    expect(lines()).toEqual(["Checkout rewrite", "Map the cart", "List", "", ""]);
     expect(
       screen.getByText("Claude read shop-web and drafted this. Edit anything; nothing runs until you start it."),
     ).toBeTruthy();
@@ -350,5 +351,116 @@ describe("NewPlanSheet from a goal", () => {
     await answer(PLAN);
     expect(line("Plan name").value).toBe("Checkout rewrite");
     expect(screen.queryByRole("textbox", { name: ASK })).toBeNull();
+  });
+});
+
+describe("NewPlanSheet changing Claude's plan", () => {
+  const ASK = "Ask Claude to change it, such as “split phase 2”";
+  const map = { name: "Map the cart", steps: ["List"] };
+  const pay = { name: "Payment service", steps: ["Move", "Retry"] };
+  const before = { name: "Checkout rewrite", goal: "One page", phases: [map, pay] };
+  const move = { name: "Move the charge", steps: ["Move"] };
+  const retry = { name: "Payment service", steps: ["Retry"] };
+  const did = "Claude split phase 2 into two and kept the rest.";
+  const after = { plan: { ...before, phases: [map, move, retry] }, did };
+  type Answer = Awaited<ReturnType<Props["change"]>>;
+
+  /** Claude's plan, with `asked` sent; `answer` ends the change. */
+  async function asked(over: Partial<Props> = {}) {
+    let end = { resolve: (_: Answer) => {}, reject: (_: Error) => {} };
+    const change = vi.fn<Props["change"]>(() => new Promise((resolve, reject) => (end = { resolve, reject })));
+    const props = await goalStep({ goal: "One page", draftFrom: async () => before, change, ...over });
+    await press("Enter", { metaKey: true });
+    const ask = async () => {
+      type(ASK, " Split phase 2 ");
+      act(() => line(ASK).focus());
+      await press("Enter");
+    };
+    await ask();
+    const answer = (what: Answer | Error) =>
+      act(async () => (what instanceof Error ? end.reject(what) : end.resolve(what)));
+    return { ...props, change, ask, answer };
+  }
+  const marks = () => [...document.querySelectorAll(".kd-newplan-mark")].map((m) => m.textContent);
+
+  it("keeps the plan from being edited, saved or started meanwhile, then marks what changed", async () => {
+    const { answer, change, save } = await asked();
+    expect(change.mock.calls).toEqual([[before, "Split phase 2"]]);
+    expect(screen.getByText("Changing the plan…").getAttribute("role")).toBe("status");
+    expect(screen.getAllByRole<HTMLTextAreaElement>("textbox").every((t) => t.readOnly)).toBe(true);
+    for (const name of [/^Save only/, /^Start phase 1/, /^Change it/, /^Add a phase/])
+      expect(button(name).disabled).toBe(true);
+    await press("s", { metaKey: true });
+    await press("Enter", { metaKey: true });
+    await press("Enter", { altKey: true });
+    await press("Enter");
+    expect(save).not.toHaveBeenCalled();
+    expect(change).toHaveBeenCalledOnce();
+    await answer(after);
+    expect(lines()).toEqual([
+      ...["Checkout rewrite", "Map the cart", "List", "Move the charge", "Move", "Payment service", "Retry"],
+      "",
+    ]);
+    expect(marks()).toEqual(["New", "Changed"]);
+    expect(screen.getByText(did).getAttribute("role")).toBe("status");
+    // Ready for the next change.
+    expect(focused()).toBe(ASK);
+    expect(line("Phase 1").readOnly).toBe(false);
+  });
+
+  it("keeps the focus in the sheet when Change it is clicked", async () => {
+    const { answer, change } = await asked();
+    await answer(null);
+    button(/^Change it/).focus();
+    await act(async () => button(/^Change it/).click());
+    expect(change).toHaveBeenCalledTimes(2);
+    expect(focused()).toBe(ASK);
+  });
+
+  it("undoes the change, back to the plan as it was", async () => {
+    const { answer, save } = await asked();
+    await answer(after);
+    fireEvent.click(button(/^Undo the change/));
+    expect(screen.queryByText(did)).toBeNull();
+    expect(marks()).toEqual([]);
+    expect(focused()).toBe(ASK);
+    await press("s", { metaKey: true });
+    expect(vi.mocked(save).mock.calls[0]?.[0]).toEqual(before);
+  });
+
+  it("takes the mark off a phase you edit, keeps it on one you move, and asks before undoing takes your edits", async () => {
+    const { answer, save } = await asked();
+    await answer(after);
+    type("Phase 2", "Move the card charge");
+    expect(marks()).toEqual(["Changed"]);
+    act(() => line("Phase 3").focus());
+    await press("ArrowUp", { altKey: true });
+    expect(line("Phase 2").value).toBe("Payment service");
+    expect(marks()).toEqual(["Changed"]);
+    fireEvent.click(button(/^Undo the change/));
+    expect(screen.getByRole("alert").textContent).toBe("Undo the change? What you wrote since goes too.");
+    await press("Escape");
+    expect(line("Phase 3").value).toBe("Move the card charge");
+    fireEvent.click(button(/^Undo the change/));
+    fireEvent.click(button(/^Undo it/));
+    await press("s", { metaKey: true });
+    expect(vi.mocked(save).mock.calls[0]?.[0]).toEqual(before);
+  });
+
+  it("leaves the plan and what you asked as they were when a change fails, or is stopped", async () => {
+    const { answer, ask, cancelDraft, onClose } = await asked();
+    const plan = ["Checkout rewrite", "Map the cart", "List", "Payment service", "Move", "Retry", " Split phase 2 "];
+    await answer(new Error("Error invoking remote method 'plan:change': Error: it has no phases"));
+    expect(screen.getByRole("alert").textContent).toBe("Claude couldn't change the plan: it has no phases.");
+    expect(lines()).toEqual(plan);
+    await ask();
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(button(/^Cancel/));
+    expect(cancelDraft).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(focused()).toBe(ASK);
+    await answer(after);
+    expect(lines()).toEqual(plan);
+    expect(line("Phase 1").readOnly).toBe(false);
   });
 });

@@ -5,13 +5,14 @@ import type { PlanDraft } from "@moonvane/core/plan";
 import { type KeyboardEvent, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { altKey } from "../keys.js";
+import type { Marks } from "./changing.js";
 import { addPhase, type Edit, enter, type Line, movePhase, removePhase, removeStep, write } from "./plan-draft.js";
 
 const nameOf = ({ phase, step }: Line) => `${phase ?? "plan"}:${step ?? "name"}`;
 
 export type PlanEditing = {
   draft: PlanDraft;
-  /** The phase the caret is in, or was in last. */
+  /** The phase the caret is in, or was in last; -1 for none, as once Claude changed the plan. */
   phase: number;
   root: RefObject<HTMLDivElement | null>;
   change: (draft: PlanDraft) => void;
@@ -41,7 +42,7 @@ export function usePlanEditing(start: () => PlanDraft): PlanEditing {
     if (next.at.phase !== null) enterPhase(next.at.phase);
     setCaret(next.at);
   };
-  const refocus = () => setCaret({ phase, step: null });
+  const refocus = () => setCaret({ phase: Math.max(phase, 0), step: null });
   return { draft, phase, root, change, edit, enterPhase, refocus };
 }
 
@@ -110,11 +111,20 @@ function PhaseTools({ editing, mac, readOnly }: { editing: PlanEditing; mac: boo
   );
 }
 
-export function PlanEditor({ editing, mac, readOnly }: { editing: PlanEditing; mac: boolean; readOnly: boolean }) {
+export function PlanEditor(props: {
+  editing: PlanEditing;
+  mac: boolean;
+  readOnly: boolean;
+  /** Claude is changing the plan. */
+  busy: boolean;
+  /** What Claude changed. */
+  marks: Marks | undefined;
+}) {
+  const { editing, mac, readOnly, marks } = props;
   const { draft, edit } = editing;
   const line = { editing, readOnly };
   return (
-    <div className="kd-newplan-edit" ref={editing.root}>
+    <div className="kd-newplan-edit" data-busy={props.busy || undefined} ref={editing.root}>
       <TextLine
         {...line}
         line={{ phase: null, step: null }}
@@ -148,6 +158,7 @@ export function PlanEditor({ editing, mac, readOnly }: { editing: PlanEditing; m
                   placeholder="Name the phase"
                   className="kd-newplan-name"
                 />
+                {marks?.get(phase) && <span className="kd-newplan-mark">{marks.get(phase)}</span>}
                 {here && draft.phases.length > 1 && <PhaseTools editing={editing} mac={mac} readOnly={readOnly} />}
               </div>
               {rows.length > 0 && (

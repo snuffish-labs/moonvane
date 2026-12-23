@@ -430,6 +430,7 @@ function OpenNewPlan(props: Parameters<typeof NewPlan>[0] & { from: NewPlanFrom 
         goal={from.goal}
         ending={() => bridge().plan.ending(cwd)}
         draftFrom={(goal) => bridge().plan.draft(cwd, [goal, from.first.text].filter(Boolean).join("\n\n"))}
+        change={(plan, asked) => bridge().plan.change(cwd, plan, asked)}
         cancelDraft={() =>
           void bridge()
             .plan.cancelDraft()

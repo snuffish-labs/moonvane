@@ -41,7 +41,8 @@ You can also make one in MoonVane. On home, pick a folder, press **Run as phases
 2. Press **Draft the phases** (⌘↵). Claude reads the folder, changes nothing, and splits the work into phases in a minute
    or two. Esc stops it. To write the phases without Claude, press **Write it myself** instead.
 3. Edit the plan. ↵ goes on to the next step, ⌥↵ adds a phase, ⌥↑ and ⌥↓ move the one you are in, and ⌫ in an empty step
-   takes it out.
+   takes it out. Or tell Claude what to change under the plan, such as “split phase 2”: it marks the phases that are new
+   or changed, and **Undo the change** brings back the plan from before.
 4. Pick the model and mode phase 1 starts with.
 5. Press **Start phase 1** (⌘↵), or **Save only** (⌘S) to run it later from the same menu.
 

@@ -1,7 +1,8 @@
-// The New plan sheet: Claude drafts a plan from a goal (plan PN3), or you write its name, phases and steps by hand (PN2).
-// Save only keeps it as a file in the folder's docs/plans/; Start phase 1 saves it and runs it, as Run as phases does.
+// The New plan sheet: Claude drafts a plan from a goal (plan PN3) and changes it as you ask (PN4), or you write it by hand
+// (PN2). Save only keeps it as a file in the folder's docs/plans/; Start phase 1 saves it and runs it.
 
 import type { PlanDraft } from "@moonvane/core/plan";
+import type { PlanChange } from "@moonvane/core/plan-draft";
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { PhaseEnding } from "../../main/plans/saved-plans.js";
@@ -9,9 +10,11 @@ import { slug } from "../../shared/slug.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { type Next, StartsWith } from "../handoff/StartsWith.js";
+import { Working } from "../handoff/Working.js";
 import { modKey } from "../keys.js";
 import { errorText } from "../window/actions.js";
 import { AskClaude } from "./AskClaude.js";
+import { type Changing, useChanging } from "./changing.js";
 import { type Drafting, useDrafting } from "./drafting.js";
 import { GoalStep } from "./GoalStep.js";
 import { type PlanEditing, PlanEditor, usePlanEditing } from "./PlanEditor.js";
@@ -63,12 +66,13 @@ function useEnding(read: () => Promise<PhaseEnding>, onError: (message: string) 
 const ASKS = {
   discard: { note: "Discard this plan? What you wrote isn't saved.", yes: "Discard" },
   replace: { note: "Replace this plan? Claude's draft takes its place.", yes: "Replace it" },
+  undo: { note: "Undo the change? What you wrote since goes too.", yes: "Undo it" },
 };
 
 /** The footer's note and buttons; or, before something you wrote goes, whether it may. */
 function Foot(props: {
   asking: keyof typeof ASKS | null;
-  yes: () => void;
+  yes: (to: keyof typeof ASKS) => void;
   keep: () => void;
   note: string | null;
   cancel: (() => void) | null;
@@ -82,7 +86,7 @@ function Foot(props: {
         <p className="kd-sheet-note" role="alert">
           {ASKS[asking].note}
         </p>
-        <Button variant="quiet" onClick={props.yes}>
+        <Button variant="quiet" onClick={() => props.yes(asking)}>
           {ASKS[asking].yes}
         </Button>
         <Button variant="primary" kbd="Esc" autoFocus onClick={props.keep}>
@@ -150,10 +154,13 @@ function EditStep(props: {
   file: string | null;
   error: string | null;
   drafting: Drafting;
+  changing: Changing;
   readOnly: boolean;
   onDraft: () => void;
+  onUndo: () => void;
 }) {
-  const { editing, error, drafting, readOnly } = props;
+  const { editing, error, drafting, changing, readOnly } = props;
+  const { running, change } = changing;
   const { draft } = editing;
   return (
     <>
@@ -161,22 +168,30 @@ function EditStep(props: {
         <span>{whereText(draft.name, props.file, props.git)}</span>
         <span>{counted(draft)}</span>
       </p>
-      <PlanEditor editing={editing} mac={props.mac} readOnly={readOnly} />
+      <PlanEditor editing={editing} mac={props.mac} readOnly={readOnly} busy={running} marks={change?.marks} />
       {error && (
         <p className="kd-sheet-note kd-sheet-error" role="alert">
           {error}
         </p>
       )}
-      {!drafting.drafted && (
-        <AskClaude
-          words={drafting.words}
-          setWords={drafting.setWords}
-          label="Or tell Claude what the plan is for"
-          act="Draft it"
-          disabled={readOnly}
-          onAsk={props.onDraft}
-        />
+      {running && <Working>Changing the plan…</Working>}
+      {change && !running && (
+        <div className="kd-newplan-did">
+          <span role="status">{change.did}</span>
+          <Button variant="quiet" disabled={readOnly} onClick={props.onUndo}>
+            Undo the change
+          </Button>
+        </div>
       )}
+      <AskClaude
+        box={changing.box}
+        words={drafting.words}
+        setWords={drafting.setWords}
+        disabled={readOnly}
+        {...(drafting.drafted
+          ? { label: "Ask Claude to change it, such as “split phase 2”", act: "Change it", onAsk: changing.start }
+          : { label: "Or tell Claude what the plan is for", act: "Draft it", onAsk: props.onDraft })}
+      />
     </>
   );
 }
@@ -223,6 +238,9 @@ export function NewPlanSheet(props: {
   ending: () => Promise<PhaseEnding>;
   /** Has Claude draft a plan from a goal; null when it was stopped. */
   draftFrom: (goal: string) => Promise<PlanDraft | null>;
+  /** Has Claude change the plan as asked; null when it was stopped. */
+  change: (draft: PlanDraft, asked: string) => Promise<PlanChange | null>;
+  /** Stops the draft or the change. */
   cancelDraft: () => void;
   /** Saves the plan as a new file, or over `file`, and resolves with where it is. */
   save: (draft: PlanDraft, file: string | null) => Promise<string>;
@@ -237,12 +255,16 @@ export function NewPlanSheet(props: {
   const { draft } = editing;
   const main = useRef<HTMLDivElement>(null);
   const drafting = useDrafting({ editing, main, goal: props.goal, ask: props.draftFrom, cancel: props.cancelDraft });
-  const { step, goal, drafted, failure } = drafting;
+  const { step, goal, words, drafted, failure } = drafting;
   const [next, setNext] = useState(props.picks);
   const [asking, setAsking] = useState<keyof typeof ASKS | null>(null);
   const { file, saved, busy, error, setError, save, start } = useSaving({
     ...{ draft, main, next, save: props.save, start: props.start, onSaved: props.onSaved, onClose },
   });
+  const changing = useChanging({
+    ...{ editing, words, setWords: drafting.setWords, setError, ask: props.change, cancel: props.cancelDraft },
+  });
+  const locked = busy !== null || changing.running;
   const ending = useEnding(props.ending, setError);
   const git = ending?.git ?? false;
   const lacks = missing(draft);
@@ -251,15 +273,15 @@ export function NewPlanSheet(props: {
     setAsking(null);
     if (step === "edit") editing.refocus();
   };
-  const yes = () => {
+  const yes = (to: keyof typeof ASKS) => {
     setAsking(null);
-    if (asking === "replace") drafting.start();
-    else onClose();
+    ({ discard: onClose, replace: drafting.start, undo: changing.undo })[to]();
   };
   const close = () => {
     if (busy !== null) return;
     if (asking) return keep();
     if (step === "drafting") return drafting.stop();
+    if (changing.running) return changing.stop();
     if ((written(draft) && !saved) || drafting.unkept(saved)) setAsking("discard");
     else onClose();
   };
@@ -271,7 +293,7 @@ export function NewPlanSheet(props: {
     e.preventDefault();
     if (asking) return;
     if (step === "goal" && key === "start") drafting.start();
-    if (step === "edit" && busy === null) ({ save, start, phase: () => editing.edit(addPhase(draft)) })[key]();
+    if (step === "edit" && !locked) ({ save, start, phase: () => editing.edit(addPhase(draft)) })[key]();
   };
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
@@ -297,9 +319,10 @@ export function NewPlanSheet(props: {
           <div className="kd-handoff-main" ref={main} tabIndex={-1}>
             {step === "edit" ? (
               <EditStep
-                {...{ editing, mac, git, file, error, drafting }}
-                readOnly={busy !== null || asking !== null}
+                {...{ editing, mac, git, file, error, drafting, changing }}
+                readOnly={locked || asking !== null}
                 onDraft={() => (written(draft) ? setAsking("replace") : drafting.start())}
+                onUndo={() => (changing.edited ? setAsking("undo") : changing.undo())}
               />
             ) : (
               <GoalStep
@@ -335,7 +358,7 @@ export function NewPlanSheet(props: {
           }
           cancel={busy === null ? close : null}
         >
-          <StepButtons mac={mac} drafting={drafting} off={busy !== null || lacks !== null} save={save} start={start} />
+          <StepButtons mac={mac} drafting={drafting} off={locked || lacks !== null} save={save} start={start} />
         </Foot>
       </DialogContent>
     </Dialog>
