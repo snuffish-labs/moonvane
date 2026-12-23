@@ -18,7 +18,7 @@ import {
 } from "react";
 import type { ReviewScope } from "../../main/sessions/review.js";
 import { Button } from "../../ui/components/Button.js";
-import { Code, DiffLine } from "../../ui/components/Diff.js";
+import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { isMac, modKey, typing, windowKey } from "../keys.js";
@@ -637,7 +637,7 @@ function topLineOf(article: HTMLElement, pane: Element): number | null {
   // Only the file under the pane's top has its rows measured: every drawn file listens as the diffs scroll.
   if (!head || file.top >= paneTop || file.bottom <= paneTop) return null;
   // jsdom has no stylesheet, so no row height: the line measured there is the one right under the header.
-  const stickyLine = Number.parseFloat(getComputedStyle(article).getPropertyValue("--diff-row")) || 0;
+  const stickyLine = Number.parseFloat(getComputedStyle(article).getPropertyValue("--diff-head")) || 0;
   const below = head.getBoundingClientRect().bottom + stickyLine;
   const rows = article.querySelectorAll<HTMLElement>(".kd-review-row[data-line]");
   // Rows run down the file in order, so the first one reaching below the line is found by halving.
@@ -788,6 +788,15 @@ function usePicked(file: FileDiff, whole: Whole, writing: Spot | null | undefine
   return { linesAt, picked };
 }
 
+/** The highest line number the file shows, on either side: its last hunk's, or its last line's once that gap is open. */
+function lastShown(file: FileDiff, open: ReadonlySet<number>, whole: Whole): number {
+  const last = file.hunks.at(-1);
+  if (!last) return 0;
+  const end = { old: last.oldStart + last.oldLines - 1, new: last.newStart + last.newLines - 1 };
+  const after = open.has(file.hunks.length) && whole.state === "read" ? whole.lines.length - end.new : 0;
+  return Math.max(end.old, end.new) + after;
+}
+
 export function FileDiffView(props: FileDiffProps) {
   const {
     ref,
@@ -823,7 +832,7 @@ export function FileDiffView(props: FileDiffProps) {
   const [reverting, setReverting] = useState<Reverting>(null);
   // An added or deleted file is all one hunk: taking it out is reverting the file, which this doesn't do.
   const revertable = revert && (file.status === "modified" || file.status === "renamed");
-  // A new or deleted file is all one kind of line, so a tint would say nothing: a gutter bar marks its rows instead.
+  // A new or deleted file is all one kind of line, so a tint would say nothing: the bar and the gutter mark its rows.
   const wholeFile = file.status === "added" || file.status === "deleted";
   const spotOf = (l: Line): Spot => ({ path: file.path, line: l.new ?? l.old ?? 0, removed: l.kind === "del" });
   const lineTarget = useLineTarget();
@@ -878,10 +887,8 @@ export function FileDiffView(props: FileDiffProps) {
         data-target={lineTarget.isTarget(l, side) || undefined}
       >
         {commentable && markAt?.(spot)}
-        {comments && commentable ? (
+        {comments && commentable && (
           <AddButton on={range.of(spot)} onWrite={(on) => comments.onWrite(selectionOn(article.current, spot) ?? on)} />
-        ) : (
-          <span className="kd-review-add" />
         )}
         <DiffLine
           kind={l.kind === "context" ? "ctx" : l.kind}
@@ -964,6 +971,7 @@ export function FileDiffView(props: FileDiffProps) {
       aria-label={file.path}
       tabIndex={-1}
       data-wrap={wrap.data}
+      style={numbersTo(lastShown(file, open, whole))}
       onKeyDown={(e) => {
         range.onKeyDown?.(e);
         wrap.onKeyDown(e);
@@ -1088,7 +1096,6 @@ const later = (l: Line, deleted: boolean) => (
     // The line along the file, which the overview ruler scrolls to.
     data-line={deleted ? l.old : l.new}
   >
-    <span className="kd-review-add" />
     <code className="kd-diff-code">{l.text}</code>
   </div>
 );

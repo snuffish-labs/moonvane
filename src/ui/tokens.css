@@ -121,6 +121,8 @@
   --added-word-surface: light-dark(#b9eec2, #1c472a);
   --removed-surface: light-dark(#ffe3e6, #371e24);
   --removed-word-surface: light-dark(#ffc7cd, #5f2935);
+  /* The numbers of a diff's unchanged lines: as quiet as 4.5:1 on the two page grounds allows. */
+  --line-number: light-dark(#656879, #81869e);
 
   /* Syntax colours for diffs: Catppuccin, with Latte darkened for 4.5:1 on the diff surfaces. */
   --code-keyword: light-dark(#7f2be4, #cba6f7);
@@ -190,8 +192,10 @@
   --ring-md: 14px; /* session rows, question headers */
   --ring-lg: 16px; /* menu bar */
   --pill-h: 20px;
-  --diff-row: 22px;
-  --diff-bar: 3px; /* the gutter bar on an added or deleted file's lines */
+  --diff-row: 20px;
+  --diff-head: 22px; /* a hunk's head, a gap's button and the sticky scroll line, between the rows */
+  --dot: 6px; /* the mark on a line Claude has a suggestion on */
+  --diff-bar: 3px; /* the bar at an added or removed line's left edge */
   --rail: 44px;
   --sidebar: 240px;
   --pane-map: 38px; /* a workspace row's map of its panes */
@@ -236,7 +240,7 @@
   --stage-min: 300px; /* the stage beside it */
   --field-min: 200px; /* a surface's note field before its buttons wrap under it */
   --option-min: 260px; /* a surface's option column */
-  --gutter-number: 3ch; /* a surface code line's number */
+  --gutter-number: 3ch; /* a line's number in a surface's code and in a diff */
   --gutter-sign: 1.2ch; /* its diff sign */
   --sparkline-stroke: 1.75px;
   --chart-h: 160px; /* a chart's plot */
