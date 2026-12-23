@@ -496,6 +496,26 @@ function useLastSession(selected: string | null, views: SessionViews, show: (id:
   return { folder: info.cwd, running: info.state === "running" ? { name: nameOf(info), open } : undefined };
 }
 
+/** Tells main which session you look at: the one shown, while the window has the focus (plan AW3). */
+function useLooked(sessions: readonly SessionSnapshot[], selected: string | null, onError: (message: string) => void) {
+  // Needs you, History and the other views of the window's own are no session.
+  const shown = sessions.some((s) => s.info.id === selected) ? selected : null;
+  useEffect(() => {
+    const tell = () => {
+      bridge()
+        .look(document.hasFocus() ? shown : null)
+        .catch((err: unknown) => onError(`Couldn't note which session you look at: ${errorText(err)}`));
+    };
+    tell();
+    window.addEventListener("focus", tell);
+    window.addEventListener("blur", tell);
+    return () => {
+      window.removeEventListener("focus", tell);
+      window.removeEventListener("blur", tell);
+    };
+  }, [shown, onError]);
+}
+
 /** Opening a review session sees the push that waits there: it is shown while the window has the focus. */
 function useSeenPush(shown: SessionInfo | undefined, onError: (message: string) => void) {
   const waits = shown?.push ? shown.id : null;
@@ -584,6 +604,7 @@ function useRows(
         stopped: s.info.state !== "running",
         starting: s.starting,
         ...(s.info.item && { item: s.info.item }),
+        ...(s.info.sinceLooked && { since: s.info.sinceLooked }),
         // A card, a screen or a turn in a done session shows instead of Done, and so instead of how it was checked.
         ...(s.info.checked && s.status === "Done" && { checked: s.info.checked }),
         // Once its pull request ended, the status line says it in words.
@@ -1533,6 +1554,7 @@ function App({ views }: { views: SessionViews }) {
   const drag = useSessionDrag(moveTo);
   const shown = sessions.find((s) => s.info.id === selected);
   useSeenPush(shown?.info, setNotice);
+  useLooked(sessions, selected, setNotice);
   useEndedReviews(sessions, setNotice);
   const toldOfWaiting = useRef(new Set<string>());
   const losesMessages = (info: SessionInfo) =>

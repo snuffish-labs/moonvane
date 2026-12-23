@@ -3,6 +3,9 @@ import type { Checked } from "../../shared/test-runs.js";
 import { Kbd } from "./Kbd.js";
 import { type RingState, StatusRing } from "./StatusRing.js";
 
+/** What changed in the session's folder since you looked at it: lines added and removed, and the turns it ended. */
+export type Since = { added: number; removed: number; turns: number };
+
 /** Files not committed and commits not pushed; null when they couldn't be read. */
 export type WorkLeft = { files: number; commits: number } | null;
 
@@ -15,6 +18,8 @@ interface SessionRowProps {
   path: string;
   /** How a done session's work was checked: said after the status, in place of the age. */
   checked?: Checked | undefined;
+  /** What changed since you looked at the session: a line of its own under the status; absent for nothing. */
+  since?: Since | undefined;
   /** What the folder holds that isn't committed or pushed; absent for nothing. */
   workLeft?: WorkLeft | undefined;
   /** A plan's row (plan HO3a): its name starts with the plan strip's link icon. */
@@ -59,6 +64,17 @@ function LeftMark({ icon, count, words }: { icon: string; count: number | "?"; w
 
 const PENCIL = "M9.6 2.4l2 2L5 11l-2.6.6L3 9z";
 const ARROW_UP = "M7 12V2.5M3 6.5l4-4 4 4";
+
+/** A row's line for what changed since you looked: lines added and removed, then the turns in between. */
+export function SinceLine({ since }: { since: Since | undefined }) {
+  if (!since) return null;
+  return (
+    <span className="kd-session-since">
+      <span data-kind="add">+{since.added}</span> <span data-kind="del">−{since.removed}</span> since you looked
+      {since.turns > 0 && ` · ${counted(since.turns, "turn")}`}
+    </span>
+  );
+}
 
 /** A row's last line: where the session works, then the files not committed and the commits not pushed there. */
 export function PathLine({ path, workLeft }: { path: string; workLeft: WorkLeft | undefined }) {
@@ -115,15 +131,14 @@ export function StatusLine({ status, age, pull, own, checked }: StatusLineProps)
 
 /** Three lines in the sidebar: name, status and age, project path. */
 export function SessionRow(props: SessionRowProps) {
-  const { name, state, status, age, path, checked, workLeft, plan, pull, own, selected, kbd, onSelect, onKeyDown } =
-    props;
+  const { name, state, status, age, path, checked, since, workLeft, plan, pull, own, selected, kbd } = props;
   return (
     <button
       type="button"
       className="kd-session"
       aria-current={selected || undefined}
-      onClick={onSelect}
-      onKeyDown={onKeyDown}
+      onClick={props.onSelect}
+      onKeyDown={props.onKeyDown}
     >
       <StatusRing state={state} size={14} />
       <span className="kd-session-name">
@@ -139,6 +154,7 @@ export function SessionRow(props: SessionRowProps) {
       </span>
       {kbd && <Kbd keys={kbd} />}
       <StatusLine status={status} age={age} pull={pull} own={own} checked={checked} />
+      <SinceLine since={since} />
       <PathLine path={path} workLeft={workLeft} />
     </button>
   );

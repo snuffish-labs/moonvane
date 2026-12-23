@@ -16,7 +16,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import type { WorkLeft } from "../../ui/components/SessionRow.js";
+import type { Since, WorkLeft } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import { OPEN_SUBAGENTS } from "../chat/open-subagents.js";
 import { ranked } from "../fuzzy.js";
@@ -67,6 +67,8 @@ export interface SessionEntry {
   path: string;
   /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
   workLeft?: WorkLeft;
+  /** What changed in its folder since you looked at it; absent for nothing. */
+  since?: Since;
   /** How its work was checked, on a row that says Done. */
   checked?: Checked;
   /** Marked done, so its menu offers Mark not done. */

@@ -15,6 +15,7 @@ import {
   snapshot,
   withGenerated,
 } from "@moonvane/core/diff";
+import { isGenerated } from "@moonvane/core/generated";
 import { lastCommit } from "@moonvane/core/git-feeds";
 import { sessionEditorLink } from "../settings/editor.js";
 import type { SessionInfo } from "./sessions.js";
@@ -44,7 +45,7 @@ export const hasStart = (s: SessionInfo): boolean => !s.readOnly && (!s.own || s
 export class Reviews {
   private sessions = new Map<
     string,
-    { cwd: string; start: Promise<Point>; turn?: Promise<Point>; review?: Promise<Point> }
+    { cwd: string; start: Promise<Point>; turn?: Promise<Point>; review?: Promise<Point>; looked?: Promise<Point> }
   >();
 
   /**
@@ -79,6 +80,28 @@ export class Reviews {
     if (!session) throw new Error(`No session ${id} to review`);
     session.review = pointOf(session.cwd);
     await session.review;
+  }
+
+  /** Keeps the folder as it is when the user stops looking at a session, for what changed since. Never rejects. */
+  async lookedAway(id: string): Promise<void> {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to review`);
+    session.looked = pointOf(session.cwd);
+    await session.looked;
+  }
+
+  /**
+   * The lines added and removed in session `id`'s folder since the user last looked at it, or since it started. A
+   * generated file's lines don't count, as Review folds them away.
+   */
+  async sinceLooked(id: string): Promise<{ added: number; removed: number }> {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error(`No session ${id} to review`);
+    const point = await (session.looked ?? session.start);
+    if ("error" in point) throw point.error;
+    const files = await withGenerated(session.cwd, await diffSince(session.cwd, point.tree));
+    const read = files.filter((f) => !isGenerated(f));
+    return { added: read.reduce((n, f) => n + f.added, 0), removed: read.reduce((n, f) => n + f.removed, 0) };
   }
 
   /** A file's lines in session `id`'s repository, by its blob id, for "show more lines". */

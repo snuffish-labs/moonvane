@@ -54,6 +54,37 @@ describe("Reviews", () => {
     expect(paths(await reviews.diff("1", "session"))).toEqual(["first-turn.txt", "second-turn.txt"]);
   });
 
+  it("counts the lines added and removed since you looked, or since the session started", async () => {
+    const cwd = repo();
+    writeFileSync(join(cwd, ".gitignore"), "dist/\n");
+    writeFileSync(join(cwd, ".gitattributes"), "schema.ts linguist-generated\n");
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    expect(await reviews.sinceLooked("1")).toEqual({ added: 0, removed: 0 });
+    writeFileSync(join(cwd, "a.txt"), "b\nc\n");
+    // A new file counts though git doesn't track it yet; an ignored one and a generated one don't.
+    writeFileSync(join(cwd, "new.txt"), "1\n2\n3\n");
+    mkdirSync(join(cwd, "dist"));
+    writeFileSync(join(cwd, "dist", "out.js"), "built\n");
+    writeFileSync(join(cwd, "schema.ts"), "generated\n".repeat(40));
+    expect(await reviews.sinceLooked("1")).toEqual({ added: 5, removed: 1 });
+    await reviews.lookedAway("1");
+    expect(await reviews.sinceLooked("1")).toEqual({ added: 0, removed: 0 });
+    writeFileSync(join(cwd, "new.txt"), "1\n2\n");
+    expect(await reviews.sinceLooked("1")).toEqual({ added: 0, removed: 1 });
+    // The whole session is still there to review.
+    expect(paths(await reviews.diff("1", "session"))).toContain("a.txt");
+  });
+
+  it("can't count for a folder outside git, or a session it doesn't know", async () => {
+    const reviews = new Reviews();
+    await reviews.track("1", mkdtempSync(join(tmpdir(), "kladler-plain-")));
+    await reviews.lookedAway("1");
+    await expect(reviews.sinceLooked("1")).rejects.toThrow(/not a git repository/i);
+    await expect(reviews.sinceLooked("2")).rejects.toThrow("No session 2 to review");
+    await expect(reviews.lookedAway("2")).rejects.toThrow("No session 2 to review");
+  });
+
   it("shows This turn from the session's start before its first turn", async () => {
     const cwd = repo();
     const reviews = new Reviews();

@@ -131,6 +131,7 @@ function createHarness(
     revert: vi.fn(async () => {}),
     editorLink: vi.fn(() => "antigravity://file/repo-a/a.ts:10"),
   };
+  const looked = { look: vi.fn() };
   const plans = {
     run: vi.fn(async () => null),
     view: vi.fn(() => null),
@@ -231,6 +232,7 @@ function createHarness(
       cwd.endsWith("-pr-7") ? { key: { organization: "shop", repositoryId: "r1", id: 7 }, ...inbox } : null,
     reopenReview,
     reviews: overrides.reviews ?? reviews,
+    looked,
     plans,
     flushNeedsYou,
     pickFolder: async () => (overrides.pickedFolder === undefined ? repoB : overrides.pickedFolder),
@@ -286,6 +288,7 @@ function createHarness(
     workspaceStore,
     knownFolders,
     reviews,
+    looked,
     plans,
     flushNeedsYou,
     openSettings,
@@ -539,6 +542,8 @@ describe("what the page asks of main", () => {
     ["session:rename", [{ id: "1", title: "Login" }], (h) => h.sessions.rename, ["1", "Login"]],
     ["session:done", [{ id: "1", done: true }], (h) => h.sessions.markDone, ["1", true]],
     ["session:see-push", ["1"], (h) => h.sessions.seePush, ["1"]],
+    ["session:look", ["1"], (h) => h.looked.look, ["1"]],
+    ["session:look", [null], (h) => h.looked.look, [null]],
     ["workspace:move", [{ session: "1", to: "own" }], (h) => h.workspaceStore.move, ["1", "own"]],
     ["workspace:resize", [{ split: "s1", ratio: 0.4 }], (h) => h.workspaceStore.resize, ["s1", 0.4]],
     ["workspace:even", ["w1"], (h) => h.workspaceStore.even, ["w1"]],
@@ -555,6 +560,7 @@ describe("what the page asks of main", () => {
   it("refuses an id that isn't one before anything is asked", () => {
     const h = createHarness();
     expect(() => h.invoke("session:stop", 1)).toThrow("A session id must be a string");
+    expect(() => h.invoke("session:look", undefined)).toThrow("A session id must be a string");
     expect(() => h.invoke("review:done", null)).toThrow("MoonVane got a review it can't read.");
     expect(() => h.invoke("history:preview", { id: PAST })).toThrow("A past session's id must be a string");
     expect(h.sessions.stop).not.toHaveBeenCalled();

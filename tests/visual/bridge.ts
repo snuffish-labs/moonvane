@@ -158,6 +158,7 @@ export function installBridge(data: BridgeData): void {
   };
   (window as unknown as { moves: unknown[] }).moves = [];
   (window as unknown as { seen: string[] }).seen = [];
+  (window as unknown as { looked: (string | null)[] }).looked = [];
   // What the window said to each session, by its id.
   (window as unknown as { heard: unknown[] }).heard = [];
   (window as unknown as { archived: string[] }).archived = [];
@@ -208,6 +209,7 @@ export function installBridge(data: BridgeData): void {
     archive: async (id) => void (window as unknown as { archived: string[] }).archived.push(id),
     markDone: refused,
     seePush: async (id) => void (window as unknown as { seen: string[] }).seen.push(id),
+    look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
     folderOf: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     folderAt: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     workspaces: {

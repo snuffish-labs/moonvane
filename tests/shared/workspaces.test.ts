@@ -7,6 +7,7 @@ import {
   fromSaved,
   type Layout,
   move,
+  onScreenWith,
   panes,
   resize,
   sessionsOf,
@@ -106,6 +107,18 @@ describe("workspaces", () => {
     const { newId, rows } = start("a", "b", "c");
     const tab = move(rows, "c", { pane: paneOf(rows, "a"), zone: "centre" }, newId);
     expect(draw(sync(tab, ["a", "b"], newId))).toEqual(["[a*] @a", "[b*] @b"]);
+  });
+
+  it("says which sessions are on screen with one: the active tab of each pane of its row", () => {
+    const { newId, rows } = start("a", "b", "c", "d");
+    const tab = move(rows, "b", { pane: paneOf(rows, "a"), zone: "centre" }, newId);
+    const split = move(tab, "c", { pane: paneOf(tab, "a"), zone: "right" }, newId);
+    expect(draw(split)).toEqual(["([a b*] | [c*]) @c", "[d*] @d"]);
+    expect(onScreenWith(split, "c")).toEqual(["b", "c"]);
+    // A tab that is being shown counts before main has heard that it is the active one.
+    expect(onScreenWith(split, "a")).toEqual(["a", "c"]);
+    expect(onScreenWith(split, "d")).toEqual(["d"]);
+    expect(onScreenWith(split, "gone")).toEqual(["gone"]);
   });
 
   it("shows a tab and focuses it", () => {

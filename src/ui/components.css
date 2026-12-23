@@ -326,6 +326,7 @@
   stroke-width: var(--stroke-2);
 }
 .kd-session-status,
+.kd-session-since,
 .kd-session-path {
   grid-column: 2 / -1;
   overflow: hidden;
@@ -339,6 +340,22 @@
 /* A review's files and drafts go on a second line rather than out of sight. */
 .kd-session-status[data-wrap] {
   white-space: normal;
+}
+/* What changed since you looked: words in the UI font so the line fits, whole on a second line when it doesn't. */
+.kd-session-since {
+  color: var(--fg-2);
+  font-family: var(--font-ui);
+  white-space: normal;
+}
+/* The counts as a diff's are. */
+.kd-session-since > span {
+  font-family: var(--font-mono);
+}
+.kd-session-since > [data-kind="add"] {
+  color: var(--done);
+}
+.kd-session-since > [data-kind="del"] {
+  color: var(--error);
 }
 /* How a done session's work was checked: a tick or a cross, then the words, in the colour of what they say. */
 .kd-session-status[data-checked="none"],
@@ -402,7 +419,9 @@
 }
 /* Nor do the words of a check, under 4.5:1 there in Latte: the mark keeps the colour. */
 .kd-session:hover .kd-session-status[data-checked],
-.kd-session[aria-current="true"] .kd-session-status[data-checked] {
+.kd-session[aria-current="true"] .kd-session-status[data-checked],
+.kd-session:hover .kd-session-since > span,
+.kd-session[aria-current="true"] .kd-session-since > span {
   color: var(--fg-2);
 }
 
