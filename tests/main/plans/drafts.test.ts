@@ -33,7 +33,7 @@ const done = (structuredOutput: unknown) => ({ type: "done", result: "", structu
 
 function setup() {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), "drafts-")));
-  const known = new KnownFolders(() => [cwd]);
+  const known = new KnownFolders(() => [{ cwd }]);
   const hosts: FakeHost[] = [];
   const error = vi.fn(() => "id");
   const fork = () => {

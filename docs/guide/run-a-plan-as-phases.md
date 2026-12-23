@@ -1,12 +1,13 @@
 # Run a plan as phases
 
 A big piece of work goes better as a chain of sessions, one per phase, each starting lean
-([decision 0017](../decisions/0017-handoffs-between-phases.md)). MoonVane reads the phases from a plan file and runs
-them for you.
+([decision 0017](../decisions/0017-handoffs-between-phases.md)). Start from a goal and let Claude
+draft the phases, or write the plan file yourself; MoonVane runs the phases for you.
 
 ```mermaid
 flowchart TD
-  Plan["The plan file:<br/>headings with checkboxes"] --> Session["A session on the first phase not done"]
+  Goal["Your goal"] -->|"Claude drafts, you edit"| Plan["The plan file:<br/>headings with checkboxes"]
+  Plan --> Session["A session on the first phase not done:<br/>a new one, or one you have worked in"]
   Session --> Work["Claude works and ticks the phase's boxes"]
   Work --> Done["Phase done card:<br/>MoonVane checks the plan, tests, commits and PR"]
   Done -->|"Keep going here"| Work
@@ -17,10 +18,74 @@ flowchart TD
   Next --> Work
 ```
 
-## Write the plan
+## Make a plan from a goal
 
-A plan is a Markdown file whose headings carry checkboxes. Each heading with boxes under it is a phase; a phase is
-done when all its boxes are ticked, or its heading has a ✓.
+You say what should be done, and Claude splits the work into phases for you to edit.
+
+1. Open a new plan in one of two places:
+   - On home, pick a folder, press **Run as phases** and choose **New plan…** (N). What you typed on home is the goal.
+   - From a session you have worked in, choose **Run as phases…** in the session menu at the status bar's right end, or
+     right-click the session's row, then press **New plan…** (N). The goal starts empty.
+2. Say what should be done at the end.
+3. Press **Draft the phases** (⌘↵). Claude reads the folder, changes nothing, and splits the work into phases in a minute
+   or two. Esc stops it. To write the phases without Claude, press **Write it myself** instead.
+
+![The New plan sheet with Claude's draft: the Checkout rewrite plan with four phases and their steps, phase 2 picked with Up, Down and Remove, a line to ask Claude for a change under it, and on the right the goal, the model and mode phase 1 starts with and what happens when a phase is done](images/new-plan.png#gh-dark-mode-only)
+![The New plan sheet with Claude's draft: the Checkout rewrite plan with four phases and their steps, phase 2 picked with Up, Down and Remove, a line to ask Claude for a change under it, and on the right the goal, the model and mode phase 1 starts with and what happens when a phase is done](images/new-plan-latte.png#gh-light-mode-only)
+
+### Change it
+
+Nothing runs until you start the plan, so make it yours first:
+
+- **Edit it.** The name, the phases and the steps are text you type in. ↵ goes on to the next step, ⌥↵ adds a phase, ⌥↑
+  and ⌥↓ move the one you are in, and ⌫ in an empty step takes it out.
+- **Ask Claude.** Say what to change under the plan, such as “split phase 2”, and press ↵. Claude marks the phases that
+  are new or changed, and **Undo the change** brings back the plan from before.
+
+### Start phase 1
+
+1. If you came from a session, pick where phase 1 runs under **Run in**: [this session or a new one](#run-the-next-phase).
+2. For a new session, pick the model and mode it starts with.
+3. Press **Start phase 1** (⌘↵), or **Save only** (⌘S) to run it later.
+
+The plan is a new file in the folder's `docs/plans/`, which git ignores
+([decision 0069](../decisions/0069-where-written-plans-are-kept.md)).
+
+## Run the next phase
+
+MoonVane starts the next phase on its own by default, as [When a phase is done](#when-a-phase-is-done) says. To run one
+yourself:
+
+- **From home**, pick a folder and press **Run as phases**. A menu lists the folder's plans with a phase left to do and
+  the phase that comes next: pick one, or press its number. **Choose a plan file…** (O) runs any other. Anything you
+  typed in the box goes after the line that names the phase.
+- **From a session**, choose **Run as phases…** in the session menu or in the menu of the session's row. **Run a phase**
+  opens with the folder's first plan picked: press a number for another, choose where to run it, and press **Run phase
+  3** (⌘↵). **Choose a plan file…** (O) asks for any other file and runs it at once. A read-only session can't do this.
+
+![Run a phase over a session: the Checkout rewrite plan picked, at phase 3 of 5, a second plan under it, New plan and Choose a plan file, Run in with This session picked and its context at 41%, or A new session, and Run phase 3](images/run-phase.png#gh-dark-mode-only)
+![Run a phase over a session: the Checkout rewrite plan picked, at phase 3 of 5, a second plan under it, New plan and Choose a plan file, Run in with This session picked and its context at 41%, or A new session, and Run phase 3](images/run-phase-latte.png#gh-light-mode-only)
+
+Under **Run in**, pick:
+
+- **This session** to go on in the session you have worked in. Claude keeps the conversation, the model and the mode,
+  and you see how full its context is.
+- **A new session** to start with only the plan. A session that has stopped offers only this.
+
+MoonVane runs the first phase not done. Its message names the phase and asks Claude to tick its checkboxes as it
+finishes them, then say the phase is done.
+
+In a session you have worked in:
+
+- While Claude works, the phase's message waits in the queue. If you delete it there, the session keeps the phase, and
+  your next message starts Claude on it.
+- One session can run several phases, one after another.
+- If another open session still works on the phase, MoonVane names that session, so you can run it there.
+
+## Write the plan file yourself
+
+A plan is a Markdown file, so you can write one in your editor or have Claude write it in a session. Each heading with
+checkboxes under it is a phase; a phase is done when all its boxes are ticked, or its heading has a ✓.
 
 ```markdown
 # Checkout rewrite
@@ -34,41 +99,6 @@ done when all its boxes are ticked, or its heading has a ✓.
 ```
 
 MoonVane looks for `docs/plan.md`, `plan.md` and the files in `docs/plans/`, in the session's folder.
-
-You can also make one in MoonVane. On home, pick a folder, press **Run as phases** and choose **New plan…** (N):
-
-1. Say what should be done at the end. What you typed on home is there already.
-2. Press **Draft the phases** (⌘↵). Claude reads the folder, changes nothing, and splits the work into phases in a minute
-   or two. Esc stops it. To write the phases without Claude, press **Write it myself** instead.
-3. Edit the plan. ↵ goes on to the next step, ⌥↵ adds a phase, ⌥↑ and ⌥↓ move the one you are in, and ⌫ in an empty step
-   takes it out. Or tell Claude what to change under the plan, such as “split phase 2”: it marks the phases that are new
-   or changed, and **Undo the change** brings back the plan from before.
-4. Pick the model and mode phase 1 starts with.
-5. Press **Start phase 1** (⌘↵), or **Save only** (⌘S) to run it later from the same menu.
-
-The plan is a new file in the folder's `docs/plans/`, which git ignores
-([decision 0069](../decisions/0069-where-written-plans-are-kept.md)).
-
-## Start it
-
-- On home, pick a folder and press **Run as phases**. A menu lists the folder's plans with a phase left to do and the
-  phase that comes next: pick one, or press its number. **Choose a plan file…** (O) runs any other. Anything you typed in
-  the box goes after the line that names the phase.
-- From a session, choose **Run as phases…** in the session menu at the status bar's right end, or right-click the
-  session's row; both are off in a read-only session. **Run a phase** opens with the folder's first plan picked: press a number for another, choose where to
-  run it, and press **Run phase 3** (⌘↵). **Choose a plan file…** (O) asks for any other file and runs it at once.
-
-Under **Run in**, pick:
-
-- **This session** to go on in the session you have worked in. Claude keeps the conversation, the model and the mode,
-  and the dialog says how full its context is. While Claude works, the phase's message waits in the queue; if you delete it there, the session keeps the phase, and
-  your next message starts Claude on it. A session can
-  run one phase after another,
-  but not a phase that another open session still works on: MoonVane names that session, so you can run it there.
-- **A new session** to start with only the plan. A session that has stopped offers only this.
-
-MoonVane runs the first phase not done. Its message names the phase and asks Claude to tick its checkboxes as it
-finishes them, then say the phase is done.
 
 ## Follow it
 
@@ -100,8 +130,8 @@ What happens next is Settings › Sessions' **At the end of a phase**:
 - **Start the next on its own** (the default): MoonVane writes the handoff and starts the next phase from it, and the
   window shows that new session. The strip over its chat has **Stop**, which ends it and keeps the handoff, and **Edit**,
   which ends it and opens the handoff in the sheet so you can change it and start again. Once you run another phase in
-  that session both are gone, since ending it would end that work too. If another open session already runs the next phase, MoonVane keeps the
-  handoff and starts none.
+  that session both are gone, since ending it would end that work too. If another open session already runs the next
+  phase, MoonVane keeps the handoff and starts none.
 - **Ask**: the handoff sheet opens, as Write the handoff does.
 - **Off**: only the card.
 

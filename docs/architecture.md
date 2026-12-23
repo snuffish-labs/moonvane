@@ -242,8 +242,9 @@ saved: a launch reads each done session again. A transcript that can't be read i
 
 **Folders main accepts.** Main starts a session, runs a plan or reads a folder's settings only in a folder it handed
 the page itself (`KnownFolders` in `src/main/app/shell.ts`): one from the folder picker, a dropped folder, a recent folder,
-one from History or a session's own. Any other path is refused, even one that exists, so a compromised page can't
-point Claude at an arbitrary folder.
+one from History or a session's own. A session's folder stays accepted after the session is archived if main accepted it
+while the session was open, so a plan you're writing can still be saved; a teammate's pull request's doesn't. Any other
+path is refused, even one that exists, so a compromised page can't point Claude at an arbitrary folder.
 
 **Turns.** `SessionHub` writes when a turn started and how it ended (done, stopped or an error) on the user's message
 that asked for it (`TURN_FLAG` in `@moonvane/core/protocol`), so every tab, a rewind and a window opened later read the

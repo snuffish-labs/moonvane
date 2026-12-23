@@ -3,16 +3,14 @@
 
 import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { KEYED, PlanWords } from "../home/PlanMenu.js";
 import { isMac, modKey } from "../keys.js";
 import { errorText } from "../window/actions.js";
-import "./run-phase.css";
-
-type RunIn = "this" | "new";
+import { RunIn, type RunPlace } from "./RunIn.js";
 
 /** Mounted while open. A failure stays in the dialog, so another plan can be picked. */
 export function RunPhase(props: {
@@ -24,13 +22,15 @@ export function RunPhase(props: {
   whyNot: string | null;
   read: () => Promise<OpenPlan[]>;
   /** Runs the next phase of a plan, or of one the user picks when `file` is null; false when they pick none. */
-  run: (file: string | null, where: RunIn) => Promise<boolean>;
+  run: (file: string | null, where: RunPlace) => Promise<boolean>;
+  /** Opens the New plan sheet, with the place picked so far. */
+  onNew: (where: RunPlace) => void;
   onClose: () => void;
 }) {
-  const { folder, context, whyNot, read, run, onClose } = props;
+  const { folder, context, whyNot, read, run, onNew, onClose } = props;
   const [plans, setPlans] = useState<OpenPlan[] | null>(null);
   const [file, setFile] = useState<string | null>(null);
-  const [picked, setPicked] = useState<RunIn>("this");
+  const [picked, setPicked] = useState<RunPlace>("this");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const main = useRef<HTMLDivElement>(null);
@@ -77,10 +77,14 @@ export function RunPhase(props: {
     }
     if (e.metaKey || e.ctrlKey || e.altKey || busy) return;
     const keyed = plans?.slice(0, KEYED)[Number(e.key) - 1];
-    if (keyed) setFile(keyed.file);
-    else if (e.key.toLowerCase() === "o") start(null);
-    else return;
+    const others = new Map([
+      ["n", () => onNew(where)],
+      ["o", () => start(null)],
+    ]);
+    const act = keyed ? () => setFile(keyed.file) : others.get(e.key.toLowerCase());
+    if (!act) return;
     e.preventDefault();
+    act();
   };
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
@@ -127,32 +131,16 @@ export function RunPhase(props: {
                   ))}
                 </RadioGroup>
               )}
-              <div>
+              <div className="kd-run-phase-others">
+                <Button variant="quiet" kbd="N" disabled={busy} onClick={() => onNew(where)}>
+                  New plan…
+                </Button>
                 <Button variant="quiet" kbd="O" disabled={busy} onClick={() => start(null)}>
                   Choose a plan file…
                 </Button>
               </div>
             </section>
-            <section className="kd-run-phase-group">
-              <h3 id="kd-run-phase-in" className="kd-handoff-caps">
-                Run in
-              </h3>
-              <RadioGroup
-                className="kd-run-phase-list"
-                aria-labelledby="kd-run-phase-in"
-                value={where}
-                disabled={busy}
-                onValueChange={(v) => setPicked(v === "new" ? "new" : "this")}
-              >
-                <Place value="this" name="This session" disabled={whyNot !== null}>
-                  {whyNot ??
-                    `Claude keeps what it knows from here, and its model and mode.${context ? ` Context is ${Math.round(context.percent)}% full.` : ""}`}
-                </Place>
-                <Place value="new" name="A new session">
-                  Starts with only the plan, in {folder}.
-                </Place>
-              </RadioGroup>
-            </section>
+            <RunIn session={{ context, whyNot }} folder={folder} where={where} disabled={busy} set={setPicked} />
             {error && (
               <p className="kd-sheet-note kd-sheet-error" role="alert">
                 {error}
@@ -176,21 +164,5 @@ export function RunPhase(props: {
         </footer>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** One of Run in's places: its name, and what running there means. */
-function Place(props: { value: RunIn; name: string; disabled?: boolean; children: ReactNode }) {
-  const { value, name, disabled = false, children } = props;
-  return (
-    // biome-ignore lint/a11y/noLabelWithoutControl: ui-sdk's Radio renders the control this label names.
-    <label className="kd-run-phase-place" data-disabled={disabled || undefined}>
-      <Radio value={value} disabled={disabled} className="kd-sr-only" />
-      <span className="kd-run-phase-dot" aria-hidden="true" />
-      <span>
-        <b>{name}</b>
-        <span className="kd-sheet-note">{children}</span>
-      </span>
-    </label>
   );
 }

@@ -444,7 +444,7 @@ function dropSessionLog(id: string): void {
 }
 
 /** The folders the page may name: those main handed it, and its sessions' own. */
-const knownFolders = new KnownFolders(() => sessions?.list().map((s) => s.cwd) ?? []);
+const knownFolders = new KnownFolders(() => sessions?.list() ?? []);
 
 /** Answers a session whose open surface shows its branch's pull request checks, from the last sync of the inbox. */
 async function answerPullChecks(all: Sessions, id: string, ask: number): Promise<void> {

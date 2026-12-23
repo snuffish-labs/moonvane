@@ -104,6 +104,11 @@
   gap: var(--space-4);
   width: var(--handoff-checks);
   padding: var(--space-4);
+  overflow-y: auto;
+}
+/* What doesn't fit is scrolled to, not squeezed. */
+.kd-handoff-side > * {
+  flex: none;
 }
 .kd-handoff-checks {
   margin: var(--space-1) 0 0;

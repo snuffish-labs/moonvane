@@ -12,6 +12,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { type Next, StartsWith } from "../handoff/StartsWith.js";
 import { Working } from "../handoff/Working.js";
 import { modKey } from "../keys.js";
+import { type FromSession, RunIn, type RunPlace } from "../session-menu/RunIn.js";
 import { errorText } from "../window/actions.js";
 import { AskClaude } from "./AskClaude.js";
 import { type Changing, useChanging } from "./changing.js";
@@ -124,11 +125,18 @@ const aboutText = (folder: string, of: "goal" | "drafted" | "own", git: boolean)
     own: `In ${folder}. Each phase runs in its own session${git ? ", and a handoff joins them" : ""}.`,
   })[of];
 
-/** Beside the plan: what it is for, what phase 1 starts with, and what follows a phase. */
+/** Beside the plan: what it is for, where phase 1 runs and what a new session starts with, and what follows a phase. */
 function Side(
-  props: { goal: string | null; ending: PhaseEnding | null } & Omit<Parameters<typeof StartsWith>[0], "title">,
+  props: {
+    goal: string | null;
+    ending: PhaseEnding | null;
+    session: FromSession | null;
+    where: RunPlace;
+    setWhere: (where: RunPlace) => void;
+    busy: boolean;
+  } & Omit<Parameters<typeof StartsWith>[0], "title">,
 ) {
-  const { goal, ending, ...starts } = props;
+  const { goal, ending, session, where, setWhere, busy, ...starts } = props;
   return (
     <aside className="kd-handoff-side" aria-label="How the plan runs">
       {goal && (
@@ -137,7 +145,8 @@ function Side(
           <p className="kd-newplan-goal">{goal}</p>
         </section>
       )}
-      <StartsWith title="Phase 1 starts with" {...starts} />
+      {session && <RunIn session={session} folder={starts.folder} where={where} disabled={busy} set={setWhere} />}
+      {where === "new" && <StartsWith title="Phase 1 starts with" {...starts} />}
       <section className="kd-handoff-next">
         <h3 className="kd-handoff-caps">When a phase is done</h3>
         {ending && <p className="kd-sheet-note">{endText(ending, starts.folder)}</p>}
@@ -225,10 +234,15 @@ function StepButtons(props: { mac: boolean; drafting: Drafting; off: boolean; sa
   );
 }
 
+/** The place picked, but a new session from home and once the session stopped while the plan was written. */
+const placeOf = (from: FromSession | null, picked: RunPlace): RunPlace => (from?.whyNot === null ? picked : "new");
+
 /** Mounted while open, for the project folder named `folder`. */
 export function NewPlanSheet(props: {
   mac: boolean;
   folder: string;
+  /** The session it was opened from, and where the phase was to run there; null from home. */
+  from: (FromSession & { where: RunPlace }) | null;
   /** The model and mode picked on home, which phase 1 starts with until others are picked here. */
   picks: Next;
   /** What was written on home, which the plan is made from. */
@@ -246,20 +260,23 @@ export function NewPlanSheet(props: {
   save: (draft: PlanDraft, file: string | null) => Promise<string>;
   /** Says where the plan went, once Save only has saved it. */
   onSaved: (text: string) => void;
-  /** Starts phase 1 of the saved plan. */
-  start: (file: string, next: Next) => Promise<void>;
+  /** Runs phase 1 of the saved plan, in the session the sheet was opened from or a new one on `next`. */
+  start: (file: string, next: Next, where: RunPlace) => Promise<void>;
   onClose: () => void;
 }) {
-  const { mac, folder, onClose } = props;
+  const { mac, folder, from, onClose } = props;
   const editing = usePlanEditing(blankPlan);
   const { draft } = editing;
   const main = useRef<HTMLDivElement>(null);
   const drafting = useDrafting({ editing, main, goal: props.goal, ask: props.draftFrom, cancel: props.cancelDraft });
   const { step, goal, words, drafted, failure } = drafting;
   const [next, setNext] = useState(props.picks);
+  const [picked, setPicked] = useState<RunPlace>(from?.where ?? "new");
+  const where = placeOf(from, picked);
   const [asking, setAsking] = useState<keyof typeof ASKS | null>(null);
   const { file, saved, busy, error, setError, save, start } = useSaving({
-    ...{ draft, main, next, save: props.save, start: props.start, onSaved: props.onSaved, onClose },
+    ...{ draft, main, next, save: props.save, onSaved: props.onSaved, onClose },
+    start: (kept, next) => props.start(kept, next, where),
   });
   const changing = useChanging({
     ...{ editing, words, setWords: drafting.setWords, setError, ask: props.change, cancel: props.cancelDraft },
@@ -338,6 +355,10 @@ export function NewPlanSheet(props: {
             <Side
               goal={draft.goal}
               ending={ending}
+              session={from}
+              where={where}
+              setWhere={setPicked}
+              busy={busy !== null}
               next={next}
               defaultModel={props.defaultModel}
               folder={folder}
