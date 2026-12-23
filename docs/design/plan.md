@@ -1021,6 +1021,33 @@ four boards on the [canvas](https://claude.ai/artifact/Fe6tLuWVUjcX5hNhB3xhnx).
   ([#1262](https://github.com/snuffish-labs/moonvane/issues/1262),
   [decision 0063](../decisions/0063-a-session-marks-itself-done.md)).
 
+## VC · Views never held against their boards
+
+Snuffish asked on 2026-12-23 which views were merged without a full mockup-vs-build comparison, and to compare them and
+fix what differs ([#1264](https://github.com/snuffish-labs/moonvane/issues/1264)).
+
+- ✓ **VC1.** Compare the missed DevOps boards and fix their small differences: a first read, one that failed, nothing yours,
+  and the sprint menu
+  ([#1265](https://github.com/snuffish-labs/moonvane/issues/1265)).
+
+- **VC2.** Say when you have no access to the team you follow (board *no-access*)
+  ([#1266](https://github.com/snuffish-labs/moonvane/issues/1266)).
+
+- **VC3.** Start fixing a failed build right away (board *follow-fix*)
+  ([#1267](https://github.com/snuffish-labs/moonvane/issues/1267)).
+
+- **VC4.** Show how much each sprint holds in the sprint menu (board *sprint-picker*)
+  ([#1268](https://github.com/snuffish-labs/moonvane/issues/1268)).
+
+- **VC5.** Compare the missed Pull requests boards and fix what differs
+  ([#1269](https://github.com/snuffish-labs/moonvane/issues/1269)).
+
+- **VC6.** Add the other DevOps boards to `npm run compare`
+  ([#1270](https://github.com/snuffish-labs/moonvane/issues/1270)).
+
+- **VC7.** Add visual checks for the DevOps views without one
+  ([#1271](https://github.com/snuffish-labs/moonvane/issues/1271)).
+
 ## Azure DevOps out of main
 
 From an architecture review on 2026-12-17 ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md),

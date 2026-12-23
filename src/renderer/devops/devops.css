@@ -97,22 +97,38 @@
   background: var(--surface-raised);
 }
 .kd-work-bones > span {
-  display: flex;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) 160px 60px;
+  gap: var(--space-3);
   align-items: center;
   height: calc(var(--control-md) + var(--space-2));
+  padding-inline: var(--space-2);
 }
 .kd-work-bones > span + span {
   border-top: var(--rule) solid var(--line);
 }
-.kd-work-bones > span::before {
-  width: 45%;
+.kd-work-bones i {
   height: var(--space-2);
   border-radius: var(--radius-full);
   background: var(--surface-high);
-  content: "";
 }
-.kd-work-bones > span:nth-child(even)::before {
-  width: 35%;
+.kd-work-bones i:nth-child(2) {
+  width: 62%;
+}
+.kd-work-bones > :nth-child(2) i:nth-child(2) {
+  width: 48%;
+}
+.kd-work-bones > :nth-child(3) i:nth-child(2) {
+  width: 71%;
+}
+.kd-work-bones > :nth-child(4) i:nth-child(2) {
+  width: 55%;
+}
+.kd-work-bones > :nth-child(5) i:nth-child(2) {
+  width: 40%;
+}
+.kd-work .kd-empty-text {
+  max-width: calc(var(--composer) * 2 / 3);
 }
 /* The session of an item, over the row's own link. */
 .kd-work-session {

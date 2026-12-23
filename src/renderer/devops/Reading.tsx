@@ -7,7 +7,12 @@ export function Reading({ what }: { what: string }) {
         <div key={rows} className="kd-work-bones" aria-hidden="true">
           {Array.from({ length: rows }, (_, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: the bars are all alike and never move.
-            <span key={i} />
+            <span key={i}>
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
           ))}
         </div>
       ))}

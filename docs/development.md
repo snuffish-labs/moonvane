@@ -163,7 +163,8 @@ The screenshots go to `dist/screenshots`, which CI uploads as the `screenshots` 
 
 `npm run compare` opens the built window with each board's example data, shoots it at 1440×900 in Mocha and Latte, and
 writes it beside the board's render from `docs/design/boards` into `dist/screenshots/compare`. It covers the views the
-main window shows and Settings (`tests/visual/compare.visual.test.ts`). Add your view's board there when it can. Run it
+main window shows and Settings (`tests/visual/compare.visual.test.ts`), and DevOps
+(`tests/visual/compare-devops.visual.test.ts`), whose boards it draws from `docs/design/devops/mockups.html`. Add your view's board there when it can. Run it
 from a fresh build:
 
 ```sh

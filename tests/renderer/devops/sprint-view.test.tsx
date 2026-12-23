@@ -367,8 +367,12 @@ it("keeps the sprint read before when a new read fails, and says why", async () 
 });
 
 it("says why when the first read fails", async () => {
-  await show(new Error("Azure DevOps answered 503."));
-  expect(screen.getByText("Couldn't read the sprint. Azure DevOps answered 503.")).toBeTruthy();
+  await show(new Error("Azure DevOps answered 503 Service Unavailable for /shop: Try later."));
+  expect(
+    screen.getByText(
+      "Couldn't read the sprint, and nothing was read before. Azure DevOps answered with an error (503). Try later.",
+    ),
+  ).toBeTruthy();
 });
 
 it("puts the focus on the first row once Try again brought it", async () => {
@@ -455,7 +459,7 @@ it("shows what isn't ready in a coming sprint, picked from the menu", async () =
 it("says which sprint couldn't be read, and lets you go to another", async () => {
   await show(readOf(sprint()), new Error("Azure DevOps answered 503."), readOf(sprint()));
   fireEvent.keyDown(document.body, { key: "]" });
-  expect(await screen.findByText("Couldn't read Sprint 52. Azure DevOps answered 503.")).toBeTruthy();
+  expect(await screen.findByText("Couldn't read Sprint 52. Azure DevOps answered with an error (503).")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Item 1" })).toBeNull();
   fireEvent.keyDown(document.body, { key: "[" });
   expect(await screen.findByRole("button", { name: "Item 1" })).toBeTruthy();
