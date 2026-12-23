@@ -71,8 +71,12 @@ export function toolInput(call: ToolCall): Record<string, unknown> {
 const cut = (s: string) => (s.length > MAX_DETAIL ? `${s.slice(0, MAX_DETAIL)}…` : s);
 const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
 
+/** Whether a call's input is still coming in. */
+const isWriting = (call: ToolCall) => call.state === "awaiting-input" || call.state === "input-streaming";
+
 /** What a running call does, in Claude's own words where it gave some: `Running the tests`, else `Running Bash`. */
 export function nowDoing(call: ToolCall): string {
+  if (isProposal(call.name)) return isWriting(call) ? "Writing the briefs" : "Starting the sessions";
   // Only these tools' description says what the call does; an issue tracker's is the whole issue.
   const own = call.name === "Bash" || AGENT_TOOLS.has(call.name) ? text(toolInput(call).description) : undefined;
   return own ? cut(own) : `Running ${shortName(call.name)}`;
@@ -84,7 +88,7 @@ export function nowDoing(call: ToolCall): string {
  */
 export function toolDetail(call: ToolCall): string {
   // Half an input says nothing yet.
-  if (call.state === "awaiting-input" || call.state === "input-streaming") return shortName(call.name);
+  if (isWriting(call)) return shortName(call.name);
   const input = toolInput(call);
   const keys = AGENT_TOOLS.has(call.name)
     ? ["description"]
@@ -148,6 +152,23 @@ export function turnResult(turn: Turn): { key: string; source: string } | null {
   const last = lastPart(turn);
   if (last?.part.type !== "text" || openingResult(last.part.content) === null) return null;
   return { key: last.key, source: last.part.content };
+}
+
+/** The tool a coordinator proposes sessions with, however its server is named before it. */
+export const isProposal = (name: string) => shortName(name) === "start_sessions";
+
+/**
+ * What a coordinator wrote over the sessions it proposes, as `turnResult` gives a turn's title, while it is the turn's
+ * newest text: also once the turn was stopped there.
+ */
+export function proposalLine(turn: Turn): { key: string; source: string } | null {
+  const parts = turn.rest.flatMap((m) =>
+    m.role === "assistant" ? m.parts.map((part, at) => ({ key: `${m.id}:${at}`, part })) : [],
+  );
+  const at = parts.findLastIndex(({ part }) => part.type === "text" && part.content.trim() !== "");
+  const [text, next] = [parts[at], parts.slice(at + 1).find(({ part }) => part.type === "tool-call")];
+  if (text?.part.type !== "text" || next?.part.type !== "tool-call" || !isProposal(next.part.name)) return null;
+  return openingResult(text.part.content) === null ? null : { key: text.key, source: text.part.content };
 }
 
 const MINUTE = 60_000;

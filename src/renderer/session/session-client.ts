@@ -243,7 +243,9 @@ function reduceCardEvent(state: SessionClientState, msg: Record<string, unknown>
   if (msg.type === "card" && isObject(msg.card)) {
     const incoming = msg.card as unknown as Card;
     const exists = state.cards.some((c) => c.id === incoming.id);
-    return exists ? state : { ...state, cards: [...state.cards, incoming] };
+    if (!exists) return { ...state, cards: [...state.cards, incoming] };
+    // Only a proposal comes again: as main changed it, in its place.
+    return { ...state, cards: state.cards.map((c) => (c.id === incoming.id ? incoming : c)) };
   }
   if (msg.type === "card-closed" && typeof msg.id === "string") {
     return { ...state, cards: state.cards.filter((c) => c.id !== msg.id) };

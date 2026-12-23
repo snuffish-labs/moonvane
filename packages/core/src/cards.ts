@@ -8,6 +8,7 @@ import type {
   CardOutcome,
   CompactCard,
   FolderSettings,
+  ProposalCard,
   Question,
   QuestionCard,
   TrustCard,
@@ -231,6 +232,23 @@ export class CardBroker {
       };
       this.open(card, settle, () => resolve(true), signal);
     });
+  }
+
+  /**
+   * Shows a coordinator's proposal, or an open one as main changed it. No answer from a tab settles it: main takes the
+   * user's Start, and `started` then closes it.
+   */
+  propose(card: ProposalCard): void {
+    this.open(
+      card,
+      () => null,
+      () => undefined,
+    );
+  }
+
+  /** Closes proposal `id`, once main starts its sessions with the briefs `start`. */
+  started(id: string, start: string[]): void {
+    if (this.pending.delete(id)) this.events.onClosed(id, { answer: { start } });
   }
 }
 

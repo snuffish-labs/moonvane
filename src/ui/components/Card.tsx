@@ -7,6 +7,8 @@ export interface Band {
   time: string;
   /** Cards that wait behind this one. */
   more: number;
+  /** Who waits for you, when it isn't Claude itself: a coordinator says so. */
+  who?: string;
 }
 
 /** The band's first line: what it is, and at the right what about and how many more wait. */
@@ -39,7 +41,12 @@ export function Card({ label, ring, band, children }: CardProps) {
     <section className="kd-card" aria-label={label}>
       {band ? (
         <>
-          <BandHead ring="waiting" label="Claude is waiting for you" meta={band.time} more={band.more} />
+          <BandHead
+            ring="waiting"
+            label={`${band.who ?? "Claude"} is waiting for you`}
+            meta={band.time}
+            more={band.more}
+          />
           <h3 className="kd-band-title">{label}</h3>
         </>
       ) : (

@@ -33,8 +33,17 @@ piece of work, or how the sessions are doing.
 2. Press **Coordinate** in the message box. It stays marked while it is on.
 3. Press **Send** (↵). The repository's coordinator opens with your message. If there is none yet, MoonVane starts one.
 
-It runs on Sonnet at low effort, which you can change from the session menu. It doesn't start sessions yet: it says which
-ones it would start, and you start them.
+It runs on Sonnet at low effort, which you can change from the session menu.
+
+When the work splits up, it proposes at most three sessions, each with a brief, a branch and the paths it may change.
+Nothing has started yet:
+
+1. Read the briefs above the card. Press **Edit a brief** (E) to change them, and Esc when you are done.
+2. Press **Start 3 sessions** (⌘↵), in the chat or in Needs you. Each session gets a worktree of its own and starts on its
+   brief, in the mode and on the model you picked on home.
+
+To turn a proposal down, press **Esc** to stop the coordinator, or write what you want instead, which stops it too. When something is in the
+way, such as a branch that already exists, nothing starts and the card says why.
 
 ## With the folder already picked
 

@@ -9,6 +9,7 @@ import {
   mentionId,
   pushWords,
   quickSurfaceReply,
+  summaryOf,
   type Waiting,
   type WaitingPush,
   waitingBuilds,
@@ -32,7 +33,8 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 /**
  * The notice for a card. Buttons only where one press is a whole answer: Allow and Deny on an approval
  * (Always adds a rule, so it stays in the window), a surface with up to four choices, and the options of a card with
- * one single-select question. A trust prompt, several questions or a multi-select question open the window instead.
+ * one single-select question. A trust prompt, a proposal, several questions or a multi-select question open the window
+ * instead.
  */
 function noticeFor(card: Ask): CardNotice {
   // A screen is picked in its session, so its notice only opens the window.
@@ -68,6 +70,15 @@ function noticeFor(card: Ask): CardNotice {
       actions: [],
     };
   }
+  // The briefs are read before Start, so the window answers it.
+  if (card.kind === "proposal") {
+    const names = card.sessions.map((s) => s.name).join(", ");
+    return { cardId: card.id, title: summaryOf(card), body: cut(names, 200), actions: [] };
+  }
+  return questionNotice(card);
+}
+
+function questionNotice(card: Extract<Ask, { kind: "question" }>): CardNotice {
   const [first] = card.questions;
   if (!first) return { cardId: card.id, title: "Claude has a question", body: "", actions: [] };
   const oneTap = card.questions.length === 1 && !first.multiSelect && first.options.length <= MAX_NOTICE_ACTIONS;

@@ -16,7 +16,10 @@ const reply = vi.hoisted(() => ({
   settings: (_m: Record<string, unknown>, s: Record<string, unknown>): Record<string, unknown> | null => s,
 }));
 const mounts = vi.hoisted(() => ({
-  chats: new Map<string, (props: object) => { props: Pick<ComponentProps<typeof ChatColumn>, "onReview" | "empty"> }>(),
+  chats: new Map<
+    string,
+    (props: object) => { props: Pick<ComponentProps<typeof ChatColumn>, "onReview" | "empty" | "placeholder"> }
+  >(),
   /** Each view's way to its Review tab, by session: a mockup's Review changes gives the file. */
   reviews: new Map<string, (path?: string) => void>(),
   folders: new Map<string, string>(),
@@ -71,7 +74,7 @@ vi.mock("../../../src/renderer/session/mount-session-view.js", () => ({
   mountSessionView(
     _el: HTMLElement,
     session: { id: string },
-    chat: (props: object) => { props: Pick<ComponentProps<typeof ChatColumn>, "onReview" | "empty"> },
+    chat: (props: object) => { props: Pick<ComponentProps<typeof ChatColumn>, "onReview" | "empty" | "placeholder"> },
     _starting: unknown,
     onReview: (path?: string) => void,
     cwd: string,
@@ -179,6 +182,18 @@ describe("SessionViews", () => {
       ["2", true, false, "", ""],
       ["3", false, false, "", ""],
     ]);
+  });
+
+  it("asks you to write to the coordinator in a coordinator's message box, and to Claude in any other", async () => {
+    const views = new SessionViews();
+    views.sync([{ ...info("1", "running"), coordinator: { mode: null, model: null } }, info("2", "running")]);
+    views.attach(document.createElement("main"));
+    views.show("1");
+    await flush();
+    views.show("2");
+    await flush();
+    const words = (id: string) => mounts.chats.get(id)?.({}).props.placeholder;
+    expect([words("1"), words("2")]).toEqual(["Write to the coordinator", undefined]);
   });
 
   it("unmounts a session's view when the session leaves the list", async () => {

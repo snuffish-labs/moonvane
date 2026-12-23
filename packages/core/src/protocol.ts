@@ -37,7 +37,25 @@ export type FolderSettings = {
 export type TrustCard = { id: string; kind: "trust"; cwd: string; settings: FolderSettings };
 /** A plan session's first automatic compact, held (plan HO4d): hand off, or let the compact go on. */
 export type CompactCard = { id: string; kind: "compact" };
-export type Card = ApprovalCard | QuestionCard | TrustCard | CompactCard;
+/** A session a coordinator proposes. `owns` says in a line which paths it should keep to: nothing enforces it. */
+export type ProposedSession = { name: string; brief: string; branch: string; owns: string };
+/**
+ * The sessions a coordinator asks to start (decision 0071), each in a worktree of its own of `folder`, in `mode` and on
+ * `model` (null: the user's own). Main makes the card and changes it. No session takes its answer: main does.
+ */
+export type ProposalCard = {
+  id: string;
+  kind: "proposal";
+  folder: string;
+  mode: PermissionMode | null;
+  model: string | null;
+  sessions: ProposedSession[];
+  /** Start was pressed, and main is making the worktrees. */
+  starting?: true;
+  /** Why the last Start started nothing. */
+  problem?: string;
+};
+export type Card = ApprovalCard | QuestionCard | TrustCard | CompactCard | ProposalCard;
 
 export type ApprovalAnswer = { decision: "allow" | "always" | "deny"; note?: string };
 export type QuestionAnswer = { answers: Record<string, string>; annotations?: Record<string, { notes?: string }> };
@@ -45,7 +63,9 @@ export type QuestionAnswer = { answers: Record<string, string>; annotations?: Re
 export type TrustAnswer = { trusted: boolean; remember?: boolean };
 /** `compact`: let the next automatic compact go through; false hands off instead (the window opens the sheet). */
 export type CompactAnswer = { compact: boolean };
-export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer | CompactAnswer;
+/** `start`: the brief each proposed session starts with, in the card's order, as the user left it. */
+export type StartAnswer = { start: string[] };
+export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer | CompactAnswer | StartAnswer;
 /** How a card closed: with the answer the session took, or cancelled (interrupted, stopped, its tab lost) and why. */
 export type CardOutcome = { answer: CardAnswer } | { cancelled: string };
 /** How a screen closed: sent with the user's picks, replaced by a newer screen, or cancelled. */
@@ -98,7 +118,10 @@ export type HostMsg =
   | { type: "coordinate"; ask: number; call: CoordinateCall };
 
 /** What a coordinator's tools ask main (decision 0071), by the tool's name. */
-export type CoordinateCall = { tool: "list_sessions" } | { tool: "read_session"; id: string };
+export type CoordinateCall =
+  | { tool: "list_sessions" }
+  | { tool: "read_session"; id: string }
+  | { tool: "start_sessions"; sessions: (ProposedSession & { folder: string })[] };
 
 /** A question Claude wrote as plain text at the end of a turn: the sentence, and when that turn ended (ms since the epoch). */
 export type ChatQuestion = { question: string; at: number };
@@ -140,11 +163,20 @@ export type SurfaceOutcome = {
 /**
  * What MoonVane's main process sends a session host: an answer, a surface reply, a new tab of the session for the
  * window (plan 0d3), whose MessagePort travels with the message and then carries the Hub's own messages as JSON text,
- * what a feed reads, what a coordinator's tool asked for, what MoonVane says to Claude, or `plan` once the session runs a
- * phase of a plan, so it holds its first automatic compact (plan HO4d).
+ * what a feed reads, what a coordinator's tool asked for, a coordinator's proposal and its start, what MoonVane says to
+ * Claude, or `plan` once the session runs a phase of a plan, so it holds its first automatic compact (plan HO4d).
  */
 export type MainMsg =
-  AnswerMsg | SurfaceReplyMsg | FeedMsg | CoordinatedMsg | ContextMsg | SayMsg | { type: "tab" } | { type: "plan" };
+  | AnswerMsg
+  | SurfaceReplyMsg
+  | FeedMsg
+  | CoordinatedMsg
+  | ProposedMsg
+  | StartedMsg
+  | ContextMsg
+  | SayMsg
+  | { type: "tab" }
+  | { type: "plan" };
 /** What Claude should know before its first turn: it joins the conversation, and Claude isn't asked to answer it. */
 export type ContextMsg = { type: "context"; id: string; text: string };
 /** What MoonVane says to a session in the user's place (decision 0073): it starts a turn, after the one that runs. */
@@ -158,6 +190,10 @@ export type CoordinatedMsg = { type: "coordinated"; ask: number } & (
   | { value: Record<string, unknown> }
   | { error: string }
 );
+/** The card for a coordinator's `start_sessions`, its `ask`: a new one, or the open one as it is now. */
+export type ProposedMsg = { type: "proposed"; ask: number; card: ProposalCard };
+/** The user started proposal `id` with these briefs, and nothing can take that back any more: its card closes. */
+export type StartedMsg = { type: "started"; id: string } & StartAnswer;
 /** An answer to an open card, from a notification. */
 export type AnswerMsg = { type: "answer"; id: string; answer: CardAnswer };
 /** A serialized `@moonvane/dsl` reply block sent back to resolve an open blocking surface. */
@@ -208,10 +244,23 @@ function feedAskOf(m: Record<string, unknown>): HostMsg | null {
   return { type: "feed", ask: m.ask, name: m.name };
 }
 
+const isText = (v: unknown): v is string => typeof v === "string";
+
+function wantedSessionOf(v: unknown): (ProposedSession & { folder: string }) | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { name, brief, folder, branch, owns } = v as Record<string, unknown>;
+  const ok = isText(name) && isText(brief) && isText(folder) && isText(branch) && isText(owns);
+  return ok ? { name, brief, folder, branch, owns } : null;
+}
+
 function coordinateCallOf(call: unknown): CoordinateCall | null {
   if (typeof call !== "object" || call === null) return null;
-  const { tool, id } = call as Record<string, unknown>;
+  const { tool, id, sessions } = call as Record<string, unknown>;
   if (tool === "list_sessions") return { tool };
+  if (tool === "start_sessions" && Array.isArray(sessions)) {
+    const wanted = sessions.map(wantedSessionOf).filter((s) => s !== null);
+    return wanted.length === sessions.length ? { tool, sessions: wanted } : null;
+  }
   return tool === "read_session" && typeof id === "string" ? { tool, id } : null;
 }
 
@@ -435,6 +484,23 @@ export function coordinatedMsgOf(data: unknown): CoordinatedMsg | null {
   return { type, ask, value: value as Record<string, unknown> };
 }
 
+/** A coordinator's proposal from main, checked where it enters the host: its shape only, as main made the card. */
+export function proposedMsgOf(data: unknown): ProposedMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, ask, card } = data as Record<string, unknown>;
+  if (type !== "proposed" || typeof ask !== "number" || typeof card !== "object" || card === null) return null;
+  const { id, kind } = card as Record<string, unknown>;
+  return typeof id === "string" && kind === "proposal" ? { type, ask, card: card as ProposalCard } : null;
+}
+
+/** That main started a proposal, checked where it enters the host; null for anything else. */
+export function startedMsgOf(data: unknown): StartedMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, id, start } = data as Record<string, unknown>;
+  if (type !== "started" || typeof id !== "string" || !Array.isArray(start) || !start.every(isText)) return null;
+  return { type, id, start };
+}
+
 /** What main has a session know, checked where it enters the host; null for anything else. */
 export function contextMsgOf(data: unknown): ContextMsg | null {
   if (typeof data !== "object" || data === null) return null;
@@ -552,6 +618,9 @@ export function previewDoc(html: string): string {
     `</head><body>${html}</body></html>`
   );
 }
+
+/** How many of the sessions a coordinator started may be open at a time; one marked done doesn't count. */
+export const OPEN_SESSIONS = 3;
 
 /** The image types Claude takes. */
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;

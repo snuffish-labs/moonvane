@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { PermissionResult, PermissionUpdate } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
 import { CardBroker, sessionRule } from "../src/cards.js";
-import type { Card, CardOutcome } from "../src/protocol.js";
+import type { Card, CardOutcome, ProposalCard } from "../src/protocol.js";
 
 /** A feature's own tools, allowed without a card from its in-process server. */
 const SHOW_SCREEN_TOOL = "mcp__vc__show_screen";
@@ -316,6 +316,33 @@ describe("cards.ts askTrust", () => {
     void b.askTrust("/repo", settings, () => said.push("remembered"));
     b.answer("id-1", { trusted: true, remember: true });
     expect(said).toEqual(["remembered", "closed id-1"]);
+  });
+});
+
+describe("cards.ts proposals", () => {
+  const card: ProposalCard = {
+    id: "p1",
+    kind: "proposal",
+    folder: "/code/shop-web",
+    mode: null,
+    model: null,
+    sessions: [{ name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports/filters" }],
+  };
+
+  it("no answer closes one: it stays, as main last changed it, until main started it", () => {
+    const { b, cards, outcomes } = broker();
+    b.propose(card);
+    for (const answer of [{ start: ["Fix it."] }, { decision: "allow" }, { trusted: true }]) {
+      expect(b.answer("p1", answer)).toBe(false);
+    }
+    const refused: ProposalCard = { ...card, problem: "There is already a branch lanes/4211." };
+    b.propose(refused);
+    expect(cards).toEqual([card, refused]);
+    expect(b.cards()).toEqual([refused]);
+    b.started("p1", ["Fix it, with a test."]);
+    b.started("p1", ["Again"]);
+    expect(b.cards()).toEqual([]);
+    expect(outcomes).toEqual([{ answer: { start: ["Fix it, with a test."] } }]);
   });
 });
 
