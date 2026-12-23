@@ -4,6 +4,7 @@
 import type { Discussion, ItemComment } from "@moonvane/azure-devops/protocol";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
@@ -13,6 +14,7 @@ import { type OpenItem, Person, ReadFailed, ReadOnly, SETTLE_MS, useItem } from 
 import { isOurs } from "../ours.js";
 import { threadKey } from "../place.js";
 import { ageSince, agoSince } from "../when.js";
+import { Earlier, foldedCount } from "./Earlier.js";
 import { dayOf, groupThreads, itemOf, standing, waitsForYou } from "./words.js";
 import "./threads.css";
 
@@ -114,7 +116,7 @@ function Waiting(props: {
   );
 }
 
-/** Keeps a discussion at its end, which is what matters in a long one, until you scroll up. Gives its scroll handler. */
+/** Keeps a discussion at its end, which is what matters in a long one, until you scroll up or `toStart`. */
 function useEnd(said: RefObject<HTMLUListElement | null>, comments: readonly ItemComment[]) {
   const atEnd = useRef(true);
   // How far it could scroll when it was last measured.
@@ -130,15 +132,32 @@ function useEnd(said: RefObject<HTMLUListElement | null>, comments: readonly Ite
     toEnd();
     // A picture makes its comment taller once it has loaded.
     const sizes = new ResizeObserver(toEnd);
-    for (const el of [current, ...current.children]) sizes.observe(el);
-    return () => sizes.disconnect();
+    const observe = () => {
+      for (const el of [current, ...current.children]) sizes.observe(el);
+    };
+    observe();
+    // The earlier comments unfold, and what Claude says of them comes and goes.
+    const rows = new MutationObserver(() => {
+      observe();
+      toEnd();
+    });
+    rows.observe(current, { childList: true });
+    return () => {
+      sizes.disconnect();
+      rows.disconnect();
+    };
   }, [said, comments]);
-  return () => {
+  const toStart = () => {
+    atEnd.current = false;
+    if (said.current) said.current.scrollTop = 0;
+  };
+  const onScroll = () => {
     const { current } = said;
     // The browser scrolls too, to keep its place as the text wraps anew; the observer follows that.
     if (current && current.scrollHeight - current.clientHeight === most.current)
       atEnd.current = most.current - current.scrollTop < 2;
   };
+  return { toStart, onScroll };
 }
 
 function Picked(props: {
@@ -159,13 +178,22 @@ function Picked(props: {
   /** A read no longer has it. */
   gone: boolean;
 }) {
-  const { thread, now, onOpen, onSetAside, onRest, said, items } = props;
-  const atEnd = useEnd(said, thread.comments);
+  const { thread, now, onSetAside, onRest, said, items } = props;
+  const { toStart, onScroll } = useEnd(said, thread.comments);
   // Its people, whom a reply can name, and whether you may write to it.
   const read = useItem(thread, items, SETTLE_MS, props.readAt);
   const { item, again } = read;
   const waits = waitsForYou(thread);
   const drafted = isDrafted(props.drafting.draft);
+  const [open, setOpen] = useState(false);
+  const { comments } = thread;
+  const folded = foldedCount(comments, waits ? thread.comment.id : null);
+  const [first, ...rest] = comments.slice(0, folded);
+  const onOpen = () => {
+    flushSync(() => setOpen(!open));
+    // What you asked for starts at the top.
+    if (!open) toStart();
+  };
   return (
     // Once the press is over, wherever it ends: focus that moves as it starts would undo the marking of text.
     <section
@@ -190,15 +218,16 @@ function Picked(props: {
             Put back
           </Button>
         )}
-        <Button variant="secondary" kbd="↵" onClick={onOpen}>
+        <Button variant="secondary" kbd="↵" onClick={props.onOpen}>
           Open the item
         </Button>
       </header>
       {item?.readOnly && <ReadOnly what={item.readOnly} onSettings={props.onSettings} />}
       <ReadFailed shown={read} now={now} keyed={false} />
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so it can take the focus. */}
-      <ul ref={said} className="kd-thread-comments" aria-label="Discussion" tabIndex={0} onScroll={atEnd}>
-        {thread.comments.map((c) =>
+      <ul ref={said} className="kd-thread-comments" aria-label="Discussion" tabIndex={0} onScroll={onScroll}>
+        {first && <Earlier comments={[first, ...rest]} {...{ open, onOpen, now, item, items }} root={props.root} />}
+        {(open ? comments : comments.slice(folded)).map((c) =>
           waits && c.id === thread.comment.id ? (
             <Waiting key={c.id} thread={thread} comment={c} now={now} onNotNow={drafted ? null : onSetAside} />
           ) : (
