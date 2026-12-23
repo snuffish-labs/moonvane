@@ -13,9 +13,11 @@ export function fileNameCut(name: string): number {
  * what is after it stays whole. `after` stands behind the name, and only while the whole name fits beside it.
  */
 export function CutName({ name, cut, after }: { name: string; cut: number; after?: ReactNode }) {
+  const inTwo = cut > 0 && cut < name.length;
   return (
     <span ref={closeGap} className="kd-cut">
-      <span className="kd-cut-name">
+      {/* As one thing with a name: a screen reader would say its two parts as two words. */}
+      <span className="kd-cut-name" {...(inTwo && { role: "img", "aria-label": name })}>
         {cut > 0 && <span className="kd-cut-start">{name.slice(0, cut)}</span>}
         {cut < name.length && <span className="kd-cut-end">{name.slice(cut)}</span>}
       </span>

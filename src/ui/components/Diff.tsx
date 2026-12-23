@@ -93,22 +93,30 @@ interface FileRowProps {
 /** A modified file has no letter: most are, so it would say nothing. */
 const LETTER = { added: "A", deleted: "D", modified: "", renamed: "R" } as const;
 
-const count = (n: number, one: string, many = `${one}s`) => (n === 0 ? "" : `${n} ${n === 1 ? one : many}`);
-const listed = (parts: string[]) => parts.filter((part) => part !== "").join(", ");
+/** What is on a file: Claude's Spark when it suggests a comment, and how many comments there are. */
+function FileMarks({ suggested, comments }: { suggested: boolean; comments: number }) {
+  const talk = comments === 1 ? "1 comment" : `${comments} comments`;
+  const says = [suggested && "Claude suggests a comment", comments > 0 && talk].filter(Boolean).join(", ");
+  if (says === "") return null;
+  return (
+    <span className="kd-file-marks" title={says} role="img" aria-label={says}>
+      {suggested && <Spark size={12} />}
+      {comments > 0 && (
+        <span className="kd-file-talk">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2.5 3h11v8H7.5l-3 2.5V11h-2z" />
+          </svg>
+          {comments}
+        </span>
+      )}
+    </span>
+  );
+}
 
 /** One file of a review's list: its viewed ring, its name, then in columns at the right what is on it and how it changed. */
 export function FileRow(props: FileRowProps) {
   const { status, name, oldName, path, title, adds, dels, viewed, changed, suggested = false, comments } = props;
   const { onToggleViewed, onPick } = props;
-  const marks = listed([suggested ? "Claude suggests a comment" : "", count(comments, "comment")]);
-  // The row in words. On screen what stands after the name is signs, which are hidden from a screen reader.
-  const says = listed([
-    name,
-    oldName ? `renamed from ${oldName}` : status,
-    marks,
-    count(adds, "line added", "lines added"),
-    count(dels, "line removed", "lines removed"),
-  ]);
   return (
     <div className="kd-file" data-status={status} data-viewed={viewed || undefined}>
       <span className="kd-file-viewed">
@@ -121,36 +129,24 @@ export function FileRow(props: FileRowProps) {
         />
         <StatusRing state={viewed ? "done" : changed ? "waiting" : "idle"} size={12} />
       </span>
-      <button type="button" className="kd-file-go" aria-label={says} title={title} onClick={onPick}>
+      <button type="button" className="kd-file-go" title={title} onClick={onPick}>
         <CutName
           name={name}
           cut={fileNameCut(name)}
           after={
             oldName && (
-              <span className="kd-file-from" aria-hidden="true">
+              <span className="kd-file-from" role="img" aria-label={`renamed from ${oldName}`}>
                 ← {oldName}
               </span>
             )
           }
         />
-        {marks && (
-          <span className="kd-file-marks" title={marks} aria-hidden="true">
-            {suggested && <Spark size={12} />}
-            {comments > 0 && (
-              <span className="kd-file-talk">
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M2.5 3h11v8H7.5l-3 2.5V11h-2z" />
-                </svg>
-                {comments}
-              </span>
-            )}
-          </span>
-        )}
-        <span className="kd-file-counts" aria-hidden="true">
+        <FileMarks suggested={suggested} comments={comments} />
+        <span className="kd-file-counts">
           {adds > 0 && <span data-kind="add">+{adds}</span>}
           {dels > 0 && <span data-kind="del">−{dels}</span>}
         </span>
-        <span className="kd-file-status" title={status} aria-hidden="true">
+        <span className="kd-file-status" title={status} role="img" aria-label={status}>
           {LETTER[status]}
         </span>
       </button>

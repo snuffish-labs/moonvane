@@ -16,14 +16,12 @@ function generatedLine(files: FileDiff[]): string {
   return `Generated · ${plural(files.length, "file")} · ${plural(lines, "line")}`;
 }
 
-type Head = { says: ReactNode; name?: string; title?: string; end?: string };
-
-/** What a row that holds others says, its name where that is cut in two on screen, and what stands at its end. */
-function headOf(row: Holder, isViewed: (f: FileDiff) => boolean): Head {
+/** What a row that holds others says, and what stands at its end. */
+function headOf(row: Holder, isViewed: (f: FileDiff) => boolean): { says: ReactNode; title?: string; end?: string } {
   if (row.kind === "folder") {
     const { name, path } = row.folder;
     // The folder its files are in stays; the ones over it give way.
-    return { says: <CutName name={name} cut={name.lastIndexOf("/") + 1} />, name, title: path };
+    return { says: <CutName name={name} cut={name.lastIndexOf("/") + 1} />, title: path };
   }
   if (row.kind === "generated")
     return {
@@ -92,16 +90,9 @@ export function FileTree(props: Props) {
     return around ? around(f, row) : row;
   };
   const holder = (row: Holder) => {
-    const { says, name, title, end } = headOf(row, isViewed);
+    const { says, title, end } = headOf(row, isViewed);
     return (
-      <button
-        type="button"
-        className="kd-tree-head"
-        aria-label={name}
-        title={title}
-        aria-expanded={row.open}
-        onClick={() => onTurn(row)}
-      >
+      <button type="button" className="kd-tree-head" title={title} aria-expanded={row.open} onClick={() => onTurn(row)}>
         <Chevron open={row.open} />
         {says}
         {end && <span className="kd-tree-end">{end}</span>}

@@ -84,12 +84,11 @@ describe("a file's row", () => {
   it("says all of it in words to a screen reader, with the name in one piece", () => {
     const path = "src/UpdateHarvestParametersEndpoint.cs";
     const { unmount } = show(file(path), { suggested: new Set([path]), comments: new Map([[path, 1]]) });
-    const said =
-      "UpdateHarvestParametersEndpoint.cs, modified, Claude suggests a comment, 1 comment, 2 lines added, 1 line removed";
+    const said = /^UpdateHarvestParametersEndpoint\.cs ?Claude suggests a comment, 1 comment ?\+2 ?−1 ?modified$/;
     expect(screen.getByRole("button", { name: said })).toBeTruthy();
     unmount();
     show(file("src/rooms/New.cs", { status: "renamed", oldPath: "src/rooms/Old.cs", added: 0, removed: 0 }));
-    expect(screen.getByRole("button", { name: "New.cs, renamed from Old.cs" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^New\.cs ?renamed from Old\.cs/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "src/rooms" })).toBeTruthy();
   });
 });
