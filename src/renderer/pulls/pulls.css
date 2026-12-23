@@ -536,6 +536,7 @@
 }
 /* Claude's suggested order or the folders, over the files. */
 .kd-pull-walk-order {
+  flex: none;
   align-self: flex-start;
 }
 .kd-pull-walk-order > .kd-review-scope {

@@ -386,6 +386,14 @@ describe.each([
     const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(issues.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 
+    // A list longer than the column leaves the switch over it whole.
+    const scope = walk.getByRole("group", { name: "Order of the files" });
+    const tall = (await scope.boundingBox())?.height;
+    await page.setViewportSize({ width: 1440, height: 420 });
+    expect((await scope.boundingBox())?.height).toBe(tall);
+    await page.screenshot({ path: resolve(shots, `review-folders-short-${mode}.png`) });
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     // At the narrowest the list goes, the switch and the counts still fit.
     await page.evaluate(() => localStorage.setItem("moonvane.size.review-files", "220"));
     await page.reload();
