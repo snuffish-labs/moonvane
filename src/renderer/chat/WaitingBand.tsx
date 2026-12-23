@@ -27,6 +27,8 @@ interface WaitingBandProps {
   onReview: () => void;
   /** The session is the shown one, so a proposal's keys act from anywhere in the window. */
   keys?: boolean;
+  /** The oldest one is answered in Needs you, where you can still undo it. */
+  held?: boolean;
   /** A held compact's Hand off, for the card with this id. */
   onHandOff: (id: string) => void;
   /** Phase done, or a pull request to follow, for when no card waits: a card stops Claude, so it goes first. */
@@ -47,6 +49,7 @@ function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card })
         onHandOff={() => on.onHandOff(card.id)}
         // The other cards' keys in the chat are the message box's too.
         keys={card.kind === "proposal" && on.keys === true}
+        held={on.held}
       />
     </div>
   );

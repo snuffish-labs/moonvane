@@ -42,8 +42,11 @@ type CoordinatorsDeps = {
 /** A session that was started, in the worktree `folder`; or why it didn't run, though its row and worktree are there. */
 type StartedSession = { name: string; folder: string; branch: string } & ({ id: string } | { error: string });
 
+/** What answers one call of a coordinator's tools. */
+type Reply = (answer: { value: Record<string, unknown> } | { error: string }) => void;
+
 /** A coordinator's `start_sessions` call `ask`, which waits for the user, and its card as they see it. */
-type Proposal = { ask: number; card: ProposalCard };
+type Proposal = { ask: number; card: ProposalCard; reply: Reply };
 
 const NOTHING_STARTED = "The person stopped you, so nothing started.";
 
@@ -113,6 +116,8 @@ export class Coordinators {
   #deps: CoordinatorsDeps;
   /** The proposal of each coordinator that waits for one, by the coordinator's id. Only `startProposal` starts any. */
   #proposals = new Map<string, Proposal>();
+  /** How many processes of each coordinator have ended: the next one counts its calls from 1 again. */
+  #ended = new Map<string, number>();
 
   constructor(deps: CoordinatorsDeps) {
     this.#deps = deps;
@@ -168,28 +173,34 @@ export class Coordinators {
 
   /** Proposal `cardId` of coordinator `id` was cancelled, or with no `cardId` its process ended: nothing starts. */
   drop(id: string, cardId?: string): void {
+    if (cardId === undefined) this.#ended.set(id, this.#endedOf(id) + 1);
     const proposal = this.#proposals.get(id);
     if (!proposal || (cardId !== undefined && proposal.card.id !== cardId)) return;
     this.#proposals.delete(id);
     // One whose worktrees are being made answers once they are gone again.
-    if (!proposal.card.starting) this.#answer(id, proposal.ask, { error: NOTHING_STARTED });
+    if (!proposal.card.starting) proposal.reply({ error: NOTHING_STARTED });
   }
 
   /** Answers call `ask` of session `id`, with why when it can't. A proposal's waits for the user, with its card open. */
   async answer(id: string, ask: number, call: CoordinateCall): Promise<void> {
+    const ended = this.#endedOf(id);
+    const reply: Reply = (answer) => {
+      // The process that asked is gone, and call `ask` of the one in its place is another.
+      if (this.#endedOf(id) === ended) this.#sessions().send(id, { type: "coordinated", ask, ...answer });
+    };
     try {
-      if (call.tool === "start_sessions") this.#propose(id, ask, call.sessions);
-      else this.#answer(id, ask, { value: await this.#call(id, call) });
+      if (call.tool === "start_sessions") this.#propose(id, { ask, reply }, call.sessions);
+      else reply({ value: await this.#call(id, call) });
     } catch (err) {
-      this.#answer(id, ask, { error: errorOf(err) });
+      reply({ error: errorOf(err) });
     }
   }
 
-  #answer(id: string, ask: number, answer: { value: Record<string, unknown> } | { error: string }): void {
-    this.#sessions().send(id, { type: "coordinated", ask, ...answer });
+  #endedOf(id: string): number {
+    return this.#ended.get(id) ?? 0;
   }
 
-  #propose(id: string, ask: number, wanted: readonly (ProposedSession & { folder: string })[]): void {
+  #propose(id: string, asked: Omit<Proposal, "card">, wanted: readonly (ProposedSession & { folder: string })[]): void {
     const { cwd, coordinator } = this.#coordinator(id);
     if (this.#proposals.has(id)) throw new Error("You already have a proposal that waits for the person.");
     if (wanted.length === 0) throw new Error("A proposal needs a session.");
@@ -201,7 +212,7 @@ export class Coordinators {
     }
     const sessions = wanted.map(({ folder: _, ...session }) => session);
     const card: ProposalCard = { id: randomUUID(), kind: "proposal", folder: cwd, ...coordinator, sessions };
-    const proposal = { ask, card };
+    const proposal = { ...asked, card };
     this.#proposals.set(id, proposal);
     this.#show(id, proposal);
   }
@@ -241,7 +252,7 @@ export class Coordinators {
       });
     } catch (err) {
       if (dropped()) {
-        this.#answer(id, proposal.ask, { error: errorOf(err) });
+        proposal.reply({ error: errorOf(err) });
         return;
       }
       proposal.card = { ...card, problem: errorOf(err) };
@@ -257,7 +268,7 @@ export class Coordinators {
         return folder === undefined ? [] : [this.#startIn(id, folder, session)];
       }),
     );
-    this.#answer(id, proposal.ask, { value: { sessions } });
+    proposal.reply({ value: { sessions } });
   }
 
   async #startIn(id: string, folder: string, session: ProposedSession): Promise<StartedSession> {

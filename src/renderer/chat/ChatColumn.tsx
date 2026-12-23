@@ -18,6 +18,11 @@ import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
 import { WaitingBand } from "./WaitingBand.js";
 import { waitsFor } from "./waiting.js";
 
+/** Tells since when each of the session's cards waits, and which are answered in Needs you and still held there. */
+export type WatchWaits = (fn: (since: ReadonlyMap<string, number>, held: ReadonlySet<string>) => void) => () => void;
+
+const NO_WAITS = { since: new Map<string, number>(), held: new Set<string>() };
+
 /** What your side of a turn that waits on you says; null while nothing waits. */
 function waitOf(props: ChatSlotProps, since: number | undefined) {
   if (!props.busy || props.working) return null;
@@ -57,7 +62,7 @@ export function ChatColumn(
     /** Main's checks of the session's phases, for its Phase done card (HO2c); returns an unsubscribe. */
     watchPhases: (fn: (done: PhaseDone | null) => void) => () => void;
     /** When each of the session's cards started to wait, by card id, now and on each change; returns an unsubscribe. */
-    watchWaits: (fn: (since: ReadonlyMap<string, number>) => void) => () => void;
+    watchWaits: WatchWaits;
     /** What to do to the session's work item when its pull request opens or is merged (plan DO16). */
     follow: FollowSource;
     /** The Phase done card's Write the handoff: the handoff sheet, as Hand off (⇧⌘H) opens it. */
@@ -75,13 +80,13 @@ export function ChatColumn(
   const { busy, messages, stop, handoff, sessionId, onOpenFile, watchWaits } = props;
   const titles = useMemo(() => surfaceTitles(messages), [messages]);
   const agentCalls = useMemo(() => subagentCalls(messages), [messages]);
-  const [waits, setWaits] = useState<ReadonlyMap<string, number>>(new Map());
-  useEffect(() => watchWaits(setWaits), [watchWaits]);
+  const [waits, setWaits] = useState<{ since: ReadonlyMap<string, number>; held: ReadonlySet<string> }>(NO_WAITS);
+  useEffect(() => watchWaits((since, held) => setWaits({ since, held })), [watchWaits]);
   const { phase, putAway } = usePhaseDone(props.watchPhases);
   const following = useFollow(props.follow);
   const after = afterCards(phase, following);
   const [oldest] = props.cards;
-  const since = oldest && waits.get(oldest.id);
+  const since = oldest && waits.since.get(oldest.id);
   // Remounting the turn for each Ask phase N starts it on an empty question.
   const [asking, setAsking] = useState<number | null>(null);
   const [stageSession, setStageSession] = useState<string | null>(null);
@@ -160,6 +165,7 @@ export function ChatColumn(
         answer={props.answer}
         onReview={props.onReview}
         keys={props.visible}
+        held={oldest !== undefined && waits.held.has(oldest.id)}
         childId={after}
         onHandOff={(id) => {
           props.answer(id, { compact: false });

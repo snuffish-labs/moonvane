@@ -100,6 +100,13 @@ describe("a coordinator's proposal", () => {
     press({ key: "Escape" }, box);
     expect(stop).not.toHaveBeenCalled();
     expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+    // As the button says, also with the focus elsewhere.
+    fireEvent.click(button(/^Edit a brief/));
+    press({ key: "Escape" }, screen.getByRole("list"));
+    expect(stop).not.toHaveBeenCalled();
+    expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+    press({ key: "Escape" }, screen.getByRole("list"));
+    expect(stop).toHaveBeenCalledTimes(1);
     fireEvent.click(button(/^Edit a brief/));
     press(enter, screen.getByRole("textbox", { name: "#4215 Report export" }));
     expect(answer.mock.calls).toEqual([[card.id, { start: ["Fix it, with a test.", "Add a PDF export."] }]]);

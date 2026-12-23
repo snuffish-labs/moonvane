@@ -279,6 +279,8 @@ export function CardView(props: {
   onReview?: () => void;
   /** Needs you's keys from anywhere in the window: ⌘↵ answers, and a question takes 1–9 and ⇧R too, a proposal E. */
   keys?: boolean;
+  /** The chat's: a proposal started from Needs you, which holds it so you can undo it. */
+  held?: boolean | undefined;
   /** Needs you's: the answers' row of a question or a proposal also holds Skip and Open. */
   onSkip?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
@@ -317,6 +319,7 @@ export function CardView(props: {
       <Proposal
         card={card}
         keys={props.keys ?? false}
+        held={props.held ?? false}
         onStart={(a) => answer(card.id, a)}
         onSkip={props.onSkip}
         onOpen={props.onOpen}

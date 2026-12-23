@@ -238,6 +238,18 @@ describe("starting a session", () => {
     expect(next.getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("starts the next session where the coordinator works, not in the worktree of one of its sessions", async () => {
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    const lane = info("c", { startedBy: "b" });
+    const start = vi.fn(async () => "b");
+    await open({ sessions: [coordinator, lane] }, { start });
+    await act(async () => void fireEvent.click(row("Session c")));
+    await press("n", { ctrlKey: true });
+    fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Fix the footer" } });
+    await click(/^Send/, await newSession());
+    expect(start).toHaveBeenCalledExactlyOnceWith("/work/b", undefined, undefined, undefined, false);
+  });
+
   it("has no Review and no Hand off on a coordinator, also when another session's Review tab was open", async () => {
     const write = vi.fn(() => new Promise<never>(() => undefined));
     const coordinator = info("b", { coordinator: { mode: null, model: null } });

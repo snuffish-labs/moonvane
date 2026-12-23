@@ -395,6 +395,19 @@ describe("a proposal", () => {
     expect(c.sessions.list()).toEqual([]);
   });
 
+  it("answers only the process that asked, whose place another took while the worktrees were made", async () => {
+    const c = await coordinator();
+    await c.propose(FILTER);
+    c.press(FILTER.brief);
+    await c.sessions.restart(c.id);
+    await c.worktrees.make([], () => {});
+    expect(c.lanes()).toBe("");
+    // The new one counts its calls from the start, so call 3 would be another of its.
+    expect(c.heard()).toEqual([]);
+    await c.coordinators.answer(c.id, 3, { tool: "list_sessions" });
+    expect(c.heard()).toMatchObject([{ type: "coordinated", ask: 3, value: { sessions: [] } }]);
+  });
+
   it("goes on when one of its sessions doesn't start: its row stays, and it gets its brief once it runs", async () => {
     const c = await coordinator();
     c.broken.add("lanes-4211-date-filter");

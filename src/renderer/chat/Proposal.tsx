@@ -1,7 +1,7 @@
 // The sessions a coordinator proposes: the list under its words, and the card that waits for Start (board CO-proposes).
 
 import type { ProposalCard, StartAnswer } from "@moonvane/core/protocol";
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type Ref, useEffect, useRef, useState } from "react";
 import { startWords } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
@@ -64,8 +64,15 @@ function Terms({ card }: { card: ProposalCard }) {
 }
 
 /** Each brief in a text box; `onDone` is Esc's, and `onStart` ⌘↵'s, which starts from a box too. */
-function Briefs(props: { card: ProposalCard; mac: boolean; onStart: () => void; onDone: () => void }) {
-  const { card, mac } = props;
+function Briefs(props: {
+  card: ProposalCard;
+  mac: boolean;
+  /** They are on their way, so they stay as they are. */
+  going: boolean;
+  onStart: () => void;
+  onDone: () => void;
+}) {
+  const { card, mac, going } = props;
   const [briefs, setBrief] = useBriefs(card);
   const onKeyDown = (e: ReactKeyboardEvent) => {
     const starts = windowKey(e.nativeEvent, mac) === "enter";
@@ -83,13 +90,28 @@ function Briefs(props: { card: ProposalCard; mac: boolean; onStart: () => void; 
       <textarea
         // biome-ignore lint/a11y/noAutofocus: you just pressed Edit a brief to write in it.
         autoFocus={i === 0}
-        disabled={card.starting === true}
+        readOnly={going}
         value={briefs[i] ?? ""}
         onChange={(e) => setBrief(i, e.target.value)}
         onKeyDown={onKeyDown}
       />
     </label>
   ));
+}
+
+/** Esc from anywhere in the window while `on`, before the message box takes it to stop the turn. */
+function useDoneKey(on: boolean, onDone: () => void) {
+  useEffect(() => {
+    if (!on) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || sheetOpen()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onDone();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [on, onDone]);
 }
 
 /** E, wherever keys act, while `on`. */
@@ -107,6 +129,49 @@ function useEditKey(on: boolean, onEdit: () => void) {
   }, [on, onEdit]);
 }
 
+/** Edit a brief at the left and Start last, with Needs you's own between them. */
+function Answers(props: {
+  card: ProposalCard;
+  keys: boolean;
+  mac: boolean;
+  editing: boolean;
+  going: boolean;
+  ready: boolean;
+  edit: Ref<HTMLButtonElement>;
+  onEdit: () => void;
+  onStart: () => void;
+  onSkip: (() => void) | undefined;
+  onOpen: (() => void) | undefined;
+}) {
+  const { card, keys, mac, editing, going, ready, edit, onSkip, onOpen } = props;
+  return (
+    <footer className="kd-card-actions kd-proposal-actions">
+      <Button
+        ref={edit}
+        variant="quiet"
+        {...(keys ? { kbd: editing ? "Esc" : "E" } : {})}
+        disabled={going && !editing}
+        onClick={props.onEdit}
+      >
+        {editing ? "Done editing" : "Edit a brief"}
+      </Button>
+      {onOpen && (
+        <Button variant="quiet" kbd="↵" onClick={onOpen}>
+          Open
+        </Button>
+      )}
+      {onSkip && (
+        <Button variant="secondary" kbd="S" onClick={onSkip}>
+          Skip
+        </Button>
+      )}
+      <Button variant="primary" {...(keys ? { kbd: modKey(mac, "↵") } : {})} disabled={!ready} onClick={props.onStart}>
+        {startWords(card)}
+      </Button>
+    </footer>
+  );
+}
+
 /**
  * A coordinator's proposal: Start starts what the card shows, edited briefs and all. It has no Deny: stopping the
  * coordinator's turn says no. The chat lists the sessions in the turn above its band; anywhere else the card does.
@@ -116,23 +181,30 @@ export function Proposal(props: {
   onStart: (answer: StartAnswer) => void;
   /** E and ⌘↵ from anywhere in the window. */
   keys: boolean;
+  /** Started from Needs you, which still holds it so you can undo it: what would start doesn't change here. */
+  held: boolean;
   /** Needs you's Skip and Open, in the answers' row. */
   onSkip?: (() => void) | undefined;
   onOpen?: (() => void) | undefined;
   band?: Band | undefined;
   mac?: boolean | undefined;
 }) {
-  const { card, keys, onSkip, onOpen, band, mac = isMac() } = props;
+  const { card, keys, held, onSkip, onOpen, band, mac = isMac() } = props;
   const [briefs] = useBriefs(card);
   const [editing, setEditing] = useState(false);
   const edit = useRef<HTMLButtonElement>(null);
-  const ready = !card.starting && briefs.every((b) => b.trim() !== "");
+  const going = card.starting === true || held;
+  const ready = !going && briefs.every((b) => b.trim() !== "");
   const start = () => {
     if (ready) props.onStart({ start: [...briefs] });
   };
-  const toggle = () => setEditing(!editing);
+  const done = () => {
+    setEditing(false);
+    edit.current?.focus();
+  };
   useAnswerKey(keys && ready, mac, start);
-  useEditKey(keys && !card.starting, toggle);
+  useEditKey(keys && !going && !editing, () => setEditing(true));
+  useDoneKey(keys && editing, done);
   return (
     <Card label={`${startWords(card)}?`} ring="waiting" band={band && { ...band, who: "The coordinator" }}>
       {card.problem && (
@@ -141,42 +213,17 @@ export function Proposal(props: {
         </p>
       )}
       {!band && !editing && <ProposedSessions card={card} />}
-      {editing && (
-        <Briefs
-          card={card}
-          mac={mac}
-          onStart={start}
-          onDone={() => {
-            setEditing(false);
-            edit.current?.focus();
-          }}
-        />
+      {editing && <Briefs card={card} mac={mac} going={going} onStart={start} onDone={done} />}
+      {held ? (
+        <p className="kd-card-note">You started this from Needs you, where you can still undo it.</p>
+      ) : (
+        <Terms card={card} />
       )}
-      <Terms card={card} />
-      <footer className="kd-card-actions kd-proposal-actions">
-        <Button
-          ref={edit}
-          variant="quiet"
-          {...(keys ? { kbd: editing ? "Esc" : "E" } : {})}
-          disabled={card.starting === true}
-          onClick={toggle}
-        >
-          {editing ? "Done editing" : "Edit a brief"}
-        </Button>
-        {onOpen && (
-          <Button variant="quiet" kbd="↵" onClick={onOpen}>
-            Open
-          </Button>
-        )}
-        {onSkip && (
-          <Button variant="secondary" kbd="S" onClick={onSkip}>
-            Skip
-          </Button>
-        )}
-        <Button variant="primary" {...(keys ? { kbd: modKey(mac, "↵") } : {})} disabled={!ready} onClick={start}>
-          {startWords(card)}
-        </Button>
-      </footer>
+      <Answers
+        {...{ card, keys, mac, editing, going, ready, edit, onSkip, onOpen }}
+        onEdit={editing ? done : () => setEditing(true)}
+        onStart={start}
+      />
     </Card>
   );
 }
