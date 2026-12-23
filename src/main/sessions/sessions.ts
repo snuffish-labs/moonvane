@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import type { BranchNews, Pull, PullEnd, ReviewPush, Unpushed, WorkItemKey } from "@moonvane/azure-devops/protocol";
 import { type HostMsg, hostMsgOf, type MainMsg, type PermissionMode } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
+import type { Checked } from "../../shared/test-runs.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 
 /**
@@ -87,6 +88,8 @@ export type SessionInfo = {
   unpushed?: Unpushed | null;
   /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
   workLeft?: Unpushed | null;
+  /** How a done session's work was checked, read from its transcript; null when it edited nothing or that can't be read, absent until it is read. */
+  checked?: Checked | null;
   /** The work item it was started from, kept across restarts and launches; absent for any other session. */
   item?: SessionItem;
 };
@@ -498,7 +501,7 @@ export class Sessions {
     entry.telling = null;
     entry.head = news.head;
     if (news.push && !entry.info.ended) {
-      const { done: _, ...info } = entry.info;
+      const { done: _, checked: _how, ...info } = entry.info;
       entry.info = { ...info, push: news.push };
     }
     this.changed();
@@ -572,7 +575,7 @@ export class Sessions {
   /** Mark done (⌘D) and Mark not done: whether the session's work is finished. It keeps running either way. */
   markDone(id: string, done: boolean): void {
     const entry = this.entry(id);
-    const { done: _old, doneByClaude: _by, push: _seen, ...info } = entry.info;
+    const { done: _old, doneByClaude: _by, checked: _how, push: _seen, ...info } = entry.info;
     entry.claimed = false;
     entry.info = { ...info, ...marked(done) };
     this.changed();
@@ -632,7 +635,7 @@ export class Sessions {
   /** Claude has work again, so what it said of the work before no longer holds. */
   private onWork(entry: Entry): void {
     entry.claimed = false;
-    const { done: _, doneByClaude, ...info } = entry.info;
+    const { done: _, doneByClaude, checked: _how, ...info } = entry.info;
     if (doneByClaude === undefined) return;
     entry.info = info;
     this.changed();
@@ -649,6 +652,14 @@ export class Sessions {
       changed = true;
     }
     if (changed) this.changed();
+  }
+
+  /** Notes on a done session how its work was checked; a session no longer done, or gone, is left be. */
+  noteChecked(id: string, checked: Checked | null): void {
+    const entry = this.entries.get(id);
+    if (!entry?.info.done || JSON.stringify(entry.info.checked) === JSON.stringify(checked)) return;
+    entry.info = { ...entry.info, checked };
+    this.changed();
   }
 
   /** Finish review sent the review of `pull`: its session, if it has one, is marked done until the next push. */

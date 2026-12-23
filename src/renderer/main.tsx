@@ -581,6 +581,8 @@ function useRows(
         stopped: s.info.state !== "running",
         starting: s.starting,
         ...(s.info.item && { item: s.info.item }),
+        // A card, a screen or a turn in a done session shows instead of Done, and so instead of how it was checked.
+        ...(s.info.checked && s.status === "Done" && { checked: s.info.checked }),
         // Once its pull request ended, the status line says it in words.
         ...(s.info.workLeft !== undefined && !s.info.ended && { workLeft: s.info.workLeft }),
       };

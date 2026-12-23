@@ -340,6 +340,34 @@
 .kd-session-status[data-wrap] {
   white-space: normal;
 }
+/* How a done session's work was checked: a tick or a cross, then the words, in the colour of what they say. */
+.kd-session-status[data-checked="none"],
+.kd-session-status[data-checked="none"] > svg {
+  color: var(--waiting);
+}
+.kd-session-status[data-checked="passed"],
+.kd-session-status[data-checked="passed"] > svg {
+  color: var(--done);
+}
+.kd-session-status[data-checked="failed"],
+.kd-session-status[data-checked="failed"] > svg {
+  color: var(--error);
+}
+/* The words wrap beside the mark, not under it; the mark is as high as a line, so it sits in the middle of the first. */
+.kd-session-status[data-checked] {
+  display: flex;
+  gap: var(--space-1);
+}
+.kd-session-status[data-checked] > svg {
+  flex: none;
+  width: 1em;
+  height: 1lh;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--stroke-2);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .kd-session-path {
   display: flex;
   gap: var(--space-2);
@@ -370,6 +398,11 @@
 /* --fg-3 never sits on --surface-high. */
 .kd-session:hover .kd-session-path,
 .kd-session[aria-current="true"] .kd-session-path {
+  color: var(--fg-2);
+}
+/* Nor do the words of a check, under 4.5:1 there in Latte: the mark keeps the colour. */
+.kd-session:hover .kd-session-status[data-checked],
+.kd-session[aria-current="true"] .kd-session-status[data-checked] {
   color: var(--fg-2);
 }
 

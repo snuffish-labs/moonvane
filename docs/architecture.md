@@ -212,6 +212,12 @@ isn't. Each time `WorkLeft` has read the folders,
 to commit or push, so a push you make later still marks it. The mark carries its time as `doneByClaude`, and the next
 `work` takes it off ([decision 0063](decisions/0063-a-session-marks-itself-done.md)).
 
+**How a done session was checked.** `DoneChecks` (`src/main/sessions/done-checks.ts`) reads a done session's transcript,
+when it is marked and again after each turn it ends while done, and `Sessions.noteChecked` puts the answer on the list
+for the row. `checkedOf` (`src/main/plans/phase-checks.ts`) says whether a test run started after the last edit that went
+through, and how it ended; only the session's own edit tools and Bash calls count, not a subagent's. The answer isn't
+saved: a launch reads each done session again. A transcript that can't be read is logged, and the row says only Done.
+
 **Folders main accepts.** Main starts a session, runs a plan or reads a folder's settings only in a folder it handed
 the page itself (`KnownFolders` in `src/main/app/shell.ts`): one from the folder picker, a dropped folder, a recent folder,
 one from History or a session's own. Any other path is refused, even one that exists, so a compromised page can't

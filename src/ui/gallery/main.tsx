@@ -1043,6 +1043,26 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           selected={false}
           onSelect={() => undefined}
         />
+        <SessionRow
+          name="Earlier filters"
+          state="done"
+          status="Done"
+          age="1h"
+          path="~/src/moonvane"
+          checked={{ tests: "passed", count: 212 }}
+          selected={false}
+          onSelect={() => undefined}
+        />
+        <SessionRow
+          name="Sidebar counts"
+          state="done"
+          status="Done"
+          age="2h"
+          path="~/src/moonvane"
+          checked={{ tests: "none" }}
+          selected={false}
+          onSelect={() => undefined}
+        />
       </div>
       <h2 className="gallery-caps">MENU</h2>
       <RowMenu

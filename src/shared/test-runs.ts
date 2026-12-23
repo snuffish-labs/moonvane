@@ -30,6 +30,12 @@ const CUT = /^…$/;
 
 export type TestCounts = { passed: number; failed: number };
 
+/**
+ * How a session's work was checked since its last edit: tests ran after it and `count` passed, they ran and their
+ * output doesn't say for sure how they went, the last run failed, or none ran since.
+ */
+export type Checked = { tests: "passed"; count: number } | { tests: "ran" } | { tests: "failed" } | { tests: "none" };
+
 const numberIn = (text: string, word: string) => Number(new RegExp(`(\\d+) ${word}`).exec(text)?.[1] ?? 0);
 
 function countsIn(texts: readonly string[]): TestCounts {
