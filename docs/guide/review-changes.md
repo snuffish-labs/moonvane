@@ -37,7 +37,7 @@ flowchart LR
 The first four leave out what came in from `main` in the meantime, such as by a pull or a merge, and keep the
 session's own work once its pull request is merged and pulled back. They show what changed in the folder, so
 sessions that share a folder show each other's changes, and yours
-([decision 0072](../decisions/0072-review-leaves-out-main.md)).
+([decision 0073](../decisions/0073-review-leaves-out-main.md)).
 
 Untracked files count, and your own staging is left alone ([decision 0009](../decisions/0009-diff-snapshots.md)).
 

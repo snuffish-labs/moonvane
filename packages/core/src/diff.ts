@@ -255,7 +255,7 @@ export async function pointNow(cwd: string): Promise<Point> {
  * What the work in the folder changed since `point`: what changed in it, without what came in from the branch it
  * lands on, such as by a pull. The point is moved over the main line's new commits first, except those that hold
  * work committed in this folder since, so a pull request merged and pulled back still shows
- * ([decision 0072](../../../docs/decisions/0072-review-leaves-out-main.md)).
+ * ([decision 0073](../../../docs/decisions/0073-review-leaves-out-main.md)).
  */
 export async function workSince(cwd: string, point: Point): Promise<FileDiff[]> {
   return diffSince(cwd, await overMain(cwd, point));

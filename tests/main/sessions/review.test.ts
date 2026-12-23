@@ -168,7 +168,8 @@ describe("Reviews", () => {
     expect(generated(await reviews.diff("1", "branch"))).toEqual(["deps.lock"]);
   });
 
-  describe("when main moves", () => {
+  // Each test runs dozens of real git commands, which take longer than the default where other suites run beside it.
+  describe("when main moves", { timeout: 20_000 }, () => {
     /** A clone the session works in, and a colleague's clone that pushes to the same main. */
     function clones() {
       const origin = mkdtempSync(join(tmpdir(), "kladler-origin-"));

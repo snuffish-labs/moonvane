@@ -438,7 +438,7 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 
 The first four, and the row's count, leave out what came in from the main line since that point, such as by a pull:
 core's `workSince` merges main's new commits into the snapshot in git's object store before it diffs, except the
-commits that hold work committed in this folder ([decision 0072](decisions/0072-review-leaves-out-main.md)).
+commits that hold work committed in this folder ([decision 0073](decisions/0073-review-leaves-out-main.md)).
 
 Revert hunk runs `git apply --reverse` for that one hunk on the files, not the index, and fails when the file no
 longer matches. A folder outside git fails only the diff, with git's own message. The git calls are core's

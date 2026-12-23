@@ -1,4 +1,4 @@
-# 0072. Review leaves out what came in from main
+# 0073. Review leaves out what came in from main
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
