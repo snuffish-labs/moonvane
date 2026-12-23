@@ -123,8 +123,9 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | Keys | Does |
 | --- | --- |
 | V | Mark the file viewed |
-| C | Comment on the code selected in the diff, or the lines picked from a line's + |
-| ⇧↑ / ⇧↓ | Pick more lines to comment on, from a line's + |
+| C | Comment on the code selected in the diff, or on the cursor's line |
+| ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select |
+| ⇧↑ / ⇧↓ | Pick more lines from a line's +, in Split |
 | ⌘G | Suggest a change to the new lines, in a comment box |
 | W | Wrap the file's diff lines, or unwrap them |
 | ⌘↵ | Approve the changes |
@@ -132,7 +133,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 
 ## PR review
 
-A teammate's pull request. Its foot lists up to six keys for what has the focus (a suggestion, a diff line's +, the
+A teammate's pull request. Its foot lists up to six keys for what has the focus (a suggestion, the cursor's line, the
 walkthrough, the chapters), ending with `?`, which opens this list.
 
 | Keys | Does |
@@ -142,12 +143,13 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | A | Add the suggestion to your review |
 | E | Edit the suggestion before you add it |
 | X | Discard the suggestion; in Threads, resolve the thread |
-| C | Comment on the code selected in the diff or the lines picked from a line's +, or on Overview's step |
-| ⇧↑ / ⇧↓ | Pick more lines to comment on, from a line's + |
+| C | Comment on the code selected in the diff, on the cursor's line, or on Overview's step |
+| ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select |
+| ⇧↑ / ⇧↓ | Pick more lines from a line's +, in Split |
 | ⌘G | Suggest a change to the new lines, in a comment box |
-| ↵ | Comment on the line, from its +; open the file, from the walkthrough |
+| ↵ | Comment on the selection or the cursor's line; open the file, from the walkthrough |
 | ⌘P | Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:) |
-| ⌘L | Ask Claude about the lines picked in the diff, in a box under them, or with none about the pull request; in that box, ask more |
+| ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more |
 | C | Turn Claude's answer in that box into your comment on the lines |
 | ⌘B | Hide or show the file tree |
 | ⌘\ | Hide or show the context rail |

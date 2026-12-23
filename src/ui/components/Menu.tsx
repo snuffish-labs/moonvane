@@ -51,7 +51,8 @@ const topName = (top: MenuTop) =>
  * 0029), so its Copy, Paste and spelling fixes still work.
  */
 function osMenu(e: MouseEvent<HTMLElement>): boolean {
-  if (e.target instanceof Element && e.target.closest("input, textarea, [contenteditable], a[href], img")) return true;
+  const field = 'input, textarea, [contenteditable]:not([contenteditable="false"], [aria-readonly="true"])';
+  if (e.target instanceof Element && e.target.closest(`${field}, a[href], img`)) return true;
   const selection = window.getSelection();
   return !!selection && selection.toString() !== "" && e.currentTarget.contains(selection.anchorNode);
 }
