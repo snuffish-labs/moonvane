@@ -1008,6 +1008,22 @@ const queue: BridgeData = {
   diffs: [],
 };
 
+/** Needs you with an approval and two questions Claude asked in the chats (board 5A of the While you're away canvas). */
+const askedQueue: BridgeData = {
+  ...queue,
+  sessions: sessions.map((s) => {
+    if (s.id === "3")
+      return { ...s, asked: { question: "Which account may I use as a test?", at: Date.now() - 130 * 60_000 } };
+    if (s.id === "4")
+      return {
+        ...s,
+        asked: { question: "Should the limit be a setting or a constant?", at: Date.now() - 34 * 60_000 },
+      };
+    return s;
+  }),
+  waiting: queue.waiting.slice(1),
+};
+
 /** What a session of the Workspace board says as the window connects to it: its last line. */
 const lastLine = (cwd: string, text: string) => [
   {
@@ -1170,6 +1186,13 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+0"],
     open: (p) => p.getByRole("heading", { name: "Needs you" }).waitFor(),
     data: queue,
+  },
+  {
+    // The sketch of the group alone, beside the whole window.
+    board: "AW-asked",
+    keys: ["Meta+0", "j"],
+    open: (p) => p.getByRole("button", { name: /^Answer/ }).waitFor(),
+    data: askedQueue,
   },
   {
     board: "K-leader",

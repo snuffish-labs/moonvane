@@ -55,7 +55,7 @@ list and walk it with J and K, then press ↵, to open its session. It keeps the
 | ⌘J | Go to the next card that waits, from anywhere in the window |
 | ⌥⌘J | The same from any app, when it is on in Settings › Keyboard |
 | / | Go to the filter chips: All, Questions, Approvals, Screens, DevOps |
-| ↵ | Open the card's session, or a mention's work item |
+| ↵ | Open the card's session, a mention's work item, or the chat a question was asked in |
 | O | Open a failed build's log in Azure DevOps |
 
 ## Mentions on work items
@@ -63,6 +63,16 @@ list and walk it with J and K, then press ↵, to open its session. It keeps the
 When someone mentions you in a work item's discussion in Azure DevOps, the mention stands after the cards. Press ↵ to open
 the item. It leaves the list once you have answered in Azure DevOps, or when you press X for **Not now**. Mentions from
 before you signed in to Azure DevOps are only in the **Threads** tab of [DevOps](see-your-work-in-azure-devops.md).
+
+## Questions Claude asked in the chat
+
+Claude sometimes asks in plain text at the end of a reply instead of with a card. Those questions stand under the cards
+in **Asked in the chat**: the question, its session, when it was asked and how long it has waited. Press ↵ (**Answer**)
+to open the session with the message box focused. The row goes once you send that session a message or archive it, or
+when Claude goes on by itself. These rows are quiet: they aren't in the count, and they never notify you.
+
+![Needs you: an approval, and under it two questions in the group Asked in the chat, the first one open with Answer](images/needs-you-asked.png#gh-dark-mode-only)
+![Needs you: an approval, and under it two questions in the group Asked in the chat, the first one open with Answer](images/needs-you-asked-latte.png#gh-light-mode-only)
 
 ## Failed builds on your branches
 

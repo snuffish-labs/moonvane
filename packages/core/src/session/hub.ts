@@ -12,6 +12,7 @@ import {
   answerMsgOf,
   type Card,
   type CardOutcome,
+  type ChatQuestion,
   type HostMsg,
   type ImageInput,
   READ_ONLY_REASON,
@@ -161,6 +162,8 @@ export class SessionHub {
   private steered: string[] = [];
   /** The tool calls of Claude's step that have no result yet. */
   private openCalls = new Set<string>();
+  /** The question main was last told Claude asks in the chat. */
+  private asked: ChatQuestion | null = null;
   private bashRun: AbortController | null = null;
   private held: (() => void)[] = [];
   private subagentCalls = new Map<string, string>();
@@ -457,6 +460,7 @@ export class SessionHub {
     this.stopped = false;
     this.setBusy(false);
     this.broadcast(this.hello());
+    this.tellAsked();
   }
 
   /** Handles an inbound client or host message. */
@@ -652,7 +656,16 @@ export class SessionHub {
     this.setBusy(true);
   }
 
+  /** Tells main when what Claude asks at the end of the chat changed. */
+  private tellAsked(): void {
+    const asked = this.transcript.question();
+    if (asked?.at === this.asked?.at && asked?.question === this.asked?.question) return;
+    this.asked = asked;
+    this.opts.onHostMsg?.({ type: "asked", asked });
+  }
+
   private broadcastSnapshot(): void {
+    this.tellAsked();
     this.broadcast({
       type: "agui",
       chunk: {
