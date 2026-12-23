@@ -98,6 +98,11 @@ const REMOVED_BETWEEN =
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+const NO_CHAPTERS: Chapter[] = [];
+/** What Files goes by in Claude's order; null without a read. One kept from before reads had chapters still orders them. */
+const suggestedOf = ({ firstRead }: InboxPull) =>
+  firstRead?.state === "read" ? (firstRead.read.chapters ?? NO_CHAPTERS) : null;
+
 /** The head each review first opened at in this window: what was pushed after it is new to you. */
 const openedAt = new Map<string, string | null>();
 function useOpenedAt(key: string, head: string | null): string | null {
@@ -536,7 +541,7 @@ export function PullReview({
   const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
   const lensOf = useChapters(chapters, files, () => refocus());
   const { lens } = lensOf;
-  const order = useFileOrder(root, lensOf.listed, pull.firstRead?.state === "read");
+  const order = useFileOrder(root, lensOf.listed, suggestedOf(pull));
   const listed = order.files;
   const peek = usePeek({
     root,
@@ -826,17 +831,16 @@ export function PullReview({
     <Walkthrough
       pull={pull}
       files={listed}
-      folders={order.folders}
+      chapters={order.chapters}
       onFolders={order.onFolders}
-      shut={order.shut}
-      onShut={order.onShut}
-      chapters={chapters}
+      turned={order.turned}
+      onTurn={order.onTurn}
       at={lensOf.at}
       onAt={lensOf.setAt}
       isViewed={(f) => isViewed(viewed, f)}
+      isChanged={(f) => isChanged(viewed, f)}
       onToggle={toggle}
       suggested={suggestions.paths}
-      seen={seen}
       split={split}
       onSplit={setSplit}
       narrowed={narrowedBy(lensOf.chapter, range, pull.target, () => setRange(null))}

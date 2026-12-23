@@ -152,8 +152,11 @@ describe("diff parts", () => {
     const onToggleViewed = vi.fn();
     const onPick = vi.fn();
     const on = { onToggleViewed, onPick };
-    render(<FileRow status="M" name="tokens.css" adds={3} dels={1} viewed={false} changed {...on} />);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed tokens.css" }));
+    const file = { name: "tokens.css", path: "src/tokens.css", title: "src/tokens.css" };
+    render(<FileRow status="M" {...file} adds={3} dels={0} viewed={false} changed {...on} />);
+    // A count of nothing says nothing.
+    expect(screen.getByRole("button").textContent).toBe("Mtokens.csschanged+3");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Viewed src/tokens.css" }));
     expect(onToggleViewed).toHaveBeenCalledTimes(1);
     expect(onPick).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("tokens.css"));

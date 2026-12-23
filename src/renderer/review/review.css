@@ -156,36 +156,6 @@
   min-height: 0;
   overflow-y: auto;
 }
-.kd-review-folder {
-  margin: var(--space-2) 0 var(--space-1);
-  padding: 0 var(--space-3);
-  color: var(--fg-2);
-  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
-}
-/* The generated files (decision 0037): one dashed group at the end of the list, folded until opened. */
-.kd-review-generated {
-  margin: var(--space-3);
-  border: var(--rule) dashed var(--line-frame);
-  border-radius: var(--radius-2);
-}
-.kd-review-generated > summary {
-  padding: var(--space-2) var(--space-3);
-  color: var(--fg);
-  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
-  cursor: pointer;
-}
-.kd-review-generated > summary::marker {
-  color: var(--fg-3);
-}
-.kd-review-generated > summary:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: calc(-1 * var(--focus-width));
-}
-.kd-review-generated-note {
-  display: block;
-  color: var(--fg-2);
-  font: 400 var(--text-xs) / var(--leading-xs) var(--font-ui);
-}
 .kd-review-files-foot,
 .kd-review-legend {
   display: flex;
@@ -432,11 +402,6 @@
   cursor: default;
 }
 
-/* The list is the row's width already; the row's own width would push its counts out of sight. */
-.kd-review-files .kd-file {
-  box-sizing: border-box;
-  width: 100%;
-}
 /* A right-click outlines the file row its menu is open on, in --pick; it doesn't change the file shown. */
 .kd-file-menu[data-open] > .kd-file {
   outline: var(--focus-width) solid var(--pick);
