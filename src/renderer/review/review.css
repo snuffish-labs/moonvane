@@ -492,7 +492,6 @@
   position: absolute;
   top: 0;
   left: 0;
-  z-index: var(--z-raised);
   width: var(--space-4);
   height: var(--diff-row);
   padding: 0;

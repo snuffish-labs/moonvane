@@ -535,17 +535,12 @@ button.kd-session-clash:focus-visible {
 .kd-diff-line[data-whole-file] {
   background: none;
 }
-/* The session host's stylesheet gives every code element a chip's fill and padding; a diff line is the row itself.
-   Stretched, so the hairline between the gutter and the code runs the whole height of a line that wraps, or is empty.
-   The hairline is a step into the gutter, so it never touches a line's first letter. */
+/* The session host's stylesheet gives every code element a chip's fill and padding; a diff line is the row itself. */
 .kd-diff-code {
-  align-self: stretch;
   overflow: hidden;
-  margin-left: calc(-1 * var(--space-1));
-  padding: 0 0 0 var(--space-1);
+  padding: 0;
   border-radius: 0;
   background: none;
-  box-shadow: inset var(--rule) 0 var(--line);
   font: inherit;
   white-space: pre;
 }
