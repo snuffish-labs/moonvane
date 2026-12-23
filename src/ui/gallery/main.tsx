@@ -44,6 +44,7 @@ import { toolResults } from "../../renderer/chat/turn.js";
 import type { Row } from "../../renderer/chat/turn-steps.js";
 import { SessionNote, UserMessage } from "../../renderer/chat/UserMessage.js";
 import { WaitingBand } from "../../renderer/chat/WaitingBand.js";
+import { FollowCard, type FollowSource, useFollow } from "../../renderer/devops/FollowCard.js";
 import { HandoffBanner } from "../../renderer/handoff/HandoffBanner.js";
 import { PhaseDoneCard } from "../../renderer/handoff/PhaseDoneCard.js";
 import { Home, useHomeDraft } from "../../renderer/home/Home.js";
@@ -261,6 +262,29 @@ const changes: FileDiff[] = [
   },
   { path: "assets/icon.png", status: "modified", binary: true, added: 0, removed: 0, blob: "gallery2", hunks: [] },
 ];
+
+const FOLLOWED = { organization: "shop", id: 9106, title: "Stop retrying when the order is cancelled" };
+const FOLLOW: FollowSource = {
+  watch: (fn) => {
+    const pull = { organization: "shop", projectId: "p1", repositoryId: "r1", id: 1493, url: "https://example.com" };
+    const item = { ...FOLLOWED, url: "https://example.com", of: null };
+    const move = { what: "state" as const, rev: 4, from: "In review", to: "Done", comment: null, filled: [] };
+    const hours = { left: 2, field: "Microsoft.VSTS.Scheduling.RemainingWork" };
+    const stays = { id: 9012, state: "Active" };
+    const follow = { when: "merged" as const, pull, changes: [{ kind: "move" as const, item, move, hours }], stays };
+    fn({ item: FOLLOWED, sessions: [], at: Date.now(), follow });
+    return () => undefined;
+  },
+  link: async () => ({ state: "sent" }),
+  move: async () => ({ state: "sent" }),
+  answer: async () => undefined,
+};
+const NO_FOLLOW: FollowSource = { ...FOLLOW, watch: () => () => undefined };
+
+function GalleryFollow() {
+  const following = useFollow(FOLLOW);
+  return following && <FollowCard following={following} />;
+}
 
 /** An empty session with all it can show. */
 const EMPTY: EmptyActions = {
@@ -1269,6 +1293,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           answer={() => undefined}
           onReview={() => undefined}
           onHandOff={() => undefined}
+          childId=""
         >
           {null}
         </WaitingBand>
@@ -1288,6 +1313,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           onKeep={() => undefined}
           onCompact={() => undefined}
         />
+        <GalleryFollow />
       </div>
       <h2 className="gallery-caps">MESSAGE BOX</h2>
       <div className="gallery-composers">
@@ -2281,6 +2307,7 @@ function GalleryNativeSession() {
             onOpenHandoff={() => undefined}
             askPhase={async () => ""}
             watchPhases={() => () => undefined}
+            follow={NO_FOLLOW}
             watchWaits={() => () => undefined}
             onWriteHandoff={() => undefined}
             onItsOwn={false}

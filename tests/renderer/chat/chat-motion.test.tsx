@@ -93,7 +93,7 @@ describe("what moves in the chat", () => {
 
   const band = (cards: ApprovalCard[]) => (
     <div data-opened="">
-      <WaitingBand cards={cards} since={undefined} answer={vi.fn()} onReview={vi.fn()} onHandOff={vi.fn()}>
+      <WaitingBand cards={cards} since={undefined} answer={vi.fn()} onReview={vi.fn()} onHandOff={vi.fn()} childId="">
         {null}
       </WaitingBand>
     </div>

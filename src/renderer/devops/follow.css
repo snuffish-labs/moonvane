@@ -1,0 +1,89 @@
+/* A session's pull request opened or was merged (DESIGN.md "Link and move"): what to send, a tick a line. */
+.kd-follow {
+  display: flex;
+  flex-direction: column;
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-follow:focus {
+  outline: none;
+}
+.kd-follow > .kd-band-title {
+  margin: var(--space-2) 0;
+}
+.kd-follow-list {
+  margin: 0;
+  padding: 0;
+  border-top: var(--rule) solid var(--line-control);
+  list-style: none;
+}
+.kd-follow-list > li {
+  padding: var(--space-2) 0;
+  border-bottom: var(--rule) solid var(--line-control);
+}
+.kd-follow-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.kd-follow-row > input {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin: var(--space-half) 0 0;
+  accent-color: var(--primary);
+}
+.kd-follow-sent {
+  flex: none;
+  width: var(--space-4);
+  color: var(--done);
+  font-weight: 700;
+  text-align: center;
+}
+.kd-follow-what {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kd-follow-what > a {
+  color: inherit;
+}
+.kd-follow-to {
+  flex: none;
+  max-width: 50%;
+}
+.kd-follow-to > span {
+  color: var(--fg-2);
+}
+.kd-follow-to > .kd-follow-link {
+  font: 400 var(--text-xs) / var(--leading-base) var(--font-mono);
+}
+.kd-follow-to > strong {
+  font-weight: 600;
+}
+.kd-follow-why {
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+.kd-follow-why > svg {
+  flex: none;
+  margin-top: var(--space-half);
+}
+/* What it does stays in view under what scrolls. */
+.kd-follow-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0 var(--space-4);
+  background: var(--waiting-surface);
+}
+.kd-follow-foot > p {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--fg-2);
+}

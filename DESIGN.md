@@ -293,6 +293,19 @@ A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat
 - A `--text-sm` `--fg-2` note on the tokens the session holds, then a primary **Write the handoff** with its ⌘↵ chip,
   a secondary **Keep going here** and a quiet **Compact instead**, from the left.
 
+### Link and move card
+
+- When the pull request of a session that started from a work item opens or is merged (boards *follow-opened* and
+  *follow-merged*), it stands in the chat's [band over the message box](#what-waits-on-you), on `--waiting-surface`, after
+  what waits on you and Phase done. Its head: the waiting ring, "Azure DevOps" and how long it has waited. Then the
+  question in the band's title type.
+- A line for each change between `--line-control` rules: a 16px checkbox in `--primary`, what changes in `--text-base` with
+  the numbers as underlined links, and at the right from what to what, the new value weight 600 and "to" in `--fg-2`. Hours
+  are ticked only together with their move. A sent line has ✓ in `--done` for its checkbox; one that didn't go out says
+  why under it, with a 14px error ring.
+- The foot: a `--fg-2` note on what stays or that this is all that is sent, quiet **Not now** with Esc and primary **Send
+  n changes** with ⌘↵. Both keys act only while the focus is in the card. After a try they are **Close** and **Try again**.
+
 ### Tokens by phase
 
 - History's plan preview (board I · *4*): a row per phase in one grid, so the bars line up: the phase's name in `--text-sm`, a `--space-2` bar in `--accent` on `--line` (`--radius-full`), filled against the fullest phase, and the tokens in mono `--text-xs`, or "unknown". The plan's header row starts with the plan strip's 14px link icon in `--fg-2`; its phases sit under it, indented `--space-6`, each followed by its handoff's row with the same link icon. A handoff's preview lists each section's items one to a line, indented `--space-4`, under the caps heads.

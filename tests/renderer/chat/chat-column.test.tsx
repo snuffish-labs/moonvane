@@ -72,6 +72,7 @@ function column(
     onItsOwn: false,
     onStop: vi.fn(),
     watchPhases: vi.fn(() => () => {}),
+    follow: { watch: () => () => {}, link: vi.fn(), move: vi.fn(), answer: vi.fn() },
     watchWaits: vi.fn(() => () => {}),
   };
   const view = (
@@ -396,6 +397,7 @@ describe("ChatColumn", () => {
             onItsOwn={false}
             onStop={vi.fn()}
             watchPhases={vi.fn(() => () => {})}
+            follow={{ watch: () => () => undefined, link: vi.fn(), move: vi.fn(), answer: vi.fn() }}
             watchWaits={vi.fn(() => () => {})}
           />
         </div>,

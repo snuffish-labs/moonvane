@@ -30,6 +30,7 @@ const chat: ChatSlot = (props) => (
     onOpenHandoff={() => undefined}
     askPhase={() => Promise.reject(new Error("This session has no handoff"))}
     watchPhases={() => () => undefined}
+    follow={{ watch: () => () => undefined, link: vi.fn(), move: vi.fn(), answer: vi.fn() }}
     watchWaits={() => () => undefined}
     onWriteHandoff={() => undefined}
     onItsOwn={false}

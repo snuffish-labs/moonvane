@@ -1176,7 +1176,7 @@ With Claude:
 - ✓ **DO15.** Let Claude draft replies and sum up long discussions
   ([#1134](https://github.com/snuffish-labs/moonvane/issues/1134)).
 
-- **DO16.** Link a pull request and move its task when it opens or is merged
+- ✓ **DO16.** Link a pull request and move its task when it opens or is merged
   ([#1135](https://github.com/snuffish-labs/moonvane/issues/1135)).
 
 - ✓ **DO17.** Offer to fix a failed build on my branch

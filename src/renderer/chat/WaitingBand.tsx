@@ -26,8 +26,10 @@ interface WaitingBandProps {
   onReview: () => void;
   /** A held compact's Hand off, for the card with this id. */
   onHandOff: (id: string) => void;
-  /** Phase done, for when no card waits: a card stops Claude, so it goes first. */
+  /** Phase done, or a pull request to follow, for when no card waits: a card stops Claude, so it goes first. */
   children: ReactNode;
+  /** Names what the children are, so that another one starts as new. */
+  childId: string;
 }
 
 function Waits({ cards, since, card, ...on }: WaitingBandProps & { card: Card }) {
@@ -79,8 +81,8 @@ export function WaitingBand(props: WaitingBandProps) {
     <div className="kd-band-slot" aria-live="polite">
       {(card || props.children) && (
         <Sliding>
-          {/* Keyed, so each card, and Phase done after the last one, starts as new. */}
-          <Fresh key={card?.id ?? ""}>{card ? <Waits {...props} card={card} /> : props.children}</Fresh>
+          {/* Keyed, so each card, and what comes after the last one, starts as new. */}
+          <Fresh key={card?.id ?? props.childId}>{card ? <Waits {...props} card={card} /> : props.children}</Fresh>
         </Sliding>
       )}
     </div>

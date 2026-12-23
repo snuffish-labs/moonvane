@@ -454,6 +454,7 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
             onOpenHandoff={() => undefined}
             askPhase={async () => ""}
             watchPhases={() => () => undefined}
+            follow={{ watch: () => () => undefined, link: vi.fn(), move: vi.fn(), answer: vi.fn() }}
             watchWaits={() => () => undefined}
             onWriteHandoff={() => undefined}
             onItsOwn={false}
