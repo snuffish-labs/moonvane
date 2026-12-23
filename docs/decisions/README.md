@@ -77,6 +77,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0068. Sessions are told apart, not told: a merge forecast on their rows](0068-forecast-merges-between-sessions.md) | Accepted | 2026-12-23 |
 | [0069. A plan written in MoonVane is a file of its own in `docs/plans/`, out of git](0069-where-written-plans-are-kept.md) | Accepted | 2026-12-23 |
 | [0070. Closing the window leaves MoonVane in the menu bar](0070-closing-leaves-the-menu-bar.md) | Accepted | 2026-12-23 |
+| [0071. A coordinator is a session without file tools](0071-a-coordinator-is-a-session-without-file-tools.md) | Accepted | 2026-12-23 |
 
 ## Adding a record
 
