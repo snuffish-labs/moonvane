@@ -14,6 +14,28 @@ import { asksFor } from "./sprint/keys.js";
 import { TypeIcon } from "./TypeIcon.js";
 import { ageSince } from "./when.js";
 
+/** Why a build failed, the log around it, and what you can do. `keys`: those of its buttons that answer to one. */
+export function BuildSays(props: { build: ExplainedBuild; keys: { fix: boolean; log: boolean }; onFix: () => void }) {
+  const { build, keys, onFix } = props;
+  return (
+    <>
+      <p>{whyOf(build)}</p>
+      <BuildLog build={build} />
+      <div className="kd-work-ways">
+        {fixable(build) && (
+          <Button variant="primary" {...(keys.fix ? { kbd: "S" } : {})} onClick={onFix}>
+            Fix in a session
+          </Button>
+        )}
+        <a className="kd-button" data-variant="secondary" href={logUrl(build)} target="_blank" rel="noreferrer">
+          {build.step && "log" in build.step ? "Open the log ↗" : "Open the build ↗"}
+          {keys.log && <Kbd keys="O" />}
+        </a>
+      </div>
+    </>
+  );
+}
+
 /** `keys` on the row's first build: S and O are its own. */
 function Build(props: { build: ExplainedBuild; now: number; keys: boolean; onFix: () => void }) {
   const { build, now, keys, onFix } = props;
@@ -22,19 +44,7 @@ function Build(props: { build: ExplainedBuild; now: number; keys: boolean; onFix
   return (
     <div className="kd-work-failed">
       <div>
-        <p>{whyOf(build)}</p>
-        <BuildLog build={build} />
-        <div className="kd-work-ways">
-          {fixable(build) && (
-            <Button variant="primary" {...(keys ? { kbd: "S" } : {})} onClick={onFix}>
-              Fix in a session
-            </Button>
-          )}
-          <a className="kd-button" data-variant="secondary" href={logUrl(build)} target="_blank" rel="noreferrer">
-            {build.step && "log" in build.step ? "Open the log ↗" : "Open the build ↗"}
-            {keys && <Kbd keys="O" />}
-          </a>
-        </div>
+        <BuildSays build={build} keys={{ fix: keys, log: keys }} onFix={onFix} />
       </div>
       <div>
         <h3 className="kd-item-caps">Build</h3>

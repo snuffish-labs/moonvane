@@ -176,7 +176,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | Keys | Does |
 | --- | --- |
 | ↵ | Open the work item |
-| S | Start a session from the work item in the list, fix its failed build, or go to the session that is open |
+| S | Start a session from the work item, fix its failed build, or go to the session that is open |
 | R | Write in the discussion, on a work item's page and in Threads |
 | M | Move the work item to another state or sprint, from its page or the board |
 | D | Have Claude draft a reply, in Threads |
@@ -185,14 +185,14 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | I | Edit the text of the work item, on its page |
 | ⇥ / ⇧⇥ | Step between My work, Sprint, Threads and All items |
 | N | Go to the next discussion that waits for you, in Threads |
-| X | Say Not now to the discussion that waits for you, or take that back, in Threads |
+| X | Say Not now to the discussion that waits for you, or take that back, in Threads and on a work item's page |
 | PgUp / PgDn | Scroll the picked discussion, in Threads |
 | Esc | Leave the work item for what it was opened from |
 | C | Have Claude check a work item's acceptance criteria against its pull request |
 | D | Show or hide a work item's details, in a narrow window |
 | H | Show or hide a work item's history, on its page |
 | U | Write your stand-up, in My work |
-| O | Open the log of the failed build, in My work |
+| O | Open the log of the failed build, in My work and on a work item's page |
 | L / H | Open an item in place, or close it, in Sprint and My work |
 | Y | Keep the open item that nobody has touched for over a month, in My work |
 | B / X | Move that item to the backlog, or close it, on a sheet you send |

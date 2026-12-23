@@ -356,6 +356,9 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.kd-item-broke {
+  color: var(--error);
+}
 .kd-item-line > :is(svg, .kd-ring) {
   flex: none;
   width: 14px;

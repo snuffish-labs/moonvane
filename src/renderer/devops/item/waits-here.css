@@ -1,0 +1,51 @@
+/* What waits for you on an item's page (boards item and item-bug). */
+.kd-item-build {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+}
+.kd-item-build > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kd-item-build > .kd-work-branch {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.kd-item-build > .kd-build-log {
+  align-self: stretch;
+}
+.kd-item-asked {
+  overflow: hidden;
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+}
+.kd-item-asks {
+  padding: var(--space-3) var(--space-4);
+  background: var(--waiting-surface);
+}
+.kd-item-asks > .kd-item-said-head {
+  align-items: center;
+  margin-bottom: var(--space-2);
+}
+.kd-item-asks > .kd-button {
+  margin-top: var(--space-3);
+}
+.kd-item-asks > .kd-md {
+  max-width: var(--item-text);
+  font-size: var(--text-md);
+  line-height: var(--leading-read);
+}
+.kd-item-asks > .kd-md > :last-child {
+  margin-bottom: 0;
+}
+.kd-item-asked > .kd-write {
+  padding-inline: var(--space-4);
+}
+.kd-item-asked > .kd-write[data-claude] {
+  margin: 0;
+  border-radius: 0;
+}

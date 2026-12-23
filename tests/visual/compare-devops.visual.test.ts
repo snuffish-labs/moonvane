@@ -68,7 +68,7 @@ if (!build?.step || "error" in build.step) throw new Error("The failed build has
 const fix = await draftOfFix(build, build.step, { start: async () => ({ folder: cwd, discussions: true }) }, null);
 
 /** Opens an item from My work. */
-const toItem = (title: string) => (p: Page) => p.getByRole("button", { name: title }).click();
+const toItem = (title: string) => (p: Page) => p.getByRole("button", { name: title, exact: true }).click();
 const retries = toItem(story.title);
 const items: BridgeData = {
   ...itemData,
@@ -264,7 +264,7 @@ const BOARDS: { board: string; as?: string; data: BridgeData; open: (page: Page)
     },
   },
   { board: "item", data: items, open: retries },
-  { board: "item-bug", data: items, open: toItem(ITEMS["item-bug"].title) },
+  { board: "item-bug", data: { ...items, builds: failedBuild(now, [9052]) }, open: toItem(ITEMS["item-bug"].title) },
   { board: "item-task", data: items, open: toItem(ITEMS["item-task"].title) },
   { board: "item-thin", data: items, open: toItem(ITEMS["item-thin"].title) },
   { board: "item-unchecked", data: { ...items, checks: {} }, open: retries },

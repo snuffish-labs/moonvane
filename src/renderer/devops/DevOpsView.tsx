@@ -9,6 +9,7 @@ import type {
   StandUp,
   Team,
   Work,
+  WorkItemKey,
   WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
 import {
@@ -683,6 +684,30 @@ function useReads(
   return { shown, sprint, all, ...tabs[shown] };
 }
 
+/** What is yours of an item, on its page: its failed builds, how a session fixes one, and its discussion. */
+function forYou(
+  item: WorkItemKey,
+  props: Pick<ComponentProps<typeof DevOpsView>, "work" | "discussions" | "builds" | "onFix">,
+) {
+  const { work, discussions, builds, onFix } = props;
+  const own = work.state === "synced" ? work.items.find((i) => keyOf(i) === keyOf(item)) : undefined;
+  const thread = discussions.state === "synced" && discussions.items.find((d) => keyOf(d) === keyOf(item));
+  return {
+    builds: builds.filter((b) => b.organization === item.organization && b.items.includes(item.id)),
+    onFix: (build: ExplainedBuild) => {
+      const step = fixable(build);
+      if (step) onFix(build, step, own ?? null);
+    },
+    thread: thread || null,
+  };
+}
+
+/** What was wrong with the last read of your work. */
+const troubleOf = (work: Work) => ({
+  offline: work.state !== "signed-out" && work.state !== "syncing" && work.offline,
+  refused: work.state !== "signed-out" && work.state !== "syncing" && work.signInRefused,
+});
+
 /** How the sprint of the team shows, as you last picked for that team. */
 function useLook(sprint: SprintBridge, team: Team | null, onError: (message: string) => void) {
   const [looks, setLooks] = useState<Settings["sprintLooks"]>({});
@@ -853,7 +878,9 @@ export function DevOpsView(
           }}
           onSettings={() => onSignIn()}
           outbox={outbox}
-          offline={work.state !== "signed-out" && work.state !== "syncing" && work.offline}
+          {...troubleOf(work)}
+          {...forYou(item, props)}
+          onSetAside={(thread) => onSetAside(thread, true)}
         />
       </Claude>
     );

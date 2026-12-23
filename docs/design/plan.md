@@ -1053,7 +1053,7 @@ fix what differs ([#1264](https://github.com/snuffish-labs/moonvane/issues/1264)
 - **VC8.** Show Claude's walkthrough beside the pull request list in a wide window (board *PL-list-ultrawide*)
   ([#1281](https://github.com/snuffish-labs/moonvane/issues/1281)).
 
-- **VC9.** Show who waits, the failed build and a lapsed sign-in on a work item's page (boards *item*, *item-bug* and
+- ✓ **VC9.** Show who waits, the failed build and a lapsed sign-in on a work item's page (boards *item*, *item-bug* and
   *expired*) ([#1288](https://github.com/snuffish-labs/moonvane/issues/1288)).
 
 - ✓ **VC10.** Offer the next sprint, the finder and *All items* where a sprint is empty or a team has none (boards
