@@ -184,7 +184,7 @@ export function WalkSlot(props: {
 function WalkOver(props: { onClose: () => void; onLeave: () => void; children: ReactNode }) {
   const { onClose, onLeave, children } = props;
   const over = useRef<HTMLElement>(null);
-  useEffect(() => over.current?.querySelector<HTMLElement>("button")?.focus(), []);
+  useEffect(() => over.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true }), []);
   return (
     <section
       ref={over}

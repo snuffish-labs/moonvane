@@ -40,14 +40,18 @@ const FIRST = { session: "CHANGELOG.md", pull: "Clock.cs" };
 const REVIEW = { session: "Review changes", pull: "Review !2104" };
 
 /** Opens the boards' files in a review that is 1440×900 inside its window, with the boards' files viewed. */
-async function open(kind: "session" | "pull", mode: "mocha" | "latte", motion = false): Promise<Page> {
+async function open(
+  kind: "session" | "pull",
+  mode: "mocha" | "latte",
+  { motion = false, data = orchard } = {},
+): Promise<Page> {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
     colorScheme: mode === "mocha" ? "dark" : "light",
     reducedMotion: motion ? "no-preference" : "reduce",
     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
   });
-  await page.addInitScript(installBridge, orchard);
+  await page.addInitScript(installBridge, data);
   await page.goto(url);
   await windowReady(page);
   if (kind === "session") for (const key of ["Meta+1", "Meta+Shift+r"]) await page.keyboard.press(key);
@@ -67,7 +71,7 @@ async function open(kind: "session" | "pull", mode: "mocha" | "latte", motion = 
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.locator(".kd-review-diffs").evaluate((diffs) => diffs.scrollTo(0, 0));
   // The list goes back to its top with the diffs.
-  await page.locator("li[data-here]", { hasText: FIRST[kind] }).waitFor();
+  await page.locator("li[data-here]", { hasText: data === orchard ? FIRST[kind] : FIRST.session }).waitFor();
   return page;
 }
 
@@ -187,7 +191,7 @@ describe("the mark on the file in view", () => {
   }
 
   it("glides from row to row, and the list with it", async () => {
-    const page = await open("session", "mocha", true);
+    const page = await open("session", "mocha", { motion: true });
     expect(await glide(page, 12_000)).toBe(200);
     await expect.poll(() => marked(page)).toMatchObject({ inSight: true, off: [0, 0, 0] });
     await page.close();
@@ -199,6 +203,23 @@ describe("the mark on the file in view", () => {
     await scrollDiffs(page, 12_000);
     await expect.poll(async () => (await marked(page)).name).not.toBe(FIRST.session);
     expect(await marked(page)).toMatchObject({ inSight: true, off: [0, 0, 0] });
+    await page.close();
+  });
+
+  it("opens the Files panel of a narrow pull request review without a read on the file in view", async () => {
+    // Without a read there is no switch over the list, so its first row is the panel's first button.
+    const { inbox } = orchard;
+    if (inbox.state !== "synced") throw new Error("The boards' example has no inbox");
+    const data = { ...orchard, inbox: { ...inbox, pulls: inbox.pulls.map((p) => ({ ...p, firstRead: null })) } };
+    const page = await open("pull", "mocha", { data });
+    await page.setViewportSize({ width: 900, height: 900 });
+    await scrollDiffs(page, 12_000);
+    await page
+      .getByRole("button", { name: /^Files/ })
+      .last()
+      .click();
+    await expect.poll(() => marked(page)).toMatchObject({ inSight: true, off: [0, 0, 0] });
+    expect((await marked(page)).scrolled).toBeGreaterThan(0);
     await page.close();
   });
 

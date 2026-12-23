@@ -564,7 +564,10 @@ export function PullReview({
   });
   // In a narrow review there is no room beside the diffs, and the rail isn't shown.
   const rail = useRail(listed, narrow);
-  useChapterInView(chapters, rail.current?.path, lensOf.setAt);
+  useChapterInView({
+    ...{ chapters, lens, root, open: lensOf.setAt },
+    inView: { file: rail.current, restart: rail.restart },
+  });
   const checks = useChecks(key, setDraftError);
   useEffect(() => {
     if (tab !== "files" || lens !== "files" || jumping === null) return;

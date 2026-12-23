@@ -1,10 +1,11 @@
 import type { Chapter } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { type KeyboardEvent, useState } from "react";
+import { type KeyboardEvent, type RefObject, useLayoutEffect, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { isGenerated } from "../review/generated.js";
 
 /** A chapter's length as its row says it: about how many minutes, or "skim". */
 const lengthOf = (c: Chapter) => (c.minutes > 0 ? `${c.minutes} min` : "skim");
@@ -194,16 +195,38 @@ export function useChapters<F extends { path: string }>(chapters: Chapter[] | nu
 }
 
 /**
- * Opens the chapter of the file in view (`path`) each time the diffs move to another file. Until then one you folded
- * stays folded, and one you opened to look in it stays open.
+ * Opens the chapter of the file in view each time the diffs move to another file. Until then one you folded
+ * stays folded, and one you opened to look in, or picked in the Chapters lens, stays open.
  */
-export function useChapterInView(chapters: Chapter[] | null, path: string | undefined, open: (at: number) => void) {
-  const now = chapters ? path : undefined;
-  const [was, setWas] = useState<string>();
-  if (now === was) return;
+export function useChapterInView(props: {
+  chapters: Chapter[] | null;
+  lens: "files" | "chapters";
+  inView: { file: FileDiff | undefined; restart: () => void };
+  open: (at: number) => void;
+  root: RefObject<HTMLElement | null>;
+}) {
+  const { chapters, lens, inView, open, root } = props;
+  const [was, setWas] = useState<{ path?: string | undefined; lens: string; focused: boolean }>({
+    lens,
+    focused: false,
+  });
+  // The rows of a chapter that folds go, and the focus with them: the review takes it, so its keys still work.
+  useLayoutEffect(() => {
+    if (was.focused && document.activeElement === document.body) root.current?.focus({ preventScroll: true });
+  }, [was, root]);
+  // Without a read there is nothing to open; a file that is still in view once it is back hasn't moved.
+  const path = chapters ? inView.file?.path : was.path;
+  if (path === was.path && lens === was.lens) return;
   // As it draws, so the list never shows the file's mark on a chapter that is about to open.
-  setWas(now);
-  const at = chapters?.findIndex((c) => c.paths.some((p) => p === now)) ?? -1;
+  setWas({ path, lens, focused: root.current?.contains(document.activeElement) === true });
+  if (lens !== was.lens) {
+    // The diffs go, and are at their top when they are back.
+    if (lens === "chapters") inView.restart();
+    return;
+  }
+  // The list has the generated files in a row of their own, whatever chapter names them.
+  if (lens === "chapters" || !inView.file || isGenerated(inView.file)) return;
+  const at = chapters?.findIndex((c) => c.paths.some((p) => p === path)) ?? -1;
   if (at >= 0) open(at);
 }
 
