@@ -553,9 +553,14 @@ button.kd-session-clash:focus-visible {
   font: inherit;
   white-space: pre;
 }
-/* Code on a stronger ground takes the --word-* colours: a changed line's changed words, the line a peek opens at, and a
-   surface's line with a comment. */
-:is(.kd-diff-mark, .kd-peek-line[data-at], .kd-surf-code-line[data-commented="true"]) {
+/* Code on a stronger ground takes the --word-* colours: a changed line's changed words, a review's line under the
+   pointer, the line a peek opens at, and a surface's line with a comment. */
+:is(
+  .kd-diff-mark,
+  .kd-review-row:hover .kd-diff-line,
+  .kd-peek-line[data-at],
+  .kd-surf-code-line[data-commented="true"]
+) {
   --code-keyword: var(--word-keyword);
   --code-function: var(--word-function);
   --code-type: var(--word-type);

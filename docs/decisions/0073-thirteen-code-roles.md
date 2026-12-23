@@ -25,8 +25,8 @@ comment doesn't look like code.
   punctuation. A token also says whether it is inside a comment or a string, so the sticky scroll line, the name under
   the pointer and the list of symbols still skip a tag in a comment.
 - **Every place that shows code takes the same roles:** the chat, the code view, a surface's code and the diffs.
-- **Code on a stronger ground takes a darker step in Latte** (`--word-*`): a diff's changed words, the line a peek opens
-  at and a surface's line with a comment.
+- **Code on a stronger ground takes a darker step in Latte** (`--word-*`): a diff's changed words, a review's
+  line under the pointer, the line a peek opens at and a surface's line with a comment.
 
 The rest of 0024 stands.
 
