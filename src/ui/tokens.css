@@ -115,6 +115,13 @@
   --traffic-idle: light-dark(#ccd0da, #45475a);
   --traffic-idle-edge: light-dark(#bcc0cc, #585b70);
 
+  /* Diff lines: the state's own hue at the plain ground's lightness, so code keeps its contrast. Changed words stand on
+     the -word-surface. */
+  --added-surface: light-dark(#dcf7e1, #182c1f);
+  --added-word-surface: light-dark(#b9eec2, #1c472a);
+  --removed-surface: light-dark(#ffe3e6, #371e24);
+  --removed-word-surface: light-dark(#ffc7cd, #5f2935);
+
   /* Syntax colours for diffs: Catppuccin, with Latte darkened for 4.5:1 on the diff surfaces. */
   --code-keyword: light-dark(#7f2be4, #cba6f7);
   --code-tag: light-dark(#0954e2, #89b4fa);
@@ -124,6 +131,15 @@
   --code-number: light-dark(#bd2100, #fab387);
   --code-punct: light-dark(#5d6073, #a6adc8);
   --code-comment: light-dark(#5d6073, #a6adc8);
+  /* The same on a -word-surface, where Latte needs a darker step. */
+  --word-keyword: light-dark(#7a23de, #cba6f7);
+  --word-tag: light-dark(#024fdd, #89b4fa);
+  --word-component: light-dark(#00656c, #94e2d5);
+  --word-attr: light-dark(#934700, #f9e2af);
+  --word-string: light-dark(#006c00, #a6e3a1);
+  --word-number: light-dark(#b81800, #fab387);
+  --word-punct: light-dark(#595b6e, #a6adc8);
+  --word-comment: light-dark(#595b6e, #a6adc8);
 
   /* Type */
   --font-ui: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;

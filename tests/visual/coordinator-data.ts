@@ -79,12 +79,12 @@ const members = [
 ];
 
 /** What a session at work says on connecting: the message it is on, and the files it read for it. */
-function workingHello(id: string, message: UIMessage, files: readonly string[], fiveHour: number) {
+function workingHello(id: string, message: UIMessage, files: readonly string[]) {
   const read = files.flatMap((file): UIMessage["parts"] => [
-    ...[{ type: "tool-call" as const, id: file, name: "Read", arguments: "", input: { file_path: file } }].map((c) => ({
-      ...c,
-      state: "input-complete" as const,
-    })),
+    {
+      ...{ type: "tool-call", id: file, name: "Read", arguments: "", input: { file_path: file } },
+      state: "input-complete",
+    },
     { type: "tool-result", toolCallId: file, content: "", state: "complete" },
   ]);
   const [window, week] = loginHello.usage.rateLimits;
@@ -92,7 +92,7 @@ function workingHello(id: string, message: UIMessage, files: readonly string[], 
     ...loginHello,
     ...{ threadId: id, busy: true, context: { cwd: WEB, forkOf: null, sessionId: null } },
     messages: [message, { id: `${id}-answer`, role: "assistant", parts: read }],
-    usage: { ...loginHello.usage, rateLimits: [{ ...window, utilization: fiveHour }, week] },
+    usage: { ...loginHello.usage, rateLimits: [{ ...window, utilization: 14 }, week] },
   };
 }
 
@@ -112,11 +112,11 @@ export function briefedSessions(startedAt: number): BridgeData {
     ],
     said: {
       "1": [loginHello],
-      "2": [workingHello("2", asked("goal", COORDINATE_GOAL), [], 14)],
+      "2": [workingHello("2", asked("goal", COORDINATE_GOAL), [])],
       ...Object.fromEntries(
         members.map(({ brief, files }, i) => {
           const id = String(i + 3);
-          return [id, [workingHello(id, asked(`${id}-brief`, brief, BRIEF), files, 14)]];
+          return [id, [workingHello(id, asked(`${id}-brief`, brief, BRIEF), files)]];
         }),
       ),
     },
