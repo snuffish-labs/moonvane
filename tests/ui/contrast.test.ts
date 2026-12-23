@@ -64,6 +64,7 @@ const pairs: (readonly [fg: string, bg: string, min: number])[] = [
   ["fg-2", "error-surface", TEXT],
   // Diff lines: the code, the line numbers and the signs on added and removed rows.
   ...["fg", "fg-2"].flatMap((fg) => ["added-surface", "removed-surface"].map((bg) => [fg, bg, TEXT] as const)),
+  ...page.map((bg) => ["line-number", bg, TEXT] as const),
   ["done", "added-surface", TEXT],
   ["error", "removed-surface", TEXT],
   // Their changed words.
