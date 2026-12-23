@@ -74,6 +74,10 @@ export type HostMsg =
   | { type: "spent"; usd: number }
   /** Claude called phase_done: main checks the phase the session runs, if it runs a plan's. */
   | { type: "phase-done" }
+  /** Claude itself got something to do: a turn of its own or a message in one, where `turn` is also a `! <cmd>`. */
+  | { type: "work" }
+  /** Claude called work_done: main marks the session done if its own checks agree. */
+  | { type: "work-done" }
   /** The screens waiting for the user's pick, the whole set (on connect), then one opening or closing at a time. */
   | { type: "screens"; screens: WaitingScreen[] }
   | { type: "screen"; screen: WaitingScreen }
@@ -293,7 +297,7 @@ function cardMsgOf(m: Record<string, unknown>): HostMsg | null {
   return outcome ? { type: "card-closed", id: m.id, outcome } : { type: "card-closed", id: m.id };
 }
 
-const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set(["ready", "turn", "idle", "phase-done"]);
+const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set(["ready", "turn", "idle", "phase-done", "work", "work-done"]);
 
 /** A message from the session host, checked where it enters; null for anything else. */
 export function hostMsgOf(data: unknown): HostMsg | null {
@@ -303,7 +307,7 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (t === "cards" || t === "card" || t === "card-closed") return cardMsgOf(m);
   if (t === "screens" || t === "screen" || t === "screen-closed") return screenMsgOf(m);
   if (t === "surfaces" || t === "surface" || t === "surface-closed") return surfaceMsgOf(m);
-  if (SIMPLE_HOST_TYPES.has(t)) return { type: t as "ready" | "turn" | "idle" | "phase-done" };
+  if (SIMPLE_HOST_TYPES.has(t)) return { type: t as "ready" | "turn" | "idle" | "phase-done" | "work" | "work-done" };
   if (t === "session" || t === "told") return namedOf(t, m.id);
   if (t === "spent") return spentOf(m.usd);
   if (t === "trust") return trustOf(m);

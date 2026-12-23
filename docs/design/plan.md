@@ -1017,6 +1017,10 @@ four boards on the [canvas](https://claude.ai/artifact/Fe6tLuWVUjcX5hNhB3xhnx).
 - ✓ **SW1.** The files not committed and the commits not pushed, at the end of a session row's path line
   ([#1260](https://github.com/snuffish-labs/moonvane/issues/1260)).
 
+- ✓ **SW2.** A session marks itself done when Claude says its work is finished and nothing is left to commit or push
+  ([#1262](https://github.com/snuffish-labs/moonvane/issues/1262),
+  [decision 0063](../decisions/0063-a-session-marks-itself-done.md)).
+
 ## Azure DevOps out of main
 
 From an architecture review on 2026-12-17 ([decision 0027](../decisions/0027-azure-devops-class-and-core-helpers.md),

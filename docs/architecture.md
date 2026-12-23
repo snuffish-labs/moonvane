@@ -39,7 +39,7 @@ flowchart LR
 | Main window | Until quit; closing it on macOS only hides it | Draws MoonVane's views and a native session view (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
 | Settings window | While open | Reads and changes settings through its own narrow bridge. |
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
-| Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces and `phase_done`. Each Claude Code CLI runs as a child process. |
+| Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces, `phase_done` and `work_done`. Each Claude Code CLI runs as a child process. |
 | Azure DevOps sync | While signed in | Lists the pull requests that concern you, your open work items, your discussions and the failed builds on your branches, each every 5 minutes. Reads only. |
 | Read-only host | One query, with a time limit | Claude reads a pull request, answers a question about one, or writes a handoff, with Read, Grep and Glob only. |
 
@@ -204,6 +204,13 @@ It reads when a session is ready, when a turn ends, when a window comes to the f
 window is in front. It never fetches: a commit counts as pushed when a remote-tracking branch has it, or, in MoonVane's
 clones, a pull request's branch or target as it was fetched. A folder with no remote has no commits to push. Read-only sessions are left out,
 and a folder git can't read is logged once and shown as `?`.
+
+**Marking itself done.** Claude calls core's `work_done` tool when everything you asked for is finished, and the host posts
+`work-done`. `Sessions` keeps that word until the host posts `work`: Claude itself got something to do, which a `! <cmd>`
+isn't. Each time `WorkLeft` has read the folders,
+`Sessions.markFinished` marks a session done when its turn is over, no card of it waits, and its folder has nothing left
+to commit or push, so a push you make later still marks it. The mark carries its time as `doneByClaude`, and the next
+`work` takes it off ([decision 0063](decisions/0063-a-session-marks-itself-done.md)).
 
 **Folders main accepts.** Main starts a session, runs a plan or reads a folder's settings only in a folder it handed
 the page itself (`KnownFolders` in `src/main/app/shell.ts`): one from the folder picker, a dropped folder, a recent folder,
@@ -753,7 +760,7 @@ packages load from their built `dist` (`npm run core:build`, part of `npm run bu
 
 A feature (`packages/core/src/feature.ts`) gives a session in-process MCP servers, SDK hooks, a prompt to append and a
 Claude Code plugin folder; the core's `Agent` merges it into the `query()` options. The session host combines the
-AG-UI surface feature (`packages/core/src/surfaces/feature.ts`) and the `phase_done` / `PreCompact` hooks.
+AG-UI surface feature (`packages/core/src/surfaces/feature.ts`) the `phase_done` and `work_done` tools and the `PreCompact` hooks.
 
 A feature imports only core's public exports. Its main-side code is one class in its package, and main passes in
 everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For

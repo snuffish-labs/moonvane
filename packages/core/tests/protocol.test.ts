@@ -12,6 +12,8 @@ describe("protocol edge parsers", () => {
     expect(hostMsgOf({ type: "turn" })).toEqual({ type: "turn" });
     expect(hostMsgOf({ type: "idle" })).toEqual({ type: "idle" });
     expect(hostMsgOf({ type: "phase-done" })).toEqual({ type: "phase-done" });
+    expect(hostMsgOf({ type: "work" })).toEqual({ type: "work" });
+    expect(hostMsgOf({ type: "work-done" })).toEqual({ type: "work-done" });
     expect(hostMsgOf({ type: "spent", usd: 0.42 })).toEqual({ type: "spent", usd: 0.42 });
     expect(hostMsgOf({ type: "trust", cwd: "/a", fingerprint: "fp" })).toEqual({
       type: "trust",

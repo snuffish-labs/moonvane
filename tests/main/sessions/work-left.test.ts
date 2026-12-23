@@ -95,6 +95,7 @@ describe("WorkLeft", () => {
       read,
       note,
       failed: vi.fn(),
+      settled: vi.fn(),
       inFront: () => front,
     });
     await left.look();
@@ -107,7 +108,8 @@ describe("WorkLeft", () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
-  it("reads once more when asked during a read", async () => {
+  it("reads once more when asked during a read, and has settled only after that", async () => {
+    const settled = vi.fn();
     let finish = () => {};
     const read = vi.fn(
       () => new Promise<{ files: number; commits: number }>((r) => (finish = () => r({ files: 0, commits: 0 }))),
@@ -117,6 +119,7 @@ describe("WorkLeft", () => {
       read,
       note: vi.fn(),
       failed: vi.fn(),
+      settled,
       inFront: () => false,
     });
     const done = left.look();
@@ -124,15 +127,24 @@ describe("WorkLeft", () => {
     void left.look();
     finish();
     await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(settled).not.toHaveBeenCalled();
     finish();
     await done;
+    expect(settled).toHaveBeenCalledOnce();
     expect(read).toHaveBeenCalledTimes(2);
   });
 
   it("notes a folder it can't read, and says why once until it can be read again", async () => {
     const read = vi.fn(async () => ({ files: 0, commits: 0 }));
     const [note, failed] = [vi.fn(), vi.fn()];
-    const left = new WorkLeft({ sessions: () => [session("1", "/a")], read, note, failed, inFront: () => false });
+    const left = new WorkLeft({
+      sessions: () => [session("1", "/a")],
+      read,
+      note,
+      failed,
+      settled: vi.fn(),
+      inFront: () => false,
+    });
     const err = new Error("not a git repository");
     read.mockRejectedValueOnce(err).mockRejectedValueOnce(err);
     await left.look();

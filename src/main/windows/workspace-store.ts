@@ -235,6 +235,14 @@ async function writeOpenSessions(file: string, open: OpenSessions): Promise<void
 /** The work item a session was started from; files written before that was kept have none. */
 const fromItemOf = (value: unknown) => (value === null ? null : sessionItemOf(value));
 
+/** Whether a session is marked done, and by whom; files written before either mark have neither. */
+function doneOf(done: unknown, doneByClaude: unknown, file: string): Pick<OpenSession, "done" | "doneByClaude"> {
+  if (typeof done !== "boolean") throw new Error(`${file}: a session's done is not true or false`);
+  if (doneByClaude !== null && typeof doneByClaude !== "number")
+    throw new Error(`${file}: a session's doneByClaude is not a time`);
+  return { done, doneByClaude };
+}
+
 function openSessionOf(item: unknown, file: string): OpenSession {
   const {
     cwd,
@@ -244,6 +252,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     title = null,
     handoff = null,
     done = false,
+    doneByClaude = null,
     readOnly = false,
     pull = null,
     own = null,
@@ -257,8 +266,6 @@ function openSessionOf(item: unknown, file: string): OpenSession {
   }
   // Files written before Rename have no title.
   if (title !== null && typeof title !== "string") throw new Error(`${file}: a session's title is not text`);
-  // Files written before Mark done have no done.
-  if (typeof done !== "boolean") throw new Error(`${file}: a session's done is not true or false`);
   // Files written before read-only sessions have neither; core's marks still say which past ones are.
   if (typeof readOnly !== "boolean") throw new Error(`${file}: a session's readOnly is not true or false`);
   if (pull !== null && !readOnly) throw new Error(`${file}: a review session is not read-only`);
@@ -272,7 +279,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     model: modelOf(model),
     title,
     handoff: linkOf(handoff, file),
-    done,
+    ...doneOf(done, doneByClaude, file),
     readOnly,
     pull: pullOf(pull, file),
     own: pullOf(own, file),

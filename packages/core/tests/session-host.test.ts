@@ -140,7 +140,7 @@ describe("a session host's stop", () => {
 
 /**
  * A Claude Code CLI that does what the message says: "auto" or "manual" is a compact of that kind and "compacted" its
- * end, each through the session's hooks, and "phase_done" calls that tool. What it was told back lands in the file
+ * end, each through the session's hooks, and "phase_done" or "work_done" calls that tool. What it was told back lands in the file
  * `told`, a line each, and then the turn ends.
  */
 const OBEDIENT_CLI = `import { appendFileSync } from "node:fs";
@@ -163,7 +163,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   } else if (m.type === "user") {
     say({ type: "system", subtype: "init", apiKeySource: "none", session_id: id, model: "opus" });
     const text = m.message.content;
-    if (text === "phase_done") ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "phase_done", arguments: {} } } });
+    if (text === "phase_done" || text === "work_done") ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: text, arguments: {} } } });
     else if (text === "compacted") hook("PostCompact", { trigger: "auto", compact_summary: "" });
     else hook("PreCompact", { trigger: text, custom_instructions: null });
   }
@@ -273,6 +273,17 @@ describe("Claude's phase_done tool", () => {
     const s = sessionOn(OBEDIENT_CLI);
     expect(JSON.stringify(await s.turn("phase_done"))).toContain("Phase completion noted by MoonVane.");
     expect(s.posted).toContainEqual({ type: "phase-done" });
+    await s.stop();
+  }, 20_000);
+});
+
+describe("Claude's work_done tool", () => {
+  it("tells main the session's work is finished, before the turn ends", async () => {
+    const s = sessionOn(OBEDIENT_CLI);
+    expect(JSON.stringify(await s.turn("work_done"))).toContain("Noted by MoonVane.");
+    const told = s.posted.map((m) => m.type);
+    expect(told.indexOf("work-done")).toBeGreaterThan(-1);
+    expect(told.indexOf("work-done")).toBeLessThan(told.lastIndexOf("idle"));
     await s.stop();
   }, 20_000);
 });

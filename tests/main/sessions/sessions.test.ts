@@ -496,6 +496,7 @@ describe("Sessions", () => {
         title: null,
         handoff: null,
         done: false,
+        doneByClaude: null,
         readOnly: false,
         pull: null,
         own: null,
@@ -587,6 +588,7 @@ describe("Sessions", () => {
         title: "Payments",
         handoff: null,
         done: false,
+        doneByClaude: null,
         readOnly: false,
         pull: null,
         own: null,
@@ -625,6 +627,96 @@ describe("Sessions", () => {
     expect(next.sessions.list()[0]).not.toHaveProperty("done");
     expect(next.sessions.open()).toMatchObject([{ done: false }]);
     expect(() => sessions.markDone("9", true)).toThrow("No session 9");
+  });
+
+  describe("marking a session done because Claude said so", () => {
+    /** A running session whose turn ended after Claude said its work is finished. */
+    async function finished() {
+      const all = setup();
+      const started = all.sessions.start("/work", null);
+      all.last().ready();
+      await started;
+      const say = (type: "work" | "turn" | "idle" | "work-done") => all.last().emit("message", { type });
+      say("work");
+      say("turn");
+      say("work-done");
+      return { ...all, say, marks: () => all.sessions.list().map((s) => [s.done, typeof s.doneByClaude]) };
+    }
+    const none = () => false;
+    const yes = [[true, "number"]];
+    const no = [[undefined, "undefined"]];
+
+    it("waits for the turn's end, for what waits on you, and for the folder to be committed and pushed", async () => {
+      const { sessions, say, marks } = await finished();
+      sessions.markFinished(none);
+      expect(marks()).toEqual(no);
+      say("idle");
+      sessions.markFinished((id) => id === "1");
+      expect(marks()).toEqual(no);
+      for (const left of [{ files: 0, commits: 1 }, null]) {
+        sessions.noteWorkLeft("/work", left);
+        sessions.markFinished(none);
+        expect(marks()).toEqual(no);
+      }
+      sessions.noteWorkLeft("/work", { files: 0, commits: 0 });
+      sessions.markFinished(none);
+      expect(marks()).toEqual(yes);
+    });
+
+    it("leaves a session alone when Claude said nothing, or went on working since", async () => {
+      const { sessions, say, marks } = await finished();
+      // Sent into the turn after Claude's word.
+      say("work");
+      say("idle");
+      sessions.markFinished(none);
+      expect(marks()).toEqual(no);
+    });
+
+    it("keeps Claude's word and the mark through a command you run yourself", async () => {
+      const { sessions, say, marks } = await finished();
+      say("idle");
+      sessions.noteWorkLeft("/work", { files: 0, commits: 1 });
+      say("turn");
+      sessions.noteWorkLeft("/work", { files: 0, commits: 0 });
+      say("idle");
+      sessions.markFinished(none);
+      expect(marks()).toEqual(yes);
+      say("turn");
+      expect(marks()).toEqual(yes);
+    });
+
+    it("takes the mark off at the next turn, also after a launch, but never your own", async () => {
+      const { sessions, say, marks } = await finished();
+      say("idle");
+      sessions.markFinished(none);
+      const saved = sessions.open();
+      say("work");
+      expect(marks()).toEqual(no);
+
+      const next = setup();
+      const [back] = next.sessions.bringBack(saved);
+      next.last().ready();
+      await back?.ready;
+      expect(next.sessions.list()).toMatchObject([{ done: true, doneByClaude: expect.any(Number) }]);
+      next.last().emit("message", { type: "work" });
+      expect(next.sessions.list()[0]).not.toHaveProperty("done");
+
+      sessions.markDone("1", true);
+      say("work");
+      say("work-done");
+      say("idle");
+      sessions.markFinished(none);
+      expect(marks()).toEqual([[true, "undefined"]]);
+    });
+
+    it("stays not done once you said so", async () => {
+      const { sessions, say, marks } = await finished();
+      say("idle");
+      sessions.markFinished(none);
+      sessions.markDone("1", false);
+      sessions.markFinished(none);
+      expect(marks()).toEqual(no);
+    });
   });
 
   it("says what a session is about once Claude Code names it, telling the window only of a new name", async () => {
@@ -738,6 +830,7 @@ describe("Sessions", () => {
       title: null,
       handoff: null,
       done: false,
+      doneByClaude: null,
       readOnly: false,
       pull: null,
       own: null,
@@ -793,6 +886,7 @@ describe("Sessions", () => {
       title: null,
       handoff: null,
       done: false,
+      doneByClaude: null,
       readOnly: false,
       pull: null,
       own: null,

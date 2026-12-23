@@ -102,7 +102,13 @@ export type SessionHubOptions = {
 
 export const PHASE_DONE_TOOL = "mcp__kladler-phase__phase_done";
 
-export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([...SURFACE_MCP_TOOLS, PHASE_DONE_TOOL]);
+const WORK_DONE_TOOL = "mcp__kladler-phase__work_done";
+
+export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
+  ...SURFACE_MCP_TOOLS,
+  PHASE_DONE_TOOL,
+  WORK_DONE_TOOL,
+]);
 
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,100}$/;
 const TOKEN_REJECTED_NOTICE =
@@ -392,6 +398,7 @@ export class SessionHub {
       const resumed = this.transcript.resumeTurn(now);
       if (resumed === null) return false;
       this.openTurns.push(resumed);
+      this.opts.onHostMsg?.({ type: "work" });
     } else if (chunk.type === EventType.RUN_FINISHED || chunk.type === EventType.RUN_ERROR) {
       const ended = this.openTurns.shift();
       if (ended === undefined) return false;
@@ -403,6 +410,7 @@ export class SessionHub {
         // Claude reads a queued message only now, after what the turn before it did to the surfaces.
         this.surfaces.broker.checkpoint(next);
         this.transcript.startTurn(next, now);
+        this.opts.onHostMsg?.({ type: "work" });
       }
     } else return false;
     this.broadcastSnapshot();
@@ -551,6 +559,7 @@ export class SessionHub {
       // While only a `! <cmd>` runs, Claude reads it at once.
       if (this.openTurns.length > 0) this.steered.push(id);
       this.agent.steer(checked.value, images.value, id);
+      this.opts.onHostMsg?.({ type: "work" });
       this.transcript.addSteered(checked.value, images.value, id);
       this.broadcastSnapshot();
       return;
@@ -634,7 +643,10 @@ export class SessionHub {
     this.surfaces.broker.checkpoint(id);
     this.agent.send(text, runId, images, id);
     this.transcript.addUser(text, images, id);
-    if (this.openTurns.length === 0) this.transcript.startTurn(id, this.clock.now());
+    if (this.openTurns.length === 0) {
+      this.transcript.startTurn(id, this.clock.now());
+      this.opts.onHostMsg?.({ type: "work" });
+    }
     this.openTurns.push(id);
     this.broadcastSnapshot();
     this.setBusy(true);

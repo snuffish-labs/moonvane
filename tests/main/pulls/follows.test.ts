@@ -10,7 +10,7 @@ import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 const ITEM = { organization: "acme", id: 9106 };
 const PULL = {
   ...{ organization: "acme", project: "shop", projectId: "p1", repository: "web", repositoryId: "r1", id: 48 },
-  ...{ source: "retries", group: "yours", url: "https://x/48" },
+  ...{ source: "retries", group: "yours", created: "2026-12-22T09:00:00Z", url: "https://x/48" },
 } as InboxPull;
 let syncs = 0;
 /** The next sync's inbox. */
@@ -160,6 +160,15 @@ it("knows whose pull request it is where sessions of two items share a folder on
   const unsure = started([{ id: "s2", item }]).open();
   await unsure.look(synced([PULL]));
   expect(whens(unsure)).toEqual([]);
+  // One Claude finished after the pull request was made may have opened it; one finished before can't have.
+  for (const [at, offered] of [
+    ["2026-12-22T09:01:00Z", []],
+    ["2026-12-22T08:00:00Z", ["9106 opened"]],
+  ] as const) {
+    const finished = started([{ id: "s2", item, done: true, doneByClaude: Date.parse(at) }]).open();
+    await finished.look(synced([PULL]));
+    expect(whens(finished)).toEqual(offered);
+  }
   const over = started([{ id: "s2", item, done: true }]).open();
   await over.look(synced([PULL]));
   expect(whens(over)).toEqual(["9106 opened"]);

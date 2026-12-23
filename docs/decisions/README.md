@@ -69,6 +69,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0059. DevOps sends only from a sheet you approve](0059-devops-sends-only-from-a-sheet.md) | Accepted | 2026-12-22 |
 | [0061. A merge from MoonVane is asked first and sent once](0061-merge-from-the-list.md) | Accepted | 2026-12-22 |
 | [0062. A session opens in normal mode, not in its message box](0062-sessions-open-in-normal-mode.md) | Accepted | 2026-12-22 |
+| [0063. A session marks itself done when Claude says so and MoonVane agrees](0063-a-session-marks-itself-done.md) | Accepted | 2026-12-23 |
 
 ## Adding a record
 
