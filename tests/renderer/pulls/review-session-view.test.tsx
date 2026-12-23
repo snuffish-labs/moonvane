@@ -14,7 +14,7 @@ import { forget, spent, unsentOf } from "../../../src/renderer/pulls/ended.js";
 import { OwnPull } from "../../../src/renderer/pulls/OwnPull.js";
 import { ReviewSession } from "../../../src/renderer/pulls/ReviewSession.js";
 import { SessionClient } from "../../../src/renderer/session/session-client.js";
-import { codeLine, commentOnLine, focusedFile, selectLines } from "../../helpers/code-lines.js";
+import { codeLine, commentOnLine, cursorLine, focusedFile, selectLines } from "../../helpers/code-lines.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 
 // Wide enough for the context rail, which holds Ask Claude.
@@ -517,8 +517,8 @@ describe("Ask Claude about picked lines", () => {
     expect(agent.send.mock.calls.at(-1)?.[0]).toBe(`${ABOUT}Since when?`);
     press("Escape");
     expect(screen.queryByRole("region", { name: "Ask Claude about lines 1–2" })).toBeNull();
-    // The review is still open, and the same lines bring the turns back.
-    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review !1" }));
+    // The review is still open with the cursor back in the lines, and the same lines bring the turns back.
+    expect(cursorLine()).toBe("package.json 2");
     askLines();
     expect(within(under()).getByText("Why this name?")).toBeTruthy();
     expect(document.activeElement).toBe(box());
@@ -608,14 +608,14 @@ describe("Ask Claude about picked lines", () => {
     expect(under()).toBeTruthy();
   });
 
-  it("keeps the focus in the box when the rail hides, and gives it to the review when V folds the file", async () => {
+  it("keeps the focus in the box when the rail hides, and gives it to the file when V folds it", async () => {
     await answered();
     press("\\", { metaKey: true });
     expect(document.activeElement).toBe(under());
     expect(screen.queryByRole("region", { name: "Ask Claude about this PR" })).toBeNull();
     press("v");
     expect(screen.queryByRole("region", { name: "Ask Claude about lines 1–2" })).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review !1" }));
+    expect(document.activeElement).toBe(file());
     // Viewed files are kept between reviews, so the next test would find this one folded.
     fireEvent.click(within(file()).getByRole("checkbox", { name: "Viewed package.json" }));
     expect(under()).toBeTruthy();

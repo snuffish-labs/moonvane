@@ -1,8 +1,10 @@
 import type { InboxPull, SuggestedComment } from "@moonvane/azure-devops/protocol";
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { DraftComment, FoldedDraft } from "../../ui/components/Comment.js";
+import { lineOver, putCursor } from "../review/code-field.js";
 import type { Spot } from "../review/comments.js";
 import { type AskedComment, readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";
+import { landOn } from "./motions.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -74,7 +76,8 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
   // biome-ignore lint/correctness/useExhaustiveDependencies: another current suggestion is why it scrolls.
   useLayoutEffect(() => {
     // In braces: Chromium's returns a promise, which React would take for the effect's cleanup.
-    document.activeElement?.closest("[data-suggestion]")?.scrollIntoView?.({ block: "nearest" });
+    const review = document.activeElement?.closest(".kd-review");
+    review?.querySelector('[data-suggestion][data-current="true"]')?.scrollIntoView?.({ block: "nearest" });
   }, [current]);
 
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read.comments : [];
@@ -85,12 +88,13 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
   const isOld = (c: Offered) => c.head !== undefined && c.head !== pull.head;
   const placed = offered.filter((c) => !isOld(c));
   const handle = (c: Offered) => {
-    // Its card goes, and the focus would go with it to the page, where the review's keys don't work. Its file takes the
-    // focus, so V and the motions go on from here.
+    // Its card goes, and the focus would go with it to the page, where the review's keys don't work. Its line takes the
+    // cursor, or in Split its file the focus, so V and the motions go on from here.
     const inFocus = document.activeElement?.closest<HTMLElement>("[data-suggestion]");
     if (inFocus?.dataset.suggestion === suggestionKey(c)) {
-      const file = inFocus.closest<HTMLElement>(".kd-review-file");
-      if (file) file.focus({ preventScroll: true });
+      const [line, file] = [lineOver(inFocus), inFocus.closest<HTMLElement>(".kd-review-file")];
+      if (line) putCursor(line);
+      else if (file) file.focus({ preventScroll: true });
       else refocus();
     }
     setResume(offered.indexOf(c));
@@ -186,14 +190,15 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
     const inFocus = target.closest("[data-suggestion]")?.getAttribute("data-suggestion") ?? current;
     return offered.findIndex((c) => suggestionKey(c) === inFocus);
   };
-  /** N: the next suggestion becomes current and takes the focus. */
+  /** N: the next suggestion becomes current, with the cursor on its line. */
   const next = (target: Element) => {
     const place = indexOf(target);
     const c = offered[(place === -1 ? resume : place + 1) % offered.length];
     const key = c ? suggestionKey(c) : null;
     setCurrent(key);
     const cards = target.closest(".kd-review")?.querySelectorAll<HTMLElement>("[data-suggestion]") ?? [];
-    [...cards].find((el) => el.dataset.suggestion === key)?.focus();
+    const el = [...cards].find((card) => card.dataset.suggestion === key);
+    if (el) landOn(el, "suggestion");
   };
   const ACTIONS: Record<string, (c: Offered) => void> = { a: add, e: edit, x: handle };
 
