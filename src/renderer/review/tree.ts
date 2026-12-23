@@ -47,6 +47,12 @@ export type Row = { id: string; depth: number } & (
 );
 export type Holder = Exclude<Row, { kind: "file" }>;
 
+/** The files a row holds, however deep. */
+export function filesIn(row: Holder): FileDiff[] {
+  const inside = (folder: Folder): FileDiff[] => folder.inside.flatMap((e) => ("inside" in e ? inside(e) : [e]));
+  return row.kind === "folder" ? inside(row.folder) : row.files;
+}
+
 const GENERATED = "generated files";
 
 /**
@@ -60,6 +66,17 @@ export function turn(turned: ReadonlySet<string>, id: string): ReadonlySet<strin
   const next = new Set(turned);
   if (!next.delete(id)) next.add(id);
   return next;
+}
+
+/** `turned` with every folder folded, or every one open. The generated files stay as they are. */
+export function turnAll(
+  turned: ReadonlySet<string>,
+  fold: boolean,
+  files: FileDiff[],
+  chapters: readonly ListChapter[] | null,
+): ReadonlySet<string> {
+  const folders = fold ? rowsOf(files, chapters, null).filter((row) => row.kind === "folder") : [];
+  return new Set([...folders.map((row) => row.id), ...(turned.has(GENERATED) ? [GENERATED] : [])]);
 }
 
 /**
@@ -105,6 +122,19 @@ export function rowsOf(files: FileDiff[], chapters: readonly ListChapter[] | nul
     if (open) add(folderTree(generated, false), `${GENERATED}: `, 1);
   }
   return rows;
+}
+
+/**
+ * The rows beside the file at `path` in the row that holds it, and what those hold: from its first to its last, and
+ * their depth. Null while the list doesn't show the file, or nothing holds it.
+ */
+export function branchOf(rows: readonly Row[], path: string | undefined) {
+  const at = rows.findIndex((row) => row.kind === "file" && row.file.path === path);
+  const depth = rows[at]?.depth ?? 0;
+  if (depth === 0) return null;
+  const from = rows.findLastIndex((row, i) => i < at && row.depth < depth) + 1;
+  const after = rows.findIndex((row, i) => i > at && row.depth < depth);
+  return { from, to: (after < 0 ? rows.length : after) - 1, depth };
 }
 
 /** The files from the top of the list to its foot, folded or not: the order of the diffs. */

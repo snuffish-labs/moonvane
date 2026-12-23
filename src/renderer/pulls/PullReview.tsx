@@ -715,11 +715,12 @@ export function PullReview({
       {askLines.under(spot, linesAt)}
     </>
   );
-  const toggle = (f: FileDiff) => {
-    mark(f, !isViewed(viewed, f));
+  const markAll = (marked: FileDiff[], on: boolean) => {
+    mark(marked, on);
     // Marked viewed where the palette went: it folds as any other does.
-    goTo.leave(f.path);
+    for (const f of marked) goTo.leave(f.path);
   };
+  const toggle = (f: FileDiff) => markAll([f], !isViewed(viewed, f));
 
   const asks = useAskPlaces({
     root,
@@ -834,15 +835,20 @@ export function PullReview({
     <Walkthrough
       pull={pull}
       files={listed}
+      here={rail.current?.path}
       chapters={order.chapters}
       onFolders={order.onFolders}
       turned={order.turned}
       onTurn={order.onTurn}
+      onFoldAll={order.onFoldAll}
+      hideViewed={order.hideViewed}
+      onHideViewed={order.onHideViewed}
       at={lensOf.openAt}
       onAt={lensOf.setAt}
       isViewed={(f) => isViewed(viewed, f)}
       isChanged={(f) => isChanged(viewed, f)}
       onToggle={toggle}
+      onMarkAll={markAll}
       suggested={suggestions.paths}
       comments={commentsByFile([...all.filter(isOpen), ...drafts])}
       split={split}

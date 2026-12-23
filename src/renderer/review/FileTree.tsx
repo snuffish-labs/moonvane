@@ -1,10 +1,9 @@
 import type { FileDiff } from "@moonvane/core";
 import type { CSSProperties, ReactNode } from "react";
 import { CutName } from "../../ui/components/CutName.js";
-import { FileRow } from "../../ui/components/Diff.js";
-import { StatusRing } from "../../ui/components/StatusRing.js";
+import { FileCounts, FileMarks, FileRow, ViewedRing } from "../../ui/components/Diff.js";
 import { Chevron } from "../list/ListGroup.js";
-import type { Holder, Row } from "./tree.js";
+import { branchOf, filesIn, type Holder, type Row } from "./tree.js";
 import "./file-tree.css";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -17,7 +16,7 @@ function generatedLine(files: FileDiff[]): string {
 }
 
 /** What a row that holds others says, and what stands at its end. */
-function headOf(row: Holder, isViewed: (f: FileDiff) => boolean): { says: ReactNode; title?: string; end?: string } {
+function headOf(row: Holder): { says: ReactNode; title?: string; end?: string } {
   if (row.kind === "folder") {
     const { name, path } = row.folder;
     // The folder its files are in stays; the ones over it give way.
@@ -28,27 +27,26 @@ function headOf(row: Holder, isViewed: (f: FileDiff) => boolean): { says: ReactN
       says: <span className="kd-tree-name">{generatedLine(row.files)}</span>,
       title: "Folded, not counted.",
     };
-  const { title, minutes } = row.chapter;
+  const { minutes } = row.chapter;
   return {
-    says: (
-      <>
-        <StatusRing state={row.files.every(isViewed) ? "done" : "idle"} size={14} />
-        <span className="kd-tree-name">
-          {row.at + 1} · {title}
-        </span>
-      </>
-    ),
+    says: <span className="kd-tree-name">{chapterName(row)}</span>,
     end: minutes > 0 ? `${minutes} min` : "skim",
   };
 }
 
+const chapterName = ({ at, chapter }: Extract<Row, { kind: "chapter" }>) => `${at + 1} · ${chapter.title}`;
+
 type Props = {
   rows: Row[];
+  /** The path of the file in view in the diffs: the guide of the folder it is in is stronger. */
+  here: string | undefined;
   /** A press on a row that holds others: open or fold it. */
   onTurn: (row: Holder) => void;
   isViewed: (f: FileDiff) => boolean;
   isChanged: (f: FileDiff) => boolean;
   onToggleViewed: (f: FileDiff) => void;
+  /** A press on the ring of a folder or a chapter: mark all it holds as viewed, or not. */
+  onMarkAll: (files: FileDiff[], on: boolean) => void;
   /** A click on a file: go to it in the diffs. */
   onPick: (f: FileDiff) => void;
   /** The files Claude suggests a comment on. */
@@ -66,7 +64,9 @@ type Props = {
  * a pull request's: one flat list of rows of one height, each as far in as its depth says.
  */
 export function FileTree(props: Props) {
-  const { rows, onTurn, isViewed, isChanged, onToggleViewed, onPick, suggested, comments, why, around } = props;
+  const { rows, here, onTurn, isViewed, isChanged, onToggleViewed, onMarkAll, onPick } = props;
+  const { suggested, comments, why, around } = props;
+  const branch = branchOf(rows, here);
   const file = (f: FileDiff) => {
     const path = f.oldPath ? `${f.oldPath} → ${f.path}` : f.path;
     const because = why?.get(f.path);
@@ -89,26 +89,66 @@ export function FileTree(props: Props) {
     );
     return around ? around(f, row) : row;
   };
-  const holder = (row: Holder) => {
-    const { says, title, end } = headOf(row, isViewed);
+  /** The sum of what a folded row holds. A chapter's lines aren't counted: its minutes say how long it is. */
+  const held = (row: Holder) => {
+    const files = filesIn(row);
+    const sum = (of: (f: FileDiff) => number) => files.reduce((n, f) => n + of(f), 0);
     return (
-      <button type="button" className="kd-tree-head" title={title} aria-expanded={row.open} onClick={() => onTurn(row)}>
-        <Chevron open={row.open} />
-        {says}
-        {end && <span className="kd-tree-end">{end}</span>}
-      </button>
+      <>
+        <FileMarks
+          suggested={files.some((f) => suggested?.has(f.path))}
+          comments={sum((f) => comments.get(f.path) ?? 0)}
+        />
+        {row.kind === "folder" && <FileCounts adds={sum((f) => f.added)} dels={sum((f) => f.removed)} />}
+      </>
+    );
+  };
+  const ring = (row: Exclude<Holder, { kind: "generated" }>) => {
+    const files = filesIn(row);
+    const seen = files.filter(isViewed).length;
+    const all = seen === files.length;
+    return (
+      <ViewedRing
+        label={`All viewed in ${row.kind === "folder" ? row.folder.path : chapterName(row)}`}
+        title={`${seen} of ${files.length} viewed. ${all ? "Mark them as not viewed" : "Mark them all as viewed"}`}
+        state={all ? "done" : "idle"}
+        partly={seen > 0 && !all}
+        size={row.kind === "folder" ? 12 : 14}
+        onToggle={() => onMarkAll(files, !all)}
+      />
+    );
+  };
+  const holder = (row: Holder) => {
+    const { says, title, end } = headOf(row);
+    return (
+      <>
+        <button
+          type="button"
+          className="kd-tree-head"
+          title={title}
+          aria-expanded={row.open}
+          onClick={() => onTurn(row)}
+        >
+          <Chevron open={row.open} />
+          {says}
+          {!row.open && row.kind !== "generated" && held(row)}
+          {end && <span className="kd-tree-end">{end}</span>}
+        </button>
+        {row.kind !== "generated" && ring(row)}
+      </>
     );
   };
   return (
     <ul className="kd-tree">
-      {rows.map((row) => (
+      {rows.map((row, i) => (
         <li
           key={row.id}
           className="kd-tree-row"
           data-kind={row.kind}
           // On the row, so V finds the file from its viewed box as well as from its name.
           data-path={row.kind === "file" ? row.file.path : undefined}
-          style={{ "--depth": row.depth } as CSSProperties}
+          data-branch={(branch && i >= branch.from && i <= branch.to) || undefined}
+          style={{ "--depth": row.depth, "--branch": branch?.depth } as CSSProperties}
         >
           {row.kind === "file" ? file(row.file) : holder(row)}
         </li>

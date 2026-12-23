@@ -268,13 +268,16 @@ export function ReviewView(props: ReviewProps) {
     };
   }, [diff, sessionId, scope, round]);
 
-  const toggle = (f: FileDiff) => {
+  const mark = (marked: FileDiff[], on: boolean) => {
     const next = new Map(viewed);
-    if (isViewed(viewed, f)) next.delete(f.path);
-    else next.set(f.path, f.blob);
+    for (const f of marked) {
+      if (on) next.set(f.path, f.blob);
+      else next.delete(f.path);
+    }
     viewedBySession.set(sessionId, next);
     setViewedNow(next);
   };
+  const toggle = (f: FileDiff) => mark([f], !isViewed(viewed, f));
 
   const finish = (verdict: Verdict) => {
     if (verdict === "changes" && drafts.length === 0) return;
@@ -429,9 +432,11 @@ export function ReviewView(props: ReviewProps) {
           files={
             <FileList
               files={files}
+              here={inView.file?.path}
               isViewed={(f) => isViewed(viewed, f)}
               isChanged={(f) => isChanged(viewed, f)}
               onToggleViewed={toggle}
+              onMarkAll={mark}
               comments={commentsByFile(drafts)}
               onPick={pick}
               onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}

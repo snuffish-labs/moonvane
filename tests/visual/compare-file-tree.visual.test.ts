@@ -89,13 +89,25 @@ async function open(kind: Kind, mode: "mocha" | "latte", options: Options = {}):
       await page.getByRole("button", { name }).click();
       await page.getByRole("navigation", { name: "Changed files" }).getByText("ColdChainImpact.cs").waitFor();
     }
+  // Out of the last file ticked and up from the end, so the first file is the one in view again.
+  await page.locator(".kd-review-diffs").evaluate((diffs) => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    diffs.scrollTo(0, diffs.scrollHeight);
+  });
+  await page.waitForTimeout(50);
   await page.locator(".kd-review-diffs").evaluate((diffs) => diffs.scrollTo(0, 0));
   return page;
 }
 
-/** Shoots the review and lays it beside its board. */
-async function compare(page: Page, kind: Kind, board: string, mode: "mocha" | "latte", name = board) {
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+/** Shoots the review, with the focus where it is only if `focused`, and lays it beside its board. */
+async function compare(
+  page: Page,
+  kind: Kind,
+  board: string,
+  mode: "mocha" | "latte",
+  { name = board, focused = false } = {},
+) {
+  if (!focused) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.mouse.move(5, 5);
   const build = await page
     .getByRole("region", { name: REVIEW[kind], exact: true })
@@ -171,7 +183,22 @@ describe("the file tree beside its boards", () => {
       // Only a pull request has Claude's Spark on a row.
       const pull = await open("pull", mode, five);
       await pull.getByRole("button", { name: "Folders" }).click();
-      await compare(pull, "pull", "FT-states", mode, "FT-states-pull");
+      await compare(pull, "pull", "FT-states", mode, { name: "FT-states-pull" });
+    }, 60_000);
+
+    it(`shoots FT-folded in ${mode}, the counts of its folders in line`, async () => {
+      const page = await open("session", mode);
+      const list = page.getByRole("navigation", { name: "Changed files" });
+      await list.getByRole("button", { name: "Fold all", exact: true }).click();
+      await list.getByRole("button", { name: "server" }).click();
+      // Down from server with Tab: its ring, then src.
+      for (const key of ["Tab", "Tab"]) await page.keyboard.press(key);
+      const edges = await list
+        .locator('[data-kind="folder"] .kd-file-counts')
+        .evaluateAll((counts) => counts.map((c) => c.getBoundingClientRect().right));
+      expect(edges).toHaveLength(4);
+      expect(new Set(edges).size).toBe(1);
+      await compare(page, "session", "FT-folded", mode, { focused: true });
     }, 60_000);
 
     it(`shoots FT-narrow in ${mode}, with nothing between a cut name and its ending`, async () => {

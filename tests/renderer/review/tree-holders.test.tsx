@@ -1,0 +1,212 @@
+// @vitest-environment jsdom
+import type { InboxPull } from "@moonvane/azure-devops/protocol";
+import type { FileDiff } from "@moonvane/core";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Walkthrough } from "../../../src/renderer/pulls/Walkthrough.js";
+import { FileTree } from "../../../src/renderer/review/FileTree.js";
+import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
+import { branchOf, type ListChapter, rowsOf, turn, turnAll } from "../../../src/renderer/review/tree.js";
+import "../../helpers/setup-ui-sdk.js";
+
+afterEach(cleanup);
+
+const file = (path: string, added = 1, removed = 0): FileDiff => ({
+  path,
+  status: "modified",
+  binary: false,
+  added,
+  removed,
+  blob: path,
+  hunks: [],
+});
+const FILES = [
+  file("docs/a.md", 3),
+  file("src/api/pay.ts", 10, 4),
+  file("src/api/refund.ts", 5, 1),
+  file("src/web/cart.ts", 2, 2),
+  file("README.md"),
+];
+const CHAPTERS: ListChapter[] = [
+  { title: "Paying", minutes: 6, paths: ["src/api/pay.ts", "src/api/refund.ts"] },
+  { title: "The cart", minutes: 0, paths: ["src/web/cart.ts"] },
+];
+
+const nothing = {
+  isChanged: () => false,
+  onToggleViewed: vi.fn(),
+  onPick: vi.fn(),
+  comments: new Map([
+    ["src/api/pay.ts", 2],
+    ["src/web/cart.ts", 1],
+  ]),
+};
+/** The tree over FILES, keeping what is viewed and folded as a review does. */
+function Tree(props: { chapters?: ListChapter[]; viewed?: string[]; here?: string }) {
+  const [viewed, setViewed] = useState(new Set(props.viewed));
+  const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
+  return (
+    <FileTree
+      {...nothing}
+      rows={rowsOf(FILES, props.chapters ?? null, { turned, at: 0 })}
+      here={props.here}
+      onTurn={(row) => setTurned(turn(turned, row.id))}
+      isViewed={(f) => viewed.has(f.path)}
+      suggested={new Set(["src/api/refund.ts", "src/web/cart.ts"])}
+      onMarkAll={(files, on) => {
+        const next = new Set(viewed);
+        for (const f of files) on ? next.add(f.path) : next.delete(f.path);
+        setViewed(next);
+      }}
+    />
+  );
+}
+const texts = () => screen.getAllByRole("listitem").map((li) => li.textContent);
+const ring = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name: `All viewed in ${name}` });
+const drawn = (name: string) => ring(name).parentElement?.querySelector(".kd-ring")?.getAttribute("data-state");
+
+describe("a row that holds others", () => {
+  it("sums what a folded folder holds, however deep, and says nothing of it while it is open", () => {
+    render(<Tree />);
+    expect(texts()).toContain("src");
+    fireEvent.click(screen.getByRole("button", { name: "src" }));
+    // Its three files: 3 comments, and Claude's mark for two of them.
+    expect(texts()).toEqual(["docs", "a.md+3", "src3+17−7", "README.md+1"]);
+    expect(screen.getByTitle("Claude suggests a comment, 3 comments").closest("li")?.textContent).toBe("src3+17−7");
+  });
+
+  it("shows a folded chapter's marks beside its length, not its lines", () => {
+    render(<Tree chapters={CHAPTERS} />);
+    expect(texts()).toContain("1 · Paying6 min");
+    expect(texts()).toContain("2 · The cart1skim");
+  });
+
+  it("marks everything in a folder viewed with its ring, and takes that back", () => {
+    render(<Tree viewed={["src/api/pay.ts"]} />);
+    expect([drawn("src/"), ring("src/").checked, ring("src/").indeterminate]).toEqual(["idle", false, true]);
+    expect(ring("src/").title).toBe("1 of 3 viewed. Mark them all as viewed");
+    fireEvent.click(ring("src/"));
+    expect([drawn("src/"), ring("src/").checked, ring("src/").indeterminate]).toEqual(["done", true, false]);
+    expect([drawn("src/api/"), drawn("src/web/"), drawn("docs/")]).toEqual(["done", "done", "idle"]);
+    expect(ring("src/").title).toBe("3 of 3 viewed. Mark them as not viewed");
+    fireEvent.click(ring("src/"));
+    expect([drawn("src/"), ring("src/").indeterminate, drawn("src/api/")]).toEqual(["idle", false, "idle"]);
+  });
+
+  it("marks a chapter's files with its ring, part ticked while some are viewed", () => {
+    render(<Tree chapters={CHAPTERS} viewed={["src/api/pay.ts"]} />);
+    expect(ring("1 · Paying").indeterminate).toBe(true);
+    fireEvent.click(ring("1 · Paying"));
+    expect([drawn("1 · Paying"), ring("1 · Paying").indeterminate]).toEqual(["done", false]);
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/api/refund.ts" }).checked).toBe(true);
+    expect(drawn("2 · The cart")).toBe("idle");
+    fireEvent.click(ring("1 · Paying"));
+    expect(drawn("1 · Paying")).toBe("idle");
+  });
+
+  it("gives the folder of the file in view a stronger guide, beside all it holds and nothing else", () => {
+    render(<Tree here="src/api/pay.ts" />);
+    const strong = screen.getAllByRole("listitem").filter((li) => li.dataset.branch !== undefined);
+    expect(strong.map((li) => li.textContent)).toEqual(["pay.ts2+10−4", "refund.ts+5−1"]);
+  });
+});
+
+describe("the branch of a file", () => {
+  const rows = rowsOf([file("src/z.ts"), ...FILES], null, null);
+  const names = (path: string) => {
+    const branch = branchOf(rows, path);
+    return branch && rows.slice(branch.from, branch.to + 1).map((row) => row.id);
+  };
+
+  it("holds the folders beside the file too, with what is in them", () => {
+    expect(names("src/z.ts")).toEqual([
+      "src/api/",
+      "src/api/pay.ts",
+      "src/api/refund.ts",
+      "src/web/",
+      "src/web/cart.ts",
+      "src/z.ts",
+    ]);
+  });
+
+  it("is none for a file in no folder, or one the list doesn't show", () => {
+    expect(names("README.md")).toBeNull();
+    expect(names("gone.ts")).toBeNull();
+  });
+});
+
+it("folds every folder and opens them all, and leaves the generated files as they are", () => {
+  const opened = new Set(["generated files"]);
+  const folded = turnAll(opened, true, FILES, null);
+  expect([...folded]).toEqual(["docs/", "src/", "src/api/", "src/web/", "generated files"]);
+  expect([...turnAll(folded, false, FILES, null)]).toEqual(["generated files"]);
+  expect([...turnAll(new Set(), true, FILES, CHAPTERS)]).toContain("chapter 1: src/web/");
+});
+
+describe("the foot of the list", () => {
+  const refused = () => Promise.reject(new Error("Not part of this test"));
+
+  it("folds and opens every folder of a session's review, and its folder's ring marks the files in the diffs", async () => {
+    render(
+      <ReviewView
+        sessionId="holders"
+        diff={() => Promise.resolve(FILES)}
+        lines={refused}
+        revert={refused}
+        open={refused}
+        reviewed={refused}
+        send={vi.fn()}
+      />,
+    );
+    const list = within(await screen.findByRole("navigation", { name: "Changed files" }));
+    const rows = () => list.getAllByRole("listitem").map((li) => li.textContent);
+    fireEvent.click(list.getByRole("button", { name: "Fold all" }));
+    expect(rows()).toEqual(["docs+3", "src+17−7", "README.md+1"]);
+    fireEvent.click(list.getByRole("button", { name: /^src/ }));
+    // The folders in it are folded too.
+    expect(rows()).toEqual(["docs+3", "src", "api+15−5", "web+2−2", "README.md+1"]);
+    fireEvent.click(list.getByRole("button", { name: "Unfold all" }));
+    expect(rows()).toHaveLength(9);
+
+    fireEvent.click(list.getByRole("checkbox", { name: "All viewed in src/" }));
+    expect(list.getByText("3 of 5 viewed")).toBeTruthy();
+    const article = within(screen.getByRole("article", { name: "src/web/cart.ts" }));
+    expect(article.getByRole<HTMLInputElement>("checkbox", { name: "Viewed src/web/cart.ts" }).checked).toBe(true);
+  });
+
+  it("hides the viewed files of a pull request, and says when none is left", () => {
+    const walk = (viewed: string[], hideViewed: boolean) => (
+      <Walkthrough
+        {...{ onFolders: vi.fn(), onTurn: vi.fn(), onFoldAll: vi.fn(), onHideViewed: vi.fn(), onAt: vi.fn() }}
+        {...{ onToggle: vi.fn(), onMarkAll: vi.fn(), onSplit: vi.fn(), onPick: vi.fn(), isChanged: () => false }}
+        pull={{ firstRead: null, url: "https://dev.azure.com" } as InboxPull}
+        files={FILES}
+        here={undefined}
+        chapters={null}
+        turned={new Set()}
+        hideViewed={hideViewed}
+        at={0}
+        isViewed={(f) => viewed.includes(f.path)}
+        suggested={new Set()}
+        comments={new Map()}
+        split={false}
+        narrowed={null}
+        ask={null}
+      />
+    );
+    const { rerender } = render(walk(["docs/a.md", "src/api/pay.ts"], false));
+    expect(texts()).toHaveLength(9);
+    rerender(walk(["docs/a.md", "src/api/pay.ts"], true));
+    expect(texts()).toEqual(["src", "api", "refund.ts+5−1", "web", "cart.ts+2−2", "README.md+1"]);
+    // The count over the list stays that of all of them.
+    expect(screen.getByText("2 of 5 viewed")).toBeTruthy();
+    rerender(
+      walk(
+        FILES.map((f) => f.path),
+        true,
+      ),
+    );
+    expect(screen.getByText("Every file is viewed.")).toBeTruthy();
+  });
+});

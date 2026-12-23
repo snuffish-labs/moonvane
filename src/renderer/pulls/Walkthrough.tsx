@@ -3,7 +3,7 @@ import type { FileDiff } from "@moonvane/core";
 import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
-import { FilesProgress } from "../review/FileList.js";
+import { FilesProgress, ListFoot } from "../review/FileList.js";
 import { FileTree } from "../review/FileTree.js";
 import { type ListChapter, rowsOf } from "../review/tree.js";
 
@@ -11,18 +11,26 @@ type Props = {
   pull: InboxPull;
   /** The files shown, in the order of the list. */
   files: FileDiff[];
+  /** The path of the file in view in the diffs. */
+  here: string | undefined;
   /** Claude's chapters while the list goes by its suggested order; null while it goes by folder. */
   chapters: readonly ListChapter[] | null;
   onFolders: (folders: boolean) => void;
   /** The rows you turned, by id: folders folded, the generated files opened (see `Folds`). */
   turned: ReadonlySet<string>;
   onTurn: (id: string) => void;
+  /** Folds every folder, or opens them all. */
+  onFoldAll: (fold: boolean) => void;
+  /** The list leaves out the files you have viewed. */
+  hideViewed: boolean;
+  onHideViewed: () => void;
   /** The open chapter, by index: it is expanded, and the others fold. Null while you have folded it. */
   at: number | null;
   onAt: (at: number | null) => void;
   isViewed: (f: FileDiff) => boolean;
   isChanged: (f: FileDiff) => boolean;
   onToggle: (f: FileDiff) => void;
+  onMarkAll: (files: FileDiff[], on: boolean) => void;
   /** The files Claude has a suggested comment on that is still to add or discard. */
   suggested: ReadonlySet<string>;
   /** How many comments are on each file, by path: your drafts and the open threads. */
@@ -42,10 +50,12 @@ type Props = {
  * Claude's chapters or by folder. A click goes to the file.
  */
 export function Walkthrough(props: Props) {
+  const { here, onFoldAll, hideViewed, onHideViewed, onMarkAll } = props;
   const { pull, files, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
   const { suggested, comments, split, onSplit, narrowed, onPick, ask } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
-  const rows = rowsOf(files, chapters, { turned, at });
+  const shown = hideViewed ? files.filter((f) => !isViewed(f)) : files;
+  const rows = rowsOf(shown, chapters, { turned, at });
   return (
     <nav className="kd-review-files kd-pull-walk" aria-label="Changed files">
       <div className="kd-review-files-head">
@@ -85,6 +95,7 @@ export function Walkthrough(props: Props) {
       <div className="kd-review-files-list">
         <FileTree
           rows={rows}
+          here={here}
           onTurn={(row) => {
             if (row.kind === "chapter") onAt(row.open ? null : row.at);
             else onTurn(row.id);
@@ -92,12 +103,15 @@ export function Walkthrough(props: Props) {
           isViewed={isViewed}
           isChanged={isChanged}
           onToggleViewed={onToggle}
+          onMarkAll={onMarkAll}
           onPick={(f) => onPick(f.path)}
           suggested={suggested}
           comments={comments}
           why={new Map(read?.order.map((o) => [o.path, o.why]))}
         />
+        {files.length > 0 && shown.length === 0 && <p className="kd-review-note">Every file is viewed.</p>}
       </div>
+      <ListFoot hideViewed={hideViewed} onHideViewed={onHideViewed} onFoldAll={onFoldAll} />
       <div className="kd-pull-walk-foot">
         <fieldset className="kd-review-scopes">
           <legend className="kd-sr-only">Layout</legend>

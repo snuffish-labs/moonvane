@@ -27,16 +27,18 @@ const show = (f: FileDiff, look: Look = {}) =>
   render(
     <FileTree
       rows={rowsOf([f], null, null)}
+      here={undefined}
       onTurn={vi.fn()}
       isViewed={() => false}
       isChanged={() => false}
       onToggleViewed={vi.fn()}
+      onMarkAll={vi.fn()}
       onPick={vi.fn()}
       comments={new Map()}
       {...look}
     />,
   );
-const row = () => screen.getByRole("checkbox").closest<HTMLElement>(".kd-file") as HTMLElement;
+const row = () => screen.getByRole("checkbox", { name: /^Viewed / }).closest<HTMLElement>(".kd-file") as HTMLElement;
 const ring = () => row().querySelector(".kd-ring")?.getAttribute("data-state");
 
 describe("a file's row", () => {
@@ -55,7 +57,10 @@ describe("a file's row", () => {
     viewed.unmount();
 
     show(f, { isChanged: () => true });
-    expect([ring(), screen.getByRole("checkbox").title]).toEqual(["waiting", "Changed since you viewed it"]);
+    expect([ring(), screen.getByRole("checkbox", { name: /^Viewed / }).title]).toEqual([
+      "waiting",
+      "Changed since you viewed it",
+    ]);
   });
 
   it("ends with a letter for a new, deleted or renamed file, and none for a modified one", () => {
