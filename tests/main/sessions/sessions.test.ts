@@ -945,6 +945,24 @@ describe("Sessions", () => {
     expect(sessions.list().some((s) => "workLeft" in s)).toBe(false);
   });
 
+  it("notes what changed since you looked at a session, and drops it once there is nothing", async () => {
+    const { sessions, last, lists } = setup();
+    const started = sessions.start("/work", null);
+    last().ready();
+    await started;
+    sessions.noteSinceLooked("1", { added: 182, removed: 20, turns: 4 });
+    expect(sessions.list()[0]?.sinceLooked).toEqual({ added: 182, removed: 20, turns: 4 });
+    // The same again tells no window.
+    const told = lists.length;
+    sessions.noteSinceLooked("1", { added: 182, removed: 20, turns: 4 });
+    expect(lists).toHaveLength(told);
+    sessions.noteSinceLooked("1", undefined);
+    expect(sessions.list()[0]).not.toHaveProperty("sinceLooked");
+    expect(lists).toHaveLength(told + 1);
+    // A session archived while git counted.
+    sessions.noteSinceLooked("9", { added: 1, removed: 0, turns: 1 });
+  });
+
   it("notes how a done session's work was checked, and forgets it with the mark", async () => {
     const { sessions, last, lists } = setup();
     const started = sessions.start("/work", null);
