@@ -45,19 +45,20 @@ export class DoneChecks {
   private async read(id: string): Promise<void> {
     this.waiting.delete(id);
     // Archived or marked not done while it waited its turn.
-    if (!this.opts.sessions().some((s) => s.id === id && s.done)) return;
+    const session = this.opts.sessions().find((s) => s.id === id && s.done);
+    if (!session) return;
     const claude = this.opts.claudeSession(id);
     const checked =
       claude === null
         ? null
-        : await this.checkedIn(claude).catch((err: unknown) => {
+        : await this.checkedIn(claude, session.cwd).catch((err: unknown) => {
             this.opts.failed(id, err);
             return null;
           });
     this.opts.note(id, checked);
   }
 
-  private async checkedIn(claude: string): Promise<Checked | null> {
-    return checkedOf(await readFile(findTranscript(claude, this.opts.projects), "utf8"));
+  private async checkedIn(claude: string, cwd: string): Promise<Checked | null> {
+    return checkedOf(await readFile(findTranscript(claude, this.opts.projects), "utf8"), cwd);
   }
 }

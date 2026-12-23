@@ -13,11 +13,11 @@ import {
   tool,
 } from "@anthropic-ai/claude-agent-sdk";
 import { Agent, type AgentConfig } from "../agent.js";
-import { coordinatorFeature } from "../coordinator.js";
+import { coordinatorFeature, STARTED_PROMPT } from "../coordinator.js";
 import { sessionCwd } from "../cwd.js";
 import { buildSdkEnv, loadToken } from "../env.js";
 import type { Feature } from "../feature.js";
-import { folderSettings, trustFingerprint } from "../folder-settings.js";
+import { folderSettings, trustFingerprint, worktreeFingerprint } from "../folder-settings.js";
 import { historyMessages, promptText, rewindPoint, sessionTitle, storedMessages } from "../history.js";
 import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
@@ -32,7 +32,7 @@ import {
 } from "../surfaces/history-store.js";
 import { readSurfaceKit } from "../surfaces/kit.js";
 import { nextSession } from "../switch.js";
-import { connectHostPort, rememberedTrustOf } from "./host-port.js";
+import { connectHostPort, isRemembered, rememberedTrustOf } from "./host-port.js";
 import { SessionHub } from "./hub.js";
 import { isMarkedReadOnly, markReadOnly } from "./read-only-mark.js";
 
@@ -43,6 +43,9 @@ type ParsedArgs = {
   fork: string | null;
   readOnly: boolean;
   coordinator: boolean;
+  startedByCoordinator: boolean;
+  /** The repository whose worktree MoonVane made the folder as; null for any other folder. */
+  worktreeOf: string | null;
 };
 
 function takeFlagValue(
@@ -63,6 +66,8 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
     out.resume = value;
   } else if (flag === "--fork" && value) {
     out.fork = value;
+  } else if (flag === "--worktree-of" && value) {
+    out.worktreeOf = value;
   }
 }
 
@@ -72,7 +77,7 @@ function applyHostFlag(flag: string, value: string, out: ParsedArgs): void {
  */
 const hasFlag = (argv: readonly string[], flag: string) => argv.some((arg) => arg.split("=")[0] === flag);
 
-const VALUE_FLAGS = new Set(["--permission-mode", "--model", "--resume", "--fork"]);
+const VALUE_FLAGS = new Set(["--permission-mode", "--model", "--resume", "--fork", "--worktree-of"]);
 
 function parseHostArgs(argv: readonly string[]): ParsedArgs {
   const out: ParsedArgs = {
@@ -82,6 +87,8 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     fork: null,
     readOnly: hasFlag(argv, "--read-only"),
     coordinator: hasFlag(argv, "--coordinator"),
+    startedByCoordinator: hasFlag(argv, "--started-by-coordinator"),
+    worktreeOf: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const raw = argv[i] ?? "";
@@ -145,6 +152,7 @@ function buildCombinedFeature(
   onPhaseDone: () => void,
   onWorkDone: () => void,
   compact: ReturnType<typeof createCompactHold>,
+  startedByCoordinator: boolean,
 ): Feature {
   const phaseServer = createSdkMcpServer({
     name: "kladler-phase",
@@ -195,7 +203,7 @@ function buildCombinedFeature(
   };
 
   return {
-    prompt: `${surfaceFeature.prompt}\n\n${WORK_DONE_PROMPT}`,
+    prompt: [surfaceFeature.prompt, WORK_DONE_PROMPT, ...(startedByCoordinator ? [STARTED_PROMPT] : [])].join("\n\n"),
     mcpServers: {
       ...surfaceFeature.mcpServers,
       "kladler-phase": phaseServer,
@@ -207,6 +215,7 @@ function buildCombinedFeature(
 async function askFolderTrust(
   hub: SessionHub,
   cwd: string,
+  worktreeOf: string | null,
   remembered: Map<string, string>,
   onRemember: (cwd: string, fp: string) => void,
 ): Promise<boolean> {
@@ -215,6 +224,11 @@ async function askFolderTrust(
   const fp = trustFingerprint(cwd);
   if (remembered.get(cwd) === fp) {
     hub.notice("Trusted this folder's project settings, as you asked to remember.");
+    return true;
+  }
+  // Main says whose worktree it made; whether its settings are the ones trusted there is read from the files here.
+  if (worktreeOf !== null && isRemembered(remembered, worktreeOf, worktreeFingerprint(cwd, worktreeOf))) {
+    hub.notice(`Trusted this worktree's project settings: they are the ones you asked to remember for ${worktreeOf}.`);
     return true;
   }
   return hub.cards.askTrust(cwd, settings, () => onRemember(cwd, fp));
@@ -478,6 +492,8 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const boot = loadBootstrap(opts, errOut);
   if (!boot) return;
   const { args, cwd, remembered, readOnly } = boot;
+  // Main said it of the folder it named: a copy of a past session can run in another.
+  const worktreeOf = cwd === opts.cwd ? args.worktreeOf : null;
   const effort = args.coordinator ? COORDINATOR_EFFORT : null;
 
   let stopping = false;
@@ -556,7 +572,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const trusted =
     !readOnly &&
     !args.coordinator &&
-    (await askFolderTrust(hub, cwd, remembered, (dir, fp) => {
+    (await askFolderTrust(hub, cwd, worktreeOf, remembered, (dir, fp) => {
       remembered.set(dir, fp);
       opts.host.postMessage({ type: "trust", cwd: dir, fingerprint: fp });
     }));
@@ -579,6 +595,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           () => opts.host.postMessage({ type: "phase-done" }),
           () => opts.host.postMessage({ type: "work-done" }),
           compact,
+          args.startedByCoordinator,
         );
 
   const launch = launcher({

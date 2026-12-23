@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { blobLines, cacheRepo, withGenerated } from "@moonvane/core/diff";
+import { blobBase64, blobLines, cacheRepo, withGenerated } from "@moonvane/core/diff";
 import { isGenerated } from "@moonvane/core/generated";
 import { askHost, type Host, type HostProcess } from "@moonvane/core/host-ask";
 import { type ReadOnlyRequest, readOnlyReplyOf } from "@moonvane/core/read-only";
@@ -1420,6 +1420,11 @@ export class AzureDevOps {
   /** A blob's lines, from those a diff kept. */
   async lines(blob: string): Promise<string[]> {
     return blobLines(await this.blobs(), blob);
+  }
+
+  /** A picture's bytes in base64, from the blobs a diff kept. */
+  async image(blob: string): Promise<string> {
+    return blobBase64(await this.blobs(), blob);
   }
 
   /**

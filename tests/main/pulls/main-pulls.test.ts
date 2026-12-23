@@ -10,8 +10,8 @@ import { ErrorBannerQueue } from "../../../src/main/app/error-banner.js";
 import { openLog } from "../../../src/main/app/log.js";
 import {
   parseAnswerArg,
+  parseBlob,
   parseErrorId,
-  parseLinesBlob,
   parsePushReadArg,
   parseReReviewArg,
   parseUndoCardId,
@@ -93,8 +93,8 @@ describe("main-pulls pure edge parsers and inbox filters", () => {
     expect(rangeIn("not-an-object")).toBeNull();
     expect(() => rangeIn({ range: { from: 2, to: 1 } })).toThrow(/range of pushes/);
 
-    expect(parseLinesBlob("deadbeef")).toBe("deadbeef");
-    expect(() => parseLinesBlob(42)).toThrow(/blob id is text/);
+    expect(parseBlob("deadbeef")).toBe("deadbeef");
+    expect(() => parseBlob(42)).toThrow(/blob id is text/);
 
     expect(parseReReviewArg({ ...VALID_PULL_KEY, text: "Ready for another look" })).toEqual({
       key: VALID_PULL_KEY,
@@ -155,6 +155,7 @@ describe("servePulls IPC handlers", () => {
       state: vi.fn<() => Inbox>(() => ({ state: "signed-out" })),
       diff: vi.fn(async () => []),
       lines: vi.fn(async () => ["line 1"]),
+      image: vi.fn(async () => "iVBO"),
       threads: vi.fn(async () => []),
       avatar: vi.fn(async () => "data:image/png;base64,AA=="),
       fixState: vi.fn(async () => ({ branch: "feat/x", ahead: 0, behind: 0, dirty: false })),
@@ -284,6 +285,9 @@ describe("servePulls IPC handlers", () => {
 
     expect(await h.invoke("pulls:lines", "abc")).toEqual(["line 1"]);
     expect(() => h.invoke("pulls:lines", 123)).toThrow(/blob id is text/);
+    expect(await h.invoke("pulls:image", "abc")).toBe("iVBO");
+    expect(h.devOps.image).toHaveBeenCalledExactlyOnceWith("abc");
+    expect(() => h.invoke("pulls:image", 123)).toThrow(/blob id is text/);
 
     await h.invoke("pulls:re-review", { ...VALID_PULL_KEY, text: "Updated" });
     expect(h.devOps.reReview).toHaveBeenCalledWith(VALID_PULL_KEY, "Updated");

@@ -221,6 +221,8 @@ async function readOpenSessions(file: string): Promise<ReadOpenSessions> {
       : {};
   if (!Array.isArray(sessions)) throw new Error(`${file} is not a list of sessions`);
   const list = sessions.map((item: unknown) => openSessionOf(item, file));
+  if (list.some((s) => s.startedBy !== null && !list[s.startedBy]?.coordinator))
+    throw new Error(`${file}: a session was started by one that is no coordinator`);
   try {
     return { sessions: list, workspaces: savedWorkspacesOf(workspaces, list.length, file), layoutError: null };
   } catch (err) {
@@ -261,6 +263,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     push = null,
     item: from = null,
     coordinator = null,
+    startedBy = null,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -289,6 +292,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     push: pushOf(push, file),
     item: fromItemOf(from),
     coordinator: startsWithOf(coordinator, file),
+    startedBy: placeOf(startedBy, file),
   };
 }
 
@@ -297,6 +301,12 @@ function startsWithOf(value: unknown, file: string): StartsWith | null {
   if (value === null) return null;
   if (!isObject(value)) throw new Error(`${file}: a session's coordinator is not one`);
   return { mode: modeOf(value.mode), model: modelOf(value.model) };
+}
+
+/** The place in the list of the coordinator that started a session; files written before that was kept have none. */
+function placeOf(value: unknown, file: string): number | null {
+  if (value !== null && !Number.isInteger(value)) throw new Error(`${file}: a session's startedBy is not a place`);
+  return value as number | null;
 }
 
 /** The pull request a session reviews (decision 0050), or your own it works on (decision 0054); null for neither. */

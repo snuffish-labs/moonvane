@@ -130,6 +130,8 @@ export type BridgeData = {
   pastPlans?: PastPlan[];
   /** A teammate's pull request's changes, for any one opened; without them, opening one is refused. */
   pullDiffs?: FileDiff[];
+  /** Pictures in the diffs, in base64 by blob id. */
+  images?: Record<string, string>;
   /** Every file's lines in a teammate's pull request, for the gaps between hunks; empty without. */
   pullLines?: string[];
   /** What main finds for a name, for the peek in a pull request's review. */
@@ -302,6 +304,7 @@ export function installBridge(data: BridgeData): void {
       changed: async () => [],
       reviewed: async () => {},
       lines: async () => [],
+      image: async (_session, blob) => data.images?.[blob] ?? refused(),
       revert: refused,
       open: refused,
     },
@@ -513,6 +516,7 @@ export function installBridge(data: BridgeData): void {
       syncNow: async () => {},
       diff: async () => data.pullDiffs ?? refused(),
       lines: async () => data.pullLines ?? [],
+      image: async (blob) => data.images?.[blob] ?? refused(),
       threads: async () => data.threads ?? [],
       avatar: refused,
       iterations: async () => data.iterations ?? [],

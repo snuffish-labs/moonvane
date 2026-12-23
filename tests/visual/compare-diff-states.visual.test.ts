@@ -52,11 +52,13 @@ async function groundOf(line: Locator, x: number) {
 const GROUNDS = {
   mocha: {
     hover: { line: "#262737", name: "#4a4260", guide: "#313244", number: "rgb(186, 194, 222)" },
-    selection: { add: "#545668", ctx: "#584c72", del: "#694c6b" },
+    cursor: { line: "#292a3b", number: "rgb(205, 214, 244)", weight: "600", caret: "rgb(203, 166, 247)" },
+    selection: { add: "#545668", ctx: "#584c72", del: "#694c6b", cursor: "#5c5d71" },
   },
   latte: {
     hover: { line: "#e6e8ed", name: "#d1c1ed", guide: "#dce0e8", number: "rgb(92, 95, 119)" },
-    selection: { add: "#bfb6e6", ctx: "#cbb2f3", del: "#d6a8e9" },
+    cursor: { line: "#e3e6ea", number: "rgb(76, 79, 105)", weight: "600", caret: "rgb(135, 55, 237)" },
+    selection: { add: "#bfb6e6", ctx: "#cbb2f3", del: "#d6a8e9", cursor: "#b7aee0" },
   },
 };
 
@@ -67,14 +69,43 @@ describe.each(["mocha", "latte"] as const)("the diff's states beside their board
     const line = lineWith(article, "_log = log;");
     const name = await placeOf(line, "_log");
     await page.mouse.move(name.x, name.y);
-    const number = line.locator(".kd-diff-no").last();
+    const number = line.locator(".kd-diff-line");
     expect({
       line: await pixel(page, await groundOf(line, -8)),
       name: await pixel(page, { x: name.left + 1, y: name.top + 1 }),
       guide: await pixel(page, await groundOf(lineWith(article, "}").first(), 0)),
-      number: await number.evaluate((el) => getComputedStyle(el).color),
+      number: await number.evaluate((el) => getComputedStyle(el, "::after").color),
     }).toEqual(GROUNDS[mode].hover);
     await compare(page, "DX-hover", mode);
+    await page.close();
+  });
+
+  it("shows the cursor and its line as DX-cursor", async () => {
+    const { page, article } = await open(mode);
+    await toTop(article);
+    const line = lineWith(article, "_log = log;");
+    const name = await placeOf(line, "_log");
+    await page.mouse.click(name.x, name.y);
+    await page.mouse.move(5, 5);
+    await page.keyboard.press("End");
+    await page.getByText("Ln 15, Col 20").waitFor();
+    expect({
+      line: await pixel(page, await groundOf(line, -8)),
+      ...(await line.locator(".kd-diff-line").evaluate((el) => {
+        const [number, field] = [getComputedStyle(el, "::after"), getComputedStyle(el)];
+        return { number: number.color, weight: number.fontWeight, caret: field.caretColor };
+      })),
+    }).toEqual(GROUNDS[mode].cursor);
+    // The band lies over the guides too, give or take how a gradient rounds.
+    const [guide, wanted] = [await pixel(page, await groundOf(line, 0)), mode === "mocha" ? "#3b3d50" : "#d1d6de"];
+    const channels = (colour: string) => [1, 3, 5].map((i) => Number.parseInt(colour.slice(i, i + 2), 16));
+    const off = channels(guide).map((v, i) => Math.abs(v - (channels(wanted)[i] ?? 0)));
+    expect(Math.max(...off), `${guide}, on the board ${wanted}`).toBeLessThanOrEqual(2);
+    // The board's caret: the picture is taken right after a key, while it shows.
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowRight");
+    await page.getByText("Ln 15, Col 20").waitFor();
+    await compare(page, "DX-cursor", mode);
     await page.close();
   });
 
@@ -90,9 +121,10 @@ describe.each(["mocha", "latte"] as const)("the diff's states beside their board
     // Between two guides, where the lines are indented.
     const at = async (line: Locator) => pixel(page, await groundOf(line, 16));
     expect({
-      add: await at(last),
+      add: await at(lineWith(article, "CancellationToken ct)")),
       ctx: await at(lineWith(article, "{", "ctx").first()),
       del: await at(lineWith(article, "Chunk(40)")),
+      cursor: await at(last),
     }).toEqual(GROUNDS[mode].selection);
     await compare(page, "DX-selection", mode);
     await page.close();
