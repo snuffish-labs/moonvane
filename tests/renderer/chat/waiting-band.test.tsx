@@ -30,6 +30,7 @@ describe("WaitingBand", () => {
       answer,
       onReview: vi.fn(),
       onHandOff: vi.fn(),
+      childId: "phase 2",
       children: (
         <button type="button" onClick={compact}>
           Compact instead
@@ -42,10 +43,19 @@ describe("WaitingBand", () => {
       container,
       compact,
       next: () => rerender(<WaitingBand {...props} cards={[second]} />),
-      last: () => rerender(<WaitingBand {...props} cards={[]} />),
+      last: (childId = props.childId) => rerender(<WaitingBand {...props} childId={childId} cards={[]} />),
     };
   }
   const allow = (detail: number) => fireEvent.click(screen.getByRole("button", { name: "Allow" }), { detail });
+
+  it("doesn't let a double-click answer what comes after Phase done either", () => {
+    const { compact, last } = band();
+    last();
+    act(() => vi.advanceTimersByTime(1000));
+    last("opened 1493");
+    fireEvent.click(screen.getByRole("button", { name: "Compact instead" }), { detail: 2 });
+    expect(compact).not.toHaveBeenCalled();
+  });
 
   it("doesn't let a double-click on Allow answer the card that takes the place of the first", () => {
     const { answer, next } = band();

@@ -3,6 +3,7 @@ import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { bridge } from "../bridge.js";
 import type { EmptyActions } from "../chat/EmptySession.js";
+import type { FollowSource } from "../devops/FollowCard.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
 import type { ReviewAsk } from "../review/ReviewView.js";
 import { nameOf, rowStatus, type SessionStatus } from "../window/sessions.js";
@@ -404,6 +405,12 @@ export class SessionViews {
       bridge().needsYou.onQueue((waiting) =>
         fn(new Map(waiting.filter((w) => w.sessionId === id).map((w) => [w.card.id, w.since]))),
       );
+    const follow: FollowSource = {
+      watch: (fn) => bridge().follows.onChange((offers) => fn(offers.find((o) => o.sessions.includes(id)) ?? null)),
+      link: (item, pull) => bridge().items.link(item, pull),
+      move: (item, move) => bridge().items.move(item, move),
+      answer: (answer) => bridge().follows.answer(answer),
+    };
     const review = (ask: ReviewAsk) => {
       for (const fn of this.reviewers) fn(id, ask);
     };
@@ -434,6 +441,7 @@ export class SessionViews {
             }}
             watchPhases={watchPhases}
             watchWaits={watchWaits}
+            follow={follow}
             onItsOwn={this.onItsOwn.has(id)}
             onStop={(edit) => {
               for (const fn of this.ownStoppers) fn(id, edit);

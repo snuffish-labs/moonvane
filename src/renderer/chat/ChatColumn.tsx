@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { HandoffLink } from "../../main/plans/handoffs.js";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import { bridge } from "../bridge.js";
+import { FollowCard, type FollowSource, followKey, useFollow } from "../devops/FollowCard.js";
 import { AskPhase } from "../handoff/AskPhase.js";
 import { HandoffBanner } from "../handoff/HandoffBanner.js";
 import { PhaseDoneCard, usePhaseDone } from "../handoff/PhaseDoneCard.js";
@@ -21,6 +22,12 @@ function waitOf(props: ChatSlotProps, since: number | undefined) {
   return props.busy && !props.working ? { since, what: waitsFor(props.cards[0]) } : null;
 }
 
+/** What the band shows once no card waits, for its `childId`; empty for nothing. */
+function afterCards(phase: PhaseDone | null, following: ReturnType<typeof useFollow>): string {
+  if (phase) return `phase ${phase.phase}`;
+  return following ? followKey(following.offer) : "";
+}
+
 /**
  * MoonVane's chat column inside vc's session view (plan 0d4c2c2): the conversation with its
  * cards, the subagents and the message box. vc still owns the session's state and hands it in.
@@ -38,6 +45,8 @@ export function ChatColumn(
     watchPhases: (fn: (done: PhaseDone | null) => void) => () => void;
     /** When each of the session's cards started to wait, by card id, now and on each change; returns an unsubscribe. */
     watchWaits: (fn: (since: ReadonlyMap<string, number>) => void) => () => void;
+    /** What to do to the session's work item when its pull request opens or is merged (plan DO16). */
+    follow: FollowSource;
     /** The Phase done card's Write the handoff: the handoff sheet, as Hand off (⇧⌘H) opens it. */
     onWriteHandoff: () => void;
     /** Started on its own at a phase's end (HO4b): the strip offers Stop and Edit. */
@@ -56,6 +65,8 @@ export function ChatColumn(
   const [waits, setWaits] = useState<ReadonlyMap<string, number>>(new Map());
   useEffect(() => watchWaits(setWaits), [watchWaits]);
   const { phase, putAway } = usePhaseDone(props.watchPhases);
+  const following = useFollow(props.follow);
+  const after = afterCards(phase, following);
   const [oldest] = props.cards;
   const since = oldest && waits.get(oldest.id);
   // Remounting the turn for each Ask phase N starts it on an empty question.
@@ -135,12 +146,13 @@ export function ChatColumn(
         since={since}
         answer={props.answer}
         onReview={props.onReview}
+        childId={after}
         onHandOff={(id) => {
           props.answer(id, { compact: false });
           props.onWriteHandoff();
         }}
       >
-        {phase && (
+        {phase ? (
           <PhaseDoneCard
             done={phase}
             now={Date.now()}
@@ -151,10 +163,12 @@ export function ChatColumn(
               send("/compact");
             }}
           />
+        ) : (
+          following && <FollowCard following={following} />
         )}
       </WaitingBand>
       <Composer
-        oneLine={oldest !== undefined || phase !== null || missed}
+        oneLine={oldest !== undefined || after !== "" || missed}
         value={props.draft}
         onChange={props.setDraft}
         onSend={send}

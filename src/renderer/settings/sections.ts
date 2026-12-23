@@ -359,6 +359,20 @@ export const SECTIONS: Section[] = [
           },
         ],
       },
+      {
+        title: "Pull requests and their tasks",
+        rows: [
+          {
+            key: "followPulls",
+            label: "Link and move them",
+            note: "When a session you started from a work item gets a pull request, and when that is merged. Nothing is sent before you press Send.",
+            options: [
+              { value: "on", label: "Ask me" },
+              { value: "off", label: "Never" },
+            ],
+          },
+        ],
+      },
     ],
   },
   { id: "projects", title: "Projects", projects: true, groups: [] },

@@ -54,6 +54,7 @@ const others = {
   onWriteHandoff: vi.fn(),
   onStop: vi.fn(),
   watchPhases: () => () => {},
+  follow: { watch: () => () => {}, link: vi.fn(), move: vi.fn(), answer: vi.fn() },
   watchWaits: () => () => {},
 };
 

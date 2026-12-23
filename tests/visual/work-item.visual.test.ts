@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import type {
   CriteriaCheck,
+  Follow,
   ItemChange,
   ItemHistory,
   NearItem,
@@ -424,6 +425,98 @@ it.each([
     await unchecked.getByRole("button", { name: "Show 13 older changes" }).waitFor();
     await shoot(unchecked, "item-history");
     await unchecked.close();
+    expect(wrong).toEqual([]);
+  },
+  60_000,
+);
+
+const HELLO = {
+  ...{ type: "hello", auth: "subscription", threadId: "t1", cards: [], openScreens: [], busy: false, handover: null },
+  ...{ stopped: false, context: { cwd: "/Users/me/work/shop-api", forkOf: null, sessionId: null } },
+  settings: { model: null, effort: "high", mode: "default", models: [] },
+  messages: [
+    {
+      ...{ id: "u1", role: "user" },
+      parts: [{ type: "text", content: "Do #9106. Also when the worker already holds the retry." }],
+    },
+    {
+      ...{ id: "a1", role: "assistant" },
+      parts: [{ type: "text", content: "## A cancelled order leaves the retry queue at once." }],
+    },
+  ],
+};
+const pullOf = {
+  organization: "shop",
+  projectId: "p1",
+  repositoryId: "r1",
+  id: 1493,
+  url: "https://dev.azure.com/shop",
+};
+const change = (item: { id: number; title: string }, from: string, to: string, of: string | null, left?: number) => ({
+  kind: "move" as const,
+  item: { organization: "shop", id: item.id, title: item.title, url: "https://dev.azure.com/shop", of },
+  move: { what: "state" as const, rev: 4, from, to, comment: null, filled: [] },
+  hours: left === undefined ? null : { left, field: "Microsoft.VSTS.Scheduling.RemainingWork" },
+});
+const stops = near(9106, "Task", "Stop retrying when the order is cancelled", "Doing", "inProgress");
+const settings = near(9111, "Task", "Settings for how long and how often to retry", "In review", "resolved");
+const FOLLOWS: Record<string, Follow> = {
+  "follow-opened": {
+    ...{ when: "opened", pull: pullOf, stays: null },
+    changes: [
+      { kind: "link", item: { organization: "shop", id: 9012, title: story.title, url: pullOf.url, of: null } },
+      change(stops, "Doing", "In review", null),
+    ],
+  },
+  "follow-merged": {
+    ...{ when: "merged", pull: pullOf, stays: { id: 9012, state: "Active" } },
+    changes: [change(stops, "In review", "Done", null, 2), change(settings, "In review", "Done", "Jonas B.")],
+  },
+};
+
+it.each([
+  ["mocha", "dark"],
+  ["latte", "light"],
+] as const)(
+  "offers to follow a session's pull request in %s, without a serious axe issue",
+  async (mode, colorScheme) => {
+    const wrong: string[] = [];
+    for (const [name, follow] of Object.entries(FOLLOWS)) {
+      const window = await browser.newPage({
+        colorScheme,
+        reducedMotion: "reduce",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      });
+      window.on("pageerror", (e) => wrong.push(e.message));
+      await window.addInitScript(installBridge, {
+        past: [],
+        sessions: [session("1", "Stop retries on cancel")],
+        waiting: [],
+        inbox: { state: "signed-out" },
+        diffs: [],
+        follows: [{ item: { organization: "shop", id: 9106 }, sessions: ["1"], at: Date.now(), follow }],
+        said: { "1": [HELLO] },
+      } satisfies BridgeData);
+      await window.goto(url);
+      await windowReady(window);
+      await window.keyboard.press("Meta+1");
+      await window.getByRole("button", { name: /^Send \d changes/ }).waitFor();
+      await window.addScriptTag({ content: axe.source });
+      for (const size of SIZES) {
+        await window.setViewportSize(size);
+        await window.screenshot({ path: resolve(shots, `${name}-${size.width}-${mode}.png`) });
+        const results = (await window.evaluate("axe.run('.kd-follow')")) as axe.AxeResults;
+        for (const v of results.violations)
+          if (v.impact === "serious" || v.impact === "critical") wrong.push(`${name} ${size.width}: ${v.id}`);
+      }
+      await window.setViewportSize({ width: 1440, height: 900 });
+      // Nothing here answers a move, so each line says that it didn't go out.
+      // By key: a card that just came ignores a click, and this one may be that new.
+      await window.getByRole("button", { name: /^Send \d changes/ }).press("Enter");
+      await window.getByRole("button", { name: /^Try again/ }).waitFor();
+      await window.screenshot({ path: resolve(shots, `${name}-failed-1440-${mode}.png`) });
+      await window.close();
+    }
     expect(wrong).toEqual([]);
   },
   60_000,

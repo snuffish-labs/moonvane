@@ -131,6 +131,18 @@ The session takes the item's title as its name, and its row in the sidebar shows
 item's mark in the lists shows how the session is doing, and S goes to it. The item's page lists its sessions in the
 sidebar, done ones too.
 
+### Link its pull request
+
+When the session's branch gets a pull request, a card over the message box offers to link it and to move the task to
+your team's review state. When the pull request is merged, it offers to close its tasks, with 0 hours left. A draft
+waits until it is ready.
+
+1. Take the tick off what you don't want sent.
+2. Press **Send** (⌘↵), or **Not now** (Esc) to leave everything as it is. MoonVane doesn't ask again.
+
+If only some of it went out, the card says which, and **Try again** sends the rest. To never be asked, pick **Never**
+under **Pull requests and their tasks** in Settings › Accounts.
+
 Claude gets no way to change anything in Azure DevOps. To never give it discussions, turn off **Discussions** in
 Settings › Accounts.
 
