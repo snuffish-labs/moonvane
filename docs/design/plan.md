@@ -1302,6 +1302,26 @@ AW3 and AW4 change the session row, so they go in that order.
 - **AW4.** A session's row says when its work would conflict with another session's or with `main`, board *1A*
   ([#1278](https://github.com/snuffish-labs/moonvane/issues/1278)).
 
+## RZ · Resizable panels
+
+The sidebar and the panels beside a view get the workspace panes' divider and keep their size across launches
+([decision 0065](../decisions/0065-panels-you-can-resize.md)). Snuffish picked the drawn sizes on the
+[canvas](https://claude.ai/artifact/NERtbnAK34goTPPny4CBcn) on 2026-12-23; tracking issue
+[#1283](https://github.com/snuffish-labs/moonvane/issues/1283). RZ1 makes the divider; the others can then run side by
+side.
+
+- ✓ **RZ1.** The sidebar, 200 to 400px, and one shared divider
+  ([#1284](https://github.com/snuffish-labs/moonvane/issues/1284)).
+
+- **RZ2.** The chat and the stage, pinned surfaces and the Plan pane
+  ([#1285](https://github.com/snuffish-labs/moonvane/issues/1285)).
+
+- **RZ3.** The panels in a review
+  ([#1286](https://github.com/snuffish-labs/moonvane/issues/1286)).
+
+- **RZ4.** History, the pull request list and DevOps
+  ([#1287](https://github.com/snuffish-labs/moonvane/issues/1287)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

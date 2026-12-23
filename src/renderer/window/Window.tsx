@@ -1,10 +1,19 @@
 import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
-import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type DragEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { WindowControlAction } from "../../shared/ipc.js";
 import type { VimKeys } from "../../shared/key-map.js";
 import type { VimSettings } from "../../shared/settings.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { Button } from "../../ui/components/Button.js";
+import { Divider } from "../../ui/components/Divider.js";
 import { EmptyPicture } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import type { Since, WorkLeft } from "../../ui/components/SessionRow.js";
@@ -22,6 +31,7 @@ import {
   typing,
   windowKey,
 } from "../keys.js";
+import { usePanelSize } from "../panel-size.js";
 import { TOGGLE_ZEN } from "../pulls/count.js";
 import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
@@ -738,6 +748,15 @@ function DevOpsEntry(props: { selected: string | null; work: number; mac: boolea
   );
 }
 
+/** The sidebar's width in pixels (DESIGN.md › Layout). `usual` is the `--sidebar` token. */
+const SIDEBAR = { usual: 240, min: 200 };
+/** The widest the sidebar gets: 400px, or less so that the view beside it keeps 720px. */
+const sidebarMax = () => Math.max(SIDEBAR.min, Math.min(400, window.innerWidth - 720));
+const onWindowResize = (fn: () => void) => {
+  window.addEventListener("resize", fn);
+  return () => window.removeEventListener("resize", fn);
+};
+
 /**
  * MoonVane's window (plan step 2b, layout concept Queue; board App flows queue and session): the title bar with
  * the breadcrumb, the ⌘K search, the waiting pill and the light or dark switch; the 240px sidebar of sessions with
@@ -881,9 +900,14 @@ export function Window(props: WindowProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [mac, ordinary, selected, rowActions]);
 
+  const sidebar = usePanelSize("sidebar", { ...SIDEBAR, max: useSyncExternalStore(onWindowResize, sidebarMax) });
   const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
   return (
-    <div className="kd-window" data-zen={props.zen === true}>
+    <div
+      className="kd-window"
+      data-zen={props.zen === true}
+      style={{ "--sidebar-width": `${sidebar.value}px` } as CSSProperties}
+    >
       <header className="kd-titlebar" data-inset={mac || undefined}>
         <TrafficLights mac={mac} onControl={props.onWindowControl} />
         <span className="kd-titlebar-name">MoonVane</span>
@@ -994,6 +1018,7 @@ export function Window(props: WindowProps) {
         {setup}
         <div className="kd-sidebar-foot">{meters}</div>
       </nav>
+      <Divider {...sidebar} className="kd-sidebar-divider" what="sidebar" dir="row" step={16} />
       {/* tabIndex -1: focus rests on the view itself while it has nothing better, so its keys reach it. */}
       <main ref={main} className="kd-window-main" tabIndex={-1}>
         {children}

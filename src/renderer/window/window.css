@@ -10,7 +10,7 @@ body,
 .kd-window {
   display: grid;
   /* The banner row is empty, and so takes no height, unless a plan limit is reached. */
-  grid-template: var(--bar-h) auto minmax(0, 1fr) var(--control-md) / var(--sidebar) minmax(0, 1fr);
+  grid-template: var(--bar-h) auto minmax(0, 1fr) var(--control-md) / var(--sidebar-width) minmax(0, 1fr);
   grid-template-areas:
     "title title"
     "banner banner"
@@ -130,7 +130,7 @@ body,
 /* As wide as the sidebar under it, so the breadcrumb starts over the selected view. */
 .kd-titlebar-name {
   flex: none;
-  width: calc(var(--sidebar) - var(--titlebar-inset) - var(--space-3));
+  width: calc(var(--sidebar-width) - var(--titlebar-inset) - var(--space-3));
   font: 700 var(--text-md) / var(--leading-md) var(--font-ui);
 }
 /* The breadcrumb and the end take what is left in equal parts, so the search sits in the middle. */
@@ -259,6 +259,15 @@ body,
   min-height: 0;
   padding-top: var(--space-3);
   border-right: var(--rule) solid var(--line);
+}
+/* Over the sidebar's edge, half of it on each side. */
+.kd-sidebar-divider {
+  grid-area: side;
+  justify-self: end;
+  margin-right: calc(-1 * var(--space-1));
+}
+.kd-window[data-zen="true"] > .kd-sidebar-divider {
+  display: none;
 }
 .kd-sidebar-entry {
   display: flex;
@@ -1071,52 +1080,27 @@ body,
   color: var(--fg);
   font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
 }
-/* A divider lies in the gap between two panes, as wide as the gap on both sides; its bar shows on hover and focus. */
+/* A divider lies in the gap between two panes, as wide as the gap on both sides. */
 .kd-workspace-divider {
   position: absolute;
-  z-index: var(--z-raised);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   pointer-events: auto;
-  touch-action: none;
 }
 .kd-workspace-divider[data-dir="row"] {
   left: calc(var(--at) * 100% - var(--space-1));
   top: calc(var(--y) * 100% + var(--space-1));
-  width: var(--space-2);
   height: calc(var(--h) * 100% - var(--space-2));
-  cursor: col-resize;
 }
 .kd-workspace-divider[data-dir="col"] {
   left: calc(var(--x) * 100% + var(--space-1));
   top: calc(var(--at) * 100% - var(--space-1));
   width: calc(var(--w) * 100% - var(--space-2));
-  height: var(--space-2);
-  cursor: row-resize;
-}
-.kd-workspace-divider > span {
-  border-radius: var(--radius-full);
-}
-.kd-workspace-divider[data-dir="row"] > span {
-  width: var(--focus-width);
-  height: var(--space-12);
-}
-.kd-workspace-divider[data-dir="col"] > span {
-  width: var(--space-12);
-  height: var(--focus-width);
-}
-.kd-workspace-divider:hover > span,
-.kd-workspace-divider:focus-visible > span {
-  background: var(--accent);
 }
 .kd-workspace-tab[data-open] {
   outline: var(--focus-width) solid var(--pick);
   outline-offset: calc(-1 * var(--focus-width));
 }
 .kd-workspace-tab:focus-visible,
-.kd-workspace-tool:focus-visible,
-.kd-workspace-divider:focus-visible {
+.kd-workspace-tool:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
 }
@@ -1125,6 +1109,9 @@ body,
 @media (max-width: 959px) {
   .kd-window {
     grid-template-columns: var(--sidebar-rail) minmax(0, 1fr);
+  }
+  .kd-sidebar-divider {
+    display: none;
   }
   .kd-titlebar-name {
     width: auto;
