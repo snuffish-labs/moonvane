@@ -100,6 +100,8 @@ export type HostMsg =
   | { type: "work" }
   /** A message the user sent went to Claude, as its own turn or into the running one: a queued one hasn't until then. */
   | { type: "sent"; text: string }
+  /** What main had MoonVane say (`SayMsg`) went to Claude as a turn of its own, which starts now. */
+  | { type: "said" }
   /** Claude called work_done: main marks the session done if its own checks agree. */
   | { type: "work-done" }
   /** What Claude asks at the end of the chat, whenever that changes; null once it no longer waits for an answer. */
@@ -181,8 +183,16 @@ export type MainMsg =
 export type ContextMsg = { type: "context"; id: string; text: string };
 /** What MoonVane says to a session in the user's place (decision 0073): it starts a turn, after the one that runs. */
 export type SayMsg = { type: "say"; text: string; by: SaidBy };
-/** Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so. */
-export type SaidBy = { who: "coordinator" | "moonvane"; label: string };
+/**
+ * Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so.
+ * `wake` is for one that wakes a coordinator (decision 0076): its first fact, `#4220 ended a turn`, when that happened
+ * (ms since the epoch), and how many more there are.
+ */
+export type SaidBy = {
+  who: "coordinator" | "moonvane";
+  label: string;
+  wake?: { at: number; headline: string; more: number };
+};
 /** What a feed main reads shows now, for the session host's `ask`. */
 export type FeedMsg = { type: "feed"; ask: number; value: Record<string, unknown> };
 /** Main's answer to a coordinator's `ask`: what the tool returns, or why main refused it, which the model reads. */
@@ -397,7 +407,16 @@ function cardMsgOf(m: Record<string, unknown>): HostMsg | null {
 const backgroundOf = (running: unknown): HostMsg | null =>
   typeof running === "boolean" ? { type: "background", running } : null;
 
-const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set(["ready", "turn", "idle", "phase-done", "work", "work-done"]);
+type SimpleHostType = "ready" | "turn" | "idle" | "phase-done" | "work" | "work-done" | "said";
+const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
+  "ready",
+  "turn",
+  "idle",
+  "phase-done",
+  "work",
+  "work-done",
+  "said",
+] satisfies SimpleHostType[]);
 
 /** The messages of one type each, by that type. */
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
@@ -418,7 +437,7 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (t === "cards" || t === "card" || t === "card-closed") return cardMsgOf(m);
   if (t === "screens" || t === "screen" || t === "screen-closed") return screenMsgOf(m);
   if (t === "surfaces" || t === "surface" || t === "surface-closed") return surfaceMsgOf(m);
-  if (SIMPLE_HOST_TYPES.has(t)) return { type: t as "ready" | "turn" | "idle" | "phase-done" | "work" | "work-done" };
+  if (SIMPLE_HOST_TYPES.has(t)) return { type: t as SimpleHostType };
   if (t === "session" || t === "told") return namedOf(t, m.id);
   return (typeof t === "string" && HOST_PARSERS.get(t)?.(m)) || null;
 }
@@ -511,8 +530,13 @@ export function contextMsgOf(data: unknown): ContextMsg | null {
 /** Who wrote a message, from main or from the file that keeps it; null for anything else. */
 export function saidByOf(data: unknown): SaidBy | null {
   if (typeof data !== "object" || data === null) return null;
-  const { who, label } = data as Record<string, unknown>;
-  return (who === "coordinator" || who === "moonvane") && typeof label === "string" ? { who, label } : null;
+  const { who, label, wake } = data as Record<string, unknown>;
+  if ((who !== "coordinator" && who !== "moonvane") || typeof label !== "string") return null;
+  if (wake === undefined) return { who, label };
+  if (typeof wake !== "object" || wake === null) return null;
+  const { at, headline, more } = wake as Record<string, unknown>;
+  const whole = typeof at === "number" && typeof headline === "string" && typeof more === "number";
+  return whole ? { who, label, wake: { at, headline, more } } : null;
 }
 
 /** What main says to a session, checked where it enters the host; null for anything else. */
