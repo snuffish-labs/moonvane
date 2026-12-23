@@ -127,8 +127,13 @@
   /* What answers on a line of code, over whichever ground it stands on: the selection, the line under the pointer and the
      name the pointer is on. */
   --code-selection: color-mix(in oklab, var(--pick) 34%, transparent);
+  /* The code a comment is on, while nothing points at it. */
+  --code-commented: color-mix(in oklab, var(--pick) 22%, transparent);
   --line-hover: color-mix(in oklab, var(--fg) 5%, transparent);
   --line-cursor: color-mix(in oklab, var(--fg) 7%, transparent);
+  /* A line a key went to, as its mark starts to fade, and standing still under reduced motion. */
+  --line-landed: color-mix(in oklab, var(--accent) 38%, transparent);
+  --line-lit: color-mix(in oklab, var(--accent) 24%, transparent);
   --name-hover: color-mix(in oklab, var(--accent) 22%, transparent);
   --name-use: color-mix(in oklab, var(--fg) 14%, transparent);
   --indent-guide: light-dark(#dce0e8, #313244);

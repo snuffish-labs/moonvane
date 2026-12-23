@@ -7,7 +7,7 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
-import { commentOn, cursorOn, cursorPlace } from "./diff-page.js";
+import { commentOn, cursorOn, cursorPlace, highlighted } from "./diff-page.js";
 
 /**
  * A teammate's pull request's diffs in the built window, measured in Chromium: what jsdom, which lays nothing out, can't
@@ -499,7 +499,7 @@ describe.each([
   ["mocha", "dark"],
   ["latte", "light"],
 ] as const)("commenting on selected code in %s", (mode, colorScheme) => {
-  it("offers Comment over the selection, marks what it is on, and scrolls with the lines", async () => {
+  it("offers Comment at the selection's end, marks what it is on, and scrolls with the lines", async () => {
     const errors: string[] = [];
     const page = await openReview(colorScheme, errors);
     const article = page.getByRole("article", { name: WIDE });
@@ -517,8 +517,8 @@ describe.each([
         const word = document.createRange();
         word.setStart(node, from);
         word.setEnd(node, from + 4);
-        const { left, top, width, height } = word.getBoundingClientRect();
-        return { left, top, x: left + width / 2, y: top + height / 2 };
+        const { right, bottom, left, top } = word.getBoundingClientRect();
+        return { right, bottom, x: (left + right) / 2, y: (top + bottom) / 2 };
       }
       throw new Error("The word isn't in the line");
     });
@@ -526,8 +526,8 @@ describe.each([
     await page.mouse.dblclick(at.x, at.y);
     await button.waitFor();
     const placed = await button.boundingBox();
-    expect(placed?.x).toBeCloseTo(at.left, 0);
-    expect((placed?.y ?? 0) + (placed?.height ?? 0)).toBeLessThanOrEqual(at.top + 1);
+    expect(placed?.x).toBeCloseTo(at.right, 0);
+    expect(placed?.y).toBeCloseTo(at.bottom + 2, 0);
     await page.screenshot({ path: resolve(shots, `review-selection-${mode}.png`) });
 
     await page.locator(".kd-review-diffs").evaluate((el) => el.scrollBy(0, 20));
@@ -539,8 +539,7 @@ describe.each([
     await expect.poll(async () => (await button.boundingBox())?.y).toBeCloseTo((placed?.y ?? 0) - 20, 0);
     await button.click();
     await page.getByRole("textbox", { name: `Comment on ${WIDE} line 13` }).waitFor();
-    expect(await article.locator(".kd-diff-picked").allTextContents()).toEqual(["edge"]);
-    expect(await page.locator(".kd-review-quote").textContent()).toBe("edge");
+    expect(await highlighted(page, "kd-commenting")).toEqual(["edge"]);
     expect(await button.isVisible()).toBe(false);
     await page.screenshot({ path: resolve(shots, `review-selection-box-${mode}.png`) });
     await page.keyboard.press("Escape");
@@ -560,7 +559,7 @@ describe.each([
     await button.waitFor();
     await page.keyboard.press("c");
     await page.getByRole("textbox", { name: `Comment on ${WIDE} lines 16–18` }).waitFor();
-    expect(await page.locator(".kd-review-quote").textContent()).toBe("p16();\n  step17();\n  ste");
+    expect(await highlighted(page, "kd-commenting")).toEqual(["p16();", "step17();", "ste"]);
     await page.screenshot({ path: resolve(shots, `review-selection-lines-${mode}.png`) });
     expect(errors).toEqual([]);
     await page.close();

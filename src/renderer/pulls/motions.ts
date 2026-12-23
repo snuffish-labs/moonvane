@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { typing } from "../keys.js";
-import { focusedAt, focusLine, goToTop } from "../review/code-field.js";
+import { focusedAt, goToTop, land, lineOver } from "../review/code-field.js";
 
 /** What a pull request's review moves to by key (plan RX13, decision 0040). */
 type Kind = "change" | "thread" | "suggestion" | "file";
@@ -57,10 +57,41 @@ function cursorIn(diffs: HTMLElement): Element | null {
   return at !== null && at !== diffs && diffs.contains(at) ? at : null;
 }
 
-/** A file takes the cursor on its first line, and the rest the focus itself. */
-function landOn(el: HTMLElement | undefined): void {
-  if (el?.matches(SELECTORS.file)) goToTop(el);
-  else el?.focus();
+/**
+ * The line the cursor goes to for `el`: the first one a hunk changes, or the one a thread or a suggestion stands under.
+ * Null where that isn't in a field, as above the files, in Split or in a folded hunk: `el` takes the focus itself.
+ */
+function lineOf(el: HTMLElement, kind: Kind): HTMLElement | null {
+  if (kind === "file") return null;
+  if (kind !== "change") return lineOver(el);
+  const lines = el
+    .closest(".kd-review-hunk")
+    ?.querySelectorAll('[role="textbox"] .kd-diff-line:not([data-kind="ctx"])');
+  return lines?.[0]?.closest<HTMLElement>(".kd-review-row") ?? null;
+}
+
+/** Goes to a thread or a suggestion, which opens as it gets the focus, and leaves the cursor on its line. */
+export function landOn(el: HTMLElement, kind: Kind): void {
+  const line = lineOf(el, kind);
+  if (kind === "file") goToTop(el);
+  else el.focus({ preventScroll: line !== null });
+  if (line) land(line);
+}
+
+/** Where a motion can stop: what takes the cursor or the focus there, and the element it goes to. */
+type Stop = readonly [at: HTMLElement, el: HTMLElement];
+
+/** Which of `stops` is the next (`by` 1) or the previous from `from`; past either end when there is none. */
+function stepFrom(from: Element | null, stops: Stop[], by: 1 | -1): number {
+  if (!from) return by === 1 ? 0 : stops.length - 1;
+  const holds = ([at, el]: Stop) => at.contains(from) || el.contains(from);
+  // Two suggestions can share a line, and the current one is where N or ]s went.
+  const current = stops.findIndex((stop) => holds(stop) && stop[1].dataset.current === "true");
+  const on = current >= 0 ? current : stops.findIndex(holds);
+  if (on >= 0) return on + by;
+  // Between two of them, the one before the focus counts as the one it is on, so ]c goes to the next change.
+  const before = stops.filter(([at]) => at.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING).length;
+  return by === 1 ? before : before - 1;
 }
 
 /**
@@ -70,20 +101,19 @@ function landOn(el: HTMLElement | undefined): void {
 export function move(diffs: HTMLElement, kind: Kind, by: 1 | -1, wrap: boolean): string {
   const all = [...diffs.querySelectorAll<HTMLElement>(SELECTORS[kind])];
   if (all.length === 0) return `No ${kind}s`;
-  const from = cursorIn(diffs);
-  let to = by === 1 ? 0 : all.length - 1;
-  if (from) {
-    const on = all.findIndex((el) => el.contains(from));
-    // Between two of them, the one before the focus counts as the one it is on, so ]c goes to the next change.
-    const before = all.filter((el) => el.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING).length;
-    to = on >= 0 ? on + by : by === 1 ? before : before - 1;
-  }
-  if (to < 0 || to >= all.length) {
+  const each = all.map((el): Stop => [lineOf(el, kind) ?? el, el]);
+  // Two threads under one line are one stop: from there the next would be the same line again. A suggestion opens as it
+  // is gone to, so each is a stop of its own.
+  const stops = kind === "suggestion" ? each : each.filter(([at], i) => each.findIndex((s) => s[0] === at) === i);
+  let to = stepFrom(cursorIn(diffs), stops, by);
+  if (to < 0 || to >= stops.length) {
     if (!wrap) return `No ${by === 1 ? "next" : "previous"} ${kind}`;
-    to = (to + all.length) % all.length;
+    to = (to + stops.length) % stops.length;
   }
-  landOn(all[to]);
-  return `${kind} ${to + 1} of ${all.length}`;
+  const el = stops[to]?.[1];
+  if (!el) return `No ${kind}s`;
+  landOn(el, kind);
+  return `${kind} ${all.indexOf(el) + 1} of ${all.length}`;
 }
 
 /** gg and G: the focus to the top or the bottom of the file it is in, else of the first file. */
@@ -97,9 +127,8 @@ function end(diffs: HTMLElement, to: "top" | "bottom"): string | null {
   }
   // A file whose rows aren't drawn yet ends at its last hunk's head.
   const last = [...file.querySelectorAll<HTMLElement>(".kd-review-row[data-at], .kd-review-hunk-head")].at(-1) ?? file;
-  last.scrollIntoView?.({ block: "nearest" });
-  if (last.matches(".kd-review-row")) focusLine(last);
-  else last.focus({ preventScroll: true });
+  if (last.matches(".kd-review-row")) land(last);
+  else last.focus();
   return `Bottom of ${path}`;
 }
 

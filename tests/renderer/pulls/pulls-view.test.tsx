@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { pullsCount, pullsStatus, pullsWords } from "../../../src/renderer/pulls/count.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
 import { PullsView, sourceOf } from "../../../src/renderer/pulls/PullsView.js";
+import { pointAt } from "../../../src/renderer/review/code-field.js";
 import {
   BOX,
   clickInLine,
@@ -3107,9 +3108,9 @@ describe("the pull request inbox", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Suggested comment/ }));
     act(() => screen.getByRole("button", { name: /^Add to my review/ }).focus());
     expect(foot()).toEqual(["A add", "E edit", "X discard", "N next", "? all keys"]);
-    // X takes the card away with the focus in it: the foot goes back to the diffs' keys.
+    // X takes the card away with the focus in it: the cursor is on its line, and the foot lists the line's keys.
     fireEvent.keyDown(screen.getByRole("button", { name: /^Add to my review/ }), { key: "x" });
-    expect(foot()[0]).toBe("V viewed");
+    expect(foot()[0]).toBe("↵ comment on the line");
     expect(screen.queryByRole("button", { name: /^Add to my review/ })).toBeNull();
     act(() => clickInLine(3));
     expect(foot()).toEqual([
@@ -3814,8 +3815,8 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     expect(within(file).getByText("Why not retry here?")).toBeTruthy();
     expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
-    // The box went away; the review keeps the focus, so Esc and V still work.
-    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review !1" }));
+    // The box went away: the cursor is on the line it was under, and the draft doesn't repeat the line.
+    expect(cursorLine()).toBe("src/drafts.ts old 3");
 
     // Back in the inbox and in again: the draft is still there.
     fireEvent.click(screen.getByRole("button", { name: /Pull requests/ }));
@@ -3950,7 +3951,7 @@ describe("the pull request inbox", () => {
     // As the browser does: a key goes to what has the focus, and to the page when nothing has it.
     const press = (key: string, more = {}) =>
       fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more });
-    const current = () => document.activeElement?.closest("[data-suggestion]")?.textContent;
+    const current = () => document.querySelector('[data-suggestion][data-current="true"]')?.textContent;
     press("n");
     press("e");
     expect(document.activeElement?.tagName).toBe("TEXTAREA");
@@ -3960,8 +3961,8 @@ describe("the pull request inbox", () => {
     press("n");
     press("x");
     expect(within(file).queryByText("Log the retry count.")).toBeNull();
-    // The file it was in has the focus, so V and the motions go on from there.
-    expect(document.activeElement).toBe(file);
+    // The cursor is on the line it was under, so V and the motions go on from there.
+    expect(cursorLine()).toBe("src/pay.ts 4");
     // X again goes on to the next one, not back to the first, and a held X discards nothing you haven't read.
     press("x");
     expect(current()).toContain("Is this ever reached?");
@@ -3970,14 +3971,14 @@ describe("the pull request inbox", () => {
     press("e");
     press("Enter", { metaKey: true });
     expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
-    // One above the files is read before it is discarded too, and leaves the focus on the review.
+    // One above the files is read before it is discarded too, and leaves the cursor on its last line.
     press("x");
     expect(current()).toContain("Off the diff.");
     // Its button takes the focus with it as the key does.
     const discard = within(document.activeElement as HTMLElement).getByRole("button", { name: /^Discard/ });
     discard.focus();
     fireEvent.click(discard);
-    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review !33" }));
+    expect(cursorLine()).toBe("src/pay.ts 5");
     press("n");
     expect(current()).toContain("Retry declined cards too?");
   });
@@ -4054,7 +4055,7 @@ describe("the pull request inbox", () => {
     });
     press("n");
     expect(opened()?.textContent).toContain("Retry declined cards too?");
-    expect(document.activeElement).toBe(opened());
+    expect(cursorLine()).toBe("src/pay.ts 3");
     press("n");
     expect(opened()?.textContent).toContain("Log the retry count.");
     expect(folded().map((b) => b.textContent)).toEqual(["Suggested commentRetry declined cards too?"]);
@@ -4892,7 +4893,10 @@ describe("moving through a review by motions (RX13)", () => {
         { path: "src/pay.ts", why: "" },
         { path: "src/b.ts", why: "" },
       ],
-      comments: [{ path: "src/b.ts", line: 10, text: "Log this." }],
+      comments: [
+        { path: "src/b.ts", line: 10, text: "Log this." },
+        { path: "src/b.ts", line: 10, text: "Name it." },
+      ],
       signals: { minutes: 5, likelyBugs: 0, testsAdded: false },
       chapters: [],
       walk: null,
@@ -4932,24 +4936,24 @@ describe("moving through a review by motions (RX13)", () => {
     const landed = () => (onReviewing.mock.lastCall?.[0] as { landed: string | null } | null)?.landed;
     return { keys, landed };
   };
-  const at = () => document.activeElement;
+  const current = () => document.querySelector('[data-suggestion][data-current="true"]');
   const head = (file: string, n: number) =>
     screen.getByRole("article", { name: file }).querySelectorAll(".kd-review-hunk-head")[n];
 
   it("goes to the next and previous change, file, thread and suggestion, and says where it landed", async () => {
     const { keys, landed } = await open(false);
     keys("]", "c");
-    expect(at()).toBe(head("src/pay.ts", 0));
+    expect(cursorLine()).toBe("src/pay.ts old 3");
     expect(landed()).toBe("change 1 of 3");
     keys("]", "c", "]", "c");
-    expect(at()).toBe(head("src/b.ts", 0));
+    expect(cursorLine()).toBe("src/b.ts old 10");
     expect(landed()).toBe("change 3 of 3");
     // Without Wrap at the ends, the last stays where it is.
     keys("]", "c");
-    expect(at()).toBe(head("src/b.ts", 0));
+    expect(cursorLine()).toBe("src/b.ts old 10");
     expect(landed()).toBe("No next change");
     keys("[", "c");
-    expect(at()).toBe(head("src/pay.ts", 1));
+    expect(cursorLine()).toBe("src/pay.ts old 20");
     keys("]", "f");
     expect(focusedFile()).toBe("src/b.ts");
     expect(cursorLine()).toBeTruthy();
@@ -4957,22 +4961,28 @@ describe("moving through a review by motions (RX13)", () => {
     keys("[", "f");
     expect(focusedFile()).toBe("src/pay.ts");
     keys("]", "t");
-    expect(at()).toBe(screen.getByRole("region", { name: "Thread 7" }));
+    expect(cursorLine()).toBe("src/pay.ts 20");
     expect(landed()).toBe("thread 1 of 1");
     keys("]", "s");
-    expect(at()?.closest("[data-suggestion]")).toBeTruthy();
-    expect(landed()).toBe("suggestion 1 of 1");
-    // Landing on a folded suggestion opens it.
-    expect(at()?.textContent).toContain("Add to my review");
-    expect(at()?.closest(".kd-review-file")?.getAttribute("aria-label")).toBe("src/b.ts");
+    expect(cursorLine()).toBe("src/b.ts 10");
+    expect(landed()).toBe("suggestion 1 of 2");
+    // Landing on a folded suggestion opens it, and its keys work from its line, which another can share.
+    expect(current()?.textContent).toContain("Log this.");
+    keys("]", "s");
+    expect(landed()).toBe("suggestion 2 of 2");
+    expect(current()?.textContent).toContain("Name it.");
+    expect(current()?.textContent).toContain("Add to my review");
+    keys("a");
+    expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
+    expect(cursorLine()).toBe("src/b.ts 10");
   });
 
   it("goes round the ends with Wrap at the ends, and to the top and bottom of the open file with gg and G", async () => {
     const { keys, landed } = await open(true);
     keys("[", "c");
-    expect(at()).toBe(head("src/b.ts", 0));
+    expect(cursorLine()).toBe("src/b.ts old 10");
     keys("]", "c");
-    expect(at()).toBe(head("src/pay.ts", 0));
+    expect(cursorLine()).toBe("src/pay.ts old 3");
     expect(landed()).toBe("change 1 of 3");
     keys("G");
     expect(cursorLine()).toBe("src/pay.ts 20");
@@ -5012,7 +5022,7 @@ describe("moving through a review by motions (RX13)", () => {
     expect(file.textContent).not.toContain("new log");
     expect(file.textContent).toContain("new pay");
     expect(head("src/pay.ts", 1)?.textContent).toContain("hunk 2 of 2 · folded");
-    expect(at()).toBe(head("src/pay.ts", 1));
+    expect(document.activeElement).toBe(head("src/pay.ts", 1));
     expect(landed()).toBe("change 2 of 3 folded");
     // Its lines go, but the thread on line 20 stays, under the head.
     expect(within(file).getByRole("region", { name: "Thread 7" })).toBeTruthy();
@@ -5035,7 +5045,7 @@ describe("moving through a review by motions (RX13)", () => {
       fireEvent.keyDown(on, { key: "]", altKey: true });
       fireEvent.keyDown(document.activeElement ?? on, { key: "Shift", shiftKey: true });
       keys("c");
-      expect(document.activeElement?.classList.contains("kd-review-hunk-head")).toBe(true);
+      expect(cursorLine()).toBe("src/pay.ts old 20");
       expect(seen).toEqual(["Alt", "Shift"]);
       // A key that ends no motion is the window's as before.
       keys("q");
@@ -5173,6 +5183,19 @@ describe("peeking at a definition (RX18)", () => {
     fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
     gd();
     await peekOf("retry");
+  });
+
+  it("takes the name at the cursor before the line's others", async () => {
+    const { name, onLine, gd, definitions } = await open(() => found(STEP));
+    onLine();
+    const code = name.closest(".kd-diff-code") as HTMLElement;
+    // Between the a and the r of `card`, by the column, since colours split the line into texts.
+    window.getSelection()?.collapse(...pointAt(code, (code.textContent ?? "").indexOf("card") + 2));
+    gd();
+    await peekOf("card");
+    gd();
+    await peekOf("retry");
+    expect(definitions.mock.calls.map((call) => call[1])).toEqual(["card", "retry"]);
   });
 
   it("lists the declarations when more than one fits, and shows the one picked", async () => {
