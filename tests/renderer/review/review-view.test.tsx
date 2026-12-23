@@ -1277,7 +1277,7 @@ describe("ReviewView", () => {
     }
   });
 
-  it("leaves V alone on a file list's Viewed box, which Space ticks for its own file", async () => {
+  it("leaves V alone on a row of the file list, whose Viewed box Space ticks for its own file", async () => {
     render(
       <ReviewView
         lines={noLines}
@@ -1290,8 +1290,8 @@ describe("ReviewView", () => {
       />,
     );
     const box = await listBox("src/c.ts");
-    box.focus();
     fireEvent.keyDown(box, { key: "v" });
+    fireEvent.keyDown(screen.getByTitle("src/c.ts"), { key: "v" });
     expect((await listBox("src/a.ts")).checked).toBe(false);
     expect(box.checked).toBe(false);
   });
@@ -1317,6 +1317,37 @@ describe("ReviewView", () => {
       expect(scrolled).toHaveBeenCalledWith({ block: "start" });
       expect(scrolled.mock.contexts).toEqual([file]);
       expect(document.activeElement).toBe(file);
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
+  });
+
+  it("goes to a file's top, focused, when it is clicked in the file list, and leaves its Viewed box alone", async () => {
+    const scrolled = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    try {
+      render(
+        <ReviewView
+          lines={noLines}
+          revert={noRevert}
+          open={noOpen}
+          sessionId={sid}
+          reviewed={done}
+          send={noSend}
+          diff={() => Promise.resolve([changed, { ...changed, path: "src/c.ts" }])}
+        />,
+      );
+      const file = await screen.findByRole("article", { name: "src/c.ts" });
+      const list = screen.getByRole("navigation", { name: "Changed files" });
+      fireEvent.click(within(list).getByText("c.ts"));
+      expect(scrolled).toHaveBeenCalledWith({ block: "start" });
+      expect(scrolled.mock.contexts).toEqual([file]);
+      expect(file.contains(document.activeElement)).toBe(true);
+      expect((await listBox("src/c.ts")).checked).toBe(false);
+      // With the focus in the file, V marks that one, not the first in the list.
+      fireEvent.keyDown(document.activeElement ?? file, { key: "v" });
+      expect((await listBox("src/c.ts")).checked).toBe(true);
+      expect((await listBox("src/a.ts")).checked).toBe(false);
     } finally {
       delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
     }
