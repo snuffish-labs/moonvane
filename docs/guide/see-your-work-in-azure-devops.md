@@ -185,6 +185,9 @@ tasks show only under **Items**.
 Press **M** on a task to move it to another state. You see what is sent before anything is, as on its page, and the task
 changes column once Azure DevOps has taken it.
 
+In a window that is 1440 px wide or more, the task you are on also shows beside the columns, with its text, the item it
+is part of, and what that item has to make true.
+
 Press **[** for the sprint before and **]** for the one after, or pick one in the menu on the sprint's name, which
 says how many items each has. **Older sprints…** there lists the rest. A
 past sprint says how many of its items were finished. A coming one says which items aren't ready: they have no tasks yet,

@@ -1,5 +1,5 @@
 /* What waits for you on an item's page (boards item and item-bug). */
-.kd-item-build {
+.kd-item-tile.kd-item-build {
   display: flex;
   flex-direction: column;
   align-items: start;

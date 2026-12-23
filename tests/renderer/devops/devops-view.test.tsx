@@ -689,7 +689,8 @@ it("moves an old item to the backlog or closes it, only once its sheet is sent",
     from: "Payments\\Sprint 46",
     to: "Payments",
   });
-  expect(document.activeElement).toBe(row());
+  // The sheet gives the focus back just after it has gone.
+  await vi.waitFor(() => expect(document.activeElement).toBe(row()));
 
   fireEvent.click(screen.getByRole("button", { name: /^Close it/ }));
   expect(await screen.findByRole("dialog", { name: "Move #4 to Done" })).toBeTruthy();
