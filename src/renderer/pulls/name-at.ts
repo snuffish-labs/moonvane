@@ -69,12 +69,21 @@ export function namesSelected(): NamePlace[] {
   return first ? withRest(first, names) : [];
 }
 
+const under = (names: NamePlace[], pointer: Pointer) =>
+  names.find((n) => [...n.at.getClientRects()].some((r) => holds(r, pointer)));
+
 /** The names gd looks up from the pointer: the one under it, then the others on its line. */
 export function namesUnder(pointer: Pointer): NamePlace[] {
   const code = pointer.over.closest(CODE);
   const names = code ? namesIn(code) : [];
-  const under = names.find((n) => [...n.at.getClientRects()].some((r) => holds(r, pointer)));
-  return under ? withRest(under, names) : [];
+  const first = under(names, pointer);
+  return first ? withRest(first, names) : [];
+}
+
+/** Where the name under the pointer is; null on a keyword, a comment, a string or a number, which name nothing. */
+export function nameUnder(pointer: Pointer): Range | null {
+  const code = pointer.over.closest(CODE);
+  return (code && under(namesIn(code), pointer)?.at) ?? null;
 }
 
 /** The names gd looks up from the focus: those on its line; from a hunk's head, on the first line it changes. */
