@@ -7,7 +7,22 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { PlanIcon } from "../../ui/components/PlanIcon.js";
 
 /** Plans that get a number key. */
-const KEYED = 4;
+export const KEYED = 4;
+
+/** A plan's row, `at` its place in the list: what it is called, the phase that comes next, and its number key. */
+export function PlanWords({ plan, at }: { plan: OpenPlan; at: number }) {
+  return (
+    <>
+      <PlanIcon />
+      <span className="kd-home-folder-name">{plan.name}</span>
+      <span className="kd-home-folder-path">
+        phase {plan.next.number} of {plan.phases} · {plan.next.name}
+      </span>
+      <span className="kd-home-gap" />
+      {at < KEYED ? <Kbd keys={String(at + 1)} /> : <span className="kd-home-unkeyed" />}
+    </>
+  );
+}
 
 export function PlanMenu(props: {
   folder: string | null;
@@ -81,13 +96,7 @@ export function PlanMenu(props: {
             title={plan.file}
             onSelect={() => onRun(plan.file)}
           >
-            <PlanIcon />
-            <span className="kd-home-folder-name">{plan.name}</span>
-            <span className="kd-home-folder-path">
-              phase {plan.next.number} of {plan.phases} · {plan.next.name}
-            </span>
-            <span className="kd-home-gap" />
-            {i < KEYED ? <Kbd keys={String(i + 1)} /> : <span className="kd-home-unkeyed" />}
+            <PlanWords plan={plan} at={i} />
           </MenuItem>
         ))}
         {plans && plans.length > 0 && <MenuSeparator className="kd-ctx-rule" />}

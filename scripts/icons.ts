@@ -40,10 +40,15 @@ function appIcon(look: Look): string {
 </svg>`;
 }
 
-/** One colour, alpha only: macOS tints a template image to fit the menu bar. Uses the optical 16-grid cut. */
-function template(): string {
+/** One colour, alpha only: macOS tints a template image to fit the menu bar. Uses the optical 16-grid cut. `waiting`
+ *  puts a dot at the lower right, with a gap cut out of the crescent so that it reads as its own mark. */
+function template(waiting: boolean): string {
+  const dot = { cx: 13, cy: 13, r: 2.5 };
   return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
-  <path d="${SMALL_CRESCENT_PATH}" fill="#000"/><path d="${SMALL_VANE_PATH}" fill="#000"/>
+  <mask id="m"><rect width="16" height="16" fill="#fff"/>
+    ${waiting ? `<circle cx="${dot.cx}" cy="${dot.cy}" r="${dot.r + 1.25}" fill="#000"/>` : ""}</mask>
+  <g mask="url(#m)"><path d="${SMALL_CRESCENT_PATH}" fill="#000"/><path d="${SMALL_VANE_PATH}" fill="#000"/></g>
+  ${waiting ? `<circle cx="${dot.cx}" cy="${dot.cy}" r="${dot.r}" fill="#000"/>` : ""}
 </svg>`;
 }
 
@@ -82,8 +87,13 @@ try {
   for (const [name, look] of Object.entries(states)) {
     writeFileSync(new URL(`${name}.png`, out), await render(appIcon(look), 512));
   }
-  writeFileSync(new URL("trayTemplate.png", out), await render(template(), 16));
-  writeFileSync(new URL("trayTemplate@2x.png", out), await render(template(), 32));
+  for (const [name, waiting] of [
+    ["trayTemplate", false],
+    ["trayWaitingTemplate", true],
+  ] as const) {
+    writeFileSync(new URL(`${name}.png`, out), await render(template(waiting), 16));
+    writeFileSync(new URL(`${name}@2x.png`, out), await render(template(waiting), 32));
+  }
 } finally {
   await browser.close();
 }

@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import type { HostProcess } from "@moonvane/core/host-ask";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HostRegistry, type QuitDeps, QuitSequence, quitFromClose } from "../../../src/main/app/quit.js";
+import { HostRegistry, type QuitDeps, QuitSequence, quitFromTray } from "../../../src/main/app/quit.js";
 
 function fakeHost(): HostProcess & { killed: boolean; emitExit(code?: number): void } {
   const emitter = new EventEmitter();
@@ -249,29 +249,29 @@ describe("QuitSequence", () => {
   });
 });
 
-describe("quitting from a closed window", () => {
-  const close = async (busy: number, response: number) => {
+describe("quitting from the menu bar", () => {
+  const choose = async (busy: number, response: number) => {
     const ask = vi.fn(async (_question: { message: string; buttons: string[] }) => ({ response }));
     const quit = vi.fn();
-    await quitFromClose({ busySessions: () => busy, ask, quit });
+    await quitFromTray({ busySessions: () => busy, ask, quit });
     return { ask, quit };
   };
 
   it("quits at once when no session is busy", async () => {
-    const { ask, quit } = await close(0, 1);
+    const { ask, quit } = await choose(0, 1);
     expect(ask).not.toHaveBeenCalled();
     expect(quit).toHaveBeenCalledTimes(1);
   });
 
   it("asks while sessions are busy, and quits only on Quit", async () => {
-    const yes = await close(2, 0);
+    const yes = await choose(2, 0);
     expect(yes.ask.mock.calls[0]?.[0]).toMatchObject({
       message: "Quit while 2 sessions are busy?",
       buttons: ["Quit", "Cancel"],
     });
     expect(yes.quit).toHaveBeenCalledTimes(1);
 
-    const no = await close(1, 1);
+    const no = await choose(1, 1);
     expect(no.ask).toHaveBeenCalledTimes(1);
     expect(no.quit).not.toHaveBeenCalled();
   });

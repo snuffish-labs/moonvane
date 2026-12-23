@@ -137,6 +137,13 @@ async function pickFromRow(name: string, item: string) {
   const found = await screen.findByRole("menuitem", { name: new RegExp(`^${item}`) });
   await act(async () => void fireEvent.click(found));
 }
+/** Runs a phase of a plan file the user picks, in `where`, from session `name`'s row menu. */
+async function runPhase(name: string, where: string) {
+  await pickFromRow(name, "Run as phases");
+  const dialog = await screen.findByRole("dialog", { name: "Run a phase" });
+  await act(async () => void fireEvent.click(within(dialog).getByRole("radio", { name: new RegExp(`^${where}`) })));
+  await click(/^Choose a plan file/, dialog);
+}
 /** Sends session `a` a message while its turn runs, so it waits in the window. */
 async function queueIn(w: Awaited<ReturnType<typeof open>>) {
   await w.say("a", { type: "agui", chunk: { type: "RUN_STARTED", threadId: "t", runId: "r" } });
@@ -338,8 +345,8 @@ describe("starting a session", () => {
   it("says in the status bar when it stops before its first message was sent", async () => {
     const run = vi.fn(async () => ({ id: "c", message: "Do phase 1" }));
     const w = await open({ sessions: two }, { plan: { run } });
-    await pickFromRow("Session b", "Run as phases");
-    expect(run).toHaveBeenCalledWith("/work/b");
+    await runPhase("Session b", "A new session");
+    expect(run).toHaveBeenCalledWith("/work/b", undefined, undefined, undefined, null);
     await w.list([...two, info("c", { state: "stopped" })]);
     await waitFor(() => expect(status()).toMatch(/^The first message wasn't sent: /));
   });
@@ -547,10 +554,30 @@ describe("a row's menu", () => {
     expect(rename).toHaveBeenCalledWith("b", "Login");
   });
 
-  it("says in the status bar what main refused", async () => {
-    await open({ sessions: two }, { plan: { run: refused } });
-    await pickFromRow("Session b", "Run as phases");
-    await says("Couldn't run the plan: main said no");
+  it("runs a phase in the row's own session, and shows it", async () => {
+    const runIn = vi.fn(async (id: string) => ({ id, message: "Do phase 1" }));
+    const w = await open({ sessions: two }, { plan: { runIn } });
+    await runPhase("Session b", "This session");
+    expect(runIn).toHaveBeenCalledWith("b", null);
+    await waitFor(() => expect(front()).toBe("Session b"));
+    await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text: "Do phase 1" }]));
+    expect(screen.queryByRole("dialog", { name: "Run a phase" })).toBeNull();
+  });
+
+  it("queues the phase's message while Claude works", async () => {
+    const runIn = async (id: string) => ({ id, message: "Do phase 1" });
+    const w = await open({ sessions: two }, { plan: { runIn } });
+    await queueIn(w);
+    await runPhase("Session a", "This session");
+    const queued = screen.getByRole("list", { name: "Queued messages" });
+    await waitFor(() => expect(queued.textContent).toContain("Do phase 1"));
+    expect(w.heard.filter(([, m]) => m.type === "send")).toEqual([]);
+  });
+
+  it("says in the dialog what main refused", async () => {
+    await open({ sessions: two }, { plan: { runIn: refused } });
+    await runPhase("Session b", "This session");
+    expect((await screen.findByRole("alert")).textContent).toBe("main said no");
   });
 });
 

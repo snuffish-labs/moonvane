@@ -36,7 +36,7 @@ flowchart LR
 | Process | Lives | Job |
 | --- | --- | --- |
 | Main | As long as the app | Windows, child processes, files, git, Azure DevOps writes and the OS. The only code that imports Electron's main APIs. |
-| Main window | Until quit; closing it quits | Draws MoonVane's views and a native session view (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
+| Main window | Until quit; closing it on macOS only hides it | Draws MoonVane's views and a native session view (chat + `SurfaceStage`) per session. Sends intents to main; never touches Node. |
 | Settings window | While open | Reads and changes settings through its own narrow bridge. |
 | Answer panel | While open | The menu-bar panel that answers cards and surfaces while the main window is hidden. |
 | Session host | From the first session start until quit | Runs all open Claude Code sessions over isolated per-session ports through the Agent SDK, with AG-UI DSL surfaces, `phase_done` and `work_done`. Each Claude Code CLI runs as a child process. |
@@ -125,9 +125,10 @@ detaches the hung handle and warns in the log so sibling sessions stay alive
 ([decision 0031](decisions/0031-session-host-seam-and-pool-termination.md)). On `stop` a session interrupts Claude
 Code's turn, but only while one runs, then ends the CLI: a CLI still starting never answers an interrupt.
 Quitting stops every session, waits up to 3 s for them to exit, then disposes the shared pool process.
-The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. Closing the
-window quits. On macOS it asks first when a session is in a turn, has background work or a card waits for an answer
-([decision 0067](decisions/0067-closing-the-window-quits.md)).
+The logs note each step. Quitting denies the cards still open and cancels blocking surfaces. On macOS,
+closing the window hides it and takes MoonVane out of the Dock; the sessions keep running and the Spark in the menu bar
+opens it again. Quit in the Spark's menu asks first when a session is in a turn, has background work or a card waits for
+an answer ([decision 0070](decisions/0070-closing-leaves-the-menu-bar.md)). Elsewhere, closing quits.
 
 **Resuming.** Each host tells main which Claude Code session it runs. A restart forks the host with
 `--resume <id>`, so the conversation goes on, after a crash too, and the window reconnects by itself.
@@ -377,7 +378,7 @@ OS shows behind a narrow adapter from main:
   icon shows the most urgent state: waiting, then done (a turn ended while no MoonVane window was focused), then
   working. The Dock bounces once when the waiting count moves from zero while the main window is out of sight.
 
-- **Menu bar.** The Spark shows the waiting count and a menu that answers a card as its notification would, or opens
+- **Menu bar.** The Spark shows a dot while something waits, the count in its tooltip, and a menu that answers a card as its notification would, or opens
   the answer panel. The panel gets only the queue and answering, and main pre-creates it at load only when Status ring
   is on.
 
@@ -419,6 +420,13 @@ helpers. `moonvane.plan.open(cwd)` lists the folder's plans with a phase left to
 `docs/plans/`. `moonvane.plan.run(cwd, …, file)` takes one of them, or asks for a file when `file` is null (without it,
 the folder's default plan, else a file dialog),
 reads its phases with core's `readPlan`, and starts a session whose first message names the first phase not done.
+`moonvane.plan.runIn(session, file)` has an open session run that phase instead: main takes the folder from the session,
+refuses a read-only or stopped one, and the window sends the message there, where it waits in the queue while Claude
+works. The session host tells main each message that goes to Claude (`sent`); a `phase_done` before the phase's own is
+about earlier work, so it doesn't end the phase. If you delete that message from the queue (`plan:unqueued`), the session keeps the phase and
+your next message counts as its own.
+Main refuses a phase that another open session still works on, naming it. A session can run
+several phases; its last one is what it comes back to and what a handoff goes on from.
 `Plans` keeps which session runs which phase in `plans.json`, so a resumed session finds its run after a launch. It
 watches each active plan file's folder, since editors often save by replacing the file, and pushes the phases to the
 window on each change.

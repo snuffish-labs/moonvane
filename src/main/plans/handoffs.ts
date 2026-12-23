@@ -34,6 +34,8 @@ export type HandoffLink = { file: string; phase: number; tokens: number; from: s
 export type PhaseNext =
   | { from: string; step: "ask" }
   | { from: string; step: "started"; id: string; message: string }
+  /** Another open session, by name, took the next phase while the handoff was written, so none was started. */
+  | { from: string; step: "taken"; phase: number; session: string }
   | { from: string; step: "failed"; error: string; file: string | null };
 
 /** Where handoffs go in a repository, and the line that keeps git from seeing them. */

@@ -96,7 +96,7 @@ function bounded(work: () => Promise<unknown>, ms: number): Promise<void> {
   });
 }
 
-/** The question closing the window asks when quitting would stop `busy` sessions in their work; its first button quits. */
+/** The question the Spark's Quit asks when quitting would stop `busy` sessions in their work; its first button quits. */
 export function quitQuestion(busy: number) {
   return {
     type: "question" as const,
@@ -108,8 +108,8 @@ export function quitQuestion(busy: number) {
   };
 }
 
-/** Quits for a closed window: at once when no session is busy, otherwise only when `ask` comes back with Quit. */
-export async function quitFromClose(deps: {
+/** Quits from the Spark's menu: at once when no session is busy, otherwise only when `ask` comes back with Quit. */
+export async function quitFromTray(deps: {
   busySessions: () => number;
   ask: (question: ReturnType<typeof quitQuestion>) => Promise<{ response: number }>;
   quit: () => void;

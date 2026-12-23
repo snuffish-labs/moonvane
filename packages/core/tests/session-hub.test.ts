@@ -560,6 +560,18 @@ describe("SessionHub control messages", () => {
     expect(works()).toBe(3);
   });
 
+  it("tells main a message went to Claude when it does, sent as usual, into the running turn or held for the agent", () => {
+    const sent: string[] = [];
+    const { hub, tab } = setup({ onHostMsg: (m) => void (m.type === "sent" && sent.push(m.text)) });
+    hub.handle(tab, { type: "send", text: "first" });
+    expect(sent).toEqual([]);
+    hub.attachAgent(fakeAgent().agent);
+    expect(sent).toEqual(["first"]);
+    hub.handle(tab, { type: "send", text: "also this", now: true });
+    hub.handle(tab, { type: "send", text: "next" });
+    expect(sent).toEqual(["first", "also this", "next"]);
+  });
+
   it("tells main when background work starts, and when the last of it ends", () => {
     const told: HostMsg[] = [];
     const { hub } = setup({ onHostMsg: (m) => void (m.type === "background" && told.push(m)) });

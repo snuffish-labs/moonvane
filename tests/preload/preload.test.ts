@@ -306,6 +306,13 @@ describe("preload subscribe helpers", () => {
     },
   );
 
+  it("runs a phase in an open session by its id, and names no folder", () => {
+    void env.bridge.plan.runIn("s1", null);
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "plan:run", args: [{ session: "s1", file: null }] });
+    void env.bridge.plan.unqueued("s1", "Do phase 2");
+    expect(env.invokeCalls.at(-1)).toEqual({ channel: "plan:unqueued", args: ["s1", "Do phase 2"] });
+  });
+
   it("ignores initial replies and rejections after unsubscribe and detaches the push listener", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 

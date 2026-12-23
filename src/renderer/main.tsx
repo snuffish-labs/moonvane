@@ -164,6 +164,7 @@ const OwnPull = lazy(async () => ({ default: (await import("./pulls/OwnPull.js")
 const PullsView = lazy(async () => ({ default: (await import("./pulls/PullsView.js")).PullsView }));
 const ReviewSession = lazy(async () => ({ default: (await import("./pulls/ReviewSession.js")).ReviewSession }));
 const RenameSheet = lazy(async () => ({ default: (await import("./session-menu/RenameSheet.js")).RenameSheet }));
+const RunPhase = lazy(async () => ({ default: (await import("./session-menu/RunPhase.js")).RunPhase }));
 const ReviewView = lazy(async () => ({ default: (await import("./review/ReviewView.js")).ReviewView }));
 const ShortcutsSheet = lazy(async () => ({ default: (await import("./shortcuts/ShortcutsSheet.js")).ShortcutsSheet }));
 
@@ -656,6 +657,7 @@ function useRows(
         done: s.info.done === true,
         stopped: s.info.state !== "running",
         starting: s.starting,
+        readOnly: s.info.readOnly === true,
         ...(s.info.item && { item: s.info.item }),
         ...(s.info.sinceLooked && { since: s.info.sinceLooked }),
         // A card, a screen or a turn in a done session shows instead of Done, and so instead of how it was checked.
@@ -757,16 +759,6 @@ function Overlays(props: {
  * started from, opened from its banner to read (HO1d), with the file as its id.
  */
 type HandingOff = { id: string; pending: Promise<WrittenHandoff>; readOnly: boolean; again: () => void };
-
-/** The Session menu's Run as phases: a new session in `cwd` on its plan's next phase; a failure goes to the status bar. */
-function runPlan(cwd: string, started: (id: string, message: string) => void, notice: (text: string) => void): void {
-  bridge()
-    .plan.run(cwd)
-    .then(
-      (run) => run && started(run.id, run.message),
-      (err: unknown) => notice(`Couldn't run the plan: ${errorText(err)}`),
-    );
-}
 
 /** The Plan pane for a session that runs a plan's phase, while the user hasn't hidden it; nothing otherwise. */
 function PlanSide(props: {
@@ -879,6 +871,43 @@ function Renaming(props: { session: SessionInfo | null; onClose: () => void }) {
         name={session.title ?? ""}
         unnamed={session.task ?? folderName(session.cwd)}
         rename={(title) => bridge().rename(session.id, title)}
+        onClose={onClose}
+      />
+    </Suspense>
+  );
+}
+
+/** Why no phase can run in a session, in Run a phase's words; null when one can. */
+function whyNoPhase(session: SessionInfo): string | null {
+  return session.state === "stopped" ? "It isn't running." : null;
+}
+
+/** Run a phase, for the session its menu was opened on; nothing while none is. */
+function RunningPhase(props: {
+  session: SessionSnapshot | undefined;
+  /** Shows the open session the phase runs in and sends it the message. */
+  onJoined: (id: string, message: string) => void;
+  onStarted: (id: string, message: string) => void;
+  onClose: () => void;
+}) {
+  const { session, onJoined, onStarted, onClose } = props;
+  if (!session) return null;
+  const { id, cwd } = session.info;
+  return (
+    <Suspense fallback={null}>
+      <RunPhase
+        folder={folderName(cwd)}
+        context={session.usage.context}
+        whyNot={whyNoPhase(session.info)}
+        read={() => bridge().plan.open(cwd)}
+        run={async (file, where) => {
+          const { plan } = bridge();
+          const ran = await (where === "this"
+            ? plan.runIn(id, file)
+            : plan.run(cwd, undefined, undefined, undefined, file));
+          if (ran) (where === "this" ? onJoined : onStarted)(ran.id, ran.message);
+          return ran !== null;
+        }}
         onClose={onClose}
       />
     </Suspense>
@@ -1665,6 +1694,14 @@ function App({ views }: { views: SessionViews }) {
   // A row's menu acts on the session it was opened on, shown or not; the keys act on the shown one.
   const infoOf = (id: string) => sessions.find((s) => s.info.id === id)?.info;
   const rename = (id: string) => setRenaming(infoOf(id) ?? null);
+  const [phaseFor, setPhaseFor] = useState<string | null>(null);
+  const joined = (id: string, message: string) => {
+    views.goesOn(id);
+    setPicked(id);
+    views
+      .sendWhenRunning(id, message)
+      .catch((err: unknown) => setNotice(`The phase's message wasn't sent: ${errorText(err)}`));
+  };
   const handOff = useHandOff();
   // ⌘R, ⌘D and ⌘⌫ come only while a session is shown, so `shown` is there.
   const onRename = () => shown && rename(shown.info.id);
@@ -1738,10 +1775,7 @@ function App({ views }: { views: SessionViews }) {
       if (info) markDone(info, setNotice);
     },
     handOff: (id) => handOff.start(id),
-    runPlan: (id) => {
-      const info = infoOf(id);
-      if (info) runPlan(info.cwd, started, setNotice);
-    },
+    runPlan: setPhaseFor,
     backToCli: (id) => {
       const info = infoOf(id);
       if (info?.state === "running") void backToCli(info, views.toTakeAlong(id), setNotice);
@@ -1877,7 +1911,7 @@ function App({ views }: { views: SessionViews }) {
             onBackToCli={() => rowActions.backToCli(shown.info.id)}
             onHandOff={onHandOff}
             starting={shown.starting}
-            onRunPlan={() => runPlan(shown.info.cwd, started, setNotice)}
+            onRunPlan={() => setPhaseFor(shown.info.id)}
           />
         )
       }
@@ -2070,6 +2104,12 @@ function App({ views }: { views: SessionViews }) {
         onClose={() => setNewPlan(null)}
       />
       <Renaming session={renaming} onClose={() => setRenaming(null)} />
+      <RunningPhase
+        session={sessions.find((s) => s.info.id === phaseFor)}
+        onJoined={joined}
+        onStarted={started}
+        onClose={() => setPhaseFor(null)}
+      />
       <HandOffSheet handOff={handOff} notice={setNotice} onStarted={started} />
       <Feedback view={viewName(selected, shown?.info, tab)} onSaved={setNotice} />
       <Overlays

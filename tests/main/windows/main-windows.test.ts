@@ -49,6 +49,7 @@ interface FakeWindow extends WindowHandle {
   destroyed: boolean;
   minimized: boolean;
   maximized: boolean;
+  fullScreen: boolean;
   visible: boolean;
   focusedCount: number;
   minimizedCount: number;
@@ -59,7 +60,7 @@ interface FakeWindow extends WindowHandle {
   destroyedCount: number;
   position: { x: number; y: number } | null;
   windowOpenHandler: ((details: { url: string }) => { action: "deny" }) | null;
-  emitWindow(event: "ready-to-show" | "closed" | "focus" | "blur"): void;
+  emitWindow(event: "ready-to-show" | "leave-full-screen" | "closed" | "focus" | "blur"): void;
   emitClose(): { defaultPrevented: boolean };
   emitContextMenu(params: ContextMenuEventParams): void;
   emitMouse(mouse: WindowInputEvent): void;
@@ -130,6 +131,7 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
     destroyed: false,
     minimized: false,
     maximized: false,
+    fullScreen: false,
     visible: options.show,
     focusedCount: 0,
     minimizedCount: 0,
@@ -156,6 +158,10 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
     isDestroyed: () => win.destroyed,
     isMinimized: () => win.minimized,
     isMaximized: () => win.maximized,
+    isFullScreen: () => win.fullScreen,
+    setFullScreen(on) {
+      win.fullScreen = on;
+    },
     minimize() {
       win.minimized = true;
       win.minimizedCount += 1;
@@ -257,7 +263,7 @@ function createFakeWindow(options: WindowCreationOptions): FakeWindow {
 
 interface FakeTray extends TrayHandle<FakeMenu> {
   readonly icon: TrayIconSpec;
-  title: string;
+  image: string;
   toolTip: string;
   contextMenu: FakeMenu | null;
   poppedMenus: (FakeMenu | undefined)[];
@@ -270,14 +276,14 @@ function createFakeTray(icon: TrayIconSpec): FakeTray {
   const listeners = new Map<string, (() => void)[]>();
   const tray: FakeTray = {
     icon,
-    title: "",
+    image: "",
     toolTip: "",
     contextMenu: null,
     poppedMenus: [],
     bounds: { x: 1000, y: 0, width: 28, height: 24 },
     destroyed: false,
-    setTitle(t) {
-      tray.title = t;
+    setImage(path) {
+      tray.image = path;
     },
     setToolTip(tip) {
       tray.toolTip = tip;
@@ -336,7 +342,8 @@ function createHarness(
 
   const onError = vi.fn();
   const focusApp = vi.fn();
-  const quitFromClose = vi.fn();
+  const quitFromTray = vi.fn();
+  const setInDock = vi.fn();
   const openExternal = vi.fn(async () => {
     if (overrides.openExternalError) throw overrides.openExternalError;
   });
@@ -366,7 +373,8 @@ function createHarness(
     jumpKey: "Alt+CommandOrControl+J",
     jumpChannel: "needs-you:jump",
     isQuitting: () => quitting,
-    quitFromClose,
+    quitFromTray,
+    setInDock,
     statusRingEnabled: () => statusRing,
     systemJumpEnabled: () => systemJump,
     log,
@@ -428,7 +436,8 @@ function createHarness(
   });
 
   return {
-    quitFromClose,
+    quitFromTray,
+    setInDock,
     root,
     log,
     windows,
@@ -532,7 +541,7 @@ describe("servePage, servePageRequest, and applyLiveKeyHeader", () => {
 });
 
 describe("main window creation, show/hide/close, jumpTo, and load errors", () => {
-  it("creates a sandboxed main window with macOS traffic lights, asks to quit on close, and destroys panel on closed", () => {
+  it("creates a sandboxed main window with macOS traffic lights, hides to the menu bar on close, and destroys panel on closed", () => {
     const h = createHarness({ platform: "darwin" });
     const w = h.windows.createWindow(PAGE_URL);
     expect(h.windows.mainWindow).toBe(w);
@@ -560,10 +569,10 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     w.emitWindow("focus");
     expect(h.onMainWindowFocused).toHaveBeenCalledTimes(1);
 
-    // On macOS while not quitting, closing asks to quit and leaves the window as it is
+    // On macOS while not quitting, closing hides; without the Spark the Dock icon stays as the way back
     expect(w.emitClose().defaultPrevented).toBe(true);
-    expect(h.quitFromClose).toHaveBeenCalledTimes(1);
-    expect(w.visible).toBe(true);
+    expect(w.visible).toBe(false);
+    expect(h.setInDock).not.toHaveBeenCalled();
 
     // showWindow restores minimized window, shows, and focuses it
     w.minimized = true;
@@ -580,7 +589,6 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     // Once quitting, close proceeds without preventing default
     h.setQuitting(true);
     expect(w.emitClose().defaultPrevented).toBe(false);
-    expect(h.quitFromClose).toHaveBeenCalledTimes(1);
 
     // Closing the main window clears mainWindow and destroys any open panel
     const panel = h.windows.createPanel();
@@ -647,7 +655,8 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       jumpKey: "Alt+CommandOrControl+J",
       jumpChannel: "needs-you:jump",
       isQuitting: () => false,
-      quitFromClose: vi.fn(),
+      quitFromTray: vi.fn(),
+      setInDock: vi.fn(),
       statusRingEnabled: () => false,
       systemJumpEnabled: () => false,
       log: closing.log,
@@ -850,9 +859,67 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
       answerFromOutside: vi.fn(),
       showPanel: vi.fn(),
       showWindow: vi.fn(),
+      quit: vi.fn(),
     });
     if (item && "click" in item) item.click?.();
     expect(jumpTo).toHaveBeenCalledExactlyOnceWith(id);
+  });
+
+  it("closes to the Spark: out of the Dock, back with the window or when the Spark is turned off, and Quit in its menu", () => {
+    const h = createHarness({ platform: "darwin", statusRing: true });
+    const w = h.windows.createWindow(PAGE_URL);
+    h.windows.applyStatusRing();
+    h.windows.showTray(0, []);
+    w.emitWindow("ready-to-show");
+
+    w.emitClose();
+    expect(w.visible).toBe(false);
+    expect(h.setInDock.mock.lastCall).toEqual([false]);
+    expect(h.createdTrays[0]?.destroyed).toBe(false);
+
+    h.windows.showWindow();
+    expect(w.visible).toBe(true);
+    expect(h.setInDock.mock.lastCall).toEqual([true]);
+
+    w.emitClose();
+    h.createdTrays[0]?.emit("right-click");
+    const quit = h.createdTrays[0]?.poppedMenus[0]?.template.at(-1);
+    expect(quit).toMatchObject({ label: "Quit MoonVane" });
+    if (quit && "click" in quit) quit.click?.();
+    expect(h.quitFromTray).toHaveBeenCalledTimes(1);
+
+    h.setStatusRing(false);
+    h.windows.applyStatusRing();
+    expect(h.setInDock.mock.lastCall).toEqual([true]);
+  });
+
+  it("leaves full screen before it hides, so no black screen stays behind", () => {
+    const h = createHarness({ platform: "darwin", statusRing: true });
+    const w = h.windows.createWindow(PAGE_URL);
+    h.windows.applyStatusRing();
+    w.emitWindow("ready-to-show");
+    w.fullScreen = true;
+    w.emitClose();
+    expect(w.fullScreen).toBe(false);
+    expect(w.visible).toBe(true);
+    w.emitWindow("leave-full-screen");
+    expect(w.visible).toBe(false);
+    expect(h.setInDock.mock.lastCall).toEqual([false]);
+  });
+
+  it("stays in the Dock while Settings is open, and leaves with it only when the main window is closed", () => {
+    const h = createHarness({ platform: "darwin", statusRing: true });
+    const w = h.windows.createWindow(PAGE_URL);
+    h.windows.applyStatusRing();
+    h.windows.openSettings();
+    h.createdWindows.at(-1)?.emitWindow("closed");
+    expect(h.setInDock).not.toHaveBeenCalled();
+
+    h.windows.openSettings();
+    w.emitClose();
+    expect(h.setInDock).not.toHaveBeenCalled();
+    h.createdWindows.at(-1)?.emitWindow("closed");
+    expect(h.setInDock.mock.lastCall).toEqual([false]);
   });
 
   it("creates and destroys the status ring tray, updates counts/menus, and escapes & on Linux", () => {
@@ -877,7 +944,7 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     ];
     mac.windows.showTray(2, entries);
     const macTray = mac.createdTrays[0];
-    expect(macTray?.title).toBe("2");
+    expect(macTray?.image).toMatch(/trayWaitingTemplate\.png$/);
     expect(macTray?.toolTip).toBe("MoonVane · 2 waiting");
     // macOS does not call setContextMenu; right-click pops the menu instead
     expect(macTray?.contextMenu).toBeNull();
@@ -917,7 +984,7 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     linux.windows.showTray(0, []);
     const linuxTray = linux.createdTrays[0];
     expect(linuxTray?.icon.resizeHeight).toBe(22);
-    expect(linuxTray?.title).toBe("");
+    expect(linuxTray?.image).toBe("");
     expect(linuxTray?.toolTip).toBe("MoonVane · nothing waits");
     expect(linuxTray?.contextMenu?.template[0]).toEqual({ label: "Nothing needs you", enabled: false });
 
@@ -926,6 +993,7 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
       answerFromOutside: vi.fn(),
       showPanel: vi.fn(),
       showWindow: vi.fn(),
+      quit: vi.fn(),
     });
     expect(escaped[0]).toMatchObject({ label: "A && B — Allow bash?" });
     expect(escaped[1]).toMatchObject({ label: "PR #12 && review" });

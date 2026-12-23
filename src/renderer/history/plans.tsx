@@ -71,8 +71,9 @@ function handoffText({ handoff }: Ran): string {
 const nextPhase = (plan: PastPlan, phase: Ran) =>
   plan.ran.find((p) => p.number === (phase.handoff && "to" in phase.handoff ? phase.handoff.to : phase.number + 1));
 
-/** The tokens of the phases whose transcript says, added up. */
-const total = (plan: PastPlan) => plan.ran.reduce((sum, p) => sum + (p.tokens ?? 0), 0);
+/** The tokens of the sessions whose transcript says, added up; one that ran several phases counts once. */
+const total = (plan: PastPlan) =>
+  [...new Map(plan.ran.map((p) => [p.session, p.tokens ?? 0])).values()].reduce((sum, n) => sum + n, 0);
 
 const LinkIcon = () => (
   <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-history-plan-icon">

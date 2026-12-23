@@ -79,6 +79,8 @@ export interface SessionEntry {
   stopped?: boolean;
   /** Its view shows the starting state, so its menu's Hand off is off. */
   starting?: boolean;
+  /** Claude can't change files in it, so its menu's Run as phases is off. */
+  readOnly?: boolean;
   /** The work item it was started from. */
   item?: WorkItemKey;
   /** A review session (RS2): its row starts with the pull request's icon, and it isn't renamed or handed off. */

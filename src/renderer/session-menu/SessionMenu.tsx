@@ -148,7 +148,7 @@ export function SessionMenu(props: {
   onHandOff: () => void;
   /** While the session starts it has nothing to hand off, so Hand off is off, as ⇧⌘H is. */
   starting: boolean;
-  /** Run as phases: a new session in this one's folder on its plan's first phase not done. */
+  /** Run as phases: opens Run a phase, for this session or a new one in its folder. */
   onRunPlan: () => void;
 }) {
   const { mac, settings, current, live, change, onReset, onCompact } = props;
