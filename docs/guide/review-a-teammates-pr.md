@@ -158,7 +158,7 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    the name, and pick a line to go there. Esc closes the peek.
    MoonVane searches its own copy of the pull request's code, which it fetches for Claude's first read, by name, so a
    peek can miss a definition or list one from an unrelated class.
-5. Claude's suggested comments show under their lines, folded to one line each, and a Spark in the gutter marks the
+5. Claude's suggested comments show under their lines, folded to one line each, and a dot in the gutter marks the
    line. Press N to open the next one (the last one folds), or click one to open it. Then press A to add it to your
    review, E to edit it first, or X to discard it. Suggestions on lines the diff doesn't show wait above the files.
 6. To write your own comment, press **+** beside a line, or its number. For a word or any other part of the code, select

@@ -792,6 +792,27 @@ describe("ReviewView", () => {
     expect(lines).toHaveBeenCalledTimes(1);
   });
 
+  it("gives the numbers room for the longest one it shows, more once the rest of a long file is open", async () => {
+    const file = Array.from({ length: 1200 }, (_, i) => `line ${i + 1}`);
+    render(
+      <ReviewView
+        lines={() => Promise.resolve(file)}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed])}
+      />,
+    );
+    const article = await screen.findByRole("article", { name: "src/a.ts" });
+    const room = () => article.style.getPropertyValue("--gutter-number");
+    expect(room()).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Show the rest of the file" }));
+    await screen.findByRole("button", { name: "Comment on line 1200" });
+    expect(room()).toBe("4ch");
+  });
+
   it("says why the unchanged lines couldn't be read", async () => {
     const lines = () => Promise.reject(new Error("git cat-file failed"));
     render(

@@ -1342,8 +1342,7 @@ side.
 [Run as phases](../guide/run-a-plan-as-phases.md) needs a plan file someone already wrote. These steps go from a goal
 to a running plan: Claude drafts the phases, you edit them, and phase 1 starts. The
 [canvas](https://claude.ai/artifact/JWfcxBbRYkuLPWAYjpKpmt) was approved on 2026-12-23; tracking issue
-[#1310](https://github.com/snuffish-labs/moonvane/issues/1310). It runs in two lanes:
-DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
+[#1310](https://github.com/snuffish-labs/moonvane/issues/1310). One lane, in order.
 
 - ✓ **PN1.** Run as phases on home is a menu of the folder's unfinished plans, or any other plan file, board `PN-menu`
   ([#1311](https://github.com/snuffish-labs/moonvane/issues/1311)).
@@ -1375,7 +1374,7 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 - ✓ **DX1.** Deeper grounds for added and removed lines, and changed words on a ground
   ([#1355](https://github.com/snuffish-labs/moonvane/issues/1355)).
 
-- **DX2.** A quiet gutter that takes the state's colour, and 20px rows
+- ✓ **DX2.** A quiet gutter that takes the state's colour, and 20px rows
   ([#1356](https://github.com/snuffish-labs/moonvane/issues/1356)).
 
 - **DX3.** Thirteen code roles, with italics

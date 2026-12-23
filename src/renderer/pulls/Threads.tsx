@@ -2,7 +2,7 @@ import type { PostSettle, PullIteration, PullThread, PushRange, PushRead } from 
 import type { FileDiff } from "@moonvane/core";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
-import { Code, DiffLine } from "../../ui/components/Diff.js";
+import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { ContextMenu, type MenuAction, type MenuTop } from "../../ui/components/Menu.js";
 import { Spark } from "../../ui/components/Spark.js";
@@ -465,7 +465,10 @@ export function ThreadsTab(props: {
             </p>
           )}
           {around.length > 0 && (
-            <div className="kd-threads-lines">
+            <div
+              className="kd-threads-lines"
+              style={numbersTo(Math.max(...around.map((l) => Math.max(l.old ?? 0, l.new ?? 0))))}
+            >
               <p className="kd-threads-meta">As it is now</p>
               {colours.error && (
                 <p className="kd-review-error" role="alert">

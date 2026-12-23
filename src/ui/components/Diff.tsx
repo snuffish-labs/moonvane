@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 export type CodeRole = "keyword" | "tag" | "component" | "attr" | "string" | "number" | "punct" | "comment";
 
@@ -15,14 +15,19 @@ interface DiffLineProps {
   kind: "add" | "del" | "ctx";
   oldNo?: number | undefined;
   newNo?: number | undefined;
-  /** The line is in a file that is all added or all removed: a bar in the gutter marks it, not a row tint. */
+  /** The line is in a file that is all added or all removed: its bar and gutter mark it, not a row tint. */
   wholeFile?: boolean;
   children: ReactNode;
 }
 
 const signs = { add: ["+", "added"], del: ["−", "removed"], ctx: [" ", ""] } as const;
 
-/** A 22px mono row. Added and removed lines say so in words for screen readers, not only by colour. */
+/** On what holds a file's diff lines: room for the longest number among them, up to `last`, so their code lines up. */
+export function numbersTo(last: number): CSSProperties {
+  return last > 999 ? ({ "--gutter-number": `${String(last).length}ch` } as CSSProperties) : {};
+}
+
+/** A 20px mono row. Added and removed lines say so in words for screen readers, not only by colour. */
 export function DiffLine({ kind, oldNo, newNo, wholeFile, children }: DiffLineProps) {
   const [sign, word] = signs[kind];
   return (
