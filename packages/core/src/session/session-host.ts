@@ -12,6 +12,7 @@ import {
   type SyncHookJSONOutput,
   tool,
 } from "@anthropic-ai/claude-agent-sdk";
+import type { UIMessage } from "@tanstack/ai";
 import { Agent, type AgentConfig } from "../agent.js";
 import { coordinatorFeature, STARTED_PROMPT } from "../coordinator.js";
 import { sessionCwd } from "../cwd.js";
@@ -21,7 +22,7 @@ import { folderSettings, trustFingerprint, worktreeFingerprint } from "../folder
 import { historyMessages, promptText, rewindPoint, sessionTitle, storedMessages } from "../history.js";
 import { currentSessionContext, installStopHandlers, runInSessionContext, type SessionContext } from "../lifecycle.js";
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
-import { type ContextMsg, PERMISSION_MODES, type PermissionMode } from "../protocol.js";
+import { type ContextMsg, PERMISSION_MODES, type PermissionMode, SAID_FLAG } from "../protocol.js";
 import { keepSaid, keepSaidOfCopy } from "../said.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
 import {
@@ -439,6 +440,10 @@ function keepSaidBefore(hub: SessionHub, idOf: ReadonlyMap<string, string>): voi
   }
 }
 
+/** The user's own messages in a chat. */
+const yoursIn = (messages: readonly UIMessage[]): string[] =>
+  messages.filter((m) => m.role === "user" && m.metadata?.[SAID_FLAG] === undefined).map(promptText);
+
 /** Starts the session's Claude Code, and another in its place for each rewind. */
 function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
   const { hub, boot, trusted } = l;
@@ -463,6 +468,7 @@ function launcher(l: Launcher): (start: AgentStart) => Promise<void> {
     keepShown(hub, next.sessionId);
     keepSaidBefore(hub, next.idOf);
     l.host.postMessage({ type: "session", id: next.sessionId });
+    if (boot.args.coordinator) l.host.postMessage({ type: "rewound", left: yoursIn(next.history) });
     hub.setProjectSettings(trusted);
     if (next.notice) hub.notice(next.notice);
     return {

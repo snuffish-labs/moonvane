@@ -33,6 +33,7 @@ import {
   endDate,
   proposesSessions,
   sessionAsks,
+  toldUnderWord,
 } from "./coordinator-data.js";
 import { brokenLabels } from "./labels.js";
 import { fourPulls, missingList, orderDiffs, pullList, readingList } from "./pull-list-data.js";
@@ -1403,6 +1404,24 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: briefedSessions(),
   },
   {
+    board: "CO-session-asked",
+    keys: [],
+    open: async (p) => {
+      await p
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^#4215 Report export/ })
+        .click();
+      // What the board has in the message box.
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("Yes, add it. Pin the version.");
+      await p.keyboard.press("Escape");
+      await p.mouse.move(0, 0);
+      await p.getByText("Your word: “#4211 goes first if two collide”").waitFor();
+      await p.clock.fastForward("06:02");
+      await p.getByText("Working · 6m").first().waitFor();
+    },
+    data: toldUnderWord(),
+  },
+  {
     board: "PN-menu",
     keys: ["Meta+n"],
     open: async (p) => {
@@ -2198,7 +2217,8 @@ describe.each([
       page.on("pageerror", (e) => errors.push(e.message));
       // The CO boards were drawn with a wider sidebar than the usual one, and some of them a while after the window opened.
       if (board.startsWith("CO-")) {
-        await page.clock.install({ time: board.endsWith("-card") ? clockAt(9, 15) : clockAt(8, 41) });
+        const from = board.endsWith("-card") ? clockAt(9, 15) : clockAt(8, 41);
+        await page.clock.install({ time: board === "CO-session-asked" ? clockAt(12, 35) : from });
         await page.addInitScript(() => {
           localStorage.setItem("moonvane.size.sidebar", "256");
           // The overview's share of the session on the boards.

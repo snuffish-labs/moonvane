@@ -7,6 +7,7 @@ import type { MainMsg } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
+import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { type SessionProcess, Sessions, type StartsWith } from "../../../src/main/sessions/sessions.js";
 
@@ -81,6 +82,9 @@ function setup() {
     cardWaits: (id) => cards.has(id),
     conversation,
     worktrees,
+    words: new Words(join(root, "coordinators.json"), (err) => {
+      throw err;
+    }),
   });
   const say = (id: string, msg: object) => forked.get(id)?.say(msg);
   /** What session `id` hears back when it calls a tool. */

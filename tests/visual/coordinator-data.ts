@@ -9,6 +9,7 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { BridgeData } from "./bridge.js";
+import { edit, read } from "./cart.js";
 
 // What the CO boards draw: shop-web, whose items #4211, #4215 and #4220 a coordinator takes on.
 
@@ -337,6 +338,62 @@ export function sessionAsks(): BridgeData {
     said: {
       ...said,
       "2": [{ ...loginHello, ...coordinatorHello(19), messages: conversation([WAKES.ended, WAKES.card]) }],
+    },
+  };
+}
+
+/** The coordinator told #4215 at 10:50 to build on #4211's branch, under your word, and #4215 asks now (board CO-session-asked). */
+export function toldUnderWord(): BridgeData {
+  const before = briefedSessions();
+  const { sessions, said } = before;
+  const question = "The PDF library is not in the project. Should I add it?";
+  const looked = ["filters.ts", "list.tsx", "export.ts", "query.ts", "range.ts", "utc.ts", "toolbar.tsx", "menu.tsx"];
+  const answer = (id: string, parts: UIMessage["parts"], content: string): UIMessage => ({
+    ...{ id, role: "assistant" },
+    parts: [...parts, { type: "text", content }],
+  });
+  const turn = (endedAt: number, minutes: number): TurnInfo => ({
+    ...{ startedAt: endedAt - minutes * MINUTE, endedAt, end: "done" },
+  });
+  const edits = (files: readonly string[]) => files.flatMap((file) => edit(file, 1));
+  const word: SaidBy = { who: "coordinator", label: "decided without you", word: "#4211 goes first if two collide" };
+  const told = "Build on #4211's branch, lanes/4211-date-filter. You both change reports/list, and #4211 goes first.";
+  const messages = [
+    asked("4-brief", members[1]?.brief ?? "", turn(clockAt(8, 41), 125), BRIEF),
+    answer(
+      "4-placed",
+      [...edits(["toolbar.tsx", "list.tsx", "export.ts"]), ...looked.slice(0, 3).flatMap(read)],
+      "The export button goes in the list's toolbar.",
+    ),
+    asked("4-told", told, turn(clockAt(12, 40), 110), word),
+    answer(
+      "4-asks",
+      [
+        ...[...looked, "pages.ts", "rows.ts", "print.ts"].flatMap(read),
+        ...edit("export.ts", 60, 6),
+        ...edit("toolbar.tsx", 20, 4),
+        ...edit("list.tsx", 12, 4),
+        ...edits(["export.test.ts"]),
+        ...edit("routes.ts", 27),
+      ],
+      `The export builds its rows now, but nothing writes the file. **${question}**`,
+    ),
+  ];
+  const now: Record<string, Partial<SessionInfo>> = {
+    "4": { turns: 4, asked: { question, at: clockAt(12, 40) } },
+    "5": { turns: 5, done: true, checked: { tests: "passed", count: 318 } },
+  };
+  const [window, week] = usedFiveHours(52).rateLimits;
+  // The window that began in the morning has started over since.
+  const usage = { ...loginHello.usage, rateLimits: [{ ...window, resetsAt: clockAt(14, 0) / 1000 }, week] };
+  const idle = { ...loginHello, usage, context: { cwd: WEB, forkOf: null, sessionId: null } };
+  return {
+    ...before,
+    sessions: sessions.map((s) => ({ ...s, ...now[s.id] })),
+    said: {
+      ...said,
+      "4": [{ ...idle, threadId: "4", messages }],
+      "5": [{ ...idle, threadId: "5" }],
     },
   };
 }

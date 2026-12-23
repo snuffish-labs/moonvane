@@ -20,3 +20,6 @@ export const wakeWords = ({ at, headline }: Wake, now: number): string => `${clo
 
 /** `and 2 more`; "" for none. */
 export const moreWords = ({ more }: Wake): string => (more > 0 ? `and ${more} more` : "");
+
+/** What of yours a coordinator sent it under: `Your word: “#42 goes first”`. */
+export const wordLine = (word: string): string => `Your word: “${word}”`;
