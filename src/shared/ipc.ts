@@ -134,6 +134,8 @@ export type ReviewBridge = {
   reviewed(sessionId: string): Promise<void>;
   /** A file's lines by its blob id (`FileDiff.blob`), for "show more lines". */
   lines(sessionId: string, blob: string): Promise<string[]>;
+  /** A changed picture's bytes in base64, by its blob id now or before (`FileDiff.blob`, `oldBlob`). */
+  image(sessionId: string, blob: string): Promise<string>;
   /** Takes one hunk of the session's changes back out of `path`; rejects when the file no longer matches it. */
   revert(sessionId: string, path: string, hunk: Hunk): Promise<void>;
   /** Opens `path` in the session's folder in Antigravity, at `line` (null: the top); rejects for a path outside it. */
@@ -670,6 +672,8 @@ export type PullsBridge = {
   diff(pull: Pick<Pull, "organization" | "repositoryId" | "id">, range?: PushRange): Promise<FileDiff[]>;
   /** A file's lines by the blob id one of those diffs gave, for "show more lines". */
   lines(blob: string): Promise<string[]>;
+  /** A changed picture's bytes in base64, by a blob id one of those diffs gave. */
+  image(blob: string): Promise<string>;
   /**
    * Where `name`, read in the file at `path`, may be declared in a pull request's code (RX18): searched in MoonVane's
    * clone at the pull request's commit, without running or fetching anything. A new search rejects the one before.

@@ -129,6 +129,7 @@ function createHarness(
     changed: vi.fn(async () => []),
     reviewed: vi.fn(async () => {}),
     lines: vi.fn(async () => ["a"]),
+    image: vi.fn(async () => "iVBO"),
     revert: vi.fn(async () => {}),
     editorLink: vi.fn(() => "antigravity://file/repo-a/a.ts:10"),
   };
@@ -730,6 +731,15 @@ describe("serveSessions Review channels", () => {
     expect(() => h.invoke("review:lines", 1, "abc")).toThrow(/lines request/);
     expect(() => h.invoke("review:lines", "1", null)).toThrow(/lines request/);
     expect(h.reviews.lines).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a picture only for a session id and a blob id that are strings", async () => {
+    const h = createHarness();
+    expect(await h.invoke("review:image", "1", "abc")).toBe("iVBO");
+    expect(h.reviews.image).toHaveBeenCalledWith("1", "abc");
+    expect(() => h.invoke("review:image", 1, "abc")).toThrow(/image request/);
+    expect(() => h.invoke("review:image", "1", null)).toThrow(/image request/);
+    expect(h.reviews.image).toHaveBeenCalledTimes(1);
   });
 
   it("reverts only a hunk it can read, in a session and at a path that are strings", async () => {
