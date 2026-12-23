@@ -325,7 +325,7 @@ async function refreshDockMenu(): Promise<void> {
   const gen = ++dockMenuGen;
   try {
     const own = (await listHistory()).filter((s) => !devOps.isTeammates(s.cwd));
-    const recent = recentFolders(own, existsSync, DOCK_RECENT_FOLDERS);
+    const recent = recentFolders(own, (path) => existsSync(path) && !isWorktree(path), DOCK_RECENT_FOLDERS);
     if (gen !== dockMenuGen) return;
     knownFolders.hand(recent.map((f) => f.path));
     const folders = dockFolders(
@@ -911,6 +911,7 @@ const yourPulls = (): InboxPull[] | null => yourPullsOf(devOps.state());
 /** Where the sessions a coordinator starts get their worktrees. */
 const worktreesDir = () => join(app.getPath("userData"), "worktrees");
 const worktrees = new Worktrees(worktreesDir());
+const isWorktree = (cwd: string) => worktreeRepository(worktreesDir(), cwd) !== null;
 
 let sessions: Sessions | null = null;
 /** What a coordinator is told of its repository's sessions (decision 0071). */
@@ -1059,6 +1060,7 @@ const settingsStore = new MainSettings({
   },
   openPath: (file) => shell.openPath(file),
   listHistory,
+  isWorktree,
 });
 
 const openSettings = (find?: string): void => windows.openSettings(find);
@@ -1285,6 +1287,7 @@ app.whenReady().then(async () => {
       workspaceStore,
       knownFolders,
       isTeammates: (cwd) => devOps.isTeammates(cwd),
+      isWorktree,
       reviewedIn: (cwd) => devOps.reviewedIn(cwd),
       reopenReview: (key, resume) => {
         // An open one still keeps its drafts once the pull request has left the inbox, where there is none to start.

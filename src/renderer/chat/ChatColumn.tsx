@@ -1,3 +1,4 @@
+import type { Card } from "@moonvane/core/protocol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HandoffLink } from "../../main/plans/handoffs.js";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
@@ -22,6 +23,14 @@ function waitOf(props: ChatSlotProps, since: number | undefined) {
   if (!props.busy || props.working) return null;
   const [card] = props.cards;
   return { since, what: waitsFor(card), proposal: card?.kind === "proposal" ? card : null };
+}
+
+/**
+ * Whether the message box is one line, for the room of what stands over it. Not under a proposal: with no Deny on it,
+ * that box is where you say what you want instead.
+ */
+function isOneLine(card: Card | undefined, after: string, missed: boolean): boolean {
+  return card ? card.kind !== "proposal" : after !== "" || missed;
 }
 
 /** What the band shows once no card waits, for its `childId`; empty for nothing. */
@@ -173,7 +182,7 @@ export function ChatColumn(
         )}
       </WaitingBand>
       <Composer
-        oneLine={oldest !== undefined || after !== "" || missed}
+        oneLine={isOneLine(oldest, after, missed)}
         value={props.draft}
         onChange={props.setDraft}
         onSend={send}

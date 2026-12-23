@@ -218,6 +218,8 @@ export interface MainSessionsDeps<
   knownFolders: Pick<KnownFolders, "check" | "hand">;
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
   isTeammates: (cwd: string) => boolean;
+  /** Whether a folder is a worktree MoonVane made for a coordinator's session: no folder to start one in either. */
+  isWorktree: (cwd: string) => boolean;
   /** The pull request a folder is the worktree of, and what the inbox has of it now; null for any other folder. */
   reviewedIn: AzureDevOps["reviewedIn"];
   /** Shows the review session of a pull request, or starts it on the past conversation `resume`; its id. */
@@ -311,6 +313,7 @@ export function serveSessions<
     workspaceStore,
     knownFolders,
     isTeammates,
+    isWorktree,
     reviewedIn,
     reopenReview,
     reviews,
@@ -518,7 +521,7 @@ export function serveSessions<
   handle(LAUNCH_OPEN_AT, () => settings.openAt());
   handle(FOLDERS_RECENT, async () => {
     const own = (await readHistory()).filter((s) => !isTeammates(s.cwd));
-    const recent = recentFolders(own, exists, RECENT_FOLDERS);
+    const recent = recentFolders(own, (path) => exists(path) && !isWorktree(path), RECENT_FOLDERS);
     knownFolders.hand(recent.map((f) => f.path));
     return recent;
   });

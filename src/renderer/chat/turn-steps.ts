@@ -94,7 +94,8 @@ function yoursOf(call: ToolCall, key: string, outputs: ReadonlyMap<string, strin
 /**
  * Splits a turn into its steps and what stands in the open. A passing remark is a step, where it happened; Claude's
  * newest text, and every other text, stays in the open. A question shows only what you answered, once you have, and a
- * coordinator's proposal how many sessions you started. `error`, what broke the turn, is in neither: Claude Code writes that as Claude's words too, and it has its own band.
+ * coordinator's proposal how many sessions you started. `error`, what broke the turn, is in neither: Claude Code writes
+ * that as Claude's words too, and it has its own band.
  */
 export function turnParts(messages: readonly UIMessage[], error?: string): { steps: Step[]; shown: Shown[] } {
   const newest = newestText(messages, error);

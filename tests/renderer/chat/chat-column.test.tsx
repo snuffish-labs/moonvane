@@ -256,6 +256,17 @@ describe("ChatColumn", () => {
     expect(screen.queryByText("Waiting for you")).toBeNull();
   });
 
+  it("keeps the whole message box under a proposal, where you say what you want instead", () => {
+    const line = () => box().closest("[data-line]");
+    column({ cards: [approval], draft: "" });
+    expect(line()).not.toBeNull();
+    cleanup();
+    const waits = { id: "p", kind: "proposal" as const, folder: "/r", mode: null, model: null, sessions: [] };
+    column({ cards: [waits], draft: "", busy: true });
+    expect(line()).toBeNull();
+    expect(screen.getByText("with a proposal", { exact: false }).closest(".kd-turn-mine")).not.toBeNull();
+  });
+
   it("answers a card with its id", () => {
     const { answer } = column();
     fireEvent.click(screen.getByRole("button", { name: /^Trust and load/ }));

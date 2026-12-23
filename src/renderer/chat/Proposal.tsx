@@ -55,7 +55,7 @@ function Terms({ card }: { card: ProposalCard }) {
   const mode = MODES.find((m) => m.value === card.mode)?.label ?? "Default";
   const model = card.model === null ? own : (MODELS.find((m) => m.value === card.model)?.label ?? card.model);
   return (
-    <p className="kd-card-note">
+    <p className="kd-card-note kd-proposal-terms">
       {card.sessions.length === 1 ? "It gets" : "Each gets"} a worktree of its own under{" "}
       <code className="kd-card-rule">{shortPath(card.folder)}</code>, in {mode} mode on {model ?? "your default model"},
       as you picked.

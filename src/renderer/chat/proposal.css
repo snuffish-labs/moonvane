@@ -7,12 +7,19 @@
   padding: 0;
   list-style: none;
 }
+/* The headline is all Claude says over its proposal, so the reply under it is empty and takes no room. */
+.kd-reply:has(+ .kd-lines):has(> .kd-msg:only-child > .kd-md:empty) {
+  display: none;
+}
+.kd-turn-claude:has(> .kd-lines) {
+  gap: var(--space-4);
+}
 .kd-lines > li {
   display: grid;
   grid-template-columns: var(--ring-md) minmax(0, 1fr);
   gap: var(--space-3);
   align-items: start;
-  padding: var(--space-3) 0;
+  padding: var(--space-3) var(--space-3) var(--space-3) 0;
   border-top: var(--rule) solid var(--line-frame);
 }
 .kd-lines > li:last-child {
@@ -30,7 +37,6 @@
   white-space: pre-line;
 }
 .kd-lines .kd-lines-meta {
-  margin-top: var(--space-1);
   color: var(--fg-2);
   font: 400 var(--text-xs) / var(--leading-sm) var(--font-mono);
 }
@@ -43,7 +49,7 @@
 }
 .kd-brief > textarea {
   field-sizing: content;
-  min-height: calc(2lh + 2 * var(--space-2));
+  min-height: 2lh;
   padding: var(--space-2) var(--space-3);
   border: var(--rule) solid var(--line-control);
   border-radius: var(--radius-1);
@@ -61,4 +67,9 @@
 }
 .kd-proposal-actions > :first-child {
   margin-right: auto;
+}
+/* The folder is part of the sentence, not a chip. */
+.kd-proposal-terms > code {
+  padding: 0;
+  background: none;
 }

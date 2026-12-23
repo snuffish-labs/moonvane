@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { EventEmitter } from "node:events";
 import { connectTab, SessionHub, type SessionHubOptions } from "@moonvane/core";
-import type { SubagentInfo } from "@moonvane/core/protocol";
+import type { ProposalCard, SubagentInfo } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -146,6 +146,29 @@ describe("the mounted session view's message box", () => {
     press(box(), "ArrowUp");
     press(box(), "ArrowUp");
     expect(box().value).toBe("Use UTC");
+  });
+
+  it("asks main to start a proposal, never the session, and says when nothing started", async () => {
+    const answer = vi.fn(async (_id: string, _answer: unknown) => true);
+    vi.stubGlobal("moonvane", { needsYou: { answer } });
+    const { hub, sent } = await mount();
+    const card: ProposalCard = {
+      ...{ id: "p", kind: "proposal", folder: "/work/shop-web", mode: null, model: null },
+      sessions: [{ name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports/filters" }],
+    };
+    act(() => hub.propose({ type: "proposed", ask: 1, card }));
+    const before = sent.length;
+    await act(async () => void fireEvent.click(await screen.findByRole("button", { name: /^Start 1 session/ })));
+    expect(answer.mock.calls).toEqual([["s1", { type: "answer", id: "p", answer: { start: ["Fix it."] } }]]);
+    expect(sent).toHaveLength(before);
+    // Main shows why on the card itself, in its place.
+    act(() => hub.propose({ type: "proposed", ask: 1, card: { ...card, problem: "shop-web isn't a git folder." } }));
+    expect(screen.getByRole("alert").textContent).toBe("Nothing started. shop-web isn't a git folder.");
+    expect(screen.getAllByRole("region", { name: "Start 1 session?" })).toHaveLength(1);
+    answer.mockRejectedValueOnce(new Error("Main is gone"));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: /^Start 1 session/ })));
+    expect(screen.getByText("Nothing started: Main is gone")).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 
   it("runs `! cmd` in the session's shell and clears the box", async () => {

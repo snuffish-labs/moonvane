@@ -237,6 +237,7 @@ function createHarness(
     workspaceStore,
     knownFolders,
     isTeammates: (cwd) => cwd.endsWith("-pr-7"),
+    isWorktree: (cwd) => cwd.endsWith("4211-date-filter"),
     reviewedIn: (cwd) =>
       cwd.endsWith("-pr-7") ? { key: { organization: "shop", repositoryId: "r1", id: 7 }, ...inbox } : null,
     reopenReview,
@@ -503,9 +504,10 @@ describe("serveSessions IPC handlers", () => {
     expect(run).toHaveBeenLastCalledWith({ cwd: h.repoA }, null);
   });
 
-  it("leaves a teammate's worktree out of the recent folders", async () => {
+  it("leaves a teammate's worktree and a coordinator's out of the recent folders", async () => {
     const tree = tempDir("repo-");
     mkdirSync(join(tree, "r1-pr-7"));
+    mkdirSync(join(tree, "4211-date-filter"));
     const past = (sessionId: string, cwd: string): StoredSession => ({
       sessionId,
       cwd,
@@ -514,6 +516,8 @@ describe("serveSessions IPC handlers", () => {
       gitBranch: null,
     });
     const h = createHarness({ history: [past("a", join(tree, "r1-pr-7")), past("b", tree)] });
+    const lane = createHarness({ history: [past("a", join(tree, "4211-date-filter")), past("b", tree)] });
+    expect(await lane.invoke("folders:recent")).toMatchObject([{ path: tree }]);
     expect(await h.invoke("folders:recent")).toMatchObject([{ path: tree }]);
     // Nor is it work of yours for a stand-up, which takes only what you worked in since then.
     expect(await h.api.workedInSince(new Date(1000))).toEqual([{ title: "Past work", folder: basename(tree) }]);
