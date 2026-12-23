@@ -28,6 +28,8 @@ export type SessionFolder = {
   /** How many sessions Claude Code has kept in this folder, without the archived ones and those open now. */
   earlier: number;
   last: LastSession | null;
+  /** On New session, the name of the folder's repository once that has a coordinator (decision 0071); absent before. */
+  coordinator?: string;
   /** Why the sessions, or the last one's conversation, couldn't be read; absent when they could. */
   sessionsError?: string;
 };

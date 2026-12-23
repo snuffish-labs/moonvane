@@ -24,7 +24,8 @@ sessions.
   Main already holds the sessions, so it checks each call there, where no prompt can change the answer. A later tool is
   one more `call` in the same message.
 - **One per repository**, worktrees counted as the repository they came from. Two would plan over each other. A message
-  meant for a second one goes to the first.
+  meant for a second one goes to the first. It runs in the repository's own folder, also when it was started from a
+  worktree, which goes once its branch has landed.
 - **It runs only while MoonVane runs, and only on a message.** It doesn't poll, and nothing of it lives outside the app.
 - **It runs on Sonnet at low effort.** It reads short facts and answers in a few lines. The session menu changes both.
 

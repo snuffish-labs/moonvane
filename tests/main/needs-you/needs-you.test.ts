@@ -218,6 +218,17 @@ describe("needs-you.ts", () => {
     expect(log.slice(5)).toEqual(["+s1/sure", "+s1/unsure", "+s1/later"]);
   });
 
+  it("says whether anything waits in a session, a screen the settings don't count too, and no answer in the outbox", () => {
+    const { q, queue, openCard } = needsYou(OUTBOX_MS, { screens: false });
+    q.onHostMessage("s1", { type: "screen", screen: screen("scr") });
+    openCard("s2", "x");
+    expect(queue()).toEqual(["s2/x"]);
+    expect(["s1", "s2", "s3"].map((id) => q.waitsIn(id))).toEqual([true, true, false]);
+    q.hold("s2", { type: "answer", id: "x", answer: { decision: "allow" } });
+    q.onSessionEnded("s1");
+    expect(["s1", "s2"].map((id) => q.waitsIn(id))).toEqual([false, false]);
+  });
+
   it("stamps each card with when it joined the queue", () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 16, 12) });
     const { q, openCard } = needsYou();

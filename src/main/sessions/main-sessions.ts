@@ -25,6 +25,7 @@ import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
+import type { Coordinators } from "../coordinator/coordinator.js";
 import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
@@ -211,6 +212,7 @@ export interface MainSessionsDeps<
   fromPanel: (e: HandleEvent) => boolean;
   makeChannel: () => { port1: Port; port2: Port };
   sessions: Sessions;
+  coordinators: Pick<Coordinators, "of" | "start">;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "resize" | "even">;
   knownFolders: Pick<KnownFolders, "check" | "hand">;
@@ -304,6 +306,7 @@ export function serveSessions<
     fromPanel,
     makeChannel,
     sessions,
+    coordinators,
     first,
     workspaceStore,
     knownFolders,
@@ -417,10 +420,17 @@ export function serveSessions<
   });
 
   handle(SESSION_START, async (arg) => {
-    const { cwd, mode, model, item = null } = recordOf(arg);
+    const { cwd, mode, model, item = null, coordinate = false } = recordOf(arg);
+    if (typeof coordinate !== "boolean") throw new Error("A start takes whether it goes to a coordinator");
     const folder = knownFolders.check(cwd, home);
     const from = item === null ? null : sessionItemOf(item);
-    const id = await sessions.start(folder, modeOf(mode), null, null, modelOf(model), null, from);
+    // The coordinator runs in the repository's own folder, which doesn't say whose branch was asked from.
+    if (coordinate && isTeammates(folder))
+      throw new Error(`${folder} holds a teammate's pull request, so no coordinator starts for it.`);
+    // A coordinator outlives the item it is first asked about, so the item isn't its own.
+    const id = coordinate
+      ? await coordinators.start(folder, { mode: modeOf(mode), model: modelOf(model) })
+      : await sessions.start(folder, modeOf(mode), null, null, modelOf(model), null, from);
     // Only once it runs: a folder no session can start in is no use to the next item.
     if (from) settings.rememberItemFolder(from, folder);
     return id;
@@ -461,9 +471,16 @@ export function serveSessions<
     const sessionId = idOf(id);
     const session = sessions.list().find((s) => s.id === sessionId);
     if (!session) throw new Error(`No session ${sessionId}`);
-    return readAt(session.cwd);
+    const read = await readAt(session.cwd);
+    // It has no Review to show them in, and none of them are its own.
+    return session.coordinator ? { ...read, uncommitted: 0, files: [] } : read;
   });
-  handle(FOLDERS_READ, async (cwd) => readAt(knownFolders.check(cwd, home)));
+  handle(FOLDERS_READ, async (cwd) => {
+    const folder = knownFolders.check(cwd, home);
+    const read = await readAt(folder);
+    const coordinator = coordinators.of(folder);
+    return coordinator ? { ...read, coordinator: basename(coordinator.cwd) } : read;
+  });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id) => {
     const sessionId = idOf(id);

@@ -29,6 +29,7 @@ const A: OpenSession = {
   head: null,
   push: null,
   item: null,
+  coordinator: null,
 };
 
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -132,6 +133,7 @@ describe("WorkspaceStore", () => {
         head: null,
         push: null,
         item: null,
+        coordinator: null,
       },
       {
         cwd: "/work/b",
@@ -148,6 +150,7 @@ describe("WorkspaceStore", () => {
         head: null,
         push: null,
         item: { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" },
+        coordinator: null,
       },
       {
         cwd: "/work/c",
@@ -164,6 +167,7 @@ describe("WorkspaceStore", () => {
         head: null,
         push: null,
         item: null,
+        coordinator: { mode: "auto", model: "opus" },
       },
     ];
     const savedWorkspaces = [
@@ -226,6 +230,8 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"title":3}]', /title is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"done":"yes"}]', /done is not true or false/],
       ['[{"cwd":"/a","resume":null,"mode":null,"handoff":{"file":"/a/h.md"}}]', /handoff is not one/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"coordinator":true}]', /coordinator is not one/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"coordinator":{"mode":"yolo"}}]', /mode must be one of/],
       ['[{"cwd":"/a","resume":null,"mode":null,"item":{"id":9108}}]', /named by its organization/],
     ];
     for (const [content, pattern] of cases) {
@@ -315,6 +321,25 @@ describe("WorkspaceStore", () => {
       { id: "2", cwd: projectA, state: "running" },
     ]);
     await fail.store.flushed();
+  });
+
+  it("opens the launch in a session of its own when only a coordinator is in --dir", async () => {
+    const project = tempDir("proj-a-");
+    const file = join(tempDir(), "open-sessions.json");
+    const coordinator = { ...A, cwd: project, coordinator: { mode: null, model: null } };
+    writeFileSync(file, JSON.stringify({ sessions: [coordinator], workspaces: [] }));
+    const { store, sessions, forked } = harness(file);
+    const restoring = store.restore(sessions, { dir: project, baseDir: tmpdir() });
+    await vi.waitFor(() => expect(forked).toHaveLength(2));
+    for (const f of forked) f.proc.ready();
+    const { first, failures } = await restoring;
+    expect(first).toBe("2");
+    expect(await failures).toEqual([]);
+    expect(sessions.list()).toMatchObject([
+      { id: "1", coordinator: {} },
+      { id: "2", cwd: project },
+    ]);
+    await store.flushed();
   });
 
   it("starts a new session for a --dir not in saved sessions and makes it first", async () => {

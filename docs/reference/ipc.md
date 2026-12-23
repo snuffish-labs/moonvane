@@ -16,7 +16,7 @@ sending to the page, which listens with `on`.
 | --- | --- | --- | --- |
 | `sessions:list` | ask | `sessions(fn)` | The sessions main runs, once, as `fn` subscribes. |
 | `sessions:changed` | push | `sessions(fn)` | The list again after each change. |
-| `session:start` | ask | `start(cwd, mode, model)` | Starts a session in a folder main handed out (picked, dropped, recent, from History, or a session's own); resolves with its id, and refuses any other folder. |
+| `session:start` | ask | `start(cwd, mode, model, item, coordinate)` | Starts a session in a folder main handed out (picked, dropped, recent, from History, or a session's own); resolves with its id, and refuses any other folder. With `coordinate` it resolves with the coordinator of the folder's repository, the one it has or a new one that keeps the mode and model for the sessions it starts. It starts none for a teammate's pull request. |
 | `session:stop` | ask | `stop(id)` | Stops a session's process. |
 | `session:restart` | ask | `restart(id)` | Restarts it, resuming its Claude Code session. |
 | `session:rename` | ask | `rename(id, title)` | Names a session; the name wins over its own title. |
@@ -34,7 +34,7 @@ sending to the page, which listens with `on`.
 | `session:connect` | tell | `connect(id)` | Asks for a message port to a session's process. |
 | `session:port` | push | none | The port `session:connect` asked for, or none when main refused. The preload posts it to the page. |
 | `folders:pick` | ask | `pickFolder()` | The system's folder picker. |
-| `folders:read` | ask | `folderAt(cwd)` | What home shows of a folder before a session runs there, as `session:folder` answers. Refuses a folder that wasn't picked, dropped or worked in. |
+| `folders:read` | ask | `folderAt(cwd)` | What home shows of a folder before a session runs there, as `session:folder` answers, and the repository's name when that has a coordinator. Refuses a folder that wasn't picked, dropped or worked in. |
 | `folders:recent` | ask | `recentFolders()` | Folders Claude Code worked in, newest first. |
 | `folders:dropped` | tell | `pathOf(file)` | The folder the user dropped, as the preload hands the page its path, so main knows it. |
 | `setup:checks` | ask | `onSetupChecks(fn, onError)` | Home's setup checks, once. |

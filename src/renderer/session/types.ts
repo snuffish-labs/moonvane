@@ -75,6 +75,8 @@ export type SessionSettings = {
   models: ModelOption[];
   /** The session only reads, for good: its mode can't change. */
   readOnly: boolean;
+  /** The session is a coordinator: no tool of its asks, so it has no mode. */
+  coordinator?: true;
 };
 
 export type SettingMsg =

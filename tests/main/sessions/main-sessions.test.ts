@@ -21,7 +21,7 @@ import {
   serveSessions,
 } from "../../../src/main/sessions/main-sessions.js";
 import { Reviews } from "../../../src/main/sessions/review.js";
-import type { SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
+import type { SessionInfo, SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
 import { FIND_MAX } from "../../../src/main/settings/main-settings.js";
 
 type FakePort = { id: string; closed: boolean; close(): void };
@@ -115,6 +115,7 @@ function createHarness(
     continueFrom: vi.fn(async () => "4"),
     open: vi.fn(() => [{ resume: OPEN }]),
   };
+  const coordinators = { of: vi.fn((): SessionInfo | null => null), start: vi.fn(async () => "7") };
   const workspaceStore = {
     list: vi.fn(() => []),
     move: vi.fn(),
@@ -231,6 +232,7 @@ function createHarness(
       return pair;
     },
     sessions: sessions as unknown as Sessions,
+    coordinators,
     first: overrides.first === undefined ? "1" : overrides.first,
     workspaceStore,
     knownFolders,
@@ -294,6 +296,7 @@ function createHarness(
     repoA,
     repoB,
     sessions,
+    coordinators,
     workspaceStore,
     knownFolders,
     reviews,
@@ -448,6 +451,42 @@ describe("serveSessions IPC handlers", () => {
     await expect(h.invoke("session:start", { cwd: h.repoB, item: { id: 9108 } })).rejects.toThrow(
       "named by its organization",
     );
+  });
+
+  it("starts the folder's coordinator in place of a session, and says which folder's repository has one", async () => {
+    const h = createHarness();
+    const item = { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" };
+    const coordinate = { cwd: h.repoA, mode: "auto", model: "opus", item, coordinate: true };
+    // Only in a folder main knows, as any session.
+    await expect(h.invoke("session:start", { ...coordinate, cwd: h.repoB })).rejects.toThrow();
+    await expect(h.invoke("session:start", { ...coordinate, coordinate: "yes" })).rejects.toThrow("a coordinator");
+    await expect(h.invoke("session:start", { ...coordinate, model: "gpt" })).rejects.toThrow("model must be");
+    const teammates = `${h.repoA}-pr-7`;
+    mkdirSync(teammates);
+    h.knownFolders.hand([teammates]);
+    await expect(h.invoke("session:start", { ...coordinate, cwd: teammates })).rejects.toThrow("no coordinator starts");
+    expect(h.coordinators.start).not.toHaveBeenCalled();
+    expect(await h.invoke("session:start", coordinate)).toBe("7");
+    expect(h.coordinators.start).toHaveBeenCalledWith(h.repoA, { mode: "auto", model: "opus" });
+    expect(h.sessions.start).not.toHaveBeenCalled();
+    expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoA);
+
+    expect(await h.invoke("folders:read", h.repoA)).not.toHaveProperty("coordinator");
+    h.coordinators.of.mockReturnValue({ id: "7", cwd: h.repoA, state: "running", startedAt: 0 });
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator: "repo-a" });
+  });
+
+  it("gives a coordinator none of its folder's changes, which it has no Review for", async () => {
+    const h = createHarness();
+    execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
+    writeFileSync(join(h.repoA, "cart.ts"), "export {};\n");
+    const [ordinary] = h.sessions.list();
+    if (!ordinary) throw new Error("No session");
+    const session = { ...ordinary, cwd: h.repoA };
+    h.sessions.list.mockReturnValue([session]);
+    expect(await h.invoke("session:folder", "1")).toMatchObject({ branch: "main", uncommitted: 1 });
+    h.sessions.list.mockReturnValue([Object.assign(session, { coordinator: { mode: null, model: null } })]);
+    expect(await h.invoke("session:folder", "1")).toMatchObject({ branch: "main", uncommitted: 0, files: [] });
   });
 
   it("runs a plan for a work item, and remembers its folder only when it started", async () => {

@@ -60,10 +60,14 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
       {
         label: "Hand off…",
         keys: modKey(mac, "H", true),
-        disabled: s.starting === true,
+        disabled: s.starting === true || s.coordinator === true,
         onSelect: () => actions.handOff(s.id),
       },
-      { label: "Run as phases…", disabled: s.readOnly === true, onSelect: () => actions.runPlan(s.id) },
+      {
+        label: "Run as phases…",
+        disabled: s.readOnly === true || s.coordinator === true,
+        onSelect: () => actions.runPlan(s.id),
+      },
       {
         label: "Back to CLI",
         keys: modKey(mac, "E", true),

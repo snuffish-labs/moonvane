@@ -661,6 +661,16 @@ describe("the session of your own pull request", () => {
     await quit();
   });
 
+  it("is never the coordinator in its worktree, which can't edit", async () => {
+    const { sessions, quit } = launch();
+    const coordinator = await sessions.start(own, null, null, null, null, null, null, { mode: null, model: null });
+    const { id, ready } = sessions.own(own, pull, none);
+    expect(id).not.toBe(coordinator);
+    await ready;
+    expect(sessions.list()[0]).not.toHaveProperty("own");
+    await quit();
+  });
+
   it("stops, and stays stopped, when Settings has Claude read no code there", async () => {
     const reading = { on: true };
     const { sessions, quit } = launch(reading);
