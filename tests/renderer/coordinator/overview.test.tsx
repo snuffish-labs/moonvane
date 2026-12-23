@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+import { type Card, EMPTY_USAGE, type ProposalCard } from "@moonvane/core/protocol";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
+import { CoordinatorOverview } from "../../../src/renderer/coordinator/Overview.js";
+import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
+import "../../helpers/setup-ui-sdk.js";
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const NOW = new Date(2026, 11, 23, 10).getTime();
+const DAY = 24 * 3_600_000;
+
+const working = { ring: "working", status: "Working" } as const;
+const stopped = { ring: "idle", status: "Stopped" } as const;
+const done = { ring: "done", status: "Done" } as const;
+
+function snap(id: string, info: Partial<SessionInfo>, more: Partial<SessionSnapshot> = {}): SessionSnapshot {
+  return {
+    info: { id, cwd: "/work/shop-web", state: "running", startedAt: NOW, ...info },
+    ...{ connected: true, unreachable: false, ring: "idle", status: "Idle", since: NOW, usage: EMPTY_USAGE },
+    ...{ approval: null, card: null, settings: null, starting: false, reviewIn: null },
+    ...more,
+  };
+}
+const lane = (id: string, info: Partial<SessionInfo>, more: Partial<SessionSnapshot> = {}) =>
+  snap(id, { startedBy: "co", begunAt: NOW, ...info }, more);
+
+/** Draws the overview of the coordinator `co` among `sessions`. */
+function show(sessions: readonly SessionSnapshot[], co: Partial<SessionSnapshot> = {}) {
+  vi.useFakeTimers({ now: NOW });
+  const all = [snap("co", { coordinator: { mode: null, model: null } }, co), ...sessions];
+  const onOpen = vi.fn();
+  const views = { subscribe: () => () => undefined, getSnapshot: () => all };
+  render(<CoordinatorOverview views={views} id="co" tools={null} onOpen={onOpen} />);
+  return onOpen;
+}
+const titles = () => [...document.querySelectorAll(".kd-surf-card-head")].map((h) => h.textContent);
+const line = (name: string) =>
+  screen.getByText(name).closest(".kd-surf-row-body")?.querySelector(".kd-surf-row-sub")?.textContent;
+const empty = () => screen.queryByText(/^No sessions yet/)?.textContent;
+
+const question = (text: string): Card => ({
+  ...{ id: "q", kind: "question" },
+  questions: [{ question: text, header: "Dates", multiSelect: false, options: [] }],
+});
+const proposal = (names: string[]): ProposalCard => ({
+  ...{ id: "p", kind: "proposal", folder: "/work/shop-web", mode: null, model: null },
+  sessions: names.map((name) => ({ name, brief: "Do it.", owns: "", branch: name })),
+});
+
+describe("CoordinatorOverview", () => {
+  it("groups the coordinator's own sessions, the one that needs you first, and opens one from its row", () => {
+    const onOpen = show([
+      lane("1", { title: "Idles" }),
+      lane("2", { title: "Works" }, working),
+      lane("3", { title: "Is done" }, done),
+      lane("4", { title: "Stopped", state: "stopped" }, stopped),
+      lane("5", { title: "Asks" }, { ring: "waiting", status: "Question" }),
+      lane("6", { title: "Works too" }, working),
+      snap("7", { title: "Not its own" }, working),
+    ]);
+    expect(titles()).toEqual([
+      "Needs you · 1",
+      "Stopped · 1",
+      "Ready for review · 1",
+      "Working · 2",
+      "Idle · 1",
+      "Today",
+    ]);
+    const group = screen.getByRole("region", { name: "Working · 2" });
+    expect(within(group).getAllByRole("button")).toHaveLength(2);
+    fireEvent.click(within(group).getByRole("button", { name: /^Works too/ }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("6");
+    expect(screen.queryByText("Not its own")).toBeNull();
+  });
+
+  it("says under each name what the session does, or how it was checked, and its counts", () => {
+    const since = { added: 84, removed: 31, turns: 2, at: NOW };
+    show([
+      lane("1", { title: "#4211", task: "Writing tests", sinceLooked: since, turns: 6 }, working),
+      lane(
+        "2",
+        {
+          ...{ title: "#4220", task: "Upgrade", checked: { tests: "passed", count: 318 }, turns: 5 },
+          ...{ sinceLooked: { ...since, added: 12, removed: 9 }, workLeft: { commits: 2, files: 0 } },
+        },
+        done,
+      ),
+      lane("3", { title: "#4215", checked: { tests: "failed" }, turns: 1 }, done),
+      lane("4", { title: "#4216", checked: { tests: "none" }, workLeft: { commits: 1, files: 0 } }, done),
+      lane("5", { title: "Just begun", task: "Just begun" }, working),
+    ]);
+    expect(line("#4211")).toBe("Writing tests · +84 −31 since you looked · 6 turns");
+    expect(line("#4220")).toBe("tests ran, 318 passed · +12 −9 · 2 commits · 5 turns");
+    expect(line("#4215")).toBe("the last test run failed · 1 turn");
+    expect(line("#4216")).toBe("no tests run since the last edit · 1 commit");
+    expect(line("Just begun")).toBeUndefined();
+  });
+
+  it("says what a session asks, and how one stopped with what it left", () => {
+    const left = { commits: 0, files: 3 };
+    show([
+      lane("1", { title: "#4211", turns: 4 }, { ring: "waiting", card: question("Include the end date?") }),
+      lane("2", { title: "#4215" }, { ring: "waiting", status: "Surface" }),
+      lane("3", { title: "#4216", error: "killed", exitCode: 1, workLeft: left, turns: 2 }, stopped),
+      lane("4", { title: "#4217", error: "no such folder" }, stopped),
+      lane("5", { title: "#4218" }, stopped),
+    ]);
+    expect(line("#4211")).toBe("Asks: Include the end date? · 4 turns");
+    expect(line("#4215")).toBe("Surface");
+    expect(line("#4216")).toBe("The session's process ended · 2 turns · 3 files not committed");
+    expect(line("#4217")).toBe("The session didn't start");
+    expect(line("#4218")).toBe("You stopped it");
+    const rings = [...screen.getByRole("region", { name: "Stopped · 3" }).querySelectorAll("[data-state]")];
+    expect(rings.map((r) => r.getAttribute("data-state"))).toEqual(["error", "error", "idle"]);
+  });
+
+  it("says that it has no sessions, and where those it proposes are", () => {
+    show([]);
+    expect(empty()).toBe("No sessions yet.");
+    expect(titles()).toEqual(["Today"]);
+    cleanup();
+    show([], { card: proposal(["a", "b", "c"]) });
+    expect(empty()).toBe("No sessions yet. The three it proposes are in the conversation.");
+    cleanup();
+    show([], { card: proposal(["a"]) });
+    expect(empty()).toBe("No sessions yet. The one it proposes is in the conversation.");
+    cleanup();
+    show([lane("1", {})], { card: proposal(["a"]) });
+    expect(empty()).toBeUndefined();
+  });
+
+  it("shows what the coordinator took, how many sessions run and the 5-hour window once it is read", () => {
+    const sonnet = { value: "sonnet", displayName: "Sonnet", description: "", resolvedModel: null };
+    const settings = {
+      model: "sonnet",
+      effort: "low" as const,
+      mode: "auto",
+      readOnly: false,
+      coordinator: true as const,
+    };
+    const usage = { ...EMPTY_USAGE, tokens: { input: 1200, output: 800, cacheRead: 3000, cacheWrite: 100 } };
+    const lanes = ["1", "2", "3"].map((id) => lane(id, { title: id }, working));
+    show(lanes, { usage, settings: { ...settings, models: [{ ...sonnet, efforts: ["low"] }] } });
+    expect(line("Coordinator")).toBe("5k tokens · Sonnet · low");
+    const running = screen.getByRole("progressbar", { name: "Sessions running" });
+    expect(running.getAttribute("aria-valuetext")).toBe("3 of 3");
+    expect(running.hasAttribute("data-steps")).toBe(true);
+    // Three at work is no finished bar.
+    expect(document.querySelector("[data-done]")).toBeNull();
+    expect(screen.queryByRole("progressbar", { name: /5-hour/ })).toBeNull();
+    cleanup();
+    const limit = { window: "five_hour", utilization: 13.6, resetsAt: (NOW + DAY) / 1000, status: "allowed" as const };
+    show([lane("1", {}, { usage: { ...EMPTY_USAGE, rateLimits: [limit] } })]);
+    const used = screen.getByRole("progressbar", { name: "5-hour window, percent" });
+    expect(used.getAttribute("aria-valuetext")).toBe("14 of 100");
+  });
+
+  it("names the last card after the day its first session started, which a restart doesn't move", () => {
+    show([lane("1", { begunAt: NOW - DAY }), lane("2", {})]);
+    expect(titles().at(-1)).toBe("Since yesterday");
+    cleanup();
+    show([lane("1", { begunAt: new Date(2026, 11, 21, 23).getTime() })]);
+    expect(titles().at(-1)).toBe("Since Dec 21");
+  });
+});

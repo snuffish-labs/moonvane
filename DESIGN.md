@@ -256,6 +256,15 @@ A coordinator's proposal (board `CO-proposes`) in the turn it was written in, an
 - A list between 1px `--line-frame` rules, at most `--chat-text` wide, `--space-4` under the headline. Each row, `--space-3` over and under: a 14px idle ring, `--space-3`, then the session's name in weight 600 and its brief after it, `--text-base`. Under them in mono `--text-xs` `--fg-2`: "owns reports/filters · branch lanes/4211-date-filter", which wraps. The text keeps `--space-3` free at the right.
 - In its card, Edit a brief (quiet, `E`) stands at the left of the answers, and Start n sessions (primary, `⌘↵`) last; Needs you puts Open and Skip between them. Editing gives each brief a text box, two lines or more, under its session's name in `--text-sm` weight 600, and the button says Done editing (`Esc`). Why nothing started stands on top in `--error`.
 
+### A coordinator's strip and overview
+
+A coordinator's view (board `CO-working`): the strip over it, and the overview where a session's [stage](#surfaces) stands.
+
+- The strip is the [plan strip](#plan-strip)'s bar with everything at its left: "WORKS IN" in mono `--text-xs` weight 600 caps, `--fg-2`, `--space-4` in from the bar's padding; a 14px folder in `--fg-2`; the folder's name in weight 600 `--text-base`; then `~/code/shop-web · main · Azure DevOps · 3 worktrees` in mono `--text-xs` `--fg-2`, `--space-2` apart. It stays on one line at every width: the last part is cut with an ellipsis and has the whole text on hover.
+- The overview is built from the surface parts: a title with what it is under it, then a tile per group, each a card with a list. Hide stage and Maximize stand beside the title and the line under it keeps the full width.
+- A row's 28px icon tile holds a 16px status ring. A session whose process ended by itself has the error ring.
+- "Sessions running" is a bar in three steps that stays `--primary` when full: three at work is no finished work.
+
 ### Status pill
 
 - Height 20px, `--radius-full`, padding 0 `--space-2` 0 5px, gap 5px, mono `--text-xs` weight 600.

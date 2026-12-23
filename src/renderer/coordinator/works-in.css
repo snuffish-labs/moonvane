@@ -1,0 +1,43 @@
+/* One line at every width: the place gives way with an ellipsis, so a later step's tabs keep the right end. */
+.kd-plan-strip.kd-works-in {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  height: var(--space-12);
+  min-height: 0;
+  padding-block: 0;
+}
+.kd-works-in-caps {
+  flex: none;
+  padding-inline: var(--space-4);
+  color: var(--fg-2);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.kd-works-in-folder {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+.kd-works-in-folder > svg {
+  flex: none;
+  align-self: center;
+  fill: none;
+  stroke: var(--fg-2);
+  stroke-width: var(--stroke-3);
+  stroke-linejoin: round;
+}
+.kd-works-in-folder > strong {
+  flex: none;
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-works-in-where {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  text-overflow: ellipsis;
+}

@@ -184,6 +184,13 @@ one whose host failed gets its brief when it is restarted, or on the next launch
 `read_session` say `startedByYou` from it, and each start passes `--started-by-coordinator`, with which the host adds a
 paragraph to the system prompt: a coordinator may write to the session, and isn't the person it works for.
 
+**A coordinator's view.** `src/renderer/coordinator/` draws the strip (`WorksIn.tsx`) and the overview (`Overview.tsx`,
+its words in `overview-words.ts`). The strip asks main for the branch and the kind of `origin` (`worksIn` in
+`session-folder.ts`, over `session:works-in`). The overview reads only what `SessionViews` holds of every session, so it
+starts no turn: `SessionViews` hands it to `mountSessionView` as the stage's content, in place of `SurfaceStage`. For its counts
+`Sessions` adds up each session's `turn` messages (`turns`) and keeps when the coordinator started it (`begunAt`), both
+in `open-sessions.json`.
+
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.
 

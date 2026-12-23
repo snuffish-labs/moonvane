@@ -1408,7 +1408,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - ✓ **CO2.** It proposes sessions, and you start them in worktrees, boards `CO-proposes` and `CO-session`
   ([#1336](https://github.com/snuffish-labs/moonvane/issues/1336)).
 
-- **CO3.** Its view: its sessions in the sidebar, where it works and the overview, board `CO-working`
+- ✓ **CO3.** Its view: its sessions in the sidebar, where it works and the overview, board `CO-working`
   ([#1337](https://github.com/snuffish-labs/moonvane/issues/1337)).
 
 - **CO4.** MoonVane wakes it with facts, boards `CO-working`, `CO-card` and `CO-needs-card`

@@ -125,6 +125,30 @@ function StageTool({
   );
 }
 
+/** What every stage's head ends with: Hide stage, then Maximize or Restore. */
+export function StageTools({
+  maximized,
+  onMaximize,
+  onClose,
+}: {
+  maximized: boolean;
+  onMaximize?: (() => void) | undefined;
+  onClose?: (() => void) | undefined;
+}) {
+  return (
+    <>
+      {onClose && <StageTool label="Hide stage" Icon={PanelRightClose} onClick={onClose} />}
+      {/* Last, so Restore comes where Maximize was, under the pointer. */}
+      {onMaximize &&
+        (maximized ? (
+          <StageTool label="Restore" Icon={Minimize2} kbd="Esc" onClick={onMaximize} />
+        ) : (
+          <StageTool label="Maximize" Icon={Maximize2} onClick={onMaximize} />
+        ))}
+    </>
+  );
+}
+
 function ActiveStageSurface({
   active,
   drafts,
@@ -187,14 +211,7 @@ function ActiveStageSurface({
         tools={
           <>
             <StageTool label={pinned ? "Unpin" : "Pin"} Icon={Pin} onClick={onTogglePin} />
-            {onClose && <StageTool label="Hide stage" Icon={PanelRightClose} onClick={onClose} />}
-            {/* Last, so Restore comes where Maximize was, under the pointer. */}
-            {onMaximize &&
-              (maximized ? (
-                <StageTool label="Restore" Icon={Minimize2} kbd="Esc" onClick={onMaximize} />
-              ) : (
-                <StageTool label="Maximize" Icon={Maximize2} onClick={onMaximize} />
-              ))}
+            <StageTools maximized={maximized} onMaximize={onMaximize} onClose={onClose} />
           </>
         }
       />

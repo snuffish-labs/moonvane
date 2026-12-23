@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { STEERED_FLAG, type StoredSession, TURN_FLAG, type TurnEnd } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { lastResult, sessionFolder } from "../../../src/main/sessions/session-folder.js";
+import { lastResult, remoteKind, sessionFolder, worksIn } from "../../../src/main/sessions/session-folder.js";
 
 let root: string;
 beforeEach(() => {
@@ -112,5 +112,37 @@ describe("lastResult", () => {
     expect(lastResult([...earlier, said("user", ["! ls"])])).toEqual({ result: null, end: null });
     const steered = { ...said("user", ["And the VAT"]), metadata: { [STEERED_FLAG]: true } };
     expect(lastResult([...earlier, steered])).toEqual({ result: "Rounded.", end: "done" });
+  });
+});
+
+describe("worksIn", () => {
+  it.each([
+    ["https://dev.azure.com/shop/Payments/_git/shop-web", "Azure DevOps"],
+    ["git@ssh.dev.azure.com:v3/shop/Payments/shop-web", "Azure DevOps"],
+    ["https://shop.visualstudio.com/Payments/_git/shop-web", "Azure DevOps"],
+    ["shop@vs-ssh.visualstudio.com:v3/shop/Payments/shop-web", "Azure DevOps"],
+    ["https://someone:secret@github.com/shop/shop-web.git", "GitHub"],
+    ["git@github.com:shop/shop-web.git", "GitHub"],
+    ["ssh://git@git.example.com:2222/shop/shop-web.git", "git.example.com"],
+    ["https://notgithub.com/shop/shop-web.git", "notgithub.com"],
+    ["/srv/git/shop-web.git", null],
+    ["file:///srv/git/shop-web.git", null],
+    ["C:/git/shop-web.git", null],
+  ])("knows what kind of place %s is", (address, kind) => {
+    expect(remoteKind(address)).toBe(kind);
+  });
+
+  it("reads the folder's branch and its origin, which it may not have", async () => {
+    expect(await worksIn(root)).toEqual({ branch: null, remote: null });
+    git("init", "-q", "-b", "main");
+    git("remote", "add", "upstream", "https://github.com/shop/shop-web.git");
+    expect(await worksIn(root)).toEqual({ branch: "main", remote: null });
+    git("remote", "add", "origin", "https://dev.azure.com/shop/Payments/_git/shop-web");
+    expect(await worksIn(root)).toEqual({ branch: "main", remote: "Azure DevOps" });
+  });
+
+  it("says why when git can't be read", async () => {
+    writeFileSync(join(root, ".git"), "gitdir: /nowhere");
+    await expect(worksIn(root)).rejects.toThrow(/not a git repository/);
   });
 });

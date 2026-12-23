@@ -662,15 +662,25 @@ function ProgressNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
   const max = typeof rawMax === "number" && rawMax > 0 ? rawMax : 100;
   const label = resolvedStrOf(node.props.label, scope) ?? resolvedStrOf(node.args[0], scope) ?? "Progress";
 
-  const stepped = max <= MAX_STEPS && Number.isInteger(max) && Number.isInteger(value);
   const done = value >= max;
 
   return (
     <div className="kd-surf-progress" data-done={done || undefined} {...nodeAttrs(node, ctx)}>
+      <ProgressBar label={label} value={value} max={max} ticked={done && !ctx.mockup} />
+    </div>
+  );
+}
+
+/** A progress bar under its label and count, in a `kd-surf-progress`: in steps while they can be counted at a glance. */
+export function ProgressBar(props: { label: string; value: number; max: number; ticked?: boolean }) {
+  const { label, value, max, ticked } = props;
+  const stepped = max <= MAX_STEPS && Number.isInteger(max) && Number.isInteger(value);
+  return (
+    <>
       <div className="kd-surf-progress-head">
         <span className="kd-surf-progress-label">{label}</span>
         <span className="kd-surf-progress-count">
-          {done && !ctx.mockup && <Icon name="check" />}
+          {ticked && <Icon name="check" />}
           <strong>{value}</strong> of {max}
         </span>
       </div>
@@ -683,7 +693,21 @@ function ProgressNode({ node, ctx }: { node: DslNode; ctx: RenderCtx }) {
         aria-label={label}
         aria-valuetext={`${value} of ${max}`}
       />
-    </div>
+    </>
+  );
+}
+
+/** A row's icon in its tile, and its title over the subtitle. */
+export function RowWords(props: { icon?: ReactNode; title: ReactNode; subtitle?: ReactNode }) {
+  const { icon, title, subtitle } = props;
+  return (
+    <>
+      {icon && <span className="kd-surf-row-icon">{icon}</span>}
+      <span className="kd-surf-row-body">
+        <span className="kd-surf-row-title">{title}</span>
+        {subtitle && <span className="kd-surf-row-sub">{subtitle}</span>}
+      </span>
+    </>
   );
 }
 
@@ -698,19 +722,11 @@ function RowContent({ node, ctx, href }: { node: DslNode; ctx: RenderCtx; href: 
   const bareEnd = !badge && !kbd && node.children.length === 0;
   return (
     <>
-      {icon && (
-        <span className="kd-surf-row-icon">
-          <Icon name={icon} />
-        </span>
-      )}
-      <span className="kd-surf-row-body">
-        <span className="kd-surf-row-title">{href ? <LinkTitle title={title} /> : <Prose text={title} />}</span>
-        {subtitle && (
-          <span className="kd-surf-row-sub">
-            <Prose text={subtitle} />
-          </span>
-        )}
-      </span>
+      <RowWords
+        icon={icon && <Icon name={icon} />}
+        title={href ? <LinkTitle title={title} /> : <Prose text={title} />}
+        subtitle={subtitle && <Prose text={subtitle} />}
+      />
       {badge && <Badge tone={resolvedStrOf(node.props.tone, scope)}>{badge}</Badge>}
       {kbd && <Kbd keys={kbd} />}
       {node.props["on-click"] && !href && bareEnd && <Icon name="chevron-right" />}

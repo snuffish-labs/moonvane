@@ -65,6 +65,10 @@ export type OpenSession = {
   startedBy: number | null;
   /** What its coordinator has it do, while Claude Code may not have that yet; null once it has, and for any other session. */
   brief: string | null;
+  /** When its coordinator started it; null for any other session. */
+  begunAt: number | null;
+  /** The turns it has run, a `! <cmd>` too. */
+  turns: number;
 };
 
 /**
@@ -131,6 +135,10 @@ export type SessionInfo = {
   coordinator?: StartsWith;
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
+  /** When its coordinator started it, kept across restarts and launches; absent for any other session. */
+  begunAt?: number;
+  /** The turns it has run, a `! <cmd>` too, kept across restarts and launches; absent for none. */
+  turns?: number;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -255,6 +263,8 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   coordinator: null,
   startedBy: null,
   brief: null,
+  begunAt: null,
+  turns: 0,
 };
 
 /** Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file. */
@@ -346,7 +356,7 @@ export class Sessions {
   async startFor(by: string, cwd: string, title: string, brief: string): Promise<string> {
     const { coordinator } = this.entry(by).info;
     if (!coordinator) throw new Error(`Session ${by} is not a coordinator`);
-    return this.begin({ ...FRESH, cwd, title, ...coordinator, brief }, null, by);
+    return this.begin({ ...FRESH, cwd, title, ...coordinator, brief, begunAt: Date.now() }, null, by);
   }
 
   /** The listed session that reviews `pull`, unless it stopped; null without one. */
@@ -478,6 +488,8 @@ export class Sessions {
       item,
       coordinator,
       brief,
+      begunAt,
+      turns,
     } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
@@ -497,6 +509,8 @@ export class Sessions {
         ...(item ? { item } : {}),
         ...(coordinator ? { coordinator } : {}),
         ...(startedBy !== null ? { startedBy } : {}),
+        ...(begunAt !== null ? { begunAt } : {}),
+        ...(turns > 0 ? { turns } : {}),
       },
       child: null,
       stopping: false,
@@ -647,6 +661,8 @@ export class Sessions {
       coordinator: e.info.coordinator ?? null,
       startedBy: placeOf(e.info.startedBy),
       brief: e.brief,
+      begunAt: e.info.begunAt ?? null,
+      turns: e.info.turns ?? 0,
     }));
   }
 
@@ -988,6 +1004,10 @@ export class Sessions {
   /** How the session's work goes: its turns, what Claude said of them, and what it asks at their end. */
   private onProgress(entry: Entry, msg: HostMsg): void {
     if (msg.type === "turn" || msg.type === "idle") entry.turning = msg.type === "turn";
+    if (msg.type === "turn") {
+      entry.info = { ...entry.info, turns: (entry.info.turns ?? 0) + 1 };
+      this.changed();
+    }
     if (msg.type === "work") this.onWork(entry);
     if (msg.type === "work-done") entry.claimed = true;
     if (msg.type !== "asked") return;

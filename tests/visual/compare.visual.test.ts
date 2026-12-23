@@ -1339,6 +1339,18 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
+    board: "CO-working",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("region", { name: "Working · 3" }).waitFor();
+      await p.clock.fastForward("17:02");
+      await p.getByText("Working · 17m").first().waitFor();
+    },
+    get data() {
+      return briefedSessions(Date.now());
+    },
+  },
+  {
     board: "CO-session",
     keys: ["Meta+2"],
     open: async (p) => {
@@ -2147,7 +2159,11 @@ describe.each([
       // The CO boards were drawn with a wider sidebar than the usual one, and some of them a while after the window opened.
       if (board.startsWith("CO-")) {
         await page.clock.install();
-        await page.addInitScript(() => localStorage.setItem("moonvane.size.sidebar", "256"));
+        await page.addInitScript(() => {
+          localStorage.setItem("moonvane.size.sidebar", "256");
+          // The overview's share of the session on the boards.
+          localStorage.setItem("moonvane.size.stage", "34");
+        });
       }
       await page.addInitScript(installBridge, data);
       await page.goto(url);

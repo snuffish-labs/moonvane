@@ -1,0 +1,104 @@
+// What a coordinator's overview says (plan CO3), from what main and each session already report: its sessions in groups,
+// a line for each, and the figures of the whole piece of work. No turn is spent on any of it.
+
+import type { UsageInfo } from "@moonvane/core/protocol";
+import { summaryOf } from "../../shared/cards.js";
+import type { RingState } from "../../ui/components/StatusRing.js";
+import type { SessionSnapshot } from "../session/session-views.js";
+import { dayStart } from "../usage/usage.js";
+import { counted } from "../window/sessions.js";
+
+/** The most of a session's task its line shows: a first prompt can be pages long. */
+const TASK_MAX = 80;
+
+/** The sessions the coordinator `id` started, in the order they started. */
+export const startedBy = (sessions: readonly SessionSnapshot[], id: string) =>
+  sessions.filter((s) => s.info.startedBy === id);
+
+export type Group = { title: string; members: SessionSnapshot[] };
+
+const GROUPS = ["Needs you", "Stopped", "Ready for review", "Working", "Idle"] as const;
+
+function groupOf({ ring, status }: SessionSnapshot): (typeof GROUPS)[number] {
+  if (ring === "waiting") return "Needs you";
+  if (status === "Stopped") return "Stopped";
+  if (ring === "done") return "Ready for review";
+  return ring === "working" ? "Working" : "Idle";
+}
+
+/** The groups that have members, the one that needs you first. */
+export const groupsOf = (members: readonly SessionSnapshot[]): Group[] =>
+  GROUPS.map((title) => ({ title, members: members.filter((s) => groupOf(s) === title) })).filter(
+    (g) => g.members.length > 0,
+  );
+
+/** A session's ring, with the cross a row in the sidebar has no room to explain: its process ended by itself. */
+export const ringOf = ({ ring, status, info }: SessionSnapshot): RingState =>
+  status === "Stopped" && info.error !== undefined ? "error" : ring;
+
+function cut(task: string): string {
+  const line = task.replace(/\s+/g, " ").trim();
+  return line.length > TASK_MAX ? `${line.slice(0, TASK_MAX - 1).trimEnd()}…` : line;
+}
+
+function checkedWords({ checked }: SessionSnapshot["info"]): string | null {
+  if (!checked) return null;
+  if (checked.tests === "passed") return `tests ran, ${checked.count} passed`;
+  if (checked.tests === "ran") return "tests ran";
+  return checked.tests === "failed" ? "the last test run failed" : "no tests run since the last edit";
+}
+
+function stoppedWords({ error, exitCode }: SessionSnapshot["info"]): string {
+  if (error === undefined) return "You stopped it";
+  return exitCode === undefined ? "The session didn't start" : "The session's process ended";
+}
+
+/** The line under a session's name: what it does, asks or how it ended, then its counts. */
+export function lineOf(session: SessionSnapshot): string {
+  const { info, card, status } = session;
+  const { sinceLooked: since, workLeft: left } = info;
+  const changed = since && since.added + since.removed > 0 ? `+${since.added} −${since.removed}` : null;
+  const turns = info.turns ? counted(info.turns, "turn") : null;
+  const task = info.task && info.task !== info.title ? cut(info.task) : null;
+  const parts = {
+    "Needs you": () => [
+      card === null ? status : card.kind === "question" ? `Asks: ${summaryOf(card)}` : summaryOf(card),
+      turns,
+    ],
+    Stopped: () => [stoppedWords(info), turns, left?.files ? `${counted(left.files, "file")} not committed` : null],
+    "Ready for review": () => [
+      checkedWords(info),
+      changed,
+      left?.commits ? counted(left.commits, "commit") : null,
+      turns,
+    ],
+    Working: () => [task, changed && `${changed} since you looked`, turns],
+    Idle: () => [status === "Idle" ? null : status, task, changed && `${changed} since you looked`, turns],
+  }[groupOf(session)]();
+  return parts.filter(Boolean).join(" · ");
+}
+
+/** What the overview says without sessions; a proposal that waits is what will bring some. */
+export function emptyWords(coordinator: SessionSnapshot): string {
+  const { card } = coordinator;
+  if (card?.kind !== "proposal") return "No sessions yet.";
+  const n = card.sessions.length;
+  if (n === 1) return "No sessions yet. The one it proposes is in the conversation.";
+  return `No sessions yet. The ${["two", "three"][n - 2] ?? n} it proposes are in the conversation.`;
+}
+
+/** "Today", "Since yesterday", "Since Dec 21": when the first of the coordinator's sessions started. */
+export function sinceWords(members: readonly SessionSnapshot[], now: number): string {
+  const first = Math.min(now, ...members.map(({ info }) => info.begunAt ?? info.startedAt));
+  // Rounded, since a day the clocks change on is not 24 hours long.
+  const days = Math.round((dayStart(now) - dayStart(first)) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Since yesterday";
+  return `Since ${new Date(first).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+}
+
+/** "5k tokens": what a session's turns took. */
+export function tokensWords({ tokens }: UsageInfo): string {
+  const n = tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite;
+  return `${n < 1000 ? n : `${Math.round(n / 1000)}k`} tokens`;
+}
