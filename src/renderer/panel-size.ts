@@ -37,6 +37,9 @@ export function usePanelSize(name: string, { usual, min, max }: PanelRange) {
   };
 }
 
+/** A divider's `unit` where its panel has a percent of the box they share. */
+export const shareOfParent = (divider: HTMLElement) => (divider.parentElement as HTMLElement).offsetWidth / 100;
+
 /** The width of `ref`'s element, for a range that depends on the room there is; 0 until it is drawn. */
 export function useWidth(ref: RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);

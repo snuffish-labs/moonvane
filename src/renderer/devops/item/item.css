@@ -308,13 +308,18 @@
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
+/* Over the facts' edge, half of it on each side. */
+.kd-item-divider {
+  flex: none;
+  margin: 0 calc(-1 * var(--space-1));
+}
 .kd-item-rail {
   display: flex;
   flex: none;
   flex-direction: column;
   gap: var(--space-4);
   box-sizing: border-box;
-  width: var(--item-rail);
+  width: var(--item-facts);
   padding: var(--space-4);
   overflow-y: auto;
   border-left: var(--rule) solid var(--line);
@@ -419,6 +424,9 @@
   .kd-item-fold > a {
     margin-left: auto;
     text-decoration: none;
+  }
+  .kd-item-divider {
+    display: none;
   }
   .kd-item-rail {
     order: -1;

@@ -15,7 +15,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
@@ -689,4 +689,21 @@ describe("a long discussion", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("button", { name: /^Show 5 earlier messages/ })).toBeTruthy();
   });
+});
+
+it("gives the list from 30 to 65% of the view with its divider, and half again on a double-click", () => {
+  onTestFinished(() => localStorage.clear());
+  show(read(ALL));
+  const divider = () => screen.getByRole("separator", { name: /Resize threads list/ });
+  const list = () => divider().parentElement?.style.getPropertyValue("--threads-list");
+  const step = (key: string) => {
+    for (let i = 0; i < 20; i += 1) fireEvent.keyDown(divider(), { key });
+  };
+  expect(list()).toBe("50%");
+  step("ArrowLeft");
+  expect(list()).toBe("30%");
+  step("ArrowRight");
+  expect(list()).toBe("65%");
+  fireEvent.doubleClick(divider());
+  expect(list()).toBe("50%");
 });

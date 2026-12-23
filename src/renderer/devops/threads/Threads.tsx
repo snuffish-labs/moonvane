@@ -3,11 +3,22 @@
 
 import type { Discussion, ItemComment } from "@moonvane/azure-devops/protocol";
 import { ChevronRight } from "lucide-react";
-import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
+import { Divider } from "../../../ui/components/Divider.js";
 import { StatusRing } from "../../../ui/components/StatusRing.js";
+import { shareOfParent, usePanelSize } from "../../panel-size.js";
 import { type Drafting, isDrafted, Reply } from "../item/Reply.js";
 import { ReadPicture, RichText } from "../item/RichText.js";
 import { type OpenItem, Person, ReadFailed, ReadOnly, SETTLE_MS, useItem } from "../item/WorkItemPage.js";
@@ -327,6 +338,9 @@ function useShown(
   return { shown: kept ? { ...kept, waits: "nobody", mention: null } : here, gone: kept !== null };
 }
 
+/** The list's share of the view, in percent. */
+const LIST = { usual: 50, min: 30, max: 65 };
+
 export function Threads(
   props: Picks & {
     threads: readonly Discussion[];
@@ -351,6 +365,7 @@ export function Threads(
   const open = unfolded ?? you.length + others.length === 0;
   const rows = [...you, ...others, ...(open ? quiet : [])];
   const { shown, gone } = useShown(threads, rows, picked, onPick, props.draftingTo);
+  const list = usePanelSize("devops-threads", LIST);
   const root = useRef<HTMLDivElement>(null);
   const said = useRef<HTMLUListElement>(null);
   const organization = shown?.organization ?? "";
@@ -388,7 +403,7 @@ export function Threads(
     />
   );
   return (
-    <div ref={root} className="kd-threads-view">
+    <div ref={root} className="kd-threads-view" style={{ "--threads-list": `${list.value}%` } as CSSProperties}>
       <div className="kd-threads-list" data-nav-list=".kd-thread-title, .kd-threads-quiet">
         <Group title="Waits for you" icon={<StatusRing state="waiting" size={14} />}>
           {you.map(rowOf)}
@@ -405,6 +420,7 @@ export function Threads(
           </section>
         )}
       </div>
+      <Divider {...list} className="kd-threads-divider" what="threads list" dir="row" step={5} unit={shareOfParent} />
       {shown && (
         <ReadPicture value={readPicture}>
           <Picked

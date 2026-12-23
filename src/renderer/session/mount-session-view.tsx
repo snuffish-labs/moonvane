@@ -10,7 +10,7 @@ import { bridge } from "../bridge.js";
 import { useAttachments } from "../chat/images.js";
 import { type SurfaceLinks, SurfaceLinksContext } from "../chat/surface-links.js";
 import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
-import { type PanelRange, usePanelSize, useWidth } from "../panel-size.js";
+import { type PanelRange, shareOfParent, usePanelSize, useWidth } from "../panel-size.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
 import { uncoverChat, useCoversChat } from "../window/maximize.js";
@@ -309,7 +309,7 @@ function MountedSession({
                     dir="row"
                     side="after"
                     step={5}
-                    unit={(divider) => (divider.parentElement as HTMLElement).offsetWidth / 100}
+                    unit={shareOfParent}
                   />
                 )}
                 <div

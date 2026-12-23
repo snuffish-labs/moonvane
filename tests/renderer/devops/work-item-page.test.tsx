@@ -7,7 +7,7 @@ import type {
   WorkItemDetails,
 } from "@moonvane/azure-devops/protocol";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { WorkItemPage } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
@@ -580,4 +580,22 @@ describe("the item's history", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await vi.waitFor(() => expect(rows()).toEqual(["Anna L. created it"]));
   });
+});
+
+it("makes the details 240 to 480px wide with their divider, wider to the left, and 300px on a double-click", async () => {
+  onTestFinished(() => localStorage.clear());
+  loaded(full);
+  const details = await screen.findByRole("complementary", { name: "Details" });
+  const divider = () => screen.getByRole("separator", { name: /Resize details/ });
+  const width = () => details.style.getPropertyValue("--item-facts");
+  const step = (key: string) => {
+    for (let i = 0; i < 20; i += 1) fireEvent.keyDown(divider(), { key });
+  };
+  expect(width()).toBe("300px");
+  step("ArrowLeft");
+  expect(width()).toBe("480px");
+  step("ArrowRight");
+  expect(width()).toBe("240px");
+  fireEvent.doubleClick(divider());
+  expect(width()).toBe("300px");
 });

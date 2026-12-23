@@ -2,8 +2,17 @@
 .kd-threads-view {
   display: grid;
   flex: 1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: var(--threads-list) minmax(0, 1fr);
   min-height: 0;
+}
+.kd-threads-view > .kd-threads-list {
+  grid-area: 1 / 1;
+}
+/* Over the list's edge, half of it on each side. */
+.kd-threads-divider {
+  grid-area: 1 / 1;
+  justify-self: end;
+  margin-right: calc(-1 * var(--space-1));
 }
 .kd-threads-list {
   display: flex;
