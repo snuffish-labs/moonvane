@@ -586,6 +586,21 @@ describe("the item's history", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await vi.waitFor(() => expect(rows()).toEqual(["Anna L. created it"]));
   });
+
+  it("hides again from the button that showed it, and the page stays", async () => {
+    // As Chromium's does: jsdom has none.
+    Element.prototype.scrollIntoView = () => Promise.resolve();
+    onTestFinished(() => {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    });
+    const { items } = loaded(full);
+    items.history.mockResolvedValueOnce({ changes: [change(1, { created: true })], before: null });
+    fireEvent.click(await screen.findByRole("button", { name: /^Show what changed/ }));
+    await vi.waitFor(() => expect(rows()).toEqual(["Anna L. created it"]));
+    fireEvent.click(screen.getByRole("button", { name: /^Hide what changed/ }));
+    expect(screen.queryByRole("region", { name: "History" })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Show what changed/ })).toBeTruthy();
+  });
 });
 
 it("makes the details 240 to 480px wide with their divider, wider to the left, and 300px on a double-click", async () => {
