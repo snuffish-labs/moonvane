@@ -539,6 +539,9 @@ describe("Sessions", () => {
         item: null,
         coordinator: null,
         startedBy: null,
+        begunAt: null,
+        turns: 0,
+        tokens: 0,
         brief: null,
       },
     ]);
@@ -674,6 +677,9 @@ describe("Sessions", () => {
         item: null,
         coordinator: null,
         startedBy: null,
+        begunAt: null,
+        turns: 0,
+        tokens: 0,
         brief: null,
       },
     ]);
@@ -938,6 +944,9 @@ describe("Sessions", () => {
       item: null,
       coordinator: null,
       startedBy: null,
+      begunAt: null,
+      turns: 0,
+      tokens: 0,
       brief: null,
     }));
     const back = sessions.bringBack(saved);
@@ -997,6 +1006,9 @@ describe("Sessions", () => {
       item: null,
       coordinator: null,
       startedBy: null,
+      begunAt: null,
+      turns: 0,
+      tokens: 0,
       brief: null,
     }));
     const back = sessions.bringBack(saved);
@@ -1219,6 +1231,36 @@ describe("starting from a handoff", () => {
     next.sessions.bringBack(sessions.open());
     expect(next.sessions.list()).toMatchObject([{ id: "1", coordinator: picks }, { startedBy: "1" }]);
     expect(next.starts.map((s) => s.startedByCoordinator)).toEqual([false, true]);
+  });
+
+  it("counts a session's turns and tokens, and keeps when its coordinator started it, across a restart and a launch", async () => {
+    const { sessions, forked, last } = setup();
+    const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
+    last().ready();
+    const before = Date.now();
+    const started = sessions.startFor(await coordinator, "/trees/a", "Dates", "Fix the dates.");
+    last().ready();
+    const id = await started;
+    const { begunAt } = sessions.list()[1] ?? {};
+    expect(begunAt).toBeGreaterThanOrEqual(before);
+    expect(sessions.list()[1]).not.toHaveProperty("turns");
+    const turn = () => {
+      last().emit("message", { type: "turn" });
+      last().emit("message", { type: "spent", usd: 0.1, tokens: 1000 });
+      last().emit("message", { type: "idle" });
+    };
+    turn();
+    turn();
+    const restarted = sessions.restart(id);
+    await vi.waitFor(() => expect(forked).toHaveLength(3));
+    last().ready();
+    await restarted;
+    turn();
+    expect(sessions.list()[1]).toMatchObject({ begunAt, turns: 3, tokens: 3000 });
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    expect(next.sessions.list()[1]).toMatchObject({ begunAt, turns: 3, tokens: 3000 });
+    expect(next.sessions.list()[0]).not.toHaveProperty("begunAt");
   });
 
   it("says a session its coordinator's brief at each start until Claude Code keeps its conversation", async () => {

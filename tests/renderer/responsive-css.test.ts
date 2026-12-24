@@ -5,6 +5,14 @@ import { describe, expect, it } from "vitest";
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
 describe("responsive CSS breakpoints", () => {
+  it("keeps the strip over a coordinator on one line where the plan strip wraps", () => {
+    const css = read("../../src/renderer/coordinator/works-in.css");
+    // Two classes, so it wins over the narrow window's rule for .kd-plan-strip wherever the sheets load.
+    expect(css).toMatch(/\.kd-plan-strip\.kd-works-in\s*\{[^}]*flex-wrap:\s*nowrap/);
+    expect(css).toMatch(/\.kd-works-in-folder\s*\{[^}]*white-space:\s*nowrap/);
+    expect(css).toMatch(/\.kd-works-in-where\s*\{[^}]*text-overflow:\s*ellipsis/);
+  });
+
   it("collapses History, Pulls, YourPull, PR tabs, Review and PlanPane below 960px", () => {
     expect(read("../../src/renderer/history/history.css")).toMatch(
       /@media\s*\(\s*max-width:\s*959px\s*\)\s*\{[\s\S]*?\.kd-history\b/,

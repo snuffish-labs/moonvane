@@ -269,6 +269,48 @@ describe("starting a session", () => {
     expect(reviewShown()).toBe(true);
   });
 
+  it("says over a coordinator's view where it works, also why that can't be read", async () => {
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    const lanes = [info("c", { startedBy: "b" }), info("d", { startedBy: "b" })];
+    let read = async () => ({ branch: "main" as string | null, remote: "GitHub" as string | null });
+    const worksIn = vi.fn((_id: string) => read());
+    await open({ sessions: [info("a"), coordinator, ...lanes] }, { worksIn });
+    const strip = () => screen.queryByRole("region", { name: "Works in" });
+    await act(async () => void fireEvent.click(row("Session a")));
+    expect(strip()).toBeNull();
+    await act(async () => void fireEvent.click(row("Session b")));
+    expect(strip()?.textContent).toBe("Works inb/work/b · main · GitHub · 2 worktrees");
+    expect(within(strip() as HTMLElement).queryByRole("tablist")).toBeNull();
+    expect(worksIn).toHaveBeenLastCalledWith("b");
+    // Back in the window after a switch in a terminal, to a detached HEAD in a folder without a remote.
+    read = async () => ({ branch: null, remote: null });
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(strip()?.textContent).toBe("Works inb/work/b · 2 worktrees");
+    read = () => Promise.reject(new Error("fatal: not a git repository"));
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(strip()?.textContent).toBe("Works inb/work/b · couldn't read its branch · 2 worktrees");
+    expect(within(strip() as HTMLElement).getByTitle("fatal: not a git repository")).toBeTruthy();
+  });
+
+  it("shows a coordinator's overview where a session's stage stands, and opens a session from its row", async () => {
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    await open({ sessions: [coordinator, info("c", { startedBy: "b", turns: 2 })] });
+    await act(async () => void fireEvent.click(row("Session b")));
+    const overview = () => screen.queryByRole("region", { name: "Overview" });
+    await waitFor(() => expect(overview()).not.toBeNull());
+    expect(screen.getByRole("separator", { name: /surface stage/ })).toBeTruthy();
+    await click(/^Hide stage/);
+    expect(overview()).toBeNull();
+    await click("Show stage");
+    await click("Maximize");
+    const chat = () => document.querySelector<HTMLElement>(".kd-session-chat");
+    expect(chat()?.hidden).toBe(true);
+    await click(/^Restore/);
+    expect(chat()?.hidden).toBe(false);
+    await click(/^Session c/, overview() as HTMLElement);
+    expect(front()).toBe("Session c");
+  });
+
   it("offers to open a past surface in the session shown last, and not in a coordinator", async () => {
     const { surface } = parseAndValidateSurface('surface "pick" title="Pick one" slot=stage { text "Body" }');
     if (!surface) throw new Error("Invalid test DSL");
