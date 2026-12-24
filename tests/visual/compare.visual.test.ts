@@ -1212,7 +1212,11 @@ const planDraft = {
 const planMenu = async (p: Page) => {
   await p.getByRole("textbox", { name: "Message Claude" }).fill(PLAN_GOAL);
   await p.getByRole("button", { name: "Run as phases" }).click();
-  await p.getByRole("menuitem", { name: /^New plan/ }).waitFor();
+  // The menu shows a moment before it takes the focus, and a key pressed in between is lost.
+  await p
+    .locator('[role="menu"]:focus-within')
+    .getByRole("menuitem", { name: /^New plan/ })
+    .waitFor();
 };
 const planGoal = async (p: Page) => {
   await planMenu(p);
