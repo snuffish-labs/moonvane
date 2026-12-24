@@ -227,7 +227,7 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
   the stored one, since the chat holds only its newest part. The others go, with the words from them.
 
 **Standing rules.** `Words` also keeps, by the repository's path (`repositoryIn`), the rules you type on a coordinator's Rules
-page ([decision 0079](decisions/0079-standing-rules-are-yours-alone.md)). `Coordinators.addRule` and `removeRule` run only for the
+page ([decision 0092](decisions/0092-standing-rules-are-yours-alone.md)). `Coordinators.addRule` and `removeRule` run only for the
 window's `coordinator:add-rule` and `coordinator:remove-rule`: `CoordinateCall` has no such call.
 
 - `list_words` returns them as `standingRules`. `message_session` takes a rule's id as its `word`, and every other check
