@@ -1358,9 +1358,24 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
-    board: "CO-session",
-    keys: ["Meta+2"],
+    board: "CO-working",
+    keys: ["Meta+1"],
     open: async (p) => {
+      await p.getByText("3 sessions · 3 working").first().waitFor();
+      await p.clock.fastForward("17:02");
+      await p.getByText("Working · 17m").first().waitFor();
+    },
+    get data() {
+      return briefedSessions(Date.now());
+    },
+  },
+  {
+    board: "CO-session",
+    keys: [],
+    open: async (p) => {
+      // Its sessions have no number of their own: the row under the coordinator's opens it.
+      await p.getByRole("button", { name: /^#4211 Date filter/ }).click();
+      await p.mouse.move(0, 0);
       await p.getByRole("heading", { name: "Coordinator · brief" }).waitFor();
       // A row counts from when the window saw its session start, so the clock moves on rather than the data back.
       await p.clock.fastForward("17:02");

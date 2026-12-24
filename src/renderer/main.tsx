@@ -118,6 +118,7 @@ import {
   viewName,
   warnsOfWaiting,
 } from "./window/actions.js";
+import { coordinatorRows } from "./window/coordinator-rows.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { ErrorBanner } from "./window/ErrorBanner.js";
 import { focusMessageBoxOf } from "./window/focus.js";
@@ -712,7 +713,7 @@ function useRows(
     }),
     plans,
   );
-  return withClashes(rows, found);
+  return withClashes(coordinatorRows(rows, sessions), found);
 }
 
 /**

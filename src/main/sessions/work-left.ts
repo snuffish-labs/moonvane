@@ -1,11 +1,11 @@
-// What each session's folder holds that isn't committed or pushed, for the counts on its row (plan SW1). No Electron
-// import, so tests read real folders.
+// What each session's folder holds that isn't committed or pushed, for the counts on its row (plan SW1), and the branch
+// a coordinator's session is on. No Electron import, so tests read real folders.
 
 import type { Unpushed } from "@moonvane/azure-devops/protocol";
 import { git } from "@moonvane/core/diff";
 import { gitStatus } from "@moonvane/core/git-feeds";
 import { inGit } from "./session-folder.js";
-import { hasWork, type SessionInfo } from "./sessions.js";
+import { type Branch, hasWork, type SessionInfo } from "./sessions.js";
 
 /** How long after one read of the folders the next one starts, while the window is in front. */
 export const WORK_LEFT_MS = 10_000;
@@ -32,11 +32,23 @@ export async function workLeftIn(cwd: string): Promise<Unpushed> {
   return { commits, files: changed };
 }
 
+/** The branch checked out in `cwd`; null outside git and on a detached HEAD. Rejects when git can't be read. */
+export async function branchIn(cwd: string): Promise<Branch | null> {
+  if (!inGit(cwd)) return null;
+  const name = (await git(cwd, ["branch", "--show-current"])).trim();
+  if (!name) return null;
+  const remote = await git(cwd, ["for-each-ref", "--count=1", `refs/remotes/*/${name}`]);
+  return { name, pushed: remote.trim() !== "" };
+}
+
 type WorkLeftOptions = {
   sessions: () => readonly SessionInfo[];
   read: (cwd: string) => Promise<Unpushed>;
   /** Every session in `cwd` has `left`; null when it couldn't be read. */
   note: (cwd: string, left: Unpushed | null) => void;
+  readBranch: (cwd: string) => Promise<Branch | null>;
+  /** The sessions a coordinator started in `cwd` are on `branch`. */
+  noteBranch: (cwd: string, branch: Branch | null) => void;
   /** A folder that could be read before, or never was, can't be read now. */
   failed: (cwd: string, err: unknown) => void;
   /** Every folder has been read since the last time a read was asked for. */
@@ -63,21 +75,20 @@ export class WorkLeft {
     this.reading = true;
     do {
       this.again = false;
-      const folders = new Set(
-        this.opts
-          .sessions()
-          .filter(hasWork)
-          .map((s) => s.cwd),
-      );
-      await Promise.all([...folders].map((cwd) => this.readOne(cwd)));
+      const sessions = this.opts.sessions().filter(hasWork);
+      const folders = new Set(sessions.map((s) => s.cwd));
+      // Only a coordinator's session names its branch on its row.
+      const named = new Set(sessions.flatMap((s) => (s.startedBy === undefined ? [] : [s.cwd])));
+      await Promise.all([...folders].map((cwd) => this.readOne(cwd, named.has(cwd))));
     } while (this.again);
     this.reading = false;
     this.opts.settled();
     if (this.opts.inFront()) this.timer = setTimeout(() => void this.look(), WORK_LEFT_MS);
   }
 
-  private async readOne(cwd: string): Promise<void> {
+  private async readOne(cwd: string, named: boolean): Promise<void> {
     try {
+      if (named) this.opts.noteBranch(cwd, await this.opts.readBranch(cwd));
       const left = await this.opts.read(cwd);
       this.broken.delete(cwd);
       this.opts.note(cwd, left);

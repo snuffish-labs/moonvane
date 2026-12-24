@@ -43,7 +43,16 @@ import {
 } from "../../../src/renderer/window/Window.js";
 import { DEFAULT_KEY_MAP, type VimKeys } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
-import { counter, move, panes, sync, type Target, type Workspace } from "../../../src/shared/workspaces.js";
+import {
+  activate,
+  counter,
+  join,
+  move,
+  panes,
+  sync,
+  type Target,
+  type Workspace,
+} from "../../../src/shared/workspaces.js";
 import { rowActions } from "../../helpers/row-actions.js";
 import "../../helpers/setup-ui-sdk.js";
 
@@ -2118,6 +2127,91 @@ describe("the sidebar's workspaces", () => {
     expect(list().getByRole("button", { name: /shop \+1/ }).textContent).toContain("2 panes");
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     expect(onSelect).toHaveBeenLastCalledWith("d");
+  });
+
+  describe("a coordinator's row", () => {
+    const { age: _, ...web } = entry("c", "Coordinator · shop-web");
+    const led: SessionEntry[] = [
+      { ...web, coordinator: true, ring: "working", status: "2 sessions · 2 working" },
+      { ...entry("s1", "Date filter"), path: "shop-web @ lanes/dates", project: "~/code/shop-web" },
+      entry("s2", "Report export"),
+      entry("x", "Login"),
+    ];
+    /** The sessions as tabs of the coordinator's pane, the later one first, and s1 the one main last showed. */
+    function joined(): Workspace[] {
+      const newId = counter();
+      const rows = join(sync([], ["c", "s1", "s2", "x"], newId), "s2", "c", newId);
+      return activate(join(rows, "s1", "c", newId), "s1");
+    }
+    const show = (selected: string, over: Partial<Parameters<typeof Window>[0]> = {}) =>
+      win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        rows: workspaceRows(joined(), led),
+        selected,
+        ...over,
+      });
+    const rowsShown = () => [...document.querySelectorAll(".kd-workspace .kd-session")].map((r) => r.textContent);
+
+    it("always lists its sessions under it, in the order they started, with one ⌘ number for them all", () => {
+      const onSelect = show("s1");
+      expect(rowsShown()).toEqual([
+        "Coordinator · shop-web⌘12 sessions · 2 working~/Projects/Coordinator · shop-web",
+        "Date filterIdle · nowshop-web @ lanes/dates",
+        "Report exportIdle · now~/Projects/Report export",
+        "Login⌘2Idle · now~/Projects/Login",
+      ]);
+      expect(document.querySelector(".kd-workspace-fly")).toBeNull();
+      const group = screen.getByRole("region", { name: "Coordinator · shop-web and its sessions" });
+      expect(within(group).getAllByRole("button")).toHaveLength(3);
+      const lit = list().getAllByRole("button", { current: true });
+      expect(lit.map((b) => b.querySelector(".kd-session-name")?.textContent)).toEqual(["Date filter"]);
+      fireEvent.click(within(group).getByRole("button", { name: /^Report export/ }));
+      expect(onSelect).toHaveBeenLastCalledWith("s2");
+      fireEvent.keyDown(window, { key: "1", metaKey: true });
+      expect(onSelect).toHaveBeenLastCalledWith("c");
+      fireEvent.keyDown(window, { key: "2", metaKey: true });
+      expect(onSelect).toHaveBeenLastCalledWith("x");
+    });
+
+    it("is walked with j and k as the other rows are", () => {
+      show("c");
+      const names = () => document.activeElement?.querySelector(".kd-session-name")?.textContent;
+      list()
+        .getByRole("button", { name: /^Coordinator/ })
+        .focus();
+      const walked = ["j", "j", "j", "k"].map((key) => {
+        fireEvent.keyDown(document.activeElement ?? document.body, { key });
+        return names();
+      });
+      expect(walked).toEqual(["Date filter", "Report export", "Login", "Report export"]);
+    });
+
+    it("says its words in the status bar as they are, and names the repository in a session's breadcrumb", () => {
+      const status = () => document.querySelector(".kd-window-status")?.textContent;
+      const crumb = () => screen.getByRole("navigation", { name: "Where you are" }).textContent;
+      const asks = led.map((s) =>
+        s.coordinator ? { ...s, ring: "waiting" as const, status: "1 needs you · 1 working" } : s,
+      );
+      show("c", { rows: workspaceRows(joined(), asks) });
+      expect(status()).toBe("1 needs you · 1 working");
+      expect(crumb()).not.toContain("Review");
+      cleanup();
+      show("s1");
+      expect(status()).toBe("Idle · now");
+      expect(crumb()).toBe("~/code/shop-web/Date filterReview⇧⌘R");
+    });
+
+    it("shows alone without tabs over it, and in panes once one of its sessions stands beside it", () => {
+      expect(stageOf(workspaceRows(joined(), led), "c")).toBeNull();
+      const newId = counter();
+      const rows = joined();
+      const beside = move(
+        rows,
+        "s1",
+        { pane: panes((rows[0] as Workspace).root)[0]?.id ?? "", zone: "right" },
+        () => `n${newId("p")}`,
+      );
+      expect(stageOf(workspaceRows(beside, led), "c")?.panes).toHaveLength(2);
+    });
   });
 
   it("picks the session a pane shows from the split's map", () => {
