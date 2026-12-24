@@ -260,24 +260,24 @@ export interface ServeDevOpsDeps<HandleEvent> {
   devOps: Pick<AzureDevOps, "account" | "signIn" | "signOut" | "teams">;
 }
 
-/** Settings › Accounts: only the Settings window signs in and out, and it never sees the token again. */
+/** Settings › Accounts: only MoonVane's page signs in and out, and it never sees the token again. */
 export function serveDevOps<HandleEvent>(deps: ServeDevOpsDeps<HandleEvent>): void {
   const { ipcMain, fromSettings, devOps } = deps;
 
   ipcMain.handle("devops:account", (e) => {
-    if (!fromSettings(e)) throw new Error("devops:account is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("devops:account is only for MoonVane's page");
     return devOps.account();
   });
   ipcMain.handle("devops:sign-in", (e, value: unknown) => {
-    if (!fromSettings(e)) throw new Error("devops:sign-in is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("devops:sign-in is only for MoonVane's page");
     return devOps.signIn(signInOf(value));
   });
   ipcMain.handle("devops:sign-out", (e, drops) => {
-    if (!fromSettings(e)) throw new Error("devops:sign-out is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("devops:sign-out is only for MoonVane's page");
     return devOps.signOut(typeof drops === "number" ? drops : 0);
   });
   ipcMain.handle("devops:teams", (e) => {
-    if (!fromSettings(e)) throw new Error("devops:teams is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("devops:teams is only for MoonVane's page");
     return devOps.teams();
   });
 }
@@ -321,20 +321,20 @@ export interface ServeClaudeAccountDeps<HandleEvent> {
   claudeAccount: Pick<ClaudeAccountStore, "account" | "setToken" | "clearToken">;
 }
 
-/** Settings › Accounts: only the Settings window reads or sets the Claude subscription token, never seeing it again. */
+/** Settings › Accounts: only MoonVane's page reads or sets the Claude subscription token, never seeing it again. */
 export function serveClaudeAccount<HandleEvent>(deps: ServeClaudeAccountDeps<HandleEvent>): void {
   const { ipcMain, fromSettings, claudeAccount } = deps;
 
   ipcMain.handle("claude:account", (e) => {
-    if (!fromSettings(e)) throw new Error("claude:account is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("claude:account is only for MoonVane's page");
     return claudeAccount.account();
   });
   ipcMain.handle("claude:set-token", (e, token: unknown) => {
-    if (!fromSettings(e)) throw new Error("claude:set-token is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("claude:set-token is only for MoonVane's page");
     return claudeAccount.setToken(claudeTokenOf(token));
   });
   ipcMain.handle("claude:clear-token", (e) => {
-    if (!fromSettings(e)) throw new Error("claude:clear-token is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("claude:clear-token is only for MoonVane's page");
     return claudeAccount.clearToken();
   });
 }
@@ -506,7 +506,7 @@ export interface ServeSettingsDeps<HandleEvent> {
   pickRepoCheckout: () => Promise<string | null>;
 }
 
-/** Settings window IPC: every channel checks `fromSettings(e)` before reading or changing settings. */
+/** Settings' IPC: every channel checks `fromSettings(e)` before reading or changing settings. */
 export function serveSettings<HandleEvent>(deps: ServeSettingsDeps<HandleEvent>): void {
   const {
     ipcMain,
@@ -520,47 +520,47 @@ export function serveSettings<HandleEvent>(deps: ServeSettingsDeps<HandleEvent>)
   } = deps;
 
   ipcMain.handle("settings:reveal-logs", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:reveal-logs is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("settings:reveal-logs is only for MoonVane's page");
     revealLogs();
   });
   ipcMain.handle("settings:about", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:about is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("settings:about is only for MoonVane's page");
     showAbout();
   });
   ipcMain.handle("settings:copy-diagnostics", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:copy-diagnostics is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("settings:copy-diagnostics is only for MoonVane's page");
     return writeDiagnostics();
   });
   ipcMain.handle("settings:projects", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:projects is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("settings:projects is only for MoonVane's page");
     return settingsStore.projects();
   });
   ipcMain.handle("settings:set-project", (e, arg: unknown) => {
-    if (!fromSettings(e)) throw new Error("settings:set-project is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("settings:set-project is only for MoonVane's page");
     return settingsStore.setProject(arg);
   });
   ipcMain.handle("settings:open-keys", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:open-keys is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("settings:open-keys is only for MoonVane's page");
     return settingsStore.openKeyMap();
   });
   ipcMain.handle("settings:get", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:get is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("settings:get is only for MoonVane's page");
     return settingsStore.snapshot();
   });
   ipcMain.handle("settings:take-find", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:take-find is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("settings:take-find is only for MoonVane's page");
     return settingsStore.takePendingFind();
   });
   ipcMain.handle("settings:repos", (e) => {
-    if (!fromSettings(e)) throw new Error("settings:repos is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("settings:repos is only for MoonVane's page");
     return inboxRepos(repositories());
   });
   ipcMain.handle("settings:set", (e, key: unknown, value: unknown) => {
-    if (!fromSettings(e)) throw new Error("settings:set is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("settings:set is only for MoonVane's page");
     return settingsStore.set(key, value);
   });
   ipcMain.handle("settings:pick-repo-checkout", async (e, key: unknown) => {
-    if (!fromSettings(e)) throw new Error("settings:pick-repo-checkout is only for the Settings window");
+    if (!fromSettings(e)) throw new Error("settings:pick-repo-checkout is only for MoonVane's page");
     settingsStore.checkRepoKey(key);
     const picked = await pickRepoCheckout();
     if (picked) await settingsStore.setRepoCheckout(key, picked);
