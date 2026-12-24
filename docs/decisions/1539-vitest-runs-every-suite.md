@@ -23,6 +23,7 @@ Both are here already. Vitest runs every suite, and the visual and smoke tests d
 - **Four CI jobs share the visual tests**, split with Vitest's `--shard`. `check` needs all four.
 - **Board comparisons run side by side in their file.** `compare.visual.test.ts` and `compare-devops.visual.test.ts` use
   `it.concurrent`, since each board has a page of its own. Tests that watch focus, scrolling or time stay one by one.
+  Two boards run at once: with Vitest's five, a review test beside them that allows 1.5 s took 1.8 s in CI.
 
 ## Consequences
 
