@@ -48,6 +48,7 @@ do.
 | Notes | What the sessions of a repository learned, a line each, kept by its coordinator for the sessions it starts later. They order nothing ([decision 0083](decisions/0083-what-a-session-learned-is-a-note.md)). |
 | Overview | A coordinator's sessions in groups and the figures of its work, where a session's stage stands. MoonVane builds it from what it already knows, so it costs no tokens. A pull request's *Overview* is a tab of its review. |
 | Overview ruler | The strip at the right edge of a review's diffs that stands for the whole file in view: its changes, threads, suggestions and drafts, and a band over the lines in sight. |
+| Paired phone | An iPhone that may open MoonVane's page, after you typed or scanned a code from Settings › Phone. Remove ends its access at once ([decision 1651](decisions/1651-the-phone-page-comes-from-moonvane-over-tailscale.md)). |
 | Palette | The search ⌘K opens: sessions, cards, surfaces, commands and every setting. |
 | Pane | One part of a workspace: a stack of session tabs, one of them shown. The Plan pane and `SurfaceStage` are separate panels inside a session. |
 | Pane keys | Space w and a key, which focus, move, split or even out a workspace's panes, and v, s and t in the sidebar ([decision 0028](decisions/0028-pane-keys.md)). |

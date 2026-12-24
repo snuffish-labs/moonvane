@@ -91,6 +91,13 @@ Five are New session at 1440×900, over the picker of where a session runs that 
 open, `WT-on` New worktree picked, `WT-suggests` a session at work in the folder, `WT-cant` a folder without a commit, and
 `WT-phases` Run as phases while New worktree is picked. Run in cloud is in their menus for its place only.
 
+The `PH-*` boards are MoonVane on an iPhone, as Snuffish picked it from three drawings each of the screens and the pairing
+on 2026-12-24 ([#1644](https://github.com/snuffish-labs/moonvane/issues/1644)): *B · The sidebar, on a phone* and *2 · A
+section of its own, in steps*. `PH-list`, `PH-empty`, `PH-lost`, `PH-card`, `PH-question`, `PH-session` and `PH-code` are the
+phone's page at 393×852 and twice the pixels, with the space iOS keeps for its own bars left empty. `PH-off`, `PH-setup`,
+`PH-pair` and `PH-paired` are Settings › Phone at 1120×800, drawn by hand over the built window. The pick showed `PH-list`,
+`PH-card`, `PH-session` and `PH-pair`; the others are the same drawing in the states it left out.
+
 The `F-Failed` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
 ([#1563](https://github.com/snuffish-labs/moonvane/issues/1563)), after direction *B · Centred, like an empty view* that
 Snuffish picked: History in the state every view that couldn't be shown has. `F-Failed-open` has *What went wrong* open.
