@@ -111,6 +111,7 @@ const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void>
         throw new TypeError("Cannot read properties of undefined (reading 'lastModified')");
       }`);
       await p.keyboard.press("Meta+y");
+      await p.getByRole("button", { name: "What went wrong" }).click();
       await p.getByText(/It is in MoonVane's log/).waitFor();
     },
   },

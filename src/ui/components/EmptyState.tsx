@@ -4,8 +4,9 @@ import { CRESCENT_PATH, PIVOT, VANE_PATH } from "../spark-geometry.js";
 /**
  * calm: Needs you with nothing waiting. sessions: the sidebar with no sessions yet. pulls: Pull requests with none
  * open; signed-out: before Azure DevOps is signed in. same: Review with no changes. back: a session to start again.
+ * failed: a view that couldn't be drawn.
  */
-type Scene = "calm" | "sessions" | "pulls" | "signed-out" | "same" | "back";
+type Scene = "calm" | "sessions" | "pulls" | "signed-out" | "same" | "back" | "failed";
 
 /** Two branches meeting under the Crescent Vane. */
 const BRANCHES = "M30 72C30 56 60 60 60 46M90 72C90 56 60 60 60 46";
@@ -71,6 +72,14 @@ const SCENES: Record<Scene, ReactNode> = {
     <>
       <path className="kd-empty-stroke" d="M84.2 26A28 28 0 1 1 60 12M55 7L60 12L55 17" />
       <Spark cx={60} cy={40} scale={0.4} halo={0} />
+    </>
+  ),
+  // Calm's water broken up, and a cross where the Spark stands.
+  failed: (
+    <>
+      <circle className="kd-empty-halo" cx={60} cy={32} r={22} />
+      <path className="kd-empty-stroke" data-dashed d="M20 62H100M38 70H82" />
+      <path className="kd-empty-cross" d="M52 24L68 40M68 24L52 40" />
     </>
   ),
 };

@@ -1043,6 +1043,9 @@ describe("a view that can't be drawn", () => {
     await click(/^History/, sidebar());
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("History couldn't be shown");
+    // The error waits behind What went wrong.
+    expect(alert.textContent).not.toContain("the list has no end");
+    await click(/What went wrong/);
     expect(alert.textContent).toContain("the list has no end");
     // Main has it in its log, under the id the page shows.
     expect(main.told).toHaveBeenCalledWith("History", expect.stringContaining("the list has no end"));
@@ -1066,6 +1069,8 @@ describe("a view that can't be drawn", () => {
     const w = await open({ sessions: [] }, changes);
     await w.list(two);
     await click(/^History/, sidebar());
+    await screen.findByRole("alert");
+    await click(/What went wrong/);
     expect((await screen.findByText(/couldn't be written to MoonVane's log/)).textContent).toContain("disk full");
   });
 });

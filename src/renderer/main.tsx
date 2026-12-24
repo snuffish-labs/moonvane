@@ -2556,7 +2556,7 @@ bridge().sessions((list) => views.sync(list));
 createRoot(root).render(
   <StrictMode>
     {/* Every pull request's diff reads its pictures from the blobs kept for pull requests; a session's review sets its own. */}
-    <ErrorBoundary view="MoonVane">
+    <ErrorBoundary view="MoonVane" line="Your sessions still run.">
       <ReadImage value={bridge().pulls.image}>
         <App views={views} />
       </ReadImage>

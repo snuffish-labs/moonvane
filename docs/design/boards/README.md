@@ -70,3 +70,7 @@ record dropped; these win.
 The `WT-*` boards are drawn by hand over the built window on 2026-12-24, in both themes
 ([#1592](https://github.com/snuffish-labs/moonvane/issues/1592)): `WT-session` is a session in a worktree, at 1440×900,
 and `WT-setting` is Settings › Projects, at 1120×800. The first is for the row and the title bar; the chat is filler.
+
+The `F-Failed` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
+([#1563](https://github.com/snuffish-labs/moonvane/issues/1563)), after direction *B · Centred, like an empty view* that
+Snuffish picked: History in the state every view that couldn't be shown has. `F-Failed-open` has *What went wrong* open.

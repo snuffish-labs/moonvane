@@ -1,10 +1,13 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button } from "../ui/components/Button.js";
+import { EmptyPicture } from "../ui/components/EmptyState.js";
 import { bridge } from "./bridge.js";
 
 interface Props {
   /** What it holds, as its title and the log name it: "History". */
   view: string;
+  /** What still works without it. */
+  line?: string;
   /** Run when the view fails, for one that hides others while it shows. */
   onFail?: () => void;
   children: ReactNode;
@@ -15,19 +18,21 @@ interface State {
   failed: { error: unknown } | null;
   /** Where the log has it, or why it doesn't; "" until main has answered. */
   logged: string;
+  /** Whether What went wrong is open. */
+  open: boolean;
 }
 
 const textOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /**
  * Keeps an error that a view throws while it draws to that view: without one, React takes down everything in the
- * window. In the view's place it says what failed, and draws it again on a press. A class, since only one can catch.
+ * window. In the view's place it says so, and draws it again on a press. A class, since only one can catch.
  */
 export class ErrorBoundary extends Component<Props, State> {
-  override state: State = { failed: null, logged: "" };
+  override state: State = { failed: null, logged: "", open: false };
 
   static getDerivedStateFromError(error: unknown): State {
-    return { failed: { error }, logged: "" };
+    return { failed: { error }, logged: "", open: false };
   }
 
   override componentDidCatch(error: unknown, { componentStack }: ErrorInfo): void {
@@ -42,18 +47,32 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   override render(): ReactNode {
-    const { failed, logged } = this.state;
+    const { failed, logged, open } = this.state;
     if (failed === null) return this.props.children;
     return (
       <div className="kd-failed" role="alert">
-        <h2 className="kd-failed-title">
-          <span aria-hidden="true">✗</span> {this.props.view} couldn't be shown
-        </h2>
-        <p className="kd-failed-text">{textOf(failed.error)}</p>
-        {logged && <p>{logged}</p>}
-        <Button variant="secondary" onClick={() => this.setState({ failed: null, logged: "" })}>
-          Show it again
-        </Button>
+        <div className="kd-empty">
+          <EmptyPicture scene="failed" />
+          <h2 className="kd-failed-title">{this.props.view} couldn't be shown</h2>
+          <p className="kd-empty-text">{this.props.line ?? "The rest of MoonVane still works."}</p>
+          <Button variant="secondary" onClick={() => this.setState({ failed: null })}>
+            Show it again
+          </Button>
+          <button
+            type="button"
+            className="kd-failed-more"
+            aria-expanded={open}
+            onClick={() => this.setState({ open: !open })}
+          >
+            <span aria-hidden="true">{open ? "▾" : "▸"}</span> What went wrong
+          </button>
+          {open && (
+            <>
+              <p className="kd-failed-text">{textOf(failed.error)}</p>
+              {logged && <p className="kd-failed-log">{logged}</p>}
+            </>
+          )}
+        </div>
       </div>
     );
   }

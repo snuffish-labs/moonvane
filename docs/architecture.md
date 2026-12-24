@@ -1254,8 +1254,8 @@ before a window can open. Help › Copy diagnostics puts the versions, the OS, e
 
 **A view that can't be drawn.** An error that a component throws would have React take down the whole window. So each
 view stands in an `ErrorBoundary`: the pages beside the sidebar, each session, each review and the Plan pane. Another
-one round the whole window, Settings and the answer panel catches the rest. It shows the error in the view's place and
-sends it to `main.log` (`view:failed`), and **Show it again** draws the view anew. Main logs a page whose process ended
+one round the whole window, Settings and the answer panel catches the rest. It says so in the view's place, with
+the error under *What went wrong*, and sends it to `main.log` (`view:failed`). **Show it again** draws the view anew. Main logs a page whose process ended
 by itself (`render-process-gone`).
 
 **Feedback.** Help › Send feedback… (⇧⌘F) captures the main window and opens it in a full-window editor where the user

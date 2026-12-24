@@ -161,7 +161,7 @@ it("says so in the session's own place when its view can't be drawn", async () =
     if (fails) throw new Error("no such turn");
     return chat(slot);
   });
-  expect(screen.getByRole("alert").textContent).toContain("no such turn");
+  expect(screen.getByRole("alert").textContent).toContain("This session couldn't be shown");
   expect(viewFailed).toHaveBeenCalledExactlyOnceWith("This session", expect.stringContaining("no such turn"));
   fails = false;
   click("Show it again");

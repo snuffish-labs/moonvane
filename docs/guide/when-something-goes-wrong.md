@@ -90,12 +90,12 @@ repository's root.
 
 ## A view couldn't be shown
 
-A fault in MoonVane stopped that view from being drawn. In its place you see what failed, with the error's own text.
-The sidebar, your sessions and the other views go on.
+A fault in MoonVane stopped that view from being drawn. The sidebar, your sessions and the other views go on.
 
 1. Press **Show it again**.
 2. If it fails again, open another view, or start MoonVane again.
-3. [Send feedback](#send-feedback) with the id it shows, which is in the [logs](#find-the-logs).
+3. Open **What went wrong** for the error's own text and its id in the [logs](#find-the-logs), and
+   [send feedback](#send-feedback) with that id.
 
 When it says **MoonVane couldn't be shown**, the fault was outside any one view and took the whole window. Your
 sessions still run, and **Show it again** brings the window back.

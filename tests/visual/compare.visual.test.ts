@@ -1419,6 +1419,15 @@ async function askedYou(p: Page): Promise<void> {
 }
 
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
+/** Opens History with a list that throws, so it can't be drawn. */
+const failHistory = async (p: Page) => {
+  await p.evaluate(`moonvane.history.list = () => {
+    throw new TypeError("Cannot read properties of undefined (reading 'lastModified')");
+  }`);
+  await p.keyboard.press("Meta+y");
+  await p.getByRole("heading", { name: "History couldn't be shown" }).waitFor();
+};
+
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
   {
     board: "New-session",
@@ -1938,6 +1947,22 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+1", "Meta+Shift+r"],
     open: (p) => p.getByText(/^No changes in this scope/).waitFor(),
     data: { past, sessions: quiet, waiting: [], inbox: { state: "signed-out" }, diffs: [] },
+  },
+  {
+    board: "F-Failed",
+    keys: [],
+    open: failHistory,
+    data: { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] },
+  },
+  {
+    board: "F-Failed-open",
+    keys: [],
+    open: async (p) => {
+      await failHistory(p);
+      await p.getByRole("button", { name: "What went wrong" }).click();
+      await p.getByText(/It is in MoonVane's log/).waitFor();
+    },
+    data: { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] },
   },
   {
     board: "PL-list",
