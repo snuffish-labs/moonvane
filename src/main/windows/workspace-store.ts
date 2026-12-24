@@ -278,6 +278,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     coordinator = null,
     startedBy = null,
     brief = null,
+    activeAt = null,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -285,6 +286,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
   }
   // Files written before read-only sessions have neither; core's marks still say which past ones are.
   if (typeof readOnly !== "boolean") throw new Error(`${file}: a session's readOnly is not true or false`);
+  if (activeAt !== null && typeof activeAt !== "number") throw new Error(`${file}: a session's activeAt is not a time`);
   if (pull !== null && !readOnly) throw new Error(`${file}: a review session is not read-only`);
   // Files written before the model picker have no model.
   return {
@@ -307,6 +309,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     startedBy: placeOf(startedBy, file),
     // Files written before a coordinator could start sessions have no brief.
     brief: textOf(brief, "brief is not text", file),
+    activeAt,
   };
 }
 

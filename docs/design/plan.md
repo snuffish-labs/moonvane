@@ -1504,7 +1504,7 @@ apart, keep those that need you at the top and pin the ones you always want. Tra
 - ✓ **WL1.** A session that comes back with a conversation is named after it at once, not after its folder until the
   next turn ([#1426](https://github.com/snuffish-labs/moonvane/issues/1426)).
 
-- **WL2.** Sort by recent activity, from the list's heading
+- ✓ **WL2.** Sort by recent activity, from the list's heading
   ([#1427](https://github.com/snuffish-labs/moonvane/issues/1427)).
 
 - **WL3.** Workspaces that need you at the top, and pins

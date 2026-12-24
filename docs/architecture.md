@@ -282,6 +282,11 @@ its own; one that leaves takes its pane with it when it was the pane's last, and
 side. Session ids start again at 1 each launch, so `open-sessions.json` names a workspace's sessions by their place
 in the same file's list, written in the same rename; a launch maps each place to the id the session came back under.
 
+**Order.** Main keeps the workspaces in the order you made. The window sorts what it shows
+(`src/renderer/window/row-order.ts`), by a choice kept in its own storage, and holds the rows still while you reach for
+one. `Sessions` notes on each session when a turn in it last started or ended (`activeAt`), and `open-sessions.json`
+keeps that across launches.
+
 **Names.** A session's row is named after its task: main reads its Claude Code title, summary or first prompt
 (core's `sessionTitle`) once the host names the session, and again after each turn. A session that goes on with a
 conversation is named when it is ready, since its host names it only at the next turn (`SessionNames`,
