@@ -48,6 +48,9 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    The list counts how many you have viewed. Generated files, such as migrations
    and lock files, wait folded in the **Generated** row at its end and don't count
    ([decision 0037](../decisions/0037-generated-files.md)).
+   To find a file, press ⌘P and type a part of its name, the first letters of its words (`uhp` finds
+   `UpdateHarvestParameters`) or a part of its folder. The letters found are underlined, and the box says how many files
+   match. ↵ goes to the first one, ↓ into the list, and Esc clears the box.
    Press **Hide viewed** under the list to see only what is left, and **Fold all** or **Unfold all** to fold or open every
    folder. Drag the list's edge to make it wider or narrower; a double-click puts it back.
 2. Press V, tick **Viewed** in a file's header or press the ring before its name in the list to mark the file viewed. It

@@ -36,6 +36,7 @@ const show = (f: FileDiff, look: Look = {}) =>
       onMarkAll={vi.fn()}
       onPick={vi.fn()}
       comments={new Map()}
+      query=""
       {...look}
     />,
   );

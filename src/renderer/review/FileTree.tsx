@@ -3,6 +3,7 @@ import { type CSSProperties, type ReactNode, useRef } from "react";
 import { CutName } from "../../ui/components/CutName.js";
 import { FileCounts, FileMarks, FileRow, ViewedRing } from "../../ui/components/Diff.js";
 import { Chevron } from "../list/ListGroup.js";
+import { foundInFolder, foundInName } from "./filter.js";
 import { branchOf, type Holder, type Row } from "./tree.js";
 import { useFocusKept } from "./tree-focus.js";
 import { rowOf, useKeptInSight } from "./tree-mark.js";
@@ -18,11 +19,14 @@ function generatedLine(files: FileDiff[]): string {
 }
 
 /** What a row that holds others says, and what stands at its end. */
-function headOf(row: Holder): { says: ReactNode; title?: string; end?: string } {
+function headOf(row: Holder, query: string): { says: ReactNode; title?: string; end?: string } {
   if (row.kind === "folder") {
     const { name, path } = row.folder;
     // The folder its files are in stays; the ones over it give way.
-    return { says: <CutName name={name} cut={name.lastIndexOf("/") + 1} />, title: path };
+    return {
+      says: <CutName name={name} cut={name.lastIndexOf("/") + 1} found={foundInFolder(query, row.folder)} />,
+      title: path,
+    };
   }
   if (row.kind === "generated")
     return {
@@ -40,6 +44,8 @@ const chapterName = ({ at, chapter }: Extract<Row, { kind: "chapter" }>) => `${a
 
 type Props = {
   rows: Row[];
+  /** What the list is filtered by, "" for nothing: its letters are marked in the names. */
+  query: string;
   /**
    * The path of the file in view in the diffs: its row is marked, or the folded one that holds it, and the guide of the
    * folder it is in is stronger.
@@ -72,7 +78,7 @@ type Props = {
  * in view.
  */
 export function FileTree(props: Props) {
-  const { rows, here, filesIn, onTurn, isViewed, isChanged, onToggleViewed, onMarkAll, onPick } = props;
+  const { rows, query, here, filesIn, onTurn, isViewed, isChanged, onToggleViewed, onMarkAll, onPick } = props;
   const { suggested, comments, why, around } = props;
   const branch = branchOf(rows, here);
   const focus = useFocusKept(here);
@@ -86,6 +92,7 @@ export function FileTree(props: Props) {
       <FileRow
         status={f.status}
         name={nameOf(f.path)}
+        found={foundInName(query, f.path) ?? undefined}
         oldName={f.oldPath && nameOf(f.oldPath)}
         path={f.path}
         title={because ? `${path}: ${because}` : path}
@@ -132,7 +139,7 @@ export function FileTree(props: Props) {
     );
   };
   const holder = (row: Holder, current: boolean) => {
-    const { says, title, end } = headOf(row);
+    const { says, title, end } = headOf(row, query);
     return (
       <>
         <button
