@@ -65,6 +65,22 @@ describe("SessionHub + connectHostPort + DSL surfaces", () => {
     ]);
   });
 
+  it("tells main each new reading of the plan's windows once, also before anything was spent", () => {
+    const host = makeHostPort();
+    const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null } });
+    connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined });
+    const week = { window: "seven_day", utilization: 31, resetsAt: 2, status: "allowed" as const };
+    const five = { window: "five_hour", utilization: 80, resetsAt: 1, status: "allowed_warning" as const };
+    hub.setUsage({ fields: { turns: 1 } });
+    hub.setUsage({ rateLimit: week });
+    hub.setUsage({ rateLimit: five });
+    hub.setUsage({ fields: { turns: 2 } });
+    expect(host.sent.filter((m) => m.type === "rate-limits")).toEqual([
+      { type: "rate-limits", rateLimits: [week] },
+      { type: "rate-limits", rateLimits: [week, five] },
+    ]);
+  });
+
   it("forwards waiting surfaces to main, syncs open surfaces to tabs, and resolves via SurfaceReplyMsg", async () => {
     const host = makeHostPort();
     const tab = makeTabPort();
@@ -744,6 +760,39 @@ describe("SessionHub control messages", () => {
     expect(busyFlips(sent)).toEqual([true, false]);
     const snap = sent.findLast((m) => m.type === "agui" && m.chunk.type === EventType.MESSAGES_SNAPSHOT);
     expect(JSON.stringify(snap)).toContain("a.txt");
+  });
+
+  it("stays busy when a command ends after Send now had Claude begin", async () => {
+    const { shell, runs } = hangingShell();
+    const { hub, tab, sent } = setup({ shell });
+    const { agent } = fakeAgent();
+    hub.attachAgent({ ...agent, steer: () => undefined });
+    hub.handle(tab, { type: "bash", command: "npm test" });
+    hub.handle(tab, { type: "send", text: "Fix what fails", now: true });
+    hub.onAgentChunk({ type: EventType.RUN_STARTED } as StreamChunk);
+    runs[0]?.signal.dispatchEvent(new Event("abort"));
+    await flush();
+    expect(busyFlips(sent)).toEqual([true]);
+  });
+
+  it("tells main of a queued message's work, unless the result that ended the turn before answers it too", () => {
+    const posted: string[] = [];
+    const { hub, tab } = setup({ onHostMsg: (m) => void (["work", "idle"].includes(m.type) && posted.push(m.type)) });
+    hub.attachAgent(fakeAgent().agent);
+    const ended = { type: EventType.RUN_FINISHED, threadId: "t", runId: "r", timestamp: 0 } as StreamChunk;
+    const both = () => {
+      for (const text of ["one", "two"]) hub.handle(tab, { type: "send", text });
+      return posted.splice(0);
+    };
+    expect(both()).toEqual(["work"]);
+    hub.onAgentChunk(ended);
+    expect(posted.splice(0)).toEqual(["work"]);
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    expect(both()).toEqual(["work"]);
+    hub.setBusy(false);
+    for (const chunk of [ended, ended]) hub.onAgentChunk(chunk);
+    expect(posted).toEqual([]);
   });
 
   it("bash sent before Claude Code starts runs once it has", async () => {

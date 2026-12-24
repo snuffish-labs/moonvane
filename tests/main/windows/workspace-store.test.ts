@@ -32,12 +32,14 @@ const A: OpenSession = {
   coordinator: null,
   startedBy: null,
   begunAt: null,
+  queued: null,
   turns: 0,
   tokens: 0,
   wakes: 0,
   link: null,
   lookedAt: null,
   passedOn: null,
+  cut: false,
   brief: null,
   activeAt: 1000,
 };
@@ -146,12 +148,14 @@ describe("WorkspaceStore", () => {
         coordinator: null,
         startedBy: null,
         begunAt: null,
+        queued: null,
         turns: 0,
         tokens: 0,
         wakes: 0,
         link: null,
         lookedAt: null,
         passedOn: null,
+        cut: false,
         brief: null,
         activeAt: 1_766_000_000_000,
       },
@@ -173,12 +177,14 @@ describe("WorkspaceStore", () => {
         coordinator: null,
         startedBy: 2,
         begunAt: 1_781_500_000_000,
+        queued: null,
         turns: 6,
         tokens: 5200,
         wakes: 0,
         link: "9f2c41d7",
         lookedAt: null,
         passedOn: null,
+        cut: false,
         brief: "Fix the dates.",
         activeAt: 1_766_000_000_000,
       },
@@ -200,12 +206,14 @@ describe("WorkspaceStore", () => {
         coordinator: { mode: "auto", model: "opus" },
         startedBy: null,
         begunAt: null,
+        queued: null,
         turns: 0,
         tokens: 0,
         wakes: 3,
         link: null,
         lookedAt: 1_781_500_100_000,
         passedOn: null,
+        cut: false,
         brief: null,
         activeAt: 1_766_000_000_000,
       },
@@ -232,7 +240,9 @@ describe("WorkspaceStore", () => {
     // One atomic write for the whole restored batch, not N+1 writes overwriting disk with single rows.
     expect(renameSpy).toHaveBeenCalledTimes(1);
     expect(existsSync(`${file}.moonvane.tmp`)).toBe(false);
-    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: savedSessions, workspaces: savedWorkspaces });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+      ...{ sessions: savedSessions, workspaces: savedWorkspaces, quitAt: null },
+    });
 
     for (const f of forked) f.proc.ready();
     expect(await failures).toEqual([]);
@@ -253,6 +263,7 @@ describe("WorkspaceStore", () => {
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
       sessions: [{ ...A, activeAt: null }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
+      quitAt: null,
     });
     forked[0]?.proc.ready();
     expect(await failures).toEqual([]);
@@ -283,6 +294,8 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"lookedAt":"today"}]', /lookedAt is not a time/],
       ['[{"cwd":"/a","resume":null,"mode":null,"passedOn":{"question":"Add it?"}}]', /passedOn is not a question/],
       ['[{"cwd":"/a","resume":null,"mode":null,"item":{"id":9108}}]', /named by its organization/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"cut":1}]', /cut is not true or false/],
+      ['{"sessions":[],"quitAt":"yesterday"}', /quitAt is not a time/],
     ];
     for (const [content, pattern] of cases) {
       const file = join(tempDir(), "open-sessions.json");
@@ -292,6 +305,7 @@ describe("WorkspaceStore", () => {
       renameSpy.mockClear();
 
       const { first, failures } = await store.restore(sessions, { dir: null, baseDir: dir });
+      store.freezeForQuit();
       await store.flushed();
 
       expect(first).toBeNull();
@@ -441,6 +455,7 @@ describe("WorkspaceStore", () => {
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
       sessions: [{ ...A, cwd: project, activeAt: expect.any(Number) }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
+      quitAt: null,
     });
   });
 
@@ -507,10 +522,12 @@ describe("WorkspaceStore", () => {
     store.move("2", { pane: paneOf(store.list(), "1"), zone: "right" });
     await store.flushed();
 
-    const snapshot = readFileSync(file, "utf8");
+    const snapshot = JSON.parse(readFileSync(file, "utf8"));
     const renameSpy = vi.mocked(fsPromises.rename);
     renameSpy.mockClear();
 
+    const before = Date.now();
+    store.freezeForQuit();
     store.freezeForQuit();
     sessions.stopAll();
     // Wait for FakeProcess.kill's microtask exit events and any queued promises.
@@ -518,8 +535,19 @@ describe("WorkspaceStore", () => {
     await store.flushed();
 
     expect(sessions.list().every((s) => s.state === "stopped")).toBe(true);
-    expect(renameSpy).not.toHaveBeenCalled();
-    expect(readFileSync(file, "utf8")).toBe(snapshot);
+    // Once, for when it quit.
+    expect(renameSpy).toHaveBeenCalledOnce();
+    const { quitAt, ...kept } = JSON.parse(readFileSync(file, "utf8"));
+    expect({ ...kept, quitAt: null }).toEqual(snapshot);
+    expect(quitAt).toBeGreaterThanOrEqual(before);
+
+    // It says so to the next launch alone: a crash after that is no quit.
+    const next = harness(file);
+    const restored = next.store.restore(next.sessions, { dir: null, baseDir: "/" });
+    await vi.waitFor(() => expect(next.forked).toHaveLength(2));
+    expect((await restored).quitAt).toBe(quitAt);
+    await next.store.flushed();
+    expect(JSON.parse(readFileSync(file, "utf8")).quitAt).toBeNull();
   });
 
   it("reports save failures through onSaveError only once across repeated failed writes", async () => {
@@ -553,6 +581,7 @@ describe("WorkspaceStore", () => {
       workspaces: [
         { root: { dir: "row", ratio: 0.5, a: { tabs: [0], active: 0 }, b: { tabs: [1], active: 1 } }, focus: 1 },
       ],
+      quitAt: null,
     });
 
     // Simulate an unexpected shared-pool crash taking every running session down together.
@@ -568,6 +597,7 @@ describe("WorkspaceStore", () => {
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
       sessions: [{ ...any, cwd: "/work/b" }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
+      quitAt: null,
     });
   });
 });

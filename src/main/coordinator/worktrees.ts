@@ -131,10 +131,10 @@ export class Worktrees {
    * Makes a worktree for each of `wanted`, on a new branch at its folder's HEAD, and gives each back with the worktree
    * as its `folder`. Checks all of them first. Rejects with the name of the session that failed and why, and then none
    * is left: what was made before it goes again, so the same start can be tried once more. The same when `stillWanted`,
-   * asked once all are made, throws.
+   * asked once all are made, throws. `later` are made another time, and only checked along with them.
    */
-  make(wanted: readonly Wanted[], stillWanted: () => void): Promise<Wanted[]> {
-    return this.#inTurn(() => this.#make(wanted, stillWanted));
+  make(wanted: readonly Wanted[], stillWanted: () => void, later: readonly Wanted[] = []): Promise<Wanted[]> {
+    return this.#inTurn(() => this.#make(wanted, stillWanted, later));
   }
 
   /**
@@ -186,9 +186,10 @@ export class Worktrees {
     return this.#last;
   }
 
-  async #make(wanted: readonly Wanted[], stillWanted: () => void): Promise<Wanted[]> {
+  async #make(wanted: readonly Wanted[], stillWanted: () => void, later: readonly Wanted[]): Promise<Wanted[]> {
     const planned: Planned[] = [];
-    for (const w of wanted) planned.push(await about(w, plan(this.root, w, planned)));
+    for (const w of [...wanted, ...later]) planned.push(await about(w, plan(this.root, w, planned)));
+    planned.length = wanted.length;
     const undo: (() => Promise<unknown>)[] = [];
     try {
       for (const p of planned) await about(p, makeOne(p, undo, this.#quitting.signal));
@@ -274,6 +275,10 @@ function clash(a: string, b: string): boolean {
   const [x, y] = [a.toLowerCase(), b.toLowerCase()];
   return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
 }
+
+/** Whether one repository can't have worktrees on both branches: `a/b` and `a-b` are two branches and one folder. */
+export const inTheWay = (a: string, b: string): boolean =>
+  clash(a, b) || a.replaceAll("/", "-").toLowerCase() === b.replaceAll("/", "-").toLowerCase();
 
 /** Checks that `wanted` can have its worktree beside those `before` it, and says where it goes. Changes nothing. */
 async function plan(root: string, wanted: Wanted, before: readonly Planned[]): Promise<Planned> {

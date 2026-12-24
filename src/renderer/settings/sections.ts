@@ -2,7 +2,15 @@
 // Settings UI into the main window's initial bundle.
 
 import type { SettingKey } from "../../shared/ipc.js";
-import { LEADER_PAUSES, UNDO_WINDOWS, USAGE_WARNINGS } from "../../shared/settings.js";
+import {
+  COORDINATOR_DOLLARS,
+  COORDINATOR_SESSIONS,
+  COORDINATOR_SHARES,
+  COORDINATOR_TURNS,
+  LEADER_PAUSES,
+  UNDO_WINDOWS,
+  USAGE_WARNINGS,
+} from "../../shared/settings.js";
 
 /** `null` is "not set": Claude Code's own default. `claude`: lives in Claude Code's own settings file. */
 export type Row = {
@@ -235,6 +243,35 @@ export const SECTIONS: Section[] = [
               { value: "60", label: "60%" },
               { value: "70", label: "70%" },
             ],
+          },
+        ],
+      },
+      {
+        title: "Coordinator",
+        rows: [
+          {
+            key: "coordinatorSessions",
+            label: "Sessions at a time",
+            note: "How many of the sessions a coordinator started run at once. One marked done doesn't count, and more wait in a queue.",
+            options: COORDINATOR_SESSIONS.map((n) => ({ value: String(n), label: String(n) })),
+          },
+          {
+            key: "coordinatorTurns",
+            label: "Turns per session",
+            note: "A coordinator can't write to a session of its that ran this many. You still can.",
+            options: COORDINATOR_TURNS.map((n) => ({ value: String(n), label: String(n) })),
+          },
+          {
+            key: "coordinatorDollars",
+            label: "Dollars per day",
+            note: "What a coordinator and its sessions cost, at API prices. Then none starts and nothing wakes it until midnight. The running ones go on.",
+            options: COORDINATOR_DOLLARS.map((n) => ({ value: String(n), label: `$${n}` })),
+          },
+          {
+            key: "coordinatorShare",
+            label: "No new sessions past this share of the 5-hour window",
+            note: "Those a coordinator would start wait until the window resets. The running ones go on.",
+            options: COORDINATOR_SHARES.map((n) => ({ value: String(n), label: `${n}%` })),
           },
         ],
       },

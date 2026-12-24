@@ -653,6 +653,17 @@ describe("a session row's right-click menu", () => {
     expect(actions.runPlan).not.toHaveBeenCalled();
   });
 
+  it("has what needs a folder or a start off on a queued session, which has no Review tab either", () => {
+    const queued = { ...entry("a", "kladler"), queued: true, starting: true, stopped: true };
+    const { actions } = menuWin({ rows: oneRowEach([queued]) });
+    expect(screen.queryByRole("button", { name: /^Review/ })).toBeNull();
+    open("kladler");
+    for (const name of [/^Mark done/, /^Hand off/, /^Run as phases/, /^Back to CLI/])
+      expect(screen.getByRole("menuitem", { name }).getAttribute("aria-disabled")).toBe("true");
+    choose("Archive");
+    expect(actions.archive).toHaveBeenCalledExactlyOnceWith("a");
+  });
+
   it("outlines the row it is open on and leaves it unselected", () => {
     menuWin();
     open("dotfiles");

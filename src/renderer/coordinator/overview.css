@@ -5,6 +5,10 @@
   justify-content: space-between;
   gap: var(--space-2);
 }
+/* Over what covers the cards that scroll under it, as a surface's header is. */
+.kd-coordinator-overview header {
+  position: relative;
+}
 /* The head is as tall as its title: the buttons are 4px taller and stand out of it on both sides. */
 .kd-coordinator-overview-head > .kd-surf-header-tools {
   margin-block: calc(-1 * var(--space-half));

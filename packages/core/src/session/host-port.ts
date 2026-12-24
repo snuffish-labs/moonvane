@@ -12,6 +12,7 @@ import {
   feedMsgOf,
   type HostMsg,
   proposedMsgOf,
+  type RateLimit,
   sayMsgOf,
   startedMsgOf,
   surfaceReplyMsgOf,
@@ -97,7 +98,7 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 
 /**
  * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
- * and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `CoordinatedMsg`,
+ * plan windows' readings and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `CoordinatedMsg`,
  * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg` and `plan` messages.
  */
 export function connectHostPort(
@@ -107,10 +108,15 @@ export function connectHostPort(
 ): void {
   let reported = 0;
   let counted = 0;
+  let read: readonly RateLimit[] = [];
   const client: SessionClient<SessionServerMsg> = {
     send: (msg) => {
       for (const out of hostMsgsOf(msg)) port.postMessage(out);
-      if (msg.type !== "usage" || msg.usage.costUsd === reported) return;
+      if (msg.type !== "usage") return;
+      const { rateLimits } = msg.usage;
+      if (rateLimits !== read && rateLimits.length > 0) port.postMessage({ type: "rate-limits", rateLimits });
+      read = rateLimits;
+      if (msg.usage.costUsd === reported) return;
       const usd = msg.usage.costUsd > reported ? msg.usage.costUsd - reported : msg.usage.costUsd;
       reported = msg.usage.costUsd;
       const { input, output, cacheRead, cacheWrite } = msg.usage.tokens;

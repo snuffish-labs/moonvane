@@ -43,6 +43,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
   const done: MenuAction = {
     label: s.done ? "Mark not done" : "Mark done",
     keys: modKey(mac, "D"),
+    disabled: s.queued === true,
     onSelect: () => actions.markDone(s.id),
   };
   const { pinned } = c;
@@ -75,7 +76,7 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
       },
       {
         label: "Run as phases…",
-        disabled: s.readOnly === true || s.coordinator === true,
+        disabled: s.readOnly === true || s.coordinator === true || s.queued === true,
         onSelect: () => actions.runPlan(s.id),
       },
       {

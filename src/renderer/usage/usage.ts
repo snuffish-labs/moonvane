@@ -9,26 +9,8 @@ export const PLAN_WINDOWS = [
   { window: "seven_day", label: "Weekly", short: "week" },
 ] as const;
 
-/**
- * The account's reading of one plan window. Every session reports on the same account, so the reading for the latest
- * window wins (the latest reset), and within one window the highest use, which only grows until it resets. A reading
- * whose reset has passed is out of date, so there is none until a session reports again.
- */
-export function planReading(usages: readonly UsageInfo[], window: string, now: number): RateLimit | null {
-  let best: RateLimit | null = null;
-  for (const u of usages) {
-    for (const r of u.rateLimits) {
-      if (r.window === window && (!best || newer(r, best))) best = r;
-    }
-  }
-  if (best?.resetsAt != null && best.resetsAt * 1000 <= now) return null;
-  return best;
-}
-
-function newer(a: RateLimit, b: RateLimit): boolean {
-  if ((a.resetsAt ?? 0) !== (b.resetsAt ?? 0)) return (a.resetsAt ?? 0) > (b.resetsAt ?? 0);
-  return (a.utilization ?? -1) > (b.utilization ?? -1);
-}
+/** "42%", or a dash with no reading. */
+export const percent = (r: RateLimit | null) => (r?.utilization == null ? "—" : `${r.utilization}%`);
 
 /** "in 2h 10m", "in 3d 4h", "in 12m": how long until a window resets, from its unix seconds. */
 export function resetsIn(resetsAt: number, now: number): string {

@@ -37,6 +37,9 @@ describe("protocol edge parsers", () => {
     expect(hostMsgOf({ type: "asked", asked: null })).toEqual({ type: "asked", asked: null });
     const spent = { type: "spent", usd: 0.42, tokens: 1200 };
     expect(hostMsgOf(spent)).toEqual(spent);
+    const reading = { window: "five_hour", utilization: 80, resetsAt: null, status: "allowed" };
+    const read = { type: "rate-limits", rateLimits: [reading, { ...reading, utilization: null, resetsAt: 5 }] };
+    expect(hostMsgOf(read)).toEqual(read);
     expect(hostMsgOf({ type: "trust", cwd: "/a", fingerprint: "fp" })).toEqual({
       type: "trust",
       cwd: "/a",
@@ -77,6 +80,9 @@ describe("protocol edge parsers", () => {
       { type: "spent", usd: -1, tokens: 1 },
       { type: "spent", usd: 1 },
       { type: "spent", usd: 1, tokens: -1 },
+      { type: "rate-limits" },
+      { type: "rate-limits", rateLimits: [{ window: "five_hour", utilization: "80", resetsAt: 5, status: "allowed" }] },
+      { type: "rate-limits", rateLimits: [{ window: "five_hour", utilization: 80, resetsAt: 5, status: "fine" }] },
       { type: "trust", cwd: "/a" },
       { type: "cards", cards: "none" },
       { type: "card", card: null },
@@ -197,6 +203,10 @@ describe("protocol edge parsers", () => {
     const wake = { at: 1, headline: "#4220 ended a turn", more: 2 };
     const waking = { ...say, by: { who: "moonvane", label: "wake", wake } };
     expect(sayMsgOf(waking)).toEqual(waking);
+    const sent = { ...waking, by: { ...waking.by, wake: { ...wake, sent: 3 } } };
+    expect(sayMsgOf(sent)).toEqual(sent);
+    const opened = { ...sent, by: { ...sent.by, wake: { ...sent.by.wake, closedAt: 2 } } };
+    expect(sayMsgOf(opened)).toEqual(opened);
     const again = { at: 2, error: "API Error: 529", tries: 3, left: "14 turns in", cut: true };
     for (const by of [
       { ...waking.by, again },

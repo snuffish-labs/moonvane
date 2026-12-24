@@ -14,12 +14,25 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { type Ask, summaryOf } from "../../shared/cards.js";
+import {
+  A_SCREEN,
+  ENDED,
+  ENDED_ASKING,
+  GOT_ANSWER,
+  GOT_MESSAGE,
+  IS_DONE,
+  LEFT_QUEUE,
+  PUT_UP,
+  RUNS_AGAIN,
+  STOPPED,
+} from "../../shared/facts.js";
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
 import { goesOnIn, isCommitted } from "../../shared/landing.js";
+import { atItsLimit, type Limits, pausedBy, spentUpBy } from "../../shared/limits.js";
 import { shortName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { SessionInfo, Sessions, WouldConflict } from "../sessions/sessions.js";
-import { checkedWords, counted, lastAnswerOf, leftWords } from "./coordinator.js";
+import { checkedWords, counted, lastAnswerOf, leftWords, timeOf } from "./coordinator.js";
 import type { Words } from "./words.js";
 
 /** How long the first fact of a wake waits for others to go with it. */
@@ -31,19 +44,23 @@ const QUOTED = 500;
 
 type WakesDeps = {
   /** Null until main has made them. */
-  sessions: () => Pick<Sessions, "list" | "say" | "working" | "claudeSession" | "linkOf"> | null;
+  sessions: () => Pick<Sessions, "list" | "say" | "working" | "claudeSession" | "linkOf" | "wasCut"> | null;
   /** The name the window shows a session under. */
   nameOf: (id: string) => string;
   /** Whether a card or screen in the session waits for the user. */
   cardWaits: (id: string) => boolean;
   /** The messages of a Claude Code session, as stored on disk. */
   conversation: (claudeSession: string) => Promise<UIMessage[]>;
+  /** The tool called last in the last turn of a Claude Code session, as stored on disk. */
+  lastTool: (claudeSession: string) => Promise<string | null>;
   /** How the work in a Claude Code session in `cwd` was checked; null when it edited nothing. */
   checked: (claudeSession: string, cwd: string) => Promise<Checked | null>;
   /** What a folder holds that isn't committed or pushed. */
   workLeft: (cwd: string) => Promise<Unpushed>;
   /** What the user took back of what each coordinator decided, and whether it heard so. */
   words: Pick<Words, "tookBack" | "noteBack">;
+  /** What its sessions are held to now. */
+  limits: () => Limits;
   /** Something a fact about session `id` tells couldn't be read; the fact says so too. */
   failed: (id: string, err: unknown) => void;
 };
@@ -61,10 +78,20 @@ type Fact = {
   turn?: "ended" | "done";
   /** The decision the user took back. */
   tookBack?: string;
+  /** No reason to wake the coordinator: it goes with the next wake. */
+  aside?: true;
   /** All of the coordinator's sessions are done. It is told only while that is so. */
   allDone?: true;
+  /** The 5-hour window lets no new session start. It is told only while that is so. */
+  paused?: true;
+  /** Its session ran as many turns as the coordinator may write to it in. It is told only while that is so. */
+  ranOut?: true;
   /** What would conflict, by its key in `#clashes`. It is told only while that is so. */
   clash?: string;
+  /** MoonVane opened again, after it was quit at `closedAt`, or ended without a quit. */
+  opened?: { closedAt?: number };
+  /** How MoonVane opening found the session, told with `opened`: whether that still holds. */
+  found?: () => boolean;
 };
 
 /** A coordinator stopped: what it reads of it once the user started it `again`, null until then. */
@@ -74,6 +101,8 @@ type Stop = { at: number; error?: string; tries?: number; again: number | null }
 type Held = {
   /** How often it stopped itself since it last heard anything. */
   stops: Stop[];
+  /** It had spent the day's dollars, `usd` with its sessions. That alone never wakes it: it would cost a turn. */
+  spent?: { at: number; usd: number };
   facts: Fact[];
   /** How many older ones left `facts` for newer ones. */
   turnEnds: number;
@@ -98,8 +127,8 @@ const KINDS: Record<Ask["kind"], string> = {
   trust: "a folder trust card",
   compact: "a card",
   proposal: "a proposal",
-  screen: "a screen",
-  surface: "a screen",
+  screen: A_SCREEN,
+  surface: A_SCREEN,
 };
 
 /** On one line, so that nothing quoted can pass for a fact of its own. */
@@ -108,18 +137,24 @@ const cut = (text: string, most: number) => (text.length > most ? `${text.slice(
 /** With its own quotation marks made plain, so that it can't end here and go on as MoonVane's words. */
 const quote = (text: string) => `“${cut(oneLine(text), QUOTED).replace(/[“”]/g, '"')}”`;
 
-/** `08:58`, with the day when that isn't `now`'s. */
-function timeOf(at: number, now: number): string {
-  // Swedish writes both as they are wanted here: 2026-12-23 and 08:58.
-  const day = (ms: number) => new Date(ms).toLocaleDateString("sv-SE");
-  const time = new Date(at).toLocaleTimeString("sv-SE", { timeStyle: "short" });
-  return day(at) === day(now) ? time : `${day(at)} ${time}`;
-}
-
 function askOf(msg: HostMsg): Ask | null {
   if (msg.type === "card") return msg.card;
   if (msg.type === "screen") return { ...msg.screen, kind: "screen" };
   return msg.type === "surface" ? { ...msg.surface, kind: "surface" } : null;
+}
+
+const wakes = (fact: Fact): boolean => !fact.aside;
+
+/** `14 turns in`, for how far a session was. */
+const ranFor = (turns = 0): string => `${counted(turns, "turn")} in`;
+
+/** `14 hours`, for how long MoonVane was closed. */
+function lasted(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 1) return "less than a minute";
+  if (minutes < 60) return counted(minutes, "minute");
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? counted(hours, "hour") : counted(Math.round(hours / 24), "day");
 }
 
 /** What a card asks. An approval's command stays out, as it does in Needs you's Earlier (`summaryOf`). */
@@ -182,8 +217,10 @@ function sumUp(held: Held): void {
       (f, i) => f.turn === "ended" && facts.some((later, j) => j > i && later.turn && later.session === f.session),
     );
     // A conflict is told once while it stands, so one that is dropped would never be told.
-    const other = facts.findIndex((f) => !f.turn && f.clash === undefined);
-    const any = facts.findIndex((f) => f.clash === undefined);
+    // That MoonVane was closed and what that did is told once too.
+    const once = (f: Fact) => f.clash !== undefined || f.opened !== undefined || f.found !== undefined;
+    const other = facts.findIndex((f) => !f.turn && !once(f));
+    const any = facts.findIndex((f) => !once(f));
     const [out] = facts.splice([replaced, other, any].find((at) => at >= 0) ?? 0, 1);
     if (out?.turn) held.turnEnds += 1;
     else held.others += 1;
@@ -203,13 +240,18 @@ function againOf(stop: Stop | undefined): Pick<SaidBy, "again"> {
   return { again: { at: again, ...why } };
 }
 
-function wakeText({ stops, facts, turnEnds, others }: Held, now: number): string {
+/** Why nothing woke it for a while. */
+const spentWords = ({ at, usd }: NonNullable<Held["spent"]>, now: number) =>
+  `${timeOf(at, now)} You and your sessions had spent $${usd}, as much as the person let you in a day. No new session started and nothing woke you until the day ended or the person raised that.`;
+
+function wakeText({ stops, spent, facts, turnEnds, others }: Held, now: number): string {
   const earlier = [
     ...(turnEnds > 0 ? [counted(turnEnds, "earlier turn end")] : []),
     ...(others > 0 ? [counted(others, "other earlier fact")] : []),
   ];
   return [
     ...stops.map((stop) => stopWords(stop, now)),
+    ...(spent ? [spentWords(spent, now)] : []),
     ...facts.map((f) => `${timeOf(f.at, now)} ${f.text}`),
     ...(earlier.length > 0 ? [`and ${earlier.join(" and ")}`] : []),
   ].join("\n");
@@ -231,8 +273,13 @@ export class Wakes {
   #unfinished = new Set<string>();
   /** What the last merge forecast found for each coordinator, by what conflicts and in which files. */
   #clashes = new Map<string, ReadonlySet<string>>();
-  /** The sessions of coordinators that stopped: when, and how far each was, in the window's words. */
-  #stopped = new Map<string, { at: number; left: Promise<string>; cut: boolean }>();
+  /** The sessions whose coordinator heard, or knew at the launch, that they ran as many turns as it may write to them in. */
+  #ranOut = new Set<string>();
+  /**
+   * The sessions of coordinators that stopped: when, and how far each was, in the window's words. One that `rested` was
+   * between two turns when MoonVane closed, and couldn't start at the launch.
+   */
+  #stopped = new Map<string, { at: number; left: Promise<string>; cut: boolean; rested?: boolean }>();
 
   constructor(deps: WakesDeps) {
     this.#deps = deps;
@@ -252,7 +299,7 @@ export class Wakes {
       // It can go on with the work of a coordinator's session, in that one's worktree.
       const by = this.#sessions()
         ?.list()
-        .find((s) => s.cwd === session.cwd && s.startedBy !== undefined)?.startedBy;
+        .find((s) => s.cwd === session.cwd && s.startedBy !== undefined && s.state !== "queued")?.startedBy;
       if (by !== undefined) this.#unfinished.add(by);
     }
   }
@@ -329,7 +376,7 @@ export class Wakes {
       ({ clash }, i) =>
         clash === undefined || (now?.has(clash) && !held.facts.some((f, j) => j > i && f.clash === clash)),
     );
-    if (held.facts.length === 0) held.due = false;
+    if (!held.facts.some(wakes)) held.due = false;
   }
 
   /** What the sessions of coordinator `id` would conflict with now, each pair once: the text, by what conflicts where. */
@@ -405,6 +452,122 @@ export class Wakes {
     return `Every session you started is done, with all of its work committed. ${waits} to be pushed, which only the person does.`;
   }
 
+  /** A session that waited in the queue started at its turn, or couldn't and why. */
+  leftQueue(id: string, error?: string): void {
+    const session = this.#session(id);
+    if (session?.startedBy === undefined) return;
+    if (error === undefined) this.#note(session, session.startedBy, "started", `${LEFT_QUEUE}.`);
+    else
+      this.#note(
+        session,
+        session.startedBy,
+        "couldn't start",
+        `couldn't start at its turn in the queue: ${quote(error)}. Only the person can try again.`,
+      );
+  }
+
+  /** What coordinators are held to changed: they are told of a limit that is reached, and woken where one no longer is. */
+  limitsChanged(now: Limits, before: Limits): void {
+    const paused = pausedBy(now);
+    if (paused && !pausedBy(before)) this.#windowReached(paused);
+    const list = this.#sessions()?.list() ?? [];
+    for (const s of list) if (s.startedBy !== undefined) this.#countTurns(s, s.startedBy);
+    for (const { id } of list.filter((s) => s.coordinator)) {
+      const usd = spentUpBy(list, id, now);
+      if (usd !== null && spentUpBy(list, id, before) === null) this.#heldFor(id).spent = { at: Date.now(), usd };
+      this.#wake(id);
+    }
+  }
+
+  /** Tells coordinator `by`, once, that `session` ran as many turns as it may write to it in. */
+  #countTurns(session: SessionInfo, by: string): void {
+    const { id, turns = 0, done } = session;
+    const limits = this.#deps.limits();
+    if (!atItsLimit(session, limits)) this.#ranOut.delete(id);
+    // Of one that hasn't run since the launch it may have heard so before that.
+    else if (!done && this.#seen.has(id) && !this.#ranOut.has(id)) {
+      this.#ranOut.add(id);
+      const text = `has run ${counted(turns, "turn")}: the person lets you write to a session only until it has run ${limits.turns}, so nothing more of yours goes to it. They still can.`;
+      this.#note(session, by, `reached ${turns} turns`, text, { ranOut: true });
+    }
+  }
+
+  /** The plan's 5-hour window lets no new session start: each coordinator whose work isn't done hears so. */
+  #windowReached({ used, resetsAt }: { used: number; resetsAt: number }): void {
+    const now = Date.now();
+    for (const { id, coordinator } of this.#sessions()?.list() ?? [])
+      if (coordinator && this.#its(id).some((s) => !s.done))
+        this.#hold(id, {
+          ...{ at: now, paused: true },
+          headline: `the 5-hour window reached ${used}%`,
+          text: `The 5-hour window is at ${used}%: no new session starts until ${timeOf(resetsAt, now)}. The running ones go on, and only the person can lift that.`,
+        });
+  }
+
+  /**
+   * MoonVane opened with the sessions it had when it quit at `quitAt`, or null when it ended without a quit, and each of
+   * them runs or couldn't. Tells each coordinator whose work isn't done, with the sessions that cut off or left stopped.
+   */
+  async opened(quitAt: number | null): Promise<void> {
+    const at = Date.now();
+    const closed = quitAt === null ? {} : { closedAt: quitAt };
+    const text =
+      quitAt === null
+        ? "MoonVane opened. It had ended without a quit, as after a crash or a restart of the machine, so it isn't known since when it was closed."
+        : `MoonVane opened. The person had quit it at ${timeOf(quitAt, at)}, so it was closed for ${lasted(at - quitAt)}.`;
+    const list = this.#sessions()?.list() ?? [];
+    const waiting = list.filter((s) => s.coordinator && this.#its(s.id).some((one) => !one.done));
+    await Promise.all(
+      waiting.map(async ({ id }) => {
+        const its = list.filter((s) => s.startedBy === id && !s.done && s.state !== "queued");
+        const found = await Promise.all(its.map((s) => this.#foundFact(s, at, quitAt ?? at)));
+        const held = this.#heldFor(id);
+        const headline = quitAt === null ? "MoonVane opened. It had ended without a quit" : "MoonVane opened";
+        // It is why the rest is told now, and this doesn't wait for more to come.
+        held.facts.unshift({ at, headline, text, opened: closed }, ...found.flatMap((fact) => fact ?? []));
+        held.due = true;
+        this.#wake(id);
+      }),
+    );
+  }
+
+  /**
+   * That a session couldn't start again, or that MoonVane closed, at `closedAt` as far as it knows, in the middle of its
+   * turn; null when neither is so.
+   */
+  async #foundFact(session: SessionInfo, at: number, closedAt: number): Promise<Fact | null> {
+    const { id, state, error } = session;
+    const sessions = this.#sessions();
+    const claude = sessions?.claudeSession(id) ?? null;
+    const wasCut = () => sessions?.wasCut(id) === true;
+    /** One that has stopped since is told as that. */
+    const waits = () => {
+      const now = this.#session(id);
+      return now?.state === "running" && now.stoppedAt === undefined && wasCut();
+    };
+    const link = this.#linkTo(id, this.#deps.nameOf(id));
+    const name = shortName(this.#deps.nameOf(id));
+    if (state === "stopped" && error !== undefined) {
+      const before = wasCut() ? " It was cut off in the middle of a turn when MoonVane closed." : "";
+      const text = `${link} couldn't start again: ${quote(error)}. Only the person can start it again.${before}`;
+      const found = () => this.#session(id)?.state === "stopped";
+      // Started again by you, it goes on as one that stopped while MoonVane ran does, unless it was between two turns.
+      this.#stopped.set(id, { at: closedAt, left: this.#leftIn(session), cut: wasCut(), rested: !wasCut() });
+      return { at, headline: `${name} couldn't start again`, text, session: id, found };
+    }
+    // Without a conversation it starts with its brief, by itself.
+    if (claude === null || !waits()) return null;
+    const tool = await this.#read(id, this.#deps.lastTool(claude));
+    // Read only now: what it is about is read at a launch too.
+    const task = this.#session(id)?.task;
+    const text = [
+      `${link} was cut off in the middle of a turn when MoonVane closed, and has done nothing since.`,
+      ...(tool ? [`The last tool it called there is ${tool}.`] : []),
+      ...(task === undefined ? [] : [`Its task: ${quote(task)}.`]),
+    ].join(" ");
+    return { at, headline: `${name} was cut off`, text, session: id, found: waits };
+  }
+
   /** A session's process ended. */
   exited(id: string): void {
     this.#onWake.delete(id);
@@ -436,7 +599,8 @@ export class Wakes {
   }
 
   /** A session's process ended, or Claude Code in it: only the user starts it again, so its coordinator has to say so. */
-  async #sessionStopped({ id, cwd, turns, branch, error }: SessionInfo, by: string): Promise<void> {
+  async #sessionStopped(session: SessionInfo, by: string): Promise<void> {
+    const { id, cwd, turns, branch, error } = session;
     // One that never ran has nothing to tell: whoever started it heard why. One whose Claude Code had ended told that.
     const seen = this.#seen.get(id);
     if (!seen) return;
@@ -446,20 +610,20 @@ export class Wakes {
     const link = this.#linkTo(id, name);
     const fact: Fact = { at, headline: `${shortName(name)}'s process ended`, text: null, session: id };
     this.#hold(by, fact);
-    const ran = `${counted(turns ?? 0, "turn")} in`;
-    const left = this.#read(id, this.#deps.workLeft(cwd));
-    this.#stopped.set(id, {
-      at,
-      left: left.then((work) => (work?.files ? `${ran} · ${counted(work.files, "file")} not committed` : ran)),
-      cut: seen.worked,
-    });
-    const work = await left;
+    this.#stopped.set(id, { at, left: this.#leftIn(session), cut: seen.worked });
+    const work = await this.#read(id, this.#deps.workLeft(cwd));
     fact.text = [
-      `${link} stopped: its process ended.`,
+      `${link} ${STOPPED}.`,
       error === undefined ? "The person stopped it." : quote(error),
-      `It was ${ran};${branch ? ` its work is in ${branch.name};` : ""} ${work ? leftWords(work) : "what it left couldn't be read"}.`,
+      `It was ${ranFor(turns)};${branch ? ` its work is in ${branch.name};` : ""} ${work ? leftWords(work) : "what it left couldn't be read"}.`,
     ].join(" ");
     this.#wake(by);
+  }
+
+  /** How far a session was when it stopped, for the line the window says under that it was started again. */
+  async #leftIn({ id, cwd, turns }: SessionInfo): Promise<string> {
+    const work = await this.#read(id, this.#deps.workLeft(cwd));
+    return work?.files ? `${ranFor(turns)} · ${counted(work.files, "file")} not committed` : ranFor(turns);
   }
 
   /** The user started a session of a coordinator's again. It is told, unless it hasn't begun: then it gets its brief. */
@@ -468,10 +632,17 @@ export class Wakes {
     if (!stop) return;
     this.#stopped.delete(id);
     const again = Date.now();
-    if (this.#sessions()?.claudeSession(id) == null) return;
+    const session = this.#session(id);
+    if (session?.startedBy !== undefined) {
+      const name = this.#deps.nameOf(id);
+      this.#hold(session.startedBy, {
+        ...{ at: again, headline: `${shortName(name)} runs again`, session: id, aside: true },
+        text: `${this.#linkTo(id, name)} ${RUNS_AGAIN}.`,
+      });
+    }
+    if (stop.rested || this.#sessions()?.claudeSession(id) == null) return;
     // It is told right now to do nothing more on a message you took back, and this would have it go on.
-    const link = this.#session(id)?.link;
-    if (this.#deps.words.tookBack((d) => d.session === link && d.back.told === "waits").length > 0) return;
+    if (this.#deps.words.tookBack((d) => d.session === session?.link && d.back.told === "waits").length > 0) return;
     const text = `You were stopped at ${timeOf(stop.at, again)} and started again at ${timeOf(again, again)}. Check what was left uncommitted before you go on.`;
     const left = await stop.left;
     const how = { at: again, left, ...(stop.cut ? { cut: true as const } : {}) };
@@ -488,7 +659,12 @@ export class Wakes {
       this.#onWake.add(id);
     } else if (msg.type === "idle" || msg.type === "sent") this.#onWake.delete(id);
     if (msg.type === "idle") this.#hadWake(id);
-    if (msg.type === "ready") this.tookBack(id);
+    if (msg.type === "ready") {
+      this.tookBack(id);
+      // Nothing woke it since, so what it was to be told of that before a quit it never heard.
+      const usd = spentUpBy(this.#sessions()?.list() ?? [], id, this.#deps.limits());
+      if (usd !== null) this.#heldFor(id).spent ??= { at: Date.now(), usd };
+    }
     // What may have been in the way of a wake is gone.
     if (["ready", "session", "idle", "card-closed"].includes(msg.type)) this.#wake(id);
   }
@@ -506,6 +682,9 @@ export class Wakes {
       void this.#startedAgain(session.id);
     }
     if (msg.type === "failed" && msg.gone) void this.#sessionStopped(session, by);
+    // What was so at the last launch is no news.
+    if (msg.type === "ready" && atItsLimit(session, this.#deps.limits())) this.#ranOut.add(session.id);
+    if (msg.type === "turn") this.#countTurns(session, by);
     const seen = this.#seen.get(session.id);
     if (!seen) return;
     if (msg.type === "work") {
@@ -517,7 +696,7 @@ export class Wakes {
       seen.worked = false;
       void this.#turnEnded(session, by, seen.done);
     } else if (msg.type === "sent") {
-      this.#note(session, by, "took up your reply", `got a message from the person: ${quote(msg.text)}`);
+      this.#note(session, by, "took up your reply", `${GOT_MESSAGE}: ${quote(msg.text)}`);
     } else if (msg.type === "report") this.#note(session, by, "reported", `reported: ${reportWords(msg)}`);
     else this.#heardAsk(session, by, seen, msg);
   }
@@ -527,30 +706,31 @@ export class Wakes {
     // A surface comes again each time Claude changes it.
     if (ask && !seen.open.has(ask.id)) {
       seen.open.add(ask.id);
-      const put = `put up ${KINDS[ask.kind]}`;
+      const put = `${PUT_UP} ${KINDS[ask.kind]}`;
       this.#note(session, by, put, `${put} for the person: ${askWords(ask)}`);
     }
     if (msg.type !== "card-closed" && msg.type !== "screen-closed" && msg.type !== "surface-closed") return;
     seen.open.delete(msg.id);
     const answer = answerIn(msg);
-    if (answer !== null) this.#note(session, by, "got your answer", `got the person's answer to its card: ${answer}`);
+    if (answer !== null) this.#note(session, by, "got your answer", `${GOT_ANSWER}: ${answer}`);
   }
 
   /** A fact about `session` for coordinator `by`: `what` as the window says it, `text` as the coordinator reads it. */
-  #note(session: SessionInfo, by: string, what: string, text: string): void {
+  #note(session: SessionInfo, by: string, what: string, text: string, more: Pick<Fact, "ranOut"> = {}): void {
     const name = this.#deps.nameOf(session.id);
     this.#hold(by, {
       at: Date.now(),
       headline: `${shortName(name)} ${what}`,
       text: `${this.#linkTo(session.id, name)} ${text}`,
       session: session.id,
+      ...more,
     });
   }
 
   /** Its turn ended, with `done` when Claude said the work is finished: what it says and left is read right away. */
   async #turnEnded({ id, cwd }: SessionInfo, by: string, done: boolean): Promise<void> {
     const name = this.#deps.nameOf(id);
-    const what = done ? "reported that it is done" : "ended a turn";
+    const what = done ? IS_DONE : ENDED;
     // Before the read: the session may be archived meanwhile.
     const link = this.#linkTo(id, name);
     const at = Date.now();
@@ -572,7 +752,7 @@ export class Wakes {
     const asks = !done && asked !== undefined;
     if (asks) fact.headline += " with a question";
     fact.text = [
-      asks ? `${link} ${what} with a question in its chat: ${quote(asked.question)}.` : `${link} ${what}.`,
+      asks ? `${link} ${ENDED_ASKING}: ${quote(asked.question)}.` : `${link} ${what}.`,
       ...(work === null ? [] : [work]),
       ...(task === undefined ? [] : [`Its task: ${quote(task)}.`]),
       answer,
@@ -609,7 +789,7 @@ export class Wakes {
 
   #hold(coordinator: string, fact: Fact): void {
     const held = this.#heldFor(coordinator);
-    if (held.facts.length === 0) {
+    if (!fact.aside && !held.facts.some(wakes)) {
       setTimeout(() => {
         held.due = true;
         this.#wake(coordinator);
@@ -627,6 +807,7 @@ export class Wakes {
     if (!back) return;
     const since = this.#heldFor(id);
     since.stops.unshift(...back.stops);
+    if (back.spent) since.spent ??= back.spent;
     since.facts.unshift(...back.facts);
     since.turnEnds += back.turnEnds;
     since.others += back.others;
@@ -634,30 +815,47 @@ export class Wakes {
     sumUp(since);
   }
 
+  /** Leaves out of what is held for a coordinator what is no longer so. */
+  #dropOver(id: string, held: Held): void {
+    const allDone = held.facts.find((f) => f.allDone);
+    if (allDone && this.#allDone(id)) allDone.text = this.#allDoneWords(id);
+    // One works, stopped or changed a file since: that all are done is told once it is so again.
+    else if (allDone) {
+      held.facts = held.facts.filter((f) => f !== allDone);
+      this.#unfinished.add(id);
+    }
+    // The window reset, or the user raised the share.
+    if (!pausedBy(this.#deps.limits())) held.facts = held.facts.filter((f) => !f.paused);
+    // You sent it on or started it again yourself, or closed it.
+    held.facts = held.facts.filter((f) => f.found?.() ?? true);
+    // The user lets it write to that session for longer.
+    held.facts = held.facts.filter((f) => !f.ranOut || this.#ranOut.has(f.session ?? ""));
+    if (!held.facts.some(wakes)) held.due = false;
+  }
+
   /** Says what is held for a coordinator, once it is due and read, and the coordinator could take it at once. */
   #wake(id: string): void {
     this.#dropGone(id);
     const held = this.#held.get(id);
-    const allDone = held?.facts.find((f) => f.allDone);
-    if (allDone && this.#allDone(id)) allDone.text = this.#allDoneWords(id);
-    // One works, stopped or changed a file since: that all are done is told once it is so again.
-    else if (held && allDone) {
-      held.facts = held.facts.filter((f) => f !== allDone);
-      this.#unfinished.add(id);
-      if (held.facts.length === 0) held.due = false;
-    }
-    const [first] = held?.facts ?? [];
+    if (held) this.#dropOver(id, held);
+    const first = held?.facts.find(wakes);
     if (!held?.due || !first || held.facts.some((f) => f.text === null)) return;
     const sessions = this.#sessions();
     const session = this.#session(id);
     if (session?.state !== "running" || session.stoppedAt !== undefined || sessions?.working(id) !== false) return;
     if (this.#sent.has(id) || this.#deps.cardWaits(id)) return;
-    const more = held.facts.length - 1 + held.turnEnds + held.others;
+    // Until the day ends or the user raises that. What they write to it isn't held back.
+    if (spentUpBy(sessions.list(), id, this.#deps.limits()) !== null) return;
+    const opened = held.facts.find((f) => f.opened);
+    // How it found a session is part of what that says.
+    const told = held.facts.filter((f) => !opened || !f.found).length;
+    const more = told - 1 + held.turnEnds + held.others;
     // A conflict shows at a turn's end, so it would always stand behind that, and it is what may need the user.
-    const lead = held.facts.find((f) => f.clash !== undefined) ?? first;
-    const wake = { at: lead.at, headline: lead.headline, more };
+    const lead = opened ?? held.facts.find((f) => f.clash !== undefined) ?? first;
+    const sent = Date.now();
+    const wake = { at: lead.at, headline: lead.headline, more, sent, ...lead.opened };
     const by: SaidBy = { who: "moonvane", label: "wake", wake, ...againOf(held.stops.at(-1)) };
-    if (!sessions.say(id, wakeText(held, Date.now()), by)) return;
+    if (!sessions.say(id, wakeText(held, sent), by)) return;
     this.#held.delete(id);
     this.#sent.set(id, held);
   }

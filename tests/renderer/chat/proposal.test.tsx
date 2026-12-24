@@ -67,10 +67,45 @@ describe("a coordinator's proposal", () => {
     expect(band.textContent).toContain("The coordinator is waiting for you");
     expect(band.textContent).toContain("Each gets a worktree of its own under");
     expect(band.textContent).toContain("in Accept edits mode on your default model, as you picked.");
+    expect(band.textContent).not.toContain("queue");
     expect([...band.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
       "Edit a briefE",
       "Start 2 sessions⌘↵",
     ]);
+  });
+
+  it("says that more than may run at a time wait in a queue", () => {
+    chat(proposal({ atATime: 3 }));
+    expect(screen.getByText(/3 sessions run at a time\. One without a free place waits in a queue\.$/)).toBeTruthy();
+    cleanup();
+    chat(proposal({ atATime: 1 }));
+    expect(screen.getByText(/One session runs at a time\./)).toBeTruthy();
+  });
+
+  it("says until when they wait while the 5-hour window lets no new session start", () => {
+    const waitsUntil = new Date().setHours(15, 0, 0, 0);
+    const at = new Date(waitsUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    chat(proposal({ waitsUntil }));
+    expect(
+      screen.getByText(
+        (words) =>
+          words.includes(`No new session starts until the 5-hour window resets at ${at}, so they wait in a queue.`),
+        { selector: "p" },
+      ),
+    ).toBeTruthy();
+  });
+
+  it("says that they wait for a new day once its dollars are spent, and all they wait for in one order", () => {
+    const terms = () => document.querySelector(".kd-proposal-terms")?.textContent;
+    chat(proposal({ spentToday: 30 }));
+    expect(terms()).toMatch(
+      /No new session starts until the day ends, as \$30 is spent today, so they wait in a queue\.$/,
+    );
+    cleanup();
+    chat(proposal({ atATime: 3, spentToday: 30, waitsUntil: new Date().setHours(15, 0, 0, 0) }));
+    expect(terms()).toMatch(
+      /3 sessions run at a time\. .+ until the day ends, as \$30 is spent today, and the 5-hour window resets at .+, so they wait in a queue\.$/,
+    );
   });
 
   it("starts with ⌘↵ from anywhere, once, and only in the shown session", () => {
