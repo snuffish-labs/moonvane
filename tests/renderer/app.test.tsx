@@ -522,12 +522,15 @@ describe("a coordinator's tabs", () => {
 
   it("go between its conversation and its Rules with a click or the arrows, and keep focus on the tab", async () => {
     await onRules();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Conversation", "Rules"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Conversation", "Notes", "Rules"]);
     expect(box()).toBeNull();
     expect(screen.queryByRole("region", { name: "Overview" })?.closest("[hidden]")).not.toBeNull();
     tab("Rules").focus();
     await press("ArrowLeft");
     expect(rules()).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("tabpanel", { name: "Notes" })).not.toBeNull());
+    expect(box()).toBeNull();
+    await press("ArrowLeft");
     expect(box()).not.toBeNull();
     expect(document.activeElement).toBe(tab("Conversation"));
     await press("End");
@@ -559,6 +562,18 @@ describe("a coordinator's tabs", () => {
     expect(shownTab()).toBe("Conversation");
     await act(async () => void fireEvent.click(tab("Rules")));
     await waitFor(() => expect(field().value).toBe("Go on after"));
+  });
+
+  it("keep the note you were typing while you look at another tab", async () => {
+    await onRules();
+    await act(async () => void fireEvent.click(tab("Notes")));
+    const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note" });
+    await waitFor(() => expect(screen.queryByRole("tabpanel", { name: "Notes" })).not.toBeNull());
+    await press("n");
+    fireEvent.change(field(), { target: { value: "It takes 4" } });
+    await act(async () => void fireEvent.click(tab("Rules")));
+    await act(async () => void fireEvent.click(tab("Notes")));
+    await waitFor(() => expect(field().value).toBe("It takes 4"));
   });
 
   it("leave you on Rules when a card arrives, and don't answer it from there", async () => {

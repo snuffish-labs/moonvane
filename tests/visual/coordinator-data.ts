@@ -850,6 +850,23 @@ export function itsRules(): BridgeData {
   return { ...takenBack(), rules: { "2": rules } };
 }
 
+/** What two of its sessions learned (board CO-notes). */
+export function itsNotes(): BridgeData {
+  const lockfile = {
+    ...{ id: "lockfile", from: "#4220 Dependency upgrade", at: clockAt(11, 5) },
+    text: "The install fails on the old lockfile after the upgrade. Make a new one.",
+  };
+  const minutes = {
+    ...{ id: "minutes", from: "#4211 Date filter", at: clockAt(9, 50) },
+    text: "The full test run takes 4 minutes. Run the reports tests alone while you work.",
+  };
+  const subjects = [
+    { name: "Build and install", notes: [lockfile] },
+    { name: "Reports", notes: [minutes] },
+  ];
+  return { ...decidedAlone(), notes: { "2": { subjects, unread: [] } } };
+}
+
 /** You took back what #4220 was told, after it had made a commit on it (boards CO-taken-back and CO-session-taken-back). */
 export function takenBack(): BridgeData {
   const at = clockAt(12, 12);

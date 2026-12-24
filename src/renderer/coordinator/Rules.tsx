@@ -214,7 +214,7 @@ function Itself({ coordinator }: { coordinator: SessionSnapshot }) {
           {MODES.find((m) => m.value === mode)?.label ?? "Default mode"} · {startsOn}
         </Badge>
       </Row>
-      <Row title="Its tools" subtitle="sessions · no files, no shell" />
+      <Row title="Its tools" subtitle="sessions and notes · no files, no shell" />
     </Card>
   );
 }

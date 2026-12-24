@@ -32,6 +32,11 @@ sending to the page, which listens with `on`.
 | `coordinator:rules-changed` | push | `rules.on(id, fn, onError)` | The same again after each change, by the coordinator's session. |
 | `coordinator:add-rule` | ask | `rules.add(id, text)` | Adds a standing rule for the repository of coordinator `id`. Rejects with why a text can't be one. Only the window may ask it; no coordinator has a tool for it. |
 | `coordinator:remove-rule` | ask | `rules.remove(id, rule)` | Removes one. Only the window may ask it; no coordinator has a tool for it. |
+| `coordinator:notes` | ask | `notes.on(id, fn, onError)` | The notes of coordinator `id`'s repository, once, as `fn` subscribes, read from their files as they are then: by subject, each with the session it came from and when, and the files that can't be read. |
+| `coordinator:notes-changed` | push | `notes.on(id, fn, onError)` | The same again after each change of MoonVane's, by the coordinator's session. |
+| `coordinator:add-note` | ask | `notes.add(id, subject, text)` | Writes a note of yours. Rejects with why it can't be one. |
+| `coordinator:edit-note` | ask | `notes.edit(id, note, text)` | Rewords one. Rejects when its line has changed since. Only the window may ask it; no coordinator has a tool for it. |
+| `coordinator:remove-note` | ask | `notes.remove(id, note)` | Removes one. Only the window may ask it; no coordinator has a tool for it. |
 | `session:folder` | ask | `folderOf(id)` | What an empty session shows of its folder: the branch, the uncommitted files, how many earlier sessions it has (not the archived ones or those open now), the last one's result and how it ended, and why git or the sessions couldn't be read. |
 | `workspaces:list` | ask | `workspaces.on(fn)` | The sidebar's workspaces, once, as `fn` subscribes ([decision 0026](../decisions/0026-workspaces.md)). |
 | `workspaces:changed` | push | `workspaces.on(fn)` | The workspaces again after each change. |

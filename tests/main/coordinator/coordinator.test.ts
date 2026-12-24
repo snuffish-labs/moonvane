@@ -91,7 +91,7 @@ function setup() {
   );
   const conversation = vi.fn(async () => said);
   const worktrees = new Worktrees(join(root, "worktrees"));
-  const notes = new Notes(join(root, "coordinator-notes"));
+  const notes = new Notes(join(root, "coordinator-notes"), () => undefined);
   const coordinators: Coordinators = new Coordinators({
     notes,
     sessions: () => sessions,
@@ -542,6 +542,23 @@ describe("a coordinator's notes", () => {
     ]);
     const yours = await s.sessions.start(s.web, null, null, "Yours");
     expect(s.forked.get(yours)?.posted).toEqual([]);
+  });
+
+  it("are the window's to add to, reword and remove from, for a coordinator's own repository", async () => {
+    const s = await noting();
+    s.coordinators.addNote(s.id, "Reports", "It takes 4 minutes.");
+    const [reports] = s.coordinators.notes(s.id).subjects;
+    expect(reports).toMatchObject({ name: "Reports", notes: [{ text: "It takes 4 minutes.", from: null }] });
+    s.coordinators.editNote(s.id, reports?.notes[0]?.id ?? "", "It takes 5 minutes.");
+    const other = await s.coordinators.start(repo("shop-api"), PICKS);
+    expect(s.coordinators.notes(other).subjects).toEqual([]);
+    const id = s.coordinators.notes(s.id).subjects[0]?.notes[0]?.id ?? "";
+    expect(() => s.coordinators.removeNote(other, id)).toThrow("That note isn't there any more");
+    // Nor has a session a page of notes.
+    expect(() => s.coordinators.addNote(s.own, "Reports", "More.")).toThrow("Only a coordinator has these tools.");
+    expect(s.notes.of(s.web).subjects).toMatchObject([{ notes: [{ text: "It takes 5 minutes." }] }]);
+    s.coordinators.removeNote(s.id, id);
+    expect(s.coordinators.notes(s.id)).toEqual({ subjects: [], unread: [] });
   });
 
   it("say which of their files can't be read", async () => {

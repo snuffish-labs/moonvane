@@ -1,0 +1,9 @@
+/* A note is one line however long, so its field grows with it. */
+.kd-coordinator-page .kd-surf-field textarea {
+  field-sizing: content;
+  resize: none;
+}
+.kd-notes-do {
+  display: flex;
+  gap: var(--space-2);
+}

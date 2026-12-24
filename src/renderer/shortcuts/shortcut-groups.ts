@@ -137,6 +137,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         },
         { keys: "U", name: "Take back what a coordinator decided last without you" },
         { keys: "A", name: "Add a standing rule, on a coordinator's Rules" },
+        { keys: "E", name: "Edit the note you are on, on a coordinator's Notes" },
+        { keys: "N", name: "Write a note, on a coordinator's Notes" },
         ...of(SESSION_GROUPS),
       ],
     },

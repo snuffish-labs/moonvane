@@ -193,7 +193,7 @@ function launch() {
     ...about,
     worktrees: new Worktrees(join(root, "worktrees")),
     words,
-    notes: new Notes(join(root, "coordinator-notes")),
+    notes: new Notes(join(root, "coordinator-notes"), () => undefined),
     tookBack: (id) => wakes.tookBack(id),
     failed,
   });

@@ -62,6 +62,11 @@ const COORDINATOR_TAKE_BACK = "coordinator:take-back";
 const COORDINATOR_RULES = "coordinator:rules";
 const COORDINATOR_ADD_RULE = "coordinator:add-rule";
 const COORDINATOR_REMOVE_RULE = "coordinator:remove-rule";
+/** The notes of a coordinator's repository, and what the user writes, rewords and removes there (main.ts pushes the changes). */
+const COORDINATOR_NOTES = "coordinator:notes";
+const COORDINATOR_ADD_NOTE = "coordinator:add-note";
+const COORDINATOR_EDIT_NOTE = "coordinator:edit-note";
+const COORDINATOR_REMOVE_NOTE = "coordinator:remove-note";
 const GONE = "Pull request no longer in your inbox";
 /** The sidebar's workspaces (plan M8). */
 const WORKSPACES_LIST = "workspaces:list";
@@ -222,7 +227,8 @@ export interface MainSessionsDeps<
   fromPanel: (e: HandleEvent) => boolean;
   makeChannel: () => { port1: Port; port2: Port };
   sessions: Sessions;
-  coordinators: Pick<Coordinators, "of" | "start" | "takeBack" | "rules" | "addRule" | "removeRule">;
+  coordinators: Pick<Coordinators, "of" | "start" | "takeBack" | "rules" | "addRule" | "removeRule"> &
+    Pick<Coordinators, "notes" | "addNote" | "editNote" | "removeNote">;
   words: Pick<Words, "decided">;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "resize" | "even">;
@@ -504,6 +510,22 @@ export function serveSessions<
     const { id, rule } = recordOf(arg);
     if (typeof rule !== "string") throw new Error("A rule's id must be a string");
     coordinators.removeRule(idOf(id), rule);
+  });
+  handle(COORDINATOR_NOTES, (id) => coordinators.notes(idOf(id)));
+  handle(COORDINATOR_ADD_NOTE, (arg) => {
+    const { id, subject, text } = recordOf(arg);
+    if (typeof subject !== "string" || typeof text !== "string") throw new Error("A note must be a string");
+    coordinators.addNote(idOf(id), subject, text);
+  });
+  handle(COORDINATOR_EDIT_NOTE, (arg) => {
+    const { id, note, text } = recordOf(arg);
+    if (typeof note !== "string" || typeof text !== "string") throw new Error("A note must be a string");
+    coordinators.editNote(idOf(id), note, text);
+  });
+  handle(COORDINATOR_REMOVE_NOTE, (arg) => {
+    const { id, note } = recordOf(arg);
+    if (typeof note !== "string") throw new Error("A note's id must be a string");
+    coordinators.removeNote(idOf(id), note);
   });
   handle(SESSION_FOLDER, async (id) => {
     const session = listed(id);

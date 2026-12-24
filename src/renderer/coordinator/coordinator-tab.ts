@@ -9,8 +9,15 @@ import type { SessionSnapshot } from "../session/session-views.js";
 import { useUncovered } from "../window/maximize.js";
 
 /** In the order they stand in. */
-export const COORDINATOR_TABS = ["Conversation", "Rules"] as const;
+export const COORDINATOR_TABS = ["Conversation", "Notes", "Rules"] as const;
 export type CoordinatorTab = (typeof COORDINATOR_TABS)[number];
+
+/** What you began to type on the Notes page; null for what you didn't. */
+export type NoteDrafts = {
+  added: { subject: string; text: string } | null;
+  edited: { note: string; text: string } | null;
+};
+const NO_NOTES: NoteDrafts = { added: null, edited: null };
 
 /**
  * The tab shown of the session `shown`, when it is a coordinator: its conversation, until you pick another. Whatever
@@ -26,6 +33,8 @@ export function useCoordinatorTab(
   const [open, setOpen] = useState<{ id: string; tab: CoordinatorTab } | null>(null);
   /** A rule you began to type, by the coordinator's session: it waits there while you look at something else. */
   const [drafts, setDrafts] = useState<Readonly<Record<string, string | null>>>({});
+  /** The same of its notes. */
+  const [notes, setNotes] = useState<Readonly<Record<string, NoteDrafts>>>({});
   const id = shown?.info.id;
   // What a start asks of you, such as a folder's trust, is in the conversation.
   const starting = shown?.starting === true;
@@ -50,6 +59,11 @@ export function useCoordinatorTab(
     (text: string | null) => id !== undefined && setDrafts((all) => ({ ...all, [id]: text })),
     [id],
   );
+  const draftNote = useCallback(
+    (part: Partial<NoteDrafts>) =>
+      id !== undefined && setNotes((all) => ({ ...all, [id]: { ...(all[id] ?? NO_NOTES), ...part } })),
+    [id],
+  );
   return {
     tab,
     onPage,
@@ -58,5 +72,7 @@ export function useCoordinatorTab(
     show: (next: CoordinatorTab) => setOpen(id === undefined ? null : { id, tab: next }),
     draft: (id === undefined ? null : drafts[id]) ?? null,
     setDraft,
+    notes: (id === undefined ? undefined : notes[id]) ?? NO_NOTES,
+    draftNote,
   };
 }

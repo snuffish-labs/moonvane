@@ -99,7 +99,7 @@ async function launch() {
   const reads = {
     ...{ sessions: () => sessions, nameOf: (id: string) => id, cardWaits: () => false, conversation: async () => [] },
     ...{ words, failed },
-    notes: new Notes(join(root, "coordinator-notes")),
+    notes: new Notes(join(root, "coordinator-notes"), () => undefined),
   };
   const coordinators: Coordinators = new Coordinators({
     ...reads,

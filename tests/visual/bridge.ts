@@ -41,6 +41,7 @@ import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { DecidedBy } from "../../src/shared/decided.js";
 import type { MoonVaneBridge, PastSession } from "../../src/shared/ipc.js";
+import type { RepositoryNotes } from "../../src/shared/notes.js";
 import type { Rules } from "../../src/shared/rules.js";
 import type { Settings } from "../../src/shared/settings.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
@@ -116,6 +117,8 @@ export type BridgeData = {
   decided?: DecidedBy;
   /** What each coordinator may decide without you, by its session's id; nothing without it. */
   rules?: Record<string, Rules>;
+  /** The notes each coordinator sees, by its session's id; none without it. */
+  notes?: Record<string, RepositoryNotes>;
   /** What an empty session shows of its folder; without, no git and no earlier session. */
   folder?: SessionFolder;
   /** The handoff main writes for any session; without one, Hand off is refused. */
@@ -252,6 +255,15 @@ export function installBridge(data: BridgeData): void {
         return () => {};
       },
       add: refused,
+      remove: refused,
+    },
+    notes: {
+      on: (id, fn) => {
+        fn(data.notes?.[id] ?? { subjects: [], unread: [] });
+        return () => {};
+      },
+      add: refused,
+      edit: refused,
       remove: refused,
     },
     worksIn: async () => data.worksIn ?? { branch: null, remote: null },

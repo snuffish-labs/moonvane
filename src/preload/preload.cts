@@ -4,6 +4,7 @@
 import electron = require("electron");
 
 import type { MoonVaneBridge } from "../shared/ipc.js";
+import type { RepositoryNotes } from "../shared/notes.js";
 import type { Rules } from "../shared/rules.js";
 
 const { ipcRenderer, webUtils } = electron;
@@ -109,6 +110,19 @@ const bridge: MoonVaneBridge = {
       }),
     add: (id, text) => ipcRenderer.invoke("coordinator:add-rule", { id, text }),
     remove: (id, rule) => ipcRenderer.invoke("coordinator:remove-rule", { id, rule }),
+  },
+  notes: {
+    on: (id, fn, onError) =>
+      subscribe("coordinator:notes-changed", "coordinator:notes", {
+        args: [id],
+        onPush: (_of: string, notes: RepositoryNotes) => fn(notes),
+        onInitial: fn,
+        filter: (of) => of === id,
+        onError,
+      }),
+    add: (id, subject, text) => ipcRenderer.invoke("coordinator:add-note", { id, subject, text }),
+    edit: (id, note, text) => ipcRenderer.invoke("coordinator:edit-note", { id, note, text }),
+    remove: (id, note) => ipcRenderer.invoke("coordinator:remove-note", { id, note }),
   },
   folderOf: (id) => ipcRenderer.invoke("session:folder", id),
   folderAt: (cwd) => ipcRenderer.invoke("folders:read", cwd),
