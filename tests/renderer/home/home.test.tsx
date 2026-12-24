@@ -108,7 +108,7 @@ describe("home", () => {
   it("sends to the folder's coordinator while Coordinate is on, and says when the repository has one", async () => {
     const readFolder = async (cwd: string) => ({
       ...folderWith("Old work"),
-      ...(cwd === DOTFILES ? { coordinator: "dotfiles" } : {}),
+      ...(cwd === DOTFILES ? { coordinator: DOTFILES } : {}),
     });
     const { onStart } = await home({ readFolder });
     const coordinate = button("Coordinate");
@@ -305,7 +305,9 @@ describe("home", () => {
     });
 
     it("answers to a plan's number and to O for any other file, and says why a plan can't run", async () => {
-      const onRunPlan = vi.fn(async () => Promise.reject(new Error("The plan has no phases")));
+      const onRunPlan = vi.fn(async () =>
+        Promise.reject(new Error("Error invoking remote method 'plan:run': Error: The plan has no phases")),
+      );
       await home({ openPlans, onRunPlan });
       fireEvent.keyDown(await menu(), { key: "1" });
       await waitFor(() => expect(onRunPlan.mock.lastCall?.at(2)).toBe(`${KLADLER}/docs/plans/Checkout rewrite.md`));

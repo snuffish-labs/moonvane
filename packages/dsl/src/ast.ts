@@ -71,7 +71,8 @@ export type SurfaceSummary = {
   replaces?: string;
   confidence: Confidence | null;
   recommended: string | null;
-  choices: { id: string; title: string; recommended: boolean }[];
+  /** Every option; `multi` when others beside it can be picked too. */
+  choices: { id: string; title: string; recommended: boolean; multi: boolean }[];
   parts: string[];
 };
 

@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
+import { foldersOf } from "../../shared/folders.js";
 import type { MoonVaneBridge } from "../../shared/ipc.js";
 import { type Limits, shareNow } from "../../shared/limits.js";
 import type { Rules, StandingRule, WordOfYours } from "../../shared/rules.js";
@@ -28,19 +29,17 @@ import { Badge } from "../surface/Badge.js";
 import { RowWords } from "../surface/primitives.js";
 import { Empty, Problem } from "../surface/States.js";
 import { errorText } from "../window/actions.js";
-import { folderName, shortPath } from "../window/sessions.js";
+import { shortPath } from "../window/sessions.js";
 import { Card } from "./Card.js";
+import { PerFolder } from "./PerFolder.js";
 import type { RuleDraft, RuleDrafts, RuleSource } from "./rule-drafts.js";
 import "./rules.css";
 
-/** The coordinator has no tool for any of these. What its sessions send is held by their permission mode alone. */
-const ALWAYS_YOURS: { what: string; note?: string }[] = [
-  { what: "Every approval and question card" },
-  { what: "Trust for a folder, and a session's permission mode" },
-  {
-    what: "Push, merge, and anything sent to Azure DevOps or GitHub",
-    note: "The coordinator can't. Its sessions ask you as their permission mode says.",
-  },
+/** The coordinator has no tool for any of these, and its sessions ask before they send (decision 0090). */
+const ALWAYS_YOURS = [
+  "Every approval and question card",
+  "Trust for a folder, and a session's permission mode",
+  "Push, merge, and anything sent to Azure DevOps or GitHub",
 ];
 
 /** `used once`, `used 3 times`; `never` for none. */
@@ -233,8 +232,11 @@ const isFromQuestion = (d: RuleDraft): d is RuleDraft & { from: RuleSource } => 
 
 function Standing(props: {
   rules: readonly StandingRule[];
-  /** The repository's name. */
-  repository: string;
+  /** The coordinator's folder in the repository they are for, and what that is called. */
+  folder: string;
+  name: string;
+  /** `A` adds one here. */
+  keys: boolean;
   now: number;
   /** The coordinator's session, whose `drafts` these are. */
   id: string;
@@ -244,17 +246,18 @@ function Standing(props: {
   onAdd: (text: string) => Promise<void>;
   onRemove: (rule: string) => Promise<void>;
 }) {
-  const { rules, repository, now, id: coordinator, drafts, at, onAdd, onRemove } = props;
-  const kept = useSyncExternalStore(drafts.subscribe, () => drafts.of(coordinator)).drafts;
+  const { rules, folder, name, keys, now, id: coordinator, drafts, at, onAdd, onRemove } = props;
+  const all = useSyncExternalStore(drafts.subscribe, () => drafts.of(coordinator)).drafts;
+  const kept = all.filter((d) => d.folder === folder);
   const yours = kept.find((d) => d.from === null);
   const field = useRef<HTMLInputElement>(null);
   const add = useRef<HTMLButtonElement>(null);
   const [unremoved, setUnremoved] = useState<string | null>(null);
   const open = useCallback(() => {
-    flushSync(() => drafts.begin(coordinator, null, ""));
+    flushSync(() => drafts.begin(coordinator, folder, null, ""));
     field.current?.focus();
-  }, [coordinator, drafts]);
-  useSingleKey(true, "a", open);
+  }, [coordinator, folder, drafts]);
+  useSingleKey(keys, "a", open);
   const end = (key: string, how: "discarded" | "saved") => {
     drafts.end(coordinator, key, how);
     add.current?.focus();
@@ -268,7 +271,7 @@ function Standing(props: {
   const today = (at: number) => clock(at, now).day === "";
   return (
     <>
-      <Card title={`Standing rules for ${repository}`} note="stay until you remove them">
+      <Card title={`Standing rules for ${name}`} note="stay until you remove them">
         {rules.length === 0 && kept.length === 0 && (
           <Empty icon="list">None yet. A rule you add here also holds for the work you give it later.</Empty>
         )}
@@ -300,7 +303,7 @@ function Standing(props: {
       </Card>
       {unremoved && <Problem title="Couldn't remove a rule.">{unremoved}</Problem>}
       <div>
-        <Button ref={add} variant="secondary" kbd="A" onClick={open}>
+        <Button ref={add} variant="secondary" {...(keys ? { kbd: "A" } : {})} onClick={open}>
           Add a rule
         </Button>
       </div>
@@ -323,7 +326,9 @@ function Itself({ coordinator }: { coordinator: SessionSnapshot }) {
         </Row>
       )}
       <Row title="Folders">
-        <Badge>{shortPath(info.cwd)}</Badge>
+        {foldersOf(info).map((folder) => (
+          <Badge key={folder}>{shortPath(folder)}</Badge>
+        ))}
       </Row>
       <Row title="Its sessions start in">
         <Badge>
@@ -371,7 +376,7 @@ export function RulesPage(props: {
   now: number;
 }) {
   const { coordinator, source, drafts, at, limits, now } = props;
-  const { id, cwd } = coordinator.info;
+  const { id } = coordinator.info;
   const { rules, unread } = useRules(source, id);
   if (!rules && unread === null) return null;
   return (
@@ -386,18 +391,21 @@ export function RulesPage(props: {
         {rules && (
           <>
             <Words words={rules.words} now={now} />
-            <Standing
-              rules={rules.standing}
-              repository={folderName(cwd)}
-              {...{ now, id, drafts, at }}
-              onAdd={(text) => source.add(id, text)}
-              onRemove={(rule) => source.remove(id, rule)}
-            />
+            <PerFolder folders={foldersOf(coordinator.info)}>
+              {({ folder, ...place }) => (
+                <Standing
+                  rules={rules.standing.filter((rule) => rule.folder === folder)}
+                  {...{ folder, ...place, now, id, drafts, at }}
+                  onAdd={(text) => source.add(id, folder, text)}
+                  onRemove={(rule) => source.remove(id, folder, rule)}
+                />
+              )}
+            </PerFolder>
           </>
         )}
         <Card title="Always yours" note="no rule can change these">
-          {ALWAYS_YOURS.map(({ what, note }) => (
-            <Row key={what} title={what} subtitle={note} />
+          {ALWAYS_YOURS.map((what) => (
+            <Row key={what} title={what} />
           ))}
         </Card>
         {limits && <Held limits={limits} />}

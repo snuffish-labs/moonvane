@@ -80,7 +80,10 @@ In a session you have worked in:
 - While Claude works, the phase's message waits in the queue. If you delete it there, the session keeps the phase, and
   your next message starts Claude on it.
 - One session can run several phases, one after another.
-- If another open session still works on the phase, MoonVane names that session, so you can run it there.
+
+If another session still works on the phase, MoonVane starts nothing and names that session, so you can run it there.
+This goes for a new session too, since two sessions on one phase would write over each other's files. A session that
+has stopped doesn't count. To run the phase in a new one instead, archive the session that has it first.
 
 ## Write the plan file yourself
 
@@ -117,7 +120,8 @@ or Esc.
 When the plan file ticks every box of this session's phase, or Claude says the phase is done, **Phase done** shows over the
 chat's message box. MoonVane checks the phase itself rather than taking Claude's word: the plan ticks it, the last test
 run in the session passed, nothing is left uncommitted, and whether a pull request is open from the branch. A check
-that fails has a ✗. If Claude says it's done before the boxes are ticked, the card updates when they are.
+that fails has a ✗. A grey ✓ means that tests ran, but their output doesn't say how they went. If Claude says it's done
+before the boxes are ticked, the card updates when they are.
 
 ![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card over the message box with MoonVane's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done.png#gh-dark-mode-only)
 ![Phase 2 done: the plan strip with phases 1 and 2 ticked, the Phase done card over the message box with MoonVane's three checks, Write the handoff, Keep going here and Compact instead, and the Plan pane listing the five phases](images/phase-done-latte.png#gh-light-mode-only)

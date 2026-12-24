@@ -6,7 +6,7 @@ import electron = require("electron");
 import type { DrawingEnd } from "../main/app/drawing-guard.js";
 import type { MoonVaneBridge } from "../shared/ipc.js";
 import type { Landing } from "../shared/landing.js";
-import type { RepositoryNotes } from "../shared/notes.js";
+import type { FolderNotes } from "../shared/notes.js";
 import type { Rules } from "../shared/rules.js";
 
 const { ipcRenderer, webUtils } = electron;
@@ -100,6 +100,7 @@ const bridge: MoonVaneBridge = {
   look: (id) => ipcRenderer.invoke("session:look", id),
   worksIn: (id) => ipcRenderer.invoke("session:works-in", id),
   limits: (fn, onError) => subscribe("coordinator:limits-changed", "coordinator:limits", fn, onError),
+  addFolder: (id) => ipcRenderer.invoke("coordinator:add-folder", id),
   raiseForToday: () => ipcRenderer.invoke("coordinator:raise"),
   decided: (fn, onError) => subscribe("coordinator:decided-changed", "coordinator:decided", fn, onError),
   takeBack: (decision) => ipcRenderer.invoke("coordinator:take-back", decision),
@@ -112,14 +113,14 @@ const bridge: MoonVaneBridge = {
         filter: (of) => of === id,
         onError,
       }),
-    add: (id, text) => ipcRenderer.invoke("coordinator:add-rule", { id, text }),
-    remove: (id, rule) => ipcRenderer.invoke("coordinator:remove-rule", { id, rule }),
+    add: (id, folder, text) => ipcRenderer.invoke("coordinator:add-rule", { id, folder, text }),
+    remove: (id, folder, rule) => ipcRenderer.invoke("coordinator:remove-rule", { id, folder, rule }),
   },
   landing: {
     on: (id, fn, onError) =>
       subscribe("coordinator:landing-changed", "coordinator:landing", {
         args: [id],
-        onPush: (_of: string, landing: Landing) => fn(landing),
+        onPush: (_of: string, landings: Landing[]) => fn(landings),
         onInitial: fn,
         filter: (of) => of === id,
         onError,
@@ -131,14 +132,14 @@ const bridge: MoonVaneBridge = {
     on: (id, fn, onError) =>
       subscribe("coordinator:notes-changed", "coordinator:notes", {
         args: [id],
-        onPush: (_of: string, notes: RepositoryNotes) => fn(notes),
+        onPush: (_of: string, notes: FolderNotes[]) => fn(notes),
         onInitial: fn,
         filter: (of) => of === id,
         onError,
       }),
-    add: (id, subject, text) => ipcRenderer.invoke("coordinator:add-note", { id, subject, text }),
-    edit: (id, note, text) => ipcRenderer.invoke("coordinator:edit-note", { id, note, text }),
-    remove: (id, note) => ipcRenderer.invoke("coordinator:remove-note", { id, note }),
+    add: (id, folder, subject, text) => ipcRenderer.invoke("coordinator:add-note", { id, folder, subject, text }),
+    edit: (id, folder, note, text) => ipcRenderer.invoke("coordinator:edit-note", { id, folder, note, text }),
+    remove: (id, folder, note) => ipcRenderer.invoke("coordinator:remove-note", { id, folder, note }),
   },
   folderOf: (id) => ipcRenderer.invoke("session:folder", id),
   folderAt: (cwd) => ipcRenderer.invoke("folders:read", cwd),

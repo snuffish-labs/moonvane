@@ -722,10 +722,10 @@ describe.each([
     await peek.getByText("src/steps/long.ts:9000").waitFor();
     const scrolled = () => page.locator(".kd-review-diffs").evaluate((d) => d.scrollTop);
     const before = await scrolled();
-    const start = Date.now();
     await page.keyboard.press("Enter");
     await peek.locator(".kd-peek-block").first().waitFor({ state: "attached" });
-    expect(Date.now() - start).toBeLessThan(1500);
+    const linesIn = (texts: Element[]) => texts.reduce((n, t) => n + (t.textContent ?? "").split("\n").length, 0);
+    expect(await peek.locator(".kd-peek-text").evaluateAll(linesIn)).toBe(15_000);
     const inSight = () =>
       peek.locator("[data-at]").evaluate((row) => {
         const box = row.closest(".kd-peek-code")?.getBoundingClientRect();
@@ -736,6 +736,9 @@ describe.each([
     // The blocks drawn since are as tall as their text was, so nothing moved.
     await page.waitForTimeout(300);
     expect(await inSight()).toBe(true);
+    // Only the lines near those in sight are drawn one by one, which is what keeps a long file from stalling the
+    // window. Counted, not timed: a time depends on the machine.
+    expect(await peek.locator(".kd-peek-line:not([data-later])").count()).toBeLessThan(1000);
     expect(await scrolled()).toBe(before);
     expect(await focused()).toBe("Lines of src/steps/long.ts");
     expect(await cursorPlace(page)).toBe("Ln 9000, Col 1");

@@ -38,7 +38,7 @@ describe("the last test run", () => {
     ].join("\n");
     expect(lastTestRun(transcript)).toEqual({
       command: "npx vitest run tests/cart.test.ts",
-      passed: true,
+      result: "passed",
       count: 212,
       at: Date.parse(at),
     });
@@ -48,9 +48,20 @@ describe("the last test run", () => {
     expect(
       lastTestRun([call("a", "pytest -q"), result("a", "2 failed, 9 passed in 0.31s", true)].join("\n")),
     ).toMatchObject({
-      passed: false,
-      count: 9,
+      result: "failed",
+      // How many passed would read as how many failed.
+      count: null,
     });
+  });
+
+  it("says a run failed when a pipe hid its exit code but its own count has failures", () => {
+    const piped = [call("a", "npm test 2>&1 | tail -20"), result("a", "Tests  3 failed | 813 passed (816)")];
+    expect(lastTestRun(piped.join("\n"))).toMatchObject({ result: "failed", count: null });
+  });
+
+  it("says only that tests ran where their output doesn't say for sure how they went", () => {
+    const cut = [call("a", "npm test 2>&1 | tail -2"), result("a", "   Start at  15:05:57\n   Duration  7.54s")];
+    expect(lastTestRun(cut.join("\n"))).toMatchObject({ result: "ran", count: null });
   });
 
   it("is none before the session ran tests", () => {

@@ -94,6 +94,12 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* At the end, in the middle of what it is about. */
+.kd-surf-diag > .kd-button {
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+}
 /* In the middle of the first line. */
 .kd-surf-diag > .kd-surf-icon {
   height: 1lh;

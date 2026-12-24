@@ -68,6 +68,8 @@ export function sessionRule(
  */
 export class CardBroker {
   private pending = new Map<string, Pending>();
+  /** What the user allowed before Claude Code asked (`askFirst`), by tool call. */
+  private allowed = new Map<string, string>();
 
   constructor(
     private events: CardEvents,
@@ -140,9 +142,39 @@ export class CardBroker {
       return Promise.resolve({ behavior: "allow", updatedInput: input });
     }
     const agent = opts.agentID ? { agent: opts.agentID } : {};
+    const allowed = this.allowed.get(opts.toolUseID);
+    if (allowed !== undefined) {
+      this.allowed.delete(opts.toolUseID);
+      if (allowed === JSON.stringify(input)) return Promise.resolve({ behavior: "allow", updatedInput: input });
+      // A hook of the user's changed it since: they see what would run, again with nothing to remember.
+      return this.askWhole(toolName, input, opts.signal, agent);
+    }
     if (toolName === "AskUserQuestion") return this.askQuestion(input, opts.signal, agent);
     return this.askApproval(toolName, input, opts.suggestions, opts.signal, agent);
   };
+
+  /**
+   * Asks before a tool call that sends something (decision 0090), whatever the permission mode: null once the user allows
+   * it, else why not. It offers no rule, so the next one asks again. `canUseTool` then lets this one call through.
+   */
+  async askFirst(
+    toolUseId: string,
+    tool: string,
+    input: Record<string, unknown>,
+    signal: AbortSignal,
+    agent: { agent?: string },
+  ): Promise<string | null> {
+    const result = await this.askWhole(tool, input, signal, agent);
+    if (result.behavior === "deny") return result.message;
+    this.allowed.set(toolUseId, JSON.stringify(input));
+    return null;
+  }
+
+  /** An approval without a rule. A tool of an MCP server says beside its address what it does there, so it shows it all. */
+  private askWhole(tool: string, input: Record<string, unknown>, signal: AbortSignal, agent: { agent?: string }) {
+    const whole = tool.startsWith("mcp__") ? { detail: JSON.stringify(input) } : {};
+    return this.askApproval(tool, input, undefined, signal, { ...agent, ...whole });
+  }
 
   /** An approval card the app asks itself (no rule to remember): true when the user allows it. */
   async confirm(tool: string, detail: string): Promise<boolean> {
@@ -155,7 +187,7 @@ export class CardBroker {
     input: Record<string, unknown>,
     suggestions: PermissionUpdate[] | undefined,
     signal: AbortSignal,
-    agent: { agent?: string } = {},
+    more: { agent?: string; detail?: string } = {},
   ): Promise<PermissionResult> {
     const rule = sessionRule(suggestions);
     const card: ApprovalCard = {
@@ -164,7 +196,7 @@ export class CardBroker {
       tool,
       detail: approvalDetail(input),
       rule: rule?.text ?? null,
-      ...agent,
+      ...more,
     };
     return new Promise((resolve) => {
       const settle = (answer: unknown): ApprovalAnswer | null => {

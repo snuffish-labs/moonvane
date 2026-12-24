@@ -323,10 +323,17 @@ describe("cards.ts proposals", () => {
   const card: ProposalCard = {
     id: "p1",
     kind: "proposal",
-    folder: "/code/shop-web",
     mode: null,
     model: null,
-    sessions: [{ name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports/filters" }],
+    sessions: [
+      {
+        folder: "/code/shop-web",
+        name: "#4211 Date filter",
+        brief: "Fix it.",
+        branch: "lanes/4211",
+        owns: "reports/filters",
+      },
+    ],
   };
 
   it("no answer closes one: it stays, as main last changed it, until main started it", () => {

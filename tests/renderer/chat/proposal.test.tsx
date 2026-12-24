@@ -9,10 +9,22 @@ import { WaitingBand } from "../../../src/renderer/chat/WaitingBand.js";
 let made = 0;
 /** A card of its own each time: what you edited is kept by the card's id. */
 const proposal = (more: Partial<ProposalCard> = {}): ProposalCard => ({
-  ...{ id: `p${++made}`, kind: "proposal", folder: "/work/shop-web", mode: null, model: null },
+  ...{ id: `p${++made}`, kind: "proposal", mode: null, model: null },
   sessions: [
-    { name: "#4211 Date filter", brief: "Fix the date filter.", branch: "lanes/4211", owns: "reports/filters" },
-    { name: "#4215 Report export", brief: "Add a PDF export.", branch: "lanes/4215", owns: "reports/export" },
+    {
+      folder: "/work/shop-web",
+      name: "#4211 Date filter",
+      brief: "Fix the date filter.",
+      branch: "lanes/4211",
+      owns: "reports/filters",
+    },
+    {
+      folder: "/work/shop-web",
+      name: "#4215 Report export",
+      brief: "Add a PDF export.",
+      branch: "lanes/4215",
+      owns: "reports/export",
+    },
   ],
   ...more,
 });
@@ -72,6 +84,22 @@ describe("a coordinator's proposal", () => {
       "Edit a briefE",
       "Start 2 sessions⌘↵",
     ]);
+  });
+
+  it("names each folder its sessions go to, and on each row which, once there are two", () => {
+    chat(proposal());
+    expect(screen.getByRole("list").textContent).not.toContain(" · in ");
+    cleanup();
+    const [filter, report] = proposal().sessions;
+    if (!filter || !report) throw new Error("No sessions");
+    chat(proposal({ sessions: [filter, { ...report, folder: "/work/shop-api" }, filter] }));
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent?.split(" · ").at(-1))).toEqual([
+      expect.stringContaining("in /work/shop-web"),
+      expect.stringContaining("in /work/shop-api"),
+      expect.stringContaining("in /work/shop-web"),
+    ]);
+    const band = screen.getByRole("region", { name: "Start 3 sessions?" });
+    expect(band.textContent).toContain("of its own under /work/shop-web or /work/shop-api, in ");
   });
 
   it("says that more than may run at a time wait in a queue", () => {

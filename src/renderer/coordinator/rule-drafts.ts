@@ -6,6 +6,8 @@ export type RuleSource = { session: string; name: string; at: number };
 
 export type RuleDraft = {
   key: string;
+  /** The coordinator's folder in the repository it is for. */
+  folder: string;
   text: string;
   /** Null for one you began yourself, on the page. */
   from: RuleSource | null;
@@ -19,11 +21,8 @@ type Kept = {
 
 const NONE: Kept = { drafts: [], saved: [] };
 
-/** The key of the draft you began on the page: there is one at most. */
-const YOURS = "yours";
-
-/** The same session can ask the same thing again, so the time is in it. */
-export const draftKey = (from: RuleSource | null) => (from ? `${from.session}/${from.at}` : YOURS);
+/** The key of the draft from a question. The same session can ask the same thing again, so the time is in it. */
+export const draftKey = (from: RuleSource) => `${from.session}/${from.at}`;
 
 export class RuleDrafts {
   #kept: Readonly<Record<string, Kept>> = {};
@@ -37,13 +36,15 @@ export class RuleDrafts {
   of = (coordinator: string): Kept => this.#kept[coordinator] ?? NONE;
 
   /**
-   * Begins a draft with `text`, and returns its key. One from the same question that is there already stays as you left
-   * it, whatever its coordinator suggests by now.
+   * Begins a draft with `text` for the repository of `folder`, and returns its key. One from the same question that is
+   * there already stays as you left it, whatever its coordinator suggests by now. Of those you began yourself each folder
+   * has one at most, whose key is the folder.
    */
-  begin(coordinator: string, from: RuleSource | null, text: string): string {
-    const key = draftKey(from);
+  begin(coordinator: string, folder: string, from: RuleSource | null, text: string): string {
+    const key = from ? draftKey(from) : folder;
     const { drafts, saved } = this.of(coordinator);
-    if (!drafts.some((d) => d.key === key)) this.#set(coordinator, { drafts: [...drafts, { key, text, from }], saved });
+    if (!drafts.some((d) => d.key === key))
+      this.#set(coordinator, { drafts: [...drafts, { key, folder, text, from }], saved });
     return key;
   }
 
@@ -55,9 +56,10 @@ export class RuleDrafts {
   /** Takes a draft off the page, because you discarded it or `saved` it as a rule. */
   end(coordinator: string, key: string, how: "discarded" | "saved"): void {
     const { drafts, saved } = this.of(coordinator);
+    const fromQuestion = drafts.some((d) => d.key === key && d.from !== null);
     this.#set(coordinator, {
       drafts: drafts.filter((d) => d.key !== key),
-      saved: how === "saved" && key !== YOURS ? [...saved, key] : saved,
+      saved: how === "saved" && fromQuestion ? [...saved, key] : saved,
     });
   }
 

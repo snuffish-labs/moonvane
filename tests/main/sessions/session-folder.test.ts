@@ -133,17 +133,20 @@ describe("worksIn", () => {
   });
 
   it("reads the folder's branch and its origin, which it may not have", async () => {
-    expect(await worksIn(root)).toEqual({ branch: null, remote: null });
+    expect(await worksIn(root)).toEqual({ folder: root, branch: null, remote: null });
     git("init", "-q", "-b", "main");
     git("remote", "add", "upstream", "https://github.com/shop/shop-web.git");
-    expect(await worksIn(root)).toEqual({ branch: "main", remote: null });
+    expect(await worksIn(root)).toEqual({ folder: root, branch: "main", remote: null });
     git("remote", "add", "origin", "https://dev.azure.com/shop/Payments/_git/shop-web");
-    expect(await worksIn(root)).toEqual({ branch: "main", remote: "Azure DevOps" });
+    expect(await worksIn(root)).toEqual({ folder: root, branch: "main", remote: "Azure DevOps" });
   });
 
   it("says why when git can't be read", async () => {
     writeFileSync(join(root, ".git"), "gitdir: /nowhere");
     // What git calls it differs between versions.
-    await expect(worksIn(root)).rejects.toThrow(/^git (branch|remote) failed in .+: fatal: .+/);
+    expect(await worksIn(root)).toEqual({
+      ...{ folder: root, branch: null, remote: null },
+      error: expect.stringMatching(/^git (branch|remote) failed in .+: fatal: .+/),
+    });
   });
 });
