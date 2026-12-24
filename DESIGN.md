@@ -161,7 +161,7 @@ Latte sits close to the thresholds. Any change to a Latte value is re-checked be
   - `--radius-2` 6px: cards, question cards, popovers, dialogs.
   - `--radius-3` 10px: a [tile](#surfaces) in a surface or a [list in groups](#list-in-groups).
   - `--radius-full`: status pills, counts, dots and switches only.
-- **Strokes:** an SVG line's `stroke-width` is always a stroke token, in the drawing's own units: `--stroke-1` 1.2 for the setup checklist's marks, `--stroke-2` 1.4 for an icon beside a line of text (a plan, History, Settings, a handoff) and the glyphs in the title bar's traffic lights off macOS, `--stroke-3` 1.5 for an icon in the title bar, sidebar or Home and the lines of the empty and PR pictures, `--stroke-4` 3 for the empty pictures' bars, and `--stroke-icon` 2 for a surface's icons, which are drawn on 24 units. The status ring has its own `--ring-stroke` (1.5px) and a sparkline `--sparkline-stroke` (1.75px).
+- **Strokes:** an SVG line's `stroke-width` is always a stroke token, in the drawing's own units: `--stroke-1` 1.2 for the setup checklist's marks, `--stroke-2` 1.4 for an icon beside a line of text (a plan, History, Settings, a handoff) and the glyphs in the title bar's traffic lights off macOS, `--stroke-3` 1.5 for an icon in the title bar, sidebar or Home and the lines of the empty and PR pictures, `--stroke-4` 3 for the empty pictures' bars, and `--stroke-icon` 2 for a surface's icons, which are drawn on 24 units, and the folder in a coordinator's strip. The status ring has its own `--ring-stroke` (1.5px) and a sparkline `--sparkline-stroke` (1.75px).
 - **Rules:** `--rule` 1px for hairlines. Focus is a 2px `--focus` outline with a 2px offset.
 - **Layers:** a z-index is always a layer token, lowest first: `--z-raised` (1) lifts a part over its neighbours in the view, such as a pane divider, the Space leader's panel, a feedback note or the pull request walk over its diffs; `--z-overlay` (2) covers the whole view, such as key hints, the command line's lists and a pane's drop target; `--z-flyout` (5) is the sidebar's workspace slide-out; `--z-drop` (10) is the folder drop frame over the window; and a popover that opens inside a view, such as a surface's token inspector, sits at `--z-popover` (20) over the view's own content.
 
@@ -255,6 +255,15 @@ A coordinator's proposal (board `CO-proposes`) in the turn it was written in, an
 
 - A list between 1px `--line-frame` rules, at most `--chat-text` wide, `--space-4` under the headline. Each row, `--space-3` over and under: a 14px idle ring, `--space-3`, then the session's name in weight 600 and its brief after it, `--text-base`. Under them in mono `--text-xs` `--fg-2`: "owns reports/filters · branch lanes/4211-date-filter", which wraps. The text keeps `--space-3` free at the right.
 - In its card, Edit a brief (quiet, `E`) stands at the left of the answers, and Start n sessions (primary, `⌘↵`) last; Needs you puts Open and Skip between them. Editing gives each brief a text box, two lines or more, under its session's name in `--text-sm` weight 600, and the button says Done editing (`Esc`). Why nothing started stands on top in `--error`.
+
+### A coordinator's strip and overview
+
+A coordinator's view (board `CO-working`): the strip over it, and the overview where a session's [stage](#surfaces) stands.
+
+- The strip is the [plan strip](#plan-strip)'s bar with everything at its left: "WORKS IN" in mono `--text-xs` weight 600 caps, `--fg-2`, `--space-4` in from the bar's padding; a 14px folder in `--fg-2`; the folder's name in weight 600 `--text-base`; then `~/code/shop-web · main · Azure DevOps · 3 worktrees` in mono `--text-xs` `--fg-2`, `--space-2` apart. It stays on one line at every width: the last part is cut with an ellipsis and has the whole text on hover.
+- The overview is built from the surface parts: a title with what it is under it, then a tile per group, each a card with a list. Hide stage and Maximize stand beside the title and the line under it keeps the full width.
+- A row's 28px icon tile holds a 16px status ring. A session whose process ended by itself has the error ring.
+- "Sessions running" is a bar in three steps that stays `--primary` when full: three at work is no finished work.
 
 ### Status pill
 

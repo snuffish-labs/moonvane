@@ -1,4 +1,4 @@
-import type { ImageInput, UsageInfo } from "@moonvane/core/protocol";
+import type { Card, ImageInput, UsageInfo } from "@moonvane/core/protocol";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import type { Waiting } from "../../shared/cards.js";
@@ -18,6 +18,7 @@ interface ViewBundle {
   mountSessionView: typeof import("./mount-session-view.js").mountSessionView;
   ChatColumn: typeof import("../chat/ChatColumn.js").ChatColumn;
   Starting: typeof import("../window/Starting.js").Starting;
+  CoordinatorOverview: typeof import("../coordinator/Overview.js").CoordinatorOverview;
 }
 
 type First = { text: string; images: ImageInput[] };
@@ -41,6 +42,8 @@ export interface SessionSnapshot extends SessionStatus {
   usage: UsageInfo;
   /** The tool of the session's first approval card waiting for an answer, or null. */
   approval: string | null;
+  /** The card that waits first, for its coordinator's overview; null for none. */
+  card: Card | null;
   /** How many sessions a coordinator's proposal that waits would start, or null. */
   proposes: number | null;
   /** For the session menu: the model, effort and mode in effect; null until the session reports them. */
@@ -59,6 +62,7 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.unreachable === b.unreachable &&
   a.usage === b.usage &&
   a.approval === b.approval &&
+  a.card === b.card &&
   a.proposes === b.proposes &&
   a.settings === b.settings &&
   a.starting === b.starting;
@@ -134,6 +138,7 @@ export class SessionViews {
   private handoffOpeners = new Set<(file: string) => void>();
   private handoffWriters = new Set<(id: string) => void>();
   private surfaceReopeners = new Set<(cwd: string, message: string) => Promise<void>>();
+  private sessionOpeners = new Set<(id: string) => void>();
   private ownStoppers = new Set<(id: string, edit: boolean) => void>();
   /** Sessions a phase's end started on their own in this run (HO4b): their banners offer Stop and Edit. */
   private onItsOwn = new Set<string>();
@@ -224,6 +229,12 @@ export class SessionViews {
   onReopenSurface(fn: (cwd: string, message: string) => Promise<void>): () => void {
     this.surfaceReopeners.add(fn);
     return () => this.surfaceReopeners.delete(fn);
+  }
+
+  /** Calls `fn` with the id of a session that is to be shown: a row in a coordinator's overview was picked. */
+  onOpenSession(fn: (id: string) => void): () => void {
+    this.sessionOpeners.add(fn);
+    return () => this.sessionOpeners.delete(fn);
   }
 
   /** Marks session `id` as started on its own at a phase's end, before its view mounts. */
@@ -343,9 +354,10 @@ export class SessionViews {
       import("./mount-session-view.js"),
       import("../chat/ChatColumn.js"),
       import("../window/Starting.js"),
+      import("../coordinator/Overview.js"),
     ]).then(
-      ([sv, cc, st]) => {
-        this.bundle = { mountSessionView: sv.mountSessionView, ChatColumn: cc.ChatColumn, Starting: st.Starting };
+      ([{ mountSessionView }, { ChatColumn }, { Starting }, { CoordinatorOverview }]) => {
+        this.bundle = { mountSessionView, ChatColumn, Starting, CoordinatorOverview };
         this.loading = false;
         this.place();
       },
@@ -408,7 +420,8 @@ export class SessionViews {
     return el;
   }
 
-  private mount(view: View, host: HTMLElement, { mountSessionView, ChatColumn, Starting }: ViewBundle): void {
+  private mount(view: View, host: HTMLElement, bundle: ViewBundle): void {
+    const { mountSessionView, ChatColumn, Starting, CoordinatorOverview } = bundle;
     const el = this.box(view, host);
     const id = view.snap.info.id;
     // One function for the view's life, so the card subscribes once, not on every render of the chat.
@@ -479,6 +492,17 @@ export class SessionViews {
         async (message) => {
           await Promise.all([...this.surfaceReopeners].map((fn) => fn(view.snap.info.cwd, message)));
         },
+        view.snap.info.coordinator &&
+          ((tools) => (
+            <CoordinatorOverview
+              views={this}
+              id={id}
+              tools={tools}
+              onOpen={(session) => {
+                for (const fn of this.sessionOpeners) fn(session);
+              }}
+            />
+          )),
       ),
     };
   }
@@ -526,6 +550,7 @@ export class SessionViews {
         status: "",
         usage: session.getSnapshot().state.usage,
         approval: null,
+        card: null,
         proposes: null,
         settings: null,
         starting: true,
@@ -561,6 +586,7 @@ export class SessionViews {
       since,
       usage: state.usage,
       approval: approval?.kind === "approval" ? approval.tool : null,
+      card: state.cards[0] ?? null,
       proposes: proposal?.kind === "proposal" ? proposal.sessions.length : null,
       settings: state.settings,
       // As the view decides when to show its starting state.

@@ -177,7 +177,7 @@ describe("needs-you.ts", () => {
     q.onHostMessage("s1", { type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
     q.onHostMessage("s1", { type: "turn" });
     q.onHostMessage("s1", { type: "idle" });
-    q.onHostMessage("s1", { type: "spent", usd: 0.5 });
+    q.onHostMessage("s1", { type: "spent", usd: 0.5, tokens: 900 });
     q.onHostMessage("s1", { type: "phase-done" });
     q.onHostMessage("s1", { type: "trust", cwd: "/repo", fingerprint: "fp" });
 

@@ -49,13 +49,16 @@ export function tokenCount(usage: UsageInfo): string {
   return `${(n / 1_000_000).toFixed(1)}M`;
 }
 
+/** The local midnight a moment's day began at. */
+export function dayStart(at: number): number {
+  return new Date(at).setHours(0, 0, 0, 0);
+}
+
 /** "Today", "Yesterday", or the weekday, for a local date "2026-12-16" from main's spend file. */
 export function dayLabel(day: string, now: number): string {
   const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
   const date = new Date(y, m - 1, d);
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  const daysAgo = Math.round((today.getTime() - date.getTime()) / 86_400_000);
+  const daysAgo = Math.round((dayStart(now) - date.getTime()) / 86_400_000);
   if (daysAgo === 0) return "Today";
   if (daysAgo === 1) return "Yesterday";
   return date.toLocaleDateString([], { weekday: "long" });

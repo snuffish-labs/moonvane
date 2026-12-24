@@ -48,6 +48,22 @@ function makeTabPort() {
 }
 
 describe("SessionHub + connectHostPort + DSL surfaces", () => {
+  it("tells main what each report adds to the dollars and tokens, also once they count from zero again", () => {
+    const host = makeHostPort();
+    const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null } });
+    connectHostPort(hub, host.port, { plan: () => undefined, context: () => undefined });
+    const report = (costUsd: number, input: number) =>
+      hub.setUsage({ fields: { costUsd, tokens: { input, output: 100, cacheRead: 10, cacheWrite: 1 } } });
+    report(0.25, 1000);
+    report(0.75, 4000);
+    report(0.5, 500);
+    expect(host.sent.filter((m) => m.type === "spent")).toEqual([
+      { type: "spent", usd: 0.25, tokens: 1111 },
+      { type: "spent", usd: 0.5, tokens: 3000 },
+      { type: "spent", usd: 0.5, tokens: 611 },
+    ]);
+  });
+
   it("forwards waiting surfaces to main, syncs open surfaces to tabs, and resolves via SurfaceReplyMsg", async () => {
     const host = makeHostPort();
     const tab = makeTabPort();
