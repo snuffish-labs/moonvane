@@ -82,7 +82,7 @@ function testsText(tests: HandoffChecks["tests"]): string {
   if (tests === null) return "none run";
   const count = tests.count === null ? "" : `${tests.count} `;
   const age = Number.isFinite(tests.at) ? ` · ${ageOf(Math.max(0, Date.now() - tests.at))}` : "";
-  return `${count}${tests.passed ? "passed" : "failed"}${age}`;
+  return `${count}${tests.result === "ran" ? "ran, result unknown" : tests.result}${age}`;
 }
 
 /** The pull request's row; none when nothing could tell, as with no Azure DevOps sign-in or `gh`. */

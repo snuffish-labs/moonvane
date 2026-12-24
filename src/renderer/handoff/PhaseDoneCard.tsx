@@ -12,15 +12,21 @@ import { ageOf } from "../window/sessions.js";
 /** "612k": tokens in thousands, as the strip's meter writes them. */
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
 
-type Line = { ok: boolean; text: string };
+/** `ok` is null when MoonVane can't tell. */
+type Line = { ok: boolean | null; text: string };
 
-/** The last test run: passed or failed, how long ago, and how many passed if it said. */
+/** What a line's mark says, for a screen reader. */
+const markWord = (ok: Line["ok"]) => (ok === null ? "Can't tell: " : ok ? "Passed: " : "Not passed: ");
+
+/** The last test run: how it ended, how long ago, and how many passed if it said. */
 function testsLine(tests: PhaseDone["tests"], now: number): Line {
   if (tests === null) return { ok: false, text: "No test run in this session" };
   const age = Number.isFinite(tests.at) ? ageOf(Math.max(0, now - tests.at)) : null;
   const when = age === null ? "" : age === "now" ? " just now" : ` ${age} ago`;
   const count = tests.count === null ? "" : ` · ${tests.count}`;
-  return { ok: tests.passed, text: `Tests ${tests.passed ? "passed" : "failed"}${when}${count}` };
+  // Not a pass: a pipe can hide that tests failed.
+  if (tests.result === "ran") return { ok: null, text: `Tests ran${when}, but their output doesn't say how they went` };
+  return { ok: tests.result === "passed", text: `Tests ${tests.result}${when}${count}` };
 }
 
 /** Uncommitted paths and the pull request. Clean and open share a line, as the board has them; a line that fails stands alone so its ✗ is clear. */
@@ -77,9 +83,9 @@ export function PhaseDoneCard(props: {
       <BandHead ring="done" label={title} meta="checked by MoonVane" more={0} />
       <ul className="kd-phase-done-checks">
         {checksOf(done, now).map((c) => (
-          <li key={c.text} data-ok={c.ok}>
-            <span aria-hidden="true">{c.ok ? "✓" : "✗"}</span>
-            <span className="kd-sr-only">{c.ok ? "Passed: " : "Not passed: "}</span>
+          <li key={c.text} data-ok={c.ok ?? "unsure"}>
+            <span aria-hidden="true">{c.ok === false ? "✗" : "✓"}</span>
+            <span className="kd-sr-only">{markWord(c.ok)}</span>
             {c.text}
           </li>
         ))}

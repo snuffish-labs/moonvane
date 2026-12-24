@@ -370,8 +370,8 @@ The page in place of the conversation and the overview (board `CO-landing`), lai
   waits on you goes first, since it stops Claude. Its head: a 14px done ring, "Phase N · name is done" in
   `--text-sm` weight 600, and "checked by MoonVane" in mono `--text-xs` `--fg-2` at the right.
 - MoonVane's checks as `--text-base` lines, each led by ✓ in `--done`, or ✗ in `--error`: the plan file ticks the
-  phase, the last test run, nothing left uncommitted (with the open pull request on the same line), and the pull
-  request on its own line when it isn't open. A check that couldn't run has no line.
+  phase, the last test run (✓ in `--fg-2` when its output doesn't say how it went, as on a done row), nothing left
+  uncommitted (with the open pull request on the same line), and the pull request on its own line when it isn't open. A check that couldn't run has no line.
 - A `--text-sm` `--fg-2` note on the tokens the session holds, then a primary **Write the handoff** with its ⌘↵ chip,
   a secondary **Keep going here** and a quiet **Compact instead**, from the left.
 

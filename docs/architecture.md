@@ -556,6 +556,8 @@ when it is marked and again after each turn it ends while done, and `Sessions.no
 for the row. `checkedOf` (`src/main/plans/phase-checks.ts`) says whether a test run started after the last edit that went
 through, and how it ended; only the session's own edit tools and Bash calls count, not a subagent's. The answer isn't
 saved: a launch reads each done session again. A transcript that can't be read is logged, and the row says only Done.
+The Phase done card and a handoff tell how the last test run ended by the same rule (`lastTestRun`): it failed when its
+own count has failures, whatever its exit code, and passed only when that count says so.
 
 **Folders main accepts.** Main starts a session, runs a plan or reads a folder's settings only in a folder it handed
 the page itself (`KnownFolders` in `src/main/app/shell.ts`): one from the folder picker, a dropped folder, a recent folder,
