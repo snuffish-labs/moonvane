@@ -164,6 +164,8 @@ export type Settings = {
   repoCheckouts: Record<string, string>;
   /** The folder that sessions from a project's work items start in (plan DO10), by "organization/project". */
   itemFolders: Record<string, string>;
+  /** Settings › Projects' Always start in a new worktree (decision 1601): the folders of the repositories it is on for. */
+  newWorktreeIn: string[];
   /** The Azure DevOps team whose sprint you follow (plan DO3); null until you pick one in Settings › Accounts. */
   team: Team | null;
   /** How each team's sprints show (plan DO6), by "organization/team id"; a team without one shows as at first. */
@@ -221,6 +223,7 @@ export const DEFAULT_SETTINGS: Settings = {
   neverRead: {},
   repoCheckouts: {},
   itemFolders: {},
+  newWorktreeIn: [],
   team: null,
   sprintLooks: {},
   keptItems: {},
@@ -278,6 +281,7 @@ export async function readSettings(file: string): Promise<Settings> {
     neverRead = {},
     repoCheckouts = {},
     itemFolders = {},
+    newWorktreeIn = [],
     team = null,
     sprintLooks = {},
     keptItems = {},
@@ -320,6 +324,7 @@ export async function readSettings(file: string): Promise<Settings> {
     neverRead: neverReadOf(neverRead, file),
     repoCheckouts: repoCheckoutsOf(repoCheckouts, file),
     itemFolders: itemFoldersOf(itemFolders, file),
+    newWorktreeIn: newWorktreeInOf(newWorktreeIn, file),
     team: team === null ? null : teamOf(team),
     sprintLooks: sprintLooksOf(sprintLooks, file),
     keptItems: keptItemsOf(keptItems, file),
@@ -510,6 +515,12 @@ function itemFoldersOf(value: unknown, file: string): Record<string, string> {
   if (!isObject(value) || !Object.values(value).every((v) => typeof v === "string"))
     throw new Error(`${file}: "itemFolders" is not a map of project to folder`);
   return value as Record<string, string>;
+}
+
+function newWorktreeInOf(value: unknown, file: string): string[] {
+  if (!Array.isArray(value) || !value.every((v) => typeof v === "string"))
+    throw new Error(`${file}: "newWorktreeIn" is not a list of folders`);
+  return value;
 }
 
 function teamOf(value: unknown): Team {

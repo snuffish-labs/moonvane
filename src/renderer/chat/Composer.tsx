@@ -110,6 +110,8 @@ interface ComposerProps {
   placeholder?: string | undefined;
   /** Stands in the hints' place, beside Send: home's folder, mode and model. */
   tools?: ReactNode;
+  /** Under the tools and Send: what home says of where the session goes. */
+  note?: ReactNode;
   /** Something waits on the user over the box: it goes to one line, without its hints. */
   oneLine: boolean;
   /** Why an image or a request didn't go through, over the box. */
@@ -427,6 +429,7 @@ export function Composer(props: ComposerProps) {
             box.current?.focus();
           }}
         />
+        {props.note}
       </div>
     </div>
   );

@@ -24,6 +24,12 @@ committed in a new session. Each shows only when there is something to go on wit
 
 **Resume a CLI session…** (⇧⌘O) in the folder menu opens History, where you can reopen one you ran in a terminal.
 
+## Work beside another session
+
+Sessions in one folder share its files and its branch. To keep two apart, press ⌘T on home before you send: the session
+gets a folder and a branch of its own. [Work in a new worktree](work-in-a-new-worktree.md) says what comes along and how to
+get the work back.
+
 ## Hand the work to a coordinator
 
 For work that splits into several sessions, press **This folder** in the message box and choose **Coordinate** (2) before

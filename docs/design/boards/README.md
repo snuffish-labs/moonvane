@@ -70,3 +70,6 @@ record dropped; these win.
 The `WT-*` boards are drawn by hand over the built window on 2026-12-24, in both themes
 ([#1592](https://github.com/snuffish-labs/moonvane/issues/1592)): `WT-session` is a session in a worktree, at 1440×900,
 and `WT-setting` is Settings › Projects, at 1120×800. The first is for the row and the title bar; the chat is filler.
+Five are New session at 1440×900, over the picker of where a session runs that `CO-where` has: `WT-off` has its menu
+open, `WT-on` New worktree picked, `WT-suggests` a session at work in the folder, `WT-cant` a folder without a commit, and
+`WT-phases` Run as phases while New worktree is picked. Run in cloud is in their menus for its place only.

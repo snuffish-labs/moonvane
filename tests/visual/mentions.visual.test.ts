@@ -139,6 +139,19 @@ describe("Fix in a session", () => {
     await window.close();
   });
 
+  it("starts in a new worktree where the project always does", async () => {
+    const window = await open(
+      session,
+      `const { start, folderAt } = moonvane, none = { names: [], more: 0 };
+      moonvane.folderAt = async (at) => ({ ...(await folderAt(at)), worktree: { always: true, beside: [], brings: none, misses: none } });
+      moonvane.start = async (...at) => { asked = at; return start(...at); }`,
+    );
+    await window.locator('.kd-session[aria-current="true"]').waitFor();
+    // Its branch is named after what the session is told.
+    expect(await window.evaluate("asked.at(-1)")).toMatch(/^The build on .+ failed\./);
+    await window.close();
+  });
+
   it("leaves you where you went while the session starts", async () => {
     const window = await open(
       session,

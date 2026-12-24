@@ -381,6 +381,7 @@ function GalleryHome() {
       ]}
       pickFolder={async () => null}
       readFolder={readGalleryFolder}
+      busy={[]}
       onStart={async () => undefined}
       openPlans={async () => []}
       onRunPlan={async () => undefined}

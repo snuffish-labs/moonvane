@@ -17,7 +17,8 @@ import { bashCommand } from "../session/session-client.js";
 import { errorText } from "../window/actions.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import { MODELS, MODES } from "./choices.js";
-import { WhereMenu } from "./WhereMenu.js";
+import { type Where, WhereMenu } from "./WhereMenu.js";
+import type { Busy } from "./WorktreeNote.js";
 
 /** Recent folders that get a number key (1–4) in the folder menu. */
 const KEYED = 4;
@@ -34,6 +35,8 @@ const pressed = (
 
 // Only a session from a work item needs it.
 const ItemContext = lazy(async () => ({ default: (await import("../devops/start/ItemContext.js")).ItemContext }));
+// Only a folder in git needs it, and the window opens on home.
+const WorktreeNote = lazy(async () => ({ default: (await import("./WorktreeNote.js")).WorktreeNote }));
 
 /** What is written and picked on home, kept by the window so it is still there after a look at another session. */
 export function useHomeDraft() {
@@ -41,7 +44,8 @@ export function useHomeDraft() {
   const [message, setMessage] = useState("");
   const [mode, setMode] = useState<PermissionMode | null>(null);
   const [model, setModel] = useState<string | null>(null);
-  const [coordinate, setCoordinate] = useState(false);
+  /** Where its message goes, once picked: until then the folder says, by its project's setting. */
+  const [where, setWhere] = useState<Where | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   /** The work item or failed build the session is for, with what Claude gets to read of it (plan DO10). */
@@ -56,7 +60,7 @@ export function useHomeDraft() {
     setMessage("");
     setMode(null);
     setModel(null);
-    setCoordinate(false);
+    setWhere(null);
     setFrom(null);
     restore([]);
   }, [restore]);
@@ -80,7 +84,7 @@ export function useHomeDraft() {
   };
   return {
     ...{ folder, setFolder, message, setMessage, mode, setMode, model, setModel, error, setError },
-    ...{ coordinate, setCoordinate },
+    ...{ where, setWhere },
     ...{
       starting,
       setStarting,
@@ -117,9 +121,11 @@ export type HomeProps = {
   /**
    * Starts a session with its first message, from the draft's work item if it has one; a rejection is shown over the
    * box, which keeps the message. With `coordinate` the message goes to the folder's coordinator, the one its repository
-   * has or a new one, in place of a session of its own (decision 0071).
+   * has or a new one, in place of a session of its own (decision 0071); with `worktree` its session gets a new one.
    */
-  onStart: (at: StartIn, first: FirstMessage, coordinate: boolean) => Promise<void>;
+  onStart: (at: StartIn, first: FirstMessage, where: Where) => Promise<void>;
+  /** The sessions in a turn or waiting for the user, which a new one could get in the way of. */
+  busy: readonly Busy[];
   /**
    * Run as phases (plan M4, HO2b): a session on the first phase not done of the plan `file`, or of one the user picks
    * when it is null, with the message, if any, after the one naming the phase.
@@ -265,6 +271,15 @@ function Picks({ draft, defaultModel }: Pick<HomeProps, "draft" | "defaultModel"
   );
 }
 
+/** Where the message goes: what is `picked`, else what the folder's project says, in a folder that can have it. */
+function placeIn(picked: Where | null, folder: SessionFolder | null) {
+  const offer = folder?.worktree;
+  const noWorktree = offer && "cant" in offer ? offer.cant : undefined;
+  const wanted = picked === "worktree" || (picked === null && offer?.always === true);
+  const where: Where = wanted ? (noWorktree === undefined ? "worktree" : "folder") : (picked ?? "folder");
+  return { where, wanted, noWorktree };
+}
+
 /** The one screen that starts a session. The window shows it whenever no session is, and on ⌘N. */
 export function Home(props: HomeProps) {
   const { mac, draft, recent, covered, readFolder } = props;
@@ -277,9 +292,16 @@ export function Home(props: HomeProps) {
   );
   const { state, error } = useSessionFolder(read, folder !== null, true);
   const folderButton = useRef<HTMLButtonElement>(null);
+  const place = placeIn(draft.where, state);
+  const pickWhere = (to: Where) => {
+    draft.setWhere(to);
+    setError(null);
+    draft.focus();
+  };
 
   const pick = (path: string) => {
     draft.setFolder(path);
+    setError(null);
     draft.focus();
   };
   const browse = () =>
@@ -312,9 +334,13 @@ export function Home(props: HomeProps) {
   });
   const send = () => {
     // It may be in the middle of an answer, when the shell takes no line.
-    if (draft.coordinate && command !== null)
+    if (place.where === "coordinate" && command !== null)
       return setError("A coordinator takes a message, not a command. Pick This folder to run this in a session.");
-    void run((at) => props.onStart(at, first(), draft.coordinate));
+    void run(async (at) => {
+      // Sent before the folder was read: its project may always start in a new worktree.
+      const { where } = state || draft.where !== null ? place : placeIn(null, await read());
+      await props.onStart(at, first(), where);
+    });
   };
   const newPlan = (cwd: string) =>
     props.onNewPlan(
@@ -330,6 +356,11 @@ export function Home(props: HomeProps) {
         "⌘o": () => (recent.length > 0 ? folderButton.current?.click() : browse()),
         "⇧⌘o": props.onResume,
         "⌘l": draft.focus,
+        "⌘t": () => {
+          if (draft.starting || folder === null) return;
+          if (place.noWorktree === undefined) return pickWhere(place.where === "worktree" ? "folder" : "worktree");
+          setError(`No new worktree here: ${place.noWorktree}`);
+        },
       }[pressed(e, mac)];
       if (covered || !act) return;
       e.preventDefault();
@@ -349,6 +380,7 @@ export function Home(props: HomeProps) {
           draft={draft.message}
           loaded
           start={draft.from ? `${draft.from.verb} ${draft.from.name}` : undefined}
+          inWorktree={place.where === "worktree"}
         />
         <Composer
           oneLine={false}
@@ -372,6 +404,27 @@ export function Home(props: HomeProps) {
           onReplaceAttachment={(id, file) => void images.replace(id, file)}
           focusSignal={draft.focusSignal}
           mac={mac}
+          note={
+            folder !== null && (
+              // There before its words are, so a screen reader hears them when they come.
+              <div className="kd-home-said" role="status">
+                {state?.worktree && (
+                  <Suspense fallback={null}>
+                    <WorktreeNote
+                      folder={folder}
+                      offer={state.worktree}
+                      where={place.where}
+                      wanted={place.wanted}
+                      changes={state}
+                      busy={props.busy}
+                      mac={mac}
+                      onPick={() => pickWhere("worktree")}
+                    />
+                  </Suspense>
+                )}
+              </div>
+            )
+          }
           tools={
             <div className="kd-home-tools">
               <FolderMenu
@@ -388,12 +441,10 @@ export function Home(props: HomeProps) {
               <WhereMenu
                 folder={folder}
                 disabled={draft.starting}
-                coordinate={draft.coordinate}
+                where={place.where}
                 coordinator={state?.coordinator}
-                onCoordinate={(to) => {
-                  draft.setCoordinate(to);
-                  draft.focus();
-                }}
+                noWorktree={place.noWorktree}
+                onWhere={pickWhere}
                 read={props.openPlans}
                 onError={setError}
                 onRun={(file) => void run((at) => props.onRunPlan(at, first(), file))}

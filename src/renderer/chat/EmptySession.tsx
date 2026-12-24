@@ -156,8 +156,10 @@ export function EmptySky(props: {
   loaded: boolean;
   /** What the session is started for, in place of "What's next". */
   start?: string | undefined;
+  /** On home, with New worktree picked: the session gets a worktree of `cwd`. */
+  inWorktree?: boolean;
 }) {
-  const { cwd, folder, start } = props;
+  const { cwd, folder, start, inWorktree = false } = props;
   return (
     <div className="kd-sky">
       <Sky earlier={folder?.earlier ?? 0} draft={props.draft} loaded={props.loaded} />
@@ -186,8 +188,8 @@ export function EmptySky(props: {
           ? start
             ? "Choose a folder to start it in."
             : "Choose a folder and describe a task."
-          : shortPath(cwd)}
-        {folder?.branch && ` on ${folder.branch}`}
+          : `${inWorktree ? "new worktree of " : ""}${shortPath(cwd)}`}
+        {folder?.branch && `${inWorktree ? " · from" : " on"} ${folder.branch}`}
       </p>
     </div>
   );
