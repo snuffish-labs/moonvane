@@ -62,7 +62,11 @@ const woken = (more: number, info: TurnInfo = turn(WOKEN)): UIMessage => ({
   ...you(`wake-${more}`, FACTS.join("\n")),
   metadata: {
     [TURN_FLAG]: info,
-    [SAID_FLAG]: { who: "moonvane", label: "wake", wake: { at: WOKEN, headline: "#4220 ended a turn", more } },
+    [SAID_FLAG]: {
+      who: "moonvane",
+      label: "wake",
+      wake: { at: WOKEN, headline: "#4220 ended a turn", more, sent: WOKEN },
+    },
   },
 });
 const card: QuestionCard = {

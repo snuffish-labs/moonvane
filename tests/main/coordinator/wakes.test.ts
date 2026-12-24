@@ -151,7 +151,7 @@ const END_DATE: Card = {
 const wakeBy = (headline: string, more = 0, at = new Date(2026, 11, 23, 8, 58).getTime()): SaidBy => ({
   who: "moonvane",
   label: "wake",
-  wake: { at, headline, more },
+  wake: { at, headline, more, sent: expect.any(Number) },
 });
 
 describe("waking a coordinator", () => {
@@ -178,6 +178,7 @@ describe("waking a coordinator", () => {
         by: wakeBy("#4220 took up your reply", 2),
       },
     ]);
+    expect(s.woken()[0]?.by?.wake?.sent).toBe(new Date(2026, 11, 23, 8, 59).getTime());
     // Told once, and nothing wakes it while nothing happens.
     s.wakeTurn();
     await s.wait(60 * WAKE_MS);

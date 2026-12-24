@@ -205,7 +205,7 @@ function conversation(wakes: readonly Wake[]): UIMessage[] {
       const id = `wake-${wake.at}`;
       const turn = { startedAt: wake.at, endedAt: wake.at + MINUTE / 3, end: "done" as const };
       return [
-        asked(id, text, turn, { who: "moonvane", label: "wake", wake }),
+        asked(id, text, turn, { who: "moonvane", label: "wake", wake: { ...wake, sent: wake.at } }),
         {
           ...{ id: `${id}-answer`, role: "assistant" },
           parts: [
@@ -640,7 +640,7 @@ export function sessionStopped(): BridgeData {
   };
 }
 
-const wakeOf = ({ at, headline, more }: Wake) => ({ at, headline, more });
+const wakeOf = ({ at, headline, more }: Wake) => ({ at, headline, more, sent: at });
 
 /** The coordinator told #4215 at 10:50 to build on #4211's branch, under your word, and #4215 asks now (board CO-session-asked). */
 export function toldUnderWord(): BridgeData {

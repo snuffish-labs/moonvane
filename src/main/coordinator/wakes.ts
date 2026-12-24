@@ -14,7 +14,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { type Ask, summaryOf } from "../../shared/cards.js";
-import { ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE, PUT_UP } from "../../shared/facts.js";
+import { ENDED, ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE, IS_DONE, PUT_UP, STOPPED } from "../../shared/facts.js";
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
 import { goesOnIn, isCommitted } from "../../shared/landing.js";
 import { shortName } from "../../shared/session-name.js";
@@ -456,7 +456,7 @@ export class Wakes {
     });
     const work = await left;
     fact.text = [
-      `${link} stopped: its process ended.`,
+      `${link} ${STOPPED}.`,
       error === undefined ? "The person stopped it." : quote(error),
       `It was ${ran};${branch ? ` its work is in ${branch.name};` : ""} ${work ? leftWords(work) : "what it left couldn't be read"}.`,
     ].join(" ");
@@ -551,7 +551,7 @@ export class Wakes {
   /** Its turn ended, with `done` when Claude said the work is finished: what it says and left is read right away. */
   async #turnEnded({ id, cwd }: SessionInfo, by: string, done: boolean): Promise<void> {
     const name = this.#deps.nameOf(id);
-    const what = done ? "reported that it is done" : "ended a turn";
+    const what = done ? IS_DONE : ENDED;
     // Before the read: the session may be archived meanwhile.
     const link = this.#linkTo(id, name);
     const at = Date.now();
@@ -656,9 +656,10 @@ export class Wakes {
     const more = held.facts.length - 1 + held.turnEnds + held.others;
     // A conflict shows at a turn's end, so it would always stand behind that, and it is what may need the user.
     const lead = held.facts.find((f) => f.clash !== undefined) ?? first;
-    const wake = { at: lead.at, headline: lead.headline, more };
+    const sent = Date.now();
+    const wake = { at: lead.at, headline: lead.headline, more, sent };
     const by: SaidBy = { who: "moonvane", label: "wake", wake, ...againOf(held.stops.at(-1)) };
-    if (!sessions.say(id, wakeText(held, Date.now()), by)) return;
+    if (!sessions.say(id, wakeText(held, sent), by)) return;
     this.#held.delete(id);
     this.#sent.set(id, held);
   }

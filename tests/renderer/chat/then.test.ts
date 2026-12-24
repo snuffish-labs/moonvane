@@ -1,7 +1,9 @@
 import { SAID_FLAG } from "@moonvane/core/protocol";
+import type { UIMessage } from "@tanstack/ai";
 import { describe, expect, it } from "vitest";
 import { thenYou } from "../../../src/renderer/chat/then.js";
 import type { Turn } from "../../../src/renderer/chat/turn.js";
+import { textOf } from "../../../src/renderer/chat/UserMessage.js";
 import { clockTime } from "../../../src/renderer/clock.js";
 
 const at = (hour: number, minute: number, day = 23) => new Date(2026, 11, day, hour, minute).getTime();
@@ -12,14 +14,14 @@ const REPORT = "[#4215 Report export](session:3b60ae15)";
 
 /** A turn that MoonVane woke at `sent`, with these facts. */
 function wake(sent: number, ...facts: string[]): Turn {
-  const by = { who: "moonvane", label: "wake", wake: { at: sent, headline: "x", more: 0 } };
+  const by = { who: "moonvane", label: "wake", wake: { at: sent, headline: "x", more: 0, sent } };
   return {
     user: {
       ...{ id: String(sent), role: "user", metadata: { [SAID_FLAG]: by } },
       parts: [{ type: "text", content: facts.join("\n") }],
     },
     rest: [],
-    info: { startedAt: sent, endedAt: sent, end: "done" },
+    info: null,
   };
 }
 const card = wake(at(9, 30), `09:30 ${FILTER} put up a question card for the person: “Include it?” Options: “Yes”.`);
@@ -47,6 +49,38 @@ describe("what you did about what a coordinator was woken for", () => {
     const next = wake(at(0, 5, 24), `2026-12-23 ${answer}: allowed`);
     expect(thenYou(card, [next], NOW)).toBe(`${ANSWERED}: allowed`);
   });
+
+  it("dates a fact by when its wake was sent, also when Claude Code went on in that turn the day after", () => {
+    const next = wake(at(9, 36), `${answer}: allowed`);
+    const wentOn = { startedAt: at(0, 28, 24), endedAt: at(0, 30, 24), end: "done" as const };
+    const words = `You answered at ${clockTime(at(9, 34), at(9, 0, 24))}: allowed`;
+    expect(thenYou(card, [{ ...next, info: wentOn }], at(9, 0, 24))).toBe(words);
+  });
+
+  it("says what came of the one that still waited, where the same wake says you did the other", () => {
+    const both = wake(
+      at(12, 41),
+      `12:39 ${FILTER} put up an approval card for the person: “Bash”`,
+      `12:39 ${FILTER} got the person's answer to its card: allowed`,
+      `12:40 ${REPORT} ended a turn with a question in its chat: “Should I add it?”.`,
+    );
+    const later = [
+      wake(at(12, 50), `12:44 ${REPORT} got a message from the person: “Yes.”`),
+      wake(at(15, 1), `15:00 ${REPORT} got a message from the person: “And bump the version.”`),
+    ];
+    const words = `You replied at ${clockTime(at(12, 44), NOW)}`;
+    expect(thenYou(both, later, NOW)).toBe(words);
+    const all = wake(at(12, 45), ...[both, later[0]].map((t) => (t ? textOf(t.user as UIMessage) : "")));
+    expect(thenYou(all, later.slice(1), NOW)).toBeUndefined();
+  });
+
+  it.each(["ended a turn.", "reported that it is done.", "stopped: its process ended.", "put up a question card"])(
+    "takes no later message for the reply once its session %s",
+    (went) => {
+      const later = wake(at(15, 1), `12:55 ${REPORT} ${went}`, `15:00 ${REPORT} got a message from the person: “Hi”`);
+      expect(thenYou(asked, [later], NOW)).toBeUndefined();
+    },
+  );
 
   it.each([
     ["nothing came yet", card, []],

@@ -3,8 +3,11 @@
 
 /** Before what the card is: `put up a question card for the person: …`. */
 export const PUT_UP = "put up";
+export const ENDED = "ended a turn";
 /** Before what the session asked in its chat. */
-export const ENDED_ASKING = "ended a turn with a question in its chat";
+export const ENDED_ASKING = `${ENDED} with a question in its chat`;
+export const IS_DONE = "reported that it is done";
+export const STOPPED = "stopped: its process ended";
 /** Before what you picked: `“Which?” “This”`, or `allowed`. */
 export const GOT_ANSWER = "got the person's answer to its card";
 /** Before what you wrote. */

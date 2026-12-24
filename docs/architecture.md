@@ -380,7 +380,8 @@ counts the turn ends a later one of the same session replaced, then the oldest o
 quit drops those not told, except what you took back. A new kind of fact is one more
 call of `Wakes`' `#note`.
 
-The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, and how many more there are.
+The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, how many more there are and when
+the wake was sent.
 `said.jsonl` keeps it, so the window reads when a coordinator was last woken, and by what, from the conversation, also
 after a restart. How often is `Sessions`' count of its `said` messages (`wakes`, in `open-sessions.json`), since the window
 has only the newest part of a long conversation. What came of a turn for a session that waited for you, the window reads
