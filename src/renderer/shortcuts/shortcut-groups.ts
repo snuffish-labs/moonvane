@@ -141,7 +141,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "V", name: "Mark the file viewed" },
         { keys: "C", name: "Comment on the code selected in the diff, or on the cursor's line" },
         { keys: "↑ ↓ ← →", name: "Move the cursor in the diff's code; with ⇧, select" },
-        { keys: "⇧↑ / ⇧↓", name: "Pick more lines from a line's +, in Split" },
+        { keys: "⇥ / ⇧⇥", name: "Take the cursor to Split's new side, or back to its old one" },
         { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
         { keys: "W", name: "Wrap the file's diff lines, or unwrap them" },
         { keys: modKey(mac, "↵"), name: "Approve the changes" },
@@ -162,7 +162,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           name: "Comment on the code selected in the diff, on the cursor's line, or on Overview's step",
         },
         { keys: "↑ ↓ ← →", name: "Move the cursor in the diff's code; with ⇧, select" },
-        { keys: "⇧↑ / ⇧↓", name: "Pick more lines from a line's +, in Split" },
+        { keys: "⇥ / ⇧⇥", name: "Take the cursor to Split's new side, or back to its old one" },
         { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
         { keys: "↵", name: "Comment on the selection or the cursor's line; open the file, from the walkthrough" },
         {
