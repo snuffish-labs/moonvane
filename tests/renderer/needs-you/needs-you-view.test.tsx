@@ -133,7 +133,7 @@ function NeedsYou(
 }
 
 function view(queue: Waiting[], sending: Waiting[] = []) {
-  const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn() };
+  const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), onShowSession: vi.fn() };
   render(<NeedsYou queue={queue} sending={sending} said="" open={null} sessionName={name} {...props} />);
   return props;
 }
@@ -384,7 +384,7 @@ describe("Needs you", () => {
 
   // Issue 717: long titles wrapped inside fixed-height buttons, " (Recommended)" on the end, beside a second primary.
   it("lists a surface's choices as rows, says which is recommended under its title, and picks on a click or 1–9", () => {
-    const surface: Waiting = {
+    const surface = {
       sessionId: "5",
       since: NOW - 3 * 60_000,
       card: {
@@ -399,9 +399,10 @@ describe("Needs you", () => {
           { id: "b", title: "Path B: merge as pilot, uploads as follow-up" },
           { id: "a", title: "Path A: build uploads in this PR" },
         ],
+        multi: false,
         openedAt: 0,
       },
-    };
+    } satisfies Waiting;
     const { answer } = view([surface]);
     const card = screen.getByRole("region", { name: "PR !19654 – reviewer feedback" });
     const pick = screen.getByRole("button", {
@@ -419,6 +420,19 @@ describe("Needs you", () => {
       [surface, { surfaceReply: quickSurfaceReply("pr", "b") }],
       [surface, { surfaceReply: quickSurfaceReply("pr", "a") }],
     ]);
+
+    // One press is a whole answer only when you pick one.
+    cleanup();
+    const several = { ...surface, card: { ...surface.card, multi: true } };
+    const { answer: answerSeveral, onShowSession } = view([several]);
+    expect(screen.getByText("You can pick more than one, in its session.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Path/ })).toBeNull();
+    fireEvent.keyDown(window, { key: "2" });
+    expect(answerSeveral).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Open in session/ }));
+    expect(onShowSession).toHaveBeenCalledExactlyOnceWith("5");
+    fireEvent.keyDown(window, { key: "R", shiftKey: true });
+    expect(answerSeveral).toHaveBeenCalledExactlyOnceWith(several, { surfaceReply: quickSurfaceReply("pr", "b") });
   });
 
   it("says when nothing waits, and offers New session to start one", () => {

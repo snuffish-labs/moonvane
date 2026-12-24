@@ -2364,6 +2364,7 @@ describe("a surface in Needs you", () => {
             title: "Merge feature/uploads-pilot-behind-the-flag-for-the-reviewers-who-asked-for-it-on-friday",
           },
         ],
+        multi: false,
         openedAt: now - 3 * 60_000,
       },
     },

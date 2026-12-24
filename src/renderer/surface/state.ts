@@ -73,10 +73,10 @@ function shownValue(val: DslValue, data: JsonObject): JsonValue {
   return dslValueToJson(val);
 }
 
-/** What you wrote, picked, scored, mixed and set on a surface; `ui` holds only what you changed. */
+/** What you wrote, picked, scored, mixed and set on a surface; `ui` and `tokens` hold only what you changed. */
 type Unsent = Pick<
   SurfaceDraft,
-  "comments" | "pins" | "edits" | "detached" | "detachedEdits" | "note" | "picks" | "scores" | "mix" | "ui"
+  "comments" | "pins" | "edits" | "detached" | "detachedEdits" | "note" | "picks" | "scores" | "mix" | "ui" | "tokens"
 >;
 
 /** What you haven't sent, with the surface it is about, so it can follow what changed while another was in front. */
@@ -84,11 +84,12 @@ export type KeptDraft = { unsent: Unsent; surface: DslNode; data: JsonObject };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** What `draft` holds that no reply has taken with it; `initialUi` is the `$ui` its surface starts with. */
-function unsentIn(draft: SurfaceDraft, initialUi: JsonObject): Unsent {
+/** What `draft` holds that no reply has taken with it; `start` is the `$ui` and the tokens a draft on its surface starts with. */
+function unsentIn(draft: SurfaceDraft, start: { ui: JsonObject; tokens: Record<string, string> }): Unsent {
   const { comments, pins, edits, detached, detachedEdits, note, picks, scores, mix, sent } = draft;
-  const ui = changedUiOf(draft.ui, initialUi);
-  if (!sent) return { comments, pins, edits, detached, detachedEdits, note, picks, scores, mix, ui };
+  const ui = changedUiOf(draft.ui, start.ui);
+  const tokens = changedTokensOf(draft.tokens, start.tokens);
+  if (!sent) return { comments, pins, edits, detached, detachedEdits, note, picks, scores, mix, ui, tokens };
   const others = <T>(mine: Record<string, T>, gone: Record<string, T>): Record<string, T> =>
     Object.fromEntries(Object.entries(mine).filter(([target, value]) => !same(value, gone[target])));
   // An `id` counts within its own list, so a detached one is known by what it says.
@@ -110,7 +111,22 @@ function unsentIn(draft: SurfaceDraft, initialUi: JsonObject): Unsent {
     ),
     mix: others(mix, sent.mix),
     ui: others(ui, sent.ui),
+    tokens: others(tokens, sent.tokens),
   };
+}
+
+/**
+ * The tokens a draft gets back from `kept`, on top of what its surface `carried` over: only those the surface still has,
+ * and one you reset is at the surface's own value, also when a patch changed that meanwhile.
+ */
+function keptTokensOf(
+  kept: KeptDraft,
+  carried: Readonly<Record<string, string>>,
+  initial: Record<string, string>,
+): Record<string, string> {
+  const tokens = Object.entries({ ...carried, ...kept.unsent.tokens }).filter(([name]) => name in initial);
+  // `initial` first, so the tokens keep their order in the list.
+  return { ...initial, ...mergeDefaults(Object.fromEntries(tokens), extractTokens(kept.surface), initial) };
 }
 
 type NodePrint = { id: string; kind: string; own: string; subtree: string };
@@ -703,16 +719,13 @@ export function useSurfaceState(
     ...makeInitialDraft(initialUi, { ...initialTokens, ...carriedTokens }),
     ...kept?.unsent,
     ui: { ...initialUi, ...kept?.unsent.ui },
+    tokens: kept ? keptTokensOf(kept, carriedTokens, initialTokens) : { ...initialTokens, ...carriedTokens },
   }));
-  const prevRef = useRef<{ id: string | null; ui: JsonObject; tokens: Record<string, string> }>({
-    id: surfaceId,
-    ui: initialUi,
-    tokens: initialTokens,
-  });
+  const prevRef = useRef({ id: surfaceId, ui: initialUi, tokens: initialTokens, carried: carriedTokens });
 
   useEffect(() => {
     const prev = prevRef.current;
-    prevRef.current = { id: surfaceId, ui: initialUi, tokens: initialTokens };
+    prevRef.current = { id: surfaceId, ui: initialUi, tokens: initialTokens, carried: carriedTokens };
     if (prev.id !== null && surfaceId !== null && prev.id === surfaceId) {
       setDraft((cur) => ({
         ...cur,
@@ -744,7 +757,8 @@ export function useSurfaceState(
   useLayoutEffect(() => {
     const on = shownRef.current;
     // `prevRef` has the defaults this draft was made with; a patch's newer ones aren't in it until the effect above ran.
-    const unsent = unsentIn(draft, prevRef.current.ui);
+    const { ui, tokens, carried } = prevRef.current;
+    const unsent = unsentIn(draft, { ui, tokens: { ...tokens, ...carried } });
     if (on.surface?.id) drafts?.set(on.surface.id, { unsent, surface: on.surface, data: on.data });
   }, [drafts, draft]);
   // A reply leaves out what was detached, so that isn't sent.

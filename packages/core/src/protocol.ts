@@ -205,6 +205,8 @@ export type WaitingSurface = {
   confidence: "high" | "medium" | "low" | null;
   recommended: string | null;
   choices: { id: string; title: string }[];
+  /** Several of `choices` can be picked, so one pick isn't a whole answer. */
+  multi: boolean;
   openedAt: number;
 };
 
@@ -480,6 +482,7 @@ function waitingSurfaceOf(v: unknown): WaitingSurface | null {
   if (typeof s.id !== "string" || typeof s.title !== "string" || typeof s.asker !== "string") return null;
   if (!SURFACE_SLOTS.includes(s.slot) || !CONFIDENCES.includes(s.confidence) || typeof s.openedAt !== "number")
     return null;
+  if (typeof s.multi !== "boolean") return null;
   if (s.recommended !== null && typeof s.recommended !== "string") return null;
   if (!Array.isArray(s.choices)) return null;
   const choices = s.choices.map(surfaceChoiceOf);
@@ -492,6 +495,7 @@ function waitingSurfaceOf(v: unknown): WaitingSurface | null {
     confidence: s.confidence as WaitingSurface["confidence"],
     recommended: s.recommended,
     choices: choices as { id: string; title: string }[],
+    multi: s.multi,
     openedAt: s.openedAt,
   };
 }
