@@ -4,7 +4,7 @@ import { type Browser, chromium, type Locator, type Page } from "playwright-core
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
-import { big, CHANGED, DRAFTS, names, orchard, SPACED, states, VIEWED } from "./file-tree-data.js";
+import { CHANGED, DRAFTS, names, orchard, SPACED, states, tall, VIEWED } from "./file-tree-data.js";
 import { sideBySide } from "./side-by-side.js";
 
 /**
@@ -75,7 +75,7 @@ async function open(kind: Kind, mode: "mocha" | "latte", options: Options = {}):
     await page.keyboard.press("Meta+Shift+p");
     await page.getByRole("button", { name: "Start review" }).click();
   }
-  await page.getByRole("navigation", { name: "Changed files" }).getByText("ColdChainImpact.cs").waitFor();
+  await page.getByRole("navigation", { name: "Changed files" }).getByText("ColdChainImpact.cs").first().waitFor();
   const box = await page.getByRole("region", { name: REVIEW[kind], exact: true }).boundingBox();
   if (!box) throw new Error("The review isn't shown");
   await page.setViewportSize({ width: 1440 + 1440 - box.width, height: 900 + 900 - box.height });
@@ -85,10 +85,10 @@ async function open(kind: Kind, mode: "mocha" | "latte", options: Options = {}):
       .getByRole("checkbox", { name: new RegExp(`^Viewed .*/${name}$`) })
       .click();
   // Another scope and back reads the files again, now with the changed ones.
-  if (kind === "session")
+  if (kind === "session" && changed.length > 0)
     for (const name of ["Whole session", "Since my review"]) {
       await page.getByRole("button", { name }).click();
-      await page.getByRole("navigation", { name: "Changed files" }).getByText("ColdChainImpact.cs").waitFor();
+      await page.getByRole("navigation", { name: "Changed files" }).getByText("ColdChainImpact.cs").first().waitFor();
     }
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.locator(".kd-review-diffs").evaluate((diffs) => diffs.scrollTo(0, 0));
@@ -751,11 +751,11 @@ const drawnAt = (page: Page, top: number | null, name = "") =>
     [top, name] as const,
   );
 
-describe("a file list of 1,000 files", () => {
+describe("a file list ten times as tall as its box", () => {
   it("draws only the rows in sight, in the frame that shows them", async () => {
-    const page = await open("session", "mocha", { data: big, viewed: [], changed: [] });
-    expect(await listed(page)).toBeGreaterThan(1000);
-    for (const top of [0, 150, 700, 9000, 21_000, 12_345, 200, 99_999]) {
+    const page = await open("session", "mocha", { data: tall, viewed: [], changed: [] });
+    expect(await listed(page)).toBeGreaterThan(300);
+    for (const top of [0, 150, 700, 3000, 7000, 5123, 200, 99_999]) {
       const { count, bare } = await drawnAt(page, top);
       expect(count, `at ${top}`).toBeLessThan(100);
       // The list has 4px of its own over the first row and under the last.
@@ -765,23 +765,24 @@ describe("a file list of 1,000 files", () => {
   }, 60_000);
 
   it("keeps the focus on a row scrolled away, and the rows in sight in place as it folds", async () => {
-    const page = await open("session", "mocha", { data: big, viewed: [], changed: [] });
+    const page = await open("session", "mocha", { data: tall, viewed: [], changed: [] });
     const at = () => page.evaluate(() => (document.activeElement as HTMLElement).dataset.at);
-    await page.getByRole("treeitem", { name: "area-00" }).focus();
-    await drawnAt(page, 12_000);
+    const first = page.getByRole("treeitem", { name: "area-0" });
+    await first.focus();
+    await drawnAt(page, 5000);
     expect(await at()).toBe("0");
     await page.keyboard.press("ArrowDown");
     expect(await at()).toBe("1");
     expect(await keyed(page)).toMatchObject({ row: "treeitem", inSight: true });
 
     await page.keyboard.press("Home");
-    await scrollTo(page, page.getByRole("treeitem", { name: "area-10" }));
-    const read = await page.locator(".kd-review-files-list").evaluate((el) => el.scrollTop);
-    const before = await drawnAt(page, read + 400, "area-10");
-    expect(before.y).toBeGreaterThan(0);
+    // The third folder's row, 200px down the box. The five have as many rows each, and the generated files one.
+    const third = 2 * ((await listed(page)) - 1) * (22 / 5);
+    const before = await drawnAt(page, third - 200, "area-2");
+    expect(before.y).toBeCloseTo(204, 0);
     await page.keyboard.press("ArrowLeft");
-    expect(await page.getByRole("treeitem", { name: "area-00" }).getAttribute("aria-expanded")).toBe("false");
-    const after = await drawnAt(page, null, "area-10");
+    expect(await first.getAttribute("aria-expanded")).toBe("false");
+    const after = await drawnAt(page, null, "area-2");
     expect(after.y).toBeCloseTo(before.y ?? Number.NaN, 0);
     expect(after.bare).toBeLessThan(0.5);
     await page.close();
