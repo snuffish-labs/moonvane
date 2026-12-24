@@ -13,7 +13,7 @@ do.
 | Brief | The first message of a session a coordinator starts: what to do and which paths to keep to. The chat shows it as the coordinator's, not yours ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). |
 | Chapter | A part of a teammate's pull request that Claude groups for reading, with what it does, what to check and about how long it takes. |
 | Code view | The one frame every code block, snippet and file is shown in: a header with its name, line count, Copy, Wrap and Open, then the coloured code ([decision 0024](decisions/0024-shiki-code-view.md)). |
-| Context rail | The column right of a teammate's pull request's diffs (⌘\\): for the file in view, why Claude put it there, its chapter's checks to tick, where its names are used in the pull request and its threads. |
+| Context rail | The column right of a teammate's pull request's diffs (⌘\\): the chapter you are in with its checks to tick, then for the file in view why Claude put it there, where its names are used in the pull request and its threads. |
 | Command line | The line `:` opens in the status bar. It runs a command from a few of its letters. |
 | Coordinator | A session without file tools that plans and watches a repository's sessions for you. One per repository ([decision 0071](decisions/0071-a-coordinator-is-a-session-without-file-tools.md)). |
 | Decided without you | What a coordinator told a session under your word, without asking you first. The session's chat labels it so ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). |

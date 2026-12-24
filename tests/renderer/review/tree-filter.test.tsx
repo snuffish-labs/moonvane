@@ -307,13 +307,4 @@ describe("a pull request's filter", () => {
     expect(document.activeElement).toBe(box());
     expect(box().value).toBe("harv");
   });
-
-  it("isn't blamed for a chapter without files in the pushes shown", async () => {
-    await open([files[0] as FileDiff]);
-    fireEvent.keyDown(document.activeElement as Element, { key: "C", shiftKey: true });
-    fireEvent.click(screen.getByRole("button", { name: /Harvests/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Read this chapter/ }));
-    expect(shown()).toEqual([]);
-    expect(within(list()).queryByText(/No file matches/)).toBeNull();
-  });
 });

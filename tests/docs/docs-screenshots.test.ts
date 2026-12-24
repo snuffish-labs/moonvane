@@ -13,7 +13,6 @@ const PICTURES = [
   ["review", "compare/build/V-Review"],
   ["pr-inbox", "compare/build/PL-list"],
   ["pr-review", "compare/build/PRD-Session"],
-  ["pr-chapters", "compare/build/PRV-Chapters"],
   ["pr-threads", "compare/build/PRD-Threads"],
   ["pr-iterations", "compare/build/PRD-Iterations"],
   ["your-pr", "compare/build/F-Author"],

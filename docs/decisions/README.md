@@ -88,6 +88,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0077. MoonVane wakes a coordinator with facts, and an approval's command isn't one](0077-moonvane-wakes-a-coordinator-with-facts.md) | Accepted | 2026-12-23 |
 | [0078. A coordinator acts without you only under a word of yours](0078-a-coordinator-acts-only-under-your-word.md) | Accepted | 2026-12-23 |
 | [0081. The sidebar's rail is a choice at any window width](0081-the-rail-at-any-width.md) | Accepted | 2026-12-24 |
+| [0082. A pull request's chapters stand beside its file tree, not in a view of their own](0082-chapters-stand-beside-the-tree.md) | Accepted | 2026-12-24 |
 | [0085. The window sorts the workspaces, main keeps your order, and rows hold still while you reach for one](0085-the-order-of-workspaces.md) | Accepted | 2026-12-24 |
 
 ## Adding a record

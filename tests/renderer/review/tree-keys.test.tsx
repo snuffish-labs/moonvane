@@ -208,7 +208,7 @@ describe("the review's own keys from the list", () => {
     expect(at()).toContain("Harvest.cs");
   });
 
-  it("go to the next change and suggestion, and open the Chapters lens, in a pull request's", async () => {
+  it("go to the next change and suggestion, and to the open chapter, in a pull request's", async () => {
     await open("pull");
     for (const keys of [["]", "c"], ["n"]]) {
       focus(rows()[1] as HTMLElement);
@@ -217,6 +217,6 @@ describe("the review's own keys from the list", () => {
     }
     focus(rows()[1] as HTMLElement);
     fireEvent.keyDown(document.activeElement as Element, { key: "C", shiftKey: true });
-    expect(screen.getByRole("navigation", { name: "Chapters" })).toBeTruthy();
+    expect(at()).toContain("1 · ");
   });
 });

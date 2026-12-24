@@ -274,7 +274,9 @@ describe("the foot of the list", () => {
         comments={new Map()}
         split={false}
         narrowed={null}
+        chapter={null}
         ask={null}
+        asked={null}
       />
     );
     const { rerender } = render(walk(["docs/a.md", "src/api/pay.ts"], false));

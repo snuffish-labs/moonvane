@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type RefObject,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -19,6 +20,12 @@ const rowAt = (target: EventTarget) => {
   return el.closest('[role="menu"]') ? null : el.closest<HTMLElement>(".kd-tree-row");
 };
 const indexOf = (row: Element | null) => (row?.parentElement ? [...row.parentElement.children].indexOf(row) : -1);
+
+/**
+ * A chapter the review's own keys go to, by its place among them. Its row comes into sight, and takes the focus once
+ * `stays`, which had it, is gone; null for the focus in any case.
+ */
+export type Asked = { chapter: number; stays: Element | null };
 
 /**
  * Makes a file list one stop for Tab, with the arrow keys between its rows: `stop` is the row the keys are on, or while
@@ -36,10 +43,11 @@ export function useTreeFocus(
     here: string | undefined;
     /** Rows can fold: not while the list is filtered. */
     folds: boolean;
+    asked: Asked | null;
   },
   act: (step: Exclude<Step, object>, row: Row) => void,
 ) {
-  const { list, rows, at, here, folds } = tree;
+  const { list, rows, at, here, folds, asked } = tree;
   const [on, setOn] = useState<string | null>(null);
   const held = rows.findIndex((row) => row.id === on);
   const was = useRef({ rows, held, here });
@@ -60,6 +68,14 @@ export function useTreeFocus(
     (list.current?.children[to] as HTMLElement | undefined)?.focus({ preventScroll: true });
     if (list.current) showRow(list.current, rows, to, false);
   };
+  // Once drawn: the chapter's row can come with what asked for it.
+  useEffect(() => {
+    if (!asked) return;
+    const to = rows.findIndex((row) => row.kind === "chapter" && row.at === asked.chapter);
+    // Without chapters, or with a filter that keeps none of this one's files, the list's first row stands in.
+    if (!asked.stays?.isConnected) go(Math.max(to, 0));
+    else if (to >= 0 && list.current) showRow(list.current, rows, to, false);
+  });
   return {
     stop: held >= 0 ? held : Math.max(at, 0),
     keys: {

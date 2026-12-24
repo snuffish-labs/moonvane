@@ -65,7 +65,10 @@ describe("the shortcuts sheet", () => {
     );
     fireEvent.click(tab("PR review"));
     expect(rowsOf("PR review")).toEqual(
-      expect.arrayContaining(["Go to Claude's next suggestion N", "Show the chapters, or the files ⇧C"]),
+      expect.arrayContaining([
+        "Go to Claude's next suggestion N",
+        "Go to the open chapter in the file tree, in Files ⇧C",
+      ]),
     );
     fireEvent.click(tab("Space"));
     expect(rowsOf("Space")).toEqual(expect.arrayContaining(["Focus the pane on the left H", "Every key ?"]));

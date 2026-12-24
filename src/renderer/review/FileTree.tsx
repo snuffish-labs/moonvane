@@ -6,7 +6,7 @@ import { Chevron } from "../list/ListGroup.js";
 import { foundInFolder, foundInName } from "./filter.js";
 import { ScrolledPath } from "./ScrolledPath.js";
 import { branchOf, chapterName, type Holder, type Row } from "./tree.js";
-import { useTreeFocus } from "./tree-focus.js";
+import { type Asked, useTreeFocus } from "./tree-focus.js";
 import { placesOf } from "./tree-keys.js";
 import { rowOf, useKeptInSight } from "./tree-mark.js";
 import "./file-tree.css";
@@ -76,6 +76,8 @@ type Props = {
   comments: ReadonlyMap<string, number>;
   /** Why Claude put a file where it is, for the row's hover. */
   why?: ReadonlyMap<string, string>;
+  /** The chapter ⇧C, ]] or [[ goes to, for one draw. */
+  asked?: Asked | null;
   /** What goes around a file's row, such as its right-click menu. */
   around?: (f: FileDiff, row: ReactNode) => ReactNode;
 };
@@ -87,7 +89,7 @@ type Props = {
  */
 export function FileTree(props: Props) {
   const { rows, query, here, filesIn, onTurn, isViewed, isChanged, onToggleViewed, onMarkAll, onPick } = props;
-  const { suggested, comments, why, around } = props;
+  const { suggested, comments, why, asked = null, around } = props;
   const branch = branchOf(rows, here);
   const list = useRef<HTMLDivElement>(null);
   const at = rowOf(rows, here);
@@ -99,7 +101,7 @@ export function FileTree(props: Props) {
     const files = filesIn(row);
     onMarkAll(files, !files.every(isViewed));
   };
-  const { stop, keys } = useTreeFocus({ list, rows, at, here, folds: query === "" }, (step, row) => {
+  const { stop, keys } = useTreeFocus({ list, rows, at, here, folds: query === "", asked }, (step, row) => {
     if (row.kind === "file") (step === "mark" ? onToggleViewed : onPick)(row.file);
     else if (step === "turn") onTurn(row);
     // The generated files aren't counted, so they have no mark of their own.

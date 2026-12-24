@@ -2,11 +2,13 @@ import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { FileFilter, type Filter, NoMatch } from "../review/FileFilter.js";
 import { FilesProgress, ListFoot } from "../review/FileList.js";
 import { FileTree } from "../review/FileTree.js";
 import { filesUnder, type ListChapter, rowsOf } from "../review/tree.js";
+import type { Asked } from "../review/tree-focus.js";
 
 type Props = {
   pull: InboxPull;
@@ -30,6 +32,8 @@ type Props = {
   /** The open chapter, by index: it is expanded, and the others fold. Null while you have folded it. */
   at: number | null;
   onAt: (at: number | null) => void;
+  /** The chapter a key goes to, whose row the list shows. */
+  asked: Asked | null;
   isViewed: (f: FileDiff) => boolean;
   isChanged: (f: FileDiff) => boolean;
   onToggle: (f: FileDiff) => void;
@@ -44,6 +48,8 @@ type Props = {
   narrowed: { label: string; onAll: () => void } | null;
   /** A click on a file: go to it in the diffs. */
   onPick: (path: string) => void;
+  /** The chapter you are in, where there is no context rail to hold it: in a narrow review. */
+  chapter: ReactNode;
   /** Ask Claude about this PR, at the column's foot; below 960px it is a sheet of its own. */
   ask: ReactNode;
 };
@@ -55,7 +61,7 @@ type Props = {
 export function Walkthrough(props: Props) {
   const { here, onFoldAll, hideViewed, onHideViewed, onMarkAll, filter } = props;
   const { pull, files, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
-  const { suggested, comments, split, onSplit, narrowed, onPick, ask } = props;
+  const { suggested, comments, split, onSplit, narrowed, onPick, chapter, asked, ask } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   // While it filters every row is open, so a match shows wherever it is.
   const folds = filter.query === "" ? { turned, at } : null;
@@ -76,6 +82,7 @@ export function Walkthrough(props: Props) {
             >
               <Spark size={12} />
               Suggested
+              <Kbd keys="⇧C" />
             </button>
             <button
               type="button"
@@ -98,10 +105,12 @@ export function Walkthrough(props: Props) {
         <FilesProgress files={files} isViewed={isViewed} />
         <FileFilter filter={filter} files={files} kbd="/" onEnter={() => first && onPick(first.file.path)} />
       </div>
+      {/* Not in the list, whose scroll is reckoned from its first row. */}
+      {filter.query === "" && chapter}
       <div className="kd-review-files-list">
         <FileTree
-          // Another order is another list, so it opens on the file in view.
-          key={chapters ? "suggested" : "folders"}
+          // Another order or a chapter alone is another list, so it opens on the file in view.
+          key={`${chapters ? "suggested" : "folders"} ${narrowed?.label}`}
           rows={rows}
           query={filter.query}
           here={here}
@@ -118,6 +127,7 @@ export function Walkthrough(props: Props) {
           onPick={(f) => onPick(f.path)}
           suggested={suggested}
           comments={comments}
+          asked={asked}
           why={new Map(read?.order.map((o) => [o.path, o.why]))}
         />
         <NoMatch filter={filter} />

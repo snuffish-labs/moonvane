@@ -139,7 +139,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 ## PR review
 
 A teammate's pull request. Its foot lists up to six keys for what has the focus (a suggestion, the cursor's line, the
-walkthrough, the chapters), ending with `?`, which opens this list.
+walkthrough), ending with `?`, which opens this list.
 
 | Keys | Does |
 | --- | --- |
@@ -164,8 +164,8 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | ⌘\ | Hide or show the context rail |
 | ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) |
 | Esc | Back to the pull requests; in zen mode, out of it first |
-| ⇧C | Show the chapters, or the files |
-| ]] / [[ | Next or previous chapter, in Chapters |
+| ⇧C | Go to the open chapter in the file tree, in Files |
+| ]] / [[ | Open the next or previous chapter in the file tree |
 | ]c / [c | Next or previous change, across the files |
 | ]t / [t | Next or previous thread |
 | ]s / [s | Next or previous suggestion of Claude's |
@@ -176,7 +176,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | zc / zo | Fold or open the change the focus is in |
 | ⇧Z | Zen mode: hide the sidebar, the file tree and the context rail, or show them again |
 | [ / ] | Step through the filters, in Threads |
-| ↵ | In Chapters, read the chapter; in Overview, open the step or the file in Files |
+| ↵ | Open the step or the file in Files, in Overview |
 | J / K | Move through the threads, the pushes in Iterations, or the steps or files in Overview |
 | N | Show only what was pushed since you looked, in Overview |
 | S | Start with the riskiest file, or go on where you left off, in Overview |

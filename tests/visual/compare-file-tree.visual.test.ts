@@ -181,6 +181,10 @@ describe("the file tree beside its boards", () => {
       await compare(page, "pull", "FT-suggested", mode);
       const folders = await open("pull", mode);
       await folders.getByRole("button", { name: "Folders" }).click();
+      await folders
+        .locator(".kd-tree-row", { hasText: /^Clock\.cs/ })
+        .locator(".kd-file-go")
+        .click();
       await compare(folders, "pull", "FT-folders", mode);
     }, 60_000);
 
@@ -343,6 +347,83 @@ describe("the file tree beside its boards", () => {
     }));
     expect(box.height).toBeLessThan(18);
     expect(from.top).toBeGreaterThanOrEqual(box.bottom - 0.1);
+    await page.close();
+  }, 60_000);
+
+  it("reads a chapter alone from where you are in it, and goes to its row with ⇧C", async () => {
+    const page = await open("pull", "mocha");
+    const rail = page.getByRole("complementary", { name: "Context" });
+    const top = () =>
+      page.getByRole("article", { name: /Harvest\.cs$/ }).evaluate((file) => file.getBoundingClientRect().top);
+    await page
+      .locator(".kd-tree-row", { hasText: /^Harvest\.cs/ })
+      .locator(".kd-file-go")
+      .click();
+    const was = await top();
+    await rail.getByRole("button", { name: "Read this chapter" }).click();
+    expect(await page.locator(".kd-review-file").count()).toBe(18);
+    expect(await top()).toBeCloseTo(was, 0);
+    expect((await marked(page)).name).toBe("Harvest.cs");
+    await page.keyboard.press("]");
+    await page.keyboard.press("]");
+    await rail.getByText("Chapter 2 of 4").waitFor();
+    // Another chapter is read from its top.
+    expect(await page.locator(".kd-review-diffs").evaluate((diffs) => diffs.scrollTop)).toBe(0);
+    await page.keyboard.press("Shift+C");
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toContain("2 · Harvests book a room");
+    await page.close();
+  }, 60_000);
+
+  it("keeps the chapter over the list in a narrow pull request, whose rows are where the list reckons them", async () => {
+    const page = await open("pull", "mocha");
+    await page.setViewportSize({ width: 900, height: 900 });
+    await scrollDiffs(page, 12_000);
+    await page
+      .getByRole("button", { name: /^Files/ })
+      .last()
+      .click();
+    const chapter = page.getByRole("region", { name: "This chapter" });
+    const over = page.getByRole("navigation", { name: "Folders scrolled away" });
+    const list = page.locator(".kd-review-files-list");
+    await expect.poll(() => marked(page)).toMatchObject({ inSight: true, off: [0, 0, 0] });
+    const place = await chapter.boundingBox();
+    const box = await list.boundingBox();
+    expect((place?.y ?? 0) + (place?.height ?? 0)).toBeLessThanOrEqual(box?.y ?? 0);
+    // Room for ten rows at least.
+    expect(box?.height).toBeGreaterThan(220);
+    await list.evaluate((el) => {
+      el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) / 2 / 22) * 22;
+    });
+    await over.waitFor();
+    expect(await chapter.boundingBox()).toEqual(place);
+    /** The names of the rows that hold the first one under the line, outermost first, as the rows themselves say. */
+    const holders = () =>
+      list.evaluate((el) => {
+        const line = el.querySelector(".kd-tree-over")?.getBoundingClientRect().bottom ?? 0;
+        const rows = [...el.querySelectorAll<HTMLElement>(".kd-tree-row")];
+        const first = rows.findIndex((row) => row.getBoundingClientRect().bottom > line + 1);
+        const names: string[] = [];
+        let level = Number(rows[first]?.ariaLevel);
+        for (const row of rows.slice(0, first).reverse()) {
+          if (Number(row.ariaLevel) >= level) continue;
+          level = Number(row.ariaLevel);
+          names.unshift(row.querySelector(".kd-tree-name, .kd-cut-name")?.textContent ?? "");
+        }
+        return names;
+      });
+    const named = () => over.getByRole("button").allInnerTexts();
+    expect((await named()).length).toBeGreaterThan(1);
+    expect(await named()).toEqual(await holders());
+    // In a short window the chapter gives way, and five rows stay.
+    await page.setViewportSize({ width: 900, height: 600 });
+    await expect.poll(async () => (await list.boundingBox())?.height).toBeCloseTo(110, 0);
+    expect((await chapter.boundingBox())?.height).toBeLessThan((place?.height ?? 0) / 2);
+    // ⇧C brings the open chapter back into sight from the foot of the list.
+    await list.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await page.keyboard.press("Shift+C");
+    const row = page.locator(".kd-tree-row:focus");
+    expect(await row.textContent()).toMatch(/^\d · /);
+    expect((await row.boundingBox())?.y).toBeGreaterThanOrEqual((await list.boundingBox())?.y ?? 0);
     await page.close();
   }, 60_000);
 

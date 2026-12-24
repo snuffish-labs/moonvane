@@ -23,15 +23,25 @@ function placeIn(diffs: Element | null | undefined): { file: Element; top: numbe
   return file ? { file, top: file.getBoundingClientRect().top } : null;
 }
 
+/** The first file while it is in sight, which is the one being read at the top of the diffs. */
+function firstIn(diffs: Element | null | undefined): { file: Element; top: number } | null {
+  const file = diffs?.querySelector(".kd-review-file");
+  if (!diffs || !file) return null;
+  const { top } = file.getBoundingClientRect();
+  return top < diffs.getBoundingClientRect().bottom ? { file, top } : null;
+}
+
 /**
  * The order of the files `listed` in Files, which every open review shares. `suggested` is the chapters of Claude's first
- * read, none when it has none; without a read there is no order to suggest, and the files go by folder. The rows you
- * folded or opened, and Hide viewed, are kept while the review is open.
+ * read, none when it has none; without a read there is no order to suggest, and the files go by folder. `narrowed` is the
+ * chapter `listed` is narrowed to; call `keepPlace` before it changes. The rows you folded or opened
+ * are kept while the review is open.
  */
 export function useFileOrder(
   root: RefObject<HTMLElement | null>,
   listed: FileDiff[],
   suggested: readonly ListChapter[] | null,
+  narrowed: number | null,
 ) {
   const reading = useRef<ReturnType<typeof placeIn>>(null);
   // Every open review reorders when one is switched, so each notes its own place before it draws again.
@@ -53,27 +63,31 @@ export function useFileOrder(
   const folders = chapters === null;
   const files = useMemo(() => inListOrder(listed, chapters), [listed, chapters]);
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
-  const [hideViewed, setHideViewed] = useState(false);
-  // The diffs change order with the list: the file being read goes back to where it was on the screen.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `folders` is what moved the files.
+  // The diffs change with the list: the file being read goes back to where it was on the screen.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `folders` and `narrowed` are what moved the files.
   useLayoutEffect(() => {
     const was = reading.current;
     reading.current = null;
     const diffs = root.current?.querySelector(".kd-review-diffs");
     if (!diffs) return;
-    if (was) diffs.scrollTop += was.file.getBoundingClientRect().top - was.top;
+    // One that isn't in the chapter now read leaves its top to begin at.
+    if (was && !diffs.contains(was.file)) diffs.scrollTop = 0;
+    else if (was) diffs.scrollTop += was.file.getBoundingClientRect().top - was.top;
     // The file in view is found as the diffs scroll, and at their top nothing scrolls though another file is there now.
     else if (diffs.clientHeight > 0) diffs.dispatchEvent(new Event("scroll", { bubbles: true }));
-  }, [folders]);
+  }, [folders, narrowed]);
   return {
     files,
     /** The chapters the list goes by; null when it goes by folder. */
     chapters,
-    onFolders: keep,
+    // The other order alone moves the files, so only then is there a place to keep.
+    onFolders: (to: boolean) => to !== folders && keep(to),
+    keepPlace: () => {
+      const diffs = root.current?.querySelector(".kd-review-diffs");
+      reading.current = placeIn(diffs) ?? firstIn(diffs);
+    },
     turned,
     onTurn: (id: string) => setTurned(turn(turned, id)),
     onFoldAll: (fold: boolean) => setTurned(turnAll(turned, fold, listed, chapters)),
-    hideViewed,
-    onHideViewed: () => setHideViewed(!hideViewed),
   };
 }

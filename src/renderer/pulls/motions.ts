@@ -161,8 +161,8 @@ function notMotion(e: KeyboardEvent): boolean {
 }
 
 /**
- * The review's motions, read from its keys on Files: in the files, the moves and folds over the diffs; in Chapters,
- * ]] and [[. `keys` puts them before the review's other keys, which get every key that ends no motion; `shut` is the
+ * The review's motions, read from its keys on Files: the moves and folds over the diffs, and ]] and [[ through the
+ * chapters. `keys` puts them before the review's other keys, which get every key that ends no motion; `shut` is the
  * hunks zc folded, by file.
  */
 export function useMotions(props: {
@@ -171,9 +171,9 @@ export function useMotions(props: {
   diff: string;
   /** Whether the review shows its Files tab, where the motions act; elsewhere, as in Threads, [ and ] are not theirs. */
   onFiles: boolean;
-  lens: "files" | "chapters";
   wrap: boolean;
-  onChapter: (by: 1 | -1) => void;
+  /** ]] and [[: opens another chapter, and says which. */
+  onChapter: (by: 1 | -1) => string;
   /** gd: peeks at a name's definition; what to say when there is no name to look up. */
   onDefinition: () => string | null;
   onLanded: (where: string) => void;
@@ -201,12 +201,9 @@ export function useMotions(props: {
     return end(diffs, motion.to);
   };
   const act = (motion: Motion): string | null => {
+    if (motion.to === "chapter") return props.onChapter(motion.by);
     const diffs = props.diffs();
-    if (motion.to === "chapter") {
-      if (props.lens === "chapters") props.onChapter(motion.by);
-      return null;
-    }
-    if (props.lens !== "files" || !diffs) return null;
+    if (!diffs) return null;
     return motion.to === "definition" ? props.onDefinition() : moveIn(diffs, motion);
   };
   const onKey = (e: KeyboardEvent): boolean => {

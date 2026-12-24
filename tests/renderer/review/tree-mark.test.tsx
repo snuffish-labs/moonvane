@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { FileDiff } from "@moonvane/core";
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { rowsOf } from "../../../src/renderer/review/tree.js";
@@ -140,19 +140,6 @@ describe("the open chapter", () => {
     expect(opened()).toEqual(["false", "false", "true"]);
     expect(current()).toContain("Harvests book a room");
     readTo("ListHarvestsEndpoint.cs");
-    expect(opened()).toEqual(["false", "true", "false"]);
-  });
-
-  it("is the one you picked in the Chapters lens when you come back from it", async () => {
-    await open("pull");
-    readTo("HarvestMapper.cs");
-    fireEvent.click(screen.getByRole("button", { name: /^Chapters/ }));
-    const lens = within(screen.getByRole("navigation", { name: "Chapters" }));
-    expect(lens.getByRole("button", { name: /Harvests book a room/ }).getAttribute("aria-current")).toBe("true");
-    fireEvent.click(lens.getByRole("button", { name: /The room screens/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Files" }));
-    expect(opened()).toEqual(["false", "false", "true"]);
-    readTo("HarvestMapper.cs");
     expect(opened()).toEqual(["false", "true", "false"]);
   });
 

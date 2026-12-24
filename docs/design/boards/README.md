@@ -45,7 +45,7 @@ with a second folder in *Works in*.
 
 The `FT-*` boards come from [*File tree: three directions*](https://claude.ai/artifact/JAfG4GFL3ravYkJbFHBQ5z), direction 2
 ([#1400](https://github.com/snuffish-labs/moonvane/issues/1400)), at 1440×900 in both themes, with made-up files. They are
-for the file list and, in `FT-suggested` and `FT-folders`, the header without the Chapters lens and the chapter's block in
+for the file list and, in `FT-suggested` and `FT-folders`, the header and the chapter's block in
 the context rail; the diffs beside them are filler. `FT-states` holds a file in every state, and `FT-folded` has the keys
 on a row. The filter's `/` chip is ⌘P in a session, and on the page a name that is cut leaves a gap before its ending
 that the build doesn't keep.
