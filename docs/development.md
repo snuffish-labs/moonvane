@@ -233,12 +233,10 @@ prints its output, `main.log` and, on macOS, the newest crash report, whose stac
 ([issue 566](https://github.com/snuffish-labs/moonvane/issues/566)).
 
 GitHub often has no macOS arm64 runner free. It then gives the job up after about 15 minutes, before its first step,
-with "The job was not acquired by Runner of type hosted even after multiple attempts". Nothing in the change causes it,
-so `macos-first` and `macos-second`, which is a second try, can't fail the run themselves. The `macos` job after them
-decides: it fails when one of them started and didn't finish, and only warns when neither got a runner. The change is
-then not packaged for macOS until the next push to `main`, or until you run the workflow by hand.
-
-The steps both systems share are in `.github/actions/package-app/action.yml`.
+with "The job was not acquired by Runner of type hosted even after multiple attempts", and the run turns red. Nothing in
+the change causes it. The Package again workflow (`.github/workflows/package-again.yml`) then runs that job again, up to
+four times, so a run that stays red is a broken package or an hour without a runner. It leaves a run alone when a job
+in it failed.
 
 ## Make the pictures again
 

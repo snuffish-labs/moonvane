@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const root = resolve(import.meta.dirname, "..", "..");
@@ -58,8 +58,7 @@ describe("packaging configuration and release gate", () => {
   });
 
   it("runs package.yml checks from an isolated copy outside the repo without ELECTRON_RUN_AS_NODE, boots the GUI, and widens PR triggers", () => {
-    const triggers = read(".github", "workflows", "package.yml");
-    const workflow = triggers + read(".github", "actions", "package-app", "action.yml");
+    const workflow = read(".github", "workflows", "package.yml");
     // runAsNode: false disables ELECTRON_RUN_AS_NODE on the packaged binary.
     expect(workflow).not.toContain("ELECTRON_RUN_AS_NODE");
     // macOS bundle uses ASCII MoonVane.app (issue 566).
@@ -83,20 +82,40 @@ describe("packaging configuration and release gate", () => {
       "src/main/sessions/session*.ts",
       "src/main/plans/plans.ts",
       "assets/icons/**",
-      ".github/actions/package-app/**",
     ]) {
-      expect(triggers).toContain(`- ${trigger}`);
+      expect(workflow).toContain(`- ${trigger}`);
     }
   });
 
-  it("fails the run for a macOS package that broke, and not for a macOS runner that never came", () => {
-    const workflow = read(".github", "workflows", "package.yml");
-    const verdict = /^ {2}macos:\n[\s\S]*?^ {8}run: \|\n((?: {10}.*\n?)+)/m.exec(workflow)?.[1] ?? "";
-    const says = (STARTED: string, DONE: string) =>
-      spawnSync("bash", ["-e", "-c", verdict], { encoding: "utf8", env: { ...process.env, STARTED, DONE } });
-    expect(says("true", "true")).toMatchObject({ status: 0, stdout: expect.stringContaining("was packaged") });
-    expect(says("true", "")).toMatchObject({ status: 1, stdout: expect.stringContaining("::error::") });
-    expect(says("", "")).toMatchObject({ status: 0, stdout: expect.stringContaining("::warning::") });
+  it("packages again when a job never got a runner, and not when one broke", () => {
+    const workflow = read(".github", "workflows", "package-again.yml");
+    const script = /^ {8}run: \|\n((?: {10}.*\n?)+)/m.exec(workflow)?.[1] ?? "";
+    const bin = mkdtempSync(join(tmpdir(), "moonvane-gh-"));
+    try {
+      // GitHub's side: the run's jobs, and a note of what it is asked to run again.
+      writeFileSync(
+        join(bin, "gh"),
+        '#!/bin/sh\nif [ "$2" = -X ]; then echo "again: $4"; else printf %s "$JOBS"; fi\n',
+        { mode: 0o755 },
+      );
+      const packagedAgain = (...jobs: { conclusion: string; steps: object[] }[]) => {
+        const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, RUN: "runs/1" };
+        const out = spawnSync("bash", ["-e", "-c", script], {
+          encoding: "utf8",
+          env: { ...env, JOBS: JSON.stringify({ jobs }) },
+        });
+        expect(out.status, out.stderr).toBe(0);
+        return out.stdout.includes("again: runs/1/rerun-failed-jobs");
+      };
+      const passed = { conclusion: "success", steps: [{}] };
+      const noRunner = { conclusion: "cancelled", steps: [] };
+      expect(packagedAgain(passed, noRunner)).toBe(true);
+      expect(packagedAgain(passed, { conclusion: "failure", steps: [{}] })).toBe(false);
+      expect(packagedAgain({ conclusion: "failure", steps: [{}] }, noRunner)).toBe(false);
+      expect(packagedAgain(passed, { conclusion: "cancelled", steps: [{}] })).toBe(false);
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
   });
 
   it("loads azure-devops/dist/sync.js from an isolated temp directory when @moonvane/core is staged as configured", () => {
