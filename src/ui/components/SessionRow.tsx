@@ -31,6 +31,8 @@ interface SessionRowProps {
   pull?: boolean;
   /** Your own pull request's session: what it says shows whole too. */
   own?: boolean;
+  /** Its workspace is pinned: its name starts with a pin. */
+  pinned?: boolean;
   selected: boolean;
   /** The row's shortcut for the first nine rows: "⌘1" on a Mac, "Ctrl1" elsewhere, packed as vc's key chips are. */
   kbd?: string;
@@ -47,6 +49,15 @@ export function PullIcon() {
       <circle cx="3.5" cy="11" r="1.5" />
       <circle cx="10.5" cy="11" r="1.5" />
       <path d="M3.5 4.5v5M10.5 9.5V6a1.5 1.5 0 0 0-1.5-1.5H6.5" />
+    </svg>
+  );
+}
+
+/** A pin, before the name of a pinned workspace. */
+export function PinIcon() {
+  return (
+    <svg width={14} height={14} viewBox="0 0 14 14" role="img" aria-label="Pinned," className="kd-session-plan">
+      <path d="M5 1.500h4M5.500 1.500v4L3.500 8.500h7L8.500 5.500v-4M7 8.500v4" />
     </svg>
   );
 }
@@ -174,7 +185,8 @@ export function StatusLine({ status, age, pull, own, checked }: StatusLineProps)
 
 /** Three lines in the sidebar: name, status and age, project path. */
 export function SessionRow(props: SessionRowProps) {
-  const { name, state, status, age, path, checked, since, clashes, workLeft, plan, pull, own, selected, kbd } = props;
+  const { name, state, status, age, path, checked, since, clashes, workLeft, plan, pull, own, pinned, selected, kbd } =
+    props;
   return (
     <button
       type="button"
@@ -185,6 +197,7 @@ export function SessionRow(props: SessionRowProps) {
     >
       <StatusRing state={state} size={14} />
       <span className="kd-session-name">
+        {pinned && <PinIcon />}
         {plan && (
           <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-session-plan">
             <circle cx="3.5" cy="8" r="2" />

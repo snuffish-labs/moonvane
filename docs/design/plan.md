@@ -1339,6 +1339,24 @@ side.
 - ✓ **RZ4.** History, the pull request list and DevOps
   ([#1287](https://github.com/snuffish-labs/moonvane/issues/1287)).
 
+## SR · The sidebar's rail
+
+The sidebar folds to its rail at any window width, and the rail is something to work from: each session has a word of
+its name under its ring. Snuffish asked for it on 2026-12-24 and picked the drawing with words the same day; tracking issue
+[#1431](https://github.com/snuffish-labs/moonvane/issues/1431).
+
+- ✓ **SR1.** Fold the sidebar to the rail and back by its edge, a button, ⇧⌘B and ⌘K, and remember it
+  ([#1432](https://github.com/snuffish-labs/moonvane/issues/1432)).
+
+- ✓ **SR2.** The session's name stays in the title bar of a narrow window
+  ([#1433](https://github.com/snuffish-labs/moonvane/issues/1433)).
+
+- **SR3.** A word for each session on the rail, and the Needs you count
+  ([#1434](https://github.com/snuffish-labs/moonvane/issues/1434)).
+
+- **SR4.** The name, status, folder and key of what you point at or focus on the rail
+  ([#1435](https://github.com/snuffish-labs/moonvane/issues/1435)).
+
 ## PN · New plans
 
 [Run as phases](../guide/run-a-plan-as-phases.md) needs a plan file someone already wrote. These steps go from a goal
@@ -1400,7 +1418,7 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 - ✓ **DX7.** Other uses of the name at the cursor
   ([#1361](https://github.com/snuffish-labs/moonvane/issues/1361)).
 
-- **DX8.** The cursor in the split view and in whole files
+- ✓ **DX8.** The cursor in the split view and in whole files
   ([#1362](https://github.com/snuffish-labs/moonvane/issues/1362)).
 
 ## FT · One file tree for reviews
@@ -1423,22 +1441,22 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - ✓ **FT3.** The file in view is marked and followed, board `FT-session`
   ([#1393](https://github.com/snuffish-labs/moonvane/issues/1393)).
 
-- **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
+- ✓ **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
   ([#1394](https://github.com/snuffish-labs/moonvane/issues/1394)).
 
-- **FT5.** The arrow keys, board `FT-folded`
+- ✓ **FT5.** The arrow keys, board `FT-folded`
   ([#1395](https://github.com/snuffish-labs/moonvane/issues/1395)).
 
 - ✓ **FT6.** A filter by name in both reviews, boards `FT-filter` and `FT-no-match`
   ([#1396](https://github.com/snuffish-labs/moonvane/issues/1396)).
 
-- **FT7.** The line that names the folders scrolled away, board `FT-scrolled`
+- ✓ **FT7.** The line that names the folders scrolled away, board `FT-scrolled`
   ([#1397](https://github.com/snuffish-labs/moonvane/issues/1397)).
 
-- **FT8.** A thousand files as quick as fifty
+- ✓ **FT8.** A thousand files as quick as fifty
   ([#1398](https://github.com/snuffish-labs/moonvane/issues/1398)).
 
-- **FT9.** The Chapters lens is retired, and a chapter's story and checks stand in the context rail, board `FT-suggested`
+- ✓ **FT9.** The Chapters lens is retired, and a chapter's story and checks stand in the context rail, board `FT-suggested`
   ([#1399](https://github.com/snuffish-labs/moonvane/issues/1399)).
 
 ## CO · Coordinator
@@ -1507,10 +1525,10 @@ apart, keep those that need you at the top and pin the ones you always want. Tra
 - ✓ **WL1.** A session that comes back with a conversation is named after it at once, not after its folder until the
   next turn ([#1426](https://github.com/snuffish-labs/moonvane/issues/1426)).
 
-- **WL2.** Sort by recent activity, from the list's heading
+- ✓ **WL2.** Sort by recent activity, from the list's heading
   ([#1427](https://github.com/snuffish-labs/moonvane/issues/1427)).
 
-- **WL3.** Workspaces that need you at the top, and pins
+- ✓ **WL3.** Workspaces that need you at the top, and pins
   ([#1428](https://github.com/snuffish-labs/moonvane/issues/1428)).
 
 ## Docs

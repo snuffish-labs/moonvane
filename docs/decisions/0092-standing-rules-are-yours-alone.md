@@ -1,4 +1,4 @@
-# 0079. Standing rules are the user's alone to write
+# 0092. Standing rules are the user's alone to write
 
 - **Status:** Accepted
 - **Date:** 2026-12-24
