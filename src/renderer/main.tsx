@@ -1987,6 +1987,7 @@ function App({ views }: { views: SessionViews }) {
       onPanes={onPanes}
       rowActions={rowActions}
       notice={notice ?? connection(shown)}
+      onNotice={setNotice}
       messages={messages}
       banner={
         <div className="kd-window-banners">
