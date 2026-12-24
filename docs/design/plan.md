@@ -1644,7 +1644,7 @@ says how far. In order, after DR3.
 - ✓ **SB5.** Keep focus with the user, and end a drawing that runs away, board `SB-stopped`
   ([#1486](https://github.com/snuffish-labs/moonvane/issues/1486)).
 
-- **SB6.** Let a drawing with code talk back, and teach Claude to use it
+- **SB6.** Let a drawing with code talk back, board `SB-mistake` (✓), and teach Claude to use it
   ([#1487](https://github.com/snuffish-labs/moonvane/issues/1487)).
 
 ## QT · Quote text in a session
