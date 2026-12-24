@@ -1492,6 +1492,21 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - **CO16.** The guide page and its pictures
   ([#1350](https://github.com/snuffish-labs/moonvane/issues/1350)).
 
+## WL · The workspaces list
+
+Asked for by Snuffish on 2026-12-24: sort the sidebar's workspaces by recent activity, and with it tell same-named ones
+apart, keep those that need you at the top and pin the ones you always want. Tracked in
+[#1425](https://github.com/snuffish-labs/moonvane/issues/1425).
+
+- ✓ **WL1.** A session that comes back with a conversation is named after it at once, not after its folder until the
+  next turn ([#1426](https://github.com/snuffish-labs/moonvane/issues/1426)).
+
+- **WL2.** Sort by recent activity, from the list's heading
+  ([#1427](https://github.com/snuffish-labs/moonvane/issues/1427)).
+
+- **WL3.** Workspaces that need you at the top, and pins
+  ([#1428](https://github.com/snuffish-labs/moonvane/issues/1428)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
