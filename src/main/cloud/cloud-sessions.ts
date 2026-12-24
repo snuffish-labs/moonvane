@@ -302,6 +302,14 @@ export class CloudSessions {
     });
   }
 
+  /** You opened a row's pull request, so it shows before the next read. Resolves once that is in the file. */
+  openedPull(id: string, pull: Pull): Promise<void> {
+    return this.change(async () => {
+      this.get(id);
+      await this.save(this.sessions.map((s) => (s.id === id ? { ...s, pull } : s)));
+    });
+  }
+
   /** GitHub couldn't be read for a row, which says so until a read succeeds. */
   failed(id: string, why: string): void {
     if (!this.sessions.some((s) => s.id === id)) return;

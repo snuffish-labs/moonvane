@@ -1,19 +1,71 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PhonePage } from "../../../src/renderer/phone/PhonePage.js";
+import type { PhoneShown } from "../../../src/shared/phone.js";
 
 /** The phone's way in, as src/main/phone/phone-door.ts answers. */
 let paired: boolean;
 const sent: unknown[] = [];
+const LIST: PhoneShown = {
+  computer: "studio-mac",
+  waiting: [
+    {
+      ...{ id: "c1", session: "1", name: "Refund table", line: "Approve Bash: git push" },
+      ...{ ring: "waiting", at: Date.now() - 4 * 60_000 },
+    },
+  ],
+  sessions: [{ id: "2", session: "2", name: "Checkout copy", line: "Idle", ring: "idle", at: Date.now() }],
+  session: null,
+  card: null,
+};
+const words = (text: string) => [{ from: "claude" as const, text }];
+const SESSION: NonNullable<PhoneShown["session"]> = {
+  ...{ id: "2", name: "Checkout copy", ring: "working", line: "Run the tests", at: Date.now() - 6 * 60_000 },
+  running: true,
+  latest: { words: [{ from: "you", text: "Round once" }, ...words("It is **rounded** once.")] },
+  unread: [],
+};
+const CARD: NonNullable<PhoneShown["card"]> = {
+  ...{ id: "c1", name: "Refund table", folder: "shop-web", title: "Approve Bash?", at: Date.now() - 4 * 60_000 },
+  ask: { kind: "approval", detail: "git push origin refund-table" },
+};
+/** What the page sent, and why MoonVane refuses it. */
+let posted: [string, unknown][];
+let refusal: string | null;
+/** The page's event streams, newest last. */
+let streams: Stream[];
+class Stream {
+  onmessage: ((e: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  closed = false;
+  constructor(readonly path: string) {
+    streams.push(this);
+    queueMicrotask(() => (paired ? this.say(LIST) : this.onerror?.()));
+  }
+  say(list: PhoneShown) {
+    if (!this.closed) this.onmessage?.({ data: JSON.stringify(list) });
+  }
+  close() {
+    this.closed = true;
+  }
+}
 const text = (body: string, status: number) => new Response(body, { status });
 
 beforeEach(() => {
   paired = false;
   sent.length = 0;
+  streams = [];
+  posted = [];
+  refusal = null;
+  vi.stubGlobal("EventSource", Stream);
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     if (path === "/api/computer") return paired ? Response.json({ computer: "studio-mac" }) : text("Not paired.", 401);
+    if (path !== "/pair") {
+      posted.push([path, JSON.parse(String(init?.body))]);
+      return refusal === null ? new Response(null, { status: 204 }) : text(refusal, 409);
+    }
     const asked: { code: string } = JSON.parse(String(init?.body));
     sent.push(asked);
     if (asked.code !== "7QK4-M2XD") return text("That code doesn't work. Make a new one in MoonVane.", 403);
@@ -23,6 +75,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   location.hash = "";
   vi.unstubAllGlobals();
 });
@@ -36,7 +89,7 @@ it("pairs with the scanned code, only once Pair is pressed", async () => {
   expect(screen.getByText(/First add this page to your Home Screen/)).toBeDefined();
   expect(sent).toEqual([]);
   fireEvent.click(screen.getByRole("button", { name: "Pair" }));
-  await screen.findByRole("heading", { name: "Paired with studio-mac" });
+  await screen.findByText("studio-mac · heard from just now");
   expect(sent).toEqual([{ code: "7QK4-M2XD", name: "Phone" }]);
 });
 
@@ -63,4 +116,217 @@ it("says so when the computer can't be reached, and tries again", async () => {
   vi.stubGlobal("fetch", works);
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByRole("heading", { name: "Pair this phone" });
+});
+
+it("lists what needs you and the sessions, as MoonVane last said them", async () => {
+  paired = true;
+  render(<PhonePage />);
+  expect((await screen.findByText("Refund table")).closest("li")?.textContent).toContain("4 min");
+  act(() => streams.at(-1)?.say({ ...LIST, waiting: [] }));
+  expect(screen.getByText("Nothing needs you.")).toBeDefined();
+  expect(screen.getByText("Checkout copy")).toBeDefined();
+});
+
+it("keeps the rows when the network drops, says since when, and goes on by itself", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  paired = true;
+  const works = fetch;
+  render(<PhonePage />);
+  await screen.findByText("Refund table");
+  vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Load failed")));
+  act(() => streams.at(-1)?.onerror?.());
+  expect((await screen.findByRole("status")).textContent).toMatch(/^Can't reach studio-mac since \d\d.\d\d/);
+  expect(screen.getByText("Refund table")).toBeDefined();
+  vi.stubGlobal("fetch", works);
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  await screen.findByText("studio-mac · heard from just now");
+  expect(streams).toHaveLength(2);
+});
+
+it("notices a computer that went silent, and asks again at once when the page is shown", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  paired = true;
+  render(<PhonePage />);
+  await screen.findByText("Refund table");
+  vi.stubGlobal("fetch", (_: string, { signal }: RequestInit) => {
+    return new Promise((_ok, fail) => signal?.addEventListener("abort", () => fail(signal.reason)));
+  });
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    const gone = new AbortController();
+    setTimeout(() => gone.abort(new DOMException("Too long", "TimeoutError")), ms);
+    return gone.signal;
+  });
+  await act(() => vi.advanceTimersByTimeAsync(40_000));
+  expect(streams.at(-1)?.closed).toBe(true);
+  expect(streams).toHaveLength(1);
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(screen.getByText(/^Can't reach studio-mac/)).toBeDefined();
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(streams).toHaveLength(2));
+});
+
+it("goes back to pairing once the phone is removed, and shows no session any more", async () => {
+  paired = true;
+  render(<PhonePage />);
+  await screen.findByText("Refund table");
+  paired = false;
+  act(() => streams.at(-1)?.onerror?.());
+  await screen.findByRole("heading", { name: "Pair this phone" });
+  expect(screen.queryByText("Refund table")).toBeNull();
+});
+
+/** Opens a row and gives its page what MoonVane says of it. */
+async function open(row: string, shown: Partial<PhoneShown>) {
+  paired = true;
+  render(<PhonePage />);
+  fireEvent.click(await screen.findByRole("button", { name: new RegExp(row) }));
+  await act(async () => undefined);
+  act(() => streams.at(-1)?.say({ ...LIST, ...shown }));
+}
+const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
+const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const session = { ...SESSION, id: "1", name: "Refund table", ring: "waiting" as const };
+
+it("shows a card's whole command and Claude's last words, and goes back to the list once it is allowed", async () => {
+  await open("Refund table", { card: CARD, session });
+  expect(streams.at(-1)?.path).toBe("/api/list?session=1&card=c1");
+  expect(screen.getByText("git push origin refund-table")).toBeDefined();
+  expect(screen.getByText("shop-web · waiting 4 min")).toBeDefined();
+  expect(screen.getByText("rounded").tagName).toBe("STRONG");
+  await press("Allow");
+  expect(posted).toEqual([["/api/answer", { session: "1", card: "c1", answer: { decision: "allow" } }]]);
+  expect(screen.getByRole("heading", { name: "Needs you" })).toBeDefined();
+  expect(streams.at(-1)?.path).toBe("/api/list");
+});
+
+it("asks why before it denies, and stays with the reason when MoonVane doesn't take it", async () => {
+  refusal = "This no longer waits.";
+  await open("Refund table", { card: CARD, session });
+  await press("Deny…");
+  expect(posted).toEqual([]);
+  type("Why, or what to do instead", "Not yet");
+  await press("Deny");
+  expect(posted[0]?.[1]).toMatchObject({ answer: { decision: "deny", note: "Not yet" } });
+  expect(screen.getByRole("alert").textContent).toBe("This no longer waits.");
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Why, or what to do instead").value).toBe("Not yet");
+});
+
+it("asks a card's questions one at a time, and sends them together", async () => {
+  const options = [
+    { label: "All", description: "As you left it" },
+    { label: "None", description: "As today" },
+  ];
+  const questions = [
+    { question: "Which filters stay?", header: "", multiSelect: false, options },
+    { question: "Which pages?", header: "", multiSelect: true, options },
+    { question: "Anything else?", header: "", multiSelect: false, options },
+  ];
+  await open("Refund table", { card: { ...CARD, ask: { kind: "question", questions } }, session });
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Next" }).disabled).toBe(true);
+  await press("AllAs you left it");
+  await press("NoneAs today");
+  await press("Next");
+  await press("AllAs you left it");
+  await press("NoneAs today");
+  await press("Next");
+  await press("NoneAs today");
+  type("Your own answer", "Keep the sort order");
+  await press("Answer");
+  const answers = {
+    "Which filters stay?": "None",
+    "Which pages?": "All, None",
+    "Anything else?": "Keep the sort order",
+  };
+  expect(posted).toEqual([["/api/answer", { session: "1", card: "c1", answer: { answers } }]]);
+});
+
+it("picks one of a surface's choices", async () => {
+  const choices = [
+    { id: "a", title: "Compact" },
+    { id: "b", title: "Wide" },
+  ];
+  await open("Refund table", { card: { ...CARD, title: "Which layout?", ask: { kind: "pick", choices } }, session });
+  await press("Compact");
+  await press("Wide");
+  await press("Answer");
+  expect(posted[0]?.[1]).toEqual({ session: "1", card: "c1", answer: { pick: "b" } });
+});
+
+it("says that a card was answered on the computer while it was open, and leads on to its session", async () => {
+  await open("Refund table", { card: CARD, session });
+  act(() => streams.at(-1)?.say({ ...LIST, waiting: [], session }));
+  expect(screen.getByRole("heading", { name: "No longer waiting" })).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+  await press("Open the session ›");
+  expect(streams.at(-1)?.path).toBe("/api/list?session=1");
+});
+
+it("offers no answer to a card that is answered on the computer", async () => {
+  await open("Refund table", { card: { ...CARD, title: "Load this folder's settings?", ask: { kind: "elsewhere" } } });
+  expect(screen.getByText("This one is answered in MoonVane on your computer.")).toBeDefined();
+  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["‹ Needs you"]);
+});
+
+it("counts down to when an answer goes, and undoes it until then", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  await open("Checkout copy", { session: SESSION });
+  await press("‹ Needs you");
+  const [row] = LIST.waiting;
+  if (!row) throw new Error("No row");
+  const answered = { ...row, ring: "done" as const, line: "Allowed", until: Date.now() + 5500 };
+  act(() => streams.at(-1)?.say({ ...LIST, waiting: [answered] }));
+  expect(screen.getByText("Allowed, goes in 6 s")).toBeDefined();
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(screen.getByText("Allowed, goes in 5 s")).toBeDefined();
+  refusal = "Too late to undo: that answer has left.";
+  await press("Undo Refund table");
+  expect(posted).toEqual([["/api/undo", { session: "1", card: "c1" }]]);
+  expect(screen.getByRole("alert").textContent).toBe(refusal);
+});
+
+it("shows a session's last turn and sends it what you write, which waits while the turn runs", async () => {
+  await open("Checkout copy", { session: SESSION });
+  expect(screen.getByText("Round once")).toBeDefined();
+  expect(screen.getByText("Run the tests · 6 min")).toBeDefined();
+  type("Message Claude", "Then this");
+  await press("Send");
+  expect(posted).toEqual([["/api/message", { session: "2", text: "Then this" }]]);
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Message Claude").value).toBe("");
+  act(() => streams.at(-1)?.say({ ...LIST, session: { ...SESSION, unread: ["Then this"] } }));
+  expect(screen.getByText("Then this").nextSibling?.textContent).toBe("Goes to Claude when this turn ends");
+});
+
+it("keeps what you wrote when it can't be sent, also while you look elsewhere", async () => {
+  refusal = "This session doesn't run.";
+  await open("Checkout copy", { session: SESSION });
+  type("Message Claude", "Then this");
+  await press("Send");
+  expect(screen.getByRole("alert").textContent).toBe(refusal);
+  await press("‹ Needs you");
+  fireEvent.click(screen.getByRole("button", { name: /Checkout copy/ }));
+  await act(async () => undefined);
+  act(() => streams.at(-1)?.say({ ...LIST, session: SESSION }));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Message Claude").value).toBe("Then this");
+});
+
+it("says that a session stopped, and when what still waits goes", async () => {
+  await open("Checkout copy", { session: SESSION });
+  type("Message Claude", "And this");
+  const stopped = { ...SESSION, ring: "idle" as const, line: "Stopped", running: false, unread: ["Then this"] };
+  act(() => streams.at(-1)?.say({ ...LIST, session: stopped }));
+  expect(screen.getByText("Stopped. It can't take a message until it runs on your computer.")).toBeDefined();
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Message Claude").value).toBe("And this");
+  expect(screen.getByText("Then this").nextSibling?.textContent).toBe("Goes to Claude when it runs again");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
+});
+
+it("keeps what you type on while a message goes", async () => {
+  await open("Checkout copy", { session: SESSION });
+  type("Message Claude", "Run the tests");
+  let arrive: (reply: Response) => void = () => undefined;
+  vi.stubGlobal("fetch", () => new Promise<Response>((ok) => (arrive = ok)));
+  await press("Send");
+  type("Message Claude", "Run the tests and the linter");
+  await act(async () => arrive(new Response(null, { status: 204 })));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Message Claude").value).toBe("and the linter");
 });

@@ -1,0 +1,75 @@
+import { useState } from "react";
+import type { PhoneAt, PhoneList, PhoneRow } from "../../shared/phone.js";
+import { StatusRing } from "../../ui/components/StatusRing.js";
+import { type Heard, Lost, Problem, useNow } from "./Parts.js";
+import { send } from "./send.js";
+import { when } from "./times.js";
+
+type RowProps = { row: PhoneRow; now: number; onOpen: () => void; onUndo: (row: PhoneRow, session: string) => void };
+
+/** A row that opens; one just answered has Undo instead, until its answer goes (board PH-answered). */
+function Row({ row, now, onOpen, onUndo }: RowProps) {
+  const { ring, name, line, until, session } = row;
+  const text = (
+    <>
+      <StatusRing state={ring} size={14} />
+      <span className="kp-text">
+        <span className="kp-name">{name}</span>
+        <span className="kp-line">
+          {until === undefined ? line : `${line}, goes in ${Math.max(0, Math.ceil((until - now) / 1000))} s`}
+        </span>
+      </span>
+    </>
+  );
+  if (until !== undefined && session !== null)
+    return (
+      <div className="kp-row">
+        {text}
+        <button type="button" className="kp-link" aria-label={`Undo ${name}`} onClick={() => onUndo(row, session)}>
+          Undo
+        </button>
+      </div>
+    );
+  return (
+    <button type="button" className="kp-row" onClick={onOpen}>
+      {text}
+      <span className="kp-at">{when(row, now)}</span>
+    </button>
+  );
+}
+
+/** Boards PH-list, PH-empty, PH-lost and PH-answered. */
+export function ListPage({ list, onOpen, ...heard }: { list: PhoneList; onOpen: (at: PhoneAt) => void } & Heard) {
+  const now = useNow(heard, list.waiting.some((r) => r.until !== undefined) ? 1000 : 30_000);
+  const [problem, setProblem] = useState<string | null>(null);
+  const undo = async ({ id }: PhoneRow, session: string) => setProblem(await send("/api/undo", { session, card: id }));
+  const rows = (of: readonly PhoneRow[], at: (row: PhoneRow) => PhoneAt) => (
+    <ul className="kp-rows">
+      {of.map((row) => (
+        <li key={`${row.session} ${row.id}`}>
+          <Row row={row} now={now} onOpen={() => onOpen(at(row))} onUndo={undo} />
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <main className="kp">
+      <div className="kp-body">
+        <h1>Needs you</h1>
+        {heard.lost ? <Lost {...heard} /> : <p className="kp-note">{list.computer} · heard from just now</p>}
+        {problem && <Problem>{problem}</Problem>}
+        {list.waiting.length > 0 ? (
+          rows(list.waiting, ({ session, id }) => ({ session, card: id }))
+        ) : (
+          <p className="kp-rows kp-none">Nothing needs you.</p>
+        )}
+        {list.sessions.length > 0 && (
+          <>
+            <h2>Sessions</h2>
+            {rows(list.sessions, ({ id }) => ({ session: id, card: null }))}
+          </>
+        )}
+      </div>
+    </main>
+  );
+}

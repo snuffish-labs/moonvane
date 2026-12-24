@@ -50,6 +50,8 @@ type CloudViewProps = {
   readWork: (id: string) => Promise<CloudWork | null>;
   /** Opens the session's pull request in the browser. */
   onOpenPull: () => void;
+  /** Shows the sheet that opens a pull request from the branch. */
+  onNewPull: () => void;
   /** Shows Review of the branch; null while there is nothing to compare. */
   onReview: (() => void) | null;
   /** Brings the session home: a worktree on its branch, and a session in it on this computer. */
@@ -247,6 +249,15 @@ function DoneCaption({ session, now, onReview, onShowLocal }: CloudViewProps) {
   );
 }
 
+/**
+ * Whether MoonVane can open the branch's pull request (board CL-azure-open): it was read, and has none. On GitHub
+ * Claude opens it with its first push.
+ */
+const lacksPull = ({ repository, pushed, from, pull, readAt, failed, unread }: CloudRow) =>
+  cloudHost(repository) === "Azure DevOps" &&
+  ![pushed, from, readAt].includes(null) &&
+  [pull, failed, unread].every((none) => none === null);
+
 /** Claude's side of the turn: what the repository has of the branch. */
 function OnHost(props: CloudViewProps) {
   const { session, now, onOpen, onRemove } = props;
@@ -292,6 +303,11 @@ function OnHost(props: CloudViewProps) {
           {pull && (
             <Button variant="secondary" onClick={props.onOpenPull}>
               Open pull request {pull.number}
+            </Button>
+          )}
+          {lacksPull(session) && (
+            <Button variant="secondary" onClick={props.onNewPull}>
+              Open a pull request…
             </Button>
           )}
         </div>

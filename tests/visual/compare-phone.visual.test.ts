@@ -5,13 +5,18 @@ import { createServer, type Server } from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { Card } from "@moonvane/core/protocol";
 import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NeedsYou } from "../../src/main/needs-you/needs-you.js";
 import { PhoneDoor } from "../../src/main/phone/phone-door.js";
+import { phoneShownOf } from "../../src/main/phone/phone-list.js";
+import { phoneSends } from "../../src/main/phone/phone-sends.js";
 import { Phones } from "../../src/main/phone/phones.js";
-import type { PhoneState } from "../../src/shared/phone.js";
+import type { SessionInfo } from "../../src/main/sessions/sessions.js";
+import type { PhoneCard, PhoneList, PhoneSession, PhoneState } from "../../src/shared/phone.js";
 import { settingsStubWith } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 
@@ -60,6 +65,75 @@ const states: Record<string, PhoneState> = {
   paired: { tailscale: "running", address: works, code: null, phones: [phone] },
 };
 
+const today = (hours: number, minutes: number) => new Date().setHours(hours, minutes, 0, 0);
+const ago = (minutes: number) => Date.now() - minutes * 60_000 - 5_000;
+/** The boards' own example. */
+const board = (): Omit<PhoneList, "computer"> => ({
+  waiting: [
+    {
+      id: "a",
+      session: "a",
+      name: "Refund table",
+      line: "Approve Bash: git push origin refund-table",
+      ring: "waiting",
+      at: ago(4),
+    },
+    {
+      id: "b",
+      session: "b",
+      name: "Search filters",
+      line: "Which filters stay when you go back?",
+      ring: "waiting",
+      at: ago(9),
+    },
+    { id: "c", session: "c", name: "Invoice export", line: "Which layout for the PDF?", ring: "waiting", at: ago(12) },
+  ],
+  sessions: [
+    { id: "1", session: "1", name: "Cart rounding", line: "Running npm test", ring: "working", at: ago(6) },
+    { id: "2", session: "2", name: "Email receipts", line: "Done, tests ran", ring: "done", at: today(21, 58) },
+    { id: "3", session: "3", name: "Checkout copy", line: "Idle", ring: "idle", at: today(20, 12) },
+  ],
+});
+
+const wrote = (text: string) => ({ from: "you" as const, text });
+const said = (text: string) => ({ from: "claude" as const, text });
+const card: PhoneCard = {
+  ...{ id: "a", name: "Refund table", folder: "shop-web", title: "Approve Bash?", at: ago(4) },
+  ask: { kind: "approval", detail: "git push origin refund-table" },
+};
+const asking: PhoneSession = {
+  ...{ id: "a", name: "Refund table", line: "Approve Bash", ring: "waiting", at: ago(4), running: true },
+  latest: { words: [said("Tests pass. I want to push the branch so the pull request updates.")] },
+  unread: [],
+};
+const options = [
+  { label: "All of them", description: "The list looks as you left it" },
+  { label: "Only the search words", description: "Less to clear by hand" },
+  { label: "None", description: "As today" },
+];
+const question: PhoneCard = {
+  ...{ ...card, id: "b", name: "Search filters", title: "Which filters stay when you go back?", at: ago(9) },
+  ask: {
+    kind: "question",
+    questions: [{ question: "Which filters stay when you go back?", header: "Filters", multiSelect: false, options }],
+  },
+};
+const rounding: PhoneSession = {
+  ...{ id: "1", name: "Cart rounding", line: "Running npm test", ring: "working", at: ago(6), running: true },
+  latest: {
+    words: [
+      wrote("Round once, on the order, not on every line."),
+      said("The total is rounded once now. I am running the tests to see that the receipt lines still add up."),
+    ],
+  },
+  unread: [],
+};
+const OPEN = {
+  a: { card, session: asking },
+  b: { card: question, session: asking },
+  "1": { card: null, session: rounding },
+};
+
 async function check(page: Page): Promise<void> {
   await page.evaluate(axe.source);
   const found = await page.evaluate<string[]>("axe.run().then((r) => r.violations.map((v) => v.id + ': ' + v.help))");
@@ -85,8 +159,11 @@ async function tailscaleServe(port: number): Promise<{ proxy: Server; url: strin
     const headers = { ...req.headers, host: HOST, ...(req.headers.origin ? { origin: `https://${HOST}` } : {}) };
     const on = request({ port, host: "127.0.0.1", path: req.url, method: req.method, headers }, (reply) => {
       res.writeHead(reply.statusCode ?? 500, reply.headers);
+      reply.on("error", () => res.destroy());
       reply.pipe(res);
     });
+    // As Tailscale says it when nothing has the port, and as it ends what the port cut off.
+    on.on("error", () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));
     req.pipe(on);
   });
   await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
@@ -115,19 +192,28 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
     await page.close();
   });
 
-  it("pairs a phone over HTTPS with the code from the address", async () => {
+  it("pairs a phone over HTTPS with the code from the address, and lists what MoonVane has as it changes", async () => {
     const phones = new Phones(join(dir, `phones-${mode}.json`), () => undefined);
     const errors: unknown[] = [];
-    const deps = {
+    let list = board();
+    const deps: ConstructorParameters<typeof PhoneDoor>[1] = {
       host: () => HOST,
       webDist,
+      shown: ({ session }) => ({
+        ...list,
+        ...(session === "a" || session === "b" || session === "1" ? OPEN[session] : { session: null, card: null }),
+      }),
+      sends: {},
+      onOpen: () => undefined,
       onError: (e: unknown) => errors.push(e),
     };
     const door = new PhoneDoor(phones, deps);
-    const { proxy, url } = await tailscaleServe(await door.open(0));
+    const port = await door.open(0);
+    const { proxy, url } = await tailscaleServe(port);
     const context = await browser.newContext({
       ...look,
       ignoreHTTPSErrors: true,
+      locale: "en-GB",
       viewport: { width: 393, height: 852 },
       deviceScaleFactor: 2,
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)",
@@ -140,20 +226,110 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
     await page.screenshot({ path: build });
     await check(page);
     await page.getByRole("button", { name: "Pair" }).click();
-    await page.getByRole("heading", { name: "Paired with studio-mac" }).waitFor();
-    await page.screenshot({ path: resolve(out, `PH-code-paired-${mode}.png`) });
-    await page.reload();
-    await page.getByRole("heading", { name: "Paired with studio-mac" }).waitFor();
+    const shot = async (name: string) => {
+      await page.screenshot({ path: resolve(out, "build", `${name}-${mode}.png`) });
+      await check(page);
+    };
+    await page.getByText("studio-mac · heard from just now").waitFor();
+    await shot("PH-list");
+    await page.getByRole("button", { name: /Refund table/ }).click();
+    await page.getByRole("button", { name: "Allow" }).waitFor();
+    await shot("PH-card");
+    await page.getByRole("button", { name: "Deny…" }).click();
+    await shot("PH-deny");
+    await page.getByRole("button", { name: "‹ Needs you" }).click();
+    await page.getByRole("button", { name: /Search filters/ }).click();
+    await page.getByRole("button", { name: /All of them/ }).click();
+    await shot("PH-question");
+    await page.getByRole("button", { name: "‹ Needs you" }).click();
+    await page.getByRole("button", { name: /Cart rounding/ }).click();
+    await page.getByText("Running npm test · 6 min").waitFor();
+    await shot("PH-session");
+    await page.getByRole("button", { name: "‹ Needs you" }).click();
+    const [first, ...others] = board().waiting;
+    if (!first) throw new Error("The board has no row");
+    const answered = { ...first, ring: "done" as const, line: "Allowed", until: Date.now() + 5900 };
+    list = { ...board(), waiting: [answered, ...others] };
+    door.tell();
+    await page.getByText("Allowed, goes in 6 s").waitFor();
+    await shot("PH-answered");
+    list = { ...board(), waiting: [] };
+    door.tell();
+    await page.getByText("Nothing needs you.").waitFor();
+    await shot("PH-empty");
+    list = board();
+    door.tell();
+    await page.getByText("Refund table").waitFor();
+    await door.close();
+    await page.getByText(/^Can't reach studio-mac since/).waitFor();
+    await shot("PH-lost");
+    // The same port again, as after the computer slept: the page comes back by itself, with what the real queue has.
+    const sent: unknown[] = [];
+    let outboxMs = 60_000;
+    const queue: NeedsYou = new NeedsYou(
+      { changed: () => door.tell(), earlierChanged: () => undefined },
+      (session, msg) => {
+        sent.push(msg);
+        queue.onHostMessage(session, { type: "card-closed", id: msg.id });
+        return true;
+      },
+      () => ({ outboxMs, screens: true, order: "least-sure" }),
+      {
+        file: join(dir, `history-${mode}.json`),
+        sessionMeta: () => ({ sessionName: "Refund table", cwd: "/work/shop-web", claudeSession: null }),
+        onError: (e) => errors.push(e),
+      },
+    );
+    const running: SessionInfo = { id: "1", cwd: "/work/shop-web", state: "running", startedAt: ago(9), link: "1" };
+    deps.shown = (at) =>
+      phoneShownOf(at, {
+        ...{ cards: queue.listed, answered: queue.answered, entries: queue.waiting, sessions: [running] },
+        nameOf: () => "Refund table",
+        working: () => false,
+        doing: new Map(),
+        latest: () => null,
+        unread: () => [],
+      });
+    deps.sends = phoneSends({
+      needsYou: queue,
+      sessionOf: (link) => link,
+      write: (session, text) => {
+        sent.push([session, text]);
+        return true;
+      },
+    });
+    await door.open(port);
+    await page.getByText("Nothing needs you.").waitFor();
+    const asked = { id: "c1", kind: "approval", tool: "Bash", detail: "git push" } as unknown as Card;
+    queue.onHostMessage("1", { type: "card", card: asked });
+    const allow = async () => {
+      await page.getByRole("button", { name: /Approve Bash: git push/ }).click();
+      await page.getByRole("button", { name: "Allow" }).click();
+    };
+    await allow();
+    await page.getByText(/^Allowed, goes in \d+ s$/).waitFor();
+    await page.getByRole("button", { name: "Undo Refund table" }).click();
+    await page.getByText("Approve Bash: git push").waitFor();
+    expect(sent).toEqual([]);
+    outboxMs = 0;
+    await allow();
+    await page.getByText("Nothing needs you.").waitFor();
+    await page.getByRole("button", { name: /Refund table/ }).click();
+    await page.getByLabel("Message Claude").fill("Thanks");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect.poll(() => page.getByLabel("Message Claude").inputValue()).toBe("");
+    expect(sent).toEqual([{ type: "answer", id: "c1", answer: { decision: "allow" } }, ["1", "Thanks"]]);
     expect(phones.list().map((p) => p.name)).toEqual(["iPhone"]);
     // Nothing the page's scripts can read gives the secret away.
     expect(await page.evaluate("document.cookie")).toBe("");
     await phones.remove(phones.list()[0]?.id ?? "");
-    await page.reload();
+    door.tell();
     await page.getByRole("heading", { name: "Pair this phone" }).waitFor();
     expect(errors).toEqual([]);
     await context.close();
     const sheet = await browser.newPage();
-    await beside(sheet, "PH-code", mode, 393, 852);
+    const names = ["code", "list", "empty", "lost", "card", "question", "session", "answered"];
+    for (const name of names.map((n) => `PH-${n}`)) await beside(sheet, name, mode, 393, 852);
     await sheet.close();
     await new Promise((done) => proxy.close(done));
     await door.close();

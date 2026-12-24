@@ -86,7 +86,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Settings.** `src/main/settings/main-settings.ts`, `src/preload/preload-settings.cts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
 
-- **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
+- **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `phone-follows.ts`, `phone-messages.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
 - **Spend.** `src/main/sessions/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
 
@@ -100,7 +100,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Feedback.** `src/main/feedback/feedback.ts`, `src/main/feedback/feedback-issue.ts`, `src/renderer/feedback`. Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback)
 
-- **Cloud sessions.** `src/main/cloud/cloud-start.ts`, `src/main/cloud/cloud-sessions.ts`, `src/main/cloud/cloud-watch.ts`, `src/main/cloud/cloud-pull.ts`, `src/main/cloud/cloud-home.ts`. What Run in cloud needs of a folder, the link that opens claude.ai with a task, the rows of the sessions opened there, and what GitHub has of their branches and pull requests. [The window](#the-window)
+- **Cloud sessions.** `src/main/cloud/cloud-start.ts`, `src/main/cloud/cloud-sessions.ts`, `src/main/cloud/cloud-watch.ts`, `src/main/cloud/cloud-pull.ts`, `src/main/cloud/cloud-home.ts`, `src/main/cloud/cloud-pull-draft.ts`, `src/main/cloud/cloud-pull-open.ts`. What Run in cloud needs of a folder, the link that opens claude.ai with a task, the rows of the sessions opened there, and what GitHub has of their branches and pull requests. [The window](#the-window)
 
 - **App IPC.** `src/main/pulls/main-pulls.ts` (`servePulls`, `serveDevOps`, `serveClaudeAccount`, `serveUsage`, `serveErrors`, `serveFeedback`, `serveNeedsYou`, `serveSettings`). Main-process IPC handlers and edge payload checks for pull requests, Azure DevOps and Claude accounts, usage, error banners, feedback, Needs you and Settings. [Azure DevOps](#azure-devops)
 
@@ -830,6 +830,15 @@ newer than the newest commit first, and else what that commit says. `readAzurePu
 asks for the branch's pull request, the open one before a completed or abandoned one and none from before the session, with MoonVane's own sign-in (`pullFrom`
 in `packages/azure-devops/src/branch-pull.ts`). It reads no comments, since the commits have Claude's word.
 
+**Opening its pull request.** On Azure DevOps, `src/renderer/cloud/OpenPullSheet.tsx` opens the pull request of a
+session's branch. As it opens it asks `cloud:pull-draft`: `draftPull` in `src/main/cloud/cloud-pull-draft.ts` reads the
+branch's commit messages, files and changed lines from the folder's clone, cuts the long ones, and has the read-only
+Claude write a title and a description. Claude gets no tool and an empty folder, since those lines are others' words
+too. The page keeps the draft and your edits until the pull request is open or MoonVane quits. Only the sheet's button
+asks `cloud:pull-open`: `openAzurePull` in `src/main/cloud/cloud-pull-open.ts` checks that the branch has no pull
+request yet, sends the title and the description as the sheet had them with `openDraft`, and the row has the new one
+before the next read.
+
 **What a cloud session's branch holds.** The open session lists the files and commits its branch has over the one it
 started from. `readWork` in `src/main/cloud/cloud-watch.ts` reads them for `cloud:work` from the folder's clone, as
 the last look at GitHub left it, so opening a row asks the network nothing; the view asks again when the row has a new
@@ -1114,6 +1123,25 @@ tailnet. Everything else needs a paired phone's secret, in a cookie the page's o
 another host name is refused, and so is a write from another site's page. Tailscale's headers that name the user are never
 trusted, since any program on this computer, also a command a session runs, can reach the port and send them.
 
+**What a page shows.** The page follows `/api/list`, an event stream, and names the session and the card it has open in the
+address. `phoneShownOf` in `phone-list.ts` makes the rows and what is open in main, so a
+phone gets the words it shows and not the cards or the sessions behind them: what counts in Needs you, in its order, then
+the other sessions, and of an open session its last turn's words, without calls or pictures. While a phone has one open,
+`PhoneFollows` has the session's host tell that turn (`FollowMsg`, `latest`), at most four times a second. The host tells main which tool call is under way (`doing`), for the line of a session that works.
+Main sends a page what it shows when that changed, at most four times a second, and again every 15 seconds, so the page knows that the
+computer is there. After 37 seconds without one, or when the stream ends, the page says since when it can't reach the
+computer, keeps the rows, and asks again every 3 seconds and when you come back to it. Every send checks the phone's
+secret again, so a removed phone's stream ends.
+
+**What a phone can do.** Three paths, in `phone-sends.ts`, each for a paired phone and from MoonVane's own page only. An
+answer goes through Needs you's outbox as one from the window does, so it can be undone and a second one is refused; a
+card is answered only by what its page offered, and main refuses Always, trust and every kind but an approval, a question
+and a surface's single choice. Undo takes an answer back out of the outbox. A message goes to the session's host as a
+`WriteMsg`, which holds it until nothing runs and then gives it to Claude as the user's own: a phone is put away long
+before a turn ends, so the page can't hold it as the window does. Until the host says `wrote`, `phone-messages.json` keeps
+it, and the session's next process gets it again. A phone names a session by its link, since ids start again at each
+launch and an open page can outlast one.
+
 **Pairing.** Only a press in Settings makes a code. It pairs one phone, within two minutes and five wrong tries.
 `phones.json` keeps the secret's hash, and a removed phone is refused at its next request. The scanned address has the
 code after its `#`, which a browser doesn't send, and the page uses it only when you press Pair: Safari and the Home Screen
@@ -1338,7 +1366,7 @@ reads the pull request first and sends nothing when the branch has a commit the 
 once, then looks for up to ten seconds until Azure DevOps says how it went. The class asks for a sync afterwards.
 
 **Opening a pull request.** `open-pull.ts` opens a draft for a coordinator's session, only as you press Push in this order
-([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)). It first looks whether one is open from that branch into
+([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)), and for a cloud session, only as you press Open pull request. It first looks whether one is open from that branch into
 that target, and looks again when Azure DevOps gave no answer, so a second press never opens a second one. The class asks for a
 sync afterwards.
 

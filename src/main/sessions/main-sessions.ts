@@ -20,6 +20,7 @@ import {
 import type { StoredSession } from "@moonvane/core/protocol";
 import { summarizeSurfaceHistory } from "@moonvane/core/surface-history";
 import { saveTemplate } from "@moonvane/core/surface-kit";
+import type { PullText } from "../../shared/cloud-pull-text.js";
 import { foldersOf as itsFolders } from "../../shared/folders.js";
 import type {
   CloudHome,
@@ -35,7 +36,9 @@ import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
 import { homeBrief } from "../cloud/cloud-home.js";
-import { type CloudSessions, cloudPullLink, cloudSessionLink } from "../cloud/cloud-sessions.js";
+import type { PullChange } from "../cloud/cloud-pull-draft.js";
+import { type openAzurePull, pullTextOf } from "../cloud/cloud-pull-open.js";
+import { type CloudSession, type CloudSessions, cloudPullLink, cloudSessionLink } from "../cloud/cloud-sessions.js";
 import { claudeBranches, readCloudStart } from "../cloud/cloud-start.js";
 import { type CloudWatch, readDiff, readWork } from "../cloud/cloud-watch.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
@@ -110,6 +113,8 @@ const CLOUD_REMOVE = "cloud:remove";
 const CLOUD_CHECK = "cloud:check";
 const CLOUD_WORK = "cloud:work";
 const CLOUD_PULL = "cloud:pull";
+const CLOUD_PULL_DRAFT = "cloud:pull-draft";
+const CLOUD_PULL_OPEN = "cloud:pull-open";
 const CLOUD_DIFF = "cloud:diff";
 const CLOUD_LINES = "cloud:lines";
 const CLOUD_IMAGE = "cloud:image";
@@ -306,9 +311,14 @@ export interface MainSessionsDeps<
   >;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
-  cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove" | "broughtHome">;
+  cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove" | "broughtHome" | "openedPull">;
   /** Reads GitHub for the cloud sessions' rows. */
   cloudWatch: Pick<CloudWatch, "look">;
+  /** The pull request of a cloud session's branch: Claude's words for it, and opening it with yours. */
+  cloudPulls: {
+    draft: (session: CloudSession, change: PullChange | null) => Promise<PullText>;
+    open: (session: CloudSession, text: PullText) => ReturnType<typeof openAzurePull>;
+  };
   knownFolders: Pick<KnownFolders, "check" | "hand">;
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
   isTeammates: (cwd: string) => boolean;
@@ -413,6 +423,7 @@ export function serveSessions<
     workspaceStore,
     cloudSessions,
     cloudWatch,
+    cloudPulls,
     knownFolders,
     isTeammates,
     reviewedIn,
@@ -706,6 +717,27 @@ export function serveSessions<
   handle(CLOUD_CHECK, () => cloudWatch.look());
   handle(CLOUD_WORK, (id) => readWork(cloudSessions.get(idOf(id))));
   handle(CLOUD_PULL, (id) => openExternal(cloudPullLink(cloudSessions.get(idOf(id)))));
+  handle(CLOUD_PULL_DRAFT, (id, change) => {
+    const session = cloudSessions.get(idOf(id));
+    if (change === null) return cloudPulls.draft(session, null);
+    const { title, description, asked } = recordOf(change);
+    if (typeof title !== "string" || typeof description !== "string" || typeof asked !== "string")
+      throw new Error("MoonVane got a change it can't read.");
+    return cloudPulls.draft(session, { now: { title, description }, asked });
+  });
+  handle(CLOUD_PULL_OPEN, async (id, text) => {
+    const session = cloudSessions.get(idOf(id));
+    const { pull, already } = await cloudPulls.open(session, pullTextOf(text));
+    await cloudSessions.openedPull(session.id, pull).catch((err: unknown) => {
+      const why = err instanceof Error ? err.message : String(err);
+      throw new Error(`Pull request ${pull.number} is open on Azure DevOps, but MoonVane couldn't save that: ${why}`);
+    });
+    void cloudWatch.look();
+    if (already)
+      throw new Error(
+        `${session.branch} has pull request ${pull.number} on Azure DevOps already, so nothing was sent.`,
+      );
+  });
   handle(CLOUD_DIFF, (id) => readDiff(cloudSessions.get(idOf(id))));
   handle(CLOUD_LINES, (id, blob) => {
     if (typeof blob !== "string") throw new Error("MoonVane got a lines request it can't read.");

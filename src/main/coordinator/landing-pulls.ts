@@ -29,7 +29,7 @@ export function landingPulls(devOps: () => Pick<AzureDevOps, "state" | "reaches"
     async open({ to, ...between }: Between, said: Pick<DraftPull, "title" | "description">) {
       const repo = azureRepoOf(to);
       if (!repo) throw new Error(`${to} is no repository in Azure DevOps.`);
-      return devOps().openDraft({ ...repo, ...between, ...said });
+      return (await devOps().openDraft({ ...repo, ...between, ...said })).pull;
     },
     /** Whether it was completed or abandoned, asked now. Rejects when Azure DevOps can't say. */
     isOver: (pull: PullKey): Promise<boolean> => devOps().isOver(pull),
