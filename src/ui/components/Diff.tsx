@@ -83,6 +83,8 @@ interface FileRowProps {
   changed: boolean;
   /** Claude suggests a comment on the file. */
   suggested?: boolean | undefined;
+  /** The file is the one in view in the diffs. */
+  current?: boolean | undefined;
   /** How many comments are on it: your drafts, and the threads still open. */
   comments: number;
   onToggleViewed: () => void;
@@ -116,7 +118,7 @@ function FileMarks({ suggested, comments }: { suggested: boolean; comments: numb
 /** One file of a review's list: its viewed ring, its name, then in columns at the right what is on it and how it changed. */
 export function FileRow(props: FileRowProps) {
   const { status, name, oldName, path, title, adds, dels, viewed, changed, suggested = false, comments } = props;
-  const { onToggleViewed, onPick } = props;
+  const { current, onToggleViewed, onPick } = props;
   return (
     <div className="kd-file" data-status={status} data-viewed={viewed || undefined}>
       <span className="kd-file-viewed">
@@ -129,7 +131,7 @@ export function FileRow(props: FileRowProps) {
         />
         <StatusRing state={viewed ? "done" : changed ? "waiting" : "idle"} size={12} />
       </span>
-      <button type="button" className="kd-file-go" title={title} onClick={onPick}>
+      <button type="button" className="kd-file-go" title={title} aria-current={current || undefined} onClick={onPick}>
         <CutName
           name={name}
           cut={fileNameCut(name)}

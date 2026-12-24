@@ -89,11 +89,14 @@ function scrollToLine(pane: HTMLElement, file: FileDiff, line: number) {
   const spot = place?.getBoundingClientRect() ?? at.article;
   const { article, box } = at;
   const passes = box.top + box.height * IN_VIEW_AT;
-  // A pixel inside each limit, since the pane may round where it scrolls to.
+  // A pixel inside each limit, since the pane may round where it scrolls to. At its very top the first file is in view.
   const [start, end] =
     article.height > box.height
       ? [article.top - box.top, article.bottom - box.bottom]
-      : [article.top - passes + 1, Math.min(article.top - box.top, article.bottom - passes - 1)];
+      : [
+          Math.max(article.top - passes, -pane.scrollTop) + 1,
+          Math.min(article.top - box.top, article.bottom - passes - 1),
+        ];
   pane.scrollTop += Math.min(end, Math.max(start, spot.top + spot.height / 2 - (at.top + at.bottom) / 2));
 }
 

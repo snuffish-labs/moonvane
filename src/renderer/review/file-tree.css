@@ -84,3 +84,33 @@
     display: none;
   }
 }
+
+/* The file in view (plan FT3): a fill and an edge over the whole width of its row, under what the rows say. The list
+   draws it at --here rows down, so it is one thing that glides rather than a colour that jumps. */
+.kd-tree {
+  position: relative;
+}
+.kd-tree-row {
+  position: relative;
+}
+.kd-tree[data-marked]::before {
+  position: absolute;
+  top: var(--space-1);
+  right: 0;
+  left: 0;
+  height: var(--diff-head);
+  background: var(--surface-high);
+  box-shadow: inset calc(2 * var(--rule)) 0 0 var(--pick);
+  transform: translateY(calc(var(--here) * var(--diff-head)));
+  content: "";
+  pointer-events: none;
+}
+/* On that fill the status colours fall under 4.5:1 in Latte. */
+.kd-tree-row[data-here] :is(.kd-file-counts > span, .kd-file-status) {
+  color: var(--fg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kd-tree::before {
+    transition: transform var(--motion-state) ease-out;
+  }
+}
