@@ -42,6 +42,8 @@ are what it compares, and who hears about it.
   slide-out it stays words, and on the rail the row holds the words.
 - **You are told, the sessions aren't.** Nothing is sent into a session, and nothing rings or lands in Needs you.
   Which of the two gives way is yours to decide, and a session told mid-turn would stop to work on it.
+  Since [0086](0086-a-coordinator-asks-and-your-answer-is-a-word.md) a coordinator is told of its own sessions, and asks
+  you. MoonVane still tells no session.
 - **Nothing in the repository moves.** No ref, index or working file changes. The trees and the two commits git
   needs for the forecast land in the object store, unreferenced, as Review's trees do. The commits carry a fixed
   date, so folders that didn't change give the same objects again and nothing new is written.

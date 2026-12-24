@@ -32,10 +32,11 @@ function waitOf(props: ChatSlotProps, since: number | undefined) {
 
 /**
  * Whether the message box is one line, for the room of what stands over it. Not under a proposal: with no Deny on it,
- * that box is where you say what you want instead.
+ * that box is where you say what you want instead. Nor under a coordinator's own question, for the same reason.
  */
 function isOneLine(card: Card | undefined, after: string, missed: boolean): boolean {
-  return card ? card.kind !== "proposal" : after !== "" || missed;
+  const isIts = card?.kind === "proposal" || (card?.kind === "question" && card.coordinator);
+  return card ? !isIts : after !== "" || missed;
 }
 
 /** What the band shows once no card waits, for its `childId`; empty for nothing. */

@@ -305,6 +305,78 @@ describe("a coordinator's host", () => {
     await host.stop();
   }, 20_000);
 
+  const MANIFEST = {
+    question: "Both changed the manifest. Which one rebases on the other?",
+    header: "Manifest",
+    options: [
+      { label: "#4220 first, #4215 rebases", description: "The upgrade lands as it is." },
+      { label: "Leave both", description: "Neither changes." },
+    ],
+  };
+  const cardsOf = (host: ReturnType<typeof coordinator>) =>
+    host.posted.flatMap((m) => (m.type === "card" ? [m.card] : []));
+
+  it("puts a question of Claude's own on a card, and asks main only for what you answered on that card", async () => {
+    const host = coordinator();
+    host.call("ask_user", MANIFEST);
+    await vi.waitFor(() => expect(cardsOf(host)).toHaveLength(1), { timeout: 10_000 });
+    const [card] = cardsOf(host);
+    expect(card).toEqual({
+      ...{ id: card?.id, kind: "question", coordinator: true },
+      questions: [{ ...MANIFEST, multiSelect: false }],
+    });
+    expect(host.asks()).toEqual([]);
+
+    const answers = { [MANIFEST.question]: "#4220 first, #4215 rebases" };
+    host.send({ type: "answer", id: card?.id, answer: { answers } });
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(1));
+    expect(host.asks()).toEqual([{ type: "coordinate", ask: 1, call: { tool: "ask_user", card: card?.id } }]);
+    // Main has the answer itself by then.
+    const at = (type: HostMsg["type"]) => host.posted.findIndex((m) => m.type === type);
+    expect(host.posted[at("card-closed")]).toEqual({
+      type: "card-closed",
+      id: card?.id,
+      outcome: { answer: { answers } },
+    });
+    expect(at("card-closed")).toBeLessThan(at("coordinate"));
+
+    const value = { answeredAt: 1, word: "0a1b2c3d", answer: "#4220 first, #4215 rebases" };
+    host.answer({ type: "coordinated", ask: 1, value });
+    await vi.waitFor(() => expect(host.result(1)).toBeDefined());
+    expect(host.result(1)).toEqual({ content: [{ type: "text", text: JSON.stringify(value) }] });
+    await host.stop();
+  }, 20_000);
+
+  it("tells Claude that you stopped it instead of answering, and asks main for nothing", async () => {
+    const host = coordinator();
+    host.call("ask_user", MANIFEST);
+    await vi.waitFor(() => expect(cardsOf(host)).toHaveLength(1), { timeout: 10_000 });
+    host.send({ type: "interrupt" });
+    await vi.waitFor(() => expect(host.result(1)).toBeDefined());
+    expect(host.result(1)).toEqual({ content: [{ type: "text", text: STOPPED_WAITING }], isError: true });
+    expect(host.asks()).toEqual([]);
+    await host.stop();
+  }, 20_000);
+
+  it("shows no question with one option, with five, with the same one twice or without words", async () => {
+    const host = coordinator();
+    const [first, last] = MANIFEST.options;
+    const option = (label: string) => ({ label, description: "" });
+    const bad = [
+      { ...MANIFEST, options: [first] },
+      { ...MANIFEST, options: ["1", "2", "3", "4", "5"].map(option) },
+      { ...MANIFEST, options: [first, last, option(` ${last?.label}`)] },
+      { ...MANIFEST, options: [first, option(" ")] },
+      { ...MANIFEST, question: " " },
+      { ...MANIFEST, header: "" },
+    ];
+    for (const question of bad) host.call("ask_user", question);
+    for (const n of bad.keys())
+      await vi.waitFor(() => expect(host.result(n + 1)).toMatchObject({ isError: true }), { timeout: 10_000 });
+    expect(cardsOf(host)).toEqual([]);
+    await host.stop();
+  }, 20_000);
+
   it("gives Claude main's refusal as a tool error, and takes nothing else for an answer", async () => {
     const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const host = coordinator();

@@ -246,6 +246,14 @@ describe("Needs you", () => {
     expect(onOpen).toHaveBeenLastCalledWith("a");
   });
 
+  it("counts a coordinator's own question as a question, with the coordinator in its head", () => {
+    const own: Waiting = { ...question, card: { ...question.card, coordinator: true } as Waiting["card"] };
+    const props = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), said: "", open: null, sending: [] };
+    render(<NeedsYou queue={[own]} sessionName={() => "Coordinator · shop-web"} {...props} />);
+    expect(screen.getByRole("radio", { name: "Questions 1" })).toBeTruthy();
+    expect(document.querySelector(".kd-needs-card-head")?.textContent).toContain("Question · Coordinator · shop-web");
+  });
+
   it("focuses the filter chips on /", () => {
     view([approval]);
     fireEvent.keyDown(window, { key: "/" });

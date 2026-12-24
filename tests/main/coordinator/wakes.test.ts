@@ -14,7 +14,7 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WAKE_MS, Wakes } from "../../../src/main/coordinator/wakes.js";
-import { type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
+import { type SessionProcess, Sessions, type WouldConflict } from "../../../src/main/sessions/sessions.js";
 import { workLeftIn } from "../../../src/main/sessions/work-left.js";
 import type { Checked } from "../../../src/shared/test-runs.js";
 
@@ -686,6 +686,85 @@ describe("waking a coordinator", () => {
       await s.wait(WAKE_MS);
       await s.wokenTimes(1);
       expect(s.told()).toBe(0);
+    });
+  });
+
+  describe("when the merge forecast finds that sessions would conflict", () => {
+    const FOUND = "the merge forecast found a conflict";
+    /** A forecast is over that found this for each session, and nothing for the others. */
+    const forecast = (s: Awaited<ReturnType<typeof setup>>, found: Record<string, WouldConflict[]>) => {
+      for (const { id } of s.sessions.list()) s.sessions.noteWouldConflict(id, found[id]);
+      s.wakes.compared();
+    };
+    const pair = (a: string, b: string, ...files: string[]) => ({
+      [a]: [{ session: b, files }],
+      [b]: [{ session: a, files }],
+    });
+    const link = (s: Awaited<ReturnType<typeof setup>>, id: string) =>
+      `[${s.sessions.list().find((o) => o.id === id)?.title}](session:${s.sessions.linkOf(id)})`;
+
+    it("tells it once for both, ahead of the turn that ended, and again only for other files or once it was gone", async () => {
+      const s = await setup();
+      const found = pair(s.filter, s.upgrade, "package.json", "package-lock.json");
+      s.turn(s.upgrade);
+      forecast(s, found);
+      await s.wait(WAKE_MS);
+      const [woken] = await s.wokenTimes(1);
+      expect(woken?.by).toEqual(wakeBy(FOUND, 1));
+      expect(woken?.text.split("\n").at(-1)).toBe(
+        `08:58 ${link(s, s.filter)} and ${link(s, s.upgrade)} would conflict if both were merged now, in “package.json, package-lock.json”`,
+      );
+      s.wakeTurn();
+
+      // The same after the next turn's end, which is all it is told of then.
+      s.turn(s.upgrade);
+      forecast(s, found);
+      await s.wait(WAKE_MS);
+      expect((await s.wokenTimes(2))[1]?.text).not.toContain("would conflict");
+      s.wakeTurn();
+
+      forecast(s, pair(s.filter, s.upgrade, "package.json"));
+      await s.wait(WAKE_MS);
+      expect((await s.wokenTimes(3))[2]?.text).toMatch(/would conflict if both were merged now, in “package\.json”$/);
+      s.wakeTurn();
+      forecast(s, {});
+      forecast(s, pair(s.filter, s.upgrade, "package.json"));
+      await s.wait(WAKE_MS);
+      expect((await s.wokenTimes(4))[3]?.by).toMatchObject({ wake: { headline: FOUND, more: 0 } });
+    });
+
+    it("tells nothing of one that was gone before the wake went", async () => {
+      const s = await setup();
+      forecast(s, pair(s.filter, s.upgrade, "package.json"));
+      await s.wait(WAKE_MS / 2);
+      forecast(s, {});
+      await s.wait(2 * WAKE_MS);
+      expect(s.woken()).toEqual([]);
+    });
+
+    it("tells of one with a session of the person's as theirs, and wakes nobody for two of theirs", async () => {
+      const s = await setup();
+      const yours = await s.sessions.start(join(root, "yours"), null, null, "Login redirect");
+      const other = await s.sessions.start(join(root, "other"), null, null, "Slow search");
+      forecast(s, pair(yours, other, "login.ts"));
+      await s.wait(WAKE_MS);
+      expect(s.woken()).toEqual([]);
+      forecast(s, pair(yours, s.filter, "login.ts"));
+      await s.wait(WAKE_MS);
+      expect(s.woken()[0]?.text).toMatch(
+        new RegExp(
+          `would conflict with \\[Login redirect\\]\\(session:${s.sessions.linkOf(yours)}\\), a session of the person's own, in “login\\.ts”$`,
+        ),
+      );
+    });
+
+    it("tells of one with the branch a session lands on", async () => {
+      const s = await setup();
+      forecast(s, { [s.filter]: [{ branch: "main", files: ["filter.ts"] }] });
+      await s.wait(WAKE_MS);
+      expect(s.woken()[0]?.text).toBe(
+        `08:58 ${link(s, s.filter)} would conflict with “main”, the branch it lands on, in “filter.ts”`,
+      );
     });
   });
 

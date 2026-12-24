@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { splitFences } from "../../../src/renderer/chat/fences.js";
 import { SessionNote, SurfaceTitles, surfaceTitles, UserMessage } from "../../../src/renderer/chat/UserMessage.js";
+import { clockTime } from "../../../src/renderer/clock.js";
 
 afterEach(cleanup);
 
@@ -118,6 +119,14 @@ describe("a message that isn't yours", () => {
     expect(screen.getByRole("button", { name: "1 more paragraph" })).toBeTruthy();
     expect(container.querySelector(".kd-said-word")?.textContent).toBe("Your word: “#42 goes first if two collide”");
     rerender(<UserMessage message={from("Fix it")} />);
+    expect(container.querySelector(".kd-said-word")).toBeNull();
+  });
+
+  it("says when you gave the answer that a coordinator sent it under, and quotes no word", () => {
+    const at = new Date().setHours(13, 22, 0, 0);
+    const by = { who: "coordinator", label: "your answer", answered: at };
+    const { container } = render(<UserMessage message={{ ...from("Rebase."), metadata: { [SAID_FLAG]: by } }} />);
+    expect(screen.getByRole("heading").textContent).toBe(`Coordinator · your answer at ${clockTime(at, Date.now())}`);
     expect(container.querySelector(".kd-said-word")).toBeNull();
   });
 

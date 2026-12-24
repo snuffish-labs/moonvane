@@ -88,6 +88,7 @@ export function nowDoing(call: ToolCall): string {
   if (/^mcp__(moonvane-coordinator|kladler-phase)__read_notes$/.test(call.name)) return "Reading the notes";
   if (isLook(call.name)) return "Looking at the sessions";
   if (isPassOn(call.name)) return "Passing the question on";
+  if (isOwnQuestion(call.name)) return isWriting(call) ? "Writing a question" : "Asking you";
   if (call.name === REPORT_TOOL) return "Reporting to the coordinator";
   // Only these tools' description says what the call does; an issue tracker's is the whole issue.
   const own = call.name === "Bash" || AGENT_TOOLS.has(call.name) ? text(toolInput(call).description) : undefined;
@@ -187,17 +188,21 @@ export const isLook = (name: string) =>
 /** The tool a coordinator leaves a session's question to you with: Needs you and the actions under its turn show that. */
 export const isPassOn = (name: string) => name === "mcp__moonvane-coordinator__pass_on";
 
+/** The tool a coordinator asks you a question of its own with, on a card. */
+export const isOwnQuestion = (name: string) => name === "mcp__moonvane-coordinator__ask_user";
+
 /**
- * What a coordinator wrote over the sessions it proposes, as `turnResult` gives a turn's title, while it is the turn's
+ * What a coordinator wrote over the sessions it proposes or a question of its own, as `turnResult` gives a turn's title, while it is the turn's
  * newest text: also once the turn was stopped there.
  */
-export function proposalLine(turn: Turn): { key: string; source: string } | null {
+export function leadLine(turn: Turn): { key: string; source: string } | null {
   const parts = turn.rest.flatMap((m) =>
     m.role === "assistant" ? m.parts.map((part, at) => ({ key: `${m.id}:${at}`, part })) : [],
   );
   const at = parts.findLastIndex(({ part }) => part.type === "text" && part.content.trim() !== "");
   const [text, next] = [parts[at], parts.slice(at + 1).find(({ part }) => part.type === "tool-call")];
-  if (text?.part.type !== "text" || next?.part.type !== "tool-call" || !isProposal(next.part.name)) return null;
+  if (text?.part.type !== "text" || next?.part.type !== "tool-call") return null;
+  if (!isProposal(next.part.name) && !isOwnQuestion(next.part.name)) return null;
   return openingResult(text.part.content) === null ? null : { key: text.key, source: text.part.content };
 }
 

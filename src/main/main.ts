@@ -867,6 +867,7 @@ const workLeft = new WorkLeft({
 const forecasts = new Forecasts({
   sessions: () => sessions?.list() ?? [],
   note: (id, clashes) => sessions?.noteWouldConflict(id, clashes),
+  compared: () => wakes.compared(),
   failed: (repository, err) => log.error(`forecasting merges between the sessions in ${repository}`, err),
 });
 

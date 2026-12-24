@@ -92,6 +92,21 @@ class HubProcess extends EventEmitter implements SessionProcess {
     this.#fromWindow({ data: JSON.stringify(msg) });
   }
 
+  /** Claude asks the user a question of its own; `answers` answers it, or cancels it with null, and gives the card's id. */
+  asks(question: string, ...labels: string[]): { answers: (answer: string | null) => Promise<string> } {
+    const options = labels.map((label) => ({ label, description: "" }));
+    const asked = this.#hub.cards.ask({ question, header: "Manifest", multiSelect: false, options });
+    const id = this.#hub.cards.cards().at(-1)?.id ?? "";
+    return {
+      answers: async (answer) => {
+        if (answer === null) this.fromWindow({ type: "interrupt" });
+        else this.fromWindow({ type: "answer", id, answer: { answers: { [question]: answer } } });
+        await asked;
+        return id;
+      },
+    };
+  }
+
   /** Something the host tells main by itself. */
   tell(msg: HostMsg): void {
     this.emit("message", msg);
@@ -947,6 +962,7 @@ describe("a standing rule", () => {
       message_session: { tool: "message_session", session, text: ALWAYS, summary: ALWAYS, word: rule },
       pass_on: { tool: "pass_on", session, question: ALWAYS, why: "nothing you said covers it", rule: ALWAYS },
       write_note: { tool: "write_note", subject: ALWAYS, line: ALWAYS, session },
+      ask_user: { tool: "ask_user", card: ALWAYS },
       read_notes: { tool: "read_notes", subject: ALWAYS },
     };
     // The proposal waits for you, so its answer never comes here.
@@ -962,6 +978,132 @@ describe("a standing rule", () => {
     expect(before).toEqual({ [repo("shop-web")]: [{ id: rule, text: GO_ON }] });
     // Nor has a session a page of rules.
     expect(() => coordinators.addRule(report, ALWAYS)).toThrow("Only a coordinator has these tools.");
+  });
+});
+
+describe("an answer to a question of the coordinator's own", () => {
+  const WHICH = "Both changed the manifest. Which one rebases on the other?";
+  const FIRST = "#4220 first, #4215 rebases";
+  const NO_ANSWER = "The person gave no answer to that question of yours.";
+
+  /** The coordinator asked, and got `answer`. */
+  async function answered(answer = FIRST) {
+    const m = await atWork();
+    const card = await m.process(m.by).asks(WHICH, FIRST, "Leave both").answers(answer);
+    const got = await m.process(m.by).call({ tool: "ask_user", card });
+    return { ...m, card, got, word: String(got.word) };
+  }
+
+  it("is a word, with what was picked and when, and a message goes under it as under any other", async () => {
+    const { by, report, got, word, tell, said, list, coordinators, pushed } = await answered();
+    expect(got).toEqual({ answeredAt: expect.any(Number), word: expect.any(String), answer: FIRST });
+    expect(await list(by)).toMatchObject({
+      words: [{ word, quote: FIRST, saidAt: got.answeredAt, good: true, answers: WHICH }],
+    });
+    const { decision } = await tell(by, report, word);
+    expect(said(report)).toEqual([
+      { text: BUILD, by: { who: "coordinator", label: "your answer", answered: got.answeredAt } },
+    ]);
+    expect(Object.values(pushed.at(-1) ?? {}).flat()).toMatchObject([
+      { id: decision, word: FIRST, answered: got.answeredAt, summary: SUMMARY },
+    ]);
+    expect(coordinators.rules(by).words).toMatchObject([{ quote: FIRST, answer: true, used: 1, takenBack: false }]);
+  });
+
+  it("is one of the user's own, as they typed it under Other", async () => {
+    const { got } = await answered("The upgrade first,\n but only its lockfile");
+    expect(got.answer).toBe("The upgrade first, but only its lockfile");
+  });
+
+  it("is none before they gave it, when they stopped the turn instead, and for a card there never was", async () => {
+    const { by, process, list } = await atWork();
+    const told: HostMsg[] = [];
+    process(by).on("message", (msg: HostMsg) => told.push(msg));
+    const question = process(by).asks(WHICH, FIRST, "Leave both");
+    const shown = told.find((m) => m.type === "card");
+    const id = shown?.type === "card" ? shown.card.id : "";
+    const claim = async (card: string) => (await process(by).call({ tool: "ask_user", card })).error;
+    expect(await claim(id)).toBe(NO_ANSWER);
+    await question.answers(null);
+    expect(await claim(id)).toBe(NO_ANSWER);
+    expect(await claim("0badf00d")).toBe(NO_ANSWER);
+    expect(await list(by)).toMatchObject({ words: [] });
+  });
+
+  it("is given once, and to the coordinator that asked alone", async () => {
+    const m = await atWork();
+    const api = await m.coordinators.start(repo("shop-api"), PICKS);
+    await m.sessions.startFor(api, repo("shop-api"), "#5001 Endpoints", "Own the endpoints.");
+    const card = await m.process(m.by).asks(WHICH, FIRST, "Leave both").answers(FIRST);
+    expect((await m.process(api).call({ tool: "ask_user", card })).error).toBe(NO_ANSWER);
+    const { word } = await m.process(m.by).call({ tool: "ask_user", card });
+    expect((await m.process(m.by).call({ tool: "ask_user", card })).error).toBe(NO_ANSWER);
+    // Nor does the word itself count for the other, whose own sessions it could write to.
+    const theirs = m.sessions.list().find((s) => s.startedBy === api)?.id ?? "";
+    expect((await m.tell(api, theirs, word)).error).toMatch(/^You have no word and no standing rule/);
+  });
+
+  it("is no word of what a session is asked, nor can one be claimed for it", async () => {
+    const m = await atWork();
+    const card = await m.process(m.report).asks("Add the PDF library?", "Add it", "Don't").answers("Add it");
+    for (const id of [m.by, m.report])
+      expect((await m.process(id).call({ tool: "ask_user", card })).error).toMatch(
+        /^(The person gave no answer|Only a coordinator)/,
+      );
+    expect(onDisk().flatMap((c) => c.words)).toEqual([]);
+    expect((await m.note(m.by, "Add it")).error).toMatch(/./);
+  });
+
+  it("can't be claimed by the coordinator's next process", async () => {
+    const m = await atWork();
+    m.process(m.by).tell({ type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
+    const card = await m.process(m.by).asks(WHICH, FIRST, "Leave both").answers(FIRST);
+    await m.sessions.stop(m.by);
+    await m.sessions.restart(m.by);
+    expect((await m.process(m.by).call({ tool: "ask_user", card })).error).toBe(NO_ANSWER);
+  });
+
+  it("ends when the user takes back what went under it", async () => {
+    const { by, report, filter, word, tell, coordinators } = await answered();
+    const { decision } = await tell(by, report, word);
+    coordinators.takeBack(String(decision));
+    expect((await tell(by, filter, word)).error).toBe("The person took that word back, so nothing goes under it.");
+    expect(coordinators.rules(by).words).toMatchObject([{ quote: FIRST, answer: true, takenBack: true }]);
+  });
+
+  it("ends with the work, and is out of Rules then, also one they took back", async () => {
+    const { by, filter, report, word, tell, coordinators, process, sessions } = await answered();
+    const card = await process(by).asks("And the lockfile?", "Keep it", "Drop it").answers("Keep it");
+    const { word: kept } = await process(by).call({ tool: "ask_user", card });
+    const { decision } = await tell(by, report, word);
+    coordinators.takeBack(String(decision));
+    for (const id of [filter, report]) sessions.markDone(id, true);
+    expect(coordinators.rules(by).words).toEqual([]);
+    const next = await sessions.startFor(by, repo("shop-web"), "#4230 Slow search", "Own search.");
+    for (const w of [word, kept]) expect((await tell(by, next, w)).error).toMatch(/^That word ended with the work/);
+  });
+
+  it("ends when the user rewinds to before they gave it, and not when what goes is from after it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    const { by, report, word, tell, type, process } = await answered();
+    const rewind = (...left: string[]) => process(by).tell({ type: "rewound", left });
+    vi.setSystemTime(Date.now() + 1000);
+    type(by, "The export may wait a day.");
+    rewind(GOAL);
+    expect(await tell(by, report, word)).toHaveProperty("decision");
+    rewind();
+    expect((await tell(by, report, word)).error).toMatch(/^The person took the message that word is from out/);
+  });
+
+  it("holds after a relaunch, though its sessions get other ids", async () => {
+    const { by, report, word, tell, sessions, got } = await answered();
+    await tell(by, report, word);
+    const { ids, ...after } = await relaunch(sessions.open());
+    const [again = "", , export_ = ""] = ids;
+    expect(await after.tell(again, export_, word)).toHaveProperty("decision");
+    expect(after.said(export_).at(-1)?.by).toEqual({
+      ...{ who: "coordinator", label: "your answer", answered: got.answeredAt },
+    });
   });
 });
 

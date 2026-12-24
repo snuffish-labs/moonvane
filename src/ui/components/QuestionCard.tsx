@@ -71,6 +71,8 @@ function picked(now: string[], label: string, alone: boolean): string[] {
 /** The option Claude recommends: the one whose label says so. */
 const recommended = (options: Option[]) => options.find((o) => /\(recommended\)/i.test(o.label));
 
+const whoAsks = ({ who = "Claude" }: Band) => `${who} has a question`;
+
 /** An AskUserQuestion or approval. Nothing is preselected, so Answer waits for a choice. */
 export function QuestionCard({
   session,
@@ -152,7 +154,7 @@ export function QuestionCard({
       {...(band ? { "aria-labelledby": `${name}-question` } : {})}
     >
       {band ? (
-        <BandHead ring="waiting" label="Claude has a question" meta={session} more={band.more} />
+        <BandHead ring="waiting" label={whoAsks(band)} meta={session} more={band.more} />
       ) : (
         <legend className="kd-question-head">
           <StatusRing state="waiting" size={14} />

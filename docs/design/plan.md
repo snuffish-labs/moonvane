@@ -1474,7 +1474,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
   `CO-session-asked`
   ([#1342](https://github.com/snuffish-labs/moonvane/issues/1342)).
 
-- **CO9.** It asks you when two sessions would conflict, boards `CO-conflict` and `CO-session-ended`
+- ✓ **CO9.** It asks you when two sessions would conflict, boards `CO-conflict` and `CO-session-ended`
   ([#1343](https://github.com/snuffish-labs/moonvane/issues/1343)).
 
 - **CO10.** Limits MoonVane holds for it, boards `CO-limit` and `CO-limit-raised`
