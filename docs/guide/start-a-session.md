@@ -58,7 +58,8 @@ see where it runs and the task you gave it. **Open on claude.ai** there opens th
 it. **Remove the row**, also in the row's right-click menu, takes the row away and leaves the session and its branch
 alone.
 
-In a folder that isn't a git repository, or whose `origin` isn't on GitHub, **Run in cloud** is off and a line says why.
+In a folder that isn't a git repository, or whose `origin` isn't on GitHub, **Run in cloud** can't be picked, and its
+row in the menu says why.
 A `!` command and pasted images don't go to a cloud session; MoonVane says so and keeps what you wrote.
 
 ## With the folder already picked

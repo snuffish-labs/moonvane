@@ -66,12 +66,14 @@ function WayItems(props: {
   coordinates: string;
   /** Why the folder can't have a new worktree; undefined when it can, and until that is read. */
   noWorktree: string | undefined;
-  /** What Run in cloud does, in a sentence; undefined where the folder can't go to claude.ai. */
-  cloud: string | undefined;
+  /** What Run in cloud does, in a sentence. */
+  cloud: string;
+  /** Why claude.ai can't clone the folder's repository; undefined when it can, and until that is read. */
+  noCloud: string | undefined;
   onPick: (where: Place) => void;
   onPhases: () => void;
 }) {
-  const { folder, where, coordinator, coordinates, noWorktree, cloud, onPick, onPhases } = props;
+  const { folder, where, coordinator, coordinates, noWorktree, cloud, noCloud, onPick, onPhases } = props;
   return (
     <>
       <MenuItem
@@ -115,19 +117,20 @@ function WayItems(props: {
         />
         <Kbd keys="3" />
       </MenuItem>
-      {cloud !== undefined && (
-        <MenuItem
-          className="kd-ctx-item"
-          value="cloud"
-          label="Run in cloud"
-          title={cloud}
-          aria-current={where === "cloud" || undefined}
-          onSelect={() => onPick("cloud")}
-        >
-          <Way name="Run in cloud" says="on claude.ai, from GitHub" />
-          <Kbd keys="4" />
-        </MenuItem>
-      )}
+      {/* Board CL-cant: its reason is a sentence, so the row takes the lines it needs. */}
+      <MenuItem
+        className="kd-ctx-item kd-home-way"
+        value="cloud"
+        label="Run in cloud"
+        title={noCloud ?? cloud}
+        disabled={noCloud !== undefined}
+        data-why={noCloud === undefined ? undefined : ""}
+        aria-current={where === "cloud" || undefined}
+        onSelect={() => onPick("cloud")}
+      >
+        <Way name="Run in cloud" says={noCloud ?? "on claude.ai, from GitHub"} />
+        <Kbd keys="4" />
+      </MenuItem>
       <MenuSeparator className="kd-ctx-rule" />
       <MenuItem className="kd-ctx-item" value="phases" label="Run as phases" closeOnSelect={false} onSelect={onPhases}>
         <Way name="Run as phases…" says="one session per phase of a plan" />

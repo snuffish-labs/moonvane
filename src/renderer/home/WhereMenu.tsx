@@ -34,8 +34,8 @@ export function WhereMenu(props: {
   coordinator: string | undefined;
   /** Why the folder can't have a new worktree; undefined when it can, and until that is read. */
   noWorktree: string | undefined;
-  /** claude.ai can clone the folder's repository, so Run in cloud is a way to go. */
-  cloud: boolean;
+  /** Why claude.ai can't clone the folder's repository; undefined when it can, and until that is read. */
+  noCloud: string | undefined;
   onWhere: (where: Place) => void;
   /** Home's message box has text, which the new plan starts from. */
   written: boolean;
@@ -108,7 +108,7 @@ export function WhereMenu(props: {
           "1": () => pick("folder"),
           "2": () => pick("coordinate"),
           ...(noWorktree === undefined && { "3": () => pick("worktree") }),
-          ...(props.cloud && { "4": () => pick("cloud") }),
+          ...(props.noCloud === undefined && { "4": () => pick("cloud") }),
           p: phases,
         };
     const act = at ? () => run(at.file) : keys[key];
@@ -152,7 +152,8 @@ export function WhereMenu(props: {
         <Suspense fallback={null}>
           <WhereItems
             {...{ folder, where, coordinator, coordinates, noWorktree, plans, written: props.written }}
-            cloud={props.cloud ? CLOUD_DOES : undefined}
+            cloud={CLOUD_DOES}
+            noCloud={props.noCloud}
             onPick={pick}
             onPhases={phases}
             onRun={run}

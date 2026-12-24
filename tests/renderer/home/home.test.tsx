@@ -68,6 +68,8 @@ async function pickCloud() {
   const menu = await where();
   await within(menu).findByRole("menuitem", { name: /^Run in cloud/ });
   await act(async () => void fireEvent.keyDown(menu, { key: "4" }));
+  // The note's own code is loaded with the first pick.
+  await waitFor(() => expect(document.querySelector(".kd-home-note")).not.toBeNull());
 }
 const at = (cwd: string, mode: string | null = null, model: string | null = null) => ({ cwd, mode, model });
 
@@ -131,6 +133,7 @@ describe("home", () => {
       ["This foldera session in ~/Projects/kladler1", "true"],
       ["Coordinatea coordinator splits up the work2", null],
       ["New worktreea folder and a branch of its own3", null],
+      ["Run in cloudon claude.ai, from GitHub4", null],
       ["Run as phases…one session per phase of a planP", null],
     ]);
     fireEvent.click(ways[1] as HTMLElement);
@@ -299,6 +302,8 @@ describe("home", () => {
     // Enter goes to the message, not to the menu again.
     await waitFor(() => expect(document.activeElement).toBe(box()));
     expect(path()).toBe("github.com/acme/shop-web at main · runs on claude.ai");
+    // The note's own code is loaded with the first pick.
+    await waitFor(() => expect(note()).toBeDefined());
     expect(note()).toBe(
       "Opens claude.ai with this task filled in, and you press send there. It starts from main on GitHub." +
         "2 commits and 2 uncommitted files here aren’t in main on GitHub, so the cloud session won’t have them.",
@@ -334,7 +339,7 @@ describe("home", () => {
     ]);
   });
 
-  it("starts in the folder itself once the folder is one claude.ai can't clone, and says why", async () => {
+  it("keeps Run in cloud from being picked where claude.ai can't clone the folder, and says why in its row", async () => {
     const refused = "claude.ai clones only from GitHub, and its origin is dev.azure.com/contoso/shop/_git/shop-api.";
     const readFolder = async (cwd: string) => ({
       ...folderWith("Old work"),
@@ -346,9 +351,17 @@ describe("home", () => {
     await act(async () => void fireEvent.keyDown(await folders(), { key: "2" }));
     // It was picked for the folder before: the pick doesn't carry over to one that can't go.
     expect(await screen.findByRole("button", { name: "Where it runs: This folder" })).toBeTruthy();
-    expect(document.querySelector(".kd-home-note")?.textContent).toBe(
-      `Run in cloud isn’t for this folder: ${refused} It runs on this computer.`,
+    await waitFor(() =>
+      expect(document.querySelector(".kd-home-note")?.textContent).toBe(
+        `Run in cloud isn’t for this folder: ${refused} It runs on this computer.`,
+      ),
     );
+    const menu = await where();
+    const row = within(menu).getByRole("menuitem", { name: /^Run in cloud/ });
+    expect([row.getAttribute("aria-disabled"), row.textContent]).toEqual(["true", `Run in cloud${refused}4`]);
+    await act(async () => void fireEvent.keyDown(menu, { key: "4" }));
+    await act(async () => void fireEvent.keyDown(menu, { key: "Escape" }));
+    expect(button("Where it runs: This folder")).toBeTruthy();
     fireEvent.keyDown(box(), { key: "Enter" });
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
     expect(onOpenCloud).not.toHaveBeenCalled();

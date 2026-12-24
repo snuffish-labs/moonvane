@@ -1456,6 +1456,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("menuitem", { name: /^Run in cloud/ }).waitFor();
       await p.keyboard.press("4");
       await p.getByRole("button", { name: /^Open on claude\.ai/ }).waitFor();
+      await p.getByText(/^Opens claude\.ai with this task filled in/).waitFor();
       await p.mouse.move(0, 0);
       await p.getByRole("button", { name: /^Continue / }).waitFor();
     },
@@ -1472,7 +1473,9 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+n"],
     open: async (p) => {
       await p.getByRole("textbox", { name: "Message Claude" }).fill("Fix the login redirect loop.");
-      await p.getByRole("button", { name: "Run in cloud", disabled: true }).waitFor();
+      await p.getByRole("button", { name: /^Continue / }).waitFor();
+      await p.getByRole("button", { name: /^Where it runs/ }).click();
+      await p.getByRole("menuitem", { name: /^Run in cloud/, disabled: true }).waitFor();
       await p.mouse.move(0, 0);
       await p.getByRole("button", { name: /^Continue / }).waitFor();
     },
