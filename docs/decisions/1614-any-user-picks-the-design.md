@@ -1,4 +1,4 @@
-# NNNN. Any user picks the design, not only Snuffish
+# 1614. Any user picks the design, not only Snuffish
 
 - **Status:** Accepted
 - **Date:** 2026-12-24

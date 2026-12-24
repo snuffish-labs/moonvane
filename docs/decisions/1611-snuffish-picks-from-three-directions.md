@@ -1,6 +1,6 @@
 # 1611. Snuffish picks each design from three directions
 
-- **Status:** Accepted; any user picks, not only Snuffish, since [NNNN](NNNN-any-user-picks-the-design.md)
+- **Status:** Accepted; any user picks, not only Snuffish, since [1614](1614-any-user-picks-the-design.md)
 - **Date:** 2026-12-24
 
 ## Context

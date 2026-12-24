@@ -101,7 +101,7 @@ layers and abstractions this app doesn't need.
 A design decision is any choice about how something looks, is laid out or behaves for the person using the app. When
 work may need one, always propose three directions and let the user pick before you build it
 ([decision 1611](docs/decisions/1611-snuffish-picks-from-three-directions.md)). The user is whoever you are working for
-in this session, Snuffish or anyone else ([decision NNNN](docs/decisions/NNNN-any-user-picks-the-design.md)).
+in this session, Snuffish or anyone else ([decision 1614](docs/decisions/1614-any-user-picks-the-design.md)).
 
 - **When it applies.** A new view, state or component, a changed layout or flow, or anything its board, the README and
   `DESIGN.md` don't settle. If you aren't sure, it applies. Building what an approved board shows, or fixing the app to
