@@ -235,6 +235,8 @@ export function ThreadsTab(props: {
   /** Your drafts of new threads; replies show in their thread. */
   drafts: PullDraft[];
   files: FileDiff[];
+  /** Whether `files` has other lines under this thread's number: it is on a line removed between two pushes. */
+  isLost: (t: PullThread) => boolean;
   /** The pull request's pushes, for "changed since"; none while they are read. */
   pushes: PullIteration[];
   /** Claude's read of a push (PC3): for each open thread, whether the latest push answers it. */
@@ -385,7 +387,7 @@ export function ThreadsTab(props: {
     );
 
   const count = (f: Filter) => threads.filter((t) => f === "all" || (f === "open") === isOpen(t)).length;
-  const around = current ? linesAround(files, current) : [];
+  const around = current && !props.isLost(current) ? linesAround(files, current) : [];
   // Coloured as Files colours them: from the hunks, as the whole file isn't read here.
   const colours = useColours(files.find((f) => f.path === current?.path) ?? null, null);
   return (
