@@ -222,9 +222,13 @@ Last, it starts the isolated packaged app itself with an empty profile (`--user-
 prints its output, `main.log` and, on macOS, the newest crash report, whose stack says where it died
 ([issue 566](https://github.com/snuffish-labs/moonvane/issues/566)).
 
-Its macOS job sometimes ends as cancelled after about 15 minutes with no step run, and the annotation "The job was not
-acquired by Runner of type hosted even after multiple attempts": GitHub had no macOS arm64 runner free. Nothing in the
-job causes it; re-run the failed job.
+GitHub often has no macOS arm64 runner free. It then gives the job up after about 15 minutes, before its first step,
+with "The job was not acquired by Runner of type hosted even after multiple attempts". Nothing in the change causes it,
+so `macos-first` and `macos-second`, which is a second try, can't fail the run themselves. The `macos` job after them
+decides: it fails when one of them started and didn't finish, and only warns when neither got a runner. The change is
+then not packaged for macOS until the next push to `main`, or until you run the workflow by hand.
+
+The steps both systems share are in `.github/actions/package-app/action.yml`.
 
 ## Make the pictures again
 

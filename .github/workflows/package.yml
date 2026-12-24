@@ -9,6 +9,7 @@ on:
     paths:
       - electron-builder.yml
       - .github/workflows/package.yml
+      - .github/actions/package-app/**
       - package.json
       - package-lock.json
       - src/main/main.ts
@@ -35,172 +36,70 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  package:
-    strategy:
-      matrix:
-        include:
-          - os: macos-latest
-            target: --mac
-            exe: release/mac-arm64/MoonVane.app/Contents/MacOS/MoonVane
-            resources: release/mac-arm64/MoonVane.app/Contents/Resources
-          - os: ubuntu-latest
-            target: --linux
-            exe: release/linux-unpacked/moonvane
-            resources: release/linux-unpacked/resources
-    runs-on: ${{ matrix.os }}
+  linux:
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/package-app
         with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run package -- ${{ matrix.target }}
-      # Copy the packaged app outside the checkout once so every check below runs where Node can never fall back to
-      # the workspace's own node_modules above release/.
-      - name: Copy packaged app outside checkout
-        shell: bash
-        env:
-          EXE: ${{ matrix.exe }}
-          RES: ${{ matrix.resources }}
-        run: |
-          copy=$(mktemp -d)
-          cp -a "release/$(cut -d/ -f2 <<< "$EXE")" "$copy/"
-          {
-            echo "ISOLATED_EXE=$copy/${EXE#release/}"
-            echo "ISOLATED_RES=$copy/${RES#release/}"
-          } >> "$GITHUB_ENV"
-      # Main loads these icons from the asar at run time; a missing one leaves the Dock or menu bar blank.
-      - name: Packaged icons
-        shell: bash
-        run: |
-          files=$(npx asar list "$ISOLATED_RES/app.asar")
-          for f in icon.png dock-idle.png dock-working.png dock-done.png dock-waiting.png dock-working-latte.png; do
-            grep -q "/assets/icons/$f\$" <<< "$files" || { echo "missing assets/icons/$f"; exit 1; }
-          done
-      # electron-builder.yml leaves the workspace packages' sources out of the asar by name, so nothing else would notice
-      # a file that pattern misses.
-      - name: Packaged workspace packages hold only their build
-        shell: bash
-        run: |
-          left=$(npx asar list "$ISOLATED_RES/app.asar" | grep -E '^/node_modules/@moonvane/[^/]+/(src|tests|tsconfig[^/]*\.json|vitest\.config\.ts)(/|$)' || true)
-          [ -z "$left" ] || { echo "packed besides the build:"; echo "$left"; exit 1; }
-      # The packaged app forks core's session host in a utilityProcess (runAsNode is disabled on the binary). Running it
-      # with Node from the isolated copy proves its staged dependencies load without the repo's node_modules.
-      - name: Packaged session host starts
-        shell: bash
-        run: |
-          home=$(mktemp -d); mkdir -p "$home/.claude" "$home/project"
-          echo '{"env":{"CLAUDE_CODE_OAUTH_TOKEN":"smoke-test-placeholder-token"}}' > "$home/.claude/settings.api-key.json"
-          chmod 600 "$home/.claude/settings.api-key.json"
-          cd "$home/project"
-          out=$(HOME="$home" node "$ISOLATED_RES/core/node_modules/@moonvane/core/dist/session/session-host.js" 2>&1 || true)
-          echo "$out"
-          # Outside MoonVane the host refuses to start; reaching that line proves its packaged dependencies load.
-          grep -q 'runs only inside MoonVane' <<< "$out"
-      # The Azure DevOps sync is packaged beside core; running from the isolated copy proves @moonvane/core is staged.
-      - name: Packaged Azure DevOps sync loads
-        shell: bash
-        run: |
-          out=$(node "$ISOLATED_RES/azure-devops/dist/sync.js" 2>&1 || true)
-          echo "$out"
-          grep -q "runs only as MoonVane's utilityProcess" <<< "$out"
-      # Main imports the workspace packages from app.asar's node_modules; extract the asar outside the checkout and
-      # import every entry with Node so nothing can resolve from the repo's node_modules.
-      - name: Packaged main loads the workspace packages
-        shell: bash
-        run: |
-          extracted=$(mktemp -d)
-          npx asar extract "$ISOLATED_RES/app.asar" "$extracted"
-          cd "$extracted"
-          out=$(DIST="$extracted/dist" node -e '
-            const { pathToFileURL } = require("node:url");
-            const names = [
-              "@moonvane/dsl",
-              "@moonvane/core",
-              "@moonvane/core/cwd",
-              "@moonvane/core/default-model",
-              "@moonvane/core/diff",
-              "@moonvane/core/env",
-              "@moonvane/core/git-feeds",
-              "@moonvane/core/handoff",
-              "@moonvane/core/history",
-              "@moonvane/core/host-ask",
-              "@moonvane/core/json-file",
-              "@moonvane/core/plan",
-              "@moonvane/core/protocol",
-              "@moonvane/core/read-only",
-              "@moonvane/azure-devops",
-              "@moonvane/azure-devops/protocol",
-            ];
-            (async () => {
-              for (const name of names) {
-                const file = require.resolve(name, { paths: [process.env.DIST] });
-                await import(pathToFileURL(file).href);
-                console.log(`${name} loads from ${file}`);
-              }
-              console.log("every workspace package loads");
-            })().catch((e) => {
-              console.error(e);
-              process.exitCode = 1;
-            });
-          ' 2>&1 || true)
-          echo "$out"
-          grep -q "every workspace package loads" <<< "$out"
-      # Claude's read-only host runs from core's build in staged dependencies, with the Agent SDK beside it.
-      - name: Packaged read-only host loads
-        shell: bash
-        run: |
-          out=$(node "$ISOLATED_RES/core/node_modules/@moonvane/core/dist/read-only-host.js" 2>&1 || true)
-          echo "$out"
-          grep -q "read-only host runs only as MoonVane's utilityProcess" <<< "$out"
-      # The packaged main itself, run from the isolated copy with a fresh profile and folder (issue 566): it must
-      # still run 20 s later and write main.log into the isolated profile. A crash prints macOS crash reports.
-      - name: Packaged app starts with a fresh profile
-        shell: bash
-        run: |
-          profile=$(mktemp -d); project=$(mktemp -d)
-          run=("$ISOLATED_EXE" --user-data-dir="$profile" --dir "$project")
-          if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a "${run[@]}" --no-sandbox); fi
-          "${run[@]}" > "$profile/out" 2>&1 &
-          pid=$!
-          sleep 20
-          cat "$profile/out"
-          find "$profile" "$HOME/Library/Logs" -name 'main*.log' -newer "$project" -exec cat {} \; 2>/dev/null || true
-          if kill -0 "$pid" 2>/dev/null; then
-            kill "$pid" 2>/dev/null || true
-            wait "$pid" 2>/dev/null || true
-            grep -q "started" "$profile/logs/main.log" || { echo "main.log missing from isolated --user-data-dir"; exit 1; }
-            echo "The packaged app still runs after 20 s"
-            exit 0
-          fi
-          # macOS writes the crash report up to a minute after the crash, as an .ips file named after the app: its crash
-          # message and the main thread's frames, with each image's load address, say where it died.
-          ips=""
-          for _ in $(seq 30); do
-            ips=$(find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'Kl*.ips' -newer "$project" 2>/dev/null | head -1)
-            [ -n "$ips" ] && break; sleep 2
-          done
-          if [ -n "$ips" ]; then
-            cp "$ips" "$RUNNER_TEMP/crash.ips"
-            python3 -c '
-          import json, sys
-          text = open(sys.argv[1]).read()
-          report = json.loads(text[text.index("\n") + 1:])
-          print("crash message:", json.dumps(report.get("asi")), json.dumps(report.get("exception")))
-          images = report["usedImages"]
-          for f in report["threads"][report["faultingThread"]]["frames"][:40]:
-              image = images[f["imageIndex"]]
-              print(image.get("name"), hex(image["base"]), hex(image["base"] + f["imageOffset"]), f.get("symbol", ""))
-          ' "$ips"
-          fi
-          echo "The packaged app quit within 20 s"
-          exit 1
-      - uses: actions/upload-artifact@v7
+          target: --linux
+          exe: release/linux-unpacked/moonvane
+          resources: release/linux-unpacked/resources
+
+  # GitHub often has no macOS runner free and gives a job up after 15 minutes, before its first step. That says nothing
+  # about the change, so these two never fail the run themselves: the macos job below does, when one of them started
+  # and didn't finish.
+  macos-first:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    outputs:
+      started: ${{ steps.started.outputs.started }}
+      done: ${{ steps.done.outputs.done }}
+    steps:
+      - id: started
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/package-app
         with:
-          name: moonvane-${{ runner.os }}
-          path: |
-            release/*.zip
-            release/*.AppImage
-          retention-days: 14
+          target: --mac
+          exe: release/mac-arm64/MoonVane.app/Contents/MacOS/MoonVane
+          resources: release/mac-arm64/MoonVane.app/Contents/Resources
+      - id: done
+        run: echo "done=true" >> "$GITHUB_OUTPUT"
+
+  macos-second:
+    needs: macos-first
+    if: ${{ !cancelled() && needs.macos-first.outputs.started != 'true' }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    outputs:
+      started: ${{ steps.started.outputs.started }}
+      done: ${{ steps.done.outputs.done }}
+    steps:
+      - id: started
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/package-app
+        with:
+          target: --mac
+          exe: release/mac-arm64/MoonVane.app/Contents/MacOS/MoonVane
+          resources: release/mac-arm64/MoonVane.app/Contents/Resources
+      - id: done
+        run: echo "done=true" >> "$GITHUB_OUTPUT"
+
+  macos:
+    needs: [macos-first, macos-second]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          STARTED: ${{ needs.macos-first.outputs.started || needs.macos-second.outputs.started }}
+          DONE: ${{ needs.macos-first.outputs.done || needs.macos-second.outputs.done }}
+        run: |
+          if [ "$DONE" = true ]; then echo "The macOS app was packaged and passed its checks."; exit 0; fi
+          if [ "$STARTED" = true ]; then echo "::error::The macOS package failed; see the macOS job that ran."; exit 1; fi
+          echo "::warning::Not packaged for macOS: GitHub had no macOS runner free, twice. The next push to main tries again."
