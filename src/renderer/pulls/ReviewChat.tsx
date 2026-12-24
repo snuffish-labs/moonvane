@@ -110,8 +110,8 @@ export function useAskPlaces(props: {
 
 /** Goes to a line Claude cites in a file Files shows; `missing` says why it shows no other. */
 export const changedOnly =
-  (files: readonly { path: string }[], missing: string, go: (place: Place) => void): OpenFileHandler =>
-  (path, line) => {
+  (files: readonly { path: string }[], missing: string, go: (place: Place) => void) =>
+  (path: string, line: number | null) => {
     if (!files.some((f) => f.path === path)) throw new Error(missing);
     go({ path, line });
   };

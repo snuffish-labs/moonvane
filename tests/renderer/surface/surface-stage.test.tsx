@@ -454,6 +454,76 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     });
   });
 
+  describe("the tokens you changed on a surface while another is in front", () => {
+    const card = (tokens: string) => makeItem(`surface "card" title="Card" wait=true { tokens { ${tokens} } }`, {}, 1);
+    const costs = () => makeItem(`surface "costs" title="Costs" slot=stage { text "Costs" }`, {}, 2);
+    const TOKENS = `--gap "8px"\n--radius "4px"`;
+    /** The card on the stage, carrying the gap from your reply to the revision before it. */
+    const shown = () => {
+      const store = new SurfaceStore();
+      const onReply = vi.fn();
+      const open = (value: ReturnType<typeof makeItem>) =>
+        act(() => store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value, timestamp: 1 }));
+      const previous = { ...card(TOKENS), previousReply: { surfaceId: "card", tokens: { "--gap": "12px" } } };
+      open(previous);
+      render(<SurfaceStage store={store} onReply={onReply} onAction={vi.fn()} />);
+      const panel = () => fireEvent.click(screen.getByRole("button", { name: /^Tokens/ }));
+      panel();
+      const awayAndBack = (now?: ReturnType<typeof makeItem>) => {
+        open(costs());
+        act(() => store.select("costs"));
+        if (now) {
+          const value = { id: "card", rev: 2, surface: now.surface, summary: now.summary, data: {} };
+          act(() => store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.PATCH, value, timestamp: 2 }));
+        }
+        act(() => store.select("card"));
+        panel();
+      };
+      const change = (name: string, value: string) =>
+        fireEvent.change(screen.getByLabelText(`Token --${name}`), { target: { value } });
+      const send = () => {
+        fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+        return onReply.mock.lastCall![1].tokens;
+      };
+      return { awayAndBack, change, send };
+    };
+
+    it("are there when you go back, less one the surface no longer has", () => {
+      const { awayAndBack, change, send } = shown();
+      change("radius", "6px");
+      awayAndBack();
+      expect(send()).toEqual({ "--gap": "12px", "--radius": "6px" });
+
+      cleanup();
+      const patched = shown();
+      patched.change("radius", "6px");
+      patched.awayAndBack(card(`--gap "8px"`));
+      expect(patched.send()).toEqual({ "--gap": "12px" });
+    });
+
+    it("stay reset, at the value a patch gives them meanwhile", () => {
+      const { awayAndBack, send } = shown();
+      fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+      awayAndBack();
+      expect(send()).toBeUndefined();
+
+      cleanup();
+      const patched = shown();
+      fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+      patched.awayAndBack(card(`--gap "10px"`));
+      expect(patched.send()).toBeUndefined();
+    });
+
+    it("don't come back once a reply took them, but what you changed after that does", () => {
+      const { awayAndBack, change, send } = shown();
+      change("radius", "6px");
+      send();
+      change("gap", "16px");
+      awayAndBack();
+      expect(send()).toEqual({ "--gap": "16px" });
+    });
+  });
+
   it("renders streaming previews and committed surfaces with reply and live actions", () => {
     const store = new SurfaceStore();
     const onReply = vi.fn();

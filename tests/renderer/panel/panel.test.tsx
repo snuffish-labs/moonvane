@@ -113,7 +113,7 @@ describe("the menu-bar answer panel", () => {
   });
 
   it("lists a surface's choices as rows, the recommended one saying so under its title", () => {
-    const surface: Waiting = {
+    const surface = {
       sessionId: "1",
       since: 0,
       card: {
@@ -128,15 +128,24 @@ describe("the menu-bar answer panel", () => {
           { id: "a", title: "Path A: build uploads in this PR" },
           { id: "b", title: "Path B: merge as pilot, uploads as follow-up" },
         ],
+        multi: false,
         openedAt: 0,
       },
-    };
+    } satisfies Waiting;
     const { answer } = panel([surface]);
     expect(
       screen.getByRole("button", { name: /^Path B: merge as pilot, uploads as follow-up\s*Recommended$/ }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Path A: build uploads in this PR" }));
     expect(answer).toHaveBeenCalledExactlyOnceWith(surface, { surfaceReply: quickSurfaceReply("pr", "a") });
+
+    // One press is a whole answer only when you pick one.
+    cleanup();
+    const { onOpen } = panel([{ ...surface, card: { ...surface.card, multi: true } }]);
+    expect(screen.getByText("You can pick more than one, in its session.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Path/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open MoonVane" }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("pr");
   });
 
   it("shows waiting PR comments instead of 'Nothing needs you' and opens Needs you on click", () => {

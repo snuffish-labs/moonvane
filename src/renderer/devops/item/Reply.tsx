@@ -17,6 +17,7 @@ import { Button } from "../../../ui/components/Button.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
 import { Spark } from "../../../ui/components/Spark.js";
 import { isMac, modKey, typing } from "../../keys.js";
+import { useGone } from "../../use-gone.js";
 import { errorText } from "../../window/actions.js";
 import { isOurs } from "../ours.js";
 import { SendFrame, sendKey } from "./SendFrame.js";
@@ -374,13 +375,7 @@ function SendSheet(
   const [busy, setBusy] = useState(false);
   // Nothing more can come of this sheet: Send goes, and Close is left.
   const over = answer?.state === "arrived" || (answer?.state === "refused" && answer.mayNot !== null);
-  const gone = useRef(false);
-  useEffect(() => {
-    gone.current = false;
-    return () => {
-      gone.current = true;
-    };
-  }, []);
+  const gone = useGone();
 
   const answered = (next: Answer) => {
     if (gone.current) onLate(`Your comment on #${item.id}: ${saidOf(next)}`);

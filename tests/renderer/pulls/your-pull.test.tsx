@@ -441,6 +441,26 @@ describe("replying in a reviewer's thread (plan M6, YP2)", () => {
     expect(reply).toHaveBeenLastCalledWith(expect.anything(), { thread: 2, text: "Support needs it.", resolve: false });
   });
 
+  it("keeps what you write in another thread when a reply goes out meanwhile", async () => {
+    let out: () => void = () => undefined;
+    const reply = vi.fn(() => new Promise<void>((resolve) => (out = resolve)));
+    const threads = vi.fn(() => Promise.resolve(THREADS));
+    open(synced([pull({ id: 1604 })]), threads, { reply });
+    const view = await screen.findByRole("region", { name: "Your PR !1604" });
+    await within(view).findByRole("heading", { name: "3 comments to work through" });
+    fireEvent.keyDown(view, { key: "r" });
+    const first = within(view).getByRole("textbox", { name: "Reply in thread 1" });
+    fireEvent.change(first, { target: { value: "Fixed" } });
+    fireEvent.keyDown(first, { key: "Enter", metaKey: true });
+    fireEvent.keyDown(view, { key: "n" });
+    fireEvent.keyDown(view, { key: "r" });
+    const second = within(view).getByRole("textbox", { name: "Reply in thread 2" });
+    fireEvent.change(second, { target: { value: "Support needs it." } });
+    out();
+    await waitFor(() => expect(threads).toHaveBeenCalledTimes(2));
+    expect(within(view).getByRole<HTMLTextAreaElement>("textbox").value).toBe("Support needs it.");
+  });
+
   it("keeps the text and says why when the reply wasn't posted", async () => {
     const reply = vi.fn(() => Promise.reject(new Error("Azure DevOps refused the sign-in: the reply wasn't posted.")));
     open(synced([pull({ id: 1603 })]), undefined, { reply });

@@ -131,13 +131,17 @@ function PanelBody({
           {surf.title}
           {surf.confidence ? ` · ${surf.confidence} confidence` : ""}
         </p>
-        {surf.choices.length > 0 && (
-          <Choices
-            choices={surf.choices}
-            recommended={surf.recommended}
-            keys={false}
-            onPick={(choiceId) => once(current, { surfaceReply: quickSurfaceReply(surf.id, choiceId) })}
-          />
+        {surf.multi ? (
+          <p className="kd-panel-note">You can pick more than one, in its session.</p>
+        ) : (
+          surf.choices.length > 0 && (
+            <Choices
+              choices={surf.choices}
+              recommended={surf.recommended}
+              keys={false}
+              onPick={(choiceId) => once(current, { surfaceReply: quickSurfaceReply(surf.id, choiceId) })}
+            />
+          )
         )}
       </div>
     );

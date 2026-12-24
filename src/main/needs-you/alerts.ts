@@ -32,9 +32,9 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 
 /**
  * The notice for a card. Buttons only where one press is a whole answer: Allow and Deny on an approval
- * (Always adds a rule, so it stays in the window), a surface with up to four choices, and the options of a card with
- * one single-select question. A trust prompt, a proposal, several questions or a multi-select question open the window
- * instead.
+ * (Always adds a rule, so it stays in the window), a surface with up to four choices of which you pick one, and the
+ * options of a card with one single-select question. A trust prompt, a proposal, several questions, or a question or
+ * surface that takes several picks open the window instead.
  */
 function noticeFor(card: Ask): CardNotice {
   // A screen is picked in its session, so its notice only opens the window.
@@ -42,7 +42,7 @@ function noticeFor(card: Ask): CardNotice {
     return { cardId: card.id, title: "Claude shows a screen", body: `${card.file} · ${card.asker}`, actions: [] };
   }
   if (card.kind === "surface") {
-    const oneTap = card.choices.length > 0 && card.choices.length <= MAX_NOTICE_ACTIONS;
+    const oneTap = !card.multi && card.choices.length > 0 && card.choices.length <= MAX_NOTICE_ACTIONS;
     return {
       cardId: card.id,
       title: cut(card.title, 60),
@@ -101,7 +101,7 @@ function questionNotice(card: Extract<Ask, { kind: "question" }>): CardNotice {
 }
 
 function surfaceAnswerFor(card: Extract<Ask, { kind: "surface" }>, index: number): SurfaceReplyMsg | null {
-  if (card.choices.length > MAX_NOTICE_ACTIONS) return null;
+  if (card.multi || card.choices.length > MAX_NOTICE_ACTIONS) return null;
   const choice = card.choices[index];
   return choice ? { type: "surface-reply", id: card.id, reply: quickSurfaceReply(card.id, choice.id) } : null;
 }

@@ -652,6 +652,20 @@ function holdReads(signIns: ReturnType<typeof signInFile>) {
   return { release, restore: () => (signIns.read = read) };
 }
 
+/** Keeps a sign-in from being kept until `release`. */
+function holdWrites(signIns: ReturnType<typeof signInFile>) {
+  const { write } = signIns;
+  let release = () => undefined as void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  signIns.write = vi.fn(async (signIn) => {
+    await held;
+    return write(signIn);
+  });
+  return { release };
+}
+
 describe("a sign-in as another account (issue 570)", () => {
   /** Who each token is: "good" is Sam (me), "other" is Kim (kim). */
   const ACCOUNTS: Record<string, string> = { [basic("good")]: "me", [basic("other")]: "kim" };
@@ -715,6 +729,298 @@ describe("a sign-in as another account (issue 570)", () => {
     const again = await t.asked();
     expect(again).not.toBe(first);
     expect(again.sent[0]).toEqual({ type: "sync", auth: basic("good"), organizations: ["shop"] });
+  });
+
+  it("reads nothing with the sign-in before while the new one is being kept", async () => {
+    const { fetcher } = twoAccounts();
+    const t = await syncedWith([pull(1)], fetcher);
+    const kept = holdWrites(t.signIns);
+    const signIn = t.d.signIn({ kind: "token", token: "other" });
+    await vi.waitFor(() => expect(t.signIns.write).toHaveBeenCalled());
+    t.d.readPullsNow();
+    expect(t.children).toHaveLength(1);
+    kept.release();
+    await signIn;
+    expect((await t.asked()).sent).toEqual([{ type: "sync", auth: basic("other"), organizations: ["shop"] }]);
+  });
+
+  it("shows the new account's pull requests though who the one before was came later", async () => {
+    const { fetcher } = twoAccounts();
+    let answer = () => undefined as void;
+    let held = Promise.resolve();
+    let heard = 0;
+    const { d, asked, child } = await syncedWith([pull(1)], (async (
+      url: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      if (String(url).includes("/profiles/me")) {
+        heard++;
+        await held;
+      }
+      return fetcher(url, init);
+    }) as typeof fetch);
+    held = new Promise((resolve) => {
+      answer = resolve;
+    });
+    const before = heard;
+    d.readPullsNow();
+    await vi.waitFor(() => expect(heard).toBeGreaterThan(before));
+    held = Promise.resolve();
+    await d.signIn({ kind: "token", token: "other" });
+    const after = await asked();
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(child.sent).toHaveLength(1);
+    after.reply(synced([{ ...pull(2), me: "kim", askedAs: "kim" }]));
+    await vi.waitFor(() => expect(d.state()).toMatchObject({ state: "synced", pulls: [{ id: 2 }] }));
+  });
+});
+
+const item = (id: number, organization = "shop"): WorkItemRow => ({
+  organization,
+  project: "Payments",
+  id,
+  type: "Task",
+  title: `Item ${id}`,
+  state: "Doing",
+  category: "inProgress",
+  sprint: "Payments\\Sprint 51",
+  changed: `2026-12-${id}T09:00:00Z`,
+  url: `https://dev.azure.com/${organization}/Payments/_workitems/edit/${id}`,
+});
+
+const discussion = (id: number, organization = "shop"): ReadDiscussion => ({
+  organization,
+  project: "Payments",
+  id,
+  type: "Task",
+  title: `Item ${id}`,
+  comments: [],
+  waits: "you",
+  with: { name: "Anna L." },
+  comment: { id: 1, author: { name: "Anna L." }, text: "Now?", created: `2026-12-${id}T09:00:00Z` },
+  url: `https://dev.azure.com/${organization}/Payments/_workitems/edit/${id}`,
+});
+
+const build = (id: number, organization = "shop"): FailedBuild => ({
+  organization,
+  project: "Payments",
+  repositoryId: "r1",
+  repository: "api",
+  id,
+  pipeline: "web",
+  items: [],
+  branch: "feature/9052-mask-logs",
+  pull: null,
+  commit: "a".repeat(40),
+  finished: `2026-12-${id}T09:00:00Z`,
+  url: `https://dev.azure.com/${organization}/p1/_build/results?buildId=${id}`,
+  step: null,
+});
+
+describe("the Azure CLI signed in as someone else in a terminal", () => {
+  /**
+   * Signed in with `pulls` in the inbox. `cli.id` is who the Azure CLI is signed in as, said once `cli.held` settles;
+   * `cli.asked` counts how often that was asked.
+   */
+  async function withCli(pulls: Pull[], reads: typeof fetch = devOpsFetch, reading?: Reading) {
+    const cli = { id: "me", held: Promise.resolve(), asked: 0 };
+    const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (!String(url).includes("/profiles/me")) return reads(url, init);
+      const { id, held } = cli;
+      cli.asked++;
+      await held;
+      return Response.json({ id, displayName: id, emailAddress: "", publicAlias: id });
+    }) as typeof fetch;
+    const t = await syncedWith(pulls, fetcher, reading);
+    /** The pull requests a listener was shown since the inbox was read first. */
+    const shown = new Set<number>();
+    t.d.onChange((inbox) => {
+      for (const p of inbox.state === "synced" ? inbox.pulls : []) shown.add(p.id);
+    });
+    return { ...t, cli, shown };
+  }
+
+  it.each([1, 2, 3, 4])("shows nothing of the one before, with %i of their lists read by then", async (read) => {
+    const { d, child, cli } = await withCli([]);
+    await vi.waitFor(() =>
+      expect([child.work.length, child.discussions.length, child.builds.length]).toEqual([1, 1, 1]),
+    );
+    const rest = { failures: [], answered: true, wait: 0 };
+    const lists = (id: number, me: string) => [
+      synced([{ ...pull(id), me, askedAs: me }]),
+      { type: "worked", items: [item(id)], ...rest },
+      { type: "discussed", items: [discussion(id)], ...rest },
+      { type: "built", items: [build(id)], ...rest },
+    ];
+    const shows = () =>
+      [d.state(), d.workState(), d.discussionsState(), d.buildsState()].map((l) => {
+        if (l.state !== "synced") return l.state;
+        return ("pulls" in l ? l.pulls : l.items).map((i) => i.id);
+      });
+    const theirs = lists(20, "me");
+    // The first sync answered already, so this is a later one.
+    d.readPullsNow();
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+    for (const list of theirs.slice(0, read)) child.reply(list);
+    await vi.waitFor(() => expect(shows()).toEqual([[20], ...[1, 2, 3].map((i) => (i < read ? [20] : "syncing"))]));
+
+    const told: unknown[] = [];
+    d.onChange((inbox) => told.push(inbox));
+    d.onWork((work) => told.push(work));
+    d.onDiscussions((discussions) => told.push(discussions));
+    d.onBuilds((builds) => told.push(builds));
+    cli.id = "kim";
+    d.readPullsNow();
+    await vi.waitFor(() => expect(child.sent).toHaveLength(3));
+    expect(shows()).toEqual(["syncing", "syncing", "syncing", "syncing"]);
+    expect(await d.account()).toMatchObject({ sync: null });
+    // What was on its way for the one before comes, and is asked for again.
+    for (const list of theirs.slice(read)) child.reply(list);
+    await vi.waitFor(() =>
+      expect([child.work.length, child.discussions.length, child.builds.length]).toEqual([2, 2, 2]),
+    );
+    expect(shows()).toEqual(["syncing", "syncing", "syncing", "syncing"]);
+    for (const list of lists(21, "kim")) child.reply(list);
+    await vi.waitFor(() => expect(shows()).toEqual([[21], [21], [21], [21]]));
+    expect(JSON.stringify(told)).not.toContain('"id":20');
+  });
+
+  it("gives no sprint that was still being read for the one before, and one read for who is signed in now", async () => {
+    let answer = () => undefined as void;
+    let held = Promise.resolve();
+    const asked = vi.fn();
+    const { d, child, cli } = await withCli([pull(1)], (async (url: string | URL | Request, init?: RequestInit) => {
+      if (!String(url).includes("/iterations?")) return devOpsFetch(url, init);
+      asked();
+      await held;
+      return Response.json({ value: [] });
+    }) as typeof fetch);
+    const team = { organization: "shop", projectId: "p1", project: "Payments", id: "t1", name: "Checkout" };
+    /** Asks for the sprint as `before`, whose answer comes once a sync has said that it is `after`. */
+    const sprintAs = async (before: string, after: string) => {
+      cli.id = before;
+      held = new Promise((resolve) => {
+        answer = resolve;
+      });
+      asked.mockClear();
+      const sprint = d.sprint(team, null);
+      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      cli.id = after;
+      const told = new Promise<void>((resolve) => d.onChange((inbox) => inbox.state === "syncing" && resolve()));
+      d.readPullsNow();
+      await told;
+      answer();
+      return sprint;
+    };
+    await expect(sprintAs("me", "kim")).rejects.toThrow("sign-in changed while the sprint was read");
+    expect(d.knownSprint(team)).toBeNull();
+    child.reply(synced([]));
+    await vi.waitFor(() => expect(d.state().state).toBe("synced"));
+    expect(await sprintAs("ana", "ana")).toEqual({ team, sprints: [], sprint: null });
+    expect(d.knownSprint(team)).not.toBeNull();
+  });
+
+  it("shows none of the pull requests a sync had just read for the one before", async () => {
+    const { d, child, cli, shown, profile } = await withCli([pull(1)]);
+    let answer = () => undefined as void;
+    cli.id = "kim";
+    cli.held = new Promise((resolve) => {
+      answer = resolve;
+    });
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    d.readWorkNow();
+    rmSync(join(profile, "pull-reviews.json"));
+    // Who it is comes while the list of the one before is still being written down.
+    child.reply(synced([pull(3)]));
+    answer();
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+    await vi.waitFor(() => expect(existsSync(join(profile, "pull-reviews.json"))).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(d.state()).toEqual({ state: "syncing", progress: expect.anything() });
+    child.reply(synced([{ ...pull(2), me: "kim", askedAs: "kim" }]));
+    await vi.waitFor(() => expect(d.state().state).toBe("synced"));
+    expect([...shown]).toEqual([2]);
+  });
+
+  it("says nothing of how a read for the one before goes on, nor that it failed", async () => {
+    const { d, child, cli } = await withCli([pull(1)]);
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    d.readPullsNow();
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+    cli.id = "kim";
+    d.readWorkNow();
+    await vi.waitFor(() => expect(d.state().state).toBe("syncing"));
+    child.reply({ type: "progress", found: 40, all: true, read: 12 });
+    expect(d.state()).toEqual({ state: "syncing" });
+    child.reply(synced([pull(1)]));
+    await vi.waitFor(() => expect(child.sent).toHaveLength(3));
+    child.reply(synced([{ ...pull(2), me: "kim", askedAs: "kim" }]));
+    await vi.waitFor(() => expect(d.state().state).toBe("synced"));
+
+    let fail = (_: Error) => undefined as void;
+    cli.held = new Promise((_, reject) => {
+      fail = reject;
+    });
+    const { asked } = cli;
+    d.readPullsNow();
+    await vi.waitFor(() => expect(cli.asked).toBeGreaterThan(asked));
+    Object.assign(cli, { id: "ana", held: Promise.resolve() });
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    d.readWorkNow();
+    await vi.waitFor(() => expect(d.state().state).toBe("syncing"));
+    fail(new Error("Refused"));
+    await vi.waitFor(() => expect(child.sent).toHaveLength(4));
+    expect(d.state()).toMatchObject({ state: "syncing" });
+  });
+
+  it("lists no new comments of the one before, nor any that were being read for them", async () => {
+    let comments = 1;
+    const { d, child, cli, states, signIns } = await withCli(
+      [yourPull(1)],
+      readsFetch(() => [thread(comments)]),
+    );
+    await vi.waitFor(() => expect(states.at(-1)?.[1]).toEqual([]));
+    comments = 2;
+    child.reply(synced([yourPull(1)]));
+    await vi.waitFor(() => expect(d.comments()).toHaveLength(1));
+    comments = 3;
+    const hold = holdReads(signIns);
+    child.reply(synced([yourPull(1)]));
+    await vi.waitFor(() => expect(states.at(-1)?.[1]).toBeNull());
+    hold.restore();
+    cli.id = "kim";
+    d.readPullsNow();
+    // Needs you hears that they are gone.
+    await vi.waitFor(() => expect(states.at(-2)).toEqual(["syncing", []]));
+    expect(d.comments()).toEqual([]);
+    hold.release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(d.comments()).toEqual([]);
+  });
+
+  it("starts none of the first reads queued for the one before", async () => {
+    const { head } = origin();
+    const { d, child, cli, hosts, profile } = await withCli(
+      [
+        { ...pull(1), head },
+        { ...pull(3), head },
+      ],
+      readsFetch(() => []),
+      { readCode: true, neverRead: {} },
+    );
+    await vi.waitFor(() => expect(hosts).toHaveLength(1));
+    cli.id = "kim";
+    d.readPullsNow();
+    await vi.waitFor(() => expect(d.state().state).toBe("syncing"));
+    // The one running still ends and is kept, as after a sign-out.
+    hosts[0]?.child.reply({ type: "done", result: "", structuredOutput: aRead });
+    await vi.waitFor(() => expect(existsSync(join(profile, "first-reads.json"))).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(hosts).toHaveLength(1);
+    // Nor did the other one fail for want of an inbox: it is read once hers has it.
+    child.reply(synced([{ ...pull(3), head, me: "kim", askedAs: "kim" }]));
+    await vi.waitFor(() => expect(hosts).toHaveLength(2));
   });
 });
 
@@ -1875,16 +2181,13 @@ describe("a work item you open", () => {
       ["/comments?", () => Response.json({ comments: [] })],
       ["/workitems/9012?", () => Response.json({ rev: 1, fields: { ...fields, "System.Title": `Read ${++reads}` } })],
     ];
-    const t = devOps(
-      (async (input, init) => {
-        const answer = answers.find(([part]) => String(input).includes(part))?.[1];
-        return answer ? answer() : devOpsFetch(input, init);
-      }) as typeof fetch,
-      reading,
-    );
+    const get = (async (input, init) => {
+      const answer = answers.find(([part]) => String(input).includes(part))?.[1];
+      return answer ? answer() : devOpsFetch(input, init);
+    }) as typeof fetch;
+    const t = devOps(get, reading);
     await t.d.signIn({ kind: "token", token: "good" });
-    await t.asked();
-    return t;
+    return { ...t, get, child: await t.asked() };
   }
 
   it("is known from its last read until the next one, and forgotten at Sign out", async () => {
@@ -1926,9 +2229,12 @@ describe("a work item you open", () => {
     const anna = { id: "a1", displayName: "Anna Lind", uniqueName: "anna@shop.test" };
     const team1 = { id: "g1", displayName: "[Payments]\\\\Testers", uniqueName: "vstfs:///x", isContainer: true };
     const posts: string[] = [];
+    const members = vi.fn((): Response | Promise<Response> =>
+      Response.json({ value: [{ identity: team1 }, { identity: anna }] }),
+    );
     const { d } = await opened(
       [
-        ["/members?", () => Response.json({ value: [{ identity: team1 }, { identity: anna }] })],
+        ["/members?", members],
         ["TaskCategory", () => Response.json({ defaultWorkItemType: { name: "Task" } })],
         [
           "/workitems/$Task",
@@ -1955,6 +2261,24 @@ describe("a work item you open", () => {
     await d.signIn({ kind: "token", token: "good" });
     await d.item(KEY);
     expect(await make("a1")).toEqual({ state: "sent", made: [9101] });
+    // Nor is it sent when you signed out while the team was asked for.
+    await d.signIn({ kind: "token", token: "good" });
+    await d.item(KEY);
+    let answer = () => undefined as void;
+    const asked = members.mock.calls.length;
+    members.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return Response.json({ value: [{ identity: anna }] });
+    });
+    const late = make("a1");
+    const refused = expect(late).rejects.toThrow("so nothing was sent");
+    await vi.waitFor(() => expect(members).toHaveBeenCalledTimes(asked + 1));
+    await d.signOut();
+    answer();
+    await refused;
+    expect(posts).toHaveLength(1);
   });
 
   it("is known as its newest read has it, also when an older one ends later", async () => {
@@ -2317,6 +2641,152 @@ describe("a work item you open", () => {
     expect((await d.item(KEY)).assigned).toEqual({ name: "Sam", id: "other", you: true });
   });
 
+  /** The opened item's Azure DevOps, whose Azure CLI `az login` signs in as someone else: `cli.id` is who. */
+  async function openedWithCli(first: Answer[] = []) {
+    const cli = { id: "me" };
+    const t = await opened([
+      ...first,
+      ["/profiles/me", () => Response.json({ id: cli.id, displayName: cli.id, emailAddress: "", publicAlias: cli.id })],
+      ["/shop/_apis/connectionData", () => Response.json({ authenticatedUser: { id: cli.id } })],
+    ]);
+    return { ...t, cli };
+  }
+
+  it("goes with its summary and its people's pictures once a sync finds someone else signed in", async () => {
+    const asked = vi.fn(picture);
+    const said = [{ id: 1, text: "Is it a setting?", createdBy: { displayName: "Ana" }, createdDate: "2026-12-16" }];
+    const { d, cli, hosts, child } = await openedWithCli([
+      ["MemberAvatars", asked],
+      ["/comments?", () => Response.json({ comments: said })],
+    ]);
+    const summed = async () => {
+      const summary = d.sumUp(KEY, 1);
+      const nth = hosts.length + 1;
+      await vi.waitFor(() => expect(hosts).toHaveLength(nth));
+      hosts.at(-1)?.child.reply({ type: "done", result: "", structuredOutput: { summary: `Summary ${nth}` } });
+      return (await summary)?.text;
+    };
+    await d.item(KEY);
+    expect(await summed()).toBe("Summary 1");
+    await d.avatar(ANA);
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    child.reply(synced([]));
+    await vi.waitFor(() => expect(d.state().state).toBe("synced"));
+    cli.id = "ana";
+    d.readWorkNow();
+    await vi.waitFor(() => expect(d.knownItem(KEY)).toBeNull());
+    // Her pull requests are read at once too, rather than when their turn comes.
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+    await expect(d.avatar(ANA)).rejects.toThrow("Nothing read from Azure DevOps");
+    // Opened again, it is read, summed up and drawn anew for them.
+    expect((await d.item(KEY)).title).toBe("Read 2");
+    expect(await summed()).toBe("Summary 2");
+    await d.avatar(ANA);
+    expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes as soon as a comment on it would go out as someone else, and what they open then stays", async () => {
+    const { d, cli, child } = await openedWithCli();
+    child.reply({ type: "worked", items: [item(20)], failures: [], answered: true, wait: 0 });
+    d.readWorkNow();
+    await vi.waitFor(() => expect(child.work).toHaveLength(2));
+    await d.item(KEY);
+    cli.id = "ana";
+    await expect(d.comment(KEY, { draft: "d", text: "Yes", mentions: [] })).rejects.toThrow("signed in anew");
+    expect(d.knownItem(KEY)).toBeNull();
+    // So do the lists of the one before, which a stand-up for her would else be written from.
+    expect(d.workState()).toEqual({ state: "syncing" });
+    await d.item(KEY);
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    await vi.waitFor(() => expect(child.work).toHaveLength(3));
+    expect(d.workState()).toEqual({ state: "syncing" });
+    expect((await d.comment(KEY, { draft: "d", text: "Yes", mentions: [] })).state).toBe("sent");
+  });
+
+  it("has the sync start again when it had stopped, so the pull requests don't wait on it for good", async () => {
+    const { d, cli, child, children } = await openedWithCli();
+    await d.item(KEY);
+    child.emit("exit", 1);
+    expect(d.state().state).toBe("failed");
+    cli.id = "ana";
+    await expect(d.comment(KEY, { draft: "d", text: "Yes", mentions: [] })).rejects.toThrow("signed in anew");
+    expect(d.state().state).toBe("syncing");
+    expect(children).toHaveLength(2);
+  });
+
+  it("stays open when the first sync after a start says who you are", async () => {
+    const { profile, get } = await openedWithCli();
+    const { d, children } = devOps(get, undefined, profile);
+    await d.start();
+    await d.item(KEY);
+    children[0]?.reply({ type: "ready" });
+    await vi.waitFor(() => expect(children[0]?.sent).toHaveLength(1));
+    // Nobody had said whose read it was, so it isn't shown as theirs before it is read again.
+    expect(d.knownItem(KEY)).toBeNull();
+    expect((await d.comment(KEY, { draft: "d", text: "Yes", mentions: [] })).state).toBe("sent");
+  });
+
+  it("takes no comment behind those that wait before this launch has heard who you are", async () => {
+    let up = true;
+    const offline = Object.assign(new Error("no"), { code: "ENOTFOUND" });
+    const first = await openedWithCli([
+      [
+        "/shop/_apis/connectionData",
+        () => {
+          if (!up) throw new TypeError("fetch failed", { cause: offline });
+          return Response.json({ authenticatedUser: { id: "me" } });
+        },
+      ],
+    ]);
+    await first.d.item(KEY);
+    first.child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    const kept = join(first.profile, "devops-work.json");
+    await vi.waitFor(() => expect(readFileSync(kept, "utf8")).toContain("Read 1"));
+    up = false;
+    expect(await first.d.comment(KEY, { draft: "d", text: "Yes", mentions: [] })).toEqual({ state: "waits" });
+    first.d.stop();
+
+    const { d } = devOps(first.get, undefined, first.profile);
+    await d.start();
+    up = true;
+    // What waits is dropped when it turns out to be someone else, so nothing may be said to wait yet.
+    await expect(d.comment(KEY, { draft: "e", text: "Both", mentions: [] })).rejects.toThrow("read again first");
+    expect(d.waiting()).toHaveLength(1);
+  });
+
+  it("stays for the same person's new sign-in, but not one that was still being read with the old", async () => {
+    let answer = () => undefined as void;
+    const slow = async () => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return Response.json({ rev: 1, fields: { ...fields, "System.Title": "Slow" } });
+    };
+    const asked = vi.fn(slow);
+    const { d } = await openedWithCli([["/workitems/7?", asked]]);
+    await d.item(KEY);
+    const late = d.item({ ...KEY, id: 7 });
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    await d.signIn({ kind: "token", token: "good" });
+    answer();
+    expect((await late).title).toBe("Slow");
+    expect(d.knownItem({ ...KEY, id: 7 })).toBeNull();
+    expect(d.knownItem(KEY)?.item.title).toBe("Read 1");
+  });
+
+  it("goes at a Sign out that comes while the same person's new sign-in is being kept", async () => {
+    const { d, signIns } = await openedWithCli();
+    await d.item(KEY);
+    const hold = holdWrites(signIns);
+    const again = d.signIn({ kind: "token", token: "good" });
+    await vi.waitFor(() => expect(signIns.write).toHaveBeenCalled());
+    expect(d.knownItem(KEY)?.item.title).toBe("Read 1");
+    await d.signOut();
+    hold.release();
+    await again;
+    expect(d.knownItem(KEY)).toBeNull();
+  });
+
   it("asks for a picture again when the last sync's sign-in has run out", async () => {
     const asked = vi.fn(() => (asked.mock.calls.length === 1 ? new Response("", { status: 401 }) : picture()));
     const { d } = await opened([["/attachments/", asked]]);
@@ -2636,18 +3106,6 @@ describe("Claude's check of an item's acceptance criteria", () => {
 });
 
 describe("your work items", () => {
-  const item = (id: number, organization = "shop"): WorkItemRow => ({
-    organization,
-    project: "Payments",
-    id,
-    type: "Task",
-    title: `Item ${id}`,
-    state: "Doing",
-    category: "inProgress",
-    sprint: "Payments\\Sprint 51",
-    changed: `2026-12-${id}T09:00:00Z`,
-    url: `https://dev.azure.com/${organization}/Payments/_workitems/edit/${id}`,
-  });
   const failure = (organization: string) => ({ organization, error: "503", partial: false });
   const ids = (work: Work) => (work.state === "synced" ? work.items.map((i) => i.id) : work.state);
 
@@ -2874,14 +3332,33 @@ describe("your work items", () => {
       expect(other.d.knownSprint(TEAM)).toBeNull();
     });
 
+    it("take a sprint read before the first sync, until that says that someone else is signed in", async () => {
+      const { net, get } = network();
+      const { d, signIns, children } = devOps(get);
+      await signIns.write({ kind: "token", token: "good" });
+      await d.start();
+      await d.sprint(TEAM, null);
+      expect(d.knownSprint(TEAM)).not.toBeNull();
+      net.id = "ana";
+      children[0]?.reply({ type: "ready" });
+      await vi.waitFor(() => expect(d.knownSprint(TEAM)).toBeNull());
+    });
+
     it("go when the kept sign-in turns out to be someone else's", async () => {
       const { d, children, file } = await relaunched((net) => {
         net.id = "ana";
       });
       expect(ids(d.workState())).toEqual([20]);
-      children[0]?.reply({ type: "ready" });
+      const child = children[0] as FakeChild;
+      child.reply({ type: "ready" });
       await vi.waitFor(() => expect(d.workState()).toEqual({ state: "syncing" }));
       await vi.waitFor(() => expect(existsSync(file)).toBe(false));
+      // Every read of the launch asked who it is and was told so, so none has to be made again.
+      await vi.waitFor(() => expect([child.work.length, child.sent.length]).toEqual([1, 1]));
+      child.reply({ type: "worked", items: [item(21)], failures: [], answered: true, wait: 0 });
+      expect(ids(d.workState())).toEqual([21]);
+      child.reply(synced([pull(1)]));
+      await vi.waitFor(() => expect(d.state().state).toBe("synced"));
     });
 
     it("don't take along an item that was on its way when the sign-in became someone else's", async () => {
@@ -3065,18 +3542,6 @@ describe("a search of all items", () => {
 });
 
 describe("your discussions", () => {
-  const discussion = (id: number, organization = "shop"): ReadDiscussion => ({
-    organization,
-    project: "Payments",
-    id,
-    type: "Task",
-    title: `Item ${id}`,
-    comments: [],
-    waits: "you",
-    with: { name: "Anna L." },
-    comment: { id: 1, author: { name: "Anna L." }, text: "Now?", created: `2026-12-${id}T09:00:00Z` },
-    url: `https://dev.azure.com/${organization}/Payments/_workitems/edit/${id}`,
-  });
   const failure = (organization: string) => ({ organization, error: "503", partial: false });
   const ids = (d: Discussions) => (d.state === "synced" ? d.items.map((i) => i.id) : d.state);
 
@@ -3221,7 +3686,8 @@ describe("your stand-up", () => {
   it("is written by Claude in an empty folder, without the repositories it may never read", async () => {
     const hidden = { ...yourPull(8), repositoryId: "r2", title: "Hidden" };
     const reading = { readCode: false, neverRead: { "shop/r2": "shop / Payments / secret" } };
-    const { d, hosts } = await syncedWith([yourPull(7), hidden, pull(9)], changed([9012]), reading);
+    const { d, child, hosts } = await syncedWith([yourPull(7), hidden, pull(9)], changed([9012]), reading);
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
     const sessionsSince = vi.fn(async () => [{ title: "Stop retries", folder: "shop-api" }]);
     const writing = d.standUp(MONDAY, sessionsSince);
     await vi.waitFor(() => expect(hosts[0]?.child.sent).toHaveLength(1));
@@ -3243,6 +3709,7 @@ describe("your stand-up", () => {
 
   it("says which pull requests are missing", async () => {
     const { d, child } = await syncedWith([], changed([]));
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
     child.reply({
       ...synced([]),
       failures: [{ organization: "club", error: "Azure DevOps answered 503.", partial: false }],
@@ -3274,21 +3741,6 @@ describe("your stand-up", () => {
 });
 
 describe("your failed builds", () => {
-  const build = (id: number, organization = "shop"): FailedBuild => ({
-    organization,
-    project: "Payments",
-    repositoryId: "r1",
-    repository: "api",
-    id,
-    pipeline: "web",
-    items: [],
-    branch: "feature/9052-mask-logs",
-    pull: null,
-    commit: "a".repeat(40),
-    finished: `2026-12-${id}T09:00:00Z`,
-    url: `https://dev.azure.com/${organization}/p1/_build/results?buildId=${id}`,
-    step: null,
-  });
   const failure = (organization: string) => ({ organization, error: "503", partial: false });
   const ids = (b: Builds) => (b.state === "synced" ? b.items.map((i) => i.id) : b.state);
 

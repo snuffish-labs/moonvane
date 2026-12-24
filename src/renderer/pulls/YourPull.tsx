@@ -19,6 +19,7 @@ import { Avatar } from "./Avatar.js";
 import { isOpen } from "./open-threads.js";
 import { ReReviewSheet } from "./ReReviewSheet.js";
 import { reReviewDraft } from "./re-review.js";
+import { useLate } from "./refused.js";
 import { openWithError, useRepoOpener } from "./Threads.js";
 
 /** ⇧⌘R (Ctrl⇧R off the Mac) asks for re-review, wherever the focus is in the view. */
@@ -376,7 +377,8 @@ export function YourPull(props: {
                     onCancel={() => setWriting(null)}
                     onReply={async (text, resolve) => {
                       await actions.reply(pull, { thread: t.id, text, resolve });
-                      setWriting(null);
+                      // You may be writing in another thread by now.
+                      setWriting((w) => (w?.thread === t.id ? null : w));
                       setReplied((n) => n + 1);
                     }}
                   />
@@ -636,11 +638,15 @@ function ReplyBox(props: {
   const [state, setState] = useState<{ state: "writing" } | { state: "posting" } | { state: "failed"; error: string }>({
     state: "writing",
   });
+  const late = useLate();
   const posting = state.state === "posting";
   const send = (resolve: boolean) => {
     if (!text.trim() || posting) return;
     setState({ state: "posting" });
-    onReply(text, resolve).catch((err: unknown) => setState({ state: "failed", error: errorText(err) }));
+    onReply(text, resolve).catch((err: unknown) => {
+      late(err);
+      setState({ state: "failed", error: errorText(err) });
+    });
   };
   return (
     <div className="kd-comment kd-review-box">
@@ -721,12 +727,14 @@ function PushFixes(props: { pull: InboxPull; actions: YoursActions }) {
     };
   }, [organization, repositoryId, id, head, done]);
 
+  const late = useLate();
   const run = (act: (pull: Ref) => Promise<void>) => {
     setAt({ state: "working" });
     setError(null);
     act({ organization, repositoryId, id }).then(
       () => setDone((n) => n + 1),
       (err: unknown) => {
+        late(err);
         setError(errorText(err));
         setDone((n) => n + 1);
       },

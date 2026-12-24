@@ -841,6 +841,7 @@ describe("NeedsYou DSL surfaces", () => {
       { id: "a", title: "Option A" },
       { id: "b", title: "Option B" },
     ],
+    multi: false,
     openedAt,
   });
 

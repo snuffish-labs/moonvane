@@ -1548,13 +1548,13 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **WH3.** Comments you just saw don't come back as new
   ([#1492](https://github.com/snuffish-labs/moonvane/issues/1492)).
 
-- **WH4.** What was read for one person is one object, first with the opened work items
+- ✓ **WH4.** What was read for one person is one object, first with the opened work items
   ([#1493](https://github.com/snuffish-labs/moonvane/issues/1493)).
 
-- **WH5.** Your pull requests move into it
+- ✓ **WH5.** Your pull requests move into it
   ([#1494](https://github.com/snuffish-labs/moonvane/issues/1494)).
 
-- **WH6.** Your work, discussions and builds move into it, and the hand checks go
+- ✓ **WH6.** Your work, discussions and builds move into it, and the hand checks go
   ([#1495](https://github.com/snuffish-labs/moonvane/issues/1495)).
 
 - ✓ **FB1.** The window brings the focus back when what had it goes away
