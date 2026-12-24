@@ -650,6 +650,7 @@ button.kd-session-clash:focus-visible {
 .kd-file-viewed {
   display: grid;
   flex: none;
+  align-self: center;
   place-items: center;
   width: var(--control-sm);
   height: var(--control-sm);

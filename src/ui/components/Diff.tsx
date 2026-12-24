@@ -74,7 +74,7 @@ interface FileRowProps {
   found?: ReadonlySet<number> | undefined;
   /** What a renamed file was called. */
   oldName?: string | undefined;
-  /** The whole path, for the checkbox's name. */
+  /** The whole path, for the ring's name. */
   path: string;
   /** What the row says on hover: the path, and where the file came from or why it is read here. */
   title: string;
@@ -97,8 +97,39 @@ interface FileRowProps {
 /** A modified file has no letter: most are, so it would say nothing. */
 const LETTER = { added: "A", deleted: "D", modified: "", renamed: "R" } as const;
 
-/** What is on a file: Claude's Spark when it suggests a comment, and how many comments there are. */
-function FileMarks({ suggested, comments }: { suggested: boolean; comments: number }) {
+/**
+ * A viewed checkbox, seen as a status ring: a file's, or one for all the files in a folder or a chapter, which is
+ * `partly` ticked while some of them are viewed.
+ */
+export function ViewedRing(props: {
+  label: string;
+  title: string;
+  state: "idle" | "waiting" | "done";
+  partly?: boolean;
+  size: 12 | 14;
+  onToggle: () => void;
+}) {
+  const { label, title, state, partly = false, size, onToggle } = props;
+  return (
+    <span className="kd-file-viewed" data-state={state}>
+      <input
+        // A press takes the half tick off, so it is put back on every draw.
+        ref={(box) => {
+          if (box) box.indeterminate = partly;
+        }}
+        type="checkbox"
+        aria-label={label}
+        title={title}
+        checked={state === "done"}
+        onChange={onToggle}
+      />
+      <StatusRing state={state} size={size} />
+    </span>
+  );
+}
+
+/** What is on a file or in a folder: Claude's Spark when it suggests a comment, and how many comments there are. */
+export function FileMarks({ suggested, comments }: { suggested: boolean; comments: number }) {
   const talk = comments === 1 ? "1 comment" : `${comments} comments`;
   const says = [suggested && "Claude suggests a comment", comments > 0 && talk].filter(Boolean).join(", ");
   if (says === "") return null;
@@ -117,22 +148,27 @@ function FileMarks({ suggested, comments }: { suggested: boolean; comments: numb
   );
 }
 
+/** How many lines a file, or all in a folder, adds and takes away; a 0 isn't shown. */
+export const FileCounts = ({ adds, dels }: { adds: number; dels: number }) => (
+  <span className="kd-file-counts">
+    {adds > 0 && <span data-kind="add">+{adds}</span>}
+    {dels > 0 && <span data-kind="del">−{dels}</span>}
+  </span>
+);
+
 /** One file of a review's list: its viewed ring, its name, then in columns at the right what is on it and how it changed. */
 export function FileRow(props: FileRowProps) {
   const { status, name, found, oldName, path, title, adds, dels, viewed, changed, suggested = false, comments } = props;
   const { current, onToggleViewed, onPick } = props;
   return (
     <div className="kd-file" data-status={status} data-viewed={viewed || undefined}>
-      <span className="kd-file-viewed">
-        <input
-          type="checkbox"
-          aria-label={`Viewed ${path}`}
-          title={viewed ? "Viewed" : changed ? "Changed since you viewed it" : "Not viewed"}
-          checked={viewed}
-          onChange={onToggleViewed}
-        />
-        <StatusRing state={viewed ? "done" : changed ? "waiting" : "idle"} size={12} />
-      </span>
+      <ViewedRing
+        label={`Viewed ${path}`}
+        title={viewed ? "Viewed" : changed ? "Changed since you viewed it" : "Not viewed"}
+        state={viewed ? "done" : changed ? "waiting" : "idle"}
+        size={12}
+        onToggle={onToggleViewed}
+      />
       <button type="button" className="kd-file-go" title={title} aria-current={current || undefined} onClick={onPick}>
         <CutName
           name={name}
@@ -147,10 +183,7 @@ export function FileRow(props: FileRowProps) {
           }
         />
         <FileMarks suggested={suggested} comments={comments} />
-        <span className="kd-file-counts">
-          {adds > 0 && <span data-kind="add">+{adds}</span>}
-          {dels > 0 && <span data-kind="del">−{dels}</span>}
-        </span>
+        <FileCounts adds={adds} dels={dels} />
         <span className="kd-file-status" title={status} role="img" aria-label={status}>
           {LETTER[status]}
         </span>
