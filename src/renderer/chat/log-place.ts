@@ -38,7 +38,8 @@ type Reading = { block: Element; share: number; over: number; width: number };
 function readingIn(log: Element): Reading | null {
   const { top } = log.getBoundingClientRect();
   const reaches = (el: Element) => {
-    if (el.matches(".kd-turn-mine, .kd-sr-only") || el.getBoundingClientRect().bottom <= top + 1) return false;
+    const at = el.getBoundingClientRect();
+    if (el.matches(".kd-turn-mine, .kd-sr-only") || at.bottom <= top + 1 || !at.height) return false;
     return !getComputedStyle(el).display.startsWith("inline");
   };
   let block = log;
@@ -83,13 +84,22 @@ export function useLogPlace({ follows, messages, cards, working, waits, news }: 
   now.current = { messages, working, waits };
   const [missed, setMissed] = useState(false);
 
+  /** Keeps what you read at the top if the log's width has changed since you got there. */
+  const goOn = useCallback(() => {
+    if (!log.current || !reading.current) return;
+    readOn(reading.current, log.current);
+    reading.current.width = log.current.clientWidth;
+  }, []);
+
   const onScroll = useCallback(() => {
     // A scroll just before you switch away is told of once the log is hidden, where every place is its bottom.
     if (!log.current?.clientHeight) return;
+    // While you drag the sidebar's edge, the last width's scroll is told of once the log has its next width.
+    goOn();
     pinned.current = atBottom(log.current);
     reading.current = pinned.current ? null : readingIn(log.current);
     if (!isBelow(newest.current, log.current)) setMissed(false);
-  }, []);
+  }, [goOn]);
 
   /** Goes to the newest turn's start, at once or, when you ask for it, in a glide you can stop by scrolling. */
   const land = useCallback(
@@ -131,9 +141,6 @@ export function useLogPlace({ follows, messages, cards, working, waits, news }: 
   useEffect(() => {
     if (!follows) return;
     let left: readonly unknown[] | null = null;
-    const goOn = () => {
-      if (log.current && reading.current) readOn(reading.current, log.current);
-    };
     const comeBack = (seen: readonly unknown[]) => {
       const { messages, working, waits } = now.current;
       // Scrolled up in a session where nothing has happened since, you go on where you were.
@@ -151,7 +158,7 @@ export function useLogPlace({ follows, messages, cards, working, waits, news }: 
     });
     if (log.current) resized.observe(log.current);
     return () => resized.disconnect();
-  }, [follows, land]);
+  }, [follows, land, goOn]);
 
   const was = useRef(news);
   useLayoutEffect(() => {

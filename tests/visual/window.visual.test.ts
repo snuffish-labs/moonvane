@@ -1117,6 +1117,16 @@ describe("the sidebar's divider", () => {
     await page.keyboard.press("ControlOrMeta+Shift+B");
     await expect.poll(chatWidth).toBe(narrow);
     await expect.poll(async () => Math.abs((await place()) + 8)).toBeLessThan(5);
+    // A drag changes the width in frame after frame, each with a scroll of its own.
+    await page.setViewportSize({ width: 1120, height: 500 });
+    await page.mouse.move(240, 250);
+    await page.mouse.down();
+    for (let x = 240; x <= 400; x += 8) {
+      await page.mouse.move(x, 250);
+      await page.evaluate(() => new Promise((next) => requestAnimationFrame(next)));
+    }
+    await page.mouse.up();
+    await expect.poll(async () => Math.abs((await place()) + 8)).toBeLessThan(5);
     await page.close();
   }, 60_000);
 });

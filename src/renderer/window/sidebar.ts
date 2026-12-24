@@ -37,6 +37,10 @@ export function useSidebar(onNotice: (text: string) => void) {
     setChosen(rail);
   }, []);
   const folds = room < FOLDS_BELOW;
+  // A window that folds mid-drag takes the edge away, so nothing tells of the let go.
+  useEffect(() => {
+    if (folds) setDragged(null);
+  }, [folds]);
   const width = folds ? SIDEBAR.rail : (dragged ?? (chosen ? SIDEBAR.rail : full.value));
   const toggle = useCallback(() => (folds ? onNotice(ONLY_RAIL) : choose(!chosen)), [folds, chosen, choose, onNotice]);
   useEffect(() => {

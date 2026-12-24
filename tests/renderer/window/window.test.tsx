@@ -2160,6 +2160,19 @@ describe("the sidebar's width", () => {
     windowWidth(1440);
     expect(rail()).toBe(true);
   });
+
+  it("lets go of its edge when the window gets too narrow for it mid-drag", () => {
+    win(true, []);
+    divider().setPointerCapture = vi.fn();
+    fireEvent.pointerDown(divider(), { clientX: 240 });
+    fireEvent.pointerMove(divider(), { clientX: 320 });
+    expect(width()).toBe("320px");
+    windowWidth(900);
+    windowWidth(1440);
+    expect(width()).toBe("240px");
+    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    expect(rail()).toBe(true);
+  });
 });
 
 describe("the sidebar's workspaces", () => {
