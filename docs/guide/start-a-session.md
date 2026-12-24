@@ -7,8 +7,8 @@ row under `WORKSPACES` in the sidebar once you send the first message.
 
 Press ⌘N, or **New session** in the sidebar. Home also shows when no session is open.
 
-![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, Run as phases, Coordinate and Send, three starters, and rows to continue the last session or review files not committed](images/home.png#gh-dark-mode-only)
-![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, Run as phases, Coordinate and Send, three starters, and rows to continue the last session or review files not committed](images/home-latte.png#gh-light-mode-only)
+![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, where it runs and Send, three starters, and rows to continue the last session or review files not committed](images/home.png#gh-dark-mode-only)
+![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, where it runs and Send, three starters, and rows to continue the last session or review files not committed](images/home-latte.png#gh-light-mode-only)
 
 1. Check the folder in the message box. It is the one of the session you looked at last. To change it, press it (⌘O)
    and pick one from your Claude Code history (1–4 pick the first four), or press **Choose another folder…** (⌘O
@@ -26,9 +26,9 @@ committed in a new session. Each shows only when there is something to go on wit
 
 ## Hand the work to a coordinator
 
-For work that splits into several sessions, press **Coordinate** in the message box before **Send**. Your message then goes
-to the repository's coordinator, a Claude that proposes the sessions, starts them once you say so, and watches them.
-[Work with a coordinator](work-with-a-coordinator.md) says how.
+For work that splits into several sessions, press **This folder** in the message box and choose **Coordinate** (2) before
+you press **Send**. Your message then goes to the repository's coordinator, a Claude that proposes the sessions, starts
+them once you say so, and watches them. [Work with a coordinator](work-with-a-coordinator.md) says how.
 
 ## With the folder already picked
 
