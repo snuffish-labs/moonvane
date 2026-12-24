@@ -1655,6 +1655,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     keys: ["Meta+1"],
     open: async (p) => {
       await p.getByRole("heading", { name: "MoonVane can’t read the pull request." }).waitFor();
+      await p.getByRole("heading", { name: "Pushed 2 commits" }).waitFor();
       await p.mouse.move(0, 0);
     },
     data: {
@@ -1666,6 +1667,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
         }),
         linterDone,
       ],
+      cloudWork: { "cloud-csv": { files: CSV_FILES.slice(0, 3), commits: CSV_COMMITS.slice(0, 2) } },
     },
   },
   {

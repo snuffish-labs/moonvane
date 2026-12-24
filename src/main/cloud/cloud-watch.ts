@@ -11,19 +11,39 @@ export const CLOUD_WATCH_MS = 60_000;
 // A git that can't sign in fails, and the row says so: nobody sees a prompt in main.
 const QUIET = { GIT_TERMINAL_PROMPT: "0" };
 
+/** How long git may wait for GitHub. */
+export const GITHUB_WAIT_MS = 30_000;
+
+/** git that asks origin: given up after a while, since a connection that stalls would hold every row's read for good. */
+async function gitOnline(folder: string, args: string[]): Promise<string> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), GITHUB_WAIT_MS);
+  try {
+    return await git(folder, args, QUIET, undefined, "utf8", stop.signal);
+  } catch (err) {
+    if (!stop.signal.aborted) throw err;
+    throw new Error(`git ${args[0]} got no answer from GitHub in ${GITHUB_WAIT_MS / 1000} seconds`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** What origin has of a session's branch now; null before its first push. Rejects when git can't read origin. */
 export async function readPushed(
   session: Pick<CloudSession, "folder" | "branch" | "from" | "pushed">,
 ): Promise<Pushed | null> {
   const { folder, branch, from, pushed } = session;
-  const ref = `refs/heads/${branch}`;
-  const listed = (await git(folder, ["ls-remote", "origin", ref], QUIET)).split("\n").map((line) => line.split("\t"));
-  const sha = listed.find(([, name]) => name === ref)?.[0];
+  const refOf = (b: string) => `refs/heads/${b}`;
+  const asked = [branch, ...(from ? [from] : [])].map(refOf);
+  const listed = (await gitOnline(folder, ["ls-remote", "origin", ...asked])).split("\n").map((l) => l.split("\t"));
+  const sha = listed.find(([, name]) => name === refOf(branch))?.[0];
   // A branch that is gone after its push, as when its pull request merged: what it had stays the row's last news.
   if (!sha || sha === pushed?.sha) return pushed;
-  // The start branch too: the cloud started from GitHub's, which this clone may not have yet.
-  const refs = [branch, ...(from ? [from] : [])].map((b) => `+refs/heads/${b}:refs/remotes/origin/${b}`);
-  await git(folder, ["fetch", "--quiet", "--no-tags", "origin", ...refs], QUIET);
+  // The start branch too: the cloud started from GitHub's, which this clone may not have yet. Once it is renamed or
+  // gone there, a fetch that names it fails, and the clone's copy is what the session left.
+  const there = asked.filter((ref) => listed.some(([, name]) => name === ref));
+  const refs = there.map((ref) => `+${ref}:${ref.replace("refs/heads/", "refs/remotes/origin/")}`);
+  await gitOnline(folder, ["fetch", "--quiet", "--no-tags", "origin", ...refs]);
   const [tip, ahead] = await Promise.all([
     git(folder, ["log", "-1", "--format=%ct%n%s", sha]),
     from ? aheadOf(folder, `origin/${from}`, sha) : null,
@@ -120,13 +140,17 @@ export class CloudWatch {
     }
     clearTimeout(this.timer);
     this.reading = true;
-    do {
-      this.again = false;
-      // One at a time: two fetches in one clone would fight over the start branch's ref.
-      for (const session of this.deps.sessions()) await this.readOne(session);
-    } while (this.again);
-    this.reading = false;
-    if (this.deps.sessions().length > 0) this.timer = setTimeout(() => void this.look(), CLOUD_WATCH_MS);
+    try {
+      do {
+        this.again = false;
+        // One at a time: two fetches in one clone would fight over the start branch's ref.
+        for (const session of this.deps.sessions()) await this.readOne(session);
+      } while (this.again);
+    } finally {
+      // Also when a row couldn't even be told that its read failed: the next look must still read.
+      this.reading = false;
+      if (this.deps.sessions().length > 0) this.timer = setTimeout(() => void this.look(), CLOUD_WATCH_MS);
+    }
   }
 
   private async readOne(session: CloudSession): Promise<void> {

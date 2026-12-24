@@ -94,6 +94,19 @@ describe("Review of a cloud session (plan CL8)", () => {
     expect(failing).toHaveBeenCalledOnce();
   });
 
+  it("keeps what shows while a new commit's changes are read", async () => {
+    const { rerender, onBack } = review();
+    await screen.findByText("0 of 2 viewed");
+    let answer: (files: FileDiff[]) => void = () => undefined;
+    const slow = () => new Promise<FileDiff[]>((resolve) => (answer = resolve));
+    const pushed = { sha: "b71e04d", subject: "Export the report list as CSV", at: 3, ahead: null };
+    rerender(<CloudReview session={{ ...session, pushed }} diff={slow} lines={never} onBack={onBack} mac />);
+    expect(screen.queryByText("Reading the changes…")).toBeNull();
+    expect(screen.getByText("0 of 2 viewed")).toBeTruthy();
+    answer([file("src/a.ts", "b1")]);
+    expect(await screen.findByText("0 of 1 viewed")).toBeTruthy();
+  });
+
   it("says so when the branch has the same files as where it started", async () => {
     review({ diff: async () => [] });
     expect(await screen.findByText("claude/csv-export has the same files as main.")).toBeTruthy();

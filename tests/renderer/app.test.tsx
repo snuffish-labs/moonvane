@@ -2054,10 +2054,13 @@ describe("a cloud session", () => {
       { sha: "9a40c57", subject: "Test the CSV export" },
     ];
     const read = { ...csv, pushed, pull, readAt: minutes(1) };
-    const main = cloud([read, { ...read, id: "cloud-asks", name: "Asks", pull: { ...pull, said: null } }], {
-      files,
-      commits,
-    });
+    const unread = { kind: "missing" as const, why: "gh: command not found" };
+    const rows = [
+      read,
+      { ...read, id: "cloud-asks", name: "Asks", pull: { ...pull, said: null } },
+      { ...read, id: "cloud-no-gh", name: "No gh", pull: null, unread },
+    ];
+    const main = cloud(rows, { files, commits });
     await open({ sessions: two }, { cloud: main });
     await act(async () => void fireEvent.click(row("CSV export for reports")));
     expect(await screen.findByRole("heading", { name: "The list exports as CSV." })).toBeTruthy();
@@ -2086,6 +2089,12 @@ describe("a cloud session", () => {
     expect(await screen.findByRole("heading", { name: "Test the CSV export" })).toBeTruthy();
     expect(screen.getByText(/^Its newest commit, pushed at \d/)).toBeTruthy();
     expect(screen.getByText(/^Read from GitHub at \d.*MoonVane can’t see whether it is working now\.$/)).toBeTruthy();
+
+    // That the pull request can't be read stands over the lists, as board CL-no-gh has it.
+    await act(async () => void fireEvent.click(row("No gh")));
+    const band = await screen.findByRole("heading", { name: "MoonVane can’t read the pull request." });
+    const lists = await screen.findByRole("heading", { name: /^Changed 9 files/ });
+    expect(band.compareDocumentPosition(lists) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("opens Review of its branch from its view or with ⇧⌘R, and goes back the same way (plan CL8)", async () => {

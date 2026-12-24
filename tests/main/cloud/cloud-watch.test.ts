@@ -1,12 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { CloudSession, Seen } from "../../../src/main/cloud/cloud-sessions.js";
 import {
   CLOUD_WATCH_MS,
   CloudWatch,
+  GITHUB_WAIT_MS,
   readDiff,
   readGitHub,
   readPushed,
@@ -115,6 +117,39 @@ describe("readPushed", () => {
     const { origin, work, session } = repositories();
     rmSync(origin, { recursive: true });
     await expect(readPushed(session)).rejects.toThrow(`git ls-remote failed in ${work}: `);
+  });
+
+  it("still follows the branch once the one it started from is renamed on GitHub", async () => {
+    const { origin, cloud, session } = repositories();
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "Add the CSV writer", 300);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    git(origin, "branch", "-m", "main", "trunk");
+    // Counted against the start branch as the folder last had it.
+    expect(await readPushed(session)).toMatchObject({
+      subject: "Add the CSV writer",
+      ahead: { commits: 1, added: 1, removed: 1 },
+    });
+  });
+
+  it("gives up on a GitHub that doesn't answer, rather than hold every later read", async () => {
+    const { work, session } = repositories();
+    const sockets: Socket[] = [];
+    const silent = createServer((socket) => sockets.push(socket));
+    await new Promise<void>((listening) => silent.listen(0, "127.0.0.1", listening));
+    onTestFinished(() => {
+      for (const socket of sockets) socket.destroy();
+      silent.close();
+    });
+    const address = silent.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    git(work, "remote", "set-url", "origin", `git://127.0.0.1:${port}/shop-web.git`);
+    const asked = new Promise((connected) => silent.once("connection", connected));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const gaveUp = expect(readPushed(session)).rejects.toThrow("git ls-remote got no answer from GitHub in 30 seconds");
+    await asked;
+    vi.advanceTimersByTime(GITHUB_WAIT_MS);
+    await gaveUp;
   });
 });
 
@@ -244,6 +279,20 @@ describe("CloudWatch", () => {
     await watch.look();
     expect(failed).toHaveBeenCalledExactlyOnceWith("a", offline);
     expect(saw).toHaveBeenCalledExactlyOnceWith("b", news);
+  });
+
+  it("reads again after a look that couldn't even tell a row that its read failed", async () => {
+    vi.useFakeTimers();
+    const { watch, read, failed } = watching([session("a")]);
+    read.mockRejectedValueOnce(new Error("offline"));
+    failed.mockImplementationOnce(() => {
+      throw new Error("Object has been destroyed");
+    });
+    await expect(watch.look()).rejects.toThrow("Object has been destroyed");
+    await watch.look();
+    expect(read).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(CLOUD_WATCH_MS);
+    expect(read).toHaveBeenCalledTimes(3);
   });
 
   it("reads once more after the read under way, however often it was asked meanwhile", async () => {

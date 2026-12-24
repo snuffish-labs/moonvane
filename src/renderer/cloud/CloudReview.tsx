@@ -57,11 +57,12 @@ export function CloudReview(props: {
   const [viewed, setViewedNow] = useState(NONE);
   const [viewedError, setViewedError] = useState<string | null>(null);
 
-  // Read again when the branch has a new commit: the review is of what GitHub has now.
+  // Read again when the branch has a new commit: the review is of what GitHub has now. What shows stays until the
+  // new changes are read, as a session's review keeps its place over a round.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `sha` is what says the branch changed.
   useEffect(() => {
     let current = true;
-    setLoaded({ state: "loading" });
+    setLoaded((was) => (was.state === "ready" ? was : { state: "loading" }));
     diff(id).then(
       (files) => current && setLoaded({ state: "ready", files }),
       (err: unknown) => current && setLoaded({ state: "error", message: errorText(err) }),

@@ -222,8 +222,8 @@ function OnGitHub(props: CloudViewProps) {
         </div>
         {more && <p className="kd-cloud-more">{more}</p>}
         <p className="kd-under-caption">{from}</p>
-        <WorkRead work={work} />
         {band}
+        <WorkRead work={work} />
         {/* Done is its last word, so whether it works now is no question. */}
         {readAt !== null && said !== "done" && (
           <p className="kd-under-caption">

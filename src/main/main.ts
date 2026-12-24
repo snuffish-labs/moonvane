@@ -1473,7 +1473,8 @@ app.whenReady().then(async () => {
     // Their rows are no reason to keep the window from opening.
     cloudSessions
       .read()
-      .then(() => cloudWatch.look())
+      // A look that fails is its own trouble, with the rows there.
+      .then(() => void cloudWatch.look())
       .catch((err: unknown) => {
         const id = log.error("reading the cloud sessions", err);
         const why = err instanceof Error ? err.message : String(err);

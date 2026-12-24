@@ -306,7 +306,8 @@ export const buildWords = ({ cause, pipeline }: ExplainedBuild): string =>
 
 /**
  * What Claude's newest comment on a cloud session's pull request says, for as long as it is the pull request's last
- * news: a push after it means the work went on.
+ * news: a push after it means the work went on. The push's time is its newest commit's, the only one GitHub's branch
+ * gives: when MoonVane first saw the commit says nothing, since one read often sees the push and the comment together.
  */
 export function cloudSaid(s: Pick<CloudSession, "pushed" | "pull">): Said | null {
   const said = s.pull?.said;

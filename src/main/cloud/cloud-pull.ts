@@ -38,7 +38,8 @@ const run: Run = (file, args) =>
 
 /** What a comment tells MoonVane; null for an ordinary comment. */
 export function saidIn(body: string): Pick<Said, "what" | "text"> | null {
-  const [first = "", ...rest] = body.trim().split("\n");
+  // GitHub keeps a comment typed in its form with Windows line ends.
+  const [first = "", ...rest] = body.trim().split(/\r?\n/);
   // Claude may set the line in bold or as a heading, end it with a colon, or go on in the same line.
   const line = /^[\s#*_>]*moonvane: (asks you|done)\b[\s*_.:]*(.*)$/i.exec(first);
   if (!line) return null;
@@ -61,7 +62,7 @@ function pullOf(v: unknown): Pull {
   return { number, url, draft: isDraft, said: said && { ...said, at: Date.parse(String(createdAt)) } };
 }
 
-/** Reads the pull request of a session's branch. Rejects only on an answer of `gh` that can't be read. */
+/** Reads the pull request of a session's branch. An answer of `gh` that can't be read is a read that failed. */
 export async function readPull(session: { repository: string; branch: string }, runGh: Run = run): Promise<PullRead> {
   const fields = "number,url,isDraft,author,comments";
   for (const gh of GH_PATHS) {
@@ -74,7 +75,12 @@ export async function readPull(session: { repository: string; branch: string }, 
       if (/no pull requests found/i.test(why)) return { pull: null };
       return { unread: { kind: /gh auth login/i.test(why) ? "signed-out" : "failed", why } };
     }
-    return { pull: pullOf(JSON.parse(out)) };
+    try {
+      return { pull: pullOf(JSON.parse(out)) };
+    } catch (err) {
+      // The branch was read all the same, so this is the pull request's trouble and not the row's.
+      return { unread: { kind: "failed", why: err instanceof Error ? err.message : String(err) } };
+    }
   }
   return { unread: { kind: "missing", why: "gh: command not found" } };
 }

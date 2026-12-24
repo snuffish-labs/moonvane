@@ -14,6 +14,11 @@ describe("saidIn", () => {
     expect(saidIn("**MoonVane: asks you**\n\nWhich separator?")).toEqual({ what: "asks", text: "Which separator?" });
     expect(saidIn("## moonvane: done.\nAll tests pass.")).toEqual({ what: "done", text: "All tests pass." });
     expect(saidIn("MoonVane: done: all tests pass.")).toEqual({ what: "done", text: "all tests pass." });
+    // As GitHub keeps a comment typed in its form.
+    expect(saidIn("MoonVane: asks you: which separator?\r\nComma or semicolon.")).toEqual({
+      what: "asks",
+      text: "which separator?\nComma or semicolon.",
+    });
   });
 
   it("leaves an ordinary comment alone", () => {
@@ -88,9 +93,11 @@ describe("readPull", () => {
     expect(await readPull(session, run)).toMatchObject({ pull: { number: 482 } });
   });
 
-  it("refuses an answer that isn't a pull request", async () => {
-    await expect(readPull(session, async () => JSON.stringify({ number: 482 }))).rejects.toThrow(
-      "gh didn't say the pull request's number, address, author and whether it is a draft",
-    );
+  it("says that gh failed on an answer that isn't a pull request, so the branch's news still counts", async () => {
+    const why = "gh didn't say the pull request's number, address, author and whether it is a draft";
+    expect(await readPull(session, async () => JSON.stringify({ number: 482 }))).toEqual({
+      unread: { kind: "failed", why },
+    });
+    expect(await readPull(session, async () => "<html>")).toMatchObject({ unread: { kind: "failed" } });
   });
 });
