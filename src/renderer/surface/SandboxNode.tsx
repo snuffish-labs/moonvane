@@ -45,6 +45,11 @@ function insideFrame(first: Look, mostHeight: number): void {
     wear(e.data);
     dispatchEvent(new Event("moonvane-look"));
   });
+  addEventListener("click", (e) => {
+    // Nothing opens from here, and Chromium puts an error page in the drawing's place when a link tries.
+    const link = e.target instanceof Element ? e.target.closest("a") : null;
+    if (link && !link.getAttribute("href")?.startsWith("#")) e.preventDefault();
+  });
   addEventListener("DOMContentLoaded", () => {
     const root = document.documentElement;
     // Until it is too tall, the page has no scrollbar: one that shows while the frame grows makes the page narrower,

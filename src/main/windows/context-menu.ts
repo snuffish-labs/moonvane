@@ -1,6 +1,8 @@
 // The native right-click menu for text, links and images (decision 0029), as plain data. Main turns it into an
 // Electron menu; keeping Electron out of here lets tests import it.
 
+import { isDrawing } from "../app/shell.js";
+
 /** The part of Electron's `ContextMenuParams` the menu reads. */
 export type ContextParams = {
   isEditable: boolean;
@@ -11,6 +13,8 @@ export type ContextParams = {
   linkURL: string;
   mediaType: string;
   hasImageContents: boolean;
+  /** The address of the frame that was clicked. */
+  frameURL: string;
 };
 
 export type MenuAction =
@@ -42,7 +46,9 @@ export function contextMenuFor(p: ContextParams): MenuEntry[] {
     groups.push([entry("Copy", { action: "copy" })]);
   }
   if (p.linkURL) {
-    groups.push([entry("Open link", { action: "open-link" }), entry("Copy link", { action: "copy-link" })]);
+    const copy = entry("Copy link", { action: "copy-link" });
+    // No Open link in a drawing with code: the address is Claude's, and can hold what the drawing was shown.
+    groups.push(isDrawing(p.frameURL) ? [copy] : [entry("Open link", { action: "open-link" }), copy]);
   }
   if (p.mediaType === "image" && p.hasImageContents) groups.push([entry("Copy image", { action: "copy-image" })]);
   return groups.flatMap((g, i) => (i === 0 ? g : [{ separator: true } as const, ...g]));

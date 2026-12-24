@@ -1638,7 +1638,7 @@ says how far. In order, after DR3.
 - ✓ **SB3.** Draw Claude's page in a frame of its own, behind a setting that is off, board `SB-frame`
   ([#1484](https://github.com/snuffish-labs/moonvane/issues/1484)).
 
-- **SB4.** Run the break-out suite in CI
+- ✓ **SB4.** Run the break-out suite in CI
   ([#1485](https://github.com/snuffish-labs/moonvane/issues/1485)).
 
 - **SB5.** Keep focus with the user, and end a drawing that runs away

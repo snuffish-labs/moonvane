@@ -489,6 +489,7 @@ function baseContextParams(overrides: Partial<ContextMenuEventParams> = {}): Con
     linkURL: "",
     mediaType: "none",
     hasImageContents: false,
+    frameURL: "app://kladler/",
     x: 0,
     y: 0,
     ...overrides,
