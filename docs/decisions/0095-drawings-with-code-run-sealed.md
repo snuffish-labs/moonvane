@@ -28,8 +28,9 @@ A surface gets a `sandbox` primitive whose body is a page Claude wrote. It holds
 
 1. **A place of its own.** The page comes from its own scheme, so it has another origin and another process than the
    window, and a content policy that names no source outside itself.
-2. **No network in the window.** The window loads only its own files, so all of it loses the network: no name resolves,
-   WebRTC sends nothing past a proxy, and the proxy leads nowhere. It takes all three: each alone still leaked.
+2. **No network in the window.** The window loads only its own files, so all of it loses the network: no name or address
+   resolves, and WebRTC sends no UDP, which is the part that never asks the resolver. It takes both: each alone leaked.
+   Only Chromium's own download of spelling dictionaries, from Google's `gvt1.com`, still gets through.
 3. **No way to MoonVane.** No access to the page around it, the preload bridge or Node, no web permission
    ([decision 0020](0020-screens-get-no-web-permissions.md)) and no link that opens on its own. It can say one thing: a
    named message, which the window checks before it does anything.
@@ -46,9 +47,11 @@ A surface gets a `sandbox` primitive whose body is a page Claude wrote. It holds
 ## Consequences
 
 - The window's isolation gets stricter for every view, and nothing in the window can ever load something from outside
-  without a new decision. Main's own requests, such as updates and Azure DevOps, don't go through the window.
+  without a new decision. Main's own requests, such as Azure DevOps, are Node's and don't go through the window.
 - The page's look is Claude's to get right. It gets the role tokens and fonts, but no check tells a good colour from a bad
   one, as there is for a `drawing`.
+- A machine that reaches the internet only through a system proxy no longer downloads spelling dictionaries by itself,
+  since the proxy's own name doesn't resolve either. The ones it has stay.
 - Chromium decides part of this. An Electron update can open a leak, so the break-out suite runs on every pull request.
 - We turned down a frame from `srcdoc`, which shares the window's process and policy, and a separate view laid over the
   window, which can't scroll with a surface. Claude's own Artifact tool isn't there in a session the Agent SDK runs.

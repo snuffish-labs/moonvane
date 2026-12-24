@@ -71,6 +71,7 @@ import {
   hasUserDataDirSwitch,
   KnownFolders,
   moveKladlerProfile,
+  NO_NETWORK,
   PAGE_ORIGIN,
   PAGE_URL,
   pinnedUserDataDir,
@@ -150,6 +151,8 @@ try {
   // Synchronous on purpose: going on would create an empty profile, and the next launch would no longer move the old.
   process.exit(1);
 }
+app.commandLine.appendSwitch("host-resolver-rules", NO_NETWORK.hostRules);
+app.on("web-contents-created", (_e, contents) => contents.setWebRTCIPHandlingPolicy(NO_NETWORK.webRtc));
 const pinnedProfile = pinnedUserDataDir(process.platform, app.getPath("appData"), explicitProfile);
 if (pinnedProfile) app.setPath("userData", pinnedProfile);
 app.setAppLogsPath(
