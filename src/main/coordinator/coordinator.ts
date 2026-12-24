@@ -22,6 +22,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { waitsForReply } from "../../shared/cards.js";
+import { goesOnIn } from "../../shared/landing.js";
 import type { Limits } from "../../shared/limits.js";
 import type { RepositoryNotes } from "../../shared/notes.js";
 import type { Rules } from "../../shared/rules.js";
@@ -32,7 +33,7 @@ import type { SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions
 import { indexFor, type Notes } from "./notes.js";
 import { doneSince, noLongerStands } from "./take-back.js";
 import type { TookBack, Words } from "./words.js";
-import type { Worktrees } from "./worktrees.js";
+import { inTheWay, type Worktrees } from "./worktrees.js";
 
 /** Characters of a session's last answer, and of each text of its last report, `read_session` returns. */
 const LAST_ANSWER = 4000;
@@ -110,6 +111,8 @@ type SessionNow = {
   /** Why the branch couldn't be read; absent when it could. */
   branchError?: string;
   state: "queued" | "starting" | "working" | "idle" | "stopped";
+  /** Why a queued one couldn't start at its turn: it waits for the user to try again, no longer for a place. */
+  cantStart?: string;
   /** What it is about; null before its first turn. */
   task: string | null;
   /** What of it waits for the user. A card says only that it waits: what an approval would run is the user's to read. */
@@ -188,9 +191,12 @@ export function lastAnswerOf(messages: readonly UIMessage[]): string | null {
   return text === undefined ? null : cut(text);
 }
 
-/** The sessions coordinator `id` started that take a place: one marked done doesn't, also while it still runs. */
+/**
+ * The sessions coordinator `id` started that take a place: one marked done doesn't, also while it still runs, unless a
+ * session you handed it to goes on in its worktree.
+ */
 const openOf = (list: readonly SessionInfo[], id: string) =>
-  list.filter((s) => s.startedBy === id && !s.done && s.state !== "queued");
+  list.filter((s) => s.startedBy === id && !goesOnIn(s, list).done && s.state !== "queued");
 
 /** Those that wait for one, oldest first. One that couldn't start waits for the user instead. */
 const queueOf = (list: readonly SessionInfo[], id: string) =>
@@ -532,14 +538,21 @@ export class Coordinators {
     return Math.max(0, this.#freeOf(id) - queueOf(this.#sessions().list(), id).length);
   }
 
-  /** Throws when one of `wanted` asks for the branch that a queued session of any coordinator starts on. */
-  #checkBranches(wanted: readonly ProposedSession[]): void {
+  /**
+   * Throws when one of `wanted`, for the repository of `folder`, can't have its branch beside that of a session queued
+   * there: git doesn't know of that one yet.
+   */
+  #checkBranches(folder: string, wanted: readonly ProposedSession[]): void {
     const queued = this.#sessions()
       .list()
-      .filter((s) => s.state === "queued");
+      .filter((s) => s.state === "queued" && repositoryIn(s.cwd) === repositoryIn(folder));
     for (const { name, branch } of wanted) {
-      const other = queued.find((s) => s.branch?.name === branch);
-      if (other) throw new Error(`${name}: ${this.#deps.nameOf(other.id)} waits to start on the branch ${branch}.`);
+      const other = queued.find((s) => s.branch && inTheWay(s.branch.name, branch));
+      if (!other) continue;
+      const but = other.branch?.name === branch ? "" : `, which clashes with ${branch}`;
+      throw new Error(
+        `${name}: ${this.#deps.nameOf(other.id)} waits to start on the branch ${other.branch?.name}${but}.`,
+      );
     }
   }
 
@@ -558,7 +571,7 @@ export class Coordinators {
     let made: { folder: string }[];
     try {
       for (const s of card.sessions) checkWhole(s);
-      this.#checkBranches(card.sessions);
+      this.#checkBranches(card.folder, card.sessions);
       const wanted = card.sessions.map(({ name, branch }) => ({ name, branch, folder: card.folder }));
       const stillWanted = () => {
         if (dropped()) throw new Error(NOTHING_STARTED);
@@ -804,6 +817,7 @@ export class Coordinators {
       startedByYou: s.startedBy === asker,
       ...(s.state === "queued" ? { branch: s.branch?.name ?? null } : await branchOf(s.cwd)),
       state: stateOf(s, working),
+      ...(s.state === "queued" && s.error !== undefined && { cantStart: `${s.error} Only the person can try again.` }),
       task: s.task ?? null,
       waits: [
         ...(this.#deps.cardWaits(s.id) ? (["card"] as const) : []),

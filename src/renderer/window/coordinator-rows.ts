@@ -1,3 +1,4 @@
+import { goesOnIn } from "../../shared/landing.js";
 import { cannotStart, stoppedAlone } from "../coordinator/overview-words.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { folderName, shortPath } from "./sessions.js";
@@ -50,21 +51,21 @@ function unpushedWords(its: CoordinatorNow["its"]): string | false {
   return left > 0 && `${left} not pushed`;
 }
 
+const some = (n: number, does: string) => n > 0 && `${n} ${does}`;
+
 /** How a coordinator's sessions do, and the ring for it; `turning` while the coordinator's own turn runs. */
 function itsStatus(its: CoordinatorNow["its"], turning: boolean): Pick<SessionEntry, "ring" | "status"> {
   const stopped = its.filter((s) => s.stopped).length;
-  const queued = its.filter((s) => s.queued).length;
+  const stuck = its.filter((s) => s.queued && s.ring === "error").length;
+  const queued = its.filter((s) => s.queued).length - stuck;
   const count = (ring: SessionEntry["ring"]) => its.filter((s) => s.ring === ring && !s.stopped && !s.queued).length;
   const [asks, working, done, idle] = [count("waiting"), count("working"), count("done"), count("idle")];
   const allDone = done === its.length;
   const asking = asks > 0 && `${asks} ${asks === 1 ? "needs" : "need"} you`;
   const parts = [
-    asking || (!allDone && stopped === 0 && sessionCount(its.length)),
-    stopped > 0 && `${stopped} stopped`,
-    working > 0 && `${working} working`,
-    done > 0 && `${done} done`,
-    idle > 0 && `${idle} idle`,
-    queued > 0 && `${queued} queued`,
+    asking || (!allDone && stopped + stuck === 0 && sessionCount(its.length)),
+    ...[some(stopped, "stopped"), some(stuck, "can't start"), some(working, "working")],
+    ...[some(done, "done"), some(idle, "idle"), some(queued, "queued")],
     allDone && unpushedWords(its),
   ];
   const resting = allDone ? "done" : "idle";
@@ -114,11 +115,14 @@ export function coordinatorRows(
   sessions: readonly Pick<SessionSnapshot, "info" | "proposes">[],
 ): SessionEntry[] {
   const byId = new Map(sessions.map((s) => [s.info.id, s]));
+  const infos = sessions.map((s) => s.info);
   return rows.map((row) => {
     const { info, proposes = null } = byId.get(row.id) ?? {};
     const home = info?.startedBy === undefined ? undefined : byId.get(info.startedBy)?.info.cwd;
     if (info && home !== undefined) {
-      const running = sessions.filter((s) => s.info.startedBy === info.startedBy && takesPlace(s.info)).length;
+      const running = sessions.filter(
+        (s) => s.info.startedBy === info.startedBy && takesPlace(goesOnIn(s.info, infos)),
+      ).length;
       return startedRow(row, home, info, running);
     }
     if (!info || !row.coordinator) return row;

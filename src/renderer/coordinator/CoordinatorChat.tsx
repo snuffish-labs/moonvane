@@ -114,7 +114,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
     [sessions, onOpen],
   );
   const nameIn = (session: string) => its.flatMap((s) => (s.info.id === session ? [nameOf(s.info)] : []))[0] ?? "";
-  const running = its.filter((s) => s.status !== "Stopped").length;
+  const running = its.filter((s) => s.status !== "Stopped" && s.info.state !== "queued").length;
   const stopped = useStopped(views, id, chat, withoutIt(running));
   const { failed, start } = useStartAgain(views);
   const [oldest] = its

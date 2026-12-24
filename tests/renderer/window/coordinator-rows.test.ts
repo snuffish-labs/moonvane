@@ -148,7 +148,10 @@ describe("the rows of a coordinator and its sessions", () => {
         ...[its("q", queued), its("f", { ...queued, error: "There is already a branch lanes/1." })],
       ],
     );
-    expect(rows[0]).toMatchObject({ ring: "error", status: "1 stopped · 1 working · 1 done · 2 queued" });
+    expect(rows[0]).toMatchObject({
+      ring: "error",
+      status: "1 stopped · 1 can't start · 1 working · 1 done · 1 queued",
+    });
     expect(rows[4]).toMatchObject({ ring: "idle", status: "Queued · 1 running", path: "shop-web @ lanes/1" });
     expect(rows[5]).toMatchObject({ ring: "error", status: "Queued · can't start" });
     expect(coordinatorRows([own, waits("q")], [coordinator, its("q", queued)])[1]?.status).toBe("Queued");

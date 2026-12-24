@@ -799,10 +799,14 @@ export class Sessions {
 
   /**
    * The entries a launch would bring back, in the list's order: `open` and `openIds` both read them.
-   * Crashed sessions (`!stopping`) stay open so an unexpected pool exit does not wipe `open-sessions.json`.
+   * Crashed sessions (`!stopping`) stay open so an unexpected pool exit does not wipe `open-sessions.json`. A queued one
+   * goes with its coordinator, since nothing else would start it.
    */
   private opened(): Entry[] {
-    return [...this.entries.values()].filter((e) => e.info.state !== "stopped" || !e.stopping);
+    const stays = (e: Entry | undefined) => e !== undefined && (e.info.state !== "stopped" || !e.stopping);
+    return [...this.entries.values()].filter(
+      (e) => stays(e) && (e.info.state !== "queued" || stays(this.entries.get(e.info.startedBy ?? ""))),
+    );
   }
 
   /** The Claude Code session a session goes on with; null until its first turn has made one. */

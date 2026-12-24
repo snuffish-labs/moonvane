@@ -212,6 +212,21 @@ describe("SessionViews", () => {
     expect(made.get("1")?.close).toBeGreaterThan(0);
   });
 
+  it("draws a session's view again once it left the queue and has a folder of its own", async () => {
+    const views = new SessionViews();
+    const main = document.createElement("main");
+    views.attach(main);
+    views.sync([{ ...info("1", "queued"), cwd: "/p/shop-web" }]);
+    views.show("1");
+    await flush();
+    expect(mounts.folders.get("1")).toBe("/p/shop-web");
+    views.sync([info("1", "starting")]);
+    views.sync([info("1", "running")]);
+    expect(mounts.folders.get("1")).toBe("/p/1");
+    expect(mounts.log).toEqual(["mount 1", "unmount 1", "mount 1"]);
+    expect(main.childElementCount).toBe(1);
+  });
+
   it("dials a session only once main reports it running, and again after a restart", () => {
     const views = new SessionViews();
     views.sync([info("1", "starting")]);

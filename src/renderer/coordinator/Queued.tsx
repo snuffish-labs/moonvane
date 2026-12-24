@@ -64,7 +64,7 @@ function CouldNotStart({ error, retry }: { error: string; retry: () => Promise<v
     <div className="kd-ended-error" role="alert">
       <h4 className="kd-ended-title">MoonVane couldn't start this session at its turn.</h4>
       <p className="kd-ended-text">{problem ?? error}</p>
-      <p>Nothing has run yet. The next one in the queue went on.</p>
+      <p>Nothing has run yet. The queue goes on without it.</p>
       <Button variant="secondary" onClick={() => void retry().catch((err: unknown) => setProblem(errorText(err)))}>
         Try again
       </Button>

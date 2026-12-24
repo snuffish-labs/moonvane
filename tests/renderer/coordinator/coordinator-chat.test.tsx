@@ -372,7 +372,8 @@ describe("a coordinator that stopped", () => {
     [0, ""],
   ])("counts the sessions that go on: %i", (count, first) => {
     const stopped = snap("2", { startedBy: "co", state: "stopped", stoppedAt: NOW }, { status: "Stopped" });
-    const sessions = [...(count > 0 ? [filter()] : []), stopped];
+    const queued = snap("3", { startedBy: "co", state: "queued" }, { status: "Queued" });
+    const sessions = [...(count > 0 ? [filter()] : []), stopped, queued];
     chat([woken(0, broke), claude("a", text(ERROR))], { self: failed, sessions });
     expect(words()[2]).toBe(`${first}Nothing is decided without you while it is stopped.`);
   });

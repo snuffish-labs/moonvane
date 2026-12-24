@@ -47,8 +47,11 @@ beforeEach(() => {
   git("add", ".");
   git("commit", "-q", "-m", "First");
 });
-afterEach(() => {
+/** Ends what a launch still does in `root`. */
+const quits: (() => Promise<unknown>)[] = [];
+afterEach(async () => {
   vi.useRealTimers();
+  await Promise.all(quits.splice(0).map((quit) => quit()));
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -103,6 +106,10 @@ async function launch() {
     ...{ ...about, worktrees, limits: () => limits, notes: new Notes(join(root, "notes"), () => undefined) },
     tookBack: () => undefined,
     leftQueue: (id, error) => wakes.leftQueue(id, error),
+  });
+  quits.push(async () => {
+    await worktrees.stop();
+    await store.flushed();
   });
   const workLeft = async () => ({ commits: 0, files: 0 });
   const wakes: Wakes = new Wakes({ ...about, checked: async () => null, workLeft });
@@ -262,6 +269,17 @@ it("says on its row and to the coordinator why one couldn't start, starts the ne
   c.sessions.markDone(c.named("a").id, true);
   await c.settles(["a done", "b running", "c running", "d queued!", "e running"]);
   expect(c.named("d").error).toContain("There is already a branch lanes/d");
+  expect((await c.call({ tool: "list_sessions" }))()).toMatchObject({
+    value: {
+      sessions: [
+        {},
+        {},
+        {},
+        { state: "queued", cantStart: expect.stringMatching(/already a branch.*Only the person/) },
+        {},
+      ],
+    },
+  });
   await vi.advanceTimersByTimeAsync(WAKE_MS);
   const wake = c.heard().find((m) => m.type === "say");
   expect(wake).toMatchObject({ by: { label: "wake", wake: { headline: "d couldn't start", more: 1 } } });
@@ -326,5 +344,35 @@ it("says on the card when a queued one could never have its branch, and then sta
   c.coordinators.drop(c.id, c.card()?.id);
   await c.start("a", "b", "c", "e");
   expect(await c.start("e")).toEqual({ error: "e: e waits to start on the branch lanes/e." });
+  c.coordinators.drop(c.id, c.card()?.id);
+  // Git has neither yet, and could keep only one of them.
+  expect(await c.start("e/more")).toEqual({
+    error: "e/more: e waits to start on the branch lanes/e, which clashes with lanes/e/more.",
+  });
   expect(c.its()).toEqual(["a running", "b running", "c running", "e queued"]);
+});
+
+it("keeps a place taken while a session it was handed to goes on in its worktree", async () => {
+  const c = await launch();
+  c.limits.sessions = 1;
+  await c.start("a", "b");
+  const { id, cwd } = c.named("a");
+  const handoff = { file: "2-to-3.md", phase: 2, tokens: 1, from: "a", at: Date.now() };
+  const next = await c.sessions.start(cwd, null, null, "a, phase 2", null, handoff);
+  c.sessions.markDone(id, true);
+  await c.worktrees.make([], () => undefined);
+  expect(c.its()).toEqual(["a done", "b queued"]);
+  c.sessions.markDone(next, true);
+  await c.settles(["a done", "b running"]);
+});
+
+it("brings the other sessions back when a coordinator that you stopped leaves its queue behind", async () => {
+  const before = await launch();
+  await before.start("a", "b", "c", "d");
+  before.sessions.stop(before.id);
+  await vi.waitFor(() => expect(before.named("Coordinator · shop-web").state).toBe("stopped"), SLOW);
+  await before.store.flushed();
+  before.store.freezeForQuit();
+  const c = await launch();
+  expect(c.sessions.list().map((s) => s.title)).toEqual(["a", "b", "c"]);
 });

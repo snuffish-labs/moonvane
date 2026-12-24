@@ -270,6 +270,10 @@ function clash(a: string, b: string): boolean {
   return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
 }
 
+/** Whether one repository can't have worktrees on both branches: `a/b` and `a-b` are two branches and one folder. */
+export const inTheWay = (a: string, b: string): boolean =>
+  clash(a, b) || a.replaceAll("/", "-").toLowerCase() === b.replaceAll("/", "-").toLowerCase();
+
 /** Checks that `wanted` can have its worktree beside those `before` it, and says where it goes. Changes nothing. */
 async function plan(root: string, wanted: Wanted, before: readonly Planned[]): Promise<Planned> {
   const { folder, branch } = wanted;

@@ -169,8 +169,7 @@ export class SessionViews {
     const ids = new Set(list.map((info) => info.id));
     for (const [id, view] of this.views) {
       if (ids.has(id)) continue;
-      view.mounted?.handle.unmount();
-      view.mounted?.el.remove();
+      this.unmount(view);
       view.unsubscribe();
       view.session.close();
       this.views.delete(id);
@@ -180,6 +179,8 @@ export class SessionViews {
       const known = this.views.get(info.id);
       const view = known ?? this.make(info);
       const wasRunning = known?.snap.info.state === "running";
+      // A queued session gets its folder as it starts, and its view is drawn for one folder.
+      if (view.snap.info.cwd !== info.cwd) this.unmount(view);
       if (info.state !== "running") view.session.close();
       else if (!wasRunning) {
         view.session.close();
@@ -442,6 +443,12 @@ export class SessionViews {
         handle.show(nextVisible);
       }
     }
+  }
+
+  private unmount(view: View): void {
+    view.mounted?.handle.unmount();
+    view.mounted?.el.remove();
+    delete view.mounted;
   }
 
   private mountIn(view: View, host: HTMLElement): void {

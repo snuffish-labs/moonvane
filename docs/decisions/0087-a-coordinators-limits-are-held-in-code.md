@@ -40,4 +40,8 @@ prompt is a request: a model can miscount, forget it after a compact, or be talk
 - A branch that a queued session will be on is checked when you press Start. One you make by that name afterwards keeps
   that session from starting, which its row then says.
 - Marking a session done starts the next one at once. Mark not done brings the first back, so more can run than the
-  number says until one of them is done.
+  number says until one of them is done. One you handed on or ran as phases keeps its place until the session that goes on
+  in its worktree is done.
+- A coordinator that you stopped isn't brought back at the next launch, so its queue isn't either.
+- MoonVane takes back a worktree it was making when it quits. When it is killed instead, the branch stays, and the
+  session's row says that it can't start until you delete that branch.
