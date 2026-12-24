@@ -126,8 +126,9 @@ function createHarness(
     },
   };
   const landings = {
-    of: vi.fn(async () => ({ onto: "main", yours: false, rows: [] })),
+    of: vi.fn(async () => ({ onto: "main", to: "/srv/shop-web.git", yours: false, rows: [] })),
     move: vi.fn(async () => undefined),
+    push: vi.fn(async () => undefined),
   };
   const decided = { "0c0": [{ id: "d1", at: 1, session: "9f2c41d7", summary: "Told it.", word: "it is fine" }] };
   const worktrees = {
@@ -717,6 +718,15 @@ describe("what coordinators decided", () => {
     await h.invoke("coordinator:move", { id: "1", session: "2", by: -1 });
     expect(h.landings.move).toHaveBeenCalledExactlyOnceWith("1", "2", -1);
     expect(() => h.invoke("coordinator:move", { id: "1", session: "2", by: 2 })).toThrow("by 1 or -1");
+  });
+
+  it("pushes the order the page had, as the page's button asks", async () => {
+    const h = createHarness();
+    const shown = { onto: "main", to: "/srv/shop-web.git", rows: [{ session: "2", branch: "lanes/a", tip: "c0ffee" }] };
+    await h.invoke("coordinator:push", { id: "1", shown });
+    expect(h.landings.push).toHaveBeenCalledExactlyOnceWith("1", shown);
+    for (const not of [undefined, { ...shown, to: 1 }, { ...shown, rows: [{ session: "2", branch: "lanes/a" }] }])
+      expect(() => h.invoke("coordinator:push", { id: "1", shown: not })).toThrow("takes the order the page had");
   });
 });
 

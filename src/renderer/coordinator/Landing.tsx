@@ -1,11 +1,22 @@
 // A coordinator's Landing (plan CO14, board CO-landing): its sessions in the order to push them in, and why each stands
-// there. Main works the order out from git and keeps the one you set. Nothing here sends anything.
+// there, and the button that pushes them. Main works the order out from git and keeps the one you set, and checks once
+// more, as you press, that what stood here may be pushed.
 
-import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { MoonVaneBridge } from "../../shared/ipc.js";
-import type { Landing } from "../../shared/landing.js";
+import { type Landing, shownIn } from "../../shared/landing.js";
 import { Button } from "../../ui/components/Button.js";
-import { useSingleKey } from "../chat/answer-key.js";
+import { useAnswerKey, useSingleKey } from "../chat/answer-key.js";
+import { isMac, modKey } from "../keys.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { Badge } from "../surface/Badge.js";
 import { RowWords } from "../surface/primitives.js";
@@ -13,7 +24,7 @@ import { Empty, Problem } from "../surface/States.js";
 import { errorText } from "../window/actions.js";
 import { nameOf } from "../window/sessions.js";
 import { Card } from "./Card.js";
-import { type LandingLine, linesOf } from "./landing-words.js";
+import { type LandingLine, linesOf, pushWords } from "./landing-words.js";
 import { startedBy } from "./overview-words.js";
 import "./rules.css";
 import "./landing.css";
@@ -24,6 +35,11 @@ function useLanding(source: MoonVaneBridge["landing"], id: string) {
   const [unread, setUnread] = useState<string | null>(null);
   useEffect(() => source.on(id, setLanding, (err) => setUnread(errorText(err))), [source, id]);
   return { landing, unread };
+}
+
+function failedWords({ session, toPush }: LandingLine): string {
+  const name = nameOf(session.info);
+  return toPush ? `Couldn't push ${name}.` : `${name} was pushed, but then something failed.`;
 }
 
 /** A session's row, which opens it. A click on its number picks it for the buttons instead, as focus does. */
@@ -71,12 +87,57 @@ function Row(props: {
   );
 }
 
-function Order(props: {
+/** What the button does, the button and what it leaves alone; it stands around what moves a session, `children`. */
+function Push(props: {
+  landing: Landing;
   lines: readonly LandingLine[];
+  onPush: (landing: Landing) => Promise<void>;
+  children: ReactNode;
+}) {
+  const { landing, lines, onPush, children } = props;
+  const [problem, setProblem] = useState<string | null>(null);
+  /** From your press until main is done with it. */
+  const [pressed, setPressed] = useState(false);
+  const can =
+    !pressed &&
+    landing.to !== null &&
+    landing.pushing === undefined &&
+    lines.length === landing.rows.length &&
+    lines.every((l) => !l.held) &&
+    lines.some((l) => l.toPush);
+  const push = () => {
+    setProblem(null);
+    setPressed(true);
+    onPush(landing)
+      .catch((err: unknown) => setProblem(errorText(err)))
+      .finally(() => setPressed(false));
+  };
+  useAnswerKey(can, isMac(), push);
+  return (
+    <>
+      {problem && <Problem title="Nothing was pushed.">{problem}</Problem>}
+      <p role="status" title={landing.to ?? undefined}>
+        {pushWords(landing, lines, Date.now())}
+      </p>
+      <div className="kd-surf-hstack">
+        <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={!can} onClick={push}>
+          Push in this order
+        </Button>
+        {children}
+      </div>
+      <p className="kd-surf-meta">The button is the only thing here that sends anything, and it is yours to press.</p>
+    </>
+  );
+}
+
+function Order(props: {
+  landing: Landing;
+  lines: readonly LandingLine[];
+  onPush: (landing: Landing) => Promise<void>;
   onMove: (session: string, by: 1 | -1) => Promise<void>;
   onOpen: (session: string) => void;
 }) {
-  const { lines, onMove, onOpen } = props;
+  const { landing, lines, onPush, onMove, onOpen } = props;
   const card = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<string | null>(null);
   /** The session you moved last, until its row stands in its new place. */
@@ -98,7 +159,7 @@ function Order(props: {
   }, [order]);
   /** With none picked, down takes the first and up the last. */
   const from = (by: 1 | -1) => (at >= 0 ? at : by === 1 ? 0 : last);
-  const can = (by: 1 | -1) => last > 0 && lines[from(by) + by] !== undefined;
+  const can = (by: 1 | -1) => landing.pushing === undefined && last > 0 && lines[from(by) + by] !== undefined;
   const move = (by: 1 | -1) => {
     const session = lines[from(by)]?.session.info;
     if (!session || !can(by)) return;
@@ -122,12 +183,21 @@ function Order(props: {
         <Card title="Order">
           {lines.map((line, i) => {
             const { id } = line.session.info;
-            return <Row key={id} line={line} place={i + 1} picked={id === picked} onPick={setPicked} onOpen={onOpen} />;
+            return (
+              <Fragment key={id}>
+                <Row line={line} place={i + 1} picked={id === picked} onPick={setPicked} onOpen={onOpen} />
+                {line.failed !== undefined && (
+                  <Problem title={failedWords(line)}>
+                    <div className="kd-landing-said">{line.failed}</div>
+                  </Problem>
+                )}
+              </Fragment>
+            );
           })}
         </Card>
       </div>
       {problem && <Problem title="Couldn't move a session.">{problem}</Problem>}
-      <div className="kd-surf-hstack">
+      <Push {...{ landing, lines, onPush }}>
         <Button variant="secondary" kbd="J" disabled={!can(1)} onClick={down}>
           Move down
         </Button>
@@ -137,8 +207,7 @@ function Order(props: {
         <span className="kd-sr-only" role="status">
           {said}
         </span>
-      </div>
-      <p className="kd-surf-meta">Nothing is pushed from here. Push each branch from its session, in this order.</p>
+      </Push>
     </>
   );
 }
@@ -169,8 +238,12 @@ export function LandingPage(props: {
         {landing?.problem !== undefined && <Problem title="Couldn't tell how they merge.">{landing.problem}</Problem>}
         {members.length === 0 ? (
           <Empty icon="list">Nothing to land yet. No session has started.</Empty>
-        ) : lines.length > 0 ? (
-          <Order lines={lines} onMove={(session, by) => source.move(id, session, by)} onOpen={onOpen} />
+        ) : landing && lines.length > 0 ? (
+          <Order
+            {...{ landing, lines, onOpen }}
+            onPush={(shown) => source.push(id, shownIn(shown))}
+            onMove={(session, by) => source.move(id, session, by)}
+          />
         ) : (
           unread === null && <p role="status">Working out the order from git.</p>
         )}

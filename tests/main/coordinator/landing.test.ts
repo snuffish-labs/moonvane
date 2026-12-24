@@ -19,7 +19,7 @@ import { Landings } from "../../../src/main/coordinator/landing.js";
 import { readWorks, standing } from "../../../src/main/coordinator/landing-order.js";
 import { type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
 import { workLeftIn } from "../../../src/main/sessions/work-left.js";
-import type { Landing } from "../../../src/shared/landing.js";
+import { type Landing, shownIn } from "../../../src/shared/landing.js";
 
 /** A session's host process, which is ready at once: what crosses the process boundary is faked, nothing else. */
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -97,8 +97,15 @@ async function setup(...names: string[]) {
   const failed = vi.fn();
   const told: Landing[] = [];
   const file = join(root, "landing.json");
+  /** Sessions with a card that waits, by id. */
+  const cards = new Set<string>();
+  const pushed = vi.fn();
   const open = () =>
-    new Landings({ sessions: () => sessions, file, changed: (_id, landing) => void told.push(landing), failed });
+    new Landings({
+      ...{ sessions: () => sessions, file, landed: join(root, "landed.json"), failed, pushed },
+      ...{ nameOf: (id) => nameOf(id), cardWaits: (id) => cards.has(id) },
+      changed: (_id, landing) => void told.push(landing),
+    });
   let landings = open();
   const nameOf = (id: string) => sessions.list().find((s) => s.id === id)?.title ?? id;
   /** The order as it is once the folders were read. */
@@ -128,10 +135,12 @@ async function setup(...names: string[]) {
     await Promise.all(sessions.bringBack(saved).map((s) => s.ready));
     landings = open();
     landings.load();
+    landings.landed.load();
     for (const s of sessions.list()) if (s.title) ids[s.title] = s.id;
   };
   return {
     ...{ web, origin, file, at, ids, coordinator, start, order, says, names: standsAs, move, relaunch, told, failed },
+    ...{ cards, pushed },
     sessions: () => sessions,
     landings: () => landings,
   };
@@ -319,8 +328,8 @@ describe("the order a coordinator's sessions land in", () => {
     expect(problem).toMatch(/no branch to land on/);
     expect(onto).toBeNull();
     expect(rows).toEqual([
-      { session: s.ids.filter, branch: null, why: null },
-      { session: s.ids.export, branch: null, why: null },
+      { session: s.ids.filter, branch: null, tip: null, why: null },
+      { session: s.ids.export, branch: null, tip: null, why: null },
     ]);
     await s.order();
     expect(s.failed).toHaveBeenCalledTimes(1);
@@ -350,7 +359,7 @@ describe("the order a coordinator's sessions land in", () => {
 
   it("has none before a session started, and only for a coordinator", async () => {
     const s = await setup();
-    expect(await s.order()).toEqual({ onto: null, yours: false, rows: [] });
+    expect(await s.order()).toEqual({ onto: null, to: null, yours: false, rows: [] });
     await s.start("filter");
     await expect(s.landings().of(s.ids.filter ?? "")).rejects.toThrow("Only a coordinator has an order.");
   });
@@ -458,5 +467,272 @@ describe("an order you set", () => {
     await s.move("filter", 1);
     expect(Object.values(JSON.parse(readFileSync(s.file, "utf8")))).toHaveLength(1);
     expect(existsSync(`${s.file}.tmp`)).toBe(false);
+  });
+});
+
+describe("a push in that order", () => {
+  /** Sessions that are done, each with a commit of its own, and the page as it stands then. */
+  async function ready(...names: string[]) {
+    const s = await setup(...names);
+    for (const name of names) {
+      change(s.at(name), { [`src/${name}.ts`]: `${name}\n` });
+      s.sessions().markDone(s.ids[name] ?? "", true);
+    }
+    const page = () => s.order().then(shownIn);
+    return { ...s, page, push: async () => s.landings().push(s.coordinator, await page()) };
+  }
+  /** What the remote has beside `main`: each branch and the commit it is at. */
+  const remote = (origin: string) =>
+    git(origin, "for-each-ref", "--format=%(refname) %(objectname)")
+      .split("\n")
+      .filter((l) => !l.includes("heads/main"));
+  const tip = (cwd: string) => git(cwd, "rev-parse", "HEAD");
+  /** Has the remote refuse a push to `branch`, with those words. */
+  function refuses(origin: string, branch: string, why: string): void {
+    const hook = `#!/bin/sh\nwhile read a b ref; do [ "$ref" = refs/heads/${branch} ] && { echo "${why}" >&2; exit 1; }; done\nexit 0\n`;
+    writeFileSync(join(origin, "hooks", "pre-receive"), hook, { mode: 0o755 });
+  }
+
+  it("sends each session's branch to origin, one after the other, and says when", async () => {
+    const s = await ready("filter", "export", "build");
+    await s.page();
+    await s.move("build", -1);
+    const before = Date.now();
+    await s.push();
+    const names = ["filter", "build", "export"];
+    expect(remote(s.origin).toSorted()).toEqual(names.map((n) => `refs/heads/${n} ${tip(s.at(n))}`).toSorted());
+    expect(s.pushed.mock.calls).toEqual(names.map((n) => [s.ids[n]]));
+    const { rows, pushing } = await s.order();
+    const times = rows.map((row) => row.pushed?.at ?? 0);
+    expect(times).toEqual(times.toSorted((a, b) => a - b));
+    expect(times[0]).toBeGreaterThanOrEqual(before);
+    expect(pushing).toBeUndefined();
+    // The window saw each one's turn.
+    const turns = s.told.map((l) => l.pushing).filter((at, i, all) => at && at !== all[i - 1]);
+    expect(turns).toEqual(names.map((n) => s.ids[n]));
+    // The branch follows the one there, as after `git push -u`.
+    expect(git(s.at("build"), "rev-parse", "--abbrev-ref", "@{upstream}")).toBe("origin/build");
+  });
+
+  it("knows after a quit what it pushed, and that a commit made since isn't", async () => {
+    const s = await ready("filter", "export");
+    await s.push();
+    await s.relaunch();
+    const { rows } = await s.order();
+    expect(rows.map((row) => row.pushed)).toEqual([{ at: expect.any(Number) }, { at: expect.any(Number) }]);
+    // Its pull request was completed and the branch deleted there: still pushed.
+    git(s.web, "push", "-q", "origin", ":export");
+    expect((await s.order()).rows[1]?.pushed).toBeDefined();
+    change(s.at("filter"), { "src/more.ts": "more\n" });
+    expect((await s.order()).rows[0]?.pushed).toBeUndefined();
+  });
+
+  it("knows a branch that was pushed from elsewhere, and doesn't say MoonVane did", async () => {
+    const s = await ready("filter", "export");
+    git(s.at("filter"), "push", "-q", "origin", "filter");
+    expect((await s.order()).rows.map((row) => row.pushed)).toEqual([{ at: null }, undefined]);
+    await s.push();
+    expect(s.pushed.mock.calls).toEqual([[s.ids.export]]);
+  });
+
+  it("stops at the one the remote refuses, says there what it said, and goes on from it on the next press", async () => {
+    const s = await ready("filter", "export", "build");
+    refuses(s.origin, "export", "Exports are frozen");
+    await s.push();
+    expect(remote(s.origin)).toEqual([`refs/heads/filter ${tip(s.at("filter"))}`]);
+    const { rows } = await s.order();
+    expect(rows.map((row) => [Boolean(row.pushed), row.failed ?? ""])).toEqual([
+      [true, ""],
+      [false, expect.stringContaining("Exports are frozen")],
+      [false, ""],
+    ]);
+    expect(s.pushed).toHaveBeenLastCalledWith(s.ids.export, expect.any(Error));
+    rmSync(join(s.origin, "hooks", "pre-receive"));
+    s.pushed.mockClear();
+    await s.push();
+    expect(s.pushed.mock.calls).toEqual([[s.ids.export], [s.ids.build]]);
+    expect(remote(s.origin)).toHaveLength(3);
+    expect((await s.order()).rows.every((row) => row.pushed && row.failed === undefined)).toBe(true);
+  });
+
+  it("never forces: a branch that holds other work there is left as it is", async () => {
+    const s = await ready("filter");
+    git(s.web, "branch", "-q", "theirs", "main");
+    git(s.web, "worktree", "add", "-q", join(root, "theirs"), "theirs");
+    change(join(root, "theirs"), { "src/theirs.ts": "theirs\n" });
+    git(s.web, "push", "-q", "origin", "theirs:filter");
+    git(s.web, "config", "--add", "remote.origin.push", "+refs/heads/*:refs/heads/*");
+    await s.push();
+    expect(remote(s.origin)).toEqual([`refs/heads/filter ${tip(join(root, "theirs"))}`]);
+    // Git's own words, without the folder it ran in.
+    expect((await s.order()).rows[0]?.failed).toMatch(/^To .*rejected/s);
+  });
+
+  it("sends nothing but the branch: no tag, no other branch, and what was committed since the press stays", async () => {
+    const s = await ready("filter");
+    git(s.at("filter"), "tag", "-a", "v1", "-m", "v1");
+    git(s.web, "config", "push.followTags", "true");
+    const seen = tip(s.at("filter"));
+    const pushing = s.push();
+    // As soon as the press was checked: a commit that nobody saw.
+    await vi.waitFor(() => expect(s.told.at(-1)?.pushing).toBe(s.ids.filter), { timeout: 10_000, interval: 1 });
+    change(s.at("filter"), { "src/late.ts": "late\n" });
+    await pushing;
+    expect(remote(s.origin)).toEqual([`refs/heads/filter ${seen}`]);
+    expect((await s.order()).rows[0]?.pushed).toBeUndefined();
+  });
+
+  it("runs no hook of the repository's, which a session can have written", async () => {
+    const s = await ready("filter");
+    writeFileSync(join(s.web, ".git", "hooks", "pre-push"), `#!/bin/sh\ntouch ${root}/ran\nexit 1\n`, { mode: 0o755 });
+    await s.push();
+    expect(remote(s.origin)).toHaveLength(1);
+    expect(existsSync(join(root, "ran"))).toBe(false);
+  });
+
+  it("doesn't push a file that Git LFS keeps, whose content would stay behind", async () => {
+    const s = await ready("filter");
+    change(s.at("filter"), { ".gitattributes": "*.psd filter=lfs\n" });
+    writeFileSync(join(s.at("filter"), "logo.psd"), "pointer\n");
+    git(s.at("filter"), "-c", "filter.lfs.clean=cat", "add", "logo.psd");
+    git(s.at("filter"), "commit", "-q", "-m", "logo");
+    await s.push();
+    expect((await s.order()).rows[0]?.failed).toMatch(/^Git LFS keeps logo.psd/);
+    expect(remote(s.origin)).toEqual([]);
+  });
+
+  it("sends nothing from a worktree where origin has another address than the page's", async () => {
+    const s = await ready("filter");
+    git(root, "clone", "-q", "--bare", s.web, join(root, "elsewhere.git"));
+    git(s.at("filter"), "config", "extensions.worktreeConfig", "true");
+    git(s.at("filter"), "config", "--worktree", "remote.origin.pushurl", join(root, "elsewhere.git"));
+    const before = remote(join(root, "elsewhere.git"));
+    await s.push();
+    expect((await s.order()).rows[0]?.failed).toMatch(/^From its worktree, origin is .*elsewhere.git, which isn't/);
+    expect(remote(join(root, "elsewhere.git"))).toEqual(before);
+    expect(remote(s.origin)).toEqual([]);
+  });
+
+  it("pushes again once origin is another repository", async () => {
+    const s = await ready("filter");
+    await s.push();
+    const other = join(root, "other.git");
+    git(root, "init", "-q", "--bare", other);
+    git(s.web, "remote", "set-url", "origin", other);
+    expect((await s.order()).rows[0]?.pushed).toBeUndefined();
+    await s.push();
+    expect(remote(other)).toHaveLength(1);
+    expect((await s.order()).rows[0]?.pushed).toEqual({ at: expect.any(Number) });
+  });
+
+  it("says so when the push worked and what comes after didn't, and goes on from there", async () => {
+    const s = await ready("filter", "export");
+    writeFileSync(join(s.web, ".git", "config.lock"), "");
+    await s.push();
+    expect((await s.order()).rows).toMatchObject([
+      { pushed: { at: expect.any(Number) }, failed: expect.stringContaining("could not lock config file") },
+      {},
+    ]);
+    expect(remote(s.origin)).toHaveLength(1);
+    rmSync(join(s.web, ".git", "config.lock"));
+    await s.push();
+    expect((await s.order()).rows.every((row) => row.pushed && row.failed === undefined)).toBe(true);
+  });
+
+  it("has ssh ask nothing, with the command you set for it", async () => {
+    const s = await ready("filter");
+    mkdirSync(join(root, "bin"));
+    const ssh = join(root, "bin", "ssh");
+    writeFileSync(ssh, `#!/bin/sh\necho "$@" >> ${root}/asked\necho "Permission denied" >&2\nexit 255\n`, {
+      mode: 0o755,
+    });
+    git(s.web, "config", "core.sshCommand", `${ssh} -i key`);
+    git(s.web, "remote", "set-url", "--push", "origin", "git@git.example.com:shop-web.git");
+    await s.push();
+    expect((await s.order()).rows[0]?.failed).toContain("Permission denied");
+    expect(readFileSync(join(root, "asked"), "utf8")).toMatch(/^-i key -o BatchMode=yes .*git@git.example.com/);
+  });
+
+  it("passes over a session with nothing to push, and names its address without the sign-in in it", async () => {
+    const s = await ready("filter");
+    await s.start("idle");
+    s.sessions().markDone(s.ids.idle ?? "", true);
+    await s.push();
+    expect(remote(s.origin)).toHaveLength(1);
+    git(s.web, "remote", "set-url", "--push", "origin", "https://ada:secret@git.example.com/shop-web.git");
+    expect((await s.order()).to).toBe("https://git.example.com/shop-web.git");
+  });
+
+  describe("is refused, with nothing pushed,", () => {
+    type Ready = Awaited<ReturnType<typeof ready>>;
+    const cases: [string, RegExp, (s: Ready) => unknown][] = [
+      ["while a session isn't done", /^export isn't done/, (s) => s.sessions().markDone(s.ids.export ?? "", false)],
+      ["while a card of one waits", /^export isn't done/, (s) => s.cards.add(s.ids.export ?? "")],
+      ["when one stopped", /^export isn't done/, (s) => s.sessions().stop(s.ids.export ?? "")],
+      [
+        "with a file that isn't committed",
+        /^export has changes that aren't committed/,
+        (s) => change(s.at("export"), { "new.ts": "new\n" }, false),
+      ],
+      [
+        "with a commit you didn't see",
+        /^Something moved since/,
+        (s) => change(s.at("export"), { "src/new.ts": "new\n" }),
+      ],
+      [
+        "in another order than you saw",
+        /^Something moved since/,
+        (s) => s.landings().move(s.coordinator, s.ids.export ?? "", -1),
+      ],
+      ["with a session you didn't see", /^late isn't done/, (s) => s.start("late")],
+      [
+        "to another address than you saw",
+        /^Something moved since/,
+        (s) => git(s.web, "remote", "set-url", "--push", "origin", join(root, "elsewhere.git")),
+      ],
+      ["without an origin", /no remote named origin/, (s) => git(s.web, "remote", "rename", "origin", "upstream")],
+      [
+        "when two would conflict",
+        /^export would conflict in src\/filter.ts|^filter would conflict in src\/filter.ts/,
+        (s) => change(s.at("export"), { "src/filter.ts": "export's\n" }),
+      ],
+      ["with one whose worktree is gone", /^export/, (s) => rmSync(s.at("export"), { recursive: true, force: true })],
+      ["with one on no branch", /^export is on no branch/, (s) => git(s.at("export"), "checkout", "-q", "--detach")],
+      [
+        "with one on a branch that isn't its own",
+        /^export is on release, which isn't the branch MoonVane made for it/,
+        (s) => git(s.at("export"), "checkout", "-q", "-b", "release"),
+      ],
+    ];
+    it.each(cases)("%s", async (_when, why, happens) => {
+      const s = await ready("filter", "export");
+      const shown = await s.page();
+      await happens(s);
+      await expect(s.landings().push(s.coordinator, shown)).rejects.toThrow(why);
+      expect(remote(s.origin)).toEqual([]);
+      expect(s.pushed).not.toHaveBeenCalled();
+      expect((await s.order()).pushing).toBeUndefined();
+    });
+
+    it("from a session on the branch the work lands on", async () => {
+      const s = await ready("filter");
+      git(s.web, "checkout", "-q", "--detach");
+      git(s.at("filter"), "checkout", "-q", "main");
+      change(s.at("filter"), { "src/main.ts": "main\n" });
+      const main = git(s.origin, "rev-parse", "main");
+      await expect(s.push()).rejects.toThrow("MoonVane never pushes to that");
+      expect(git(s.origin, "rev-parse", "main")).toBe(main);
+    });
+
+    it("for any session but a coordinator, and while one runs, which also keeps the order", async () => {
+      const s = await ready("filter", "export");
+      const shown = await s.page();
+      await expect(s.landings().push(s.ids.filter ?? "", shown)).rejects.toThrow("Only a coordinator has an order.");
+      const first = s.landings().push(s.coordinator, shown);
+      await expect(s.landings().push(s.coordinator, shown)).rejects.toThrow("pushing already");
+      await expect(s.move("filter", 1)).rejects.toThrow("pushing in this order now");
+      await first;
+      expect(remote(s.origin)).toHaveLength(2);
+    });
   });
 });

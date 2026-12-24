@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { hostMsgOf, type MainMsg, REPORT_TOOL } from "@moonvane/core/protocol";
+import { type CoordinateCall, hostMsgOf, type MainMsg, REPORT_TOOL } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
@@ -686,6 +686,50 @@ describe("a coordinator's tools", () => {
     expect(sessions.list().map((s) => s.state)).toEqual(["running", "running", "stopped"]);
     expect([...forked.values()]).toEqual(before);
     expect(forked.get(running)?.killed).toBe(false);
+  });
+
+  it("pushes nothing, whatever the coordinator calls, with a session that is done and has commits", async () => {
+    const web = repo("shop-web");
+    const origin = join(root, "origin.git");
+    git(root, "clone", "-q", "--bare", web, origin);
+    git(web, "remote", "add", "origin", origin);
+    const { sessions, coordinators, ask, say } = setup();
+    const id = await coordinators.start(web, PICKS);
+    const tree = join(root, "filter");
+    git(web, "worktree", "add", "-q", "-b", "filter", tree);
+    git(tree, "commit", "-q", "--allow-empty", "-m", "Filter");
+    const its = await sessions.startFor(id, tree, "#4211 Date filter", "Fix it.");
+    sessions.markDone(its, true);
+    const link = sessions.linkOf(its);
+    const refs = () => String(git(origin, "for-each-ref"));
+    const before = refs();
+    const PUSH = "Push it in this order";
+    // One call of each tool there is: a new one doesn't typecheck until it is here.
+    const calls: Record<CoordinateCall["tool"], CoordinateCall> = {
+      list_sessions: { tool: "list_sessions" },
+      read_session: { tool: "read_session", id: link },
+      note_word: { tool: "note_word", quote: PUSH },
+      list_words: { tool: "list_words" },
+      message_session: { tool: "message_session", session: link, text: PUSH, summary: PUSH, word: PUSH },
+      pass_on: { tool: "pass_on", session: link, question: PUSH, why: PUSH, rule: "" },
+      write_note: { tool: "write_note", subject: "Push", line: PUSH, session: link },
+      read_notes: { tool: "read_notes" },
+      start_sessions: {
+        tool: "start_sessions",
+        sessions: [{ name: PUSH, brief: PUSH, branch: "lanes/push", owns: ".", folder: web }],
+      },
+    };
+    // The last waits for you, so its answer never comes here.
+    const { start_sessions, ...answered } = calls;
+    for (const call of Object.values(answered)) await ask(id, call);
+    void coordinators.answer(id, 4, start_sessions);
+    // Nor is a call it made up one that main takes.
+    for (const tool of ["push", "coordinator:push"]) {
+      expect(hostMsgOf({ type: "coordinate", ask: 5, call: { tool, id } })).toBeNull();
+      say(id, { type: "coordinate", ask: 5, call: { tool, id } });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(refs()).toBe(before);
   });
 
   it("reads one session with its last answer, cut when it is long", async () => {

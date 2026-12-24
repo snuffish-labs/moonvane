@@ -24,8 +24,16 @@ export type LandingRow = {
   session: string;
   /** The branch checked out in its worktree; null on a detached HEAD, and when the worktree is gone. */
   branch: string | null;
+  /** The commit it is at, which is what a push sends; null when the worktree is gone or couldn't be read. */
+  tip: string | null;
+  /** That isn't the branch MoonVane made the worktree for, which is the only one it pushes. */
+  strayed?: true;
   /** Null when git couldn't say (`Landing.problem`). */
   why: Why | null;
+  /** `origin` has `tip` on the branch, as last fetched or pushed; `at` when MoonVane pushed it, else null. */
+  pushed?: { at: number | null };
+  /** The last push stopped here, and what git said; with `pushed`, something after its push failed. */
+  failed?: string;
 };
 
 export type Landing = {
@@ -33,11 +41,23 @@ export type Landing = {
   onto: string | null;
   /** You moved a session, so the order is yours. */
   yours: boolean;
+  /** The address `origin` pushes to, without a sign-in; null when there is none. */
+  to: string | null;
   /** In the order to push in. */
   rows: LandingRow[];
+  /** The session whose branch is being pushed now. */
+  pushing?: string;
   /** Why git couldn't tell how they merge: the rows then stand as they were ordered last, else as they started. */
   problem?: string;
 };
+
+/** What stands on the page as you press Push in this order: main pushes nothing when any of it is no longer so. */
+export type Shown = Pick<Landing, "onto" | "to"> & { rows: Pick<LandingRow, "session" | "branch" | "tip">[] };
+
+export const shownIn = ({ onto, to, rows }: Landing): Shown => ({
+  ...{ onto, to },
+  rows: rows.map(({ session, branch, tip }) => ({ session, branch, tip })),
+});
 
 /** The session that goes on with the work of `s` in its worktree: the one the newest handoff there started, else itself. */
 export function goesOnIn<T extends { cwd: string; handoff?: { at: number } }>(s: T, all: readonly T[]): T {
