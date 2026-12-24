@@ -87,6 +87,7 @@ export function nowDoing(call: ToolCall): string {
   if (isProposal(call.name)) return isWriting(call) ? "Writing the briefs" : "Starting the sessions";
   if (/^mcp__(moonvane-coordinator|kladler-phase)__read_notes$/.test(call.name)) return "Reading the notes";
   if (isLook(call.name)) return "Looking at the sessions";
+  if (isPassOn(call.name)) return "Passing the question on";
   if (call.name === REPORT_TOOL) return "Reporting to the coordinator";
   // Only these tools' description says what the call does; an issue tracker's is the whole issue.
   const own = call.name === "Bash" || AGENT_TOOLS.has(call.name) ? text(toolInput(call).description) : undefined;
@@ -176,13 +177,15 @@ export const isProposal = (name: string) => shortName(name) === "start_sessions"
 /** The tool a coordinator writes to a session with. */
 export const isMessage = (name: string) => name === "mcp__moonvane-coordinator__message_session";
 
-/** That tool, and those a coordinator finds your word for it with. */
-export const isUnderWord = (name: string) =>
-  isMessage(name) || /^mcp__moonvane-coordinator__(note_word|list_words)$/.test(name);
+/** That tool, and the one a coordinator notes your word for it with. */
+export const isUnderWord = (name: string) => isMessage(name) || name === "mcp__moonvane-coordinator__note_word";
 
-/** The tools a coordinator looks at its repository's sessions with, and at its notes. */
+/** The tools a coordinator looks at its repository's sessions and at your words with, and at its notes. */
 export const isLook = (name: string) =>
-  /^mcp__moonvane-coordinator__(list_sessions|read_session|read_notes)$/.test(name);
+  /^mcp__moonvane-coordinator__(list_sessions|read_session|list_words|read_notes)$/.test(name);
+
+/** The tool a coordinator leaves a session's question to you with: Needs you and the actions under its turn show that. */
+export const isPassOn = (name: string) => name === "mcp__moonvane-coordinator__pass_on";
 
 /**
  * What a coordinator wrote over the sessions it proposes, as `turnResult` gives a turn's title, while it is the turn's

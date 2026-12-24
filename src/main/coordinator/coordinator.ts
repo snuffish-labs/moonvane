@@ -16,10 +16,12 @@ import {
   type ProposedSession,
   REPORT_TOOL,
   type Report,
+  RULE_CHARS,
   reportOf,
   type SaidBy,
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
+import { waitsForReply } from "../../shared/cards.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
@@ -37,7 +39,7 @@ type CoordinatorsDeps = {
   /** Null until main has made them. */
   sessions: () => Pick<
     Sessions,
-    "list" | "start" | "startFor" | "ensureRunning" | "send" | "say" | "working" | "claudeSession" | "linkOf"
+    "list" | "start" | "startFor" | "ensureRunning" | "send" | "say" | "working" | "claudeSession" | "linkOf" | "passOn"
   > | null;
   /** The name the window shows a session under. */
   nameOf: (id: string) => string;
@@ -114,6 +116,20 @@ const runs = ({ state, stoppedAt }: SessionInfo) => state === "running" && stopp
 
 /** What the message that takes decision `id` back goes to its session as. */
 const backOf = (id: string) => `${id}-back`;
+
+/** On one line and without marks no one sees, which can make a text read as another than it is. */
+const plainLine = (text: string) =>
+  text
+    .replace(/\s+/g, " ")
+    .replace(/[\p{Cc}\p{Cf}]/gu, "")
+    .trim();
+
+/** What a text says without its marks and capitals, which a quote of it may not have kept. */
+const saidIn = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 
 const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -539,6 +555,8 @@ export class Coordinators {
       }
       case "message_session":
         return this.#message(id, repository, other(call.session), call);
+      case "pass_on":
+        return this.#passOn(id, other(call.session), call);
     }
   }
 
@@ -579,6 +597,32 @@ export class Coordinators {
     if (this.#sessions().say(session.id, text, by, decision)) return { decision, at };
     words.undecide(own, decision);
     throw new Error(`${name} isn't running, so it didn't get the message.`);
+  }
+
+  /**
+   * Leaves what `session` asks in its chat to the user, with what coordinator `id` says of it. Nothing goes to the
+   * session, and the rule it suggests is a text for the user: only `addRule` makes one.
+   */
+  #passOn(id: string, session: SessionInfo, call: Call<"pass_on">): { question: string } {
+    const name = this.#deps.nameOf(session.id);
+    if (session.startedBy !== id)
+      throw new Error(`You didn't start ${name}, so what it asks waits for the person already.`);
+    if (session.done) throw new Error(`${name} is marked done, so nothing in it waits for an answer.`);
+    if (!waitsForReply(session))
+      throw new Error(`${name} asks nothing in its chat now, so there is nothing to pass on.`);
+    // You may have answered since it was woken. It may quote the sentences before the question too.
+    if (!saidIn(call.question).endsWith(saidIn(session.asked.question)))
+      throw new Error(`${name} asks something else now: “${session.asked.question}”`);
+    const [why, rule] = [plainLine(call.why), plainLine(call.rule)];
+    if (!why) throw new Error("Say in `why` what no word and no rule covers.");
+    for (const [what, text] of [
+      ["why", why],
+      ["rule", rule],
+    ] as const)
+      if (text.length > RULE_CHARS)
+        throw new Error(`\`${what}\` has at most ${RULE_CHARS} characters, and this one has ${text.length}.`);
+    this.#sessions().passOn(session.id, { why, rule: rule || null });
+    return { question: session.asked.question };
   }
 
   /** Session `id`, when it is a coordinator: no other may use its tools. */

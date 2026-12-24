@@ -5,13 +5,16 @@ import { TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
+import { asksYou } from "../../shared/cards.js";
+import { shortName } from "../../shared/session-name.js";
 import { ChatColumn, type ChatColumnProps } from "../chat/ChatColumn.js";
 import { coordinatorStopped } from "../chat/Stopped.js";
 import { saidBy } from "../chat/said.js";
 import type { TurnWords } from "../chat/TurnState.js";
+import { useWaited } from "../chat/WaitingBand.js";
 import { clockTime } from "../clock.js";
 import { errorText } from "../window/actions.js";
-import { counted } from "../window/sessions.js";
+import { counted, nameOf } from "../window/sessions.js";
 import type { First, SessionViews } from "./session-views.js";
 
 export type StoppableViews = Pick<SessionViews, "subscribe" | "getSnapshot" | "startAgain">;
@@ -132,10 +135,24 @@ export function useStopped(views: StoppableViews, id: string, chat: ChatColumnPr
 /** How a session stands that was told a message of its coordinator's no longer stands: it does nothing more on it. */
 const waitsForWord = (): TurnWords => ({ ring: "idle", title: "Waiting", detail: "for a word from you" });
 
-/** An ordinary session's chat. */
+/** A session's chat. One a coordinator started also says when it waits for your reply, and to whom you write it. */
 export function SessionChat({ views, id, ...chat }: ChatColumnProps & { views: StoppableViews; id: string }) {
+  const info = useSyncExternalStore(views.subscribe, () => views.getSnapshot().find((s) => s.info.id === id)?.info);
+  const asking = info && asksYou(info) ? info : null;
+  const waited = useWaited(asking?.asked.at);
+  const asked = (): TurnWords => ({
+    ...{ ring: "waiting", title: "Asked you" },
+    detail: waited ? `${waited} ago, in the chat` : "in the chat",
+  });
   // What you write while Claude is told so goes into that turn.
   const newest = chat.messages.findLast((m) => m.role === "user");
   const takenBack = newest && saidBy(newest)?.takenBack !== undefined;
-  return <ChatColumn {...useStopped(views, id, chat)} rest={takenBack ? waitsForWord : undefined} />;
+  return (
+    <ChatColumn
+      {...useStopped(views, id, chat)}
+      {...(asking && { placeholder: `Reply to ${shortName(nameOf(asking))}` })}
+      rest={asking ? asked : takenBack ? waitsForWord : undefined}
+      asks={info?.startedBy !== undefined}
+    />
+  );
 }

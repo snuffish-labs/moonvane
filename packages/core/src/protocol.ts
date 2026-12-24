@@ -157,6 +157,8 @@ export type CoordinateCall =
   | { tool: "list_words" }
   /** `word` is the id of something the user typed to it (decision 0078); `summary` tells them of the message in a sentence. */
   | { tool: "message_session"; session: string; text: string; word: string; summary: string }
+  /** Leaves the `question` a session asks in its chat to the user: `why` in a line, and a standing rule it suggests, "" for none. */
+  | { tool: "pass_on"; session: string; question: string; why: string; rule: string }
   /** `session` is the one it learned that from. */
   | { tool: "write_note"; subject: string; line: string; session: string }
   /** The one call that a session a coordinator started makes too. Without a `subject` it asks which there are. */
@@ -353,6 +355,10 @@ const CALLS: { [T in Tool]: (call: Record<string, unknown>) => Extract<Coordinat
   message_session: ({ session, text, word, summary }) =>
     isText(session) && isText(text) && isText(word) && isText(summary)
       ? { tool: "message_session", session, text, word, summary }
+      : null,
+  pass_on: ({ session, question, why, rule }) =>
+    isText(session) && isText(question) && isText(why) && isText(rule)
+      ? { tool: "pass_on", session, question, why, rule }
       : null,
   write_note: ({ subject, line, session }) =>
     isText(subject) && isText(line) && isText(session) ? { tool: "write_note", subject, line, session } : null,
@@ -803,6 +809,9 @@ export function previewDoc(html: string): string {
 
 /** How many of the sessions a coordinator started may be open at a time; one marked done doesn't count. */
 export const OPEN_SESSIONS = 3;
+
+/** The most characters a standing rule may have, and what a coordinator suggests as one: it is one case, not a page of them. */
+export const RULE_CHARS = 200;
 
 /** The image types Claude takes. */
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;

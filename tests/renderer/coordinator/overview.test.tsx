@@ -107,15 +107,25 @@ describe("CoordinatorOverview", () => {
     const over = { state: "stopped" as const };
     show([
       lane("1", { title: "#4211", turns: 4 }, { ring: "waiting", card: question("Include the end date?") }),
-      lane("2", { title: "#4215" }, { ring: "waiting", status: "Surface" }),
+      // A screen that waits is more than the question under it.
+      lane("2", { title: "#4215", asked: { question: "Which one?", at: 1 } }, { ring: "waiting", status: "Surface" }),
       lane("3", { title: "#4216", ...over, error: "killed", exitCode: 1, workLeft: left, turns: 2 }, stopped),
       lane("4", { title: "#4217", ...over, error: "no such folder" }, stopped),
       lane("5", { title: "#4218", ...over }, stopped),
       // Claude Code ended by itself, or doesn't answer, in a process that main still runs.
       lane("6", { title: "#4219" }, stopped),
       lane("7", { title: "#4220" }, { ...stopped, unreachable: true }),
+      lane(
+        "8",
+        {
+          ...{ title: "#4212", asked: { question: "Should I add it?", at: 1 }, turns: 8 },
+          sinceLooked: { added: 120, removed: 14 },
+        } as Partial<SessionInfo>,
+        { ring: "waiting", status: "Asked you" },
+      ),
     ]);
     expect(line("#4211")).toBe("Asks: Include the end date? · 4 turns");
+    expect(line("#4212")).toBe("Asks in its chat: Should I add it? · +120 −14 · 8 turns");
     expect(line("#4215")).toBe("Surface");
     expect(line("#4216")).toBe("The session's process ended · 2 turns · 3 files not committed");
     expect(line("#4217")).toBe("The session didn't start");

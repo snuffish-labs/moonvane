@@ -1,7 +1,7 @@
 // The tabs over a coordinator's view: its conversation, and the pages that take the conversation's and the overview's
 // place. The conversation stays as it is behind them, and takes no keys there.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { sheetOpen } from "../chat/answer-key.js";
 import { windowKey } from "../keys.js";
@@ -23,9 +23,7 @@ export function useCoordinatorTab(
   mac: boolean,
   onWrite: (id: string) => void,
 ) {
-  const [open, setOpen] = useState<{ id: string; tab: CoordinatorTab } | null>(null);
-  /** A rule you began to type, by the coordinator's session: it waits there while you look at something else. */
-  const [drafts, setDrafts] = useState<Readonly<Record<string, string | null>>>({});
+  const [open, setOpen] = useState<{ id: string; tab: CoordinatorTab; draft?: string } | null>(null);
   const id = shown?.info.id;
   // What a start asks of you, such as a folder's trust, is in the conversation.
   const starting = shown?.starting === true;
@@ -46,17 +44,15 @@ export function useCoordinatorTab(
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onPage, id, mac]);
-  const setDraft = useCallback(
-    (text: string | null) => id !== undefined && setDrafts((all) => ({ ...all, [id]: text })),
-    [id],
-  );
   return {
     tab,
     onPage,
     /** Whether the conversation is behind something. */
     covered: covered || onPage,
     show: (next: CoordinatorTab) => setOpen(id === undefined ? null : { id, tab: next }),
-    draft: (id === undefined ? null : drafts[id]) ?? null,
-    setDraft,
+    /** Opens the Rules of `coordinator`, which is shown, at one of its drafts. */
+    showDraft: (coordinator: string, draft: string) => setOpen({ id: coordinator, tab: "Rules", draft }),
+    /** The key of the draft Rules opened at. */
+    draft: tab === "Rules" ? open?.draft : undefined,
   };
 }

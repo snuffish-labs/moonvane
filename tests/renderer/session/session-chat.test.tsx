@@ -140,6 +140,47 @@ describe("the chat of a session that stopped", () => {
   });
 });
 
+describe("the chat of a session that asks in it", () => {
+  const done: TurnInfo = { startedAt: AT, endedAt: AT, end: "done" };
+  const question = "Should I add it?";
+  const asks: UIMessage = { ...claude, id: "q", parts: [{ type: "text", content: `It isn't there. ${question}` }] };
+  const its = { startedBy: "9", title: "#4215 Report export" };
+  const asked = () => ({ question, at: Date.now() - 70_000 });
+  const folded = () => document.querySelector(".kd-fold")?.textContent;
+
+  it("says so under your words and in the message box of a coordinator's session, until it is answered", () => {
+    const { now } = chat({ ...its, asked: asked() }, done, { live: true, draft: "" });
+    expect(state()).toBe("Asked you1 min ago, in the chat");
+    expect(box().placeholder).toBe("Reply to #4215");
+    now({ ...its, asked: { question, at: Date.now() } });
+    expect(state()).toBe("Asked youin the chat");
+    now(its);
+    expect(state()).toMatch(/^Done/);
+    expect(box().placeholder).toBe("Message Claude");
+  });
+
+  it("says nothing of it in a session of your own", () => {
+    const messages = [you("u", { [TURN_FLAG]: done }), asks, you("v", { [TURN_FLAG]: done }), { ...asks, id: "b" }];
+    chat({ asked: asked() }, done, { live: true, messages });
+    expect(state()).toMatch(/^Done/);
+    expect(box().placeholder).toBe("Message Claude");
+    expect(folded()).not.toContain("it asked in the chat");
+  });
+
+  it("says on the folded row of a coordinator's session that the turn ended with a question", () => {
+    const next = you("v", { [TURN_FLAG]: done });
+    chat(its, done, { live: true, messages: [you("u", { [TURN_FLAG]: done }), asks, next, claude] });
+    expect(folded()).toContain(" · it asked in the chat");
+    cleanup();
+    chat(its, done, { live: true, messages: [you("u", { [TURN_FLAG]: done }), claude, next, asks] });
+    expect(folded()).not.toContain("it asked in the chat");
+    cleanup();
+    const cut = { ...done, end: "stopped" } satisfies TurnInfo;
+    chat(its, done, { live: true, messages: [you("u", { [TURN_FLAG]: cut }), asks, next, claude] });
+    expect(folded()).not.toContain("it asked in the chat");
+  });
+});
+
 describe("the chat of a session whose coordinator's message you took back", () => {
   const by = { who: "moonvane", label: "taken back", takenBack: AT };
   const done: TurnInfo = { startedAt: AT, endedAt: AT, end: "done" };

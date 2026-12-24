@@ -92,7 +92,27 @@ export function buildsTrouble(read: Builds): string | null {
 export const buildId = (b: FailedBuild) => `build:${b.organization}/${b.project}/${b.id}/${b.finished}`;
 
 /** A question Claude asked as plain text in a session's chat, which waits for a message to that session (decision 0064). */
-export type AskedInChat = ChatQuestion & { sessionId: string };
+export type AskedInChat = ChatAsk & { sessionId: string };
+
+/** What a session asks in its chat, and once its coordinator left that to you, what the coordinator says of it. */
+export type ChatAsk = ChatQuestion & { passedOn?: PassedOn };
+
+/** The question a coordinator left to you, why it may not answer it, and a standing rule it suggests; null for none. */
+export type PassedOn = { question: string; why: string; rule: string | null };
+
+/** Whether a session waits for your reply in its chat: it can take one, and isn't marked done, as with a polite last "Anything else?". */
+export const waitsForReply = <S extends { state: string; stoppedAt?: number; done?: true; asked?: ChatAsk }>(
+  s: S,
+): s is S & { asked: ChatAsk } =>
+  s.asked !== undefined && s.state === "running" && s.stoppedAt === undefined && s.done !== true;
+
+/**
+ * Whether a session a coordinator started waits for your reply. Only these say so in their row and chat: the plain rule
+ * can be wrong, and an ordinary session's chat is one you are in (decision 0064).
+ */
+export const asksYou = <S extends Parameters<typeof waitsForReply>[0] & { startedBy?: string }>(
+  s: S,
+): s is S & { asked: ChatAsk } => s.startedBy !== undefined && waitsForReply(s);
 
 /** A push to the pull request a review session is for, which waits for you to open the session. */
 export type WaitingPush = { sessionId: string; name: string; push: ReviewPush };

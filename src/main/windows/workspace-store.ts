@@ -6,6 +6,7 @@ import { sessionItemOf } from "@moonvane/azure-devops";
 import type { ReviewPush } from "@moonvane/azure-devops/protocol";
 import { SESSION_ID } from "@moonvane/core/history";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import type { PassedOn } from "../../shared/cards.js";
 import {
   activate,
   counter,
@@ -284,6 +285,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     wakes = 0,
     link = null,
     lookedAt = null,
+    passedOn = null,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -317,6 +319,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     // Files written before a coordinator's links kept across launches have none.
     link: textOf(link, "link is not text", file),
     lookedAt: lookedAtOf(lookedAt, file),
+    passedOn: passedOnOf(passedOn, file),
   };
 }
 
@@ -339,6 +342,15 @@ function ranOf(
 function lookedAtOf(value: unknown, file: string): number | null {
   if (value !== null && typeof value !== "number") throw new Error(`${file}: a session's lookedAt is not a time`);
   return value;
+}
+
+/** The question a session's coordinator passed on; files written before it could, and every other session, have none. */
+function passedOnOf(value: unknown, file: string): PassedOn | null {
+  if (value === null) return null;
+  const { question, why, rule } = isObject(value) ? value : {};
+  if (typeof question !== "string" || typeof why !== "string" || (rule !== null && typeof rule !== "string"))
+    throw new Error(`${file}: a session's passedOn is not a question that was passed on`);
+  return { question, why, rule };
 }
 
 /** What a coordinator's sessions start with; files written before coordinators, and every other session, have none. */
