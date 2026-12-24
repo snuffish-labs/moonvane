@@ -22,6 +22,7 @@ import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { backToCode, goToTop, inCode, isSelecting, land, letGo, useCursor } from "../review/code-field.js";
 import { commentsByFile, lastLine, linesOf, placeKey, type Spot, suggestionOf } from "../review/comments.js";
+import { useFileFilter } from "../review/FileFilter.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { ReviewBody } from "../review/panels.js";
 import {
@@ -45,11 +46,12 @@ import { ageOf } from "../window/sessions.js";
 import { useAskLines } from "./AskLines.js";
 import { Avatar } from "./Avatar.js";
 import { type Asked, useAsked } from "./asked.js";
-import { Chapters, LensSwitch, useChapters } from "./Chapters.js";
+import { Chapters, LensSwitch, useChapterInView, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
 import { draftsKey, type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { useFileOrder } from "./file-order.js";
+import { useFilterKey } from "./filter-key.js";
 import { type Place, useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
 import { useMotions } from "./motions.js";
@@ -81,6 +83,9 @@ const isTreeKey = (e: KeyboardEvent) =>
 // Some layouts (Swedish, German) type \ with ⌥ or ⇧, so with ⌘ held those may come along; the key's place counts too.
 const isRailKey = (e: KeyboardEvent) =>
   (e.metaKey || e.ctrlKey) && (e.key === "\\" || (e.code === "Backslash" && !e.altKey && !e.shiftKey));
+
+/** A key alone, not typed in the file list's filter: there V is text, and Esc leaves it as it leaves every text field. */
+const isPlain = (e: KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typing(e.target));
 
 /** Why Files has no such file, for a link to one. `stale` while it still shows other pushes than those asked for. */
 const notShown = (state: string, stale: boolean, range: PushRange | null) => {
@@ -545,6 +550,7 @@ export function PullReview({
   const { lens } = lensOf;
   const order = useFileOrder(root, lensOf.listed, suggestedOf(pull));
   const listed = order.files;
+  const filter = useFileFilter(listed);
   const peek = usePeek({
     root,
     pull: { organization, repositoryId, id },
@@ -565,6 +571,10 @@ export function PullReview({
   });
   // In a narrow review there is no room beside the diffs, and the rail isn't shown.
   const rail = useRail(listed, narrow);
+  useChapterInView({
+    ...{ chapters, lens, root, open: lensOf.setAt },
+    inView: { file: rail.current, restart: rail.restart },
+  });
   const checks = useChecks(key, setDraftError);
   useEffect(() => {
     if (tab !== "files" || lens !== "files" || jumping === null) return;
@@ -732,6 +742,11 @@ export function PullReview({
       lensOf.setLens("files");
     },
   });
+  const filterKey = useFilterKey(root, { tab, lens }, () => {
+    zen.leave();
+    setTreeHidden(false);
+    narrow.setWalkOpen(narrow.narrow);
+  });
   // V: as in a session's review, the file the focus is in, else the first one not viewed yet. Escape: the inbox.
   const withMod = [
     // Not from a text field, whose box would unmount with what was typed in it.
@@ -746,6 +761,7 @@ export function PullReview({
     { is: isPostKey, act: () => setPosting({ vote: null }) },
     { is: isRailKey, act: asks.toggleRail },
     ...asks.keys,
+    filterKey,
   ];
   const onKeyDown = (e: KeyboardEvent) => {
     const act = withMod.find((k) => k.is(e))?.act;
@@ -755,7 +771,7 @@ export function PullReview({
       return;
     }
     if (lensOf.onKey(e)) return;
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (!isPlain(e)) return;
     if (e.key === "Escape") {
       e.preventDefault();
       onBack();
@@ -834,6 +850,8 @@ export function PullReview({
     <Walkthrough
       pull={pull}
       files={listed}
+      filter={filter}
+      here={rail.current?.path}
       chapters={order.chapters}
       onFolders={order.onFolders}
       turned={order.turned}
@@ -1044,6 +1062,7 @@ export function PullReview({
             )}
             <WithRuler file={rail.current} notes={rulerNotes} whole={rail.whole}>
               <section
+                ref={rail.onShown}
                 className="kd-review-diffs"
                 aria-label="Diffs"
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus to scroll by keys.

@@ -53,6 +53,7 @@ const others = {
   onOpenHandoff: vi.fn(),
   askPhase: vi.fn(),
   onWriteHandoff: vi.fn(),
+  onReviewPlan: vi.fn(),
   onStop: vi.fn(),
   watchPhases: () => () => {},
   follow: { watch: () => () => {}, link: vi.fn(), move: vi.fn(), answer: vi.fn() },

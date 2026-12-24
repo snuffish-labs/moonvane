@@ -27,12 +27,14 @@ const show = (f: FileDiff, look: Look = {}) =>
   render(
     <FileTree
       rows={rowsOf([f], null, null)}
+      here={undefined}
       onTurn={vi.fn()}
       isViewed={() => false}
       isChanged={() => false}
       onToggleViewed={vi.fn()}
       onPick={vi.fn()}
       comments={new Map()}
+      query=""
       {...look}
     />,
   );

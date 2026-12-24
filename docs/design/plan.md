@@ -1368,6 +1368,9 @@ to a running plan: Claude drafts the phases, you edit them, and phase 1 starts. 
 - ✓ **PN7.** One place for each thing in the plan strip and the Plan pane, drawn the same way in both, board `I-Plan`
   ([#1406](https://github.com/snuffish-labs/moonvane/issues/1406)).
 
+- ✓ **PN8.** After the last phase the card says the plan is done and leads to the review, board `CT-state-plan-done`
+  ([#1416](https://github.com/snuffish-labs/moonvane/issues/1416)).
+
 ## DX · Diffs that read like an editor
 
 A review's diff gets more contrast between the code and what surrounds it, and a read-only text cursor with the
@@ -1417,7 +1420,7 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - ✓ **FT2.** The row: the status ring, fixed columns and names cut in the middle, boards `FT-states` and `FT-narrow`
   ([#1392](https://github.com/snuffish-labs/moonvane/issues/1392)).
 
-- **FT3.** The file in view is marked and followed, board `FT-session`
+- ✓ **FT3.** The file in view is marked and followed, board `FT-session`
   ([#1393](https://github.com/snuffish-labs/moonvane/issues/1393)).
 
 - **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
@@ -1426,7 +1429,7 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - **FT5.** The arrow keys, board `FT-folded`
   ([#1395](https://github.com/snuffish-labs/moonvane/issues/1395)).
 
-- **FT6.** A filter by name in both reviews, boards `FT-filter` and `FT-no-match`
+- ✓ **FT6.** A filter by name in both reviews, boards `FT-filter` and `FT-no-match`
   ([#1396](https://github.com/snuffish-labs/moonvane/issues/1396)).
 
 - **FT7.** The line that names the folders scrolled away, board `FT-scrolled`
@@ -1494,6 +1497,21 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 
 - **CO16.** The guide page and its pictures
   ([#1350](https://github.com/snuffish-labs/moonvane/issues/1350)).
+
+## WL · The workspaces list
+
+Asked for by Snuffish on 2026-12-24: sort the sidebar's workspaces by recent activity, and with it tell same-named ones
+apart, keep those that need you at the top and pin the ones you always want. Tracked in
+[#1425](https://github.com/snuffish-labs/moonvane/issues/1425).
+
+- ✓ **WL1.** A session that comes back with a conversation is named after it at once, not after its folder until the
+  next turn ([#1426](https://github.com/snuffish-labs/moonvane/issues/1426)).
+
+- **WL2.** Sort by recent activity, from the list's heading
+  ([#1427](https://github.com/snuffish-labs/moonvane/issues/1427)).
+
+- **WL3.** Workspaces that need you at the top, and pins
+  ([#1428](https://github.com/snuffish-labs/moonvane/issues/1428)).
 
 ## Docs
 

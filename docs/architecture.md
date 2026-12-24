@@ -283,7 +283,9 @@ side. Session ids start again at 1 each launch, so `open-sessions.json` names a 
 in the same file's list, written in the same rename; a launch maps each place to the id the session came back under.
 
 **Names.** A session's row is named after its task: main reads its Claude Code title, summary or first prompt
-(core's `sessionTitle`) once the host names the session, and again after each turn. A name the user gave wins.
+(core's `sessionTitle`) once the host names the session, and again after each turn. A session that goes on with a
+conversation is named when it is ready, since its host names it only at the next turn (`SessionNames`,
+`src/main/sessions/session-names.ts`). A name the user gave wins.
 
 **Work left.** `WorkLeft` (`src/main/sessions/work-left.ts`) reads the files not committed and the commits not pushed in
 each session's folder, once for sessions that share one, and `Sessions.noteWorkLeft` puts them on the list for the row.
