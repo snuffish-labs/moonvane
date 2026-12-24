@@ -42,6 +42,7 @@ do.
 | Mocha, Latte | The dark and the light theme of Mocka, MoonVane's look ([DESIGN.md](../DESIGN.md)). |
 | Needs you | The queue of everything that waits on you, from every session: questions, approvals and screens to review. |
 | New plan sheet | The sheet, opened from home or a session, where Claude drafts a plan from a goal, or you write it by hand, then save it or start its phase 1. The plan is a new file in the folder's `docs/plans/`, out of git ([decision 0069](decisions/0069-where-written-plans-are-kept.md)). |
+| New worktree | New session's choice (⌘T) that starts the session in a worktree of its own, on a new branch named after your message ([decision 1601](decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)). |
 | Normal mode | Focus is not in a text field, so single keys act instead of being typed. The status bar says which mode the keys are in, and VISUAL while code is selected in a review. |
 | Notes | What the sessions of a repository learned, a line each, kept by its coordinator for the sessions it starts later. They order nothing ([decision 0083](decisions/0083-what-a-session-learned-is-a-note.md)). |
 | Overview | A coordinator's sessions in groups and the figures of its work, where a session's stage stands. MoonVane builds it from what it already knows, so it costs no tokens. A pull request's *Overview* is a tab of its review. |
@@ -91,5 +92,6 @@ do.
 | Works in | The strip over a coordinator, in the plan strip's place: each folder it works in, with its branch, remote and how many worktrees its sessions have there. Add a folder has it work in one more repository ([decision 0093](decisions/0093-a-coordinator-works-in-several-repositories.md)). |
 | Wake | A message MoonVane sends a coordinator by itself, with what happened in the sessions it started. Besides a message of yours it is the only thing that gives a coordinator a turn ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). |
 | Workspace | One row of the sidebar: a layout of panes, side by side or one above the other, each a stack of session tabs. One session alone is a workspace too. Kept across launches ([decision 0026](decisions/0026-workspaces.md)). |
+| Worktree | A second checkout of a repository, with its own folder and branch and the same history. MoonVane keeps those it makes in the profile, and never removes one you made ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). |
 | Your PR | The author view of a pull request you opened: the reviewers' threads, each with a next step, and the reviewers' votes. |
 | Your side | The part of the chat on your colour: your words with how the turn went under them, and the message box. The rest is Claude's side. |

@@ -1698,6 +1698,39 @@ on it is one lane, in order.
 
 - **CL10.** Picture cloud sessions in the guide ([#1559](https://github.com/snuffish-labs/moonvane/issues/1559)).
 
+## WT · Sessions in their own worktree
+
+Several sessions in one repository without sharing files and a branch: New worktree on New session, a setting per
+project, and a suggestion when another session works in the folder. Asked for by Snuffish on 2026-12-24; what each part
+does is in [decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md), and the tracking issue is
+[#1591](https://github.com/snuffish-labs/moonvane/issues/1591). One lane, in order, landing as three pull requests: WT2
+and WT3, then WT4 to WT6, then WT7 and WT8. WT4 waits for
+the picker that holds where a session runs, which Snuffish picked on 2026-12-24.
+
+- **WT1.** The decision, this plan and the boards `WT-*`. Left: New session's boards, on that picker
+  ([#1592](https://github.com/snuffish-labs/moonvane/issues/1592)).
+
+- **WT2.** A worktree for any session: its branch's name, its base, a subfolder, and why one can't be made
+  ([#1593](https://github.com/snuffish-labs/moonvane/issues/1593)).
+
+- **WT3.** The row, the title bar and Review say which worktree, board `WT-session`
+  ([#1594](https://github.com/snuffish-labs/moonvane/issues/1594)).
+
+- **WT4.** New worktree on New session (⌘T), and what it says won't come along
+  ([#1595](https://github.com/snuffish-labs/moonvane/issues/1595)).
+
+- **WT5.** Suggest a worktree when another session works in the folder
+  ([#1596](https://github.com/snuffish-labs/moonvane/issues/1596)).
+
+- **WT6.** Always start in a new worktree, per project, board `WT-setting`
+  ([#1597](https://github.com/snuffish-labs/moonvane/issues/1597)).
+
+- **WT7.** Bring the ignored files the repository names in `.worktreeinclude`
+  ([#1598](https://github.com/snuffish-labs/moonvane/issues/1598)).
+
+- **WT8.** The guide page, and two sessions on one file tested end to end
+  ([#1599](https://github.com/snuffish-labs/moonvane/issues/1599)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -1821,6 +1854,10 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 
 - **A coordinator's sessions in the cloud:** it proposes where each session runs and lands their branches, after
   [#1333](https://github.com/snuffish-labs/moonvane/issues/1333).
+
+- **More for sessions in a worktree** ([decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)): start
+  from the latest `main` in place of the folder's HEAD, run a plan's phases in a worktree, and one press that switches
+  your folder to an archived session's branch.
 
 ## Open questions
 
