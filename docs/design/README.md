@@ -146,7 +146,7 @@ Each item is a view, its canvas board, then what it must do. Canvas board names 
 
 - **Azure DevOps:** only mentions, failed builds on your branches and review requests reach Needs you. Card drags and edits save to DevOps with your own sign-in. Claude never changes a work item without asking; when a session's PR opens or is merged, MoonVane offers to link it to the work item and move its tasks (boards *follow-opened* and *follow-merged*): a card over the session's message box with a tick for each change, Send and Not now. It shows in that session only, not in Needs you.
 
-- **Breakpoints:** 1200px and up is the full window; 960–1199 moves the inspector into a sheet; below 960 the sidebar is always a rail and split is off.
+- **Breakpoints:** 1200px and up is the full window; 960–1199 moves the inspector into a sheet; below 960 the sidebar is always a rail and split is off. The session's name stays whole in the title bar down to 640px, unless it is a long one: under 1200px the ⌘K search leaves the middle and shrinks, down to its icon and key, then the folder does, and under 720px "MoonVane" goes.
 
 - **Contrast:** never put `--fg-3` on `--surface-high`; use `--fg-2`. Recheck Latte pairs on every colour change.
 

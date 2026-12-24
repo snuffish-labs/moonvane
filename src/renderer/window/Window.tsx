@@ -730,10 +730,12 @@ function Breadcrumb(props: {
     <nav className="kd-crumb" aria-label="Where you are">
       {shown && <StatusRing state={shown.ring} size={14} />}
       {selected === NEEDS_YOU && <StatusRing state={waiting > 0 ? "waiting" : "done"} size={14} />}
-      <span className="kd-crumb-place" data-own={own !== undefined || undefined}>
-        {placeOf(selected, shown)}
+      <span className="kd-crumb-path">
+        <span className="kd-crumb-place" data-own={own !== undefined || undefined}>
+          {placeOf(selected, shown)}
+        </span>
+        <span aria-hidden="true">/</span>
       </span>
-      <span aria-hidden="true">/</span>
       {over ? (
         <button type="button" className="kd-crumb-back" onClick={() => onReview(false)}>
           {shown?.name}
