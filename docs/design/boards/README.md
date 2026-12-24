@@ -30,6 +30,9 @@ The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://clau
 1440×900 in both themes ([#1406](https://github.com/snuffish-labs/moonvane/issues/1406)). It wins over the strip and the
 pane on `I-Phase`, `I-Handoff`, `I-Next`, `CT-phase` and `PN-running-here`, which are older; the rest of those boards holds.
 
+`CT-state-plan-done` is `CT-state-phase` with the card of a finished plan drawn over it by hand
+([#1416](https://github.com/snuffish-labs/moonvane/issues/1416)).
+
 `AW-asked` is board *5A* of the [While you're away canvas](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp), at 440×396 and
 twice the pixels: a sketch of the group alone, so the build beside it is the whole window.
 
