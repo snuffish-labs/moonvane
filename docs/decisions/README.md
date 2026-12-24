@@ -85,7 +85,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0080. The plan strip says where you are, and the Plan pane lists the phases](0080-the-strip-says-where-the-pane-lists.md) | Accepted | 2026-12-23 |
 | [0073. MoonVane can say something to a session, and the chat shows who spoke](0073-moonvane-can-say-something-to-a-session.md) | Accepted | 2026-12-23 |
 | [0077. MoonVane wakes a coordinator with facts, and an approval's command isn't one](0077-moonvane-wakes-a-coordinator-with-facts.md) | Accepted | 2026-12-23 |
-| [0078. A pull request's chapters stand beside its file tree, not in a view of their own](0078-chapters-stand-beside-the-tree.md) | Accepted | 2026-12-24 |
+| [0081. A pull request's chapters stand beside its file tree, not in a view of their own](0081-chapters-stand-beside-the-tree.md) | Accepted | 2026-12-24 |
 
 ## Adding a record
 

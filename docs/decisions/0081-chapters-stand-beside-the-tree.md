@@ -1,4 +1,4 @@
-# 0078. A pull request's chapters stand beside its file tree, not in a view of their own
+# 0081. A pull request's chapters stand beside its file tree, not in a view of their own
 
 - **Status:** Accepted
 - **Date:** 2026-12-24

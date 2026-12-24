@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-21
-- **Amended by:** [0078. A pull request's chapters stand beside its file tree](0078-chapters-stand-beside-the-tree.md)
+- **Amended by:** [0081. A pull request's chapters stand beside its file tree](0081-chapters-stand-beside-the-tree.md)
 
 ## Context
 
