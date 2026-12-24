@@ -10,6 +10,7 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { Decided } from "../../src/shared/decided.js";
+import { FOUND_CONFLICT } from "../../src/shared/forecast.js";
 import type { LandingRow, Why } from "../../src/shared/landing.js";
 import type { Rules } from "../../src/shared/rules.js";
 import type { BridgeData } from "./bridge.js";
@@ -471,7 +472,7 @@ function untilItEnded(): UIMessage[] {
     asked("yes", "Yes, add it. Pin the version.", done(clockAt(12, 44), 38)),
     answer("pinned", "The PDF library is added and pinned.", 5, 5),
     asked("rebase", "Rebase on lanes/4220-upgrade before you go on. #4220 goes first.", last, {
-      ...{ who: "coordinator", label: "your answer at 13:22" },
+      ...{ who: "coordinator", label: "your answer", answered: clockAt(13, 22) },
     }),
     {
       ...{ id: "rebasing", role: "assistant" },
@@ -485,6 +486,90 @@ function untilItEnded(): UIMessage[] {
       ],
     },
   ];
+}
+
+/** The merge forecast found at 13:20 what #4215 and #4220 changed in the same lines, after you started the coordinator again. */
+const CONFLICT: Wake = {
+  ...{ at: clockAt(13, 20), headline: FOUND_CONFLICT, more: 0 },
+  text: "13:20 [#4215 Report export](session:3b60ae15) and [#4220 Dependency upgrade](session:c81d07f2) would conflict if both were merged now, in “package.json”",
+  answer: "#4215 and #4220 would conflict.",
+};
+
+/** The coordinator's conversation to then, with `later` wakes after it. */
+function withConflict(...later: Wake[]): UIMessage[] {
+  const again = { at: clockAt(13, 6), error: OVERLOADED, tries: 3 };
+  const by = { who: "moonvane", label: "wake", wake: wakeOf(CONFLICT), again };
+  const [found, ...rest] = conversation([CONFLICT, ...later]).slice(2);
+  if (!found) return untilItStopped();
+  return [...untilItStopped(), { ...found, metadata: { ...found.metadata, [SAID_FLAG]: by } }, ...rest];
+}
+
+/** What it asks you about that. */
+const manifest: QuestionCard = {
+  ...{ id: "manifest", kind: "question", coordinator: true },
+  questions: [
+    {
+      ...{ question: "Both changed the manifest. Which one rebases on the other?", header: "Manifest" },
+      multiSelect: false,
+      options: [
+        {
+          label: "#4220 first, #4215 rebases",
+          description: "The upgrade lands as it is. #4215 adds its PDF library on top.",
+        },
+        { label: "#4215 first, #4220 rebases", description: "#4220 runs its upgrade again over the new library." },
+        { label: "Leave both", description: "Neither changes. You sort it out when they land." },
+      ],
+    },
+  ],
+};
+
+/** The coordinator asks which of the two gives way (board CO-conflict). #4215 starts to work once the page has it say so. */
+export function asksWhichFirst(): BridgeData {
+  const before = briefedSessions();
+  const clash = (session: string) => ({ wouldConflict: [{ session, files: ["package.json"] }] });
+  // It waits in the middle of that turn, so without the turn's end and its answer.
+  const wake = withConflict()
+    .slice(-2, -1)
+    .map((m) => ({ ...m, metadata: { ...m.metadata, [TURN_FLAG]: { startedAt: CONFLICT.at } } }));
+  const asking: UIMessage = {
+    ...{ id: "which-first", role: "assistant" },
+    parts: [
+      {
+        type: "text",
+        content: `#4215 and #4220 would conflict. Which gives way?
+
+#4215 added the PDF library to the manifest, and #4220's upgrade changed the same lines. You gave an order for #4211, and none for these two. Both keep working until you answer.`,
+      },
+      {
+        ...{ type: "tool-call", id: "ask", name: "mcp__moonvane-coordinator__ask_user", arguments: "" },
+        ...{ input: {}, state: "input-complete" },
+      },
+    ],
+  };
+  return {
+    ...before,
+    sessions: changed(before, {
+      "2": { tokens: 52_000, wakes: 17 },
+      "3": { task: "Writing tests", turns: 6, sinceLooked: { added: 84, removed: 31, turns: 3, at: now } },
+      "4": {
+        ...{ task: "Adding the PDF library", turns: 11, ...clash("5") },
+        sinceLooked: { added: 164, removed: 14, turns: 8, at: now },
+      },
+      "5": { ...upgradeDone, ...clash("4") },
+    }),
+    waiting: [{ sessionId: "2", card: manifest, since: CONFLICT.at }],
+    said: {
+      ...before.said,
+      "2": [
+        {
+          ...{ ...loginHello, ...coordinatorHello(63), busy: true, cards: [manifest] },
+          messages: [...untilItStopped(), ...wake, asking],
+        },
+      ],
+      "4": [restingHello("4", 63)],
+      "5": [restingHello("5", 63)],
+    },
+  };
 }
 
 /** #4215's process ended at 13:45, which woke the coordinator (boards CO-session-stopped and CO-session-ended). */
@@ -501,12 +586,6 @@ export function sessionStopped(): BridgeData {
 - [#4211 Date filter](session:9f2c41d7) is done. Tests ran after the last edit, 321 passed.
   ↑ 3 commits not pushed`,
   );
-  const conflict: Wake = {
-    ...{ at: clockAt(13, 20), headline: "the merge forecast found a conflict", more: 0 },
-    ...{ text: "13:20 #4215 and #4220 would conflict in package.json.", answer: "#4215 and #4220 would conflict." },
-  };
-  const again = { at: clockAt(13, 6), error: OVERLOADED, tries: 3 };
-  const later = conversation([conflict, stopped]).slice(2);
   return {
     ...before,
     sessions: changed(before, {
@@ -526,20 +605,7 @@ export function sessionStopped(): BridgeData {
       "2": [
         {
           ...{ ...loginHello, ...coordinatorHello(71) },
-          messages: [
-            ...untilItStopped(),
-            ...later.map((m, i) =>
-              i === 0
-                ? {
-                    ...m,
-                    metadata: {
-                      ...m.metadata,
-                      [SAID_FLAG]: { who: "moonvane", label: "wake", wake: wakeOf(conflict), again },
-                    },
-                  }
-                : m,
-            ),
-          ],
+          messages: withConflict(stopped),
         },
       ],
       "3": [restingHello("3", 71)],
@@ -689,7 +755,7 @@ const EARLIER: Earlier[] = [
   },
   {
     words: "Rebase on lanes/4220-upgrade before you go on. #4220 goes first.",
-    ...{ by: { who: "coordinator", label: "your answer at 13:22" }, answer: "" },
+    ...{ by: { who: "coordinator", label: "your answer", answered: clockAt(13, 22) }, answer: "" },
     ...{ steps: 8, files: 7, minutes: 1, at: clockAt(13, 22) },
   },
   {

@@ -73,8 +73,12 @@ function Words({ words, now }: { words: readonly WordOfYours[]; now: number }) {
       {words.length === 0 && (
         <Empty icon="message-square">None yet. A word you give in the conversation shows up here.</Empty>
       )}
-      {words.map(({ id, quote, saidAt, used, takenBack }) => (
-        <Row key={id} title={`“${quote}”`} subtitle={`from your message at ${clockTime(saidAt, now)}`}>
+      {words.map(({ id, quote, saidAt, used, takenBack, answer }) => (
+        <Row
+          key={id}
+          title={`“${quote}”`}
+          subtitle={`from your ${answer ? "answer" : "message"} at ${clockTime(saidAt, now)}`}
+        >
           {takenBack ? <Badge tone="warn">taken back</Badge> : <Badge>{usedWords(used, "not used yet")}</Badge>}
         </Row>
       ))}

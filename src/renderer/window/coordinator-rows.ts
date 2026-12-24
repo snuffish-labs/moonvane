@@ -24,7 +24,10 @@ interface CoordinatorNow {
     toPush?: boolean;
     pullOpen?: boolean;
     stopped?: boolean;
+    conflicts?: boolean;
   })[];
+  /** It has a question of its own for you, on a card. */
+  asks?: boolean;
 }
 
 /**
@@ -36,6 +39,7 @@ export function coordinatorStatus({
   own,
   proposes,
   its,
+  asks = false,
 }: CoordinatorNow): Pick<SessionEntry, "ring" | "status" | "age"> {
   // The window keeps the cards of a process that ended, so before its proposal.
   if (own.status === "Stopped") {
@@ -45,6 +49,8 @@ export function coordinatorStatus({
   }
   if (own.stopped) return own;
   if (proposes !== null) return { ring: "waiting", status: `Proposes ${sessionCount(proposes)}` };
+  const conflicts = its.filter((s) => s.conflicts).length;
+  if (asks && conflicts > 0) return { ring: "waiting", status: `${conflicts} would conflict · asks you` };
   if (its.length === 0 || own.ring === "waiting") return own;
   return itsStatus(its, own.ring === "working");
 }
@@ -110,11 +116,11 @@ const ringIn = (row: SessionEntry, info: SessionSnapshot["info"]): SessionEntry[
 /** The rows with each coordinator's saying how its sessions do, and each session it started saying where it works. */
 export function coordinatorRows(
   rows: readonly SessionEntry[],
-  sessions: readonly Pick<SessionSnapshot, "info" | "proposes">[],
+  sessions: readonly Pick<SessionSnapshot, "info" | "proposes" | "card">[],
 ): SessionEntry[] {
   const byId = new Map(sessions.map((s) => [s.info.id, s]));
   return rows.map((row) => {
-    const { info, proposes = null } = byId.get(row.id) ?? {};
+    const { info, proposes = null, card } = byId.get(row.id) ?? {};
     const home = info?.startedBy === undefined ? undefined : byId.get(info.startedBy)?.info.cwd;
     if (info && home !== undefined) return startedRow(row, home, info);
     if (!info || !row.coordinator) return row;
@@ -130,12 +136,16 @@ export function coordinatorRows(
               ring: ringIn(other, byId.get(id)?.info ?? started),
               ...{ stopped, pushed: started.branch?.pushed, toPush: Boolean(byId.get(id)?.info.workLeft?.commits) },
               pullOpen: started.pullOpen === true,
+              conflicts: started.wouldConflict !== undefined,
             },
           ]
         : [];
     });
     const { age: _, ...rest } = row;
-    const { ring, status, age } = coordinatorStatus({ own: { ...row, ring: ringIn(row, info) }, proposes, its });
+    const { ring, status, age } = coordinatorStatus({
+      ...{ own: { ...row, ring: ringIn(row, info) }, proposes, its },
+      asks: card?.kind === "question",
+    });
     return { ...rest, ring, status, ...(age === undefined ? {} : { age }) };
   });
 }

@@ -87,6 +87,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0084. The order to land a coordinator's sessions in comes from git, and a push doesn't hold their done mark](0084-the-order-to-land-in-comes-from-git.md) | Accepted | 2026-12-24 |
 | [0083. What a session learned is kept as a note, which orders nothing](0083-what-a-session-learned-is-a-note.md) | Accepted | 2026-12-24 |
 | [0091. An archived session's worktree goes when nothing in it would be lost, and comes back with the session](0091-an-archived-sessions-worktree-goes.md) | Accepted | 2026-12-24 |
+| [0086. A coordinator hears of a conflict, asks you which gives way, and your answer is a word](0086-a-coordinator-asks-and-your-answer-is-a-word.md) | Accepted | 2026-12-24 |
 | [0088. MoonVane pushes a coordinator's sessions and opens their pull requests on your press, and on nothing else](0088-moonvane-pushes-on-your-press.md) | Accepted | 2026-12-24 |
 | [0073. MoonVane can say something to a session, and the chat shows who spoke](0073-moonvane-can-say-something-to-a-session.md) | Accepted | 2026-12-23 |
 | [0077. MoonVane wakes a coordinator with facts, and an approval's command isn't one](0077-moonvane-wakes-a-coordinator-with-facts.md) | Accepted | 2026-12-23 |

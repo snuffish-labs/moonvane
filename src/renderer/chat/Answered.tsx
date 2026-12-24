@@ -6,6 +6,15 @@ import { type ToolCall, toolInput } from "./turn.js";
 const AFTER_ANSWER =
   /"[^\w"]{0,3}(?:selected preview:|(?:user )?notes:|You can now continue|Read the answers carefully)/;
 
+/** Your answer to a question of a coordinator's own, as main's result says it; "" until you gave one. */
+export function ownAnswerIn(result: string): string {
+  // The result can be JSON in a JSON string, so its quotes can be escaped, twice over for one in the answer.
+  const [, answer = ""] = /"answer\\?":\\?"(.*)$/s.exec(result) ?? [];
+  const [head = "", ...cut] = answer.split("\n…\n");
+  const whole = cut.length > 0 ? `${head}…` : head.replace(/\\?"\}"?$/, "");
+  return whole.replace(/\\+"/g, '"').replace(/\\+/g, "\\");
+}
+
 /**
  * Your answers to an AskUserQuestion, in order. Only the call's result has them, in the form
  * `Your questions have been answered: "Which?"="This", "Then?"="That". You can now continue…`, or for your own words

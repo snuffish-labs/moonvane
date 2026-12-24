@@ -58,7 +58,8 @@ Ways to decide what it may send:
 - What the user pastes counts as typed, whoever wrote it first. Only the part MoonVane itself copies, and what stands
   quoted in lines that start with `>`, can be told apart. A word never spans a quote.
 - Without a word that covers it, a question waits for the user, also at night. Rules that stand for longer are
-  [0092](0092-standing-rules-are-yours-alone.md). Passing a question on (CO8) is a later step.
+  [0092](0092-standing-rules-are-yours-alone.md). Passing a question on (CO8) is a later step. An answer of yours to a
+  question the coordinator asks itself is a word too ([0086](0086-a-coordinator-asks-and-your-answer-is-a-word.md)).
 - A message waits in the session's process until its turn is over. A word that ends meanwhile with its work or by a rewind
   doesn't stop it: it was sent while the word was good. Only taking that message back withdraws it. Another message under
   the same word stands until it is taken back too. If the process ends first the message is lost though the log has it. The coordinator hears that the

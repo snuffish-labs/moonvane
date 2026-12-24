@@ -1,6 +1,7 @@
 // What a coordinator may act under while the user is away, and what it did (decision 0078). A word is a quote from a
 // message the user typed to that coordinator, found here and not taken from the model. A standing rule is one the user
-// typed in the window for a repository (decision 0092). Kept in the profile's `coordinators.json`, a word by the
+// typed in the window for a repository (decision 0092). An answer of theirs to a question the coordinator asked itself is
+// a word too, made here of what main saw them answer (decision 0086). Kept in the profile's `coordinators.json`, a word by the
 // coordinator's link (`Sessions.linkOf`) and a rule by the repository. No Electron import, so tests drive it directly.
 //
 // It writes at once rather than in a queue: a message to a session is checked, logged and sent in one go, so nothing
@@ -28,17 +29,22 @@ type Word = {
   id: string;
   /** As the user typed it, on one line. */
   quote: string;
-  /** When they sent the message it is from. */
+  /** When they sent the message it is from, or gave the answer it is. */
   saidAt: number;
   /** Null while the coordinator may act under it. */
   ended: Ending | null;
+  /** The coordinator's own question that it answers (decision 0086); absent for a quote from a message. */
+  question?: string;
 };
 
 /** What the user typed in the window for a repository's coordinators, on one line; it stands until they remove it. */
 type Rule = { id: string; text: string };
 
-/** What a message may go under: a good word of the coordinator, or with `rule` a standing rule of its repository. */
-type Allowed = { id: string; text: string; rule: boolean };
+/**
+ * What a message may go under: a good word of the coordinator, with when they gave it for an answer of theirs, or with
+ * `rule` a standing rule of its repository.
+ */
+type Allowed = { id: string; text: string; rule: boolean; answered?: number };
 
 /** A message a coordinator sent a session without asking the user. */
 type Decision = {
@@ -165,7 +171,14 @@ export class Words {
     const still = new Set(left.map((text) => oneLine(ownPart(text))));
     const kept = this.#of(coordinator);
     const typed = kept.typed.filter((t) => still.has(oneLine(t.text)));
-    const stands = (w: Word) => typed.some((t) => t.at === w.saidAt && t.text.match(finderOf(w.quote)));
+    // No message holds an answer, and the chat goes back to a wake too. So only one from before the last message left
+    // surely stands, or before the first that reads the same.
+    const last = [...still].findLast((text) => typed.some((t) => oneLine(t.text) === text));
+    const until = typed.find((t) => oneLine(t.text) === last)?.at ?? 0;
+    const stands = (w: Word) =>
+      w.question === undefined
+        ? typed.some((t) => t.at === w.saidAt && t.text.match(finderOf(w.quote)))
+        : w.saidAt < until;
     const words = ending(kept.words, "rewound", (w) => !stands(w));
     this.#note({ ...this.#kept, [coordinator]: { ...kept, typed, words } });
   }
@@ -192,7 +205,11 @@ export class Words {
         const working = count > 0;
         if (working === kept.working) return [[link, kept]];
         if (working) return [[link, { ...kept, working }]];
-        return [[link, { ...kept, working, typed: [], words: ending(kept.words, "work over", () => true) }]];
+        // `typed` tells `rules` which taken back quotes are from this work. An answer is in no message, so its end does.
+        const words = kept.words.map((w) =>
+          w.question !== undefined && w.ended?.why === "taken back" ? { ...w, ended: null } : w,
+        );
+        return [[link, { ...kept, working, typed: [], words: ending(words, "work over", () => true) }]];
       }),
     );
     if (links.some((link) => next[link] !== this.#kept[link])) this.#note(next);
@@ -222,6 +239,14 @@ export class Words {
     throw new Error(
       `“${asked}” stands in no message the person typed to you for this work. Quote them letter for letter, from one message, and only from what they wrote to you here.`,
     );
+  }
+
+  /** The user answered `question`, which the coordinator asked them itself: their answer is a word as it is. */
+  answered(coordinator: string, question: string, answer: string): Word {
+    const kept = this.#of(coordinator);
+    const word: Word = { id: newId(), quote: oneLine(answer), saidAt: Date.now(), ended: null, question };
+    this.#note({ ...this.#kept, [coordinator]: { ...kept, words: [...kept.words, word] } });
+    return word;
   }
 
   list(coordinator: string): Word[] {
@@ -258,9 +283,13 @@ export class Words {
     return {
       // One from earlier work has no message left here.
       words: words
-        .filter((w) => !w.ended || (w.ended.why === "taken back" && typed.some((t) => t.at === w.saidAt)))
-        .map(({ id, quote, saidAt, ended }) => ({
-          ...{ id, quote, saidAt, takenBack: ended !== null },
+        .filter(
+          (w) =>
+            !w.ended ||
+            (w.ended.why === "taken back" && (w.question !== undefined || typed.some((t) => t.at === w.saidAt))),
+        )
+        .map(({ id, quote, saidAt, ended, question }) => ({
+          ...{ id, quote, saidAt, takenBack: ended !== null, ...(question === undefined ? {} : { answer: true }) },
           used: decisions.filter((d) => d.word === id).length,
         })),
       standing: this.standing(repository).map(({ id, text }) => ({
@@ -291,7 +320,7 @@ export class Words {
         `You have no word and no standing rule ${id}. note_word makes a word, and list_words lists both as they are now.`,
       );
     if (word.ended) throw new Error(`${ENDED[word.ended.why]}, so nothing goes under it.`);
-    return { id, text: word.quote, rule: false };
+    return { id, text: word.quote, rule: false, ...answeredAt(word) };
   }
 
   /** Logs what a coordinator is about to send. Throws when it can't be written, and then nothing may be sent. */
@@ -323,7 +352,7 @@ export class Words {
         link,
         decisions.map(({ id, at, session, summary, word, rule, back }) => ({
           ...{ id, at, session, summary, word: rule ?? quoteOf(words, word) },
-          ...(rule === undefined ? {} : { rule: true }),
+          ...(rule === undefined ? answeredAt(words.find((w) => w.id === word)) : { rule: true }),
           ...(back
             ? { back: { at: back.at, told: back.told, ...("since" in back ? { since: back.since } : {}) } }
             : {}),
@@ -422,6 +451,10 @@ export class Words {
 
 const quoteOf = (words: readonly Word[], id: string): string => words.find((w) => w.id === id)?.quote ?? "";
 
+/** When the user gave the answer a word is; nothing for a quote. */
+const answeredAt = (word: Word | undefined): { answered?: number } =>
+  word?.question === undefined ? {} : { answered: word.saidAt };
+
 /** `words` with those `over` says ended now, for `why`; one that had ended stays as it was. */
 function ending(words: readonly Word[], why: Ending["why"], over: (word: Word) => boolean): Word[] {
   return words.map((w) => (w.ended || !over(w) ? w : { ...w, ended: { at: Date.now(), why } }));
@@ -431,7 +464,9 @@ function ending(words: readonly Word[], why: Ending["why"], over: (word: Word) =
  * A message without what the user took back since they sent it, so no other quote brings that back.
  */
 function standing(text: string, at: number, words: readonly Word[]): string {
-  const back = words.filter((w) => w.ended?.why === "taken back" && w.ended.at >= at);
+  // An answer can be as short as "go", which would be found inside other words.
+  const long = words.filter((w) => [...w.quote].length >= SHORTEST);
+  const back = long.filter((w) => w.ended?.why === "taken back" && w.ended.at >= at);
   return without(
     back.map((w) => w.quote),
     text,
@@ -448,7 +483,12 @@ const isTyped = (v: unknown): v is Typed => isObject(v) && isTime(v.at) && isTex
 const isEnding = (v: unknown): v is Ending =>
   isObject(v) && isTime(v.at) && isText(v.why) && Object.hasOwn(ENDED, v.why);
 const isWord = (v: unknown): v is Word =>
-  isObject(v) && isText(v.id) && isText(v.quote) && isTime(v.saidAt) && (v.ended === null || isEnding(v.ended));
+  isObject(v) &&
+  isText(v.id) &&
+  isText(v.quote) &&
+  isTime(v.saidAt) &&
+  (v.ended === null || isEnding(v.ended)) &&
+  (v.question === undefined || isText(v.question));
 const isSince = (v: unknown): v is Since =>
   isObject(v) && [v.turns, v.commits, v.files].every(isTime) && (v.subject === null || isText(v.subject));
 const TOLD: readonly unknown[] = ["never", "waits", "told"] satisfies TakenBack["told"][];

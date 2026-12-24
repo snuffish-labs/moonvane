@@ -35,10 +35,11 @@ function waitOf(props: ChatSlotProps, since: number | undefined) {
 
 /**
  * Whether the message box is one line, for the room of what stands over it. Not under a proposal: with no Deny on it,
- * that box is where you say what you want instead.
+ * that box is where you say what you want instead. Nor under a coordinator's own question, for the same reason.
  */
 function isOneLine(card: Card | undefined, after: string, missed: boolean): boolean {
-  return card ? card.kind !== "proposal" : after !== "" || missed;
+  const isIts = card?.kind === "proposal" || (card?.kind === "question" && card.coordinator);
+  return card ? !isIts : after !== "" || missed;
 }
 
 /** What the band shows once no card waits, for its `childId`; empty for nothing. */
@@ -98,9 +99,11 @@ export function ChatColumn(props: ChatColumnProps) {
   const [stageSession, setStageSession] = useState<string | null>(null);
   // How many messages went straight in: one that waits in the queue goes in by itself, whatever you are reading then.
   const [sent, setSent] = useState(0);
-  const counted = (go: (text: string) => void) => (text: string) => {
+  const held = oldest !== undefined && waits.held.has(oldest.id);
+  const counted = (go: ChatSlotProps["send"]) => (text: string) => {
     if (!busy) setSent((n) => n + 1);
-    go(text);
+    if (held) go(text, true);
+    else go(text);
   };
   const send = counted(props.send);
   const noted = useNotes(props, { send, sendBeside: counted(props.sendBeside) });
@@ -181,7 +184,7 @@ export function ChatColumn(props: ChatColumnProps) {
         answer={props.answer}
         onReview={props.onReview}
         keys={props.visible}
-        held={oldest !== undefined && waits.held.has(oldest.id)}
+        held={held}
         childId={after}
         onHandOff={(id) => {
           props.answer(id, { compact: false });

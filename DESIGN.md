@@ -762,8 +762,9 @@ Something moves in the chat only when Claude or you did something, once, and nev
 - Under it the question in `--text-lg` weight 600, the command or folder in a mono `--text-sm` box on `--surface-raised`, the note, then the answers: right-aligned with the primary last, a quiet one (Review this turn) or Remember at the left. Deny… swaps them for a note field, Back and Deny (`↵`).
 - A question's options and its Other field are on `--surface-raised`, two side by side, or one to a row in a chat 540px wide or less. The picked one's edge is `--primary`, two rules wide. They have no number chips: 1 to 9 pick in Needs you only.
 - At most 60% of the chat's height, and less in a chat too short to leave the message box its room. Past that the band scrolls as one, and its answers stay at its bottom. The next card starts at its top, and for half a second takes no pointer click, so a double-click on Allow can't answer a card you haven't read. A handoff banner over it is one line, without the file and its size, in a chat 480px tall or less, or 540px wide or less.
+- A coordinator's own question (board `CO-conflict`) is the same band with "The coordinator has a question" in its head. While one about a conflict waits, the turn above ends with the caption "From the merge forecast at 13:20 · nothing is pushed", which leaves out its second half once something is.
 - A coordinator's proposal has no rows and no Deny here: the [rows](#rows-of-a-coordinator) stand in the turn above, and the head says "The coordinator is waiting for you".
-- While it shows, the message box is one line, with no hints. Under a proposal it keeps the whole box, since what you want instead goes there; shell mode and waiting images (in a chat over 480px tall) keep the whole box.
+- While it shows, the message box is one line, with no hints. Under a proposal and a coordinator's own question it keeps the whole box, since what you want instead goes there; shell mode and waiting images (in a chat over 480px tall) keep the whole box.
 
 ### Message box
 
