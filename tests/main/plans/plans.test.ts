@@ -396,6 +396,20 @@ describe("Plans", () => {
       h.plans.messageSent(id, ran?.message ?? "");
       return ran;
     }
+    /** Holds sessions that start until `go`; `starting` resolves once one is about to. */
+    function holdStart(h: ReturnType<typeof makeHarness>) {
+      const { start } = h.sessions;
+      let go = () => {};
+      const held = new Promise<void>((resolve) => (go = resolve));
+      const starting = new Promise<void>((resolve) => {
+        h.sessions.start = async (...args) => {
+          resolve();
+          await held;
+          return start(...args);
+        };
+      });
+      return { starting, go };
+    }
     const saved = (h: ReturnType<typeof makeHarness>) =>
       h.plans.past().then((past) => past.map((p) => p.ran.map((r) => [r.number, r.session])));
 
@@ -734,17 +748,7 @@ describe("Plans", () => {
         writeFileSync(h.plan, TICKED);
         h.plans.calledDone("1");
         const { file } = await h.plans.writeHandoff("1");
-        const start = h.sessions.start;
-        let go = () => {};
-        const held = new Promise<void>((resolve) => (go = resolve));
-        const starting = new Promise<void>((resolve) => {
-          h.sessions.start = async (...args) => {
-            resolve();
-            await held;
-            return start(...args);
-          };
-        });
-        return { h, file, go: () => go(), starting };
+        return { h, file, ...holdStart(h) };
       };
       const one = await ended();
       const handoff = one.h.plans.startHandoff(one.file, null, null);
@@ -775,15 +779,9 @@ describe("Plans", () => {
           return { type: "done", result: "", structuredOutput: OUTLINE };
         },
       });
-      const start = h.sessions.start;
-      let go = () => {};
-      const held = new Promise<void>((resolve) => (go = resolve));
-      h.sessions.start = async (...args) => {
-        await held;
-        return start(...args);
-      };
+      const { starting, go } = holdStart(h);
       const run = h.plans.run({ cwd: h.cwd, file: h.plan });
-      await vi.waitFor(() => expect(h.plans.run({ cwd: h.cwd, file: h.plan })).rejects.toThrow("starting already"));
+      await starting;
       answer();
       await h.untilPhaseNexts(1);
       expect(h.phaseNexts).toMatchObject([{ step: "failed", error: "A session for phase 3 is starting already." }]);
@@ -810,11 +808,12 @@ describe("Plans", () => {
 
     it("starts one session when the same phase is run twice at once", async () => {
       const h = makeHarness();
-      const runs = await Promise.allSettled([h.plans.run({ cwd: h.cwd }), h.plans.run({ cwd: h.cwd })]);
-      expect(runs.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
-      expect(runs.find((r) => r.status === "rejected")?.reason.message).toBe(
-        "A session for phase 2 is starting already.",
-      );
+      const { starting, go } = holdStart(h);
+      const run = h.plans.run({ cwd: h.cwd });
+      await starting;
+      await expect(h.plans.run({ cwd: h.cwd })).rejects.toThrow("A session for phase 2 is starting already.");
+      go();
+      await run;
       expect(h.started).toHaveLength(1);
       await h.cleanup();
     });
