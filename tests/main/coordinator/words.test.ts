@@ -927,6 +927,7 @@ describe("a standing rule", () => {
       note_word: { tool: "note_word", quote: ORDER },
       list_words: { tool: "list_words" },
       message_session: { tool: "message_session", session, text: ALWAYS, summary: ALWAYS, word: rule },
+      pass_on: { tool: "pass_on", session, question: ALWAYS, why: "nothing you said covers it", rule: ALWAYS },
     };
     // The proposal waits for you, so its answer never comes here.
     for (const call of Object.values(calls)) void process(by).call(call);
@@ -941,6 +942,126 @@ describe("a standing rule", () => {
     expect(before).toEqual({ [repo("shop-web")]: [{ id: rule, text: GO_ON }] });
     // Nor has a session a page of rules.
     expect(() => coordinators.addRule(report, ALWAYS)).toThrow("Only a coordinator has these tools.");
+  });
+});
+
+describe("passing a question on", () => {
+  const ASKS = "The PDF library is not in the project. Should I add it?";
+  const QUESTION = "Should I add it?";
+  const WHY = "nothing you said covers a new dependency";
+  const RULE = "Add a dependency a session asks for";
+  type Launched = ReturnType<typeof launch>;
+  const pass = (m: Launched, by: string, to: string, more: object = {}) =>
+    m
+      .process(by)
+      .call({ tool: "pass_on", session: m.sessions.linkOf(to), question: ASKS, why: WHY, rule: RULE, ...more });
+  const askedIn = (m: Launched, id: string) => m.sessions.list().find((s) => s.id === id)?.asked;
+
+  /** A coordinator at work whose #4215 ended its turn with a question. */
+  async function asking() {
+    const m = await atWork();
+    m.process(m.report).answers(ASKS);
+    return m;
+  }
+
+  it("leaves it to you with why and the rule it suggests, which is a text only", async () => {
+    const m = await asking();
+    expect(await pass(m, m.by, m.report, { why: ` nothing you said\ncovers a new\u202e dependency ` })).toEqual({
+      question: QUESTION,
+    });
+    expect(askedIn(m, m.report)).toEqual({
+      ...{ question: QUESTION, at: expect.any(Number) },
+      passedOn: { question: QUESTION, why: WHY, rule: RULE },
+    });
+    expect(m.said(m.report)).toEqual([]);
+    expect(m.coordinators.rules(m.by).standing).toEqual([]);
+    expect(await m.list(m.by)).toMatchObject({ standingRules: [] });
+    // Nor does the text cover anything before you save it.
+    expect((await m.tell(m.by, m.report, RULE)).error).toMatch(/^You have no word and no standing rule/);
+
+    expect(await pass(m, m.by, m.report, { rule: " " })).toHaveProperty("question");
+    expect(askedIn(m, m.report)?.passedOn?.rule).toBeNull();
+  });
+
+  it("sends the session nothing when you save the rule, and leaves its question waiting", async () => {
+    const m = await asking();
+    await pass(m, m.by, m.report);
+    m.coordinators.addRule(m.by, RULE);
+    expect(m.coordinators.rules(m.by).standing).toMatchObject([{ text: RULE }]);
+    expect(m.said(m.report)).toEqual([]);
+    expect(askedIn(m, m.report)).toMatchObject({ question: QUESTION });
+  });
+
+  it("is refused for a session it didn't start, another coordinator's, and one that is closed", async () => {
+    const m = await asking();
+    const other = await m.coordinators.start(repo("shop-api"), PICKS);
+    const own = await m.sessions.start(repo("shop-web"), null);
+    m.type(own, "Export the report.");
+    m.process(own).answers(ASKS);
+    for (const [by, to, error] of [
+      [other, m.report, /^No open session \S+ in this repository/],
+      [m.by, own, /^You didn't start /],
+    ] as const) {
+      expect((await pass(m, by, to)).error).toMatch(error);
+      expect(askedIn(m, to)).not.toHaveProperty("passedOn");
+    }
+    const link = m.sessions.linkOf(m.report);
+    await m.sessions.archive(m.report);
+    const call = { tool: "pass_on", session: link, question: ASKS, why: WHY, rule: "" } as const;
+    expect((await m.process(m.by).call(call)).error).toMatch(/^No open session /);
+  });
+
+  it("is refused once nothing waits for a reply: not asked, answered or marked done", async () => {
+    const m = await asking();
+    expect((await pass(m, m.by, m.filter)).error).toMatch(/asks nothing in its chat now/);
+    m.sessions.markDone(m.report, true);
+    expect((await pass(m, m.by, m.report)).error).toMatch(/is marked done/);
+    m.sessions.markDone(m.report, false);
+    expect(await pass(m, m.by, m.report)).toHaveProperty("question");
+    m.type(m.report, "Yes, add it.");
+    expect((await pass(m, m.by, m.report)).error).toMatch(/asks nothing in its chat now/);
+  });
+
+  it("is refused for a question you answered meanwhile, when the session asks another by now", async () => {
+    const m = await asking();
+    m.type(m.report, "Yes, add it.");
+    m.process(m.report).answers("Added. Should I push it?");
+    expect(await pass(m, m.by, m.report)).toEqual({
+      error: "#4215 Report export asks something else now: “Should I push it?”",
+    });
+    expect(askedIn(m, m.report)).not.toHaveProperty("passedOn");
+    expect(await pass(m, m.by, m.report, { question: "should I push it" })).toHaveProperty("question");
+  });
+
+  it.each([
+    ["no why", { why: " \u200b\n " }, "Say in `why` what no word and no rule covers."],
+    ["a why too long", { why: "x".repeat(201) }, "`why` has at most 200 characters, and this one has 201."],
+    ["a rule too long", { rule: "x".repeat(201) }, "`rule` has at most 200 characters, and this one has 201."],
+  ])("is refused with %s", async (_what, more, error) => {
+    const m = await asking();
+    expect(await pass(m, m.by, m.report, more)).toEqual({ error });
+    expect(askedIn(m, m.report)).not.toHaveProperty("passedOn");
+  });
+
+  it("holds for that question: also after a quit, and not for the next one", async () => {
+    const before = await asking();
+    await pass(before, before.by, before.report);
+    const m = await relaunch(before.sessions.open());
+    const [, , report = ""] = m.ids;
+    m.process(report).answers(ASKS);
+    expect(askedIn(m, report)?.passedOn).toEqual({ question: QUESTION, why: WHY, rule: RULE });
+    m.type(report, "Yes, add it.");
+    m.process(report).answers("Added. Should I push it?");
+    expect(askedIn(m, report)).toEqual({ question: "Should I push it?", at: expect.any(Number) });
+    expect(m.sessions.open().map((s) => s.passedOn)).toEqual([null, null, null]);
+  });
+
+  it("goes with the coordinator: its session asks on as an ordinary one", async () => {
+    const m = await asking();
+    await pass(m, m.by, m.report);
+    await m.sessions.archive(m.by);
+    expect(askedIn(m, m.report)).toEqual({ question: QUESTION, at: expect.any(Number) });
+    expect(m.sessions.open().map((s) => s.passedOn)).toEqual([null, null]);
   });
 });
 

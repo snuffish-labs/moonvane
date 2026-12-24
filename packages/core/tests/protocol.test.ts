@@ -136,12 +136,14 @@ describe("protocol edge parsers", () => {
       word: "0a1b2c3d",
       summary: "Told it.",
     };
-    for (const call of [{ tool: "note_word", quote: "#4211 goes first" }, { tool: "list_words" }, message])
+    const passed = { tool: "pass_on", session: "3b60ae15", question: "Add it?", why: "nothing covers it", rule: "" };
+    for (const call of [{ tool: "note_word", quote: "#4211 goes first" }, { tool: "list_words" }, message, passed])
       expect(hostMsgOf({ ...ask, call: { ...call, extra: 1 } })).toEqual({ ...ask, call });
     for (const call of [
       { tool: "note_word" },
       { tool: "toString" },
       ...["session", "text", "word", "summary"].map((part) => ({ ...message, [part]: undefined })),
+      ...["session", "question", "why", "rule"].map((part) => ({ ...passed, [part]: undefined })),
     ])
       expect(hostMsgOf({ ...ask, call })).toBeNull();
     const rewound = { type: "rewound", left: ["Do #4211."] };

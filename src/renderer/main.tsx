@@ -145,6 +145,7 @@ import {
   reviewRow,
   stageOf,
   waitingPushes,
+  waitsAloud,
   withClashes,
   workspaceRows,
 } from "./window/sessions.js";
@@ -1331,7 +1332,7 @@ function useOwnPull(selected: string | null) {
 /** The thread of the first new comment session `id`'s row says it needs you for; null for any other row. */
 function commentedThread(sessions: readonly SessionSnapshot[], id: string, comments: readonly NewComment[]) {
   const s = sessions.find((one) => one.info.id === id);
-  if (!s?.info.own || s.ring === "waiting") return null;
+  if (!s?.info.own || waitsAloud(s)) return null;
   return commentsOn(s.info.own, comments)[0]?.thread ?? null;
 }
 

@@ -44,7 +44,7 @@ import { uncoverChat } from "./maximize.js";
 import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js";
 import { type PaneIntent, paneKeys, placeKey } from "./pane-keys.js";
 import type { RowActions } from "./row-menu.js";
-import { stageOf } from "./sessions.js";
+import { stageOf, waitsAloud } from "./sessions.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
 
 /** The sidebar entry above the sessions, selected like one. */
@@ -512,11 +512,14 @@ function PaneHint({ vim, rows, shown }: { vim: VimKeys; rows: readonly Workspace
   );
 }
 
-/** The status bar's words: what the shown session is doing (`Waiting on you · Question · 11m`), else how many run. */
+/**
+ * The status bar's words: what the shown session is doing (`Waiting on you · Question · 11m`), else how many run. One
+ * that `Asked you` says itself that it waits for you.
+ */
 function statusWords(shown: SessionEntry | undefined, count: number): string {
   if (!shown) return count === 0 ? "No sessions running" : count === 1 ? "1 session" : `${count} sessions`;
   if (shown.age === undefined) return shown.status;
-  return [shown.ring === "waiting" ? "Waiting on you" : null, shown.status, shown.age].filter(Boolean).join(" · ");
+  return [waitsAloud(shown) ? "Waiting on you" : null, shown.status, shown.age].filter(Boolean).join(" · ");
 }
 
 /** While a session is dragged (WS4), under the rows: a drop here gives it a row of its own. */
