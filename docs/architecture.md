@@ -184,6 +184,11 @@ one whose host failed gets its brief when it is restarted, or on the next launch
 `read_session` say `startedByYou` from it, and each start passes `--started-by-coordinator`, with which the host adds a
 paragraph to the system prompt: a coordinator may write to the session, and isn't the person it works for.
 
+`WorkspaceStore` puts a session that has a `startedBy` in its coordinator's workspace when it first sees it, as a tab that
+isn't shown, and leaves it where you move it. `WorkLeft` reads the branch in such a session's folder, and whether a
+remote has it, each time it reads what isn't pushed there (`Sessions.noteBranch`). The window makes the coordinator's
+words from its sessions' rows in one function, `coordinatorStatus` (`src/renderer/window/coordinator-rows.ts`).
+
 **Wakes.** `Wakes` (`src/main/coordinator/wakes.ts`) tells a coordinator what happened in the sessions it started
 ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and
 Needs you, and each process that ended, and holds a fact for:

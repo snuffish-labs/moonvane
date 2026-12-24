@@ -21,7 +21,7 @@ import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { backToCode, goToTop, inCode, isSelecting, land, letGo, useCursor } from "../review/code-field.js";
-import { lastLine, linesOf, placeKey, type Spot, suggestionOf } from "../review/comments.js";
+import { commentsByFile, lastLine, linesOf, placeKey, type Spot, suggestionOf } from "../review/comments.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { ReviewBody } from "../review/panels.js";
 import {
@@ -55,6 +55,7 @@ import { IterationsTab } from "./Iterations.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
+import { isOpen } from "./open-threads.js";
 import { usePeek } from "./Peek.js";
 import { FinishReview, PostSheet, type SheetSettle } from "./PostSheet.js";
 import { progressOf } from "./progress.js";
@@ -843,6 +844,7 @@ export function PullReview({
       isChanged={(f) => isChanged(viewed, f)}
       onToggle={toggle}
       suggested={suggestions.paths}
+      comments={commentsByFile([...all.filter(isOpen), ...drafts])}
       split={split}
       onSplit={setSplit}
       narrowed={narrowedBy(lensOf.chapter, range, pull.target, () => setRange(null))}

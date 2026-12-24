@@ -80,6 +80,9 @@ export type SinceLooked = { added: number; removed: number; turns: number; at: n
  */
 export type WouldConflict = { files: string[] } & ({ session: string } | { branch: string; pull?: number });
 
+/** The branch checked out in a folder, and whether a remote has a branch of that name, as of the last fetch or push. */
+export type Branch = { name: string; pushed: boolean };
+
 export type SessionInfo = {
   id: string;
   /** The folder Claude Code works in. */
@@ -131,6 +134,8 @@ export type SessionInfo = {
   coordinator?: StartsWith;
   /** The id of the coordinator that started it, kept until that one is archived; absent for any other session. */
   startedBy?: string;
+  /** The branch in its folder, on a session a coordinator started; absent until it is read, and on a detached HEAD. */
+  branch?: Branch;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -758,6 +763,19 @@ export class Sessions {
       const { info } = entry;
       if (info.cwd !== cwd || !hasWork(info) || JSON.stringify(info.workLeft) === JSON.stringify(left)) continue;
       entry.info = { ...info, workLeft: left };
+      changed = true;
+    }
+    if (changed) this.changed();
+  }
+
+  /** Notes on the sessions a coordinator started in `cwd` which branch is checked out there. */
+  noteBranch(cwd: string, branch: Branch | null): void {
+    let changed = false;
+    for (const entry of this.entries.values()) {
+      const { branch: before, ...info } = entry.info;
+      if (info.cwd !== cwd || info.startedBy === undefined) continue;
+      if (JSON.stringify(before ?? null) === JSON.stringify(branch)) continue;
+      entry.info = branch ? { ...info, branch } : info;
       changed = true;
     }
     if (changed) this.changed();

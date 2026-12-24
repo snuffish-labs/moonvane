@@ -11,10 +11,12 @@ import {
   counter,
   even,
   fromSaved,
+  join,
   move,
   resize,
   type SavedWorkspace,
   savedWorkspacesOf,
+  sessionsOf,
   sync,
   type Target,
   toSaved,
@@ -96,14 +98,21 @@ export class WorkspaceStore {
   syncSessions(sessions: Sessions): void {
     this.sessions = sessions;
     if (this.restoring) return;
-    this.update(
-      sessions,
-      sync(
-        this.workspaces,
-        sessions.list().map((s) => s.id),
-        this.newId,
-      ),
+    this.update(sessions, this.follow(this.workspaces, sessions));
+  }
+
+  /** `rows` in step with `sessions`. One a coordinator started joins its coordinator's row; you may move it from there. */
+  private follow(rows: readonly Workspace[], sessions: Sessions): Workspace[] {
+    const list = sessions.list();
+    const placed = new Set(rows.flatMap((r) => sessionsOf(r.root)));
+    let next = sync(
+      rows,
+      list.map((s) => s.id),
+      this.newId,
     );
+    for (const { id, startedBy } of list)
+      if (startedBy !== undefined && !placed.has(id)) next = join(next, id, startedBy, this.newId);
+    return next;
   }
 
   /**
@@ -135,14 +144,13 @@ export class WorkspaceStore {
     if (started.length > 0) {
       this.update(
         sessions,
-        sync(
+        this.follow(
           fromSaved(
             saved.workspaces,
             started.map((s) => s.id),
             this.newId,
           ),
-          sessions.list().map((s) => s.id),
-          this.newId,
+          sessions,
         ),
       );
     }

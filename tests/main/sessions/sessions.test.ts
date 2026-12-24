@@ -1268,6 +1268,19 @@ describe("starting from a handoff", () => {
     expect(sessions.list()[0]).not.toHaveProperty("startedBy");
   });
 
+  it("notes the branch on a coordinator's sessions, and takes it off on a detached HEAD", async () => {
+    const { sessions, last } = setup();
+    const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
+    last().ready();
+    void sessions.startFor(await coordinator, "/trees/a", "Dates", "Fix the dates.");
+    void sessions.start("/trees/a", null);
+    const branch = { name: "lanes/dates", pushed: false };
+    sessions.noteBranch("/trees/a", branch);
+    expect(sessions.list().map((s) => s.branch)).toEqual([undefined, branch, undefined]);
+    sessions.noteBranch("/trees/a", null);
+    expect(sessions.list()[1]).not.toHaveProperty("branch");
+  });
+
   it("notes no work left on a coordinator, whose folder other sessions change", () => {
     const { sessions } = setup();
     void sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });

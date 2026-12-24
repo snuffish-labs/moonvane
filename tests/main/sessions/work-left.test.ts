@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
-import { WORK_LEFT_MS, WorkLeft, workLeftIn } from "../../../src/main/sessions/work-left.js";
+import { branchIn, WORK_LEFT_MS, WorkLeft, workLeftIn } from "../../../src/main/sessions/work-left.js";
 
 let root: string;
 beforeEach(() => {
@@ -76,7 +76,27 @@ describe("workLeftIn", () => {
   });
 });
 
+describe("branchIn", () => {
+  it("names the branch and says whether a remote has it, also when it has moved on since", async () => {
+    const cwd = repo();
+    commit(cwd, "a");
+    git(root, "init", "-q", "--bare", "remote.git");
+    git(cwd, "remote", "add", "origin", join(root, "remote.git"));
+    git(cwd, "push", "-q", "origin", "main");
+    git(cwd, "checkout", "-q", "-b", "lanes/dates");
+    commit(cwd, "b");
+    expect(await branchIn(cwd)).toEqual({ name: "lanes/dates", pushed: false });
+    git(cwd, "push", "-q", "origin", "lanes/dates");
+    commit(cwd, "c");
+    expect(await branchIn(cwd)).toEqual({ name: "lanes/dates", pushed: true });
+    git(cwd, "checkout", "-q", "--detach");
+    expect(await branchIn(cwd)).toBeNull();
+    expect(await branchIn(root)).toBeNull();
+  });
+});
+
 describe("WorkLeft", () => {
+  const noBranches = { readBranch: vi.fn(), noteBranch: vi.fn() };
   const session = (id: string, cwd: string, more: Partial<SessionInfo> = {}): SessionInfo => ({
     id,
     cwd,
@@ -99,6 +119,7 @@ describe("WorkLeft", () => {
       ],
       read,
       note,
+      ...noBranches,
       failed: vi.fn(),
       settled: vi.fn(),
       inFront: () => front,
@@ -113,6 +134,24 @@ describe("WorkLeft", () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  it("reads the branch of a coordinator's session only", async () => {
+    const readBranch = vi.fn(async (cwd: string) => ({ name: `lanes${cwd}`, pushed: false }));
+    const noteBranch = vi.fn();
+    const left = new WorkLeft({
+      sessions: () => [session("1", "/a"), session("2", "/b", { startedBy: "9" })],
+      read: async () => ({ files: 0, commits: 0 }),
+      note: vi.fn(),
+      readBranch,
+      noteBranch,
+      failed: vi.fn(),
+      settled: vi.fn(),
+      inFront: () => false,
+    });
+    await left.look();
+    expect(readBranch.mock.calls).toEqual([["/b"]]);
+    expect(noteBranch.mock.calls).toEqual([["/b", { name: "lanes/b", pushed: false }]]);
+  });
+
   it("reads once more when asked during a read, and has settled only after that", async () => {
     const settled = vi.fn();
     let finish = () => {};
@@ -123,6 +162,7 @@ describe("WorkLeft", () => {
       sessions: () => [session("1", "/a")],
       read,
       note: vi.fn(),
+      ...noBranches,
       failed: vi.fn(),
       settled,
       inFront: () => false,
@@ -146,6 +186,7 @@ describe("WorkLeft", () => {
       sessions: () => [session("1", "/a")],
       read,
       note,
+      ...noBranches,
       failed,
       settled: vi.fn(),
       inFront: () => false,
