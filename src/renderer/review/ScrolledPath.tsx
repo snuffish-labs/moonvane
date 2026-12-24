@@ -63,17 +63,12 @@ export function ScrolledPath({ rows, list }: { rows: readonly Row[]; list: RefOb
   });
   if (over.length === 0) return null;
   return (
-    <nav className="kd-tree-over" aria-label="Folders scrolled away">
+    // A press beside a name keeps the focus too: a narrow window's file panel closes when it loses it.
+    <nav className="kd-tree-over" aria-label="Folders scrolled away" onMouseDown={(e) => e.preventDefault()}>
       {over.map(({ i, row, label }, n) => (
         <Fragment key={row.id}>
           {n > 0 && <span aria-hidden="true">›</span>}
-          <button
-            type="button"
-            tabIndex={-1}
-            title={`Go to ${label}`}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => goTo(i, row.depth)}
-          >
+          <button type="button" tabIndex={-1} title={`Go to ${label}`} onClick={() => goTo(i, row.depth)}>
             {label}
           </button>
         </Fragment>

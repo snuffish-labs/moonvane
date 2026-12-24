@@ -304,7 +304,21 @@ describe("the file tree beside its boards", () => {
     await behind();
     await page.getByRole("article", { name: /\/DashboardTotals\.cs$/ }).focus();
     await page.locator('li[data-here][data-path$="/DashboardTotals.cs"]').waitFor();
-    await expect.poll(under).toBeGreaterThanOrEqual(22);
+    // With the row over it whole, and no edge of the one the line covers.
+    await expect.poll(under).toBeCloseTo(44, 0);
+    // In a list with room for little more than the line and one row, from above and from below.
+    await list.evaluate((el) => {
+      el.style.flex = "0 0 50px";
+    });
+    for (const from of [0, 9999]) {
+      await page.getByRole("article").first().focus();
+      await page.locator('li[data-here][data-path$="/DashboardTotals.cs"]').waitFor({ state: "detached" });
+      await list.evaluate((el, top) => el.scrollTo(0, top), from);
+      await page.getByRole("article", { name: /\/DashboardTotals\.cs$/ }).focus();
+      await page.locator('li[data-here][data-path$="/DashboardTotals.cs"]').waitFor();
+      await expect.poll(under).toBeGreaterThanOrEqual(22);
+      expect(await under()).toBeLessThanOrEqual(28);
+    }
     await page.close();
   }, 60_000);
 

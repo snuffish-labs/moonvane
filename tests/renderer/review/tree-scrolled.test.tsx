@@ -106,6 +106,8 @@ describe("the line over the list", () => {
     // Rows: 0 the chapter, 1 src, 2 api/v1, 3 pay.ts
     scroll(4 + 3 * ROW);
     expect(line()?.textContent).toBe("1 · Paying›src›api/v1");
+    // Nor does a press beside the names take it.
+    expect(fireEvent.mouseDown(line() as HTMLElement)).toBe(false);
     press("api/v1");
     expect(container.scrollTop).toBe(4 + ROW);
     expect(line()?.textContent).toBe("1 · Paying›src");
