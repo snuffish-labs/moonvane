@@ -56,7 +56,7 @@ sending to the page, which listens with `on`.
 | `session:connect` | tell | `connect(id)` | Asks for a message port to a session's process. |
 | `session:port` | push | none | The port `session:connect` asked for, or none when main refused. The preload posts it to the page. |
 | `folders:pick` | ask | `pickFolder()` | The system's folder picker. |
-| `folders:read` | ask | `folderAt(cwd)` | What home shows of a folder before a session runs there, as `session:folder` answers, and the folder its repository's coordinator works in when it has one. Refuses a folder that wasn't picked, dropped or worked in. |
+| `folders:read` | ask | `folderAt(cwd)` | What home shows of a folder before a session runs there, as `session:folder` answers, the folder its repository's coordinator works in when it has one, and what it says of a new worktree: `brings` (what git ignores there that `.worktreeinclude` names, so a copy goes along), `misses` (what git ignores there and the worktree wouldn't have) or `cant` (why there can't be one), `always` (the project's setting) and `beside` (the open sessions in the same checkout). Refuses a folder that wasn't picked, dropped or worked in. |
 | `folders:recent` | ask | `recentFolders()` | Folders Claude Code worked in, newest first. |
 | `folders:dropped` | tell | `pathOf(file)` | The folder the user dropped, as the preload hands the page its path, so main knows it. |
 | `setup:checks` | ask | `onSetupChecks(fn, onError)` | Home's setup checks, once. |
@@ -258,7 +258,7 @@ sending to the page, which listens with `on`.
 | `settings:repos` | ask | `settings.repos()` | The repositories of the inbox's pull requests, your failed builds and the pull requests that the work items you opened link, for Accounts' per-repo opt out and local checkouts. |
 | `settings:pick-repo-checkout` | ask | `settings.pickRepoCheckout(key)` | Opens the system folder picker to set the local checkout folder for an Azure DevOps repository; null when canceled. |
 | `settings:projects` | ask | `settings.projects()` | Folders Claude Code worked in, with their own model and mode. |
-| `settings:set-project` | ask | `settings.setProject(path, key, value)` | Sets a project's own model or mode. |
+| `settings:set-project` | ask | `settings.setProject(path, key, value)` | Sets a project's own model or mode, or with `newWorktree` whether its repository's new sessions start in a new worktree. |
 | `settings:reveal-logs` | ask | `settings.revealLogs()` | Shows the log folder. |
 | `settings:copy-diagnostics` | ask | `settings.copyDiagnostics()` | Copies the diagnostics. |
 | `settings:about` | ask | `settings.about()` | The system's About panel. |

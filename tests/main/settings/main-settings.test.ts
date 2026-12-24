@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
 import { type LookTarget, MainSettings, type MainSettingsDeps } from "../../../src/main/settings/main-settings.js";
-import type { SettingsSnapshot } from "../../../src/shared/ipc.js";
+import type { Project, SettingsSnapshot } from "../../../src/shared/ipc.js";
 import type { VimKeys } from "../../../src/shared/key-map.js";
 import type { WorkingSpinner } from "../../../src/shared/settings.js";
 
@@ -371,6 +372,33 @@ describe("MainSettings", () => {
     await expect(h.store.setProject({ path: projectDir, key: "theme", value: "mocha" })).rejects.toThrow(
       /sets only its model and mode/,
     );
+  });
+
+  it("keeps Always start in a new worktree for a whole repository, in MoonVane's own settings", async () => {
+    const repo = realpathSync(tempDir("kladler-repo-"));
+    const plain = realpathSync(tempDir("kladler-plain-"));
+    execFileSync("git", ["-C", repo, "init", "-q"]);
+    const api = join(repo, "api");
+    mkdirSync(api);
+    const listHistory = async () =>
+      [repo, api, plain].map((cwd, i) => ({
+        sessionId: `${i}`,
+        cwd,
+        title: "x",
+        lastModified: 9 - i,
+        gitBranch: null,
+      }));
+    const h = harness({ listHistory });
+    const on = (projects: Project[]) => projects.map((p) => p.newWorktree);
+    expect(on(await h.store.projects())).toEqual([false, false, undefined]);
+    const set = (path: string, value: unknown) => h.store.setProject({ path, key: "newWorktree", value });
+    expect(on(await set(api, "on"))).toEqual([true, true, undefined]);
+    expect(h.store.startsInWorktree(repo)).toBe(true);
+    expect(JSON.parse(readFileSync(join(h.userData, "settings.json"), "utf8")).newWorktreeIn).toEqual([repo]);
+    expect(existsSync(join(api, ".claude"))).toBe(false);
+    await expect(set(plain, "on")).rejects.toThrow(/not one of your projects in git/);
+    await expect(set(repo, "yes")).rejects.toThrow(/is on, or not set/);
+    expect(on(await set(repo, null))).toEqual([false, false, undefined]);
   });
 
   it("persists repoCheckouts, enforces containment in repoFileLink, and notifies main on set and clear", async () => {

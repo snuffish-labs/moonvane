@@ -1536,6 +1536,7 @@ app.whenReady().then(async () => {
         readDiscussions: () => settingsStore.current.readDiscussions,
         itemFolder: (item) => settingsStore.itemFolder(item),
         rememberItemFolder: (item, folder) => settingsStore.rememberItemFolder(item, folder),
+        startsInWorktree: (folder) => settingsStore.startsInWorktree(folder),
         checkoutOf: (repository) =>
           new Map(Object.entries(settingsStore.current.repoCheckouts)).get(repository) ?? null,
       },

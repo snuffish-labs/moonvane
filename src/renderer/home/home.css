@@ -39,6 +39,42 @@
   border-color: var(--pick);
   background: var(--surface-high);
 }
+/* Always there, so without words it gives back the gap above it. */
+.kd-home-said {
+  flex: none;
+  margin-top: calc(-1 * var(--space-2));
+}
+/* What a new worktree lacks, or why one is suggested, under the buttons. */
+.kd-home-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-4) 0 0;
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-base) var(--font-ui);
+}
+.kd-home-note > p {
+  margin: 0;
+}
+.kd-home-note[data-warns],
+.kd-home-note > [data-warns] {
+  color: var(--waiting);
+}
+.kd-home-note[data-suggests] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.kd-home-note > .kd-button {
+  flex: none;
+}
+.kd-home-menu-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--fg-2);
+  font: var(--text-sm) / var(--leading-base) var(--font-ui);
+}
 .kd-home-folder-icon {
   flex: none;
   fill: none;
@@ -70,6 +106,14 @@
 /* The path gives way before the name. */
 .kd-home-folder-path {
   flex-shrink: 4;
+}
+/* Its reason has to be read, so only its name and key go faint. */
+.kd-home-way[data-disabled] {
+  opacity: 1;
+}
+.kd-home-way[data-disabled] > .kd-home-folder-name,
+.kd-home-way[data-disabled] > .kd-kbd {
+  color: var(--fg-disabled);
 }
 .kd-home-folder-path,
 .kd-home-folder-age {

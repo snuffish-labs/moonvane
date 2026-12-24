@@ -66,8 +66,8 @@ settles the rest.
 ### When there can't be one
 
 A folder without git, a repository without a commit, and a submodule or a clone whose git folder is elsewhere (0072 says
-why) can't have a worktree. The choice looks off, and picking it, or having the setting on, says why and that the
-session works in the folder itself. When making the worktree fails after Send, the session doesn't start and the window
+why) can't have a worktree. The choice is off in the menu, with why beside it. Its key, or having the setting on, says so
+too, and that the session works in the folder itself. When making the worktree fails after Send, the session doesn't start and the window
 says why. It never starts in your folder instead, since you asked for the opposite.
 
 ## Consequences
