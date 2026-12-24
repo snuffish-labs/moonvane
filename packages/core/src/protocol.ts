@@ -106,6 +106,12 @@ export type HostMsg =
   | { type: "spent"; usd: number; tokens: number }
   /** The latest reading of each of the account's plan windows, once one is new. */
   | { type: "rate-limits"; rateLimits: RateLimit[] }
+  /** Claude has the message of the user's that a `WriteMsg` with this `id` brought. */
+  | { type: "wrote"; id: string }
+  /** The tool call under way that Claude began last, whenever that changes; null while none is. */
+  | { type: "doing"; call: Doing | null }
+  /** The last turn, soon after each change to it, while main follows the session (`FollowMsg`). */
+  | { type: "latest"; turn: LatestTurn }
   /** Claude called phase_done: main checks the phase the session runs, if it runs a plan's. */
   | { type: "phase-done" }
   /** Claude itself got something to do: a turn of its own or a message in one, where `turn` is also a `! <cmd>`. */
@@ -135,6 +141,16 @@ export type HostMsg =
   | { type: "feed"; ask: number; name: MainFeed }
   /** A coordinator called one of its tools; main answers with a `CoordinatedMsg` that has the same `ask`. */
   | { type: "coordinate"; ask: number; call: CoordinateCall };
+
+/** A tool call as a phone's list says it: its tool, and for a command or a subagent what Claude said it does. */
+export type Doing = { name: string; description?: string };
+
+/** The last turn of a conversation as a phone's page of the session shows it, in words alone: no calls, no pictures. */
+export type LatestTurn = {
+  words: { from: "you" | "claude"; text: string }[];
+  /** What broke the turn, where an error ended it. */
+  failed?: string;
+};
 
 /** What a session tells the coordinator that started it; only `done` always says something. */
 export type Report = { done: string; left: string; learned: string };
@@ -215,6 +231,8 @@ export type MainMsg =
   | ContextMsg
   | SayMsg
   | UnsayMsg
+  | WriteMsg
+  | FollowMsg
   | { type: "tab" }
   | { type: "plan" };
 /**
@@ -224,6 +242,10 @@ export type MainMsg =
 export type ContextMsg = { type: "context"; id: string; text: string; by?: SaidBy };
 /** What MoonVane says to a session in the user's place (decision 0073): it starts a turn, after the one that runs. */
 export type SayMsg = { type: "say"; text: string; by: SaidBy; id?: string };
+/** A message the user wrote outside the window, on a phone: it goes to Claude as theirs once nothing runs. */
+export type WriteMsg = { type: "write"; id: string; text: string };
+/** Whether main wants the session's last turn (`latest`), for a phone that shows it. */
+export type FollowMsg = { type: "follow"; on: boolean };
 /**
  * Takes back what an earlier `SayMsg` with this `id` said. While that waits for the running turn it goes no further, and
  * nothing is said; once Claude has it, MoonVane says `instead`. The host decides which, so nothing comes in between.
@@ -324,7 +346,7 @@ function failedOf({ error, tries, gone }: Record<string, unknown>): HostMsg | nu
   return whole ? { type: "failed", error, tries, gone } : null;
 }
 
-function namedOf(type: "session" | "told", id: unknown): HostMsg | null {
+function namedOf(type: "session" | "told" | "wrote", id: unknown): HostMsg | null {
   if (typeof id === "string") return { type, id };
   return type === "session" && id === null ? { type, id } : null;
 }
@@ -502,6 +524,14 @@ function reportMsgOf(m: Record<string, unknown>): HostMsg | null {
 const backgroundOf = (running: unknown): HostMsg | null =>
   typeof running === "boolean" ? { type: "background", running } : null;
 
+function doingOf(call: unknown): HostMsg | null {
+  if (call === null) return { type: "doing", call };
+  if (typeof call !== "object") return null;
+  const { name, description } = call as Record<string, unknown>;
+  if (!isText(name)) return null;
+  return { type: "doing", call: { name, ...(isText(description) && { description }) } };
+}
+
 type SimpleHostType = "ready" | "turn" | "idle" | "phase-done" | "work" | "work-done";
 const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
   "ready",
@@ -513,6 +543,18 @@ const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
 ] satisfies SimpleHostType[]);
 
 /** The messages of one type each, by that type. */
+function latestOf(turn: unknown): HostMsg | null {
+  if (typeof turn !== "object" || turn === null) return null;
+  const { words, failed } = turn as Record<string, unknown>;
+  const ok =
+    Array.isArray(words) &&
+    words.every(
+      (w: LatestTurn["words"][number] | null) => (w?.from === "you" || w?.from === "claude") && isText(w.text),
+    ) &&
+    (failed === undefined || isText(failed));
+  return ok ? { type: "latest", turn: turn as LatestTurn } : null;
+}
+
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
   ["sent", (m) => sentOf(m.text)],
   ["said", (m) => saidMsgOf(m.id)],
@@ -524,6 +566,8 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["trust", trustOf],
   ["asked", askedOf],
   ["background", (m) => backgroundOf(m.running)],
+  ["doing", (m) => doingOf(m.call)],
+  ["latest", (m) => latestOf(m.turn)],
   ["feed", feedAskOf],
   ["coordinate", coordinateOf],
   ["report", reportMsgOf],
@@ -537,7 +581,7 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   if (t === "cards" || t === "card" || t === "card-closed") return cardMsgOf(m);
   if (t === "surfaces" || t === "surface" || t === "surface-closed") return surfaceMsgOf(m);
   if (SIMPLE_HOST_TYPES.has(t)) return { type: t as SimpleHostType };
-  if (t === "session" || t === "told") return namedOf(t, m.id);
+  if (t === "session" || t === "told" || t === "wrote") return namedOf(t, m.id);
   return (typeof t === "string" && HOST_PARSERS.get(t)?.(m)) || null;
 }
 
@@ -687,6 +731,20 @@ export function sayMsgOf(data: unknown): SayMsg | null {
   const said = saidByOf(by);
   if (type !== "say" || typeof text !== "string" || !said || (id !== undefined && !isText(id))) return null;
   return { type, text, by: said, ...(id === undefined ? {} : { id }) };
+}
+
+/** What the user wrote on a phone, checked where it enters the host; null for anything else. */
+export function writeMsgOf(data: unknown): WriteMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, id, text } = data as Record<string, unknown>;
+  return type === "write" && isText(id) && typeof text === "string" ? { type, id, text } : null;
+}
+
+/** Whether main follows the last turn, checked where it enters the host; null for anything else. */
+export function followMsgOf(data: unknown): FollowMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, on } = data as Record<string, unknown>;
+  return type === "follow" && typeof on === "boolean" ? { type, on } : null;
 }
 
 /** What main takes back of what it said, checked where it enters the host; null for anything else. */

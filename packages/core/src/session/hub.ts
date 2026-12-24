@@ -14,6 +14,7 @@ import {
   type Card,
   type CardOutcome,
   type ChatQuestion,
+  type Doing,
   type HostMsg,
   type ImageInput,
   type ProposedMsg,
@@ -29,6 +30,7 @@ import {
   type UnsayMsg,
   type UsageInfo,
   WORK_DONE_TOOL,
+  type WriteMsg,
 } from "../protocol.js";
 import { attributed, writerOf } from "../said.js";
 import { SurfaceController } from "../surfaces/controller.js";
@@ -135,6 +137,17 @@ function capChunk(chunk: StreamChunk): StreamChunk {
   return { ...chunk, content: capResult(content, SESSION_CAPS.value) } as StreamChunk;
 }
 
+/** How long changes to the last turn gather before main hears of them. */
+const LATEST_MS = 250;
+
+/** A call as main hears of it. Only these tools' description says what the call does; another's can be a whole text. */
+function doingOf({ toolCallName, input }: { toolCallName?: string; input?: unknown }): Doing {
+  const name = toolCallName ?? "";
+  const { description } = (input ?? {}) as { description?: unknown };
+  const says = ["Bash", "Agent", "Task"].includes(name) && typeof description === "string" && description !== "";
+  return { name, ...(says && { description: description.slice(0, 120) }) };
+}
+
 function endOf(chunk: StreamChunk): TurnEnd {
   if (chunk.type === EventType.RUN_FINISHED) return "done";
   return (chunk as { code?: string }).code === STOPPED_CODE ? "stopped" : "error";
@@ -181,12 +194,17 @@ export class SessionHub {
   private steered: string[] = [];
   /** The tool calls of Claude's step that have no result yet. */
   private openCalls = new Set<string>();
+  /** The calls under way whose input is whole, oldest first, as main hears of the last one. */
+  private doing = new Map<string, Doing>();
   /** The question main was last told Claude asks in the chat. */
   private asked: ChatQuestion | null = null;
   private bashRun: AbortController | null = null;
   private held: (() => void)[] = [];
-  /** What MoonVane says next, once nothing runs. */
-  private unsaid: Omit<SayMsg, "type">[] = [];
+  /** What MoonVane says next, and what the user wrote on a phone (without `by`), once nothing runs. */
+  private unsaid: (Omit<SayMsg, "type"> | (Omit<WriteMsg, "type"> & { by?: never }))[] = [];
+  /** Main follows the last turn, and the timer that tells it of a change. */
+  private followed = false;
+  private telling: unknown = null;
   /** The `! <cmd>` the user sent while the turn of what MoonVane said ran: it runs after that turn. */
   private nextCommand: (() => void) | null = null;
   /** The user message of the last turn that isn't the user's. */
@@ -414,9 +432,11 @@ export class SessionHub {
     const capped = capChunk(chunk);
     this.transcript.addChunk(capped);
     this.trackSteered(capped);
+    this.trackDoing(capped);
     const kept = this.trackTurn(capped);
     this.broadcast({ type: "agui", chunk: capped });
     if (capped.type === EventType.RUN_ERROR) this.handleRunError(capped, kept);
+    this.tellLatest();
     this.sayNext();
   }
 
@@ -429,6 +449,16 @@ export class SessionHub {
     else return;
     for (const id of this.steered) this.surfaces.broker.checkpoint(id);
     if (this.openCalls.size === 0) this.steered = [];
+  }
+
+  /** Tells main which call is under way: a phone's list shows it without the conversation. */
+  private trackDoing(chunk: StreamChunk): void {
+    const before = [...this.doing.values()].at(-1);
+    if (chunk.type === EventType.TOOL_CALL_END) this.doing.set(chunk.toolCallId, doingOf(chunk));
+    if (chunk.type === EventType.TOOL_CALL_RESULT) this.doing.delete(chunk.toolCallId);
+    if (chunk.type === EventType.RUN_FINISHED || chunk.type === EventType.RUN_ERROR) this.doing.clear();
+    const now = [...this.doing.values()].at(-1);
+    if (now !== before) this.opts.onHostMsg?.({ type: "doing", call: now ?? null });
   }
 
   /** Keeps when each turn ran and how it ended. Tabs hear of an end before the chunk that ends it, which sends a tab's next queued message. True when the chat has the turn that ended. */
@@ -480,7 +510,7 @@ export class SessionHub {
 
   /** A coordinator that stopped is woken only once it goes on: main holds those it hasn't got, and wakes it with all. */
   private dropWakes(): void {
-    this.unsaid = this.unsaid.filter(({ by }) => by.wake === undefined);
+    this.unsaid = this.unsaid.filter(({ by }) => by?.wake === undefined);
   }
 
   /** The session is about to end. What MoonVane still has to say waits for the next process, which main tells. */
@@ -522,12 +552,14 @@ export class SessionHub {
     this.openTurns = [];
     this.steered = [];
     this.openCalls.clear();
+    this.doing.clear();
     this.setBackgroundTasks([]);
     this.status = new AgentStatus((m) => this.broadcast(m));
     this.stopped = false;
     this.setBusy(false);
     this.broadcast(this.hello());
     this.tellAsked();
+    this.tellLatest();
   }
 
   /** Handles an inbound client or host message. */
@@ -736,6 +768,7 @@ export class SessionHub {
     if (this.openTurns.length > 0) this.transcript.addSteered(text, [], id);
     else this.transcript.addContext(text, id);
     if (by) this.transcript.markSaid(id, by);
+    else this.transcript.markGiven(id);
     this.broadcastSnapshot();
   }
 
@@ -763,9 +796,10 @@ export class SessionHub {
   private sayNext(): void {
     if (this.stopped || this.agent?.isClosed) {
       this.runNextCommand();
-      for (const { by } of this.unsaid.splice(0)) {
-        this.notice(`Claude didn't get a message from ${writerOf(by)}. ${AGENT_STOPPED}`);
-      }
+      const said = this.unsaid.flatMap(({ by }) => (by ? [by] : []));
+      // What the user wrote waits for Claude to go on, as their phone says.
+      this.unsaid = this.unsaid.filter(({ by }) => !by);
+      for (const by of said) this.notice(`Claude didn't get a message from ${writerOf(by)}. ${AGENT_STOPPED}`);
       return;
     }
     if (!this.agent || this.ending || this.busy || this.openTurns.length > 0) return;
@@ -774,7 +808,32 @@ export class SessionHub {
       return;
     }
     const next = this.unsaid.shift();
-    if (next) this.submit(next.text, undefined, [], next);
+    if (next?.by) this.submit(next.text, undefined, [], next);
+    else if (next) {
+      this.submitSent(next.text, undefined, []);
+      this.opts.onHostMsg?.({ type: "wrote", id: next.id });
+    }
+  }
+
+  /** A message of the user's from a phone, which can't hold it until the turn ends as the window does. */
+  write({ id, text }: Omit<WriteMsg, "type">): void {
+    this.unsaid.push({ id, text });
+    this.sayNext();
+  }
+
+  /** Tells main the last turn now and soon after each change, or no more. */
+  follow(on: boolean): void {
+    this.followed = on;
+    this.tellLatest();
+  }
+
+  /** Changes gather first: a reply comes in many times a second. */
+  private tellLatest(): void {
+    if (!this.followed || this.telling !== null) return;
+    this.telling = this.clock.setTimeout(() => {
+      this.telling = null;
+      if (this.followed) this.opts.onHostMsg?.({ type: "latest", turn: this.transcript.latest() });
+    }, LATEST_MS);
   }
 
   private runNextCommand(): void {
@@ -815,6 +874,7 @@ export class SessionHub {
 
   private broadcastSnapshot(): void {
     this.tellAsked();
+    this.tellLatest();
     this.broadcast({
       type: "agui",
       chunk: {

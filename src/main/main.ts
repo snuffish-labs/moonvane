@@ -33,7 +33,7 @@ import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
 import { historyMessages, lastTool, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
-import type { HostMsg } from "@moonvane/core/protocol";
+import type { Doing, FollowMsg, HostMsg, WriteMsg } from "@moonvane/core/protocol";
 import {
   app,
   BrowserWindow,
@@ -103,7 +103,11 @@ import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
 import { Entries } from "./needs-you/entries.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
+import { PhoneFollows } from "./phone/phone-follows.js";
 import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
+import { phoneShownOf, takesMessages } from "./phone/phone-list.js";
+import { PhoneMessages } from "./phone/phone-messages.js";
+import { phoneSends } from "./phone/phone-sends.js";
 import { Phones } from "./phone/phones.js";
 import { servePhone } from "./phone/serve-phone.js";
 import { Tailscale } from "./phone/tailscale.js";
@@ -628,6 +632,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
         if (msg.type === "ready" || msg.type === "idle") void workLeft.look();
+        tellPhones(id, msg);
         if (msg.type === "idle") landings.turnEnded(id);
         if (msg.type === "idle") doneChecks.turnEnded(id);
         if (msg.type === "idle") looked.turnEnded(id);
@@ -640,6 +645,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         needsYou.onSessionEnded(id);
         coordinators.drop(id);
         wakes.exited(id);
+        onDoing(id, null);
         void workLeft.look();
       },
       worktreeOf: (cwd) => worktreeOf(worktreesDir(), cwd),
@@ -666,6 +672,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         forecasts.track(list);
         win?.webContents.send(SESSIONS_CHANGED, list);
         panel?.webContents.send(SESSIONS_CHANGED, list);
+        phoneLink.listChanged();
         workspaceStore.syncSessions(all);
         const claudeSessions = list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) }));
         void plans.sync(claudeSessions);
@@ -863,6 +870,7 @@ const entries = new Entries(
     const queue = [change.entries, needsYou.sending, settingsStore.current.queueOrder];
     win?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
     panel?.webContents.send(NEEDS_YOU_QUEUE, ...queue);
+    phoneLink.listChanged();
   },
   (id) => sessionMeta(id).sessionName,
 );
@@ -1321,11 +1329,64 @@ const settingsStore = new MainSettings({
 
 /** The phones paired with MoonVane (decision 1651). */
 const phones = new Phones(join(app.getPath("userData"), "phones.json"), () => phoneLink.tell());
+/** The call under way in each session, for a phone's list. */
+const doing = new Map<string, Doing>();
+function onDoing(id: string, call: Doing | null): void {
+  if (call) doing.set(id, call);
+  else doing.delete(id);
+  phoneLink.listChanged();
+}
+/** What a phone shows of a session: the call under way, and its last turn while one has it open. */
+function tellPhones(id: string, msg: HostMsg): void {
+  if (msg.type === "doing") onDoing(id, msg.call);
+  const link = sessions?.linkOf(id);
+  if (link === undefined) return;
+  phoneFollows.heard(link, msg);
+  phoneMessages.heard(link, msg);
+}
+const byLink = (link: string) => sessions?.list().find((s) => s.link === link);
+function sendTo(link: string, msg: FollowMsg | WriteMsg): void {
+  const info = byLink(link);
+  if (info) sessions?.send(info.id, msg);
+}
+const phoneFollows = new PhoneFollows(sendTo, () => phoneLink.listChanged());
+const phoneMessages = new PhoneMessages(join(app.getPath("userData"), "phone-messages.json"), {
+  send: sendTo,
+  changed: () => phoneLink.listChanged(),
+  onError: (err) => log.error("keeping what you wrote on your phone", err),
+});
+/** Takes what you wrote on a phone to a session; false when it doesn't run. */
+function writeTo(link: string, text: string): boolean {
+  const info = byLink(link);
+  if (!info || !takesMessages(info)) return false;
+  phoneMessages.write(link, text, new Set(sessions?.list().flatMap((s) => s.link ?? [])));
+  return true;
+}
 const phoneLink = new PhoneLink({
   phones,
   tailscale: new Tailscale(),
   webDist: join(root, "dist", "renderer"),
   port: PHONE_PORT,
+  page: {
+    shown: (at) =>
+      phoneShownOf(at, {
+        cards: needsYou.listed,
+        answered: needsYou.answered,
+        entries: entries.list,
+        sessions: sessions?.list() ?? [],
+        nameOf: (id) => sessionMeta(id).sessionName,
+        working: (id) => sessions?.working(id) ?? false,
+        doing,
+        latest: (link) => phoneFollows.latest(link),
+        unread: (link) => phoneMessages.waiting(link),
+      }),
+    sends: phoneSends({
+      needsYou,
+      sessionOf: (link) => byLink(link)?.id ?? null,
+      write: writeTo,
+    }),
+    onOpen: (links) => phoneFollows.want(links),
+  },
   onChange: (state) => settingsWin?.webContents.send("phone:changed", state),
   onError: (what, err) => log.error(what, err),
 });
@@ -1481,6 +1542,13 @@ app.whenReady().then(async () => {
         reportError(
           "MoonVane can't read your paired phones",
           withErrorId(`Pair them again in Settings › Phone. ${err instanceof Error ? err.message : String(err)}`, id),
+        );
+      }),
+      phoneMessages.load().catch((err: unknown) => {
+        const id = log.error("reading phone-messages.json", err);
+        reportError(
+          "MoonVane can't read what you wrote on your phone",
+          withErrorId(`Claude won't get it. ${err instanceof Error ? err.message : String(err)}`, id),
         );
       }),
       claudeAccount.load(),

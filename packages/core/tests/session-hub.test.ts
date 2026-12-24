@@ -451,6 +451,102 @@ describe("SessionHub turns", () => {
   });
 });
 
+describe("a session as a phone follows it", () => {
+  const ended = { type: EventType.RUN_FINISHED, threadId: "t", runId: "r", timestamp: 0 } as StreamChunk;
+  const words = (id: string, delta: string) =>
+    ({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: id, delta, timestamp: 0 }) as StreamChunk;
+  function following() {
+    const posted: HostMsg[] = [];
+    const timers: (() => void)[] = [];
+    const clock = { now: () => 0, setTimeout: (fn: () => void) => timers.push(fn), clearTimeout: () => undefined };
+    const all = setup({ onHostMsg: (m) => void posted.push(m), clock });
+    const { agent, calls } = fakeAgent();
+    all.hub.attachAgent(agent);
+    const host = makeHostPort();
+    connectHostPort(all.hub, host.port, { plan: () => undefined, context: () => undefined });
+    const main = (data: object) => host.emitter.emit("message", { data });
+    /** What main hears once the changes have gathered. */
+    const latest = () => {
+      posted.length = 0;
+      for (const run of timers.splice(0)) run();
+      return posted.flatMap((m) => (m.type === "latest" ? [m.turn] : []));
+    };
+    return { ...all, calls, posted, main, latest };
+  }
+
+  it("holds what you wrote on the phone until the turn ends, then gives it to Claude as yours", () => {
+    const { hub, tab, calls, main, posted, latest } = following();
+    hub.handle(tab, { type: "send", text: "First this" });
+    main({ type: "follow", on: true });
+    main({ type: "write", id: "w1", text: "Then this" });
+    expect(calls).toMatchObject({ sent: ["First this"], steered: [] });
+    expect(latest()).toEqual([{ words: [{ from: "you", text: "First this" }] }]);
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    expect(calls.sent).toEqual(["First this", "Then this"]);
+    expect(posted).toContainEqual({ type: "sent", text: "Then this" });
+    expect(posted).toContainEqual({ type: "wrote", id: "w1" });
+    expect(latest()).toEqual([{ words: [{ from: "you", text: "Then this" }] }]);
+  });
+
+  it("tells the last turn's words in their order, gathered, and only while main follows", () => {
+    const { hub, tab, main, latest } = following();
+    hub.handle(tab, { type: "send", text: "Round once" });
+    expect(latest()).toEqual([]);
+    main({ type: "follow", on: true });
+    hub.onAgentChunk({
+      type: EventType.TEXT_MESSAGE_START,
+      messageId: "m",
+      role: "assistant",
+      timestamp: 0,
+    } as StreamChunk);
+    hub.onAgentChunk(words("m", "It is rounded "));
+    hub.onAgentChunk(words("m", "once now."));
+    hub.handle(tab, { type: "send", text: "And the tests?", now: true });
+    const turn = [
+      { from: "you", text: "Round once" },
+      { from: "claude", text: "It is rounded once now." },
+      { from: "you", text: "And the tests?" },
+    ];
+    expect(latest()).toEqual([{ words: turn }]);
+    main({ type: "follow", on: false });
+    hub.onAgentChunk(ended);
+    expect(latest()).toEqual([]);
+  });
+
+  it("doesn't say that Claude has what still waits when the session stops", () => {
+    const { hub, tab, sent, calls, main, posted } = following();
+    hub.handle(tab, { type: "send", text: "First this" });
+    main({ type: "follow", on: true });
+    main({ type: "write", id: "w1", text: "Then this" });
+    hub.onAgentExit();
+    expect(calls.sent).toEqual(["First this"]);
+    expect(posted).not.toContainEqual({ type: "wrote", id: "w1" });
+    expect(notices(sent)).toEqual([]);
+  });
+
+  it("leaves out what MoonVane gave Claude to know, and keeps the turn before it", () => {
+    const { hub, tab, main, latest } = following();
+    const agent = { append: () => undefined };
+    main({ type: "follow", on: true });
+    hub.handle(tab, { type: "send", text: "Round once" });
+    hub.addContext(agent, "In a turn");
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    hub.addContext(agent, "Kim pushed 2 commits");
+    expect(latest()).toEqual([{ words: [{ from: "you", text: "Round once" }] }]);
+  });
+
+  it("tells the conversation that a rewind leaves", () => {
+    const { hub, tab, main, latest } = following();
+    main({ type: "follow", on: true });
+    hub.handle(tab, { type: "send", text: "Round once" });
+    latest();
+    hub.reset({ cwd: "/w", sessionId: null, forkOf: null });
+    expect(latest()).toEqual([{ words: [] }]);
+  });
+});
+
 describe("what MoonVane says to a session", () => {
   const BRIEF = { who: "coordinator", label: "brief" } as const;
   const TAKEN_BACK = { who: "moonvane", label: "taken back", takenBack: 5 };
@@ -909,6 +1005,26 @@ describe("SessionHub control messages", () => {
     hub.handle(tab, { type: "send", text: "also this", now: true });
     hub.handle(tab, { type: "send", text: "next" });
     expect(sent).toEqual(["first", "also this", "next"]);
+  });
+
+  it("tells main which call is under way, in Claude's words for a command", () => {
+    const told: unknown[] = [];
+    const { hub } = setup({ onHostMsg: (m) => void (m.type === "doing" && told.push(m.call)) });
+    const chunk = (type: string, more: object = {}) => hub.onAgentChunk({ type, ...more } as unknown as StreamChunk);
+    const input = { command: "npm test", description: "Run the tests" };
+    chunk(EventType.TOOL_CALL_START, { toolCallId: "a", toolCallName: "Bash" });
+    expect(told).toEqual([]);
+    chunk(EventType.TOOL_CALL_END, { toolCallId: "a", toolCallName: "Bash", input });
+    chunk(EventType.TOOL_CALL_END, {
+      toolCallId: "b",
+      toolCallName: "mcp__x__file",
+      input: { description: "An issue" },
+    });
+    chunk(EventType.TOOL_CALL_RESULT, { toolCallId: "b", content: "" });
+    chunk(EventType.RUN_FINISHED);
+    chunk(EventType.RUN_FINISHED);
+    const bash = { name: "Bash", description: "Run the tests" };
+    expect(told).toEqual([bash, { name: "mcp__x__file" }, bash, null]);
   });
 
   it("tells main when background work starts, and when the last of it ends", () => {

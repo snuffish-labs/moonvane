@@ -25,7 +25,10 @@ export type QueueReplyMsg = AnswerMsg | SurfaceReplyMsg;
  */
 type Closing = CardOutcome | SurfaceOutcome | "ended" | undefined;
 
-type Held = { item: Waiting; msg: QueueReplyMsg; timer: ReturnType<typeof setTimeout> };
+/** An answer in the outbox; `until` is when it leaves (ms since the epoch). */
+export type Answered = { item: Waiting; msg: QueueReplyMsg; until: number };
+
+type Held = Answered & { timer: ReturnType<typeof setTimeout> };
 
 type FlushWaiter = {
   pending: Set<Waiting>;
@@ -235,11 +238,13 @@ export class NeedsYou {
 
   /** The cards still waiting, in the settings' order: the queue less the answers in the outbox and what doesn't count. */
   get waiting(): readonly Waiting[] {
+    return this.listed.filter((w) => !this.held.has(heldKey(w.sessionId, w.card.id)));
+  }
+
+  /** As `waiting`, with each answered card where it was for as long as its answer is in the outbox. */
+  get listed(): readonly Waiting[] {
     const { screens, order } = this.rules();
-    const counted = this.items.filter(
-      (w) =>
-        !this.held.has(heldKey(w.sessionId, w.card.id)) && !starting(w.card) && (screens || w.card.kind !== "surface"),
-    );
+    const counted = this.items.filter((w) => !starting(w.card) && (screens || w.card.kind !== "surface"));
     return inOrder(counted, order);
   }
 
@@ -260,6 +265,11 @@ export class NeedsYou {
   /** The answered cards in the outbox, oldest answer first. */
   get sending(): readonly Waiting[] {
     return [...this.held.values()].map((h) => h.item);
+  }
+
+  /** The answers in the outbox, oldest first. */
+  get answered(): readonly Answered[] {
+    return [...this.held.values()];
   }
 
   /** The open card or blocking surface waiting for an answer; undefined when gone or held in the outbox. */
@@ -288,15 +298,15 @@ export class NeedsYou {
     const key = heldKey(sessionId, msg.id);
     if (!item || this.held.has(key)) return null;
     const wait = this.rules().outboxMs;
-    this.held.set(key, { item, msg, timer: setTimeout(() => this.send(key), wait) });
+    this.held.set(key, { item, msg, until: Date.now() + wait, timer: setTimeout(() => this.send(key), wait) });
     this.changed();
     return wait;
   }
 
-  /** Takes an answer back out of the outbox; false when it has left already. */
-  undo(cardId: string): boolean {
+  /** Takes an answer back out of the outbox, in `sessionId` where two can have the card's id; false when it has left. */
+  undo(cardId: string, sessionId?: string): boolean {
     for (const [key, h] of this.held) {
-      if (h.item.card.id !== cardId) continue;
+      if (h.item.card.id !== cardId || (sessionId !== undefined && h.item.sessionId !== sessionId)) continue;
       clearTimeout(h.timer);
       this.held.delete(key);
       this.changed();
