@@ -1531,6 +1531,80 @@ apart, keep those that need you at the top and pin the ones you always want. Tra
 - ✓ **WL3.** Workspaces that need you at the top, and pins
   ([#1428](https://github.com/snuffish-labs/moonvane/issues/1428)).
 
+## AR · After the architecture review
+
+A review on 2026-12-24 of what was built since 2026-12-20 looked for what parallel lanes did twice or left half-joined.
+Five parts are put right here: who Azure DevOps is read as (WH), a lost focus (FB), the diffs both reviews share (DF),
+what waits on you (NL) and what the window shows (RO). The choices, the lanes and what was left out are in the tracking
+issue, [#1489](https://github.com/snuffish-labs/moonvane/issues/1489). WH and FB can start at once, DF after FB, NL
+once the coordinator's open PRs are on `main`, and RO after NL.
+
+- **WH1.** A review goes out only as the person whose pull requests are shown
+  ([#1490](https://github.com/snuffish-labs/moonvane/issues/1490)).
+
+- **WH2.** Every read of code by Claude keeps the same rules
+  ([#1491](https://github.com/snuffish-labs/moonvane/issues/1491)).
+
+- **WH3.** Comments you just saw don't come back as new
+  ([#1492](https://github.com/snuffish-labs/moonvane/issues/1492)).
+
+- **WH4.** What was read for one person is one object, first with the opened work items
+  ([#1493](https://github.com/snuffish-labs/moonvane/issues/1493)).
+
+- **WH5.** Your pull requests move into it
+  ([#1494](https://github.com/snuffish-labs/moonvane/issues/1494)).
+
+- **WH6.** Your work, discussions and builds move into it, and the hand checks go
+  ([#1495](https://github.com/snuffish-labs/moonvane/issues/1495)).
+
+- **FB1.** The window brings the focus back when what had it goes away
+  ([#1496](https://github.com/snuffish-labs/moonvane/issues/1496)).
+
+- **FB2.** The pull requests' and the review's own repairs go
+  ([#1497](https://github.com/snuffish-labs/moonvane/issues/1497)).
+
+- **DF1.** The file viewer gets a file of its own
+  ([#1498](https://github.com/snuffish-labs/moonvane/issues/1498)).
+
+- **DF2.** A review's file is found in one place
+  ([#1499](https://github.com/snuffish-labs/moonvane/issues/1499)).
+
+- **DF3.** Both reviews draw their diffs with one pane
+  ([#1500](https://github.com/snuffish-labs/moonvane/issues/1500)).
+
+- **DF4.** A session's review keeps its drafts and viewed files as a pull request's does
+  ([#1501](https://github.com/snuffish-labs/moonvane/issues/1501)).
+
+- **NL1.** The screen cards nothing sends any more go
+  ([#1502](https://github.com/snuffish-labs/moonvane/issues/1502)).
+
+- **NL2.** Main keeps mentions and failed builds in the one list
+  ([#1504](https://github.com/snuffish-labs/moonvane/issues/1504)).
+
+- **NL3.** Pushes and comments count, open and step like everything else that waits, board *Answer from the queue*
+  ([#1505](https://github.com/snuffish-labs/moonvane/issues/1505)).
+
+- **NL4.** The window, the answer panel and the menu bar read the one list
+  ([#1506](https://github.com/snuffish-labs/moonvane/issues/1506)).
+
+- **NL5.** The quiet rows join it, marked as not counted
+  ([#1507](https://github.com/snuffish-labs/moonvane/issues/1507)).
+
+- **RO1.** The session views are drawn in the window's own tree
+  ([#1508](https://github.com/snuffish-labs/moonvane/issues/1508)).
+
+- **RO2.** They get what they can ask the window to do in one go
+  ([#1509](https://github.com/snuffish-labs/moonvane/issues/1509)).
+
+- **RO3.** DevOps, Pull requests and History take their place from one module
+  ([#1510](https://github.com/snuffish-labs/moonvane/issues/1510)).
+
+- **RO4.** Sessions, their reviews and where the focus lands join it
+  ([#1511](https://github.com/snuffish-labs/moonvane/issues/1511)).
+
+- **RO5.** Needs you, notifications, ⌘J and ⌘K go through it
+  ([#1512](https://github.com/snuffish-labs/moonvane/issues/1512)).
+
 ## DR · Drawings Claude makes
 
 A surface gets a free picture: an illustration, a custom diagram, an animation. Claude writes a checked part of SVG and

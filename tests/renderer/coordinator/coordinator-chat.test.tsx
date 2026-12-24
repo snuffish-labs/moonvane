@@ -551,10 +551,10 @@ describe("the turn whose sessions you started", () => {
   });
 });
 
-it("doesn't show the looks at its sessions as steps, but one that failed", () => {
+it.each(["list_sessions", "read_notes"])("doesn't show a %s as a step, but one that failed", (tool) => {
   const look = (id: string, state: "complete" | "error"): MessagePart[] => [
     {
-      ...{ type: "tool-call", id, name: "mcp__moonvane-coordinator__list_sessions", arguments: "{}" },
+      ...{ type: "tool-call", id, name: `mcp__moonvane-coordinator__${tool}`, arguments: "{}" },
       state: "input-complete",
     },
     { type: "tool-result", toolCallId: id, content: "[]", state },

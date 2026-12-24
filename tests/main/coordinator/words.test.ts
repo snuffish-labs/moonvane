@@ -17,6 +17,7 @@ import { type CoordinateCall, type HostMsg, type MainMsg, MESSAGE_CHARS, type Sa
 import { EventType, type StreamChunk } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
+import { Notes } from "../../../src/main/coordinator/notes.js";
 import { Wakes } from "../../../src/main/coordinator/wakes.js";
 import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
@@ -192,6 +193,7 @@ function launch() {
     ...about,
     worktrees: new Worktrees(join(root, "worktrees")),
     words,
+    notes: new Notes(join(root, "coordinator-notes")),
     tookBack: (id) => wakes.tookBack(id),
     failed,
   });
@@ -928,6 +930,8 @@ describe("a standing rule", () => {
       list_words: { tool: "list_words" },
       message_session: { tool: "message_session", session, text: ALWAYS, summary: ALWAYS, word: rule },
       pass_on: { tool: "pass_on", session, question: ALWAYS, why: "nothing you said covers it", rule: ALWAYS },
+      write_note: { tool: "write_note", subject: ALWAYS, line: ALWAYS, session },
+      read_notes: { tool: "read_notes", subject: ALWAYS },
     };
     // The proposal waits for you, so its answer never comes here.
     for (const call of Object.values(calls)) void process(by).call(call);

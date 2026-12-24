@@ -85,6 +85,7 @@ const isWriting = (call: ToolCall) => call.state === "awaiting-input" || call.st
 /** What a running call does, in Claude's own words where it gave some: `Running the tests`, else `Running Bash`. */
 export function nowDoing(call: ToolCall): string {
   if (isProposal(call.name)) return isWriting(call) ? "Writing the briefs" : "Starting the sessions";
+  if (/^mcp__(moonvane-coordinator|kladler-phase)__read_notes$/.test(call.name)) return "Reading the notes";
   if (isLook(call.name)) return "Looking at the sessions";
   if (isPassOn(call.name)) return "Passing the question on";
   if (call.name === REPORT_TOOL) return "Reporting to the coordinator";
@@ -179,9 +180,9 @@ export const isMessage = (name: string) => name === "mcp__moonvane-coordinator__
 /** That tool, and the one a coordinator notes your word for it with. */
 export const isUnderWord = (name: string) => isMessage(name) || name === "mcp__moonvane-coordinator__note_word";
 
-/** The tools a coordinator looks at its repository's sessions and at your words with. */
+/** The tools a coordinator looks at its repository's sessions and at your words with, and at its notes. */
 export const isLook = (name: string) =>
-  /^mcp__moonvane-coordinator__(list_sessions|read_session|list_words)$/.test(name);
+  /^mcp__moonvane-coordinator__(list_sessions|read_session|list_words|read_notes)$/.test(name);
 
 /** The tool a coordinator leaves a session's question to you with: Needs you and the actions under its turn show that. */
 export const isPassOn = (name: string) => name === "mcp__moonvane-coordinator__pass_on";

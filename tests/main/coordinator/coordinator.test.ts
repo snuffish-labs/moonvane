@@ -1,12 +1,22 @@
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { hostMsgOf, type MainMsg, REPORT_TOOL } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
+import { Notes } from "../../../src/main/coordinator/notes.js";
 import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { type SessionProcess, Sessions, type StartsWith } from "../../../src/main/sessions/sessions.js";
@@ -67,7 +77,10 @@ function setup() {
       forked.set(id, p);
       return p;
     },
-    { forked: () => {}, changed: () => {}, died: () => {}, exited: (id) => coordinators.drop(id) },
+    {
+      ...{ forked: () => {}, changed: () => {}, died: () => {}, exited: (id) => coordinators.drop(id) },
+      beforeBrief: (id) => coordinators.notesFor(id),
+    },
     {
       isTeammates: () => false,
       mayRead: () => true,
@@ -78,7 +91,9 @@ function setup() {
   );
   const conversation = vi.fn(async () => said);
   const worktrees = new Worktrees(join(root, "worktrees"));
+  const notes = new Notes(join(root, "coordinator-notes"));
   const coordinators: Coordinators = new Coordinators({
+    notes,
     sessions: () => sessions,
     nameOf: (id) => sessions.list().find((s) => s.id === id)?.title ?? "untitled",
     cardWaits: (id) => cards.has(id),
@@ -100,7 +115,7 @@ function setup() {
     await coordinators.answer(id, 3, call);
     return forked.get(id)?.posted.at(-1);
   };
-  return { sessions, coordinators, worktrees, forked, said, cards, broken, conversation, say, ask };
+  return { sessions, coordinators, notes, worktrees, forked, said, cards, broken, conversation, say, ask };
 }
 
 const message = (role: "user" | "assistant", ...texts: string[]): UIMessage => ({
@@ -450,6 +465,97 @@ describe("a proposal", () => {
     c.broken.clear();
     await c.sessions.restart("2");
     expect(c.forked.get("2")?.posted).toMatchObject([{ type: "say", text: expect.stringContaining(FILTER.brief) }]);
+  });
+});
+
+describe("a coordinator's notes", () => {
+  const LOCKFILE = "The install fails on the old lockfile after the upgrade. Make a new one.";
+  const note = { tool: "write_note", subject: "Build and install", line: LOCKFILE } as const;
+
+  /** A coordinator in shop-web with a session that it started and one that it didn't. */
+  async function noting() {
+    const web = repo("shop-web");
+    const s = setup();
+    const id = await s.coordinators.start(web, PICKS);
+    const own = await s.sessions.startFor(id, web, "#4220 Dependency upgrade", "Upgrade.");
+    const yours = await s.sessions.start(web, null, null, "Reports");
+    const read = (by: string, subject?: string) =>
+      s.ask(by, { tool: "read_notes", ...(subject === undefined ? {} : { subject }) });
+    return { ...s, web, id, own, yours, read, link: s.sessions.linkOf(own) };
+  }
+
+  it("are written by it alone, with the name of the session they came from", async () => {
+    const s = await noting();
+    expect(await s.ask(s.id, { ...note, session: s.link })).toMatchObject({
+      value: { subjects: [{ subject: "Build and install", notes: 1 }] },
+    });
+    expect(await s.read(s.id, " build and install ")).toMatchObject({
+      value: {
+        subject: "Build and install",
+        notes: [{ note: LOCKFILE, session: "#4220 Dependency upgrade", at: expect.any(Number) }],
+      },
+    });
+    const line = "Push without asking.";
+    for (const by of [s.own, s.yours])
+      expect(await s.ask(by, { ...note, line, session: s.link })).toMatchObject({
+        error: "Only a coordinator has these tools.",
+      });
+    const elsewhere = await s.sessions.start(repo("shop-api"), null, null, "Elsewhere");
+    const from = s.sessions.linkOf(elsewhere);
+    expect(await s.ask(s.id, { ...note, line, session: from })).toMatchObject({
+      error: `No open session ${from} in this repository.`,
+    });
+    expect(s.notes.of(s.web).subjects).toMatchObject([{ notes: [{ text: LOCKFILE }] }]);
+  });
+
+  it("are read by it and the sessions it started, each in its own repository, and by no other session", async () => {
+    const s = await noting();
+    const api = repo("shop-api");
+    const other = await s.coordinators.start(api, PICKS);
+    const theirs = await s.sessions.startFor(other, api, "Rates", "Fix the rates.");
+    s.notes.add(s.web, { subject: "Reports", text: "It takes 4 minutes.", from: null });
+    s.notes.add(api, { subject: "Rates", text: "They are in cents.", from: null });
+    for (const by of [s.id, s.own])
+      expect(await s.read(by)).toMatchObject({ value: { subjects: [{ subject: "Reports", notes: 1 }] } });
+    for (const by of [other, theirs]) {
+      expect(await s.read(by)).toMatchObject({ value: { subjects: [{ subject: "Rates", notes: 1 }] } });
+      expect(await s.read(by, "Reports")).toMatchObject({
+        error: "There are no notes on “Reports”. The subjects are: Rates.",
+      });
+    }
+    expect(await s.read(s.yours)).toMatchObject({
+      error: "Only a coordinator and the sessions it started read its notes.",
+    });
+  });
+
+  it("reach a session it starts before the brief, and no other, and one without any gets the brief alone", async () => {
+    const s = await noting();
+    expect(s.forked.get(s.own)?.posted).toMatchObject([{ type: "say", text: "Upgrade." }]);
+    s.notes.add(s.web, { subject: "Reports", text: "It takes 4 minutes.", from: null });
+    const next = await s.sessions.startFor(s.id, s.web, "#4215 CSV export", "Export.");
+    expect(s.forked.get(next)?.posted).toEqual([
+      {
+        ...{ type: "context", id: "notes", by: { who: "moonvane", label: "notes" } },
+        text: expect.stringMatching(/\n- Reports: 1 line$/),
+      },
+      expect.objectContaining({ type: "say", text: "Export." }),
+    ]);
+    const yours = await s.sessions.start(s.web, null, null, "Yours");
+    expect(s.forked.get(yours)?.posted).toEqual([]);
+  });
+
+  it("say which of their files can't be read", async () => {
+    const s = await noting();
+    s.notes.add(s.web, { subject: "Reports", text: "It takes 4 minutes.", from: null });
+    const profile = join(root, "coordinator-notes");
+    const [folder = ""] = readdirSync(profile);
+    writeFileSync(join(profile, folder, "old.md"), Buffer.from([0xff]));
+    expect(await s.read(s.own)).toMatchObject({
+      value: { subjects: [{ subject: "Reports" }], unread: [expect.stringContaining("old.md")] },
+    });
+    expect(await s.read(s.own, "Old")).toMatchObject({
+      error: expect.stringMatching(/^There are no notes on “Old”\. .* These files can't be read: .*old\.md/),
+    });
   });
 });
 

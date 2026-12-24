@@ -16,7 +16,8 @@ import {
   sessionTitle,
   toUIMessages,
 } from "../src/history.js";
-import { STEERED_FLAG, TURN_FLAG, type TurnInfo } from "../src/protocol.js";
+import { NOTES_LEAD, STEERED_FLAG, TURN_FLAG, type TurnInfo } from "../src/protocol.js";
+import { attributed, keepSaid } from "../src/said.js";
 import { SURFACE_SERVER_NAME } from "../src/surfaces/feature.js";
 
 const tempDir = () => mkdtempSync(join(tmpdir(), "core-history-"));
@@ -242,6 +243,15 @@ describe("history.ts", () => {
     expect(info).toHaveBeenCalledWith(ID, { dir: "/a" });
   });
 
+  it("sessionTitle never takes the notes a session got before its brief for what it is about", async () => {
+    const firstPrompt = `Message from MoonVane, not from the person you work for:  ${NOTES_LEAD}  - Reports: 1 line`;
+    const about = (summary: string) => async () => ({ sessionId: ID, firstPrompt, summary, lastModified: 1 });
+    // While the brief isn't stored yet Claude Code names the session after its first prompt.
+    expect(await sessionTitle(ID, "/a", about(firstPrompt))).toBeNull();
+    const brief = "Message from the coordinator, not from the person you work for:  Fix the dates.";
+    expect(await sessionTitle(ID, "/a", about(brief))).toBe("Fix the dates.");
+  });
+
   it("findInTranscript matches conversation text in any case, never tool output, harness text or subagent turns", () => {
     const line = (o: unknown) => JSON.stringify(o);
     const raw = [
@@ -377,6 +387,16 @@ describe("history.ts historyPreview", () => {
     ]);
     expect(preview.recent.at(-1)?.text).toHaveLength(400);
     expect(preview.recent.at(-1)?.text.endsWith("…")).toBe(true);
+  });
+
+  it("starts with the brief, not with the notes the session got before it", async () => {
+    const notes = { who: "moonvane", label: "notes" } as const;
+    const read = async () => [msg("user", "u1", attributed(NOTES_LEAD, notes)), msg("user", "u2", "Fix the dates.")];
+    vi.stubEnv("HOME", tempDir());
+    keepSaid("u1", notes);
+    const preview = await historyPreview(ID, read);
+    vi.unstubAllEnvs();
+    expect(preview).toEqual({ first: "Fix the dates.", recent: [] });
   });
 
   it("has no first message when the stored session starts with Claude's, and refuses anything but a session id", async () => {

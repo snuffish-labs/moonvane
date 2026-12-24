@@ -13,8 +13,7 @@ const claudeBefore = process.env.MOONVANE_CLAUDE;
 afterEach(() => {
   if (claudeBefore === undefined) delete process.env.MOONVANE_CLAUDE;
   else process.env.MOONVANE_CLAUDE = claudeBefore;
-  // The fake Claude Code can still be writing what it heard as it ends, just after its host has.
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 /** A Claude Code CLI that makes each call it is sent as a message, on MoonVane's own server, and logs all it hears. */
@@ -22,7 +21,7 @@ const CLI = `import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const say = (m) => console.log(JSON.stringify(m));
 const log = (m) => appendFileSync(process.env.MOONVANE_TEST_HEARD, JSON.stringify(m) + "\\n");
-log({ argv: process.argv.slice(2), memoryOff: process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY });
+log({ pid: process.pid, argv: process.argv.slice(2), memoryOff: process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY });
 let calls = 0;
 createInterface({ input: process.stdin }).on("line", (line) => {
   const m = JSON.parse(line);
@@ -50,6 +49,7 @@ const WANTED = {
 
 type Heard = {
   type?: string;
+  pid?: number;
   argv?: string[];
   memoryOff?: string;
   request?: { subtype: string; sdkMcpServers?: string[]; systemPrompt?: unknown };
@@ -117,6 +117,10 @@ function coordinator(args: string[] = []) {
     stop: async () => {
       stopped.abort();
       await done;
+      // The fake Claude Code ends just after its host. A line it still logs while its folder is deleted makes that fail,
+      // and `rmSync`'s retries don't help: they never empty the folder again.
+      const pid = heard()[0]?.pid;
+      if (pid) await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 10_000 });
       delete process.env.MOONVANE_TEST_HEARD;
     },
   };
