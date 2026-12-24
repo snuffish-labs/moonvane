@@ -2,8 +2,8 @@
 
 /** One element of a checked drawing. Strings among its children are the words of a `text`, `tspan`, `title` or `desc`. */
 export type DrawingEl = { tag: string; attrs: Record<string, string>; children: (DrawingEl | string)[] };
-/** A checked drawing, and how wide it was drawn, in its own units. */
-export type Drawing = { svg: DrawingEl; width: number };
+/** A checked drawing, how wide it was drawn in its own units, and for how many seconds it moves, if it does. */
+export type Drawing = { svg: DrawingEl; width: number; moves: number | null };
 export type DrawingProblem = { line: number; message: string };
 
 /** The colours a drawing may use: role tokens, so it follows Mocha and Latte by itself. */
@@ -35,10 +35,13 @@ export const DRAWING_COLOURS = [
 ] as const;
 
 const WORDS = ["text", "tspan", "title", "desc"];
+/** What moves the element it stands in. */
+export const DRAWING_MOTION = ["animate", "animateTransform", "animateMotion", "set"];
 const ELEMENTS = [
   ...["svg", "g", "defs", "use", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon"],
   ...["linearGradient", "radialGradient", "stop", "marker", "clipPath"],
   ...WORDS,
+  ...DRAWING_MOTION,
 ];
 
 /** What an attribute's value has to match, and how to say so to Claude. */
@@ -62,6 +65,7 @@ const COLOUR: Rule = {
   ok: whole(`${DRAWING_COLOURS.join("|")}|none|currentColor|${REF.ok.source.slice(1, -1)}`),
   is: `a role token (${DRAWING_COLOURS.join(", ")}), none, currentColor or url(#id), so it follows the theme`,
 };
+const PATH: Rule = { ok: /^\s*[Mm][\s\d.,eE+\-MmLlHhVvCcSsQqTtAaZz]*$/, is: "a path that starts with M" };
 const ASPECT: Rule = {
   ok: /^(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max)(?: (?:meet|slice))?)$/,
   is: "none, or as in xMidYMid meet",
@@ -79,7 +83,7 @@ const ATTRIBUTES: ReadonlyMap<string, Rule> = new Map([
   ...named(COLOUR, "fill", "stroke", "stop-color"),
   ...named(REF, "clip-path", "marker-start", "marker-end"),
   ...named(TRANSFORM, "transform", "gradientTransform"),
-  ...named({ ok: /^\s*[Mm][\s\d.,eE+\-MmLlHhVvCcSsQqTtAaZz]*$/, is: "a path that starts with M" }, "d"),
+  ...named(PATH, "d"),
   ...named({ ok: /^[A-Za-z][\w-]*$/, is: "a name of letters, digits, - and _" }, "id"),
   ...named({ ok: /^#[\w-]+$/, is: 'something in this drawing, as in href="#id"' }, "href"),
   ...named({ ok: whole(`auto|auto-start-reverse|${NUM}`), is: "auto, auto-start-reverse or an angle" }, "orient"),
@@ -91,10 +95,62 @@ const ATTRIBUTES: ReadonlyMap<string, Rule> = new Map([
   ...named(oneOf("auto", "middle", "central", "hanging"), "dominant-baseline"),
   ...named(oneOf("400", "500", "600", "700", "normal", "bold"), "font-weight"),
   ...named(oneOf("normal", "italic"), "font-style"),
+  ...named(oneOf("visible", "hidden"), "visibility"),
   ...named(oneOf("sans", "mono"), "font-family"),
   ...named(oneOf("userSpaceOnUse", "objectBoundingBox"), "gradientUnits", "clipPathUnits"),
   ...named(oneOf("userSpaceOnUse", "strokeWidth"), "markerUnits"),
   ...named(oneOf("pad", "reflect", "repeat"), "spreadMethod"),
+]);
+
+const COUNT = String.raw`\d+(?:\.\d*)?`;
+const TIME = `${COUNT}(?:ms|s)`;
+/** The browser drops an animation that takes no time. */
+const NOT_ZERO = String.raw`(?!0+(?:\.0*)?(?:ms|s|$))`;
+const SHARE = String.raw`(?:0(?:\.\d*)?|\.\d+|1(?:\.0*)?)`;
+const steps = (item: string) => whole(String.raw`\s*${item}(?:\s*;\s*${item})*(?:\s*;)?\s*`);
+const SHARES: Rule = { ok: steps(SHARE), is: 'numbers from 0 to 1, as in "0;0.5;1"' };
+const TIMES: Rule = { ok: whole(`-?${TIME}(?:;-?${TIME})*`), is: 'a time after the drawing starts, as in "1.5s"' };
+/** What an animation can change. Never a colour: an animation can't read a token, so it would suit only one theme. */
+const CHANGES = [
+  ...[...ATTRIBUTES].filter(([, rule]) => rule === NUMBER).map(([name]) => name),
+  ...["d", "points", "stroke-dasharray", "visibility", "transform", "gradientTransform"],
+];
+/** Checked with the attribute they change, once the whole tag is read. */
+const VALUES: Rule = { ok: /^/, is: "" };
+
+/** Every attribute of `animate`, `animateTransform`, `animateMotion` and `set`. None of them can name another element. */
+const MOTION_ATTRIBUTES: ReadonlyMap<string, Rule> = new Map([
+  ...named(
+    {
+      ok: whole(CHANGES.join("|")),
+      is: "a number, d, points, transform or visibility. Colours can't move: move the opacity of two shapes",
+    },
+    "attributeName",
+  ),
+  ...named(VALUES, "values", "from", "to", "by"),
+  ...named(SHARES, "keyTimes", "keyPoints"),
+  ...named(
+    { ok: steps(`${SHARE}(?:[\\s,]+${SHARE}){3}`), is: 'four numbers from 0 to 1 for each, as in "0.4 0 0.2 1"' },
+    "keySplines",
+  ),
+  ...named({ ok: whole(NOT_ZERO + TIME), is: 'a time, as in "1.5s"' }, "dur"),
+  ...named(TIMES, "begin", "end"),
+  ...named({ ok: whole(`${NOT_ZERO}${COUNT}|indefinite`), is: "a number or indefinite" }, "repeatCount"),
+  ...named(oneOf("freeze", "remove"), "fill"),
+  ...named(oneOf("translate", "scale", "rotate", "skewX", "skewY"), "type"),
+  ...named(oneOf("discrete", "linear", "paced", "spline"), "calcMode"),
+  ...named(oneOf("replace", "sum"), "additive"),
+  ...named(oneOf("none", "sum"), "accumulate"),
+  ...named(PATH, "path"),
+  ...named({ ok: whole(`auto|auto-reverse|${NUM}`), is: "auto, auto-reverse or an angle" }, "rotate"),
+]);
+
+/** Without these the browser leaves an animation out, and says nothing. */
+const NEEDED: ReadonlyMap<string, readonly string[]> = new Map([
+  ["animate", ["attributeName", "dur"]],
+  ["animateTransform", ["attributeName", "type", "dur"]],
+  ["animateMotion", ["path", "dur"]],
+  ["set", ["attributeName", "to"]],
 ]);
 
 /** What Claude is likely to reach for, and what a drawing has instead. */
@@ -136,6 +192,8 @@ function unescaped(text: string): string {
 }
 
 type Reader = {
+  /** The rest is still being written, so what is left open or names nothing isn't wrong yet. */
+  partial: boolean;
   problems: DrawingProblem[];
   line: number;
   open: DrawingEl[];
@@ -148,25 +206,86 @@ function refuse(r: Reader, message: string, line = r.line): void {
   r.problems.push({ line, message });
 }
 
+function insteadOf(name: string): string {
+  if (name.startsWith("on")) return ": a drawing runs no scripts";
+  return INSTEAD.has(name) ? `: ${INSTEAD.get(name)}` : "";
+}
+
 function readAttributes(r: Reader, tag: string, written: string): Record<string, string> {
   const attrs: Record<string, string> = {};
+  const rules = DRAWING_MOTION.includes(tag) ? MOTION_ATTRIBUTES : ATTRIBUTES;
   for (const [, name = "", double, single] of written.matchAll(ATTRIBUTE)) {
     if (name === "xmlns" || name.startsWith("xmlns:")) continue;
     const value = unescaped(double ?? single ?? "");
-    const rule = ATTRIBUTES.get(name);
+    const rule = rules.get(name);
     if (rule?.ok.test(value)) attrs[name] = value;
     else if (rule) refuse(r, `<${tag}> ${name}="${value.slice(0, 40)}" has to be ${rule.is}`);
-    else if (name.startsWith("on")) refuse(r, `<${tag}> can't have '${name}': a drawing runs no scripts`);
-    else refuse(r, `<${tag}> can't have '${name}'${INSTEAD.has(name) ? `: ${INSTEAD.get(name)}` : ""}`);
+    else refuse(r, `<${tag}> can't have '${name}'${insteadOf(name)}`);
   }
   return attrs;
+}
+
+const partsOf = (list: string): string[] =>
+  list
+    .replace(/;\s*$/, "")
+    .split(";")
+    .map((part) => part.trim());
+
+/** What an animation's attributes have to be together. The browser drops one that doesn't add up, and says nothing. */
+function checkMotion(r: Reader, tag: string, attrs: Record<string, string>): void {
+  for (const name of NEEDED.get(tag) ?? []) if (!(name in attrs)) refuse(r, `<${tag}> needs ${name}`);
+  if (tag.startsWith("animate") && !(attrs.values || attrs.to || attrs.by || attrs.path)) {
+    refuse(r, `<${tag}> needs values, to or by`);
+  }
+  const { attributeName = "" } = attrs;
+  const turns = attributeName === "transform" || attributeName === "gradientTransform";
+  if (attributeName && turns !== (tag === "animateTransform")) {
+    refuse(r, `<${tag}> can't change ${attributeName}: ${turns ? "write <animateTransform>" : "write <animate>"}`);
+    return;
+  }
+  checkValues(r, tag, attrs, (turns ? undefined : ATTRIBUTES.get(attributeName)) ?? NUMBERS);
+  checkTimes(r, tag, attrs);
+}
+
+function checkValues(r: Reader, tag: string, attrs: Record<string, string>, rule: Rule): void {
+  for (const name of ["values", "from", "to", "by"]) {
+    const parts = name === "values" ? partsOf(attrs[name] ?? "") : [attrs[name] ?? ""];
+    const wrong = name in attrs && parts.find((part) => !rule.ok.test(part));
+    if (typeof wrong === "string") refuse(r, `<${tag}> ${name}="${wrong.slice(0, 40)}" has to be ${rule.is}`);
+  }
+}
+
+function checkTimes(r: Reader, tag: string, attrs: Record<string, string>): void {
+  const { values, keyTimes, keySplines, keyPoints, calcMode } = attrs;
+  const steps = keyPoints ?? values;
+  const count = steps ? partsOf(steps).length : 2;
+  const times = keyTimes ? partsOf(keyTimes).map(Number) : null;
+  const rises = times?.every((time, i) => (i === 0 ? time === 0 : time >= (times[i - 1] ?? 0)));
+  const wrong: [unknown, string][] = [
+    [keyPoints && !(times && calcMode), 'needs keyTimes and calcMode="linear" with its keyPoints'],
+    [times && times.length !== count, `needs one of its keyTimes for each ${keyPoints ? "of its keyPoints" : "value"}`],
+    [times && !(rises && (calcMode === "discrete" || times.at(-1) === 1)), "needs keyTimes that rise from 0 to 1"],
+    [Boolean(keySplines) !== (calcMode === "spline"), 'needs keySplines and calcMode="spline" together'],
+    [
+      keySplines && partsOf(keySplines).length !== count - 1,
+      `needs ${count - 1} keySplines, one between each two values`,
+    ],
+  ];
+  const first = wrong.find(([is]) => is);
+  if (first) refuse(r, `<${tag}> ${first[1]}`);
 }
 
 function openElement(r: Reader, tag: string, written: string, empty: boolean): void {
   if (!ELEMENTS.includes(tag)) refuse(r, `<${tag}> can't be drawn. A drawing has ${ELEMENTS.join(", ")}`);
   const parent = r.open.at(-1);
   if (tag === "svg" && parent) refuse(r, "an <svg> can't hold another one: use <g> with a transform");
+  if (DRAWING_MOTION.includes(tag) && r.open.length === 1) {
+    // It would move the whole picture out of its tile, and over what stands beside it.
+    refuse(r, `<${tag}> can't move the whole <svg>: put it in the <g> or shape that moves`);
+  }
+  const problems = r.problems.length;
   const el: DrawingEl = { tag, attrs: ELEMENTS.includes(tag) ? readAttributes(r, tag, written) : {}, children: [] };
+  if (DRAWING_MOTION.includes(tag) && r.problems.length === problems) checkMotion(r, tag, el.attrs);
   r.lines.set(el, r.line);
   (parent ? parent.children : r.roots).push(el);
   if (!empty) r.open.push(el);
@@ -194,6 +313,7 @@ function readPiece(r: Reader, piece: RegExpExecArray): boolean {
   if (open !== undefined) openElement(r, open, attrs, empty === "/");
   else if (words !== undefined) readWords(r, words);
   else if (piece[0] === "<") {
+    if (r.partial) return false;
     const start = piece.input.slice(piece.index, piece.index + 40).replace(/\s+/g, " ");
     refuse(r, `"${start}" isn't an element: every attribute needs a quoted value, and a < in words is &lt;`);
     return false;
@@ -206,7 +326,7 @@ function readElements(r: Reader, src: string): void {
     if (!readPiece(r, piece)) return;
     r.line += piece[0].split("\n").length - 1;
   }
-  for (const el of r.open) refuse(r, `<${el.tag}> is never closed`, r.lines.get(el));
+  if (!r.partial) for (const el of r.open) refuse(r, `<${el.tag}> is never closed`, r.lines.get(el));
 }
 
 function everyElement(el: DrawingEl, visit: (el: DrawingEl) => void): void {
@@ -256,7 +376,8 @@ function checkWhole(r: Reader, svg: DrawingEl): void {
   });
   everyElement(svg, (el) => {
     for (const { id } of idsNamedBy(el)) {
-      if (!byId.has(id)) refuse(r, `<${el.tag}> names #${id}, which isn't in this drawing`, r.lines.get(el));
+      if (!byId.has(id) && !r.partial)
+        refuse(r, `<${el.tag}> names #${id}, which isn't in this drawing`, r.lines.get(el));
     }
   });
   const { size, depth } = drawnBy(svg, byId, new Map());
@@ -265,6 +386,19 @@ function checkWhole(r: Reader, svg: DrawingEl): void {
   else if (size > MAX_ELEMENTS) {
     refuse(r, `a drawing has at most ${MAX_ELEMENTS} elements, with each copy counted; this one has ${size}`, 1);
   }
+}
+
+const secondsOf = (time: string): number => Number.parseFloat(time) / (time.endsWith("ms") ? 1000 : 1);
+
+/** How long the last animation goes on: Infinity for one that goes round for as long as the drawing is there. */
+function movesFor(svg: DrawingEl): number | null {
+  let seconds: number | null = null;
+  everyElement(svg, ({ tag, attrs: { begin = "0s", dur = "0s", repeatCount = "1" } }) => {
+    if (!DRAWING_MOTION.includes(tag)) return;
+    const times = repeatCount === "indefinite" ? Number.POSITIVE_INFINITY : Number(repeatCount);
+    seconds = Math.max(seconds ?? 0, Math.max(...begin.split(";").map(secondsOf)) + secondsOf(dur) * times);
+  });
+  return seconds;
 }
 
 function widthOf(r: Reader, svg: DrawingEl): number {
@@ -279,15 +413,16 @@ function widthOf(r: Reader, svg: DrawingEl): number {
 
 /**
  * Reads a drawing, or says what in it can't be drawn and on which line. What it returns isn't markup: the renderer
- * makes each element itself, so no script, style sheet, address or colour of its own gets through.
+ * makes each element itself, so no script, style sheet, address or colour of its own gets through. A `partial` one is
+ * still being written, and is what can be drawn of it so far.
  */
-export function parseDrawing(src: string): { drawing: Drawing } | { problems: DrawingProblem[] } {
+export function parseDrawing(src: string, partial = false): { drawing: Drawing } | { problems: DrawingProblem[] } {
   if (src.length > MAX_LENGTH) {
     return {
       problems: [{ line: 1, message: `a drawing is at most ${MAX_LENGTH} characters; this has ${src.length}` }],
     };
   }
-  const r: Reader = { problems: [], line: 1, open: [], roots: [], lines: new Map() };
+  const r: Reader = { partial, problems: [], line: 1, open: [], roots: [], lines: new Map() };
   readElements(r, src);
   const [svg, second] = r.roots;
   if (r.problems.length === 0) {
@@ -299,5 +434,5 @@ export function parseDrawing(src: string): { drawing: Drawing } | { problems: Dr
   if (svg?.attrs.transform) refuse(r, "the <svg> can't have 'transform': put it on a <g> inside", r.lines.get(svg));
   if (svg && r.problems.length === 0) checkWhole(r, svg);
   if (!svg || r.problems.length > 0) return { problems: r.problems.slice(0, MAX_PROBLEMS) };
-  return { drawing: { svg, width } };
+  return { drawing: { svg, width, moves: movesFor(svg) } };
 }

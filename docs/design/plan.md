@@ -1615,7 +1615,7 @@ tracking issue [#1477](https://github.com/snuffish-labs/moonvane/issues/1477). O
 - ✓ **DR1.** A still drawing: the checker, the renderer and the tile, board `DR-still`
   ([#1478](https://github.com/snuffish-labs/moonvane/issues/1478)).
 
-- **DR2.** Drawings that move, follow the surface's state and can be pressed
+- **DR2.** Drawings that move (board `DR-moves`, done), follow the surface's state and can be pressed
   ([#1479](https://github.com/snuffish-labs/moonvane/issues/1479)).
 
 - **DR3.** Teach Claude to draw, and check it with real sessions

@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import type { JsonObject } from "@moonvane/dsl";
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SurfaceRenderer } from "../../../src/renderer/surface/SurfaceRenderer.js";
 
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
+});
 afterEach(cleanup);
 
 const surface = (children: string) => `surface "s" title="S" slot=stage wait=false {\n${children}\n}`;
@@ -69,5 +72,87 @@ describe("a drawing on a surface", () => {
     rerender(show({ picture: '<svg viewBox="0 0 9 9">\n<script>alert(1)</script></svg>', what: "A dot" }));
     expect(screen.queryByRole("img", { name: "A dot" })).toBeNull();
     expect(screen.getByRole("alert").textContent).toMatch(/Can't draw this:.*Line 2: <script> can't be drawn/);
+  });
+});
+
+describe("a drawing that moves", () => {
+  // jsdom draws no SVG, so it has no timeline to stop.
+  const timeline = { pauseAnimations: vi.fn(), unpauseAnimations: vi.fn(), getCurrentTime: () => 0 };
+  let reduce: (matches: boolean) => void;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    Object.assign(SVGSVGElement.prototype, timeline);
+    const query = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal("matchMedia", () => query);
+    reduce = (matches) => {
+      Object.assign(query, { matches });
+      query.dispatchEvent(new Event("change"));
+    };
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const moving = (repeat = "") =>
+    `<svg viewBox="0 0 9 9"><circle r="3" fill="accent"><animate attributeName="cx" to="9" dur="1s" fill="freeze"${repeat}/></circle></svg>`;
+  const LOOP = moving(' repeatCount="indefinite"');
+  const show = (picture: string) => (
+    <SurfaceRenderer dsl={surface('drawing value=$data.p alt="A dot"')} data={{ p: picture }} />
+  );
+  const animation = () => screen.getByRole("img", { name: "A dot" }).querySelector("animate");
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("goes round until you pause it, and goes on from there", () => {
+    render(show(LOOP));
+    const before = animation();
+    expect(before?.getAttribute("fill")).toBe("freeze");
+    press("Pause");
+    expect(timeline.pauseAnimations).toHaveBeenCalledOnce();
+    press("Play");
+    expect(timeline.unpauseAnimations).toHaveBeenCalledTimes(2);
+    expect(animation()).toBe(before);
+  });
+
+  it("plays again from its start once it has ended, or has changed", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(show(moving()));
+    const before = animation();
+    act(() => vi.advanceTimersByTime(999));
+    expect(screen.getByRole("button", { name: "Pause" })).not.toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(animation()).toBe(before);
+    press("Play again");
+    expect(screen.getByRole("button", { name: "Pause" })).not.toBeNull();
+    const after = animation();
+    expect(after).not.toBe(before);
+    rerender(show(moving().replace('r="3"', 'r="4"')));
+    expect(animation()).not.toBe(after);
+  });
+
+  it("stands still with reduced motion until you play it", () => {
+    const { rerender } = render(show(LOOP));
+    expect(animation()).not.toBeNull();
+    act(() => reduce(true));
+    expect(animation()).toBeNull();
+    press("Play");
+    expect(animation()).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Pause" })).not.toBeNull();
+    // Another drawing in its place was never played.
+    rerender(show(LOOP.replace('r="3"', 'r="4"')));
+    expect(animation()).toBeNull();
+  });
+
+  it("has nothing to press when nothing moves", () => {
+    render(show('<svg viewBox="0 0 9 9"/>'));
+    expect(screen.queryByRole("button", { name: /Play|Pause/ })).toBeNull();
+  });
+
+  it("is drawn while Claude writes it, and stands still until it is done", () => {
+    const written = `surface "s" title="S" slot=stage wait=false {\ndrawing alt="A dot" """\n${LOOP}`;
+    const { container } = render(<SurfaceRenderer streaming dsl={written.slice(0, written.indexOf("</circle>"))} />);
+    expect(container.querySelector("circle")).not.toBeNull();
+    expect(container.querySelector("animate")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Play|Pause/ })).toBeNull();
   });
 });

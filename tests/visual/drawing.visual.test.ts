@@ -51,7 +51,8 @@ describe("drawings", () => {
     }
     expect(sizes[0]).toBe(780);
     expect(sizes[1]).toBeGreaterThan(450);
-    expect(sizes[2]).toBeLessThan(300);
+    // Three quarters of its own size, and the rest is a scroll away.
+    expect(sizes[2]).toBe(390);
 
     const results = (await page.evaluate(
       `(async () => axe.run(document.querySelector(${JSON.stringify(selector)})))()`,
@@ -82,5 +83,23 @@ describe("drawings", () => {
   it("keep a fill of none that the whole picture has", async () => {
     const picture = page.locator(drawingsIn("mocha")).getByRole("img", { name: "A crate, 38 cm wide" });
     expect(await picture.evaluate((svg) => getComputedStyle(svg).fill)).toBe("none");
+  });
+  it("move when you play them, and stop where you pause them", async () => {
+    const belt = page.locator('[data-theme="mocha"]').getByRole("figure", { name: "The belt at Crate Yard" });
+    const at = () =>
+      belt
+        .locator("use")
+        .first()
+        .evaluate((el: SVGGraphicsElement) => el.getScreenCTM()?.e ?? 0);
+    const still = await at();
+    await page.waitForTimeout(200);
+    expect(await at()).toBe(still);
+
+    await belt.getByRole("button", { name: "Play" }).click();
+    await expect.poll(at).not.toBe(still);
+    await belt.getByRole("button", { name: "Pause" }).click();
+    const paused = await at();
+    await page.waitForTimeout(200);
+    expect(await at()).toBe(paused);
   });
 });

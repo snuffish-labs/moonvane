@@ -2807,12 +2807,26 @@ button.kd-surf-asks:focus-visible {
   margin: 0;
   font-size: var(--text-sm);
 }
+.kd-surf-drawing > figcaption {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
 .kd-surf-drawing > figcaption:empty {
   display: none;
 }
-.kd-surf-drawing > svg {
-  align-self: center;
+:where(.kd-surf-drawing > figcaption) > .kd-button {
+  flex: none;
+  margin-left: auto;
+}
+/* In a mockup a comment's pin stands in this corner. */
+:where(.kd-surf-frame .kd-surf-drawing > figcaption:has(> .kd-surf-pin)) > .kd-button {
+  margin-right: var(--control-sm);
+}
+.kd-surf-drawing svg[role="img"] {
+  display: block;
   width: 100%;
+  margin-inline: auto;
   height: auto;
   fill: var(--fg);
 }
@@ -2836,9 +2850,13 @@ button.kd-surf-asks:focus-visible {
 .kd-surf-flow-scroll:where(:not(.kd-surf-frame *)) {
   margin-inline: calc(-1 * var(--space-4));
 }
+.kd-surf-drawing > .kd-surf-flow-scroll:where(:not(.kd-surf-frame *)) {
+  padding-inline: var(--space-4);
+}
 :where(.kd-surf-card, .kd-surf-disclosure, .kd-surf-popover, .kd-surf-option, .kd-surf-approval, .kd-surf-list)
-  .kd-surf-flow-scroll:where(:not(.kd-surf-frame *)) {
+  .kd-surf-flow-scroll.kd-surf-flow-scroll:where(:not(.kd-surf-frame *)) {
   margin-inline: 0;
+  padding-inline: 0;
 }
 .kd-surf-chart .kd-surf-table-wrap:where(:not(.kd-surf-frame *)) {
   padding: 0;

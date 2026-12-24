@@ -93,3 +93,57 @@ export const CRATE_YARD = `
   </g>
 </svg>
 `;
+
+/** One that goes round for as long as it is there. */
+export const BELT = `
+<svg viewBox="0 0 520 170" font-size="13" text-anchor="middle">
+  <defs>
+    <clipPath id="room"><rect x="21" y="20" width="478" height="90"/></clipPath>
+    <g id="box"><rect x="-22" y="66" width="44" height="34" rx="3" fill="series-2" stroke="fg-3" stroke-width="2"/><path d="M-22 78h44M-22 88h44" stroke="fg-3" stroke-width="2"/></g>
+  </defs>
+  <rect x="20" y="102" width="480" height="24" rx="12" fill="surface-sunken" stroke="fg-3" stroke-width="2"/>
+  <g fill="surface-high" stroke="fg-3" stroke-width="2"><circle cx="36" cy="114" r="6"/><circle cx="148" cy="114" r="6"/><circle cx="260" cy="114" r="6"/><circle cx="372" cy="114" r="6"/><circle cx="484" cy="114" r="6"/></g>
+  <g clip-path="url(#room)">
+    <g transform="translate(60 0)">
+      <animateTransform attributeName="transform" type="translate" values="0 0;120 0" dur="3s" repeatCount="indefinite"/>
+      <use href="#box" x="-40"/><use href="#box" x="80"/><use href="#box" x="200"/><use href="#box" x="320"/><use href="#box" x="440"/>
+    </g>
+  </g>
+  <path d="M222 100V34a8 8 0 0 1 8-8h60a8 8 0 0 1 8 8v66" fill="none" stroke="fg-3" stroke-width="3"/>
+  <circle cx="260" cy="26" r="7" fill="done">
+    <animate attributeName="opacity" values="0.3;1;1;0.3" keyTimes="0;0.4;0.6;1" dur="3s" repeatCount="indefinite"/>
+  </circle>
+  <text x="110" y="154" fill="fg-2">waiting</text>
+  <text x="260" y="154" font-weight="600">scanner</text>
+  <text x="410" y="154" fill="fg-2">on its way</text>
+</svg>
+`;
+
+/** One that plays once. */
+export const ROUTE = `
+<svg viewBox="0 0 520 140" font-size="13" text-anchor="middle">
+  <path d="M50 90C130 90 120 40 200 40S300 90 340 90S420 40 470 40" fill="none" stroke="accent" stroke-width="3" stroke-linecap="round" stroke-dasharray="500">
+    <animate attributeName="stroke-dashoffset" values="500;0" dur="3s" fill="freeze"/>
+  </path>
+  <g>
+    <animate attributeName="opacity" values="0;0;1" keyTimes="0;0.9;1" dur="0.1s" fill="freeze"/>
+    <circle cx="50" cy="90" r="8" fill="surface-high" stroke="accent" stroke-width="2"/>
+    <text x="50" y="118" fill="fg-2">dock</text>
+  </g>
+  <g>
+    <animate attributeName="opacity" values="0;0;1" keyTimes="0;0.9;1" dur="1s" fill="freeze"/>
+    <circle cx="200" cy="40" r="8" fill="surface-high" stroke="accent" stroke-width="2"/>
+    <text x="200" y="68" fill="fg-2">shelf 12</text>
+  </g>
+  <g>
+    <animate attributeName="opacity" values="0;0;1" keyTimes="0;0.9;1" dur="2s" fill="freeze"/>
+    <circle cx="340" cy="90" r="8" fill="surface-high" stroke="accent" stroke-width="2"/>
+    <text x="340" y="118" fill="fg-2">packing</text>
+  </g>
+  <g>
+    <animate attributeName="opacity" values="0;0;1" keyTimes="0;0.9;1" dur="3s" fill="freeze"/>
+    <circle cx="470" cy="40" r="8" fill="surface-high" stroke="accent" stroke-width="2"/>
+    <text x="470" y="68" fill="fg-2">van</text>
+  </g>
+</svg>
+`;

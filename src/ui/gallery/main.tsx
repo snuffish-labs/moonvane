@@ -83,7 +83,7 @@ import { SessionRow } from "../components/SessionRow.js";
 import { Spark, type Spinner } from "../components/Spark.js";
 import { StatusPill } from "../components/StatusPill.js";
 import { StatusRing } from "../components/StatusRing.js";
-import { CRATE_YARD } from "./crate-yard.js";
+import { BELT, CRATE_YARD, ROUTE } from "./crate-yard.js";
 
 const reply = [
   "## The chat's text",
@@ -1910,6 +1910,15 @@ flowchart LR
 </svg>
 """
               }
+            }
+          `}
+        />
+        <SurfaceRenderer
+          data={{ belt: BELT, route: ROUTE }}
+          dsl={`
+            surface "moving" title="Moving drawings" slot=stage wait=false {
+              drawing value=$data.belt label="The belt at Crate Yard" alt="Crates ride a belt through a scanner, whose light comes on over each one."
+              drawing value=$data.route label="The way crate 4711 took" alt="From the dock to shelf 12, to packing and out to the van."
             }
           `}
         />
