@@ -10,7 +10,7 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { Decided } from "../../src/shared/decided.js";
-import { ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE } from "../../src/shared/facts.js";
+import { ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE, LEFT_QUEUE } from "../../src/shared/facts.js";
 import { FOUND_CONFLICT } from "../../src/shared/forecast.js";
 import type { LandingRow, Why } from "../../src/shared/landing.js";
 import type { Rules } from "../../src/shared/rules.js";
@@ -698,7 +698,7 @@ export function windowFull(raised: boolean): BridgeData {
   return {
     ...before,
     limits: {
-      ...{ sessions: 3, share: 80, raisedAt: raised ? clockAt(14, 10) : null },
+      ...{ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: raised ? clockAt(14, 10) : null },
       window: { used, resetsAt: clockAt(15, 0) },
     },
     sessions: [
@@ -1159,7 +1159,9 @@ function untilAllDone(): UIMessage[] {
   const at = clockAt(8, 5);
   const opened: Wake = {
     ...{ at, headline: "MoonVane opened. It was closed for 15 hours", more: 0, decided: ["go-on"] },
-    text: "08:05 MoonVane opened. It was closed for 15 hours.",
+    // The board draws no wake for the session that started once you raised the share, so this one tells it.
+    text: `${new Date(at - DAY).toLocaleDateString("sv-SE")} 14:11 [Fix build 1223.4](session:e41b7a60) ${LEFT_QUEUE}.
+08:05 MoonVane opened. It was closed for 15 hours.`,
     answer: "Two sessions were cut mid-turn, and I sent both on.",
   };
   const last = wakeAt(
@@ -1178,7 +1180,7 @@ function untilAllDone(): UIMessage[] {
   ↑ 1 commit`,
   );
   const stopped = wakeAt(yesterday(13, 45), "#4215", "'s process ended", "#4215 stopped with an error.");
-  const startedAt = yesterday(14, 11);
+  const waits = "It starts once the 5-hour window resets at 15:00.";
   return [
     ...conversation([stopped]),
     asked("build", "Also fix build 1223.4 on main.", {
@@ -1191,7 +1193,10 @@ function untilAllDone(): UIMessage[] {
         ...did(
           ...(["start-build", "mcp__moonvane-coordinator__start_sessions"] as const),
           { sessions: [{ name: "Fix build 1223.4", folder: WEB }] },
-          JSON.stringify({ startedAt, sessions: [{ id: "e41b7a60", name: "Fix build 1223.4" }] }),
+          JSON.stringify({
+            startedAt: yesterday(14, 8),
+            sessions: [{ name: "Fix build 1223.4", id: "e41b7a60", queued: waits }],
+          }),
         ),
       ],
     },

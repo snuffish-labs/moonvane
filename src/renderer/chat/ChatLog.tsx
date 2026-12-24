@@ -18,7 +18,7 @@ import { ProposedSessions } from "./Proposal.js";
 import { type Stopped, StoppedBand } from "./Stopped.js";
 import { saidBy } from "./said.js";
 import { TurnState, type TurnWords } from "./TurnState.js";
-import { thenYou } from "./then.js";
+import { thenStarted, thenYou } from "./then.js";
 import {
   elapsed,
   groupTurns,
@@ -313,6 +313,7 @@ export function ChatLog(props: ChatLogProps) {
                   again={againAfter(t)}
                   asks={props.asks === true}
                   then={thenYou(t, turns.slice(i + 1), Date.now())}
+                  began={thenStarted(t, turns.slice(i + 1), Date.now())}
                   open={stands}
                   look={t === look}
                   today={today}

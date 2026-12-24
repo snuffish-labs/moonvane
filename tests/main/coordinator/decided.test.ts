@@ -100,7 +100,7 @@ async function launch() {
     ...{ sessions: () => sessions, nameOf: (id: string) => id, cardWaits: () => false, conversation: async () => [] },
     ...{ words, failed },
     notes: new Notes(join(root, "coordinator-notes"), () => undefined),
-    limits: () => ({ sessions: 3, share: 80, raisedAt: null, window: null }),
+    limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
   };
   const coordinators: Coordinators = new Coordinators({
     ...reads,

@@ -28,6 +28,21 @@ prompt is a request: a model can miscount, forget it after a compact, or be talk
 - **Raise for today lifts that share to 90% until midnight**, for every coordinator, as the window is one. Only a button
   and `⇧L` in the window do it. It is a day and not for good, so a busy afternoon doesn't change what the next day costs.
   At 90% there is nothing left to raise: at 100% Claude Code refuses the running sessions too.
+- **Turns per session: 40**, from 20 to 100. At that many a coordinator's message to the session is refused. A session
+  that needs more has drifted or was too big a piece, and that is for you to see. It runs on, and you can still write to
+  it. Its own turns count and yours too, as the number says how long the session is, not whose fault that is.
+- **Dollars per day: 30**, from 10 to 100, at API prices as the usage popover counts them. Each coordinator has its own
+  day: what it and its sessions cost since local midnight, with a session that goes on in the worktree of one. At the
+  number no queued session starts and MoonVane doesn't wake the coordinator. What happened is kept for the first wake
+  after it. Running sessions go on, since stopping one halfway costs more than it saves.
+- **What you write to the coordinator still gets its turn** then, and so does your answer to a card. The limit is on what
+  is spent while you are away.
+- **The dollars have no Raise for today.** The window comes back by itself in hours and a raise only borrows from it. More
+  dollars is more money, so you change the number in Settings, which holds at once.
+- **One order for the reasons to wait: a place, the day's dollars, the 5-hour window.** Where there is room for one, such
+  as a row, it is the first that holds, and a sentence names all of them in that order (`waitsFor` in
+  `src/shared/limits.ts`). No clock says when a place is free, so nothing may promise a time before that. The dollars come
+  before the window, because a raise of the window's share starts nothing while they are spent.
 - **A queued session is in the list from the start**, with its brief and its branch's name, but no process and no
   worktree. Making the worktree at its turn has it begin at the repository's HEAD of then, with what landed meanwhile.
 - **A session that stopped keeps its place.** Its work is half done and you may start it again. Mark done or Archive
@@ -45,6 +60,10 @@ prompt is a request: a model can miscount, forget it after a compact, or be talk
   on under the old one until it starts again, and what it reports still counts.
 - The coordinator is woken once when the window is full, which costs it a turn. Without that it would promise that a
   session starts soon.
+- A day's dollars that are spent don't wake the coordinator by themselves, as that would cost what they save. Its next
+  wake begins with it, so it knows why nothing came.
+- A turn's cost is known when it ends, so a day can end above the number by what ran then.
+- A coordinator that you archive takes its count with it: a new one in that repository starts from nothing.
 - A coordinator can propose more than run at a time, so a card can hold more than three briefs to read. The card says
   how many run at a time.
 - Archiving a coordinator takes its queued sessions out of the list, as nothing would start them. Their briefs are still

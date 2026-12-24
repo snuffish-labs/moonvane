@@ -83,15 +83,22 @@ function askedOutcome(shown: readonly Shown[], now: number): Pick<FoldedTurn, "t
 
 /**
  * What came of a coordinator's turn whose sessions you started: what it proposed, in the sentence it opened with, and
- * when you did. Null for a turn without one, and where a session didn't start: the reply says which.
+ * when you did, or when the one session `began` that waited first. Null for a turn without one, and where a session didn't
+ * start: the reply says which.
  */
-function startedOutcome(shown: readonly Shown[], now: number): Pick<FoldedTurn, "title" | "facts"> | null {
+function startedOutcome(
+  shown: readonly Shown[],
+  now: number,
+  began: string | undefined,
+): Pick<FoldedTurn, "title" | "facts"> | null {
   const at = shown.findIndex((s) => s.kind === "started");
   const started = shown[at];
   if (started?.kind !== "started" || started.failed) return null;
   return {
     title: leadOf(shown, at) || count(started.sessions, "session"),
-    facts: `You started ${started.sessions === 1 ? "it" : "them"}${started.at === null ? "" : ` at ${clockTime(started.at, now)}`}`,
+    facts:
+      began ??
+      `You started ${started.sessions === 1 ? "it" : "them"}${started.at === null ? "" : ` at ${clockTime(started.at, now)}`}`,
   };
 }
 
@@ -142,13 +149,24 @@ function factsOf(info: Turn["info"], steps: number, files: number, asked: boolea
 /**
  * The row of a turn: your words, what came of it, its facts and when. `surface` is the title of what you replied on;
  * `again` when its session stopped after it and you started it again; `asks` where it says that the turn ended with a
- * question in the chat; `then` is what you did about what the turn was woken for (`thenYou`).
+ * question in the chat; `then` is what you did about what the turn was woken for (`thenYou`), and `began` when the session
+ * you started in it did (`thenStarted`).
  */
 export function foldedTurn(
   turn: Turn & { user: UIMessage },
   surface: string | undefined,
   now: number,
-  { again, asks = false, then }: { again?: StartedAgain | undefined; asks?: boolean; then?: string | undefined } = {},
+  {
+    again,
+    asks = false,
+    then,
+    began,
+  }: {
+    again?: StartedAgain | undefined;
+    asks?: boolean;
+    then?: string | undefined;
+    began?: string | undefined;
+  } = {},
 ): FoldedTurn {
   const { user, rest, info } = turn;
   const words = wordsOf(user, surface, now);
@@ -162,7 +180,7 @@ export function foldedTurn(
   const calls = steps.flatMap((s) => (s.kind === "call" ? [s.call] : []));
   const files = filesChanged(calls, toolResults(rest));
   const ended = info?.end !== undefined && info.endedAt !== undefined ? info.endedAt : null;
-  const outcome = info?.end === "done" ? (startedOutcome(shown, now) ?? askedOutcome(shown, now)) : null;
+  const outcome = info?.end === "done" ? (startedOutcome(shown, now, began) ?? askedOutcome(shown, now)) : null;
   return {
     words,
     command,
