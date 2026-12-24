@@ -1625,7 +1625,7 @@ describe("the pull request inbox", () => {
     // A row per file in Claude's order, under its folder: its status, name and lines; the path and why on hover.
     expect(
       within(walk)
-        .getAllByRole("listitem")
+        .getAllByRole("treeitem")
         .map((li) => li.textContent),
     ).toEqual(["src", "c.ts+1−1", "a.ts+1−1", "b.ts+1−1"]);
     expect(within(walk).getByRole("button", { name: /c\.ts/ }).title).toBe("src/c.ts: Start here.");
@@ -1675,7 +1675,7 @@ describe("the pull request inbox", () => {
     const boxes = () => within(walk).getAllByRole("checkbox", { name: /^Viewed / });
     expect(boxes().map((c) => c.getAttribute("aria-label"))).toEqual(["Viewed src/pay.ts", "Viewed b.ts"]);
     fireEvent.click(within(walk).getByRole("button", { name: "Generated · 1 file · 2 lines", expanded: false }));
-    expect(boxes().at(-1)?.closest("li")?.textContent).toBe("package-lock.json+1−1");
+    expect(boxes().at(-1)?.closest("[role=treeitem]")?.textContent).toBe("package-lock.json+1−1");
     expect(within(walk).getByText("0 of 2 viewed")).toBeTruthy();
     // Marking it viewed still works, and the count stays with the files to read.
     fireEvent.click(within(walk).getByRole("checkbox", { name: "Viewed package-lock.json" }));
@@ -1775,16 +1775,16 @@ describe("the pull request inbox", () => {
     const narrowed = screen.getByRole("navigation", { name: "Changed files" });
     expect(
       within(narrowed)
-        .getAllByRole("listitem")
+        .getAllByRole("treeitem")
         .map((li) => li.textContent),
     ).toEqual(["2 · Payments moveskim", "pay.ts+1−1", "lock.json+1−1"]);
     // Folded in the list, it opens there again once it is read.
     const chapterRow = () => within(narrowed).getByRole("button", { name: /Payments move/ });
     fireEvent.click(chapterRow());
-    expect(within(narrowed).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(narrowed).getAllByRole("treeitem")).toHaveLength(1);
     fireEvent.keyDown(review, { key: "C", shiftKey: true });
     fireEvent.keyDown(review, { key: "Enter" });
-    expect(within(screen.getByRole("navigation", { name: "Changed files" })).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(screen.getByRole("navigation", { name: "Changed files" })).getAllByRole("treeitem")).toHaveLength(3);
     const reread = screen.getByRole("navigation", { name: "Changed files" });
     fireEvent.click(within(reread).getByRole("button", { name: "All files" }));
     expect(screen.getAllByRole("article")).toHaveLength(3);
@@ -2040,7 +2040,7 @@ describe("the pull request inbox", () => {
     const walk = await screen.findByRole("navigation", { name: "Changed files" });
     const rows = () =>
       within(walk)
-        .getAllByRole("listitem")
+        .getAllByRole("treeitem")
         .map((li) => li.textContent);
     // The open chapter (the first) shows its files as a tree; the other folds to its row. A file in no chapter follows.
     const files = { settings: ["src/Cli", "Settings.cs+1−1"], readme: "README.md+1−1" };
@@ -2057,7 +2057,7 @@ describe("the pull request inbox", () => {
     // Claude's suggested comment marks its file with a Spark.
     const marked = within(walk).getByTitle("Claude suggests a comment");
     expect(marked.querySelector(".kd-spark")).toBeTruthy();
-    expect(marked.closest("li")?.textContent).toContain("Backfill.cs");
+    expect(marked.closest("[role=treeitem]")?.textContent).toContain("Backfill.cs");
     const ring = () =>
       within(walk)
         .getByRole("checkbox", { name: "All viewed in 2 · The backfill command" })
@@ -2067,13 +2067,6 @@ describe("the pull request inbox", () => {
     expect(ring()?.getAttribute("data-state")).toBe("idle");
     fireEvent.click(within(walk).getByRole("checkbox", { name: "Viewed src/Core/Scanning/Scanner.cs" }));
     expect(ring()?.getAttribute("data-state")).toBe("done");
-    // V on a chapter's ring marks no other file.
-    const seen = () => within(walk).getByText(/^\d+ of \d+ viewed$/).textContent;
-    const before = seen();
-    fireEvent.keyDown(within(walk).getByRole("checkbox", { name: "All viewed in 2 · The backfill command" }), {
-      key: "v",
-    });
-    expect(seen()).toBe(before);
     // V on a row's viewed box marks that file, not the first one not viewed.
     const backfillBox = within(walk).getByRole<HTMLInputElement>("checkbox", {
       name: "Viewed src/Cli/Commands/Backfill.cs",
@@ -2734,7 +2727,7 @@ describe("the pull request inbox", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const walk = await screen.findByRole("navigation", { name: "Changed files" });
-    expect((await within(walk).findByTitle("2 comments")).closest("li")?.textContent).toBe("pay.ts2+1−1");
+    expect((await within(walk).findByTitle("2 comments")).closest("[role=treeitem]")?.textContent).toBe("pay.ts2+1−1");
   });
 
   it("resolves a thread with X, keeps it for Post, and sends it with the vote", async () => {
@@ -4891,7 +4884,7 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
     await screen.findByRole("option", { name: /Line 1 of pay.ts/ });
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("article", { name: "src/pay.ts" })));
-    const row = screen.getByTitle("src/pay.ts");
+    const row = screen.getByRole("treeitem", { name: /^src\/pay\.ts/ });
     row.focus();
     done(["a", "b", "c"]);
     await waitFor(() => expect(codeLine(1)).toBeTruthy());

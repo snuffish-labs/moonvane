@@ -1,10 +1,11 @@
 import type { FileDiff } from "@moonvane/core";
 import { type CSSProperties, type ReactNode, useRef } from "react";
 import { CutName } from "../../ui/components/CutName.js";
-import { FileCounts, FileMarks, FileRow, ViewedRing } from "../../ui/components/Diff.js";
+import { FileCounts, FileMarks, FileRow, marksSay, ViewedRing } from "../../ui/components/Diff.js";
 import { Chevron } from "../list/ListGroup.js";
 import { branchOf, type Holder, type Row } from "./tree.js";
-import { useFocusKept } from "./tree-focus.js";
+import { useTreeFocus } from "./tree-focus.js";
+import { placesOf } from "./tree-keys.js";
 import { rowOf, useKeptInSight } from "./tree-mark.js";
 import "./file-tree.css";
 
@@ -38,6 +39,8 @@ function headOf(row: Holder): { says: ReactNode; title?: string; end?: string } 
 
 const chapterName = ({ at, chapter }: Extract<Row, { kind: "chapter" }>) => `${at + 1} · ${chapter.title}`;
 
+const said = (...parts: (string | false)[]) => parts.filter(Boolean).join(", ");
+
 type Props = {
   rows: Row[];
   /**
@@ -69,17 +72,28 @@ type Props = {
 /**
  * A review's files as a file explorer shows them (boards FT-session and FT-folders), the same in a session's review and
  * a pull request's: one flat list of rows of one height, each as far in as its depth says. The list follows the file
- * in view.
+ * in view, and the arrow keys walk it without moving the diffs.
  */
 export function FileTree(props: Props) {
   const { rows, here, filesIn, onTurn, isViewed, isChanged, onToggleViewed, onMarkAll, onPick } = props;
   const { suggested, comments, why, around } = props;
   const branch = branchOf(rows, here);
-  const focus = useFocusKept(here);
-  const list = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const at = rowOf(rows, here);
   useKeptInSight(list, at, here);
-  const file = (f: FileDiff, current: boolean) => {
+  const places = placesOf(rows);
+  /** Marks all a row holds as viewed, or takes that back once all of it is. */
+  const markAll = (row: Holder) => {
+    const files = filesIn(row);
+    onMarkAll(files, !files.every(isViewed));
+  };
+  const { stop, keys } = useTreeFocus(list, rows, at, here, (step, row) => {
+    if (row.kind === "file") (step === "mark" ? onToggleViewed : onPick)(row.file);
+    else if (step === "turn") onTurn(row);
+    // The generated files aren't counted, so they have no mark of their own.
+    else if (row.kind !== "generated") markAll(row);
+  });
+  const file = (f: FileDiff) => {
     const path = f.oldPath ? `${f.oldPath} → ${f.path}` : f.path;
     const because = why?.get(f.path);
     const row = (
@@ -94,7 +108,6 @@ export function FileTree(props: Props) {
         viewed={isViewed(f)}
         changed={isChanged(f)}
         suggested={suggested?.has(f.path)}
-        current={current}
         comments={comments.get(f.path) ?? 0}
         onToggleViewed={() => onToggleViewed(f)}
         onPick={() => onPick(f)}
@@ -102,17 +115,18 @@ export function FileTree(props: Props) {
     );
     return around ? around(f, row) : row;
   };
+  const sum = (files: FileDiff[], of: (f: FileDiff) => number) => files.reduce((n, f) => n + of(f), 0);
+  const marksOf = (files: FileDiff[]) => ({
+    suggested: files.some((f) => suggested?.has(f.path)),
+    comments: sum(files, (f) => comments.get(f.path) ?? 0),
+  });
   /** The sum of what a folded row holds. A chapter's lines aren't counted: its minutes say how long it is. */
   const held = (row: Holder) => {
     const files = filesIn(row);
-    const sum = (of: (f: FileDiff) => number) => files.reduce((n, f) => n + of(f), 0);
     return (
       <>
-        <FileMarks
-          suggested={files.some((f) => suggested?.has(f.path))}
-          comments={sum((f) => comments.get(f.path) ?? 0)}
-        />
-        {row.kind === "folder" && <FileCounts adds={sum((f) => f.added)} dels={sum((f) => f.removed)} />}
+        <FileMarks {...marksOf(files)} />
+        {row.kind === "folder" && <FileCounts adds={sum(files, (f) => f.added)} dels={sum(files, (f) => f.removed)} />}
       </>
     );
   };
@@ -127,20 +141,20 @@ export function FileTree(props: Props) {
         state={all ? "done" : "idle"}
         partly={seen > 0 && !all}
         size={row.kind === "folder" ? 12 : 14}
-        onToggle={() => onMarkAll(files, !all)}
+        onToggle={() => markAll(row)}
       />
     );
   };
-  const holder = (row: Holder, current: boolean) => {
+  const holder = (row: Holder) => {
     const { says, title, end } = headOf(row);
     return (
       <>
         <button
           type="button"
           className="kd-tree-head"
+          tabIndex={-1}
           title={title}
           aria-expanded={row.open}
-          aria-current={current || undefined}
           onClick={() => onTurn(row)}
         >
           <Chevron open={row.open} />
@@ -152,29 +166,50 @@ export function FileTree(props: Props) {
       </>
     );
   };
+  /** A row in words: a screen reader in the tree reads this, and not what is in the row. */
+  const labelOf = (row: Row) => {
+    if (row.kind === "generated") return generatedLine(row.files);
+    if (row.kind === "file") {
+      const { path, status } = row.file;
+      const seen = isViewed(row.file) ? "viewed" : isChanged(row.file) && "changed since you viewed it";
+      return said(path, status, seen, marksSay(marksOf([row.file])));
+    }
+    const files = filesIn(row);
+    const name = row.kind === "folder" ? `${row.folder.path}, folder` : `${chapterName(row)}, chapter`;
+    const seen = `${files.filter(isViewed).length} of ${files.length} viewed`;
+    return said(name, seen, !row.open && marksSay(marksOf(files)));
+  };
   return (
     // The mark is the list's own, at its row's place, so it can glide from one row to the next.
-    <ul
+    <div
       ref={list}
       className="kd-tree"
       data-marked={at >= 0 || undefined}
+      role="tree"
+      aria-label="Files"
       style={{ "--here": at } as CSSProperties}
-      {...focus}
+      {...keys}
     >
       {rows.map((row, i) => (
-        <li
+        <div
           key={row.id}
           className="kd-tree-row"
           data-kind={row.kind}
           data-here={i === at || undefined}
-          // On the row, so V finds the file from its viewed box as well as from its name.
-          data-path={row.kind === "file" ? row.file.path : undefined}
+          role="treeitem"
+          tabIndex={i === stop ? 0 : -1}
+          aria-label={labelOf(row)}
+          aria-level={row.depth + 1}
+          aria-posinset={places[i]?.place}
+          aria-setsize={places[i]?.of}
+          aria-expanded={row.kind === "file" ? undefined : row.open}
+          aria-current={i === at || undefined}
           data-branch={(branch && i >= branch.from && i <= branch.to) || undefined}
           style={{ "--depth": row.depth, "--branch": branch?.depth } as CSSProperties}
         >
-          {row.kind === "file" ? file(row.file, i === at) : holder(row, i === at)}
-        </li>
+          {row.kind === "file" ? file(row.file) : holder(row)}
+        </div>
       ))}
-    </ul>
+    </div>
   );
 }

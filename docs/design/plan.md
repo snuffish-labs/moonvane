@@ -1420,7 +1420,7 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - ✓ **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
   ([#1394](https://github.com/snuffish-labs/moonvane/issues/1394)).
 
-- **FT5.** The arrow keys, board `FT-folded`
+- ✓ **FT5.** The arrow keys, board `FT-folded`
   ([#1395](https://github.com/snuffish-labs/moonvane/issues/1395)).
 
 - **FT6.** A filter by name in both reviews, boards `FT-filter` and `FT-no-match`

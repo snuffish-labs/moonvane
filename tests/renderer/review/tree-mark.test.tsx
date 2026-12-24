@@ -1,15 +1,12 @@
 // @vitest-environment jsdom
 
-import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
-import { PullsView } from "../../../src/renderer/pulls/PullsView.js";
-import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 import { rowsOf } from "../../../src/renderer/review/tree.js";
 import { rowOf } from "../../../src/renderer/review/tree-mark.js";
-import { orchard } from "../../visual/file-tree-data.js";
+import { list, open, pull, readTo } from "./open-review.js";
 
 afterEach(() => {
   cleanup();
@@ -43,74 +40,16 @@ describe("rowOf", () => {
   });
 });
 
-const refused = () => Promise.reject(new Error("This isn't part of this test"));
-const nothing = () => Promise.resolve([]);
-/** The boards' files, but for the ones no test here reads: every line of a diff is drawn here. */
-const diffs = orchard.diffs.filter((f) => /Domain\/|Harvests\/|rooms\/|Clock|CHANGELOG|package-lock/.test(f.path));
-const [pull] = orchard.inbox.state === "synced" ? orchard.inbox.pulls : [];
-
-/** Opens the review; `generated` names the chapter Claude put the lock file in. The answer hands a pull request another read. */
-async function open(kind: "session" | "pull", { generated }: { generated?: string } = {}) {
-  let again = (_read: InboxPull["firstRead"]) => {};
-  if (kind === "session") {
-    const diff = () => Promise.resolve(diffs);
-    render(
-      <ReviewView
-        {...{ diff, lines: nothing, revert: refused, open: refused, reviewed: refused, send: () => undefined }}
-        sessionId="mark"
-      />,
-    );
-  } else {
-    const yours = { fix: refused, reply: refused, fixState: refused, push: refused, bringIn: refused };
-    const view = (one: InboxPull) => (
-      <PullsView
-        inbox={{ state: "synced", at: "2026-12-23T12:00:00Z", pulls: [one], failures: [], error: null }}
-        now={Date.parse("2026-12-23T12:00:00Z")}
-        {...{ merge: refused, startStep: () => undefined, starting: [], post: refused, pushRead: refused }}
-        {...{ onMergeFailed: () => undefined, onReviewing: () => undefined, onOpened: () => undefined }}
-        {...{ onSignIn: () => undefined, onSyncNow: () => undefined, open: null }}
-        {...{ iterations: nothing, lines: nothing, threads: nothing, diff: () => Promise.resolve(diffs) }}
-        yours={{
-          ...yours,
-          ...{ askReReview: refused, suggest: refused, ringOf: () => null, seen: () => Promise.resolve() },
-          ...{ read: () => Promise.resolve(), onOpenSession: () => undefined },
-        }}
-      />
-    );
-    if (!pull) throw new Error("The boards' example has no pull request");
-    const shown = structuredClone(pull);
-    const chapters = shown.firstRead?.state === "read" ? shown.firstRead.read.chapters : null;
-    chapters?.find((c) => c.title === generated)?.paths.push("web/package-lock.json");
-    const { rerender } = render(view(shown));
-    again = (read) => rerender(view({ ...pull, firstRead: read }));
-    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
-  }
-  await screen.findByRole("navigation", { name: "Changed files" });
-  return again;
-}
-
-const list = () => within(screen.getByRole("navigation", { name: "Changed files" }));
 const row = (name: string) => list().getByText(name).closest("button") as HTMLElement;
 /** What the list says is current, and that nothing else is. */
 const current = () => {
   const [at, ...more] = list()
-    .getAllByRole("button")
-    .filter((b) => b.hasAttribute("aria-current"));
+    .getAllByRole("treeitem")
+    .filter((r) => r.hasAttribute("aria-current"));
   expect(more).toEqual([]);
-  expect(at?.closest("li")?.hasAttribute("data-here")).toBe(true);
+  expect(at?.hasAttribute("data-here")).toBe(true);
   return at?.querySelector(".kd-cut-name, .kd-tree-name")?.textContent;
 };
-
-/** Scrolls the diffs so the file is at their top. jsdom lays nothing out: here each file is 1000 tall, the diffs 600. */
-function readTo(name: string) {
-  const pane = screen.getByRole("region", { name: "Diffs" });
-  const articles = [...pane.querySelectorAll<HTMLElement>(".kd-review-file")];
-  pane.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600);
-  for (const [i, el] of articles.entries())
-    el.getBoundingClientRect = () => new DOMRect(0, i * 1000 - pane.scrollTop, 800, 1000);
-  pane.scrollTop = 1000 * articles.findIndex((el) => el.getAttribute("aria-label")?.endsWith(`/${name}`));
-  fireEvent.scroll(pane);
-}
 
 describe("the mark on the file in view", () => {
   it.each(["session", "pull"] as const)("follows the diffs' scroll and a click in a %s's review", async (kind) => {

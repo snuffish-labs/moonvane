@@ -93,7 +93,7 @@ async function open(kind: Kind, mode: "mocha" | "latte", options: Options = {}):
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.locator(".kd-review-diffs").evaluate((diffs) => diffs.scrollTo(0, 0));
   // The list goes back to its top with the diffs.
-  await page.waitForFunction(() => document.querySelector("li[data-kind=file]")?.hasAttribute("data-here"));
+  await page.waitForFunction(() => document.querySelector(".kd-tree-row[data-kind=file]")?.hasAttribute("data-here"));
   return page;
 }
 
@@ -189,8 +189,7 @@ describe("the file tree beside its boards", () => {
       const list = page.getByRole("navigation", { name: "Changed files" });
       await list.getByRole("button", { name: "Fold all", exact: true }).click();
       await list.getByRole("button", { name: "server" }).click();
-      // Down from server with Tab: its ring, then src.
-      for (const key of ["Tab", "Tab"]) await page.keyboard.press(key);
+      await page.keyboard.press("ArrowDown");
       const edges = await list
         .locator('[data-kind="folder"] .kd-file-counts')
         .evaluateAll((counts) => counts.map((c) => c.getBoundingClientRect().right));
@@ -248,7 +247,7 @@ const scrollDiffs = (page: Page, top: number) =>
 
 /** Where the marked row is in the list, how far the list is scrolled, and how far the mark is from the row. */
 const marked = (page: Page) =>
-  page.locator("li[data-here]").evaluate((row) => {
+  page.locator(".kd-tree-row[data-here]").evaluate((row) => {
     const rows = row.parentElement as HTMLElement;
     const list = rows.parentElement as HTMLElement;
     const [at, box] = [row.getBoundingClientRect(), list.getBoundingClientRect()];
@@ -264,7 +263,7 @@ const marked = (page: Page) =>
 
 /** The least contrast of the marked row's words with its fill. */
 const contrast = (page: Page) =>
-  page.locator("li[data-here]").evaluate((row) => {
+  page.locator(".kd-tree-row[data-here]").evaluate((row) => {
     const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     const light = (colour: string) => {
       if (!canvas) throw new Error("No canvas");
@@ -359,7 +358,7 @@ describe("the mark on the file in view", () => {
     const filter = page.getByRole("searchbox", { name: "Filter files" });
     await filter.fill("CHANGELOG");
     await scrollDiffs(page, 12_000);
-    await expect.poll(() => page.locator("li[data-here]").count()).toBe(0);
+    await expect.poll(() => page.locator(".kd-tree-row[data-here]").count()).toBe(0);
     await filter.fill("");
     expect(await marked(page)).toMatchObject({ inSight: true, off: [0, 0, 0] });
     await page.close();
@@ -368,9 +367,80 @@ describe("the mark on the file in view", () => {
   it("opens the list on the file in view when the order of the files is switched", async () => {
     const page = await open("pull", "mocha");
     await scrollDiffs(page, 6000);
-    await page.locator("li[data-here]", { hasText: "RoomFullException.cs" }).waitFor();
+    await page.locator(".kd-tree-row[data-here]", { hasText: "RoomFullException.cs" }).waitFor();
     await page.getByRole("button", { name: "Folders" }).click();
     await expect.poll(() => marked(page)).toMatchObject({ name: "RoomFullException.cs", inSight: true });
+    await page.close();
+  });
+});
+
+/** The row with the focus: whether the list shows all of it, its ring, and how far the diffs are read. */
+const keyed = (page: Page) =>
+  page.evaluate(() => {
+    const row = document.activeElement as HTMLElement;
+    const list = row.closest(".kd-review-files-list") as HTMLElement;
+    const [at, box] = [row.getBoundingClientRect(), list.getBoundingClientRect()];
+    const { outlineWidth, outlineStyle, outlineOffset } = getComputedStyle(row);
+    return {
+      row: row.getAttribute("role"),
+      inSight: at.top >= box.top && at.bottom <= box.bottom,
+      wide: at.width === list.clientWidth,
+      ring: [outlineWidth, outlineStyle, outlineOffset].join(" "),
+      read: document.querySelector(".kd-review-diffs")?.scrollTop,
+    };
+  });
+
+describe("the keys in a file list", () => {
+  for (const kind of ["session", "pull"] as const)
+    it(`walk the whole list in sight, with the diffs left where they are, in a ${kind}'s review`, async () => {
+      const page = await open(kind, "mocha");
+      await page.locator(".kd-tree-row[data-here]").focus();
+      const seen = { row: "treeitem", inSight: true, wide: true, ring: "2px solid -2px", read: 0 };
+      await page.keyboard.press("Home");
+      const rows = await page.getByRole("treeitem").count();
+      for (let i = 0; i < rows; i++) {
+        expect(await keyed(page), `row ${i}`).toEqual(seen);
+        await page.keyboard.press("ArrowDown");
+      }
+      expect(await page.evaluate(() => document.activeElement === document.querySelector(".kd-tree")?.lastChild)).toBe(
+        true,
+      );
+      await page.keyboard.press("Home");
+      expect(await keyed(page)).toEqual(seen);
+      await page.close();
+    }, 60_000);
+
+  it("are one stop between the filter and the list's foot, and go on from a click", async () => {
+    const page = await open("session", "mocha");
+    await page.getByRole("searchbox", { name: "Filter files" }).focus();
+    const at = () =>
+      page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent);
+    await page.keyboard.press("Tab");
+    expect(await at()).toContain(FIRST.session);
+    await page.keyboard.press("Tab");
+    expect(await at()).toBe("Hide viewed");
+    await page.getByRole("treeitem", { name: /^docs\/, folder/ }).click();
+    expect((await keyed(page)).ring).toContain("none");
+    await page.keyboard.press("ArrowDown");
+    expect(await at()).toMatch(/^server\/, folder/);
+    expect((await keyed(page)).ring).toBe("2px solid -2px");
+    await page.close();
+  });
+
+  it("open a file's menu at its row, and are back on the row after it", async () => {
+    const page = await open("session", "mocha");
+    const row = page.getByRole("treeitem", { name: new RegExp(FIRST.session) });
+    await row.focus();
+    await page.keyboard.press("Shift+F10");
+    const menu = page.getByRole("menu");
+    await menu.waitFor();
+    const [at, box] = [await row.boundingBox(), await menu.boundingBox()];
+    expect(Math.abs((box?.y ?? 0) - (at?.y ?? 0))).toBeLessThan(60);
+    await page.keyboard.press("ArrowDown");
+    expect(await menu.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+    expect(await row.evaluate((el) => el === document.activeElement)).toBe(true);
     await page.close();
   });
 });

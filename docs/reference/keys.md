@@ -123,7 +123,10 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 
 | Keys | Does |
 | --- | --- |
-| V | Mark the file viewed |
+| V | Mark the file viewed, or in the file list all in the folder the focus is on |
+| ↑ ↓ ← → | Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in |
+| Home / End | Go to the file list's first or last row |
+| ↵ | Go to the file in the diffs, or open or fold the folder, in the file list |
 | C | Comment on the code selected in the diff, or on the cursor's line |
 | ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select |
 | ⇧↑ / ⇧↓ | Pick more lines from a line's +, in Split |
@@ -139,7 +142,10 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 
 | Keys | Does |
 | --- | --- |
-| V | Mark the file viewed: the one the focus is in, else the next not viewed |
+| V | Mark the file viewed: the one the focus is in, else the next not viewed; in the file list, also all in a folder or chapter |
+| ↑ ↓ ← → | Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in |
+| Home / End | Go to the file list's first or last row |
+| ↵ | Go to the file in the diffs, or open or fold the folder or chapter, in the file list |
 | N | Go to Claude's next suggestion |
 | A | Add the suggestion to your review |
 | E | Edit the suggestion before you add it |
@@ -148,7 +154,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select |
 | ⇧↑ / ⇧↓ | Pick more lines from a line's +, in Split |
 | ⌘G | Suggest a change to the new lines, in a comment box |
-| ↵ | Comment on the selection or the cursor's line; open the file, from the walkthrough |
+| ↵ | Comment on the selection or the cursor's line |
 | ⌘P | Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:) |
 | ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more |
 | C | Turn Claude's answer in that box into your comment on the lines |

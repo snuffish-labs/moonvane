@@ -83,8 +83,6 @@ interface FileRowProps {
   changed: boolean;
   /** Claude suggests a comment on the file. */
   suggested?: boolean | undefined;
-  /** The file is the one in view in the diffs. */
-  current?: boolean | undefined;
   /** How many comments are on it: your drafts, and the threads still open. */
   comments: number;
   onToggleViewed: () => void;
@@ -97,7 +95,7 @@ const LETTER = { added: "A", deleted: "D", modified: "", renamed: "R" } as const
 
 /**
  * A viewed checkbox, seen as a status ring: a file's, or one for all the files in a folder or a chapter, which is
- * `partly` ticked while some of them are viewed.
+ * `partly` ticked while some of them are viewed. Tab passes it, as it does a file's name: V on the row ticks it.
  */
 export function ViewedRing(props: {
   label: string;
@@ -116,8 +114,9 @@ export function ViewedRing(props: {
           if (box) box.indeterminate = partly;
         }}
         type="checkbox"
+        tabIndex={-1}
         aria-label={label}
-        title={title}
+        title={`${title} · V`}
         checked={state === "done"}
         onChange={onToggle}
       />
@@ -126,10 +125,16 @@ export function ViewedRing(props: {
   );
 }
 
-/** What is on a file or in a folder: Claude's Spark when it suggests a comment, and how many comments there are. */
-export function FileMarks({ suggested, comments }: { suggested: boolean; comments: number }) {
+type Marks = { suggested: boolean; comments: number };
+/** What a row's marks say in words; empty when it has none. */
+export function marksSay({ suggested, comments }: Marks): string {
   const talk = comments === 1 ? "1 comment" : `${comments} comments`;
-  const says = [suggested && "Claude suggests a comment", comments > 0 && talk].filter(Boolean).join(", ");
+  return [suggested && "Claude suggests a comment", comments > 0 && talk].filter(Boolean).join(", ");
+}
+
+/** What is on a file or in a folder: Claude's Spark when it suggests a comment, and how many comments there are. */
+export function FileMarks({ suggested, comments }: Marks) {
+  const says = marksSay({ suggested, comments });
   if (says === "") return null;
   return (
     <span className="kd-file-marks" title={says} role="img" aria-label={says}>
@@ -157,7 +162,7 @@ export const FileCounts = ({ adds, dels }: { adds: number; dels: number }) => (
 /** One file of a review's list: its viewed ring, its name, then in columns at the right what is on it and how it changed. */
 export function FileRow(props: FileRowProps) {
   const { status, name, oldName, path, title, adds, dels, viewed, changed, suggested = false, comments } = props;
-  const { current, onToggleViewed, onPick } = props;
+  const { onToggleViewed, onPick } = props;
   return (
     <div className="kd-file" data-status={status} data-viewed={viewed || undefined}>
       <ViewedRing
@@ -167,7 +172,7 @@ export function FileRow(props: FileRowProps) {
         size={12}
         onToggle={onToggleViewed}
       />
-      <button type="button" className="kd-file-go" title={title} aria-current={current || undefined} onClick={onPick}>
+      <button type="button" className="kd-file-go" tabIndex={-1} title={title} onClick={onPick}>
         <CutName
           name={name}
           cut={fileNameCut(name)}

@@ -1,8 +1,6 @@
 /* A review's file tree (boards FT-session and FT-folders): rows of one height, each one step in for every row it is in. */
 .kd-tree {
-  margin: 0;
   padding: var(--space-1) 0;
-  list-style: none;
   container: kd-files / inline-size;
 }
 .kd-tree-row {
@@ -35,10 +33,6 @@
   text-align: left;
   cursor: pointer;
 }
-.kd-tree-head:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: calc(var(--focus-width) * -1);
-}
 .kd-tree-head > .kd-list-chevron {
   flex: none;
   margin: 0 calc((var(--control-sm) - var(--icon-sm)) / 2);
@@ -51,7 +45,7 @@
 .kd-tree-row[data-kind="folder"] > .kd-tree-head {
   padding-right: var(--space-1);
 }
-.kd-tree-row[data-kind="folder"]:not(:hover, :has(:focus-visible)) > .kd-file-viewed:not([data-state="done"]) {
+.kd-tree-row[data-kind="folder"]:not(:hover, :focus-visible) > .kd-file-viewed:not([data-state="done"]) {
   opacity: 0;
 }
 .kd-tree-row[data-kind="chapter"] > .kd-file-viewed {
@@ -157,4 +151,10 @@
   .kd-tree::before {
     transition: transform var(--motion-state) ease-out;
   }
+}
+
+/* The row the keys are on (plan FT5): the ring goes round all of it. */
+.kd-tree-row:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(var(--focus-width) * -1);
 }

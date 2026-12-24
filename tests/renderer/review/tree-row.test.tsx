@@ -48,7 +48,7 @@ describe("a file's row", () => {
     const f = file("a.ts");
     const { unmount } = show(f, { onToggleViewed });
     const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "Viewed a.ts" });
-    expect([ring(), box.checked, box.title]).toEqual(["idle", false, "Not viewed"]);
+    expect([ring(), box.checked, box.title]).toEqual(["idle", false, "Not viewed · V"]);
     fireEvent.click(box);
     expect(onToggleViewed).toHaveBeenCalledExactlyOnceWith(f);
     unmount();
@@ -60,7 +60,7 @@ describe("a file's row", () => {
     show(f, { isChanged: () => true });
     expect([ring(), screen.getByRole("checkbox", { name: /^Viewed / }).title]).toEqual([
       "waiting",
-      "Changed since you viewed it",
+      "Changed since you viewed it · V",
     ]);
   });
 
@@ -138,6 +138,6 @@ it("counts your drafts on a file's row in a session's review", async () => {
     />,
   );
   const list = await screen.findByRole("navigation", { name: "Changed files" });
-  const rows = within(list).getAllByRole("listitem");
+  const rows = within(list).getAllByRole("treeitem");
   expect(rows.map((li) => li.textContent)).toEqual(["a.ts2+2−1", "b.ts+2−1"]);
 });

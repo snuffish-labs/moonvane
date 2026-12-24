@@ -18,34 +18,41 @@ export function rowOf(rows: readonly Row[], path: string | undefined): number {
 }
 
 /**
- * Scrolls the list just enough to show row `at`, with one more past it, each time the file in view becomes another one, or
- * its row comes back into a filtered list. A list you scroll or fold yourself stays where you put it. The rows needn't be drawn: they all have one height.
+ * Scrolls the list just enough to show row `at`, with one more past it. The row needn't be drawn: they all have one
+ * height.
  */
-export function useKeptInSight(list: RefObject<HTMLUListElement | null>, at: number, path: string | undefined): void {
+export function showRow(rows: HTMLElement, at: number, glides: boolean): void {
+  const box = rows.parentElement;
+  const height = rows.querySelector<HTMLElement>(".kd-tree-row")?.offsetHeight;
+  // A hidden list has no height.
+  if (!box || !height) return;
+  const pad = Number.parseFloat(getComputedStyle(rows).paddingTop);
+  const top = rows.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop + pad + at * height;
+  const over = top < box.scrollTop;
+  if (!over && top + height <= box.scrollTop + box.clientHeight) {
+    // The list may still be on its way to another row, past this one: it stops here.
+    box.scrollTo({ top: box.scrollTop });
+    return;
+  }
+  // With the list's own room too, so that at its ends it is all the way there.
+  const past = height + pad;
+  box.scrollTo({
+    top: over ? top - past : top + height + past - box.clientHeight,
+    behavior: glides && motionOn() ? "smooth" : "auto",
+  });
+}
+
+/**
+ * Shows row `at` each time the file in view becomes another one, or its row comes back into a filtered list. A list you
+ * scroll or fold yourself stays where you put it.
+ */
+export function useKeptInSight(list: RefObject<HTMLElement | null>, at: number, path: string | undefined): void {
   const opened = useRef(false);
   const listed = at >= 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `at` also changes as you fold rows, which moves no list.
   useLayoutEffect(() => {
     const glides = opened.current;
     opened.current = true;
-    const rows = list.current;
-    const box = rows?.parentElement;
-    const height = rows?.querySelector<HTMLElement>(".kd-tree-row")?.offsetHeight;
-    // A hidden list has no height.
-    if (!rows || !box || !height || !listed) return;
-    const pad = Number.parseFloat(getComputedStyle(rows).paddingTop);
-    const top = rows.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop + pad + at * height;
-    const over = top < box.scrollTop;
-    if (!over && top + height <= box.scrollTop + box.clientHeight) {
-      // The list may still be on its way to the last file, past this one: it stops here.
-      box.scrollTo({ top: box.scrollTop });
-      return;
-    }
-    // With the list's own room too, so that at its ends it is all the way there.
-    const past = height + pad;
-    box.scrollTo({
-      top: over ? top - past : top + height + past - box.clientHeight,
-      behavior: glides && motionOn() ? "smooth" : "auto",
-    });
+    if (list.current && listed) showRow(list.current, at, glides);
   }, [path, listed]);
 }
