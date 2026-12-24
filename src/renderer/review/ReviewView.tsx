@@ -21,6 +21,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import type { WorkLeft } from "../../ui/components/SessionRow.js";
 import { isMac, modKey, typing, windowKey } from "../keys.js";
 import { move } from "../pulls/motions.js";
 import { backToCode, goToTop, isSelecting, letGo, useCodeField, useCursor } from "./code-field.js";
@@ -55,7 +56,7 @@ import { useNameUses } from "./name-uses.js";
 import { useNear } from "./near.js";
 import { ReviewBody } from "./panels.js";
 import { WithRuler } from "./Ruler.js";
-import { backToWriting, commentOnSelection, copyCode, selectFrom, selectionOn, usePickRange } from "./range.js";
+import { backToWriting, commentOnSelection, copyCode, selectFrom, usePickRange } from "./range.js";
 import { SelectionComment } from "./SelectionComment.js";
 import { splitRows } from "./split.js";
 import { inListOrder } from "./tree.js";
@@ -155,7 +156,7 @@ type ReviewProps = {
   sessionId: string;
   /** The bridge's `moonvane.review.diff`. */
   diff: (sessionId: string, scope: ReviewScope) => Promise<FileDiff[]>;
-  /** The bridge's `moonvane.review.reviewed`: Since my review starts again from now. */
+  /** Told once a review is sent: the window closes Review, and main starts Since my review again from now. */
   reviewed: (sessionId: string) => Promise<void>;
   /** Sends a message to the session, as the message box does. */
   send: (text: string) => void;
@@ -170,6 +171,10 @@ type ReviewProps = {
   onAskShown?: () => void;
   /** The tool an approval card in the chat waits on: the review's verdict is a message and doesn't answer it. */
   approvalWaiting?: string | null;
+  /** Whether the view shows, not kept behind the session's chat: shown again, it reads the diff again. */
+  shown?: boolean;
+  /** What the session's folder has left to commit and push: with nothing left, the review says so. */
+  workLeft?: WorkLeft | undefined;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
   mac?: boolean;
 };
@@ -197,6 +202,8 @@ export function ReviewView(props: ReviewProps) {
     ask,
     onAskShown,
     approvalWaiting,
+    shown = true,
+    workLeft,
     mac = isMac(),
   } = props;
   const [scope, setScope] = useState<ReviewScope>("review");
@@ -232,6 +239,16 @@ export function ReviewView(props: ReviewProps) {
     }
     onAskShown?.();
   }, [ask, onAskShown]);
+
+  // Claude may have changed the files while the view was behind the chat. A comment being written keeps the diff it is on.
+  const wasShown = useRef(shown);
+  useEffect(() => {
+    if (shown && !wasShown.current && writing === null) {
+      setRound((n) => n + 1);
+      keepDiffs.current = true;
+    }
+    wasShown.current = shown;
+  }, [shown, writing]);
 
   // What was viewed and drafted belongs to one session's review; another session can change a file of the same name.
   useEffect(() => {
@@ -277,16 +294,26 @@ export function ReviewView(props: ReviewProps) {
     };
   }, [diff, sessionId, scope, round]);
 
-  const toggle = (f: FileDiff) => {
+  const mark = (marked: FileDiff[], on: boolean) => {
     const next = new Map(viewed);
-    if (isViewed(viewed, f)) next.delete(f.path);
-    else next.set(f.path, f.blob);
+    for (const f of marked) {
+      if (on) next.set(f.path, f.blob);
+      else next.delete(f.path);
+    }
     viewedBySession.set(sessionId, next);
     setViewedNow(next);
   };
+  const toggle = (f: FileDiff) => mark([f], !isViewed(viewed, f));
+
+  // In the file list's order, so V and [ ] go down it: folders before files, and the generated ones last.
+  const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
+  const nothingToSend = {
+    approve: loaded.state === "ready" && files.length === 0 && drafts.length === 0,
+    changes: drafts.length === 0,
+  };
 
   const finish = (verdict: Verdict) => {
-    if (verdict === "changes" && drafts.length === 0) return;
+    if (nothingToSend[verdict]) return;
     const label = SCOPES.find((s) => s.scope === scope)?.label ?? scope;
     try {
       send(reviewMessage(verdict, label, drafts));
@@ -298,22 +325,19 @@ export function ReviewView(props: ReviewProps) {
     setDrafts([]);
     setWriting(null);
     setSendError(null);
+    // What was just reviewed is settled: the next look is at what came after it.
+    setScope("review");
     reviewed(sessionId).then(
       () => setRound((n) => n + 1),
       (err: unknown) => setSendError(`The review was sent, but Since my review didn't move: ${errorText(err)}`),
     );
   };
 
-  // In the file list's order, so V and [ ] go down it: folders before files, and the generated ones last.
-  const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
-
   const inView = useFileInView(files);
 
   // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
   const markWithKey = (target: Element) => {
     const inFile = target.closest(".kd-review-file");
-    // A row in the file list has its own Viewed box, which Space ticks: V there would mark some other file.
-    if (target.closest(".kd-file")) return;
     const path = inFile?.getAttribute("aria-label");
     const file = files.find((f) => f.path === path) ?? files.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);
@@ -344,6 +368,8 @@ export function ReviewView(props: ReviewProps) {
   };
   // The box, or a draft's Discard, goes with the focus in it.
   const refocus = () => backToCode(diffs.current) || diffs.current?.focus({ preventScroll: true });
+  // Held down after ⌘↵ kept a comment, it would send the review too.
+  const finishWithKey = (e: KeyboardEvent, verdict: Verdict) => e.repeat || finish(verdict);
   const onKeyDown = (e: KeyboardEvent) => {
     if (letGo(e) || commentOnSelection(e, diffs.current, write)) return;
     const key = keyOf(e);
@@ -351,7 +377,7 @@ export function ReviewView(props: ReviewProps) {
     e.preventDefault();
     if (key === "viewed") markWithKey(e.target as Element);
     else if (key === "filter") filter.current?.focus();
-    else if (key === "approve" || key === "changes") finish(key);
+    else if (key === "approve" || key === "changes") finishWithKey(e, key);
     else if (diffs.current) move(diffs.current, key.to, key.step, false);
   };
 
@@ -391,12 +417,17 @@ export function ReviewView(props: ReviewProps) {
           <Button
             variant="secondary"
             kbd={modKey(mac, "↵", true)}
-            disabled={drafts.length === 0}
+            disabled={nothingToSend.changes}
             onClick={() => finish("changes")}
           >
             {drafts.length > 0 ? `Request changes · ${drafts.length}` : "Request changes"}
           </Button>
-          <Button variant="primary" kbd={modKey(mac, "↵")} onClick={() => finish("approve")}>
+          <Button
+            variant="primary"
+            kbd={modKey(mac, "↵")}
+            disabled={nothingToSend.approve}
+            onClick={() => finish("approve")}
+          >
             Approve
           </Button>
         </span>
@@ -415,6 +446,11 @@ export function ReviewView(props: ReviewProps) {
         <p className="kd-review-note" role="status">
           Approve {approvalWaiting}? is still waiting in the chat. This review's verdict goes to Claude as a message and
           doesn't answer it.
+        </p>
+      )}
+      {workLeft?.files === 0 && workLeft.commits === 0 && scope !== "uncommitted" && files.length > 0 && (
+        <p className="kd-review-note" role="status">
+          All of this is committed already, with nothing left to push.
         </p>
       )}
       {loaded.state === "loading" && <p className="kd-review-note">Reading the changes…</p>}
@@ -442,6 +478,7 @@ export function ReviewView(props: ReviewProps) {
               isViewed={(f) => isViewed(viewed, f)}
               isChanged={(f) => isChanged(viewed, f)}
               onToggleViewed={toggle}
+              onMarkAll={mark}
               comments={commentsByFile(drafts)}
               onPick={pick}
               onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
@@ -762,7 +799,7 @@ function useGoToLine(
 
 /**
  * Opens the gaps a picked range crosses, so the lines they hide show, marked as the others are. What opens may push the
- * box, or the + in focus, down out of sight: it is brought back into view.
+ * box down out of sight: it is brought back into view.
  */
 function useRangeGaps(
   article: RefObject<HTMLElement | null>,
@@ -785,7 +822,7 @@ function useRangeGaps(
     opening.current = false;
     const at = document.activeElement;
     if (article.current?.contains(at))
-      (at?.closest(".kd-review-box, .kd-ask-under") ?? at)?.scrollIntoView?.({ block: "nearest" });
+      at?.closest(".kd-review-box, .kd-ask-under")?.scrollIntoView?.({ block: "nearest" });
   });
 }
 
@@ -829,8 +866,8 @@ function lastShown(file: FileDiff, open: ReadonlySet<number>, whole: Whole): num
   return Math.max(end.old, end.new) + after;
 }
 
-/** The unified lines are one text field with a cursor; Split's two columns run through each other in the page. */
-const isField = (file: FileDiff, drawn: boolean, split: boolean) => !split && drawn && file.hunks.length > 0;
+/** A file's lines are one text field with a cursor, of which Split opens one side at a time. */
+const isField = (file: FileDiff, drawn: boolean) => drawn && file.hunks.length > 0;
 
 export function FileDiffView(props: FileDiffProps) {
   const {
@@ -876,18 +913,27 @@ export function FileDiffView(props: FileDiffProps) {
   useHoveredName(article);
   useNameUses(article);
   const writes = useCodeField(article);
-  const field = isField(file, drawn, split);
+  const field = isField(file, drawn);
   const range = usePickRange(article, comments);
   useMarked(article, range.held, "held");
+  // The file changed: its lines and gaps are of the version before.
+  const blob = useRef(file.blob);
+  useLayoutEffect(() => {
+    if (blob.current === file.blob) return;
+    blob.current = file.blob;
+    setWhole({ state: "unread" });
+    setOpen(new Set());
+  }, [file.blob]);
   const readWhole = () => {
     if (whole.state !== "unread" && whole.state !== "error") return;
     setWhole({ state: "reading" });
     lines().then(
       (read) => {
+        if (blob.current !== file.blob) return;
         setWhole({ state: "read", lines: read });
         onRead?.(read.length);
       },
-      (err: unknown) => setWhole({ state: "error", message: errorText(err) }),
+      (err: unknown) => blob.current === file.blob && setWhole({ state: "error", message: errorText(err) }),
     );
   };
 
@@ -932,9 +978,6 @@ export function FileDiffView(props: FileDiffProps) {
         data-target={lineTarget.isTarget(l, side) || undefined}
         data-suggested={(commentable && markAt?.(spot)) || undefined}
       >
-        {split && comments && commentable && (
-          <AddButton on={range.of(spot)} onWrite={(on) => comments.onWrite(selectionOn(article.current, spot) ?? on)} />
-        )}
         <DiffLine
           kind={l.kind === "context" ? "ctx" : l.kind}
           oldNo={side === "new" ? undefined : l.old}
@@ -989,11 +1032,17 @@ export function FileDiffView(props: FileDiffProps) {
             {r.left ? (
               cell(r.left, "old", hunk, guidesAt(r.left), r.left !== r.right)
             ) : (
-              <div className="kd-review-empty" />
+              <div className="kd-review-empty" contentEditable={false} />
             )}
-            {r.right ? cell(r.right, "new", hunk, guidesAt(r.right)) : <div className="kd-review-empty" />}
-            <div className="kd-review-span">
+            {r.right ? (
+              cell(r.right, "new", hunk, guidesAt(r.right))
+            ) : (
+              <div className="kd-review-empty" contentEditable={false} />
+            )}
+            <div className="kd-review-span" data-under="old" contentEditable={false}>
               {r.left && r.left !== r.right && notes(r.left)}
+            </div>
+            <div className="kd-review-span" contentEditable={false}>
               {r.right && notes(r.right)}
             </div>
           </Fragment>
@@ -1040,12 +1089,7 @@ export function FileDiffView(props: FileDiffProps) {
       tabIndex={-1}
       data-wrap={wrap.data}
       style={numbersTo(lastShown(file, open, whole))}
-      onKeyDown={(e) => {
-        range.onKeyDown?.(e);
-        wrap.onKeyDown(e);
-      }}
-      onFocus={range.onFocus}
-      onBlur={range.onBlur}
+      onKeyDown={wrap.onKeyDown}
       onMouseDown={(e) => {
         selectFrom(e);
         range.onMouseDown(e);
@@ -1141,21 +1185,6 @@ export function FileDiffView(props: FileDiffProps) {
         </LinesMenu>
       )}
     </article>
-  );
-}
-
-/** The + beside a line in Split: a comment on it, or on the range picked with the keys up to it. */
-function AddButton({ on, onWrite }: { on: Spot; onWrite: (spot: Spot) => void }) {
-  const lines = `${on.end === undefined ? "line" : "lines"} ${linesOf(on)}`;
-  return (
-    <button
-      type="button"
-      className="kd-review-add"
-      aria-label={`Comment on ${lines}${on.removed ? ", removed" : ""}`}
-      onClick={() => onWrite(on)}
-    >
-      +
-    </button>
   );
 }
 

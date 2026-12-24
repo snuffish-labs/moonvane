@@ -192,20 +192,26 @@ function session(argv: string[] = []) {
   };
 }
 
-beforeEach(() => {
-  // The Claude Code of the test before was killed, not waited for, so it can still be writing.
-  for (const d of [home, project]) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+// The Claude Code of a test is killed, not waited for, so it can still be writing in them. rmSync's own retries don't
+// look for what it wrote since, so each try is a whole delete.
+const clear = (dirs: string[]) =>
+  vi.waitFor(() => {
+    for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  });
+
+beforeEach(async () => {
+  await clear([home, project]);
   for (const d of [home, project]) mkdirSync(d, { recursive: true });
   process.env.MOONVANE_CLAUDE = join(dir, "claude.mjs");
   writeFileSync(process.env.MOONVANE_CLAUDE, CLI);
 });
 
-afterAll(() => {
+afterAll(async () => {
   for (const [name, value] of Object.entries(before)) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   }
-  for (const d of [home, dir]) rmSync(d, { recursive: true, force: true });
+  await clear([home, dir]);
 });
 
 describe("a rewind", () => {

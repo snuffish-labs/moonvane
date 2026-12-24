@@ -10,6 +10,7 @@ import {
   type StatusMessage,
   useStatusMessages,
 } from "../../../src/renderer/window/messages.js";
+import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import { Window as Bare } from "../../../src/renderer/window/Window.js";
 import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
@@ -26,8 +27,8 @@ const said: StatusMessage[] = [
 ];
 
 /** The window with the real drag of sessions, as main.tsx gives it. */
-function Window(props: Omit<Parameters<typeof Bare>[0], "drag">) {
-  return <Bare {...props} drag={useSessionDrag(vi.fn())} />;
+function Window(props: Omit<Parameters<typeof Bare>[0], "drag" | "order">) {
+  return <Bare {...props} order={useRowOrder(props.rows, false)} drag={useSessionDrag(vi.fn())} />;
 }
 
 function win(messages: readonly StatusMessage[] = said) {
@@ -67,6 +68,7 @@ function win(messages: readonly StatusMessage[] = said) {
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={messages[0]?.text ?? null}
+      onNotice={vi.fn()}
       vim={{ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }}
       messages={messages}
     >

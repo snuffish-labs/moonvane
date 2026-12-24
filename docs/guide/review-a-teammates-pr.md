@@ -117,34 +117,36 @@ the files biggest first instead of the walkthrough, and **Read again** (R) has C
 the note says who pushed and which steps to look at again, and **Show only what's new** (N) opens just those changes.
 Once you have viewed every file, it lists your comments to read through. Nothing is posted before you finish the review.
 
-When Claude split the pull request into chapters, press ⇧C on Files for the chapters. Each chapter tells what it
-does, what to check and how long it takes. ]] and [[ move between chapters, and **Read this chapter** (↵) shows only
-its files.
+When Claude split the pull request into chapters, the file tree on Files lists them in the order to read them, and the
+one you're in stands at the top of the rail on the right: what it does, what to check and how long it takes.
+**Read this chapter** there shows only its files, and **All files** brings the others back. ⇧C goes to the open chapter
+in the tree, and ]] and [[ open the next and previous one.
 
 On Files, Vim's motions move through the diffs: ]c and [c go to the next or previous change, ]t and [t to a thread, ]s
 and [s to one of Claude's suggestions, and ]f and [f to a file. gg and G go to the top and bottom of the file you are
 in. The cursor goes along to the line, which lights up for a moment. zc folds the change you are in to its header (zo opens it again). The status bar says where you landed, such
 as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on in Settings › Vim.
 
-![Chapters on the Files tab: Claude's reading order in three chapters with their files and minutes, chapter 2 open on the right with what to read carefully, its three files to tick off and Read this chapter](images/pr-chapters.png#gh-dark-mode-only)
-![Chapters on the Files tab: Claude's reading order in three chapters with their files and minutes, chapter 2 open on the right with what to read carefully, its three files to tick off and Read this chapter](images/pr-chapters-latte.png#gh-light-mode-only)
-
 ## Read and comment
 
-![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments on lines the diff doesn't show as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread and a suggestion folded to one line under a line marked with a Spark, and the context rail on the right with Claude's read of the file, what to check and its thread](images/pr-review.png#gh-dark-mode-only)
-![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments on lines the diff doesn't show as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread and a suggestion folded to one line under a line marked with a Spark, and the context rail on the right with Claude's read of the file, what to check and its thread](images/pr-review-latte.png#gh-light-mode-only)
+![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments on lines the diff doesn't show as dashed drafts with Add to my review, Edit and Discard, then the first two files' diffs, the second with a teammate's thread under a line marked with a purple dot, and the context rail on the right with Claude's read of the first file and Ask Claude](images/pr-review.png#gh-dark-mode-only)
+![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments on lines the diff doesn't show as dashed drafts with Add to my review, Edit and Discard, then the first two files' diffs, the second with a teammate's thread under a line marked with a purple dot, and the context rail on the right with Claude's read of the first file and Ask Claude](images/pr-review-latte.png#gh-light-mode-only)
 
 1. Pick a file in the tree on the left to go to it. Claude's chapters come first, in the order to read them: click one to
    open it and see its files in their folders. The file you're reading is marked in the tree, and its chapter opens as you
-   get to it. A chapter's ring is ticked once you've viewed all its files, and a Spark marks a file Claude suggests a
-   comment on. A number after a speech bubble counts your drafts and the open
+   get to it. A chapter's ring is ticked once you've viewed all its files; press it
+   to mark them all viewed, and again to take that back. A folder has such a ring at its end when you point at it. A
+   Spark marks a file Claude suggests a comment on. A number after a speech bubble counts your drafts and the open
    threads on the file. Press the ring before a file to mark it viewed; it turns into an orange dot when the file changes
-   after that. To browse the files as in a file explorer instead, press **Folders** over the list:
+   after that. A folded folder or chapter shows the Spark and the count of what is in it. Under the list, **Hide viewed**
+   leaves only what is left to view, and **Fold all** and **Unfold all** fold or open every folder.
+   After a click in the tree, ↑ and ↓ move in it without moving the diffs, → and ← open and fold, ↵ goes to the file and
+   V marks the file, folder or chapter you are on. To browse the files as in a file explorer instead, press **Folders** over the list:
    every file by folder, with the diffs in the same order. MoonVane remembers which one you use.
    Press / to filter the tree: type a part of a file's name, the first letters of its words or a part of its folder. ↵ goes
    to the first match, ↓ into the tree, and Esc clears the box. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
-2. The rail on the right follows the file you're reading: why Claude put it where it is, what to check in its chapter
-   (tick each item as you go; the ticks stay, even after a restart), where the names it declares are used in the rest of the
+2. The rail on the right starts with the chapter you're in and what to check in it (tick each item as you go; the ticks
+   stay, even after a restart). Then it follows the file you're reading: why Claude put it where it is, where the names it declares are used in the rest of the
    pull request, and its threads. Click a use or a thread to go there. ⌘\\ hides the rail and shows it again.
    The strip at the diffs' right edge is the whole file: its changes, threads, suggestions and your drafts, with a band
    over the lines you see. Hover a mark for its name, press the strip to go there, or drag to scroll.
@@ -160,8 +162,8 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 4. To see what a call does without leaving the review, rest the pointer on its name: a peek shows the code around its
    definition, with the file and line and whether the pull request adds it. From the keyboard, press g then d on a line;
    press them again for the next name on it. If several declarations fit, pick one from the list. Press ↵ to go
-   to the definition; a file outside the pull request opens in the peek. Press ⇧↵ to list where the pull request uses
-   the name, and pick a line to go there. Esc closes the peek.
+   to the definition; a file outside the pull request opens in the peek, with a cursor to move, select and copy with. Press
+   ⇧↵ to list where the pull request uses the name, and pick a line to go there. Esc closes the peek.
    MoonVane searches its own copy of the pull request's code, which it fetches for Claude's first read, by name, so a
    peek can miss a definition or list one from an unrelated class.
 5. Claude's suggested comments show under their lines, folded to one line each, and a dot in the gutter marks the
@@ -204,7 +206,7 @@ the open threads the push answers. Open the session: Ask Claude shows what chang
 Your drafts stay in MoonVane until you post them, even after a restart. Nobody else sees them.
 
 The foot of the review lists the keys for what has the focus, at most six: a suggestion's A, E, X and N, a line's
-↵ to comment, the walkthrough's ↵ and V. Press `?` for every key the review answers to.
+↵ to comment, the tree's ↑ ↓, ↵ and V. Press `?` for every key the review answers to.
 
 Drag the edge of the file tree or the context rail to give it more or less room, or focus the edge with Tab and use the
 arrow keys. A double-click puts it back. The lists on Threads and Iterations and the column on Overview work the same.

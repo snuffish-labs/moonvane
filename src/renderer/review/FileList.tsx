@@ -6,7 +6,7 @@ import { FileFilter, NoMatch, useFileFilter } from "./FileFilter.js";
 import { FileTree } from "./FileTree.js";
 import { isGenerated } from "./generated.js";
 import { fileMenu, useNote } from "./menus.js";
-import { rowsOf, turn } from "./tree.js";
+import { filesUnder, rowsOf, turn, turnAll } from "./tree.js";
 
 /** How many files are viewed, over a file list: in words, in lines and as a bar. The generated ones aren't in it. */
 export function FilesProgress({ files, isViewed }: { files: FileDiff[]; isViewed: (f: FileDiff) => boolean }) {
@@ -29,6 +29,26 @@ export function FilesProgress({ files, isViewed }: { files: FileDiff[]; isViewed
   );
 }
 
+/** The foot of a file list: Hide viewed, and every folder folded or open at once. */
+export function ListFoot(props: { hideViewed: boolean; onHideViewed: () => void; onFoldAll: (fold: boolean) => void }) {
+  const { hideViewed, onHideViewed, onFoldAll } = props;
+  return (
+    <p className="kd-review-files-foot">
+      <button type="button" aria-pressed={hideViewed} onClick={onHideViewed}>
+        Hide viewed
+      </button>
+      ·
+      <button type="button" onClick={() => onFoldAll(true)}>
+        Fold all
+      </button>
+      ·
+      <button type="button" onClick={() => onFoldAll(false)}>
+        Unfold all
+      </button>
+    </p>
+  );
+}
+
 type Props = {
   files: FileDiff[];
   /** The path of the file in view in the diffs, which the list marks and follows. */
@@ -36,6 +56,7 @@ type Props = {
   isViewed: (f: FileDiff) => boolean;
   isChanged: (f: FileDiff) => boolean;
   onToggleViewed: (f: FileDiff) => void;
+  onMarkAll: (files: FileDiff[], on: boolean) => void;
   /** How many comments you have drafted on each file, by path. */
   comments: ReadonlyMap<string, number>;
   /** A click on a file: go to it in the diffs. */
@@ -50,7 +71,7 @@ type Props = {
 
 /**
  * The review's file column (board FT-session): how many are viewed, a filter, and the files as a tree with the generated
- * ones folded at its end, with Hide viewed at its foot. A click goes to the file.
+ * ones folded at its end, with Hide viewed and Fold all at its foot. A click goes to the file.
  */
 export function FileList(props: Props) {
   const {
@@ -59,6 +80,7 @@ export function FileList(props: Props) {
     isViewed,
     isChanged,
     onToggleViewed,
+    onMarkAll,
     comments,
     onPick,
     onOpen,
@@ -69,9 +91,9 @@ export function FileList(props: Props) {
   const [hideViewed, setHideViewed] = useState(false);
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
   const { note, copy, open } = useNote();
-  const shown = filter.matches.filter((f) => !(hideViewed && isViewed(f)));
   // While it filters every row is open, so a match shows wherever it is.
-  const rows = rowsOf(shown, null, filter.query === "" ? { turned, at: 0 } : null);
+  const folds = filter.query === "" ? { turned, at: 0 } : null;
+  const rows = rowsOf(filter.matches, null, folds, hideViewed ? isViewed : undefined);
   const first = rows.find((row) => row.kind === "file");
   return (
     <nav className="kd-review-files" aria-label="Changed files">
@@ -90,12 +112,14 @@ export function FileList(props: Props) {
           rows={rows}
           query={filter.query}
           here={here}
+          filesIn={filesUnder(files, null)}
           onTurn={(row) => {
             if (filter.query === "") setTurned(turn(turned, row.id));
           }}
           isViewed={isViewed}
           isChanged={isChanged}
           onToggleViewed={onToggleViewed}
+          onMarkAll={onMarkAll}
           comments={comments}
           onPick={onPick}
           around={(f, row) => (
@@ -114,16 +138,18 @@ export function FileList(props: Props) {
           )}
         />
         <NoMatch filter={filter} />
-        {filter.matches.length > 0 && shown.length === 0 && (
+        {filter.matches.length > 0 && rows.length === 0 && (
           <p className="kd-review-note">{filter.query === "" ? "Every file is viewed." : "Every match is viewed."}</p>
         )}
       </div>
       {note}
-      <p className="kd-review-files-foot">
-        <button type="button" aria-pressed={hideViewed} onClick={() => setHideViewed(!hideViewed)}>
-          Hide viewed
-        </button>
-      </p>
+      <ListFoot
+        hideViewed={hideViewed}
+        onHideViewed={() => setHideViewed(!hideViewed)}
+        onFoldAll={(fold) => {
+          if (filter.query === "") setTurned(turnAll(turned, fold, files, null));
+        }}
+      />
     </nav>
   );
 }

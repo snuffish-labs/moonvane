@@ -33,8 +33,8 @@ function codeAt(file: Element, spot: Spot): Range[] {
   const on = (row: HTMLElement) => numberOn(row, spot) >= spot.line && numberOn(row, spot) <= lastLine(spot);
   const [first, last] = [rows.findIndex(on), rows.findLastIndex(on)];
   return rows.slice(Math.max(first, 0), last + 1).flatMap((row) => {
-    // Split draws the sides beside each other, so what stands between there is another column.
-    if (!on(row) && !row.closest('[role="textbox"]')) return [];
+    // Split draws the sides beside each other, so what stands between there is the other one's.
+    if (!on(row) && row.closest("[data-split]")) return [];
     const start = row === rows[first] ? spot.part?.from : undefined;
     const end = row === rows[last] ? spot.part?.to : undefined;
     const code = document.createRange();
