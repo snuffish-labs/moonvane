@@ -26,66 +26,9 @@ committed in a new session. Each shows only when there is something to go on wit
 
 ## Hand the work to a coordinator
 
-A coordinator is a Claude that watches the sessions of one repository and can't change a file itself. Ask it to split up a
-piece of work, or how the sessions are doing.
-
-1. On home, pick a folder of the repository and type what you want.
-2. Press **Coordinate** in the message box. It stays marked while it is on.
-3. Press **Send** (↵). The repository's coordinator opens with your message. If there is none yet, MoonVane starts one.
-
-It runs on Sonnet at low effort, which you can change from the session menu.
-
-When the work splits up, it proposes sessions, each with a brief, a branch and the paths it may change.
-Nothing has started yet:
-
-1. Read the briefs above the card. Press **Edit a brief** (E) to change them, and Esc when you are done.
-2. Press **Start 3 sessions** (⌘↵), in the chat or in Needs you. Each session gets a worktree of its own and starts on its
-   brief, in the mode and on the model you picked on home.
-
-Three of its sessions run at a time. The others wait in a queue, and MoonVane starts the next one when you mark one done
-(⌘D) or archive it. Click a queued session to read its brief. Change the number in Settings › Sessions, under Coordinator.
-
-Once your plan's 5-hour window is 80% used, new sessions wait until it resets, and the running ones go on. To let them
-start before that, press **Raise for today** (⇧L) under the coordinator's turn. They then start until the window is at
-90%, for the rest of the day.
-
-A coordinator and its sessions may cost $30 a day, at API prices. After that no new session starts and MoonVane doesn't
-wake the coordinator until midnight. The running ones go on, and the coordinator still answers what you write. It also
-can't write to a session that ran 40 turns, but you can. To go on at once, raise either number in Settings › Sessions.
-
-Beside the conversation, the **Overview** lists its sessions by what they need, with a line on each. Click one to open it.
-MoonVane builds the overview itself, so it costs no tokens.
-
-You can leave it alone from here. When something happens in its sessions, MoonVane wakes it a minute later, and it says how
-they all stand. Press what woke it, at the left, to read all it was told, and a session's name in its answer to open that
-session. When one of them has a card for you, press **Answer in Needs you** (⌘0) under its answer.
-
-When something you typed to it covers what a session needs, it writes to that session without asking you. For cases you want
-settled for good, press **Rules** at the top right, then **Add a rule** (A), type one line such as "Go on after a restart" and
-press **Save rule** (↵). It holds for all its work in the repository until you press **Remove**. The same page shows the
-words of yours it may act under now, and what is always yours to decide.
-
-No word and no rule lets its sessions push, merge, or send anything to GitHub or Azure DevOps. A session it started shows you a card
-with the command first, in every mode, also when you asked for it in that session. MoonVane can't see inside a script, so one
-that pushes runs as the session's mode says.
-
-**Notes**, beside it, has what its sessions learned about the repository, such as how long the tests take. The sessions it
-starts later can read them. Press **New note** (N) to write one yourself, or a note's words to change it.
-
-When you archive one of its sessions (⌘⌫), MoonVane removes its worktree and keeps the branch. The worktree stays when
-something in it isn't committed or pushed, or would be lost, and the status bar says what. Reopen in History brings a removed one back.
-
-Its sessions commit their work and don't push it. Once all are done, press **Open Landing** (⌘↵) under its answer, or
-**Landing** at the top right at any time. It lists them in the order to push them in, with why each stands there and what
-would conflict. To change the order, move to a session with Tab and press **Move down** (J) or **Move up** (K).
-
-**Push in this order** (⌘↵) then pushes each branch to `origin`. When that is in Azure DevOps and you are signed in, it also opens
-a draft pull request from each, with the session's name and what the coordinator told it to do. Nothing else in MoonVane does
-either, and the coordinator can't. The line above it says what it will send. When one fails, its row says why, and the next
-press goes on from there.
-
-To turn a proposal down, press **Esc** to stop the coordinator, or write what you want instead, which stops it too. When something is in the
-way, such as a branch that already exists, nothing starts and the card says why.
+For work that splits into several sessions, press **Coordinate** in the message box before **Send**. Your message then goes
+to the repository's coordinator, a Claude that proposes the sessions, starts them once you say so, and watches them.
+[Work with a coordinator](work-with-a-coordinator.md) says how.
 
 ## Run it in the cloud
 

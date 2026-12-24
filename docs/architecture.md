@@ -156,8 +156,8 @@ Claude Code's tools ([decision 0071](decisions/0071-a-coordinator-is-a-session-w
 gives it no built-in tool, no settings, no memory, no `canUseTool` and only its own MCP server, `moonvane-coordinator`, with a system
 prompt of its own (core's `coordinator.ts`) in place of Claude Code's. It has no surfaces, `phase_done` or `work_done`,
 asks no folder trust, refuses `set-mode`, and starts on Sonnet at low effort unless `--model` names another model. A
-resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`, `start_sessions`, `note_word`, `list_words`, `message_session`, `pass_on`) posts `coordinate` to main with an `ask` number and waits for the
-`coordinated` message with the same number, for at most 10 s; `start_sessions` waits for a person, so it has no limit. An error in it reaches Claude as a tool error, so main decides what each
+resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`, `start_sessions`, `note_word`, `list_words`, `message_session`, `pass_on`, `read_notes`, `write_note`, `ask_user`) posts `coordinate` to main with an `ask` number and waits for the
+`coordinated` message with the same number, for at most 10 s; `start_sessions` waits for a person, so it has no limit, and `ask_user` asks main only once the person has answered its card. An error in it reaches Claude as a tool error, so main decides what each
 call may do.
 
 `Coordinators` (`src/main/coordinator/coordinator.ts`) keeps one per repository, by `repositoryOf` of the session's folder,
@@ -235,6 +235,14 @@ and each session it starts for one of those has it as `startedIn`
 - `PerFolder` (`src/renderer/coordinator/PerFolder.tsx`) draws the Rules, Notes and Landing pages' parts once per folder, and
   gives the pages' single keys to the one that had the focus last.
 
+**A session you start in a worktree.** `session:start` with `worktree`, the first message, has `Worktrees.makeFor` make
+one worktree the same way ([decision 1601](decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)). It names the
+branch from that message's first line, with a number after it when the name is taken here or on a remote, and gives the picked subfolder's
+place in the worktree. `Sessions` then starts an ordinary session there. When the worktree can't be made, nothing starts.
+At each start `worktreeOf` says from git's files which of your checkouts a session's worktree is of, and which folder in it. `SessionInfo.worktreeOf` has it
+for the row, the title bar and New session's folder, and nothing keeps it. `Worktrees.startedIn` puts that folder in
+place of the worktree in the recent folders, the Dock menu and Settings › Projects, also once the worktree is removed.
+
 **An archived session's worktree.** `session:archive` ends the session, then `Worktrees.remove` removes the folder with
 `git worktree remove` if MoonVane made it and nothing keeps it
 ([decision 0091](decisions/0091-an-archived-sessions-worktree-goes.md)). `src/main/coordinator/keeps.ts` looks for what does:
@@ -242,7 +250,7 @@ work that isn't committed or pushed, ignored files that are only there, files gi
 `lsof`. The window says the answer in the status bar. A removed worktree leaves `.<branch>.json` beside it, which `Worktrees.bringBack` checks it out
 from again before anything in History goes on in it. Both wait their turn behind the worktrees that are being made.
 
-With that flag the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
+With `--started-by-coordinator` the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
 (`reportTool` in core's `coordinator.ts`); no other session has it. It runs without a card, as it only tells. A `done`
 that says nothing is refused, and so is a subagent's call. The host posts `report`, which main parses with `reportOf` and hands to `Wakes`. A report
 marks nothing: `work_done` stays the one way a session says it is done. Main keeps no copy. `read_session` finds the last
@@ -442,6 +450,12 @@ Needs you, and each process that ended, and holds a fact for:
 
 - all its sessions being done, with everything committed and nothing running or waiting: how many branches aren't pushed. It is
   held once, after a session had work, and dropped when it no longer holds as the wake goes;
+
+- a queued session that started, or that couldn't, with why;
+
+- a session that reached Turns per session, and the 5-hour window reaching the share past which none starts;
+
+- what you took back (`Wakes.tookBack`);
 
 - MoonVane having opened again, and each session that was cut off (below).
 

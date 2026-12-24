@@ -62,6 +62,8 @@ export interface SessionEntry {
   /** How long its status has read so; absent where the status says all there is, as a coordinator's on its sessions. */
   age?: string;
   path: string;
+  /** Its whole folder, on hover, where `path` names a repository and branch in its place. */
+  folder?: string;
   /** The folder the breadcrumb names in place of the path: where the coordinator that started it works. */
   project?: string;
   /** When a turn in it last started or ended, which Recent activity sorts by. */
@@ -750,7 +752,7 @@ function Breadcrumb(props: {
       {shown && <StatusRing state={shown.ring} size={14} />}
       {selected === NEEDS_YOU && <StatusRing state={waiting > 0 ? "waiting" : "done"} size={14} />}
       <span className="kd-crumb-path">
-        <span className="kd-crumb-place" data-own={own !== undefined || undefined}>
+        <span className="kd-crumb-place" data-own={own !== undefined || undefined} title={shown?.folder}>
           {placeOf(selected, shown)}
         </span>
         <span aria-hidden="true">/</span>

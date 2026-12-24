@@ -477,9 +477,17 @@ export type MoonVaneBridge = {
   /**
    * Starts a session in a folder, in `mode` and on `model` or the user's own, from `item` if any; resolves with its id
    * once it is ready. With `coordinate` it is the coordinator of the folder's repository, the one it has or a new one
-   * whose sessions start in that mode and on that model.
+   * whose sessions start in that mode and on that model. With `worktree`, its first message, it starts in a new worktree
+   * of the folder, on a branch named after that; rejects with why when there can't be one, and then nothing started.
    */
-  start(cwd: string, mode?: PermissionMode, model?: string, item?: SessionItem, coordinate?: boolean): Promise<string>;
+  start(
+    cwd: string,
+    mode?: PermissionMode,
+    model?: string,
+    item?: SessionItem,
+    coordinate?: boolean,
+    worktree?: string,
+  ): Promise<string>;
   /** Where a file or folder dropped on the page is on disk; empty for one with no path, such as a web page's. */
   pathOf(file: File): string;
   /** Ends a session's process; it stays listed as stopped. */

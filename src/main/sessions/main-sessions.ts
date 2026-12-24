@@ -203,6 +203,15 @@ function shownOf(arg: unknown): Shown {
   };
 }
 
+/** What a start takes; the folder is checked against the ones main knows. */
+function parseStartArg(arg: unknown) {
+  const { cwd, mode, model, item = null, coordinate = false, worktree = null } = recordOf(arg);
+  if (typeof coordinate !== "boolean") throw new Error("A start takes whether it goes to a coordinator");
+  if (!isTextOrNull(worktree) || (coordinate && worktree !== null))
+    throw new Error("A new worktree takes the message its branch is named after, and no coordinator");
+  return { cwd, item, coordinate, worktree, mode: modeOf(mode), model: modelOf(model) };
+}
+
 export function parseSettingsFind(find: unknown): string | undefined {
   if (find !== undefined && (typeof find !== "string" || find.length > FIND_MAX)) {
     throw new Error("A settings search must be a short string");
@@ -276,15 +285,13 @@ export interface MainSessionsDeps<
   limits: Pick<CoordinatorLimits, "now" | "raise">;
   words: Pick<Words, "decided">;
   landings: Pick<Landings, "of" | "move" | "push">;
-  worktrees: Pick<Worktrees, "remove" | "bringBack" | "removedOf">;
+  worktrees: Pick<Worktrees, "makeFor" | "remove" | "bringBack" | "removedOf" | "startedIn">;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
   cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove">;
   knownFolders: Pick<KnownFolders, "check" | "hand">;
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
   isTeammates: (cwd: string) => boolean;
-  /** Whether a folder is a worktree MoonVane made for a coordinator's session: no folder to start one in either. */
-  isWorktree: (cwd: string) => boolean;
   /** The pull request a folder is the worktree of, and what the inbox has of it now; null for any other folder. */
   reviewedIn: AzureDevOps["reviewedIn"];
   /** Shows the review session of a pull request, or starts it on the past conversation `resume`; its id. */
@@ -385,7 +392,6 @@ export function serveSessions<
     cloudSessions,
     knownFolders,
     isTeammates,
-    isWorktree,
     reviewedIn,
     reopenReview,
     reviews,
@@ -477,6 +483,8 @@ export function serveSessions<
   };
 
   const openFolders = () => sessions.list().map((s) => s.cwd);
+  /** The branches queued sessions get at their turn, which git doesn't have yet. */
+  const promised = () => sessions.list().flatMap((s) => (s.state === "queued" && s.branch ? [s.branch.name] : []));
 
   // --- Sessions & session port ---
   ipcMain.on(SESSION_CONNECT, (e, id: unknown) => {
@@ -504,8 +512,7 @@ export function serveSessions<
   });
 
   handle(SESSION_START, async (arg) => {
-    const { cwd, mode, model, item = null, coordinate = false } = recordOf(arg);
-    if (typeof coordinate !== "boolean") throw new Error("A start takes whether it goes to a coordinator");
+    const { cwd, item, coordinate, worktree, ...as } = parseStartArg(arg);
     // A past session's, whose worktree went when that was archived.
     if (typeof cwd === "string") await worktrees.bringBack(cwd);
     const folder = knownFolders.check(cwd, home);
@@ -513,10 +520,11 @@ export function serveSessions<
     // The coordinator runs in the repository's own folder, which doesn't say whose branch was asked from.
     if (coordinate && isTeammates(folder))
       throw new Error(`${folder} holds a teammate's pull request, so no coordinator starts for it.`);
+    const at = worktree === null ? folder : await worktrees.makeFor(folder, worktree, promised);
     // A coordinator outlives the item it is first asked about, so the item isn't its own.
     const id = coordinate
-      ? await coordinators.start(folder, { mode: modeOf(mode), model: modelOf(model) }, from)
-      : await sessions.start(folder, modeOf(mode), null, null, modelOf(model), null, from);
+      ? await coordinators.start(folder, as, from)
+      : await sessions.start(at, as.mode, null, null, as.model, null, from);
     // Only once it runs: a folder no session can start in is no use to the next item.
     if (from) settings.rememberItemFolder(from, folder);
     return id;
@@ -693,7 +701,7 @@ export function serveSessions<
   handle(LAUNCH_OPEN_AT, () => settings.openAt());
   handle(FOLDERS_RECENT, async () => {
     const own = (await readHistory()).filter((s) => !isTeammates(s.cwd));
-    const recent = recentFolders(own, (path) => exists(path) && !isWorktree(path), RECENT_FOLDERS);
+    const recent = recentFolders(await worktrees.startedIn(own), exists, RECENT_FOLDERS);
     knownFolders.hand(recent.map((f) => f.path));
     return recent;
   });
@@ -840,9 +848,11 @@ export function serveSessions<
   return {
     /** The sessions you worked in at `since` or later, newest first, without those on a teammate's pull request. */
     workedInSince: async (since: Date) =>
-      (await readHistory())
-        .filter((s) => s.lastModified >= since.getTime() && !isTeammates(s.cwd))
-        .map((s) => ({ title: s.title, folder: basename(s.cwd) })),
+      (
+        await worktrees.startedIn(
+          (await readHistory()).filter((s) => s.lastModified >= since.getTime() && !isTeammates(s.cwd)),
+        )
+      ).map((s) => ({ title: s.title, folder: basename(s.cwd) })),
     currentSetupChecks,
     invalidateModelLabel: () => {
       modelLabel = null;

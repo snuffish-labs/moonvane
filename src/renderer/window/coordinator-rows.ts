@@ -3,7 +3,7 @@ import { goesOnIn } from "../../shared/landing.js";
 import { heldByWindow, type Limits, spentUpBy, waitsFor } from "../../shared/limits.js";
 import { clockTime } from "../clock.js";
 import type { SessionSnapshot } from "../session/session-views.js";
-import { counted, folderName, shortPath } from "./sessions.js";
+import { counted, repositoryAt, shortPath } from "./sessions.js";
 import type { SessionEntry } from "./Window.js";
 
 // Not in the overview's words, which load with a coordinator's view: the rows are in the window's first paint.
@@ -129,9 +129,7 @@ const sessionCount = (n: number) => (n === 1 ? "1 session" : `${n} sessions`);
  * can't start it. A queued one `waits` for something.
  */
 function startedRow(row: SessionEntry, home: string, info: SessionSnapshot["info"], waits: string): SessionEntry {
-  const repository = folderName(home);
-  const branch = info.branch?.name;
-  const there = { ...row, path: branch ? `${repository} @ ${branch}` : repository, project: shortPath(home) };
+  const there = { ...row, path: repositoryAt(home, info.branch?.name), project: shortPath(home) };
   const { checked, age: _, ...rest } = there;
   if (cannotStart(info)) return { ...rest, ring: "error", status: "Queued · can't start" };
   if (info.state === "queued") return { ...rest, status: `Queued${waits}` };

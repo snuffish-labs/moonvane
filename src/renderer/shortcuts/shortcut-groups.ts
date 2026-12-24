@@ -135,10 +135,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "E", name: "Edit the briefs a coordinator proposes" },
         { keys: modKey(mac, "↵"), name: "Start the sessions a coordinator proposes" },
         { keys: "R", name: "Start a session that stopped again" },
-        {
-          keys: "↵",
-          name: "Reply to the session that asks, or open the one that stopped or whose message you took back, under a coordinator's turn",
-        },
+        { keys: "↵", name: "Reply to the session that asks, or open the one shown, under a coordinator's turn" },
         { keys: "⇧R", name: "Make a standing rule of a session's question, under a coordinator's turn" },
         { keys: "⇧L", name: "Raise the share of the 5-hour window for today, under a coordinator's turn" },
         { keys: "U", name: "Take back what a coordinator decided last without you" },

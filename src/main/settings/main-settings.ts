@@ -24,6 +24,7 @@ import {
   zoomFactor,
 } from "../../shared/settings.js";
 import { type Log, withErrorId } from "../app/log.js";
+import type { Worktrees } from "../coordinator/worktrees.js";
 import type { SessionItem } from "../sessions/sessions.js";
 import {
   claudeChangeOf,
@@ -95,8 +96,8 @@ export interface MainSettingsDeps {
   };
   openPath: (file: string) => Promise<string>;
   listHistory: () => Promise<StoredSession[]>;
-  /** Whether a folder is a worktree MoonVane made for a coordinator's session, which is no project of its own. */
-  isWorktree: (cwd: string) => boolean;
+  /** Names the repository of a session in a worktree MoonVane made, which is no project of its own. */
+  worktrees: Pick<Worktrees, "startedIn">;
 }
 
 /** What a project is kept by in `itemFolders`. */
@@ -454,8 +455,8 @@ export class MainSettings {
 
   /** Settings › Projects: one project's unreadable file shows on its own row, not in place of the list. */
   async projects(): Promise<Project[]> {
-    const { listHistory, isWorktree } = this.deps;
-    const folders = recentFolders(await listHistory(), (path) => existsSync(path) && !isWorktree(path), PROJECTS);
+    const { listHistory, worktrees } = this.deps;
+    const folders = recentFolders(await worktrees.startedIn(await listHistory()), existsSync, PROJECTS);
     return Promise.all(
       folders.map(async (f) => ({
         ...f,
