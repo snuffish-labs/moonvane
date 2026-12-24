@@ -242,11 +242,15 @@ describe("starting a session", () => {
     expect(next.getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("tells a coordinator that works in several folders which one you picked, over your message", async () => {
+  it("tells a coordinator that works in several folders which one you picked, over your message but not a command", async () => {
     const coordinator = info("b", { coordinator: { mode: null, model: null }, folders: ["/home/me/shop-api"] });
     const lane = info("c", { startedBy: "b", startedIn: "/home/me/shop-api" });
     const start = vi.fn(async () => "b");
-    const w = await open({ sessions: [coordinator, lane] }, { start });
+    const folderAt = async () => ({
+      ...{ branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
+      coordinator: "/home/me/shop-api",
+    });
+    const w = await open({ sessions: [coordinator, lane] }, { start, folderAt });
     // Home starts in the folder of the session you came from: the coordinator's second.
     await act(async () => void fireEvent.click(row("Session c")));
     await press("n", { ctrlKey: true });
@@ -255,8 +259,13 @@ describe("starting a session", () => {
     await click(/^Send/, await newSession());
     expect(start).toHaveBeenCalledExactlyOnceWith("/home/me/shop-api", undefined, undefined, undefined, true);
     expect(front()).toBe("Session b");
-    const text = "In ~/shop-api:\n\nAdd a refund date";
+    const text = "Picked on New session: /home/me/shop-api\n\nAdd a refund date";
     await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text }]));
+    await press("n", { ctrlKey: true });
+    fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "/compact" } });
+    await click("Coordinate", await newSession());
+    await click(/^Send/, await newSession());
+    await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text: "/compact" }]));
   });
 
   it("starts the next session where the coordinator works, not in the worktree of one of its sessions", async () => {

@@ -529,8 +529,8 @@ describe("serveSessions IPC handlers", () => {
 
     expect(await h.invoke("folders:read", h.repoA)).not.toHaveProperty("coordinator");
     h.coordinators.of.mockReturnValue({ id: "7", cwd: h.repoA, state: "running", startedAt: 0 });
-    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator: "repo-a" });
-    // One that came to work here too is named after this repository, not the one it runs in.
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator: h.repoA });
+    // For one that came to work here too it is this repository's folder, not the one it runs in.
     h.coordinators.of.mockReturnValue({
       id: "7",
       cwd: "/work/web",
@@ -538,7 +538,7 @@ describe("serveSessions IPC handlers", () => {
       state: "running",
       startedAt: 0,
     });
-    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator: "repo-a" });
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator: h.repoA });
   });
 
   it("gives a coordinator none of its folder's changes, which it has no Review for", async () => {
@@ -575,6 +575,8 @@ describe("serveSessions IPC handlers", () => {
     expect(h.coordinators.addFolder).toHaveBeenCalledExactlyOnceWith("1", h.repoB);
     // The page can't say which: main asks you.
     await expect(h.invoke("coordinator:add-folder", { id: "1", folder: h.repoA })).rejects.toThrow("must be a string");
+    h.coordinators.addFolder.mockRejectedValueOnce(new Error("shop-docs has a coordinator of its own."));
+    await expect(h.invoke("coordinator:add-folder", "1")).rejects.toThrow("shop-docs has a coordinator of its own.");
     const none = createHarness({ pickedFolder: null });
     await none.invoke("coordinator:add-folder", "1");
     expect(none.coordinators.addFolder).not.toHaveBeenCalled();

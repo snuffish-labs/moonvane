@@ -280,9 +280,8 @@ function clash(a: string, b: string): boolean {
 export const inTheWay = (a: string, b: string): boolean =>
   clash(a, b) || a.replaceAll("/", "-").toLowerCase() === b.replaceAll("/", "-").toLowerCase();
 
-/** Checks that `wanted` can have its worktree beside those `before` it, and says where it goes. Changes nothing. */
-async function plan(root: string, wanted: Wanted, before: readonly Planned[]): Promise<Planned> {
-  const { folder, branch } = wanted;
+/** The repository `folder` is in. Throws when that can't have worktrees, whatever their branch. */
+export async function treesOf(folder: string): Promise<string> {
   const found = await git(folder, ["rev-parse", "--show-toplevel", "--git-common-dir"]).catch((err: unknown) => {
     throw new Error(`${folder} isn't a git checkout: ${errorOf(err)}`);
   });
@@ -291,6 +290,13 @@ async function plan(root: string, wanted: Wanted, before: readonly Planned[]): P
   // Its worktrees would name that git folder as their repository, so nothing could tell that they are this one's.
   if (repository !== (basename(common) === ".git" ? dirname(common) : common))
     throw new Error(`${folder} keeps its git folder elsewhere, as a submodule does, so it can't have worktrees here.`);
+  return repository;
+}
+
+/** Checks that `wanted` can have its worktree beside those `before` it, and says where it goes. Changes nothing. */
+async function plan(root: string, wanted: Wanted, before: readonly Planned[]): Promise<Planned> {
+  const { folder, branch } = wanted;
+  const repository = await treesOf(folder);
   // It prints the branch a name stands for: `@{-1}` is the one before, and no name of its own.
   const valid = await git(folder, ["check-ref-format", "--branch", branch]).then(
     (name) => name.trim() === branch,

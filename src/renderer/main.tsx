@@ -63,6 +63,7 @@ import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import { buildsTrouble, newMentions, type PastAsk, type Waiting, waitingBuilds } from "../shared/cards.js";
+import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
 import type { PastDecision } from "../shared/ipc.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
@@ -144,7 +145,6 @@ import {
   placeOf,
   planRows,
   reviewRow,
-  shortPath,
   stageOf,
   waitingPushes,
   waitsAloud,
@@ -524,9 +524,9 @@ function HomeView(
       onStart={async (at, { text, images }, coordinate) => {
         const id = await startAt(at, home.draft.from?.item ?? undefined, coordinate);
         const info = views.getSnapshot().find((s) => s.info.id === id)?.info;
-        // One that works in several folders can't tell which you picked here.
-        const said = coordinate && info?.folders ? `In ${shortPath(at.cwd)}:\n\n${text}` : text;
-        onStarted(id, said, images);
+        // One that works in several folders can't tell which you picked here. A worktree isn't one it knows.
+        const its = coordinate && info?.folders ? (await bridge().folderAt(at.cwd)).coordinator : undefined;
+        onStarted(id, its === undefined ? text : pickedFor(its, text), images);
         home.draft.clear();
       }}
       openPlans={bridge().plan.open}

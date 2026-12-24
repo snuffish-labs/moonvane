@@ -108,7 +108,7 @@ describe("home", () => {
   it("sends to the folder's coordinator while Coordinate is on, and says when the repository has one", async () => {
     const readFolder = async (cwd: string) => ({
       ...folderWith("Old work"),
-      ...(cwd === DOTFILES ? { coordinator: "dotfiles" } : {}),
+      ...(cwd === DOTFILES ? { coordinator: DOTFILES } : {}),
     });
     const { onStart } = await home({ readFolder });
     const coordinate = button("Coordinate");

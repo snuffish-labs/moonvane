@@ -44,7 +44,7 @@ import type { SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions
 import { indexFor, type Notes } from "./notes.js";
 import { doneSince, noLongerStands } from "./take-back.js";
 import type { TookBack, Words } from "./words.js";
-import { inTheWay, type Worktrees } from "./worktrees.js";
+import { inTheWay, treesOf, type Worktrees } from "./worktrees.js";
 
 /** Characters of a session's last answer, and of each text of its last report, `read_session` returns. */
 const LAST_ANSWER = 4000;
@@ -292,14 +292,15 @@ export class Coordinators {
 
   /**
    * You added `picked` in the strip over coordinator `id`: it works in the repository of that folder too from now on.
-   * Throws why it may not. Only the window asks for it: it widens where the coordinator may propose sessions, so there
+   * Rejects with why it may not. Only the window asks for it: it widens where the coordinator may propose sessions, so there
    * is no tool for it.
    */
-  addFolder(id: string, picked: string): void {
-    const { folders } = this.#coordinator(id);
+  async addFolder(id: string, picked: string): Promise<void> {
     if (!inGit(picked))
       throw new Error(`${basename(picked)} isn't in a git checkout, so no session can get a worktree there.`);
-    const repository = repositoryIn(picked);
+    const repository = await treesOf(picked);
+    // Read after git answered: another coordinator can have come to this repository meanwhile.
+    const { folders } = this.#coordinator(id);
     const there = folders.find((folder) => repositoryIn(folder) === repository);
     if (there !== undefined) throw new Error(`This coordinator works in ${basename(there)} already.`);
     const folder = homeOf(picked);

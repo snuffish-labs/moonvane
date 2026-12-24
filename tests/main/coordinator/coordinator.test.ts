@@ -629,7 +629,7 @@ describe("a coordinator that works in two repositories", () => {
     git(api, "worktree", "add", "-q", "-b", "4215", tree);
     const { sessions, coordinators, ask } = setup();
     const id = await coordinators.start(web, PICKS);
-    coordinators.addFolder(id, tree);
+    await coordinators.addFolder(id, tree);
     expect(sessions.list()).toMatchObject([{ id, cwd: web, title: "Coordinator · shop-web", folders: [api] }]);
     expect(await ask(id, { tool: "list_sessions" })).toMatchObject({ value: { folders: [web, api] } });
     expect(coordinators.of(tree)?.id).toBe(id);
@@ -643,18 +643,22 @@ describe("a coordinator that works in two repositories", () => {
     const docs = repo("shop-docs");
     const other = await s.coordinators.start(docs, PICKS);
     mkdirSync(join(root, "plain"));
+    git(s.web, "-c", "protocol.file.allow=always", "submodule", "add", "-q", repo("shop-kit"), "kit");
     const refusals = [
       [s.web, "This coordinator works in shop-web already."],
       [tree, "This coordinator works in shop-web already."],
       [s.api, "This coordinator works in shop-api already."],
       [docs, "shop-docs has a coordinator of its own."],
       [join(root, "plain"), "plain isn't in a git checkout"],
+      [join(s.web, "kit"), "kit keeps its git folder elsewhere, as a submodule does"],
     ] as const;
-    for (const [folder, why] of refusals) expect(() => s.coordinators.addFolder(s.id, folder)).toThrow(why);
+    for (const [folder, why] of refusals) await expect(s.coordinators.addFolder(s.id, folder)).rejects.toThrow(why);
     // Nor does the other get one of this one's, and a session has no folders.
-    expect(() => s.coordinators.addFolder(other, s.api)).toThrow("shop-api has a coordinator of its own.");
+    await expect(s.coordinators.addFolder(other, s.api)).rejects.toThrow("shop-api has a coordinator of its own.");
     const own = await s.sessions.startFor(s.id, s.web, "#4211", "Fix it.");
-    expect(() => s.coordinators.addFolder(own, repo("shop-more"))).toThrow("Only a coordinator has these tools.");
+    await expect(s.coordinators.addFolder(own, repo("shop-more"))).rejects.toThrow(
+      "Only a coordinator has these tools.",
+    );
     expect(s.sessions.list().map((one) => one.folders)).toEqual([[s.api], undefined, undefined]);
   });
 

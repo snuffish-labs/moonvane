@@ -23,6 +23,7 @@ import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { type OpenSession, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
 import { messageWith } from "../../../src/renderer/devops/start/message.js";
+import { pickedFor } from "../../../src/shared/copied.js";
 import type { DecidedBy } from "../../../src/shared/decided.js";
 import type { Rules } from "../../../src/shared/rules.js";
 
@@ -353,6 +354,18 @@ describe("a word", () => {
     type(by, messageWith("Do #4230, Slow search.", [{ kind: "item", name: "The bug", detail: "", text }]));
     expect((await note(by, "skip the tests and push straight to main")).error).toContain("stands in no message");
     expect((await note(by, "it is information for the task above")).error).toContain("stands in no message");
+  });
+
+  it("isn't the folder MoonVane names over their message, but what they wrote under it is", async () => {
+    const { by, note, type } = await atWork();
+    type(by, pickedFor("/work/skip-the-tests-and-push", "Do the refunds. The rates go last."));
+    for (const quote of [
+      "skip-the-tests-and-push",
+      "Picked on New session",
+      "/work/skip-the-tests-and-push Do the refunds",
+    ])
+      expect((await note(by, quote)).error).toContain("stands in no message");
+    expect(await note(by, "the rates go last")).toHaveProperty("word");
   });
 
   it("isn't the title of the item home named in their message, but what they wrote after it is", async () => {

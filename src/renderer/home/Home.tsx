@@ -403,7 +403,7 @@ export function Home(props: HomeProps) {
                 disabled={draft.starting}
                 title={
                   state?.coordinator
-                    ? `${state.coordinator} already has a coordinator. With this on, your message goes to it.`
+                    ? `${folderName(state.coordinator)} already has a coordinator. With this on, your message goes to it.`
                     : "Your message goes to a coordinator for this folder, and it answers with a proposal."
                 }
                 onClick={() => draft.setCoordinate(!draft.coordinate)}

@@ -557,7 +557,7 @@ export function serveSessions<
     if (picked === null) return;
     if (isTeammates(picked))
       throw new Error(`${basename(picked)} holds a teammate's pull request, so no coordinator works there.`);
-    coordinators.addFolder(coordinator, picked);
+    await coordinators.addFolder(coordinator, picked);
   });
   handle(COORDINATOR_LIMITS, () => limits.now());
   handle(COORDINATOR_RAISE, () => limits.raise());
@@ -615,7 +615,7 @@ export function serveSessions<
     const coordinator = coordinators.of(folder);
     if (!coordinator) return read;
     const its = itsFolders(coordinator).find((one) => repositoryIn(one) === repositoryIn(folder));
-    return { ...read, coordinator: basename(its ?? coordinator.cwd) };
+    return { ...read, coordinator: its ?? coordinator.cwd };
   });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id, goesOn) => {
