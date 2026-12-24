@@ -48,7 +48,10 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    and lock files, wait folded in the **Generated** row at its end and don't count
    ([decision 0037](../decisions/0037-generated-files.md)).
    Drag the list's edge to make it wider or narrower; a double-click puts it back.
-2. Press V, or tick **Viewed** in a file's header, to mark the file viewed. It folds to its header. The header stays
+2. Press V, tick **Viewed** in a file's header or press the ring before its name in the list to mark the file viewed. It
+   folds to its header, and the ring is ticked. The ring is an orange dot when Claude changes the file after that. In
+   the list, a speech bubble counts your drafts on the file, and **A**, **D** or **R** at the end says it is new, deleted
+   or renamed. The header stays
    at the top of the diffs while you read the file, so its path is always in sight; press its name to go back to the
    file's top. Under it, a line names the class and method you are in; press one to go to where it starts.
 3. Switch between **Unified** and **Split** to read the diff one way or side by side. Long lines wrap at the pane's

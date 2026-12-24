@@ -1627,7 +1627,7 @@ describe("the pull request inbox", () => {
       within(walk)
         .getAllByRole("listitem")
         .map((li) => li.textContent),
-    ).toEqual(["src", "Mc.ts+1−1", "Ma.ts+1−1", "Mb.ts+1−1"]);
+    ).toEqual(["src", "c.ts+1−1", "a.ts+1−1", "b.ts+1−1"]);
     expect(within(walk).getByRole("button", { name: /c\.ts/ }).title).toBe("src/c.ts: Start here.");
     expect(within(walk).getByText("0 of 3 viewed")).toBeTruthy();
     // Viewed sits in the tree and in each file's header, in the same order, and either one marks the file.
@@ -1675,7 +1675,7 @@ describe("the pull request inbox", () => {
     const boxes = () => within(walk).getAllByRole("checkbox");
     expect(boxes().map((c) => c.getAttribute("aria-label"))).toEqual(["Viewed src/pay.ts", "Viewed b.ts"]);
     fireEvent.click(within(walk).getByRole("button", { name: "Generated · 1 file · 2 lines", expanded: false }));
-    expect(boxes().at(-1)?.closest("li")?.textContent).toBe("Mpackage-lock.json+1−1");
+    expect(boxes().at(-1)?.closest("li")?.textContent).toBe("package-lock.json+1−1");
     expect(within(walk).getByText("0 of 2 viewed")).toBeTruthy();
     // Marking it viewed still works, and the count stays with the files to read.
     fireEvent.click(within(walk).getByRole("checkbox", { name: "Viewed package-lock.json" }));
@@ -1777,7 +1777,7 @@ describe("the pull request inbox", () => {
       within(narrowed)
         .getAllByRole("listitem")
         .map((li) => li.textContent),
-    ).toEqual(["2 · Payments moveskim", "Mpay.ts+1−1", "Mlock.json+1−1"]);
+    ).toEqual(["2 · Payments moveskim", "pay.ts+1−1", "lock.json+1−1"]);
     // Folded in the list, it opens there again once it is read.
     const chapterRow = () => within(narrowed).getByRole("button", { name: /Payments move/ });
     fireEvent.click(chapterRow());
@@ -2043,20 +2043,21 @@ describe("the pull request inbox", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent);
     // The open chapter (the first) shows its files as a tree; the other folds to its row. A file in no chapter follows.
-    const files = { settings: ["src/Cli", "MSettings.cs+1−1"], readme: "MREADME.md+1−1" };
+    const files = { settings: ["src/Cli", "Settings.cs+1−1"], readme: "README.md+1−1" };
     const [first, second] = ["1 · Settingsskim", "2 · The backfill command6 min"];
     expect(rows()).toEqual([first, ...files.settings, second, files.readme]);
     fireEvent.click(within(walk).getByRole("button", { name: /The backfill command/, expanded: false }));
-    const backfill = ["src", "Cli/Commands", "MBackfill.cs+1−1", "Core/Scanning", "MScanner.cs+1−1"];
+    const backfill = ["src", "Cli/Commands", "Backfill.cs+1−1", "Core/Scanning", "Scanner.cs+1−1"];
     expect(rows()).toEqual([first, second, ...backfill, files.readme]);
     // A press on the open one folds it, and another opens it again.
     fireEvent.click(within(walk).getByRole("button", { name: /The backfill command/, expanded: true }));
     expect(rows()).toEqual([first, second, files.readme]);
     fireEvent.click(within(walk).getByRole("button", { name: /The backfill command/, expanded: false }));
     expect(rows()).toEqual([first, second, ...backfill, files.readme]);
-    // Claude's suggested comment marks its file with a dot.
-    const dot = within(walk).getByRole("img", { name: "Claude suggests a comment here" });
-    expect(dot.closest("li")?.textContent).toContain("Backfill.cs");
+    // Claude's suggested comment marks its file with a Spark.
+    const marked = within(walk).getByTitle("Claude suggests a comment");
+    expect(marked.querySelector(".kd-spark")).toBeTruthy();
+    expect(marked.closest("li")?.textContent).toContain("Backfill.cs");
     const ring = () =>
       within(walk)
         .getByRole("button", { name: /The backfill command/ })
@@ -2691,6 +2692,42 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(box, { key: "]" });
     expect(picked()).toBe("Threads · 2");
     expect(filter()).toBe("All · 2");
+  });
+
+  it("counts a file's open threads and your drafts on its row, not the settled ones nor those on the whole one", async () => {
+    const draft = { path: "src/pay.ts", line: 3, removed: false, text: "Log this", head: null };
+    localStorage.setItem("kladler.pullDrafts", JSON.stringify({ "contoso/r-web-shop/1201": [draft] }));
+    onTestFinished(() => localStorage.clear());
+    const threads = [
+      thread(1, "src/pay.ts", 3, "Retry once?"),
+      thread(2, "src/pay.ts", 3, "Done", { status: "fixed" }),
+      thread(3, null, null, "Nice work"),
+    ];
+    render(
+      <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
+        onReviewing={() => undefined}
+        inbox={synced([pull(1201, "waiting")])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
+        diff={() => Promise.resolve([changed])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        lines={noLines}
+        threads={() => Promise.resolve(threads)}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const walk = await screen.findByRole("navigation", { name: "Changed files" });
+    expect((await within(walk).findByTitle("2 comments")).closest("li")?.textContent).toBe("pay.ts2+1−1");
   });
 
   it("resolves a thread with X, keeps it for Post, and sends it with the vote", async () => {

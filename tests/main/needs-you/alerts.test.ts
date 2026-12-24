@@ -612,8 +612,14 @@ describe("Alerts Dock state machine and Status ring entries", () => {
     h.alerts.onTurn("2", false);
     expect(h.dockIcons.at(-1)).toBe("dock-idle.png");
 
-    // Stopping a working session drops it from working.
+    // Nor does the end of a turn nobody asked for, which still counts as working.
     h.setAnyFocused(false);
+    h.alerts.onTurn("3", true, true);
+    expect([h.dockIcons.at(-1), h.alerts.busySessions]).toEqual(["dock-working.png", 1]);
+    h.alerts.onTurn("3", false, true);
+    expect(h.dockIcons.at(-1)).toBe("dock-idle.png");
+
+    // Stopping a working session drops it from working.
     h.alerts.onTurn("1", true);
     expect(h.dockIcons.at(-1)).toBe("dock-working.png");
     h.alerts.onSessionsChanged([{ id: "1", state: "stopped" }]);

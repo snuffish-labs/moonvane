@@ -576,9 +576,9 @@ describe("ReviewView", () => {
       within(files)
         .getAllByRole("listitem")
         .map((li) => li.textContent);
-    expect(rows()).toEqual(["src", "Ma.ts+1−1", "Mb.ts ← old-b.ts"]);
+    expect(rows()).toEqual(["src", "a.ts+1−1", "b.ts← old-b.tsR"]);
     fireEvent.click(within(files).getByRole("button", { name: "src", expanded: true }));
-    expect(rows()).toEqual(["src", "Mb.ts ← old-b.ts"]);
+    expect(rows()).toEqual(["src", "b.ts← old-b.tsR"]);
     const file = screen.getByRole("article", { name: "src/a.ts" });
     expect(file.textContent).toContain("@@ −4,2 +4,2 @@ function a()");
     // Said and shown by the style, from the line's kind, so that neither is in what is selected and copied.
@@ -907,12 +907,13 @@ describe("ReviewView", () => {
     fireEvent.click(await listBox("src/a.ts"));
     now = { ...changed, blob: "b2" };
     fireEvent.click(screen.getByRole("button", { name: "Whole session" }));
-    const row = await screen.findByText("changed");
-    expect(row.closest(".kd-file")?.textContent).toContain("a.ts");
+    const said = "Changed since you viewed it";
+    const ring = await screen.findByTitle(said);
+    expect(ring.getAttribute("aria-label")).toBe("Viewed src/a.ts");
     expect(screen.getByRole("article", { name: "src/a.ts" }).textContent).toContain("new line");
     expect(screen.getByText(/0 of 1 viewed/)).toBeTruthy();
     fireEvent.click(await listBox("src/a.ts"));
-    expect(screen.queryByText("changed")).toBeNull();
+    expect(screen.queryByTitle(said)).toBeNull();
     expect(screen.getByText(/1 of 1 viewed/)).toBeTruthy();
   });
 
