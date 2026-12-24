@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { FileDiff } from "@moonvane/core";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clickInLine, cursorLine, focusedFile, selectLines } from "../../helpers/code-lines.js";
 import "../../helpers/setup-ui-sdk.js";
@@ -34,6 +34,26 @@ const file = (path: string): FileDiff => ({
     },
   ],
 });
+/** Changed at line 9 alone, so the lines before it are in a gap, and with a line it lost there. */
+const gapped: FileDiff = {
+  ...file("c.txt"),
+  status: "modified",
+  added: 1,
+  removed: 1,
+  hunks: [
+    {
+      oldStart: 9,
+      oldLines: 1,
+      newStart: 9,
+      newLines: 1,
+      section: "",
+      lines: [
+        { kind: "del", text: "was", old: 9 },
+        { kind: "add", text: "is", new: 9 },
+      ],
+    },
+  ],
+};
 const FILES = [file("a.txt"), file("b.txt")];
 
 const onWrite = vi.fn();
@@ -42,8 +62,8 @@ beforeEach(() => onWrite.mockClear());
 let diffs: ReturnType<typeof useDiffs>;
 
 /** The two files' diffs with no review around them; `diffs` is what a review can ask of them. */
-function Pane({ seen }: { seen: Map<string, string> }) {
-  diffs = useDiffs(FILES, seen);
+function Pane({ files, seen }: { files: FileDiff[]; seen: Map<string, string> }) {
+  diffs = useDiffs(files, seen);
   return (
     <Diffs
       of={diffs}
@@ -52,7 +72,7 @@ function Pane({ seen }: { seen: Map<string, string> }) {
         onWrite,
         onAdd: () => undefined,
         onDiscard: () => undefined,
-        lines: () => Promise.resolve([]),
+        lines: () => Promise.resolve(Array.from({ length: 9 }, (_, i) => `line ${i + 1}`)),
       }}
       writing={null}
       notes={[]}
@@ -62,20 +82,51 @@ function Pane({ seen }: { seen: Map<string, string> }) {
 }
 
 /** Draws them with the files at `viewed` marked so, which folds them. */
-const draw = (viewed: string[] = []) => render(<Pane seen={new Map(viewed.map((path) => [path, path]))} />);
+const draw = (viewed: string[] = [], files = FILES) =>
+  render(<Pane files={files} seen={new Map(viewed.map((path) => [path, path]))} />);
 
 const article = (path: string) => screen.getByRole("article", { name: path });
 
 describe("a review's diffs", () => {
   it("go to a file's top with the focus in it, and say when it isn't among them", () => {
     draw(["a.txt"]);
-    expect(diffs.goToFile("b.txt")).toBe(true);
+    expect(diffs.go({ path: "b.txt", line: null })).toBe(true);
     expect(cursorLine()).toBe("b.txt 1");
     // Folded, it has no line for the cursor, so the file itself has the focus.
-    expect(diffs.goToFile("a.txt")).toBe(true);
+    expect(diffs.go({ path: "a.txt", line: null })).toBe(true);
     expect(document.activeElement).toBe(article("a.txt"));
-    expect(diffs.goToFile("c.txt")).toBe(false);
+    expect(diffs.go({ path: "c.txt", line: null })).toBe(false);
     expect(document.activeElement).toBe(article("a.txt"));
+  });
+
+  it("go to a line, now or one the file lost, and to a folded file whole", () => {
+    draw(["a.txt"], [...FILES, gapped]);
+    diffs.go({ path: "b.txt", line: 2 });
+    expect(cursorLine()).toBe("b.txt 2");
+    diffs.go({ path: "c.txt", line: 9, removed: true });
+    expect(cursorLine()).toBe("c.txt old 9");
+    expect(diffs.go({ path: "a.txt", line: 2 })).toBe(true);
+    expect(document.activeElement).toBe(article("a.txt"));
+  });
+
+  it("open the gap that hides a line and go to it, unless the focus has moved on or stays where it is", async () => {
+    draw([], [...FILES, gapped]);
+    diffs.go({ path: "c.txt", line: 4 });
+    expect(document.activeElement).toBe(article("c.txt"));
+    await waitFor(() => expect(cursorLine()).toBe("c.txt 4"));
+
+    cleanup();
+    draw([], [...FILES, gapped]);
+    diffs.go({ path: "c.txt", line: 4 });
+    diffs.go({ path: "a.txt", line: null });
+    await within(article("c.txt")).findByText("line 4");
+    expect(cursorLine()).toBe("a.txt 1");
+
+    cleanup();
+    draw([], [...FILES, gapped]);
+    diffs.go({ path: "c.txt", line: 4 }, true);
+    await within(article("c.txt")).findByText("line 4");
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("move from file to file, and past the last one only when they go round", () => {

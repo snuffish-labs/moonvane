@@ -2,9 +2,9 @@
 // what the review asks of them. The review around them keeps its own keys, header, file list and panels.
 
 import type { FileDiff } from "@moonvane/core";
-import { type ComponentProps, useCallback, useRef } from "react";
-import { backToCode, goToTop } from "./code-field.js";
-import { type FileActs, ReviewedFile, useFileActs } from "./FileDiffView.js";
+import { type ComponentProps, type ReactNode, useCallback, useRef } from "react";
+import { backToCode, goToTop, land } from "./code-field.js";
+import { type FileActs, type FileDiffHandle, ReviewedFile, useFileActs } from "./FileDiffView.js";
 import { articleOf, pathAt } from "./file-at.js";
 import { useFileInView } from "./in-view.js";
 import { type Kind, move } from "./move.js";
@@ -13,16 +13,33 @@ import type { RulerNote } from "./ruler-marks.js";
 import { SelectionComment } from "./SelectionComment.js";
 import { isChanged, isViewed, type Viewed } from "./viewed.js";
 
+/** Where to go in the diffs: a file, at its top or at one of its lines now, or with `removed`, at one it lost. */
+export type Place = { path: string; line: number | null; removed?: boolean };
+
+/** The row of a line that takes a comment, while it is drawn. */
+export function rowAt(pane: ParentNode | null, { path, line, removed }: Place): HTMLElement | null {
+  const file = articleOf(pane, path);
+  return (
+    file?.querySelector<HTMLElement>(`.kd-review-row[data-side="${removed ? "old" : "new"}"][data-at="${line}"]`) ??
+    null
+  );
+}
+
+const center = (row: HTMLElement) => row.scrollIntoView?.({ block: "center" });
+
 /** A review's hold on its diffs, which `Diffs` draws: where they are, and the ways to go in them. */
 export function useDiffs(files: readonly FileDiff[], viewed: Viewed) {
   const pane = useRef<HTMLElement | null>(null);
   const inView = useFileInView(files);
   const { onShown } = inView;
+  const views = useRef(new Map<string, FileDiffHandle>());
+  const latest = useRef<Place | null>(null);
   return {
     files,
     viewed,
     pane,
     inView,
+    views,
     /** The pane's ref. */
     draw: useCallback(
       (drawn: HTMLElement | null) => {
@@ -31,11 +48,33 @@ export function useDiffs(files: readonly FileDiff[], viewed: Viewed) {
       },
       [onShown],
     ),
-    /** Brings a file's top to the diffs' top and the focus into it; false when it isn't among them. */
-    goToFile: useCallback((path: string): boolean => {
+    /**
+     * Goes to a place, which takes the focus so the review's keys go on from there: the line, else the file's top. A line
+     * the diff hides is gone to once its file has opened the gap; the top is where the file says so if it can't. With
+     * `keep` the focus stays where it is, as in a palette. False when the file isn't among them.
+     */
+    go: useCallback((place: Place, keep = false): boolean => {
+      latest.current = place;
+      const { path, line, removed } = place;
       const file = articleOf(pane.current, path);
-      if (file) goToTop(file);
-      return file !== undefined;
+      if (!file) return false;
+      if (line === null && !keep) {
+        goToTop(file);
+        return true;
+      }
+      const arrive = keep ? center : land;
+      const row = rowAt(pane.current, place);
+      if (row) {
+        arrive(row);
+        return true;
+      }
+      // The file itself holds the focus while its line is read, which says that the focus hasn't moved on.
+      file.scrollIntoView?.({ block: "start" });
+      if (!keep) file.focus({ preventScroll: true });
+      // Reading the file can take a while: by then the focus may have moved on, or the palette gone elsewhere.
+      const stayed = () => (keep ? latest.current === place : file.contains(document.activeElement));
+      if (line !== null && !removed) views.current.get(path)?.goTo(line, (opened) => stayed() && arrive(opened));
+      return true;
     }, []),
     /** Moves the focus to the next (`by` 1) or previous `kind`, going round the ends with `wrap`. */
     move: (kind: Kind, by: 1 | -1, wrap: boolean) => {
@@ -44,8 +83,8 @@ export function useDiffs(files: readonly FileDiff[], viewed: Viewed) {
     /** What V marks, pressed at `at`: the file it is in, else the first not viewed, so pressing it again walks down them. */
     fileForV: (at: Element): FileDiff | undefined =>
       files.find((f) => f.path === pathAt(at)) ?? files.find((f) => !isViewed(viewed, f)),
-    /** Gives the focus back to the line the cursor was on, else to the diffs: the box or button that had it has gone. */
-    refocus: () => backToCode(pane.current) || pane.current?.focus({ preventScroll: true }),
+    /** Gives the focus back once the box or button that had it has gone: to the line the cursor was on, else to `or`. */
+    refocus: (or: HTMLElement | null = pane.current) => backToCode(pane.current) || or?.focus({ preventScroll: true }),
   };
 }
 
@@ -59,10 +98,12 @@ export function Diffs(props: {
   /** What the ruler marks beside the changes, on any file. */
   notes: readonly RulerNote[];
   /** What a file shows of the review's own: whether it is folded, its drafts, and what can be done with it. */
-  file: (f: FileDiff) => Omit<FileProps, "file" | "viewed" | "changed" | "writing" | "acts">;
+  file: (f: FileDiff) => Omit<FileProps, "file" | "viewed" | "changed" | "writing" | "acts" | "views">;
+  /** What stands over the files and scrolls with them. */
+  above?: ReactNode;
 }) {
-  const { of, writing, notes, file } = props;
-  const { files, viewed, draw, inView } = of;
+  const { of, writing, notes, file, above } = props;
+  const { files, viewed, draw, inView, views } = of;
   const acts = useFileActs({ ...props.acts, onRead: inView.onRead });
   return (
     <WithRuler file={inView.file} notes={notes} whole={inView.whole}>
@@ -76,6 +117,7 @@ export function Diffs(props: {
         onScroll={inView.onScroll}
         onFocus={inView.onFocus}
       >
+        {above}
         {files.map((f) => (
           <ReviewedFile
             key={f.path}
@@ -84,6 +126,7 @@ export function Diffs(props: {
             changed={isChanged(viewed, f)}
             writing={writing?.path === f.path ? writing : null}
             acts={acts}
+            views={views}
             {...file(f)}
           />
         ))}

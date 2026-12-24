@@ -508,22 +508,9 @@ export function ThreadsTab(props: {
 /** The review's tabs (boards PRD-Threads and PRD-Iterations). */
 export type ReviewTab = "overview" | "files" | "threads" | "iterations";
 
-/**
- * The review's tab, and Show in Files: switching to Files and bringing a file into view once the files are drawn.
- * `goTo` is how a file is brought into view.
- */
-export function useTabs(root: RefObject<HTMLElement | null>, goTo: (root: HTMLElement | null, path: string) => void) {
+/** The review's tab, and the way from any of them to Ask Claude. */
+export function useTabs(root: RefObject<HTMLElement | null>) {
   const [tab, setTab] = useState<ReviewTab>("files");
-  const [showing, setShowing] = useState<string | null>(null);
-  useEffect(() => {
-    if (tab !== "files" || showing === null) return;
-    goTo(root.current, showing);
-    setShowing(null);
-  }, [root, tab, showing, goTo]);
-  const show = (path: string) => {
-    setTab("files");
-    setShowing(path);
-  };
   // ⌘L: Files, with the focus in Ask Claude's box at the walkthrough's foot once it is drawn.
   const [asking, setAsking] = useState(false);
   useEffect(() => {
@@ -535,7 +522,7 @@ export function useTabs(root: RefObject<HTMLElement | null>, goTo: (root: HTMLEl
     setTab("files");
     setAsking(true);
   };
-  return { tab, setTab, show, ask };
+  return { tab, setTab, ask };
 }
 
 /** The thread states waiting for Post on one pull request, kept like your drafts; `onError` says when they can't be. */

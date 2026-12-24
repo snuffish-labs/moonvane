@@ -260,15 +260,15 @@ export function ReviewView(props: ReviewProps) {
   };
 
   const diffs = useDiffs(files, viewed);
-  const { goToFile, pane, refocus } = diffs;
+  const { go, pane, refocus } = diffs;
   const filter = useRef<HTMLInputElement>(null);
   const selecting = useCursor(() => isSelecting() && pane.current?.contains(document.activeElement) === true);
   useEffect(() => {
     if (goTo === null || loaded.state === "loading") return;
     if (loaded.state === "ready" && loaded.scope !== scope) return;
     // A file Claude has changed back has no diff in the new read either; the view then shows the rest.
-    if (goToFile(goTo) || loaded.state === "error" || loaded.round === round) setGoTo(null);
-  }, [goTo, loaded, scope, round, goToFile]);
+    if (go({ path: goTo, line: null }) || loaded.state === "error" || loaded.round === round) setGoTo(null);
+  }, [goTo, loaded, scope, round, go]);
 
   const write = (spot: Spot | null) => {
     if (spot === null || !backToWriting(pane.current)) setWriting(spot);
@@ -401,7 +401,7 @@ export function ReviewView(props: ReviewProps) {
               onToggleViewed={toggle}
               onMarkAll={mark}
               comments={commentsByFile(drafts)}
-              onPick={(f) => goToFile(f.path)}
+              onPick={(f) => go({ path: f.path, line: null })}
               onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
               filter={filter}
               mac={mac}
