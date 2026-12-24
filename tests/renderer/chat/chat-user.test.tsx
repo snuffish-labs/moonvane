@@ -110,6 +110,17 @@ describe("a message that isn't yours", () => {
     expect(screen.queryByRole("button", { name: "Details" })).toBeNull();
   });
 
+  it("ends with your word when a coordinator sent it under one, also while its own words are folded", () => {
+    const by = { who: "coordinator", label: "decided without you", word: "#42 goes first if two collide" };
+    const message = { ...from("Build on #42's branch.\n\nIt goes first."), metadata: { [SAID_FLAG]: by } };
+    const { container, rerender } = render(<UserMessage message={message} />);
+    expect(screen.getByRole("heading").textContent).toBe("Coordinator · decided without you");
+    expect(screen.getByRole("button", { name: "1 more paragraph" })).toBeTruthy();
+    expect(container.querySelector(".kd-said-word")?.textContent).toBe("Your word: “#42 goes first if two collide”");
+    rerender(<UserMessage message={from("Fix it")} />);
+    expect(container.querySelector(".kd-said-word")).toBeNull();
+  });
+
   it("copies the message, not yours", async () => {
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: vi.fn(() => Promise.resolve()) } });
     render(<UserMessage message={from("Fix it")} />);

@@ -108,3 +108,19 @@ export async function dragOver(page: Page, from: { x: number; y: number }, to: {
 /** What a named highlight marks now, range by range. */
 export const highlighted = (page: Page, name: string) =>
   page.evaluate((n) => [...(CSS.highlights.get(n) ?? [])].map(String), name);
+
+/** The colour of the pixel at a place in the window, as the eye gets it: grounds, bands and marks drawn over each other. */
+export async function pixel(page: Page, at: { x: number; y: number }): Promise<string> {
+  const shot = await page.screenshot({ clip: { x: Math.floor(at.x), y: Math.floor(at.y), width: 1, height: 1 } });
+  return page.evaluate(async (png) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const canvas = new OffscreenCanvas(1, 1).getContext("2d");
+    canvas?.drawImage(image, 0, 0);
+    return `#${[...(canvas?.getImageData(0, 0, 1, 1).data ?? [])]
+      .slice(0, 3)
+      .map((v) => v.toString(16).padStart(2, "0"))
+      .join("")}`;
+  }, shot.toString("base64"));
+}

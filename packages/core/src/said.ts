@@ -1,7 +1,7 @@
 // Who wrote the messages MoonVane says to a session (decision 0073). Claude Code's transcript doesn't keep it, so each
 // one is kept here by its message id, for when the session is opened again.
 
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { type SaidBy, saidByOf } from "./protocol.js";
@@ -20,10 +20,12 @@ export const attributed = (text: string, by: SaidBy): string =>
 export const unattributed = (text: string): string =>
   text.replace(/^Message from (the coordinator|MoonVane), not from the person you work for:\s+/, "");
 
-/** Throws when it can't be written. */
+/** Throws when it can't be written. Readable by this user only: a coordinator's message holds what they typed. */
 export function keepSaid(message: string, by: SaidBy): void {
   mkdirSync(dirname(saidFile()), { recursive: true });
-  appendFileSync(saidFile(), `${JSON.stringify({ message, by })}\n`, "utf8");
+  appendFileSync(saidFile(), `${JSON.stringify({ message, by })}\n`, { mode: 0o600 });
+  // One from before keeps the mode it had.
+  chmodSync(saidFile(), 0o600);
 }
 
 /** Who said each message that isn't the user's, by its id. */

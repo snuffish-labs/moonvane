@@ -9,8 +9,9 @@ import { extractPartialDslArg, extractStreamingHeader, isSurfaceOpenToolName } f
 import { splitFences } from "./fences.js";
 import { ImageView } from "./ImageView.js";
 import { CodeBlock } from "./Markdown.js";
-import { saidBy, signature, writerName } from "./said.js";
+import { saidBy, signature, wordLine, writerName } from "./said.js";
 import { type ToolResults, toolResults } from "./turn.js";
+import { WakeWords } from "./WakeWords.js";
 
 export const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.content : "")).join("");
 
@@ -163,7 +164,7 @@ function UserText({ text }: { text: string }) {
 /**
  * The user's message: their text, then their pasted images. A `! <cmd>` message reads as a command. Rewind to here,
  * where there is one, and Copy show under it on hover or focus, and are its right-click menu (board B2) too. Copy says
- * "Copied" or why it couldn't. One that isn't yours is headed by who wrote it.
+ * "Copied" or why it couldn't. One that isn't yours is headed by who wrote it, and ends with your word it was sent under.
  */
 export const UserMessage = memo(function UserMessage({
   message,
@@ -195,7 +196,10 @@ export const UserMessage = memo(function UserMessage({
       data-said={by?.who}
     >
       {by && <h3 className="kd-said-by">{signature(by)}</h3>}
-      {surfaceMsg ? <SurfaceReply id={message.id} parsed={surfaceMsg} raw={text} /> : <FoldedText text={text} />}
+      {by?.wake && <WakeWords wake={by.wake} text={text} />}
+      {surfaceMsg && <SurfaceReply id={message.id} parsed={surfaceMsg} raw={text} />}
+      {!by?.wake && !surfaceMsg && <FoldedText text={text} />}
+      {by?.word !== undefined && <p className="kd-said-word">{wordLine(by.word)}</p>}
       {images.length > 0 && (
         <div className="kd-thumbs">
           {images.map((src, i) => (

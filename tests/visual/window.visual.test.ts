@@ -854,7 +854,7 @@ describe("sessions whose work would conflict", () => {
     await page.screenshot({ path: resolve(shots, `window-would-conflict-${mode}.png`) });
     // On the rail nothing stands under a row: the row keeps its rule and its height, and says the line itself.
     await page.setViewportSize({ width: 900, height: 900 });
-    expect(await line("Needs you groups").isVisible()).toBe(false);
+    await expect.poll(() => line("Needs you groups").isVisible()).toBe(false);
     expect(await words("Needs you groups").textContent()).toBe(
       "Would conflict with Sidebar counts · needs-you.ts and 2 more",
     );
@@ -1011,6 +1011,50 @@ describe("a workspace laid out in panes", () => {
     },
     60_000,
   );
+});
+
+describe("the title bar in a narrow window", () => {
+  it("keeps the session's name whole: the search gives way first, then the folder", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 800 }, reducedMotion: "reduce" });
+    const data: BridgeData = {
+      ...splitData(),
+      sessions: [
+        { id: "1", title: "Cart total rounding", cwd: "/Users/me/shop-web", state: "running", startedAt: Date.now() },
+      ],
+      waiting: [
+        {
+          sessionId: "1",
+          card: { id: "c1", kind: "approval", tool: "Bash", detail: "npm test", rule: null },
+          since: Date.now(),
+        },
+      ],
+    };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("ControlOrMeta+1");
+    const width = (selector: string) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().width);
+    const [name, folder] = [await width(".kd-crumb-title"), await width(".kd-crumb-place")];
+    expect(await width(".kd-titlebar-search")).toBe(320);
+    for (const w of [960, 900, 640]) {
+      await page.setViewportSize({ width: w, height: 800 });
+      await expect.poll(() => width(".kd-crumb-title")).toBe(name);
+      expect(await width(".kd-titlebar-search")).toBeLessThan(320);
+      if (w > 640) expect(await width(".kd-crumb-place")).toBe(folder);
+      else expect(await width(".kd-crumb-place")).toBeLessThan(folder);
+      // Nothing runs into what stands beside it.
+      const edges = await page.evaluate(() =>
+        [".kd-crumb > :last-child", ".kd-titlebar-search", ".kd-titlebar-end"].map((s) => {
+          const { left, right } = document.querySelector(s)?.getBoundingClientRect() ?? new DOMRect();
+          return { left, right };
+        }),
+      );
+      expect(edges[1]?.left).toBeGreaterThanOrEqual(edges[0]?.right ?? Number.NaN);
+      expect(edges[2]?.left).toBeGreaterThanOrEqual(edges[1]?.right ?? Number.NaN);
+      expect(edges[2]?.right).toBeLessThanOrEqual(w);
+    }
+    await page.close();
+  }, 60_000);
 });
 
 describe("the sidebar's divider", () => {
