@@ -615,6 +615,10 @@ describe("what Azure DevOps refused of a pull request", () => {
     ...{ url: "https://dev.azure.com/contoso/web/_git/shop/pullrequest/7", me: "me", askedAs: "me", firstRead: null },
     ...{ group, toWorkThrough: group === "yours" ? 1 : null },
   });
+  const question = {
+    ...{ id: 1, status: "active" as const, path: null, line: null, removed: false, iteration: null },
+    comments: [{ id: 1, author: "Jonas B", text: "Why retry?", published: at }],
+  };
   /** Opens the pull request in Pull requests, as one whose code Claude may not read; `anew` empties the inbox. */
   const openPull = async (group: InboxPull["group"], calls: Changes["pulls"]) => {
     let push: (inbox: Inbox) => void = () => undefined;
@@ -643,11 +647,7 @@ describe("what Azure DevOps refused of a pull request", () => {
   });
 
   it("is said there of your reply on your own pull request too", async () => {
-    const comments = [{ id: 1, author: "Jonas B", text: "Why retry?", published: at }];
-    const threads = async () => [
-      { id: 1, status: "active" as const, path: null, line: null, removed: false, iteration: null, comments },
-    ];
-    const { anew } = await openPull("yours", { reply: refused, threads });
+    const { anew } = await openPull("yours", { reply: refused, threads: async () => [question] });
     const view = await screen.findByRole("region", { name: "Your PR !7" });
     await within(view).findByText("Why retry?");
     fireEvent.keyDown(view, { key: "r" });
@@ -657,6 +657,62 @@ describe("what Azure DevOps refused of a pull request", () => {
     await within(view).findByText(/main said no/);
     await anew();
     await says("Your reply on !7: main said no");
+  });
+
+  /** A call main refuses once `refuse` is called. */
+  const onItsWay = () => {
+    let refuse: () => void = () => undefined;
+    const call = () => new Promise<never>((_, reject) => (refuse = () => reject(new Error("main said no"))));
+    return { call, refuse: () => act(async () => refuse()) };
+  };
+
+  it.each([
+    ["push to", () => fireEvent.click(screen.getByRole("button", { name: "Push 1 commit" }))],
+    [
+      "reply on",
+      (view: HTMLElement) => {
+        fireEvent.keyDown(view, { key: "r" });
+        const box = within(view).getByRole("textbox");
+        fireEvent.change(box, { target: { value: "It times out" } });
+        fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+      },
+    ],
+    [
+      "ask for a new look at",
+      (view: HTMLElement) => {
+        fireEvent.click(within(view).getByRole("button", { name: /^Ask for re-review/ }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Post/ }));
+      },
+    ],
+  ])(
+    "is said there at once of your %s your own pull request when you had left it by then, once",
+    async (what, send) => {
+      const { call, refuse } = onItsWay();
+      const sends = { push: call, reply: call, askReReview: call };
+      const fixState = async () => ({ ahead: ["Pin the amount"], behind: 0 });
+      const { anew } = await openPull("yours", { ...sends, fixState, threads: async () => [question] });
+      const view = await screen.findByRole("region", { name: "Your PR !7" });
+      await within(view).findByText("Why retry?");
+      await within(view).findByRole("button", { name: "Push 1 commit" });
+      send(view);
+      fireEvent.click(within(sidebar()).getByText("New session"));
+      await refuse();
+      await says(`Your ${what} !7: main said no`);
+      fireEvent.click(within(sidebar()).getByText("New session"));
+      await anew();
+      expect(status()).not.toContain("main said no");
+    },
+  );
+
+  it("is said there at once of a review you had left by then", async () => {
+    const { call, refuse } = onItsWay();
+    await openPull("waiting", { post: call });
+    fireEvent.click(await screen.findByRole("button", { name: "Finish with a vote" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Approve" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Post your vote/ }));
+    fireEvent.click(within(sidebar()).getByText("New session"));
+    await refuse();
+    await says("Your review of !7: main said no");
   });
 });
 

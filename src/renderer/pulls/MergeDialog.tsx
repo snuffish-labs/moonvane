@@ -8,6 +8,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { isMac, modKey } from "../keys.js";
+import { useGone } from "../use-gone.js";
 import "./merge-dialog.css";
 
 /** A pull request of yours that is ready to merge: what the dialog says of it, and its commit. */
@@ -56,13 +57,7 @@ export function MergeDialog(props: {
   useEffect(() => {
     if (sent !== "no") body.current?.focus();
   }, [sent]);
-  const gone = useRef(false);
-  useEffect(() => {
-    gone.current = false;
-    return () => {
-      gone.current = true;
-    };
-  }, []);
+  const gone = useGone();
 
   const send = () => {
     if (sent !== "no") return;

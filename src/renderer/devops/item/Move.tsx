@@ -15,6 +15,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Kbd } from "../../../ui/components/Kbd.js";
+import { useGone } from "../../use-gone.js";
 import { errorText } from "../../window/actions.js";
 import { sprintOf } from "../groups.js";
 import { Named, peopleOf } from "./Reply.js";
@@ -353,13 +354,7 @@ function useSending({ item, to, items, onChanged, onSince, onLate, onClose }: Sh
     answer?.state === "changed" ||
     answer?.state === "arrived" ||
     (answer?.state === "refused" && answer.mayNot !== null);
-  const gone = useRef(false);
-  useEffect(() => {
-    gone.current = false;
-    return () => {
-      gone.current = true;
-    };
-  }, []);
+  const gone = useGone();
 
   // One asked for before stays, since the next answer names only what is still missing.
   const ask = (all: AskedField[]) => {

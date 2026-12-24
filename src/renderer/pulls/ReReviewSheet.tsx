@@ -4,6 +4,7 @@ import { Dialog, DialogBackdrop, DialogContent } from "@ui-sdk/react/dialog";
 import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { isMac, modKey } from "../keys.js";
+import { useLate } from "./refused.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -23,11 +24,13 @@ export function ReReviewSheet(props: {
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const late = useLate();
   const send = () => {
     if (posting || !text.trim()) return;
     setPosting(true);
     setError(null);
     post(text).then(onClose, (err: unknown) => {
+      late(err);
       setPosting(false);
       setError(errorText(err));
     });

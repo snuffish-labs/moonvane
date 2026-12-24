@@ -2,6 +2,7 @@
 
 import type { Inbox, InboxPull, PostOutcome } from "@moonvane/azure-devops/protocol";
 import { useEffect, useRef } from "react";
+import { useGone } from "../use-gone.js";
 import { errorText } from "../window/actions.js";
 import { keyOf } from "./next.js";
 import type { YoursActions } from "./YourPull.js";
@@ -11,6 +12,20 @@ type Ref = Pick<InboxPull, "organization" | "repositoryId" | "id">;
 /** When the inbox was read that has the pull request; null when it doesn't have it. */
 const readWith = (inbox: Inbox, key: string) =>
   inbox.state === "synced" && inbox.pulls.some((p) => keyOf(p) === key) ? inbox.at : null;
+
+/** How the window says a refusal, by the error or the outcome that the box you sent from got. */
+const saying = new WeakMap<object, () => void>();
+
+/**
+ * For a box you send from: call the result with each refusal. When the box is gone by then, since you went to another
+ * view or opened another box, the window says it.
+ */
+export function useLate() {
+  const gone = useGone();
+  return (refusal: unknown) => {
+    if (gone.current && refusal instanceof Object) saying.get(refusal)?.();
+  };
+}
 
 /**
  * A refusal shows where you sent from, and is lost when the pull request leaves the inbox under it: a sign-in as
@@ -31,19 +46,24 @@ export function useRefused(inbox: Inbox, say: (why: string) => void) {
       if (read === null) now.current.say(why);
     }
   }, [inbox]);
-  const keep = (what: string, pull: Ref, error: string) => {
+  const keep = (what: string, pull: Ref, error: string, refusal: unknown) => {
     const key = keyOf(pull);
     const why = `${what} !${pull.id}: ${error}`;
     const at = readWith(now.current.inbox, key);
-    if (at === null) now.current.say(why);
-    else refused.current.set(key, { why, at });
+    if (at === null) return now.current.say(why);
+    refused.current.set(key, { why, at });
+    if (!(refusal instanceof Object)) return;
+    saying.set(refusal, () => {
+      refused.current.delete(key);
+      now.current.say(why);
+    });
   };
   const sending =
     <Rest extends unknown[], Sent>(what: string, send: (pull: Ref, ...rest: Rest) => Promise<Sent>) =>
     (pull: Ref, ...rest: Rest): Promise<Sent> => {
       refused.current.delete(keyOf(pull));
       return send(pull, ...rest).catch((err: unknown) => {
-        keep(what, pull, errorText(err));
+        keep(what, pull, errorText(err), err);
         throw err;
       });
     };
@@ -54,7 +74,7 @@ export function useRefused(inbox: Inbox, say: (why: string) => void) {
       return async (pull: Ref, ...rest: Rest) => {
         const outcome = await post(pull, ...rest);
         // Refused on the way: some of it may have gone out.
-        if (outcome.error !== null) keep(what, pull, outcome.error);
+        if (outcome.error !== null) keep(what, pull, outcome.error, outcome);
         return outcome;
       };
     },

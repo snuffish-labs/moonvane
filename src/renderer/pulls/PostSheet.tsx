@@ -9,6 +9,7 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import { Button } from "../../ui/components/Button.js";
 import { isMac, modKey } from "../keys.js";
 import { linesOf, type Part, placeKey } from "../review/comments.js";
+import { useLate } from "./refused.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -134,6 +135,7 @@ export function PostSheet<C extends Listed>(props: {
   const [left, setLeft] = useState(comments);
   const [leftSettles, setLeftSettles] = useState(settles);
 
+  const late = useLate();
   const send = () => {
     if (vote === null || posting) return;
     setPosting(true);
@@ -158,9 +160,13 @@ export function PostSheet<C extends Listed>(props: {
         setLeft(left.slice(outcome.posted));
         setLeftSettles(leftSettles.slice(outcome.settled));
         if (outcome.error === null) onClose();
-        else setError(outcome.error);
+        else {
+          late(outcome);
+          setError(outcome.error);
+        }
       },
       (err: unknown) => {
+        late(err);
         setPosting(false);
         setError(`Nothing was posted: ${errorText(err)}`);
       },
