@@ -118,6 +118,16 @@ describe("readPushed", () => {
     expect(await readPushed({ ...session, pushed: asks })).not.toHaveProperty("said");
   });
 
+  it("doesn't take the start branch's newest commit for the session's word", async () => {
+    const { cloud, session } = repositories();
+    commit(cloud, "The list exports as CSV.\n\nMoonVane: done", 300);
+    git(cloud, "push", "-q", "origin", "HEAD:main");
+    git(cloud, "push", "-q", "origin", `HEAD:refs/heads/${BRANCH}`);
+    const pushed = await readPushed(session);
+    expect(pushed).toMatchObject({ ahead: { commits: 0 } });
+    expect(pushed).not.toHaveProperty("said");
+  });
+
   it("keeps what the branch had once it is gone from GitHub", async () => {
     const { cloud, session } = repositories();
     git(cloud, "checkout", "-q", "-b", BRANCH);

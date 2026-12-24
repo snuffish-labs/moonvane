@@ -46,6 +46,18 @@ describe("saidInCommit", () => {
     expect(saidInCommit("Add the CSV writer\n\nWith tests.")).toBeNull();
     expect(saidInCommit('Read the line "MoonVane: done" from a commit')).toBeNull();
   });
+
+  it("goes by how the message ends, as in a squash of earlier commits", () => {
+    const asked = "Add the CSV export\n\nInclude archived reports?\nMoonVane: asks you\n\nLeave them out\n";
+    expect(saidInCommit(asked)).toBeNull();
+    expect(saidInCommit(`${asked}MoonVane: done`)).toMatchObject({ what: "done" });
+  });
+
+  it("reads the line above Claude Code's signature", () => {
+    const signed =
+      "🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_1";
+    expect(saidInCommit(`It exports.\n\nMoonVane: done\n\n${signed}`)).toEqual({ what: "done", text: "It exports." });
+  });
 });
 
 describe("readPull", () => {

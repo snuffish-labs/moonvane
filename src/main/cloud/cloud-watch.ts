@@ -50,7 +50,8 @@ export async function readPushed(
     from ? aheadOf(folder, `origin/${from}`, sha) : null,
   ]);
   const [seconds = "", subject = "", ...message] = tip.trim().split("\n");
-  const said = saidInCommit(message.join("\n"));
+  // A branch pushed before its first commit has the start branch's newest one, which may be another session's last word.
+  const said = ahead?.commits === 0 ? null : saidInCommit(message.join("\n"));
   return { sha, subject, at: Number(seconds) * 1000, ahead, ...(said && { said }) };
 }
 
