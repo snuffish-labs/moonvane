@@ -81,6 +81,7 @@ it.each([
   await page.mouse.move(900, 500);
   await page.screenshot({ path: resolve(shots, `workspace-sorted-${mode}.png`) });
   await page.setViewportSize({ width: 900, height: 900 });
-  expect(await page.getByRole("button", { name: "Sort workspaces" }).isVisible()).toBe(false);
+  // The window folds the sidebar to its rail a frame after the resize.
+  await page.getByRole("button", { name: "Sort workspaces" }).waitFor({ state: "hidden" });
   await page.close();
 });
