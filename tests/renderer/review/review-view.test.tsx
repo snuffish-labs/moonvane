@@ -11,14 +11,10 @@ import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 
 afterEach(cleanup);
 
-// What was viewed is kept per session while the page lives, so each test reviews a session of its own.
-let sessions = 0;
-let sid = "";
-beforeEach(() => {
-  localStorage.clear();
-  sessions++;
-  sid = `s${sessions}`;
-});
+/** The session under review, and what its drafts and viewed files are kept under. */
+const sid = "1";
+const link = "9f2c41d7";
+beforeEach(() => localStorage.clear());
 
 const done = () => Promise.resolve();
 const noSend = () => {};
@@ -85,6 +81,7 @@ describe("commenting on several lines (RX12)", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={send}
         diff={() => Promise.resolve([file])}
@@ -336,7 +333,7 @@ describe("commenting on several lines (RX12)", () => {
       act(() => within(card).getByRole("button", { name: "Discard" }).focus());
       expect(held()).toBe("two");
       // Kept as it was written, for the next time the review opens.
-      expect(JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[sid][0].part).toEqual({
+      expect(JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[link][0].part).toEqual({
         from: 4,
         to: 7,
         text: "two",
@@ -429,7 +426,7 @@ describe("commenting on several lines (RX12)", () => {
       expect(box().getAttribute("aria-label")).toBe("Comment on src/a.ts lines 20–22");
       expect(held()).toBe("one|const keep = 1;|old");
       add("Why?");
-      const [draft] = JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[sid];
+      const [draft] = JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[link];
       expect(draft.part.text).toBe("one\n…\nold");
     });
 
@@ -442,7 +439,7 @@ describe("commenting on several lines (RX12)", () => {
       selectPart(["new one\r", 4], ["new two\r", 8]);
       fireEvent.keyDown(file, { key: "c" });
       add("Why?");
-      const [draft] = JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[sid];
+      const [draft] = JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[link];
       expect(draft.part).toEqual({ from: 4, to: 7, text: "one\nnew two" });
     });
 
@@ -458,7 +455,7 @@ describe("commenting on several lines (RX12)", () => {
       fireEvent.keyDown(box(), { key: "g", metaKey: true });
       expect(held()).toBe("new one");
       fireEvent.keyDown(box(), { key: "Enter", metaKey: true });
-      const [draft] = JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[sid];
+      const [draft] = JSON.parse(localStorage.getItem("kladler.reviewDrafts") ?? "{}")[link];
       expect(draft).toMatchObject({ line: 21, before: ["new one"] });
       expect(draft.part).toBeUndefined();
     });
@@ -490,6 +487,7 @@ describe("suggesting a change (RX17)", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={send}
         diff={() => Promise.resolve([file])}
@@ -543,6 +541,7 @@ describe("suggesting a change (RX17)", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed])}
@@ -565,6 +564,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed, renamed])}
@@ -598,6 +598,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed, renamed])}
@@ -632,6 +633,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([migration, changed, lock])}
@@ -687,6 +689,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={diff}
@@ -699,6 +702,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={`${sid}-other`}
+        link={`${link}-other`}
         reviewed={done}
         send={noSend}
         diff={diff}
@@ -712,6 +716,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={diff}
@@ -729,6 +734,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed])}
@@ -753,6 +759,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed])}
@@ -774,6 +781,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed])}
@@ -791,6 +799,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed, renamed])}
@@ -817,6 +826,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed])}
@@ -871,6 +881,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([gone])}
@@ -898,6 +909,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed, { ...changed, path: "src/z.ts", blob: "z" }])}
@@ -923,6 +935,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([now])}
@@ -949,6 +962,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={diff}
@@ -968,6 +982,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.reject(new Error("fatal: not a git repository"))}
@@ -981,6 +996,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([])}
@@ -997,6 +1013,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={diff}
@@ -1018,6 +1035,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         diff={diff}
         reviewed={reviewed}
         send={send}
@@ -1053,6 +1071,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         diff={() => Promise.resolve([changed])}
         reviewed={done}
         send={send}
@@ -1080,6 +1099,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         diff={() => Promise.resolve([changed])}
         reviewed={reviewed}
         send={send}
@@ -1104,6 +1124,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         diff={() => Promise.resolve([changed])}
         reviewed={() => Promise.reject(new Error("git failed"))}
         send={noSend}
@@ -1120,6 +1141,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={open}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed])}
@@ -1135,6 +1157,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={refused}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed])}
@@ -1153,6 +1176,7 @@ describe("ReviewView", () => {
         revert={revert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={diff}
@@ -1176,6 +1200,7 @@ describe("ReviewView", () => {
         revert={revert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={diff}
@@ -1210,6 +1235,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed, added, deleted])}
@@ -1238,6 +1264,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed, renamed])}
@@ -1286,6 +1313,7 @@ describe("ReviewView", () => {
           revert={noRevert}
           open={noOpen}
           sessionId={sid}
+          link={link}
           reviewed={done}
           send={noSend}
           diff={() => Promise.resolve([{ ...changed, path: "src/b.ts" }, changed, { ...changed, path: "src/c.ts" }])}
@@ -1324,6 +1352,7 @@ describe("ReviewView", () => {
           revert={noRevert}
           open={noOpen}
           sessionId={sid}
+          link={link}
           reviewed={done}
           send={noSend}
           diff={() => Promise.resolve([changed, renamed])}
@@ -1349,6 +1378,7 @@ describe("ReviewView", () => {
           revert={noRevert}
           open={noOpen}
           sessionId={sid}
+          link={link}
           reviewed={done}
           send={noSend}
           diff={() => Promise.resolve([changed, { ...changed, path: "src/c.ts" }])}
@@ -1429,6 +1459,7 @@ describe("ReviewView", () => {
           revert={noRevert}
           open={noOpen}
           sessionId={sid}
+          link={link}
           reviewed={done}
           send={noSend}
           diff={() => Promise.resolve([worker])}
@@ -1483,7 +1514,7 @@ describe("ReviewView", () => {
     const long: FileDiff = { ...changed, hunks: [hunk(20), hunk(99)] };
     localStorage.setItem(
       "kladler.reviewDrafts",
-      JSON.stringify({ [sid]: [{ path: "src/a.ts", line: 20, removed: false, text: "Why?" }] }),
+      JSON.stringify({ [link]: [{ path: "src/a.ts", line: 20, removed: false, text: "Why?" }] }),
     );
     // jsdom lays nothing out: the pane shows 100px, each line is 10px tall, and the strip is 1px per line.
     let scrollTop = 0;
@@ -1503,6 +1534,7 @@ describe("ReviewView", () => {
           revert={noRevert}
           open={noOpen}
           sessionId={sid}
+          link={link}
           reviewed={done}
           send={noSend}
           diff={() => Promise.resolve([long])}
@@ -1579,6 +1611,7 @@ describe("ReviewView", () => {
           revert={noRevert}
           open={noOpen}
           sessionId={sid}
+          link={link}
           reviewed={done}
           send={noSend}
           diff={() => Promise.resolve([at("a.ts", 1), at("b.ts", 2), at("c.ts", 3)])}
@@ -1623,6 +1656,7 @@ describe("ReviewView", () => {
           revert={noRevert}
           open={noOpen}
           sessionId={sid}
+          link={link}
           reviewed={done}
           send={noSend}
           diff={() => Promise.resolve([changed])}
@@ -1649,6 +1683,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed, other])}
@@ -1692,6 +1727,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([two, other])}
@@ -1747,6 +1783,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed, indented])}
@@ -1784,6 +1821,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed])}
@@ -1808,6 +1846,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={send}
         diff={diff}
@@ -1828,6 +1867,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={`${sid}-other`}
+        link={`${link}-other`}
         reviewed={done}
         send={send}
         diff={diff}
@@ -1844,6 +1884,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={send}
         diff={diff}
@@ -1863,6 +1904,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={send}
         diff={diff}
@@ -1885,6 +1927,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={send}
         diff={diff}
@@ -1902,6 +1945,7 @@ describe("ReviewView", () => {
         revert={noRevert}
         open={noOpen}
         sessionId={sid}
+        link={link}
         reviewed={done}
         send={noSend}
         diff={() => Promise.resolve([changed])}

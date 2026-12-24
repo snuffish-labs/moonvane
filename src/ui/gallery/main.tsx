@@ -1181,6 +1181,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <div className="gallery-review">
         <ReviewView
           sessionId="1"
+          link="9f2c41d7"
           diff={() => Promise.resolve(changes)}
           reviewed={() => Promise.resolve()}
           open={() => Promise.resolve()}

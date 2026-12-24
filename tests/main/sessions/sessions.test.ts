@@ -420,6 +420,7 @@ describe("Sessions", () => {
         stoppedAt: expect.any(Number),
         activeAt: expect.any(Number),
         exitCode: 0,
+        link: expect.any(String),
       },
     ]);
     expect(sessions.send("1", { type: "plan" })).toBe(false);
@@ -575,7 +576,7 @@ describe("Sessions", () => {
         turns: 0,
         tokens: 0,
         wakes: 0,
-        link: null,
+        link: expect.any(String),
         lookedAt: null,
         passedOn: null,
         cut: false,
@@ -722,7 +723,7 @@ describe("Sessions", () => {
         turns: 0,
         tokens: 0,
         wakes: 0,
-        link: null,
+        link: expect.any(String),
         lookedAt: null,
         passedOn: null,
         cut: false,
@@ -800,17 +801,15 @@ describe("Sessions", () => {
     expect(() => sessions.markDone("9", true)).toThrow("No session 9");
   });
 
-  it("gives a coordinator a name for a session that no other session gets, also in the next launch", async () => {
+  it("gives each session a name that no other session gets, also in the next launch", async () => {
     const { sessions, last } = setup();
     for (const cwd of ["/work/a", "/work/b"]) {
       const started = sessions.start(cwd, null);
       last().ready();
       await started;
     }
-    expect(sessions.list()[0]).not.toHaveProperty("link");
     const [a, b] = [sessions.linkOf("1"), sessions.linkOf("2")];
     expect(b).not.toBe(a);
-    expect(sessions.linkOf("1")).toBe(a);
     expect(sessions.list()).toMatchObject([{ link: a }, { link: b }]);
     // Archived, the first one's id goes to the second at the next launch, and its name to none.
     await sessions.archive("1");

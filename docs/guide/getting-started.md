@@ -83,6 +83,9 @@ and have buttons to try. **Pause** stops a moving drawing, and **Play** starts i
 reduce motion. Ask for a drawing in your own words, such as "draw how binary search finds 37". To have it changed,
 press **Comment** and say what.
 
+For something to try by hand, such as a simulation with sliders, turn on
+[drawings with code](change-settings.md#let-claude-draw-with-code).
+
 When a surface
 lists open questions, press **Answer** on each, write, and press ↵, or press **Do that** where Claude recommends an answer you agree with; **Send** gives Claude all the answers at once. The status
 bar at the bottom says what the session is doing. Click it, or press Space then E, to see what it said before.

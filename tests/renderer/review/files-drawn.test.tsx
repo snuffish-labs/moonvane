@@ -30,6 +30,7 @@ const openSession = () =>
     <ReviewView
       {...{ diff, lines: nothing, revert: refused, open: refused, reviewed: refused, send: () => undefined }}
       sessionId="drawn"
+      link="drawn-link"
     />,
   );
 

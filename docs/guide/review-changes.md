@@ -55,8 +55,8 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    Press **Hide viewed** under the list to see only what is left, and **Fold all** or **Unfold all** to fold or open every
    folder. Drag the list's edge to make it wider or narrower; a double-click puts it back.
 2. Press V, tick **Viewed** in a file's header or press the ring before its name in the list to mark the file viewed. It
-   folds to its header, and the ring is ticked. The ring is an orange dot when Claude changes the file after that. In
-   the list, a speech bubble counts your drafts on the file, and **A**, **D** or **R** at the end says it is new, deleted
+   folds to its header, and the ring is ticked. The ring is an orange dot when Claude changes the file after that. The
+   marks are still there after a restart, for the 50 sessions you marked files in last. In the list, a speech bubble counts your drafts on the file, and **A**, **D** or **R** at the end says it is new, deleted
    or renamed. A folded folder shows what its files add up to. Point at a folder and press the ring at its end to mark
    everything in it viewed, and press it again to take that back. From the keyboard, Tab goes to the list and ↑ and ↓ move
    in it without moving the diffs: → opens a folder or goes into it, ← folds it or goes to the one it is in, ↵ goes to
@@ -95,7 +95,7 @@ A file with more than 1,000 changed lines starts folded as _Large diff_, and a g
    and press **Comment** (C): the comment is on just that, which stays marked in the file. Point at the comment to see
    its code stand out. For several lines, drag down their numbers; hidden lines between them open. With the keyboard,
    put the cursor on a line, or select with ⇧ and the arrows, and press C or ↵. **Add to my review** (⌘↵) keeps it as a
-   draft; Esc cancels. The cursor is back on its line after either.
+   draft, which is still there after a restart; Esc cancels. The cursor is back on its line after either.
    To suggest the code itself, press **Suggestion** (⌘G) on new lines: the box gets a `suggestion` block holding the
    lines, which you edit into what they should be. Under the text, the change shows as a small diff, and Claude gets it
    as the lines before and after.
