@@ -178,7 +178,7 @@ jobs:
   screenshots:
     name: Gather the screenshots
     needs: visual
-    if: always() && needs.visual.result != 'skipped'
+    if: ${{ !cancelled() && needs.visual.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
