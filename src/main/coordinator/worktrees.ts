@@ -23,7 +23,7 @@ const MAX_OUTPUT = 16 * 1024 * 1024;
 const SETTINGS = [
   // Neither hooks nor a file monitor: they would run where nobody sees what they do, or that they hang.
   ...["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"],
-  // A new worktree has no submodules yet, and a reset that goes into them fails.
+  // A new worktree has no submodules yet, and a checkout that goes into them fails.
   ...["-c", "submodule.recurse=false"],
 ];
 
@@ -164,8 +164,9 @@ async function makeOne(planned: Planned, undo: (() => Promise<unknown>)[], signa
   await git(folder, ["worktree", "add", "--quiet", "--no-checkout", dir, branch]);
   undo.push(() => git(folder, ["worktree", "remove", "--force", dir]));
   // The files last, by a git that writes them itself: one that `worktree add` starts would go on after a timeout. Only
-  // this takes long, so only this is stopped halfway: git may have finished a short command as it was stopped.
-  await git(dir, ["reset", "--quiet", "--hard"], signal);
+  // this takes long, so only this is stopped halfway: git may have finished a short command as it was stopped. Not
+  // `reset --hard`, which also locks the branch: stopped just as it does, git leaves the lock and the branch can't go.
+  await git(dir, ["read-tree", "--reset", "-u", "HEAD"], signal);
 }
 
 /**

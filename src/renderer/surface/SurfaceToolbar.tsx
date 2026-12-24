@@ -114,7 +114,7 @@ function RevisionSwitcher({ state }: { state: SurfaceStateApi }) {
   );
 }
 
-export function SurfaceHeader({
+function SurfaceHeader({
   summary,
   state,
   hasFrames,
@@ -191,7 +191,22 @@ export function SurfaceHeader({
   );
 }
 
-export function CommentEditorBar({ state }: { state: SurfaceStateApi }) {
+/** The header with the open comment's or pin's note under it, which the stage keeps in view as one. */
+export function SurfaceTop({ takesNotes, ...header }: HeaderProps & { takesNotes: boolean }) {
+  return (
+    <div className="kd-surf-top">
+      <SurfaceHeader {...header} />
+      {takesNotes && (
+        <>
+          <CommentEditorBar state={header.state} />
+          <PinEditorBar state={header.state} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function CommentEditorBar({ state }: { state: SurfaceStateApi }) {
   const target = state.draft.activeCommentTarget;
   if (!target) return null;
   const value = state.draft.comments[target] ?? "";
@@ -215,7 +230,7 @@ export function CommentEditorBar({ state }: { state: SurfaceStateApi }) {
 }
 
 /** The open pin's note. It takes the focus when a pin opens, and gives it back to the pin when done. */
-export function PinEditorBar({ state }: { state: SurfaceStateApi }) {
+function PinEditorBar({ state }: { state: SurfaceStateApi }) {
   const { pins, activePin } = state.draft;
   const barRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
