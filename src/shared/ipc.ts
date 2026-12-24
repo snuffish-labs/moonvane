@@ -416,6 +416,8 @@ export type WorkspacesBridge = {
   move(session: string, to: Target): Promise<void>;
   /** Shows a session in its pane and focuses it in its workspace. */
   activate(session: string): Promise<void>;
+  /** Pins a session's workspace, or takes its pin off. */
+  pin(session: string, on: boolean): Promise<void>;
   /** Sets a divider: the split's first side takes `ratio` of the space. */
   resize(split: string, ratio: number): Promise<void>;
   /** Gives every split in a workspace an even share. */

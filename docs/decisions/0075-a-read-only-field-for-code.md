@@ -32,6 +32,9 @@ a budget of 1,660 kB.
   *added* and *removed* are said through the drawn text's alternative.
 - **Split view opens one of its sides at a time** ([decision 0079](0079-split-opens-one-side.md)), since its two sides run
   through each other in the page.
+- **A whole file is the same kind of field**: the peek's code and a code block opened large (`whole-file.ts`). Its far
+  lines are drawn only as they come near, so its cursor is kept as a line and a column. A code block inside a reply stays
+  plain text, since a selection couldn't run from the words around it into a field.
 
 CodeMirror 6 stays the way back if a screen reader or an input method can't be made to work.
 

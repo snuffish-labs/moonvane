@@ -26,6 +26,10 @@ describe("protocol edge parsers", () => {
     expect(hostMsgOf({ type: "work" })).toEqual({ type: "work" });
     expect(hostMsgOf({ type: "sent", text: "Do phase 2" })).toEqual({ type: "sent", text: "Do phase 2" });
     expect(hostMsgOf({ type: "work-done" })).toEqual({ type: "work-done" });
+    const report = { type: "report", done: "The export", left: "", learned: "" };
+    expect(hostMsgOf({ ...report, more: 1 })).toEqual(report);
+    expect(hostMsgOf({ ...report, done: " " })).toBeNull();
+    expect(hostMsgOf({ ...report, left: undefined })).toBeNull();
     const asked = { question: "Which?", at: 5 };
     expect(hostMsgOf({ type: "asked", asked })).toEqual({ type: "asked", asked });
     expect(hostMsgOf({ type: "asked", asked: null })).toEqual({ type: "asked", asked: null });
@@ -95,6 +99,14 @@ describe("protocol edge parsers", () => {
     }
   });
 
+  it("parses what broke a turn or Claude Code", () => {
+    const failed = { type: "failed", error: "API Error: 529", tries: 3, gone: false };
+    expect(hostMsgOf({ ...failed, extra: 1 })).toEqual(failed);
+    for (const bad of [{ error: null }, { tries: "3" }, { gone: undefined }]) {
+      expect(hostMsgOf({ ...failed, ...bad })).toBeNull();
+    }
+  });
+
   it("parses a coordinator's ask and main's answer to it", () => {
     const ask = { type: "coordinate", ask: 1, call: { tool: "read_session", id: "2" } };
     expect(hostMsgOf({ ...ask, extra: 1 })).toEqual(ask);
@@ -112,6 +124,28 @@ describe("protocol edge parsers", () => {
     for (const bad of [null, { ...value, ask: "1" }, { ...value, value: [] }, { type: "coordinated", ask: 1 }]) {
       expect(coordinatedMsgOf(bad)).toBeNull();
     }
+  });
+
+  it("parses what a coordinator asks of words, and what is left of one that was rewound", () => {
+    const ask = { type: "coordinate", ask: 1 };
+    const message = {
+      tool: "message_session",
+      session: "3b60ae15",
+      text: "Go on.",
+      word: "0a1b2c3d",
+      summary: "Told it.",
+    };
+    for (const call of [{ tool: "note_word", quote: "#4211 goes first" }, { tool: "list_words" }, message])
+      expect(hostMsgOf({ ...ask, call: { ...call, extra: 1 } })).toEqual({ ...ask, call });
+    for (const call of [
+      { tool: "note_word" },
+      { tool: "toString" },
+      ...["session", "text", "word", "summary"].map((part) => ({ ...message, [part]: undefined })),
+    ])
+      expect(hostMsgOf({ ...ask, call })).toBeNull();
+    const rewound = { type: "rewound", left: ["Do #4211."] };
+    expect(hostMsgOf({ ...rewound, extra: 1 })).toEqual(rewound);
+    for (const left of [undefined, "Do #4211.", [1]]) expect(hostMsgOf({ ...rewound, left })).toBeNull();
   });
 
   it("parses a proposal's ask, its card and its start, and refuses a session that isn't whole", () => {
@@ -138,16 +172,27 @@ describe("protocol edge parsers", () => {
     const wake = { at: 1, headline: "#4220 ended a turn", more: 2 };
     const waking = { ...say, by: { who: "moonvane", label: "wake", wake } };
     expect(sayMsgOf(waking)).toEqual(waking);
+    const again = { at: 2, error: "API Error: 529", tries: 3, left: "14 turns in", cut: true };
+    for (const by of [
+      { ...waking.by, again },
+      { who: "moonvane", label: "restart", again: { at: 2 } },
+    ]) {
+      expect(sayMsgOf({ ...say, by })).toEqual({ ...say, by });
+    }
+    const under = { ...say, by: { who: "coordinator", label: "decided without you", word: "#4211 goes first" } };
+    expect(sayMsgOf(under)).toEqual(under);
     for (const bad of [
       null,
       ...[null, "08:58", { ...wake, at: "08:58" }, { ...wake, more: undefined }].map((w) => ({
         ...waking,
         by: { ...waking.by, wake: w },
       })),
+      { ...say, by: { ...waking.by, again: { error: "API Error: 529" } } },
       { ...say, text: 1 },
       { type: "say", text: "Hi" },
       { ...say, by: { who: "you", label: "brief" } },
       { ...say, by: { who: "moonvane" } },
+      { ...under, by: { ...under.by, word: 1 } },
     ]) {
       expect(sayMsgOf(bad)).toBeNull();
     }

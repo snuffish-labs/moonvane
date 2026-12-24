@@ -86,6 +86,8 @@ export type HostMsg =
   | { type: "told"; id: string }
   /** The Claude Code session a restart goes on with; null after a rewind to before the first message. */
   | { type: "session"; id: string | null }
+  /** The user rewound a coordinator: the messages of theirs that are still in its conversation. */
+  | { type: "rewound"; left: string[] }
   | { type: "turn" }
   /** The turn ended: the session waits for the user's next message. */
   | { type: "idle" }
@@ -102,8 +104,15 @@ export type HostMsg =
   | { type: "sent"; text: string }
   /** What main had MoonVane say (`SayMsg`) went to Claude as a turn of its own, which starts now. */
   | { type: "said" }
+  /**
+   * An error ended the turn, which `idle` then says too, after `tries` requests. With `gone` it ended Claude Code
+   * itself: nothing runs in the session until it is started again.
+   */
+  | { type: "failed"; error: string; tries: number; gone: boolean }
   /** Claude called work_done: main marks the session done if its own checks agree. */
   | { type: "work-done" }
+  /** A coordinator's session called report. It marks nothing: the coordinator hears of it in its next wake. */
+  | ({ type: "report" } & Report)
   /** What Claude asks at the end of the chat, whenever that changes; null once it no longer waits for an answer. */
   | { type: "asked"; asked: ChatQuestion | null }
   /** The screens waiting for the user's pick, the whole set (on connect), then one opening or closing at a time. */
@@ -119,11 +128,27 @@ export type HostMsg =
   /** A coordinator called one of its tools; main answers with a `CoordinatedMsg` that has the same `ask`. */
   | { type: "coordinate"; ask: number; call: CoordinateCall };
 
+/** What a session tells the coordinator that started it; only `done` always says something. */
+export type Report = { done: string; left: string; learned: string };
+
+/** The tool a coordinator's session reports with. */
+export const REPORT_TOOL = "mcp__kladler-phase__report";
+
+/** The tool Claude says with that the session's work is finished. */
+export const WORK_DONE_TOOL = "mcp__kladler-phase__work_done";
+
+/** Whether a call only tells how the work went, so that what Claude wrote before it is still its last word. */
+export const tellsOutcome = (tool: string): boolean => tool === REPORT_TOOL || tool === WORK_DONE_TOOL;
+
 /** What a coordinator's tools ask main (decision 0071), by the tool's name. */
 export type CoordinateCall =
   | { tool: "list_sessions" }
   | { tool: "read_session"; id: string }
-  | { tool: "start_sessions"; sessions: (ProposedSession & { folder: string })[] };
+  | { tool: "start_sessions"; sessions: (ProposedSession & { folder: string })[] }
+  | { tool: "note_word"; quote: string }
+  | { tool: "list_words" }
+  /** `word` is the id of something the user typed to it (decision 0078); `summary` tells them of the message in a sentence. */
+  | { tool: "message_session"; session: string; text: string; word: string; summary: string };
 
 /** A question Claude wrote as plain text at the end of a turn: the sentence, and when that turn ended (ms since the epoch). */
 export type ChatQuestion = { question: string; at: number };
@@ -186,13 +211,24 @@ export type SayMsg = { type: "say"; text: string; by: SaidBy };
 /**
  * Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so.
  * `wake` is for one that wakes a coordinator (decision 0077): its first fact, `#4220 ended a turn`, when that happened
- * (ms since the epoch), and how many more there are.
+ * (ms since the epoch), and how many more there are. `word` is for one a coordinator sent under the user's word
+ * (decision 0078): what they typed, as they typed it. `again` is for the first one after the session stopped and the
+ * user started it again.
  */
 export type SaidBy = {
   who: "coordinator" | "moonvane";
   label: string;
+  word?: string;
   wake?: { at: number; headline: string; more: number };
+  again?: StartedAgain;
 };
+
+/**
+ * When the user started a session again, and what had stopped it: the error that ended its turn after `tries` requests,
+ * or with none its process ended. `left`, for any session but a coordinator: how far it was, in the window's words.
+ * `cut`: a turn of it ran when it stopped.
+ */
+export type StartedAgain = { at: number; error?: string; tries?: number; left?: string; cut?: true };
 /** What a feed main reads shows now, for the session host's `ask`. */
 export type FeedMsg = { type: "feed"; ask: number; value: Record<string, unknown> };
 /** Main's answer to a coordinator's `ask`: what the tool returns, or why main refused it, which the model reads. */
@@ -238,9 +274,18 @@ function sentOf(text: unknown): HostMsg | null {
   return typeof text === "string" ? { type: "sent", text } : null;
 }
 
+function failedOf({ error, tries, gone }: Record<string, unknown>): HostMsg | null {
+  const whole = typeof error === "string" && typeof tries === "number" && typeof gone === "boolean";
+  return whole ? { type: "failed", error, tries, gone } : null;
+}
+
 function namedOf(type: "session" | "told", id: unknown): HostMsg | null {
   if (typeof id === "string") return { type, id };
   return type === "session" && id === null ? { type, id } : null;
+}
+
+function rewoundOf(left: unknown): HostMsg | null {
+  return Array.isArray(left) && left.every(isText) ? { type: "rewound", left } : null;
 }
 
 function askedOf(m: Record<string, unknown>): HostMsg | null {
@@ -264,15 +309,31 @@ function wantedSessionOf(v: unknown): (ProposedSession & { folder: string }) | n
   return ok ? { name, brief, folder, branch, owns } : null;
 }
 
+type Tool = CoordinateCall["tool"];
+
+/** Each tool's call as the host posted it, or null when it isn't whole. */
+const CALLS: { [T in Tool]: (call: Record<string, unknown>) => Extract<CoordinateCall, { tool: T }> | null } = {
+  list_sessions: () => ({ tool: "list_sessions" }),
+  read_session: ({ id }) => (isText(id) ? { tool: "read_session", id } : null),
+  start_sessions: ({ sessions }) => {
+    if (!Array.isArray(sessions)) return null;
+    const wanted = sessions.map(wantedSessionOf).filter((s) => s !== null);
+    return wanted.length === sessions.length ? { tool: "start_sessions", sessions: wanted } : null;
+  },
+  note_word: ({ quote }) => (isText(quote) ? { tool: "note_word", quote } : null),
+  list_words: () => ({ tool: "list_words" }),
+  message_session: ({ session, text, word, summary }) =>
+    isText(session) && isText(text) && isText(word) && isText(summary)
+      ? { tool: "message_session", session, text, word, summary }
+      : null,
+};
+
+const isTool = (tool: unknown): tool is Tool => isText(tool) && Object.hasOwn(CALLS, tool);
+
 function coordinateCallOf(call: unknown): CoordinateCall | null {
   if (typeof call !== "object" || call === null) return null;
-  const { tool, id, sessions } = call as Record<string, unknown>;
-  if (tool === "list_sessions") return { tool };
-  if (tool === "start_sessions" && Array.isArray(sessions)) {
-    const wanted = sessions.map(wantedSessionOf).filter((s) => s !== null);
-    return wanted.length === sessions.length ? { tool, sessions: wanted } : null;
-  }
-  return tool === "read_session" && typeof id === "string" ? { tool, id } : null;
+  const c = call as Record<string, unknown>;
+  return isTool(c.tool) ? CALLS[c.tool](c) : null;
 }
 
 function coordinateOf(m: Record<string, unknown>): HostMsg | null {
@@ -405,6 +466,19 @@ function cardMsgOf(m: Record<string, unknown>): HostMsg | null {
   return outcome ? { type: "card-closed", id: m.id, outcome } : { type: "card-closed", id: m.id };
 }
 
+/** What a report says, from the tool's input or the host; null when a text is missing, or `done` says nothing. */
+export function reportOf(data: unknown): Report | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { done, left, learned } = data as Record<string, unknown>;
+  if (!isText(done) || !isText(left) || !isText(learned) || !done.trim()) return null;
+  return { done, left, learned };
+}
+
+function reportMsgOf(m: Record<string, unknown>): HostMsg | null {
+  const report = reportOf(m);
+  return report && { type: "report", ...report };
+}
+
 const backgroundOf = (running: unknown): HostMsg | null =>
   typeof running === "boolean" ? { type: "background", running } : null;
 
@@ -422,12 +496,15 @@ const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
 /** The messages of one type each, by that type. */
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
   ["sent", (m) => sentOf(m.text)],
+  ["failed", failedOf],
+  ["rewound", (m) => rewoundOf(m.left)],
   ["spent", (m) => spentOf(m.usd, m.tokens)],
   ["trust", trustOf],
   ["asked", askedOf],
   ["background", (m) => backgroundOf(m.running)],
   ["feed", feedAskOf],
   ["coordinate", coordinateOf],
+  ["report", reportMsgOf],
 ]);
 
 /** A message from the session host, checked where it enters; null for anything else. */
@@ -528,16 +605,38 @@ export function contextMsgOf(data: unknown): ContextMsg | null {
   return type === "context" && typeof id === "string" && typeof text === "string" ? { type, id, text } : null;
 }
 
+function wakeOf(data: unknown): Pick<SaidBy, "wake"> | null {
+  if (data === undefined) return {};
+  if (typeof data !== "object" || data === null) return null;
+  const { at, headline, more } = data as Record<string, unknown>;
+  const whole = typeof at === "number" && typeof headline === "string" && typeof more === "number";
+  return whole ? { wake: { at, headline, more } } : null;
+}
+
+function againOf(data: unknown): Pick<SaidBy, "again"> | null {
+  if (data === undefined) return {};
+  if (typeof data !== "object" || data === null) return null;
+  const { at, error, tries, left, cut } = data as Record<string, unknown>;
+  if (typeof at !== "number") return null;
+  return {
+    again: {
+      at,
+      ...(typeof error === "string" ? { error } : {}),
+      ...(typeof tries === "number" ? { tries } : {}),
+      ...(typeof left === "string" ? { left } : {}),
+      ...(cut === true ? { cut } : {}),
+    },
+  };
+}
+
 /** Who wrote a message, from main or from the file that keeps it; null for anything else. */
 export function saidByOf(data: unknown): SaidBy | null {
   if (typeof data !== "object" || data === null) return null;
-  const { who, label, wake } = data as Record<string, unknown>;
+  const { who, label, word, ...more } = data as Record<string, unknown>;
   if ((who !== "coordinator" && who !== "moonvane") || typeof label !== "string") return null;
-  if (wake === undefined) return { who, label };
-  if (typeof wake !== "object" || wake === null) return null;
-  const { at, headline, more } = wake as Record<string, unknown>;
-  const whole = typeof at === "number" && typeof headline === "string" && typeof more === "number";
-  return whole ? { who, label, wake: { at, headline, more } } : null;
+  if (word !== undefined) return isText(word) ? { who, label, word } : null;
+  const [wake, again] = [wakeOf(more.wake), againOf(more.again)];
+  return wake && again ? { who, label, ...wake, ...again } : null;
 }
 
 /** What main says to a session, checked where it enters the host; null for anything else. */
@@ -671,7 +770,8 @@ export const TURN_FLAG = "mvTurn";
  * A turn's times, in ms since the epoch. `endedAt` and `end` are missing while it runs. When Claude Code goes on by
  * itself after the end (a background task finished), `startedAt` moves, so the idle time between never counts.
  * `error` is the text of what broke the turn, which may be empty. It is missing when the session broke, not the turn:
- * Claude Code is gone, or the token was refused. `answered`: Claude finished an answer in it, whatever came after.
+ * Claude Code is gone, or the token was refused. `tries`: how often Claude Code sent the request that broke it, when
+ * that was more than once. `answered`: Claude finished an answer in it, whatever came after.
  * `stored`: it was read from a stored session, so what happened to the files since isn't known.
  */
 export type TurnInfo = {
@@ -679,6 +779,7 @@ export type TurnInfo = {
   endedAt?: number;
   end?: TurnEnd;
   error?: string;
+  tries?: number;
   answered?: true;
   stored?: true;
 };

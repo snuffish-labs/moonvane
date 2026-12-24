@@ -59,6 +59,7 @@ const GONE = "Pull request no longer in your inbox";
 const WORKSPACES_LIST = "workspaces:list";
 const WORKSPACE_MOVE = "workspace:move";
 const WORKSPACE_ACTIVATE = "workspace:activate";
+const WORKSPACE_PIN = "workspace:pin";
 const WORKSPACE_RESIZE = "workspace:resize";
 const WORKSPACE_EVEN = "workspace:even";
 /** Folders for starting a session (step 5): the system picker, dropped folders and recent folders. */
@@ -216,7 +217,7 @@ export interface MainSessionsDeps<
   sessions: Sessions;
   coordinators: Pick<Coordinators, "of" | "start">;
   first: string | null;
-  workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "resize" | "even">;
+  workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
   knownFolders: Pick<KnownFolders, "check" | "hand">;
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
   isTeammates: (cwd: string) => boolean;
@@ -234,6 +235,7 @@ export interface MainSessionsDeps<
     | "run"
     | "view"
     | "phaseChecks"
+    | "phasesBefore"
     | "stop"
     | "unqueued"
     | "writeHandoff"
@@ -434,7 +436,7 @@ export function serveSessions<
       throw new Error(`${folder} holds a teammate's pull request, so no coordinator starts for it.`);
     // A coordinator outlives the item it is first asked about, so the item isn't its own.
     const id = coordinate
-      ? await coordinators.start(folder, { mode: modeOf(mode), model: modelOf(model) })
+      ? await coordinators.start(folder, { mode: modeOf(mode), model: modelOf(model) }, from)
       : await sessions.start(folder, modeOf(mode), null, null, modelOf(model), null, from);
     // Only once it runs: a folder no session can start in is no use to the next item.
     if (from) settings.rememberItemFolder(from, folder);
@@ -505,6 +507,11 @@ export function serveSessions<
     workspaceStore.move(idOf(session), targetOf(to));
   });
   handle(WORKSPACE_ACTIVATE, (session) => workspaceStore.activate(idOf(session)));
+  handle(WORKSPACE_PIN, (arg) => {
+    const { session, on } = recordOf(arg);
+    if (typeof on !== "boolean") throw new Error("A pin is on or off");
+    workspaceStore.pin(idOf(session), on, (s) => plans.phasesBefore(s));
+  });
   handle(WORKSPACE_RESIZE, (arg) => {
     const { split, ratio } = parseResizeArg(arg);
     workspaceStore.resize(split, ratio);

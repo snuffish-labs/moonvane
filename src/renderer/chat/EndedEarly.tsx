@@ -1,5 +1,8 @@
+import type { StartedAgain } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { Button } from "../../ui/components/Button.js";
+import { knownError } from "./known-errors.js";
+import { coordinatorStopped } from "./Stopped.js";
 import {
   AGENT_TOOLS,
   stoppedBeforeAnswer,
@@ -14,29 +17,6 @@ import { EDITS } from "./turn-steps.js";
 
 /** Whether a turn says on top of Claude's side that it ended early: a stop before an answer, or an error of its own. */
 export const endedEarly = (turn: Turn): boolean => turn.info?.error !== undefined || stoppedBeforeAnswer(turn);
-
-/** What went wrong in plain words, and how to carry on, by what Claude Code writes about it. */
-const KNOWN: { said: RegExp; what: string; carryOn?: string }[] = [
-  {
-    said: /hit your .*limit/i,
-    what: "You've reached your limit.",
-    carryOn: "Send a message once it resets to carry on",
-  },
-  {
-    said: /out of (extra usage|usage credits)/i,
-    what: "Your usage is used up.",
-    carryOn: "Send a message once your limit resets or more usage has been added",
-  },
-  {
-    said: /org is out of usage|credit balance is too low/i,
-    what: "There are no funds left to pay for Claude.",
-    carryOn: "Send a message once funds have been added",
-  },
-  { said: /prompt is too long/i, what: "The conversation is too long.", carryOn: "Send /compact to make room" },
-  { said: /\b529\b|overloaded/i, what: "The API was overloaded." },
-  { said: /API Error: 5\d\d/, what: "The API had an error." },
-  { said: /unable to connect to API|connection error/i, what: "The API couldn't be reached." },
-];
 
 /** What Claude Code answers for a call that goes on beside the turn, also one moved there by its timeout or by you. */
 const IN_BACKGROUND =
@@ -66,10 +46,12 @@ const gotSomewhere = ({ rest, info }: Turn) =>
     ),
   );
 
-const knownError = (error: string) => KNOWN.find((k) => k.said.test(error));
-
-/** What became of a turn that an error of its own broke, and what went wrong where its text is known. */
-export function endedTitle(turn: Turn): string {
+/**
+ * What became of a turn that an error of its own broke, and what went wrong where its text is known. `again`: you
+ * started its session again after it, which a coordinator's error had stopped.
+ */
+export function endedTitle(turn: Turn, again?: StartedAgain): string {
+  if (again && again.left === undefined) return coordinatorStopped(again);
   const title = gotSomewhere(turn) ? "Claude stopped halfway." : "Claude didn't answer.";
   return [title, knownError(turn.info?.error ?? "")?.what].filter(Boolean).join(" ");
 }
@@ -80,6 +62,8 @@ export function EndedEarly(props: {
   results: ToolResults;
   /** Nothing was sent after it, so its files and the next message are still about it. */
   newest: boolean;
+  /** Its session stopped after it, and you started it again. */
+  again: StartedAgain | undefined;
   onRewind: ((message: UIMessage) => void) | undefined;
 }) {
   const { turn, results, newest, onRewind } = props;
@@ -97,7 +81,7 @@ export function EndedEarly(props: {
     .join(" ");
   return (
     <div className="kd-ended-error">
-      <h4 className="kd-ended-title">{endedTitle(turn)}</h4>
+      <h4 className="kd-ended-title">{endedTitle(turn, props.again)}</h4>
       {error && <p className="kd-ended-text">{error}</p>}
       {next && <p>{next}</p>}
       {rewind && (

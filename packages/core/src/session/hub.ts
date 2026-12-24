@@ -18,12 +18,14 @@ import {
   type ImageInput,
   type ProposedMsg,
   READ_ONLY_REASON,
+  REPORT_TOOL,
   type SaidBy,
   type SlashCommandInfo,
   STOPPED_WAITING,
   type SubagentInfo,
   type TurnEnd,
   type UsageInfo,
+  WORK_DONE_TOOL,
 } from "../protocol.js";
 import { attributed, writerOf } from "../said.js";
 import { SurfaceController } from "../surfaces/controller.js";
@@ -110,12 +112,11 @@ export type SessionHubOptions = {
 
 export const PHASE_DONE_TOOL = "mcp__kladler-phase__phase_done";
 
-const WORK_DONE_TOOL = "mcp__kladler-phase__work_done";
-
 export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   ...SURFACE_MCP_TOOLS,
   PHASE_DONE_TOOL,
   WORK_DONE_TOOL,
+  REPORT_TOOL,
 ]);
 
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,100}$/;
@@ -167,6 +168,8 @@ export class SessionHub {
   private stopped = false;
   /** The user messages whose turns haven't ended, oldest first: the agent runs them in this order. */
   private openTurns: string[] = [];
+  /** How often the request was sent that breaks the turn now ending. */
+  private tries = 1;
   /** The messages sent into the running turn that Claude hasn't read. */
   private steered: string[] = [];
   /** The tool calls of Claude's step that have no result yet. */
@@ -432,7 +435,8 @@ export class SessionHub {
     } else if (chunk.type === EventType.RUN_FINISHED || chunk.type === EventType.RUN_ERROR) {
       const ended = this.openTurns.shift();
       if (ended === undefined) return false;
-      kept = this.transcript.endTurn(ended, now, endOf(chunk), turnError(chunk));
+      kept = this.transcript.endTurn(ended, now, endOf(chunk), turnError(chunk), this.tries);
+      this.tries = 1;
       // Claude Code is gone, so the turns still waiting never run.
       if ((chunk as { code?: string }).code === "agent_stopped") this.openTurns = [];
       const next = this.openTurns[0];
@@ -453,7 +457,23 @@ export class SessionHub {
     if (running !== undefined) this.transcript.markAnswered(running);
   }
 
-  onAgentExit(error?: Error): void {
+  /** An error ends the running turn. Main hears of it before the turn's `idle`, so that it says nothing into the end. */
+  onFailed(error: string, tries: number): void {
+    this.tries = tries;
+    this.dropWakes();
+    this.opts.onHostMsg?.({ type: "failed", error, tries, gone: false });
+  }
+
+  /** A coordinator that stopped is woken only once it goes on: main holds those it hasn't got, and wakes it with all. */
+  private dropWakes(): void {
+    this.unsaid = this.unsaid.filter(({ by }) => by.wake === undefined);
+  }
+
+  /** Claude Code ended: by itself, or `asked` to. */
+  onAgentExit(error?: Error, asked = false): void {
+    this.dropWakes();
+    const why = error?.message ?? this.status.hello().authError ?? "Claude Code ended.";
+    if (!asked) this.opts.onHostMsg?.({ type: "failed", error: why, tries: 1, gone: true });
     this.keepStage();
     this.stopped = true;
     this.setBusy(false);
@@ -577,7 +597,11 @@ export class SessionHub {
     }
     const runId = typeof msg.runId === "string" && RUN_ID.test(msg.runId) ? msg.runId : undefined;
     if (!this.agent) {
-      this.held.push(() => this.submitSent(checked.value, runId, images.value));
+      this.held.push(() => {
+        // What MoonVane says of a restart, or a brief, comes before what the user goes on with.
+        this.sayNext();
+        this.submitSent(checked.value, runId, images.value);
+      });
       return;
     }
     if (this.agent.isClosed) {
