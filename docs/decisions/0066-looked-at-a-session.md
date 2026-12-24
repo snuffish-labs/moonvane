@@ -22,6 +22,7 @@ needs a rule for when you looked. MoonVane can't see what you read, only what it
   the session does while you watch is seen, so it isn't counted. The count goes when you leave.
 - **Review's Since I looked starts where the last count began.** Leaving moves the mark, but the scope moves only when
   a later count finds changes, so the diff doesn't empty while you read it and look at another window in between.
+  Sending a review moves it too: you have read that diff.
 - **The sidebar's head counts the rows that count.** "4 moved since 09:53" is the number of sessions whose rows carry
   a count, and the time the earliest of those counts began, so "since" holds for every one of them.
 - **Before your first look, the count is from when the session appeared in the window:** its start, or the launch that

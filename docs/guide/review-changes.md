@@ -28,7 +28,7 @@ flowchart LR
 | Scope | Shows changes since |
 | --- | --- |
 | This turn | The latest turn started |
-| Since I looked | The count on the session's row in the sidebar began: when you had looked at the session and left it. It stays there until the row counts new changes. **Diff since I looked** on the row opens this one |
+| Since I looked | The count on the session's row in the sidebar began: when you had looked at the session and left it. It stays there until the row counts new changes, or until you send a review. **Diff since I looked** on the row opens this one |
 | Since my review | You last pressed Approve or Request changes; this is where it opens |
 | Whole session | The session started |
 | Branch vs main | The branch left `main` (or `origin/HEAD`, or `master`) |
@@ -95,7 +95,11 @@ A file with more than 1,000 changed lines starts folded as _Large diff_, and a g
    lines, which you edit into what they should be. Under the text, the change shows as a small diff, and Claude gets it
    as the lines before and after.
 2. Press **Request changes** (⇧⌘↵) to send every draft to Claude as one message, or **Approve** (⌘↵) when it looks
-   right. Either one moves **Since my review** to now.
+   right. Either one closes Review and shows the session's chat, and moves **Since my review** and **Since I looked**
+   to what you just read. What you reviewed doesn't show there again; what Claude changed while you read does.
+
+**Approve** is off while the scope has no changes and you have no drafts. When everything in the session's folder is
+committed and pushed, a line over the files says so.
 
 ## Undo one change
 

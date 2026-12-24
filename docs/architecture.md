@@ -504,8 +504,8 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 | Scope | Diffs from |
 | --- | --- |
 | This turn | The snapshot at the latest turn's start |
-| Since I looked | The tree the row's last count that found changes began at (*Since you looked*, above), or the first snapshot |
-| Since my review | The last Approve or Request changes |
+| Since I looked | The tree the row's last count that found changes began at (*Since you looked*, above), or your last review after it, or the first snapshot |
+| Since my review | The folder as Review last read it before your last Approve or Request changes, so what Claude changed while you read still shows |
 | Whole session | The session's first snapshot |
 | Branch vs main | The merge base with `origin/HEAD`, `main` or `master` |
 | Not committed | The last commit, or nothing before the first one; the whole repository, as `git status` counts |
