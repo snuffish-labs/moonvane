@@ -393,6 +393,7 @@ export function installBridge(data: BridgeData): void {
       onPhaseNext: off,
     },
     spendByDay: async () => [],
+    onDrawingEnded: () => () => {},
     onHandoffAt: (fn) => {
       fn(60);
       return () => {};

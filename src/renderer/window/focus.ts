@@ -210,9 +210,14 @@ function leaveField(e: KeyboardEvent, main: HTMLElement | null, vim: VimSettings
 /** The keyboard's mode: typing into a field, code selected, or normal. Single keys act in the last two. */
 export type KeyMode = "normal" | "insert" | "visual";
 
-const modeNow = (): KeyMode => (typing(document.activeElement) ? "insert" : isSelecting() ? "visual" : "normal");
+const modeNow = (): KeyMode => {
+  const at = document.activeElement;
+  // A drawing with code gets every key while it has the focus.
+  if (typing(at) || at instanceof HTMLIFrameElement) return "insert";
+  return isSelecting() ? "visual" : "normal";
+};
 
-/** The mode, from where focus is: INSERT in a text field, VISUAL while code is selected in a review, NORMAL elsewhere. */
+/** The mode, from where focus is: INSERT in a text field or a drawing with code, VISUAL while code is selected in a review, NORMAL elsewhere. */
 export const useKeyMode = (): KeyMode => useCursor(modeNow);
 
 /** A list j/k walk through: the attribute holds the selector of its rows (`data-nav-list=".kd-history-row"`). */

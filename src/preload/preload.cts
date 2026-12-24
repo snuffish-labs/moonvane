@@ -3,6 +3,7 @@
 
 import electron = require("electron");
 
+import type { DrawingEnd } from "../main/app/drawing-guard.js";
 import type { MoonVaneBridge } from "../shared/ipc.js";
 import type { Landing } from "../shared/landing.js";
 import type { RepositoryNotes } from "../shared/notes.js";
@@ -201,6 +202,11 @@ const bridge: MoonVaneBridge = {
   onHandoffAt: (fn, onError) => subscribe("handoff:at-changed", "handoff:at", fn, onError),
   onWorkingSpinner: (fn, onError) => subscribe("look:spinner-changed", "look:spinner", fn, onError),
   onVimKeys: (fn, onError) => subscribe("keys:vim-changed", "keys:vim", fn, onError),
+  onDrawingEnded(fn) {
+    const listener = (_e: unknown, host: string, why: DrawingEnd) => fn(host, why);
+    ipcRenderer.on("drawing:ended", listener);
+    return () => ipcRenderer.off("drawing:ended", listener);
+  },
   feedback: {
     onOpen(fn) {
       const listener = (_e: unknown, shot: string, folder: string, repo: string) => fn(shot, folder, repo);

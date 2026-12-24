@@ -615,6 +615,9 @@ click is the ask, so it needs no earlier press. Send feedback cancels `contextme
 doesn't interrupt marking. Every web permission is denied except copying text from MoonVane's own pages.
 A drawing with code runs in a frame on the `drawing:` scheme, which main answers (`serveDrawingRequest`) with the page its
 address holds, under a policy of its own. Each drawing has its own host, and so its own origin and process.
+Chromium lets no drawing take the keyboard by itself (`focus-without-user-activation`, a rule it has but hasn't switched
+on, so the window's `enableBlinkFeatures` does). `DrawingGuard` in `src/main/app/drawing-guard.ts` looks at what each
+drawing's process uses once a second while there is one, ends a process that runs away and tells the page (`drawing:ended`).
 Nothing in a window reaches the network, by any way a page has (`NO_NETWORK` in `src/main/app/shell.ts`,
 [decision 0095](decisions/0095-drawings-with-code-run-sealed.md)): Chromium resolves no name or address, but for the
 spelling dictionaries it downloads itself, and WebRTC sends no UDP. What MoonVane asks of the internet, main asks with

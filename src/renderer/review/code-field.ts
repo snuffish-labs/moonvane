@@ -220,7 +220,10 @@ export function useCursor<T>(read: () => T): T {
     const look = () => queueMicrotask(() => setNow(read));
     const moves = ["selectionchange", "focusin", "focusout"];
     for (const type of moves) document.addEventListener(type, look);
+    // All the page hears when the focus goes into a frame, and comes back.
+    for (const type of ["blur", "focus"]) window.addEventListener(type, look);
     return () => {
+      for (const type of ["blur", "focus"]) window.removeEventListener(type, look);
       for (const type of moves) document.removeEventListener(type, look);
     };
   }, []);

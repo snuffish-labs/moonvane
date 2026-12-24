@@ -123,7 +123,10 @@ refused (`sandbox-off`), and one from an earlier session says that they are off.
   `--fg`. When the theme changes, the variables do, and the page gets a `moonvane-look` event, for a canvas to draw again.
 - **Motion:** `moonvane.reducedMotion` is true when the user asked for less motion.
 - **Size:** as wide as its tile and as tall as its content, from 80 to 900 pixels; a taller page scrolls.
-- **Limits:** 100,000 characters (`invalid-sandbox`).
+- **The keyboard:** it gets the keys once the user presses it or moves into it with Tab, not by `focus()` or `autofocus`.
+  While it has them, the window's own keys don't act. Esc gives them back.
+- **Limits:** 100,000 characters (`invalid-sandbox`), 400 MB of memory, and 10 seconds on end of keeping a processor core
+  busy. MoonVane ends a drawing that goes past the last two, says so in its place and offers Start again.
 
 A page starts over when its text changes, and not when anything else in the surface does.
 
