@@ -1348,7 +1348,7 @@ its name under its ring. Snuffish asked for it on 2026-12-24 and picked the draw
 - ✓ **SR1.** Fold the sidebar to the rail and back by its edge, a button, ⇧⌘B and ⌘K, and remember it
   ([#1432](https://github.com/snuffish-labs/moonvane/issues/1432)).
 
-- **SR2.** The session's name stays in the title bar of a narrow window
+- ✓ **SR2.** The session's name stays in the title bar of a narrow window
   ([#1433](https://github.com/snuffish-labs/moonvane/issues/1433)).
 
 - **SR3.** A word for each session on the rail, and the Needs you count
