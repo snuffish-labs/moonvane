@@ -199,7 +199,7 @@ describe("the link of a saved cloud session", () => {
 describe("cloudPullLink", () => {
   it("is the pull request's page on GitHub, and no address a changed file names elsewhere", async () => {
     const { sessions } = store();
-    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK);
+    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
     expect(() => cloudPullLink(one)).toThrow("Add a CSV export to the report list. has no pull request yet");
     const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
     expect(cloudPullLink({ ...one, pull })).toBe(pull.url);
