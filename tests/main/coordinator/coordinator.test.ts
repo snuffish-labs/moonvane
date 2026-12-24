@@ -241,9 +241,13 @@ describe("a proposal", () => {
       {
         ...{ type: "coordinated", ask: 3 },
         value: {
+          startedAt: expect.any(Number),
           sessions: [
-            { id: "2", name: FILTER.name, branch: FILTER.branch, folder: expect.stringContaining("worktrees") },
-            { id: "3", name: EXPORT.name, branch: EXPORT.branch, folder: expect.any(String) },
+            {
+              ...{ id: c.sessions.linkOf("2"), name: FILTER.name, branch: FILTER.branch },
+              folder: expect.stringContaining("worktrees"),
+            },
+            { id: c.sessions.linkOf("3"), name: EXPORT.name, branch: EXPORT.branch, folder: expect.any(String) },
           ],
         },
       },
@@ -264,13 +268,14 @@ describe("a proposal", () => {
     expect(await c.ask(c.id, { tool: "list_sessions" })).toMatchObject({
       value: {
         sessions: [
-          { id: "2", branch: FILTER.branch, startedByYou: true },
-          { id: "3", startedByYou: true },
-          { id: other, startedByYou: false },
+          { id: c.sessions.linkOf("2"), branch: FILTER.branch, startedByYou: true },
+          { id: c.sessions.linkOf("3"), startedByYou: true },
+          { id: c.sessions.linkOf(other), startedByYou: false },
         ],
       },
     });
-    expect(await c.ask(c.id, { tool: "read_session", id: "2" })).toMatchObject({ value: { startedByYou: true } });
+    const first = { tool: "read_session", id: c.sessions.linkOf("2") } as const;
+    expect(await c.ask(c.id, first)).toMatchObject({ value: { startedByYou: true } });
   });
 
   it("takes no Start but its own, with a brief for each session", async () => {
@@ -415,7 +420,7 @@ describe("a proposal", () => {
     c.press(FILTER.brief, EXPORT.brief);
     await c.result();
     expect(c.heard().at(-1)).toMatchObject({
-      value: { sessions: [{ name: FILTER.name, error: "Session host is not built" }, { id: "3" }] },
+      value: { sessions: [{ name: FILTER.name, error: "Session host is not built" }, { id: c.sessions.linkOf("3") }] },
     });
     expect(c.sessions.list()).toMatchObject([
       { id: c.id },
@@ -450,11 +455,25 @@ describe("a coordinator's tools", () => {
       value: {
         sessions: [
           {
-            ...{ id: timeouts, name: "Payment timeouts", folder: tree, branch: "4211", state: "idle", task: null },
+            ...{
+              id: sessions.linkOf(timeouts),
+              name: "Payment timeouts",
+              folder: tree,
+              branch: "4211",
+              state: "idle",
+              task: null,
+            },
             ...{ startedByYou: false, waits: [], done: false, checked: null },
           },
           {
-            ...{ id: upgrade, name: "Upgrade", folder: web, branch: "main", state: "idle", task: null },
+            ...{
+              id: sessions.linkOf(upgrade),
+              name: "Upgrade",
+              folder: web,
+              branch: "main",
+              state: "idle",
+              task: null,
+            },
             ...{ startedByYou: false, waits: [], done: false, checked: null },
           },
         ],
@@ -477,7 +496,7 @@ describe("a coordinator's tools", () => {
     });
     await sessions.stop(upgrade);
     expect(await ask(id, { tool: "list_sessions" })).toMatchObject({
-      value: { sessions: [{ id: timeouts }, { id: upgrade, state: "stopped" }] },
+      value: { sessions: [{ id: sessions.linkOf(timeouts) }, { id: sessions.linkOf(upgrade), state: "stopped" }] },
     });
   });
 
@@ -495,8 +514,8 @@ describe("a coordinator's tools", () => {
   it("reads one session with its last answer, cut when it is long", async () => {
     const { sessions, web, id, said, conversation, say, ask } = await working();
     const other = await sessions.start(web, null, null, "Upgrade");
-    const read = { tool: "read_session", id: other } as const;
-    expect(await ask(id, read)).toMatchObject({ value: { id: other, name: "Upgrade", lastAnswer: null } });
+    const read = { tool: "read_session", id: sessions.linkOf(other) } as const;
+    expect(await ask(id, read)).toMatchObject({ value: { id: read.id, name: "Upgrade", lastAnswer: null } });
     expect(conversation).not.toHaveBeenCalled();
 
     say(other, { type: "session", id: CLAUDE });
@@ -512,11 +531,12 @@ describe("a coordinator's tools", () => {
     expect(await ask(id, read)).toEqual({ type: "coordinated", ask: 3, error: "The transcript is gone" });
   });
 
-  it("refuses a session outside its repository as it does an unknown one, and any asker but a coordinator", async () => {
+  it("refuses a session outside its repository as it does an unknown one or its id in this launch, and any asker but a coordinator", async () => {
     const { sessions, web, id, conversation, say, ask } = await working();
     const elsewhere = await sessions.start(repo("shop-api"), null);
     say(elsewhere, { type: "session", id: CLAUDE });
-    for (const other of [elsewhere, "99", id])
+    const own = await sessions.start(web, null);
+    for (const other of [sessions.linkOf(elsewhere), "99", sessions.linkOf(id), own])
       expect(await ask(id, { tool: "read_session", id: other })).toEqual({
         ...{ type: "coordinated", ask: 3 },
         error: `No open session ${other} in this repository.`,

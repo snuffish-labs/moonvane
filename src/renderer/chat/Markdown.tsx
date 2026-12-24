@@ -25,6 +25,8 @@ import { ContextMenu } from "../../ui/components/Menu.js";
 import { grammarOfFence, useColouredText } from "../review/highlight.js";
 import { fileRefsExtension } from "./file-links.js";
 import { COMMENT, COMMENT_WITH_PICTURES, FILE, parseFile, REPLY } from "./markdown-profiles.js";
+import { SessionLink, SessionMore, SessionRow, SessionRows } from "./SessionLink.js";
+import { SessionLinksContext, withSessionLinks } from "./session-links.js";
 
 /** Opens a `path:line` link. One that rejects has its reason shown under the link's paragraph. */
 export type OpenFileHandler = (path: string, line: number | null) => Promise<void> | void;
@@ -383,6 +385,10 @@ const components = {
   h6: linkBlock("h6"),
   li: ListItem,
   "kd-file-ref": FileRefButton,
+  "kd-session-link": SessionLink,
+  "kd-session-rows": SessionRows,
+  "kd-session-row": SessionRow,
+  "kd-session-more": SessionMore,
 };
 /** The result line is a heading, so its paragraph brings no <p> of its own. */
 const resultComponents = { ...components, p: Fragment };
@@ -392,10 +398,19 @@ const REPLY_WITH_LINKS: Readonly<ParseOptions> = Object.freeze({
   extensions: [...(REPLY.extensions ?? []), fileRefsExtension],
 });
 
+const COORDINATOR_REPLY = withSessionLinks(REPLY);
+const COORDINATOR_REPLY_WITH_LINKS = withSessionLinks(REPLY_WITH_LINKS);
+
 const COMMENT_WITH_LINKS: Readonly<ParseOptions> = Object.freeze({
   ...COMMENT,
   extensions: [...(COMMENT.extensions ?? []), fileRefsExtension],
 });
+
+/** How Claude's text in this chat is read; `opensFiles` where a `path:line` in it can open. */
+function useReplyOptions(opensFiles: boolean): Readonly<ParseOptions> {
+  if (useContext(SessionLinksContext)) return opensFiles ? COORDINATOR_REPLY_WITH_LINKS : COORDINATOR_REPLY;
+  return opensFiles ? REPLY_WITH_LINKS : REPLY;
+}
 
 /**
  * A reply without its first paragraph, which the result line shows. An empty one keeps its place, so the blocks after
@@ -420,7 +435,7 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
 }) {
   const inherited = useContext(FileLinkContext);
   const open = onOpenFile ?? inherited;
-  const options = open ? REPLY_WITH_LINKS : REPLY;
+  const options = useReplyOptions(open !== undefined);
   const doc = parseMarkdown(source, options);
   const body = (
     <div className="kd-md">
@@ -436,7 +451,7 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
 
 /** A finished turn's title: the short first paragraph of its last reply (`openingResult`). */
 export const ResultLine = memo(function ResultLine({ source }: { source: string }) {
-  const options = useContext(FileLinkContext) ? REPLY_WITH_LINKS : REPLY;
+  const options = useReplyOptions(useContext(FileLinkContext) !== undefined);
   const doc = parseMarkdown(source, options);
   return (
     <div className="kd-result">

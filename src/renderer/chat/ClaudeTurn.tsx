@@ -1,16 +1,20 @@
 import type { TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import { memo, useState } from "react";
+import { memo, useContext, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Answered } from "./Answered.js";
 import { CodePreview, ReplyMarkdown } from "./Markdown.js";
 import { outcomeOf } from "./outcome.js";
 import { Receipt, Steps } from "./Receipt.js";
+import { SessionLinksContext } from "./session-links.js";
 import { type ToolCall, type ToolResults, toolOutputs, toolStatus } from "./turn.js";
 import { receiptGroups, turnParts } from "./turn-steps.js";
 import { SessionNote } from "./UserMessage.js";
 
-/** Claude's text. The turn's final reply gets Preview under it: its Markdown, large in the file preview. */
+/**
+ * Claude's text. The turn's final reply gets Preview under it: its Markdown, large in the file preview. Not a
+ * coordinator's, whose lines are about sessions and follow them, which a preview wouldn't.
+ */
 function Reply({
   text,
   final,
@@ -23,12 +27,13 @@ function Reply({
 }) {
   const [open, setOpen] = useState(false);
   const [everOpened, setEverOpened] = useState(false);
+  const previews = useContext(SessionLinksContext) === null;
   return (
     <div className="kd-reply">
       <div className="kd-msg kd-read">
         <ReplyMarkdown source={text} titled={titled} />
       </div>
-      {final && (
+      {final && previews && (
         <div className="kd-reply-actions">
           <Button
             variant="quiet"

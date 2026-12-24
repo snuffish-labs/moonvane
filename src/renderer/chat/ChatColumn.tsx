@@ -8,7 +8,7 @@ import { AskPhase } from "../handoff/AskPhase.js";
 import { HandoffBanner } from "../handoff/HandoffBanner.js";
 import { PhaseDoneCard, usePhaseDone } from "../handoff/PhaseDoneCard.js";
 import type { ChatSlotProps } from "../session/types.js";
-import { ChatLog } from "./ChatLog.js";
+import { ChatLog, type ChatLogProps } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
 import { type EmptyActions, EmptyMore, EmptySky, useSessionFolder } from "./EmptySession.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
@@ -44,12 +44,8 @@ function afterCards(phase: PhaseDone | null, following: ReturnType<typeof useFol
   return following ? followKey(following.offer) : "";
 }
 
-/**
- * MoonVane's chat column inside vc's session view (plan 0d4c2c2): the conversation with its
- * cards, the subagents and the message box. vc still owns the session's state and hands it in.
- */
-export function ChatColumn(
-  props: ChatSlotProps & {
+export type ChatColumnProps = ChatSlotProps &
+  Pick<ChatLogProps, "rest" | "under"> & {
     onReview: () => void;
     /** What the chat shows and offers while it has no messages. */
     empty: EmptyActions;
@@ -77,8 +73,13 @@ export function ChatColumn(
     sessionId?: string;
     /** Optional override for opening a `path:line` link in Antigravity (for tests). */
     onOpenFile?: (path: string, line: number | null) => Promise<void> | void;
-  },
-) {
+  };
+
+/**
+ * MoonVane's chat column inside vc's session view (plan 0d4c2c2): the conversation with its
+ * cards, the subagents and the message box. vc still owns the session's state and hands it in.
+ */
+export function ChatColumn(props: ChatColumnProps) {
   const { busy, messages, stop, handoff, sessionId, onOpenFile, watchWaits } = props;
   const titles = useMemo(() => surfaceTitles(messages), [messages]);
   const agentCalls = useMemo(() => subagentCalls(messages), [messages]);
@@ -144,6 +145,8 @@ export function ChatColumn(
               onMissed={setMissed}
               onRewind={props.rewind}
               waiting={waitOf(props, since)}
+              rest={props.rest}
+              under={props.under}
               cards={props.inlineSurfaces}
               asked={
                 handoff &&
