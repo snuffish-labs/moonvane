@@ -371,7 +371,10 @@ describe("the file tree beside its boards", () => {
     // Another chapter is read from its top.
     expect(await page.locator(".kd-review-diffs").evaluate((diffs) => diffs.scrollTop)).toBe(0);
     await page.keyboard.press("Shift+C");
-    expect(await page.evaluate(() => document.activeElement?.textContent)).toContain("2 · Harvests book a room");
+    // The row takes the focus in a later task than the key's.
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.textContent))
+      .toContain("2 · Harvests book a room");
     await page.close();
   }, 60_000);
 
