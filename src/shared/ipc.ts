@@ -456,7 +456,8 @@ interface CloudBridge {
   draftPull(id: string, change: (PullText & { asked: string }) | null): Promise<PullText>;
   /**
    * Opens a draft pull request on Azure DevOps from the session's branch into the one it started from, as you, with
-   * these words. Rejects with why, also when the branch has one already; then nothing was sent.
+   * these words. Rejects with why, also when the branch has one already, with nothing sent, and when it is open but
+   * couldn't be saved on the row.
    */
   openPull(id: string, text: PullText): Promise<void>;
   /**

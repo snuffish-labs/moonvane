@@ -60,7 +60,7 @@ import { MentionNotes } from "./mention-notes.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { type StateChoice, statesFor, type TypeStates, typeKey, typeStates } from "./moves.js";
 import { type NamedRepo, readable } from "./never-read.js";
-import { type DraftPull, openDraft } from "./open-pull.js";
+import { type DraftPull, type OpenedPull, openDraft } from "./open-pull.js";
 import { type Approved, Outbox, type Unsent, type Waits } from "./outbox.js";
 import {
   PostError,
@@ -658,9 +658,11 @@ export class AzureDevOps {
   }
 
   /** Opens a draft pull request, as you: only your press may ask for it, on Landing or a cloud session (decision 0088). */
-  async openDraft(ask: DraftPull): Promise<PullKey> {
+  async openDraft(ask: DraftPull): Promise<OpenedPull> {
     const opened = await openDraft(ask, await this.auth(), this.deps.fetch);
-    this.deps.log.info(`azure devops: opened draft pull request ${opened.id} from ${ask.source}`);
+    this.deps.log.info(
+      `azure devops: ${opened.already ? "found" : "opened draft"} pull request ${opened.pull.id} from ${ask.source}`,
+    );
     this.readPullsNow();
     return opened;
   }

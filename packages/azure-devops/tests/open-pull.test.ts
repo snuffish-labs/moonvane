@@ -37,7 +37,10 @@ function repository(answers?: (open: () => void) => Response) {
 
 it("opens a draft from the branch into its target, with the name and the brief", async () => {
   const { get, posts } = repository();
-  expect(await openDraft(ASK, "Basic good", get)).toEqual({ organization: "shop", repositoryId: "r1", id: 31 });
+  expect(await openDraft(ASK, "Basic good", get)).toEqual({
+    pull: { organization: "shop", repositoryId: "r1", id: 31 },
+    already: false,
+  });
   expect(posts).toEqual([
     {
       url: `${URL_OF_PULLS}?api-version=7.1`,
@@ -52,9 +55,9 @@ it("opens a draft from the branch into its target, with the name and the brief",
 it("opens no second one while one is open from that branch into that target", async () => {
   const { get, posts } = repository();
   const first = await openDraft(ASK, "Basic good", get);
-  expect(await openDraft(ASK, "Basic good", get)).toEqual(first);
+  expect(await openDraft(ASK, "Basic good", get)).toEqual({ pull: first.pull, already: true });
   expect(posts).toHaveLength(1);
-  expect((await openDraft({ ...ASK, target: "release" }, "Basic good", get)).id).not.toBe(first.id);
+  expect((await openDraft({ ...ASK, target: "release" }, "Basic good", get)).pull.id).not.toBe(first.pull.id);
 });
 
 it("finds the one it opened when the answer was lost", async () => {
@@ -62,7 +65,7 @@ it("finds the one it opened when the answer was lost", async () => {
     open();
     throw new TypeError("fetch failed");
   });
-  expect((await openDraft(ASK, "Basic good", get)).id).toBe(31);
+  expect(await openDraft(ASK, "Basic good", get)).toMatchObject({ pull: { id: 31 }, already: false });
   expect(posts).toHaveLength(1);
 });
 

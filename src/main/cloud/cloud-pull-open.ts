@@ -39,6 +39,7 @@ export async function openAzurePull(
   const { clone } = azureUrls(repository);
   const repo = azureRepoOf(clone);
   if (!repo) throw new Error(`${repository} is no repository in Azure DevOps`);
-  const { id } = await devOps.openDraft({ ...repo, source: branch, target: from, ...text });
-  return { pull: { number: id, url: `${clone}/pullrequest/${id}`, draft: true, said: null }, already: false };
+  const { pull: opened, already } = await devOps.openDraft({ ...repo, source: branch, target: from, ...text });
+  const { id } = opened;
+  return { pull: { number: id, url: `${clone}/pullrequest/${id}`, draft: true, said: null }, already };
 }

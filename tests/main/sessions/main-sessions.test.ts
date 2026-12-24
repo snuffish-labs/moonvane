@@ -761,6 +761,11 @@ describe("serveSessions IPC handlers", () => {
       "claude/add-a-csv-export has pull request 479 on Azure DevOps already, so nothing was sent.",
     );
     expect(await h.invoke("cloud:list")).toMatchObject([{ pull: { number: 479 } }]);
+    // It is open, whatever the row's file does.
+    vi.spyOn(h.cloudSessions, "openedPull").mockRejectedValueOnce(new Error("The disk is full"));
+    await expect(h.invoke("cloud:pull-open", "cloud-1", text)).rejects.toThrow(
+      "Pull request 482 is open on Azure DevOps, but MoonVane couldn't save that: The disk is full",
+    );
   });
 
   it("brings a cloud session home to a worktree on its branch, and briefs the session there once", async () => {

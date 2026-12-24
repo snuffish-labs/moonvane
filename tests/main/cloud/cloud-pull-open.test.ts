@@ -11,7 +11,7 @@ const url = (id: number) => `https://dev.azure.com/contoso/shop%20web/_git/shop-
 
 const azure = (there: { id: number; draft: boolean } | null) => ({
   pullFrom: vi.fn(async () => there),
-  openDraft: vi.fn(async () => ({ organization: "contoso", repositoryId: "r1", id: 482 })),
+  openDraft: vi.fn(async () => ({ pull: { organization: "contoso", repositoryId: "r1", id: 482 }, already: false })),
 });
 
 it("opens a draft from the session's branch into the one it started from, with the words as they are", async () => {
@@ -32,6 +32,13 @@ it("sends nothing when the branch has one, or when Azure DevOps can't say", asyn
     pull: { number: 479, url: url(479), draft: false, said: null },
     already: true,
   });
+  // One that came between the two reads.
+  const late = azure(null);
+  late.openDraft.mockResolvedValueOnce({
+    pull: { organization: "contoso", repositoryId: "r1", id: 480 },
+    already: true,
+  });
+  expect(await openAzurePull(late, SESSION, TEXT)).toMatchObject({ pull: { number: 480 }, already: true });
   devOps.pullFrom.mockRejectedValueOnce(new Error("MoonVane is not signed in to Azure DevOps"));
   await expect(openAzurePull(devOps, SESSION, TEXT)).rejects.toThrow("not signed in");
   expect(devOps.openDraft).not.toHaveBeenCalled();

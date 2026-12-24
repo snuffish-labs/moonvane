@@ -71,11 +71,12 @@ function usePullText(session: CloudRow, sha: string) {
   useEffect(() => {
     if (!drafting) return;
     let current = true;
+    const before = kept.get(id);
     firstDraft(id, sha).then(
       (text) => {
-        // Kept also when the sheet was closed meanwhile.
         const next: Written = { text, sha, by: "claude" };
-        kept.set(id, next);
+        // Kept also when the sheet was closed meanwhile, unless it was opened again and holds something newer.
+        if (current || kept.get(id) === before) kept.set(id, next);
         if (!current) return;
         setWritten(next);
         setClaude({ state: "still" });
@@ -190,7 +191,7 @@ export function OpenPullSheet(props: { session: CloudRow; sha: string; onClose: 
   return (
     <SendFrame
       title="Open a pull request"
-      wrong={wrong === null ? null : { head: "MoonVane didn’t open a pull request.", why: wrong }}
+      wrong={wrong === null ? null : { head: "Opening the pull request didn’t finish.", why: wrong }}
       busy={sending}
       // Claude opened one itself meanwhile.
       over={wrong !== null && session.pull !== null}

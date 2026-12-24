@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import type { CloudRow } from "../../../src/main/cloud/cloud-sessions.js";
@@ -133,6 +133,22 @@ it("keeps your words while it is closed, and drafts again only for a newer commi
   expect(field("Title").value).toBe("Mine");
   expect(screen.getByText(/^Written before the newest commit/)).toBeTruthy();
   expect(cloud.draftPull).toHaveBeenCalledTimes(2);
+});
+
+it("lets no older draft that comes late write over your words", async () => {
+  let come: (text: PullText) => void = none;
+  cloud.draftPull.mockReturnValueOnce(new Promise((resolve) => (come = resolve)));
+  const { rerender } = render(view());
+  await open();
+  press("Cancel");
+  rerender(view({ pushed: pushed("b71e04d") }));
+  await open();
+  await drafted();
+  type("Title", "Mine");
+  await act(async () => come({ title: "Older", description: "" }));
+  press("Cancel");
+  await open();
+  expect(field("Title").value).toBe("Mine");
 });
 
 it("says why nothing was opened, and offers no second try once the branch has one", async () => {
