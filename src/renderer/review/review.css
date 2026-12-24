@@ -852,6 +852,10 @@
   .kd-review-divider {
     display: none;
   }
+  /* Under the list the diffs still scroll inside the review, rather than run out of the window. */
+  .kd-review-main {
+    min-height: 0;
+  }
   .kd-review-verdict {
     margin-left: 0;
   }
