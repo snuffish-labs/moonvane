@@ -62,7 +62,15 @@ import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
-import { buildsTrouble, cardsOf, type Entry, type PastAsk, type Waiting, waitingBuilds } from "../shared/cards.js";
+import {
+  buildsTrouble,
+  cardsOf,
+  counted,
+  type Entry,
+  type PastAsk,
+  type Waiting,
+  waitingBuilds,
+} from "../shared/cards.js";
 import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
 import type { PastDecision } from "../shared/ipc.js";
@@ -90,7 +98,7 @@ import { SetupChecks } from "./home/SetupChecks.js";
 import type { Where } from "./home/WhereMenu.js";
 import type { ShortcutScope } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
-import { type Filter, fits, type Listed, landingCard, NeedsYou, nextCard, withAsked } from "./needs-you/NeedsYou.js";
+import { type Filter, fits, type Listed, landingCard, listed, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
 import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./pulls/Avatar.js";
@@ -137,7 +145,6 @@ import type { RowActions } from "./window/row-menu.js";
 import { useRowOrder } from "./window/row-order.js";
 import {
   ageOf,
-  askedInChats,
   commentsOn,
   folderName,
   movedSince,
@@ -362,7 +369,7 @@ function useNewComments(onError: (message: string) => void): NewComment[] {
 
 type Queue = { waiting: readonly Entry[]; sending: readonly Waiting[]; order: QueueOrder };
 
-/** Needs you's list as main keeps it: all that waits on you, and the cards whose answer is in the outbox. */
+/** Needs you's list as main keeps it: all it shows, and the cards whose answer is in the outbox. */
 function useQueue(): Queue {
   const [queue, setQueue] = useState<Queue>({ waiting: [], sending: [], order: DEFAULT_SETTINGS.queueOrder });
   useEffect(
@@ -1736,10 +1743,6 @@ function App({ views }: { views: SessionViews }) {
       .discussions.setAside({ organization, id, comment: comment.id, aside })
       .catch((err: unknown) => setNotice(`Couldn't set #${id} aside: ${errorText(err)}`));
   const cards = cardsOf(queue.waiting);
-  const asked = askedInChats(
-    sessions.map((s) => s.info),
-    [...cards, ...queue.sending],
-  );
   // The decision History opens on from the palette. Each ask counts up, so an open History starts over on it.
   const [openDecision, setOpenDecision] = useState<{ ask: number; decision: PastDecision | null }>({
     ask: 0,
@@ -1797,8 +1800,8 @@ function App({ views }: { views: SessionViews }) {
     const seen = queue.waiting.find((e) => "push" in e && e.push.sessionId === selected);
     if (seen && seen.card.id === cardId) return;
     const unseen = queue.waiting.filter((e) => e !== seen);
-    // What Claude asked in a chat is quiet: it never brings you here from another app.
-    const entries = withAsked(unseen, fromElsewhere ? [] : asked);
+    // Nothing quiet brings you here from another app.
+    const entries = listed(fromElsewhere ? counted(unseen) : unseen);
     const named = entries.find((w) => w.card.id === cardId);
     const to = fromElsewhere
       ? (named ?? landingCard(entries, filter, openCard))
@@ -2132,7 +2135,7 @@ function App({ views }: { views: SessionViews }) {
       rows={order.rows}
       order={order}
       moved={movedSince(rows, now)}
-      waiting={queue.waiting.length}
+      waiting={counted(queue.waiting).length}
       pulls={pullsCount(inbox)}
       work={workCount(work)}
       workStatus={workSays.status}
@@ -2292,9 +2295,7 @@ function App({ views }: { views: SessionViews }) {
       )}
       {selected === NEEDS_YOU && (
         <NeedsYou
-          asked={asked}
           onAnswerInChat={answerInChat}
-          decided={sessions.flatMap(({ info }) => (info.decided ? [{ sessionId: info.id, ...info.decided }] : []))}
           onLook={lookAtDecided}
           buildsTrouble={buildsTrouble(buildsRead)}
           onFix={(build, step) => startFix(build, step, null)}

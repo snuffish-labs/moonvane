@@ -783,17 +783,18 @@ name, folder and Claude Code session, and when. The file keeps 30 days and at mo
 its session had a Claude Code session (a trust prompt comes first) gets it when the host reports its session id
 (`sessionLearned`), in the same run.
 
-`Entries` (`src/main/needs-you/entries.ts`) is the one list of what waits on you: the queue's cards, then the new mentions of
-you on work items, the failed builds on your branches, the pushes to the pull requests you review and the comments from
-reviewers on your own ([Azure DevOps](#azure-devops)). Each source hands it all it has, and says which are news: a card
+`Entries` (`src/main/needs-you/entries.ts`) is the one list of what Needs you shows: the queue's cards, then the new mentions of
+you on work items, the failed builds on your branches, what Claude asked in the chats, the pushes to the pull requests you review, the comments from
+reviewers on your own ([Azure DevOps](#azure-devops)) and what coordinators decided without you. An entry counts or is quiet, as its kind says
+(`QUIET` in `src/shared/cards.ts`): a quiet one is in Needs you alone, and `counted` leaves it out of everything else. Each source hands it all it has, and says which are news: a card
 that just opened, a mention or a comment the read just found, a build that failed after the first read, a push that came
 to a session already open. A push comes from the session list, where a session's `push` waits until you open it. The list tells `Alerts` what is news and what no longer waits, and goes whole to the window and the answer panel
-(`needs-you:queue`), so Needs you, the panel, the menu bar and the Dock show the same in the same order. Only cards make a session busy, so quitting,
+(`needs-you:queue`), so Needs you, the panel, the menu bar and the Dock show the same in the same order. What a new kind needs is in [Development](development.md#add-a-kind-to-needs-you). Only cards make a session busy, so quitting,
 updating and "waits in this session" look at cards alone.
 
 A question Claude asks as plain text at the end of a turn is not in the queue. The host finds it in its transcript
 (core's `chat-question.ts`) and posts `asked` whenever it changes, `Sessions` keeps it on the session's `SessionInfo`,
-and the window lists it from there, so no count or alert sees it ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)).
+and `Entries` takes it from there as a quiet entry, so no count or alert sees it ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)).
 
 ### Alerts
 

@@ -5,8 +5,8 @@ import "../../helpers/setup-ui-sdk.js";
 import { Panel, type PanelSession } from "../../../src/renderer/panel/Panel.js";
 import {
   buildEntry,
+  type Counted,
   commentEntry,
-  type Entry,
   mentionEntry,
   pushEntry,
   quickSurfaceReply,
@@ -22,7 +22,7 @@ const approval = (id: string, sessionId = "1", detail = "npm test"): Waiting => 
 });
 
 function panel(
-  waiting: Entry[],
+  waiting: Counted[],
   problem = "",
   took = true,
   extra: {
@@ -132,7 +132,7 @@ describe("the menu-bar answer panel", () => {
   });
 
   // One entry of every kind that isn't a session's card, each with the row the panel shows for it.
-  const others: readonly [string, Entry, RegExp][] = [
+  const others: readonly [string, Counted, RegExp][] = [
     [
       "mention",
       mentionEntry({

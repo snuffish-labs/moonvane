@@ -7,7 +7,7 @@ import { Alerts, type TrayEntry } from "../../../src/main/needs-you/alerts.js";
 import { Entries } from "../../../src/main/needs-you/entries.js";
 import { NeedsYou } from "../../../src/renderer/needs-you/NeedsYou.js";
 import { Panel } from "../../../src/renderer/panel/Panel.js";
-import type { Waiting } from "../../../src/shared/cards.js";
+import { counted, type Waiting } from "../../../src/shared/cards.js";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
 
 const at = "2026-12-20T09:00:00Z";
@@ -37,9 +37,10 @@ const failed: Builds = {
   ],
 };
 const push: ReviewPush = { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at };
-const name = (id: string) => (id === "3" ? "Refund review" : `Session ${id}`);
+const NAMES: Record<string, string> = { 3: "Refund review", 4: "Export lane", 5: "Coordinator" };
+const name = (id: string) => NAMES[id] ?? `Session ${id}`;
 
-it("shows all that waits in the same order and number in Needs you, the panel, the menu bar and the Dock", () => {
+it("shows what waits in one order and number in Needs you, the panel, the menu bar and the Dock, and the quiet in Needs you alone", () => {
   let tray: { count: number; entries: readonly TrayEntry[] } | undefined;
   let badge = 0;
   const nothing = () => undefined;
@@ -62,34 +63,40 @@ it("shows all that waits in the same order and number in Needs you, the panel, t
     ],
     [],
   );
-  list.onSessions([{ id: "1" }, { id: "2" }, { id: "3", push }]);
+  list.onSessions([
+    { id: "1", state: "running" },
+    { id: "2", state: "running" },
+    { id: "3", state: "running", push },
+    { id: "4", state: "running", asked: { question: "Which column first?", at: Date.parse(at) } },
+    { id: "5", state: "running", decided: { count: 2, at: Date.parse(at) } },
+  ]);
   list.onBuilds(failed);
   list.onDiscussions(mentions, []);
-  list.onCards([approval("1"), approval("2")], []);
+  list.onCards([approval("1"), approval("2")], [], []);
 
   const inOrder = ["Session 1", "Session 2", "#9012", "feature/mask-logs", "Refund review", "!42"];
+  const withQuiet = [...inOrder.slice(0, 4), "Export lane", ...inOrder.slice(4), "Coordinator"];
   const orderIn = (text: string) =>
-    inOrder.filter((says) => text.includes(says)).sort((a, b) => text.indexOf(a) - text.indexOf(b));
-  expect([badge, tray?.count, list.list.length]).toEqual([6, 6, 6]);
+    withQuiet.filter((says) => text.includes(says)).sort((a, b) => text.indexOf(a) - text.indexOf(b));
+  expect([badge, tray?.count, list.list.length]).toEqual([6, 6, 8]);
   expect(tray?.entries.flatMap((e) => orderIn(e.label))).toEqual(inOrder);
 
   const { container } = render(
     <NeedsYou
       queue={list.list}
       {...{ filter: "all", onFilter: nothing, mac: true, now: Date.parse(at) }}
-      {...{ sending: [], asked: [], decided: [], earlier: [], said: "", open: null, buildsTrouble: null }}
+      {...{ sending: [], earlier: [], said: "", open: null, buildsTrouble: null }}
       {...{ sessionName: name, onOpen: nothing, answer: nothing, undo: nothing, onShowSession: nothing }}
       {...{ onHandOff: nothing, onNewSession: nothing, onAnswerInChat: nothing, onLook: nothing, onFix: nothing }}
       {...{ onOpenItem: nothing, onNotNow: nothing, onOpenComment: nothing, onReopen: nothing }}
     />,
   );
-  expect(screen.getByRole("radio", { name: "All 6" })).toBeTruthy();
-  expect(orderIn(container.textContent ?? "")).toEqual(inOrder);
+  expect(orderIn(container.textContent ?? "")).toEqual(withQuiet);
   cleanup();
 
   const sessionOf = (id: string) => ({ name: name(id), cwd: "/work" });
   const panel = render(
-    <Panel waiting={list.list} sessionOf={sessionOf} answer={async () => false} onOpen={nothing} problem="" />,
+    <Panel waiting={counted(list.list)} sessionOf={sessionOf} answer={async () => false} onOpen={nothing} problem="" />,
   ).container;
   expect(screen.getByText("5 more waiting")).toBeTruthy();
   // The panel answers one card at a time, so the second waits behind Skip.

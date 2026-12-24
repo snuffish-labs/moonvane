@@ -104,10 +104,10 @@ function needsYou(
   );
   const q = new NeedsYou(
     {
-      changed: (waiting, opened) => {
-        entries.onCards(waiting, opened);
+      changed: (waiting, opened, held) => {
+        entries.onCards(waiting, opened, held);
         queue = waiting;
-        sending = q.sending;
+        sending = held;
       },
       earlierChanged: (asks) => earlierEvents.push(asks),
     },

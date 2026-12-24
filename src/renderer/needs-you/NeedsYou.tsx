@@ -2,8 +2,10 @@ import type { Discussion, ExplainedBuild, FailedStep, NewComment } from "@moonva
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
-  type AskedInChat,
+  type AskedEntry,
   aboutOf,
+  type Counted,
+  type DecidedEntry,
   type Entry,
   type MentionEntry,
   type PastAsk,
@@ -27,11 +29,11 @@ import { CardView } from "../chat/Cards.js";
 import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
-import { Asked, type AskedEntry, askedEntry } from "./Asked.js";
+import { Asked } from "./Asked.js";
 import { BuildView, fixable, logUrl } from "./Build.js";
 import { Earlier } from "./Earlier.js";
 import type { QueueAnswer } from "./outbox.js";
-import { Quiet, type QuietDecisions } from "./Quiet.js";
+import { Quiet } from "./Quiet.js";
 import { SaidView } from "./Said.js";
 
 /** The order note beside "Needs you", matching Settings › Needs you & alerts › Order. */
@@ -40,16 +42,15 @@ const ORDER_LABEL: Record<QueueOrder, string> = {
   oldest: "oldest first",
 };
 
-/** What Needs you walks through: what waits on you, and what Claude asked in the chats. */
-export type Listed = Entry | AskedEntry;
-const isAsked = (item: Listed): item is AskedEntry => "asked" in item;
+const isDecided = (item: Entry): item is DecidedEntry => "decided" in item;
+const isAsked = (item: Entry): item is AskedEntry => "asked" in item;
+
+/** What Needs you opens one at a time and ⌘J walks; what a coordinator decided has only its row. */
+export type Listed = Exclude<Entry, DecidedEntry>;
 type Kind = Listed["card"]["kind"];
 
-/** What waits with what Claude asked in the chats among it, in the order the view shows them. */
-export function withAsked(queue: readonly Entry[], asked: readonly AskedInChat[]): readonly Listed[] {
-  const underneath = (e: Entry) => "push" in e || "comment" in e;
-  return [...queue.filter((e) => !underneath(e)), ...asked.map(askedEntry), ...queue.filter(underneath)];
-}
+/** The entries that open, in the list's order. */
+export const listed = (queue: readonly Entry[]): readonly Listed[] => queue.filter((e): e is Listed => !isDecided(e));
 
 function matchSurfacePickKey(e: KeyboardEvent, surface: SurfaceAsk): string | null {
   if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || sheetOpen())
@@ -183,7 +184,7 @@ function OpenAskBody({
 }
 
 /** What an entry's way out of Needs you is called, and its key. */
-function wayOf(item: Entry): { label: string; keys: string } {
+function wayOf(item: Counted): { label: string; keys: string } {
   if ("build" in item) return { label: "Open the log", keys: "O" };
   if ("mention" in item) return { label: "Open the item", keys: "↵" };
   if ("push" in item) return { label: "Open the review", keys: "↵" };
@@ -192,13 +193,13 @@ function wayOf(item: Entry): { label: string; keys: string } {
 
 /** The open entry, by what it is; `skip` is null with nothing to skip to. */
 function OpenBody(props: {
-  item: Entry;
+  item: Counted;
   covered: boolean;
   mac: boolean;
   skip: (() => void) | null;
   answer: (item: Waiting, answer: QueueAnswer) => void;
   /** Goes where the entry is answered. */
-  goTo: (item: Entry) => void;
+  goTo: (item: Counted) => void;
   onNotNow: (item: MentionEntry) => void;
   onFix: (build: ExplainedBuild, step: FailedStep) => void;
   onShowSession: (sessionId: string) => void;
@@ -224,7 +225,7 @@ function OpenBody(props: {
 }
 
 /** Needs you's keys while an entry that is answered elsewhere is open; a mention can be set aside. */
-const saidLegend = (item: Entry): [string[], string][] => [
+const saidLegend = (item: Counted): [string[], string][] => [
   [["J", "K"], "move"],
   [["S"], "skip"],
   ...("mention" in item ? [[["X"], "not now"] satisfies [string[], string]] : []),
@@ -344,14 +345,10 @@ export function shownCard(queue: readonly Listed[], open: string | null): Listed
 }
 
 interface NeedsYouProps {
-  /** All that waits on you, in main's order. */
+  /** All it lists, in main's order. */
   queue: readonly Entry[];
-  /** What Claude asked in the chats (plan AW2), after the builds until its session gets a message. */
-  asked: readonly AskedInChat[];
   /** Shows a session with its message box focused, to answer what Claude asked there. */
   onAnswerInChat: (sessionId: string) => void;
-  /** What coordinators decided without you, in a group of its own that counts nowhere (plan CO6). */
-  decided: readonly QuietDecisions[];
   /** Shows a coordinator's conversation at what it decided. */
   onLook: (sessionId: string) => void;
   /** Has home start a session that fixes a build, from its failed step. */
@@ -415,9 +412,7 @@ function step(list: readonly Listed[], from: Listed | undefined, by: 1 | -1, wra
 export function NeedsYou(props: NeedsYouProps) {
   const {
     queue,
-    asked,
     onAnswerInChat,
-    decided,
     onLook,
     buildsTrouble,
     onFix,
@@ -443,8 +438,8 @@ export function NeedsYou(props: NeedsYouProps) {
     earlier,
     onReopen,
   } = props;
-  const waited = ({ since }: Entry) => (since === null ? "—" : ageOf(Math.max(0, now - since)));
-  const about = (item: Entry) => aboutOf(item, sessionName);
+  const waited = ({ since }: Counted) => (since === null ? "—" : ageOf(Math.max(0, now - since)));
+  const about = (item: Counted) => aboutOf(item, sessionName);
   const goTo = useCallback(
     (item: Listed) => {
       if ("build" in item) window.open(logUrl(item.build), "_blank", "noopener");
@@ -455,7 +450,8 @@ export function NeedsYou(props: NeedsYouProps) {
     },
     [onOpenItem, onOpenComment, onAnswerInChat, onShowSession],
   );
-  const entries = useMemo(() => withAsked(queue, asked), [queue, asked]);
+  const entries = useMemo(() => listed(queue), [queue]);
+  const decided = useMemo(() => queue.filter(isDecided), [queue]);
   const shown = useMemo(() => filtered(entries, filter), [entries, filter]);
   const section = useRef<HTMLElement>(null);
   const current = shownCard(shown, open);
@@ -502,7 +498,7 @@ export function NeedsYou(props: NeedsYouProps) {
     // ↵ goes where the open card is answered; on a button, a field or an option, Enter stays theirs.
     if (current) keys["build" in current ? "o" : "Enter"] = () => goTo(current);
     const [quiet] = decided;
-    if (!current && quiet) keys.Enter = () => onLook(quiet.sessionId);
+    if (!current && quiet) keys.Enter = () => onLook(quiet.decided.sessionId);
     if (current && "mention" in current) keys.x = () => setAside(current);
     const onKey = (e: KeyboardEvent) => {
       const act = keys[e.key];
@@ -531,7 +527,7 @@ export function NeedsYou(props: NeedsYouProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [shown, current, after, newest, onOpen, undo, covered, goTo, setAside, decided, onLook]);
-  const openCard = (item: Entry) => (
+  const openCard = (item: Counted) => (
     <ContextMenu
       key={item.card.id}
       className="kd-needs-menu"
@@ -566,7 +562,7 @@ export function NeedsYou(props: NeedsYouProps) {
       </div>
     </ContextMenu>
   );
-  const foldedRow = (item: Entry) => (
+  const foldedRow = (item: Counted) => (
     <ContextMenu
       key={item.card.id}
       className="kd-needs-menu"
@@ -589,12 +585,12 @@ export function NeedsYou(props: NeedsYouProps) {
     </ContextMenu>
   );
   /** The entries of `these` kinds: the open one as its card, the rest folded to a row. */
-  const rows = (these: (item: Entry) => boolean) =>
+  const rows = (these: (item: Counted) => boolean) =>
     shown.map((item) => {
       if (isAsked(item) || !these(item)) return null;
       return item === current ? openCard(item) : foldedRow(item);
     });
-  const under = (title: string, these: (item: Entry) => boolean) =>
+  const under = (title: string, these: (item: Counted) => boolean) =>
     shown.some((item) => !isAsked(item) && these(item)) && (
       <section className="kd-needs-pulls" aria-label={title}>
         <h2 className="kd-needs-pulls-title">{title}</h2>

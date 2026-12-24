@@ -1587,7 +1587,7 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **NL4.** The window, the answer panel and the menu bar read the one list
   ([#1506](https://github.com/snuffish-labs/moonvane/issues/1506)).
 
-- **NL5.** The quiet rows join it, marked as not counted
+- ✓ **NL5.** The quiet rows join it, marked as not counted
   ([#1507](https://github.com/snuffish-labs/moonvane/issues/1507)).
 
 - **RO1.** The session views are drawn in the window's own tree

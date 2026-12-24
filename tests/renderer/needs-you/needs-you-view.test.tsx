@@ -7,8 +7,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FeedbackView } from "../../../src/renderer/feedback/FeedbackView.js";
 import {
   type AskedInChat,
+  askedEntry,
   buildEntry,
   commentEntry,
+  decidedEntry,
   type Entry,
   mentionEntry,
   type PastAsk,
@@ -27,7 +29,6 @@ import {
   NeedsYou as View,
 } from "../../../src/renderer/needs-you/NeedsYou.js";
 import { useOutbox } from "../../../src/renderer/needs-you/outbox.js";
-import type { QuietDecisions } from "../../../src/renderer/needs-you/Quiet.js";
 
 afterEach(cleanup);
 
@@ -70,9 +71,7 @@ function NeedsYou(
     | "onHandOff"
     | "onNewSession"
     | "mac"
-    | "asked"
     | "onAnswerInChat"
-    | "decided"
     | "onLook"
     | "buildsTrouble"
     | "onFix"
@@ -84,9 +83,7 @@ function NeedsYou(
   > & {
     earlier?: PastAsk[];
     onReopen?: (claudeSession: string) => void;
-    asked?: AskedInChat[];
     onAnswerInChat?: (sessionId: string) => void;
-    decided?: QuietDecisions[];
     onLook?: (sessionId: string) => void;
     buildsTrouble?: string | null;
     onFix?: (b: ExplainedBuild) => void;
@@ -106,9 +103,7 @@ function NeedsYou(
       onHandOff={() => undefined}
       onNewSession={() => undefined}
       mac
-      asked={[]}
       onAnswerInChat={() => undefined}
-      decided={[]}
       onLook={() => undefined}
       buildsTrouble={null}
       onFix={() => undefined}
@@ -1006,16 +1001,18 @@ const firstAsked: AskedInChat = {
 const secondAsked: AskedInChat = { sessionId: "2", question: "A setting or a constant?", at: NOW - 34 * MINUTE };
 
 /** Needs you with the open card held as the window holds it. */
-function Held(props: { queue: Waiting[]; asked?: AskedInChat[]; onAnswerInChat: (sessionId: string) => void }) {
+function Held(props: { queue: Entry[]; onAnswerInChat: (sessionId: string) => void }) {
   const [card, setCard] = useState<string | null>(null);
   const calls = { answer: vi.fn(), undo: vi.fn(), sessionName: name, onOpen: setCard };
-  return <NeedsYou asked={[firstAsked, secondAsked]} sending={[]} said="" open={card} {...calls} {...props} />;
+  return <NeedsYou sending={[]} said="" open={card} {...calls} {...props} />;
 }
 
 describe("Asked in the chat", () => {
   function open(queue: Waiting[]) {
     const onAnswerInChat = vi.fn();
-    render(<Held queue={queue} onAnswerInChat={onAnswerInChat} />);
+    render(
+      <Held queue={[...queue, askedEntry(firstAsked), askedEntry(secondAsked)]} onAnswerInChat={onAnswerInChat} />,
+    );
     return onAnswerInChat;
   }
   const group = () => screen.getByRole("region", { name: "Asked in the chat" });
@@ -1035,7 +1032,8 @@ describe("Asked in the chat", () => {
 
   it("says of one that a coordinator left to you that it did, and why", () => {
     const passedOn = { question: firstAsked.question, why: "nothing you said names one", rule: null };
-    render(<Held queue={[]} asked={[{ ...firstAsked, passedOn }, secondAsked]} onAnswerInChat={vi.fn()} />);
+    const asked = [{ ...firstAsked, passedOn }, secondAsked].map(askedEntry);
+    render(<Held queue={asked} onAnswerInChat={vi.fn()} />);
     expect(group().textContent).toMatch(
       /session 1 · passed on by the coordinator: nothing you said names one · asked .+ · waits 2h 10m/,
     );
@@ -1064,15 +1062,16 @@ describe("Asked in the chat", () => {
 });
 
 const decidedAt = new Date(NOW).setHours(11, 5, 0, 0);
-const decisions: QuietDecisions[] = [
+const decisions = [
   { sessionId: "1", count: 2, at: decidedAt },
   { sessionId: "2", count: 1, at: decidedAt },
 ];
 
 describe("what coordinators decided without you", () => {
-  function open(queue: Waiting[], decided = decisions) {
+  function open(cards: Waiting[]) {
     const calls = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), onLook: vi.fn() };
-    render(<NeedsYou queue={queue} sending={[]} said="" open={null} sessionName={name} decided={decided} {...calls} />);
+    const queue = [...cards, ...decisions.map(decidedEntry)];
+    render(<NeedsYou queue={queue} sending={[]} said="" open={null} sessionName={name} {...calls} />);
     return calls;
   }
   const group = () => screen.getByRole("region", { name: "Quiet, not counted" });

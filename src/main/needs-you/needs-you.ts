@@ -142,10 +142,10 @@ const inOrder = (items: readonly Waiting[], order: QueueRules["order"]) =>
 
 export type NeedsYouEvents = {
   /**
-   * After each change: the cards still waiting (least sure first, then oldest), the answered ones in the outbox, and
-   * which of the waiting ones just opened: a new card, one the settings count again, a proposal whose Start failed.
+   * After each change: the cards still waiting (least sure first, then oldest), which of them just opened (a new card,
+   * one the settings count again, a proposal whose Start failed), and the answered ones in the outbox.
    */
-  changed(waiting: readonly Waiting[], opened: readonly Waiting[]): void;
+  changed(waiting: readonly Waiting[], opened: readonly Waiting[], sending: readonly Waiting[]): void;
   /** After a counted ask leaves or learns its Claude Code session: the Earlier list, newest first. */
   earlierChanged(asks: readonly PastAsk[]): void;
 };
@@ -471,6 +471,6 @@ export class NeedsYou {
 
   private changed(opened: readonly Waiting[] = []): void {
     this.counted = this.waiting;
-    this.events.changed(this.counted, opened);
+    this.events.changed(this.counted, opened, this.sending);
   }
 }

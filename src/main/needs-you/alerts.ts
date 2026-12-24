@@ -2,7 +2,7 @@
 // No Electron import here: main injects a narrow OS adapter so Vitest drives it directly.
 
 import type { AnswerMsg, SurfaceReplyMsg } from "@moonvane/core/protocol";
-import { type Ask, aboutOf, cut, type Entry, quickSurfaceReply, wordsOf } from "../../shared/cards.js";
+import { type Ask, aboutOf, type Counted, counted, cut, quickSurfaceReply, wordsOf } from "../../shared/cards.js";
 import type { DockIcon, QuietHours, Settings } from "../../shared/settings.js";
 import type { SessionInfo } from "../sessions/sessions.js";
 import { type EntriesChange, entryKey } from "./entries.js";
@@ -61,7 +61,7 @@ export function answerFor(card: Ask, index: number): AnswerMsg | SurfaceReplyMsg
 /** One row of the menu-bar menu: an entry of Needs you, and a card's one-click answers. */
 export type TrayEntry = { id: string; label: string; card?: { sessionId: string; answers: string[] } };
 
-const trayEntry = (e: Entry, sessionName: (id: string) => string): TrayEntry => ({
+const trayEntry = (e: Counted, sessionName: (id: string) => string): TrayEntry => ({
   id: e.card.id,
   label: `${aboutOf(e, sessionName)} · ${wordsOf(e).menu}`,
   ...("sessionId" in e && { card: { sessionId: e.sessionId, answers: buttonsOf(e.card) } }),
@@ -142,7 +142,7 @@ export type AlertsHost = {
 };
 
 /** A mention or a failed build can wait for days, so neither keeps the Dock from bouncing for what comes after it. */
-const canWait = (e: Entry) => e.card.kind === "mention" || e.card.kind === "build";
+const canWait = (e: Counted) => e.card.kind === "mention" || e.card.kind === "build";
 
 /**
  * Turns what waits on you (the entries of Needs you) and session turns into OS notifications, the Dock badge and icon,
@@ -150,7 +150,8 @@ const canWait = (e: Entry) => e.card.kind === "mention" || e.card.kind === "buil
  * focuses, or the app quits.
  */
 export class Alerts {
-  private entries: readonly Entry[] = [];
+  /** What waits on you and counts. */
+  private entries: readonly Counted[] = [];
   private notices = new Map<string, NoticeHandle>();
   private working = new Set<string>();
   /** The sessions with a shell, subagent or workflow running beside their turns. */
@@ -169,7 +170,7 @@ export class Alerts {
   /** Applies a change to what Needs you lists: closes the notices of what is gone, and alerts for what is news. */
   onEntriesChanged({ entries, news, gone }: EntriesChange): void {
     const fills = this.entries.every(canWait);
-    this.entries = entries;
+    this.entries = counted(entries);
     for (const e of gone) this.closeNotice(entryKey(e));
     this.syncChrome();
     for (const [i, e] of news.entries()) if (this.alert(fills && i === 0)) this.notify(e);
@@ -267,7 +268,7 @@ export class Alerts {
   }
 
   /** Shows an entry's notification: a click opens it, and a card's buttons answer where one press can. */
-  private notify(e: Entry): void {
+  private notify(e: Counted): void {
     const { title, body } = wordsOf(e);
     const silent = this.host.readSettings().sound === "chime";
     const notice = { title, body, silent, onClick: () => this.host.jumpTo(e.card.id) };

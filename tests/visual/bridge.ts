@@ -185,7 +185,7 @@ export function withEntries(data: BridgeData): BridgeData {
     () => {},
     (id) => data.sessions.find((s) => s.id === id)?.title ?? id,
   );
-  entries.onCards(cardsOf(data.waiting), []);
+  entries.onCards(cardsOf(data.waiting), [], []);
   entries.onDiscussions(data.discussions ?? { state: "signed-out" }, []);
   entries.onBuilds(data.builds ?? { state: "signed-out" });
   entries.onSessions(data.sessions);

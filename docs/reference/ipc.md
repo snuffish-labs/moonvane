@@ -73,7 +73,7 @@ sending to the page, which listens with `on`.
 
 | Channel | Kind | Bridge | Does |
 | --- | --- | --- | --- |
-| `needs-you:get` | ask | `needsYou.onQueue(fn)` | All that waits on you, in Needs you's order (the sessions' cards, then mentions, failed builds, pushes and comments), the answers in the outbox and Settings' order, once. The answer panel asks this and nothing else about what waits. |
+| `needs-you:get` | ask | `needsYou.onQueue(fn)` | All that Needs you lists, in its order (the sessions' cards, then mentions, failed builds, questions from the chats, pushes, comments and what coordinators decided), the answers in the outbox and Settings' order, once. The answer panel asks this and nothing else about what waits. |
 | `needs-you:queue` | push | `needsYou.onQueue(fn)` | The same again after each change. |
 | `needs-you:answer` | ask | `needsYou.answer(sessionId, msg)` | Answers a card now; false when it is gone. |
 | `needs-you:hold` | ask | `needsYou.hold(sessionId, msg)` | Puts an answer in the outbox for the Undo window. |

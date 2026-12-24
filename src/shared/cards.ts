@@ -33,8 +33,25 @@ export type PushEntry = { card: { id: string; kind: "push" }; since: number | nu
 /** A reviewer's comment on a pull request of your own (plan YP8), until you open it. */
 export type CommentEntry = { card: { id: string; kind: "comment" }; since: number | null; comment: NewComment };
 
-/** One thing that waits on you: `card` says which and of what kind, `since` when it began to wait, if that is known. */
-export type Entry = Waiting | DevOpsEntry;
+/** A question Claude asked in a session's chat (plan AW2), until that session gets a message. */
+export type AskedEntry = { card: { id: string; kind: "asked" }; since: number; asked: AskedInChat };
+
+/** What a coordinator decided without you (plan CO6), until you look at its conversation. */
+export type DecidedEntry = { card: { id: string; kind: "decided" }; since: number; decided: DecidedAlone };
+
+/** One thing Needs you lists: `card` says which and of what kind, `since` when it began to wait, if that is known. */
+export type Entry = Waiting | DevOpsEntry | AskedEntry | DecidedEntry;
+
+/** The kinds that are quiet: in no count, badge, notification, menu or panel, and never what another app brings you to. */
+const QUIET = ["asked", "decided"] as const;
+type Quiet = (typeof QUIET)[number];
+
+/** An entry that counts, notifies and is in the menu bar and the answer panel. */
+export type Counted = Exclude<Entry, { card: { kind: Quiet } }>;
+
+/** The entries that count: what waits on you everywhere but in Needs you itself, which lists the quiet ones too. */
+export const counted = (entries: readonly Entry[]): Counted[] =>
+  entries.filter((e): e is Counted => !(QUIET as readonly string[]).includes(e.card.kind));
 
 /** The sessions' cards among what waits: what can be answered here, or in the session itself. */
 export const cardsOf = (entries: readonly Entry[]): Waiting[] => entries.filter((e) => "sessionId" in e);
@@ -100,10 +117,15 @@ type Subject = { [K in Ask["kind"]]: Extract<Ask, { kind: K }> } & {
   build: ExplainedBuild;
   push: WaitingPush;
   comment: NewComment;
+  asked: AskedInChat;
+  decided: DecidedAlone;
 };
 
+/** A quiet entry is in Needs you alone. */
+type WordsFor<K> = K extends Quiet ? Pick<Words, "kind" | "row"> : Words;
+
 /** Every kind of entry, and its words. */
-const WORDS: { [K in keyof Subject]: (of: Subject[K]) => Words } = {
+const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
   question: ({ questions: [first, ...more] }) => ({
     kind: "Question",
     row: first?.question ?? "Question",
@@ -176,12 +198,18 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => Words } = {
     title: `${author} commented on !${pull}`,
     body: cut(text, 200),
   }),
+  asked: ({ question }) => ({ kind: "Asked in the chat", row: `“${question}”` }),
+  decided: ({ count }) => ({ kind: "Decided without you", row: `Decided without you · ${count}` }),
 };
 
-const wordsFor = <K extends keyof Subject>(kind: K, of: Subject[K]): Words => WORDS[kind](of);
+const wordsFor = <K extends keyof Subject>(kind: K, of: Subject[K]): WordsFor<K> => WORDS[kind](of);
 
 /** An entry's words, from the one table of them. */
-export function wordsOf(entry: Entry): Words {
+export function wordsOf(entry: Counted): Words;
+export function wordsOf(entry: Entry): Pick<Words, "kind" | "row">;
+export function wordsOf(entry: Entry): Pick<Words, "kind" | "row"> {
+  if ("asked" in entry) return wordsFor("asked", entry.asked);
+  if ("decided" in entry) return wordsFor("decided", entry.decided);
   if ("mention" in entry) return wordsFor("mention", entry.mention);
   if ("build" in entry) return wordsFor("build", entry.build);
   if ("push" in entry) return wordsFor("push", entry.push);
@@ -200,8 +228,12 @@ export function itemOf(entry: DevOpsEntry): string {
 }
 
 /** What an entry is about, as its row says it: the session it waits in, or what it names in Azure DevOps. */
-export const aboutOf = (entry: Entry, sessionName: (sessionId: string) => string): string =>
-  "sessionId" in entry ? sessionName(entry.sessionId) : itemOf(entry);
+export function aboutOf(entry: Entry, sessionName: (sessionId: string) => string): string {
+  if ("sessionId" in entry) return sessionName(entry.sessionId);
+  if ("asked" in entry) return sessionName(entry.asked.sessionId);
+  if ("decided" in entry) return sessionName(entry.decided.sessionId);
+  return itemOf(entry);
+}
 
 /** A card's one line when it is folded, and in Needs you's Earlier list. */
 export const summaryOf = (card: Ask): string => wordsFor(card.kind, card).row;
@@ -241,6 +273,21 @@ export const buildWords = ({ cause, pipeline }: ExplainedBuild): string =>
 
 /** A question Claude asked as plain text in a session's chat, which waits for a message to that session (decision 0064). */
 export type AskedInChat = ChatAsk & { sessionId: string };
+
+export const askedEntry = (asked: AskedInChat): AskedEntry => ({
+  card: { id: `asked:${asked.sessionId}/${asked.at}`, kind: "asked" },
+  since: asked.at,
+  asked,
+});
+
+/** How many messages a coordinator sent without asking you since you last looked at its conversation, and when the last went. */
+export type DecidedAlone = { sessionId: string; count: number; at: number };
+
+export const decidedEntry = (decided: DecidedAlone): DecidedEntry => ({
+  card: { id: `decided:${decided.sessionId}`, kind: "decided" },
+  since: decided.at,
+  decided,
+});
 
 /** What a session asks in its chat, and once its coordinator left that to you, what the coordinator says of it. */
 export type ChatAsk = ChatQuestion & { passedOn?: PassedOn };

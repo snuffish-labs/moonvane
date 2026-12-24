@@ -1,6 +1,6 @@
 import type { CardAnswer } from "@moonvane/core/protocol";
 import { useRef, useState } from "react";
-import { cardsOf, type Entry, itemOf, quickSurfaceReply, type Waiting, wordsOf } from "../../shared/cards.js";
+import { type Counted, cardsOf, itemOf, quickSurfaceReply, type Waiting, wordsOf } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { Choices } from "../../ui/components/Choices.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
@@ -56,8 +56,8 @@ function PanelBody({
  * when multiple cards wait, a row for whatever else waits, and a way into the window.
  */
 export function Panel(props: {
-  /** All that waits on you, in Needs you's order. */
-  waiting: readonly Entry[];
+  /** What waits on you and counts, in Needs you's order. */
+  waiting: readonly Counted[];
   /** Session name and folder for a card so approvals and questions never ask blindly. */
   sessionOf?: (sessionId: string) => PanelSession | undefined;
   /** Sends the answer or surface reply; resolves false when it didn't land, so it can be answered again. */

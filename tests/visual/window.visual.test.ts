@@ -2740,7 +2740,7 @@ describe("Look at what a coordinator decided (CO6)", () => {
     });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.addInitScript(installBridge, decidedInTurn(turn));
+    await page.addInitScript(installBridge, withEntries(decidedInTurn(turn)));
     await page.goto(url);
     await windowReady(page);
     const log = page.locator(".kd-chat:visible");

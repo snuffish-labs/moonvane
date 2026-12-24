@@ -11,16 +11,16 @@ import "../chat/proposal.css";
 import "./panel-page.css";
 import "./panel.css";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
-import type { Entry } from "../../shared/cards.js";
+import { counted, type Entry } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
 import { nameOf, shortPath } from "../window/sessions.js";
 import { Panel } from "./Panel.js";
 
 function App() {
-  const [waiting, setWaiting] = useState<readonly Entry[]>([]);
+  const [queue, setQueue] = useState<readonly Entry[]>([]);
   const [sessions, setSessions] = useState<readonly SessionInfo[]>([]);
   const [problem, setProblem] = useState("");
-  useEffect(() => bridge().needsYou.onQueue(setWaiting), []);
+  useEffect(() => bridge().needsYou.onQueue(setQueue), []);
   useEffect(() => bridge().sessions(setSessions), []);
   const sessionOf = (id: string) => {
     const info = sessions.find((s) => s.id === id);
@@ -28,7 +28,7 @@ function App() {
   };
   return (
     <Panel
-      waiting={waiting}
+      waiting={counted(queue)}
       sessionOf={sessionOf}
       // The window isn't there to undo in, so the answer leaves now, as a notification's does.
       answer={(item, answer) =>

@@ -832,7 +832,7 @@ const entries = new Entries(
 
 const needsYou = new NeedsYou(
   {
-    changed: (waiting, opened) => entries.onCards(waiting, opened),
+    changed: (...cards) => entries.onCards(...cards),
     earlierChanged: (asks) => win?.webContents.send(NEEDS_YOU_EARLIER, asks),
   },
   (sessionId, msg) =>
