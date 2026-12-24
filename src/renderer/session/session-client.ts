@@ -350,6 +350,8 @@ export class SessionClient {
   open(): void {
     this.teardown();
     this.closed = false;
+    // Its process may be a new one, with a thread of its own that what is sent from now on is meant for.
+    this.thread = null;
     this.delay = MIN_RECONNECT_MS;
     this.connect();
   }
@@ -357,7 +359,10 @@ export class SessionClient {
   close(): void {
     this.closed = true;
     this.teardown();
-    if (this.snap.state.connected) this.patchState({ connected: false });
+    // Its process ended with whatever turn it ran, whose end nobody tells any more.
+    this.running = false;
+    const { connected, busy } = this.snap.state;
+    if (connected || busy) this.patchState({ connected: false, busy: false });
   }
 
   /** Sends what the user just did, which also puts away the error the view shows. */

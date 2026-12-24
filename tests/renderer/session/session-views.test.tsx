@@ -106,9 +106,10 @@ const { SessionViews } = await import("../../../src/renderer/session/session-vie
 const flush = async () => {
   await Promise.all([
     import("../../../src/renderer/session/mount-session-view.js"),
-    import("../../../src/renderer/chat/ChatColumn.js"),
+    import("../../../src/renderer/session/SessionChat.js"),
     import("../../../src/renderer/window/Starting.js"),
     import("../../../src/renderer/coordinator/CoordinatorChat.js"),
+    import("../../../src/renderer/coordinator/Overview.js"),
   ]);
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 };
@@ -263,6 +264,25 @@ describe("SessionViews", () => {
     ]);
     await views.sendFirst("1", "Thanks");
     expect(sent).toHaveLength(3);
+  });
+
+  it("starts a session that stopped again, and sends what you wrote to it once it runs", async () => {
+    const restart = vi.fn(async () => undefined);
+    vi.stubGlobal("moonvane", { restart });
+    const views = new SessionViews();
+    views.sync([info("1", "stopped")]);
+    await views.startAgain("1");
+    // Main lists it as starting before it answers.
+    views.sync([info("1", "starting")]);
+    const wrote = views.startAgain("1", { text: "Go on", images: [] });
+    await vi.waitFor(() => expect(restart).toHaveBeenCalledTimes(2));
+    views.sync([info("1", "running")]);
+    await wrote;
+    expect(restart).toHaveBeenCalledWith("1");
+    expect(sent).toEqual([{ id: "1", type: "send", text: "Go on" }]);
+    restart.mockRejectedValueOnce(new Error("Session 1 is still starting"));
+    await expect(views.startAgain("1", { text: "Hello", images: [] })).rejects.toThrow("still starting");
+    expect(sent).toHaveLength(1);
   });
 
   it("sends a first message behind the turn a session is in the middle of", async () => {

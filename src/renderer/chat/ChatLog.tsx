@@ -15,6 +15,7 @@ import { Missed } from "./Missed.js";
 import { useBecomesSpark } from "./moon.js";
 import { useTurnEnd } from "./motion.js";
 import { ProposedSessions } from "./Proposal.js";
+import { type Stopped, StoppedBand } from "./Stopped.js";
 import { saidBy } from "./said.js";
 import { TurnState, type TurnWords } from "./TurnState.js";
 import {
@@ -135,7 +136,13 @@ export interface ChatLogProps {
   rest?: ((endedAt: number) => TurnWords) | undefined;
   /** What MoonVane draws under the newest turn, on Claude's side, while none runs. */
   under?: ReactNode;
+  /** The session stopped; undefined while it can go on. */
+  ended?: Stopped | undefined;
 }
+
+/** Whether what stopped the session also cut its newest turn short, so that the turn says so. */
+const cutShort = (turn: Turn | undefined, ended: Stopped | undefined): boolean =>
+  ended !== undefined && turn?.info?.end === "error" && [undefined, ended.error].includes(turn.info.error);
 
 /**
  * The conversation in two sides, a row per turn, oldest first: your words and how the turn goes on the left, what
@@ -208,6 +215,7 @@ export function ChatLog(props: ChatLogProps) {
 
   // The newest turn once none runs.
   const settled = busy ? undefined : newest;
+  const cut = cutShort(settled, props.ended) ? props.ended : undefined;
   /** The session stopped after an older turn, and you started it again before the next. */
   const againAfter = (t: Turn) => {
     const next = turns[turns.indexOf(t) + 1]?.user;
@@ -218,7 +226,11 @@ export function ChatLog(props: ChatLogProps) {
     <>
       {working && t === live && <Working since={t.info?.startedAt ?? busySince} onStop={props.onStop} />}
       {props.waiting && t === live && <WaitsForYou {...props.waiting} />}
-      {t.info && <Ending info={t.info} rest={t === settled ? props.rest : undefined} />}
+      {t === settled && cut ? (
+        <TurnState ring="error" title="Ended with an error" detail={cut.when} />
+      ) : (
+        t.info && <Ending info={t.info} rest={t === settled ? props.rest : undefined} />
+      )}
     </>
   );
 
@@ -239,13 +251,17 @@ export function ChatLog(props: ChatLogProps) {
           {(isRunning || claudes.length > 0 || endedEarly(t)) && <h3 className="kd-sr-only">Claude</h3>}
           {isRunning && <Now messages={messages} results={results} />}
           {result && <ResultLine source={result.source} />}
-          <EndedEarly
-            turn={t}
-            results={results}
-            newest={t === newest}
-            again={againAfter(t)}
-            onRewind={props.onRewind}
-          />
+          {t === settled && cut ? (
+            <StoppedBand {...cut} />
+          ) : (
+            <EndedEarly
+              turn={t}
+              results={results}
+              newest={t === newest}
+              again={againAfter(t)}
+              onRewind={props.onRewind}
+            />
+          )}
           {claudes.length > 0 && (
             <ClaudeTurn
               messages={claudes}
@@ -296,7 +312,10 @@ export function ChatLog(props: ChatLogProps) {
         {/* Its own row, so a card keeps what is typed in it when a new turn starts above. */}
         <div className="kd-turn kd-turn-tail">
           <div className="kd-turn-mine" />
-          <div className="kd-turn-claude">{props.cards}</div>
+          <div className="kd-turn-claude">
+            {props.ended && !cut && <StoppedBand {...props.ended} />}
+            {props.cards}
+          </div>
         </div>
         <div ref={place.end} />
       </div>

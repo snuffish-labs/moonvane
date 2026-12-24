@@ -230,6 +230,8 @@ function droppedPath(folder: File, notice: (message: string) => void): string | 
 function connection(shown: SessionSnapshot | undefined): string | null {
   // A review goes on without its session, and says itself when that has stopped.
   if (!shown || shown.connected || shown.info.pull) return null;
+  // Nothing connects to one that stopped, which the status bar says as its row does.
+  if (shown.info.stoppedAt !== undefined) return null;
   return shown.unreachable ? "Can't reach the session" : "Connecting…";
 }
 

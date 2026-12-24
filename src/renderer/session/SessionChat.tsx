@@ -1,0 +1,133 @@
+// A session's chat once the session has stopped (plan CO11): what main says of its end goes into the conversation, and
+// both Start it again and a message start it again.
+
+import { TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import type { UIMessage } from "@tanstack/ai";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { SessionInfo } from "../../main/sessions/sessions.js";
+import { ChatColumn, type ChatColumnProps } from "../chat/ChatColumn.js";
+import { coordinatorStopped } from "../chat/Stopped.js";
+import { clockTime } from "../clock.js";
+import { errorText } from "../window/actions.js";
+import { counted } from "../window/sessions.js";
+import type { First, SessionViews } from "./session-views.js";
+
+export type StoppableViews = Pick<SessionViews, "subscribe" | "getSnapshot" | "startAgain">;
+
+const infoOf = (m: UIMessage | undefined) => m?.metadata?.[TURN_FLAG] as TurnInfo | undefined;
+
+/** The messages with the turn that still ran when the process ended cut short then: its own end never came. */
+function cutAt(messages: readonly UIMessage[], at: number): readonly UIMessage[] {
+  const last = messages.findLastIndex((m) => infoOf(m) !== undefined);
+  const info = infoOf(messages[last]);
+  if (!info || info.endedAt !== undefined) return messages;
+  const cut = { ...info, endedAt: at, end: "error" } satisfies TurnInfo;
+  return messages.map((m, i) => (i === last ? { ...m, metadata: { ...m.metadata, [TURN_FLAG]: cut } } : m));
+}
+
+/** `The session's process ended.` */
+function titleOf(info: SessionInfo, gone: boolean, turn: TurnInfo | undefined): string {
+  const { error, exitCode, state, coordinator } = info;
+  const it = coordinator ? "The coordinator" : "The session";
+  if (error === undefined) return `You stopped ${it.toLowerCase()}.`;
+  if (state === "stopped" && exitCode === undefined) return `${it} didn't start.`;
+  if (!coordinator) return "The session's process ended.";
+  return gone ? "The coordinator stopped. Its process ended." : coordinatorStopped({ error, tries: turn?.tries });
+}
+
+/** `Your files are as Claude left them: 3 files not committed in lanes/42-export.`; "" for a session that changes none. */
+function filesLeft({ workLeft, branch, readOnly }: SessionInfo): string {
+  if (readOnly) return "";
+  const left = workLeft?.files ? `: ${counted(workLeft.files, "file")} not committed` : "";
+  return `Your files are as Claude left them${left}${left && branch ? ` in ${branch.name}` : ""}.`;
+}
+
+/**
+ * Starts a session again, with what you wrote to it if you did; true once it runs. `failed` says why it couldn't, until
+ * that session runs after all.
+ */
+export function useStartAgain(views: StoppableViews) {
+  const [failed, setFailed] = useState<{ id: string; why: string } | null>(null);
+  const [starting, setStarting] = useState(false);
+  const start = useCallback(
+    async (id: string, first?: First): Promise<boolean> => {
+      setFailed(null);
+      setStarting(true);
+      try {
+        await views.startAgain(id, first);
+        return true;
+      } catch (err) {
+        setFailed({ id, why: errorText(err) });
+        return false;
+      } finally {
+        setStarting(false);
+      }
+    },
+    [views],
+  );
+  const goesOn = useSyncExternalStore(views.subscribe, () => {
+    const info = views.getSnapshot().find((s) => s.info.id === failed?.id)?.info;
+    return !info || (info.state === "running" && info.stoppedAt === undefined);
+  });
+  useEffect(() => {
+    if (failed && goesOn) setFailed(null);
+  }, [failed, goesOn]);
+  return { failed: failed?.why ?? null, starting, start };
+}
+
+/**
+ * The chat of session `id` as it is while the session is stopped: no card waits, whatever its process said last, the
+ * turn it ran was cut short, and a message starts it again. `next` is what the band says after why it stopped.
+ */
+export function useStopped(views: StoppableViews, id: string, chat: ChatColumnProps, next?: string): ChatColumnProps {
+  const { failed, starting, start } = useStartAgain(views);
+  const getInfo = () => views.getSnapshot().find((s) => s.info.id === id)?.info;
+  const info = useSyncExternalStore(views.subscribe, getInfo);
+  const at = info?.stoppedAt;
+  // A coordinator whose request failed still has its process.
+  const gone = info !== undefined && (info.state !== "running" || (at !== undefined && chat.stopped));
+  const messages = useMemo(
+    () => (gone && at !== undefined ? cutAt(chat.messages, at) : chat.messages),
+    [gone, at, chat.messages],
+  );
+  const onStart = useCallback(() => void start(id), [start, id]);
+  if (!info || (info.state === "running" && at === undefined)) return chat;
+  // The band says why a start failed.
+  const errors = [...chat.errors, ...(failed !== null && failed !== info.error ? [failed] : [])];
+  const quiet = gone ? { messages, cards: [], rewind: undefined } : {};
+  if (at === undefined) return { ...chat, ...quiet, errors };
+  const when = clockTime(at, Date.now());
+  const turns = info.turns ? `, after ${counted(info.turns, "turn")}` : "";
+  return {
+    ...chat,
+    ...quiet,
+    errors,
+    ended: {
+      title: titleOf(info, gone, infoOf(messages.findLast((m) => infoOf(m) !== undefined))),
+      error: info.error ?? "",
+      next: next ?? filesLeft(info),
+      when: info.coordinator ? when : `${when}${turns}`,
+      onStart,
+      keys: chat.visible,
+    },
+    ...(gone && {
+      // Until it is known whether what you wrote went, nothing new goes in the box.
+      live: !starting,
+      send: (text: string) => {
+        const { attachments, removeAttachment, setDraft } = chat;
+        setDraft("");
+        const images = attachments.map(({ mimeType, data }) => ({ mimeType, data }));
+        void start(id, { text, images }).then((went) => {
+          // What you wrote stays yours until it went.
+          if (!went) setDraft(text);
+          else for (const a of attachments) removeAttachment(a.id);
+        });
+      },
+    }),
+  };
+}
+
+/** An ordinary session's chat. */
+export function SessionChat({ views, id, ...chat }: ChatColumnProps & { views: StoppableViews; id: string }) {
+  return <ChatColumn {...useStopped(views, id, chat)} />;
+}

@@ -180,6 +180,8 @@ export class SessionHub {
   private held: (() => void)[] = [];
   /** What MoonVane says next, once nothing runs. */
   private unsaid: { text: string; by: SaidBy }[] = [];
+  /** The `! <cmd>` the user sent while the turn of what MoonVane said ran: it runs after that turn. */
+  private nextCommand: (() => void) | null = null;
   /** The user message of the last turn that isn't the user's. */
   private saidTurn: string | null = null;
   private subagentCalls = new Map<string, string>();
@@ -652,6 +654,11 @@ export class SessionHub {
       client.send({ type: "error", message: AGENT_STOPPED });
       return;
     }
+    if (this.openTurns[0] !== undefined && this.openTurns[0] === this.saidTurn) {
+      // MoonVane was first, such as after a restart: the window sent it without knowing of that turn.
+      this.nextCommand = () => this.handleBash(client, msg);
+      return;
+    }
     if (this.busy) {
       client.send({ type: "error", message: "Wait for Claude to finish, or stop the turn, before running a command." });
       return;
@@ -722,14 +729,25 @@ export class SessionHub {
   /** Earlier, Claude Code would take it into the running turn, and the rest of that turn would stand under it. */
   private sayNext(): void {
     if (this.stopped || this.agent?.isClosed) {
+      this.runNextCommand();
       for (const { by } of this.unsaid.splice(0)) {
         this.notice(`Claude didn't get a message from ${writerOf(by)}. ${AGENT_STOPPED}`);
       }
       return;
     }
     if (!this.agent || this.busy || this.openTurns.length > 0) return;
+    if (this.nextCommand) {
+      this.runNextCommand();
+      return;
+    }
     const next = this.unsaid.shift();
     if (next) this.submit(next.text, undefined, [], next.by);
+  }
+
+  private runNextCommand(): void {
+    const run = this.nextCommand;
+    this.nextCommand = null;
+    run?.();
   }
 
   submit(text: string, runId?: string, images: ImageInput[] = [], by?: SaidBy): void {

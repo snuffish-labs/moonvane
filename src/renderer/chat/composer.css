@@ -111,11 +111,6 @@
 .kd-composer-frame[data-shell]:has(.kd-composer-box:focus) {
   outline: var(--focus-width) solid var(--waiting);
 }
-.kd-composer-frame[data-stopped="true"] {
-  padding: var(--space-2) var(--space-4);
-  border-color: var(--line-frame);
-  background: none;
-}
 .kd-composer-frame[data-line] {
   flex-direction: row;
   align-items: flex-end;
@@ -128,10 +123,6 @@
 }
 .kd-composer-frame[data-line] .kd-composer-hint {
   display: none;
-}
-.kd-composer-stopped {
-  margin: 0;
-  font: 400 var(--text-md) / var(--leading-base) var(--font-ui);
 }
 .kd-composer-row {
   display: flex;
