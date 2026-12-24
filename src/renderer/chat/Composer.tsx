@@ -110,6 +110,10 @@ interface ComposerProps {
   placeholder?: string | undefined;
   /** Stands in the hints' place, beside Send: home's folder, mode and model. */
   tools?: ReactNode;
+  /** What Send is called where it does something else, as home's Open on claude.ai. */
+  send?: string | undefined;
+  /** Under the tools: what Send will do where that needs saying. */
+  note?: ReactNode;
   /** Something waits on the user over the box: it goes to one line, without its hints. */
   oneLine: boolean;
   /** Why an image or a request didn't go through, over the box. */
@@ -420,13 +424,14 @@ export function Composer(props: ComposerProps) {
         <Foot
           tools={props.tools}
           hint={<Hint shell={shell} bare={bare} />}
-          send={shell ? "Run" : "Send"}
+          send={shell ? "Run" : (props.send ?? "Send")}
           disabled={!sendable}
           onSend={() => {
             send();
             box.current?.focus();
           }}
         />
+        {props.note && <div className="kd-composer-note">{props.note}</div>}
       </div>
     </div>
   );

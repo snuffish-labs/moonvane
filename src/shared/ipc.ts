@@ -524,6 +524,11 @@ export type MoonVaneBridge = {
   folderOf(id: string): Promise<SessionFolder>;
   /** The same of `cwd`, a folder main handed out, for home before there is a session in it. */
   folderAt(cwd: string): Promise<SessionFolder>;
+  /**
+   * Run in cloud: opens claude.ai in the browser with `task` and the repository of `cwd` filled in, for the user to
+   * send there (decision 1546). Rejects with why the folder can't go to the cloud.
+   */
+  openCloud(cwd: string, task: string): Promise<void>;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */

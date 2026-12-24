@@ -554,6 +554,36 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("session:folder", "1")).toMatchObject({ branch: "main", uncommitted: 0, files: [] });
   });
 
+  it("opens claude.ai with the task and the folder's own repository, and refuses a folder that can't go", async () => {
+    const h = createHarness();
+    execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
+    execFileSync("git", ["-C", h.repoA, "remote", "add", "origin", "git@github.com:acme/shop-web.git"]);
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({
+      cloud: { repository: "acme/shop-web", from: null },
+    });
+    await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export & tests" });
+    expect(h.openExternal).toHaveBeenCalledExactlyOnceWith(
+      "https://claude.ai/code?prompt=Add+a+CSV+export+%26+tests&repositories=acme%2Fshop-web",
+    );
+
+    await expect(h.invoke("cloud:open", { cwd: h.repoA, task: "  " })).rejects.toThrow("A cloud session needs a task");
+    await expect(h.invoke("cloud:open", { cwd: tempDir("unknown-"), task: "Look" })).rejects.toThrow(
+      /isn't a folder you picked/,
+    );
+    execFileSync("git", [
+      "-C",
+      h.repoA,
+      "remote",
+      "set-url",
+      "origin",
+      "https://dev.azure.com/contoso/shop/_git/shop-api",
+    ]);
+    await expect(h.invoke("cloud:open", { cwd: h.repoA, task: "Look" })).rejects.toThrow(
+      "claude.ai clones only from GitHub, and its origin is dev.azure.com/contoso/shop/_git/shop-api.",
+    );
+    expect(h.openExternal).toHaveBeenCalledTimes(1);
+  });
+
   it("says where a listed session works", async () => {
     const h = createHarness();
     execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
@@ -637,7 +667,10 @@ describe("serveSessions IPC handlers", () => {
       earlier: 0,
       last: null,
     });
-    expect(await h.invoke("folders:read", h.repoB)).toEqual(await h.invoke("session:folder", "1"));
+    expect(await h.invoke("folders:read", h.repoB)).toEqual({
+      ...((await h.invoke("session:folder", "1")) as object),
+      cloud: { refused: "claude.ai clones from GitHub, and this folder isn't a git repository." },
+    });
     await expect(h.invoke("folders:read", tempDir("unknown-"))).rejects.toThrow(/isn't a folder you picked/);
     await expect(h.invoke("session:folder", "9")).rejects.toThrow("No session 9");
     await expect(h.invoke("session:folder", 1)).rejects.toThrow(/must be a string/);

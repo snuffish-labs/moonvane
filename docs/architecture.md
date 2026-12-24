@@ -96,6 +96,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Feedback.** `src/main/feedback/feedback.ts`, `src/main/feedback/feedback-issue.ts`, `src/renderer/feedback`. Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback)
 
+- **Cloud sessions.** `src/main/cloud/cloud-start.ts`. What Run in cloud needs of a folder, and the link that opens claude.ai with a task. [The window](#the-window)
+
 - **App IPC.** `src/main/pulls/main-pulls.ts` (`servePulls`, `serveDevOps`, `serveClaudeAccount`, `serveUsage`, `serveErrors`, `serveFeedback`, `serveNeedsYou`, `serveSettings`). Main-process IPC handlers and edge payload checks for pull requests, Azure DevOps and Claude accounts, usage, error banners, feedback, Needs you and Settings. [Azure DevOps](#azure-devops)
 
 - **Surface DSL.** `packages/dsl` (`@moonvane/dsl`). Indentation-based DSL lexer, parser, typed AST, schema validator, patch engine and reply serializer. [Core and features](#core-and-features)
@@ -694,6 +696,14 @@ Nothing in a window reaches the network, by any way a page has (`NO_NETWORK` in 
 spelling dictionaries it downloads itself, and WebRTC sends no UDP. What MoonVane asks of the internet, main asks with
 Node's `fetch`; never Electron's `net` or a page.
 `backgroundThrottling` is off, so the page's timers and ports keep full speed while hidden.
+
+**Run in cloud.** Home's switch sends work to a cloud session, one that claude.ai runs on a clone from GitHub
+([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). `folders:read` answers with what
+`readCloudStart` in `src/main/cloud/cloud-start.ts` finds in the folder: the repository's `owner/name` when `origin` is
+on GitHub, the default branch as the clone last saw it and how many commits here that branch doesn't have, or the
+sentence that says why the folder can't go. Send then asks `cloud:open` with the folder and the task. Main reads the
+folder again, so the page never names the repository, builds the documented `claude.ai/code` link with the task and the
+repository, and opens it in the browser. MoonVane reads no claude.ai login and calls no claude.ai address itself.
 
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
 `VC_CLAUDE`, `~/.local/bin/claude`, then `PATH`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.

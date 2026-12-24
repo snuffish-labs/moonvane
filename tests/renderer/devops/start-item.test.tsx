@@ -123,6 +123,7 @@ function Held(props: { from: ItemDraft; onStart: () => Promise<void>; pickFolder
         {...{ mac: false, lastFolder: null, now: 0, defaultModel: null, covered: false, recent, draft }}
         readFolder={async () => ({ branch: "main", uncommitted: 0, files: [], earlier: 0, last: null })}
         openPlans={async () => []}
+        onOpenCloud={none}
         onRunPlan={none}
         onNewPlan={() => undefined}
         onReview={none}

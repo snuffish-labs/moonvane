@@ -55,7 +55,8 @@ sending to the page, which listens with `on`.
 | `session:connect` | tell | `connect(id)` | Asks for a message port to a session's process. |
 | `session:port` | push | none | The port `session:connect` asked for, or none when main refused. The preload posts it to the page. |
 | `folders:pick` | ask | `pickFolder()` | The system's folder picker. |
-| `folders:read` | ask | `folderAt(cwd)` | What home shows of a folder before a session runs there, as `session:folder` answers, and the repository's name when that has a coordinator. Refuses a folder that wasn't picked, dropped or worked in. |
+| `folders:read` | ask | `folderAt(cwd)` | What home shows of a folder before a session runs there, as `session:folder` answers, the repository's name when that has a coordinator, and whether Run in cloud can start from it. Refuses a folder that wasn't picked, dropped or worked in. |
+| `cloud:open` | ask | `openCloud(cwd, task)` | Run in cloud: opens claude.ai in the browser with the task and the folder's repository on GitHub filled in. Main reads the repository itself, and refuses a folder that wasn't picked, dropped or worked in, or whose origin isn't on GitHub. |
 | `folders:recent` | ask | `recentFolders()` | Folders Claude Code worked in, newest first. |
 | `folders:dropped` | tell | `pathOf(file)` | The folder the user dropped, as the preload hands the page its path, so main knows it. |
 | `setup:checks` | ask | `onSetupChecks(fn, onError)` | Home's setup checks, once. |

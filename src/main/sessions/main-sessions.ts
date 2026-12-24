@@ -26,6 +26,7 @@ import type { OpenAt } from "../../shared/settings.js";
 import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
+import { cloudLink, readCloudStart } from "../cloud/cloud-start.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
 import type { CoordinatorLimits } from "../coordinator/limits.js";
@@ -91,6 +92,7 @@ const FOLDERS_PICK = "folders:pick";
 const FOLDERS_RECENT = "folders:recent";
 const FOLDERS_DROPPED = "folders:dropped";
 const FOLDERS_READ = "folders:read";
+const CLOUD_OPEN = "cloud:open";
 const SETUP_CHECKS = "setup:checks";
 const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
@@ -594,7 +596,16 @@ export function serveSessions<
     const folder = knownFolders.check(cwd, home);
     const read = await readAt(folder);
     const coordinator = coordinators.of(folder);
-    return coordinator ? { ...read, coordinator: basename(coordinator.cwd) } : read;
+    const cloud = await readCloudStart(folder);
+    return { ...read, cloud, ...(coordinator ? { coordinator: basename(coordinator.cwd) } : {}) };
+  });
+  handle(CLOUD_OPEN, async (arg) => {
+    const { cwd, task } = recordOf(arg);
+    if (typeof task !== "string" || task.trim() === "") throw new Error("A cloud session needs a task");
+    // Read again here, so the page can't have claude.ai opened on a repository of its own choosing.
+    const cloud = await readCloudStart(knownFolders.check(cwd, home));
+    if ("refused" in cloud) throw new Error(cloud.refused);
+    await openExternal(cloudLink(cloud.repository, task));
   });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id, goesOn) => {

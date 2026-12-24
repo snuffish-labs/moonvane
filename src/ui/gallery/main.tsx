@@ -382,6 +382,7 @@ function GalleryHome() {
       pickFolder={async () => null}
       readFolder={readGalleryFolder}
       onStart={async () => undefined}
+      onOpenCloud={async () => undefined}
       openPlans={async () => []}
       onRunPlan={async () => undefined}
       onNewPlan={() => undefined}

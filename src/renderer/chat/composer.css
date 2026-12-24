@@ -169,6 +169,21 @@
   justify-content: space-between;
   gap: var(--space-3);
 }
+.kd-composer-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-base);
+}
+.kd-composer-note p {
+  margin: 0;
+}
+.kd-composer-note [data-tone="waiting"] {
+  color: var(--waiting);
+}
 .kd-composer-hint {
   display: flex;
   flex-wrap: wrap;

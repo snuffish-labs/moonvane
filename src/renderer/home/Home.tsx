@@ -4,6 +4,7 @@
 import type { ImageInput, PermissionMode, RecentFolder } from "@moonvane/core/protocol";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, lazy, type RefObject, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import type { CloudRepository, CloudStart } from "../../main/cloud/cloud-start.js";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import type { SessionFolder } from "../../main/sessions/session-folder.js";
 import { Button } from "../../ui/components/Button.js";
@@ -44,6 +45,7 @@ export function useHomeDraft() {
   const [mode, setMode] = useState<PermissionMode | null>(null);
   const [model, setModel] = useState<string | null>(null);
   const [coordinate, setCoordinate] = useState(false);
+  const [cloud, setCloud] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   /** The work item or failed build the session is for, with what Claude gets to read of it (plan DO10). */
@@ -59,6 +61,7 @@ export function useHomeDraft() {
     setMode(null);
     setModel(null);
     setCoordinate(false);
+    setCloud(false);
     setFrom(null);
     restore([]);
   }, [restore]);
@@ -82,7 +85,7 @@ export function useHomeDraft() {
   };
   return {
     ...{ folder, setFolder, message, setMessage, mode, setMode, model, setModel, error, setError },
-    ...{ coordinate, setCoordinate },
+    ...{ coordinate, setCoordinate, cloud, setCloud },
     ...{
       starting,
       setStarting,
@@ -129,6 +132,11 @@ export type HomeProps = {
   onRunPlan: (at: StartIn, first: FirstMessage, file: string | null) => Promise<void>;
   /** New plan: the sheet to make one in for this folder, from `goal`, the message; `first` goes with its phase 1. */
   onNewPlan: (at: StartIn, first: FirstMessage, goal: string) => void;
+  /**
+   * Run in cloud (decision 1546): opens claude.ai with `task` and the repository of `cwd` filled in
+   * (`moonvane.openCloud()`); a rejection is shown over the box, which keeps the message.
+   */
+  onOpenCloud: (cwd: string, task: string) => Promise<void>;
   /** The folder's plans with a phase left to do (`moonvane.plan.open()`). */
   openPlans: (cwd: string) => Promise<OpenPlan[]>;
   /** Review on the uncommitted files: a session of its own, opened on its Review tab. */
@@ -267,6 +275,70 @@ function Picks({ draft, defaultModel }: Pick<HomeProps, "draft" | "defaultModel"
   );
 }
 
+const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** Where a cloud session runs, in place of the folder's path. */
+const cloudPlace = ({ repository, from }: CloudRepository) =>
+  `github.com/${repository}${from ? ` at ${from.branch}` : ""} · runs on claude.ai`;
+
+/** The folder as a place a cloud session can start from; null while it is read and where claude.ai can't clone it. */
+const cloudOf = (start: CloudStart | undefined) => (start && !("refused" in start) ? start : null);
+
+/**
+ * Under the tools: why Run in cloud is off for the folder, or, while it is on, what Send does and what of the folder
+ * the cloud session won't have. Null with nothing to say.
+ */
+function cloudNote(start: CloudStart | undefined, on: boolean, uncommitted: number) {
+  if (start && "refused" in start)
+    return <p>Run in cloud isn’t for this folder: {start.refused} It runs on this computer.</p>;
+  if (!start || !on) return null;
+  const { from } = start;
+  const here = [
+    from && from.ahead > 0 && counted(from.ahead, "commit"),
+    uncommitted > 0 && counted(uncommitted, "uncommitted file"),
+  ].filter((part) => !!part);
+  return (
+    <>
+      <p>
+        Opens claude.ai with this task filled in, and you press send there. It starts from{" "}
+        {from ? `${from.branch} on GitHub.` : "the repository’s default branch on GitHub."}
+      </p>
+      {here.length > 0 && (
+        <p data-tone="waiting">
+          {here.join(" and ")} here {from ? `aren’t in ${from.branch} on GitHub` : "aren’t on GitHub"}, so the cloud
+          session won’t have them.
+        </p>
+      )}
+      {!from && <p>This clone doesn’t know the default branch, so MoonVane can’t say which commits here it lacks.</p>}
+    </>
+  );
+}
+
+/** Why what is written can't go to a cloud session as it is; null when it can. */
+const cloudRefusal = (command: string | null, images: number) =>
+  command !== null
+    ? "A cloud session takes a task, not a command. Turn Run in cloud off to run this here."
+    : // The link to claude.ai carries text alone.
+      images > 0
+      ? "A cloud session starts from text alone. Remove the images, or turn Run in cloud off."
+      : null;
+
+/**
+ * What Run in cloud changes on home: `start` while the switch is on and the folder can go, with the place line and
+ * Send's name for it; `can` and the note also while it is off.
+ */
+function homeCloud(folder: SessionFolder | null, on: boolean) {
+  const can = cloudOf(folder?.cloud);
+  const start = on ? can : null;
+  return {
+    start,
+    can: can !== null,
+    place: start ? cloudPlace(start) : undefined,
+    send: start ? "Open on claude.ai" : undefined,
+    note: cloudNote(folder?.cloud, start !== null, folder?.uncommitted ?? 0),
+  };
+}
+
 /** The one screen that starts a session. The window shows it whenever no session is, and on ⌘N. */
 export function Home(props: HomeProps) {
   const { mac, draft, recent, covered, readFolder } = props;
@@ -278,6 +350,8 @@ export function Home(props: HomeProps) {
     [folder, readFolder],
   );
   const { state, error } = useSessionFolder(read, folder !== null, true);
+  // The switch stays as it was set while another folder is read, and counts only where the folder can go.
+  const cloud = homeCloud(state, draft.cloud);
   const folderButton = useRef<HTMLButtonElement>(null);
 
   const pick = (path: string) => {
@@ -312,7 +386,13 @@ export function Home(props: HomeProps) {
     text: messageWith(draft.message.trim(), command === null ? parts : []),
     images: pictures(),
   });
+  const openCloud = () => {
+    const refusal = cloudRefusal(command, images.attachments.length);
+    if (refusal) return setError(refusal);
+    void run((at) => props.onOpenCloud(at.cwd, first().text));
+  };
   const send = () => {
+    if (cloud.start) return openCloud();
     // It may be in the middle of an answer, when the shell takes no line.
     if (draft.coordinate && command !== null)
       return setError("A coordinator takes a message, not a command. Turn Coordinate off to run this in a session.");
@@ -351,6 +431,7 @@ export function Home(props: HomeProps) {
           draft={draft.message}
           loaded
           start={draft.from ? `${draft.from.verb} ${draft.from.name}` : undefined}
+          place={cloud.place}
         />
         <Composer
           oneLine={false}
@@ -374,6 +455,8 @@ export function Home(props: HomeProps) {
           onReplaceAttachment={(id, file) => void images.replace(id, file)}
           focusSignal={draft.focusSignal}
           mac={mac}
+          send={cloud.send}
+          note={cloud.note}
           tools={
             <div className="kd-home-tools">
               <FolderMenu
@@ -386,29 +469,48 @@ export function Home(props: HomeProps) {
                 onBrowse={browse}
                 onResume={props.onResume}
               />
-              <Picks draft={draft} defaultModel={props.defaultModel} />
-              <span className="kd-home-gap" />
-              <PlanMenu
-                folder={folder}
-                disabled={draft.starting}
-                read={props.openPlans}
-                onError={setError}
-                onRun={(file) => void run((at) => props.onRunPlan(at, first(), file))}
-                written={draft.message.trim() !== ""}
-                onNew={() => folder !== null && newPlan(folder)}
-              />
+              {cloud.start ? (
+                <span className="kd-home-gap" />
+              ) : (
+                <>
+                  <Picks draft={draft} defaultModel={props.defaultModel} />
+                  <span className="kd-home-gap" />
+                  <PlanMenu
+                    folder={folder}
+                    disabled={draft.starting}
+                    read={props.openPlans}
+                    onError={setError}
+                    onRun={(file) => void run((at) => props.onRunPlan(at, first(), file))}
+                    written={draft.message.trim() !== ""}
+                    onNew={() => folder !== null && newPlan(folder)}
+                  />
+                  <Button
+                    variant="secondary"
+                    aria-pressed={draft.coordinate}
+                    disabled={draft.starting}
+                    title={
+                      state?.coordinator
+                        ? `${state.coordinator} already has a coordinator. With this on, your message goes to it.`
+                        : "Your message goes to a coordinator for this folder, and it answers with a proposal."
+                    }
+                    onClick={() => draft.setCoordinate(!draft.coordinate)}
+                  >
+                    Coordinate
+                  </Button>
+                </>
+              )}
               <Button
                 variant="secondary"
-                aria-pressed={draft.coordinate}
-                disabled={draft.starting}
-                title={
-                  state?.coordinator
-                    ? `${state.coordinator} already has a coordinator. With this on, your message goes to it.`
-                    : "Your message goes to a coordinator for this folder, and it answers with a proposal."
-                }
-                onClick={() => draft.setCoordinate(!draft.coordinate)}
+                aria-pressed={cloud.start !== null}
+                disabled={draft.starting || !cloud.can}
+                title="claude.ai runs the session on a clone from GitHub, so it goes on with this computer closed."
+                onClick={() => {
+                  draft.setCloud(!draft.cloud);
+                  // Enter is Send's, which the switch has just renamed.
+                  draft.focus();
+                }}
               >
-                Coordinate
+                Run in cloud
               </Button>
             </div>
           }

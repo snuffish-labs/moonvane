@@ -142,6 +142,7 @@ const bridge: MoonVaneBridge = {
   },
   folderOf: (id) => ipcRenderer.invoke("session:folder", id),
   folderAt: (cwd) => ipcRenderer.invoke("folders:read", cwd),
+  openCloud: (cwd, task) => ipcRenderer.invoke("cloud:open", { cwd, task }),
   workspaces: {
     on: (fn, onError) => subscribe("workspaces:changed", "workspaces:list", fn, onError),
     move: (session, to) => ipcRenderer.invoke("workspace:move", { session, to }),

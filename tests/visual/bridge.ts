@@ -292,6 +292,7 @@ export function installBridge(data: BridgeData): void {
     worksIn: async () => data.worksIn ?? { branch: null, remote: null },
     folderOf: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     folderAt: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
+    openCloud: async () => undefined,
     workspaces: {
       on: (fn) => {
         // Without workspaces of its own, each session has a row, as a launch from an older file gives.

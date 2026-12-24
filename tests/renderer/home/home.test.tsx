@@ -31,6 +31,7 @@ async function home(changes: Partial<HomeProps> = {}) {
     pickFolder: vi.fn(async (): Promise<string | null> => "/home/me/elsewhere"),
     readFolder: vi.fn(async (cwd: string) => folderWith(`Last in ${cwd}`)),
     onStart: vi.fn(async () => undefined),
+    onOpenCloud: vi.fn(async () => undefined),
     openPlans: vi.fn(async (): Promise<OpenPlan[]> => []),
     onRunPlan: vi.fn(async () => undefined),
     onNewPlan: vi.fn(),
@@ -141,13 +142,117 @@ describe("home", () => {
     expect((box() as HTMLTextAreaElement).value).toBe("! npm test");
   });
 
+  it("opens claude.ai with the task while Run in cloud is on, and says where it runs and what it won't have", async () => {
+    const readFolder = async () => ({
+      ...folderWith("Old work"),
+      cloud: { repository: "acme/shop-web", from: { branch: "main", ahead: 2 } },
+    });
+    const { onStart, onOpenCloud } = await home({ readFolder });
+    const path = () => document.querySelector(".kd-sky-path")?.textContent;
+    const note = () => document.querySelector(".kd-composer-note")?.textContent;
+    expect([path(), note()]).toEqual(["~/Projects/kladler on main", undefined]);
+    write("Add a CSV export");
+    button("Run in cloud").focus();
+    fireEvent.click(button("Run in cloud"));
+    expect(button("Run in cloud").getAttribute("aria-pressed")).toBe("true");
+    // Enter goes to the message, not to the switch again.
+    await waitFor(() => expect(document.activeElement).toBe(box()));
+    expect(path()).toBe("github.com/acme/shop-web at main · runs on claude.ai");
+    expect(note()).toBe(
+      "Opens claude.ai with this task filled in, and you press send there. It starts from main on GitHub." +
+        "2 commits and 2 uncommitted files here aren’t in main on GitHub, so the cloud session won’t have them.",
+    );
+    // claude.ai has its own mode and model, and a coordinator and a plan's phases run here.
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Coordinate|Run as phases/ })).toBeNull();
+    fireEvent.click(button(/^Open on claude\.ai/));
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() => expect(onOpenCloud).toHaveBeenCalledExactlyOnceWith(KLADLER, "Add a CSV export"));
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("says nothing is left behind when all of the folder is on GitHub, and that it can't tell without a default branch", async () => {
+    const readFolder = async (cwd: string) => ({
+      ...folderWith("Old work"),
+      uncommitted: 0,
+      cloud:
+        cwd === DOTFILES
+          ? { repository: "me/dotfiles", from: null }
+          : { repository: "acme/shop-web", from: { branch: "trunk", ahead: 0 } },
+    });
+    await home({ readFolder });
+    fireEvent.click(button("Run in cloud"));
+    const note = () => [...document.querySelectorAll(".kd-composer-note p")].map((p) => p.textContent);
+    expect(note()).toEqual([
+      "Opens claude.ai with this task filled in, and you press send there. It starts from trunk on GitHub.",
+    ]);
+    await act(async () => void fireEvent.keyDown(await folders(), { key: "2" }));
+    expect(document.querySelector(".kd-sky-path")?.textContent).toBe("github.com/me/dotfiles · runs on claude.ai");
+    expect(note()).toEqual([
+      "Opens claude.ai with this task filled in, and you press send there. It starts from the repository’s default branch on GitHub.",
+      "This clone doesn’t know the default branch, so MoonVane can’t say which commits here it lacks.",
+    ]);
+  });
+
+  it("keeps Run in cloud off where claude.ai can't clone the folder, and says why", async () => {
+    const refused = "claude.ai clones only from GitHub, and its origin is dev.azure.com/contoso/shop/_git/shop-api.";
+    const readFolder = async (cwd: string) => ({
+      ...folderWith("Old work"),
+      cloud: cwd === DOTFILES ? { refused } : { repository: "acme/shop-web", from: null },
+    });
+    const { onStart, onOpenCloud } = await home({ readFolder });
+    write("Fix the login redirect loop.");
+    fireEvent.click(button("Run in cloud"));
+    await act(async () => void fireEvent.keyDown(await folders(), { key: "2" }));
+    // The switch was on for the folder before: it doesn't carry over to one that can't go.
+    expect([button("Run in cloud").disabled, button("Run in cloud").getAttribute("aria-pressed")]).toEqual([
+      true,
+      "false",
+    ]);
+    expect(document.querySelector(".kd-composer-note")?.textContent).toBe(
+      `Run in cloud isn’t for this folder: ${refused} It runs on this computer.`,
+    );
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(onOpenCloud).not.toHaveBeenCalled();
+  });
+
+  it("keeps a ! line and a pasted image out of the cloud, and says how to send them", async () => {
+    const readFolder = async () => ({ ...folderWith("Old work"), cloud: { repository: "acme/shop-web", from: null } });
+    const { onOpenCloud } = await home({ readFolder });
+    fireEvent.click(button("Run in cloud"));
+    write("! npm test");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(screen.getByRole("alert").textContent).toContain("Turn Run in cloud off to run this here.");
+    write("What is on this picture?");
+    const png = new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" });
+    await act(
+      async () => void fireEvent.paste(box(), { clipboardData: { files: [png], items: [], getData: () => "" } }),
+    );
+    await screen.findByRole("img");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(screen.getByRole("alert").textContent).toContain("Remove the images, or turn Run in cloud off.");
+    expect(onOpenCloud).not.toHaveBeenCalled();
+  });
+
+  it("shows why claude.ai didn't open, and keeps the task", async () => {
+    const readFolder = async () => ({ ...folderWith("Old work"), cloud: { repository: "acme/shop-web", from: null } });
+    const onOpenCloud = vi.fn(async () => Promise.reject(new Error("No browser to open it in")));
+    await home({ readFolder, onOpenCloud });
+    fireEvent.click(button("Run in cloud"));
+    write("Add a CSV export");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect((await screen.findByRole("alert")).textContent).toContain("No browser to open it in");
+    expect(box().value).toBe("Add a CSV export");
+  });
+
   it("sends a slash command and a ! line as written, but no ! without a command", async () => {
     const { onStart } = await home();
     write("!  ");
     await press("Enter");
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(onStart).not.toHaveBeenCalled();
-    expect(button(/^Run(?! as)/).disabled).toBe(true);
+    expect(button(/^Run(?! as| in)/).disabled).toBe(true);
     write("/code-review");
     await act(async () => void fireEvent.keyDown(box(), { key: "Enter" }));
     expect(onStart).toHaveBeenCalledWith(at(KLADLER), { text: "/code-review", images: [] }, false);

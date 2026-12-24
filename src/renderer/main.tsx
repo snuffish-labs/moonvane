@@ -523,6 +523,10 @@ function HomeView(
         onStarted(await startAt(at, home.draft.from?.item ?? undefined, coordinate), text, images);
         home.draft.clear();
       }}
+      onOpenCloud={async (cwd, task) => {
+        await bridge().openCloud(cwd, task);
+        home.draft.clear();
+      }}
       openPlans={bridge().plan.open}
       onRunPlan={(at, first, file) =>
         runFromHome(home.draft, { at, first, item: home.draft.from?.item ?? undefined }, file, onStarted)
