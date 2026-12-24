@@ -1368,6 +1368,9 @@ to a running plan: Claude drafts the phases, you edit them, and phase 1 starts. 
 - ✓ **PN7.** One place for each thing in the plan strip and the Plan pane, drawn the same way in both, board `I-Plan`
   ([#1406](https://github.com/snuffish-labs/moonvane/issues/1406)).
 
+- ✓ **PN8.** After the last phase the card says the plan is done and leads to the review, board `CT-state-plan-done`
+  ([#1416](https://github.com/snuffish-labs/moonvane/issues/1416)).
+
 ## DX · Diffs that read like an editor
 
 A review's diff gets more contrast between the code and what surrounds it, and a read-only text cursor with the
@@ -1426,7 +1429,7 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - **FT5.** The arrow keys, board `FT-folded`
   ([#1395](https://github.com/snuffish-labs/moonvane/issues/1395)).
 
-- **FT6.** A filter by name in both reviews, boards `FT-filter` and `FT-no-match`
+- ✓ **FT6.** A filter by name in both reviews, boards `FT-filter` and `FT-no-match`
   ([#1396](https://github.com/snuffish-labs/moonvane/issues/1396)).
 
 - **FT7.** The line that names the folders scrolled away, board `FT-scrolled`

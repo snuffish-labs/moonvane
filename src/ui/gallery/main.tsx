@@ -1340,6 +1340,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           done={{
             phase: 2,
             name: "Receipts",
+            plan: null,
             file: "docs/plan.md",
             ticked: true,
             tests: { command: "npm test", passed: true, count: 212, at: Date.now() - 60_000 },
@@ -1349,6 +1350,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           }}
           now={Date.now()}
           onWrite={() => undefined}
+          onReview={() => undefined}
           onKeep={() => undefined}
           onCompact={() => undefined}
         />
@@ -2364,6 +2366,7 @@ function GalleryNativeSession() {
             follow={NO_FOLLOW}
             watchWaits={() => () => undefined}
             onWriteHandoff={() => undefined}
+            onReviewPlan={() => undefined}
             onItsOwn={false}
             onStop={() => undefined}
             onOpenFile={() => undefined}
