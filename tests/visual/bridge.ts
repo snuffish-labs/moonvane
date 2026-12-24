@@ -349,7 +349,6 @@ export function installBridge(data: BridgeData): void {
       },
       onChime: off,
       open: async () => {},
-      next: async () => null,
       onEarlier: (fn) => {
         fn(data.earlier ?? []);
         return () => {};

@@ -37,10 +37,6 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
  * surface that takes several picks open the window instead.
  */
 function noticeFor(card: Ask): CardNotice {
-  // A screen is picked in its session, so its notice only opens the window.
-  if (card.kind === "screen") {
-    return { cardId: card.id, title: "Claude shows a screen", body: `${card.file} · ${card.asker}`, actions: [] };
-  }
   if (card.kind === "surface") {
     const oneTap = !card.multi && card.choices.length > 0 && card.choices.length <= MAX_NOTICE_ACTIONS;
     return {
@@ -137,7 +133,6 @@ function asksIn(card: Ask): string | undefined {
   // A menu label is one line: a multi-line command reads as one, its line breaks as spaces.
   if (card.kind === "approval") return `${card.tool}: ${cut(card.detail.replace(/\s+/g, " "), 60)}`;
   if (card.kind === "question") return card.questions[0] && cut(card.questions[0].question, 60);
-  if (card.kind === "screen") return cut(card.file, 60);
   if (card.kind === "surface") return cut(card.title, 60);
   return undefined;
 }

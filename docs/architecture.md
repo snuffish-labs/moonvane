@@ -762,7 +762,7 @@ maximise.
 Each host connects its parent port to `SessionHub` as one more tab and posts its open cards and blocking surfaces to
 main as typed `HostMsg`s (`@moonvane/core/protocol`). `Sessions` parses each message once at the seam and forwards it to
 `NeedsYou` (`src/main/needs-you/needs-you.ts`), which keeps every session's open cards and blocking surfaces in one queue.
-`src/shared/cards.ts` holds only the browser-safe data types (`Ask`, `ScreenAsk`, `Waiting`, `Outcome`, `PastAsk`) and
+`src/shared/cards.ts` holds only the browser-safe data types (`Ask`, `SurfaceAsk`, `Waiting`, `Outcome`, `PastAsk`) and
 `summaryOf` shared with the renderer and IPC. When a session exits or restarts under the same id,
 `NeedsYou.onSessionEnded` closes its open cards and surfaces as ended.
 

@@ -14,12 +14,6 @@ const approval = (id: string, sessionId = "1", detail = "npm test"): Waiting => 
   card: { id, kind: "approval", tool: "Bash", detail, rule: null },
 });
 
-const screenAsk = (id: string, file = "pick.html", sessionId = "1"): Waiting => ({
-  sessionId,
-  since: 0,
-  card: { kind: "screen", id, file, asker: "Main", confidence: null, openedAt: 0 },
-});
-
 const prComment = (id: number): NewComment => ({
   organization: "acme",
   repositoryId: "repo-1",
@@ -95,21 +89,21 @@ describe("the menu-bar answer panel", () => {
     expect(screen.getByText("rm -rf dist")).toBeTruthy();
   });
 
-  it("lets Skip advance past a screen card or cycle through multiple waiting cards", () => {
-    const { answer } = panel([screenAsk("sc", "layout.html", "s1"), approval("a", "s2", "npm test")], "", true, {
+  it("lets Skip cycle through multiple waiting cards", () => {
+    const { answer } = panel([approval("b", "s1", "npm run build"), approval("a", "s2", "npm test")], "", true, {
       sessionOf: (id) =>
         id === "s1" ? { name: "UI polish", cwd: "~/work/ui" } : { name: "API tests", cwd: "~/work/api" },
     });
-    expect(screen.getByText(/A screen waits for your pick: layout\.html/)).toBeTruthy();
+    expect(screen.getByText("npm run build")).toBeTruthy();
     expect(screen.getByText("UI polish")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     expect(screen.getByText("API tests")).toBeTruthy();
     expect(screen.getByText("~/work/api")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Allow/ }));
     expect(answer).toHaveBeenCalledExactlyOnceWith(approval("a", "s2", "npm test"), { decision: "allow" });
-    // Skip wraps back to the screen card.
+    // Skip wraps back to the first card.
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
-    expect(screen.getByText(/A screen waits for your pick: layout\.html/)).toBeTruthy();
+    expect(screen.getByText("npm run build")).toBeTruthy();
   });
 
   it("lists a surface's choices as rows, the recommended one saying so under its title", () => {

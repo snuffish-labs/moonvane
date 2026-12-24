@@ -120,9 +120,6 @@ function PanelBody({
   onOpen: (id: string | null) => void;
 }) {
   if (!current) return hasMore ? null : <p className="kd-panel-note">Nothing needs you.</p>;
-  if (current.card.kind === "screen") {
-    return <p className="kd-panel-note">A screen waits for your pick: {current.card.file}</p>;
-  }
   if (current.card.kind === "surface") {
     const surf = current.card;
     return (
@@ -158,7 +155,7 @@ function PanelBody({
 
 /**
  * The menu-bar answer panel (plan M2, N3b2): the current waiting card with its session name and folder, a Skip control
- * when multiple cards wait (or a screen sits first), any waiting pushes, mentions, failed builds and PR comments, and a way into the window.
+ * when multiple cards wait, any waiting pushes, mentions, failed builds and PR comments, and a way into the window.
  */
 export function Panel(props: {
   waiting: readonly Waiting[];

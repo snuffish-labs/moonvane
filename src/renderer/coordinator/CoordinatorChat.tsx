@@ -59,8 +59,7 @@ interface CoordinatorChatProps extends ChatColumnProps {
 /** What of its sessions waits for you, in the order it is told in. */
 type Waits = { session: string; what: "card" | "screen" | "question"; since: number };
 
-const kindOf = ({ card }: Waiting): Waits["what"] =>
-  card.kind === "screen" || card.kind === "surface" ? "screen" : "card";
+const kindOf = ({ card }: Waiting): Waits["what"] => (card.kind === "surface" ? "screen" : "card");
 
 /** `on #42's card and 1 more`. */
 function onWhat([first, ...more]: readonly Waits[], nameIn: (session: string) => string): string {

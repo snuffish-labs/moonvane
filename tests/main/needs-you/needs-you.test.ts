@@ -8,7 +8,6 @@ import {
   type HostMsg,
   hostMsgOf,
   type ProposalCard,
-  type WaitingScreen,
   type WaitingSurface,
 } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -43,11 +42,18 @@ const proposal = (change: Partial<ProposalCard> = {}): ProposalCard => ({
   ],
   ...change,
 });
-const screen = (id: string, confidence: WaitingScreen["confidence"] = null, openedAt = 1): WaitingScreen => ({
+const surface = (id: string, confidence: WaitingSurface["confidence"] = "medium", openedAt = 10): WaitingSurface => ({
   id,
-  file: `${id}.html`,
+  title: `Surface ${id}`,
+  slot: "stage",
   asker: "Main",
   confidence,
+  recommended: "a",
+  choices: [
+    { id: "a", title: "Option A" },
+    { id: "b", title: "Option B" },
+  ],
+  multi: false,
   openedAt,
 });
 const ids = (q: readonly Waiting[]) => q.map((w) => `${w.sessionId}/${w.card.id}`);
@@ -139,7 +145,7 @@ describe("cards.ts summaryOf", () => {
     expect(summaryOf({ id: "c", kind: "compact" })).toBe("Hand off or compact?");
     expect(summaryOf(proposal())).toBe("Start 2 sessions?");
     expect(summaryOf({ ...proposal(), sessions: proposal().sessions.slice(1) })).toBe("Start 1 session?");
-    expect(summaryOf({ ...screen("s"), kind: "screen" })).toBe("s.html");
+    expect(summaryOf({ ...surface("s"), kind: "surface" })).toBe("Surface s");
     expect(
       summaryOf({
         id: "q",
@@ -170,21 +176,19 @@ describe("needs-you.ts", () => {
     expect(queue()).toEqual(["s2/w"]);
   });
 
-  it("follows cards and screens full-set resets, duplicate-id idempotency, and ignores other host messages", () => {
+  it("follows cards and surfaces full-set resets, duplicate-id idempotency, and ignores other host messages", () => {
     const { q, log, queue } = needsYou();
     q.onHostMessage("s1", { type: "cards", cards: [card("a")] });
     q.onHostMessage("s1", { type: "card", card: card("b") });
     // Duplicate card id in the same session is ignored.
     q.onHostMessage("s1", { type: "card", card: card("b") });
-    q.onHostMessage("s1", { type: "screens", screens: [screen("s1", "low", 1)] });
-    q.onHostMessage("s1", { type: "screen", screen: screen("s2", "low", 2) });
-    // A screen updated in place comes again under its id: the first stays.
-    q.onHostMessage("s1", { type: "screen", screen: { ...screen("s2", "low", 2), file: "renamed.html" } });
-    // Cards reset drops missing cards without touching screens.
+    q.onHostMessage("s1", { type: "surfaces", surfaces: [surface("s1", "low", 1)] });
+    q.onHostMessage("s1", { type: "surface", surface: surface("s2", "low", 2) });
+    // Cards reset drops missing cards without touching surfaces.
     q.onHostMessage("s1", { type: "cards", cards: [card("c")] });
-    // Screens reset drops missing screens without touching cards.
-    q.onHostMessage("s1", { type: "screens", screens: [screen("s2", "low", 2)] });
-    // Non-card/screen host messages are ignored cleanly.
+    // Surfaces reset drops missing surfaces without touching cards.
+    q.onHostMessage("s1", { type: "surfaces", surfaces: [surface("s2", "low", 2)] });
+    // Non-card/surface host messages are ignored cleanly.
     q.onHostMessage("s1", { type: "ready" });
     q.onHostMessage("s1", { type: "session", id: "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b" });
     q.onHostMessage("s1", { type: "turn" });
@@ -194,7 +198,7 @@ describe("needs-you.ts", () => {
     q.onHostMessage("s1", { type: "trust", cwd: "/repo", fingerprint: "fp" });
 
     expect(queue()).toEqual(["s1/s2", "s1/c"]);
-    expect(q.waiting.find((w) => w.card.id === "s2")?.card).toMatchObject({ kind: "screen", file: "s2.html" });
+    expect(q.waiting.find((w) => w.card.id === "s2")?.card).toMatchObject({ kind: "surface", title: "Surface s2" });
     expect(log).toEqual(["+s1/a first", "+s1/b", "+s1/s1", "+s1/s2", "-s1/a", "-s1/b", "+s1/c", "-s1/s1"]);
     expect(q.earlier.map((a) => [a.id, a.outcome, a.said])).toEqual([
       ["s1", "dismissed", "Closed in its session"],
@@ -207,33 +211,33 @@ describe("needs-you.ts", () => {
     vi.useFakeTimers();
     vi.setSystemTime(5000);
     const { q, queue, openCard } = needsYou();
-    const openScreen = (id: string, confidence: WaitingScreen["confidence"], openedAt: number) =>
-      q.onHostMessage("s1", { type: "screen", screen: screen(id, confidence, openedAt) });
-    openScreen("sure", "high", 1000);
+    const openSurface = (id: string, confidence: WaitingSurface["confidence"], openedAt: number) =>
+      q.onHostMessage("s1", { type: "surface", surface: surface(id, confidence, openedAt) });
+    openSurface("sure", "high", 1000);
     openCard("s1", "ask");
-    openScreen("unsure", "low", 4000);
-    openScreen("middle", "medium", 2000);
-    openScreen("silent", null, 3000);
+    openSurface("unsure", "low", 4000);
+    openSurface("middle", "medium", 2000);
+    openSurface("silent", null, 3000);
     expect(queue()).toEqual(["s1/unsure", "s1/middle", "s1/silent", "s1/ask", "s1/sure"]);
   });
 
-  it("sorts oldest first, or leaves screens out of the queue and its alerts, as the settings say", () => {
-    // Screens that stop counting close their alerts; screens that count again alert as they rejoin.
+  it("sorts oldest first, or leaves surfaces out of the queue and its alerts, as the settings say", () => {
+    // Surfaces that stop counting close their alerts; surfaces that count again alert as they rejoin.
     vi.useFakeTimers();
     vi.setSystemTime(5000);
     const { q, queue, log, now, openCard } = needsYou();
-    const openScreen = (id: string, confidence: WaitingScreen["confidence"], openedAt: number) =>
-      q.onHostMessage("s1", { type: "screen", screen: screen(id, confidence, openedAt) });
-    openScreen("sure", "high", 1000);
+    const openSurface = (id: string, confidence: WaitingSurface["confidence"], openedAt: number) =>
+      q.onHostMessage("s1", { type: "surface", surface: surface(id, confidence, openedAt) });
+    openSurface("sure", "high", 1000);
     openCard("s1", "ask");
-    openScreen("unsure", "low", 4000);
+    openSurface("unsure", "low", 4000);
     now.order = "oldest";
     q.recount();
     expect(queue()).toEqual(["s1/sure", "s1/unsure", "s1/ask"]);
     now.screens = false;
     q.recount();
     expect(queue()).toEqual(["s1/ask"]);
-    openScreen("later", "low", 6000);
+    openSurface("later", "low", 6000);
     expect(log).toEqual(["+s1/sure first", "+s1/ask", "+s1/unsure", "-s1/sure", "-s1/unsure"]);
     now.screens = true;
     q.recount();
@@ -241,9 +245,9 @@ describe("needs-you.ts", () => {
     expect(log.slice(5)).toEqual(["+s1/sure", "+s1/unsure", "+s1/later"]);
   });
 
-  it("says whether anything waits in a session, a screen the settings don't count too, and no answer in the outbox", () => {
+  it("says whether anything waits in a session, a surface the settings don't count too, and no answer in the outbox", () => {
     const { q, queue, openCard } = needsYou(OUTBOX_MS, { screens: false });
-    q.onHostMessage("s1", { type: "screen", screen: screen("scr") });
+    q.onHostMessage("s1", { type: "surface", surface: surface("srf") });
     openCard("s2", "x");
     expect(queue()).toEqual(["s2/x"]);
     expect(["s1", "s2", "s3"].map((id) => q.waitsIn(id))).toEqual([true, true, false]);
@@ -261,10 +265,10 @@ describe("needs-you.ts", () => {
     expect(q.waiting.map((w) => w.since)).toEqual([Date.UTC(2026, 11, 16, 12), Date.UTC(2026, 11, 16, 12, 1)]);
   });
 
-  it("drops a session's cards and screens when its session ends, and keeps the others", () => {
+  it("drops a session's cards and surfaces when its session ends, and keeps the others", () => {
     const { q, queue, openCard } = needsYou();
     openCard("s1", "x");
-    q.onHostMessage("s1", { type: "screen", screen: screen("scr") });
+    q.onHostMessage("s1", { type: "surface", surface: surface("srf") });
     openCard("s2", "y");
     q.onSessionEnded("s1");
     expect(queue()).toEqual(["s2/y"]);
@@ -273,25 +277,13 @@ describe("needs-you.ts", () => {
     expect(queue()).toEqual(["s2/y"]);
   });
 
-  it("⌘J walks the queue from the given card, round to the oldest", () => {
-    const { q, openCard } = needsYou();
-    expect(q.next()).toBeUndefined();
-    openCard("s1", "x");
-    openCard("s2", "y");
-    expect(q.next()?.card.id).toBe("x");
-    expect(q.next("x")?.card.id).toBe("y");
-    expect(q.next("y")?.card.id).toBe("x");
-    expect(q.next("gone")?.card.id).toBe("x");
-  });
-
-  it("answers go to the card's own session, only while the card is open, and never for screens", () => {
+  it("answers go to the card's own session, only while the card is open, and a card's never to a surface", () => {
     const { q, sent, openCard, closeCard } = needsYou();
     openCard("s2", "y");
-    q.onHostMessage("s2", { type: "screen", screen: screen("scr") });
+    q.onHostMessage("s2", { type: "surface", surface: surface("srf") });
     const msg: AnswerMsg = { type: "answer", id: "y", answer: { decision: "allow" } };
     expect(q.answer("s1", msg)).toBe(false);
-    expect(q.answer("s2", { type: "answer", id: "scr", answer: { decision: "allow" } })).toBe(false);
-    expect(q.card("s2", "scr")).toBeUndefined();
+    expect(q.answer("s2", { type: "answer", id: "srf", answer: { decision: "allow" } })).toBe(false);
     expect(q.answer("s2", msg)).toBe(true);
     expect(sent).toEqual([["s2", msg]]);
     expect(q.card("s2", "y")?.id).toBe("y");
@@ -325,7 +317,6 @@ describe("the outbox", () => {
     const { q, sent, queue, sending } = held();
     expect(q.hold("s1", msg("x"))).toBe(OUTBOX_MS);
     expect([queue(), sending()]).toEqual([["s1/y"], ["s1/x"]]);
-    expect(q.next()?.card.id).toBe("y");
     vi.advanceTimersByTime(OUTBOX_MS - 1);
     expect(sent).toEqual([]);
     vi.advanceTimersByTime(1);
@@ -367,12 +358,12 @@ describe("the outbox", () => {
     expect(q.undo("x")).toBe(false);
   });
 
-  it("refuses a card that no longer waits or a screen, and drops a held answer whose card closes", () => {
+  it("refuses a card that no longer waits or a surface, and drops a held answer whose card closes", () => {
     const { q, sent, sending, closeCard } = held();
-    q.onHostMessage("s1", { type: "screen", screen: screen("scr") });
+    q.onHostMessage("s1", { type: "surface", surface: surface("srf") });
     expect(q.hold("s1", msg("gone"))).toBeNull();
     expect(q.hold("s2", msg("x"))).toBeNull();
-    expect(q.hold("s1", msg("scr"))).toBeNull();
+    expect(q.hold("s1", msg("srf"))).toBeNull();
     q.hold("s1", msg("x"));
     closeCard("s1", "x");
     expect(sending()).toEqual([]);
@@ -512,7 +503,7 @@ describe("Earlier history inside NeedsYou", () => {
     vi.useRealTimers();
   });
 
-  it("records how every kind of ask left, cutting long answers to 200 chars, and skips uncounted screens", () => {
+  it("records how every kind of ask left, cutting long answers to 200 chars, and skips uncounted surfaces", () => {
     const { q, now, openCard } = needsYou();
     const cases: { open: () => void; close: () => void; outcome: PastAsk["outcome"]; said: string | null }[] = [
       {
@@ -593,27 +584,27 @@ describe("Earlier history inside NeedsYou", () => {
         said: "The request was interrupted.",
       },
       {
-        open: () => q.onHostMessage("s1", { type: "screen", screen: screen("sc1") }),
+        open: () => q.onHostMessage("s1", { type: "surface", surface: surface("sc1") }),
         close: () =>
           q.onHostMessage("s1", {
-            type: "screen-closed",
+            type: "surface-closed",
             id: "sc1",
-            outcome: { status: "sent", choices: ["Rail left"] },
+            outcome: { status: "sent", picks: ["Rail left"] },
           }),
         outcome: "answered",
         said: "Rail left",
       },
       {
-        open: () => q.onHostMessage("s1", { type: "screen", screen: screen("sc2") }),
+        open: () => q.onHostMessage("s1", { type: "surface", surface: surface("sc2") }),
         close: () =>
-          q.onHostMessage("s1", { type: "screen-closed", id: "sc2", outcome: { status: "superseded", choices: [] } }),
+          q.onHostMessage("s1", { type: "surface-closed", id: "sc2", outcome: { status: "superseded", picks: [] } }),
         outcome: "expired",
-        said: "A newer screen took its place",
+        said: "A newer surface took its place",
       },
       {
-        open: () => q.onHostMessage("s1", { type: "screen", screen: screen("sc3") }),
+        open: () => q.onHostMessage("s1", { type: "surface", surface: surface("sc3") }),
         close: () =>
-          q.onHostMessage("s1", { type: "screen-closed", id: "sc3", outcome: { status: "cancelled", choices: [] } }),
+          q.onHostMessage("s1", { type: "surface-closed", id: "sc3", outcome: { status: "cancelled", picks: [] } }),
         outcome: "dismissed",
         said: null,
       },
@@ -640,11 +631,11 @@ describe("Earlier history inside NeedsYou", () => {
       c.close();
       expect(q.earlier[0]).toMatchObject({ outcome: c.outcome, said: c.said });
     }
-    // A screen that stopped counting never enters Earlier.
-    q.onHostMessage("s1", { type: "screen", screen: screen("skip") });
+    // A surface that stopped counting never enters Earlier.
+    q.onHostMessage("s1", { type: "surface", surface: surface("skip") });
     now.screens = false;
     q.recount();
-    q.onHostMessage("s1", { type: "screen-closed", id: "skip", outcome: { status: "sent", choices: ["A"] } });
+    q.onHostMessage("s1", { type: "surface-closed", id: "skip", outcome: { status: "sent", picks: ["A"] } });
     expect(q.earlier.some((a) => a.id === "skip")).toBe(false);
   });
 
@@ -669,6 +660,13 @@ describe("Earlier history inside NeedsYou", () => {
 
     const next = needsYou(OUTBOX_MS, {}, { file }).q;
     expect((await next.loadHistory(NOW))[0]?.id).toBe("fresh");
+  });
+
+  it("still opens a list with a screen from before surfaces took their place, and shows it", async () => {
+    const file = historyFile();
+    const shown: PastAsk = { ...pastAsk("layout", NOW - 7 * DAY), kind: "screen", asked: "layout.html" };
+    writeFileSync(file, JSON.stringify([shown]));
+    expect(await needsYou(OUTBOX_MS, {}, { file }).q.loadHistory(NOW)).toEqual([shown]);
   });
 
   it("backfills claudeSession when a session learns it, and prunes evicted unopened asks past the 300 cap", async () => {
@@ -830,21 +828,6 @@ describe("needs-you.ts against SessionHub over its host port", () => {
 });
 
 describe("NeedsYou DSL surfaces", () => {
-  const surface = (id: string, confidence: WaitingSurface["confidence"] = "medium", openedAt = 10): WaitingSurface => ({
-    id,
-    title: `Surface ${id}`,
-    slot: "stage",
-    asker: "Main",
-    confidence,
-    recommended: "a",
-    choices: [
-      { id: "a", title: "Option A" },
-      { id: "b", title: "Option B" },
-    ],
-    multi: false,
-    openedAt,
-  });
-
   afterEach(() => vi.useRealTimers());
 
   it("tracks blocking surfaces, sorts by confidence, and records Earlier outcomes", () => {
@@ -852,7 +835,6 @@ describe("NeedsYou DSL surfaces", () => {
     h.q.onHostMessage("s1", { type: "surface", surface: surface("high-1", "high", 1) });
     h.q.onHostMessage("s1", { type: "surface", surface: surface("low-1", "low", 2) });
     expect(h.queue()).toEqual(["s1/low-1", "s1/high-1"]);
-    expect(summaryOf({ ...surface("low-1"), kind: "surface" })).toBe("Surface low-1");
 
     h.q.onHostMessage("s1", {
       type: "surface-closed",

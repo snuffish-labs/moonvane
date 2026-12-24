@@ -1,4 +1,4 @@
-// MoonVane: the Needs you queue (plan step 4) and its Earlier history (issue 518). Every card and waiting screen
+// MoonVane: the Needs you queue (plan step 4) and its Earlier history (issue 518). Every card and waiting surface
 // across all sessions, in the order Settings asks for, plus the asks that left kept in needs-you-history.json.
 // Driven by parsed `HostMsg`s from `Sessions`; no Electron import, so Vitest runs it in plain Node.
 
@@ -10,30 +10,20 @@ import type {
   CardOutcome,
   HostMsg,
   ProposalCard,
-  ScreenOutcome,
   SurfaceOutcome,
   SurfaceReplyMsg,
-  WaitingScreen,
   WaitingSurface,
 } from "@moonvane/core/protocol";
-import {
-  type Ask,
-  type Outcome,
-  type PastAsk,
-  type ScreenAsk,
-  type SurfaceAsk,
-  summaryOf,
-  type Waiting,
-} from "../../shared/cards.js";
+import { type Ask, type Outcome, type PastAsk, type SurfaceAsk, summaryOf, type Waiting } from "../../shared/cards.js";
 
 /** A message the queue can answer or hold in the outbox: a card answer or a DSL surface reply. */
 export type QueueReplyMsg = AnswerMsg | SurfaceReplyMsg;
 
 /**
- * How an ask left: a card's answer or why it was cancelled, a screen's or surface's status and picks, "ended" when its
+ * How an ask left: a card's answer or why it was cancelled, a surface's status and picks, "ended" when its
  * session's process ended with it still open, or undefined when the session didn't say (a list that no longer has it).
  */
-type Closing = CardOutcome | ScreenOutcome | SurfaceOutcome | "ended" | undefined;
+type Closing = CardOutcome | SurfaceOutcome | "ended" | undefined;
 
 type Held = { item: Waiting; msg: QueueReplyMsg; timer: ReturnType<typeof setTimeout> };
 
@@ -45,12 +35,11 @@ type FlushWaiter = {
 };
 
 /**
- * Least sure first (docs/design/README.md): surfaces and screens carry Claude's confidence. Anything without
+ * Least sure first (docs/design/README.md): surfaces carry Claude's confidence. Anything without
  * confidence counts as "medium", so neither jumps ahead of an unsure ask nor waits behind a sure one.
  */
 const SURENESS = { low: 0, medium: 1, high: 2 } as const;
-const sureness = (w: Waiting) =>
-  SURENESS[((w.card.kind === "screen" || w.card.kind === "surface") && w.card.confidence) || "medium"];
+const sureness = (w: Waiting) => SURENESS[(w.card.kind === "surface" && w.card.confidence) || "medium"];
 
 /** How long needs-you-history.json keeps an ask, and how many it keeps at most, newest first. */
 const KEEP_MS = 30 * 86_400_000;
@@ -61,14 +50,6 @@ const MAX_SAID = 200;
 const cutSaid = (s: string) => (s.length > MAX_SAID ? `${s.slice(0, MAX_SAID - 1)}…` : s);
 
 type Resolution = { outcome: Outcome; said: string | null };
-
-/** How a screen left: picked and sent, replaced by a newer one, or cancelled. */
-function screenResolution(how: ScreenOutcome): Resolution {
-  if (how.status === "sent")
-    return { outcome: "answered", said: how.choices.length ? cutSaid(how.choices.join(", ")) : null };
-  if (how.status === "superseded") return { outcome: "expired", said: "A newer screen took its place" };
-  return { outcome: "dismissed", said: null };
-}
 
 /** How a blocking DSL surface left: replied, superseded by a newer revision, or cancelled. */
 function surfaceResolution(how: SurfaceOutcome): Resolution {
@@ -97,8 +78,7 @@ function answerResolution(a: CardAnswer): Resolution {
 function resolutionOf(kind: Ask["kind"], how: Closing): Resolution {
   if (how === "ended") return { outcome: "expired", said: "Its session ended" };
   if (how === undefined) return { outcome: "dismissed", said: "Closed in its session" };
-  if ("picks" in how) return surfaceResolution(how);
-  if ("status" in how) return screenResolution(how);
+  if ("status" in how) return surfaceResolution(how);
   // A held compact that is cancelled lets the compact go on, so work never stops on it.
   if ("cancelled" in how)
     return kind === "compact"
@@ -107,6 +87,7 @@ function resolutionOf(kind: Ask["kind"], how: Closing): Resolution {
   return answerResolution(how.answer);
 }
 
+/** The kinds a kept list may have: `screen` for what was answered before surfaces took their place. */
 const KINDS: readonly unknown[] = ["question", "approval", "trust", "compact", "proposal", "screen", "surface"];
 const OUTCOMES: readonly unknown[] = ["answered", "approved", "denied", "dismissed", "expired"];
 
@@ -143,7 +124,7 @@ const heldKey = (sessionId: string, cardId: string) => `${sessionId}\0${cardId}`
 export type QueueRules = {
   /** How long an answer from the window waits in the outbox, in ms: the Undo window. */
   outboxMs: number;
-  /** Whether a screen waiting for a pick counts: in the queue, the badge and the alerts. */
+  /** Whether a surface waiting for a reply counts: in the queue, the badge and the alerts. */
   screens: boolean;
   /** Least sure first, then oldest (the README's order), or oldest first. */
   order: "least-sure" | "oldest";
@@ -171,7 +152,7 @@ export type NeedsYouEvents = {
 };
 
 /**
- * Tracks every session's open cards and waiting screens in one queue from parsed `HostMsg`s, and keeps the Earlier
+ * Tracks every session's open cards and waiting surfaces in one queue from parsed `HostMsg`s, and keeps the Earlier
  * history of counted asks that left. When a session exits or restarts under the same id, `onSessionEnded` closes its
  * open items as `"ended"`. An answer from the window waits in an outbox first (`outboxMs`); its card stays open in its
  * session until then, and leaving the queue (answered in the chat, its session ended) takes the held answer with it.
@@ -236,20 +217,17 @@ export class NeedsYou {
     return true;
   }
 
-  /** Applies a parsed host message for `sessionId`: card, screen, and surface updates join or leave the queue. */
+  /** Applies a parsed host message for `sessionId`: card and surface updates join or leave the queue. */
   onHostMessage(sessionId: string, msg: HostMsg): void {
     if (msg.type === "cards") this.resetCards(sessionId, msg.cards);
     else if (msg.type === "card") this.addCard(sessionId, msg.card);
     else if (msg.type === "card-closed") this.remove(sessionId, msg.id, "card", msg.outcome);
-    else if (msg.type === "screens") this.resetScreens(sessionId, msg.screens);
-    else if (msg.type === "screen") this.addScreen(sessionId, msg.screen);
-    else if (msg.type === "screen-closed") this.remove(sessionId, msg.id, "screen", msg.outcome);
     else if (msg.type === "surfaces") this.resetSurfaces(sessionId, msg.surfaces);
     else if (msg.type === "surface") this.addSurface(sessionId, msg.surface);
     else if (msg.type === "surface-closed") this.remove(sessionId, msg.id, "surface", msg.outcome);
   }
 
-  /** Closes every open card, screen, and surface of `sessionId` as `"ended"` when its process exits or is replaced. */
+  /** Closes every open card and surface of `sessionId` as `"ended"` when its process exits or is replaced. */
   onSessionEnded(sessionId: string): void {
     for (const item of this.items.filter((w) => w.sessionId === sessionId)) {
       this.removeItem(item, "ended");
@@ -261,14 +239,12 @@ export class NeedsYou {
     const { screens, order } = this.rules();
     const counted = this.items.filter(
       (w) =>
-        !this.held.has(heldKey(w.sessionId, w.card.id)) &&
-        !starting(w.card) &&
-        (screens || (w.card.kind !== "screen" && w.card.kind !== "surface")),
+        !this.held.has(heldKey(w.sessionId, w.card.id)) && !starting(w.card) && (screens || w.card.kind !== "surface"),
     );
     return inOrder(counted, order);
   }
 
-  /** Whether a card or screen in the session waits for an answer, also a screen the settings leave out of the count. */
+  /** Whether a card or surface in the session waits for an answer, also one the settings leave out of the count. */
   waitsIn(sessionId: string): boolean {
     return this.items.some((w) => w.sessionId === sessionId && !this.held.has(heldKey(sessionId, w.card.id)));
   }
@@ -295,18 +271,10 @@ export class NeedsYou {
     return [...this.held.values()].map((h) => h.item);
   }
 
-  /** The open card or blocking surface waiting for an answer; undefined when gone, a screen, or held in the outbox. */
-  card(sessionId: string, cardId: string): Card | SurfaceAsk | undefined {
+  /** The open card or blocking surface waiting for an answer; undefined when gone or held in the outbox. */
+  card(sessionId: string, cardId: string): Ask | undefined {
     if (this.held.has(heldKey(sessionId, cardId))) return undefined;
-    const item = this.items.find((w) => w.sessionId === sessionId && w.card.id === cardId && w.card.kind !== "screen");
-    return item && item.card.kind !== "screen" ? item.card : undefined;
-  }
-
-  /** ⌘J: the waiting card after `cardId`, round to the first; the first when `cardId` is not given or gone. */
-  next(cardId?: string): Waiting | undefined {
-    const waiting = this.waiting;
-    const i = cardId === undefined ? -1 : waiting.findIndex((w) => w.card.id === cardId);
-    return waiting[(i + 1) % waiting.length];
+    return this.items.find((w) => w.sessionId === sessionId && w.card.id === cardId)?.card;
   }
 
   /** Sends an answer or surface reply to its session now; false when gone or already held in the outbox. */
@@ -324,10 +292,7 @@ export class NeedsYou {
   hold(sessionId: string, msg: QueueReplyMsg): number | null {
     const isSurface = msg.type === "surface-reply";
     const item = this.items.find(
-      (w) =>
-        w.sessionId === sessionId &&
-        w.card.id === msg.id &&
-        (isSurface ? w.card.kind === "surface" : w.card.kind !== "screen" && w.card.kind !== "surface"),
+      (w) => w.sessionId === sessionId && w.card.id === msg.id && (w.card.kind === "surface") === isSurface,
     );
     const key = heldKey(sessionId, msg.id);
     if (!item || this.held.has(key)) return null;
@@ -404,9 +369,7 @@ export class NeedsYou {
   /** A list is the whole set: cards it lacks closed meanwhile. */
   private resetCards(sessionId: string, cards: readonly Card[]): void {
     const ids = new Set(cards.map((c) => c.id));
-    for (const item of this.items.filter(
-      (w) => w.sessionId === sessionId && w.card.kind !== "screen" && w.card.kind !== "surface",
-    )) {
+    for (const item of this.items.filter((w) => w.sessionId === sessionId && w.card.kind !== "surface")) {
       if (!ids.has(item.card.id)) this.removeItem(item, undefined);
     }
     for (const card of cards) this.addCard(sessionId, card);
@@ -414,8 +377,7 @@ export class NeedsYou {
 
   private addCard(sessionId: string, card: Card): void {
     const open = this.items.find(
-      (w) =>
-        w.sessionId === sessionId && w.card.kind !== "screen" && w.card.kind !== "surface" && w.card.id === card.id,
+      (w) => w.sessionId === sessionId && w.card.kind !== "surface" && w.card.id === card.id,
     );
     if (!open) this.add({ sessionId, card, since: Date.now() });
     else if (card.kind === "proposal") this.changeProposal(open, card);
@@ -430,24 +392,6 @@ export class NeedsYou {
     if (is && !was) this.events.closed(item);
     if (was && !is) this.events.opened(item, this.waiting.length === 1);
     this.changed();
-  }
-
-  /** As for cards: the list is the whole set. */
-  private resetScreens(sessionId: string, screens: readonly WaitingScreen[]): void {
-    const ids = new Set(screens.map((s) => s.id));
-    for (const item of this.items.filter((w) => w.sessionId === sessionId && w.card.kind === "screen")) {
-      if (!ids.has(item.card.id)) this.removeItem(item, undefined);
-    }
-    for (const screen of screens) this.addScreen(sessionId, screen);
-  }
-
-  /** A screen updated in place comes again under its id: the first stays. */
-  private addScreen(sessionId: string, screen: WaitingScreen): void {
-    if (this.items.some((w) => w.sessionId === sessionId && w.card.kind === "screen" && w.card.id === screen.id)) {
-      return;
-    }
-    const ask: ScreenAsk = { ...screen, kind: "screen" };
-    this.add({ sessionId, card: ask, since: screen.openedAt });
   }
 
   /** As for cards: the list is the whole set of waiting blocking surfaces. */
@@ -476,23 +420,20 @@ export class NeedsYou {
   private add(item: Waiting): void {
     const first = this.waiting.length === 0;
     this.items = [...this.items, item];
-    // A screen or surface that doesn't count is still followed, so it can count again, but it never alerts.
+    // A surface that doesn't count is still followed, so it can count again, but it never alerts.
     if (this.waiting.includes(item)) this.events.opened(item, first);
     this.changed();
   }
 
-  private remove(sessionId: string, id: string, group: "card" | "screen" | "surface", how: Closing): void {
-    const item = this.items.find((w) => {
-      if (w.sessionId !== sessionId || w.card.id !== id) return false;
-      if (group === "screen") return w.card.kind === "screen";
-      if (group === "surface") return w.card.kind === "surface";
-      return w.card.kind !== "screen" && w.card.kind !== "surface";
-    });
+  private remove(sessionId: string, id: string, group: "card" | "surface", how: Closing): void {
+    const item = this.items.find(
+      (w) => w.sessionId === sessionId && w.card.id === id && (w.card.kind === "surface") === (group === "surface"),
+    );
     if (item) this.removeItem(item, how);
   }
 
   private removeItem(item: Waiting, how: Closing): void {
-    const counted = this.rules().screens || (item.card.kind !== "screen" && item.card.kind !== "surface");
+    const counted = this.rules().screens || item.card.kind !== "surface";
     this.items = this.items.filter((w) => w !== item);
     const key = heldKey(item.sessionId, item.card.id);
     const h = this.held.get(key);

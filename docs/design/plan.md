@@ -1575,7 +1575,7 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **DF4.** A session's review keeps its drafts and viewed files as a pull request's does
   ([#1501](https://github.com/snuffish-labs/moonvane/issues/1501)).
 
-- **NL1.** The screen cards nothing sends any more go
+- ✓ **NL1.** The screen cards nothing sends any more go
   ([#1502](https://github.com/snuffish-labs/moonvane/issues/1502)).
 
 - **NL2.** Main keeps mentions and failed builds in the one list

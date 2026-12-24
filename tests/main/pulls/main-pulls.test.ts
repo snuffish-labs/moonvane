@@ -649,7 +649,6 @@ describe("serveNeedsYou IPC handlers", () => {
       answer: vi.fn(() => true),
       hold: vi.fn(() => true),
       undo: vi.fn(() => true),
-      next: vi.fn((cardId?: string) => (cardId === "none" ? null : { sessionId: "1", card: { id: "c2" } })),
     };
     const hidePanel = vi.fn();
     const jumpTo = vi.fn();
@@ -724,13 +723,6 @@ describe("serveNeedsYou IPC handlers", () => {
     expect(h.invoke("needs-you:undo", makeEvent("page"), "c1")).toBe(true);
     expect(() => h.invoke("needs-you:undo", makeEvent("panel"), "c1")).toThrow(/refused an undo/);
     expect(() => h.invoke("needs-you:undo", makeEvent("page"), 123)).toThrow(/undo it can't read/);
-
-    // needs-you:next — page only
-    expect(h.invoke("needs-you:next", makeEvent("page"), "c1")).toEqual({ sessionId: "1", cardId: "c2" });
-    expect(h.invoke("needs-you:next", makeEvent("page"), "none")).toBeNull();
-    h.invoke("needs-you:next", makeEvent("page"), 123);
-    expect(h.needsYou.next).toHaveBeenLastCalledWith(undefined);
-    expect(() => h.invoke("needs-you:next", makeEvent("panel"), "c1")).toThrow(/refused the next card/);
   });
 });
 

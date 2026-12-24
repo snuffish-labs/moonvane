@@ -236,7 +236,6 @@ describe("Alerts notifications and card actions", () => {
       cwd: "/repo",
       settings: { files: [], hooks: [], mcpServers: [], unreadable: [] },
     };
-    const screen: Ask = { kind: "screen", id: "sc", file: "pick.html", asker: "Main", confidence: null, openedAt: 0 };
     const many = Array.from({ length: 5 }, (_, i) => ({ label: `O${i}`, description: "" }));
 
     h.alerts.onCardOpened(waiting("1", { ...approval, detail: "x".repeat(500) }), true);
@@ -246,10 +245,9 @@ describe("Alerts notifications and card actions", () => {
     h.alerts.onCardOpened(waiting("1", question({ options: many })), false);
     h.alerts.onCardOpened(waiting("1", trust), false);
     h.alerts.onCardOpened(waiting("1", { id: "c1", kind: "compact" }), false);
-    h.alerts.onCardOpened(waiting("1", screen), false);
     h.alerts.onCardOpened(waiting("1", proposal), false);
 
-    expect(h.notices[8]?.spec).toMatchObject({
+    expect(h.notices[7]?.spec).toMatchObject({
       title: "Start 2 sessions?",
       body: "#4211 Date filter, #4215 Report export",
       actions: [],
@@ -272,11 +270,6 @@ describe("Alerts notifications and card actions", () => {
     expect(h.notices[6]?.spec).toMatchObject({
       title: "Hand off or compact?",
       body: "Claude Code held its automatic compact.",
-      actions: [],
-    });
-    expect(h.notices[7]?.spec).toMatchObject({
-      title: "Claude shows a screen",
-      body: "pick.html · Main",
       actions: [],
     });
   });
@@ -372,9 +365,6 @@ describe("Alerts notifications and card actions", () => {
     expect(answerFor(approval, 2)).toBeNull();
     expect(answerFor(question(), -1)).toBeNull();
     expect(answerFor(question({ multiSelect: true }), 0)).toBeNull();
-    expect(
-      answerFor({ kind: "screen", id: "sc", file: "a.html", asker: "M", confidence: null, openedAt: 0 }, 0),
-    ).toBeNull();
 
     // Missing or held card -> jumps to window.
     h.alerts.answerFromOutside("1", "a1", 0);
@@ -732,11 +722,14 @@ describe("Alerts Dock state machine and Status ring entries", () => {
       cwd: "/r",
       settings: { files: [], hooks: [], mcpServers: [], unreadable: [] },
     };
-    const screen: Ask = { kind: "screen", id: "sc", file: "pick.html", asker: "Main", confidence: null, openedAt: 0 };
+    const surface: Ask = {
+      ...{ kind: "surface", id: "sc", title: "Pick a layout", slot: "stage", asker: "Main" },
+      ...{ confidence: null, recommended: null, choices: [], multi: false, openedAt: 0 },
+    };
 
     h.alerts.onCommentsChanged([comment(1)], []);
     h.alerts.onQueueChanged(
-      [waiting("1", multi), waiting("2", question()), waiting("1", trust), waiting("2", screen)],
+      [waiting("1", multi), waiting("2", question()), waiting("1", trust), waiting("2", surface)],
       [],
     );
 
@@ -758,7 +751,7 @@ describe("Alerts Dock state machine and Status ring entries", () => {
           answers: ["Rail left", "Rail right"],
         },
         { kind: "card", sessionId: "1", cardId: "t1", label: "Dark mode switch: Trust this folder?", answers: [] },
-        { kind: "card", sessionId: "2", cardId: "sc", label: "dotfiles: pick.html", answers: [] },
+        { kind: "card", sessionId: "2", cardId: "sc", label: "dotfiles: Pick a layout", answers: [] },
         { kind: "comment", label: "!42 · Mina: Comment 1" },
       ],
     });

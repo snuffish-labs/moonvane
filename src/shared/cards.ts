@@ -9,20 +9,15 @@ import type {
   FailedBuild,
   ReviewPush,
 } from "@moonvane/azure-devops/protocol";
-import type { Card, ChatQuestion, ProposalCard, WaitingScreen, WaitingSurface } from "@moonvane/core/protocol";
-
-/** A vc screen waiting for the user's pick, as Needs you holds it beside the cards. */
-export type ScreenAsk = WaitingScreen & { kind: "screen" };
+import type { Card, ChatQuestion, ProposalCard, WaitingSurface } from "@moonvane/core/protocol";
 
 /** A blocking DSL surface waiting for the user's reply, as Needs you holds it beside the cards. */
 export type SurfaceAsk = WaitingSurface & { kind: "surface" };
 
-/** Whatever waits on the user in a session: a card, a blocking DSL surface, or a legacy vc screen. */
-export type Ask = Card | ScreenAsk | SurfaceAsk;
+/** Whatever waits on the user in a session: a card or a blocking DSL surface. */
+export type Ask = Card | SurfaceAsk;
 
-/**
- * One card, surface, or screen waiting on the user, the session it blocks, and since when (ms since the epoch).
- */
+/** One card or surface waiting on the user, the session it blocks, and since when (ms since the epoch). */
 export type Waiting = { sessionId: string; card: Ask; since: number };
 
 /** How an ask left the queue: answered, allowed or trusted, denied, cancelled by its session, or left with it. */
@@ -30,9 +25,10 @@ export type Outcome = "answered" | "approved" | "denied" | "dismissed" | "expire
 
 /** One ask that left Needs you, as the Earlier list shows it. */
 export type PastAsk = {
-  /** The card's, surface's, or screen's id. */
+  /** The card's or surface's id. */
   id: string;
-  kind: Ask["kind"];
+  /** `screen`: a vc screen, from before surfaces took their place (decision 0033). Only a kept list still has one. */
+  kind: Ask["kind"] | "screen";
   /** What it asked, one line (`summaryOf`): an approval's command is left out. */
   asked: string;
   outcome: Outcome;
@@ -58,11 +54,10 @@ export const startWords = ({ sessions }: ProposalCard) =>
   `Start ${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`;
 
 /**
- * A card's one line when it is folded, and in Needs you's Earlier list: what it asks; a screen's file; a surface's
+ * A card's one line when it is folded, and in Needs you's Earlier list: what it asks, or a surface's
  * title. An approval's command stays out, so a token in it never reaches the list or the file that keeps it.
  */
 export function summaryOf(card: Ask): string {
-  if (card.kind === "screen") return card.file;
   if (card.kind === "surface") return card.title;
   if (card.kind === "approval") return `Approve ${card.tool}?`;
   if (card.kind === "trust") return "Load this folder's settings?";

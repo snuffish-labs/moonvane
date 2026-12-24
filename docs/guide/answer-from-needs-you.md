@@ -28,7 +28,8 @@ flowchart LR
 3. For an approval, read the command or the change it asks for.
 4. Press ⌘↵ to answer: allow, send your pick, or trust and load.
 5. For a coordinator's proposal, read each brief, change them with **Edit a brief** (E), and start the sessions with ⌘↵.
-6. A screen opens in its session with ↵, since you pick on it there.
+6. For a screen, pick one of its choices with 1–9 or the recommended one with ⇧R, or press ↵ to reply on it in its
+   session.
 
 Right-click a card, or focus it and press ⇧F10, for its menu. The open card offers **Open** (↵) and, with more than
 one card, **Skip** (S). A folded card offers **Open**, which opens the card here, and **Show session**. A right-click

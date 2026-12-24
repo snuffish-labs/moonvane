@@ -182,7 +182,6 @@ const bridge: MoonVaneBridge = {
       ipcRenderer.on("needs-you:chime", listener);
       return () => ipcRenderer.off("needs-you:chime", listener);
     },
-    next: (cardId) => ipcRenderer.invoke("needs-you:next", cardId),
     onEarlier: (fn) => subscribe("needs-you:earlier", "needs-you:earlier-get", fn),
   },
   openSettings: (find) => ipcRenderer.invoke("settings:open", find),

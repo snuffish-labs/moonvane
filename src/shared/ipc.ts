@@ -125,8 +125,6 @@ export type NeedsYouBridge = {
   onChime(fn: () => void): () => void;
   /** From the menu-bar panel: brings the window forward on Needs you, or on the card or review session `id`. */
   open(id: string | null): Promise<void>;
-  /** ⌘J: the card after `cardId` (the oldest without one), or null when nothing waits. */
-  next(cardId?: string): Promise<{ sessionId: string; cardId: string } | null>;
   /** Calls `fn` now, then after each change, with the asks that left the queue, newest first (the Earlier list). */
   onEarlier(fn: (asks: PastAsk[]) => void): () => void;
 };

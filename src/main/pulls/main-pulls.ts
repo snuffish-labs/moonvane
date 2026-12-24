@@ -71,7 +71,6 @@ const PULLS_MARK_VIEWED = "pulls:mark-viewed";
 /** The Needs you queue's invoke channels (src/shared/ipc.ts's NeedsYouBridge; written in src/preload/preload.cts too). */
 const NEEDS_YOU_GET = "needs-you:get";
 const NEEDS_YOU_ANSWER = "needs-you:answer";
-const NEEDS_YOU_NEXT = "needs-you:next";
 const NEEDS_YOU_HOLD = "needs-you:hold";
 const NEEDS_YOU_UNDO = "needs-you:undo";
 const NEEDS_YOU_OPEN = "needs-you:open";
@@ -434,7 +433,7 @@ export interface ServeNeedsYouDeps<HandleEvent extends FrameEvent> {
   };
   fromPage: (e: HandleEvent) => boolean;
   fromPanel: (e: HandleEvent) => boolean;
-  needsYou: Pick<NeedsYou, "waiting" | "sending" | "earlier" | "answer" | "hold" | "undo" | "next">;
+  needsYou: Pick<NeedsYou, "waiting" | "sending" | "earlier" | "answer" | "hold" | "undo">;
   queueOrder: () => MainSettings["current"]["queueOrder"];
   hidePanel: () => void;
   jumpTo: (id: string | null) => void;
@@ -476,11 +475,6 @@ export function serveNeedsYou<HandleEvent extends FrameEvent>(deps: ServeNeedsYo
   ipcMain.handle(NEEDS_YOU_UNDO, (e, cardId: unknown) => {
     if (!fromPage(e)) return refuse(e, "an undo");
     return needsYou.undo(parseUndoCardId(cardId));
-  });
-  ipcMain.handle(NEEDS_YOU_NEXT, (e, cardId: unknown) => {
-    if (!fromPage(e)) return refuse(e, "the next card");
-    const next = needsYou.next(typeof cardId === "string" ? cardId : undefined);
-    return next ? { sessionId: next.sessionId, cardId: next.card.id } : null;
   });
 }
 

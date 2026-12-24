@@ -15,7 +15,6 @@ import {
 
 describe("protocol edge parsers", () => {
   it("parses valid HostMsg variants and rejects malformed payloads", () => {
-    const screen = { id: "s1", file: "a.html", asker: "Main", confidence: "low" as const, openedAt: 100 };
     const card = { id: "c1", kind: "approval" as const, tool: "Bash", detail: "ls", rule: null };
     expect(hostMsgOf({ type: "ready" })).toEqual({ type: "ready" });
     expect(hostMsgOf({ type: "session", id: "abc" })).toEqual({ type: "session", id: "abc" });
@@ -53,17 +52,6 @@ describe("protocol edge parsers", () => {
       outcome: { cancelled: "stopped" },
     });
     expect(hostMsgOf({ type: "card-closed", id: "c1", outcome: "bad" })).toEqual({ type: "card-closed", id: "c1" });
-    expect(hostMsgOf({ type: "screens", screens: [screen] })).toEqual({ type: "screens", screens: [screen] });
-    expect(hostMsgOf({ type: "screen", screen })).toEqual({ type: "screen", screen });
-    expect(hostMsgOf({ type: "screen-closed", id: "s1", outcome: { status: "sent", choices: ["A"] } })).toEqual({
-      type: "screen-closed",
-      id: "s1",
-      outcome: { status: "sent", choices: ["A"] },
-    });
-    expect(hostMsgOf({ type: "screen-closed", id: "s1", outcome: { status: "lost", choices: [] } })).toEqual({
-      type: "screen-closed",
-      id: "s1",
-    });
 
     for (const bad of [
       null,
@@ -87,9 +75,6 @@ describe("protocol edge parsers", () => {
       { type: "cards", cards: "none" },
       { type: "card", card: null },
       { type: "card-closed" },
-      { type: "screen", screen: { ...screen, confidence: "very" } },
-      { type: "screens", screens: [null] },
-      { type: "screen-closed", id: 2 },
     ]) {
       expect(hostMsgOf(bad)).toBeNull();
     }

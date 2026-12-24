@@ -206,24 +206,21 @@ sandbox label="Another" "<p>Beside it</p>"`,
     expect(sockets).toEqual([]);
   });
 
-  it("gives the page the Needs you queue: the queue now first, ⌘J's next card, and an answer to a gone card", async () => {
+  it("gives the page the Needs you queue: the queue now first, and an answer to a gone card", async () => {
     const page = await app.firstWindow();
     // A string script: tests typecheck without the DOM lib. A new session's first card asks whether to trust the folder's settings.
     const got = await page.evaluate(`new Promise((resolve) => {
       const off = window.moonvane.needsYou.onQueue(async (queue) => {
         off();
-        const next = await window.moonvane.needsYou.next();
         const answered = await window.moonvane.needsYou.answer("nowhere", { type: "answer", id: "gone", answer: { decision: "allow" } });
-        resolve({ queue, next, answered });
+        resolve({ queue, answered });
       });
     })`);
-    const { queue, next, answered } = got as {
+    const { queue, answered } = got as {
       queue: { sessionId: string; card: { id: string; kind: string } }[];
-      next: unknown;
       answered: boolean;
     };
     expect(queue.map((w) => w.card.kind)).toEqual(["trust"]);
-    expect(next).toEqual({ sessionId: queue[0]?.sessionId, cardId: queue[0]?.card.id });
     expect(answered).toBe(false);
     await expect(page.evaluate(`window.moonvane.needsYou.answer("s", { type: "nonsense" })`)).rejects.toThrow(
       /can't read/,

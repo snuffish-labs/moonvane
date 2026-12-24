@@ -339,17 +339,13 @@ describe("Needs you", () => {
     );
   });
 
-  it("lists a screen that waits under Screens, and opens its session from the card or with Enter, as a question does", () => {
+  it("lists a surface that waits under Screens, and opens its session from the card or with Enter, as a question does", () => {
     const shot: Waiting = {
       sessionId: "4",
       since: NOW - 11 * 60_000,
       card: {
-        kind: "screen",
-        id: "sc",
-        file: "account-header-v3.html",
-        asker: "Main",
-        confidence: "medium",
-        openedAt: 0,
+        ...{ kind: "surface", id: "sc", title: "Account header", slot: "stage", asker: "Main" },
+        ...{ confidence: "medium", recommended: null, choices: [], multi: false, openedAt: 0 },
       },
     };
     const onShowSession = vi.fn();
@@ -366,7 +362,7 @@ describe("Needs you", () => {
         onShowSession={onShowSession}
       />,
     );
-    expect(screen.getByRole("button", { name: /^Screen\s*account-header-v3\.html\s*session 4 · 11m$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Surface\s*Account header\s*session 4 · 11m$/ })).toBeTruthy();
     // ↵ opens the open card's session, a question's too; on a button it stays the button's.
     fireEvent.keyDown(screen.getByRole("button", { name: /^Answer/ }), { key: "Enter" });
     expect(onShowSession).not.toHaveBeenCalled();
@@ -375,9 +371,9 @@ describe("Needs you", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Open/ }));
     expect(onShowSession.mock.calls).toEqual([["3"], ["3"]]);
     fireEvent.click(screen.getByRole("radio", { name: "Screens 1" }));
-    const card = screen.getByRole("region", { name: "account-header-v3.html" });
+    const card = screen.getByRole("region", { name: "Account header" });
     expect(card.textContent).toContain("Main · medium confidence");
-    expect(screen.getByText("Screen · session 4").nextElementSibling?.textContent).toBe("11m");
+    expect(screen.getByText("Surface · session 4").nextElementSibling?.textContent).toBe("11m");
     fireEvent.click(screen.getByRole("button", { name: /^Open in session/ }));
     fireEvent.keyDown(window, { key: "Enter" });
     expect(onShowSession.mock.calls).toEqual([["3"], ["3"], ["4"], ["4"]]);
@@ -485,7 +481,12 @@ describe("Needs you", () => {
         onOpen={vi.fn()}
         answer={vi.fn()}
         undo={vi.fn()}
-        earlier={[past("q", "question", "c1"), past("a", "approval", "c2"), past("t", "trust", null)]}
+        earlier={[
+          past("q", "question", "c1"),
+          past("a", "approval", "c2"),
+          past("t", "trust", null),
+          past("s", "screen", "c3"),
+        ]}
         onReopen={onReopen}
       />,
     );
@@ -497,6 +498,7 @@ describe("Needs you", () => {
       "QuestionWhich layout?Answered: Rail rightkladler1m",
       "ApproveApprove Bash?Denied: use a temp dirkladler1m",
       "TrustWhich layout?Answered: Rail rightkladler1m",
+      "ScreenWhich layout?Answered: Rail rightkladler1m",
     ]);
     fireEvent.click(screen.getByRole("button", { name: /Approve Bash/ }));
     expect(onReopen).toHaveBeenCalledWith("c2");
@@ -504,6 +506,8 @@ describe("Needs you", () => {
     expect(screen.getByRole("button", { name: /^Trust/ }).hasAttribute("disabled")).toBe(true);
     fireEvent.click(screen.getByRole("radio", { name: /Questions/ }));
     expect(rows()).toEqual(["QuestionWhich layout?Answered: Rail rightkladler1m"]);
+    fireEvent.click(screen.getByRole("radio", { name: /Screens/ }));
+    expect(rows()).toEqual(["ScreenWhich layout?Answered: Rail rightkladler1m"]);
   });
 
   it("shows the picked card while it waits, else the oldest, which is where ⌘J goes on from", () => {

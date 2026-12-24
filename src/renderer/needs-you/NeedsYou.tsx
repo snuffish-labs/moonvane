@@ -6,7 +6,6 @@ import {
   type PastAsk,
   pushWords,
   quickSurfaceReply,
-  type ScreenAsk,
   type SurfaceAsk,
   summaryOf,
   type Waiting,
@@ -62,33 +61,11 @@ const KIND: Record<Kind, string> = {
   trust: "Trust",
   compact: "Compact",
   proposal: "Proposal",
-  screen: "Screen",
   surface: "Surface",
   mention: "Mention",
   build: "Build",
   asked: "Asked",
 };
-
-/**
- * A screen that waits in vc (board G-Needs): who asked and how sure Claude is. Its pick, comments and drawings
- * happen on the screen itself, so the card opens its session.
- */
-function ScreenView({ screen, onOpen }: { screen: ScreenAsk; onOpen: () => void }) {
-  return (
-    <Card label={screen.file}>
-      <p className="kd-card-note">
-        {screen.asker}
-        {screen.confidence && ` · ${screen.confidence} confidence`}
-      </p>
-      <p className="kd-card-note">Pick on the screen in its session: comment, draw or compare there.</p>
-      <footer className="kd-card-actions">
-        <Button variant="primary" kbd="↵" onClick={onOpen}>
-          Open in session
-        </Button>
-      </footer>
-    </Card>
-  );
-}
 
 function matchSurfacePickKey(e: KeyboardEvent, surface: SurfaceAsk): string | null {
   if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || sheetOpen())
@@ -172,20 +149,6 @@ function OpenAskBody({
   onHandOff: (sessionId: string) => void;
 }) {
   const { card } = item;
-  if (card.kind === "screen") {
-    return (
-      <>
-        <ScreenView screen={card} onOpen={() => onShowSession(item.sessionId)} />
-        {skip && (
-          <div className="kd-needs-actions">
-            <Button variant="secondary" kbd="S" onClick={skip}>
-              Skip
-            </Button>
-          </div>
-        )}
-      </>
-    );
-  }
   if (card.kind === "surface") {
     return (
       <>
@@ -332,8 +295,8 @@ const FILTERS = [
 ] as const;
 export type Filter = (typeof FILTERS)[number]["value"];
 
-/** Which chip a card falls under. */
-const CHIP: Record<Kind, Filter> = {
+/** Which chip a card, or an earlier ask, falls under. */
+const CHIP: Record<Kind | PastAsk["kind"], Filter> = {
   question: "questions",
   approval: "approvals",
   trust: "approvals",
@@ -347,7 +310,8 @@ const CHIP: Record<Kind, Filter> = {
 };
 
 /** Whether the filter shows the card, or an earlier ask of its kind. */
-export const fits = (card: { kind: Kind }, filter: Filter) => filter === "all" || CHIP[card.kind] === filter;
+export const fits = (card: { kind: Kind | PastAsk["kind"] }, filter: Filter) =>
+  filter === "all" || CHIP[card.kind] === filter;
 
 /** The cards the filter shows, in the queue's order. */
 function filtered(queue: readonly Entry[], filter: Filter): readonly Entry[] {
@@ -419,7 +383,7 @@ interface NeedsYouProps {
   /** Takes an answer back out of main's outbox. */
   undo: (cardId: string) => void;
   sessionName: (sessionId: string) => string;
-  /** Shows a session: where a screen in the queue is picked. */
+  /** Shows a session: where a surface in the queue is replied to in full. */
   onShowSession: (sessionId: string) => void;
   /** A held compact's Hand off: the handoff sheet for that session (HO4d). */
   onHandOff: (sessionId: string) => void;
