@@ -528,10 +528,10 @@ describe("preload pullKey unpacking", () => {
     void env.bridge.pulls.merge(fullPull as never, merge);
     expect(env.invokeCalls.at(-1)).toEqual({ channel: "pulls:merge", args: [{ ...key, ...merge }] });
 
-    void env.bridge.pulls.markViewed(fullPull as never, { path: "a.ts", blob: null, added: 3 } as never, true);
+    void env.bridge.pulls.markViewed(fullPull as never, [{ path: "a.ts", blob: null, added: 3 }] as never, true);
     expect(env.invokeCalls.at(-1)).toEqual({
       channel: "pulls:mark-viewed",
-      args: [{ ...key, path: "a.ts", blob: null, on: true }],
+      args: [{ ...key, files: [{ path: "a.ts", blob: null }], on: true }],
     });
 
     const reply = { threadId: 7, body: "Done", resolve: true };

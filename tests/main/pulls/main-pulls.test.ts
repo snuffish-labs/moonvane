@@ -341,9 +341,9 @@ describe("servePulls IPC handlers", () => {
     expect(h.devOps.iterations).toHaveBeenCalledWith(VALID_PULL_KEY);
 
     expect(h.invoke("pulls:viewed", VALID_PULL_KEY)).toEqual([{ path: "src/a.ts", blob: "a1" }]);
-    await h.invoke("pulls:mark-viewed", { ...VALID_PULL_KEY, path: "src/a.ts", blob: "a1", on: false });
-    expect(h.devOps.markViewed).toHaveBeenCalledWith(VALID_PULL_KEY, { path: "src/a.ts", blob: "a1" }, false);
-    expect(() => h.invoke("pulls:mark-viewed", VALID_PULL_KEY)).toThrow("needs its path");
+    await h.invoke("pulls:mark-viewed", { ...VALID_PULL_KEY, files: [{ path: "src/a.ts", blob: "a1" }], on: false });
+    expect(h.devOps.markViewed).toHaveBeenCalledWith(VALID_PULL_KEY, [{ path: "src/a.ts", blob: "a1" }], false);
+    expect(() => h.invoke("pulls:mark-viewed", VALID_PULL_KEY)).toThrow("needs the files");
 
     await h.invoke("pulls:open-file", "contoso/repo-1", "src/a.ts", 10);
     expect(h.repoFileLink).toHaveBeenCalledWith("contoso/repo-1", "src/a.ts", 10);

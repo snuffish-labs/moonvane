@@ -4,9 +4,9 @@ import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { FileFilter, type Filter, NoMatch } from "../review/FileFilter.js";
-import { FilesProgress } from "../review/FileList.js";
+import { FilesProgress, ListFoot } from "../review/FileList.js";
 import { FileTree } from "../review/FileTree.js";
-import { type ListChapter, rowsOf } from "../review/tree.js";
+import { filesUnder, type ListChapter, rowsOf } from "../review/tree.js";
 
 type Props = {
   pull: InboxPull;
@@ -22,12 +22,18 @@ type Props = {
   /** The rows you turned, by id: folders folded, the generated files opened (see `Folds`). */
   turned: ReadonlySet<string>;
   onTurn: (id: string) => void;
+  /** Folds every folder, or opens them all. */
+  onFoldAll: (fold: boolean) => void;
+  /** The list leaves out the files you have viewed. */
+  hideViewed: boolean;
+  onHideViewed: () => void;
   /** The open chapter, by index: it is expanded, and the others fold. Null while you have folded it. */
   at: number | null;
   onAt: (at: number | null) => void;
   isViewed: (f: FileDiff) => boolean;
   isChanged: (f: FileDiff) => boolean;
   onToggle: (f: FileDiff) => void;
+  onMarkAll: (files: FileDiff[], on: boolean) => void;
   /** The files Claude has a suggested comment on that is still to add or discard. */
   suggested: ReadonlySet<string>;
   /** How many comments are on each file, by path: your drafts and the open threads. */
@@ -47,12 +53,13 @@ type Props = {
  * tree, under Claude's chapters or by folder. A click goes to the file.
  */
 export function Walkthrough(props: Props) {
-  const { pull, files, filter, here, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } =
-    props;
+  const { here, onFoldAll, hideViewed, onHideViewed, onMarkAll, filter } = props;
+  const { pull, files, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
   const { suggested, comments, split, onSplit, narrowed, onPick, ask } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   // While it filters every row is open, so a match shows wherever it is.
-  const rows = rowsOf(filter.matches, chapters, filter.query === "" ? { turned, at } : null);
+  const folds = filter.query === "" ? { turned, at } : null;
+  const rows = rowsOf(filter.matches, chapters, folds, hideViewed ? isViewed : undefined);
   const first = rows.find((row) => row.kind === "file");
   return (
     <nav className="kd-review-files kd-pull-walk" aria-label="Changed files">
@@ -98,6 +105,7 @@ export function Walkthrough(props: Props) {
           rows={rows}
           query={filter.query}
           here={here}
+          filesIn={filesUnder(files, chapters)}
           onTurn={(row) => {
             if (filter.query !== "") return;
             if (row.kind === "chapter") onAt(row.open ? null : row.at);
@@ -106,13 +114,24 @@ export function Walkthrough(props: Props) {
           isViewed={isViewed}
           isChanged={isChanged}
           onToggleViewed={onToggle}
+          onMarkAll={onMarkAll}
           onPick={(f) => onPick(f.path)}
           suggested={suggested}
           comments={comments}
           why={new Map(read?.order.map((o) => [o.path, o.why]))}
         />
         <NoMatch filter={filter} />
+        {filter.matches.length > 0 && rows.length === 0 && (
+          <p className="kd-review-note">{filter.query === "" ? "Every file is viewed." : "Every match is viewed."}</p>
+        )}
       </div>
+      <ListFoot
+        hideViewed={hideViewed}
+        onHideViewed={onHideViewed}
+        onFoldAll={(fold) => {
+          if (filter.query === "") onFoldAll(fold);
+        }}
+      />
       <div className="kd-pull-walk-foot">
         <fieldset className="kd-review-scopes">
           <legend className="kd-sr-only">Layout</legend>

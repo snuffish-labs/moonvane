@@ -507,7 +507,6 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3) var(--space-3);
-  border-top: var(--rule) solid var(--line);
 }
 .kd-pull-walk-foot > a {
   text-decoration: none;
