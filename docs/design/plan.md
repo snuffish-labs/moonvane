@@ -1557,7 +1557,7 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - **WH6.** Your work, discussions and builds move into it, and the hand checks go
   ([#1495](https://github.com/snuffish-labs/moonvane/issues/1495)).
 
-- **FB1.** The window brings the focus back when what had it goes away
+- ✓ **FB1.** The window brings the focus back when what had it goes away
   ([#1496](https://github.com/snuffish-labs/moonvane/issues/1496)).
 
 - **FB2.** The pull requests' and the review's own repairs go
@@ -1626,15 +1626,16 @@ tracking issue [#1477](https://github.com/snuffish-labs/moonvane/issues/1477). O
 A drawing that computes: Claude's HTML, SVG and script in a frame of its own, with no network and no way to MoonVane.
 Direction 2 of the same page, picked the same day as the phase after DR; tracking issue
 [#1481](https://github.com/snuffish-labs/moonvane/issues/1481). It reopens part of
-[decision 0033](../decisions/0033-agui-dsl-surfaces.md), so SB1 writes a record first. In order, after DR3.
+[decision 0033](../decisions/0033-agui-dsl-surfaces.md); [decision 0095](../decisions/0095-drawings-with-code-run-sealed.md)
+says how far. In order, after DR3.
 
-- **SB1.** Decide on drawings with code, behind a setting
+- ✓ **SB1.** Decide on drawings with code
   ([#1482](https://github.com/snuffish-labs/moonvane/issues/1482)).
 
 - **SB2.** Give the window no network
   ([#1483](https://github.com/snuffish-labs/moonvane/issues/1483)).
 
-- **SB3.** Draw Claude's page in a frame of its own
+- **SB3.** Draw Claude's page in a frame of its own, behind a setting that is off
   ([#1484](https://github.com/snuffish-labs/moonvane/issues/1484)).
 
 - **SB4.** Run the break-out suite in CI

@@ -68,6 +68,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
 
+- **Focus.** `src/renderer/window/focus.ts`. Where the keys go: into the view you pick, out of a text field, through its lists. `keepFocus`, which the window starts once, brings the focus back when what had it leaves the page (a row that closed or moved to another group, a button that took itself away), since the browser drops it on the page, where no key acts. It goes to the element itself if that only moved, else outwards to the nearest `data-view-focus`, an element marked `data-focus-back`, `main` or the open sheet, and in the sidebar to the shown view's row; to a message box only from that box drawn anew, and never when you let go of it yourself. A row that takes it stays in sight, unless you had scrolled away from the one that went. A view puts `data-view-focus` on its picked row, not its first, since rows pick as they get the focus, and repairs nothing itself.
+
 - **Window.** `src/main/windows/main-windows.ts` (`createWindow`), `src/preload/preload.cts`, `src/preload/preload-settings.cts`, `src/preload/preload-panel.cts`, `src/main/app/shell.ts`, `src/main/windows/context-menu.ts`. Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, Settings window, app menu and the native right-click menu. [The window](#the-window)
 
 - **Cards and Needs you.** `src/main/needs-you/needs-you.ts`, `src/shared/cards.ts`. One queue of every session's cards and blocking DSL surfaces; answers, undo and the Earlier list. [Needs you](#needs-you)
@@ -206,7 +208,8 @@ starts no turn: `SessionViews` hands it to `mountSessionView` as the stage's con
 `Sessions` adds up each session's `turn` messages (`turns`) and the tokens of its `spent` ones (`tokens`), and keeps when
 the coordinator started it (`begunAt`), all in `open-sessions.json`.
 
-`useCoordinatorTab` (`coordinator-tab.ts`) holds which tab of the strip is open, and `NotesPage` (`Notes.tsx`) and
+`useCoordinatorTab` (`coordinator-tab.ts`) holds which tab of the strip is open, and `LandingPage` (`Landing.tsx`),
+`NotesPage` (`Notes.tsx`) and
 `RulesPage` (`Rules.tsx`) are the other tabs' pages. The conversation stays mounted under them, hidden and without its keys, and `look` tells main that nobody looks
 at it.
 
@@ -325,7 +328,7 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
   What git answered about two commits is kept for the next order, so one that moved a single branch asks little.
 
 - `landing.json` holds the order you set, as the sessions' links by the coordinator's link. The window reads the order over
-  `coordinator:landing` and moves a session over `coordinator:move`.
+  `coordinator:landing` and moves a session over `coordinator:move`. `landing-words.ts` in the renderer writes what a row says.
 
 **Wakes.** `Wakes` (`src/main/coordinator/wakes.ts`) tells a coordinator what happened in the sessions it started
 ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and
@@ -398,9 +401,9 @@ list with lines that begin with one into rows with the sessions' rings. Any othe
 **A coordinator's chat between turns.** `CoordinatorChat.tsx` follows Needs you's queue for the cards of the coordinator's
 sessions and gives the chat three things: how its newest turn stands while none runs (`rest`), what each turn decided without you
 (`did`, drawn by `Decided.tsx`, an opened older turn's too), and what MoonVane draws under the newest one (`under`). The
-last is `UnderTurn.tsx`: the actions for what waits, for a question in a session's chat and for a session that stopped, or
-else the caption, which a turn that decided something doesn't have. It says instead what became of a rule you made of a
-question.
+last is `UnderTurn.tsx`: the actions for what waits, for a question in a session's chat and for a session that stopped,
+Open Landing once all are done and something is left to push, or else the caption, which a turn that decided something
+doesn't have. It says instead what became of a rule you made of a question.
 
 **What MoonVane says.** `Sessions.say` posts a `say` with the text and who it is by, and `SessionHub.say` starts a turn on
 it as the user's own message would, but tells main of no `sent`

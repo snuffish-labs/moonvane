@@ -2,6 +2,7 @@
 // a line for each, and the figures of the whole piece of work. No turn is spent on any of it.
 
 import { summaryOf } from "../../shared/cards.js";
+import { goesOnIn, isCommitted } from "../../shared/landing.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { dayStart } from "../usage/usage.js";
@@ -13,6 +14,15 @@ const LINE_MAX = 80;
 /** The sessions the coordinator `id` started, in the order they started. */
 export const startedBy = (sessions: readonly SessionSnapshot[], id: string) =>
   sessions.filter((s) => s.info.startedBy === id);
+
+/** The session that goes on with the work of `session`, such as with the next phase of its plan; else itself. */
+export function nowIn(session: SessionSnapshot, sessions: readonly SessionSnapshot[]): SessionSnapshot {
+  const last = goesOnIn(
+    session.info,
+    sessions.map((s) => s.info),
+  );
+  return sessions.find((s) => s.info === last) ?? session;
+}
 
 export type Group = { title: string; members: SessionSnapshot[] };
 
@@ -31,10 +41,6 @@ export const groupsOf = (members: readonly SessionSnapshot[]): Group[] =>
     (g) => g.members.length > 0,
   );
 
-/** Whether a session stopped by itself, so that you have to start it again: its process ended, or Claude Code in it. */
-export const stoppedAlone = ({ stoppedAt, error }: SessionSnapshot["info"]) =>
-  stoppedAt !== undefined && error !== undefined;
-
 /** Whether a stopped session was stopped by you. Main lists one whose Claude Code ended by itself as running still. */
 const byYou = ({ state, error }: SessionSnapshot["info"]) => state === "stopped" && error === undefined;
 
@@ -42,10 +48,26 @@ const byYou = ({ state, error }: SessionSnapshot["info"]) => state === "stopped"
 export const ringOf = ({ ring, status, info }: SessionSnapshot): RingState =>
   status === "Stopped" && !byYou(info) ? "error" : ring;
 
+/** Whether a session is done and nothing of its is only in its folder. */
+const isDone = ({ ring, status, info }: SessionSnapshot) =>
+  ring === "done" && status !== "Stopped" && isCommitted(info);
+
+/** Once all of a coordinator's sessions are done: how much of that is pushed, and whether some still can be; else null. */
+export function allDone(its: readonly SessionSnapshot[]): { words: string; toPush: boolean } | null {
+  if (its.length === 0 || !its.every(isDone)) return null;
+  const toPush = its.some(({ info }) => (info.workLeft?.commits ?? 0) > 0);
+  if (its.every(({ info }) => info.branch?.pushed === false)) return { words: "nothing is pushed", toPush };
+  return { words: toPush ? "not all of it is pushed" : "all of it is pushed", toPush };
+}
+
 function cut(text: string): string {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > LINE_MAX ? `${line.slice(0, LINE_MAX - 1).trimEnd()}…` : line;
 }
+
+/** What a session does, in a line; null without words of its own beside its name. */
+export const taskOf = ({ task, title }: SessionSnapshot["info"]): string | null =>
+  task && task !== title ? cut(task) : null;
 
 function checkedWords({ checked }: SessionSnapshot["info"]): string | null {
   if (!checked) return null;
@@ -66,7 +88,7 @@ export function lineOf(session: SessionSnapshot): string {
   const { sinceLooked: since, workLeft: left } = info;
   const changed = since && since.added + since.removed > 0 ? `+${since.added} −${since.removed}` : null;
   const turns = info.turns ? counted(info.turns, "turn") : null;
-  const task = info.task && info.task !== info.title ? cut(info.task) : null;
+  const task = taskOf(info);
   const asks = status === ASKED_YOU && info.asked ? `Asks in its chat: ${cut(info.asked.question)}` : null;
   const parts = {
     "Needs you": () => [

@@ -60,6 +60,11 @@ starts later can read them. Press **New note** (N) to write one yourself, or a n
 When you archive one of its sessions (⌘⌫), MoonVane removes its worktree and keeps the branch. The worktree stays when
 something in it isn't committed or pushed, or would be lost, and the status bar says what. Reopen in History brings a removed one back.
 
+Its sessions commit their work and don't push it. Once all are done, press **Open Landing** (⌘↵) under its answer, or
+**Landing** at the top right at any time. It lists them in the order to push them in, with why each stands there and what
+would conflict. To change the order, move to a session with Tab and press **Move down** (J) or **Move up** (K). Then push
+each branch from its session.
+
 To turn a proposal down, press **Esc** to stop the coordinator, or write what you want instead, which stops it too. When something is in the
 way, such as a branch that already exists, nothing starts and the card says why.
 

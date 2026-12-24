@@ -39,6 +39,19 @@ describe("a coordinator's words", () => {
     expect(coordinatorStatus({ own, proposes: null, its: pushed })).toEqual({ ring: "done", status: "3 done" });
   });
 
+  it("says then how many of them still wait to be pushed, once all are done", () => {
+    const left = (toPush: boolean[]) =>
+      its("d".repeat(toPush.length), true).map((s, i) => ({ ...s, toPush: toPush[i] === true }));
+    const say = (sessions: ReturnType<typeof left>) => coordinatorStatus({ own, proposes: null, its: sessions }).status;
+    expect(say(left([true, true]))).toBe("2 done · 2 not pushed");
+    expect(say(left([false, true]))).toBe("2 done · 1 not pushed");
+    expect(say(left([false, false]))).toBe("2 done");
+    const [works] = its("w");
+    expect(say([...left([true]), { ...works, ring: "working", stopped: false, pushed: true, toPush: false }])).toBe(
+      "2 sessions · 1 working · 1 done",
+    );
+  });
+
   it("says its proposal before how its sessions do", () => {
     const waits = row("c", { ring: "waiting", status: "Proposal" });
     expect(coordinatorStatus({ own: waits, proposes: 3, its: [] })).toEqual({

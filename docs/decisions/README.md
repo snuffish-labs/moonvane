@@ -1,7 +1,7 @@
 # Decisions
 
-One record per engineering choice someone could reasonably question, numbered after the pull request that adds it (up
-to 0094, in the order they were made). A record is never edited to say something else; a new one supersedes it and says
+One record per engineering choice someone could reasonably question, numbered after the pull request that adds it (below
+1529, in the order they were made). A record is never edited to say something else; a new one supersedes it and says
 so. Design choices for views are logged at the end of the [design base](../design/README.md#decisions-log) instead. How
 to write one is in the [style guide](../style.md#kinds-of-page).
 
@@ -95,6 +95,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0091. An archived session's worktree goes when nothing in it would be lost, and comes back with the session](0091-an-archived-sessions-worktree-goes.md) | Accepted | 2026-12-24 |
 | [0092. Standing rules are the user's alone to write](0092-standing-rules-are-yours-alone.md) | Accepted | 2026-12-24 |
 | [0094. A drawing is a checked part of SVG that MoonVane draws itself](0094-drawings-are-checked-svg.md) | Accepted | 2026-12-24 |
+| [0095. A drawing with code runs sealed off, behind a setting](0095-drawings-with-code-run-sealed.md) | Accepted | 2026-12-24 |
 | [1529. A decision record takes its pull request's number](1529-records-take-the-pull-requests-number.md) | Accepted | 2026-12-24 |
 
 ## Adding a record

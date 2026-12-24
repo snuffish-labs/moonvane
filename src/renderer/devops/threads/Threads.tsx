@@ -42,7 +42,7 @@ function Row(props: {
   thread: Discussion;
   now: number;
   picked: boolean;
-  /** Where the list takes the focus. */
+  /** The list's one tab stop. */
   rests: boolean;
   onPick: () => void;
   onOpen: () => void;
@@ -59,7 +59,7 @@ function Row(props: {
             className="kd-thread-title"
             tabIndex={rests ? 0 : -1}
             aria-current={picked || undefined}
-            data-view-focus={rests || undefined}
+            data-view-focus={picked || undefined}
             onFocus={onPick}
             // A click shows the discussion beside the list; ↵, which clicks without a pointer, opens its item.
             onClick={(e) => (e.detail === 0 ? onOpen() : onPick())}
@@ -189,7 +189,7 @@ function Picked(props: {
   /** A read no longer has it. */
   gone: boolean;
 }) {
-  const { thread, now, onSetAside, onRest, said, items } = props;
+  const { thread, now, onSetAside, onRest, said, items, gone } = props;
   const { toStart, onScroll } = useEnd(said, thread.comments);
   // Its people, whom a reply can name, and whether you may write to it.
   const read = useItem(thread, items, SETTLE_MS, props.readAt);
@@ -235,8 +235,16 @@ function Picked(props: {
       </header>
       {item?.readOnly && <ReadOnly what={item.readOnly} onSettings={props.onSettings} />}
       <ReadFailed shown={read} now={now} keyed={false} />
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so it can take the focus. */}
-      <ul ref={said} className="kd-thread-comments" aria-label="Discussion" tabIndex={0} onScroll={onScroll}>
+      <ul
+        ref={said}
+        className="kd-thread-comments"
+        aria-label="Discussion"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so it can take the focus.
+        tabIndex={0}
+        // No row is its own any more, and focus on another would pick that one.
+        data-view-focus={gone || undefined}
+        onScroll={onScroll}
+      >
         {first && <Earlier comments={[first, ...rest]} {...{ open, onOpen, now, item, items }} root={props.root} />}
         {(open ? comments : comments.slice(folded)).map((c) =>
           waits && c.id === thread.comment.id ? (
@@ -379,15 +387,6 @@ export function Threads(
     onSetAside(shown, at >= 0);
   };
   useKeys(root, said, at, you.length, at >= 0 || shown?.mention === "aside" ? setAside : null);
-  // A read can move the focused row to another group, which draws it anew: the picked row takes the focus back.
-  const focused = useRef<Element | null>(null);
-  useEffect(() => {
-    if (!focused.current || focused.current.isConnected || document.activeElement !== document.body) return;
-    focused.current = null;
-    // Its row is gone with the read, and focus on another row would pick that one.
-    if (gone) said.current?.focus();
-    else root.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
-  });
   const rowOf = (d: Discussion) => (
     <Row
       key={threadKey(d)}
@@ -395,10 +394,7 @@ export function Threads(
       now={now}
       picked={d === shown}
       rests={d === (gone ? rows[0] : shown)}
-      onPick={() => {
-        focused.current = document.activeElement;
-        onPick(threadKey(d));
-      }}
+      onPick={() => onPick(threadKey(d))}
       onOpen={() => onOpen(itemOf(d))}
     />
   );
@@ -428,7 +424,10 @@ export function Threads(
             thread={shown}
             now={now}
             onOpen={() => onOpen(itemOf(shown))}
-            onRest={() => root.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true })}
+            // The list's tab stop, which is the first row once the discussion's own is gone.
+            onRest={() =>
+              root.current?.querySelector<HTMLElement>('.kd-thread-title[tabindex="0"]')?.focus({ preventScroll: true })
+            }
             onSetAside={setAside}
             {...{ said, root, items }}
             readAt={props.readAt}

@@ -20,7 +20,7 @@ pull requests can't clash, whatever order they merge in. A pull request adds one
 goes in a pull request of its own. An issue's number won't do instead, since several pull requests can be parts of one
 issue.
 
-Records up to 0094 keep their numbers.
+Records from before this one keep their numbers, those in open pull requests too.
 
 ## Consequences
 
@@ -29,4 +29,6 @@ Records up to 0094 keep their numbers.
   it was decided.
 - The docs check still fails on two records with one number. Pull requests opened before this one can still bring that,
   and are fixed the same way: the newer record takes its pull request's number.
+- The index can still conflict: two pull requests that each add a row at its end merge by union in a local `git merge`,
+  but not in GitHub's merge queue, which drops the later one until `main` is merged in.
 - The rest of 0043 stands.

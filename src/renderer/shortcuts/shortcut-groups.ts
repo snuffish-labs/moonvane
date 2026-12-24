@@ -139,6 +139,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "⇧R", name: "Make a standing rule of a session's question, under a coordinator's turn" },
         { keys: "U", name: "Take back what a coordinator decided last without you" },
         { keys: "A", name: "Add a standing rule, on a coordinator's Rules" },
+        { keys: modKey(mac, "↵"), name: "Open Landing, once all of a coordinator's sessions are done" },
+        { keys: "J / K", name: "Move the picked session down or up the order, on a coordinator's Landing" },
         { keys: "E", name: "Edit the note you are on, on a coordinator's Notes" },
         { keys: "N", name: "Write a note, on a coordinator's Notes" },
         ...of(SESSION_GROUPS),

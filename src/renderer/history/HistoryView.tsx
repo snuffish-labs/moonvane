@@ -847,12 +847,12 @@ export function HistoryView({
         {sessions?.length === 0 && <p className="kd-history-note">No past sessions yet.</p>}
         {sessions && sessions.length > 0 && rows.length === 0 && <NoMatches scope={scope} query={query.trim()} />}
         <ul ref={list} className="kd-history-list" data-nav-list=".kd-history-row">
-          {rows.map((row, i) => {
+          {rows.map((row) => {
             const button = (
               <button
                 type="button"
                 className="kd-history-row"
-                data-view-focus={i === 0 || undefined}
+                data-view-focus={row === shown || undefined}
                 disabled={reopening !== null}
                 onClick={() => void open(row.session.sessionId, "reopen")}
                 onFocus={() => setPicked(rowKey(row))}

@@ -72,7 +72,6 @@ import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { type CoordinatorTab, useCoordinatorTab } from "./coordinator/coordinator-tab.js";
-import { startedBy } from "./coordinator/overview-words.js";
 import type { RuleDrafts } from "./coordinator/rule-drafts.js";
 import { WorksIn } from "./coordinator/WorksIn.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
@@ -176,6 +175,7 @@ const PullsView = lazy(async () => ({ default: (await import("./pulls/PullsView.
 const ReviewSession = lazy(async () => ({ default: (await import("./pulls/ReviewSession.js")).ReviewSession }));
 const RenameSheet = lazy(async () => ({ default: (await import("./session-menu/RenameSheet.js")).RenameSheet }));
 const RunPhase = lazy(async () => ({ default: (await import("./session-menu/RunPhase.js")).RunPhase }));
+const LandingPage = lazy(async () => ({ default: (await import("./coordinator/Landing.js")).LandingPage }));
 const NotesPage = lazy(async () => ({ default: (await import("./coordinator/Notes.js")).NotesPage }));
 const RulesPage = lazy(async () => ({ default: (await import("./coordinator/Rules.js")).RulesPage }));
 const ReviewView = lazy(async () => ({ default: (await import("./review/ReviewView.js")).ReviewView }));
@@ -864,7 +864,12 @@ function StageStrip({
 } & ComponentProps<typeof PlanStrip>) {
   if (shown?.info.coordinator) {
     const { id, cwd } = shown.info;
-    const place = { id, cwd, worktrees: startedBy(sessions, id).length, starting: strip.starting };
+    const place = {
+      id,
+      cwd,
+      worktrees: sessions.filter(({ info }) => info.startedBy === id).length,
+      starting: strip.starting,
+    };
     return <WorksIn {...place} tab={tab} onTab={onTab} />;
   }
   if (!bare) return <PlanStrip {...strip} />;
@@ -874,14 +879,22 @@ function StageStrip({
 /** The page of a coordinator's that its strip has in front; nothing while that is its conversation. */
 function CoordinatorPage(props: {
   coordinator: SessionSnapshot | undefined;
+  sessions: readonly SessionSnapshot[];
   pages: ReturnType<typeof useCoordinatorTab>;
   drafts: RuleDrafts;
   now: number;
+  onOpen: (session: string) => void;
 }) {
-  const { coordinator, pages, drafts, now } = props;
-  if (!coordinator || pages.tab === "Conversation") return null;
-  if (pages.tab === "Notes") {
-    const { id, cwd } = coordinator.info;
+  const { coordinator, sessions, pages, drafts, now, onOpen } = props;
+  if (!coordinator || !pages.onPage) return null;
+  const { id, cwd } = coordinator.info;
+  if (pages.tab === "Landing")
+    return (
+      <Suspense fallback={null}>
+        <LandingPage key={id} id={id} sessions={sessions} source={bridge().landing} onOpen={onOpen} />
+      </Suspense>
+    );
+  if (pages.tab === "Notes")
     return (
       <Suspense fallback={null}>
         <NotesPage
@@ -893,11 +906,10 @@ function CoordinatorPage(props: {
         />
       </Suspense>
     );
-  }
   return (
     <Suspense fallback={null}>
       <RulesPage
-        key={coordinator.info.id}
+        key={id}
         coordinator={coordinator}
         source={bridge().rules}
         drafts={drafts}
@@ -1645,6 +1657,15 @@ function App({ views }: { views: SessionViews }) {
     [views, setPicked],
   );
   useEffect(() => views.onOpenRules((id, draft) => asksFor.current?.rules(id, draft)), [views]);
+  const { showOf } = pages;
+  useEffect(
+    () =>
+      views.onOpenLanding((id) => {
+        setPicked(id);
+        showOf(id, "Landing");
+      }),
+    [views, setPicked, showOf],
+  );
   // The session whose Review tab was last open: it stays mounted behind Session for scope and scroll; drafts persist in storage.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -2394,7 +2415,12 @@ function App({ views }: { views: SessionViews }) {
           tab={pages.tab}
           onTab={pages.show}
         />
-        <CoordinatorPage coordinator={shown} pages={pages} drafts={views.ruleDrafts} now={now} />
+        <CoordinatorPage
+          coordinator={shown}
+          drafts={views.ruleDrafts}
+          {...{ sessions, pages, now }}
+          onOpen={setPicked}
+        />
         <div className="kd-window-body" hidden={pages.onPage}>
           <StageArea
             host={host}

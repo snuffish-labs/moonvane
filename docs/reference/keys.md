@@ -22,6 +22,9 @@ layout types them, Option included (Swerty on a Mac types its punctuation with �
 **Where the window's keys stop.** While a sheet is open, Space is theirs. Space toggles a focused checkbox, ↵ presses
 a focused button, and Page Down pages.
 
+**When what had the focus goes away.** A row that closes or a button that is gone gives the focus to the row picked in
+its view, so J, K and ↵ go on from there.
+
 **Rebinding.** Space, F and : are kept in `keys.json` in the [profile folder](profile.md) as `leader`, `hints` and
 `command`, each `Space` or one character ([decision 0022](../decisions/0022-key-map-file.md)). A key that the window,
 Needs you or Review already holds is refused. The panel and the `?` sheet show the keys as bound. The other Vim
@@ -124,6 +127,8 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⇧R | Make a standing rule of a session's question, under a coordinator's turn |
 | U | Take back what a coordinator decided last without you |
 | A | Add a standing rule, on a coordinator's Rules |
+| ⌘↵ | Open Landing, once all of a coordinator's sessions are done |
+| J / K | Move the picked session down or up the order, on a coordinator's Landing |
 | E | Edit the note you are on, on a coordinator's Notes |
 | N | Write a note, on a coordinator's Notes |
 

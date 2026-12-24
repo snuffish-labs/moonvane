@@ -9,7 +9,7 @@ import type { SessionSnapshot } from "../session/session-views.js";
 import { useUncovered } from "../window/maximize.js";
 
 /** In the order they stand in. */
-export const COORDINATOR_TABS = ["Conversation", "Notes", "Rules"] as const;
+export const COORDINATOR_TABS = ["Conversation", "Landing", "Notes", "Rules"] as const;
 export type CoordinatorTab = (typeof COORDINATOR_TABS)[number];
 
 /** What you began to type on the Notes page; null for what you didn't. */
@@ -53,6 +53,7 @@ export function useCoordinatorTab(
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onPage, id, mac]);
+  const showOf = useCallback((of: string, next: CoordinatorTab) => setOpen({ id: of, tab: next }), []);
   const draftNote = useCallback(
     (part: Partial<NoteDrafts>) =>
       id !== undefined && setNotes((all) => ({ ...all, [id]: { ...(all[id] ?? NO_NOTES), ...part } })),
@@ -63,7 +64,9 @@ export function useCoordinatorTab(
     onPage,
     /** Whether the conversation is behind something. */
     covered: covered || onPage,
-    show: (next: CoordinatorTab) => setOpen(id === undefined ? null : { id, tab: next }),
+    show: (next: CoordinatorTab) => id !== undefined && showOf(id, next),
+    /** The same of a coordinator that is only now to be shown. */
+    showOf,
     /** Opens the Rules of `coordinator`, which is shown, at one of its drafts. */
     showDraft: (coordinator: string, draft: string) => setOpen({ id: coordinator, tab: "Rules", draft }),
     /** The key of the draft Rules opened at. */

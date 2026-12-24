@@ -4,7 +4,7 @@
 
 import type { UIMessage } from "@tanstack/ai";
 import { Button } from "../../ui/components/Button.js";
-import { useSingleKey } from "../chat/answer-key.js";
+import { useAnswerKey, useSingleKey } from "../chat/answer-key.js";
 import { saidBy } from "../chat/said.js";
 import { clockTime } from "../clock.js";
 import { isMac, modKey } from "../keys.js";
@@ -60,6 +60,18 @@ function StoppedActions(props: { one: StoppedOne; first: boolean; keys: boolean;
   );
 }
 
+/** Open Landing, once all its sessions are done and some of that waits to be pushed. */
+function ToLanding({ keys, onLanding }: { keys: boolean; onLanding: () => void }) {
+  useAnswerKey(keys, isMac(), onLanding);
+  return (
+    <div className="kd-under-actions">
+      <Button variant="primary" kbd={modKey(isMac(), "↵")} onClick={onLanding}>
+        Open Landing
+      </Button>
+    </div>
+  );
+}
+
 /** What became of the rule you made of a question; null while there is none, and once the question it was for is gone. */
 function ruleWords(drafted: boolean, question: AskingOne | undefined): string | null {
   if (drafted) return "A draft rule is waiting in Rules.";
@@ -78,13 +90,16 @@ export function UnderTurn(props: {
   messages: readonly UIMessage[];
   /** What the turn decided without you stands over this, and says enough of when. */
   decided: boolean;
-  /** The view is the shown one, so R and ↵ act on it. */
+  /** The view is the shown one, so R, ↵ and ⌘↵ act on it. */
   keys: boolean;
   onNeedsYou: () => void;
+  /** Shows its Landing; undefined while there is nothing to land. */
+  onLanding: (() => void) | undefined;
 }) {
-  const { cards, question, drafted, stopped, messages, decided, keys, onNeedsYou } = props;
+  const { cards, question, drafted, stopped, messages, decided, keys, onNeedsYou, onLanding } = props;
   const acts = cards || question !== undefined || stopped !== undefined;
   const caption = ruleWords(drafted, question) ?? (acts || decided ? null : wokenWords(messages, Date.now()));
+  if (!acts && onLanding) return <ToLanding keys={keys} onLanding={onLanding} />;
   return (
     <>
       {acts && (

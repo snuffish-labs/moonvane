@@ -144,6 +144,7 @@ export class SessionViews {
   private surfaceReopeners = new Set<(cwd: string, message: string) => Promise<void>>();
   private sessionOpeners = new Set<(id: string, reply: boolean) => void>();
   private rulesOpeners = new Set<(coordinator: string, draft: string) => void>();
+  private landingOpeners = new Set<(id: string) => void>();
   private ownStoppers = new Set<(id: string, edit: boolean) => void>();
   /** Sessions a phase's end started on their own in this run (HO4b): their banners offer Stop and Edit. */
   private onItsOwn = new Set<string>();
@@ -250,6 +251,12 @@ export class SessionViews {
   onOpenRules(fn: (coordinator: string, draft: string) => void): () => void {
     this.rulesOpeners.add(fn);
     return () => this.rulesOpeners.delete(fn);
+  }
+
+  /** Calls `fn` with a coordinator's id when Open Landing under its turn is pressed. */
+  onOpenLanding(fn: (id: string) => void): () => void {
+    this.landingOpeners.add(fn);
+    return () => this.landingOpeners.delete(fn);
   }
 
   /** Marks session `id` as started on its own at a phase's end, before its view mounts. */
@@ -528,6 +535,9 @@ export class SessionViews {
               drafts={this.ruleDrafts}
               onDraft={(draft) => {
                 for (const fn of this.rulesOpeners) fn(id, draft);
+              }}
+              onLanding={() => {
+                for (const fn of this.landingOpeners) fn(id);
               }}
             />
           ) : (

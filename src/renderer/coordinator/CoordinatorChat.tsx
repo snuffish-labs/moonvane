@@ -14,9 +14,10 @@ import { useWaited } from "../chat/WaitingBand.js";
 import { clockTime } from "../clock.js";
 import { type StoppableViews, useStartAgain, useStopped } from "../session/SessionChat.js";
 import { errorText } from "../window/actions.js";
+import { stoppedAlone } from "../window/coordinator-rows.js";
 import { nameOf } from "../window/sessions.js";
 import { Decided, decidedIn } from "./Decided.js";
-import { ringOf, startedBy, stoppedAlone } from "./overview-words.js";
+import { allDone, nowIn, ringOf, startedBy } from "./overview-words.js";
 import { draftKey, type RuleDrafts } from "./rule-drafts.js";
 import { UnderTurn } from "./UnderTurn.js";
 
@@ -44,6 +45,8 @@ interface CoordinatorChatProps extends ChatColumnProps {
   drafts: RuleDrafts;
   /** Opens that page at one of them. */
   onDraft: (key: string) => void;
+  /** Shows its Landing. */
+  onLanding: () => void;
 }
 
 /** What of its sessions waits for you, in the order it is told in. */
@@ -66,7 +69,7 @@ function withoutIt(n: number): string {
 }
 
 export function CoordinatorChat(props: CoordinatorChatProps) {
-  const { views, id, watchQueue, decided, onOpen, onNeedsYou, onReply, drafts, onDraft, ...chat } = props;
+  const { views, id, watchQueue, decided, onOpen, onNeedsYou, onReply, drafts, onDraft, onLanding, ...chat } = props;
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   const [queue, setQueue] = useState<readonly Waiting[]>([]);
   useEffect(() => watchQueue(setQueue), [watchQueue]);
@@ -123,10 +126,13 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
     onStart: () => void start(oldest.info.id),
     onOpen: () => onOpen(oldest.info.id),
   };
+  const landed = allDone(its.map((s) => nowIn(s, sessions)));
   const asleep = (endedAt: number): TurnWords =>
     again
       ? { ring: "waiting", title: "Waiting for you", detail: "no rule lets me restart a session" }
-      : { ring: "idle", title: "Asleep", detail: `since ${clockTime(endedAt, Date.now())}, until something happens` };
+      : landed
+        ? { ring: "done", title: "Done", detail: landed.words }
+        : { ring: "idle", title: "Asleep", detail: `since ${clockTime(endedAt, Date.now())}, until something happens` };
   const rest = (endedAt: number): TurnWords =>
     waiting.length > 0
       ? {
@@ -187,6 +193,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
             decided={decidedIn(groupTurns(chat.messages).at(-1)?.rest ?? [], own).length > 0}
             keys={chat.visible}
             onNeedsYou={onNeedsYou}
+            onLanding={landed?.toPush && !stopped.ended ? onLanding : undefined}
           />
         }
       />
