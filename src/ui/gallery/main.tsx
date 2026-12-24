@@ -672,6 +672,7 @@ const noActions: RowActions = {
   runPlan: () => undefined,
   backToCli: () => undefined,
   archive: () => undefined,
+  pin: () => undefined,
 };
 
 function WindowSample() {

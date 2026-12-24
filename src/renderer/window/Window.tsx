@@ -65,6 +65,8 @@ export interface SessionEntry {
   project?: string;
   /** When a turn in it last started or ended, which Recent activity sorts by. */
   activeAt?: number;
+  /** Whether Claude asked you something in its chat, which its status doesn't say. */
+  asks?: boolean;
   /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
   workLeft?: WorkLeft;
   /** What changed in its folder since you looked at it, and when that count began; absent for nothing. */
@@ -125,6 +127,8 @@ export interface WorkspaceEntry {
   panes: readonly PaneEntry[];
   dividers: readonly DividerEntry[];
   focus: SessionEntry;
+  /** Its place among the pinned ones, lowest first; absent while it isn't pinned. */
+  pinned?: number;
 }
 
 interface WindowProps {
@@ -133,7 +137,7 @@ interface WindowProps {
   /** In the order shown, which ⌘1–9 go by. */
   rows: readonly WorkspaceEntry[];
   /** How the rows are sorted, and what holds them still. */
-  order: Omit<RowOrder, "rows">;
+  order: Omit<RowOrder, "rows" | "onPin">;
   /** "4 moved since 09:53", beside the list's heading; absent while no row counts changes. */
   moved?: string | null;
   /** How many cards wait in Needs you. */

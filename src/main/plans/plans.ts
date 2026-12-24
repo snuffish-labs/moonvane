@@ -285,6 +285,8 @@ export type PlansDeps = {
   phaseEnd(): PhaseEnd;
   /** Pushes a session's updated plan view to the page (`plan:changed`). */
   onPlanChanged(id: string, view: PlanView): void;
+  /** Called when session `id` starts on a phase of a plan whose phases `before` it are open. */
+  onPhaseLinked(id: string, before: string[]): void;
   /** Pushes a phase's checks to the page (`phase:done`); null once the session runs another phase. */
   onPhaseDone(id: string, done: PhaseDone | null): void;
   /** Pushes what follows a phase's end to the page (`phase:next`). */
@@ -804,11 +806,23 @@ export class Plans {
       this.#runs.push(run);
     }
     this.#running.set(id, { run, phase, ...known });
+    const before = this.phasesBefore(id);
+    if (before.length > 0) this.#deps.onPhaseLinked(id, before);
     await this.#follow(file);
     // The page may have asked for this session's plan as the session appeared, before it was linked.
     const view = this.#view(id);
     if (view) this.#notifyPlanChanged(id, view);
     return run;
+  }
+
+  /** The open sessions whose phases of the plan come before the one session `id` runs, which stands for them all. */
+  phasesBefore(id: string): string[] {
+    const here = this.#running.get(id);
+    if (!here) return [];
+    // Session ids count up, so of a phase run twice the later id is the newer session.
+    const before = (other: string, r: Running) =>
+      r.phase < here.phase || (r.phase === here.phase && Number(other) < Number(id));
+    return [...this.#running].flatMap(([other, r]) => (r.run === here.run && before(other, r) ? [other] : []));
   }
 
   /** Notes the Claude Code session that runs a phase; true when it is new. */

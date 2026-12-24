@@ -13,10 +13,12 @@ import {
   fromSaved,
   join,
   move,
+  pin,
   resize,
   type SavedWorkspace,
   savedWorkspacesOf,
   sessionsOf,
+  sharePin,
   sync,
   type Target,
   toSaved,
@@ -84,6 +86,15 @@ export class WorkspaceStore {
 
   activate(sessionId: string): void {
     this.mutate(activate(this.workspaces, sessionId));
+  }
+
+  pin(sessionId: string, on: boolean, phasesBefore: (session: string) => readonly string[]): void {
+    this.mutate(pin(this.workspaces, sessionId, on, phasesBefore));
+  }
+
+  /** Gives the row of `session`, a phase of a plan, the pin of the phases `before` it. */
+  sharePin(before: readonly string[], session: string): void {
+    this.mutate(sharePin(this.workspaces, before, session));
   }
 
   resize(split: string, ratio: number): void {

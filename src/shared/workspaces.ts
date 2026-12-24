@@ -10,8 +10,11 @@ export type Pane = { kind: "pane"; id: string; tabs: string[]; active: string };
 export type Split = { kind: "split"; id: string; dir: "row" | "col"; ratio: number; a: Layout; b: Layout };
 export type Layout = Pane | Split;
 
-/** One sidebar row: its layout and the session focus goes back to when the row is picked. */
-export type Workspace = { id: string; root: Layout; focus: string };
+/**
+ * One sidebar row: its layout, the session focus goes back to when the row is picked and, while it is pinned, its
+ * place among the pinned ones, lowest first.
+ */
+export type Workspace = { id: string; root: Layout; focus: string; pinned?: number };
 
 /** A side of a pane, or of a whole layout. */
 export type Side = Exclude<Zone, "centre">;
@@ -247,6 +250,37 @@ export function activate(rows: readonly Workspace[], session: string): Workspace
   );
 }
 
+/**
+ * Pins the row of `session`, after those pinned before it, or takes its pin off. A plan's earlier phases, which
+ * `phasesBefore` lists for its newest, share it where they have a row to themselves, hidden behind the plan's. The rows
+ * keep their order.
+ */
+export function pin(
+  rows: readonly Workspace[],
+  session: string,
+  on: boolean,
+  phasesBefore: (session: string) => readonly string[],
+): Workspace[] {
+  const at = find(rows, session)?.row;
+  if (!at) throw new Error(`No session ${session} in a workspace`);
+  const phases = sessionsOf(at.root).flatMap(phasesBefore);
+  const place = at.pinned ?? Math.max(0, ...rows.map((r) => r.pinned ?? 0)) + 1;
+  return rows.map((row) => {
+    if (row !== at && !sessionsOf(row.root).every((s) => phases.includes(s))) return row;
+    const { pinned: _, ...rest } = row;
+    return on ? { ...rest, pinned: place } : rest;
+  });
+}
+
+/**
+ * Gives the row of `session`, a phase of a plan, the pin of a row that holds only phases `before` it. That row leaves the sidebar but keeps the pin, for when it is back because this phase was stopped.
+ */
+export function sharePin(rows: readonly Workspace[], before: readonly string[], session: string): Workspace[] {
+  const from = rows.find((r) => r.pinned !== undefined && sessionsOf(r.root).every((s) => before.includes(s)));
+  const to = find(rows, session)?.row;
+  return rows.map((r) => (r === to && r.pinned === undefined ? { ...r, ...pinnedAs(from?.pinned) } : r));
+}
+
 function mapSplits(layout: Layout, fn: (s: Split) => Split): Layout {
   if (layout.kind === "pane") return layout;
   return fn({ ...layout, a: mapSplits(layout.a, fn), b: mapSplits(layout.b, fn) });
@@ -272,7 +306,10 @@ export function even(rows: readonly Workspace[], id: string): Workspace[] {
 /** A layout as the open-sessions file keeps it: sessions by their place in the file's list, ids left out. */
 export type SavedLayout =
   { tabs: number[]; active: number } | { dir: "row" | "col"; ratio: number; a: SavedLayout; b: SavedLayout };
-export type SavedWorkspace = { root: SavedLayout; focus: number };
+export type SavedWorkspace = { root: SavedLayout; focus: number; pinned?: number };
+
+/** A row's `pinned` field: none while it isn't. */
+const pinnedAs = (pinned: number | undefined) => (pinned === undefined ? {} : { pinned });
 
 /** The rows to save, naming each session by its place in `order`, the file's list; one not in it is left out. */
 export function toSaved(rows: readonly Workspace[], order: readonly string[]): SavedWorkspace[] {
@@ -283,7 +320,7 @@ export function toSaved(rows: readonly Workspace[], order: readonly string[]): S
       : { dir: layout.dir, ratio: layout.ratio, a: save(layout.a), b: save(layout.b) };
   return sync(rows, order, counter()).flatMap((row) => {
     const focus = index.get(row.focus);
-    return focus === undefined ? [] : [{ root: save(row.root), focus }];
+    return focus === undefined ? [] : [{ root: save(row.root), focus, ...pinnedAs(row.pinned) }];
   });
 }
 
@@ -297,7 +334,12 @@ export function fromSaved(saved: readonly SavedWorkspace[], ids: readonly string
           ids[layout.active] as string,
         )
       : { kind: "split", id: newId("s"), dir: layout.dir, ratio: layout.ratio, a: load(layout.a), b: load(layout.b) };
-  return saved.map((w) => ({ id: newId("w"), root: load(w.root), focus: ids[w.focus] as string }));
+  return saved.map((w) => ({
+    id: newId("w"),
+    root: load(w.root),
+    focus: ids[w.focus] as string,
+    ...pinnedAs(w.pinned),
+  }));
 }
 
 /** Checks the file's rows against its `count` sessions: each named once, by a place the list has. */
@@ -335,7 +377,10 @@ export function savedWorkspacesOf(value: unknown, count: number, file: string): 
     const focus = at(o.focus);
     if (!sessionsOfSaved(root).includes(focus))
       throw new Error(`${file}: a workspace focuses a session it doesn't hold`);
-    return { root, focus };
+    const { pinned } = o;
+    if (pinned !== undefined && typeof pinned !== "number")
+      throw new Error(`${file}: a workspace's pinned is not a place`);
+    return { root, focus, ...pinnedAs(pinned) };
   });
 }
 

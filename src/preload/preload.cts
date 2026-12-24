@@ -101,6 +101,7 @@ const bridge: MoonVaneBridge = {
     on: (fn, onError) => subscribe("workspaces:changed", "workspaces:list", fn, onError),
     move: (session, to) => ipcRenderer.invoke("workspace:move", { session, to }),
     activate: (session) => ipcRenderer.invoke("workspace:activate", session),
+    pin: (session, on) => ipcRenderer.invoke("workspace:pin", { session, on }),
     resize: (split, ratio) => ipcRenderer.invoke("workspace:resize", { split, ratio }),
     even: (row) => ipcRenderer.invoke("workspace:even", row),
   },

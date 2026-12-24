@@ -700,6 +700,7 @@ function useRows(
         age: ageOf(Math.max(0, now - s.since)),
         path: placeOf(s.info),
         activeAt: s.info.activeAt ?? 0,
+        asks: s.info.asked !== undefined && s.info.state === "running",
         done: s.info.done === true,
         stopped: s.info.state !== "running",
         starting: s.starting,
@@ -1889,6 +1890,15 @@ function App({ views }: { views: SessionViews }) {
     archive: (id) => {
       const info = infoOf(id);
       if (info && !losesMessages(info)) archive(info, setNotice);
+    },
+    pin: (id, on) => {
+      order.onPin(true);
+      void bridge()
+        .workspaces.pin(id, on)
+        .catch((err: unknown) => {
+          order.onPin(false);
+          setNotice(`Couldn't ${on ? "pin" : "unpin"} the workspace: ${errorText(err)}`);
+        });
     },
   };
   const showChat = (id: string) => {

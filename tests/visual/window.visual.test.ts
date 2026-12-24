@@ -2098,7 +2098,12 @@ describe("a review session", () => {
     await row(page).click({ button: "right" });
     await page.getByRole("menuitem", { name: /Archive/ }).waitFor();
     const items = await page.getByRole("menuitem").allTextContents();
-    expect(items.map((t) => t.replace(/[⌘⌫D›]+$/, ""))).toEqual(["Mark done", "Place in this workspace", "Archive"]);
+    expect(items.map((t) => t.replace(/[⌘⌫D›]+$/, ""))).toEqual([
+      "Mark done",
+      "Place in this workspace",
+      "Pin workspace",
+      "Archive",
+    ]);
     await page.keyboard.press("Escape");
     expect(await page.getByRole("button", { name: "Hand off" }).count()).toBe(0);
     // The stub refuses to start, rename and hand off, which the status bar would say.

@@ -26,6 +26,9 @@ function List({ rows, dragged = false }: { rows: readonly WorkspaceEntry[]; drag
       <button type="button" onClick={() => order.onHints(true)}>
         hints
       </button>
+      <button type="button" onClick={() => order.onPin(true)}>
+        pin
+      </button>
       <div data-testid="list" {...order.hold}>
         {order.rows.map((r) => (
           <button type="button" key={r.id}>
@@ -80,6 +83,57 @@ describe("the workspaces' order", () => {
     localStorage.setItem("moonvane.workspaceSort", "recent");
     render(<List rows={oneRowEach([entry("a", 2), { ...entry("b", 1), earlierPhases: [entry("b0", 3)] }])} />);
     expect(shown()).toBe("b a");
+  });
+
+  it("puts the pinned first as you pinned them, then what needs you, then the rest, in either order", () => {
+    const waits = { ...entry("d", 0), ring: "waiting" as const };
+    const rows = oneRowEach([entry("a", 1), entry("b", 3), entry("c", 2), waits, { ...waits, id: "e" }]);
+    const pins: Record<string, number> = { e: 2, a: 1 };
+    const pinned = rows.map((r) => {
+      const at = pins[r.focus.id];
+      return at === undefined ? r : { ...r, pinned: at };
+    });
+    render(<List rows={pinned} />);
+    expect(shown()).toBe("a e d b c");
+    pick("Recent activity");
+    expect(shown()).toBe("a e d b c");
+    cleanup();
+    render(<List rows={rows} />);
+    expect(shown()).toBe("d e b c a");
+  });
+
+  it("lifts a plan whose earlier phase waits for you", () => {
+    const waits = { ...entry("b0", 0), ring: "waiting" as const };
+    render(<List rows={oneRowEach([entry("a", 1), { ...entry("b", 1), earlierPhases: [waits] }])} />);
+    expect(shown()).toBe("b a");
+  });
+
+  it("lifts a workspace where Claude asks you something in the chat", () => {
+    render(<List rows={oneRowEach([entry("a", 1), { ...entry("b", 1), asks: true }])} />);
+    expect(shown()).toBe("b a");
+  });
+
+  it("holds still when a pinned row goes while the pointer moves over the list", () => {
+    localStorage.setItem("moonvane.workspaceSort", "recent");
+    const pinned = (rows: WorkspaceEntry[]) => rows.map((r) => (r.focus.id === "c" ? { ...r, pinned: 1 } : r));
+    const { rerender } = render(<List rows={pinned(before)} />);
+    expect(shown()).toBe("c b a");
+    fireEvent.pointerMove(list());
+    rerender(<List rows={after.filter((r) => r.focus.id !== "c")} />);
+    expect(shown()).toBe("b a");
+  });
+
+  it("moves a row you pin at once, though the pointer is over the list", () => {
+    const { rerender } = render(<List rows={before} />);
+    const pinned = before.map((r) => (r.focus.id === "c" ? { ...r, pinned: 1 } : r));
+    fireEvent.pointerMove(list());
+    // A plan's next phase, which gets its pin by itself, waits.
+    rerender(<List rows={pinned} />);
+    expect(shown()).toBe("a b c");
+    rerender(<List rows={before} />);
+    fireEvent.click(screen.getByRole("button", { name: "pin" }));
+    rerender(<List rows={pinned} />);
+    expect(shown()).toBe("c a b");
   });
 
   it("holds still while hints label the rows", () => {

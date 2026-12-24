@@ -27,4 +27,5 @@ that reorders itself moves rows from under the pointer, and changes which row ‚å
 
 - A number can open another workspace than it did a minute ago when the list sorts by activity. Pin one to keep its
   number.
-- Pins come in a step of their own (plan WL3), with the workspaces that need you.
+- A plan's next phase runs in a new session, so in a new workspace. It shares the pin of the phase before,
+  whose own row is gone, and unpinning it takes off both.

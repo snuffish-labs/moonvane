@@ -1528,7 +1528,7 @@ apart, keep those that need you at the top and pin the ones you always want. Tra
 - ✓ **WL2.** Sort by recent activity, from the list's heading
   ([#1427](https://github.com/snuffish-labs/moonvane/issues/1427)).
 
-- **WL3.** Workspaces that need you at the top, and pins
+- ✓ **WL3.** Workspaces that need you at the top, and pins
   ([#1428](https://github.com/snuffish-labs/moonvane/issues/1428)).
 
 ## Docs

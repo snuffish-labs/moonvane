@@ -10,8 +10,11 @@ import {
   move,
   onScreenWith,
   panes,
+  pin,
   resize,
+  savedWorkspacesOf,
   sessionsOf,
+  sharePin,
   sync,
   targetOf,
   toSaved,
@@ -35,6 +38,9 @@ function start(...ids: string[]) {
   const newId = counter();
   return { newId, rows: sync([], ids, newId) };
 }
+
+/** No session runs a plan. */
+const alone = () => [];
 
 describe("workspaces", () => {
   it("gives each new session a row of its own, after the rows there are", () => {
@@ -166,6 +172,37 @@ describe("workspaces", () => {
     const { rows } = start("a");
     expect(() => resize(rows, "s99", 0.5)).toThrow(/No split s99/);
     expect(() => even(rows, "w99")).toThrow(/No workspace w99/);
+  });
+
+  it("pins a session's row after those pinned before it, and keeps the pins for the next launch", () => {
+    const { rows } = start("a", "b", "c");
+    const pins = (all: readonly Workspace[]) => all.map((r) => r.pinned);
+    const two = pin(pin(rows, "c", true, alone), "a", true, alone);
+    expect(pins(two)).toEqual([2, undefined, 1]);
+    // Pinned again, it stays where it is.
+    expect(pins(pin(two, "c", true, alone))).toEqual([2, undefined, 1]);
+    expect(pins(pin(two, "c", false, alone))).toEqual([2, undefined, undefined]);
+    expect(() => pin(rows, "z", true, alone)).toThrow(/No session z/);
+    const saved = savedWorkspacesOf(JSON.parse(JSON.stringify(toSaved(two, ["a", "b", "c"]))), 3, "open.json");
+    expect(pins(fromSaved(saved, ["7", "8", "9"], counter()))).toEqual([2, undefined, 1]);
+    const wrong = [{ root: { tabs: [0], active: 0 }, focus: 0, pinned: "first" }];
+    expect(() => savedWorkspacesOf(wrong, 1, "open.json")).toThrow(/pinned is not a place/);
+  });
+
+  it("shares a pin with a plan's next phase, and takes it off both", () => {
+    const { rows, newId } = start("a", "b", "c");
+    const pins = (all: readonly Workspace[]) => all.map((r) => r.pinned);
+    const two = sharePin(pin(rows, "a", true, alone), ["a"], "c");
+    expect(pins(two)).toEqual([1, undefined, 1]);
+    const phases = (s: string) => (s === "c" ? ["a"] : []);
+    expect(pins(pin(two, "c", false, phases))).toEqual([undefined, undefined, undefined]);
+    // Pinned at a later phase, or with a pin each, the phases have one from then on.
+    expect(pins(pin(rows, "c", true, phases))).toEqual([1, undefined, 1]);
+    const each = pin(pin(rows, "a", true, alone), "c", true, alone);
+    expect(pins(pin(each, "c", false, phases))).toEqual([undefined, undefined, undefined]);
+    // A row that holds another session too stays in the sidebar, with its pin.
+    const group = move(pin(rows, "a", true, alone), "b", { row: rows[0]?.id ?? "" }, newId);
+    expect(pins(sharePin(group, ["a"], "c"))).toEqual([1, undefined]);
   });
 
   it("checks where the window asks to move a session", () => {
