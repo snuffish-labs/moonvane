@@ -14,6 +14,7 @@ import {
   type SaidBy,
 } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
+import type { ChatAsk, PassedOn } from "../../shared/cards.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 
@@ -80,6 +81,8 @@ export type OpenSession = {
   link: string | null;
   /** When you last looked at a coordinator's conversation; null before that, and for any other session. */
   lookedAt: number | null;
+  /** The question it asks in the chat that its coordinator left to you; null for none. */
+  passedOn: PassedOn | null;
 };
 
 /**
@@ -139,7 +142,7 @@ export type SessionInfo = {
   /** Your own pull request it works on, kept across restarts and launches; absent for any other session. */
   own?: ReviewPull;
   /** What Claude asks in the chat and waits to hear on; absent while it asks nothing there. */
-  asked?: ChatQuestion;
+  asked?: ChatAsk;
   /** A push came to that pull request, and you haven't opened the session since. */
   push?: ReviewPush;
   /** Claude is reading a push for it now. */
@@ -271,6 +274,10 @@ type Entry = {
   brief: string | null;
   /** When you last looked at a coordinator's conversation; null before that, and for any other session. */
   lookedAt: number | null;
+  /** What it asked in its chat last, until that is answered. A new process reads another time for it from the history. */
+  lastAsked: ChatQuestion | null;
+  /** The question its coordinator passed on, kept apart from `info.asked`: that comes again only once the session runs. */
+  passedOn: PassedOn | null;
 };
 
 /** A session's `activeAt`: none while none is known. */
@@ -317,6 +324,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   wakes: 0,
   link: null,
   lookedAt: null,
+  passedOn: null,
 };
 
 /** Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file. */
@@ -550,6 +558,7 @@ export class Sessions {
       wakes,
       link,
       lookedAt,
+      passedOn,
     } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
@@ -593,6 +602,8 @@ export class Sessions {
       failed: null,
       brief,
       lookedAt,
+      lastAsked: null,
+      passedOn,
     };
     this.entries.set(id, entry);
     return entry;
@@ -733,6 +744,7 @@ export class Sessions {
       wakes: e.info.wakes ?? 0,
       link: e.info.link ?? null,
       lookedAt: e.lookedAt,
+      passedOn: e.passedOn,
     }));
   }
 
@@ -909,6 +921,16 @@ export class Sessions {
     this.changed();
   }
 
+  /** Its coordinator leaves what session `id` asks in its chat to you. That holds for as long as this question waits. */
+  passOn(id: string, { why, rule }: Omit<PassedOn, "question">): void {
+    const entry = this.entry(id);
+    const { asked } = entry.info;
+    if (!asked) throw new Error("The session asks nothing in its chat");
+    entry.passedOn = { question: asked.question, why, rule };
+    entry.info = { ...entry.info, asked: { ...asked, passedOn: entry.passedOn } };
+    this.changed();
+  }
+
   /** Counts anew what each coordinator decided, by its link, since you last looked at its conversation. */
   countDecided(decidedSince: (coordinator: string, at: number) => QuietCount | null): void {
     let changed = false;
@@ -967,8 +989,10 @@ export class Sessions {
     entry.child?.kill();
     // A coordinator's sessions go on as ordinary ones: no other coordinator started them.
     for (const other of this.entries.values()) {
-      const { startedBy, ...info } = other.info;
-      if (startedBy === id) other.info = info;
+      const { startedBy, asked, ...info } = other.info;
+      if (startedBy !== id) continue;
+      other.passedOn = null;
+      other.info = asked ? { ...info, asked: { question: asked.question, at: asked.at } } : info;
     }
     this.changed();
   }
@@ -1152,6 +1176,8 @@ export class Sessions {
   /** How the session's work goes: its turns, what Claude said of them, and what it asks at their end. */
   private onProgress(entry: Entry, msg: HostMsg): void {
     if (msg.type === "turn" || msg.type === "idle") this.onTurn(entry, msg.type === "turn");
+    // What it asks at this turn's end is another question, though it may read the same.
+    if (msg.type === "turn") entry.lastAsked = null;
     if (msg.type === "turn") {
       entry.info = { ...entry.info, turns: (entry.info.turns ?? 0) + 1 };
       this.changed();
@@ -1168,9 +1194,16 @@ export class Sessions {
     if (msg.type === "failed") this.onFailed(entry, msg);
     if (msg.type === "work") this.onWork(entry);
     if (msg.type === "work-done") entry.claimed = true;
-    if (msg.type !== "asked") return;
+    if (msg.type === "asked") this.onAsked(entry, msg.asked);
+  }
+
+  private onAsked(entry: Entry, asked: ChatQuestion | null): void {
     const { asked: _, ...info } = entry.info;
-    entry.info = msg.asked ? { ...info, asked: msg.asked } : info;
+    if (asked?.question !== entry.lastAsked?.question) entry.lastAsked = asked;
+    // After a relaunch the same question comes back, and with it that it was passed on.
+    if (asked?.question !== entry.passedOn?.question) entry.passedOn = null;
+    const passed = entry.passedOn ? { passedOn: entry.passedOn } : {};
+    entry.info = entry.lastAsked ? { ...info, asked: { ...entry.lastAsked, ...passed } } : info;
     this.changed();
   }
 

@@ -9,6 +9,7 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
+import { RULE_CHARS } from "@moonvane/core/protocol";
 import { itemNamed, ownPart } from "../../shared/copied.js";
 import type { DecidedBy, Since, TakenBack } from "../../shared/decided.js";
 import type { Rules } from "../../shared/rules.js";
@@ -16,9 +17,6 @@ import type { QuietCount } from "../sessions/sessions.js";
 
 /** The fewest characters a quote may have. */
 const SHORTEST = 8;
-
-/** The most characters a standing rule may have: it is one case, not a page of them. */
-const RULE_CHARS = 200;
 
 /** Something the user typed to a coordinator, for the work it has now. */
 type Typed = { at: number; text: string };

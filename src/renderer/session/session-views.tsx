@@ -1,7 +1,7 @@
 import type { Card, ImageInput, UsageInfo } from "@moonvane/core/protocol";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
-import type { Waiting } from "../../shared/cards.js";
+import { asksYou, type Waiting } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
 import type { ChatColumnProps, WatchWaits } from "../chat/ChatColumn.js";
 import type { EmptyActions } from "../chat/EmptySession.js";
@@ -9,7 +9,7 @@ import type { Decisions } from "../coordinator/CoordinatorChat.js";
 import type { FollowSource } from "../devops/FollowCard.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
 import type { ReviewAsk } from "../review/ReviewView.js";
-import { nameOf, rowStatus, type SessionStatus } from "../window/sessions.js";
+import { ASKED_YOU, nameOf, rowStatus, type SessionStatus } from "../window/sessions.js";
 import { NEEDS_YOU } from "../window/Window.js";
 import { bashCommand, createSession, type SessionClient } from "./session-client.js";
 import type { SessionSettings, SessionViewHandle, SettingMsg } from "./types.js";
@@ -597,7 +597,9 @@ export class SessionViews {
     const { ring, status } = rowStatus(info, state);
     const changed = status === view.snap.status ? view.snap.since : Date.now();
     // Idle since its last turn, which main keeps across launches, not since the window opened.
-    const since = (status === "Idle" && info.activeAt) || changed;
+    const before = (status === "Idle" && info.activeAt) || changed;
+    // Also after a relaunch, and for one question right after another.
+    const since = status === ASKED_YOU && asksYou(info) ? info.asked.at : before;
     const approval = state.cards.find((c) => c.kind === "approval");
     const proposal = state.cards.find((c) => c.kind === "proposal");
     return {

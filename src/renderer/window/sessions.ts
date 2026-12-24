@@ -1,7 +1,7 @@
 import type { NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, WouldConflict } from "../../main/sessions/sessions.js";
-import { type AskedInChat, pushWords, type Waiting, type WaitingPush } from "../../shared/cards.js";
+import { type AskedInChat, asksYou, pushWords, type Waiting, type WaitingPush } from "../../shared/cards.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -62,6 +62,12 @@ const CARD_WORDS = {
   compact: "Compact",
   proposal: "Proposal",
 } as const;
+
+/** The status of a coordinator's session that asks in its chat: quieter than what else can wait for you. */
+export const ASKED_YOU = "Asked you";
+
+/** Whether a row waits for you with more than a question in its chat. */
+export const waitsAloud = ({ ring, status }: SessionStatus) => ring === "waiting" && status !== ASKED_YOU;
 
 /** A card or a blocking surface waiting beats a running turn: the row says what needs you first. */
 export function statusOf(state: SessionState): SessionStatus {
@@ -129,7 +135,7 @@ export const commentsOn = (own: ReviewPull, comments: readonly NewComment[]) =>
 export function ownRow(row: SessionEntry, own: ReviewPull, comments: readonly NewComment[]): SessionEntry {
   const there: SessionEntry = { ...row, own: true, path: branchPath(own) };
   const n = commentsOn(own, comments).length;
-  if (n === 0 || row.ring === "waiting") return there;
+  if (n === 0 || waitsAloud(row)) return there;
   return { ...there, ring: "waiting", status: `Needs you · ${counted(n, "new comment")}` };
 }
 
@@ -156,9 +162,13 @@ export function nameOf(info: Pick<SessionInfo, "cwd" | "title" | "task" | "pull"
  * A session's row from main's view of its process and, once it runs, its own state. A session marked done says Done
  * where it would say Idle: a card, a screen or a turn still shows, since each is something going on in it. A push you
  * haven't opened waits for you, whatever the session does. A review whose pull request ended is only here for drafts.
+ * A coordinator's session that asks in its chat waits for you, where another's question is only in Needs you.
  */
 export function rowStatus(
-  info: Pick<SessionInfo, "state" | "stoppedAt" | "done" | "push" | "readingPush" | "ended" | "own" | "unpushed">,
+  info: Pick<
+    SessionInfo,
+    "state" | "stoppedAt" | "done" | "push" | "readingPush" | "ended" | "own" | "unpushed" | "asked" | "startedBy"
+  >,
   state: SessionState,
 ): SessionStatus {
   if (info.push) return { ring: "waiting", status: `Needs you · ${pushWords(info.push)}` };
@@ -170,6 +180,7 @@ export function rowStatus(
   if (status.status !== "Idle") return status;
   if (over) return over;
   if (info.readingPush) return { ring: "working", status: "Working" };
+  if (asksYou(info)) return { ring: "waiting", status: ASKED_YOU };
   return info.done ? { ring: "done", status: "Done" } : status;
 }
 
