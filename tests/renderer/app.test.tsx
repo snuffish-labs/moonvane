@@ -49,6 +49,7 @@ const info = (id: string, more: Partial<SessionInfo> = {}): SessionInfo => ({
   title: `Session ${id}`,
   state: "running",
   startedAt: 1,
+  link: `link-${id}`,
   ...more,
 });
 

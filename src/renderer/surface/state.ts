@@ -9,6 +9,7 @@ import {
   type EvalScope,
   evalBoolExpr,
   extractInitialUi,
+  extractSurfaceSummary,
   extractTokens,
   feedPointer,
   type JsonObject,
@@ -72,17 +73,22 @@ function shownValue(val: DslValue, data: JsonObject): JsonValue {
   return dslValueToJson(val);
 }
 
-/** What you wrote on a surface: words of yours that would be gone for good. */
-type Written = Pick<SurfaceDraft, "comments" | "pins" | "edits" | "detached" | "detachedEdits" | "note">;
+/** What you wrote, picked, scored, mixed and set on a surface; `ui` holds only what you changed. */
+type Unsent = Pick<
+  SurfaceDraft,
+  "comments" | "pins" | "edits" | "detached" | "detachedEdits" | "note" | "picks" | "scores" | "mix" | "ui"
+>;
 
-/** What you wrote, with the surface it was written on, so it can follow what changed while another was in front. */
-export type KeptDraft = { written: Written; surface: DslNode; data: JsonObject };
+/** What you haven't sent, with the surface it is about, so it can follow what changed while another was in front. */
+export type KeptDraft = { unsent: Unsent; surface: DslNode; data: JsonObject };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** What `draft` holds that no reply has taken with it. */
-function unsentIn({ comments, pins, edits, detached, detachedEdits, note, sent }: SurfaceDraft): Written {
-  if (!sent) return { comments, pins, edits, detached, detachedEdits, note };
+/** What `draft` holds that no reply has taken with it; `initialUi` is the `$ui` its surface starts with. */
+function unsentIn(draft: SurfaceDraft, initialUi: JsonObject): Unsent {
+  const { comments, pins, edits, detached, detachedEdits, note, picks, scores, mix, sent } = draft;
+  const ui = changedUiOf(draft.ui, initialUi);
+  if (!sent) return { comments, pins, edits, detached, detachedEdits, note, picks, scores, mix, ui };
   const others = <T>(mine: Record<string, T>, gone: Record<string, T>): Record<string, T> =>
     Object.fromEntries(Object.entries(mine).filter(([target, value]) => !same(value, gone[target])));
   // An `id` counts within its own list, so a detached one is known by what it says.
@@ -95,6 +101,15 @@ function unsentIn({ comments, pins, edits, detached, detachedEdits, note, sent }
     detached: left(detached, sent.detached),
     detachedEdits: left(detachedEdits, sent.detachedEdits),
     note: note === sent.note ? "" : note,
+    // The picks are one answer: changed since, they all count.
+    picks: same(picks, sent.picks) ? [] : picks,
+    scores: Object.fromEntries(
+      Object.entries(scores)
+        .map(([option, row]) => [option, others(row, sent.scores[option] ?? {})] as const)
+        .filter(([, row]) => Object.keys(row).length > 0),
+    ),
+    mix: others(mix, sent.mix),
+    ui: others(ui, sent.ui),
   };
 }
 
@@ -494,6 +509,17 @@ function detachLostPins(draft: SurfaceDraft, after: Shown): SurfaceDraft {
   };
 }
 
+/** Drops the picks, scores and mixed parts of an option a patch took away: they would go with the reply unseen. */
+function dropLostAnswers(draft: SurfaceDraft, { surface }: Shown): SurfaceDraft {
+  const options = new Set(extractSurfaceSummary(surface).choices.map((c) => c.id));
+  const picks = draft.picks.filter((id) => options.has(id));
+  const scores = Object.fromEntries(Object.entries(draft.scores).filter(([id]) => options.has(id)));
+  const mix = Object.fromEntries(Object.entries(draft.mix).filter(([, id]) => options.has(id)));
+  const next = { ...draft, picks, scores, mix };
+  // The same draft when nothing went, so React skips the render.
+  return same(next, draft) ? draft : next;
+}
+
 /** Opens a comment's or a pin's note, or closes both with null, and drops a pin left without a note. */
 function openNote(draft: SurfaceDraft, open: { comment: string } | { pin: number } | null): SurfaceDraft {
   const activePin = open && "pin" in open ? open.pin : null;
@@ -659,8 +685,8 @@ function mergeDefaults<T extends Record<string, unknown>>(current: T, prevInitia
  * Manages all interactive `$ui` and draft reply state for a single rendered DSL surface. With `previousReply`, the
  * user's reply to the revision this one replaces, the draft starts with the token changes that still apply. When
  * the surface or its `data` changes under the same surface id, a draft comment, pin or copy edit on an item inside
- * `each` follows its item. With `drafts`, which the host holds, what the user wrote outlives this view of the
- * surface, until it is sent.
+ * `each` follows its item, and a pick, score or mixed part of an option that is gone goes too. With `drafts`, which
+ * the host holds, what the user wrote, picked and set outlives this view of the surface, until it is sent.
  */
 export function useSurfaceState(
   surface: DslNode | null,
@@ -675,7 +701,8 @@ export function useSurfaceState(
   const [kept] = useState(() => (surfaceId === null ? undefined : drafts?.get(surfaceId)));
   const [draft, setDraft] = useState<SurfaceDraft>(() => ({
     ...makeInitialDraft(initialUi, { ...initialTokens, ...carriedTokens }),
-    ...kept?.written,
+    ...kept?.unsent,
+    ui: { ...initialUi, ...kept?.unsent.ui },
   }));
   const prevRef = useRef<{ id: string | null; ui: JsonObject; tokens: Record<string, string> }>({
     id: surfaceId,
@@ -705,7 +732,7 @@ export function useSurfaceState(
     if (!shown || !surface || shown.id !== surface.id || (shown === surface && shownData === data)) return;
     const after = { surface, data };
     const moved = (d: SurfaceDraft) =>
-      detachLostPins(remapItemDrafts(d, { surface: shown, data: shownData }, after), after);
+      dropLostAnswers(detachLostPins(remapItemDrafts(d, { surface: shown, data: shownData }, after), after), after);
     setDraft((cur) => {
       const next = moved(cur);
       const sent = cur.sent && moved(cur.sent);
@@ -716,7 +743,9 @@ export function useSurfaceState(
   // In the commit itself: later, the surface could have closed and its draft would be put back.
   useLayoutEffect(() => {
     const on = shownRef.current;
-    if (on.surface?.id) drafts?.set(on.surface.id, { written: unsentIn(draft), surface: on.surface, data: on.data });
+    // `prevRef` has the defaults this draft was made with; a patch's newer ones aren't in it until the effect above ran.
+    const unsent = unsentIn(draft, prevRef.current.ui);
+    if (on.surface?.id) drafts?.set(on.surface.id, { unsent, surface: on.surface, data: on.data });
   }, [drafts, draft]);
   // A reply leaves out what was detached, so that isn't sent.
   const markSent = useCallback(() => {

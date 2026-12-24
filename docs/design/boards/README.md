@@ -66,3 +66,7 @@ The `CL-*` boards are drawn by hand over the built window on 2026-12-24, at 1440
 the states [decision 1546](../../decisions/1546-cloud-sessions-show-their-state-from-github.md) gives its row. The
 first drawings, on [*Cloud sessions from MoonVane*](https://claude.ai/artifact/QgUT3FX53bF2sggfaeguii), show states the
 record dropped; these win.
+
+The `WT-*` boards are drawn by hand over the built window on 2026-12-24, in both themes
+([#1592](https://github.com/snuffish-labs/moonvane/issues/1592)): `WT-session` is a session in a worktree, at 1440×900,
+and `WT-setting` is Settings › Projects, at 1120×800. The first is for the row and the title bar; the chat is filler.
