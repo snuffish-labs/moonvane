@@ -1,5 +1,4 @@
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { ArrowDownWideNarrow } from "lucide-react";
 import type { Sort } from "./row-order.js";
 
 const SORTS: readonly [Sort, string][] = [
@@ -17,7 +16,10 @@ export function SortMenu({ sort, onSort }: { sort: Sort; onSort: (sort: Sort) =>
         title="Sort workspaces"
         data-sorted={sort === "own" ? undefined : ""}
       >
-        <ArrowDownWideNarrow aria-hidden="true" />
+        {/* Drawn here as the sidebar's other icons are: lucide-react would add 3 kB to the window's first paint. */}
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m3 16 4 4 4-4M7 20V4M11 4h10M11 8h7M11 12h4" />
+        </svg>
       </MenuTrigger>
       <MenuContent className="kd-ctx" aria-label="Sort workspaces" align="start" sideOffset={4}>
         <MenuRadioGroup<Sort> value={sort} onValueChange={onSort}>
