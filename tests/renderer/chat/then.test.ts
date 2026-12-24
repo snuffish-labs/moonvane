@@ -82,6 +82,26 @@ describe("what you did about what a coordinator was woken for", () => {
     },
   );
 
+  it.each(["ended a turn.", "stopped: its process ended."])(
+    "goes past a card that closed without you, as its session %s",
+    (went) => {
+      const both = wake(
+        at(12, 41),
+        `12:38 ${FILTER} put up an approval card for the person: “Bash”`,
+        `12:39 ${FILTER} ${went}`,
+        `12:40 ${REPORT} ended a turn with a question in its chat: “Should I add it?”.`,
+      );
+      const later = wake(at(12, 50), `12:44 ${REPORT} got a message from the person: “Yes.”`);
+      expect(thenYou(both, [later], NOW)).toBe(`You replied at ${clockTime(at(12, 44), NOW)}`);
+    },
+  );
+
+  it("says what you picked on a screen that stayed after its turn", () => {
+    const screen = wake(at(9, 30), `09:30 ${FILTER} put up a screen for the person: “Which?”`);
+    const next = wake(at(9, 36), `09:31 ${FILTER} ended a turn.`, `${answer}: “The left one”`);
+    expect(thenYou(screen, [next], NOW)).toBe(`${ANSWERED}: The left one`);
+  });
+
   it.each([
     ["nothing came yet", card, []],
     ["another session was answered", card, [`09:34 ${REPORT} got the person's answer to its card: allowed`]],

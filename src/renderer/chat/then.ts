@@ -1,6 +1,15 @@
 // What you did after a coordinator's turn about a session that waited for you, which its next wakes say. Pure.
 
-import { ENDED, ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE, IS_DONE, PUT_UP, STOPPED } from "../../shared/facts.js";
+import {
+  A_SCREEN,
+  ENDED,
+  ENDED_ASKING,
+  GOT_ANSWER,
+  GOT_MESSAGE,
+  IS_DONE,
+  PUT_UP,
+  STOPPED,
+} from "../../shared/facts.js";
 import { clockTime } from "../clock.js";
 import { saidBy } from "./said.js";
 import type { Turn } from "./turn.js";
@@ -43,13 +52,15 @@ const begins = ({ what }: Fact, words: readonly string[]) => words.some((w) => w
 const isAsk = (fact: Fact) => begins(fact, [PUT_UP, ENDED_ASKING]);
 
 /**
- * Whether `next` is what came of `ask`: what you did about it, or for a question in the chat that the session went on
- * without a word from you, since what you write to it after that is about something else.
+ * Whether `next` is what came of `ask`: what you did about it, or that the session went on without that, since what you
+ * answer or write to it afterwards is about something else.
  */
 function settles(next: Fact, ask: Fact): boolean {
   if (next.session !== ask.session) return false;
-  if (begins(ask, [PUT_UP])) return begins(next, [GOT_ANSWER]) || isAsk(next);
-  return begins(next, [GOT_MESSAGE, PUT_UP, ENDED, IS_DONE, STOPPED]);
+  const over = [PUT_UP, STOPPED, ENDED, IS_DONE];
+  if (!begins(ask, [PUT_UP])) return begins(next, [GOT_MESSAGE, ...over]);
+  // A turn can end while its screen still waits for you, but not while a card does.
+  return begins(next, [GOT_ANSWER, ...(begins(ask, [`${PUT_UP} ${A_SCREEN}`]) ? [PUT_UP, STOPPED] : over)]);
 }
 
 /**

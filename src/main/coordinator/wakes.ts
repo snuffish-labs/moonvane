@@ -14,7 +14,16 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { type Ask, summaryOf } from "../../shared/cards.js";
-import { ENDED, ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE, IS_DONE, PUT_UP, STOPPED } from "../../shared/facts.js";
+import {
+  A_SCREEN,
+  ENDED,
+  ENDED_ASKING,
+  GOT_ANSWER,
+  GOT_MESSAGE,
+  IS_DONE,
+  PUT_UP,
+  STOPPED,
+} from "../../shared/facts.js";
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
 import { goesOnIn, isCommitted } from "../../shared/landing.js";
 import { shortName } from "../../shared/session-name.js";
@@ -99,8 +108,8 @@ const KINDS: Record<Ask["kind"], string> = {
   trust: "a folder trust card",
   compact: "a card",
   proposal: "a proposal",
-  screen: "a screen",
-  surface: "a screen",
+  screen: A_SCREEN,
+  surface: A_SCREEN,
 };
 
 /** On one line, so that nothing quoted can pass for a fact of its own. */

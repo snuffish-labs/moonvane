@@ -3,6 +3,7 @@
 
 /** Before what the card is: `put up a question card for the person: …`. */
 export const PUT_UP = "put up";
+export const A_SCREEN = "a screen";
 export const ENDED = "ended a turn";
 /** Before what the session asked in its chat. */
 export const ENDED_ASKING = `${ENDED} with a question in its chat`;
