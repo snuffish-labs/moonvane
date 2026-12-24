@@ -25,13 +25,16 @@ of the same step can do harm. Only the person knows for which repositories that 
   setting and no built-in rule. "Go on after a restart" is one you type.
 - **Each session is a decision of its own.** The board draws one line for both. Two lines let you take back one of them
   and leave the other running, which one line can't.
-- **A quit notes whose turn it ends.** `open-sessions.json` gets the time and, on each session a coordinator started,
-  whether Claude was in a turn. A `! <cmd>` of yours isn't one, and neither is a session that had stopped before.
-- **After a crash the stored chat says it.** No note was written then. A chat whose last entry is a message without an
-  answer, a thought, a call or what a call returned ended inside a turn. One that ends in Claude's words, your stop or an
-  error didn't. The wake then says that it isn't known when MoonVane closed, rather than guess from a file's date.
-- **It stays cut off until Claude has a turn in it.** So after a second quit it is told again, and a session you sent on
-  yourself isn't.
+- **`open-sessions.json` always says which session Claude is in a turn in** (`cut`), for those a coordinator started. It
+  is saved as a turn starts and ends, so a crash leaves it as true as a quit does. Reading it from the stored chat
+  afterwards can't tell a turn that was cut off from one that has begun since, or from a session that had failed long
+  before. A `! <cmd>` of yours is no turn, and a session that had stopped isn't cut off.
+- **Only a quit saves when it was.** After a crash the wake says that it isn't known when MoonVane closed, rather than
+  guess from a file's date.
+- **It stays cut off until Claude has a turn in it**, or you rewind it. So after a second quit it is told again, and a
+  session you sent on yourself isn't.
+- **A session that couldn't start again is told too**, with why. A message can't reach it, so the coordinator has to say
+  that it waits for you.
 - **Only a coordinator whose work isn't done is woken.** Each wake costs a turn, and with every session done there is
   nothing to go on with.
 - **What it hadn't heard before the quit is dropped**, but for what you took back. The coordinator lists its sessions on
@@ -39,9 +42,8 @@ of the same step can do harm. Only the person knows for which repositories that 
 
 ## Consequences
 
-- The wake waits until each session has started or failed. Otherwise a message to one that is still
+- The wake waits until each session has started or failed, since a message to one that is still
   starting would be refused.
-- After a crash a chat that stops between Claude's words and its next call counts as ended, so that session isn't
-  named. The coordinator still finds it idle when it lists its sessions.
-- The first launch after the update that brings this has no note of the quit before it, so it reads as a crash.
+- The first launch after the update that brings this has no note of the quit before it, so it reads as a crash
+  that cut nothing off.
 - Taking back "go on" in a session ends the rule there for good, also after the next quit.

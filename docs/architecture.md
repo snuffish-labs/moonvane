@@ -424,12 +424,14 @@ through its `spawn`, which refuses one that isn't read-only in a folder `AzureDe
 **After a quit.** At a launch each coordinator with a session that isn't done gets one wake, once every session has started or
 failed (`Wakes.opened`, [decision 0089](decisions/0089-a-cut-session-goes-on-only-under-your-rule.md)).
 
-- `WorkspaceStore.freezeForQuit` writes `open-sessions.json` one last time, with `quitAt` and with `cut` on each session a
-  coordinator started that Claude worked in (`Sessions.noteQuit`). Every other write has `quitAt` null, so a launch that
-  reads null follows a crash. It then takes core's `lastTurn`, which reads whether the stored conversation ends inside a
-  turn.
+- `open-sessions.json` has `cut` on each session a coordinator started that Claude is in a turn in. `Sessions` has it saved
+  as a turn starts and ends, so it is right after a crash too. `WorkspaceStore.freezeForQuit` writes the file one last
+  time with `quitAt`. Every other write has that null, so a launch that reads null follows a crash.
 
-- `cut` stays until Claude has work in the session again. It is on no `SessionInfo`; `Wakes` asks `Sessions.wasCut`.
+- `cut` stays until Claude has work in the session again or you rewind it. It is on no `SessionInfo`; `Wakes` asks
+  `Sessions.wasCut`, and core's `lastTool` for the tool called last in the stored conversation.
+
+- A session that couldn't start again is in the wake too, with its error.
 
 - The wake's `SaidBy` has when MoonVane was quit as `closedAt`, and the window makes the words from that, so
   "yesterday" is right on the day it is read.

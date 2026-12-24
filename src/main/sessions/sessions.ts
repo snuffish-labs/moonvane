@@ -84,7 +84,10 @@ export type OpenSession = {
   lookedAt: number | null;
   /** The question it asks in the chat that its coordinator left to you; null for none. */
   passedOn: PassedOn | null;
-  /** MoonVane closed while Claude was in a turn, and it has had none since; false for any session no coordinator started. */
+  /**
+   * Claude is in a turn, or was when MoonVane closed and has had none since: what a launch reads as cut off, after a quit
+   * and a crash alike. False for a session no coordinator started, since nobody is told of it.
+   */
   cut: boolean;
 };
 
@@ -274,7 +277,7 @@ type Entry = {
   turning: boolean;
   /** Claude has something to do: from its work's start to the turn's end, without a `! <cmd>`. */
   busy: boolean;
-  /** As `OpenSession` keeps it. */
+  /** MoonVane closed in the middle of a turn of Claude's here, and it has had none since. */
   cut: boolean;
   /** Its last start: resolves once it was ready, rejects with why it wasn't. */
   ready: Promise<void>;
@@ -313,6 +316,10 @@ function atFirst(queued: string | null, brief: string | null): Pick<SessionInfo,
 function ended(info: SessionInfo): SessionInfo {
   return { ...info, state: "stopped", stoppedAt: info.stoppedAt ?? Date.now() };
 }
+
+/** `OpenSession`'s `cut` of a session, should MoonVane end now. */
+const cutNow = ({ busy, cut, info }: Entry): boolean =>
+  info.startedBy !== undefined && (cut || (busy && info.state === "running" && info.stoppedAt === undefined));
 
 /** What a session starts with unless its caller says otherwise. */
 const FRESH: Omit<OpenSession, "cwd"> = {
@@ -801,20 +808,8 @@ export class Sessions {
       link: e.info.link ?? null,
       lookedAt: e.lookedAt,
       passedOn: e.passedOn,
-      cut: e.cut,
+      cut: cutNow(e),
     }));
-  }
-
-  /** MoonVane quits, and with it ends the turn of each session a coordinator started that Claude works in now. */
-  noteQuit(): void {
-    for (const e of this.entries.values())
-      if (e.busy && e.info.state === "running" && e.info.stoppedAt === undefined) this.noteCut(e.info.id);
-  }
-
-  /** MoonVane closed in the middle of a turn of session `id`. Kept for one a coordinator started, which has to hear so. */
-  noteCut(id: string): void {
-    const entry = this.entries.get(id);
-    if (entry?.info.startedBy !== undefined) entry.cut = true;
   }
 
   /** Whether MoonVane closed in the middle of a turn of session `id`, and Claude has had none since. */
@@ -957,8 +952,15 @@ export class Sessions {
     entry.cut = false;
     this.goesOn(entry);
     const { done: _, doneByClaude, checked: _how, ...info } = entry.info;
-    if (doneByClaude === undefined) return;
-    entry.info = info;
+    if (doneByClaude !== undefined) entry.info = info;
+    // Also with the list as it was: main saves that Claude is in a turn, which a crash can't tell it.
+    this.changed();
+  }
+
+  /** A turn or a `! <cmd>` ended. A turn's end is saved, as its start is. */
+  private onIdle(entry: Entry): void {
+    if (!entry.busy) return;
+    entry.busy = false;
     this.changed();
   }
 
@@ -1276,7 +1278,7 @@ export class Sessions {
   /** How the session's work goes: its turns, what Claude said of them, and what it asks at their end. */
   private onProgress(entry: Entry, msg: HostMsg): void {
     if (msg.type === "turn" || msg.type === "idle") entry.turning = msg.type === "turn";
-    if (msg.type === "idle") entry.busy = false;
+    if (msg.type === "idle") this.onIdle(entry);
     // What it asks at this turn's end is another question, though it may read the same.
     if (msg.type === "turn") entry.lastAsked = null;
     if (msg.type === "turn") {
@@ -1325,6 +1327,8 @@ export class Sessions {
       entry.model = null;
       // A restart goes on with the conversation, brief and all.
       entry.brief = null;
+      // Rewound, it may no longer hold the turn that was cut off.
+      entry.cut = false;
       this.goesOn(entry);
       this.changed();
     }

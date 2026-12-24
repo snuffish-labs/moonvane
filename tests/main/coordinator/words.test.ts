@@ -218,7 +218,7 @@ function launch() {
     ...about,
     words,
     checked: async () => null,
-    lastTurn: async () => ({ tool: null, ended: true }),
+    lastTool: async () => null,
     workLeft: async () => ({ commits: 0, files: 0 }),
     failed: (_id, err) => {
       throw err;

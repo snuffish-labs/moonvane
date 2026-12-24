@@ -128,7 +128,7 @@ async function launch() {
   const workLeft = async () => ({ commits: 0, files: 0 });
   const wakes: Wakes = new Wakes({
     ...{ ...about, checked: async () => null, workLeft },
-    lastTurn: async () => ({ tool: null, ended: true }),
+    lastTool: async () => null,
   });
   held.load();
   const { first, failures } = await store.restore(sessions, { dir: null, baseDir: root });

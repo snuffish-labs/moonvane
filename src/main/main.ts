@@ -30,7 +30,7 @@ import {
 import type { InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
-import { historyMessages, lastTurn, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
+import { historyMessages, lastTool, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import type { HostMsg } from "@moonvane/core/protocol";
 import {
@@ -1016,7 +1016,7 @@ const wakes = new Wakes({
   nameOf: (id) => sessionMeta(id).sessionName,
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
-  lastTurn,
+  lastTool,
   checked: (claude, cwd) => checkedIn(claude, cwd, PROJECTS_ROOT),
   workLeft: workLeftIn,
   words,

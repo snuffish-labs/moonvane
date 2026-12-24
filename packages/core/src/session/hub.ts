@@ -714,7 +714,8 @@ export class SessionHub {
     } finally {
       if (this.bashRun === ctl) {
         this.bashRun = null;
-        if (thread === this.threadId) this.setBusy(false);
+        // Send now has Claude begin while the command runs.
+        if (thread === this.threadId) this.setBusy(this.openTurns.length > 0);
       }
     }
   }

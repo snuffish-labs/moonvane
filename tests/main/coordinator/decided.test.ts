@@ -110,7 +110,7 @@ async function launch() {
   });
   const wakes: Wakes = new Wakes({
     ...{ ...reads, checked: async () => null, workLeft: workLeftIn },
-    lastTurn: async () => ({ tool: null, ended: true }),
+    lastTool: async () => null,
   });
   const looked = new Looked({
     ...{ sessions: () => sessions.list(), onScreenWith: (id) => [id], keep: async () => undefined },

@@ -3,7 +3,6 @@
 // Electron import, so tests drive it directly.
 
 import type { Unpushed } from "@moonvane/azure-devops/protocol";
-import type { LastTurn } from "@moonvane/core/history";
 import {
   type CardAnswer,
   type HostMsg,
@@ -43,15 +42,15 @@ const QUOTED = 500;
 
 type WakesDeps = {
   /** Null until main has made them. */
-  sessions: () => Pick<Sessions, "list" | "say" | "working" | "claudeSession" | "linkOf" | "wasCut" | "noteCut"> | null;
+  sessions: () => Pick<Sessions, "list" | "say" | "working" | "claudeSession" | "linkOf" | "wasCut"> | null;
   /** The name the window shows a session under. */
   nameOf: (id: string) => string;
   /** Whether a card or screen in the session waits for the user. */
   cardWaits: (id: string) => boolean;
   /** The messages of a Claude Code session, as stored on disk. */
   conversation: (claudeSession: string) => Promise<UIMessage[]>;
-  /** How the last turn of a Claude Code session stands, as stored on disk. */
-  lastTurn: (claudeSession: string) => Promise<LastTurn>;
+  /** The tool called last in the last turn of a Claude Code session, as stored on disk. */
+  lastTool: (claudeSession: string) => Promise<string | null>;
   /** How the work in a Claude Code session in `cwd` was checked; null when it edited nothing. */
   checked: (claudeSession: string, cwd: string) => Promise<Checked | null>;
   /** What a folder holds that isn't committed or pushed. */
@@ -85,8 +84,8 @@ type Fact = {
   clash?: string;
   /** MoonVane opened again, after it was quit at `closedAt`, or ended without a quit. */
   opened?: { closedAt?: number };
-  /** MoonVane closed in the middle of the session's turn. It is told with `opened`, only until Claude has another. */
-  cut?: true;
+  /** How MoonVane opening found the session, told with `opened`: whether that still holds. */
+  found?: () => boolean;
 };
 
 /** A coordinator stopped: what it reads of it once the user started it `again`, null until then. */
@@ -205,8 +204,10 @@ function sumUp(held: Held): void {
       (f, i) => f.turn === "ended" && facts.some((later, j) => j > i && later.turn && later.session === f.session),
     );
     // A conflict is told once while it stands, so one that is dropped would never be told.
-    const other = facts.findIndex((f) => !f.turn && f.clash === undefined);
-    const any = facts.findIndex((f) => f.clash === undefined);
+    // That MoonVane was closed and what that did is told once too.
+    const once = (f: Fact) => f.clash !== undefined || f.opened !== undefined || f.found !== undefined;
+    const other = facts.findIndex((f) => !f.turn && !once(f));
+    const any = facts.findIndex((f) => !once(f));
     const [out] = facts.splice([replaced, other, any].find((at) => at >= 0) ?? 0, 1);
     if (out?.turn) held.turnEnds += 1;
     else held.others += 1;
@@ -457,7 +458,7 @@ export class Wakes {
 
   /**
    * MoonVane opened with the sessions it had when it quit at `quitAt`, or null when it ended without a quit, and each of
-   * them runs or couldn't. Tells each coordinator whose work isn't done, with the sessions whose turn that cut off.
+   * them runs or couldn't. Tells each coordinator whose work isn't done, with the sessions that cut off or left stopped.
    */
   async opened(quitAt: number | null): Promise<void> {
     const at = Date.now();
@@ -471,35 +472,41 @@ export class Wakes {
     await Promise.all(
       waiting.map(async ({ id }) => {
         const its = list.filter((s) => s.startedBy === id && !s.done && s.state !== "queued");
-        const cut = await Promise.all(its.map((s) => this.#cutFact(s, quitAt === null, at)));
+        const found = await Promise.all(its.map((s) => this.#foundFact(s, at)));
         const held = this.#heldFor(id);
         const headline = quitAt === null ? "MoonVane opened. It had ended without a quit" : "MoonVane opened";
         // It is why the rest is told now, and this doesn't wait for more to come.
-        held.facts.unshift({ at, headline, text, opened: closed }, ...cut.flatMap((fact) => fact ?? []));
+        held.facts.unshift({ at, headline, text, opened: closed }, ...found.flatMap((fact) => fact ?? []));
         held.due = true;
         this.#wake(id);
       }),
     );
   }
 
-  /** That MoonVane closed in the middle of a turn of `session`; null when it didn't. After a crash its chat says so. */
-  async #cutFact({ id }: SessionInfo, crashed: boolean, at: number): Promise<Fact | null> {
+  /** That session `id` couldn't start again, or that MoonVane closed in the middle of its turn; null when neither is so. */
+  async #foundFact({ id, state, error }: SessionInfo, at: number): Promise<Fact | null> {
     const sessions = this.#sessions();
     const claude = sessions?.claudeSession(id) ?? null;
+    const wasCut = () => sessions?.wasCut(id) === true;
+    const link = this.#linkTo(id, this.#deps.nameOf(id));
+    const name = shortName(this.#deps.nameOf(id));
+    if (state === "stopped" && error !== undefined) {
+      const before = wasCut() ? " It was cut off in the middle of a turn when MoonVane closed." : "";
+      const text = `${link} couldn't start again: ${quote(error)}. Only the person can start it again.${before}`;
+      const found = () => this.#session(id)?.state === "stopped";
+      return { at, headline: `${name} couldn't start again`, text, session: id, found };
+    }
     // Without a conversation it starts with its brief, by itself.
-    if (!sessions || claude === null) return null;
-    const last = await this.#read(id, this.#deps.lastTurn(claude));
-    if (crashed && last?.ended === false) sessions.noteCut(id);
-    if (!sessions.wasCut(id)) return null;
+    if (claude === null || !wasCut()) return null;
+    const tool = await this.#read(id, this.#deps.lastTool(claude));
     // Read only now: what it is about is read at a launch too.
     const task = this.#session(id)?.task;
-    const name = this.#deps.nameOf(id);
     const text = [
-      `${this.#linkTo(id, name)} was cut off in the middle of a turn when MoonVane closed, and has done nothing since.`,
-      ...(last?.tool ? [`The last tool it called there is ${last.tool}.`] : []),
+      `${link} was cut off in the middle of a turn when MoonVane closed, and has done nothing since.`,
+      ...(tool ? [`The last tool it called there is ${tool}.`] : []),
       ...(task === undefined ? [] : [`Its task: ${quote(task)}.`]),
     ].join(" ");
-    return { at, headline: `${shortName(name)} was cut off`, text, session: id, cut: true };
+    return { at, headline: `${name} was cut off`, text, session: id, found: wasCut };
   }
 
   /** A session's process ended. */
@@ -742,8 +749,8 @@ export class Wakes {
     }
     // The window reset, or the user raised the share.
     if (!pausedBy(this.#deps.limits())) held.facts = held.facts.filter((f) => !f.paused);
-    // You sent it on yourself, or closed it.
-    held.facts = held.facts.filter((f) => !f.cut || this.#sessions()?.wasCut(f.session ?? ""));
+    // You sent it on or started it again yourself, or closed it.
+    held.facts = held.facts.filter((f) => f.found?.() ?? true);
     if (held.facts.length === 0) held.due = false;
   }
 
@@ -759,8 +766,8 @@ export class Wakes {
     if (session?.state !== "running" || session.stoppedAt !== undefined || sessions?.working(id) !== false) return;
     if (this.#sent.has(id) || this.#deps.cardWaits(id)) return;
     const opened = held.facts.find((f) => f.opened);
-    // A session that was cut off is part of what that says.
-    const told = held.facts.filter((f) => !opened || !f.cut).length;
+    // How it found a session is part of what that says.
+    const told = held.facts.filter((f) => !opened || !f.found).length;
     const more = told - 1 + held.turnEnds + held.others;
     // A conflict shows at a turn's end, so it would always stand behind that, and it is what may need the user.
     const lead = opened ?? held.facts.find((f) => f.clash !== undefined) ?? first;

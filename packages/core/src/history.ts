@@ -353,43 +353,26 @@ export function toUIMessages(msgs: SessionMessage[], limit = MESSAGE_LIMIT): UIM
   return all.length > limit ? all.slice(all.length - limit) : all;
 }
 
-/** How the last turn of a stored session stands: the tool Claude called last in it, and whether it ended. */
-export type LastTurn = { tool: string | null; ended: boolean };
-
-/** What an entry of the user's, or in their place, leaves of the turn it stands in. */
-function afterUser(turn: LastTurn, m: SessionMessage, blocks: Block[]): LastTurn {
-  const kind = userEntryKind(blocks);
-  if (kind !== "wake") return { ...turn, ended: kind === "stopped" };
-  const [asked] = blocks.flatMap((b) => userPart(b, null) ?? []);
-  if (asked?.type !== "text" || (m as StoredFacts).isCompactSummary) return turn;
-  // A `! <cmd>` asks Claude nothing.
-  if (asked.content.startsWith("! ")) return { tool: null, ended: true };
-  return { tool: (m as StoredFacts).isQueuedCommand ? turn.tool : null, ended: false };
+/** Whether an entry holds words of the user's, or in their place, that begin a turn. */
+function beginsTurn(m: SessionMessage, blocks: Block[]): boolean {
+  if (m.type !== "user" || userEntryKind(blocks) !== "wake") return false;
+  const { isCompactSummary, isQueuedCommand } = m as StoredFacts;
+  return !isCompactSummary && !isQueuedCommand && blocks.some((b) => userPart(b, null)?.type === "text");
 }
 
-/**
- * The last turn in a session's entries. One ends with Claude's words, the user's stop or an error: a message without an
- * answer, a thought, a call or what a call gave back is the last entry only where the process was gone before that.
- */
-function lastTurnOf(msgs: readonly SessionMessage[]): LastTurn {
-  let turn: LastTurn = { tool: null, ended: true };
-  for (const m of msgs) {
+/** The tool Claude called last in the last turn of the stored session `id`; null when it called none there. */
+export async function lastTool(id: string, read?: MessagesFn): Promise<string | null> {
+  let tool: string | null = null;
+  for (const m of await storedMessages(id, read)) {
+    // A subagent's calls are its own.
     if (m.parent_tool_use_id) continue;
     const blocks = blocksOf((m.message as { content?: unknown } | undefined)?.content);
-    if (m.type === "user") turn = afterUser(turn, m, blocks);
-    if (m.type !== "assistant") continue;
-    const kind = assistantEntryKind(m, blocks);
-    const call = blocks.findLast((b) => b.type === "tool_use");
-    const spoke = blocks.some((b) => b.type === "text");
-    if (kind !== "nothing")
-      turn = { tool: call ? String(call.name) : turn.tool, ended: kind === "error" || (spoke && !call) };
+    if (beginsTurn(m, blocks)) tool = null;
+    const call = m.type === "assistant" ? blocks.findLast((b) => b.type === "tool_use") : undefined;
+    if (call) tool = String(call.name);
   }
-  return turn;
+  return tool;
 }
-
-/** How the last turn of the stored session `id` stands. */
-export const lastTurn = async (id: string, read?: MessagesFn): Promise<LastTurn> =>
-  lastTurnOf(await storedMessages(id, read));
 
 /** The words of a user message, without image placeholders, for matching a live message to a stored one. */
 export function promptText(m: UIMessage): string {

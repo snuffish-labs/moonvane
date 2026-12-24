@@ -9,7 +9,7 @@ import {
   historyMessages,
   historyPreview,
   historySession,
-  lastTurn,
+  lastTool,
   listHistory,
   recentFolders,
   rewindPoint,
@@ -364,34 +364,20 @@ describe("history.ts", () => {
     expect((await historyMessages(ID, read, Number.POSITIVE_INFINITY))[0]?.id).toBe("u0");
   });
 
-  describe("a stored session's last turn", () => {
-    const edit = msg("assistant", "a1", [{ type: "tool_use", id: "t1", name: "Edit", input: {} }]);
-    const edited = msg("user", "r1", [{ type: "tool_result", tool_use_id: "t1", content: "ok" }]);
-    const said = msg("assistant", "a2", [{ type: "text", text: "Fixed" }]);
-    const asked = msg("user", "u1", "Fix it");
-    const last = (...entries: SessionMessage[]) => lastTurn(ID, async () => entries);
-
-    it("never ended when it stops at a message, a thought, a call or a call's result", async () => {
-      const thought = msg("assistant", "a0", [{ type: "thinking", thinking: "look first" }]);
-      const subagents = msg("assistant", "s1", [{ type: "text", text: "Found it" }], "t1");
-      expect(await last(asked)).toEqual({ tool: null, ended: false });
-      expect(await last(asked, thought)).toEqual({ tool: null, ended: false });
-      expect(await last(asked, edit, subagents)).toEqual({ tool: "Edit", ended: false });
-      expect(await last(asked, edit, edited)).toEqual({ tool: "Edit", ended: false });
-      expect(await last(asked, edit, edited, said, msg("user", "u2", "Thanks"))).toEqual({ tool: null, ended: false });
-    });
-
-    it("ended with Claude's words, a stop or an error, whatever Claude Code writes after", async () => {
-      const stop = msg("user", "x", [{ type: "text", text: "[Request interrupted by user for tool use]" }]);
-      const error = msg("assistant", "a3", [{ type: "text", text: "API Error: 529 overloaded_error" }]);
-      (error.message as { model?: string }).model = "<synthetic>";
-      const task = msg("user", "n", "<task-notification>done</task-notification>");
-      for (const entries of [[edit, edited, said], [edit, stop], [error], [said, task]])
-        expect(await last(asked, ...entries)).toMatchObject({ ended: true });
-      const command = msg("user", "b", "<bash-input>npm test</bash-input>");
-      expect(await last(asked, said, command)).toEqual({ tool: null, ended: true });
-      expect(await last()).toEqual({ tool: null, ended: true });
-    });
+  it("lastTool names the tool called last in the last turn, and none of an earlier turn's or a subagent's", async () => {
+    const call = (uuid: string, name: string, ...by: string[]) =>
+      msg("assistant", uuid, [{ type: "tool_use", id: `t-${uuid}`, name, input: {} }], ...by);
+    const edited = msg("user", "r1", [{ type: "tool_result", tool_use_id: "t-a1", content: "ok" }]);
+    const last = (...entries: SessionMessage[]) => lastTool(ID, async () => entries);
+    const turn = [msg("user", "u1", "Fix it"), call("a0", "Read"), call("a1", "Edit")];
+    expect(await last()).toBeNull();
+    expect(await last(...turn)).toBe("Edit");
+    expect(await last(...turn, edited, call("s1", "Bash", "t-a1"))).toBe("Edit");
+    expect(await last(...turn, edited, msg("assistant", "a2", [{ type: "text", text: "Fixed" }]))).toBe("Edit");
+    expect(await last(...turn, edited, msg("user", "u2", "Now the tests"))).toBeNull();
+    // Sent while Claude worked, it is in the same turn.
+    const steered = Object.assign(msg("user", "u3", "Look at the footer too"), { isQueuedCommand: true });
+    expect(await last(...turn, edited, steered)).toBe("Edit");
   });
 
   it("historyMessages refuses anything but a session id", async () => {

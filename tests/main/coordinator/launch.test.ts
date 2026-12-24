@@ -5,7 +5,8 @@ import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lastTurn } from "@moonvane/core/history";
+import { PassThrough } from "node:stream";
+import { lastTool } from "@moonvane/core/history";
 import type { CoordinateCall, HostMsg, MainMsg, SaidBy } from "@moonvane/core/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
@@ -18,7 +19,7 @@ import { WorkspaceStore } from "../../../src/main/windows/workspace-store.js";
 
 class FakeProcess extends EventEmitter implements SessionProcess {
   stdout = null;
-  stderr = null;
+  stderr = new PassThrough();
   posted: MainMsg[] = [];
   say(...msgs: HostMsg[]): void {
     for (const msg of msgs) this.emit("message", msg);
@@ -41,12 +42,11 @@ const CLAUDE: Record<string, string> = {
   "Fix build 1223.4": "33333333-3333-4333-8333-333333333333",
 };
 
-type Stored = Awaited<ReturnType<NonNullable<Parameters<typeof lastTurn>[1]>>>;
+type Stored = Awaited<ReturnType<NonNullable<Parameters<typeof lastTool>[1]>>>;
 const entry = (type: "user" | "assistant", content: object[]) =>
   ({ type, uuid: "u", session_id: "s", message: { content }, parent_tool_use_id: null }) as unknown as Stored[number];
 const ASKED = entry("user", [{ type: "text", text: "Add a PDF export." }]);
 const EDITS = entry("assistant", [{ type: "tool_use", id: "t1", name: "Edit", input: {} }]);
-const ANSWERED = entry("assistant", [{ type: "text", text: "The export is there." }]);
 
 let root: string;
 /** What Claude Code stored of each session. */
@@ -111,7 +111,7 @@ async function launch() {
   });
   const wakes: Wakes = new Wakes({
     ...{ ...about, checked: async () => null, workLeft: async () => ({ commits: 0, files: 0 }) },
-    lastTurn: (claude) => lastTurn(claude, async () => stored[claude] ?? []),
+    lastTool: (claude) => lastTool(claude, async () => stored[claude] ?? []),
   });
   const { failures, quitAt } = await store.restore(sessions, { dir: null, baseDir: root });
   const opened = failures.then(() => wakes.opened(quitAt));
@@ -203,6 +203,10 @@ async function overnight(m: { quit: () => Promise<void> }) {
   return launch();
 }
 
+/** The sessions a wake names. */
+const named = (wake: { text: string } | undefined) =>
+  [...(wake?.text ?? "").matchAll(/\[([^\]]*)\]\(session:/g)].map(([, name]) => name);
+
 describe("the wake at a launch", () => {
   it("says when MoonVane was quit and for how long, and each session that was in a turn then", async () => {
     const before = await atWork();
@@ -240,24 +244,86 @@ describe("the wake at a launch", () => {
     expect(after.said(WEB)).toHaveLength(1);
   });
 
-  it("goes by the stored chats after a crash, and says that it isn't known when that was", async () => {
+  it("names after a crash too each one Claude was in a turn in, and says that it isn't known when that was", async () => {
     const before = await atWork();
-    stored = {
-      [CLAUDE[EXPORT] ?? ""]: [ASKED, EDITS],
-      [CLAUDE[FILTER] ?? ""]: [ASKED, EDITS, ANSWERED],
-      [CLAUDE[BUILD] ?? ""]: [ASKED, ANSWERED],
-    };
     await before.crash();
     const after = await launch();
     await after.back();
     const [wake] = after.said(WEB);
     expect(wake?.text).toMatch(/^17:00 MoonVane opened\. It had ended without a quit/);
-    expect(wake?.text.match(/\[[^\]]*\]/g)).toEqual([`[${EXPORT}]`]);
+    expect(named(wake)).toEqual([EXPORT, BUILD]);
     expect(wake?.by.wake).not.toHaveProperty("closedAt");
-    // A quit after that still has it as cut off, though it did nothing meanwhile.
+    // A quit after that still has them as cut off, though they did nothing meanwhile.
     const last = await overnight(after);
     await last.back();
-    expect(last.said(WEB)[0]?.text.match(/\[[^\]]*\]/g)).toEqual([`[${EXPORT}]`]);
+    expect(named(last.said(WEB)[0])).toEqual([EXPORT, BUILD]);
+  });
+
+  it("names after a crash neither one that works again by then nor one that had stopped before", async () => {
+    const before = await atWork();
+    before.process(BUILD).say({ type: "failed", error: "Claude Code is gone", tries: 1, gone: true });
+    await before.crash();
+    const after = await launch();
+    await after.ready(WEB, EXPORT);
+    after.process(EXPORT).say({ type: "work" }, { type: "turn" });
+    await after.ready(FILTER, BUILD);
+    await after.opened;
+    expect(named(after.said(WEB)[0])).toEqual([]);
+  });
+
+  it("still names them when you quit before every session was back from a crash", async () => {
+    const before = await atWork();
+    await before.crash();
+    const after = await launch();
+    await after.ready(WEB);
+    after.opened.catch(() => undefined);
+    const last = await overnight(after);
+    await last.back();
+    expect(named(last.said(WEB)[0])).toEqual([EXPORT, BUILD]);
+  });
+
+  it("says which couldn't start again and why, until you started it", async () => {
+    const before = await atWork();
+    const after = await overnight(before);
+    await after.ready(WEB, BUILD);
+    after.process(WEB).say({ type: "work" }, { type: "turn" });
+    for (const title of [FILTER, EXPORT]) {
+      after.process(title).stderr.write("no such folder");
+      after.process(title).emit("exit", 1);
+    }
+    await after.opened;
+    const starting = after.sessions.restart(after.idOf(FILTER));
+    await after.ready(FILTER);
+    await starting;
+    after.process(WEB).say({ type: "idle" });
+    const [wake] = after.said(WEB);
+    expect(named(wake)).toEqual([EXPORT, BUILD]);
+    expect(wake?.text).toContain(
+      "couldn't start again: “no such folder”. Only the person can start it again. It was cut off in the middle of a turn when MoonVane closed.",
+    );
+  });
+
+  it("forgets the cut with the turn it was in, once you rewound the session", async () => {
+    const after = await overnight(await atWork());
+    await after.back();
+    after.process(EXPORT).say({ type: "session", id: "44444444-4444-4444-8444-444444444444" });
+    const last = await overnight(after);
+    await last.back();
+    expect(named(last.said(WEB)[0])).toEqual([BUILD]);
+  });
+
+  it("is told whole, however much happened before the coordinator could hear it", async () => {
+    const after = await overnight(await atWork());
+    await after.ready(WEB);
+    after.process(WEB).say({ type: "work" }, { type: "turn" });
+    await after.ready(FILTER, EXPORT, BUILD);
+    await after.opened;
+    for (let n = 0; n < 60; n += 1)
+      after.process(FILTER).say({ type: "report", done: `Part ${n}`, left: "", learned: "" });
+    after.process(WEB).say({ type: "idle" });
+    const [wake] = after.said(WEB);
+    expect(wake?.by.wake).toHaveProperty("closedAt");
+    expect(named(wake)).toEqual(expect.arrayContaining([EXPORT, BUILD]));
   });
 
   it("names a session no more once Claude had another turn in it", async () => {
@@ -266,7 +332,7 @@ describe("the wake at a launch", () => {
     after.process(EXPORT).say({ type: "work" }, { type: "turn" }, { type: "idle" });
     const last = await overnight(after);
     await last.back();
-    expect(last.said(WEB)[0]?.text.match(/\[[^\]]*\]/g)).toEqual([`[${BUILD}]`]);
+    expect(named(last.said(WEB)[0])).toEqual([BUILD]);
   });
 
   it("leaves out one you sent on yourself before the coordinator was free to hear of it", async () => {
@@ -277,7 +343,7 @@ describe("the wake at a launch", () => {
     await after.opened;
     after.process(EXPORT).say({ type: "work" }, { type: "turn" });
     after.process(WEB).say({ type: "idle" });
-    expect(after.said(WEB)[0]?.text.match(/\[[^\]]*\]/g)).toEqual([`[${BUILD}]`]);
+    expect(named(after.said(WEB)[0])).toEqual([BUILD]);
   });
 
   it("doesn't take a command of yours for a turn of Claude's, nor a session that had stopped for one", async () => {
@@ -286,7 +352,7 @@ describe("the wake at a launch", () => {
     before.process(EXPORT).say({ type: "failed", error: "Claude Code is gone", tries: 1, gone: true });
     const after = await overnight(before);
     await after.back();
-    expect(after.said(WEB)[0]?.text.match(/\[[^\]]*\]/g)).toEqual([`[${BUILD}]`]);
+    expect(named(after.said(WEB)[0])).toEqual([BUILD]);
   });
 
   it("goes to no coordinator whose work is done or that has none, and to nobody without one", async () => {

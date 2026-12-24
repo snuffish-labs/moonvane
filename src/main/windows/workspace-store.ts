@@ -79,16 +79,10 @@ export class WorkspaceStore {
     return this.saving;
   }
 
-  /**
-   * Keeps when MoonVane quits and whose turn that cuts off, then freezes persistence, so stopping every session leaves
-   * the last open set intact on disk.
-   */
+  /** Keeps when MoonVane quits, then freezes persistence, so stopping every session leaves the last open set intact on disk. */
   freezeForQuit(): void {
     // Without a session there is nothing to tell, and the file may be one that couldn't be read.
-    if (!this.frozen && this.sessions && this.sessions.list().length > 0) {
-      this.sessions.noteQuit();
-      this.save(this.sessions, Date.now());
-    }
+    if (!this.frozen && this.sessions && this.sessions.list().length > 0) this.save(this.sessions, Date.now());
     this.frozen = true;
   }
 

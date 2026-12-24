@@ -762,6 +762,19 @@ describe("SessionHub control messages", () => {
     expect(JSON.stringify(snap)).toContain("a.txt");
   });
 
+  it("stays busy when a command ends after Send now had Claude begin", async () => {
+    const { shell, runs } = hangingShell();
+    const { hub, tab, sent } = setup({ shell });
+    const { agent } = fakeAgent();
+    hub.attachAgent({ ...agent, steer: () => undefined });
+    hub.handle(tab, { type: "bash", command: "npm test" });
+    hub.handle(tab, { type: "send", text: "Fix what fails", now: true });
+    hub.onAgentChunk({ type: EventType.RUN_STARTED } as StreamChunk);
+    runs[0]?.signal.dispatchEvent(new Event("abort"));
+    await flush();
+    expect(busyFlips(sent)).toEqual([true]);
+  });
+
   it("bash sent before Claude Code starts runs once it has", async () => {
     const seen: string[] = [];
     const { hub, tab, sent } = setup({
