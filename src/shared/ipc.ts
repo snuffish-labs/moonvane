@@ -73,6 +73,7 @@ import type {
   SurfaceReplyMsg,
 } from "@moonvane/core/protocol";
 import type { DslNode, JsonObject } from "@moonvane/dsl";
+import type { DrawingEnd } from "../main/app/drawing-guard.js";
 import type { AppError } from "../main/app/error-banner.js";
 import type { WorktreeEnd } from "../main/coordinator/worktrees.js";
 import type { FeedbackReport, FeedbackSent } from "../main/feedback/feedback.js";
@@ -550,6 +551,11 @@ export type MoonVaneBridge = {
   history: HistoryBridge;
   /** Saves a surface's source as a template in the kit of `cwd`, a folder main handed out; resolves with its path there. */
   saveTemplate(cwd: string, dsl: string): Promise<string>;
+  /**
+   * Calls `fn` when a drawing with code ended by itself, or main ended it for what it used: the host of its address, and
+   * why. Returns an unsubscribe.
+   */
+  onDrawingEnded(fn: (host: string, why: DrawingEnd) => void): () => void;
   review: ReviewBridge;
   handoff: HandoffBridge;
   plan: PlanBridge;

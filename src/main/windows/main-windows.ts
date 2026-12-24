@@ -72,6 +72,7 @@ export interface WindowCreationOptions {
     sandbox: true;
     nodeIntegration: false;
     backgroundThrottling?: boolean;
+    enableBlinkFeatures?: string;
   };
 }
 
@@ -189,6 +190,8 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
   openFeedback: () => void;
   registerAppProtocol: (handler: (request: { readonly url: string }) => Promise<Response>) => void;
   registerDrawingProtocol: (handler: (request: { readonly url: string }) => Promise<Response>) => void;
+  /** A drawing with code is about to run. */
+  watchDrawings: () => void;
   /** Settings › Sessions › Drawings with code. */
   codeDrawings: () => boolean;
   createBrowserWindow: (options: WindowCreationOptions) => Win;
@@ -271,6 +274,8 @@ export async function serveDrawingRequest(
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Content-Security-Policy": DRAWING_CSP,
+        // The keyboard is for a drawing the user pressed or went to with Tab, not for one that asks for it.
+        "Permissions-Policy": "focus-without-user-activation=()",
         "X-Content-Type-Options": "nosniff",
       },
     });
@@ -470,9 +475,10 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
   servePage(webDist: string): void {
     const read = this.deps.readPageFile ?? readFile;
     this.deps.registerAppProtocol((req) => servePageRequest(webDist, req.url, this.deps.log, read));
-    this.deps.registerDrawingProtocol((req) =>
-      serveDrawingRequest(webDist, req.url, this.deps.codeDrawings(), this.deps.log, read),
-    );
+    this.deps.registerDrawingProtocol((req) => {
+      this.deps.watchDrawings();
+      return serveDrawingRequest(webDist, req.url, this.deps.codeDrawings(), this.deps.log, read);
+    });
   }
 
   /** Hands a web or Claude app link to its app, when `asked` says the user wanted it: the one path every link takes. */
@@ -596,6 +602,8 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
         // A hidden or minimised window keeps its timers and socket at full speed, so the app is current
         // the moment it is shown again.
         backgroundThrottling: false,
+        // Chromium has the rule that keeps a drawing from taking the keyboard, but not yet switched on.
+        enableBlinkFeatures: "BlockingFocusWithoutUserActivation",
       },
     });
     w.once("ready-to-show", () => w.show());

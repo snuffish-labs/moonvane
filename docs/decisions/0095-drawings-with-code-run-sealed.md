@@ -35,7 +35,7 @@ A surface gets a `sandbox` primitive whose body is a page Claude wrote. It holds
    ([decision 0020](0020-screens-get-no-web-permissions.md)) and no link that opens on its own. It can say one thing: a
    named message, which the window checks before it does anything.
 4. **No focus you didn't give.** The keyboard goes to a drawing when you press it or move into it with Tab, and Esc takes
-   it back.
+   it back. Chromium holds it to that, but for five seconds after a press: a drawing can take the keyboard again then.
 5. **An end.** Main stops a drawing that takes too much memory or keeps a core busy, and the tile says so.
 
 - **It stays behind a setting, off,** until all five are in and the break-out suite runs in CI. Off means that Claude isn't
