@@ -318,6 +318,10 @@ describe("Alerts notifications and card actions", () => {
     const both = ["Allow", "Deny"];
     expect(h.notices.map((n) => n.spec.actions)).toEqual([both, both, []]);
     expect(h.trays.at(-1)?.entries.map((e) => e.card?.answers)).toEqual([both, [], []]);
+    // The system shows a notification's first lines only.
+    const lines: Card = { ...approval, id: "lines", detail: `npm test${"\n".repeat(20)}git push` };
+    h.entries.onCards([waiting("1", lines)], [waiting("1", lines)], []);
+    expect(h.notices[3]?.spec).toMatchObject({ body: "npm test git push", actions: both });
     // A click still opens the card, which shows the whole command.
     h.notices[2]?.spec.onClick();
     expect(h.jumps).toEqual([long]);

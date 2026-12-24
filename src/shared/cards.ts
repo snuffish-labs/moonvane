@@ -150,7 +150,8 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
     row: `Approve ${tool}?`,
     menu: `${tool}: ${line(detail)}`,
     title: `Claude wants to use ${tool}`,
-    body: cut(detail, 200),
+    // On one line, as the system shows only the first few of them.
+    body: cut(oneLine(detail), 200),
   }),
   trust: ({ cwd }) => ({
     kind: "Trust",
