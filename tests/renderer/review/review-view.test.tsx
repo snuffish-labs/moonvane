@@ -891,6 +891,30 @@ describe("ReviewView", () => {
     expect(cursorLine()).toBe("src/a.ts old 2");
   });
 
+  it("knows a file by its path, whatever its diff says to a screen reader", async () => {
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([changed, { ...changed, path: "src/z.ts", blob: "z" }])}
+      />,
+    );
+    const file = await screen.findByRole("article", { name: "src/z.ts" });
+    file.setAttribute("aria-label", "src/z.ts, 2 lines added");
+    const list = screen.getByRole("navigation", { name: "Changed files" });
+    fireEvent.click(within(list).getByText("z.ts"));
+    expect(file.contains(document.activeElement)).toBe(true);
+    // It is the one in view, which the list marks.
+    expect(list.querySelector("[aria-current]")?.textContent).toContain("z.ts");
+    fireEvent.keyDown(document.activeElement ?? file, { key: "v" });
+    expect((await listBox("src/z.ts")).checked).toBe(true);
+    expect((await listBox("src/a.ts")).checked).toBe(false);
+  });
+
   it("brings back a viewed file that changed since, marked changed", async () => {
     let now = changed;
     render(
