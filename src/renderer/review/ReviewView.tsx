@@ -21,6 +21,7 @@ import {
 } from "./comments.js";
 import { ReviewedFile, useFileActs } from "./FileDiffView.js";
 import { FileList } from "./FileList.js";
+import { articleOf, pathAt } from "./file-at.js";
 import { useFileInView } from "./in-view.js";
 import { errorText } from "./menus.js";
 import { move } from "./move.js";
@@ -299,8 +300,7 @@ export function ReviewView(props: ReviewProps) {
 
   // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
   const markWithKey = (target: Element) => {
-    const inFile = target.closest(".kd-review-file");
-    const path = inFile?.getAttribute("aria-label");
+    const path = pathAt(target);
     const file = files.find((f) => f.path === path) ?? files.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);
   };
@@ -310,15 +310,13 @@ export function ReviewView(props: ReviewProps) {
   const selecting = useCursor(() => isSelecting() && diffs.current?.contains(document.activeElement) === true);
   // A click in the file list: the file's top at the diffs' top, with the focus, so V marks it and [ ] go on from it.
   const pick = (f: FileDiff) => {
-    const articles = diffs.current?.querySelectorAll<HTMLElement>(".kd-review-file") ?? [];
-    const file = [...articles].find((el) => el.getAttribute("aria-label") === f.path);
+    const file = articleOf(diffs.current, f.path);
     if (file) goToTop(file);
   };
   useEffect(() => {
     if (goTo === null || loaded.state === "loading") return;
     if (loaded.state === "ready" && loaded.scope !== scope) return;
-    const articles = diffs.current?.querySelectorAll<HTMLElement>(".kd-review-file") ?? [];
-    const file = [...articles].find((el) => el.getAttribute("aria-label") === goTo);
+    const file = articleOf(diffs.current, goTo);
     if (file) goToTop(file);
     // A file Claude has changed back has no diff in the new read either; the view then shows the rest.
     if (file || loaded.state === "error" || loaded.round === round) setGoTo(null);

@@ -1,5 +1,6 @@
 import type { FileDiff } from "@moonvane/core";
 import { type UIEvent, useCallback, useState } from "react";
+import { pathAt } from "./file-at.js";
 
 /** How far down the diffs a file's top must have passed for the file to be the one in view, as a share of them. */
 export const IN_VIEW_AT = 1 / 3;
@@ -40,11 +41,11 @@ export function useFileInView(files: readonly FileDiff[]) {
       const passed = [...e.currentTarget.querySelectorAll<HTMLElement>(".kd-review-file")].filter(
         (f) => f.getBoundingClientRect().top <= line,
       );
-      setInView(passed.at(-1)?.getAttribute("aria-label") ?? null);
+      setInView(pathAt(passed.at(-1)));
     },
     onFocus: (e: { target: EventTarget }) => {
-      const file = e.target instanceof Element ? e.target.closest(".kd-review-file") : null;
-      if (file) setInView(file.getAttribute("aria-label"));
+      const path = e.target instanceof Element ? pathAt(e.target) : null;
+      if (path) setInView(path);
     },
   };
 }

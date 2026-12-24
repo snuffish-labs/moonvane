@@ -2,6 +2,7 @@
 // line the focus is in. Rows say their file and code in the page, so all three read it from there.
 
 import { cursorRow, focusedAt } from "./code-field.js";
+import { pathAt } from "./file-at.js";
 
 /**
  * A name in a line of the diff: the file it is read in, whether a grammar marks it there as a function or a type, and
@@ -18,7 +19,7 @@ const MARKED = '.kd-code:is([data-kind="function"], [data-kind="type"], [data-ki
 
 /** The names in a line's code, in its order. */
 function namesIn(code: Element): NamePlace[] {
-  const path = code.closest(".kd-review-file")?.getAttribute("aria-label");
+  const path = pathAt(code);
   if (!path) return [];
   const texts = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
   const found: NamePlace[] = [];
