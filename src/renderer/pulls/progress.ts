@@ -1,7 +1,7 @@
 import type { Chapter } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { isGenerated } from "../review/generated.js";
-import { isViewed, type Viewed } from "../review/ReviewView.js";
+import { isViewed, type Viewed } from "../review/viewed.js";
 
 /**
  * How far through a review you are (plan RX9): the files viewed and, with Claude's chapters, the minutes of those not

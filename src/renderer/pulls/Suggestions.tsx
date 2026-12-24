@@ -3,8 +3,8 @@ import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useStat
 import { DraftComment, FoldedDraft } from "../../ui/components/Comment.js";
 import { lineOver, putCursor } from "../review/code-field.js";
 import type { Spot } from "../review/comments.js";
+import { landOn } from "../review/move.js";
 import { type AskedComment, readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";
-import { landOn } from "./motions.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 

@@ -1,8 +1,8 @@
 // The other uses of the name the cursor is on (DX7), marked in the file's drawn lines for as long as it stays on it.
 
 import { type RefObject, useEffect } from "react";
-import { nameAtCursor, usesOf } from "../pulls/name-at.js";
 import { cursorRow } from "./code-field.js";
+import { nameAtCursor, usesOf } from "./name-at.js";
 
 const HIGHLIGHT = "kd-name-uses";
 // A shorter name, such as `i`, is in too many places to say anything.
