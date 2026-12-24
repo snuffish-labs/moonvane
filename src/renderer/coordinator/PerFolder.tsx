@@ -12,7 +12,7 @@ const calledIn = (folder: string, folders: readonly string[]) =>
 
 /**
  * `children` for each folder, one under the other, by the folder's `name`. The page's single keys do what they do in one
- * of them, for which `keys` is on: the one you were in last, and before that the first.
+ * of them, for which `keys` is on: the one you were in last, by focus or a click, and before that the first.
  */
 export function PerFolder(props: {
   folders: readonly string[];
@@ -25,7 +25,14 @@ export function PerFolder(props: {
     const name = calledIn(folder, folders);
     return (
       // biome-ignore lint/a11y/useSemanticElements: a fieldset is for a form's fields, and these are cards.
-      <div key={folder} className="kd-per-folder" role="group" aria-label={name} onFocus={() => setLast(folder)}>
+      <div
+        key={folder}
+        className="kd-per-folder"
+        role="group"
+        aria-label={name}
+        onFocus={() => setLast(folder)}
+        onPointerDown={() => setLast(folder)}
+      >
         {children({ folder, name, keys: folder === keysIn })}
       </div>
     );

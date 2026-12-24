@@ -271,8 +271,10 @@ export function LandingPage(props: {
   const { landings, unread } = useLandings(source, coordinator.id);
   const members = startedBy(sessions, coordinator.id);
   const folders = foldersOf(coordinator);
-  // One without a session has nothing to land.
-  const landing = folders.filter((folder) => members.some((s) => startedInOf(s.info, coordinator) === folder));
+  // One where no session started has nothing to land, and main has no row for one that waits in the queue.
+  const landing = folders.filter((folder) =>
+    members.some((s) => s.info.state !== "queued" && startedInOf(s.info, coordinator) === folder),
+  );
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a tab's page takes focus, so the keys scroll it.
     <div className="kd-coordinator-page" role="tabpanel" aria-label="Landing" tabIndex={0}>

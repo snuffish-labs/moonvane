@@ -739,7 +739,14 @@ export class Coordinators {
 
   /** The notes of coordinator `id` on each of its repositories, for its Notes page. */
   notes(id: string): FolderNotes[] {
-    return this.#coordinator(id).folders.map((folder) => ({ folder, ...this.#deps.notes.of(repositoryIn(folder)) }));
+    return this.#coordinator(id).folders.map((folder) => {
+      try {
+        return { folder, ...this.#deps.notes.of(repositoryIn(folder)) };
+      } catch (err) {
+        // The notes on the other repositories can still be read.
+        return { folder, subjects: [], unread: [errorOf(err)] };
+      }
+    });
   }
 
   /**

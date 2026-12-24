@@ -677,6 +677,16 @@ describe("a coordinator that works in two repositories", () => {
       value: { notes: [{ note: "The run needs a database." }] },
     });
     expect(() => s.coordinators.addNote(s.id, repo("shop-docs"), "Tests", "No.")).toThrow("doesn't work in");
+
+    // A file where the folder of one should be takes nothing from the other's.
+    const profile = join(root, "coordinator-notes");
+    const [apis = ""] = readdirSync(profile).filter((name) => name.startsWith("shop-api"));
+    rmSync(join(profile, apis), { recursive: true });
+    writeFileSync(join(profile, apis), "");
+    expect(s.coordinators.notes(s.id)).toMatchObject([
+      { subjects: [{ name: "Tests" }], unread: [] },
+      { folder: s.api, subjects: [], unread: [expect.stringContaining("ENOTDIR")] },
+    ]);
   });
 });
 

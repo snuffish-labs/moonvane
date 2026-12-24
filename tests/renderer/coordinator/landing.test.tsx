@@ -106,6 +106,21 @@ describe("the orders of two repositories", () => {
     await settled();
   });
 
+  it("take the keys for one you clicked in, also where nothing takes the focus", () => {
+    showBoth(web(), api());
+    fireEvent.pointerDown(screen.getByText("Order for shop-api"));
+    expect(pushes().map((b) => b.querySelector("kbd") !== null)).toEqual([false, true]);
+  });
+
+  it("leave out a repository whose sessions all wait in the queue, which is not one that is worked out", () => {
+    show(
+      [web(), order({}, { folder: API })],
+      [session("q", { startedIn: API, state: "queued" }), session("a"), session("b")],
+      [API],
+    );
+    expect(screen.queryByText(/shop-api/)).toBeNull();
+  });
+
   it("leave out a repository in which no session started", () => {
     show([web(), order({}, { folder: API })], [session("a"), session("b")], [API]);
     expect(card("Order for shop-web")).toBeTruthy();
