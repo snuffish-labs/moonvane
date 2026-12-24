@@ -95,8 +95,8 @@ from a repository you keep from it in Settings › Accounts.
 
 ## Questions from cloud sessions
 
-When a [cloud session](run-work-in-the-cloud.md) comments on its pull request that it waits for you, the
-comment is a card after the failed builds, under the **Cloud** chip. It counts and notifies you as a card does. You
+When a [cloud session](run-work-in-the-cloud.md) says that it waits for you, in a comment on its
+pull request or, on Azure DevOps, in its newest commit, that is a card after the failed builds, under the **Cloud** chip. It counts and notifies you as a card does. You
 can't answer it here: press ↵ (**Open on claude.ai**), pick the session in the list there and answer in its chat. The
 card leaves once Claude pushes again or writes a newer comment.
 

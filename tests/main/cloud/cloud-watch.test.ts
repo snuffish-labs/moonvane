@@ -10,7 +10,7 @@ import {
   CloudWatch,
   GITHUB_WAIT_MS,
   readDiff,
-  readGitHub,
+  readOrigin,
   readPushed,
   readWork,
 } from "../../../src/main/cloud/cloud-watch.js";
@@ -233,7 +233,7 @@ describe("readDiff", () => {
   });
 });
 
-describe("readGitHub", () => {
+describe("readOrigin", () => {
   it("asks gh for the pull request only once the branch is pushed", async () => {
     const { cloud, session } = repositories();
     const row = {
@@ -242,23 +242,25 @@ describe("readGitHub", () => {
     };
     const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
     const readPull = vi.fn(async () => ({ pull }));
-    expect(await readGitHub({ ...row, pull: null }, readPull)).toEqual({ pushed: null, pull: { pull: null } });
+    const onAzure = vi.fn(async () => ({ pull: { ...pull, number: 31 } }));
+    expect(await readOrigin({ ...row, pull: null }, onAzure, readPull)).toEqual({ pushed: null, pull: { pull: null } });
     expect(readPull).not.toHaveBeenCalled();
 
     git(cloud, "checkout", "-q", "-b", BRANCH);
     commit(cloud, "Add the CSV writer", 300);
     git(cloud, "push", "-q", "origin", BRANCH);
-    expect(await readGitHub({ ...row, pull: null }, readPull)).toMatchObject({
+    expect(await readOrigin({ ...row, pull: null }, onAzure, readPull)).toMatchObject({
       pushed: { subject: "Add the CSV writer" },
       pull: { pull },
     });
     expect(readPull).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ repository: "acme/shop-web" }));
 
+    expect(onAzure).not.toHaveBeenCalled();
     // gh knows nothing of Azure DevOps.
     const azure = { ...row, pull: null, repository: "dev.azure.com/contoso/shop/shop-web" };
-    expect(await readGitHub(azure, readPull)).toMatchObject({
+    expect(await readOrigin(azure, onAzure, readPull)).toMatchObject({
       pushed: { ahead: { commits: 1 } },
-      pull: { pull: null },
+      pull: { pull: { number: 31 } },
     });
     expect(readPull).toHaveBeenCalledOnce();
   });

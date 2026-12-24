@@ -135,12 +135,14 @@ function azureTask({ task, repository, branch, from }: CloudSession): string {
 export const cloudSessionLink = (session: CloudSession) =>
   session.pushed ? "https://claude.ai/code" : cloudLink(session.repository, cloudTask(session));
 
-/** The session's pull request on GitHub, for the browser. Throws before there is one, and on an address elsewhere. */
-export function cloudPullLink({ name, pull }: CloudSession): string {
+/** The session's pull request, for the browser. Throws before there is one, and on an address elsewhere. */
+export function cloudPullLink({ name, repository, pull }: CloudSession): string {
   if (!pull) throw new Error(`${name} has no pull request yet`);
-  // The address was read from gh and kept in a file: only GitHub's own pages are opened from it.
-  if (!URL.canParse(pull.url) || new URL(pull.url).origin !== "https://github.com")
-    throw new Error(`The pull request's address isn't on GitHub: ${pull.url}`);
+  // The address was kept in a file: only pages of the repository's own host are opened from it.
+  const host = cloudHost(repository);
+  const origin = host === "GitHub" ? "https://github.com" : "https://dev.azure.com";
+  if (!URL.canParse(pull.url) || new URL(pull.url).origin !== origin)
+    throw new Error(`The pull request's address isn't on ${host}: ${pull.url}`);
   return pull.url;
 }
 

@@ -78,10 +78,10 @@ from the build.
 ([#1558](https://github.com/snuffish-labs/moonvane/issues/1558)): a line in the cloud row, and the local session a row
 of its own. It is taken from the build, where that row stands with the sessions on this computer; the drawing they
 picked from had it right under the cloud row.
-`CL-azure` and `CL-azure-done` are the same session on Azure DevOps
+`CL-azure`, `CL-azure-done` and `CL-azure-pull` are the same session on Azure DevOps
 ([#1631](https://github.com/snuffish-labs/moonvane/issues/1631)), taken from the build on 2026-12-24. Snuffish had three
 directions for what Claude may send and wanted no choice between them, so New session looks as it does for GitHub, and
-the open session is the one drawn without a pull request. `CL-cant` was taken again the same day, with an origin that is
+the open session is the one drawn without a pull request; `CL-azure-pull` is the one drawn with it. `CL-cant` was taken again the same day, with an origin that is
 on neither.
 
 The `WT-*` boards are drawn by hand over the built window on 2026-12-24, in both themes
@@ -90,6 +90,13 @@ and `WT-setting` is Settings › Projects, at 1120×800. The first is for the ro
 Five are New session at 1440×900, over the picker of where a session runs that `CO-where` has: `WT-off` has its menu
 open, `WT-on` New worktree picked, `WT-suggests` a session at work in the folder, `WT-cant` a folder without a commit, and
 `WT-phases` Run as phases while New worktree is picked. Run in cloud is in their menus for its place only.
+
+The `PH-*` boards are MoonVane on an iPhone, as Snuffish picked it from three drawings each of the screens and the pairing
+on 2026-12-24 ([#1644](https://github.com/snuffish-labs/moonvane/issues/1644)): *B · The sidebar, on a phone* and *2 · A
+section of its own, in steps*. `PH-list`, `PH-empty`, `PH-lost`, `PH-card`, `PH-question`, `PH-session` and `PH-code` are the
+phone's page at 393×852 and twice the pixels, with the space iOS keeps for its own bars left empty. `PH-off`, `PH-setup`,
+`PH-pair` and `PH-paired` are Settings › Phone at 1120×800, drawn by hand over the built window. The pick showed `PH-list`,
+`PH-card`, `PH-session` and `PH-pair`; the others are the same drawing in the states it left out.
 
 The `F-Failed` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
 ([#1563](https://github.com/snuffish-labs/moonvane/issues/1563)), after direction *B · Centred, like an empty view* that

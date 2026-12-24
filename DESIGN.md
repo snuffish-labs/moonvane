@@ -818,6 +818,17 @@ Something moves in the chat only when Claude or you did something, once, and nev
 - In a pull request's review (⌘P), the palette's rows are one line each. They start with the file's A (`--done`), M (`--waiting`) or D (`--error`), or a symbol's mark (`ƒ` for a function, else its kind's first letter, with the kind in words for screen readers), in mono `--text-xs` weight 600; the letters the search matched are `--accent` weight 600 and underlined; and at the right, in mono `--text-xs` `--fg-2`, stand the file's folder and chapter (`src/payments · ch 2`) and its +n −n in `--done` and `--error`, or the symbol's `new` or `changed` and its `path:line`. Its search starts with the title bar's search icon and ends with the ⌘P chip, and a foot over a `--line` hairline lists its keys, `@ symbols` and `: go to line` in mono `--text-xs` `--fg-3`.
 - A list in a dialog that can outgrow it, such as the shortcuts sheet's, scrolls on its own below the dialog's fixed top, and draws its scrollbar always: `--space-2` wide, a `--line-control` thumb with `--radius-1`, so a long list shows there is more below.
 
+### On a phone
+
+The page MoonVane serves to a paired iPhone (boards `PH-*`) uses the same role tokens as the window.
+
+- **Type:** the page's root text is 16px where the window's is 13px, so every step of the scale is 16/13 of its size there. iOS zooms in on a field with smaller text.
+- **Controls:** the touch sizes in [*Space, size and shape*](#space-size-and-shape): 48px for a button or a field at the bottom, at least 48px for a row, 36px for a link in the top line.
+- **Page:** `--surface`, `--space-4` at the sides, `--space-3` between its parts, and the space iOS keeps for its bars outside it. A card's buttons stand in a bar at the bottom over a `--line` hairline, `--space-3` apart, the primary at the right.
+- **Rows:** in one `--surface-raised` frame, `--rule` `--line`, `--radius-3`, a hairline between them: the status ring (the working spinner while it works), the name in weight 600, one line of `--text-sm` `--fg-2` that is cut, and the time at the right.
+- **Command:** mono `--text-sm` on `--surface-sunken` with a `--rule` `--line-control` edge, `--radius-2`. It wraps and is never cut, since you approve what it says.
+- **Can't reach the computer:** a band on `--error-surface`, `--radius-2`, its first sentence in `--error` weight 600.
+
 ## App icon and Dock
 
 - **Icon:** the Spark, mauve star and sky moon on a Mocha `base` squircle (gradient base → mantle, 1px inner edge). The Latte variant puts the Latte-mauve star on Latte base and is the icon's light appearance on macOS 26. A 1024px master on the macOS grid: 824px body, 185px corner. The menu bar uses a one-colour template Spark, with a dot at its lower right while something waits: the count is in its tooltip, since a number beside it makes it wider and macOS hides an item that no longer fits. The icon does not borrow Anthropic's Claude mark. The files are in `assets/icons` (master SVG and PNG, Latte, `icon.icns`, the four Dock states at 512px in Mocha and in Latte (`-latte`, the Latte state colours), `trayTemplate.png` and `trayWaitingTemplate.png` at 16 and 32px), made by `npm run icons` from the Spark geometry; set `CHROMIUM_PATH` if Playwright's own Chromium isn't installed.

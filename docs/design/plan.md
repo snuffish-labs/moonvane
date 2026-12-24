@@ -1710,13 +1710,13 @@ Run in cloud for a repository on Azure DevOps, with a token in the claude.ai env
 - ✓ **CA2.** The row reads Asks you and Done from the branch's commits, board `CL-azure-done`
   ([#1632](https://github.com/snuffish-labs/moonvane/issues/1632)).
 
-- **CA3.** Follow the session's pull request on Azure DevOps
+- ✓ **CA3.** Follow the session's pull request on Azure DevOps, board `CL-azure-pull`
   ([#1633](https://github.com/snuffish-labs/moonvane/issues/1633)).
 
 - **CA4.** Open the pull request of a session's branch from MoonVane
   ([#1634](https://github.com/snuffish-labs/moonvane/issues/1634)).
 
-- **CA5.** What the cloud environment needs, and the guide
+- ✓ **CA5.** What the cloud environment needs, and the guide
   ([#1635](https://github.com/snuffish-labs/moonvane/issues/1635)).
 
 ## WT · Sessions in their own worktree
@@ -1760,7 +1760,7 @@ computer. Snuffish picked a web app over Tailscale on 2026-12-24; why, and what 
 [#1643](https://github.com/snuffish-labs/moonvane/issues/1643). PH2 lands alone, then PH3 to PH5 as one pull request, then
 PH6 and PH7.
 
-- **PH1.** The decision, this plan and the boards `PH-*`, once Snuffish has picked from three directions
+- ✓ **PH1.** The decision, this plan and the boards `PH-*`, which Snuffish picked from three directions on 2026-12-24
   ([#1644](https://github.com/snuffish-labs/moonvane/issues/1644)).
 
 - **PH2.** A paired phone reaches MoonVane, and nothing else does
