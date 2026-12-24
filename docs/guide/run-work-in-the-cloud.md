@@ -133,6 +133,9 @@ through with a network secret is not yet checked.
 - **The link has no repository.** The task that MoonVane fills in tells Claude what to clone, and how to sign in.
 - **Claude opens no pull request by itself.** Ask for one in the task or in its chat on claude.ai, as for comments and
   anything else on Azure DevOps. Once there is one, the row names it.
+- **Open a pull request…** in the open session does it from MoonVane. Claude drafts the title and the description from
+  the commits, which uses a little of your plan. Edit them, or write what to change and press **Change it**. Nothing is
+  sent until you press **Open pull request**, which opens a draft on Azure DevOps under your name.
 - **Asks you** and **Done** come from Claude's newest commit instead of a comment, so you don't need `gh`. When there is
   nothing to commit, that commit is empty.
 - **The pull request** is read with MoonVane's own Azure DevOps sign-in, in Settings › Accounts. Without it the row works

@@ -186,6 +186,13 @@ function createHarness(
     onChange: () => undefined,
   });
   const cloudWatch = { look: vi.fn(async () => undefined) };
+  const cloudPulls = {
+    draft: vi.fn(async () => ({ title: "Export the list", description: "It exports." })),
+    open: vi.fn(async () => ({
+      pull: { number: 482, url: "https://dev.azure.com/x/y/_git/z/pullrequest/482", draft: true, said: null },
+      already: false,
+    })),
+  };
   const knownFolders = new KnownFolders(() => [{ cwd: repoA }]);
   const reviews = {
     diff: vi.fn(async () => []),
@@ -307,6 +314,7 @@ function createHarness(
     workspaceStore,
     cloudSessions,
     cloudWatch,
+    cloudPulls,
     knownFolders,
     isTeammates: (cwd) => cwd.endsWith("-pr-7"),
     reviewedIn: (cwd) =>
@@ -376,6 +384,7 @@ function createHarness(
     workspaceStore,
     cloudSessions,
     cloudWatch,
+    cloudPulls,
     knownFolders,
     reviews,
     looked,
@@ -724,6 +733,39 @@ describe("serveSessions IPC handlers", () => {
       "A cloud session clones from GitHub or Azure DevOps, and its origin is gitlab.com/acme/shop-api.",
     );
     expect(h.openExternal).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens a cloud session's pull request with the sheet's words, and has it on the row at once", async () => {
+    const h = createHarness();
+    execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
+    execFileSync("git", ["-C", h.repoA, "remote", "add", "origin", "https://dev.azure.com/x/y/_git/z"]);
+    await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export" });
+    const its = expect.objectContaining({ id: "cloud-1" });
+    const text = { title: "Export the list", description: "It exports." };
+    expect(await h.invoke("cloud:pull-draft", "cloud-1", null)).toEqual(text);
+    expect(h.cloudPulls.draft).toHaveBeenLastCalledWith(its, null);
+    await h.invoke("cloud:pull-draft", "cloud-1", { ...text, asked: "Shorter" });
+    expect(h.cloudPulls.draft).toHaveBeenLastCalledWith(its, { now: text, asked: "Shorter" });
+    expect(() => h.invoke("cloud:pull-draft", "cloud-1", text)).toThrow("a change it can't read");
+    await expect(h.invoke("cloud:pull-open", "cloud-1", { title: "" })).rejects.toThrow("needs a title");
+    expect(h.cloudPulls.open).not.toHaveBeenCalled();
+
+    await h.invoke("cloud:pull-open", "cloud-1", text);
+    expect(h.cloudPulls.open).toHaveBeenCalledExactlyOnceWith(its, text);
+    expect(await h.invoke("cloud:list")).toMatchObject([{ pull: { number: 482 } }]);
+
+    // One that Claude opened meanwhile is on the row too, and your words went nowhere.
+    const pull = { number: 479, url: "https://dev.azure.com/x/y/_git/z/pullrequest/479", draft: false, said: null };
+    h.cloudPulls.open.mockResolvedValueOnce({ pull, already: true });
+    await expect(h.invoke("cloud:pull-open", "cloud-1", text)).rejects.toThrow(
+      "claude/add-a-csv-export has pull request 479 on Azure DevOps already, so nothing was sent.",
+    );
+    expect(await h.invoke("cloud:list")).toMatchObject([{ pull: { number: 479 } }]);
+    // It is open, whatever the row's file does.
+    vi.spyOn(h.cloudSessions, "openedPull").mockRejectedValueOnce(new Error("The disk is full"));
+    await expect(h.invoke("cloud:pull-open", "cloud-1", text)).rejects.toThrow(
+      "Pull request 482 is open on Azure DevOps, but MoonVane couldn't save that: The disk is full",
+    );
   });
 
   it("brings a cloud session home to a worktree on its branch, and briefs the session there once", async () => {

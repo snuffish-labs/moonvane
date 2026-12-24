@@ -275,7 +275,10 @@ describe("the Azure DevOps feature", () => {
       ...{ organization: "shop", project: "payments", repository: "web", source: "lanes/a", target: "main" },
       ...{ title: "Date filter", description: "Include the end date." },
     };
-    expect(await d.openDraft(ask)).toEqual({ organization: "shop", repositoryId: "r1", id: 31 });
+    expect(await d.openDraft(ask)).toEqual({
+      pull: { organization: "shop", repositoryId: "r1", id: 31 },
+      already: false,
+    });
     expect(posts).toMatchObject([{ title: "Date filter", isDraft: true }]);
     await vi.waitFor(() => expect(child.sent.length).toBeGreaterThan(asked));
     const seen = { organization: "shop", repositoryId: "r1", id: 31 };

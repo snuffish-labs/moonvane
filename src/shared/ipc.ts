@@ -92,6 +92,7 @@ import type { DaySpend } from "../main/sessions/spend.js";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "../main/settings/claude-settings.js";
 import type { ClaudeAccountState } from "../main/settings/claude-token.js";
 import type { Entry, PastAsk, Waiting } from "./cards.js";
+import type { PullText } from "./cloud-pull-text.js";
 import type { DecidedBy } from "./decided.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
 import type { Landing, Shown } from "./landing.js";
@@ -466,6 +467,17 @@ interface CloudBridge {
   work(id: string): Promise<CloudWork | null>;
   /** Opens the session's pull request on GitHub in the browser; rejects before it has one. */
   pull(id: string): Promise<void>;
+  /**
+   * Has Claude write the title and description of a pull request of the session's branch, from the folder's clone; with
+   * `change`, the ones you have now changed as `asked` says. Nothing is sent to the repository.
+   */
+  draftPull(id: string, change: (PullText & { asked: string }) | null): Promise<PullText>;
+  /**
+   * Opens a draft pull request on Azure DevOps from the session's branch into the one it started from, as you, with
+   * these words. Rejects with why, also when the branch has one already, with nothing sent, and when it is open but
+   * couldn't be saved on the row.
+   */
+  openPull(id: string, text: PullText): Promise<void>;
   /**
    * What Review shows of the session: its branch against where it left the branch it started from, from the folder's
    * clone. Rejects before the first push and where the start branch isn't known.

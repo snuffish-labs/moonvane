@@ -81,7 +81,9 @@ picked from had it right under the cloud row.
 `CL-azure`, `CL-azure-done` and `CL-azure-pull` are the same session on Azure DevOps
 ([#1631](https://github.com/snuffish-labs/moonvane/issues/1631)), taken from the build on 2026-12-24. Snuffish had three
 directions for what Claude may send and wanted no choice between them, so New session looks as it does for GitHub, and
-the open session is the one drawn without a pull request; `CL-azure-pull` is the one drawn with it. `CL-cant` was taken again the same day, with an origin that is
+the open session is the one drawn without a pull request; `CL-azure-pull` is the one drawn with it. `CL-azure-open`
+([#1634](https://github.com/snuffish-labs/moonvane/issues/1634)) is the sheet Snuffish picked from three the same day,
+with Claude drafting it as it opens, picked from three more. `CL-cant` was taken again the same day, with an origin that is
 on neither.
 
 The `WT-*` boards are drawn by hand over the built window on 2026-12-24, in both themes

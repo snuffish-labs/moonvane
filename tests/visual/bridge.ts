@@ -42,6 +42,7 @@ import type { ItemFollow } from "../../src/main/pulls/follows.js";
 import type { SessionFolder, WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { cardsOf, type Entry, type PastAsk } from "../../src/shared/cards.js";
+import type { PullText } from "../../src/shared/cloud-pull-text.js";
 import type { DecidedBy } from "../../src/shared/decided.js";
 import type { MoonVaneBridge, PastSession } from "../../src/shared/ipc.js";
 import type { Landing } from "../../src/shared/landing.js";
@@ -135,6 +136,8 @@ export type BridgeData = {
   cloud?: CloudRow[];
   /** What each cloud session's branch holds, by the session's id. */
   cloudWork?: Record<string, CloudWork>;
+  /** What Claude drafts for a cloud session's pull request; refused without it. */
+  cloudPull?: PullText;
   /** The handoff main writes for any session; without one, Hand off is refused. */
   handoff?: WrittenHandoff;
   /** What an earlier phase answers Ask phase N with; without one, the question is refused. */
@@ -337,6 +340,8 @@ export function installBridge(data: BridgeData): void {
       home: refused,
       work: async (id) => data.cloudWork?.[id] ?? null,
       pull: refused,
+      draftPull: async () => data.cloudPull ?? refused(),
+      openPull: refused,
       diff: async () => diffs,
       lines: refused,
       image: refused,

@@ -138,6 +138,8 @@ it("notes when a phone was seen, once a minute", async () => {
   vi.setSystemTime(first + 61_000);
   await ask(ME, cookie);
   expect(phones.list()[0]?.seenAt).toBe(first + 61_000);
+  // The answer doesn't wait for the file, which must be written before the folder goes.
+  await vi.waitFor(() => expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject([{ seenAt: first + 61_000 }]));
 });
 
 it("gives any of your devices the page and its assets, and no other file", async () => {

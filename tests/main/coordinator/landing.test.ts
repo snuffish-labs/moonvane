@@ -91,7 +91,7 @@ function azure() {
     reaches: (organization: string) => kept.signedIn && organization === "shop",
     openDraft: vi.fn(async ({ organization }: DraftPull) => {
       const id = 31 + devOpened++;
-      return { organization, repositoryId: "r1", id };
+      return { pull: { organization, repositoryId: "r1", id }, already: false };
     }),
     endOf: async ({ id }: { id: number }) => over.get(id) ?? ("left" as const),
     // Asked now, so it knows before a sync does.
