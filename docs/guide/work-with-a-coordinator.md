@@ -55,8 +55,8 @@ This still comes to you:
 - **Its own questions.** When two sessions would conflict and nothing you said settles which goes first, it asks you
   with a question card.
 - **Pushes.** A session it started asks before it pushes, merges a pull request or sends anything else to Azure DevOps
-  or GitHub, whatever its mode, and also when you asked for it there. The card shows the whole command and has no Always.
-  MoonVane can't see inside a script, so one that pushes runs as the session's mode says
+  or GitHub, whatever its mode, and also when you asked for it there. The card shows the whole command and has no
+  Always. MoonVane can't see inside a script, so one that pushes runs as the session's mode says
   ([decision 0090](../decisions/0090-a-coordinators-session-asks-before-it-sends.md)).
 - **Questions in a session's chat.** When nothing you said covers one, the coordinator passes it on. It stands in Needs
   you under **Asked in the chat**, but isn't counted in Needs you's number and never notifies you, so look there now and
