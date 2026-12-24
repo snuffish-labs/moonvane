@@ -4,7 +4,8 @@ import { CutName } from "../../ui/components/CutName.js";
 import { FileCounts, FileMarks, FileRow, ViewedRing } from "../../ui/components/Diff.js";
 import { Chevron } from "../list/ListGroup.js";
 import { foundInFolder, foundInName } from "./filter.js";
-import { branchOf, type Holder, type Row } from "./tree.js";
+import { ScrolledPath } from "./ScrolledPath.js";
+import { branchOf, chapterName, type Holder, type Row } from "./tree.js";
 import { useFocusKept } from "./tree-focus.js";
 import { rowOf, useKeptInSight } from "./tree-mark.js";
 import "./file-tree.css";
@@ -39,8 +40,6 @@ function headOf(row: Holder, query: string): { says: ReactNode; title?: string; 
     end: minutes > 0 ? `${minutes} min` : "skim",
   };
 }
-
-const chapterName = ({ at, chapter }: Extract<Row, { kind: "chapter" }>) => `${at + 1} · ${chapter.title}`;
 
 type Props = {
   rows: Row[];
@@ -84,7 +83,7 @@ export function FileTree(props: Props) {
   const focus = useFocusKept(here);
   const list = useRef<HTMLUListElement>(null);
   const at = rowOf(rows, here);
-  useKeptInSight(list, at, here);
+  useKeptInSight(list, rows, at, here);
   const file = (f: FileDiff, current: boolean) => {
     const path = f.oldPath ? `${f.oldPath} → ${f.path}` : f.path;
     const because = why?.get(f.path);
@@ -160,28 +159,31 @@ export function FileTree(props: Props) {
     );
   };
   return (
-    // The mark is the list's own, at its row's place, so it can glide from one row to the next.
-    <ul
-      ref={list}
-      className="kd-tree"
-      data-marked={at >= 0 || undefined}
-      style={{ "--here": at } as CSSProperties}
-      {...focus}
-    >
-      {rows.map((row, i) => (
-        <li
-          key={row.id}
-          className="kd-tree-row"
-          data-kind={row.kind}
-          data-here={i === at || undefined}
-          // On the row, so V finds the file from its viewed box as well as from its name.
-          data-path={row.kind === "file" ? row.file.path : undefined}
-          data-branch={(branch && i >= branch.from && i <= branch.to) || undefined}
-          style={{ "--depth": row.depth, "--branch": branch?.depth } as CSSProperties}
-        >
-          {row.kind === "file" ? file(row.file, i === at) : holder(row, i === at)}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ScrolledPath rows={rows} list={list} />
+      {/* The mark is the list's own, at its row's place, so it can glide from one row to the next. */}
+      <ul
+        ref={list}
+        className="kd-tree"
+        data-marked={at >= 0 || undefined}
+        style={{ "--here": at } as CSSProperties}
+        {...focus}
+      >
+        {rows.map((row, i) => (
+          <li
+            key={row.id}
+            className="kd-tree-row"
+            data-kind={row.kind}
+            data-here={i === at || undefined}
+            // On the row, so V finds the file from its viewed box as well as from its name.
+            data-path={row.kind === "file" ? row.file.path : undefined}
+            data-branch={(branch && i >= branch.from && i <= branch.to) || undefined}
+            style={{ "--depth": row.depth, "--branch": branch?.depth } as CSSProperties}
+          >
+            {row.kind === "file" ? file(row.file, i === at) : holder(row, i === at)}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
