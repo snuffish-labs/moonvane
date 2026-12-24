@@ -1635,7 +1635,7 @@ says how far. In order, after DR3.
 - ✓ **SB2.** Give the window no network
   ([#1483](https://github.com/snuffish-labs/moonvane/issues/1483)).
 
-- **SB3.** Draw Claude's page in a frame of its own, behind a setting that is off
+- ✓ **SB3.** Draw Claude's page in a frame of its own, behind a setting that is off, board `SB-frame`
   ([#1484](https://github.com/snuffish-labs/moonvane/issues/1484)).
 
 - **SB4.** Run the break-out suite in CI

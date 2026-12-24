@@ -116,7 +116,7 @@ function Picture({ svg, width, title, alt, way, ref }: PictureProps) {
 /** `still` is how it stands with reduced motion and while Claude writes, `ended` how it stands once it has played. */
 type Motion = "still" | "playing" | "paused" | "ended";
 
-const REDUCED = "(prefers-reduced-motion: reduce)";
+export const REDUCED = "(prefers-reduced-motion: reduce)";
 const onReduced = (changed: () => void) => {
   const query = window.matchMedia(REDUCED);
   query.addEventListener("change", changed);

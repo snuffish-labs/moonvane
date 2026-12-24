@@ -21,8 +21,9 @@ afterEach(() => {
 });
 
 describe("a folder's surface kit", () => {
-  /** Claude Code asking MoonVane's own MCP server to open a surface that uses the kit's macro. */
-  const OPEN_WITH_MACRO = {
+  const WITH_MACRO = 'surface "m" wait=false { stat value=1 }';
+  /** Claude Code asking MoonVane's own MCP server to open a surface. */
+  const opens = (dsl: string) => ({
     type: "control_request",
     request_id: "open-1",
     request: {
@@ -32,13 +33,13 @@ describe("a folder's surface kit", () => {
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { name: "surface_open", arguments: { dsl: 'surface "m" wait=false { stat value=1 }' } },
+        params: { name: "surface_open", arguments: { dsl } },
       },
     },
-  };
+  });
 
   /** Runs a session in a folder with a kit; `heard` is what Claude Code was sent at its start. */
-  function sessionWithKit(trusted: boolean) {
+  function sessionWithKit(trusted: boolean, dsl = WITH_MACRO, argv: string[] = []) {
     const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
     dirs.push(dir);
     const project = join(dir, "project");
@@ -55,13 +56,13 @@ describe("a folder's surface kit", () => {
       `import { appendFileSync } from "node:fs";
 appendFileSync("heard", process.argv.join(" "));
 process.stdin.on("data", (d) => appendFileSync("heard", d));
-process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(OPEN_WITH_MACRO))}));\n`,
+process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(opens(dsl)))}));\n`,
     );
     process.env.MOONVANE_CLAUDE = cli;
     const posted: unknown[] = [];
     const stopped = new AbortController();
     const done = runSession({
-      argv: [],
+      argv,
       cwd: project,
       pageOrigin: "app://kladler",
       liveKey: "",
@@ -88,6 +89,16 @@ process.stdin.once("data", () => console.log(${JSON.stringify(JSON.stringify(OPE
     expect(heard()).not.toContain("surfaces/broken.kdl");
     await vi.waitFor(() => expect(heard()).toContain('Surface \\"m\\" opened'), { timeout: 10_000 });
     await stop();
+  }, 20_000);
+
+  it("opens a drawing with code only in a session started with them on", async () => {
+    const dsl = 'surface "m" wait=false { sandbox "<p>Hi</p>" label="Hi" }';
+    const off = sessionWithKit(true, dsl);
+    await vi.waitFor(() => expect(off.heard()).toContain("[sandbox-off]"), { timeout: 10_000 });
+    await off.stop();
+    const on = sessionWithKit(true, dsl, ["--code-drawings"]);
+    await vi.waitFor(() => expect(on.heard()).toContain('Surface \\"m\\" opened'), { timeout: 10_000 });
+    await on.stop();
   }, 20_000);
 
   it("asks for trust first in a folder that has nothing else to trust", async () => {

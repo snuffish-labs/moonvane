@@ -27,6 +27,7 @@ import { FramePins, pinHandlers } from "./FramePins.js";
 import { Icon } from "./Icon.js";
 import { Prose } from "./Prose.js";
 import { QuestionList } from "./Questions.js";
+import { SandboxNode } from "./SandboxNode.js";
 import { Level, Score } from "./Score.js";
 import { SectionWorker } from "./SectionWorker.js";
 import { Empty } from "./States.js";
@@ -1203,6 +1204,15 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
       streaming={ctx.streaming ?? false}
       pin={<CommentPin nodeId={node.id} ctx={ctx} />}
       onPress={(action) => runAction(action, ctx)}
+    />
+  ),
+  sandbox: ({ node, ctx }) => (
+    <SandboxNode
+      node={node}
+      scope={scopeOf(ctx)}
+      attrs={nodeAttrs(node, ctx)}
+      streaming={ctx.streaming ?? false}
+      pin={<CommentPin nodeId={node.id} ctx={ctx} />}
     />
   ),
   chart: ({ node, ctx }) => <ChartNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,

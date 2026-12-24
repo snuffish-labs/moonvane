@@ -152,6 +152,10 @@ function formatError(code: string, message: string): Diagnostic[] {
   return [{ severity: "error", code, message, line: 1, col: 1 }];
 }
 
+const SANDBOX_OFF = "Drawings with code are off in the user's Settings, so a surface can't hold a <sandbox>";
+
+const holdsCode = (node: DslNode): boolean => node.kind === "sandbox" || node.children.some(holdsCode);
+
 /**
  * Owns the open DSL surfaces of one session: strict pre-render validation, blocking tool-call promises,
  * surgical `$data` / AST patches, per-asker superseding, and `pending-work.ts` cancellation.
@@ -168,6 +172,7 @@ export class SurfaceBroker {
   /** By the id of the user's message each was taken before, oldest first. */
   private checkpoints = new Map<string, Checkpoint>();
   private macros: MacroSet = NO_MACROS;
+  private codeAllowed = false;
 
   constructor(
     private events: SurfaceBrokerEvents,
@@ -177,6 +182,22 @@ export class SurfaceBroker {
   /** Lets surfaces and patches from now on use the project's macros. */
   useMacros(macros: MacroSet): void {
     this.macros = macros;
+  }
+
+  /** Lets surfaces from now on hold a `sandbox`: the setting for drawings with code is on (decision 0095). */
+  allowCode(): void {
+    this.codeAllowed = true;
+  }
+
+  /** What is wrong with a surface that holds a `sandbox` while drawings with code are off, if it does. */
+  private codeOff(surface: DslNode): Diagnostic[] {
+    return this.codeAllowed || !holdsCode(surface) ? [] : formatError("sandbox-off", SANDBOX_OFF);
+  }
+
+  private validated(dsl: string) {
+    const read = parseAndValidateSurface(dsl, this.macros);
+    const diagnostics = read.valid && read.surface ? this.codeOff(read.surface) : read.diagnostics;
+    return { ...read, valid: read.valid && diagnostics.length === 0, diagnostics };
   }
 
   /** All currently open surfaces for reconnecting tabs (`moonvane.surface.snapshot`). */
@@ -325,7 +346,7 @@ export class SurfaceBroker {
 
   /** Validates and opens a surface; blocks until `reply()` when effective `wait` is true. */
   open(input: SurfaceOpenInput): Promise<SurfaceOpenResult> {
-    const validated = parseAndValidateSurface(input.dsl, this.macros);
+    const validated = this.validated(input.dsl);
     if (!validated.valid || !validated.surface || !validated.summary) {
       return Promise.resolve({ ok: false, diagnostics: validated.diagnostics });
     }
@@ -400,6 +421,8 @@ export class SurfaceBroker {
 
     const applied = applySurfacePatch(entry.surface, entry.data, parsed.patch, entry.retiredIds, this.macros, owner);
     if (applied.diagnostics.length > 0) return { ok: false, diagnostics: applied.diagnostics };
+    const off = this.codeOff(applied.surface);
+    if (off.length > 0) return { ok: false, diagnostics: off };
     entry.surface = applied.surface;
     entry.data = applied.data;
     entry.retiredIds = applied.retiredIds;
