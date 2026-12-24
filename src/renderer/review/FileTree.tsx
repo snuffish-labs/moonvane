@@ -1,11 +1,12 @@
 import type { FileDiff } from "@moonvane/core";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useRef } from "react";
 import { CutName } from "../../ui/components/CutName.js";
 import { FileRow } from "../../ui/components/Diff.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { Chevron } from "../list/ListGroup.js";
 import { foundInFolder, foundInName } from "./filter.js";
 import type { Holder, Row } from "./tree.js";
+import { rowOf, useKeptInSight } from "./tree-mark.js";
 import "./file-tree.css";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -54,6 +55,8 @@ type Props = {
   rows: Row[];
   /** What the list is filtered by, "" for nothing: its letters are marked in the names. */
   query: string;
+  /** The path of the file in view in the diffs: its row is marked, or the folded one that holds it. */
+  here: string | undefined;
   /** A press on a row that holds others: open or fold it. */
   onTurn: (row: Holder) => void;
   isViewed: (f: FileDiff) => boolean;
@@ -73,11 +76,16 @@ type Props = {
 
 /**
  * A review's files as a file explorer shows them (boards FT-session and FT-folders), the same in a session's review and
- * a pull request's: one flat list of rows of one height, each as far in as its depth says.
+ * a pull request's: one flat list of rows of one height, each as far in as its depth says. The list follows the file
+ * in view.
  */
 export function FileTree(props: Props) {
-  const { rows, query, onTurn, isViewed, isChanged, onToggleViewed, onPick, suggested, comments, why, around } = props;
-  const file = (f: FileDiff) => {
+  const { rows, query, here, onTurn, isViewed, isChanged, onToggleViewed, onPick, suggested, comments, why, around } =
+    props;
+  const list = useRef<HTMLUListElement>(null);
+  const at = rowOf(rows, here);
+  useKeptInSight(list, at, here);
+  const file = (f: FileDiff, current: boolean) => {
     const path = f.oldPath ? `${f.oldPath} → ${f.path}` : f.path;
     const because = why?.get(f.path);
     const row = (
@@ -93,6 +101,7 @@ export function FileTree(props: Props) {
         viewed={isViewed(f)}
         changed={isChanged(f)}
         suggested={suggested?.has(f.path)}
+        current={current}
         comments={comments.get(f.path) ?? 0}
         onToggleViewed={() => onToggleViewed(f)}
         onPick={() => onPick(f)}
@@ -100,10 +109,17 @@ export function FileTree(props: Props) {
     );
     return around ? around(f, row) : row;
   };
-  const holder = (row: Holder) => {
+  const holder = (row: Holder, current: boolean) => {
     const { says, title, end } = headOf(row, query, isViewed);
     return (
-      <button type="button" className="kd-tree-head" title={title} aria-expanded={row.open} onClick={() => onTurn(row)}>
+      <button
+        type="button"
+        className="kd-tree-head"
+        title={title}
+        aria-expanded={row.open}
+        aria-current={current || undefined}
+        onClick={() => onTurn(row)}
+      >
         <Chevron open={row.open} />
         {says}
         {end && <span className="kd-tree-end">{end}</span>}
@@ -111,17 +127,19 @@ export function FileTree(props: Props) {
     );
   };
   return (
-    <ul className="kd-tree">
-      {rows.map((row) => (
+    // The mark is the list's own, at its row's place, so it can glide from one row to the next.
+    <ul ref={list} className="kd-tree" data-marked={at >= 0 || undefined} style={{ "--here": at } as CSSProperties}>
+      {rows.map((row, i) => (
         <li
           key={row.id}
           className="kd-tree-row"
           data-kind={row.kind}
+          data-here={i === at || undefined}
           // On the row, so V finds the file from its viewed box as well as from its name.
           data-path={row.kind === "file" ? row.file.path : undefined}
           style={{ "--depth": row.depth } as CSSProperties}
         >
-          {row.kind === "file" ? file(row.file) : holder(row)}
+          {row.kind === "file" ? file(row.file, i === at) : holder(row, i === at)}
         </li>
       ))}
     </ul>

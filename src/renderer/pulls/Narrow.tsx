@@ -188,7 +188,7 @@ function WalkOver(props: { onClose: () => void; onLeave: () => void; children: R
   useEffect(() => {
     // The filter keeps the focus it was given as the panel opened.
     if (over.current?.contains(document.activeElement)) return;
-    over.current?.querySelector<HTMLElement>("button")?.focus();
+    over.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }, []);
   return (
     <section

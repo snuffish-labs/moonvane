@@ -27,6 +27,7 @@ const show = (f: FileDiff, look: Look = {}) =>
   render(
     <FileTree
       rows={rowsOf([f], null, null)}
+      here={undefined}
       onTurn={vi.fn()}
       isViewed={() => false}
       isChanged={() => false}

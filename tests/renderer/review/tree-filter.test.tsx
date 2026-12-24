@@ -84,6 +84,7 @@ describe("a session's filter", () => {
       <FileList
         {...{ files, isViewed, onPick, isChanged: () => false, onToggleViewed: () => undefined }}
         comments={new Map()}
+        here={undefined}
         onOpen={() => Promise.resolve()}
         filter={{ current: null }}
         mac
@@ -213,10 +214,15 @@ describe("a pull request's filter", () => {
     // The first chapter is the open one, and what was found is in the second.
     fireEvent.click(within(list()).getByRole("button", { name: /2 · Harvests/ }));
     expect(shown()).toHaveLength(4);
-    press("Enter");
-    expect(focusedFile()).toBe(files[2]?.path);
     type("");
     expect(shown()).toEqual(["Clock.cs", "PalletLabelV2.cs"]);
+    type("harv");
+    press("Enter");
+    expect(focusedFile()).toBe(files[2]?.path);
+    // The diffs went to it, so its chapter is the open one now.
+    type("");
+    expect(shown()).toContain("HarvestMapper.cs");
+    expect(shown()).not.toContain("Clock.cs");
   });
 
   it("clears with Esc, and neither Esc nor a letter in it reaches the review", async () => {

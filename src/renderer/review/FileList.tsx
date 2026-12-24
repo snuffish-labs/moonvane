@@ -31,6 +31,8 @@ export function FilesProgress({ files, isViewed }: { files: FileDiff[]; isViewed
 
 type Props = {
   files: FileDiff[];
+  /** The path of the file in view in the diffs, which the list marks and follows. */
+  here: string | undefined;
   isViewed: (f: FileDiff) => boolean;
   isChanged: (f: FileDiff) => boolean;
   onToggleViewed: (f: FileDiff) => void;
@@ -51,7 +53,18 @@ type Props = {
  * ones folded at its end, with Hide viewed at its foot. A click goes to the file.
  */
 export function FileList(props: Props) {
-  const { files, isViewed, isChanged, onToggleViewed, comments, onPick, onOpen, filter: box, mac = isMac() } = props;
+  const {
+    files,
+    here,
+    isViewed,
+    isChanged,
+    onToggleViewed,
+    comments,
+    onPick,
+    onOpen,
+    filter: box,
+    mac = isMac(),
+  } = props;
   const filter = useFileFilter(files);
   const [hideViewed, setHideViewed] = useState(false);
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
@@ -76,6 +89,7 @@ export function FileList(props: Props) {
         <FileTree
           rows={rows}
           query={filter.query}
+          here={here}
           onTurn={(row) => {
             if (filter.query === "") setTurned(turn(turned, row.id));
           }}

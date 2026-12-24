@@ -44,7 +44,8 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 ## Read the files
 
 1. Go through the file list. Its files stand in their folders, and the diffs come in the same order. Click a file to go
-   to its diff, or a folder to fold it. The list counts how many you have viewed. Generated files, such as migrations
+   to its diff, or a folder to fold it. The file you are reading is marked in the list, which scrolls along with you.
+   The list counts how many you have viewed. Generated files, such as migrations
    and lock files, wait folded in the **Generated** row at its end and don't count
    ([decision 0037](../decisions/0037-generated-files.md)).
    To find a file, press ⌘P and type a part of its name, the first letters of its words (`uhp` finds

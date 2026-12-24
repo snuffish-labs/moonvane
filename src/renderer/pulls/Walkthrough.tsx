@@ -14,6 +14,8 @@ type Props = {
   files: FileDiff[];
   /** What `files` is filtered by, kept in the review so it lasts while the list is hidden or moves. */
   filter: Filter;
+  /** The path of the file in view in the diffs, which the list marks and follows. */
+  here: string | undefined;
   /** Claude's chapters while the list goes by its suggested order; null while it goes by folder. */
   chapters: readonly ListChapter[] | null;
   onFolders: (folders: boolean) => void;
@@ -45,7 +47,8 @@ type Props = {
  * tree, under Claude's chapters or by folder. A click goes to the file.
  */
 export function Walkthrough(props: Props) {
-  const { pull, files, filter, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
+  const { pull, files, filter, here, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } =
+    props;
   const { suggested, comments, split, onSplit, narrowed, onPick, ask } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   // While it filters every row is open, so a match shows wherever it is.
@@ -90,8 +93,11 @@ export function Walkthrough(props: Props) {
       </div>
       <div className="kd-review-files-list">
         <FileTree
+          // Another order is another list, so it opens on the file in view.
+          key={chapters ? "suggested" : "folders"}
           rows={rows}
           query={filter.query}
+          here={here}
           onTurn={(row) => {
             if (filter.query !== "") return;
             if (row.kind === "chapter") onAt(row.open ? null : row.at);
