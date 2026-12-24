@@ -4,7 +4,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import { bridge } from "../bridge.js";
-import { errorText } from "../review/menus.js";
+import { errorText } from "../error-text.js";
 import { ReadImage } from "../review/read-image.js";
 import { CloudView } from "./CloudView.js";
 

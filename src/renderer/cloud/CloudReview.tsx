@@ -7,11 +7,11 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import { Button } from "../../ui/components/Button.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
+import { errorText } from "../error-text.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { letGo } from "../review/code-field.js";
 import { Diffs, useDiffs } from "../review/Diffs.js";
 import { FileList } from "../review/FileList.js";
-import { errorText } from "../review/menus.js";
 import { ReviewBody } from "../review/panels.js";
 import "../review/review.css";
 import { readViewed, writeViewed } from "../review/session-kept.js";
