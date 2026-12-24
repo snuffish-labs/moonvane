@@ -263,8 +263,11 @@ export class Wakes {
   #unfinished = new Set<string>();
   /** What the last merge forecast found for each coordinator, by what conflicts and in which files. */
   #clashes = new Map<string, ReadonlySet<string>>();
-  /** The sessions of coordinators that stopped: when, and how far each was, in the window's words. */
-  #stopped = new Map<string, { at: number; left: Promise<string>; cut: boolean }>();
+  /**
+   * The sessions of coordinators that stopped: when, and how far each was, in the window's words. One that `rested` was
+   * between two turns when MoonVane closed, and couldn't start at the launch.
+   */
+  #stopped = new Map<string, { at: number; left: Promise<string>; cut: boolean; rested?: boolean }>();
 
   constructor(deps: WakesDeps) {
     this.#deps = deps;
@@ -511,8 +514,8 @@ export class Wakes {
       const before = wasCut() ? " It was cut off in the middle of a turn when MoonVane closed." : "";
       const text = `${link} couldn't start again: ${quote(error)}. Only the person can start it again.${before}`;
       const found = () => this.#session(id)?.state === "stopped";
-      // Started again by you, it goes on as one that stopped while MoonVane ran does.
-      if (wasCut()) this.#stopped.set(id, { at: closedAt, left: this.#leftIn(session), cut: true });
+      // Started again by you, it goes on as one that stopped while MoonVane ran does, unless it was between two turns.
+      this.#stopped.set(id, { at: closedAt, left: this.#leftIn(session), cut: wasCut(), rested: !wasCut() });
       return { at, headline: `${name} couldn't start again`, text, session: id, found };
     }
     // Without a conversation it starts with its brief, by itself.
@@ -600,7 +603,7 @@ export class Wakes {
         text: `${this.#linkTo(id, name)} ${RUNS_AGAIN}.`,
       });
     }
-    if (this.#sessions()?.claudeSession(id) == null) return;
+    if (stop.rested || this.#sessions()?.claudeSession(id) == null) return;
     // It is told right now to do nothing more on a message you took back, and this would have it go on.
     if (this.#deps.words.tookBack((d) => d.session === session?.link && d.back.told === "waits").length > 0) return;
     const text = `You were stopped at ${timeOf(stop.at, again)} and started again at ${timeOf(again, again)}. Check what was left uncommitted before you go on.`;

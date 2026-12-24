@@ -392,7 +392,8 @@ Needs you, and each process that ended, and holds a fact for:
 - its process that ended, or Claude Code in it: the error, how many turns it had run, its branch and how many files aren't
   committed;
 
-- you starting such a session again. That wakes nobody: it goes with the next wake (`aside`), for the window's sake too;
+- you starting such a session again. That wakes nobody: it goes with the next wake (`aside`), which the
+  turn the session then has brings. The window reads from it when you did;
 
 - what the merge forecast found (`Wakes.compared`, after each one): a pair of its sessions once, one of them with a session
   of yours, or with the branch it lands on, and the files. It is held when it is new or in other files, and dropped when it

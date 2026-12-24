@@ -297,7 +297,9 @@ describe("the wake at a launch", () => {
     await starting;
     after.process(WEB).say({ type: "idle" });
     const [wake] = after.said(WEB);
-    expect(named(wake)).toEqual([EXPORT, BUILD]);
+    expect(named(wake)).toEqual([EXPORT, BUILD, FILTER]);
+    expect(wake?.text.match(/couldn't start again/g)).toHaveLength(1);
+    expect(wake?.text).toMatch(/\[#4211 [^\n]* runs again: the person started it\.$/);
     expect(wake?.text).toContain(
       "couldn't start again: “no such folder”. Only the person can start it again. It was cut off in the middle of a turn when MoonVane closed.",
     );
@@ -315,6 +317,21 @@ describe("the wake at a launch", () => {
     const [note] = after.said(EXPORT);
     expect(note?.text).toMatch(/^You were stopped at 2026-12-23 17:40 and started again at 08:05\./);
     expect(note?.by).toMatchObject({ who: "moonvane", label: "restart", again: { cut: true } });
+  });
+
+  it("tells only the coordinator that you started one that was between two turns and couldn't start again", async () => {
+    const after = await overnight(await atWork());
+    await after.ready(WEB, EXPORT, BUILD);
+    after.process(FILTER).emit("exit", 1);
+    await after.opened;
+    after.process(WEB).say({ type: "work" }, { type: "said" }, { type: "turn" }, { type: "idle" });
+    const starting = after.sessions.restart(after.idOf(FILTER));
+    await after.ready(FILTER);
+    await starting;
+    after.process(BUILD).say({ type: "sent", text: "Go on" });
+    await vi.advanceTimersByTimeAsync(WAKE_MS);
+    expect(after.said(WEB)[1]?.text).toMatch(/^08:05 \[#4211 [^\n]* runs again: the person started it\.\n/);
+    expect(after.said(FILTER)).toEqual([]);
   });
 
   it("says of one that stopped again only that it did", async () => {
