@@ -1760,7 +1760,7 @@ computer. Snuffish picked a web app over Tailscale on 2026-12-24; why, and what 
 [#1643](https://github.com/snuffish-labs/moonvane/issues/1643). PH2 lands alone, then PH3 to PH5 as one pull request, then
 PH6 and PH7.
 
-- **PH1.** The decision, this plan and the boards `PH-*`, once Snuffish has picked from three directions
+- ✓ **PH1.** The decision, this plan and the boards `PH-*`, which Snuffish picked from three directions on 2026-12-24
   ([#1644](https://github.com/snuffish-labs/moonvane/issues/1644)).
 
 - **PH2.** A paired phone reaches MoonVane, and nothing else does
