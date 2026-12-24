@@ -17,7 +17,7 @@ const MAX_OUTPUT = 16 * 1024 * 1024;
  * What tools make again by themselves, by name, of the files and folders git ignores. Anything else could be the only
  * copy of something: a `.env` filled in by hand, a data folder, or the handoffs MoonVane writes to `docs/handoffs`.
  */
-const MADE_AGAIN = new RegExp(
+export const MADE_AGAIN = new RegExp(
   `(?:^|/)(?:${[
     "node_modules|bower_components|\\.venv|venv|__pycache__",
     "dist|build|out|target|bin|obj|\\.next|\\.nuxt|\\.svelte-kit|\\.gradle",
@@ -31,8 +31,8 @@ const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`
 /** Whether `path` is `dir` or in it. Both as on disk. */
 export const isIn = (dir: string, path: string): boolean => path === dir || path.startsWith(dir + sep);
 
-/** The branch in the worktree `dir` of `repository`, or, in words, what would be lost or left without it. */
-export async function keptBy(dir: string, repository: string): Promise<{ branch: string } | { stays: string }> {
+/** The branch in the worktree `dir`, made from `checkout`, or, in words, what would be lost or left without it. */
+export async function keptBy(dir: string, checkout: string): Promise<{ branch: string } | { stays: string }> {
   const branch = await branchIn(dir);
   // The branch is what keeps the commits, and what brings the folder back.
   if (!branch) return { stays: "it is on no branch, so its commits could be lost" };
@@ -44,7 +44,7 @@ export async function keptBy(dir: string, repository: string): Promise<{ branch:
   if (work.length > 0) return { stays: work.join(", ") };
   const unwatched = await unwatchedIn(dir);
   if (unwatched) return { stays: `git was told not to look at changes to ${unwatched}` };
-  const [first, ...others] = await onlyHere(dir, repository);
+  const [first, ...others] = await onlyHere(dir, checkout);
   if (first === undefined) return { branch: branch.name };
   const more = others.length > 0 ? ` and ${others.length} more` : "";
   return { stays: `git ignores ${first}${more}, which would be lost` };
@@ -63,10 +63,20 @@ async function unwatchedIn(dir: string): Promise<string | undefined> {
 }
 
 /**
- * What git ignores in `dir` that no tool makes again and that `repository` doesn't have just so in its own folder: files,
+ * What git ignores in `dir` that no tool makes again and that `checkout` doesn't have just so: files,
  * and folders that are ignored as a whole, whose name ends in a slash.
  */
-async function onlyHere(dir: string, repository: string): Promise<string[]> {
+async function onlyHere(dir: string, checkout: string): Promise<string[]> {
+  return (await ignoredIn(dir)).filter((path) => {
+    if (MADE_AGAIN.test(path)) return false;
+    if (path.endsWith("/")) return holdsFiles(join(dir, path));
+    // A link holds nothing itself.
+    return lstatSync(join(dir, path)).isFile() && !sameFile(join(dir, path), join(checkout, path));
+  });
+}
+
+/** What git ignores in the checkout `dir`, by path in it: files, and folders with a slash at the end. */
+export async function ignoredIn(dir: string): Promise<string[]> {
   const listed = await git(
     dir,
     ["status", "--porcelain", "-z", "--ignored=matching", "--untracked-files=all", "--no-renames"],
@@ -75,14 +85,32 @@ async function onlyHere(dir: string, repository: string): Promise<string[]> {
   return listed
     .split("\0")
     .filter((entry) => entry.startsWith("!! "))
-    .map((entry) => entry.slice(3))
-    .filter((path) => {
-      if (MADE_AGAIN.test(path)) return false;
-      if (path.endsWith("/")) return holdsFiles(join(dir, path));
-      // A link holds nothing itself.
-      return lstatSync(join(dir, path)).isFile() && !sameFile(join(dir, path), join(repository, path));
-    });
+    .map((entry) => entry.slice(3));
 }
+
+/**
+ * What git ignores in the checkout `dir` that you would miss in a new worktree of it, which gets the files `included`:
+ * what no tool makes again, and `node_modules`, which takes an install. Not what a build or a test run leaves.
+ */
+export async function missedWithout(dir: string, included: readonly string[]): Promise<string[]> {
+  const comes = new Set(included);
+  const ignored = (await ignoredIn(dir)).filter((path) =>
+    path.endsWith("/") && included.some((file) => file.startsWith(path))
+      ? !comesWhole(dir, path, comes)
+      : !comes.has(path),
+  );
+  const installed = ignored.some((path) => /(?:^|\/)node_modules\/?$/.test(path));
+  return [
+    ...ignored.filter((path) => !MADE_AGAIN.test(path)).map((path) => path.replace(/\/$/, "")),
+    ...(installed ? ["node_modules"] : []),
+  ];
+}
+
+/** Whether all that is in the folder `path` of `dir` is in `comes`. */
+const comesWhole = (dir: string, path: string, comes: ReadonlySet<string>): boolean =>
+  readdirSync(join(dir, path), { withFileTypes: true }).every((entry) =>
+    entry.isDirectory() ? comesWhole(dir, `${path}${entry.name}/`, comes) : comes.has(path + entry.name),
+  );
 
 const holdsFiles = (folder: string): boolean =>
   readdirSync(folder, { withFileTypes: true }).some(

@@ -1,4 +1,5 @@
-// Where home's message goes (board CO-new): a session in the folder, its coordinator, or the phases of a plan. Run as
+// Where home's message goes (boards CO-new and WT-off): a session in the folder, its coordinator, a session in a new
+// worktree, or the phases of a plan. Run as
 // phases turns the menu into the folder's plans with a phase left to do, and any other plan file (board PN-menu).
 
 import { Menu, MenuContent, MenuTrigger } from "@ui-sdk/react/menu";
@@ -7,16 +8,27 @@ import type { OpenPlan } from "../../main/plans/plans.js";
 import { folderName } from "../window/sessions.js";
 import { KEYED_PLANS } from "./choices.js";
 
+/** Where a first message goes: a session in the folder, the folder's coordinator, or a session in a new worktree. */
+export type Where = "folder" | "coordinate" | "worktree";
+
+const LABELS: Record<Where, string> = {
+  folder: "This folder",
+  coordinate: "Coordinate",
+  worktree: "New worktree",
+};
+
 // The window opens on home, so what the menu shows isn't in its first scripts.
 const WhereItems = lazy(async () => ({ default: (await import("./WhereItems.js")).WhereItems }));
 
 export function WhereMenu(props: {
   folder: string | null;
   disabled: boolean;
-  coordinate: boolean;
+  where: Where;
   /** The folder of the repository's coordinator, when it has one. */
   coordinator: string | undefined;
-  onCoordinate: (coordinate: boolean) => void;
+  /** Why the folder can't have a new worktree; undefined when it can, and until that is read. */
+  noWorktree: string | undefined;
+  onWhere: (where: Where) => void;
   /** Home's message box has text, which the new plan starts from. */
   written: boolean;
   read: (cwd: string) => Promise<OpenPlan[]>;
@@ -26,7 +38,7 @@ export function WhereMenu(props: {
   /** Opens the New plan sheet. */
   onNew: () => void;
 }) {
-  const { folder, coordinate, coordinator, onCoordinate, read, onError, onRun, onNew } = props;
+  const { folder, where, coordinator, noWorktree, onWhere, read, onError, onRun, onNew } = props;
   const [shown, setShown] = useState<"where" | OpenPlan[] | null>(null);
   // A pick goes on to the message or the sheet, so the closing menu leaves the focus alone; Esc goes back to the button.
   const [went, setWent] = useState(false);
@@ -50,10 +62,10 @@ export function WhereMenu(props: {
     setRow(trigger.current?.closest(".kd-composer-foot") ?? null);
     show("where");
   };
-  const pick = (to: boolean) => {
+  const pick = (to: Where) => {
     setWent(true);
     show(null);
-    onCoordinate(to);
+    onWhere(to);
   };
   const phases = () => {
     if (folder === null) return;
@@ -84,28 +96,37 @@ export function WhereMenu(props: {
     const at = plans?.slice(0, KEYED_PLANS)[Number(key) - 1];
     const keys: Record<string, () => void> = plans
       ? { n: startNew, o: () => run(null) }
-      : { "1": () => pick(false), "2": () => pick(true), p: phases };
+      : {
+          "1": () => pick("folder"),
+          "2": () => pick("coordinate"),
+          ...(noWorktree === undefined && { "3": () => pick("worktree") }),
+          p: phases,
+        };
     const act = at ? () => run(at.file) : keys[key];
     if (!act) return;
     e.preventDefault();
     act();
   };
-  const goes = coordinator
+  const coordinates = coordinator
     ? `${folderName(coordinator)} already has a coordinator. Your message goes to it.`
     : "Your message goes to a coordinator for this folder, and it answers with a proposal.";
-  const label = coordinate ? "Coordinate" : "This folder";
+  const titles: Record<Where, string> = {
+    folder: "Your message starts a session in this folder.",
+    coordinate: coordinates,
+    worktree: "Your message starts a session in a new worktree, on a branch of its own.",
+  };
   return (
     <Menu open={shown !== null} onOpenChange={(next) => (next ? open() : show(null))}>
       <MenuTrigger
         ref={trigger}
         className="kd-button kd-home-where"
         data-variant="secondary"
-        data-on={coordinate || undefined}
+        data-on={where !== "folder" || undefined}
         disabled={folder === null || props.disabled}
-        aria-label={`Where it runs: ${label}`}
-        title={coordinate ? goes : "Your message starts a session in this folder."}
+        aria-label={`Where it runs: ${LABELS[where]}`}
+        title={titles[where]}
       >
-        <span>{label}</span>
+        <span>{LABELS[where]}</span>
         <span aria-hidden="true">▾</span>
       </MenuTrigger>
       <MenuContent
@@ -120,7 +141,7 @@ export function WhereMenu(props: {
       >
         <Suspense fallback={null}>
           <WhereItems
-            {...{ folder, coordinate, coordinator, goes, plans, written: props.written }}
+            {...{ folder, where, coordinator, coordinates, noWorktree, plans, written: props.written }}
             onPick={pick}
             onPhases={phases}
             onRun={run}

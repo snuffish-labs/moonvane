@@ -157,6 +157,13 @@ function createHarness(
     removedOf: vi.fn(async (_cwd: string): Promise<string | null> => null),
     makeFor: vi.fn(async (folder: string, _words: string, _promised: () => readonly string[]) => folder),
     startedIn: vi.fn(async (list: readonly StoredSession[]) => [...list]),
+    offer: vi.fn(
+      async (_folder: string): Promise<{ brings: string[]; misses: string[] } | { cant: string }> => ({
+        brings: [],
+        misses: [],
+      }),
+    ),
+    isOne: vi.fn((_folder: string) => false),
   };
   const workspaceStore = {
     list: vi.fn(() => []),
@@ -221,6 +228,7 @@ function createHarness(
     itemFolder: vi.fn((_at: Pick<SessionItem, "organization" | "project">): string | null => null),
     rememberItemFolder: vi.fn(),
     checkoutOf: vi.fn((_repository: string): string | null => null),
+    startsInWorktree: vi.fn(() => false),
   };
   const historyList: StoredSession[] = overrides.history ?? [
     {
@@ -584,6 +592,40 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator: h.repoA });
   });
 
+  it("says of a new worktree what it misses, whether the project wants one, and who works in the folder", async () => {
+    const h = createHarness();
+    execFileSync("git", ["-C", h.repoA, "init", "-q"]);
+    const api = join(h.repoA, "api");
+    mkdirSync(api);
+    const at = (id: string, cwd: string, more: object = {}) => ({ id, cwd, state: "running", ...more });
+    h.sessions.list.mockReturnValue([
+      at("1", api),
+      at("2", h.repoB),
+      at("3", h.repoA, { coordinator: {} }),
+      at("4", h.repoA, { readOnly: true }),
+      at("5", h.repoA, { state: "queued" }),
+    ]);
+    h.settings.startsInWorktree.mockReturnValue(true);
+    h.worktrees.offer.mockResolvedValueOnce({
+      brings: ["config/local.json"],
+      misses: [".env", "data", "keys", "node_modules"],
+    });
+    const worktree = { always: true, beside: ["1"] };
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({
+      worktree: {
+        ...worktree,
+        brings: { names: ["config/local.json"], more: 0 },
+        misses: { names: [".env", "data", "keys"], more: 1 },
+      },
+    });
+    h.worktrees.offer.mockResolvedValueOnce({ cant: "repo-a has no commit" });
+    const read = await h.invoke("folders:read", h.repoA);
+    expect(read).toMatchObject({ worktree: { ...worktree, cant: "repo-a has no commit" } });
+    // The next session in a worktree means that very folder.
+    h.worktrees.isOne.mockReturnValue(true);
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ worktree: { always: false } });
+  });
+
   it("gives a coordinator none of its folder's changes, which it has no Review for", async () => {
     const h = createHarness();
     execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
@@ -709,7 +751,10 @@ describe("serveSessions IPC handlers", () => {
       earlier: 0,
       last: null,
     });
-    expect(await h.invoke("folders:read", h.repoB)).toEqual(await h.invoke("session:folder", "1"));
+    expect(await h.invoke("folders:read", h.repoB)).toEqual({
+      ...Object(await h.invoke("session:folder", "1")),
+      worktree: { always: false, beside: [], brings: { names: [], more: 0 }, misses: { names: [], more: 0 } },
+    });
     await expect(h.invoke("folders:read", tempDir("unknown-"))).rejects.toThrow(/isn't a folder you picked/);
     await expect(h.invoke("session:folder", "9")).rejects.toThrow("No session 9");
     await expect(h.invoke("session:folder", 1)).rejects.toThrow(/must be a string/);

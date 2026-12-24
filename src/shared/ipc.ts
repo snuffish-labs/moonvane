@@ -241,7 +241,11 @@ export type SettingsSnapshot = Settings & {
   keysFile: string;
 };
 /** A folder Claude Code worked in, with the model and mode it sets for itself (Settings › Projects). */
-export type Project = RecentFolder & { overrides: ProjectOverrides | { error: string } };
+export type Project = RecentFolder & {
+  overrides: ProjectOverrides | { error: string };
+  /** Whether its new sessions start in a new worktree unless you pick another place; absent outside git. */
+  newWorktree?: boolean;
+};
 export type SettingKey =
   | "theme"
   | "textSize"
@@ -317,7 +321,7 @@ export type SettingsBridge = {
    * Sets or, with null, removes a project's own model or mode in its `.claude/settings.local.json`, then lists the
    * projects again. Rejects for a folder that isn't one of the projects.
    */
-  setProject(path: string, key: "model" | "defaultMode", value: string | null): Promise<Project[]>;
+  setProject(path: string, key: "model" | "defaultMode" | "newWorktree", value: string | null): Promise<Project[]>;
   claude: ClaudeAccountBridge;
   devOps: DevOpsBridge;
 };

@@ -25,6 +25,8 @@ import {
 } from "../../shared/settings.js";
 import { type Log, withErrorId } from "../app/log.js";
 import type { Worktrees } from "../coordinator/worktrees.js";
+import { repositoryIn } from "../sessions/repository.js";
+import { inGit } from "../sessions/session-folder.js";
 import type { SessionItem } from "../sessions/sessions.js";
 import {
   claudeChangeOf,
@@ -464,13 +466,23 @@ export class MainSettings {
           this.deps.log.error(`reading ${f.path}'s Claude Code settings`, err);
           return { error: err instanceof Error ? err.message : String(err) };
         }),
+        ...(inGit(f.path) && { newWorktree: this.startsInWorktree(f.path) }),
       })),
     );
   }
 
-  /** Sets or removes a project's own model or mode in `.claude/settings.local.json`, then lists projects again. */
+  /** Whether New session has New worktree picked in `folder`, by the repository it is in. */
+  startsInWorktree(folder: string): boolean {
+    return this.settings.newWorktreeIn.includes(repositoryIn(folder));
+  }
+
+  /**
+   * Sets or removes a project's own model or mode in `.claude/settings.local.json`, or whether its repository's new
+   * sessions start in a new worktree in MoonVane's own settings, then lists projects again.
+   */
   async setProject(arg: unknown): Promise<Project[]> {
     const { path, key, value } = typeof arg === "object" && arg !== null ? (arg as Record<string, unknown>) : {};
+    if (key === "newWorktree") return this.setNewWorktree(path, value);
     if (key !== "model" && key !== "defaultMode") throw new Error("A project sets only its model and mode here");
     const change = claudeChangeOf(key, value);
     return this.inTurn(async () => {
@@ -478,6 +490,18 @@ export class MainSettings {
       const project = (await this.projects()).find((p) => p.path === path);
       if (!project || !change) throw new Error(`${String(path)} is not one of your projects`);
       await writeClaudeDefault(join(project.path, ".claude", "settings.local.json"), change);
+      return this.projects();
+    });
+  }
+
+  private setNewWorktree(path: unknown, value: unknown): Promise<Project[]> {
+    if (value !== "on" && value !== null) throw new Error("Always start in a new worktree is on, or not set");
+    return this.inTurn(async () => {
+      const project = (await this.projects()).find((p) => p.path === path);
+      if (project?.newWorktree === undefined) throw new Error(`${String(path)} is not one of your projects in git`);
+      const repository = repositoryIn(project.path);
+      const others = this.settings.newWorktreeIn.filter((r) => r !== repository);
+      await this.saveSettings({ newWorktreeIn: value === "on" ? [...others, repository] : others });
       return this.projects();
     });
   }

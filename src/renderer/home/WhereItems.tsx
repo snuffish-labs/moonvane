@@ -1,11 +1,12 @@
-// What home's menu of where a session runs shows: the ways (board CO-where), or a folder's plans (board PN-menu).
+// What home's menu of where a session runs shows: the ways (boards CO-where and WT-off), or a folder's plans (board PN-menu).
 
 import { MenuItem, MenuSeparator } from "@ui-sdk/react/menu";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { PlanIcon } from "../../ui/components/PlanIcon.js";
-import { shortPath } from "../window/sessions.js";
+import { folderName, shortPath } from "../window/sessions.js";
 import { KEYED_PLANS } from "./choices.js";
+import type { Where } from "./WhereMenu.js";
 
 /** A plan's row, `at` its place in the list: what it is called, the phase that comes next, and its number key. */
 export function PlanWords({ plan, at }: { plan: OpenPlan; at: number }) {
@@ -59,22 +60,24 @@ function PlanItems(props: {
 
 function WayItems(props: {
   folder: string | null;
-  coordinate: boolean;
+  where: Where;
   coordinator: string | undefined;
   /** What Coordinate does here, in a sentence. */
-  goes: string;
-  onPick: (coordinate: boolean) => void;
+  coordinates: string;
+  /** Why the folder can't have a new worktree; undefined when it can, and until that is read. */
+  noWorktree: string | undefined;
+  onPick: (where: Where) => void;
   onPhases: () => void;
 }) {
-  const { folder, coordinate, coordinator, goes, onPick, onPhases } = props;
+  const { folder, where, coordinator, coordinates, noWorktree, onPick, onPhases } = props;
   return (
     <>
       <MenuItem
         className="kd-ctx-item"
         value="folder"
         label="This folder"
-        aria-current={!coordinate || undefined}
-        onSelect={() => onPick(false)}
+        aria-current={where === "folder" || undefined}
+        onSelect={() => onPick("folder")}
       >
         <Way name="This folder" says={`a session in ${shortPath(folder ?? "")}`} />
         <Kbd keys="1" />
@@ -83,15 +86,32 @@ function WayItems(props: {
         className="kd-ctx-item"
         value="coordinate"
         label="Coordinate"
-        title={goes}
-        aria-current={coordinate || undefined}
-        onSelect={() => onPick(true)}
+        title={coordinates}
+        aria-current={where === "coordinate" || undefined}
+        onSelect={() => onPick("coordinate")}
       >
         <Way
           name="Coordinate"
           says={coordinator ? "goes to the coordinator it has" : "a coordinator splits up the work"}
         />
         <Kbd keys="2" />
+      </MenuItem>
+      <MenuItem
+        className="kd-ctx-item kd-home-way"
+        value="worktree"
+        label="New worktree"
+        title={noWorktree}
+        disabled={noWorktree !== undefined}
+        aria-current={where === "worktree" || undefined}
+        onSelect={() => onPick("worktree")}
+      >
+        <Way
+          name="New worktree"
+          says={
+            noWorktree === undefined ? "a folder and a branch of its own" : `not here: ${noWorktree.replace(/\.$/, "")}`
+          }
+        />
+        <Kbd keys="3" />
       </MenuItem>
       <MenuSeparator className="kd-ctx-rule" />
       <MenuItem className="kd-ctx-item" value="phases" label="Run as phases" closeOnSelect={false} onSelect={onPhases}>
@@ -119,5 +139,16 @@ type WhereItemsProps = Omit<Parameters<typeof PlanItems>[0], "plans"> &
   };
 
 export function WhereItems({ plans, written, onRun, onNew, ...ways }: WhereItemsProps) {
-  return plans ? <PlanItems {...{ plans, written, onRun, onNew }} /> : <WayItems {...ways} />;
+  if (!plans) return <WayItems {...ways} />;
+  const { folder, where } = ways;
+  return (
+    <>
+      {where === "worktree" && folder !== null && (
+        <p className="kd-home-menu-note">
+          Phases run in {folderName(folder)} itself, where the plan file is, not in a new worktree.
+        </p>
+      )}
+      <PlanItems {...{ plans, written, onRun, onNew }} />
+    </>
+  );
 }

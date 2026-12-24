@@ -12,6 +12,8 @@ import { join, resolve } from "node:path";
 const SHOTS = {
   "home.png": "compare/build/New-session-mocha.png",
   "home-latte.png": "compare/build/New-session-latte.png",
+  "worktree.png": "compare/build/WT-on-mocha.png",
+  "worktree-latte.png": "compare/build/WT-on-latte.png",
   "needs-you.png": "compare/build/C-queue-mocha.png",
   "needs-you-latte.png": "compare/build/C-queue-latte.png",
   "needs-you-asked.png": "compare/build/AW-asked-mocha.png",

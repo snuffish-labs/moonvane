@@ -241,6 +241,13 @@ At each start `worktreeOf` says from git's files which of your checkouts a sessi
 for the row, the title bar and New session's folder, and nothing keeps it. `Worktrees.startedIn` puts that folder in
 place of the worktree in the recent folders, the Dock menu and Settings › Projects, also once the worktree is removed.
 
+Before that, `folders:read` answers New session with what it says of a worktree. `Worktrees.offer` makes the same checks
+as `makeFor` without making anything, and lists what `git status --ignored` finds that the worktree wouldn't have, less
+what a build makes again. It reads names, never a file's contents. `src/main/coordinator/includes.ts` finds the ignored files that the repository's
+`.worktreeinclude` names, and `makeFor` copies them, links left out. Archive notes which of them it dropped, for
+`bringBack` to copy again. The window counts which of the sessions beside it are in
+a turn or wait for you, as their states change after the read.
+
 **An archived session's worktree.** `session:archive` ends the session, then `Worktrees.remove` removes the folder with
 `git worktree remove` if MoonVane made it and nothing keeps it
 ([decision 0091](decisions/0091-an-archived-sessions-worktree-goes.md)). `src/main/coordinator/keeps.ts` looks for what does:

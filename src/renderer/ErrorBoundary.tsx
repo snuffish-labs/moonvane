@@ -8,8 +8,8 @@ interface Props {
   view: string;
   /** What still works without it. */
   line?: string;
-  /** Run when the view fails, for one that hides others while it shows. */
-  onFail?: () => void;
+  /** Told when the view fails and when it no longer stands failed, for one that can hide others. */
+  onFailed?: (failed: boolean) => void;
   children: ReactNode;
 }
 
@@ -36,7 +36,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   override componentDidCatch(error: unknown, { componentStack }: ErrorInfo): void {
-    this.props.onFail?.();
+    this.props.onFailed?.(true);
     const stack = error instanceof Error ? (error.stack ?? error.message) : String(error);
     bridge()
       .viewFailed(this.props.view, `${stack}${componentStack ?? ""}`)
@@ -45,6 +45,15 @@ export class ErrorBoundary extends Component<Props, State> {
         (err: unknown) => this.setState({ logged: `It couldn't be written to MoonVane's log: ${textOf(err)}` }),
       );
   }
+
+  override componentWillUnmount(): void {
+    if (this.state.failed) this.props.onFailed?.(false);
+  }
+
+  private readonly again = (): void => {
+    this.props.onFailed?.(false);
+    this.setState({ failed: null });
+  };
 
   override render(): ReactNode {
     const { failed, logged, open } = this.state;
@@ -55,7 +64,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <EmptyPicture scene="failed" />
           <h2 className="kd-failed-title">{this.props.view} couldn't be shown</h2>
           <p className="kd-empty-text">{this.props.line ?? "The rest of MoonVane still works."}</p>
-          <Button variant="secondary" onClick={() => this.setState({ failed: null })}>
+          <Button variant="secondary" onClick={this.again}>
             Show it again
           </Button>
           <button
