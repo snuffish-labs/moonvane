@@ -84,7 +84,11 @@ const newIn = async (page: Page, name: string, text: string) => {
 };
 const where = async (page: Page) => {
   await page.getByRole("button", { name: /^Where it runs/ }).click();
-  await page.getByRole("menu", { name: "Where it runs" }).waitFor();
+  // The rows come a moment after the menu, and the last of them says they are all there.
+  await page
+    .getByRole("menu", { name: "Where it runs" })
+    .getByRole("menuitem", { name: /^Run as phases/ })
+    .waitFor();
 };
 
 const WINDOW: { board: string; data: BridgeData; open: (page: Page) => Promise<void> }[] = [

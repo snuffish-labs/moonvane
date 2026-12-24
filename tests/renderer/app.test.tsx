@@ -136,13 +136,21 @@ const status = () => document.querySelector(".kd-window-status")?.textContent;
 const says = (text: string) => waitFor(() => expect(status()).toBe(text));
 const click = (name: string | RegExp, within_: HTMLElement = document.body) =>
   act(async () => void fireEvent.click(within(within_).getByRole("button", { name })));
-/** Clicks a button in a session's view, which is loaded first: that takes a busy machine a while. */
+/**
+ * Clicks a button in a session's view, which is loaded first: that takes a busy machine a while. It is waited for
+ * outside `act`, which would hold the loaded view back until the wait is over.
+ */
 const clickLate = async (name: string | RegExp) => {
   const button = await screen.findByRole("button", { name }, { timeout: 5000 });
   await act(async () => void fireEvent.click(button));
 };
 const press = (key: string, more: object = {}) =>
   act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more }));
+/** Presses `key` in the menu that opens. */
+const pressInMenu = async (key: string) => {
+  const menu = await screen.findByRole("menu");
+  await act(async () => void fireEvent.keyDown(menu, { key }));
+};
 const sidebar = () => screen.getByRole("navigation", { name: "Sessions" });
 const row = (name: string) => within(sidebar()).getByRole("button", { name: new RegExp(`^${name}`) });
 /** The session the sidebar shows as the one in front. */
@@ -268,7 +276,7 @@ describe("starting a session", () => {
     await press("n", { ctrlKey: true });
     fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Do #4211" } });
     await click(/^Where it runs/, await newSession());
-    await act(async () => void fireEvent.keyDown(await screen.findByRole("menu"), { key: "2" }));
+    await pressInMenu("2");
     await click(/^Send/, await newSession());
     expect(start).toHaveBeenCalledExactlyOnceWith("/work/a", undefined, undefined, undefined, true, undefined);
     expect(front()).toBe("Session b");
@@ -292,7 +300,7 @@ describe("starting a session", () => {
     await press("n", { ctrlKey: true });
     fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Add a refund date" } });
     await click(/^Where it runs/, await newSession());
-    await act(async () => void fireEvent.keyDown(await screen.findByRole("menu"), { key: "2" }));
+    await pressInMenu("2");
     await click(/^Send/, await newSession());
     expect(start).toHaveBeenCalledExactlyOnceWith(
       "/home/me/shop-api",
@@ -308,7 +316,7 @@ describe("starting a session", () => {
     await press("n", { ctrlKey: true });
     fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "/compact" } });
     await click(/^Where it runs/, await newSession());
-    await act(async () => void fireEvent.keyDown(await screen.findByRole("menu"), { key: "2" }));
+    await pressInMenu("2");
     await click(/^Send/, await newSession());
     await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text: "/compact" }]));
   });
@@ -401,7 +409,7 @@ describe("starting a session", () => {
     expect(strip()).toBeNull();
     await act(async () => void fireEvent.click(row("Session b")));
     const where = () => strip()?.querySelector(".kd-works-in-folder")?.textContent;
-    expect(where()).toBe("b/work/b · main · GitHub · 2 worktrees");
+    await waitFor(() => expect(where()).toBe("b/work/b · main · GitHub · 2 worktrees"));
     expect(worksIn).toHaveBeenLastCalledWith("b");
     // Back in the window after a switch in a terminal, to a detached HEAD in a folder without a remote.
     read = async () => [place];
@@ -571,7 +579,7 @@ describe("starting a session", () => {
     const sheet = () => screen.findByRole("dialog", { name: "New plan" });
     async function openSheet() {
       await click(/^Where it runs/, await newSession());
-      await act(async () => void fireEvent.keyDown(await screen.findByRole("menu"), { key: "p" }));
+      await pressInMenu("p");
       const menu = await screen.findByRole("menu", { name: "Run as phases" });
       await act(async () => void fireEvent.keyDown(menu, { key: "n" }));
       return sheet();
@@ -652,7 +660,7 @@ describe("starting a session", () => {
     const folder = { branch: "main", uncommitted: 1, files: ["a.ts"], earlier: 0, last: null };
     const w = await open({ sessions: two, folder }, { start });
     await press("n", { ctrlKey: true });
-    await act(async () => void fireEvent.click(await screen.findByRole("button", { name: /^Review the files/ })));
+    await clickLate(/^Review the files/);
     await w.list([...two, info("c")]);
     expect(front()).toBe("Session c");
     const crumb = screen.getByRole("navigation", { name: "Where you are" });
@@ -778,7 +786,8 @@ describe("going from one view to another", () => {
   const run = async (words: string) => {
     await press("k", { ctrlKey: true });
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: words } });
-    await act(async () => void fireEvent.click(await screen.findByRole("option", { name: new RegExp(words) })));
+    const option = await screen.findByRole("option", { name: new RegExp(words) });
+    await act(async () => void fireEvent.click(option));
   };
 
   it("shows a session in its workspace too, and says when that couldn't be", async () => {
@@ -902,6 +911,8 @@ describe("a coordinator's tabs", () => {
     const w = await open({ sessions: [info("a"), coordinator], ...data }, changes);
     await act(async () => void fireEvent.click(row("Session b")));
     await waitFor(() => expect(box()).not.toBeNull());
+    // The tabs come from a file of their own, which can be read after the conversation's.
+    await waitFor(() => tab("Rules"));
     await act(async () => void fireEvent.click(tab("Rules")));
     await waitFor(() => expect(rules()).not.toBeNull());
     return w;
@@ -1016,11 +1027,9 @@ describe("a coordinator's tabs", () => {
     const asked = { id: "u", role: "user", parts: [{ type: "text", content: "Go" }], metadata: { [TURN_FLAG]: turn } };
     const said = { id: "a", role: "assistant", parts: [{ type: "text", content: "Done." }] };
     await w.say("b", { ...hello, messages: [asked, said] });
-    await click(/^Open Landing/);
+    await clickLate(/^Open Landing/);
     expect(shownTab()).toBe("Landing");
-    await act(
-      async () => void fireEvent.click(await screen.findByRole("button", { name: /merges cleanly on the main/ })),
-    );
+    await clickLate(/merges cleanly on the main/);
     expect(front()).toBe("Session a");
   });
 
@@ -1784,7 +1793,8 @@ describe("the palette", () => {
     expect(screen.queryByText("npm test")).toBeNull();
     await press("k", { ctrlKey: true });
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "Approve Bash" } });
-    await act(async () => void fireEvent.click(await screen.findByRole("option", { name: /Approve Bash/ })));
+    const option = await screen.findByRole("option", { name: /Approve Bash/ });
+    await act(async () => void fireEvent.click(option));
     expect(await screen.findByText("npm test")).toBeTruthy();
     expect(screen.getByRole("radio", { name: /^All/ }).getAttribute("aria-checked")).toBe("true");
   });
@@ -1794,7 +1804,8 @@ describe("the palette", () => {
     for (const id of ["first", "second"]) await openSurface(w, "b", id);
     await press("k", { ctrlKey: true });
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "The first" } });
-    await act(async () => void fireEvent.click(await screen.findByRole("option", { name: /The first/ })));
+    const option = await screen.findByRole("option", { name: /The first/ });
+    await act(async () => void fireEvent.click(option));
     expect(front()).toBe("Session b");
     expect((await screen.findByRole("tab", { selected: true })).textContent).toBe("The first");
   });
@@ -1910,6 +1921,7 @@ describe("panes side by side", () => {
     await open({ sessions: two, plans: { b: plan } });
     await act(async () => void fireEvent.click(row("Session b")));
     await waitFor(() => expect(planPane()).not.toBeNull());
+    await waitFor(() => expect(document.querySelector('[data-session="b"] .kd-composer-box')).not.toBeNull());
     await leader("w", "f");
     expect(covered()).toBe(true);
     expect(document.activeElement).toBe(planPane());
@@ -2082,7 +2094,7 @@ describe("a cloud session", () => {
     expect(row("Rebuild the search index").textContent).toMatch(/Pushed · no news since \d/);
 
     await act(async () => void fireEvent.click(row("CSV export for reports")));
-    expect(screen.getByRole("heading", { name: "Export the report list as CSV" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Export the report list as CSV" })).toBeTruthy();
     expect(screen.getByText(/^2 commits, the newest at \d/)).toBeTruthy();
     expect(
       screen.getByText(/^Read from GitHub at \d.*\. MoonVane can’t see whether it is working now\.$/),
@@ -2120,7 +2132,7 @@ describe("a cloud session", () => {
     expect(row("Rebuild the search index").textContent).toContain("Pushed · gh is missing");
 
     await act(async () => void fireEvent.click(row("Rebuild the search index")));
-    expect(screen.getByRole("heading", { name: "MoonVane can’t read the pull request." })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "MoonVane can’t read the pull request." })).toBeTruthy();
     expect(screen.getByText("gh: command not found")).toBeTruthy();
     expect(screen.getByText(/Install GitHub’s CLI and sign in with gh auth login\.$/)).toBeTruthy();
     await click("Check again");
@@ -2294,7 +2306,7 @@ describe("a cloud session", () => {
     await open({ sessions: two }, { cloud: main });
     await act(async () => void fireEvent.click(row("CSV export for reports")));
     const review = () => screen.queryByRole("region", { name: "Review the branch" });
-    await click(/^Review/);
+    await clickLate(/^Review/);
     await waitFor(() => expect(review()).not.toBeNull());
     expect(await screen.findByText("claude/csv-export has the same files as main.")).toBeTruthy();
     expect(main.diff).toHaveBeenCalledWith("cloud-csv");
@@ -2344,7 +2356,7 @@ describe("a cloud session", () => {
     await open({ sessions: two }, { cloud: main });
     expect(row("CSV export for reports").textContent).toContain("Can’t read GitHub");
     await act(async () => void fireEvent.click(row("CSV export for reports")));
-    expect(screen.getByRole("heading", { name: "MoonVane can’t read the branch." })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "MoonVane can’t read the branch." })).toBeTruthy();
     expect(screen.getByText(why)).toBeTruthy();
     await click("Check again");
     expect(main.check).toHaveBeenCalledOnce();
