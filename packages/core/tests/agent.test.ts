@@ -355,6 +355,64 @@ describe("agent.ts turns (AG-UI runs)", () => {
     await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toEqual(["run-a", "run-b", "run-c"]));
   });
 
+  describe("when Claude Code answers for a message appended before a turn", () => {
+    // As Claude Code 2.1.357 does: a message that asks for no answer gets an empty result of its own.
+    const resultFor = (num_turns: number, ...user_message_uuids: string[]) =>
+      ({ ...result, result: "", num_turns, user_message_uuids }) as unknown as SDKMessage;
+
+    it("goes on with the turn, whose answer is in its own run", async () => {
+      const q = scriptedQuery([[init("none"), resultFor(0, "notes")], textTurn("m1", "one")]);
+      const ev = events();
+      const agent = new Agent(config(), ev, q.fn);
+      await agent.start();
+      agent.append("Notes", "notes");
+      agent.send("The brief", "run-brief", [], "brief");
+      await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toEqual(["run-brief"]));
+      expect(ev.chunks.filter((c) => c.type !== "CUSTOM").map((c) => c.type)).toEqual([
+        ...["RUN_STARTED", "TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END", "RUN_FINISHED"],
+      ]);
+    });
+
+    it("says the session's id once the turn is in the conversation, or at once when none waits", async () => {
+      const named = (ev: ReturnType<typeof events>) => ev.log.filter((l) => l.startsWith("session:"));
+      const ev = events();
+      const agent = new Agent(config(), ev, scriptedQuery([[init("none"), resultFor(0, "notes")], [init("none")]]).fn);
+      await agent.start();
+      agent.append("Notes", "notes");
+      agent.send("The brief", "run-brief", [], "brief");
+      await vi.waitFor(() => expect(ev.log).toContain("exit"));
+      // Main drops the brief at the first id it hears, so the one with the notes alone isn't said.
+      expect(named(ev)).toEqual(["session:new-session-id"]);
+
+      const alone = events();
+      const first = new Agent(config(), alone, scriptedQuery([[init("none"), resultFor(0, "notes")]]).fn);
+      await first.start();
+      first.append("Claude's first read", "notes");
+      await vi.waitFor(() => expect(named(alone)).toHaveLength(1));
+    });
+
+    it("says the id with the turn's answer when both came to Claude at once", async () => {
+      const both = [init("none"), ...textTurn("m1", "one").slice(0, -1), resultFor(1, "notes", "brief")];
+      const ev = events();
+      const agent = new Agent(config(), ev, scriptedQuery([both]).fn);
+      await agent.start();
+      agent.append("Notes", "notes");
+      agent.send("The brief", "run-brief", [], "brief");
+      await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toEqual(["run-brief"]));
+      expect(ev.log.filter((l) => l.startsWith("session:"))).toHaveLength(1);
+    });
+
+    it("ends a turn Claude began by itself that took the message in", async () => {
+      const own = [...textTurn("m1", "one").slice(0, -1), resultFor(1, "push")];
+      const ev = events();
+      const agent = new Agent(config(), ev, scriptedQuery([own]).fn);
+      await agent.start();
+      agent.append("Push 2 came", "push");
+      await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toHaveLength(1));
+      expect(ev.log.filter((l) => l.startsWith("busy:"))).toEqual(["busy:true", "busy:false"]);
+    });
+  });
+
   it("only a message the user didn't write goes as composed, so no command or @file in it runs or is read", async () => {
     const q = scriptedQuery([[init("none"), ...textTurn("m1", "one")], textTurn("m2", "two")]);
     const ev = events();

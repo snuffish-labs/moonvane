@@ -1470,7 +1470,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - ✓ **CO7.** Rules: your words, standing rules and what is always yours, board `CO-rules`
   ([#1341](https://github.com/snuffish-labs/moonvane/issues/1341)).
 
-- **CO8.** A question no word covers is passed on to you, boards `CO-passes-on`, `CO-rule-draft`, `CO-needs-asked` and
+- ✓ **CO8.** A question no word covers is passed on to you, boards `CO-passes-on`, `CO-rule-draft`, `CO-needs-asked` and
   `CO-session-asked`
   ([#1342](https://github.com/snuffish-labs/moonvane/issues/1342)).
 
@@ -1486,7 +1486,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - **CO12.** After MoonVane was quit, board `CO-back`
   ([#1346](https://github.com/snuffish-labs/moonvane/issues/1346)).
 
-- **CO13.** Notes it keeps for a repository, board `CO-notes`
+- ✓ **CO13.** Notes it keeps for a repository, board `CO-notes`
   ([#1347](https://github.com/snuffish-labs/moonvane/issues/1347)).
 
 - **CO14.** Landing: the order to push in, and the push, boards `CO-landing`, `CO-landed` and `CO-done`

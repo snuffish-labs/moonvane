@@ -5,6 +5,7 @@ import electron = require("electron");
 
 import type { MoonVaneBridge } from "../shared/ipc.js";
 import type { Landing } from "../shared/landing.js";
+import type { RepositoryNotes } from "../shared/notes.js";
 import type { Rules } from "../shared/rules.js";
 
 const { ipcRenderer, webUtils } = electron;
@@ -92,7 +93,7 @@ const bridge: MoonVaneBridge = {
   stop: (id) => ipcRenderer.invoke("session:stop", id),
   restart: (id) => ipcRenderer.invoke("session:restart", id),
   rename: (id, title) => ipcRenderer.invoke("session:rename", { id, title }),
-  archive: (id) => ipcRenderer.invoke("session:archive", id),
+  archive: (id, goesOn) => ipcRenderer.invoke("session:archive", id, goesOn),
   markDone: (id, done) => ipcRenderer.invoke("session:done", { id, done }),
   seePush: (id) => ipcRenderer.invoke("session:see-push", id),
   look: (id) => ipcRenderer.invoke("session:look", id),
@@ -121,6 +122,19 @@ const bridge: MoonVaneBridge = {
         onError,
       }),
     move: (id, session, by) => ipcRenderer.invoke("coordinator:move", { id, session, by }),
+  },
+  notes: {
+    on: (id, fn, onError) =>
+      subscribe("coordinator:notes-changed", "coordinator:notes", {
+        args: [id],
+        onPush: (_of: string, notes: RepositoryNotes) => fn(notes),
+        onInitial: fn,
+        filter: (of) => of === id,
+        onError,
+      }),
+    add: (id, subject, text) => ipcRenderer.invoke("coordinator:add-note", { id, subject, text }),
+    edit: (id, note, text) => ipcRenderer.invoke("coordinator:edit-note", { id, note, text }),
+    remove: (id, note) => ipcRenderer.invoke("coordinator:remove-note", { id, note }),
   },
   folderOf: (id) => ipcRenderer.invoke("session:folder", id),
   folderAt: (cwd) => ipcRenderer.invoke("folders:read", cwd),
@@ -177,6 +191,7 @@ const bridge: MoonVaneBridge = {
     archive: (sessionId, archived) => ipcRenderer.invoke("history:archive", { id: sessionId, archived }),
     reopen: (sessionId) => ipcRenderer.invoke("history:reopen", sessionId),
     continueFrom: (sessionId) => ipcRenderer.invoke("history:continue", sessionId),
+    bringBack: (sessionId) => ipcRenderer.invoke("history:bring-back", sessionId),
     plans: () => ipcRenderer.invoke("history:plans"),
   },
   spendByDay: () => ipcRenderer.invoke("usage:days"),

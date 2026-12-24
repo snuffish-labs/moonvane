@@ -451,6 +451,17 @@ export async function landsOn(cwd: string): Promise<{ branch: string; commit: st
   return target;
 }
 
+/**
+ * Whether origin's main line, as last fetched, holds everything `HEAD` changed since the two parted, so that merging it
+ * would change nothing there. True after a squash merge too, whose commit is none of `HEAD`'s.
+ */
+export async function hasLanded(cwd: string): Promise<boolean> {
+  const main = await firstRef(cwd, ["origin/HEAD", "origin/main", "origin/master"]);
+  if (!main) return false;
+  const { tree, conflicts } = await mergeTree(cwd, main, "HEAD");
+  return conflicts.length === 0 && tree === (await git(cwd, ["rev-parse", `${main}^{tree}`])).trim();
+}
+
 /** The branch the work in `cwd` lands on, as a ref: origin's as last fetched, else a local one. */
 function mainLine(cwd: string): Promise<string | undefined> {
   return firstRef(cwd, ["origin/HEAD", "origin/main", "origin/master", "main", "master"]);

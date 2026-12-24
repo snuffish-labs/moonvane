@@ -242,6 +242,24 @@ describe("a coordinator's host", () => {
     await host.stop();
   }, 20_000);
 
+  it("asks main to pass a question on, with a rule only when Claude suggests one", async () => {
+    const host = coordinator();
+    const passed = {
+      session: "3b60ae15",
+      question: "Should I add it?",
+      why: "nothing you said covers a new dependency",
+    };
+    host.call("pass_on", passed);
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(1), { timeout: 10_000 });
+    host.call("pass_on", { ...passed, rule: "Add a dependency a session asks for" });
+    await vi.waitFor(() => expect(host.asks()).toHaveLength(2));
+    expect(host.asks().map((m) => m.type === "coordinate" && m.call)).toEqual([
+      { tool: "pass_on", ...passed, rule: "" },
+      { tool: "pass_on", ...passed, rule: "Add a dependency a session asks for" },
+    ]);
+    await host.stop();
+  }, 20_000);
+
   it("shows a proposal until main starts it, whatever a window answers, then gives Claude what started", async () => {
     const host = coordinator();
     const { folder, ...session } = WANTED;

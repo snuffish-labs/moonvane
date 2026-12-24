@@ -74,6 +74,7 @@ import type {
 } from "@moonvane/core/protocol";
 import type { DslNode, JsonObject } from "@moonvane/dsl";
 import type { AppError } from "../main/app/error-banner.js";
+import type { WorktreeEnd } from "../main/coordinator/worktrees.js";
 import type { FeedbackReport, FeedbackSent } from "../main/feedback/feedback.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PhaseDone } from "../main/plans/phase-checks.js";
@@ -91,6 +92,7 @@ import type { PastAsk, Waiting } from "./cards.js";
 import type { DecidedBy } from "./decided.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
 import type { Landing } from "./landing.js";
+import type { RepositoryNotes } from "./notes.js";
 import type { Rules } from "./rules.js";
 import type { OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner } from "./settings.js";
 import type { Switch } from "./switches.js";
@@ -219,6 +221,8 @@ export type HistoryBridge = {
   /** Starts a new session in a past session's folder from a copy of its conversation, leaving that one as it was;
    * resolves with the new session's id once it runs. */
   continueFrom(sessionId: string): Promise<string>;
+  /** Puts back the worktree a past session ran in, if archiving it removed that, for a terminal to go on in. */
+  bringBack(sessionId: string): Promise<void>;
   /** Every plan run as phases, newest first, with each phase's session and tokens (plan HO3b). */
   plans(): Promise<PastPlan[]>;
 };
@@ -456,8 +460,12 @@ export type MoonVaneBridge = {
   restart(id: string): Promise<void>;
   /** Names a session (⌘R); a blank name gives back the name it has without one. Main keeps the name across launches. */
   rename(id: string, title: string): Promise<void>;
-  /** Ends a session and takes it out of the list (⌘⌫); History can still reopen its conversation. */
-  archive(id: string): Promise<void>;
+  /**
+   * Ends a session and takes it out of the list (⌘⌫); History can still reopen its conversation. Resolves with what
+   * became of the worktree MoonVane made for it, and null for any other folder. With `goesOn` the conversation goes on in
+   * a terminal, so the folder is left alone.
+   */
+  archive(id: string, goesOn?: boolean): Promise<WorktreeEnd | null>;
   /** Mark done (⌘D) and Mark not done; main keeps the mark across launches. */
   markDone(id: string, done: boolean): Promise<void>;
   /** A review session was opened: the push that waited for that no longer does. */
@@ -484,6 +492,16 @@ export type MoonVaneBridge = {
     on(id: string, fn: (landing: Landing) => void, onError: (err: Error) => void): () => void;
     /** Moves `session` one place later (1) or earlier (-1), which makes the order yours; rejects with why it isn't kept. */
     move(id: string, session: string, by: 1 | -1): Promise<void>;
+  };
+  /** The notes of a coordinator's repository, by its session's id, and what you write, reword and remove there. */
+  notes: {
+    /** Calls `fn` with them, then after each change of MoonVane's, until the returned function is called. */
+    on(id: string, fn: (notes: RepositoryNotes) => void, onError: (err: Error) => void): () => void;
+    /** Rejects with why it can't be one, as `edit` does. */
+    add(id: string, subject: string, text: string): Promise<void>;
+    /** The id the note then has. */
+    edit(id: string, note: string, text: string): Promise<string>;
+    remove(id: string, note: string): Promise<void>;
   };
   /** What an empty session shows of its folder: branch, uncommitted files and earlier sessions; rejects with why. */
   folderOf(id: string): Promise<SessionFolder>;

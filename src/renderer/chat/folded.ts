@@ -1,5 +1,6 @@
 // What a turn folded to one row says (DESIGN.md "Chat log"), and which words the chat uses for how it went. Pure.
 
+import { closingQuestion } from "@moonvane/core/chat-question";
 import { BASH_FLAG, type BashResult, type StartedAgain } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -26,7 +27,7 @@ export interface FoldedTurn {
   ring: RingState | null;
   /** What came of it: the result line, else how the reply opens or how the turn ended. */
   title: string;
-  /** `7 steps, 3 min, 2 files changed`; "" when none is known. */
+  /** `7 steps, 3 min, 2 files changed`, and ` · it asked in the chat`; "" when none is known. */
   facts: string;
   /** When it ended: `16:44`, and `yesterday` or the date when it wasn't today; null where that isn't known. */
   when: { time: string; day: string } | null;
@@ -54,10 +55,12 @@ function wordsOf(message: UIMessage, surface: string | undefined, now: number): 
 }
 
 /** What came of a turn of Claude's, in one line. */
-function outcomeTitle(turn: Turn, reply: string): string {
+function outcomeTitle(turn: Turn & { user: UIMessage }, reply: string): string {
   const end = turn.info?.end;
   if (end === "error") return turn.info?.error === undefined ? "Ended with an error" : endedTitle(turn);
   if (end === "stopped") return stoppedBeforeAnswer(turn) ? "Stopped before an answer" : "You stopped it";
+  // The coordinator's notes, which Claude gets before its brief.
+  if (!turn.info && saidBy(turn.user)?.label === "notes") return "For Claude to know, not to answer";
   return cut(openingText(reply)) || (end === "done" ? "Done" : "No answer");
 }
 
@@ -109,15 +112,28 @@ function commandOutcome(rest: readonly UIMessage[]): Pick<FoldedTurn, "ring" | "
   return { ring: "done", title: "Your command ran", facts: "" };
 }
 
+/** `7 steps, 3 min, 2 files changed · it asked in the chat`; only a turn that ended by itself `asked`. */
+function factsOf(info: Turn["info"], steps: number, files: number, asked: boolean): string {
+  const ran = [
+    steps > 0 && count(steps, "step"),
+    info?.end !== undefined && info.endedAt !== undefined && lasted(info.endedAt - info.startedAt),
+    files > 0 && `${count(files, "file")} changed`,
+  ];
+  return [ran.filter(Boolean).join(", "), asked && info?.end === "done" && "it asked in the chat"]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /**
  * The row of a turn: your words, what came of it, its facts and when. `surface` is the title of what you replied on;
- * `again` when its session stopped after it and you started it again.
+ * `again` when its session stopped after it and you started it again; `asks` where it says that the turn ended with a
+ * question in the chat.
  */
 export function foldedTurn(
   turn: Turn & { user: UIMessage },
   surface: string | undefined,
   now: number,
-  again?: StartedAgain,
+  { again, asks = false }: { again?: StartedAgain | undefined; asks?: boolean } = {},
 ): FoldedTurn {
   const { user, rest, info } = turn;
   const words = wordsOf(user, surface, now);
@@ -132,17 +148,12 @@ export function foldedTurn(
   const files = filesChanged(calls, toolResults(rest));
   const ended = info?.end !== undefined && info.endedAt !== undefined ? info.endedAt : null;
   const started = info?.end === "done" ? startedOutcome(shown, now) : null;
-  const facts = [
-    steps.length > 0 && count(steps.length, "step"),
-    info && ended !== null && lasted(ended - info.startedAt),
-    files > 0 && `${count(files, "file")} changed`,
-  ];
   return {
     words,
     command,
     ring: info?.end === "stopped" ? "idle" : (info?.end ?? null),
     title: outcomeTitle(turn, reply),
-    facts: facts.filter(Boolean).join(", "),
+    facts: factsOf(info, steps.length, files, asks && closingQuestion(reply) !== null),
     ...decidedFacts(rest),
     ...started,
     ...(again && stoppedOutcome(turn, again, now)),

@@ -20,7 +20,7 @@ sending to the page, which listens with `on`.
 | `session:stop` | ask | `stop(id)` | Stops a session's process. |
 | `session:restart` | ask | `restart(id)` | Restarts it, resuming its Claude Code session. |
 | `session:rename` | ask | `rename(id, title)` | Names a session; the name wins over its own title. |
-| `session:archive` | ask | `archive(id)` | Ends a session and takes it off the list (⌘⌫). |
+| `session:archive` | ask | `archive(id, goesOn?)` | Ends a session and takes it off the list (⌘⌫). Answers what became of the worktree MoonVane made for it: removed, with its branch's name, or why it stays; null for any other folder, and with `goesOn`, for Back to CLI, which leaves the folder alone. |
 | `session:done` | ask | `markDone(id, done)` | Marks a session done or not done (⌘D); main keeps the mark across launches. |
 | `session:see-push` | ask | `seePush(id)` | Says a review session was opened, so the push that waited for that leaves Needs you. |
 | `session:look` | ask | `look(id)` | Says which session the page shows while it has the focus, or null for none; main counts what changes in a session's folder from when you stop looking at it ([decision 0066](../decisions/0066-looked-at-a-session.md)). |
@@ -35,6 +35,11 @@ sending to the page, which listens with `on`.
 | `coordinator:landing` | ask | `landing.on(id, fn, onError)` | The order the sessions of coordinator `id` land in, once, as `fn` subscribes: each session's branch and why it stands there, and whether the order is yours ([decision 0084](../decisions/0084-the-order-to-land-in-comes-from-git.md)). Answers once git has worked the first one out. |
 | `coordinator:landing-changed` | push | `landing.on(id, fn, onError)` | The same again after each change, by the coordinator's session. |
 | `coordinator:move` | ask | `landing.move(id, session, by)` | Moves a session one place later (1) or earlier (-1), which makes the order yours. Rejects with why it couldn't be kept. Only the window may ask it; no coordinator has a tool for it. |
+| `coordinator:notes` | ask | `notes.on(id, fn, onError)` | The notes of coordinator `id`'s repository, once, as `fn` subscribes, read from their files as they are then: by subject, each with the session it came from and when, and the files that can't be read. |
+| `coordinator:notes-changed` | push | `notes.on(id, fn, onError)` | The same again after each change of MoonVane's, by the coordinator's session. |
+| `coordinator:add-note` | ask | `notes.add(id, subject, text)` | Writes a note of yours. Rejects with why it can't be one. |
+| `coordinator:edit-note` | ask | `notes.edit(id, note, text)` | Rewords one, and gives the id it then has. Rejects when its line has changed since. Only the window may ask it; no coordinator has a tool for it. |
+| `coordinator:remove-note` | ask | `notes.remove(id, note)` | Removes one. Only the window may ask it; no coordinator has a tool for it. |
 | `session:folder` | ask | `folderOf(id)` | What an empty session shows of its folder: the branch, the uncommitted files, how many earlier sessions it has (not the archived ones or those open now), the last one's result and how it ended, and why git or the sessions couldn't be read. |
 | `workspaces:list` | ask | `workspaces.on(fn)` | The sidebar's workspaces, once, as `fn` subscribes ([decision 0026](../decisions/0026-workspaces.md)). |
 | `workspaces:changed` | push | `workspaces.on(fn)` | The workspaces again after each change. |
@@ -214,6 +219,7 @@ sending to the page, which listens with `on`.
 | `history:archived` | ask | `history.archived()` | The past sessions archived in History. |
 | `history:archive` | ask | `history.archive(sessionId, archived)` | Archives or restores one. |
 | `history:reopen` | ask | `history.reopen(sessionId)` | Reopens a past session in place; a review session's goes to its pull request's one session, and fails once the pull request has left the inbox. |
+| `history:bring-back` | ask | `history.bringBack(sessionId)` | Puts back the worktree that archiving a session removed, before Back to CLI copies a command that goes there; does nothing for any other folder. |
 | `history:continue` | ask | `history.continueFrom(sessionId)` | Continues it in a new session; refuses a review session, since a pull request has one. |
 | `history:plans` | ask | `history.plans()` | Plans run as phases, each phase's session, tokens and handoff. |
 | `usage:days` | ask | `spendByDay()` | Spend per day, for the usage popover. |

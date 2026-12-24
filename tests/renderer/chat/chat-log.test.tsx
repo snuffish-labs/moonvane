@@ -611,6 +611,11 @@ describe("older turns", () => {
     ],
     ["a ! command of a reopened session", [you("u", "! ls")], "! ls. You ran a command."],
     [
+      "the coordinator's notes",
+      [{ ...you("u", "Notes.\n\n- One"), metadata: { [SAID_FLAG]: { who: "moonvane", label: "notes" } } }],
+      "MoonVane · notes: Notes. For Claude to know, not to answer.",
+    ],
+    [
       "a reply from a surface",
       [you("u", 'reply "receipt" {\n  note "Ship it"\n}'), claude("a", [said("Shipped")])],
       "Your note on receipt: Ship it. Shipped.",

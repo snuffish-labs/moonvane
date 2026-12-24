@@ -81,6 +81,7 @@ import {
 } from "./app/shell.js";
 import { Coordinators } from "./coordinator/coordinator.js";
 import { Landings } from "./coordinator/landing.js";
+import { Notes } from "./coordinator/notes.js";
 import { Wakes } from "./coordinator/wakes.js";
 import { Words } from "./coordinator/words.js";
 import { Worktrees, worktreeRepository } from "./coordinator/worktrees.js";
@@ -199,6 +200,7 @@ const SESSIONS_CHANGED = "sessions:changed";
 const DECIDED_CHANGED = "coordinator:decided-changed";
 const RULES_CHANGED = "coordinator:rules-changed";
 const LANDING_CHANGED = "coordinator:landing-changed";
+const NOTES_CHANGED = "coordinator:notes-changed";
 const WORKSPACES_CHANGED = "workspaces:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const HANDOFF_AT_CHANGED = "handoff:at-changed";
@@ -575,6 +577,15 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         coordinators.drop(id);
         wakes.exited(id);
         void workLeft.look();
+      },
+      beforeBrief(id) {
+        try {
+          return coordinators.notesFor(id);
+        } catch (err) {
+          // Without them it still has its brief, and can start.
+          showFailure("A session started without the coordinator's notes", `reading the notes for session ${id}`)(err);
+          return null;
+        }
       },
       changed(list) {
         const activeIds = new Set(list.map((s) => s.id));
@@ -964,6 +975,15 @@ const coordinators = new Coordinators({
   conversation: (claude) => historyMessages(claude),
   worktrees,
   words,
+  notes: new Notes(join(app.getPath("userData"), "coordinator-notes"), () => {
+    for (const s of sessions?.list() ?? [])
+      try {
+        if (s.coordinator) win?.webContents.send(NOTES_CHANGED, s.id, coordinators.notes(s.id));
+      } catch (err) {
+        // The note is written: that another repository's can't be read is no reason to say that it isn't.
+        showFailure("MoonVane can't read a coordinator's notes", `reading the notes of session ${s.id}`)(err);
+      }
+  }),
   tookBack: (id) => wakes.tookBack(id),
   failed: (id, err) => log.error(`counting what session ${id} did since it got a message`, err),
 });
@@ -1364,6 +1384,7 @@ app.whenReady().then(async () => {
       coordinators,
       landings,
       words,
+      worktrees,
       first,
       workspaceStore,
       knownFolders,

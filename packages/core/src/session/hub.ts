@@ -17,6 +17,7 @@ import {
   type HostMsg,
   type ImageInput,
   type ProposedMsg,
+  READ_NOTES_TOOL,
   READ_ONLY_REASON,
   REPORT_TOOL,
   type SaidBy,
@@ -119,6 +120,7 @@ export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   PHASE_DONE_TOOL,
   WORK_DONE_TOOL,
   REPORT_TOOL,
+  READ_NOTES_TOOL,
 ]);
 
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,100}$/;
@@ -718,11 +720,13 @@ export class SessionHub {
   }
 
   /** What Claude should know, in the chat as Claude gets it; in the turn that runs, when one does. */
-  addContext(agent: Required<Pick<SessionAgent, "append">>, text: string): void {
+  addContext(agent: Required<Pick<SessionAgent, "append">>, text: string, by?: SaidBy): void {
     const id = randomUUID();
-    agent.append(text, id);
+    if (by) this.opts.onSaid?.(id, by);
+    agent.append(by ? attributed(text, by) : text, id);
     if (this.openTurns.length > 0) this.transcript.addSteered(text, [], id);
     else this.transcript.addContext(text, id);
+    if (by) this.transcript.markSaid(id, by);
     this.broadcastSnapshot();
   }
 

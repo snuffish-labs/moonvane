@@ -248,6 +248,22 @@ describe("waking a coordinator", () => {
     expect((await s.wokenTimes(2))[1]?.by).toMatchObject({ wake: { headline: "#4220 ended a turn" } });
   });
 
+  it("tells with a turn's end what the session asks in its chat, but not of one that says it is done", async () => {
+    const s = await setup();
+    const asked = { question: "Should I add it?", at: Date.now() };
+    s.turn(s.upgrade);
+    s.say(s.upgrade, { type: "asked", asked });
+    await s.wait(WAKE_MS);
+    const [first] = await s.wokenTimes(1);
+    expect(first?.by).toEqual(wakeBy("#4220 ended a turn with a question"));
+    expect(first?.text).toMatch(/ ended a turn with a question in its chat: “Should I add it\?”\. It said nothing/);
+    s.wakeTurn();
+
+    s.turn(s.upgrade, { type: "work-done" });
+    await s.wait(WAKE_MS);
+    expect((await s.wokenTimes(2))[1]?.by).toMatchObject({ wake: { headline: "#4220 reported that it is done" } });
+  });
+
   it("tells a session's report as a fact of its own, beside the end of its turn", async () => {
     const s = await setup();
     const report = { done: "The upgrade,\n318 tests pass", left: " ", learned: "The lockfile is “pinned”" };

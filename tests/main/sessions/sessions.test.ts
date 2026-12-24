@@ -573,6 +573,7 @@ describe("Sessions", () => {
         wakes: 0,
         link: null,
         lookedAt: null,
+        passedOn: null,
         brief: null,
       },
     ]);
@@ -714,6 +715,7 @@ describe("Sessions", () => {
         wakes: 0,
         link: null,
         lookedAt: null,
+        passedOn: null,
         brief: null,
       },
     ]);
@@ -806,6 +808,15 @@ describe("Sessions", () => {
     expect(sessions.list()[0]).not.toHaveProperty("asked");
     last().ready();
     await again;
+    // It reads the time from the history, which isn't the one it asked at.
+    last().emit("message", { type: "asked", asked: { ...asked, at: 9 } });
+    expect(sessions.list()).toMatchObject([{ asked }]);
+    last().emit("message", { type: "asked", asked: null });
+    last().emit("message", { type: "asked", asked: { ...asked, at: 11 } });
+    expect(sessions.list()).toMatchObject([{ asked: { ...asked, at: 11 } }]);
+    last().emit("message", { type: "turn" });
+    last().emit("message", { type: "asked", asked: { ...asked, at: 13 } });
+    expect(sessions.list()).toMatchObject([{ asked: { ...asked, at: 13 } }]);
   });
 
   describe("marking a session done because Claude said so", () => {
@@ -1052,6 +1063,7 @@ describe("Sessions", () => {
       wakes: 0,
       link: null,
       lookedAt: null,
+      passedOn: null,
       brief: null,
     }));
     const back = sessions.bringBack(saved);
@@ -1117,6 +1129,7 @@ describe("Sessions", () => {
       wakes: 0,
       link: null,
       lookedAt: null,
+      passedOn: null,
       brief: null,
     }));
     const back = sessions.bringBack(saved);

@@ -42,6 +42,7 @@ import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { DecidedBy } from "../../src/shared/decided.js";
 import type { MoonVaneBridge, PastSession } from "../../src/shared/ipc.js";
 import type { Landing } from "../../src/shared/landing.js";
+import type { RepositoryNotes } from "../../src/shared/notes.js";
 import type { Rules } from "../../src/shared/rules.js";
 import type { Settings } from "../../src/shared/settings.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
@@ -119,6 +120,8 @@ export type BridgeData = {
   rules?: Record<string, Rules>;
   /** The order each coordinator's sessions land in, by its session's id; an empty one without it. */
   landing?: Record<string, Landing>;
+  /** The notes each coordinator sees, by its session's id; none without it. */
+  notes?: Record<string, RepositoryNotes>;
   /** What an empty session shows of its folder; without, no git and no earlier session. */
   folder?: SessionFolder;
   /** The handoff main writes for any session; without one, Hand off is refused. */
@@ -240,7 +243,10 @@ export function installBridge(data: BridgeData): void {
     stop: refused,
     restart: refused,
     rename: refused,
-    archive: async (id) => void (window as unknown as { archived: string[] }).archived.push(id),
+    archive: async (id) => {
+      (window as unknown as { archived: string[] }).archived.push(id);
+      return null;
+    },
     markDone: refused,
     seePush: async (id) => void (window as unknown as { seen: string[] }).seen.push(id),
     look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
@@ -263,6 +269,15 @@ export function installBridge(data: BridgeData): void {
         return () => {};
       },
       move: refused,
+    },
+    notes: {
+      on: (id, fn) => {
+        fn(data.notes?.[id] ?? { subjects: [], unread: [] });
+        return () => {};
+      },
+      add: refused,
+      edit: refused,
+      remove: refused,
     },
     worksIn: async () => data.worksIn ?? { branch: null, remote: null },
     folderOf: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
@@ -329,6 +344,7 @@ export function installBridge(data: BridgeData): void {
         data.preview ?? { first: "The export button does nothing on Safari. Can you look?", recent: [] },
       reopen: refused,
       continueFrom: refused,
+      bringBack: async () => undefined,
       plans: async () => data.pastPlans ?? [],
     },
     review: {

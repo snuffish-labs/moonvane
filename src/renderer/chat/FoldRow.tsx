@@ -12,6 +12,8 @@ interface FoldRowProps {
   surface: string | undefined;
   /** Its session stopped after it, and you started it again. */
   again: StartedAgain | undefined;
+  /** The row says that the turn ended with a question in the chat. */
+  asks: boolean;
   /** The turn stands in full under the row, which then only folds it. */
   open: boolean;
   /** Needs you's Look goes to this turn, and opens it first. */
@@ -28,6 +30,7 @@ const sameRow = (prev: FoldRowProps, next: FoldRowProps): boolean =>
   prev.today === next.today &&
   prev.surface === next.surface &&
   prev.again === next.again &&
+  prev.asks === next.asks &&
   prev.onToggle === next.onToggle &&
   prev.turn.user === next.turn.user &&
   prev.turn.rest.length === next.turn.rest.length &&
@@ -65,8 +68,8 @@ function Said({ row }: { row: FoldedTurn }) {
 }
 
 /** An older turn as one row, all of it a button that opens the turn under it, and folds it again. */
-export const FoldRow = memo(function FoldRow({ turn, surface, again, open, look, onToggle }: FoldRowProps) {
-  const row = open ? null : foldedTurn(turn, surface, Date.now(), again);
+export const FoldRow = memo(function FoldRow({ turn, surface, again, asks, open, look, onToggle }: FoldRowProps) {
+  const row = open ? null : foldedTurn(turn, surface, Date.now(), { again, asks });
   return (
     // The log reads out what is new, which a row isn't.
     <button

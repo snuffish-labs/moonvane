@@ -1,7 +1,18 @@
 // A coordinator's Rules (plan CO7, board CO-rules): what it may decide without you and what it never may. The words and
 // the standing rules come from main, which holds the coordinator to them; only this page adds and removes a rule.
 
-import { type FormEvent, type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { flushSync } from "react-dom";
 import type { MoonVaneBridge } from "../../shared/ipc.js";
 import type { Rules, StandingRule, WordOfYours } from "../../shared/rules.js";
@@ -18,6 +29,7 @@ import { Empty, Problem } from "../surface/States.js";
 import { errorText } from "../window/actions.js";
 import { folderName, shortPath } from "../window/sessions.js";
 import { Card } from "./Card.js";
+import type { RuleDraft, RuleDrafts, RuleSource } from "./rule-drafts.js";
 import "./rules.css";
 
 /** The coordinator has no tool for any of these. What its sessions send is held by their permission mode alone. */
@@ -70,20 +82,38 @@ function Words({ words, now }: { words: readonly WordOfYours[]; now: number }) {
   );
 }
 
-/** The row in which you type a rule; `problem` is why it couldn't be saved. */
+/** Saves a rule once at a time, and says why it couldn't be. `then` runs once it is there. */
+function useSaving(onAdd: (text: string) => Promise<void>, then: () => void, field: RefObject<HTMLElement | null>) {
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = (text: string) => {
+    if (saving) return;
+    setSaving(true);
+    onAdd(text)
+      .then(then, (err: unknown) => {
+        setProblem(errorText(err));
+        field.current?.focus();
+      })
+      .finally(() => setSaving(false));
+  };
+  return { saving, problem, clear: () => setProblem(null), save };
+}
+
+const PLACEHOLDER = "What it may do without asking, in one line";
+
+/** The row in which you type a rule. */
 function NewRule(props: {
-  field: Ref<HTMLInputElement>;
+  field: RefObject<HTMLInputElement | null>;
   draft: string;
-  saving: boolean;
-  problem: string | null;
   onDraft: (text: string) => void;
-  onSave: () => void;
-  onDiscard: () => void;
+  onAdd: (text: string) => Promise<void>;
+  onEnd: (how: "discarded" | "saved") => void;
 }) {
-  const { field, draft, saving, problem, onDraft, onSave, onDiscard } = props;
+  const { field, draft, onDraft, onAdd, onEnd } = props;
+  const { saving, problem, clear, save } = useSaving(onAdd, () => onEnd("saved"), field);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onSave();
+    save(draft);
   };
   return (
     <form className="kd-surf-row" onSubmit={submit}>
@@ -94,14 +124,17 @@ function NewRule(props: {
           className="kd-surf-input"
           aria-label="New standing rule"
           aria-invalid={problem !== null}
-          placeholder="What it may do without asking, in one line"
+          placeholder={PLACEHOLDER}
           readOnly={saving}
           value={draft}
-          onChange={(e) => onDraft(e.target.value)}
+          onChange={(e) => {
+            clear();
+            onDraft(e.target.value);
+          }}
         />
       </div>
       <span className="kd-surf-row-beside">
-        <Button variant="quiet" onClick={onDiscard}>
+        <Button variant="quiet" onClick={() => onEnd("discarded")}>
           Discard
         </Button>
         <Button variant="primary" type="submit" kbd="↵">
@@ -117,57 +150,121 @@ function NewRule(props: {
   );
 }
 
+/**
+ * The draft of a rule from a session's question. It reads as the rule it will be, and its text is a field: ↵ goes on
+ * to Save rule and saves nothing, held down either, since what stands there may be a suggestion you haven't read.
+ */
+function DraftRule(props: {
+  draft: RuleDraft & { from: RuleSource };
+  /** Rules opened at this one. */
+  opened: boolean;
+  now: number;
+  onWrite: (text: string) => void;
+  onAdd: (text: string) => Promise<void>;
+  onEnd: (how: "discarded" | "saved") => void;
+}) {
+  const { draft, opened, now, onWrite, onAdd, onEnd } = props;
+  const row = useRef<HTMLFormElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const { saving, problem, clear, save } = useSaving(onAdd, () => onEnd("saved"), field);
+  const at = useRef({ opened, empty: draft.text === "" });
+  useLayoutEffect(() => {
+    // Only as the page opens. One nothing was suggested for starts in its field.
+    if (!at.current.opened) return;
+    (at.current.empty ? field : row).current?.focus();
+    row.current?.scrollIntoView({ block: "nearest" });
+  }, []);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save(draft.text);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    if (!e.repeat) button.current?.focus();
+  };
+  const from = `from ${draft.from.name}'s question at ${clockTime(draft.from.at, now)}`;
+  return (
+    <form ref={row} className="kd-surf-row" aria-label={`Draft rule ${from}`} tabIndex={-1} onSubmit={submit}>
+      <div className="kd-surf-row-main">
+        <span className="kd-surf-row-body">
+          <textarea
+            ref={field}
+            className="kd-rule-draft"
+            rows={1}
+            aria-label="Draft of a standing rule"
+            aria-invalid={problem !== null}
+            placeholder={PLACEHOLDER}
+            readOnly={saving}
+            value={draft.text}
+            onChange={(e) => {
+              clear();
+              onWrite(e.target.value);
+            }}
+            onKeyDown={onKey}
+          />
+          <span className="kd-surf-row-sub">draft, {from}</span>
+        </span>
+      </div>
+      <span className="kd-surf-row-beside">
+        <Button variant="quiet" onClick={() => onEnd("discarded")}>
+          Discard
+        </Button>
+        <Button ref={button} variant="primary" type="submit" onKeyDown={(e) => e.repeat && e.preventDefault()}>
+          Save rule
+        </Button>
+      </span>
+      {problem && (
+        <p className="kd-sheet-error" role="alert">
+          {problem}
+        </p>
+      )}
+    </form>
+  );
+}
+
+const isFromQuestion = (d: RuleDraft): d is RuleDraft & { from: RuleSource } => d.from !== null;
+
 function Standing(props: {
   rules: readonly StandingRule[];
   /** The repository's name. */
   repository: string;
   now: number;
-  /** The rule you are typing; null for none. */
-  draft: string | null;
-  onDraft: (text: string | null) => void;
+  /** The coordinator's session, whose `drafts` these are. */
+  id: string;
+  drafts: RuleDrafts;
+  /** The key of the draft Rules opened at. */
+  at: string | undefined;
   onAdd: (text: string) => Promise<void>;
   onRemove: (rule: string) => Promise<void>;
 }) {
-  const { rules, repository, now, draft, onDraft, onAdd, onRemove } = props;
+  const { rules, repository, now, id: coordinator, drafts, at, onAdd, onRemove } = props;
+  const kept = useSyncExternalStore(drafts.subscribe, () => drafts.of(coordinator)).drafts;
+  const yours = kept.find((d) => d.from === null);
   const field = useRef<HTMLInputElement>(null);
   const add = useRef<HTMLButtonElement>(null);
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [kept, setKept] = useState<string | null>(null);
+  const [unremoved, setUnremoved] = useState<string | null>(null);
   const open = useCallback(() => {
-    flushSync(() => onDraft(draft ?? ""));
+    flushSync(() => drafts.begin(coordinator, null, ""));
     field.current?.focus();
-  }, [draft, onDraft]);
+  }, [coordinator, drafts]);
   useSingleKey(true, "a", open);
-  const write = (text: string | null) => {
-    setProblem(null);
-    onDraft(text);
-  };
-  const close = () => {
-    write(null);
+  const end = (key: string, how: "discarded" | "saved") => {
+    drafts.end(coordinator, key, how);
     add.current?.focus();
-  };
-  const save = () => {
-    if (saving) return;
-    setSaving(true);
-    onAdd(draft ?? "")
-      .then(close, (err: unknown) => {
-        setProblem(errorText(err));
-        field.current?.focus();
-      })
-      .finally(() => setSaving(false));
   };
   const remove = ({ id, text }: StandingRule) => {
-    setKept(null);
+    setUnremoved(null);
     // The button goes with its row. Another row's Remove would take a held ↵.
     add.current?.focus();
-    onRemove(id).catch((err: unknown) => setKept(`“${text}” is still there: ${errorText(err)}`));
+    onRemove(id).catch((err: unknown) => setUnremoved(`“${text}” is still there: ${errorText(err)}`));
   };
   const today = (at: number) => clock(at, now).day === "";
   return (
     <>
       <Card title={`Standing rules for ${repository}`} note="stay until you remove them">
-        {rules.length === 0 && draft === null && (
+        {rules.length === 0 && kept.length === 0 && (
           <Empty icon="list">None yet. A rule you add here also holds for the work you give it later.</Empty>
         )}
         {rules.map((rule) => (
@@ -178,11 +275,25 @@ function Standing(props: {
             </Button>
           </Row>
         ))}
-        {draft !== null && (
-          <NewRule {...{ field, draft, saving, problem }} onDraft={write} onSave={save} onDiscard={close} />
+        {kept.filter(isFromQuestion).map((draft) => (
+          <DraftRule
+            key={draft.key}
+            {...{ draft, now, onAdd }}
+            opened={draft.key === at}
+            onWrite={(text) => drafts.write(coordinator, draft.key, text)}
+            onEnd={(how) => end(draft.key, how)}
+          />
+        ))}
+        {yours && (
+          <NewRule
+            {...{ field, onAdd }}
+            draft={yours.text}
+            onDraft={(text) => drafts.write(coordinator, yours.key, text)}
+            onEnd={(how) => end(yours.key, how)}
+          />
         )}
       </Card>
-      {kept && <Problem title="Couldn't remove a rule.">{kept}</Problem>}
+      {unremoved && <Problem title="Couldn't remove a rule.">{unremoved}</Problem>}
       <div>
         <Button ref={add} variant="secondary" kbd="A" onClick={open}>
           Add a rule
@@ -214,7 +325,7 @@ function Itself({ coordinator }: { coordinator: SessionSnapshot }) {
           {MODES.find((m) => m.value === mode)?.label ?? "Default mode"} · {startsOn}
         </Badge>
       </Row>
-      <Row title="Its tools" subtitle="sessions · no files, no shell" />
+      <Row title="Its tools" subtitle="sessions and notes · no files, no shell" />
     </Card>
   );
 }
@@ -223,12 +334,13 @@ export function RulesPage(props: {
   /** The coordinator's session. */
   coordinator: SessionSnapshot;
   source: MoonVaneBridge["rules"];
-  /** The rule you are typing; null for none. */
-  draft: string | null;
-  onDraft: (text: string | null) => void;
+  /** The rules you began to write. */
+  drafts: RuleDrafts;
+  /** The key of the one the page opened at; undefined for none. */
+  at: string | undefined;
   now: number;
 }) {
-  const { coordinator, source, draft, onDraft, now } = props;
+  const { coordinator, source, drafts, at, now } = props;
   const { id, cwd } = coordinator.info;
   const { rules, unread } = useRules(source, id);
   if (!rules && unread === null) return null;
@@ -247,7 +359,7 @@ export function RulesPage(props: {
             <Standing
               rules={rules.standing}
               repository={folderName(cwd)}
-              {...{ now, draft, onDraft }}
+              {...{ now, id, drafts, at }}
               onAdd={(text) => source.add(id, text)}
               onRemove={(rule) => source.remove(id, rule)}
             />
