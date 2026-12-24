@@ -19,6 +19,7 @@ import { type AnswerMsg, answerMsgOf, type SurfaceReplyMsg, surfaceReplyMsgOf } 
 import type { ErrorBannerQueue } from "../app/error-banner.js";
 import type { Log } from "../app/log.js";
 import { FEEDBACK_REPO, fileIssue, ghToken, type IssueParts, sendFeedback } from "../feedback/feedback-issue.js";
+import type { Entries } from "../needs-you/entries.js";
 import type { NeedsYou } from "../needs-you/needs-you.js";
 import type { spendFile } from "../sessions/spend.js";
 import { type ClaudeAccountStore, claudeTokenOf } from "../settings/claude-token.js";
@@ -71,7 +72,6 @@ const PULLS_MARK_VIEWED = "pulls:mark-viewed";
 /** The Needs you queue's invoke channels (src/shared/ipc.ts's NeedsYouBridge; written in src/preload/preload.cts too). */
 const NEEDS_YOU_GET = "needs-you:get";
 const NEEDS_YOU_ANSWER = "needs-you:answer";
-const NEEDS_YOU_NEXT = "needs-you:next";
 const NEEDS_YOU_HOLD = "needs-you:hold";
 const NEEDS_YOU_UNDO = "needs-you:undo";
 const NEEDS_YOU_OPEN = "needs-you:open";
@@ -143,13 +143,8 @@ export function syncedPulls(inbox: Inbox): InboxPull[] {
   return inbox.state === "synced" ? inbox.pulls : [];
 }
 
-export interface ServePullsDeps<HandleEvent> {
-  ipcMain: {
-    handle(channel: string, listener: (e: HandleEvent, ...args: unknown[]) => unknown): void;
-  };
+export interface ServePullsDeps {
   handle: (channel: string, fn: (...args: unknown[]) => unknown) => void;
-  fromPage: (e: HandleEvent) => boolean;
-  fromPanel: (e: HandleEvent) => boolean;
   devOps: Pick<
     AzureDevOps,
     | "state"
@@ -192,20 +187,8 @@ export interface ServePullsDeps<HandleEvent> {
 }
 
 /** The PR inbox for MoonVane's page; the pushes on `pulls:changed` follow. Each value is checked here, at the edge. */
-export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void {
-  const {
-    ipcMain,
-    handle,
-    fromPage,
-    fromPanel,
-    devOps,
-    startReview,
-    startOwn,
-    reviewSent,
-    repoFileLink,
-    repoCheckouts,
-    openExternal,
-  } = deps;
+export function servePulls(deps: ServePullsDeps): void {
+  const { handle, devOps, startReview, startOwn, reviewSent, repoFileLink, repoCheckouts, openExternal } = deps;
 
   handle(PULLS_GET, () => devOps.state());
   handle(PULLS_SYNC, () => devOps.readPullsNow());
@@ -222,10 +205,7 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
     return devOps.reReview(key, text);
   });
   handle(PULLS_MERGE, (value) => devOps.merge(pullKeyOf(value), mergeOf(value)));
-  ipcMain.handle(PULLS_COMMENTS, (e) => {
-    if (!fromPage(e) && !fromPanel(e)) throw new Error(`${PULLS_COMMENTS} is only for MoonVane's page`);
-    return devOps.comments();
-  });
+  handle(PULLS_COMMENTS, () => devOps.comments());
   handle(PULLS_SEEN, (value) => devOps.seen(pullKeyOf(value)));
   handle(PULLS_READ, (value) => devOps.readYours(pullKeyOf(value)));
   handle(PULLS_READ_AGAIN, (value) => devOps.readAgain(pullKeyOf(value)));
@@ -434,7 +414,8 @@ export interface ServeNeedsYouDeps<HandleEvent extends FrameEvent> {
   };
   fromPage: (e: HandleEvent) => boolean;
   fromPanel: (e: HandleEvent) => boolean;
-  needsYou: Pick<NeedsYou, "waiting" | "sending" | "earlier" | "answer" | "hold" | "undo" | "next">;
+  entries: Pick<Entries, "list">;
+  needsYou: Pick<NeedsYou, "sending" | "earlier" | "answer" | "hold" | "undo">;
   queueOrder: () => MainSettings["current"]["queueOrder"];
   hidePanel: () => void;
   jumpTo: (id: string | null) => void;
@@ -443,7 +424,7 @@ export interface ServeNeedsYouDeps<HandleEvent extends FrameEvent> {
 
 /** The Needs you queue for the window (plan step 4): read it, answer a card in it, and ⌘J through it. */
 export function serveNeedsYou<HandleEvent extends FrameEvent>(deps: ServeNeedsYouDeps<HandleEvent>): void {
-  const { ipcMain, fromPage, fromPanel, needsYou, queueOrder, hidePanel, jumpTo, log } = deps;
+  const { ipcMain, fromPage, fromPanel, entries, needsYou, queueOrder, hidePanel, jumpTo, log } = deps;
 
   const refuse = (e: HandleEvent, what: string): never => {
     log.warn(`refused ${what} to ${e.senderFrame?.url ?? "a frame that is gone"}`);
@@ -452,7 +433,7 @@ export function serveNeedsYou<HandleEvent extends FrameEvent>(deps: ServeNeedsYo
 
   ipcMain.handle(NEEDS_YOU_GET, (e) =>
     fromPage(e) || fromPanel(e)
-      ? { waiting: needsYou.waiting, sending: needsYou.sending, order: queueOrder() }
+      ? { waiting: entries.list, sending: needsYou.sending, order: queueOrder() }
       : refuse(e, "the Needs you queue"),
   );
   ipcMain.handle(NEEDS_YOU_ANSWER, (e, sessionId: unknown, msg: unknown) => {
@@ -476,11 +457,6 @@ export function serveNeedsYou<HandleEvent extends FrameEvent>(deps: ServeNeedsYo
   ipcMain.handle(NEEDS_YOU_UNDO, (e, cardId: unknown) => {
     if (!fromPage(e)) return refuse(e, "an undo");
     return needsYou.undo(parseUndoCardId(cardId));
-  });
-  ipcMain.handle(NEEDS_YOU_NEXT, (e, cardId: unknown) => {
-    if (!fromPage(e)) return refuse(e, "the next card");
-    const next = needsYou.next(typeof cardId === "string" ? cardId : undefined);
-    return next ? { sessionId: next.sessionId, cardId: next.card.id } : null;
   });
 }
 

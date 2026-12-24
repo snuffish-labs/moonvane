@@ -78,8 +78,6 @@ export type StartAnswer = { start: string[] };
 export type CardAnswer = ApprovalAnswer | QuestionAnswer | TrustAnswer | CompactAnswer | StartAnswer;
 /** How a card closed: with the answer the session took, or cancelled (interrupted, stopped, its tab lost) and why. */
 export type CardOutcome = { answer: CardAnswer } | { cancelled: string };
-/** How a screen closed: sent with the user's picks, replaced by a newer screen, or cancelled. */
-export type ScreenOutcome = { status: "sent" | "superseded" | "cancelled"; choices: string[] };
 
 /**
  * What a session host tells MoonVane's main process over its port (plan 0d2): the open cards as they change,
@@ -129,11 +127,7 @@ export type HostMsg =
   | ({ type: "report" } & Report)
   /** What Claude asks at the end of the chat, whenever that changes; null once it no longer waits for an answer. */
   | { type: "asked"; asked: ChatQuestion | null }
-  /** The screens waiting for the user's pick, the whole set (on connect), then one opening or closing at a time. */
-  | { type: "screens"; screens: WaitingScreen[] }
-  | { type: "screen"; screen: WaitingScreen }
-  | { type: "screen-closed"; id: string; outcome?: ScreenOutcome }
-  /** Blocking DSL surfaces waiting for the user's reply across sessions. */
+  /** The blocking DSL surfaces waiting for the user's reply, the whole set (on connect), then one at a time. */
   | { type: "surfaces"; surfaces: WaitingSurface[] }
   | { type: "surface"; surface: WaitingSurface }
   | { type: "surface-closed"; id: string; outcome?: SurfaceOutcome }
@@ -183,18 +177,6 @@ export type ChatQuestion = { question: string; at: number };
 
 /** The feeds main reads: the Azure DevOps account and its synced pull requests live there. */
 export type MainFeed = "azdo.prChecks";
-
-/**
- * A vc screen waiting for the user's pick, as Needs you lists it (board G-Needs): its file, who asked ("Main", or
- * "Subagent · <its description>"), how sure Claude is of its recommendation, and when it opened (ms since the epoch).
- */
-export type WaitingScreen = {
-  id: string;
-  file: string;
-  asker: string;
-  confidence: "high" | "medium" | "low" | null;
-  openedAt: number;
-};
 
 /** A blocking DSL surface waiting for the user's reply, projected into Needs you. */
 export type WaitingSurface = {
@@ -426,49 +408,7 @@ function trustOf(m: Record<string, unknown>): HostMsg | null {
 
 const CONFIDENCES: readonly unknown[] = ["high", "medium", "low", null];
 const SURFACE_SLOTS: readonly unknown[] = ["stage", "inline", "pane"];
-
-/** A waiting screen from the session host, checked where it enters; null when it isn't one. */
-function screenOf(v: unknown): WaitingScreen | null {
-  if (typeof v !== "object" || v === null) return null;
-  const s = v as Record<string, unknown>;
-  const { id, file, asker, confidence, openedAt } = s;
-  if (typeof id !== "string" || typeof file !== "string" || typeof asker !== "string") return null;
-  if (typeof openedAt !== "number" || !CONFIDENCES.includes(confidence)) return null;
-  return { id, file, asker, confidence: confidence as WaitingScreen["confidence"], openedAt };
-}
-
-/** A list of waiting screens, or null when any of it isn't one. */
-function screensOf(v: unknown): WaitingScreen[] | null {
-  if (!Array.isArray(v)) return null;
-  const screens = v.map(screenOf);
-  return screens.every((s) => s !== null) ? (screens as WaitingScreen[]) : null;
-}
-
-const SCREEN_STATUSES: readonly unknown[] = ["sent", "superseded", "cancelled"];
-
-/** A screen's outcome, or null when it isn't a whole one: the screen still closes, as one whose session ended. */
-function screenOutcomeOf(v: unknown): ScreenOutcome | null {
-  if (typeof v !== "object" || v === null) return null;
-  const { status, choices } = v as Record<string, unknown>;
-  if (!SCREEN_STATUSES.includes(status) || !Array.isArray(choices) || !choices.every((c) => typeof c === "string"))
-    return null;
-  return { status: status as ScreenOutcome["status"], choices };
-}
-
-/** A message about the screens that wait, checked where it enters; null when it isn't a whole one. */
-function screenMsgOf(m: Record<string, unknown>): HostMsg | null {
-  if (m.type === "screens") {
-    const screens = screensOf(m.screens);
-    return screens && { type: "screens", screens };
-  }
-  if (m.type === "screen") {
-    const screen = screenOf(m.screen);
-    return screen && { type: "screen", screen };
-  }
-  if (typeof m.id !== "string") return null;
-  const outcome = screenOutcomeOf(m.outcome);
-  return outcome ? { type: "screen-closed", id: m.id, outcome } : { type: "screen-closed", id: m.id };
-}
+const SURFACE_STATUSES: readonly unknown[] = ["sent", "superseded", "cancelled"];
 
 function surfaceChoiceOf(v: unknown): { id: string; title: string } | null {
   if (typeof v !== "object" || v === null) return null;
@@ -503,7 +443,7 @@ function waitingSurfaceOf(v: unknown): WaitingSurface | null {
 function surfaceOutcomeOf(v: unknown): SurfaceOutcome | null {
   if (typeof v !== "object" || v === null) return null;
   const o = v as Record<string, unknown>;
-  if (!SCREEN_STATUSES.includes(o.status) || !Array.isArray(o.picks) || !o.picks.every((p) => typeof p === "string")) {
+  if (!SURFACE_STATUSES.includes(o.status) || !Array.isArray(o.picks) || !o.picks.every((p) => typeof p === "string")) {
     return null;
   }
   const action = typeof o.action === "string" ? o.action : undefined;
@@ -595,7 +535,6 @@ export function hostMsgOf(data: unknown): HostMsg | null {
   const m = data as Record<string, unknown>;
   const t = m.type;
   if (t === "cards" || t === "card" || t === "card-closed") return cardMsgOf(m);
-  if (t === "screens" || t === "screen" || t === "screen-closed") return screenMsgOf(m);
   if (t === "surfaces" || t === "surface" || t === "surface-closed") return surfaceMsgOf(m);
   if (SIMPLE_HOST_TYPES.has(t)) return { type: t as SimpleHostType };
   if (t === "session" || t === "told") return namedOf(t, m.id);

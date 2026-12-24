@@ -1689,7 +1689,7 @@ describe("Claude's reads of a pull request", () => {
     /** !1 in the inbox at push 1, and `sync` for push 2; Ana's thread is open. */
     async function pushed() {
       const { dir, head: before } = origin();
-      const pushes = [{ id: 1, sourceRefCommit: { commitId: before } }];
+      const pushes: object[] = [{ id: 1, sourceRefCommit: { commitId: before } }];
       const base = readsFetch(() => [
         { ...thread(1), threadContext: { filePath: "/a.txt", rightFileEnd: { line: 1 } } },
       ]);
@@ -1717,7 +1717,8 @@ describe("Claude's reads of a pull request", () => {
       // Azure DevOps lists the push a moment after the branch moved: nothing to tell yet.
       expect(await d.branchNews(keyOf(1), before)).toBeNull();
       expect(existsSync(tree)).toBe(false);
-      pushes.push({ id: 2, sourceRefCommit: { commitId: head } });
+      const by = { author: { displayName: "Anna L." }, createdDate: "2026-12-20T09:00:00Z" };
+      pushes.push({ id: 2, sourceRefCommit: { commitId: head }, ...by });
       const told = d.branchNews(keyOf(1), before);
       await vi.waitFor(() => expect(readsOf(hosts)).toHaveLength(1));
       expect(git(tree, "rev-parse", "HEAD")).toBe(head);
@@ -1726,7 +1727,8 @@ describe("Claude's reads of a pull request", () => {
       const threads = [{ thread: 5, answered: "yes", note: "It says two now.", reply: "" }];
       read?.child.reply({ type: "done", result: "", structuredOutput: { summary: "Counts to two.", threads } });
       const push = await told;
-      expect(push).toMatchObject({ head, push: { iteration: 2, answered: 1, threads: 1 } });
+      const made = { by: "Anna L.", at: "2026-12-20T09:00:00Z" };
+      expect(push).toMatchObject({ head, push: { iteration: 2, answered: 1, threads: 1, ...made } });
       expect(newsOf(push?.text ?? "")).toEqual({
         title: "Push 2 came",
         said: "Counts to two.\n\nThe open threads:\n\n- a.txt:1, answered: It says two now.",
@@ -1741,7 +1743,7 @@ describe("Claude's reads of a pull request", () => {
       await vi.waitFor(() => expect(readsOf(hosts)).toHaveLength(1));
       readsOf(hosts)[0]?.child.reply({ type: "done", result: "", structuredOutput: { summary: "Two.", threads: [] } });
       const news = await told;
-      expect(news?.push).toEqual({ iteration: 2, answered: 0, threads: 0 });
+      expect(news?.push).toEqual({ iteration: 2, answered: 0, threads: 0, by: null, at: null });
       expect(news?.text).toContain("- a.txt:1, which Claude didn't check");
     });
 
@@ -1790,7 +1792,7 @@ describe("Claude's reads of a pull request", () => {
       await vi.waitFor(() => expect(readsOf(hosts)).toHaveLength(1));
       readsOf(hosts)[0]?.child.reply({ type: "failed", error: "Out of tokens" });
       const push = await told;
-      expect(push).toMatchObject({ head, push: { iteration: 2, answered: null } });
+      expect(push).toMatchObject({ head, push: { iteration: 2, answered: null, by: null, at: null } });
       expect(newsOf(push?.text ?? "")?.said).toMatch(/weren't summarised: .*error id 1/);
     });
   });

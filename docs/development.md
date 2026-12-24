@@ -339,6 +339,21 @@ tasks (0.9 by default).
 - **`--model <name>`** runs one model instead of `--models`.
 - **`--task <id>`** runs one task, and **`--verbose`** prints each answer that fails.
 
+## Add a kind to Needs you
+
+Needs you, the answer panel, the menu bar, the Dock and the notifications all read one list
+([Architecture](architecture.md#needs-you)). For something new to wait in it:
+
+1. In `src/shared/cards.ts`, give it a type in `Entry`, with the subject it is about, and its words in `WORDS`. If it is
+   quiet, it stands in `QUIET` too, and needs only its kind and its row.
+2. In `src/main/needs-you/entries.ts`, take what its source hands over, put it in its place in `list`, and say which are
+   news.
+3. In `src/renderer/needs-you/NeedsYou.tsx`, give it its chip, what its open card shows (`OpenBody`), and where ↵ goes.
+4. Add it to `KINDS` in `tests/main/needs-you/alerts.test.ts`, which checks that it counts and notifies, or does neither.
+
+The compiler asks for the words, the chip and the row in `KINDS`. The counts, the badge, the menu bar, the panel and the
+notifications need nothing more.
+
 ## When the docs check is wrong
 
 Skip the line on purpose and say why:

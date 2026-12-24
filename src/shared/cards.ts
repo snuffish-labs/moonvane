@@ -7,32 +7,68 @@ import type {
   Discussions,
   ExplainedBuild,
   FailedBuild,
+  NewComment,
   ReviewPush,
 } from "@moonvane/azure-devops/protocol";
-import type { Card, ChatQuestion, ProposalCard, WaitingScreen, WaitingSurface } from "@moonvane/core/protocol";
-
-/** A vc screen waiting for the user's pick, as Needs you holds it beside the cards. */
-export type ScreenAsk = WaitingScreen & { kind: "screen" };
+import type { Card, ChatQuestion, ProposalCard, WaitingSurface } from "@moonvane/core/protocol";
 
 /** A blocking DSL surface waiting for the user's reply, as Needs you holds it beside the cards. */
 export type SurfaceAsk = WaitingSurface & { kind: "surface" };
 
-/** Whatever waits on the user in a session: a card, a blocking DSL surface, or a legacy vc screen. */
-export type Ask = Card | ScreenAsk | SurfaceAsk;
+/** Whatever waits on the user in a session: a card or a blocking DSL surface. */
+export type Ask = Card | SurfaceAsk;
 
-/**
- * One card, surface, or screen waiting on the user, the session it blocks, and since when (ms since the epoch).
- */
+/** One card or surface waiting on the user, the session it blocks, and since when (ms since the epoch). */
 export type Waiting = { sessionId: string; card: Ask; since: number };
+
+/** A mention of you in a work item's discussion (plan DO8), until you answer it or set it aside. */
+export type MentionEntry = { card: { id: string; kind: "mention" }; since: number; mention: Discussion };
+
+/** A failed build on a branch of yours (plan DO17), until a later one passes. */
+export type BuildEntry = { card: { id: string; kind: "build" }; since: number; build: ExplainedBuild };
+
+/** A push to a pull request you review (plan RS4), until you open its session. */
+export type PushEntry = { card: { id: string; kind: "push" }; since: number | null; push: WaitingPush };
+
+/** The reviewers' new comments on one pull request of your own (plan YP8), oldest first, until you open it. */
+export type CommentsEntry = { card: { id: string; kind: "comments" }; since: number | null; comments: NewComments };
+type NewComments = readonly [NewComment, ...NewComment[]];
+
+/** A question Claude asked in a session's chat (plan AW2), until that session gets a message. */
+export type AskedEntry = { card: { id: string; kind: "asked" }; since: number; asked: AskedInChat };
+
+/** What a coordinator decided without you (plan CO6), until you look at its conversation. */
+export type DecidedEntry = { card: { id: string; kind: "decided" }; since: number; decided: DecidedAlone };
+
+/** One thing Needs you lists: `card` says which and of what kind, `since` when it began to wait, if that is known. */
+export type Entry = Waiting | DevOpsEntry | AskedEntry | DecidedEntry;
+
+/** The kinds that are quiet: in no count, badge, notification, menu or panel, and never what another app brings you to. */
+const QUIET = ["asked", "decided"] as const;
+type Quiet = (typeof QUIET)[number];
+
+/** An entry that counts, notifies and is in the menu bar and the answer panel. */
+export type Counted = Exclude<Entry, { card: { kind: Quiet } }>;
+
+/** The entries that count: what waits on you everywhere but in Needs you itself, which lists the quiet ones too. */
+export const counted = (entries: readonly Entry[]): Counted[] =>
+  entries.filter((e): e is Counted => !(QUIET as readonly string[]).includes(e.card.kind));
+
+/** The sessions' cards among what waits: what can be answered here, or in the session itself. */
+export const cardsOf = (entries: readonly Entry[]): Waiting[] => entries.filter((e) => "sessionId" in e);
+
+/** One that comes from Azure DevOps, and not from a session. */
+export type DevOpsEntry = MentionEntry | BuildEntry | PushEntry | CommentsEntry;
 
 /** How an ask left the queue: answered, allowed or trusted, denied, cancelled by its session, or left with it. */
 export type Outcome = "answered" | "approved" | "denied" | "dismissed" | "expired";
 
 /** One ask that left Needs you, as the Earlier list shows it. */
 export type PastAsk = {
-  /** The card's, surface's, or screen's id. */
+  /** The card's or surface's id. */
   id: string;
-  kind: Ask["kind"];
+  /** `screen`: a vc screen, from before surfaces took their place (decision 0033). Only a kept list still has one. */
+  kind: Ask["kind"] | "screen";
   /** What it asked, one line (`summaryOf`): an approval's command is left out. */
   asked: string;
   outcome: Outcome;
@@ -57,26 +93,178 @@ export function quickSurfaceReply(surfaceId: string, choiceId: string): string {
 export const startWords = ({ sessions }: ProposalCard) =>
   `Start ${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`;
 
-/**
- * A card's one line when it is folded, and in Needs you's Earlier list: what it asks; a screen's file; a surface's
- * title. An approval's command stays out, so a token in it never reaches the list or the file that keeps it.
- */
-export function summaryOf(card: Ask): string {
-  if (card.kind === "screen") return card.file;
-  if (card.kind === "surface") return card.title;
-  if (card.kind === "approval") return `Approve ${card.tool}?`;
-  if (card.kind === "trust") return "Load this folder's settings?";
-  if (card.kind === "compact") return "Hand off or compact?";
-  if (card.kind === "proposal") return `${startWords(card)}?`;
-  return card.questions[0]?.question ?? "Question";
+/** What an entry is called in each place that shows it. */
+type Words = {
+  /** Its kind, at the start of its row and over the open card (board C-queue). */
+  kind: string;
+  /** Its row in Needs you and in the answer panel, and a card's line in the Earlier list. */
+  row: string;
+  /** Its line in the menu bar's menu, with an approval's command, as Allow is never a click away from one not shown. */
+  menu: string;
+  /** Its notification. */
+  title: string;
+  body: string;
+};
+
+/** `s`, or its first `n` characters with an ellipsis for the rest. */
+export const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** `s` as one short line, for a menu: a command of several lines reads as one. */
+const line = (s: string) => cut(s.replace(/\s+/g, " "), 60);
+
+/** What each kind's words are made from. */
+type Subject = { [K in Ask["kind"]]: Extract<Ask, { kind: K }> } & {
+  mention: Discussion;
+  build: ExplainedBuild;
+  push: WaitingPush;
+  comments: NewComments;
+  asked: AskedInChat;
+  decided: DecidedAlone;
+};
+
+/** A quiet entry is in Needs you alone. */
+type WordsFor<K> = K extends Quiet ? Pick<Words, "kind" | "row"> : Words;
+
+/** Every kind of entry, and its words. */
+const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
+  question: ({ questions: [first, ...more] }) => ({
+    kind: "Question",
+    row: first?.question ?? "Question",
+    menu: first ? line(first.question) : "Claude has a question",
+    title: first?.header ? cut(first.header, 60) : "Claude has a question",
+    body:
+      more.length > 0 ? `${cut(first?.question ?? "", 160)} (+${more.length} more)` : cut(first?.question ?? "", 200),
+  }),
+  approval: ({ tool, detail }) => ({
+    kind: "Approve",
+    // Without the command, so a token in it never reaches the Earlier list or the file that keeps it.
+    row: `Approve ${tool}?`,
+    menu: `${tool}: ${line(detail)}`,
+    title: `Claude wants to use ${tool}`,
+    body: cut(detail, 200),
+  }),
+  trust: ({ cwd }) => ({
+    kind: "Trust",
+    row: "Load this folder's settings?",
+    menu: "Trust this folder?",
+    title: "Trust this folder?",
+    body: cut(cwd, 200),
+  }),
+  compact: () => ({
+    kind: "Compact",
+    row: "Hand off or compact?",
+    menu: "Hand off or compact?",
+    title: "Hand off or compact?",
+    body: "Claude Code held its automatic compact.",
+  }),
+  proposal: (card) => ({
+    kind: "Proposal",
+    row: `${startWords(card)}?`,
+    menu: `${startWords(card)}?`,
+    title: `${startWords(card)}?`,
+    body: cut(card.sessions.map((s) => s.name).join(", "), 200),
+  }),
+  surface: ({ title, asker, confidence }) => ({
+    kind: "Surface",
+    row: title,
+    menu: line(title),
+    title: cut(title, 60),
+    body: confidence ? `${asker} · ${confidence} confidence` : asker,
+  }),
+  mention: ({ id, comment: { author, text } }) => ({
+    kind: "Mention",
+    row: `${author.name}: ${text}`,
+    menu: `${author.name}: ${line(text)}`,
+    title: `${author.name} mentioned you on #${id}`,
+    body: cut(text, 200),
+  }),
+  build: (build) => ({
+    kind: "Build",
+    row: buildWords(build),
+    menu: `${build.pipeline} failed`,
+    title: `The build on ${cut(build.branch, 60)} failed`,
+    body: build.step && "name" in build.step ? `${build.pipeline}: ${build.step.name}` : build.pipeline,
+  }),
+  push: ({ name, push }) => ({
+    kind: "Push",
+    row: push.by === null ? pushSentence(push) : `${push.by}: ${pushWords(push)}`,
+    menu: pushWords(push),
+    title: `Push ${push.iteration} to ${name}`,
+    body: pushWords(push),
+  }),
+  comments: (all) => {
+    const [{ author, pull, text }] = all;
+    if (all.length > 1) {
+      const from = new Intl.ListFormat("en").format(new Set(all.map((c) => c.author)));
+      const says = `${all.length} new comments from ${from}`;
+      const row = `${all.length} new from ${from}`;
+      return { kind: "Comments", row, menu: says, title: says, body: cut(commentedOn(all), 200) };
+    }
+    return {
+      kind: "Comment",
+      row: `${author}: ${text}`,
+      menu: `${author}: ${line(text)}`,
+      title: `${author} commented on !${pull}`,
+      body: cut(text, 200),
+    };
+  },
+  asked: ({ question }) => ({ kind: "Asked in the chat", row: `“${question}”` }),
+  decided: ({ count }) => ({ kind: "Decided without you", row: `Decided without you · ${count}` }),
+};
+
+const wordsFor = <K extends keyof Subject>(kind: K, of: Subject[K]): WordsFor<K> => WORDS[kind](of);
+
+/** An entry's words, from the one table of them. */
+export function wordsOf(entry: Counted): Words;
+export function wordsOf(entry: Entry): Pick<Words, "kind" | "row">;
+export function wordsOf(entry: Entry): Pick<Words, "kind" | "row"> {
+  if ("asked" in entry) return wordsFor("asked", entry.asked);
+  if ("decided" in entry) return wordsFor("decided", entry.decided);
+  if ("mention" in entry) return wordsFor("mention", entry.mention);
+  if ("build" in entry) return wordsFor("build", entry.build);
+  if ("push" in entry) return wordsFor("push", entry.push);
+  if ("comments" in entry) return wordsFor("comments", entry.comments);
+  return wordsFor(entry.card.kind, entry.card);
 }
+
+/** Where in its pull request a comment is: its line, its file, or null when it is about the whole of it. */
+export const commentPlace = ({ path, line }: NewComment): string | null =>
+  path === null || line === null ? path : `${path.slice(path.lastIndexOf("/") + 1)}:${line}`;
+
+/** What new comments are on: the pull request by its title, or one comment's place in it. */
+function commentedOn([first, ...more]: NewComments): string {
+  const at = more.length > 0 ? first.title : commentPlace(first);
+  return at === null ? `!${first.pull}` : `!${first.pull} ${at}`;
+}
+
+/** What an entry from Azure DevOps is about: its work item, its branch, its review, or its pull request. */
+export function itemOf(entry: DevOpsEntry): string {
+  if ("mention" in entry) return `#${entry.mention.id}`;
+  if ("build" in entry) return entry.build.branch;
+  if ("push" in entry) return entry.push.name;
+  return commentedOn(entry.comments);
+}
+
+/** What an entry is about, as its row says it: the session it waits in, or what it names in Azure DevOps. */
+export function aboutOf(entry: Entry, sessionName: (sessionId: string) => string): string {
+  if ("sessionId" in entry) return sessionName(entry.sessionId);
+  if ("asked" in entry) return sessionName(entry.asked.sessionId);
+  if ("decided" in entry) return sessionName(entry.decided.sessionId);
+  return itemOf(entry);
+}
+
+/** A card's one line when it is folded, and in Needs you's Earlier list. */
+export const summaryOf = (card: Ask): string => wordsFor(card.kind, card).row;
 
 /** The mentions on work items that Needs you lists (plan DO8): those written after MoonVane first read them. */
 export const newMentions = (read: Discussions): Discussion[] =>
   read.state === "synced" ? read.items.filter((d) => d.mention === "new") : [];
 
-/** A mention's id among Needs you's cards, by which a notice, the menu bar or the panel opens it. */
-export const mentionId = (d: Discussion) => `mention:${d.organization}/${d.id}/${d.comment.id}`;
+export const mentionEntry = (d: Discussion): MentionEntry => ({
+  card: { id: `mention:${d.organization}/${d.id}/${d.comment.id}`, kind: "mention" },
+  since: Date.parse(d.comment.created),
+  mention: d,
+});
 
 /** The failed builds on your branches that Needs you lists (plan DO17): each until a later one passes. */
 export const waitingBuilds = (read: Builds): ExplainedBuild[] => (read.state === "synced" ? read.items : []);
@@ -91,8 +279,33 @@ export function buildsTrouble(read: Builds): string | null {
 /** A failed build's id among Needs you's cards; its failed jobs can run again under the same number. */
 export const buildId = (b: FailedBuild) => `build:${b.organization}/${b.project}/${b.id}/${b.finished}`;
 
+export const buildEntry = (build: ExplainedBuild): BuildEntry => ({
+  card: { id: buildId(build), kind: "build" },
+  since: Date.parse(build.finished),
+  build,
+});
+
+/** The build in one line: what went wrong once Claude has read its log. */
+export const buildWords = ({ cause, pipeline }: ExplainedBuild): string =>
+  cause?.state === "read" ? `The build failed: ${cause.cause.title}` : `The build failed: ${pipeline}`;
+
 /** A question Claude asked as plain text in a session's chat, which waits for a message to that session (decision 0064). */
 export type AskedInChat = ChatAsk & { sessionId: string };
+
+export const askedEntry = (asked: AskedInChat): AskedEntry => ({
+  card: { id: `asked:${asked.sessionId}/${asked.at}`, kind: "asked" },
+  since: asked.at,
+  asked,
+});
+
+/** How many messages a coordinator sent without asking you since you last looked at its conversation, and when the last went. */
+export type DecidedAlone = { sessionId: string; count: number; at: number };
+
+export const decidedEntry = (decided: DecidedAlone): DecidedEntry => ({
+  card: { id: `decided:${decided.sessionId}`, kind: "decided" },
+  since: decided.at,
+  decided,
+});
 
 /** What a session asks in its chat, and once its coordinator left that to you, what the coordinator says of it. */
 export type ChatAsk = ChatQuestion & { passedOn?: PassedOn };
@@ -116,6 +329,37 @@ export const asksYou = <S extends Parameters<typeof waitsForReply>[0] & { starte
 
 /** A push to the pull request a review session is for, which waits for you to open the session. */
 export type WaitingPush = { sessionId: string; name: string; push: ReviewPush };
+
+/** A time Azure DevOps gives, in ms since the epoch; null when it gives none. */
+function timeOf(iso: string | null): number | null {
+  const at = Date.parse(iso ?? "");
+  return Number.isNaN(at) ? null : at;
+}
+
+export const pushEntry = (push: WaitingPush): PushEntry => ({
+  card: { id: `push:${push.sessionId}/${push.push.iteration}`, kind: "push" },
+  since: timeOf(push.push.at),
+  push,
+});
+
+/** New comments as Needs you lists them, one entry to a pull request, as opening it takes them all off the list. */
+export function commentEntries(comments: readonly NewComment[]): CommentsEntry[] {
+  const pulls = new Map<string, [NewComment, ...NewComment[]]>();
+  for (const c of comments) {
+    const id = `comments:${c.organization}/${c.repositoryId}/${c.pull}`;
+    const others = pulls.get(id);
+    if (others) others.push(c);
+    else pulls.set(id, [c]);
+  }
+  return [...pulls].map(([id, all]) => ({
+    card: { id, kind: "comments" },
+    since: timeOf(all[0].published),
+    comments: all,
+  }));
+}
+
+/** `pushWords` where they stand alone: "Push 3 answers 2 of 4 threads". */
+export const pushSentence = (push: ReviewPush): string => pushWords(push).replace(/^p/, "P");
 
 /** What a push that waits for you did: "push 3 answers 2 of 4 threads". */
 export function pushWords({ iteration, answered, threads }: ReviewPush): string {

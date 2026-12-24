@@ -314,18 +314,17 @@ export function trayMenuTemplate(
   const items: MenuItemSpec[] = entries.map((e) => {
     // Off macOS a menu label's `&` marks a mnemonic, so `a && b` would read `a & b`.
     const label = platform === "darwin" ? e.label : e.label.replaceAll("&", "&&");
-    if (e.kind === "push") return { label, click: () => actions.jumpTo(e.sessionId) };
-    if (e.kind === "mention" || e.kind === "build") return { label, click: () => actions.jumpTo(e.cardId) };
-    if (e.kind === "comment") return { label, click: () => actions.jumpTo(null) };
+    const { id, card } = e;
+    if (!card) return { label, click: () => actions.jumpTo(id) };
     return {
       label,
       submenu: [
-        ...e.answers.map((answer, index) => ({
+        ...card.answers.map((answer, index) => ({
           label: answer,
-          click: () => actions.answerFromOutside(e.sessionId, e.cardId, index),
+          click: () => actions.answerFromOutside(card.sessionId, id, index),
         })),
-        ...(e.answers.length > 0 ? [{ type: "separator" as const }] : []),
-        { label: "Open in Needs you", click: () => actions.jumpTo(e.cardId) },
+        ...(card.answers.length > 0 ? [{ type: "separator" as const }] : []),
+        { label: "Open in Needs you", click: () => actions.jumpTo(id) },
       ],
     };
   });
@@ -669,8 +668,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
     this.main.focus();
   }
 
-  /** Brings the window forward from another app on Needs you, open on the card `id` or where ⌥⌘J lands, or on the review
-   *  session `id` (a push to it waits). */
+  /** Brings the window forward from another app on Needs you, open on the entry `id` or where ⌥⌘J lands. */
   jumpTo(id: string | null): void {
     // Another app is in front: on macOS, focus() alone doesn't take the keys from it.
     if (this.deps.platform === "darwin") this.deps.focusApp();

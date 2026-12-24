@@ -278,6 +278,20 @@ describe("WorkspaceStore", () => {
     await store.flushed();
   });
 
+  it("reads a push from before one said who made it and when", async () => {
+    const dir = tempDir();
+    const file = join(dir, "open-sessions.json");
+    const push = { iteration: 3, answered: 2, threads: 4 };
+    writeFileSync(file, JSON.stringify([{ ...A, push }]));
+
+    const { store, sessions, forked } = harness(file);
+    const { failures } = await store.restore(sessions, { dir: null, baseDir: dir });
+    forked[0]?.proc.ready();
+    expect(await failures).toEqual([]);
+    expect(sessions.list()).toMatchObject([{ push: { ...push, by: null, at: null } }]);
+    await store.flushed();
+  });
+
   it("preserves an unreadable file untouched on disk when no sessions start and reports why it failed", async () => {
     const dir = tempDir();
     const cases: readonly [string, RegExp][] = [
@@ -303,6 +317,10 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"link":2}]', /link is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"lookedAt":"today"}]', /lookedAt is not a time/],
       ['[{"cwd":"/a","resume":null,"mode":null,"passedOn":{"question":"Add it?"}}]', /passedOn is not a question/],
+      [
+        '[{"cwd":"/a","resume":null,"mode":null,"push":{"iteration":3,"answered":2,"threads":4,"by":5}}]',
+        /push is not one/,
+      ],
       ['[{"cwd":"/a","resume":null,"mode":null,"item":{"id":9108}}]', /named by its organization/],
       ['[{"cwd":"/a","resume":null,"mode":null,"cut":1}]', /cut is not true or false/],
       ['{"sessions":[],"quitAt":"yesterday"}', /quitAt is not a time/],

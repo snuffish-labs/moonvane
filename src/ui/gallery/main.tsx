@@ -940,18 +940,12 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">NEEDS YOU</h2>
       <NeedsYou
-        mentions={[]}
-        builds={[]}
-        asked={[]}
         onAnswerInChat={() => undefined}
-        decided={[]}
         onLook={() => undefined}
         buildsTrouble={null}
         onFix={() => undefined}
         onOpenItem={() => undefined}
         onNotNow={() => undefined}
-        pushes={[]}
-        comments={[]}
         onOpenComment={() => undefined}
         earlier={[]}
         onReopen={() => undefined}
@@ -994,11 +988,15 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             sessionId: "1",
             since: HOME_NOW - 11 * 60_000,
             card: {
-              kind: "screen",
+              kind: "surface",
               id: "sc",
-              file: "account-header-v3.html",
+              title: "Account header",
+              slot: "stage",
               asker: "Main",
               confidence: "medium",
+              recommended: null,
+              choices: [],
+              multi: false,
               openedAt: HOME_NOW - 11 * 60_000,
             },
           },

@@ -436,15 +436,17 @@ function pullOf(value: unknown, file: string): ReviewPull | null {
 /** The push that waits for you to open a review session; null for none. */
 function pushOf(value: unknown, file: string): ReviewPush | null {
   if (value === null) return null;
-  const { iteration, answered, threads } = isObject(value) ? value : {};
+  const { iteration, answered, threads, by = null, at = null } = isObject(value) ? value : {};
   if (
     typeof iteration !== "number" ||
     typeof threads !== "number" ||
-    (answered !== null && typeof answered !== "number")
+    (answered !== null && typeof answered !== "number") ||
+    (by !== null && typeof by !== "string") ||
+    (at !== null && typeof at !== "string")
   ) {
     throw new Error(`${file}: a session's push is not one`);
   }
-  return { iteration, answered, threads };
+  return { iteration, answered, threads, by, at };
 }
 
 /** A session's handoff link; files written before handoffs (HO1d) have none. */
