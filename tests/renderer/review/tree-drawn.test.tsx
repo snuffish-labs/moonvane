@@ -136,6 +136,17 @@ describe("a list of 1,000 files", () => {
     expect(container.scrollTop).toBeLessThan(5 * ROW);
   });
 
+  it("keeps that row too while another window has the focus", () => {
+    const { scroll } = show();
+    act(() => rows()[4]?.focus());
+    scroll(500);
+    // The page's own focus stays on the row, and the browser gives it the focus back.
+    fireEvent.blur(document.activeElement as Element);
+    expect(at()).toBe("4");
+    press("ArrowDown");
+    expect(at()).toBe("5");
+  });
+
   it("hands the focus of a file V takes away to the next one, also from out of sight", () => {
     const { scroll } = show();
     act(() => rows()[4]?.focus());

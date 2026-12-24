@@ -526,6 +526,19 @@ describe("the mark on the file in view", () => {
     await page.close();
   });
 
+  it("gets there when rows over it go while the list glides", async () => {
+    const page = await open("session", "mocha", { motion: true });
+    await page.locator(".kd-review-files-list").evaluate(async (list) => {
+      const docs = list.querySelector<HTMLElement>(".kd-tree-head");
+      document.querySelector(".kd-review-diffs")?.scrollTo(0, 99_999);
+      while (list.scrollTop < 40) await new Promise(requestAnimationFrame);
+      docs?.click();
+    });
+    await page.waitForTimeout(1000);
+    expect(await marked(page)).toMatchObject({ inSight: true, off: [0, 0, 0] });
+    await page.close();
+  });
+
   it("follows the diffs in a narrow window, where they scroll under the list", async () => {
     const page = await open("session", "mocha");
     await page.setViewportSize({ width: 900, height: 900 });

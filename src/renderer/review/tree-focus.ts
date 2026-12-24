@@ -97,6 +97,8 @@ export function useTreeFocus(
         else if (row) setOn(rows[indexOf(row)]?.id ?? null);
       },
       onBlur: (e: FocusEvent) => {
+        // The window lost the focus and gives it back to this row, which has to be there then.
+        if (document.activeElement === e.target) return;
         if (!e.currentTarget.contains(e.relatedTarget)) setOn(null);
       },
       onKeyDown: (e: KeyboardEvent) => {

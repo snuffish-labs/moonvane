@@ -37,19 +37,21 @@ export function scrollFor(
 
 /**
  * Scrolls the list just enough to show row `at`, with one more past it where there's room. The row needn't be drawn:
- * they all have one height.
+ * they all have one height. Answers whether the list glides there.
  */
-export function showRow(list: HTMLElement, rows: readonly Row[], at: number, glides: boolean): void {
+export function showRow(list: HTMLElement, rows: readonly Row[], at: number, glides: boolean): boolean {
   const box = list.parentElement;
   const height = list.querySelector<HTMLElement>(".kd-tree-row")?.offsetHeight;
   // A hidden list has no height.
-  if (!box || !height) return;
+  if (!box || !height) return false;
   const pad = Number.parseFloat(getComputedStyle(list).paddingTop);
   const top = list.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop + pad + at * height;
   const held = (rows[at]?.depth ?? 0) > 0;
   const to = scrollFor({ scrolled: box.scrollTop, tall: box.clientHeight }, { top, height, held }, pad);
+  const smooth = to !== null && glides && motionOn();
   // The list may still be on its way to another row, past this one: it stops here.
-  box.scrollTo(to === null ? { top: box.scrollTop } : { top: to, behavior: glides && motionOn() ? "smooth" : "auto" });
+  box.scrollTo({ top: to ?? box.scrollTop, behavior: smooth ? "smooth" : "auto" });
+  return smooth;
 }
 
 /**
@@ -63,11 +65,24 @@ export function useKeptInSight(
   path: string | undefined,
 ): void {
   const opened = useRef(false);
+  const gliding = useRef(false);
   const listed = at >= 0;
+  useLayoutEffect(() => {
+    const box = list.current?.parentElement;
+    const over = () => {
+      gliding.current = false;
+    };
+    box?.addEventListener("scrollend", over);
+    return () => box?.removeEventListener("scrollend", over);
+  }, [list]);
+  // Rows that come or go on the way there move its end, and `useDrawn` has stopped it to keep the others in place.
+  useLayoutEffect(() => {
+    if (gliding.current && list.current && at >= 0) gliding.current = showRow(list.current, rows, at, true);
+  }, [list, rows, at]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `at` and `rows` also change as you fold rows, which moves no list.
   useLayoutEffect(() => {
     const glides = opened.current;
     opened.current = true;
-    if (list.current && listed) showRow(list.current, rows, at, glides);
+    if (list.current && listed) gliding.current = showRow(list.current, rows, at, glides);
   }, [path, listed]);
 }
