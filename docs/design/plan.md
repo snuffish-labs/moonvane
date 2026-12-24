@@ -1548,7 +1548,7 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **WH3.** Comments you just saw don't come back as new
   ([#1492](https://github.com/snuffish-labs/moonvane/issues/1492)).
 
-- **WH4.** What was read for one person is one object, first with the opened work items
+- ✓ **WH4.** What was read for one person is one object, first with the opened work items
   ([#1493](https://github.com/snuffish-labs/moonvane/issues/1493)).
 
 - **WH5.** Your pull requests move into it

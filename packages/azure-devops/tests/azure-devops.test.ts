@@ -652,6 +652,20 @@ function holdReads(signIns: ReturnType<typeof signInFile>) {
   return { release, restore: () => (signIns.read = read) };
 }
 
+/** Keeps a sign-in from being kept until `release`. */
+function holdWrites(signIns: ReturnType<typeof signInFile>) {
+  const { write } = signIns;
+  let release = () => undefined as void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  signIns.write = vi.fn(async (signIn) => {
+    await held;
+    return write(signIn);
+  });
+  return { release };
+}
+
 describe("a sign-in as another account (issue 570)", () => {
   /** Who each token is: "good" is Sam (me), "other" is Kim (kim). */
   const ACCOUNTS: Record<string, string> = { [basic("good")]: "me", [basic("other")]: "kim" };
@@ -1875,16 +1889,13 @@ describe("a work item you open", () => {
       ["/comments?", () => Response.json({ comments: [] })],
       ["/workitems/9012?", () => Response.json({ rev: 1, fields: { ...fields, "System.Title": `Read ${++reads}` } })],
     ];
-    const t = devOps(
-      (async (input, init) => {
-        const answer = answers.find(([part]) => String(input).includes(part))?.[1];
-        return answer ? answer() : devOpsFetch(input, init);
-      }) as typeof fetch,
-      reading,
-    );
+    const get = (async (input, init) => {
+      const answer = answers.find(([part]) => String(input).includes(part))?.[1];
+      return answer ? answer() : devOpsFetch(input, init);
+    }) as typeof fetch;
+    const t = devOps(get, reading);
     await t.d.signIn({ kind: "token", token: "good" });
-    await t.asked();
-    return t;
+    return { ...t, get, child: await t.asked() };
   }
 
   it("is known from its last read until the next one, and forgotten at Sign out", async () => {
@@ -1926,9 +1937,12 @@ describe("a work item you open", () => {
     const anna = { id: "a1", displayName: "Anna Lind", uniqueName: "anna@shop.test" };
     const team1 = { id: "g1", displayName: "[Payments]\\\\Testers", uniqueName: "vstfs:///x", isContainer: true };
     const posts: string[] = [];
+    const members = vi.fn((): Response | Promise<Response> =>
+      Response.json({ value: [{ identity: team1 }, { identity: anna }] }),
+    );
     const { d } = await opened(
       [
-        ["/members?", () => Response.json({ value: [{ identity: team1 }, { identity: anna }] })],
+        ["/members?", members],
         ["TaskCategory", () => Response.json({ defaultWorkItemType: { name: "Task" } })],
         [
           "/workitems/$Task",
@@ -1955,6 +1969,24 @@ describe("a work item you open", () => {
     await d.signIn({ kind: "token", token: "good" });
     await d.item(KEY);
     expect(await make("a1")).toEqual({ state: "sent", made: [9101] });
+    // Nor is it sent when you signed out while the team was asked for.
+    await d.signIn({ kind: "token", token: "good" });
+    await d.item(KEY);
+    let answer = () => undefined as void;
+    const asked = members.mock.calls.length;
+    members.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return Response.json({ value: [{ identity: anna }] });
+    });
+    const late = make("a1");
+    const refused = expect(late).rejects.toThrow("so nothing was sent");
+    await vi.waitFor(() => expect(members).toHaveBeenCalledTimes(asked + 1));
+    await d.signOut();
+    answer();
+    await refused;
+    expect(posts).toHaveLength(1);
   });
 
   it("is known as its newest read has it, also when an older one ends later", async () => {
@@ -2315,6 +2347,110 @@ describe("a work item you open", () => {
     expect(d.knownItem(KEY)).toBeNull();
     who = "other";
     expect((await d.item(KEY)).assigned).toEqual({ name: "Sam", id: "other", you: true });
+  });
+
+  /** The opened item's Azure DevOps, whose Azure CLI `az login` signs in as someone else: `cli.id` is who. */
+  async function openedWithCli(first: Answer[] = []) {
+    const cli = { id: "me" };
+    const t = await opened([
+      ...first,
+      ["/profiles/me", () => Response.json({ id: cli.id, displayName: cli.id, emailAddress: "", publicAlias: cli.id })],
+      ["/shop/_apis/connectionData", () => Response.json({ authenticatedUser: { id: cli.id } })],
+    ]);
+    return { ...t, cli };
+  }
+
+  it("goes with its summary and its people's pictures once a sync finds someone else signed in", async () => {
+    const asked = vi.fn(picture);
+    const said = [{ id: 1, text: "Is it a setting?", createdBy: { displayName: "Ana" }, createdDate: "2026-12-16" }];
+    const { d, cli, hosts, child } = await openedWithCli([
+      ["MemberAvatars", asked],
+      ["/comments?", () => Response.json({ comments: said })],
+    ]);
+    const summed = async () => {
+      const summary = d.sumUp(KEY, 1);
+      const nth = hosts.length + 1;
+      await vi.waitFor(() => expect(hosts).toHaveLength(nth));
+      hosts.at(-1)?.child.reply({ type: "done", result: "", structuredOutput: { summary: `Summary ${nth}` } });
+      return (await summary)?.text;
+    };
+    await d.item(KEY);
+    expect(await summed()).toBe("Summary 1");
+    await d.avatar(ANA);
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    child.reply(synced([]));
+    await vi.waitFor(() => expect(d.state().state).toBe("synced"));
+    cli.id = "ana";
+    d.readWorkNow();
+    await vi.waitFor(() => expect(d.knownItem(KEY)).toBeNull());
+    // Her pull requests are read at once too, rather than when their turn comes.
+    await vi.waitFor(() => expect(child.sent).toHaveLength(2));
+    await expect(d.avatar(ANA)).rejects.toThrow("Nothing read from Azure DevOps");
+    // Opened again, it is read, summed up and drawn anew for them.
+    expect((await d.item(KEY)).title).toBe("Read 2");
+    expect(await summed()).toBe("Summary 2");
+    await d.avatar(ANA);
+    expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes as soon as a comment on it would go out as someone else, and what they open then stays", async () => {
+    const { d, cli, child } = await openedWithCli();
+    await d.item(KEY);
+    cli.id = "ana";
+    await expect(d.comment(KEY, { draft: "d", text: "Yes", mentions: [] })).rejects.toThrow("signed in anew");
+    expect(d.knownItem(KEY)).toBeNull();
+    // Nothing is written for her from the lists of the one before, until the read on its way ends and the next one is hers.
+    await expect(d.standUp(new Date(), async () => [])).rejects.toThrow("as someone else now");
+    await d.item(KEY);
+    child.reply({ type: "worked", items: [], failures: [], answered: true, wait: 0 });
+    await vi.waitFor(() => expect(child.work).toHaveLength(2));
+    expect(d.workState()).toEqual({ state: "syncing" });
+    expect((await d.comment(KEY, { draft: "d", text: "Yes", mentions: [] })).state).toBe("sent");
+  });
+
+  it("stays open when the first sync after a start says who you are", async () => {
+    const { profile, get } = await openedWithCli();
+    const { d, children } = devOps(get, undefined, profile);
+    await d.start();
+    await d.item(KEY);
+    children[0]?.reply({ type: "ready" });
+    await vi.waitFor(() => expect(children[0]?.sent).toHaveLength(1));
+    // Nobody had said whose read it was, so it isn't shown as theirs before it is read again.
+    expect(d.knownItem(KEY)).toBeNull();
+    expect((await d.comment(KEY, { draft: "d", text: "Yes", mentions: [] })).state).toBe("sent");
+  });
+
+  it("stays for the same person's new sign-in, but not one that was still being read with the old", async () => {
+    let answer = () => undefined as void;
+    const slow = async () => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return Response.json({ rev: 1, fields: { ...fields, "System.Title": "Slow" } });
+    };
+    const asked = vi.fn(slow);
+    const { d } = await openedWithCli([["/workitems/7?", asked]]);
+    await d.item(KEY);
+    const late = d.item({ ...KEY, id: 7 });
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    await d.signIn({ kind: "token", token: "good" });
+    answer();
+    expect((await late).title).toBe("Slow");
+    expect(d.knownItem({ ...KEY, id: 7 })).toBeNull();
+    expect(d.knownItem(KEY)?.item.title).toBe("Read 1");
+  });
+
+  it("goes at a Sign out that comes while the same person's new sign-in is being kept", async () => {
+    const { d, signIns } = await openedWithCli();
+    await d.item(KEY);
+    const hold = holdWrites(signIns);
+    const again = d.signIn({ kind: "token", token: "good" });
+    await vi.waitFor(() => expect(signIns.write).toHaveBeenCalled());
+    expect(d.knownItem(KEY)?.item.title).toBe("Read 1");
+    await d.signOut();
+    hold.release();
+    await again;
+    expect(d.knownItem(KEY)).toBeNull();
   });
 
   it("asks for a picture again when the last sync's sign-in has run out", async () => {

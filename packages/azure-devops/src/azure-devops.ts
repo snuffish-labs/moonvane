@@ -36,7 +36,6 @@ import { type ItemHistory, readHistory } from "./history.js";
 import { type GroupedPull, groupPulls, keepVote, type PullKey, readSeen, reviewedHead, writeSeen } from "./inbox.js";
 import {
   itemPicture,
-  type KnownToItems,
   linkedPull,
   PullClosed,
   readItem,
@@ -137,6 +136,7 @@ import {
 import { heeding } from "./retry-after.js";
 import { tokenRights } from "./rights.js";
 import { findWork, type moreOf, moreWork } from "./search.js";
+import { itemAt, SignedIn } from "./signed-in.js";
 import { splitRequest, splitsIn, tasksOf } from "./split.js";
 import { membersOf, NoAccess, readSprint, readTeams, type SprintChoice, sprintSizes, sprintsFrom } from "./sprint.js";
 import { gapsIn, hasFacts, lastWorkday, type StandUpSession, standUpOf, standUpRequest } from "./stand-up.js";
@@ -173,9 +173,6 @@ import {
 /** The kept sign-in: `signInFile` over Electron's `safeStorage` in main. */
 type SignInStore = ReturnType<typeof signInFile>;
 
-/** What an opened item is kept by. */
-const itemAt = ({ organization, id }: WorkItemKey) => `${organization}/${id}`;
-
 /** What this needs of main's log. `error` logs and returns the message as the user sees it, with its error id. */
 type DevOpsLog = { info(text: string): void; warn(text: string): void; error(context: string, err: unknown): string };
 
@@ -205,6 +202,7 @@ class BranchMoved extends Error {}
 
 const NO_READING = "Settings › Accounts has Claude read no code in this repository";
 const NO_DISCUSSIONS = "Settings › Accounts has Claude read no discussions";
+const SIGNED_IN_ANEW = "You are signed in anew since you opened the item, so nothing was sent. Open it again.";
 
 const NO_TROUBLE = { error: null, signInRefused: false, offline: false, next: null } as const;
 
@@ -239,12 +237,8 @@ export class AzureDevOps {
   private lastSync: DevOpsSyncNote | null = null;
   /** Your Azure DevOps identity, as the sync now running asked with; null once signed out. */
   private me: string | null = null;
-  /** The organizations it reached then, also after the sign-in ran out; null until the first sync knows. */
-  private reached: string[] | null = null;
-  /** The last sync's Authorization header, for pictures: the Azure CLI takes a second to make one, too long for each. */
-  private syncAuth: string | null = null;
-  /** People's pictures by organization and descriptor while MoonVane runs; one that failed is asked again after a sync. */
-  private readonly avatars = new Map<string, Promise<string>>();
+  /** The one signed in, as far as anyone has said, with what was read as them; before the first sync, whose the copy is. */
+  private person = new SignedIn(null);
   /** Counts sign-ins and sign-outs: a sync grouped across one belongs to the account before it (issue 570). */
   private turn = 0;
   private inbox: Held = { state: "signed-out" };
@@ -290,37 +284,16 @@ export class AzureDevOps {
   private readonly outboxListeners: ((waiting: readonly Unsent[]) => void)[] = [];
   /** Why this launch had no copy to show, said beside a read that fails before any good one. */
   private copyLost: string | null = null;
-  /** The items opened as last read, by `itemAt`, the one read last at the end: whose read it was, and which. */
-  private readonly items = new Map<string, KnownItem & { account: string | null; read: number }>();
-  private itemReads = 0;
-  /** Where the types of the items you opened can go, by `typeKey`, and those read with this sign-in. */
-  private readonly types = new Map<string, TypeStates>();
-  private readonly typesRead = new Set<string>();
-  /** Claude's checks of items' criteria running now, by what each was asked, and the worktree each reads. */
-  private readonly criteriaChecks = new Map<string, Promise<CriteriaCheck>>();
+  /** The worktrees Claude reads now for what you asked about an item. */
   private readonly checking = new Set<{ tree: string }>();
-  /** The last summary of each item's discussion, and what it was of. */
-  private readonly summaries = new Map<string, { of: string; summary: Summary }>();
-  /** What Claude is writing about items' discussions now, by what each was asked. */
-  private readonly aboutDiscussions = new Map<string, Promise<ReplyDraft | Summary>>();
-  /** What reads of items share. Each sign-in has its own, so a read from the one before never fills this one's. */
-  private known: KnownToItems = { states: new Map(), you: new Map() };
-  /** The search on its way, which the next one ends. */
-  private searching: AbortController | null = null;
-  /** The organizations a sprint or a search was read from since sign-in, whose people's pictures may be asked for. */
-  private readonly readFrom = new Set<string>();
   /** Comments that got no answer, by draft: each is looked for before it is sent again, also after a new sign-in. */
   private readonly unsure = new Map<string, SentBefore>();
   /** Moves that got no answer, by `itemAt`, as `unsure` keeps comments. */
   private readonly unsureMoves = new Map<string, (Move | Edit)[]>();
-  /** What each teammate is assigned a task by, of those the window was last given. */
-  private readonly accounts = new Map<string, string>();
   /** The text of each draft that has arrived, so a sheet that is still open doesn't send it again. */
   private readonly arrived = new Map<string, string>();
   /** The items a comment or a move is on its way to, by `itemAt`. */
   private readonly sending = new Set<string>();
-  /** The items this sign-in may only read, by `itemAt`, and the organizations, since Azure DevOps refused a change. */
-  private readOnly = new Set<string>();
   /** What you voted on and its head then, for the inbox's groups and the push your vote was on. */
   private readonly seenFile: string;
   /** Where MoonVane's clones of teammates' repositories and their PR worktrees live (decision 0012). */
@@ -450,9 +423,10 @@ export class AzureDevOps {
     this.set(kept ? { ...kept, state: "synced", error: null, kept: true } : { state: "syncing" }, false);
     this.workOf = copy?.account ?? null;
     this.sprintKept = copy?.sprint ? { account: copy.account, known: copy.sprint } : null;
-    for (const known of copy?.opened ?? [])
-      this.items.set(itemAt(known.item), { ...known, account: this.workOf, read: 0 });
-    for (const [key, type] of Object.entries(copy?.types ?? {})) this.types.set(key, type);
+    if (copy) {
+      this.person.id = copy.account;
+      this.person.takeOver(copy);
+    }
     this.setWork(copy ? shown(copy) : { state: "syncing" });
     this.setDiscussions({ state: "syncing" });
     this.setBuilds({ state: "syncing" });
@@ -469,12 +443,10 @@ export class AzureDevOps {
     }
   }
 
-  /** Forgets your work items, the sprint and the items you opened, and deletes their copy. */
+  /** Forgets your work items and the sprint, and deletes their copy, which has the items you opened too. */
   private async dropWork(next: { state: "signed-out" } | { state: "syncing" }): Promise<void> {
     this.workOf = null;
     this.sprintKept = null;
-    this.items.clear();
-    this.types.clear();
     this.copyLost = null;
     this.setWork(next);
     await this.workCopy.clear();
@@ -509,7 +481,7 @@ export class AzureDevOps {
       );
     // What the account before held goes before the new sign-in is kept (issue 570): a sync on its way dies with its
     // process, and an operation that finds its pull request afterwards finds none, so nothing pairs it with this one.
-    this.forget({ state: "syncing" });
+    this.forget({ state: "syncing" }, next.account.id === this.person.id ? next.account.id : null);
     try {
       await this.keptInbox.remove();
       // A new token for the same person keeps their work items and what they opened, with the time they were read.
@@ -519,10 +491,11 @@ export class AzureDevOps {
       // With nothing that waits, what a broken file left may be anyone's.
       if (this.outbox.waiting().length === 0) await this.outbox.only(null);
       await this.deps.signIns.write(signIn);
+      // An item asked for before it was kept was read with the sign-in before.
+      this.become(next.account.id);
     } finally {
-      // An item or a sprint asked for before it was kept was read with the sign-in before.
+      // So was a sprint.
       this.turn += 1;
-      this.forgetItems();
       // A sign-in that couldn't be kept leaves the one before, which syncs again.
       this.sync.start();
     }
@@ -562,7 +535,7 @@ export class AzureDevOps {
       if (!organizations.includes(team.organization)) return { team: null, sprints: [], sprint: null };
       const read = await readSprint(team, id, localDay(new Date()), auth, this.deps.fetch);
       stillMine();
-      this.readFrom.add(team.organization);
+      this.person.readFrom.add(team.organization);
       const found = { team, ...read };
       if (id === null) {
         this.sprintKept = { account, known: { at: new Date().toISOString(), read: found } };
@@ -602,7 +575,7 @@ export class AzureDevOps {
   async signOut(drops = 0): Promise<number> {
     const waits = this.outbox.waiting().length;
     if (waits > 0 && waits !== drops) return waits;
-    this.forget({ state: "signed-out" });
+    this.forget({ state: "signed-out" }, null);
     // All go even when one can't.
     const gone = await Promise.allSettled([
       this.deps.signIns.clear(),
@@ -614,16 +587,16 @@ export class AzureDevOps {
     return 0;
   }
 
-  /** Drops the sync, inbox, cached reads and first reads of the sign-in there was, as a new sign-in or a sign-out does: `next` shows. */
-  private forget(next: { state: "signed-out" } | { state: "syncing" }): void {
+  /**
+   * Drops the sync, inbox, cached reads and first reads of the sign-in there was, as a new sign-in or a sign-out does:
+   * `next` shows. `same` is the person's id when the new sign-in is theirs too.
+   */
+  private forget(next: { state: "signed-out" } | { state: "syncing" }, same: string | null): void {
     this.turn += 1;
     this.sync.stop();
     this.lastSync = null;
     this.me = null;
-    this.reached = null;
-    this.syncAuth = null;
-    this.avatars.clear();
-    this.forgetItems();
+    this.become(same);
     this.fresh = [];
     this.workThrough = new Map();
     this.toRead.clear();
@@ -637,15 +610,12 @@ export class AzureDevOps {
     this.firstReads.stop();
   }
 
-  /** What a read shares with the ones before it. The items themselves stay for the same person's next token. */
-  private forgetItems(): void {
-    this.searching?.abort();
-    this.readFrom.clear();
-    this.summaries.clear();
-    this.typesRead.clear();
-    this.known = { states: new Map(), you: new Map() };
-    this.readOnly = new Set();
-    this.accounts.clear();
+  /** What is read from now on is read as `id`, null while nobody has said who: the same person keeps what they opened. */
+  private become(id: string | null): void {
+    const before = this.person;
+    before.drop();
+    this.person = new SignedIn(id);
+    if (id !== null && id === before.id) this.person.takeOver(before.handOn());
   }
 
   /** The PR inbox (plan M3, R3), each pull request with its first read, and your own with its threads to work through. */
@@ -680,9 +650,7 @@ export class AzureDevOps {
 
   /** Drops what Claude found of items' criteria in the repositories it may no longer read. */
   private forgetChecks(): void {
-    for (const [at, { check, ...known }] of this.items)
-      if (check && !this.mayRead({ organization: known.item.organization, repositoryId: check.repositoryId }))
-        this.items.set(at, known);
+    this.person.forgetChecks((repository) => this.mayRead(repository));
     this.keepCopy();
   }
 
@@ -716,8 +684,9 @@ export class AzureDevOps {
   /** Whether the sign-in may reach `organization`: you are signed in, and what it was last seen to reach has it. */
   reaches(organization: string): boolean {
     if (this.inbox.state === "signed-out") return false;
+    const { reached } = this.person;
     const its = organization.toLowerCase();
-    return this.reached === null || this.reached.some((one) => one.toLowerCase() === its);
+    return reached === null || reached.some((one) => one.toLowerCase() === its);
   }
 
   /** Opens a draft pull request, as you: only your press of Push in this order may ask for it (decision 0088). */
@@ -739,20 +708,25 @@ export class AzureDevOps {
    * (plan DO20). `sessionsSince` gives those you worked in since a time.
    */
   async standUp(now: Date, sessionsSince: (since: Date) => Promise<StandUpSession[]>): Promise<StandUp> {
-    const { known, work, inbox } = this;
+    const { person, work, inbox } = this;
     const since = lastWorkday(now);
     const signIn = await this.keptSignIn();
     const auth = await authHeader(signIn);
     const { id, organizations } = await whoAmI(signIn, auth, this.deps.fetch);
-    if (this.whose() !== null && this.whose() !== id) {
+    const listed = this.me ?? this.workOf;
+    if (listed !== null && listed !== id) {
       // The Azure CLI was signed in as someone else since the last read, so the kept items aren't theirs.
       void this.sync.sync("work");
       throw new Error("You are signed in to Azure DevOps as someone else now. Try again when their items are read.");
     }
-    const [{ items: changed, failures }, sessions] = await Promise.all([
-      readChanged(since, organizations, auth, this.deps.fetch, known.states),
-      sessionsSince(since),
-    ]);
+    const [{ items: changed, failures }, sessions] = await person.read(
+      () =>
+        Promise.all([
+          readChanged(since, organizations, auth, this.deps.fetch, person.known.states),
+          sessionsSince(since),
+        ]),
+      "The Azure DevOps sign-in changed while the stand-up was written.",
+    );
     const yours = inbox.state === "synced" ? inbox.pulls.filter((p) => p.group === "yours") : [];
     const facts = {
       since,
@@ -761,7 +735,6 @@ export class AzureDevOps {
       pulls: readable(yours, this.deps.readSettings().neverRead),
       sessions,
     };
-    if (this.known !== known) throw new Error("The Azure DevOps sign-in changed while the stand-up was written.");
     const kept = { since: since.toISOString(), gaps: gapsIn(failures, work, inbox) };
     if (!hasFacts(facts)) return { ...kept, text: null };
     const text = await this.askAlone("stand-up", (cwd) => this.askRead(standUpRequest(cwd, facts), standUpOf));
@@ -817,48 +790,25 @@ export class AzureDevOps {
 
   /** A work item as it was last read, to show while it is read again; null when it wasn't yet. */
   knownItem(key: WorkItemKey): KnownItem | null {
-    const known = this.items.get(itemAt(key));
-    return known && known.account !== null && known.account === this.whose()
-      ? { at: known.at, item: this.withRight(known.item), ...(known.check && { check: known.check }) }
-      : null;
-  }
-
-  /** The item with what this sign-in was refused there, which isn't kept with it: the next sign-in may have the right. */
-  private withRight(item: WorkItemDetails): WorkItemDetails {
-    if (this.readOnly.has(item.organization)) return { ...item, readOnly: "any" };
-    return this.readOnly.has(itemAt(item)) ? { ...item, readOnly: "item" } : item;
+    return this.person.knownItem(key);
   }
 
   /** The repositories of the pull requests that the items you opened link: Claude can be asked to read them too. */
   linkedRepositories(): NamedRepo[] {
-    const yours = [...this.items.values()].filter((i) => i.account !== null && i.account === this.whose());
-    return yours.flatMap(({ item: { organization, pulls } }) =>
-      pulls.flatMap((p) => ("error" in p ? [] : [{ ...p, organization }])),
-    );
-  }
-
-  /** The id of who you are signed in as: from the last sync, and before the first one, from the copy. */
-  private whose(): string | null {
-    return this.me ?? this.workOf;
+    return this.person
+      .items()
+      .flatMap(({ organization, pulls }) => pulls.flatMap((p) => ("error" in p ? [] : [{ ...p, organization }])));
   }
 
   /** A work item with all its page shows, read now (plan DO4). */
   async item(key: WorkItemKey): Promise<WorkItemDetails> {
-    const { known } = this;
-    // The Azure CLI may be signed in as someone else by the time it is read.
-    const account = this.whose();
-    const read = ++this.itemReads;
-    const item = await readItem(key, await this.auth(), this.deps.fetch, known);
-    // Neither a read for another account nor one that a newer read has overtaken is kept.
-    const before = this.items.get(itemAt(key));
-    if (this.known === known && (before?.read ?? 0) < read) {
-      this.items.delete(itemAt(key));
-      this.items.set(itemAt(key), { ...before, at: new Date().toISOString(), item, account, read });
-      this.keepCopy();
-      // So that it can be moved without network. When it can't be read now, the menu asks again.
-      if (!this.typesRead.has(typeKey(item))) this.readType(item).catch(() => undefined);
-    }
-    return this.withRight(item);
+    const { person } = this;
+    const item = await person.open(key, async () => readItem(key, await this.auth(), this.deps.fetch, person.known));
+    if (person.isOver) return item;
+    this.keepCopy();
+    // So that it can be moved without network. When it can't be read now, the menu asks again.
+    if (!person.typesRead.has(typeKey(item))) this.readType(item).catch(() => undefined);
+    return person.withRight(item);
   }
 
   /**
@@ -866,23 +816,19 @@ export class AzureDevOps {
    * item. The same asked again while it runs is that one.
    */
   checkCriteria(key: WorkItemKey, pullId: number, criteria: string[]): Promise<CriteriaCheck> {
-    const at = JSON.stringify([itemAt(key), pullId, criteria, this.turn]);
-    const running = this.criteriaChecks.get(at);
-    if (running !== undefined) return running;
-    const check = this.askCriteria(key, pullId, criteria).finally(() => this.criteriaChecks.delete(at));
-    this.criteriaChecks.set(at, check);
-    return check;
+    return this.person.askOnce(["criteria", itemAt(key), pullId, criteria], () =>
+      this.askCriteria(key, pullId, criteria),
+    );
   }
 
   private async askCriteria(key: WorkItemKey, pullId: number, criteria: string[]): Promise<CriteriaCheck> {
-    const account = this.whose();
+    const { person } = this;
     const check = await this.askLinked(key, pullId, async ({ cwd, files, pull, head }) => {
       const ask = { id: pullId, title: pull.title, source: pull.source, files, criteria };
       const found = await this.askRead(criteriaRequest(cwd, ask), (output) => criteriaOf(output, cwd, criteria));
       return { at: new Date().toISOString(), pull: pullId, repositoryId: pull.repositoryId, head, criteria: found };
     });
-    const known = this.items.get(itemAt(key));
-    if (known?.account === account) this.items.set(itemAt(key), { ...known, check });
+    person.checked(key, check);
     this.keepCopy();
     return check;
   }
@@ -893,7 +839,7 @@ export class AzureDevOps {
     pullId: number,
     ask: (at: CheckedOut & { pull: Awaited<ReturnType<typeof linkedPull>> }) => Promise<T>,
   ): Promise<T> {
-    const linked = this.knownItem(key)?.item.pulls.find((p) => p.id === pullId);
+    const linked = this.person.item(key)?.pulls.find((p) => p.id === pullId);
     if (!linked || "error" in linked) throw new Error(`!${pullId} isn't among the item's pull requests`);
     const { organization } = key;
     const { repositoryId } = linked;
@@ -912,14 +858,9 @@ export class AzureDevOps {
     });
   }
 
-  /** What Claude answers, unless someone else is signed in by then: the Azure CLI does that without a new turn. */
-  private async forYou<T>(ask: () => Promise<T>): Promise<T> {
-    const { turn } = this;
-    const account = this.whose();
-    const answer = await ask();
-    if (this.turn !== turn || this.whose() !== account)
-      throw new Error("The Azure DevOps sign-in changed while Claude read.");
-    return answer;
+  /** What Claude answers, unless someone else is signed in by then. */
+  private forYou<T>(ask: () => Promise<T>): Promise<T> {
+    return this.person.read(ask, "The Azure DevOps sign-in changed while Claude read.");
   }
 
   /**
@@ -950,15 +891,16 @@ export class AzureDevOps {
   async sumUp(key: WorkItemKey, upTo: number): Promise<Summary | null> {
     // It comes by itself with a long discussion, so there is nobody to tell that Settings says no.
     if (!this.deps.readSettings().readDiscussions) return null;
+    const { summaries } = this.person;
     return this.aboutDiscussion(key, upTo, async (item) => {
-      // Not the later comments, which change nothing in it. The Azure CLI can sign in someone else without a new turn.
-      const of = JSON.stringify([commentsIn(item).filter((c) => c.id <= upTo), this.turn, this.whose()]);
-      const kept = this.summaries.get(itemAt(key));
+      // Not the later comments, which change nothing in it.
+      const of = JSON.stringify(commentsIn(item).filter((c) => c.id <= upTo));
+      const kept = summaries.get(itemAt(key));
       if (kept?.of === of && kept.summary.upTo === upTo) return kept.summary;
       const summary = await this.askAlone("summary", (cwd) =>
         this.askRead(summaryRequest(cwd, item, upTo), (output) => summaryOf(output, upTo)),
       );
-      this.summaries.set(itemAt(key), { of, summary });
+      summaries.set(itemAt(key), { of, summary });
       return summary;
     });
   }
@@ -973,23 +915,17 @@ export class AzureDevOps {
       if (!this.deps.readSettings().readDiscussions) throw new Error(NO_DISCUSSIONS);
     };
     refuse();
-    const item = this.knownItem(key)?.item;
+    const item = this.person.item(key);
     if (!item) throw new Error(`#${key.id} has to be read again first`);
     const comments = commentsIn(item);
     // Claude would answer your own words, as someone else's.
     if (item.failed && !comments.some((c) => c.author.you))
       throw new Error(`Azure DevOps may not have said which comments are yours: ${item.failed}`);
-    const at = JSON.stringify([itemAt(key), upTo, comments, this.turn]);
-    const running = this.aboutDiscussions.get(at) as Promise<T> | undefined;
-    if (running !== undefined) return running;
-    const answer = this.forYou(() => ask(item))
-      .then((said) => {
-        refuse();
-        return said;
-      })
-      .finally(() => this.aboutDiscussions.delete(at));
-    this.aboutDiscussions.set(at, answer);
-    return answer;
+    return this.person.askOnce(["discussion", itemAt(key), upTo, comments], async () => {
+      const said = await this.forYou(() => ask(item));
+      refuse();
+      return said;
+    });
   }
 
   /**
@@ -997,13 +933,18 @@ export class AzureDevOps {
    * split others in its current sprint. Nothing is created.
    */
   async suggestTasks(key: WorkItemKey, team: Team | null): Promise<TaskSuggestion> {
-    const { turn } = this;
-    const account = this.whose();
-    const stillMine = () => {
-      // The Azure CLI can be signed in as someone else without a new turn; before the first sync nobody is known.
-      if (this.turn !== turn || (account !== null && this.whose() !== account))
-        throw new Error("The Azure DevOps sign-in changed while Claude split the item.");
-    };
+    const { person } = this;
+    const changed = "The Azure DevOps sign-in changed while Claude split the item.";
+    const { item, like } = await person.read(() => this.splitLike(key, team), changed);
+    const tasks = await person.read(
+      () => this.askAlone("split", (cwd) => this.askRead(splitRequest(cwd, item, like), tasksOf)),
+      changed,
+    );
+    return { tasks, like: like.map((l) => l.id) };
+  }
+
+  /** An item as it is now, and the items `team` split in its current sprint. */
+  private async splitLike(key: WorkItemKey, team: Team | null) {
     const item = await this.item(key);
     const follows = team !== null && team.organization === item.organization && team.project === item.project;
     const read = follows ? (this.knownSprint(team)?.read ?? (await this.sprint(team, null))) : null;
@@ -1016,21 +957,18 @@ export class AzureDevOps {
       await this.auth(),
       this.deps.fetch,
     );
-    stillMine();
-    const tasks = await this.askAlone("split", (cwd) => this.askRead(splitRequest(cwd, item, like), tasksOf));
-    stillMine();
-    return { tasks, like: like.map((l) => l.id) };
+    return { item, like };
   }
 
   /** The people in the team you follow, who can get an opened item's tasks; none for an item of another project. */
   async teammates(key: WorkItemKey): Promise<Teammate[]> {
-    const item = this.items.get(itemAt(key))?.item;
+    const item = this.person.item(key);
     if (!item) throw new Error(`#${key.id} isn't open`);
     const { team } = this.deps.readSettings();
     if (team?.organization !== item.organization || team.project !== item.project) return [];
-    const { known } = this;
+    const { accounts } = this.person;
     const members = await membersOf(team, await this.auth(), this.deps.fetch);
-    if (this.known === known) for (const { id, account } of members) this.accounts.set(id, account);
+    for (const { id, account } of members) accounts.set(id, account);
     return members.map(({ account: _, ...person }) => person);
   }
 
@@ -1039,15 +977,13 @@ export class AzureDevOps {
    * search before it.
    */
   async findItems(search: WorkSearch): Promise<SearchRead> {
-    this.searching?.abort();
+    const { person } = this;
+    const signal = person.search();
     const { team } = this.deps.readSettings();
     if (!team) return null;
-    const searching = new AbortController();
-    this.searching = searching;
-    const { known } = this;
     try {
-      const found = await findWork(team, search, await this.auth(), this.deps.fetch, known, searching.signal);
-      if (this.known === known) this.readFrom.add(team.organization);
+      const found = await findWork(team, search, await this.auth(), this.deps.fetch, person.known, signal);
+      person.readFrom.add(team.organization);
       return found;
     } catch (err) {
       const refused = err instanceof Error ? err.message : String(err);
@@ -1058,15 +994,15 @@ export class AzureDevOps {
 
   /** The items of a search's `rest` with these numbers. */
   async moreItems({ ids, ...project }: ReturnType<typeof moreOf>): Promise<FoundItem[]> {
-    const { known } = this;
+    const { known } = this.person;
     return moreWork(project, ids, await this.auth(), this.deps.fetch, known);
   }
 
   /** The last changes of an opened item, or those before the one numbered `before` (plan DO13). */
   async history(key: WorkItemKey, before: number | null): Promise<ItemHistory> {
-    const { known } = this;
-    const rev = this.items.get(itemAt(key))?.item.rev ?? 0;
-    return readHistory(key, { before, rev }, await this.auth(), this.deps.fetch, known);
+    const { person } = this;
+    const rev = person.item(key)?.rev ?? 0;
+    return readHistory(key, { before, rev }, await this.auth(), this.deps.fetch, person.known);
   }
 
   /** What you approved while offline, in the order it goes out. Throws why, when what waited before this launch is lost. */
@@ -1113,17 +1049,17 @@ export class AzureDevOps {
 
   /** Sends what you approved, after what waits for the same item, and without network keeps it until there is one. */
   private async sendOrWait<T>(key: WorkItemKey, approved: Approved, send: () => Promise<T>): Promise<T | Waits> {
-    if (this.me !== null && this.outbox.isNext(key) && this.items.get(itemAt(key))?.account === this.me) {
-      const waits = await this.wait(key, approved, this.me);
-      this.sendWaiting(this.me);
+    const { me, person } = this;
+    if (me !== null && person.id === me && this.outbox.isNext(key) && person.item(key)) {
+      const waits = await this.wait(key, approved, me);
+      this.sendWaiting(me);
       return waits;
     }
     try {
       return await send();
     } catch (err) {
-      const account = this.whose();
-      if (!(err instanceof Unreachable) || account === null || this.items.get(itemAt(key))?.account !== account)
-        throw err;
+      const account = this.person.id;
+      if (!(err instanceof Unreachable) || account === null || !this.person.item(key)) throw err;
       const waits = await this.wait(key, approved, account);
       // It shows that you are offline, or sends it when that is over already.
       this.readWorkNow();
@@ -1132,7 +1068,7 @@ export class AzureDevOps {
   }
 
   private async wait(key: WorkItemKey, approved: Approved, account: string): Promise<Waits> {
-    const item = this.items.get(itemAt(key))?.item;
+    const item = this.person.item(key);
     if (!item) throw new Error(`#${key.id} isn't open`);
     const rev = "change" in approved ? approved.change.rev : item.rev;
     await this.outbox.add(account, { ...key, key: randomUUID(), title: item.title, rev, approved });
@@ -1150,23 +1086,26 @@ export class AzureDevOps {
     const already = this.arrived.get(draft);
     if (already !== undefined) return { state: already === reply.text ? "sent" : "arrived" };
     const before = this.unsure.get(draft) ?? null;
+    const { person } = this;
     return this.sendTo(key, "comment", async () => {
       const sent = await this.sendComment(key, reply, before).catch((err: unknown): Sent => {
         // Nothing went out now, but an earlier try may still have arrived.
         if (!before) throw err;
         return { state: "unsure", error: err instanceof Error ? err.message : String(err), before };
       });
-      this.answered(key, reply, sent);
+      // Someone who may not comment there may still be allowed to move the item, and the other way round.
+      if (sent.state === "refused" && sent.mayNot === "item") person.readOnly.add(itemAt(key));
+      this.answered(reply, sent);
       return sent;
     });
   }
 
   /** The states an item you opened can go to, and the one it is in. */
   async itemStates(key: WorkItemKey): Promise<StateChoice[]> {
-    const item = this.items.get(itemAt(key))?.item;
+    const item = this.person.item(key);
     if (!item) throw new Error(`#${key.id} isn't open`);
     const type = await this.readType(item).catch((err: unknown) => {
-      const last = this.types.get(typeKey(item));
+      const last = this.person.types.get(typeKey(item));
       if (last && err instanceof Unreachable) return last;
       throw err;
     });
@@ -1177,19 +1116,17 @@ export class AzureDevOps {
   }
 
   private async readType(item: WorkItemDetails): Promise<TypeStates> {
-    const { known } = this;
+    const { person } = this;
     const type = await this.withAuth((auth) => typeStates(item, auth, this.deps.fetch));
-    if (this.known === known) {
-      this.types.set(typeKey(item), type);
-      this.typesRead.add(typeKey(item));
-      this.keepCopy();
-    }
+    person.types.set(typeKey(item), type);
+    person.typesRead.add(typeKey(item));
+    this.keepCopy();
     return type;
   }
 
   /** Where an opened item can go among the sprints of the team you follow; nowhere when it is of another project. */
   async itemSprints(key: WorkItemKey): Promise<SprintChoice[]> {
-    const item = this.items.get(itemAt(key))?.item;
+    const item = this.person.item(key);
     if (!item) throw new Error(`#${key.id} isn't open`);
     const { team } = this.deps.readSettings();
     if (team?.organization !== item.organization || team.project !== item.project) return [];
@@ -1231,10 +1168,13 @@ export class AzureDevOps {
   async createTasks(key: WorkItemKey, tasks: NewTasks): Promise<Made> {
     return this.sendTo(key, "split", async () => {
       const you = await this.asYou(key);
+      const { person } = this;
+      const { accounts } = person;
       // A new sign-in forgets them, and the sheet may have been open since before it.
-      if (tasks.tasks.some(({ who }) => who !== null && !this.accounts.has(who))) await this.teammates(key);
+      if (tasks.tasks.some(({ who }) => who !== null && !accounts.has(who))) await this.teammates(key);
+      if (person.isOver) throw new Error(SIGNED_IN_ANEW);
       const sent = await postTasks({ ...you, get: this.deps.fetch }, tasks, (id) => {
-        const account = this.accounts.get(id);
+        const account = accounts.get(id);
         if (!account) throw new Error("Someone you picked isn't in the team you follow now, so nothing was sent");
         return account;
       });
@@ -1279,7 +1219,7 @@ export class AzureDevOps {
   ): Promise<T> {
     const at = itemAt(key);
     if (this.sending.has(at)) throw new Error(`A change is already on its way to #${key.id}`);
-    const { readOnly } = this;
+    const { readOnly } = this.person;
     const log = `azure devops: a ${what} on ${key.organization} #${key.id} is`;
     this.sending.add(at);
     try {
@@ -1294,15 +1234,13 @@ export class AzureDevOps {
   }
 
   /** Remembers what Azure DevOps said to a comment, for the next one. */
-  private answered(key: WorkItemKey, { draft, text }: ReplyTo, sent: Sent): void {
+  private answered({ draft, text }: ReplyTo, sent: Sent): void {
     switch (sent.state) {
       case "unsure":
         this.unsure.set(draft, sent.before);
         break;
       case "refused":
         // An earlier try may still have arrived, so what is unsure stays.
-        // Someone who may not comment there may still be allowed to move the item, and the other way round.
-        if (sent.mayNot === "item") this.readOnly.add(itemAt(key));
         break;
       default:
         this.unsure.delete(draft);
@@ -1320,21 +1258,23 @@ export class AzureDevOps {
 
   /** An item you opened, with the sign-in to change it as who you were then. Throws for anyone else. */
   private async asYou(key: WorkItemKey): Promise<{ item: WorkItemDetails; you: string; auth: string }> {
-    const item = this.items.get(itemAt(key))?.item;
-    const { known } = this;
+    const { person } = this;
+    const item = person.item(key);
     const unread = new Error(`#${key.id} has to be read again first, so nothing was sent`);
     if (!item) throw unread;
     const auth = await this.auth();
     // Asked anew: the Azure CLI may be signed in as someone else since you read the item.
     const you = await yourId(item.organization, auth, this.deps.fetch, new Map());
     // An item from the profile's copy, which was never read with this sign-in.
-    const reader = known.you.get(key.organization);
+    const reader = person.known.you.get(key.organization);
     if (!reader) throw unread;
     // It would go out as someone else than who approved it.
-    if (this.known !== known || you !== (await reader)) {
-      if (this.known === known) this.forgetItems();
-      throw new Error("You are signed in anew since you opened the item, so nothing was sent. Open it again.");
+    if (you !== (await reader) && !person.isOver) {
+      this.become(null);
+      // It asks who that is, and drops the lists that aren't theirs.
+      void this.sync.sync("work");
     }
+    if (person.isOver) throw new Error(SIGNED_IN_ANEW);
     return { item, you, auth };
   }
 
@@ -1346,7 +1286,7 @@ export class AzureDevOps {
   /** Reads a picture with the last sync's header. */
   private async withAuth<T>(read: (auth: string) => Promise<T>): Promise<T> {
     try {
-      return await read(this.syncAuth ?? (await this.auth()));
+      return await read(this.person.auth ?? (await this.auth()));
     } catch (err) {
       // The Azure CLI's token lasts an hour, so the last sync's may have run out while the computer slept.
       if (!(err instanceof SignInRefused)) throw err;
@@ -1470,16 +1410,16 @@ export class AzureDevOps {
 
   /** A person's picture as a data URL, in an organization a pull request, an opened item, a sprint or a search is from; why it failed is logged. */
   async avatar(ref: ReturnType<typeof avatarRefOf>): Promise<string> {
-    const { inbox } = this;
+    const { inbox, person } = this;
     const pulls = inbox.state === "synced" ? inbox.pulls : [];
-    const from = [...pulls, ...[...this.items.values()].map(({ item }) => item)].map((p) => p.organization);
-    if (![...from, ...this.readFrom].includes(ref.organization))
+    const from = [...pulls, ...person.items()].map((p) => p.organization);
+    if (![...from, ...person.readFrom].includes(ref.organization))
       throw new Error("Nothing read from Azure DevOps is from that person's organization");
     const at = `${ref.organization}/${ref.descriptor}`;
-    const known = this.avatars.get(at);
+    const known = person.pictures.get(at);
     if (known !== undefined) return known;
     const read = this.withAuth((auth) => avatarPicture(ref, auth, this.deps.fetch));
-    this.avatars.set(at, read);
+    person.pictures.set(at, read);
     read.catch((err: unknown) =>
       this.deps.log.warn(
         `azure devops: couldn't read a person's picture in ${ref.organization}: ${err instanceof Error ? err.message : String(err)}`,
@@ -1773,8 +1713,7 @@ export class AzureDevOps {
    * worktree of the PR like the first read. Asked again when the branch moves or a thread gets a comment.
    */
   async suggest(key: PullKey): Promise<ThreadSuggestion[]> {
-    const turn = this.turn;
-    const account = this.whose();
+    const { person } = this;
     this.current(key);
     const { pull, auth } = await this.signed(key);
     if (pull.group !== "yours")
@@ -1784,8 +1723,7 @@ export class AzureDevOps {
     const threads = (await pullThreads(pull, auth, this.deps.fetch)).filter(
       (t) => (t.status === "active" || t.status === "pending") && t.comments[0]?.author !== pull.author.name,
     );
-    if (this.turn !== turn || this.whose() !== account)
-      throw new Error("That pull request isn't in the inbox any more");
+    if (person.isOver) throw new Error("That pull request isn't in the inbox any more");
     if (threads.length === 0) return [];
     const at = `${pull.organization}/${pull.repositoryId}/${pull.id}@${pull.head} ${threads.map((t) => `${t.id}.${t.comments.length}`).join(",")}`;
     const known = this.nextSteps.get(at);
@@ -2162,16 +2100,14 @@ export class AzureDevOps {
 
   /** Writes what is known to the profile, once your work items are. */
   private keepCopy(): void {
-    const { work, workOf, sprintKept } = this;
-    if (work.state !== "synced" || workOf === null) return;
+    const { work, workOf, sprintKept, person } = this;
+    // Someone else can be signed in already, and what they opened is no part of the copy of the one before.
+    if (work.state !== "synced" || workOf === null || person.id !== workOf) return;
     const { at, items, failures } = work;
     const sprint = sprintKept?.account === workOf ? sprintKept.known : null;
-    const opened = [...this.items.values()]
-      .filter((i) => i.account === workOf)
-      .slice(-KEPT_ITEMS)
-      .map(({ at, item, check }) => ({ at, item, ...(check && { check }) }));
+    const { opened, types } = person.handOn();
     this.workCopy
-      .write({ account: workOf, at, items, failures, sprint, opened, types: Object.fromEntries(this.types) })
+      .write({ account: workOf, at, items, failures, sprint, opened: opened.slice(-KEPT_ITEMS), types })
       .catch((err: unknown) => this.deps.log.error("writing devops-work.json", err));
   }
 
@@ -2268,15 +2204,19 @@ export class AzureDevOps {
     });
     const someoneElse = this.me !== null && this.me !== id;
     this.me = id;
-    if (this.turn === turn) this.reached = organizations;
     this.askedAs.set(what, id);
     if (what === "discussions") this.mentions.ask(id, organizations, new Date()).catch(this.unkept);
     if (this.turn === turn) {
-      this.syncAuth = auth;
-      // The Azure CLI is signed in as someone else now: the list was the account's before.
+      // The Azure CLI can be signed in as someone else now, also than who the copy is of.
+      if (this.person.id !== null && this.person.id !== id) this.become(id);
+      this.person.id = id;
+      this.person.auth = auth;
+      this.person.reached = organizations;
+      // The list was the account's before.
       if (someoneElse) {
         this.set({ state: "syncing" }, false);
-        this.forgetItems();
+        // Without waiting for their own timers, since there is nothing to show until they come.
+        this.sync.syncOthers(what);
         await this.keptInbox.remove();
       }
       if (what === "sync") this.progressed({ organizations });
@@ -2317,7 +2257,8 @@ export class AzureDevOps {
       this.set(this.failed(failure.error), false);
       return;
     }
-    for (const [at, read] of this.avatars) read.catch(() => this.avatars.delete(at));
+    const { pictures } = this.person;
+    for (const [at, read] of pictures) read.catch(() => pictures.delete(at));
     // Signed out or in again while this was grouped: the answer was the account before's, and goes.
     const turn = this.turn;
     const keep = (next: Held) => {

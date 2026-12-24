@@ -202,6 +202,11 @@ export class DevOpsSync {
     }
   }
 
+  /** The same for everything but `what`. */
+  syncOthers(what: Asked): void {
+    for (const other of ALL) if (other !== what) void this.sync(other);
+  }
+
   /** Stops the process for good, as at Sign out or quit. */
   stop(): void {
     const child = this.child;

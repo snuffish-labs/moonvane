@@ -984,6 +984,12 @@ class's changes (`onChange`) by pushing the inbox to the window and, when the ne
 window, the badge, the Dock icon and the menu bar and alerting for each comment a sync added; when Settings ›
 Accounts' code reading changes, it calls `readSettingsChanged()`.
 
+What was read for the signed-in person is one object, `SignedIn` (`signed-in.ts`): so far the work items they opened
+with their summaries, searches and people's pictures. Someone else, or the same person signing in anew, gets a new one,
+and the old one is dropped whole, so a read still on its way then lands where nothing looks. The same person's next
+sign-in takes over the items they opened and where those types can go, and nothing else. When a change to an item turns
+out to go out as someone else, nothing is sent, and their object is dropped at once.
+
 **Sign-in.** Settings › Accounts signs in with a personal access token for one organization or the Azure CLI (`az account
 get-access-token`, asked again for each use; `az` is also looked for in Homebrew's folders, since a Dock launch has no
 shell `PATH`). Main keeps the sign-in in `devops.json` (mode 600) with the token encrypted by `safeStorage`; without a
