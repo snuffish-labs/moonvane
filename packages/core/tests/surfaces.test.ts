@@ -2,6 +2,7 @@ import { parseMacros } from "@moonvane/dsl";
 import type { StreamChunk } from "@tanstack/ai";
 import { describe, expect, it, vi } from "vitest";
 import {
+  CODE_DRAWING_PROMPT,
   createSurfaceFeature,
   formatSurfaceDiagnostics,
   isSurfaceChunk,
@@ -557,7 +558,11 @@ describe("SurfaceController & SurfaceFeature", () => {
     const broker = new SurfaceBroker({ onChunk: () => undefined });
     const feature = createSurfaceFeature(broker);
     expect(feature.mcpServers[SURFACE_SERVER_NAME]).toBeDefined();
-    expect(feature.prompt).toContain(SURFACE_PROMPT);
+    expect(feature.prompt).toBe(SURFACE_PROMPT);
+    broker.allowCode();
+    expect(createSurfaceFeature(broker, { extraPrompt: "Macros" }).prompt).toBe(
+      `${SURFACE_PROMPT}\n\n${CODE_DRAWING_PROMPT}\n\nMacros`,
+    );
     expect([...SURFACE_MCP_TOOLS]).toEqual([
       "mcp__kladler_ui__surface_open",
       "mcp__kladler_ui__surface_patch",
@@ -605,7 +610,7 @@ describe("SurfaceController & SurfaceFeature", () => {
     const { parseAndValidateSurface, parsePatch } = await import("@moonvane/dsl");
     const { SURFACE_PROMPT_EXAMPLES } = await import("../src/surfaces/prompt.js");
 
-    for (const key of ["answer", "decision", "dashboard", "drawing", "mockup"] as const) {
+    for (const key of ["answer", "decision", "dashboard", "drawing", "mockup", "code"] as const) {
       const res = parseAndValidateSurface(SURFACE_PROMPT_EXAMPLES[key]);
       expect(res.diagnostics, `example ${key}`).toEqual([]);
       expect(res.surface, `example ${key}`).not.toBeNull();

@@ -172,7 +172,7 @@ export class SurfaceBroker {
   /** By the id of the user's message each was taken before, oldest first. */
   private checkpoints = new Map<string, Checkpoint>();
   private macros: MacroSet = NO_MACROS;
-  private codeAllowed = false;
+  codeAllowed = false;
 
   constructor(
     private events: SurfaceBrokerEvents,

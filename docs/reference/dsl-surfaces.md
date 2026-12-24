@@ -114,7 +114,8 @@ tokens by what they are for. Claude draws 480 to 560 wide, because the stage bes
 A `sandbox` holds a page of HTML, CSS and script that Claude wrote, for a drawing that has to compute. It runs in a
 frame that is sealed off from the window ([decision 0095](../decisions/0095-drawings-with-code-run-sealed.md)), and only
 while *Drawings with code* is on in [Settings](settings.md#sessions). While it is off, a surface with a `sandbox` is
-refused (`sandbox-off`), and one from an earlier session says that they are off. Claude isn't told about it yet.
+refused (`sandbox-off`), and one from an earlier session says that they are off. While it is on,
+`CODE_DRAWING_PROMPT` follows `SURFACE_PROMPT` and says when a drawing has to compute, and how to write one.
 
 - **What it can reach:** nothing but itself. It has no network, no links that open, no storage, no clipboard and no access
   to the window. A script or picture from elsewhere doesn't load; `data:` pictures do.
@@ -128,7 +129,7 @@ refused (`sandbox-off`), and one from an earlier session says that they are off.
 - **Telling Claude:** `moonvane.emit("name", payload)` does what [`emit`](#actions-and-expressions) does on a button. It
   works only in the few seconds after the user pressed something in the drawing, at most once a second, with a name of
   letters, digits, `-` and `_` and a payload of at most 2,000 characters as JSON. A second action within the second is
-  dropped; any other call that breaks these rules throws.
+  dropped, and so is any in History; any other call that breaks these rules throws.
 - **The surface's data:** `moonvane.onData(fn)` calls `fn` with `$data` now and each time Claude patches it. The page
   isn't started over.
 - **Mistakes:** an error its script doesn't catch shows under the drawing, the first one only, with its line. Ask Claude
