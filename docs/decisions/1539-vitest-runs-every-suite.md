@@ -14,7 +14,7 @@ Both are here already. Vitest runs every suite, and the visual and smoke tests d
 | Way | What it gives | What it costs |
 | --- | --- | --- |
 | Playwright Test for everything | One runner | The unit tests need no browser. Their mocks, fake timers, jsdom setup and coverage floors ([0036](0036-test-coverage-floors.md)) would be written again. |
-| Playwright Test for the visual and smoke tests | Traces of a failed test, and jobs split by test instead of by file | A second runner with its own config, assertions and reports, for about 40 files. The machine was already busy, so the runner alone saves little. |
+| Playwright Test for the visual and smoke tests | Traces of a failed test, and jobs split by test instead of by file | A second runner with its own config, assertions and reports, for 33 files. The machine was already busy, so the runner alone saves little. |
 | Vitest for all, over more machines | The time, with the tests as they are | Vitest splits by file, so one long file can hold a job back. |
 
 ## Decision
