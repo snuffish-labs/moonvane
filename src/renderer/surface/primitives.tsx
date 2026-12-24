@@ -21,6 +21,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Badge } from "./Badge.js";
 import { ChartNode } from "./ChartNode.js";
 import { DiagramNode } from "./DiagramNode.js";
+import { DrawingNode } from "./DrawingNode.js";
 import { CodeNode, SparklineNode, TableNode } from "./data-primitives.js";
 import { FramePins, pinHandlers } from "./FramePins.js";
 import { Icon } from "./Icon.js";
@@ -1193,6 +1194,15 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
       />
     );
   },
+  drawing: ({ node, ctx }) => (
+    <DrawingNode
+      node={node}
+      scope={scopeOf(ctx)}
+      attrs={nodeAttrs(node, ctx)}
+      streaming={ctx.streaming ?? false}
+      pin={<CommentPin nodeId={node.id} ctx={ctx} />}
+    />
+  ),
   chart: ({ node, ctx }) => <ChartNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
   sparkline: ({ node, ctx }) => <SparklineNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
   disclosure: DisclosureNode,

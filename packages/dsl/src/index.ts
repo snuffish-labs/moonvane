@@ -18,6 +18,7 @@ export type {
   SurfaceSlot,
   SurfaceSummary,
 } from "./ast.js";
+export { type Drawing, type DrawingEl, type DrawingProblem, parseDrawing } from "./drawing.js";
 export { type EvalResult, type EvalScope, evalBoolExpr, evalExpr, resolveVarPath } from "./expr.js";
 export {
   type Flowchart,

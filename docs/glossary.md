@@ -19,6 +19,7 @@ do.
 | Decided without you | What a coordinator told a session under your word or a standing rule, without asking you first. The session's chat labels it so, and the coordinator's lists it, with Take back ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
 | Divider | The edge between two things you can resize, such as the sidebar and the view or two of a workspace's panes: drag it, move it with the arrow keys while it has focus, or double-click it to get the usual size back. |
 | Draft | Anything Claude writes for someone else, such as a PR comment or a reply. Only you post it. |
+| Drawing | A free picture Claude puts on a surface, written as SVG and drawn by MoonVane in role tokens ([decision 0094](decisions/0094-drawings-are-checked-svg.md)). |
 | Earlier | Needs you's list of what left the queue: how each ask was answered, dismissed or expired, in which session. |
 | Feed | Live data MoonVane reads itself for an open surface, such as the folder's git status, without a turn for Claude ([decision 0045](decisions/0045-surface-feeds.md)). |
 | Finish review | The button at the right of a teammate's pull request's header, and the sheet it opens: your drafts, each with Jump and Remove, then your vote and Post ([decision 0035](decisions/0035-finish-review.md)). |
