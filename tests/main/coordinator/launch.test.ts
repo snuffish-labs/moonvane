@@ -420,7 +420,7 @@ describe("the wake at a launch", () => {
 describe("sending on what was cut off", () => {
   it("goes under the standing rule, is logged with it, and can be taken back", async () => {
     const before = await atWork();
-    before.coordinators.addRule(before.by, GO_ON);
+    before.coordinators.addRule(before.by, join(root, "shop-web"), GO_ON);
     before.process(WEB).say({ type: "sent", text: "#4211 goes first if two collide." });
     const m = await overnight(before);
     await m.back();
@@ -446,11 +446,11 @@ describe("sending on what was cut off", () => {
 
   it("is refused without a rule, with another repository's and with one you removed", async () => {
     const before = await atWork();
-    before.coordinators.addRule(before.by, GO_ON);
+    before.coordinators.addRule(before.by, join(root, "shop-web"), GO_ON);
     const [{ id: removed = "" } = {}] = before.coordinators.rules(before.by).standing;
-    before.coordinators.removeRule(before.by, removed);
+    before.coordinators.removeRule(before.by, join(root, "shop-web"), removed);
     const api = await before.coordinate("shop-api");
-    before.coordinators.addRule(api, GO_ON);
+    before.coordinators.addRule(api, join(root, "shop-api"), GO_ON);
     const m = await overnight(before);
     await m.back();
     const [{ id: theirs = "" } = {}] = m.coordinators.rules(m.idOf("Coordinator · shop-api")).standing;

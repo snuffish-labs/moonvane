@@ -16,10 +16,22 @@ import type { Ask, Waiting } from "../../../src/shared/cards.js";
 const approval: Card = { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" };
 
 const proposal: Card = {
-  ...{ id: "p1", kind: "proposal", folder: "/code/shop-web", mode: null, model: null },
+  ...{ id: "p1", kind: "proposal", mode: null, model: null },
   sessions: [
-    { name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports/filters" },
-    { name: "#4215 Report export", brief: "Add it.", branch: "lanes/4215", owns: "reports/export" },
+    {
+      folder: "/code/shop-web",
+      name: "#4211 Date filter",
+      brief: "Fix it.",
+      branch: "lanes/4211",
+      owns: "reports/filters",
+    },
+    {
+      folder: "/code/shop-web",
+      name: "#4215 Report export",
+      brief: "Add it.",
+      branch: "lanes/4215",
+      owns: "reports/export",
+    },
   ],
 };
 

@@ -48,6 +48,7 @@ import {
   sessionStopped,
   takenBack,
   toldUnderWord,
+  twoRepositories,
   windowFull,
 } from "./coordinator-data.js";
 import { brokenLabels } from "./labels.js";
@@ -1436,6 +1437,17 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: briefedSessions(),
   },
   {
+    board: "CO-two",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("main · GitHub · 1 worktree").waitFor();
+      await p.clock.fastForward("17:02");
+      await p.getByText("Working · 17m").first().waitFor();
+      await p.getByText("since 08:58, until something happens").waitFor();
+    },
+    data: twoRepositories(),
+  },
+  {
     board: "CO-card",
     keys: ["Meta+1"],
     open: async (p) => {
@@ -2515,6 +2527,8 @@ describe.each([
       await windowReady(page);
       for (const key of keys) await page.keyboard.press(key);
       await open(page);
+      // The strip over a coordinator is loaded with the first one, and is empty until then.
+      if (board.startsWith("CO-")) await page.locator(".kd-plan-strip:empty").waitFor({ state: "detached" });
       // Each pane scrolls on its own: the page itself never scrolls past the window's bottom edge.
       const scrolled = await page.evaluate(() => {
         const root = document.documentElement;

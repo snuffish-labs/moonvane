@@ -59,8 +59,8 @@ const question = (text: string): Card => ({
   questions: [{ question: text, header: "Dates", multiSelect: false, options: [] }],
 });
 const proposal = (names: string[]): ProposalCard => ({
-  ...{ id: "p", kind: "proposal", folder: "/work/shop-web", mode: null, model: null },
-  sessions: names.map((name) => ({ name, brief: "Do it.", owns: "", branch: name })),
+  ...{ id: "p", kind: "proposal", mode: null, model: null },
+  sessions: names.map((name) => ({ folder: "/work/shop-web", name, brief: "Do it.", owns: "", branch: name })),
 });
 
 describe("CoordinatorOverview", () => {

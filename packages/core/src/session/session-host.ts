@@ -24,6 +24,7 @@ import { currentSessionContext, installStopHandlers, runInSessionContext, type S
 import { type HostPort, runPool, type SessionRunOpts, trackTabPorts } from "../pool.js";
 import { type ContextMsg, PERMISSION_MODES, type PermissionMode, SAID_FLAG } from "../protocol.js";
 import { keepSaid, keepSaidOfCopy, unattributed } from "../said.js";
+import { askBeforeSending } from "../sends.js";
 import { createSurfaceFeature } from "../surfaces/feature.js";
 import {
   appendShownBefore,
@@ -156,8 +157,8 @@ function buildCombinedFeature(
   onPhaseDone: () => void,
   onWorkDone: () => void,
   compact: ReturnType<typeof createCompactHold>,
-  /** Null for a session no coordinator started: it has nobody to report to, and no notes. */
-  started: ReturnType<typeof startedTools> | null,
+  /** Null for a session no coordinator started: it has nobody to report to, no notes, and sends as its mode says. */
+  started: { tools: ReturnType<typeof startedTools>; hooks: ReturnType<typeof askBeforeSending> } | null,
 ): Feature {
   const phaseServer = createSdkMcpServer({
     name: "kladler-phase",
@@ -181,11 +182,12 @@ function buildCombinedFeature(
           return { content: [{ type: "text", text: "Noted by MoonVane. Nothing more is needed for it." }] };
         },
       ),
-      ...(started ?? []),
+      ...(started?.tools ?? []),
     ],
   });
 
   const hooks: Options["hooks"] = {
+    ...started?.hooks,
     PreCompact: [
       {
         hooks: [
@@ -635,11 +637,14 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           () => opts.host.postMessage({ type: "work-done" }),
           compact,
           args.startedByCoordinator
-            ? startedTools(
-                hub.coordinatorCalls,
-                (report) => opts.host.postMessage({ type: "report", ...report }),
-                (toolUseId) => hub.askerFor(toolUseId),
-              )
+            ? {
+                tools: startedTools(
+                  hub.coordinatorCalls,
+                  (report) => opts.host.postMessage({ type: "report", ...report }),
+                  (toolUseId) => hub.askerFor(toolUseId),
+                ),
+                hooks: askBeforeSending(hub.cards),
+              }
             : null,
         );
 

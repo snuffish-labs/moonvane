@@ -1,6 +1,6 @@
 // A coordinator's Landing (plan CO14, board CO-landing): its sessions in the order to push them in, and why each stands
-// there, and the button that pushes them. Main works the order out from git and keeps the one you set, and checks once
-// more, as you press, that what stood here may be pushed.
+// there, and the button that pushes them, for each repository it works in. Main works the order out from git and keeps
+// the one you set, and checks once more, as you press, that what stood here may be pushed.
 
 import {
   Fragment,
@@ -12,6 +12,8 @@ import {
   useRef,
   useState,
 } from "react";
+import type { SessionInfo } from "../../main/sessions/sessions.js";
+import { foldersOf, startedInOf } from "../../shared/folders.js";
 import type { MoonVaneBridge } from "../../shared/ipc.js";
 import { type Landing, shownIn } from "../../shared/landing.js";
 import { Button } from "../../ui/components/Button.js";
@@ -26,15 +28,16 @@ import { nameOf } from "../window/sessions.js";
 import { Card } from "./Card.js";
 import { type LandingLine, linesOf, pushWords } from "./landing-words.js";
 import { startedBy } from "./overview-words.js";
+import { PerFolder } from "./PerFolder.js";
 import "./rules.css";
 import "./landing.css";
 
-/** The order now and after each change, or why it can't be read; null for neither yet. */
-function useLanding(source: MoonVaneBridge["landing"], id: string) {
-  const [landing, setLanding] = useState<Landing | null>(null);
+/** The order of each repository, now and after each change, or why none can be read; empty for neither yet. */
+function useLandings(source: MoonVaneBridge["landing"], id: string) {
+  const [landings, setLandings] = useState<Landing[]>([]);
   const [unread, setUnread] = useState<string | null>(null);
-  useEffect(() => source.on(id, setLanding, (err) => setUnread(errorText(err))), [source, id]);
-  return { landing, unread };
+  useEffect(() => source.on(id, setLandings, (err) => setUnread(errorText(err))), [source, id]);
+  return { landings, unread };
 }
 
 function failedWords({ session, toPush, toOpen }: LandingLine): string {
@@ -92,10 +95,12 @@ function Row(props: {
 function Push(props: {
   landing: Landing;
   lines: readonly LandingLine[];
+  /** `⌘↵` presses it. */
+  keys: boolean;
   onPush: (landing: Landing) => Promise<void>;
   children: ReactNode;
 }) {
-  const { landing, lines, onPush, children } = props;
+  const { landing, lines, keys, onPush, children } = props;
   const [problem, setProblem] = useState<string | null>(null);
   /** From your press until main is done with it. */
   const [pressed, setPressed] = useState(false);
@@ -113,7 +118,7 @@ function Push(props: {
       .catch((err: unknown) => setProblem(errorText(err)))
       .finally(() => setPressed(false));
   };
-  useAnswerKey(can, isMac(), push);
+  useAnswerKey(can && keys, isMac(), push);
   return (
     <>
       {problem && <Problem title="Nothing was pushed.">{problem}</Problem>}
@@ -121,7 +126,7 @@ function Push(props: {
         {pushWords(landing, lines, Date.now())}
       </p>
       <div className="kd-surf-hstack">
-        <Button variant="primary" kbd={modKey(isMac(), "↵")} disabled={!can} onClick={push}>
+        <Button variant="primary" {...(keys ? { kbd: modKey(isMac(), "↵") } : {})} disabled={!can} onClick={push}>
           Push in this order
         </Button>
         {children}
@@ -132,13 +137,17 @@ function Push(props: {
 }
 
 function Order(props: {
+  title: string;
+  note?: string;
   landing: Landing;
   lines: readonly LandingLine[];
+  /** `J`, `K` and `⌘↵` act here. */
+  keys: boolean;
   onPush: (landing: Landing) => Promise<void>;
   onMove: (session: string, by: 1 | -1) => Promise<void>;
   onOpen: (session: string) => void;
 }) {
-  const { landing, lines, onPush, onMove, onOpen } = props;
+  const { title, note, landing, lines, keys, onPush, onMove, onOpen } = props;
   const card = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<string | null>(null);
   /** The session you moved last, until its row stands in its new place. */
@@ -176,12 +185,12 @@ function Order(props: {
   act.current = move;
   const down = useCallback(() => act.current(1), []);
   const up = useCallback(() => act.current(-1), []);
-  useSingleKey(true, "j", down);
-  useSingleKey(true, "k", up);
+  useSingleKey(keys, "j", down);
+  useSingleKey(keys, "k", up);
   return (
     <>
       <div ref={card}>
-        <Card title="Order">
+        <Card title={title} {...(note === undefined ? {} : { note })}>
           {lines.map((line, i) => {
             const { id } = line.session.info;
             return (
@@ -198,11 +207,11 @@ function Order(props: {
         </Card>
       </div>
       {problem && <Problem title="Couldn't move a session.">{problem}</Problem>}
-      <Push {...{ landing, lines, onPush }}>
-        <Button variant="secondary" kbd="J" disabled={!can(1)} onClick={down}>
+      <Push {...{ landing, lines, keys, onPush }}>
+        <Button variant="secondary" {...(keys ? { kbd: "J" } : {})} disabled={!can(1)} onClick={down}>
           Move down
         </Button>
-        <Button variant="secondary" kbd="K" disabled={!can(-1)} onClick={up}>
+        <Button variant="secondary" {...(keys ? { kbd: "K" } : {})} disabled={!can(-1)} onClick={up}>
           Move up
         </Button>
         <span className="kd-sr-only" role="status">
@@ -213,41 +222,79 @@ function Order(props: {
   );
 }
 
+/** What stands for one repository: its order, or why there is none. */
+function Repository(props: {
+  coordinator: SessionInfo;
+  sessions: readonly SessionSnapshot[];
+  source: MoonVaneBridge["landing"];
+  landing: Landing | undefined;
+  /** None could be read, which the page says. */
+  unread: boolean;
+  /** Its name, where there are others. */
+  name: string | null;
+  keys: boolean;
+  onOpen: (session: string) => void;
+}) {
+  const { coordinator, sessions, source, landing, unread, name, keys, onOpen } = props;
+  const lines = landing ? linesOf(landing, sessions) : [];
+  const title = name === null ? "Order" : `Order for ${name}`;
+  return (
+    <>
+      {landing?.problem !== undefined && <Problem title="Couldn't tell how they merge.">{landing.problem}</Problem>}
+      {landing && lines.length > 0 ? (
+        <Order
+          {...{ title, landing, lines, keys, onOpen }}
+          {...(name === null ? {} : { note: landing.yours ? "your order" : "from the merge forecast" })}
+          onPush={(shown) => source.push(coordinator.id, shownIn(shown))}
+          onMove={(session, by) => source.move(coordinator.id, session, by)}
+        />
+      ) : (
+        !unread && <p role="status">Working out the order {name === null ? "" : `for ${name} `}from git.</p>
+      )}
+    </>
+  );
+}
+
+function subtitleOf(landings: readonly Landing[], folders: readonly string[]): string {
+  if (folders.length > 1) return "One order per repository, each pushed by itself";
+  return landings[0]?.yours ? "The order to push in, your order" : "The order to push in, from the merge forecast";
+}
+
 export function LandingPage(props: {
-  /** The coordinator's session. */
-  id: string;
+  coordinator: SessionInfo;
   sessions: readonly SessionSnapshot[];
   source: MoonVaneBridge["landing"];
   /** Shows a session. */
   onOpen: (session: string) => void;
 }) {
-  const { id, sessions, source, onOpen } = props;
-  const { landing, unread } = useLanding(source, id);
-  const members = startedBy(sessions, id);
-  const lines = landing ? linesOf(landing, sessions) : [];
+  const { coordinator, sessions, source, onOpen } = props;
+  const { landings, unread } = useLandings(source, coordinator.id);
+  const members = startedBy(sessions, coordinator.id);
+  const folders = foldersOf(coordinator);
+  // One where no session started has nothing to land, and main has no row for one that waits in the queue.
+  const landing = folders.filter((folder) =>
+    members.some((s) => s.info.state !== "queued" && startedInOf(s.info, coordinator) === folder),
+  );
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a tab's page takes focus, so the keys scroll it.
     <div className="kd-coordinator-page" role="tabpanel" aria-label="Landing" tabIndex={0}>
       <div className="kd-surf">
         <header>
           <h2 className="kd-surf-title">Landing</h2>
-          <p className="kd-surf-meta">
-            {landing?.yours ? "The order to push in, your order" : "The order to push in, from the merge forecast"}
-          </p>
+          <p className="kd-surf-meta">{subtitleOf(landings, folders)}</p>
         </header>
         {unread !== null && <Problem title="Couldn't read the order.">{unread}</Problem>}
-        {landing?.problem !== undefined && <Problem title="Couldn't tell how they merge.">{landing.problem}</Problem>}
-        {members.length === 0 ? (
-          <Empty icon="list">Nothing to land yet. No session has started.</Empty>
-        ) : landing && lines.length > 0 ? (
-          <Order
-            {...{ landing, lines, onOpen }}
-            onPush={(shown) => source.push(id, shownIn(shown))}
-            onMove={(session, by) => source.move(id, session, by)}
-          />
-        ) : (
-          unread === null && <p role="status">Working out the order from git.</p>
-        )}
+        {landing.length === 0 && <Empty icon="list">Nothing to land yet. No session has started.</Empty>}
+        <PerFolder folders={landing}>
+          {({ folder, name, keys }) => (
+            <Repository
+              {...{ coordinator, sessions, source, keys, onOpen }}
+              landing={landings.find((l) => l.folder === folder)}
+              unread={unread !== null}
+              name={folders.length === 1 ? null : name}
+            />
+          )}
+        </PerFolder>
       </div>
     </div>
   );

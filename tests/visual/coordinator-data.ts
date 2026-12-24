@@ -75,7 +75,7 @@ export const beforeCoordinator: BridgeData = {
 };
 
 /** What shop-web's folder says to the strip over its coordinator. */
-const worksIn = { branch: "main", remote: "Azure DevOps" };
+const worksIn = [{ branch: "main", remote: "Azure DevOps" }];
 
 /** The coordinator's settings, as the overview's last card says them. */
 function coordinating() {
@@ -294,22 +294,37 @@ export function queuedSessions(): BridgeData {
 }
 
 const proposal: ProposalCard = {
-  ...{ id: "proposal", kind: "proposal", folder: WEB, mode: null, model: null },
+  ...{ id: "proposal", kind: "proposal", mode: null, model: null },
   sessions: [
     {
-      ...{ name: "#4211 Date filter", brief: "Fix the date filter on the report list, with a test." },
+      ...{ folder: WEB, name: "#4211 Date filter", brief: "Fix the date filter on the report list, with a test." },
       ...{ owns: "reports/filters", branch: "lanes/4211-date-filter" },
     },
     {
-      ...{ name: "#4215 Report export", brief: "Add a PDF export to the report list." },
+      ...{ folder: WEB, name: "#4215 Report export", brief: "Add a PDF export to the report list." },
       ...{ owns: "reports/export · may read reports/list", branch: "lanes/4215-report-export" },
     },
     {
+      folder: WEB,
       ...{ name: "#4220 Dependency upgrade", brief: "Upgrade the dependencies the work item names. Tests must pass." },
       ...{ owns: "the manifest and the lockfile", branch: "lanes/4220-upgrades" },
     },
   ],
 };
+
+/** The same three, with #4215 in a second repository (board CO-two). */
+export function twoRepositories(): BridgeData {
+  const before = briefedSessions();
+  return {
+    ...before,
+    sessions: before.sessions.map((s) => ({
+      ...s,
+      ...(s.coordinator ? { folders: [API] } : {}),
+      ...(s.title?.startsWith("#4215") ? { startedIn: API } : {}),
+    })),
+    worksIn: [...worksIn, { branch: "main", remote: "GitHub" }],
+  };
+}
 
 /** The coordinator proposes its first three sessions, which wait for Start (board CO-proposes). */
 export function proposesSessions(): BridgeData {
@@ -1054,7 +1069,7 @@ function mayDecide(): Rules {
       { ...{ id: "w2", quote: "A new lockfile is fine", saidAt }, used: 1, takenBack: true },
     ],
     standing: ["Go on after a restart", "Fix a failed build on my branches"].map((text) => ({
-      ...{ id: text, text },
+      ...{ id: text, folder: WEB, text },
       usedAt: [],
     })),
   };
@@ -1114,7 +1129,7 @@ export function itsNotes(): BridgeData {
     { name: "Build and install", notes: [lockfile] },
     { name: "Reports", notes: [minutes] },
   ];
-  return { ...decidedAlone(), notes: { "2": { subjects, unread: [] } } };
+  return { ...decidedAlone(), notes: { "2": [{ folder: WEB, subjects, unread: [] }] } };
 }
 
 /** You took back what #4220 was told, after it had made a commit on it (boards CO-taken-back and CO-session-taken-back). */
@@ -1249,15 +1264,18 @@ export function allFourDone(): BridgeData {
       ],
     },
     landing: {
-      "2": {
-        ...{ onto: "main", to: "https://dev.azure.com/shop/shop/_git/shop-web", pulls: true, yours: false },
-        rows: [
-          row("5", "lanes/4220-upgrades", { is: "clean", after: [] }),
-          row("3", "lanes/4211-date-filter", { is: "clean", after: ["5"] }),
-          row("4", "lanes/4215-report-export", { is: "built-on", on: ["3"] }),
-          row("6", "lanes/build-1223.4", { is: "anywhere", only: "ci" }),
-        ],
-      },
+      "2": [
+        {
+          folder: WEB,
+          ...{ onto: "main", to: "https://dev.azure.com/shop/shop/_git/shop-web", pulls: true, yours: false },
+          rows: [
+            row("5", "lanes/4220-upgrades", { is: "clean", after: [] }),
+            row("3", "lanes/4211-date-filter", { is: "clean", after: ["5"] }),
+            row("4", "lanes/4215-report-export", { is: "built-on", on: ["3"] }),
+            row("6", "lanes/build-1223.4", { is: "anywhere", only: "ci" }),
+          ],
+        },
+      ],
     },
     sessions: [
       ...(first ? [{ ...first, link: own, tokens: 71_000, wakes: 26 }] : []),
@@ -1284,7 +1302,7 @@ export function allFourDone(): BridgeData {
 /** The same once you pressed Push in this order at 09:14 (board CO-landed). */
 export function allFourLanded(): BridgeData {
   const done = allFourDone();
-  const order = done.landing?.["2"];
+  const order = done.landing?.["2"]?.[0];
   if (!order) throw new Error("The four have no order");
   const landed = (row: LandingRow, i: number): LandingRow => {
     const at = clockAt(9, 14) + i;
@@ -1297,7 +1315,7 @@ export function allFourLanded(): BridgeData {
   });
   return {
     ...done,
-    landing: { "2": { ...order, rows: order.rows.map(landed) } },
+    landing: { "2": [{ ...order, rows: order.rows.map(landed) }] },
     sessions: done.sessions.map((s) => (s.startedBy === "2" ? isPushed(s) : s)),
   };
 }
