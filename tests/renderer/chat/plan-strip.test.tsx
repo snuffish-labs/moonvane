@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlanStrip } from "../../../src/renderer/chat/PlanStrip.js";
 
@@ -106,7 +106,7 @@ describe("PlanStrip", () => {
     expect(screen.queryByRole("meter")).toBeNull();
   });
 
-  it("names the plan file and marks the done phases and this session's", () => {
+  it("says where the session is in its plan, with a ring per phase and this session's marked", () => {
     const plan = {
       file: "docs/plan.md",
       path: "/Users/me/work/shop-web/docs/plan.md",
@@ -120,7 +120,7 @@ describe("PlanStrip", () => {
       handoffs: [],
       error: null,
     };
-    render(
+    const { container } = render(
       <PlanStrip
         starting={false}
         warnAt={null}
@@ -132,14 +132,33 @@ describe("PlanStrip", () => {
         onPane={vi.fn()}
       />,
     );
-    expect(screen.getByRole("region", { name: "Plan" }).textContent).toMatch(/^Plan docs\/plan\.md/);
-    const phases = within(screen.getByRole("list", { name: "Phases" })).getAllByRole("listitem");
-    expect(phases.map((p) => p.textContent)).toEqual(["✓ done, 1Map the cart", "2Payment service", "3Checkout UI"]);
-    expect(phases.map((p) => p.getAttribute("aria-current"))).toEqual([null, "step", null]);
-    expect(phases[0]?.hasAttribute("data-done")).toBe(true);
+    const button = screen.getByRole("button", { name: "Checkout rewrite Phase 2/3 · Payment service" });
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    const rings = [...container.querySelectorAll(".kd-plan-ring")];
+    expect(rings.map((r) => r.querySelector("svg")?.getAttribute("data-state"))).toEqual(["done", "idle", "idle"]);
+    expect(rings.map((r) => r.hasAttribute("data-current"))).toEqual([false, true, false]);
   });
 
-  it("says why the plan file can't be read, keeping the phases it read last", () => {
+  it("has no rings for a plan too long for them, and still says which phase it is on", () => {
+    const phases = Array.from({ length: 13 }, (_, i) => ({ number: i + 1, name: `Part ${i + 1}`, done: i < 11 }));
+    const plan = { file: "plan.md", path: "/plan.md", title: "Long", phases, current: 12, handoffs: [], error: null };
+    const { container } = render(
+      <PlanStrip
+        starting={false}
+        warnAt={null}
+        mac
+        plan={plan}
+        onHandOff={vi.fn()}
+        context={null}
+        pane
+        onPane={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Long Phase 12/13 · Part 12" })).toBeTruthy();
+    expect(container.querySelector(".kd-ring")).toBeNull();
+  });
+
+  it("says why the plan file can't be read, keeping what it read last", () => {
     const plan = {
       file: "plan.md",
       path: "/Users/me/work/shop-web/plan.md",
@@ -162,10 +181,10 @@ describe("PlanStrip", () => {
       />,
     );
     expect(screen.getByText(/^Can't read the plan: The plan has no phases/)).toBeTruthy();
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "plan.md Phase 1/1 · Map the cart" })).toBeTruthy();
   });
 
-  it("shows or hides the Plan pane from the plan file's button", () => {
+  it("shows or hides the Plan pane from the plan's button", () => {
     const onPane = vi.fn();
     const plan = {
       file: "docs/plan.md",
@@ -188,7 +207,7 @@ describe("PlanStrip", () => {
         onPane={onPane}
       />,
     );
-    const button = screen.getByRole("button", { name: "Plan docs/plan.md" });
+    const button = screen.getByRole("button", { name: "docs/plan.md Phase 1" });
     expect(button.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(button);
     expect(onPane).toHaveBeenCalledTimes(1);

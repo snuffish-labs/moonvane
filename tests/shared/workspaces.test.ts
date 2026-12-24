@@ -5,6 +5,7 @@ import {
   dividers,
   even,
   fromSaved,
+  join,
   type Layout,
   move,
   onScreenWith,
@@ -56,6 +57,15 @@ describe("workspaces", () => {
     const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "left" }, newId);
     const row = split[0]?.id as string;
     expect(draw(move(split, "c", { row }, newId))).toEqual(["([b c*] | [a*]) @c"]);
+  });
+
+  it("puts a session beside another as a tab, and the row goes on showing what it did", () => {
+    const { newId, rows } = start("a", "b", "c", "d");
+    const split = move(rows, "b", { pane: paneOf(rows, "a"), zone: "right" }, newId);
+    expect(draw(split)).toEqual(["([a*] | [b*]) @b", "[c*] @c", "[d*] @d"]);
+    const joined = join(split, "c", "a", newId);
+    expect(draw(joined)).toEqual(["([a* c] | [b*]) @b", "[d*] @d"]);
+    expect(join(joined, "d", "gone", newId)).toEqual(joined);
   });
 
   it("closes the pane a session leaves empty, and the split gives way to the other side", () => {

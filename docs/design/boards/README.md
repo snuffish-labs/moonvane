@@ -26,6 +26,10 @@ The `PN-*` boards come from [the *Phase plans from scratch* canvas](https://clau
 1440×900 in both themes: `PN-menu` is home's, `PN-run-here` the *Run a phase* dialog over a session, and
 `PN-running-here` that session once it runs the phase.
 
+`I-Plan` is the plan strip and the Plan pane as they are now, drawn by hand on 2026-12-23 over the window around them, at
+1440×900 in both themes ([#1406](https://github.com/snuffish-labs/moonvane/issues/1406)). It wins over the strip and the
+pane on `I-Phase`, `I-Handoff`, `I-Next`, `CT-phase` and `PN-running-here`, which are older; the rest of those boards holds.
+
 `AW-asked` is board *5A* of the [While you're away canvas](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp), at 440×396 and
 twice the pixels: a sketch of the group alone, so the build beside it is the whole window.
 
