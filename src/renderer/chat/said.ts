@@ -12,8 +12,12 @@ export const saidBy = (m: UIMessage): SaidBy | undefined => m.metadata?.[SAID_FL
 
 export const writerName = (by: SaidBy): string => (by.who === "coordinator" ? "Coordinator" : "MoonVane");
 
-/** `Coordinator · brief`, `MoonVane woke it`; `MoonVane` alone where `againWords` say the rest. */
+/**
+ * `Coordinator · brief`, `MoonVane woke it`; `MoonVane` alone where `againWords` say the rest. A message you took back
+ * was the coordinator's, though MoonVane says so.
+ */
 export function signature(by: SaidBy): string {
+  if (by.takenBack !== undefined) return `Coordinator · taken back at ${clockTime(by.takenBack, Date.now())}`;
   if (by.wake) return "MoonVane woke it";
   return by.again ? writerName(by) : `${writerName(by)} · ${by.label}`;
 }

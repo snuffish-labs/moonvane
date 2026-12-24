@@ -9,6 +9,7 @@ import {
   proposedMsgOf,
   sayMsgOf,
   startedMsgOf,
+  unsayMsgOf,
 } from "../src/protocol.js";
 
 describe("protocol edge parsers", () => {
@@ -196,6 +197,24 @@ describe("protocol edge parsers", () => {
     ]) {
       expect(sayMsgOf(bad)).toBeNull();
     }
+  });
+
+  it("parses what takes a message back, and what a host says of the messages it was sent", () => {
+    const by = { who: "moonvane", label: "taken back", takenBack: 5 };
+    const say = { type: "say", text: "It no longer stands.", by, id: "d1-back" };
+    expect(sayMsgOf({ ...say, extra: 1 })).toEqual(say);
+    const unsay = { type: "unsay", id: "d1", instead: say };
+    expect(unsayMsgOf({ ...unsay, extra: 1 })).toEqual(unsay);
+    for (const bad of [
+      { ...unsay, id: undefined },
+      { ...unsay, instead: "It no longer stands." },
+      { ...unsay, instead: { ...say, id: 1 } },
+      { ...unsay, instead: { ...say, by: { ...by, takenBack: "12:12" } } },
+    ])
+      expect(unsayMsgOf(bad)).toBeNull();
+    for (const told of [{ type: "said" }, { type: "said", id: "d1" }, { type: "withdrawn", id: "d1" }])
+      expect(hostMsgOf({ ...told, extra: 1 })).toEqual(told);
+    expect(hostMsgOf({ type: "withdrawn" })).toBeNull();
   });
 
   it("parses AnswerMsg and drops extra fields or wrong shapes", () => {

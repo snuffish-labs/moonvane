@@ -102,13 +102,15 @@ MoonVane looks for `docs/plan.md`, `plan.md` and the files in `docs/plans/`, in 
 
 ## Follow it
 
-The plan strip across the top of the session shows **PLAN** with the file, then a chip per phase: done ones ticked,
-this session's outlined. The chips follow the file, so a box Claude ticks shows at once.
+The plan strip across the top of the session says where it is in the plan: the plan's name, a ring per phase, ticked
+once it is done, and the phase this session runs, such as **Phase 2/5 · Payment service**. It follows the file, so a box
+Claude ticks shows at once.
 
-Press **PLAN docs/plan.md** to show or hide the **Plan pane** beside the chat. It lists each phase: this session's
-with the tokens its context holds, then Done, Next or Not started. A phase that wrote a handoff shows the tokens it used
-and a link, **Handoff 1 → 2**, that opens the handoff to read; right-click the row for **Open handoff**. **Screens** hides the pane; **Review** opens the
-Review tab; **Maximize** gives the phases the whole session until **Restore** or Esc.
+Press it to show or hide the **Plan pane** beside the chat. It names the plan file and lists each phase as Done, Under
+way, Handed off, Next or Not started; this session's row is filled and has the tokens its context holds. A phase that
+wrote a handoff shows the tokens it used and a link, **Handoff 1 → 2**, that opens the handoff to read; right-click the
+row for **Open handoff**. **Hide plan** hides the pane; **Maximize** gives the phases the whole session until **Restore**
+or Esc.
 
 ## When a phase is done
 
@@ -140,7 +142,12 @@ compact?** in Needs you. **Hand off** opens the handoff sheet; **Compact** lets 
 goes on meanwhile, the next automatic compact always runs, and a `/compact` you send is never held. If the
 conversation can't go on without compacting, Claude Code compacts it anyway, and the question closes.
 
-The plan's last phase has nothing after it, so it keeps only the card. If writing the handoff fails, the status bar
+After the last phase there is nothing to hand off to, so none of that happens. The card says the plan is done instead,
+such as **Checkout rewrite is done**: **Review the changes** (⌘↵) opens the Review tab on everything the branch changed,
+and **Close** puts the card away. Add a phase to the plan file, or
+open a box again, and the ordinary card comes back.
+
+If writing the handoff fails, the status bar
 says why and the card can still write it; if the handoff was written but the next phase couldn't start, the sheet
 opens on it so you can start it from there.
 

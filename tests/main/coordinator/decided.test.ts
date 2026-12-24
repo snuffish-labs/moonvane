@@ -51,7 +51,7 @@ const wait = (ms: number) => vi.setSystemTime(Date.now() + ms);
 async function launch() {
   const processes = new Map<string, FakeProcess>();
   const failed = vi.fn();
-  const words = new Words(join(root, "coordinators.json"), failed);
+  const words = new Words(join(root, "coordinators.json"), failed, () => queueMicrotask(count));
   words.load();
   const store = new WorkspaceStore({
     ...{ file: join(root, "open-sessions.json"), onChange: () => undefined, onSaveError: failed },

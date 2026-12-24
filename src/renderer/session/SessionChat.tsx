@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { ChatColumn, type ChatColumnProps } from "../chat/ChatColumn.js";
 import { coordinatorStopped } from "../chat/Stopped.js";
+import { saidBy } from "../chat/said.js";
+import type { TurnWords } from "../chat/TurnState.js";
 import { clockTime } from "../clock.js";
 import { errorText } from "../window/actions.js";
 import { counted } from "../window/sessions.js";
@@ -127,7 +129,13 @@ export function useStopped(views: StoppableViews, id: string, chat: ChatColumnPr
   };
 }
 
+/** How a session stands that was told a message of its coordinator's no longer stands: it does nothing more on it. */
+const waitsForWord = (): TurnWords => ({ ring: "idle", title: "Waiting", detail: "for a word from you" });
+
 /** An ordinary session's chat. */
 export function SessionChat({ views, id, ...chat }: ChatColumnProps & { views: StoppableViews; id: string }) {
-  return <ChatColumn {...useStopped(views, id, chat)} />;
+  // What you write while Claude is told so goes into that turn.
+  const newest = chat.messages.findLast((m) => m.role === "user");
+  const takenBack = newest && saidBy(newest)?.takenBack !== undefined;
+  return <ChatColumn {...useStopped(views, id, chat)} rest={takenBack ? waitsForWord : undefined} />;
 }

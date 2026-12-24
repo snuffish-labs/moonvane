@@ -25,6 +25,9 @@ sending to the page, which listens with `on`.
 | `session:see-push` | ask | `seePush(id)` | Says a review session was opened, so the push that waited for that leaves Needs you. |
 | `session:look` | ask | `look(id)` | Says which session the page shows while it has the focus, or null for none; main counts what changes in a session's folder from when you stop looking at it ([decision 0066](../decisions/0066-looked-at-a-session.md)). |
 | `session:works-in` | ask | `worksIn(id)` | Where a coordinator works, for the strip over its view: its folder's branch, and what kind of place `origin` is (Azure DevOps, GitHub, else its host's name). |
+| `coordinator:decided` | ask | `decided(fn, onError)` | What each coordinator sent its sessions without asking you, once, as `fn` subscribes: by the coordinator's link, oldest first, with your word and how a Take back went ([decision 0078](../decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
+| `coordinator:decided-changed` | push | `decided(fn, onError)` | The same again after each change. |
+| `coordinator:take-back` | ask | `takeBack(decision)` | Takes one of those back. Only the window may ask it; no coordinator has a tool for it. |
 | `session:folder` | ask | `folderOf(id)` | What an empty session shows of its folder: the branch, the uncommitted files, how many earlier sessions it has (not the archived ones or those open now), the last one's result and how it ended, and why git or the sessions couldn't be read. |
 | `workspaces:list` | ask | `workspaces.on(fn)` | The sidebar's workspaces, once, as `fn` subscribes ([decision 0026](../decisions/0026-workspaces.md)). |
 | `workspaces:changed` | push | `workspaces.on(fn)` | The workspaces again after each change. |

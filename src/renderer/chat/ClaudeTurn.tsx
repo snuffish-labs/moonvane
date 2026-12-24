@@ -97,10 +97,12 @@ interface ClaudeTurnProps {
   result: string | null;
   /** How the turn ended, and what broke it. */
   info?: TurnInfo | null;
+  /** What a coordinator decided without you in it stands under it. */
+  listed?: boolean;
 }
 
 function sameTurn(prev: ClaudeTurnProps, next: ClaudeTurnProps): boolean {
-  if (prev.live !== next.live || prev.result !== next.result) return false;
+  if (prev.live !== next.live || prev.result !== next.result || prev.listed !== next.listed) return false;
   if (prev.info?.end !== next.info?.end || prev.info?.error !== next.info?.error) return false;
   if (prev.messages.length !== next.messages.length) return false;
   return prev.messages.every(
@@ -115,7 +117,7 @@ export const ClaudeTurn = memo(function ClaudeTurn(props: ClaudeTurnProps) {
   const { messages, results, live, result } = props;
   const { end, error } = props.info ?? {};
   const [open, setOpen] = useState(false);
-  const { steps, shown } = turnParts(messages, error);
+  const { steps, shown } = turnParts(messages, error, props.listed);
   const outputs = toolOutputs(messages);
   const status = (call: ToolCall) => {
     const now = toolStatus(call, results, live);

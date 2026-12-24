@@ -131,7 +131,11 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "E", name: "Edit the briefs a coordinator proposes" },
         { keys: modKey(mac, "↵"), name: "Start the sessions a coordinator proposes" },
         { keys: "R", name: "Start a session that stopped again" },
-        { keys: "↵", name: "Open the session that stopped, under a coordinator's turn" },
+        {
+          keys: "↵",
+          name: "Open the session that stopped, or whose message you took back, under a coordinator's turn",
+        },
+        { keys: "U", name: "Take back what a coordinator decided last without you" },
         ...of(SESSION_GROUPS),
       ],
     },
@@ -170,6 +174,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           keys: modKey(mac, "P"),
           name: "Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:)",
         },
+        { keys: "/", name: "Filter the files, in Files; ↓ goes into the list, ↵ to the first match, Esc clears" },
         {
           keys: modKey(mac, "L"),
           name: "Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more",

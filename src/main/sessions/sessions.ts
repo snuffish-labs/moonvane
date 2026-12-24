@@ -87,7 +87,7 @@ export type OpenSession = {
 export type SinceLooked = { added: number; removed: number; turns: number; at: number };
 
 /** What a coordinator decided since you last looked at its conversation: how many messages it sent, and when the last one went. */
-export type Decided = { count: number; at: number };
+export type QuietCount = { count: number; at: number };
 
 /**
  * What a session's folder would conflict with if the two were merged now (plan AW4), and the files it would conflict
@@ -166,7 +166,7 @@ export type SessionInfo = {
   /** What a coordinator knows it by (`linkOf`), kept across launches as `id` isn't; absent while none was told of it. */
   link?: string;
   /** What a coordinator decided without you since you last looked at its conversation; absent for nothing. */
-  decided?: Decided;
+  decided?: QuietCount;
   /** The branch in its folder, on a session a coordinator started; absent until it is read, and on a detached HEAD. */
   branch?: Branch;
 };
@@ -358,9 +358,12 @@ export class Sessions {
     return true;
   }
 
-  /** Has Claude take a turn in a running session on what `by` wrote, after the one that runs; false when it isn't running. */
-  say(id: string, text: string, by: SaidBy): boolean {
-    return this.send(id, { type: "say", text, by });
+  /**
+   * Has Claude take a turn in a running session on what `by` wrote, after the one that runs; false when it isn't running.
+   * The session says that Claude got it with `as`, and by that it can be taken back.
+   */
+  say(id: string, text: string, by: SaidBy, as?: string): boolean {
+    return this.send(id, { type: "say", text, by, ...(as === undefined ? {} : { id: as }) });
   }
 
   /** Hands a window tab port to a running session's host; false when the session is absent or not running. */
@@ -893,7 +896,7 @@ export class Sessions {
   }
 
   /** Counts anew what each coordinator decided, by its link, since you last looked at its conversation. */
-  countDecided(decidedSince: (coordinator: string, at: number) => Decided | null): void {
+  countDecided(decidedSince: (coordinator: string, at: number) => QuietCount | null): void {
     let changed = false;
     for (const entry of this.entries.values()) {
       const { decided: before, ...info } = entry.info;

@@ -58,7 +58,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
 
-- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`); core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, and send them a message of its own only under a word of yours. [Sessions](#sessions)
+- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/take-back.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, and take one back when you say so. [Sessions](#sessions)
 
 - **Workspaces.** `src/shared/workspaces.ts`, `src/main/windows/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
 
@@ -226,6 +226,36 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
 - After a rewind the coordinator's host posts `rewound` with your messages that are still in the conversation, read from
   the stored one, since the chat holds only its newest part. The others go, with the words from them.
 
+**Taking back a message.** `Coordinators.takeBack` runs only for the window's `coordinator:take-back`. `CoordinateCall` has
+no such call, so no coordinator reaches it. It ends the decision's word and writes that you took it back (`back`)
+before anything is said, so a quit at any point leaves something to go on from.
+
+- The message went to the session's host with the decision's id. The host answers `said` with that id when Claude gets it,
+  which main keeps with the session's turns so far (`got`).
+
+- Main posts `unsay` with that id and what to say `instead`. The host alone knows whether the message still waits, so it
+  decides in one go: it drops a waiting one and answers `withdrawn`, or it queues the other text as any `say`. `told` goes
+  from `waits` to `never` or `told` by its answer.
+
+- On a session's `ready` main sends each `unsay` that still `waits` again, in place of `Wakes`' message to a session you
+  started again, which would have it go on. A message Claude hadn't got by then went with the earlier process, so it is
+  `never`. Of a decision from before main kept `got`, that isn't known, so its session is told.
+
+- A host that is being stopped hands Claude nothing more (`SessionHub.sayNoMore`), so `said` never names a message that
+  only a closing Claude Code got.
+
+- When the coordinator is archived, what a session is still to be told stays until it is, or until the session closes.
+
+- `doneSince` (`src/main/coordinator/take-back.ts`) counts the commits on the session's branch from after `got`, by their
+  commit time and along the first parent, and the files not committed. It runs when you press and again when the session
+  is told. When git can't be read, `since` is null, and the notice says so.
+
+- `Wakes.tookBack` holds a fact for the coordinator. `heard` is set once the coordinator had a turn on it, and until then each
+  `ready` of the coordinator holds it again, so this fact alone outlives a quit.
+
+The window reads every coordinator's decisions through `coordinator:decided`. `Decided.tsx` draws those whose id a turn's
+`message_session` results name, so a turn you rewound takes its list with it.
+
 **Wakes.** `Wakes` (`src/main/coordinator/wakes.ts`) tells a coordinator what happened in the sessions it started
 ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and
 Needs you, and each process that ended, and holds a fact for:
@@ -253,7 +283,7 @@ session as a `session:<link>` link. They wait longer while the coordinator isn't
 its last wake hasn't had its turn or a card of its own waits, so at most one wake is on its way. The host posts `said` when Claude gets
 it; when the process ends before that, the facts are held again. A wake lists at most 50 facts. Beyond that its last line
 counts the turn ends a later one of the same session replaced, then the oldest other facts. Facts live in memory, so a
-quit drops those not told. A new kind of fact is one more
+quit drops those not told, except what you took back. A new kind of fact is one more
 call of `Wakes`' `#note`.
 
 The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, and how many more there are.
@@ -292,18 +322,20 @@ The tools, the wakes and the links in the coordinator's answers name a session b
 list with lines that begin with one into rows with the sessions' rings. Any other chat drops the address.
 
 **A coordinator's chat between turns.** `CoordinatorChat.tsx` follows Needs you's queue for the cards of the coordinator's
-sessions and gives the chat two things: how its newest turn stands while none runs (`rest`), and what MoonVane draws under
-that turn (`under`). The latter is `UnderTurn.tsx`, the one place for anything of MoonVane's under a coordinator's turn. From
-the top: what the turn did, a notice, then the actions for what waits and for a session that stopped, or else the caption.
+sessions and gives the chat three things: how its newest turn stands while none runs (`rest`), what each turn decided without you
+(`did`, drawn by `Decided.tsx`, an opened older turn's too), and what MoonVane draws under the newest one (`under`). The
+last is `UnderTurn.tsx`: the actions for what waits and for a session that stopped, or else the caption, which a turn that
+decided something doesn't have.
 
 **What MoonVane says.** `Sessions.say` posts a `say` with the text and who it is by, and `SessionHub.say` starts a turn on
 it as the user's own message would, but tells main of no `sent`
 ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). It waits until no turn or `! <cmd>` runs.
 Claude gets it under a line that names who wrote it, with `client_composed`, so nothing in it runs as a command or
 attaches a file. Core's `said.ts` keeps who wrote it by message id in `~/.moonvane/said.jsonl`, and `history.ts` reads
-that back when the session is opened again. Main sends four kinds: the briefs of a coordinator's sessions, a
-coordinator's wakes, what a coordinator writes to a session, whose `SaidBy` has your `word`, and one message to a
-coordinator's session that you started again.
+that back when the session is opened again. Main sends five kinds: the briefs of a coordinator's sessions, a
+coordinator's wakes, what a coordinator writes to a session, whose `SaidBy` has your `word`, that such a message no longer
+stands, whose `SaidBy` has when you took it back (`takenBack`), and one message to a coordinator's session that you started
+again.
 
 **Review sessions.** `pulls.review` asks for the read-only session of a teammate's pull request. `Sessions.review` gives
 the one it has, or lists a new one at once and starts it when `AzureDevOps.review`'s checkout has put the branch in the
@@ -358,7 +390,9 @@ side. Session ids start again at 1 each launch, so `open-sessions.json` names a 
 in the same file's list, written in the same rename; a launch maps each place to the id the session came back under.
 
 **Names.** A session's row is named after its task: main reads its Claude Code title, summary or first prompt
-(core's `sessionTitle`) once the host names the session, and again after each turn. A name the user gave wins.
+(core's `sessionTitle`) once the host names the session, and again after each turn. A session that goes on with a
+conversation is named when it is ready, since its host names it only at the next turn (`SessionNames`,
+`src/main/sessions/session-names.ts`). A name the user gave wins.
 
 **Work left.** `WorkLeft` (`src/main/sessions/work-left.ts`) reads the files not committed and the commits not pushed in
 each session's folder, once for sessions that share one, and `Sessions.noteWorkLeft` puts them on the list for the row.
@@ -570,6 +604,10 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 | Whole session | The session's first snapshot |
 | Branch vs main | The merge base with `origin/HEAD`, `main` or `master` |
 | Not committed | The last commit, or nothing before the first one; the whole repository, as `git status` counts |
+
+The first four, and the row's count, leave out what came in from the main line since that point, such as by a pull:
+core's `workSince` merges main's new commits into the snapshot in git's object store before it diffs, except the
+commits that hold work committed in this folder ([decision 0076](decisions/0076-review-leaves-out-main.md)).
 
 Revert hunk runs `git apply --reverse` for that one hunk on the files, not the index, and fails when the file no
 longer matches. A folder outside git fails only the diff, with git's own message. The git calls are core's
@@ -874,7 +912,8 @@ removes it. A file that is broken or from an older MoonVane, lacking a field the
 each blob it lacks into a git repository in the profile (`pull-blobs`), checked against the id Azure DevOps named, and
 diffs the trees the same way a session's review is diffed. Teammates' threads and each push (iteration) come the same
 way; the push your vote was on comes from `pull-reviews.json`. The class refuses a pull request the inbox doesn't hold,
-and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post.
+and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post. How Files
+lists the files stays there too, as `moonvane.pullFiles` (`src/renderer/pulls/file-order.ts`).
 
 **Comment counts.** Each sync counts a pull request's open threads and how many of yours were answered: resolved, or
 with someone else's word last (`comments` on `Pull`, the package's `comment-counts.ts`). That is one request for each

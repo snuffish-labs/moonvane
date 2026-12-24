@@ -121,7 +121,7 @@ describe("making worktrees", () => {
       expect(left()).toEqual(kept);
     }
     expect(existsSync(root)).toBe(false);
-  });
+  }, 30_000);
 
   /** The second checkout can't write its files, as when a large file's server goes away; `then` runs as it fails. */
   function failSecond(then = "true"): void {
@@ -141,7 +141,7 @@ describe("making worktrees", () => {
 
   it("takes back what it made when git fails on a later one, so the same start works afterwards", async () => {
     failSecond();
-    await expect(make(three())).rejects.toThrow(/^Two: git reset failed in .*a\.big/s);
+    await expect(make(three())).rejects.toThrow(/^Two: git read-tree failed in .*a\.big/s);
     expect(left()).toEqual(NOTHING);
     expect(readdirSync(join(root, readdirSync(root)[0] ?? ""))).toEqual([]);
     expect(await make(three())).toHaveLength(3);
@@ -183,6 +183,22 @@ describe("making worktrees", () => {
       expect(left()).toEqual(NOTHING);
     }
   }, 30_000);
+
+  it("writes the files without the branch's lock, which a git stopped as it takes it would leave behind", async () => {
+    // Someone else holds the lock while the files are written, so a git that wants it fails.
+    const filter = join(top, "lock.sh");
+    writeFileSync(filter, `#!/bin/sh\ntouch "${join(web, ".git", "refs", "heads", "lanes", "1.lock")}"\ncat\n`);
+    chmodSync(filter, 0o755);
+    writeFileSync(join(web, ".gitattributes"), "*.big filter=big\n");
+    writeFileSync(join(web, "a.big"), "big\n");
+    git(web, "add", ".");
+    git(web, "commit", "-q", "-m", "Big");
+    git(web, "config", "filter.big.smudge", filter);
+    const [made] = await make([wanted("One", "lanes/1")]);
+    expect(readFileSync(join(made?.folder ?? "", "a.big"), "utf8")).toBe("big\n");
+    expect(existsSync(join(web, ".git", "refs", "heads", "lanes", "1.lock"))).toBe(true);
+    expect(git(made?.folder ?? "", "status", "--porcelain")).toBe("");
+  });
 
   it("makes one of a repository with a submodule, also when git goes into those by itself", async () => {
     git(web, "-c", "protocol.file.allow=always", "submodule", "add", "-q", repo(join(top, "code", "kit")), "kit");

@@ -23,7 +23,8 @@ import type { Checked } from "../../shared/test-runs.js";
 import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
 import type { SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions/sessions.js";
-import type { Words } from "./words.js";
+import { doneSince, noLongerStands } from "./take-back.js";
+import type { TookBack, Words } from "./words.js";
 import type { Worktrees } from "./worktrees.js";
 
 /** Characters of a session's last answer, and of each text of its last report, `read_session` returns. */
@@ -45,6 +46,10 @@ type CoordinatorsDeps = {
   worktrees: Pick<Worktrees, "make">;
   /** What the user typed to each, the words from it and what was sent under them. */
   words: Words;
+  /** The user took back something a coordinator decided, which it hasn't heard yet. */
+  tookBack: (coordinator: string) => void;
+  /** What session `id` did since it got a message couldn't be read; the window says so too. */
+  failed: (id: string, err: unknown) => void;
 };
 
 /** A session that was started, in the worktree `folder`; or why it didn't run, though its row and worktree are there. */
@@ -99,6 +104,11 @@ function stateOf({ state, stoppedAt }: SessionInfo, working: boolean): SessionNo
   if (state !== "running") return state;
   return working ? "working" : "idle";
 }
+
+const runs = ({ state, stoppedAt }: SessionInfo) => state === "running" && stoppedAt === undefined;
+
+/** What the message that takes decision `id` back goes to its session as. */
+const backOf = (id: string) => `${id}-back`;
 
 const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -221,8 +231,90 @@ export class Coordinators {
     if (!proposal.card.starting) proposal.reply({ error: NOTHING_STARTED });
   }
 
+  /**
+   * The user takes decision `id` back: its word ends, and its session is told that the message no longer stands. Only
+   * the window asks for this, never a coordinator. It is kept first, so after a quit the session is still told, once it
+   * runs again. Again on the same one does nothing.
+   */
+  takeBack(id: string): void {
+    const { words } = this.#deps;
+    const found = words.decision(id);
+    if (!found) throw new Error("MoonVane has no such decision.");
+    const { coordinator, decision } = found;
+    if (decision.back) return;
+    const list = this.#sessions().list();
+    const session = list.find((s) => s.link === decision.session);
+    // It waits in the process it was sent to, and went with that when the process ended.
+    const lost = decision.got === null && !(session && runs(session) && session.startedAt <= decision.at);
+    words.takeBack(id, lost ? "never" : "waits");
+    if (session && !lost) {
+      this.#tellBack(session, (d) => d.id === id);
+      void this.#countSince(session, id);
+    }
+    const by = list.find((s) => s.link === coordinator);
+    if (by) this.#deps.tookBack(by.id);
+  }
+
+  /**
+   * Tells `session`, if it runs, that those of its messages that `which` wants no longer stand. Its host withdraws one
+   * that Claude hasn't got yet.
+   */
+  #tellBack(session: SessionInfo, which: (one: TookBack) => boolean): void {
+    if (!runs(session)) return;
+    for (const { id, text, back } of this.#deps.words.tookBack(which)) {
+      const instead = { type: "say", ...noLongerStands(text, back.at), id: backOf(id) } as const;
+      this.#sessions().send(session.id, { type: "unsay", id, instead });
+    }
+  }
+
+  /** Counts what `session` did since Claude got the message of decision `id`, for as long as that is still to be told. */
+  async #countSince({ id: session, cwd, turns = 0 }: SessionInfo, id: string): Promise<void> {
+    const { words, failed } = this.#deps;
+    const of = () => words.decision(id)?.decision;
+    const { got, back } = of() ?? {};
+    if (got === null) return;
+    if (!got) {
+      words.noteBack(id, { since: null });
+      return;
+    }
+    const since = await doneSince(cwd, got.at).then(
+      (done) => ({ turns: turns - got.turns, ...done }),
+      (err: unknown) => {
+        failed(session, err);
+        return null;
+      },
+    );
+    // It was told meanwhile, and what it did until then is being counted.
+    if (of()?.back?.told === back?.told) words.noteBack(id, { since });
+  }
+
+  /** What session `id`'s host says of the messages it was sent. */
+  #heardOf(id: string, msg: HostMsg): void {
+    const { words } = this.#deps;
+    const session = this.#sessions()
+      .list()
+      .find((s) => s.id === id);
+    if (!session?.link) return;
+    if (msg.type === "ready") {
+      const owed = (d: TookBack) => d.session === session.link && d.back.told === "waits";
+      // What waited in an earlier process went with it.
+      for (const d of words.tookBack((one) => owed(one) && one.got === null)) words.noteBack(d.id, { told: "never" });
+      this.#tellBack(session, owed);
+    }
+    if (msg.type === "withdrawn") words.noteBack(msg.id, { told: "never" });
+    if (msg.type !== "said" || msg.id === undefined) return;
+    const [taken] = words.tookBack((d) => backOf(d.id) === msg.id);
+    if (!taken) {
+      words.got(msg.id, session.turns ?? 0);
+      return;
+    }
+    words.noteBack(taken.id, { told: "told" });
+    void this.#countSince(session, taken.id);
+  }
+
   /** A message from session `id`'s host. What the user typed to a coordinator is all its words can come from. */
   heard(id: string, msg: HostMsg): void {
+    if (["ready", "said", "withdrawn"].includes(msg.type)) this.#heardOf(id, msg);
     if (msg.type !== "sent" && msg.type !== "rewound") return;
     const list = this.#sessions().list();
     if (!list.find((s) => s.id === id)?.coordinator) return;
@@ -237,7 +329,7 @@ export class Coordinators {
     const known = list.flatMap((s): [string, number][] =>
       s.coordinator && s.link !== undefined ? [[s.link, openOf(list, s.id).length]] : [],
     );
-    this.#deps.words.follow(new Map(known));
+    this.#deps.words.follow(new Map(known), new Set(list.flatMap((s) => s.link ?? [])));
   }
 
   /** Answers call `ask` of session `id`, with why when it can't. A proposal's waits for the user, with its card open. */
@@ -403,7 +495,7 @@ export class Coordinators {
     const word = words.good(own, call.word.trim());
     const { id: decision, at } = words.decide(own, { session: call.session, text, summary, word: word.id });
     const by = { who: "coordinator", label: "decided without you", word: word.quote } as const;
-    if (this.#sessions().say(session.id, text, by)) return { decision, at };
+    if (this.#sessions().say(session.id, text, by, decision)) return { decision, at };
     words.undecide(own, decision);
     throw new Error(`${name} isn't running, so it didn't get the message.`);
   }

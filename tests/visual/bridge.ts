@@ -39,6 +39,7 @@ import type { ItemFollow } from "../../src/main/pulls/follows.js";
 import type { SessionFolder, WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { PastAsk, Waiting } from "../../src/shared/cards.js";
+import type { DecidedBy } from "../../src/shared/decided.js";
 import type { MoonVaneBridge, PastSession } from "../../src/shared/ipc.js";
 import type { Settings } from "../../src/shared/settings.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
@@ -110,6 +111,8 @@ export type BridgeData = {
   said?: Record<string, unknown[]>;
   /** Where a coordinator works; without, outside git. */
   worksIn?: WorksIn;
+  /** What coordinators decided without you, by their links; none without it. */
+  decided?: DecidedBy;
   /** What an empty session shows of its folder; without, no git and no earlier session. */
   folder?: SessionFolder;
   /** The handoff main writes for any session; without one, Hand off is refused. */
@@ -235,6 +238,11 @@ export function installBridge(data: BridgeData): void {
     markDone: refused,
     seePush: async (id) => void (window as unknown as { seen: string[] }).seen.push(id),
     look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
+    decided: (fn) => {
+      fn(data.decided ?? {});
+      return () => {};
+    },
+    takeBack: refused,
     worksIn: async () => data.worksIn ?? { branch: null, remote: null },
     folderOf: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     folderAt: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },

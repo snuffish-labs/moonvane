@@ -1,4 +1,4 @@
-import type { Decided } from "../../main/sessions/sessions.js";
+import type { QuietCount } from "../../main/sessions/sessions.js";
 import { Button } from "../../ui/components/Button.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
@@ -6,7 +6,7 @@ import { clockTime } from "../clock.js";
 import "./quiet.css";
 
 /** What a coordinator decided without you since you last looked at its conversation (board CO-needs-quiet, plan CO6). */
-export type QuietDecisions = Decided & { sessionId: string };
+export type QuietDecisions = QuietCount & { sessionId: string };
 
 /** The last group: it counts nowhere, and a row leaves once you have looked at the coordinator's conversation. */
 export function Quiet(props: {

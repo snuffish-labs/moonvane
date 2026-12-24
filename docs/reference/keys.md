@@ -119,7 +119,8 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | E | Edit the briefs a coordinator proposes |
 | ⌘↵ | Start the sessions a coordinator proposes |
 | R | Start a session that stopped again |
-| ↵ | Open the session that stopped, under a coordinator's turn |
+| ↵ | Open the session that stopped, or whose message you took back, under a coordinator's turn |
+| U | Take back what a coordinator decided last without you |
 
 ## Screen
 
@@ -152,6 +153,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | ⌘G | Suggest a change to the new lines, in a comment box |
 | ↵ | Comment on the selection or the cursor's line; open the file, from the walkthrough |
 | ⌘P | Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:) |
+| / | Filter the files, in Files; ↓ goes into the list, ↵ to the first match, Esc clears |
 | ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more |
 | C | Turn Claude's answer in that box into your comment on the lines |
 | ⌘B | Hide or show the file tree |

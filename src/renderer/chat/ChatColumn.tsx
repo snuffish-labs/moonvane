@@ -45,7 +45,7 @@ function afterCards(phase: PhaseDone | null, following: ReturnType<typeof useFol
 }
 
 export type ChatColumnProps = ChatSlotProps &
-  Pick<ChatLogProps, "rest" | "under" | "ended"> & {
+  Pick<ChatLogProps, "rest" | "did" | "under" | "ended"> & {
     onReview: () => void;
     /** What the chat shows and offers while it has no messages. */
     empty: EmptyActions;
@@ -63,6 +63,8 @@ export type ChatColumnProps = ChatSlotProps &
     follow: FollowSource;
     /** The Phase done card's Write the handoff: the handoff sheet, as Hand off (⇧⌘H) opens it. */
     onWriteHandoff: () => void;
+    /** The Phase done card's Review the changes, once the plan is done: the branch in the Review tab. */
+    onReviewPlan: () => void;
     /** Started on its own at a phase's end (HO4b): the strip offers Stop and Edit. */
     onItsOwn: boolean;
     /** Stop, or with `edit` Edit, on that strip. */
@@ -144,6 +146,7 @@ export function ChatColumn(props: ChatColumnProps) {
               onRewind={props.rewind}
               waiting={waitOf(props, since)}
               rest={props.rest}
+              did={props.did}
               under={props.under}
               ended={props.ended}
               cards={props.inlineSurfaces}
@@ -181,6 +184,7 @@ export function ChatColumn(props: ChatColumnProps) {
             done={phase}
             now={Date.now()}
             onWrite={props.onWriteHandoff}
+            onReview={props.onReviewPlan}
             onKeep={putAway}
             onCompact={() => {
               putAway();

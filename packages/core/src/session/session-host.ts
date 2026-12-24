@@ -568,6 +568,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
     if (stopping) return;
     stopping = true;
     compact.reset();
+    hub.sayNoMore();
     if (agent) {
       await agent.interrupt().catch(() => undefined);
       agent.close();

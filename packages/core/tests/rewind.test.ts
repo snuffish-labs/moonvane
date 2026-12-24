@@ -193,7 +193,8 @@ function session(argv: string[] = []) {
 }
 
 beforeEach(() => {
-  for (const d of [home, project]) rmSync(d, { recursive: true, force: true });
+  // The Claude Code of the test before was killed, not waited for, so it can still be writing.
+  for (const d of [home, project]) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
   for (const d of [home, project]) mkdirSync(d, { recursive: true });
   process.env.MOONVANE_CLAUDE = join(dir, "claude.mjs");
   writeFileSync(process.env.MOONVANE_CLAUDE, CLI);
