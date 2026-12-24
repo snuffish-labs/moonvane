@@ -826,11 +826,11 @@ export class Sessions {
     this.tellPushes();
   }
 
-  /** You opened the session, so its push no longer waits for you. */
+  /** You look at the session, so its push no longer waits for you. The window can tell of one that was just archived. */
   seePush(id: string): void {
-    const entry = this.entry(id);
-    const { push, ...info } = entry.info;
-    if (!push) return;
+    const entry = this.entries.get(id);
+    if (!entry?.info.push) return;
+    const { push: _, ...info } = entry.info;
     entry.info = info;
     this.changed();
   }

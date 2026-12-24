@@ -1590,19 +1590,19 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **NL5.** The quiet rows join it, marked as not counted
   ([#1507](https://github.com/snuffish-labs/moonvane/issues/1507)).
 
-- **RO1.** The session views are drawn in the window's own tree
+- ✓ **RO1.** The session views are drawn in the window's own tree
   ([#1508](https://github.com/snuffish-labs/moonvane/issues/1508)).
 
-- **RO2.** They get what they can ask the window to do in one go
+- ✓ **RO2.** They get what they can ask the window to do in one go
   ([#1509](https://github.com/snuffish-labs/moonvane/issues/1509)).
 
-- **RO3.** DevOps, Pull requests and History take their place from one module
+- ✓ **RO3.** DevOps, Pull requests and History take their place from one module
   ([#1510](https://github.com/snuffish-labs/moonvane/issues/1510)).
 
-- **RO4.** Sessions, their reviews and where the focus lands join it
+- ✓ **RO4.** Sessions, their reviews and where the focus lands join it
   ([#1511](https://github.com/snuffish-labs/moonvane/issues/1511)).
 
-- **RO5.** Needs you, notifications, ⌘J and ⌘K go through it
+- ✓ **RO5.** Needs you, notifications, ⌘J and ⌘K go through it
   ([#1512](https://github.com/snuffish-labs/moonvane/issues/1512)).
 
 ## DR · Drawings Claude makes

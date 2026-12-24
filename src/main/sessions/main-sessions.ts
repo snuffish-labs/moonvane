@@ -59,7 +59,6 @@ const SESSION_RESTART = "session:restart";
 const SESSION_RENAME = "session:rename";
 const SESSION_ARCHIVE = "session:archive";
 const SESSION_DONE = "session:done";
-const SESSION_SEE_PUSH = "session:see-push";
 const SESSION_LOOK = "session:look";
 const SESSION_FOLDER = "session:folder";
 const SESSION_WORKS_IN = "session:works-in";
@@ -564,8 +563,11 @@ export function serveSessions<
     const { id, done } = parseDoneArg(arg);
     sessions.markDone(id, done);
   });
-  handle(SESSION_SEE_PUSH, (id) => sessions.seePush(idOf(id)));
-  handle(SESSION_LOOK, (id) => looked.look(id === null ? null : idOf(id)));
+  handle(SESSION_LOOK, (arg) => {
+    const id = arg === null ? null : idOf(arg);
+    looked.look(id);
+    if (id !== null) sessions.seePush(id);
+  });
   const readAt = (cwd: string) => {
     const open = sessions.open().flatMap((s) => s.resume ?? []);
     return sessionFolder(cwd, [...settings.archivedSessions(), ...open], {

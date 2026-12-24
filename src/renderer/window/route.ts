@@ -1,0 +1,174 @@
+// Where the window is (plan RO3): the view it shows, and where you are in each. Every way to another place, a row, a
+// key, a notification or ⌘K, goes through `go`, so none forgets what has to come with it.
+
+import { useCallback, useMemo, useState } from "react";
+import { CONVERSATION, type Page } from "../coordinator/place.js";
+import { DEVOPS_START, type DevOpsAt } from "../devops/place.js";
+import { HISTORY_START, type HistoryAt } from "../history/place.js";
+import { NEEDS_YOU_START, type NeedsYouAt } from "../needs-you/place.js";
+import type { Asked } from "../pulls/asked.js";
+import { type OpenAt, PULLS_START, type PullsAt } from "../pulls/place.js";
+import type { ReviewAsk } from "../review/ReviewView.js";
+import { isCloud } from "./sessions.js";
+
+/**
+ * What a session's view does once it has drawn what it needs: puts the caret in its message box, goes to what its
+ * coordinator decided last, or has the review over it show what was asked for. It then says so (`landed`).
+ */
+export type Land = "message" | "decided" | { review: ReviewAsk } | Asked;
+
+/** Where you are in the session you went to last. */
+export type SessionAt = {
+  /** Null until you have gone to one. */
+  id: string | null;
+  /** What stands over its chat: its Review tab, or your own pull request that it works on. */
+  over: "review" | "pull" | null;
+  /** How that pull request is open; null for its author view. `times` counts the opens, so each starts it over. */
+  own: (OpenAt & { times: number }) | null;
+  /** A coordinator's. */
+  page: Page;
+  land: Land | null;
+};
+
+/** Where you are in each view. The window keeps it while another view shows. */
+type Places = {
+  session: SessionAt;
+  home: object;
+  "needs-you": NeedsYouAt;
+  pulls: PullsAt;
+  devops: DevOpsAt;
+  history: HistoryAt;
+  /** The cloud session you went to last. */
+  cloud: { id: string | null };
+};
+export type View = keyof Places;
+export type Route = { view: View } & Places;
+type OtherView = Exclude<View, "session">;
+/** A session always by its id: until you have gone to one, the window shows the first, which may be another by then. */
+type ToSession = { view: "session"; id: string; own?: OpenAt } & Partial<Pick<SessionAt, "over" | "page" | "land">>;
+/** A place to go to: a view, and what to open in it. What it leaves out is as you left it. */
+export type To = ToSession | { [V in OtherView]: { view: V } & Partial<Places[V]> }[OtherView];
+
+/** What a row of the sidebar shows: its session, or its cloud session, which has a view of its own. */
+export const rowAt = (id: string): To => ({ view: isCloud(id) ? "cloud" : "session", id });
+/** A session's chat, from behind what stands over it. */
+export const chatOf = (id: string, land: Land | null = null): To => ({
+  view: "session",
+  id,
+  over: null,
+  page: CONVERSATION,
+  land,
+});
+/** A session's Review tab, at what is asked for. */
+export const reviewOf = (id: string, ask: ReviewAsk): To => ({
+  view: "session",
+  id,
+  over: "review",
+  land: { review: ask },
+});
+
+/** Before you have gone anywhere: the first session, once there is one. */
+export const START: Route = {
+  view: "session",
+  session: { id: null, over: null, own: null, page: CONVERSATION, land: null },
+  home: {},
+  "needs-you": NEEDS_YOU_START,
+  pulls: PULLS_START,
+  devops: DEVOPS_START,
+  history: HISTORY_START,
+  cloud: { id: null },
+};
+
+/** What stays of a session once you go elsewhere: that you are in Review, where you find the next one too. */
+const left = ({ id, over }: SessionAt): SessionAt => ({
+  ...START.session,
+  id,
+  over: over === "review" ? over : null,
+});
+
+function inSession(from: Route, { view: _, own, ...open }: ToSession): SessionAt {
+  const was = sessionOf(from) === open.id ? from.session : left(from.session);
+  const at = { ...was, land: null, ...open, ...(own && { own: { ...own, times: (was.own?.times ?? 0) + 1 } }) };
+  // Behind the chat only a review is kept, as you left it.
+  return at.over === "pull" || at.own?.asReviewer ? at : { ...at, own: null };
+}
+
+/** The route after going from `from` to `to`. */
+export function moved(from: Route, to: To): Route {
+  if (to.view === "session") return { ...from, view: to.view, session: inSession(from, to) };
+  const { view, ...open } = to;
+  return { ...from, session: left(from.session), view, [view]: { ...from[view], ...open } };
+}
+
+/** The session a route shows; null where it shows another view. */
+export const sessionOf = ({ view, session }: Route): string | null => (view === "session" ? session.id : null);
+
+/** The row of the sidebar that a route shows, by its session's id or its cloud session's; null in the other views. */
+export const rowOf = (route: Route): string | null => (route.view === "cloud" ? route.cloud.id : sessionOf(route));
+
+/** What stands over the chat of the session a route shows; null for the chat, and where it shows another view. */
+export const overOf = ({ view, session }: Route): SessionAt["over"] => (view === "session" ? session.over : null);
+
+/** What the window knows of a session to say what can stand over its chat. */
+type Shows = { id: string; pull?: unknown; own?: unknown; coordinator?: unknown; state?: string };
+
+/**
+ * A review session, a coordinator and a session that is queued, with no folder yet, have no Review tab, and only the
+ * session of your own pull request can show that.
+ */
+function canShow(over: SessionAt["over"], { pull, own, coordinator, state }: Shows): boolean {
+  if (over === "pull") return Boolean(own);
+  return over === null || !(pull || coordinator || state === "queued");
+}
+
+/** What the window shows: the session or cloud session you went to while it is there, else the first row's, else home. */
+export function shownOf(
+  route: Route,
+  sessions: readonly Shows[],
+  first: string | undefined,
+  cloud: readonly { id: string }[],
+): Route {
+  const removed = route.view === "cloud" && !cloud.some((c) => c.id === route.cloud.id);
+  if (route.view !== "session" && !removed) return route;
+  const id = sessionOf(route);
+  const there = sessions.find((s) => s.id === id) ?? sessions.find((s) => s.id === first);
+  if (!there) return moved(route, { view: "home" });
+  const at = there.id === id ? route : moved(route, { view: "session", id: there.id });
+  // You stay in Review for the next session that has one.
+  return canShow(at.session.over, there) ? at : { ...at, session: { ...at.session, over: null } };
+}
+
+/** Goes to a place. A function is asked from where, which may have changed since you knew; null stays. */
+export type Go = (to: To | ((from: Route) => To | null)) => void;
+/** Changes where you are in one view, and leaves the window where it is. */
+type Change<At> = (change: (was: At) => At) => void;
+
+export function useRoute() {
+  const [route, setRoute] = useState(START);
+  const go: Go = useCallback(
+    (to) =>
+      setRoute((from) => {
+        const there = typeof to === "function" ? to(from) : to;
+        return there ? moved(from, there) : from;
+      }),
+    [],
+  );
+  const change = useMemo(() => {
+    const within =
+      <V extends View>(view: V): Change<Places[V]> =>
+      (to) =>
+        setRoute((was) => {
+          const at = to(was[view]);
+          return at === was[view] ? was : { ...was, [view]: at };
+        });
+    return {
+      ...{ needsYou: within("needs-you"), pulls: within("pulls") },
+      ...{ devops: within("devops"), history: within("history") },
+    };
+  }, []);
+  const landed = useCallback(
+    () => setRoute((was) => (was.session.land ? { ...was, session: { ...was.session, land: null } } : was)),
+    [],
+  );
+  return { route, go, change, landed };
+}

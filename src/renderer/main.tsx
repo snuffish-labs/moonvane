@@ -7,17 +7,14 @@ import {
   type ComponentProps,
   lazy,
   type ReactNode,
-  type RefObject,
   StrictMode,
   Suspense,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { errorText } from "./error-text.js";
 import type { ReviewAsk } from "./review/ReviewView.js";
@@ -75,7 +72,6 @@ import {
 } from "../shared/cards.js";
 import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
-import type { PastDecision } from "../shared/ipc.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
 import type { Limits } from "../shared/limits.js";
 import { DEFAULT_SETTINGS, type QueueOrder, vimOf } from "../shared/settings.js";
@@ -84,24 +80,26 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
-import { type CoordinatorTab, useCoordinatorTab } from "./coordinator/coordinator-tab.js";
+import { useCoordinatorTab } from "./coordinator/coordinator-tab.js";
+import type { CoordinatorTab } from "./coordinator/place.js";
 import type { RuleDrafts } from "./coordinator/rule-drafts.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
-import { useOpenItems } from "./devops/open-items.js";
-import { DEVOPS_START, threadKey } from "./devops/place.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
 import { messageWith } from "./devops/start/message.js";
 import { drawMarks } from "./feedback/draw.js";
 import type { Next } from "./handoff/StartsWith.js";
+import { atDecision } from "./history/place.js";
 import { FolderDrop } from "./home/FolderDrop.js";
 import { type FirstMessage, Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
 import type { Where } from "./home/WhereMenu.js";
 import type { ShortcutScope } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
-import { type Filter, fits, type Listed, landingCard, listed, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
+import { NeedsYou } from "./needs-you/NeedsYou.js";
 import { useOutbox } from "./needs-you/outbox.js";
+import { opening } from "./needs-you/place.js";
+import { nextAt } from "./needs-you/ways.js";
 import type { PaletteContext } from "./palette/items.js";
 import { ReadAvatar } from "./pulls/Avatar.js";
 import type { Asked } from "./pulls/asked.js";
@@ -111,14 +109,16 @@ import { forget, spent } from "./pulls/ended.js";
 import { fixMessage } from "./pulls/fix-message.js";
 import { keyOf } from "./pulls/next.js";
 import type { OwnStep } from "./pulls/own-step.js";
-import type { OpenAt } from "./pulls/PullsView.js";
+import { asEnter, type OpenAt } from "./pulls/place.js";
 import { useRefused } from "./pulls/refused.js";
 import { samePull } from "./pulls/same-pull.js";
 import { useTogether } from "./pulls/together.js";
 import { useSyncOnline } from "./pulls/use-sync-online.js";
 import type { YoursActions } from "./pulls/YourPull.js";
+import { SessionBoxes } from "./session/SessionBoxes.js";
 import { type SessionSnapshot, SessionViews } from "./session/session-views.js";
 import { dispatchSurfaceCommand } from "./session/surface-commands.js";
+import type { SessionActs } from "./session/WindowSession.js";
 import type { FromSession, RunPlace } from "./session-menu/RunIn.js";
 import { resetTo, SessionMenu } from "./session-menu/SessionMenu.js";
 import { LimitBanner } from "./usage/LimitBanner.js";
@@ -134,14 +134,27 @@ import {
   viewName,
   warnsOfWaiting,
 } from "./window/actions.js";
+import { useCloses } from "./window/closes.js";
 import { coordinatorRows } from "./window/coordinator-rows.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { ErrorBanner } from "./window/ErrorBanner.js";
-import { focusMessageBoxOf, scrollToDecided } from "./window/focus.js";
 import { stageShows, uncoverChat, useEscRestores } from "./window/maximize.js";
 import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
 import { type Maximize, type PaneIntent, placeKey } from "./window/pane-keys.js";
+import {
+  chatOf,
+  type Go,
+  overOf,
+  type Route,
+  reviewOf,
+  rowAt,
+  rowOf,
+  type SessionAt,
+  sessionOf,
+  shownOf,
+  useRoute,
+} from "./window/route.js";
 import type { RowActions } from "./window/row-menu.js";
 import { useRowOrder } from "./window/row-order.js";
 import {
@@ -154,7 +167,6 @@ import {
   nameOf,
   oneRowEach,
   ownRow,
-  pick,
   placeOf,
   planRows,
   reviewRow,
@@ -164,16 +176,7 @@ import {
   withClashes,
   workspaceRows,
 } from "./window/sessions.js";
-import {
-  DEVOPS,
-  HISTORY,
-  HOME,
-  NEEDS_YOU,
-  PULLS,
-  type SessionEntry,
-  Window,
-  type WorkspaceEntry,
-} from "./window/Window.js";
+import { type SessionEntry, Window, type WorkspaceEntry } from "./window/Window.js";
 
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
 const OpenCloud = lazy(async () => ({ default: (await import("./cloud/OpenCloud.js")).OpenCloud }));
@@ -213,9 +216,11 @@ const appErrors = bridge().errors;
 const { diff, iterations, pushRead, lines, definitions, threads, post, readAgain, merge } = bridge().pulls;
 const pullCalls = { diff, iterations, pushRead, lines, definitions, threads, post, readAgain };
 
-/** What a session asked its Review tab to show, until that view has switched. */
-type AskReview = { id: string; ask: ReviewAsk } | null;
-const askOf = (asked: AskReview, session: string): ReviewAsk | null => (asked?.id === session ? asked.ask : null);
+/** What the Review tab, or a teammate's review, is asked to show as you come to it. */
+const askIn = ({ land }: SessionAt): ReviewAsk | null =>
+  typeof land === "object" && land && "review" in land ? land.review : null;
+const partIn = ({ land }: SessionAt): Asked | null =>
+  typeof land === "object" && land && "part" in land ? land : null;
 
 function useNow(): number {
   const [now, setNow] = useState(Date.now);
@@ -609,10 +614,6 @@ function useStartFrom(
   );
 }
 
-/** Sidebar entries that show a view of the window's own instead of a session; a cloud session has no session here. */
-const ownView = (id: string | null) =>
-  id === NEEDS_YOU || id === HISTORY || id === PULLS || id === DEVOPS || isCloud(id);
-
 /** The cloud sessions main keeps, newest first (decision 1546), and how the window removes one's row. */
 function useCloudSessions(onError: (message: string) => void) {
   const [cloud, setCloud] = useState<readonly CloudRow[]>([]);
@@ -645,12 +646,12 @@ const openCloudWith = (onError: (message: string) => void) => (id: string) =>
 /** The cloud session picked in the sidebar, in the stage's place; nothing while another row or view shows. */
 function ShownCloud(props: {
   cloud: readonly CloudRow[];
-  selected: string | null;
+  row: string | null;
   now: number;
   onRemove: (id: string) => void;
   onError: (message: string) => void;
 }) {
-  const session = props.cloud.find((c) => c.id === props.selected);
+  const session = props.cloud.find((c) => c.id === props.row);
   if (!session) return null;
   const { id } = session;
   return (
@@ -667,45 +668,63 @@ function ShownCloud(props: {
   );
 }
 
-/** What the sidebar shows as selected: what the user picked while it is there, else the first row's session. */
-function useSelected(
+/**
+ * Where the window is. A session gone to from anywhere (a row, ⌘1–9, Needs you, the palette) is the one its workspace
+ * shows and focuses, which main keeps (decision 0026).
+ */
+function useWhere(
   sessions: readonly SessionSnapshot[],
   rows: readonly SessionEntry[],
   cloud: readonly CloudRow[],
   onError: (message: string) => void,
-): [string | null, (id: string) => void] {
-  const [picked, setPicked] = useState<string | null>(null);
-  // A cloud session's row can be removed while it shows.
-  const there = isCloud(picked)
-    ? cloud.some((c) => c.id === picked)
-    : ownView(picked) || sessions.some((s) => s.info.id === picked);
-  const selected = picked === HOME ? null : there ? picked : (rows[0]?.id ?? null);
+): ReturnType<typeof useRoute> {
+  const { route, go: move, change, landed } = useRoute();
+  const infos = sessions.map((s) => s.info);
+  // Read as you go, so going stays one function while the sessions change.
+  const now = useRef({ infos, session: sessionOf(route) });
+  now.current = { infos, session: sessionOf(route) };
+  const go: Go = useCallback(
+    (to) => {
+      move(to);
+      if (typeof to === "function" || to.view !== "session") return;
+      const { session, infos } = now.current;
+      // Its Review tab, say, is no other place in the workspace. Picking the session itself tells main again, which
+      // doesn't know of one the launch showed.
+      if (to.id === session && (to.over !== undefined || to.page !== undefined)) return;
+      if (!infos.some((s) => s.id === to.id)) return;
+      bridge()
+        .workspaces.activate(to.id)
+        .catch((err: unknown) => onError(`Couldn't show the session in its workspace: ${errorText(err)}`));
+    },
+    [move, onError],
+  );
+  const shown = shownOf(route, infos, rows[0]?.id, cloud);
   useLaunchView({
-    sessions: sessions.map((s) => s.info),
-    unpicked: picked === null,
-    pick: setPicked,
-    shownCwd: sessions.find((s) => s.info.id === selected)?.info.cwd ?? null,
+    sessions: infos,
+    route,
+    go: move,
+    shownCwd: sessions.find((s) => s.info.id === sessionOf(shown))?.info.cwd ?? null,
     readOpenAt: bridge().openAt,
     onError,
   });
-  return [selected, setPicked];
+  return { route: shown, go, change, landed };
 }
 
 /**
  * The session shown last, while it is still in the window: its folder is History's "This project", and while it runs, a
  * past surface can be opened in it.
  */
-function useLastSession(selected: string | null, views: SessionViews, show: (id: string) => void) {
+function useLastSession(session: string | null, views: SessionViews, go: Go) {
   const [last, setLast] = useState<string | null>(null);
   useEffect(() => {
-    if (selected !== null && !ownView(selected)) setLast(selected);
-  }, [selected]);
+    if (session !== null) setLast(session);
+  }, [session]);
   const info = views.getSnapshot().find((s) => s.info.id === last)?.info;
   // A review session holds a teammate's code: no project of yours, and nothing past opens in it.
   if (!info || info.pull) return { folder: null, project: null, running: undefined };
   const open = async (message: string) => {
     views.sendChat(info.id, message);
-    show(info.id);
+    go({ view: "session", id: info.id });
   };
   // A coordinator has no tool to show a past surface with.
   const opens = info.state === "running" && !info.coordinator;
@@ -721,21 +740,18 @@ function useLastSession(selected: string | null, views: SessionViews, show: (id:
 }
 
 /**
- * Tells main which session you look at: the one shown, while the window has the focus (plan AW3). `away`: a page
- * stands in place of its conversation.
+ * Tells main which session you look at: the one `shown`, while the window has the focus (plan AW3) and unless a page
+ * stands in place of its conversation (`away`). Main hears of it again when a push comes to it, which you then see at
+ * once.
  */
-function useLooked(
-  sessions: readonly SessionSnapshot[],
-  selected: string | null,
-  away: boolean,
-  onError: (message: string) => void,
-) {
-  // Needs you, History and the other views of the window's own are no session.
-  const shown = !away && sessions.some((s) => s.info.id === selected) ? selected : null;
+function useLooked(shown: SessionInfo | undefined, away: boolean, onError: (message: string) => void) {
+  const id = shown && !away ? shown.id : null;
+  const push = shown?.push?.iteration;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a push that comes is seen as when you open the session.
   useEffect(() => {
     const tell = () => {
       bridge()
-        .look(document.hasFocus() ? shown : null)
+        .look(document.hasFocus() ? id : null)
         .catch((err: unknown) => onError(`Couldn't note which session you look at: ${errorText(err)}`));
     };
     tell();
@@ -745,24 +761,7 @@ function useLooked(
       window.removeEventListener("focus", tell);
       window.removeEventListener("blur", tell);
     };
-  }, [shown, onError]);
-}
-
-/** Opening a review session sees the push that waits there: it is shown while the window has the focus. */
-function useSeenPush(shown: SessionInfo | undefined, onError: (message: string) => void) {
-  const waits = shown?.push ? shown.id : null;
-  useEffect(() => {
-    if (waits === null) return;
-    const see = () => {
-      if (!document.hasFocus()) return;
-      bridge()
-        .seePush(waits)
-        .catch((err: unknown) => onError(`Couldn't mark the push as seen: ${errorText(err)}`));
-    };
-    see();
-    window.addEventListener("focus", see);
-    return () => window.removeEventListener("focus", see);
-  }, [waits, onError]);
+  }, [id, push, onError]);
 }
 
 /** Archives each review whose pull request ended with nothing of yours left unsent, once; the others ask in their view. */
@@ -783,11 +782,11 @@ function useEndedReviews(sessions: readonly SessionSnapshot[], notice: (text: st
 }
 
 /** The sessions shown, most recent first, so the palette can offer the one shown before this one first. */
-function useVisited(selected: string | null): readonly string[] {
+function useVisited(session: string | null): readonly string[] {
   const [visited, setVisited] = useState<readonly string[]>([]);
   useEffect(() => {
-    if (selected !== null && !ownView(selected)) setVisited((v) => [selected, ...v.filter((id) => id !== selected)]);
-  }, [selected]);
+    if (session !== null) setVisited((v) => [session, ...v.filter((id) => id !== session)]);
+  }, [session]);
   return visited;
 }
 
@@ -1248,27 +1247,6 @@ function Feedback({ view, onSaved }: { view: string; onSaved: (said: string) => 
 }
 
 /**
- * Shows `session`'s view, or none, and its workspace's other panes beside it when it holds more than the one session
- * (WS3); returns that workspace, laid out in panes, or null. vc's hotkeys act on the whole page (⇧⌘↵ is also Request
- * changes), so behind the Review tab no view shows and the session's unmounts.
- */
-function useStage(
-  views: SessionViews,
-  rows: readonly WorkspaceEntry[],
-  selected: string | null,
-  reviewing: boolean,
-  maximized: string | null,
-) {
-  const session = reviewing ? null : selected;
-  const stage = stageOf(rows, session, maximized);
-  const places = stage?.panes.map(({ active, x, y, w, h }) => ({ session: active.id, x, y, w, h })) ?? [];
-  // Every render: `places` is new each time, and show() does nothing while they are the same. Before the window's
-  // effects, so its focus lands in the view now shown, not the one quiet beside it.
-  useLayoutEffect(() => views.show(session, places));
-  return stage;
-}
-
-/**
  * The pane that fills its workspace (TL14), until Restore, Esc, or anything that shows another pane or moves one;
  * not kept across launches. `toggle` maximizes the pane holding a session, or restores it.
  */
@@ -1326,11 +1304,10 @@ function maximizeIn(
 }
 
 /**
- * Where session views mount, under the frames of the shown session's workspace when it is laid out in panes (WS3). A
- * click in a quiet pane's view shows its session, as its tab does.
+ * The session views, under the frames of the shown session's workspace when it is laid out in panes (WS3). A click in a
+ * quiet pane's view shows its session, as its tab does.
  */
 function StageArea(p: {
-  host: RefObject<HTMLDivElement | null>;
   stage: WorkspaceEntry | null;
   /** The shown session's workspace, which a dragged session can drop into even while the session shows alone. */
   row: WorkspaceEntry | undefined;
@@ -1346,7 +1323,7 @@ function StageArea(p: {
   notice: (text: string) => void;
   /** What a tab's right-click menu does, as the sidebar rows' does. */
   menu: Pick<ComponentProps<typeof Panes>, "mac" | "vimKeys" | "actions" | "onPlace">;
-  /** The review sessions' reviews, each drawn in its session's box: here, so a click in a quiet one shows it too. */
+  /** The session views. */
   children: ReactNode;
 }) {
   const { stage, session } = p;
@@ -1359,7 +1336,6 @@ function StageArea(p: {
         if (stage && at && at !== session) p.onSelect(at);
       }}
     >
-      <div ref={p.host} className="kd-window-stage" />
       {p.children}
       {stage && session && (
         <Panes
@@ -1435,63 +1411,20 @@ const isBare = (info: SessionInfo | undefined) =>
 /** Whether the session shown is a review (RS2), and the review open there or in Pull requests with its words. */
 function usePullShown(
   sessions: readonly SessionSnapshot[],
-  selected: string | null,
+  route: Route,
   reviews: ReadonlyMap<string, Reviewing>,
   pullOpen: Reviewing | null,
   inbox: Inbox,
-  reviewTab: boolean,
-  ownPull: OwnOpen | null,
 ) {
-  const shown = sessions.find((s) => s.info.id === selected)?.info;
+  const shown = sessions.find((s) => s.info.id === sessionOf(route))?.info;
   const pullShown = shown?.pull !== undefined;
-  const ownShown = shown?.own && ownPull?.session === shown.id && ownPull.over ? ownPull : null;
   // A review of your own kept behind its session's chat says nothing meanwhile.
-  const drawn = pullShown || ownShown !== null;
+  const drawn = pullShown || overOf(route) === "pull";
   const openReview = shown ? (drawn && reviews.get(shown.id)) || null : pullOpen;
   const words = pullsWords(openReview, inbox);
   // Until the session's review is drawn, its row's words say what it does, not the inbox's.
   const pullWords = shown && !openReview ? { ...words, status: null } : words;
-  const bare = isBare(shown);
-  const reviewing = reviewTab && !bare && !ownShown;
-  return {
-    pullShown,
-    bare,
-    openReview,
-    pullWords,
-    reviewing,
-    review: shown ? reviewing : null,
-    // The session's own view is behind its Review tab, or behind your pull request it works on.
-    covered: reviewing || ownShown !== null,
-    tab: ownShown ? ("Pull request" as const) : reviewing ? ("Review" as const) : ("Session" as const),
-    pullView: shown?.own ? ownShown !== null : null,
-  };
-}
-
-/**
- * The session whose own pull request opened, and how. It stands `over` the chat, or is kept behind it: a review is as
- * you left it when you come back from answering Claude in the chat.
- */
-type OwnOpen = OpenAt & {
-  session: string;
-  over: boolean;
-  /** Counts the opens, so asking for another thread draws the author view anew, on it. */
-  times: number;
-};
-
-/** Your own pull request, over the chat of the session that works on it, until another session or view shows. */
-function useOwnPull(selected: string | null) {
-  const [ownPull, setOwnPull] = useState<OwnOpen | null>(null);
-  useEffect(() => setOwnPull((open) => (open?.session === selected ? open : null)), [selected]);
-  const toChat = useCallback(() => setOwnPull((open) => open && { ...open, over: false }), []);
-  /** The breadcrumb's Pull request: the review if that is where you were, else the author view. */
-  const back = (session: string) =>
-    setOwnPull((open) => ({
-      ...{ session, thread: null, over: true, times: open?.times ?? 0 },
-      asReviewer: open?.session === session && open.asReviewer,
-    }));
-  const openOwnPull = (session: string, at: OpenAt) =>
-    setOwnPull((open) => ({ session, ...at, over: true, times: (open?.times ?? 0) + 1 }));
-  return { ownPull, toChat, back, openOwnPull };
+  return { pullShown, bare: isBare(shown), openReview, pullWords };
 }
 
 /** The thread of the first new comment session `id`'s row says it needs you for; null for any other row. */
@@ -1609,73 +1542,92 @@ async function startReview(
   }
 }
 
-type PullAsk = Asked & { key: string };
-
-/** Every review session's review that was shown once, each drawn in its session's box on the stage. */
-function Reviews({
+/** A review session's view: the review of `pull`. */
+function ReviewOf({
   views,
-  sessions,
-  session,
-  asked,
+  info,
+  pull,
   ...rest
 }: {
   views: SessionViews;
-  sessions: readonly SessionSnapshot[];
-  session: string | null;
-  /** What the list last asked a review to show, and of which pull request, by key. */
-  asked: PullAsk | null;
+  info: SessionInfo;
+  pull: ReviewPull;
 } & Pick<
   ComponentProps<typeof ReviewSession>,
-  "inbox" | "now" | keyof typeof pullCalls | "onReviewing" | "onBack" | "onStart" | "onDiscard" | "wrap"
+  | "asked"
+  | "inbox"
+  | "now"
+  | "shown"
+  | keyof typeof pullCalls
+  | "onReviewing"
+  | "onBack"
+  | "onStart"
+  | "onDiscard"
+  | "wrap"
 >) {
   return (
     <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
-      {sessions.map(
-        ({ info, reviewIn }) =>
-          info.pull &&
-          reviewIn && (
-            <Suspense key={info.id} fallback={null}>
-              <ReviewSession
-                {...rest}
-                id={info.id}
-                claude={views.client(info.id)}
-                pull={info.pull}
-                asked={asked?.key === keyOf(info.pull) ? asked : null}
-                stopped={info.state === "stopped" ? (info.error ?? "") : null}
-                ended={info.ended}
-                el={reviewIn}
-                shown={info.id === session}
-              />
-            </Suspense>
-          ),
-      )}
+      <Suspense fallback={null}>
+        <ReviewSession
+          {...rest}
+          id={info.id}
+          claude={views.client(info.id)}
+          pull={pull}
+          stopped={info.state === "stopped" ? (info.error ?? "") : null}
+          ended={info.ended}
+        />
+      </Suspense>
     </ReadAvatar>
+  );
+}
+
+/** A session's Review tab. Opened once, it stays behind the chat with its scope and scroll, until another view shows. */
+function ReviewTab({ shown, children }: { shown: boolean; children: ReactNode }) {
+  const [opened, setOpened] = useState(shown);
+  if (shown && !opened) setOpened(true);
+  if (!opened) return null;
+  return (
+    <div className="kd-window-review" hidden={!shown}>
+      <Suspense fallback={null}>{children}</Suspense>
+    </div>
   );
 }
 
 /** Your own pull request over the chat of the session that works on it, or its review kept behind that chat. */
 function OwnPullOver({
-  open,
+  info,
+  over,
+  own,
   views,
-  sessions,
   notice,
   ...rest
 }: {
-  open: OwnOpen | null;
+  /** The session shown. */
+  info: SessionInfo | undefined;
   views: SessionViews;
-  sessions: readonly SessionSnapshot[];
   notice: (text: string) => void;
-} & Omit<
-  ComponentProps<typeof OwnPull>,
-  "id" | "pull" | "shown" | "asReviewer" | "thread" | "times" | "claude" | "stopped" | "ended" | "unpushed" | "onStart"
->) {
+} & Pick<SessionAt, "over" | "own"> &
+  Omit<
+    ComponentProps<typeof OwnPull>,
+    | "id"
+    | "pull"
+    | "shown"
+    | "asReviewer"
+    | "thread"
+    | "times"
+    | "claude"
+    | "stopped"
+    | "ended"
+    | "unpushed"
+    | "onStart"
+  >) {
   const box = useRef<HTMLDivElement>(null);
-  const over = open?.over ?? false;
+  const shown = over === "pull";
   useEffect(() => {
-    if (over) box.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
-  }, [over]);
-  const info = sessions.find((s) => s.info.id === open?.session)?.info;
-  if (!open || !info?.own || !(open.over || open.asReviewer)) return null;
+    if (shown) box.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
+  }, [shown]);
+  const { asReviewer, thread, times } = own ?? { asReviewer: false, thread: null, times: 0 };
+  if (!info?.own || !(shown || asReviewer)) return null;
   const start = (pull: InboxPull) => {
     ownSession(pull).then(
       (id) =>
@@ -1685,18 +1637,15 @@ function OwnPullOver({
     );
   };
   return (
-    <div key={open.session} ref={box} className="kd-window-review" hidden={!open.over}>
+    <div key={info.id} ref={box} className="kd-window-review" hidden={!shown}>
       <Suspense fallback={null}>
         <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
           <OwnPull
             {...rest}
-            id={open.session}
+            {...{ asReviewer, thread, times, shown }}
+            id={info.id}
             pull={info.own}
-            shown={open.over}
-            asReviewer={open.asReviewer}
-            thread={open.thread}
-            times={open.times}
-            claude={views.client(open.session)}
+            claude={views.client(info.id)}
             stopped={info.state === "stopped" ? (info.error ?? "") : null}
             ended={info.ended}
             unpushed={info.unpushed ?? null}
@@ -1720,90 +1669,37 @@ function App({ views }: { views: SessionViews }) {
   const { resizeTo } = local;
   const { cloud, remove: removeCloud } = useCloudSessions(setNotice);
   const rows = [...cloudRows(cloud, now), ...local.rows];
-  const [selected, setShown] = useSelected(sessions, entries, cloud, setNotice);
-  // Read when a session is picked, so picking stays one function while the sessions change.
-  const known = useRef(sessions);
-  known.current = sessions;
-  const { ownPull, toChat, back, openOwnPull } = useOwnPull(selected);
-  // A session picked anywhere (a row, ⌘1–9, Needs you, the palette) is the one its workspace shows and focuses.
-  const setPicked = useCallback(
-    (id: string) =>
-      pick(id, {
-        sessions: known.current.map((s) => s.info.id),
-        show: setShown,
-        activate: bridge().workspaces.activate,
-        onError: setNotice,
-      }),
-    [setShown, setNotice],
-  );
-  const last = useLastSession(selected, views, setPicked);
-  const visited = useVisited(selected);
+  const { route, go, change, landed } = useWhere(sessions, entries, cloud, setNotice);
+  const session = sessionOf(route);
+  const over = overOf(route);
+  const goToSession = useCallback((id: string) => go({ view: "session", id }), [go]);
+  const last = useLastSession(session, views, go);
+  const visited = useVisited(session);
   const queue = useQueue();
   const earlier = useEarlier();
   // History's Reopen, from the palette or an earlier ask in Needs you: the session that goes on with it.
   const reopen = (id: string) =>
     bridge()
       .history.reopen(id)
-      .then(setPicked, (err: unknown) => setNotice(`Couldn't reopen the session: ${errorText(err)}`));
+      .then(goToSession, (err: unknown) => setNotice(`Couldn't reopen the session: ${errorText(err)}`));
   // Continue on home and in an empty session: it shows a refusal beside the button.
-  const continuePast = useCallback(async (past: string) => setPicked(await bridge().history.reopen(past)), [setPicked]);
-  useEffect(() => views.onContinue(continuePast), [views, continuePast]);
+  const continuePast = useCallback(
+    async (past: string) => goToSession(await bridge().history.reopen(past)),
+    [goToSession],
+  );
   const { inbox, syncNow: syncPulls } = useInbox(setNotice);
   const work = useWork(setNotice);
-  const [workAt, setWorkAt] = useState(DEVOPS_START);
+  useCloses(work, inbox, change);
   const [tabWords, setTabWords] = useState<TabWords | null>(null);
-  const [workOpen, setWorkOpen] = useOpenItems(work);
   const discussions = useDiscussions(setNotice);
-  const workSays = workWords(work, workOpen, tabWords);
-  const [reviewTab, setReviewTab] = useState(false);
-  const setReviewing = useCallback(
-    (open: boolean) => {
-      toChat();
-      setReviewTab(open);
-    },
-    [toChat],
-  );
+  const workSays = workWords(work, route.devops.open, tabWords);
+  const showOver = (over: SessionAt["over"]) => session !== null && go({ view: "session", id: session, over });
   // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
   const [pullOpen, setPullOpen] = useState<Reviewing | null>(null);
-  const pullState = usePullShown(sessions, selected, reviews, pullOpen, inbox, reviewTab, ownPull);
-  const { pullShown, bare, openReview, pullWords, reviewing, review, pullView, tab } = pullState;
-  const shown = sessions.find((s) => s.info.id === selected);
-  const pages = useCoordinatorTab(shown, pullState.covered, mac, (id) => answerInChat(id));
-  const { covered } = pages;
-  // The row Esc goes back to in Pull requests, from a review session.
-  const [pullRow, setPullRow] = useState<string | null>(null);
-  // The session that asked for its Review tab, and at what, until that view has switched.
-  const [askReview, setAskReview] = useState<AskReview>(null);
-  const askShown = useCallback(() => setAskReview(null), []);
-  useEffect(
-    () =>
-      views.onReview((id, ask) => {
-        setPicked(id);
-        setReviewing(true);
-        setAskReview({ id, ask });
-      }),
-    [views, setPicked, setReviewing],
-  );
-  // What a coordinator's conversation asks for, which is made anew on each render.
-  const asksFor = useRef<{ reply: (session: string) => void; rules: (coordinator: string, draft: string) => void }>(
-    null,
-  );
-  useEffect(
-    () => views.onOpenSession((id, reply) => (reply ? asksFor.current?.reply(id) : setPicked(id))),
-    [views, setPicked],
-  );
-  useEffect(() => views.onOpenRules((id, draft) => asksFor.current?.rules(id, draft)), [views]);
-  const { showOf } = pages;
-  useEffect(
-    () =>
-      views.onOpenLanding((id) => {
-        setPicked(id);
-        showOf(id, "Landing");
-      }),
-    [views, setPicked, showOf],
-  );
-  // The session whose Review tab was last open: it stays mounted behind Session for scope and scroll; drafts persist in storage.
-  const [reviewOpened, setReviewOpened] = useState<string | null>(null);
+  const { pullShown, bare, openReview, pullWords } = usePullShown(sessions, route, reviews, pullOpen, inbox);
+  const shown = sessions.find((s) => s.info.id === session);
+  const pages = useCoordinatorTab(shown, route.session.page, go, mac);
+  const covered = over !== null || pages.onPage;
   const [overlay, setOverlay] = useState<Overlay>(null);
   const warnAt = useUsageWarning(setNotice);
   const vim = useVimKeys(setNotice);
@@ -1816,35 +1712,21 @@ function App({ views }: { views: SessionViews }) {
       .discussions.setAside({ organization, id, comment: comment.id, aside })
       .catch((err: unknown) => setNotice(`Couldn't set #${id} aside: ${errorText(err)}`));
   const cards = cardsOf(queue.waiting);
-  // The decision History opens on from the palette. Each ask counts up, so an open History starts over on it.
-  const [openDecision, setOpenDecision] = useState<{ ask: number; decision: PastDecision | null }>({
-    ask: 0,
-    decision: null,
-  });
-  const decisionOpened = useCallback(() => setOpenDecision((d) => (d.decision ? { ...d, decision: null } : d)), []);
-  // A pull request to open, until Pull requests opens it: Needs you's in the author view on one thread, or the
-  // palette's as the inbox's ↵ opens it (no thread). "list" goes back from a review to the list.
-  const [openPull, setOpenPull] = useState<{ key: string; thread: number | null } | "list" | null>(null);
   const refused = useRefused(inbox, setNotice);
   const together = useTogether({
     inbox,
     showing: openReview,
     post: refused.post(post),
-    open: (ask) => {
-      setOpenPull(ask);
-      setPicked(PULLS);
-    },
+    open: (next) => (next ? openPull(next, asEnter(next)) : go({ view: "pulls", open: null })),
     onNotice: setNotice,
   });
   const calls = { ...pullCalls, post: together.post };
-  const setup = useSetupChecks(selected === null, setNotice);
+  const setup = useSetupChecks(route.view === "home", setNotice);
   const openSettings = (find?: string) =>
     bridge()
       .openSettings(find)
       .catch((err: unknown) => setNotice(`Couldn't open Settings: ${errorText(err)}`));
-  const session = ownView(selected) ? null : selected;
   const link = shown?.info.link;
-  const [openCard, setOpenCard] = useState<string | null>(null);
   const sessionName = (id: string) => nameIn(sessions, id);
   const outbox = useOutbox(
     {
@@ -1860,52 +1742,28 @@ function App({ views }: { views: SessionViews }) {
     sessionName,
     setNotice,
   );
-  const [filter, setFilter] = useState<Filter>("all");
-  // A card the filter hides opens under All, rather than another card opening in its place.
-  const reveal = (card: Listed["card"]) => {
-    if (!fits(card, filter)) setFilter("all");
-    setOpenCard(card.id);
-  };
-  // From another app (⌥⌘J) the card open in Needs you hasn't been seen since, so it is where the window lands.
-  // A card named from outside (a notification, the menu bar) opens itself while it waits.
-  const next = (fromElsewhere = false, cardId: string | null = null) => {
-    // A review already shown is where its push is seen, and coming back to the window has just done so.
-    const seen = queue.waiting.find((e) => "push" in e && e.push.sessionId === selected);
-    if (seen && seen.card.id === cardId) return;
-    const unseen = queue.waiting.filter((e) => e !== seen);
-    // Nothing quiet brings you here from another app.
-    const entries = listed(fromElsewhere ? counted(unseen) : unseen);
-    const named = entries.find((w) => w.card.id === cardId);
-    const to = fromElsewhere
-      ? (named ?? landingCard(entries, filter, openCard))
-      : nextCard(entries, filter, openCard, selected === NEEDS_YOU);
-    if (!to) return;
-    reveal(to.card);
-    setPicked(NEEDS_YOU);
+  const next = (outside?: { id: string | null }) => {
+    const to = nextAt(queue.waiting, route, outside);
+    if (to) go(to);
   };
   // ⌥⌘J from another app is ⌘J here; the listener reads the latest `land` without subscribing again.
-  const land = (id: string | null) => next(true, id);
+  const land = (id: string | null) => next({ id });
   const jump = useRef(land);
   jump.current = land;
   useEffect(() => bridge().needsYou.onJump((id) => jump.current(id)), []);
   useEffect(() => bridge().needsYou.onChime(chime), []);
   // From the palette: over what is open in DevOps, so Esc goes to the tab behind it.
-  const openItem = useCallback(
-    ({ organization, id, title }: OpenItem) => {
-      setWorkOpen([{ organization, id, title }]);
-      setPicked(DEVOPS);
-    },
-    [setWorkOpen, setPicked],
-  );
+  const openItem = ({ organization, id, title }: OpenItem) =>
+    go({ view: "devops", open: [{ organization, id, title }] });
   const homeDraft = useHomeDraft();
   const [newPlan, setNewPlan] = useState<NewPlanFrom | null>(null);
   // Every way to a new session: home, on `folder` or on the one it has.
   const openHome = (folder?: string) => {
     setNotice(null);
     // A folder picked for a message that was never written is forgotten: home opens where the user is now.
-    if (selected !== null) homeDraft.forget();
+    if (route.view !== "home") homeDraft.forget();
     if (folder) homeDraft.setFolder(folder);
-    setPicked(HOME);
+    go({ view: "home" });
     homeDraft.focus();
   };
   // A started session runs, so a failure to send its first message is the message's, not the start's: the status bar
@@ -1917,11 +1775,11 @@ function App({ views }: { views: SessionViews }) {
     });
   };
   const started = (id: string, firstMessage: string, images?: ImageInput[]) => {
-    setPicked(id);
+    goToSession(id);
     sendFirst(id, firstMessage, images);
   };
   // Another tab or item in DevOps is elsewhere too.
-  const place = `${selected} ${workAt.tab} ${workOpen.at(-1)?.id}`;
+  const place = `${route.view} ${rowOf(route)} ${route.devops.tab} ${route.devops.open.at(-1)?.id}`;
   const latest = useRef({ place, notice });
   latest.current = { place, notice };
   const startFrom = useStartFrom(place, [notice, setNotice], (draft) => {
@@ -1932,7 +1790,7 @@ function App({ views }: { views: SessionViews }) {
     }
     const inHome = () => {
       homeDraft.startFrom(draft);
-      setPicked(HOME);
+      go({ view: "home" });
       homeDraft.focus();
     };
     // A fix has nothing left to fill in once its folder is known. What to do for an item is the user's to write.
@@ -1977,15 +1835,8 @@ function App({ views }: { views: SessionViews }) {
       ),
     [startFrom],
   );
-  const host = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (host.current) views.attach(host.current);
-  }, [views]);
-  useEffect(() => {
-    if (reviewing) setReviewOpened(session);
-  }, [reviewing, session]);
   const pane = useMaximizedPane(rows, session, covered);
-  const stage = useStage(views, rows, session, covered, pane.maximized);
+  const stage = stageOf(rows, session, pane.maximized);
   // A session dropped on a pane, a row or its own row (WS4) is then the one shown, where it landed.
   const moveTo = useCallback(
     (id: string, to: Target) => {
@@ -1993,16 +1844,15 @@ function App({ views }: { views: SessionViews }) {
       return bridge()
         .workspaces.move(id, to)
         .then(
-          () => setPicked(id),
+          () => goToSession(id),
           (err: unknown) => setNotice(`Couldn't move the session: ${errorText(err)}`),
         );
     },
-    [setPicked, setNotice, pane.restore],
+    [goToSession, setNotice, pane.restore],
   );
   const drag = useSessionDrag(moveTo);
   const order = useRowOrder(rows, drag.session !== null);
-  useSeenPush(shown?.info, setNotice);
-  useLooked(sessions, selected, pages.onPage, setNotice);
+  useLooked(shown?.info, pages.onPage, setNotice);
   useEndedReviews(sessions, setNotice);
   const toldOfWaiting = useRef(new Set<string>());
   const losesMessages = (info: SessionInfo) =>
@@ -2030,7 +1880,7 @@ function App({ views }: { views: SessionViews }) {
   const [phaseFor, setPhaseFor] = useState<string | null>(null);
   const joined = (id: string, message: string) => {
     views.goesOn(id);
-    setPicked(id);
+    goToSession(id);
     views
       .sendWhenRunning(id, message)
       .catch((err: unknown) => setNotice(`The phase's message wasn't sent: ${errorText(err)}`));
@@ -2042,24 +1892,10 @@ function App({ views }: { views: SessionViews }) {
   const onMarkDone = () => shown && markDone(shown.info, setNotice);
   // A session that is starting has nothing to hand off yet; its Hand off buttons are off or under the scrim.
   const onHandOff = () => shown && !shown.starting && !shown.info.coordinator && handOff.start(shown.info.id);
-  // A banner's Open reaches the sheet as it is at that moment, not as it was when the window subscribed.
-  const viewHandoff = useRef(handOff.view);
-  viewHandoff.current = handOff.view;
-  useEffect(() => views.onOpenHandoff((file) => viewHandoff.current(file)), [views]);
-  // The Phase done card's Write the handoff opens the sheet as Hand off does, for the card's own session.
-  const startHandoff = useRef(handOff.start);
-  startHandoff.current = handOff.start;
-  useEffect(() => views.onWriteHandoff((id) => startHandoff.current(id)), [views]);
-  const reopenSurface = useRef<(cwd: string, message: string) => Promise<void>>(async () => undefined);
-  reopenSurface.current = async (cwd, message) => started(await bridge().start(cwd), message);
-  useEffect(() => views.onReopenSurface((cwd, message) => reopenSurface.current(cwd, message)), [views]);
   // What follows a phase's end (HO4b), with the window as it is when main decides it.
   const phaseNext = useRef<(next: PhaseNext) => void>(() => undefined);
   phaseNext.current = (next) => afterPhase(next, { views, handOff, started, notice: setNotice });
   useEffect(() => bridge().plan.onPhaseNext((next) => phaseNext.current(next)), []);
-  const ownStop = useRef<(id: string, edit: boolean) => void>(() => undefined);
-  ownStop.current = (id, edit) => stopOwn(id, edit, sessions, handOff, setNotice);
-  useEffect(() => views.onStopOwn((id, edit) => ownStop.current(id, edit)), [views]);
   const plan = usePlan(shown?.info.id);
   const handoffAt = useHandoffAt(plan !== null, setNotice);
   const planSide = usePlanSide(plan !== null, session, covered);
@@ -2086,23 +1922,16 @@ function App({ views }: { views: SessionViews }) {
       setNotice(`Couldn't reset the session: ${errorText(err)}`);
     }
   };
-  const onPanes = (intent: PaneIntent) => runPanes(intent, { select: setPicked, moveTo, maximize, notice: setNotice });
+  const onPanes = (intent: PaneIntent) =>
+    runPanes(intent, { select: goToSession, moveTo, maximize, notice: setNotice });
   const sessionActions: RowActions = {
     newIn: (id) => {
       const info = infoOf(id);
       if (info) openHome(info.cwd);
     },
     rename,
-    diffSince: (id) => {
-      setPicked(id);
-      setReviewing(true);
-      setAskReview({ id, ask: "looked" });
-    },
-    reviewFile: (id, path) => {
-      setPicked(id);
-      setReviewing(true);
-      setAskReview({ id, ask: { path, branch: true } });
-    },
+    diffSince: (id) => go(reviewOf(id, "looked")),
+    reviewFile: (id, path) => go(reviewOf(id, { path, branch: true })),
     markDone: (id) => {
       const info = infoOf(id);
       if (info) markDone(info, setNotice);
@@ -2128,31 +1957,20 @@ function App({ views }: { views: SessionViews }) {
     },
   };
   const rowActions = withCloudRows(sessionActions, removeCloud);
-  const showChat = (id: string) => {
-    setReviewing(false);
-    pages.show("Conversation");
-    setPicked(id);
+  const showChat = (id: string) => go(chatOf(id));
+  const answerInChat = (id: string) => go(chatOf(id, "message"));
+  const asks: SessionActs = {
+    goOnWith: continuePast,
+    openHandoff: handOff.view,
+    writeHandoff: handOff.start,
+    stopOwn: (id, edit) => stopOwn(id, edit, sessions, handOff, setNotice),
+    reopenSurface: async (cwd, message) => started(await bridge().start(cwd), message),
+    go,
+    landed,
   };
-  const answerInChat = (id: string) => {
-    // Shown before its message box is looked for.
-    flushSync(() => showChat(id));
-    uncoverChat();
-    const main = document.querySelector("main");
-    if (main) focusMessageBoxOf(main, id);
-  };
-  asksFor.current = {
-    reply: answerInChat,
-    rules: (id, draft) => {
-      setPicked(id);
-      pages.showDraft(id, draft);
-    },
-  };
-  const lookAtDecided = (id: string) => {
-    flushSync(() => showChat(id));
-    uncoverChat();
-    const main = document.querySelector("main");
-    if (main) scrollToDecided(main, id);
-  };
+  // In one ref: they are other ones at each draw, which would draw every chat.
+  const acts = useRef(asks);
+  acts.current = asks;
   // The review went to the session, so what it does with it is in the chat.
   const reviewSent = (id: string) => {
     answerInChat(id);
@@ -2163,35 +1981,44 @@ function App({ views }: { views: SessionViews }) {
   };
   const steps = useStartStep(views, showChat, setNotice);
   const yours = refused.yours(yoursActions(views, sessions, showChat, setNotice));
-  const [pullAsk, setPullAsk] = useState<PullAsk | null>(null);
-  const openPullSession = (pull: InboxPull, at: OpenAt) => {
-    if (pull.group !== "yours") {
-      setPullAsk(at.part ? { key: keyOf(pull), part: at.part } : null);
-      return startReview(pull, sessions, setPicked, setNotice);
+  /** Shows a pull request's session, starting it if it has none: a teammate's review (RS2), or your own at `at` (RS5). */
+  const showPullSession = (pull: InboxPull, at: OpenAt) => {
+    const { part, ...own } = at;
+    if (pull.group === "yours") {
+      return openOwn(pull, (id) => go({ view: "session", id, over: "pull", own }), setNotice);
     }
-    const show = (session: string) => {
-      setPicked(session);
-      openOwnPull(session, at);
-    };
-    return openOwn(pull, show, setNotice);
+    return startReview(pull, sessions, (id) => go({ view: "session", id, land: part ? { part } : null }), setNotice);
+  };
+  /** Opens a pull request in its session. Where Claude may not read its code, or that can't start, in Pull requests. */
+  const openPull = (pull: InboxPull, at: OpenAt) => {
+    const key = keyOf(pull);
+    go({ view: "pulls", row: key, open: null });
+    void showPullSession(pull, at).then(
+      (inSession) => inSession || change.pulls((was) => ({ ...was, open: { key, ...at } })),
+    );
+  };
+  /** The same by its key: at one thread as its author, or, without one, as ↵ on its row does. */
+  const openPullOf = (key: string, thread: number | null) => {
+    const pull = inbox.state === "synced" ? inbox.pulls.find((p) => keyOf(p) === key) : undefined;
+    const at = pull && thread === null ? asEnter(pull) : { asReviewer: false, thread };
+    if (pull) openPull(pull, at);
+    // It opens there once a sync brings it.
+    else go({ view: "pulls", row: key, open: { key, ...at } });
   };
   // A row that needs you for a reviewer's comment opens on it, not on its chat. A review you left there comes back as it
   // was, with what you were typing; it lists the comment too.
   const pickRow = (id: string) => {
-    if (id === HOME) return openHome();
     const thread = commentedThread(sessions, id, comments);
-    setPicked(id);
-    if (thread === null) return;
-    if (ownPull?.session !== id || !ownPull.asReviewer) return openOwnPull(id, { asReviewer: false, thread });
-    back(id);
+    if (thread === null) return go(rowAt(id));
+    const reading = session === id && route.session.own?.asReviewer;
+    go({ view: "session", id, over: "pull", ...(!reading && { own: { asReviewer: false, thread } }) });
+    if (!reading) return;
     const own = infoOf(id)?.own;
     if (own)
       yours.seen(own).catch((err: unknown) => setNotice(`Needs you may still list its comments: ${errorText(err)}`));
   };
-  const backToPulls = ({ organization, id }: ReviewPull) => {
-    setPullRow(`${organization}/${id}`);
-    setPicked(PULLS);
-  };
+  const backToPulls = ({ organization, id }: ReviewPull) =>
+    go({ view: "pulls", row: `${organization}/${id}`, open: null });
   const dropFolder = (folder: File) => {
     const path = droppedPath(folder, setNotice);
     if (!path) return;
@@ -2218,18 +2045,14 @@ function App({ views }: { views: SessionViews }) {
       pullsStatus={pullWords.status}
       pullsCrumb={pullWords.crumb}
       zen={pullWords.zen}
-      selected={selected}
-      onSelect={pickRow}
+      {...{ route, go }}
+      onPick={pickRow}
       onNext={() => next()}
       onNew={() => openHome()}
       onDropFolder={dropFolder}
       drag={drag}
       onShortcuts={() => setOverlay("shortcuts")}
       onPalette={() => setOverlay("palette")}
-      review={review}
-      onReview={setReviewing}
-      pullView={pullView}
-      onPullView={() => session !== null && back(session)}
       onTheme={() => switchTheme(setNotice)}
       onWindowControl={(action) => controlWindow(action, setNotice)}
       onSettings={() => void openSettings()}
@@ -2292,7 +2115,7 @@ function App({ views }: { views: SessionViews }) {
         />
       }
     >
-      {selected === PULLS && (
+      {route.view === "pulls" && (
         <Suspense fallback={null}>
           <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
             <PullsView
@@ -2303,11 +2126,10 @@ function App({ views }: { views: SessionViews }) {
               {...calls}
               merge={merge}
               onMergeFailed={setNotice}
-              startReview={openPullSession}
+              at={route.pulls}
+              onAt={change.pulls}
+              onOpen={openPull}
               {...steps}
-              row={pullRow}
-              open={openPull}
-              onOpened={() => setOpenPull(null)}
               onReviewing={setPullOpen}
               onTogether={together.start}
               wrap={vim.listWrap}
@@ -2316,8 +2138,8 @@ function App({ views }: { views: SessionViews }) {
           </ReadAvatar>
         </Suspense>
       )}
-      <ShownCloud cloud={cloud} selected={selected} now={now} onRemove={removeCloud} onError={setNotice} />
-      {selected === DEVOPS && (
+      <ShownCloud cloud={cloud} row={rowOf(route)} now={now} onRemove={removeCloud} onError={setNotice} />
+      {route.view === "devops" && (
         <Suspense fallback={null}>
           <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
             <DevOpsView
@@ -2335,14 +2157,12 @@ function App({ views }: { views: SessionViews }) {
               onWords={setTabWords}
               onError={setNotice}
               items={bridge().items}
-              claude={{ sessions: allSessions(entries), onStart: startItem, onSession: setPicked }}
-              open={workOpen}
-              onOpen={setWorkOpen}
-              at={workAt}
-              onAt={setWorkAt}
+              claude={{ sessions: allSessions(entries), onStart: startItem, onSession: goToSession }}
+              at={route.devops}
+              onAt={change.devops}
               onSignIn={openSettings}
               onReadNow={() =>
-                void (workAt.tab === "threads" ? bridge().discussions : bridge().work)
+                void (route.devops.tab === "threads" ? bridge().discussions : bridge().work)
                   .readNow()
                   .catch((err: unknown) => setNotice(`Couldn't read from Azure DevOps: ${errorText(err)}`))
               }
@@ -2350,12 +2170,12 @@ function App({ views }: { views: SessionViews }) {
           </ReadAvatar>
         </Suspense>
       )}
-      {selected === HISTORY && (
+      {route.view === "history" && (
         <Suspense fallback={null}>
           <HistoryView
-            key={openDecision.ask}
-            decision={openDecision.decision}
-            onOpened={decisionOpened}
+            key={route.history.asked}
+            at={route.history}
+            onAt={change.history}
             history={bridge().history}
             handoff={bridge().handoff}
             mac={mac}
@@ -2364,26 +2184,17 @@ function App({ views }: { views: SessionViews }) {
             synced={inbox.state === "synced" && !inbox.kept}
             last={last.running}
             start={(cwd) => bridge().start(cwd)}
-            onReopened={(id, message) => (message ? started(id, message) : setPicked(id))}
+            onReopened={(id, message) => (message ? started(id, message) : goToSession(id))}
           />
         </Suspense>
       )}
-      {selected === NEEDS_YOU && (
+      {route.view === "needs-you" && (
         <NeedsYou
-          onAnswerInChat={answerInChat}
-          onLook={lookAtDecided}
+          go={go}
           buildsTrouble={buildsTrouble(buildsRead)}
           onFix={(build, step) => startFix(build, step, null)}
           onNotNow={(d) => setAside(d, true)}
-          onOpenItem={(d) => {
-            setWorkAt((was) => ({ ...was, tab: "threads", thread: threadKey(d) }));
-            setWorkOpen([{ organization: d.organization, id: d.id, title: d.title }]);
-            setPicked(DEVOPS);
-          }}
-          onOpenComment={(c) => {
-            setOpenPull({ key: `${c.organization}/${c.pull}`, thread: c.thread });
-            setPicked(PULLS);
-          }}
+          onOpenComment={(c) => openPullOf(`${c.organization}/${c.pull}`, c.thread)}
           onOpenCloud={openCloudWith(setNotice)}
           earlier={earlier}
           onReopen={reopen}
@@ -2391,53 +2202,49 @@ function App({ views }: { views: SessionViews }) {
           sending={queue.sending}
           order={queue.order}
           said={outbox.said}
-          open={openCard}
-          onOpen={setOpenCard}
+          at={route["needs-you"]}
+          onAt={change.needsYou}
           answer={outbox.put}
           undo={(id) => {
             const item = queue.sending.find((w) => w.card.id === id);
-            void outbox.undo(id).then((back) => back && item && reveal(item.card));
+            void outbox.undo(id).then((back) => back && item && change.needsYou((was) => opening(item.card, was)));
           }}
           covered={overlay !== null}
-          filter={filter}
-          onFilter={setFilter}
           sessionName={sessionName}
-          onShowSession={setPicked}
           onHandOff={(id) => handOff.start(id)}
           onNewSession={() => openHome()}
           mac={mac}
           now={now}
         />
       )}
-      {session !== null && link !== undefined && (reviewing || reviewOpened === session) && (
-        <div key={session} className="kd-window-review" hidden={!reviewing}>
-          <Suspense fallback={null}>
-            <ReadImage value={(blob) => reviewImage(session, blob)}>
-              <ReviewView
-                sessionId={session}
-                link={link}
-                diff={reviewDiff}
-                reviewed={reviewSent}
-                send={(text) => views.send(session, text)}
-                lines={reviewLines}
-                revert={reviewRevert}
-                open={reviewOpen}
-                ask={askOf(askReview, session)}
-                onAskShown={askShown}
-                approvalWaiting={shown?.approval ?? null}
-                shown={reviewing}
-                workLeft={shown?.info.workLeft}
-              />
-            </ReadImage>
-          </Suspense>
-        </div>
+      {session !== null && link !== undefined && (
+        <ReviewTab key={session} shown={over === "review"}>
+          <ReadImage value={(blob) => reviewImage(session, blob)}>
+            <ReviewView
+              sessionId={session}
+              link={link}
+              diff={reviewDiff}
+              reviewed={reviewSent}
+              send={(text) => views.send(session, text)}
+              lines={reviewLines}
+              revert={reviewRevert}
+              open={reviewOpen}
+              ask={askIn(route.session)}
+              onAskShown={landed}
+              approvalWaiting={shown?.approval ?? null}
+              shown={over === "review"}
+              workLeft={shown?.info.workLeft}
+            />
+          </ReadImage>
+        </ReviewTab>
       )}
       <OwnPullOver
         {...pullCalls}
         post={refused.post(post)}
-        open={ownPull}
+        info={session === null ? undefined : shown?.info}
+        over={over}
+        own={route.session.own}
         views={views}
-        sessions={sessions}
         notice={setNotice}
         inbox={inbox}
         now={now}
@@ -2448,7 +2255,7 @@ function App({ views }: { views: SessionViews }) {
         onBack={backToPulls}
         wrap={vim.listWrap}
       />
-      {selected === null && (
+      {route.view === "home" && (
         <HomeView
           draft={homeDraft}
           lastFolder={last.folder}
@@ -2458,14 +2265,10 @@ function App({ views }: { views: SessionViews }) {
           now={now}
           views={views}
           onStarted={started}
-          onCloud={setPicked}
-          onReview={(id) => {
-            setPicked(id);
-            setReviewing(true);
-            setAskReview({ id, ask: "uncommitted" });
-          }}
+          onCloud={(id) => go({ view: "cloud", id })}
+          onReview={(id) => go(reviewOf(id, "uncommitted"))}
           onContinue={continuePast}
-          onResume={() => setPicked(HISTORY)}
+          onResume={() => go({ view: "history" })}
           onError={setNotice}
         />
       )}
@@ -2486,11 +2289,11 @@ function App({ views }: { views: SessionViews }) {
         onClose={() => setPhaseFor(null)}
       />
       <HandOffSheet handOff={handOff} notice={setNotice} onStarted={started} />
-      <Feedback view={viewName(selected, shown?.info, tab, pages.tab)} onSaved={setNotice} />
+      <Feedback view={viewName(route, shown?.info)} onSaved={setNotice} />
       <Overlays
         open={overlay}
         keys={vim.keys}
-        scope={scopeOf(selected, session, reviewing, openReview !== null)}
+        scope={scopeOf(route, openReview !== null)}
         onClose={() => setOverlay(null)}
         onError={setNotice}
         folder={last.project}
@@ -2504,39 +2307,29 @@ function App({ views }: { views: SessionViews }) {
           sessionName,
           openSurfaces: views.openSurfaces(),
           openSurface: (sessionId, surfaceId) => {
-            setReviewing(false);
-            setPicked(sessionId);
+            go({ view: "session", id: sessionId, over: null });
             views.selectSurface(sessionId, surfaceId);
             dispatchSurfaceCommand({ kind: "show-stage" }, sessionId);
           },
           maximize,
           inbox,
-          openPull: (key) => {
-            setOpenPull({ key, thread: null });
-            setPicked(PULLS);
-          },
+          openPull: (key) => openPullOf(key, null),
           work,
           openItem,
           startItem,
-          openCard: (item) => {
-            setOpenCard(item.card.id);
-            setPicked(NEEDS_YOU);
-          },
-          select: setPicked,
+          openCard: ({ card }) => go((from) => ({ view: "needs-you", ...opening(card, from["needs-you"]) })),
+          go,
           reopen,
-          openDecision: (decision) => {
-            setOpenDecision((d) => ({ ask: d.ask + 1, decision }));
-            setPicked(HISTORY);
-          },
+          openDecision: (decision) => go((from) => ({ view: "history", ...atDecision(decision, from.history) })),
           newSession: () => openHome(),
           next,
-          review: () => setReviewing(true),
+          review: () => showOver("review"),
           shortcuts: () => setOverlay("shortcuts"),
           settings: openSettings,
         }}
       />
-      {/* The shown session's view mounts in the stage; its Review tab and Needs you hide it. */}
-      <div className="kd-window-session" hidden={session === null || pullState.covered}>
+      {/* The shown session's view; its Review tab and Needs you hide it. */}
+      <div className="kd-window-session" hidden={session === null || over !== null}>
         <StageStrip
           shown={shown}
           sessions={sessions}
@@ -2558,20 +2351,19 @@ function App({ views }: { views: SessionViews }) {
           drafts={views.ruleDrafts}
           limits={views.limits}
           {...{ sessions, pages, now }}
-          onOpen={setPicked}
+          onOpen={goToSession}
         />
         <div className="kd-window-body" hidden={pages.onPage}>
           <StageArea
-            host={host}
             stage={stage}
             row={rows.find((r) => r.sessions.some((s) => s.id === session))}
             session={session}
             drag={drag}
-            onSelect={setPicked}
+            onSelect={goToSession}
             onResize={resizeTo}
             maximized={pane.maximized}
             onMaximize={(id) => {
-              setPicked(id);
+              goToSession(id);
               pane.toggle(id);
             }}
             hidden={planSide.maximized}
@@ -2583,19 +2375,32 @@ function App({ views }: { views: SessionViews }) {
               onPlace: (id, key) => onPanes(placeKey(key, id, rows, session)),
             }}
           >
-            <Reviews
-              {...calls}
+            <SessionBoxes
               views={views}
               sessions={sessions}
-              session={session}
-              asked={pullAsk}
-              inbox={inbox}
-              now={now}
-              onReviewing={onReviewing}
-              onBack={backToPulls}
-              onDiscard={discardReview}
-              onStart={(pull) => void startReview(pull, sessions, setPicked, setNotice)}
-              wrap={vim.listWrap}
+              shown={session}
+              covered={covered}
+              stage={stage}
+              acts={acts}
+              land={route.session.land}
+              onNotice={setNotice}
+              review={(info, pull) => (
+                <ReviewOf
+                  {...calls}
+                  views={views}
+                  info={info}
+                  pull={pull}
+                  shown={info.id === session}
+                  asked={info.id === session ? partIn(route.session) : null}
+                  inbox={inbox}
+                  now={now}
+                  onReviewing={onReviewing}
+                  onBack={backToPulls}
+                  onDiscard={discardReview}
+                  onStart={(pull) => void startReview(pull, sessions, goToSession, setNotice)}
+                  wrap={vim.listWrap}
+                />
+              )}
             />
           </StageArea>
           <PlanSide
@@ -2606,7 +2411,7 @@ function App({ views }: { views: SessionViews }) {
             onMaximize={planSide.maximize}
             context={shown?.usage.context}
             onHide={planSide.close}
-            onOpenHandoff={(file) => viewHandoff.current(file)}
+            onOpenHandoff={handOff.view}
             starting={Boolean(shown?.starting)}
           />
         </div>

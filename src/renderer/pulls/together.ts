@@ -25,8 +25,8 @@ export function useTogether(props: {
   /** The pull request whose review shows. */
   showing: { id: number } | null;
   post: Post;
-  /** Opens a pull request's review, or the list. */
-  open: (ask: { key: string; thread: null } | "list") => void;
+  /** Opens a pull request's review, or the list with null. */
+  open: (next: InboxPull | null) => void;
   onNotice: (text: string) => void;
 }) {
   const { post } = props;
@@ -48,7 +48,7 @@ export function useTogether(props: {
     const at = pulls.findIndex((p, i) => i >= from && waits(p));
     const next = pulls[at];
     run.current = next ? { pulls, at, voted, shown: false } : null;
-    now.current.open(next ? { key: keyOf(next), thread: null } : "list");
+    now.current.open(next ?? null);
     const all = pulls.length;
     if (next) now.current.onNotice(`Dependency updates, ${at + 1} of ${all}`);
     else if (voted === all) now.current.onNotice(`All ${all} dependency updates have your vote.`);

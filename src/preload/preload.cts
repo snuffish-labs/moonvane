@@ -97,7 +97,6 @@ const bridge: MoonVaneBridge = {
   rename: (id, title) => ipcRenderer.invoke("session:rename", { id, title }),
   archive: (id, goesOn) => ipcRenderer.invoke("session:archive", id, goesOn),
   markDone: (id, done) => ipcRenderer.invoke("session:done", { id, done }),
-  seePush: (id) => ipcRenderer.invoke("session:see-push", id),
   look: (id) => ipcRenderer.invoke("session:look", id),
   worksIn: (id) => ipcRenderer.invoke("session:works-in", id),
   limits: (fn, onError) => subscribe("coordinator:limits-changed", "coordinator:limits", fn, onError),

@@ -1,5 +1,5 @@
 import type { WorkItemKey } from "@moonvane/azure-devops/protocol";
-import { type CSSProperties, type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type DragEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { WindowControlAction } from "../../shared/ipc.js";
 import type { VimKeys } from "../../shared/key-map.js";
 import type { VimSettings } from "../../shared/settings.js";
@@ -35,23 +35,13 @@ import { uncoverChat } from "./maximize.js";
 import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js";
 import { type PaneIntent, paneKeys, placeKey } from "./pane-keys.js";
 import { useRailWords } from "./rail-words.js";
+import { type Go, overOf, type Route, rowOf, type SessionAt, sessionOf, type View } from "./route.js";
 import type { RowActions } from "./row-menu.js";
 import type { RowOrder } from "./row-order.js";
 import { SortMenu } from "./SortMenu.js";
 import { stageOf, waitsAloud } from "./sessions.js";
 import { useSidebar } from "./sidebar.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
-
-/** The sidebar entry above the sessions, selected like one. */
-export const NEEDS_YOU = "needs-you";
-/** The sidebar entry below the sessions, selected like one. */
-export const HISTORY = "history";
-/** The sidebar entry for the Azure DevOps pull request inbox, selected like one. */
-export const PULLS = "pulls";
-/** The sidebar entry that shows your Azure DevOps work items. */
-export const DEVOPS = "devops";
-/** The window's home, picked on purpose: shown even while sessions are open, until the user picks something else. */
-export const HOME = "home";
 
 /** One row of the sidebar's SESSIONS list. */
 export interface SessionEntry {
@@ -166,12 +156,14 @@ interface WindowProps {
   pullsCrumb: string | null;
   /** Whether the open pull request's review is in zen mode, which hides the sidebar; null while none is open. */
   zen: boolean | null;
-  /** A session's id, NEEDS_YOU, PULLS, DEVOPS or HISTORY. */
-  selected: string | null;
-  onSelect: (id: string) => void;
+  /** Where the window is, which its sidebar and title bar mark, and what takes it to another view. */
+  route: Route;
+  go: Go;
+  /** Shows a session: a click on its row, ⌘1–9 or its name on the command line. */
+  onPick: (session: string) => void;
   /** ⌘J: the next card that waits. */
   onNext: () => void;
-  /** ⌘N: home, where a session starts. */
+  /** ⌘N and ⇧⌘N: home, where a session starts. */
   onNew: () => void;
   /** A folder dropped on the sidebar's "No sessions yet": home opens on it. */
   onDropFolder: (folder: File) => void;
@@ -179,12 +171,6 @@ interface WindowProps {
   onShortcuts: () => void;
   /** ⌘K: the palette. */
   onPalette: () => void;
-  /** Whether the selected session shows its review (⇧⌘R) instead of its view; null with no session selected. */
-  review: boolean | null;
-  onReview: (open: boolean) => void;
-  /** Whether the selected session shows your own pull request it works on instead of its view; null for any other. */
-  pullView: boolean | null;
-  onPullView: (open: boolean) => void;
   /** The title bar's light or dark switch. */
   onTheme: () => void;
   /** The title bar's traffic-light controls off macOS (close, minimise, maximise). */
@@ -231,36 +217,30 @@ interface WindowProps {
 const inDialog = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[role="dialog"]') !== null;
 
-type KeyProps = Pick<
-  WindowProps,
-  | "rows"
-  | "onSelect"
-  | "onNext"
-  | "onNew"
-  | "onPalette"
-  | "review"
-  | "onReview"
-  | "pullView"
-  | "onRename"
-  | "onMarkDone"
-  | "onArchive"
-  | "onHandOff"
-> & {
-  /** The selected session reviews a pull request (RS2), so only Mark done and Archive act on it. */
-  pull: boolean;
-  /** The selected session is a coordinator or queued, so Review and Hand off don't act on it. */
-  coordinator: boolean;
-  /** ⇧⌘B: the sidebar's rail, or its full width. */
-  onSidebar: () => void;
-};
+type Over = SessionAt["over"];
+
+/** The shown session, null while another view shows, and what stands over its chat. */
+type OnShown = { session: string | null; over: Over; onOver: (over: Over) => void };
+
+type KeyProps = OnShown &
+  Pick<
+    WindowProps,
+    "rows" | "go" | "onPick" | "onNext" | "onNew" | "onPalette" | "onRename" | "onMarkDone" | "onArchive" | "onHandOff"
+  > & {
+    /** The selected session reviews a pull request (RS2), so only Mark done and Archive act on it. */
+    pull: boolean;
+    /** The selected session is a coordinator or queued, so Review and Hand off don't act on it. */
+    coordinator: boolean;
+    /** ⇧⌘B: the sidebar's rail, or its full width. */
+    onSidebar: () => void;
+  };
 
 /** The keys that act on the selected session: ⇧⌘R the Review tab, ⌘R Rename, ⌘D Mark done, ⌘⌫ Archive, ⇧⌘H Hand off. */
 function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
-  const review = p.review;
-  if (review === null || (p.pull && key !== "d" && key !== "backspace")) return undefined;
+  if (p.session === null || (p.pull && key !== "d" && key !== "backspace")) return undefined;
   if (p.coordinator && (key === "⇧r" || key === "⇧h")) return undefined;
   // There it asks for re-review.
-  if (key === "⇧r") return p.pullView ? undefined : () => p.onReview(!review);
+  if (key === "⇧r") return p.over === "pull" ? undefined : () => p.onOver(p.over ? null : "review");
   if (key === "r") return p.onRename;
   if (key === "d") return p.onMarkDone;
   if (key === "backspace") return p.onArchive;
@@ -273,17 +253,16 @@ function sessionKey(key: string, p: KeyProps): (() => void) | undefined {
  * session in the sheet, ⇧⌘N home's composer, ⇧⌘B the sidebar's rail, ⌘1–9 a session.
  */
 function keyAction(key: string, p: KeyProps): (() => void) | undefined {
-  if (key === "0") return () => p.onSelect(NEEDS_YOU);
-  if (key === "⇧p") return () => p.onSelect(PULLS);
-  if (key === "⇧d") return () => p.onSelect(DEVOPS);
-  if (key === "y") return () => p.onSelect(HISTORY);
+  if (key === "0") return () => p.go({ view: "needs-you" });
+  if (key === "⇧p") return () => p.go({ view: "pulls" });
+  if (key === "⇧d") return () => p.go({ view: "devops" });
+  if (key === "y") return () => p.go({ view: "history" });
   if (key === "j") return p.onNext;
-  if (key === "n") return p.onNew;
-  if (key === "⇧n") return () => p.onSelect(HOME);
+  if (key === "n" || key === "⇧n") return p.onNew;
   if (key === "k") return p.onPalette;
   if (key === "⇧b") return p.onSidebar;
   const row = /^[1-9]$/.test(key) ? p.rows[Number(key) - 1] : undefined;
-  return row ? () => p.onSelect(row.focus.id) : sessionKey(key, p);
+  return row ? () => p.onPick(row.focus.id) : sessionKey(key, p);
 }
 
 /** The window key each Space key stands for (Space n is ⌘0); a digit is its session's, as ⌘1–9. */
@@ -309,7 +288,7 @@ type LeaderProps = KeyProps &
 function leaderAction(key: string, p: LeaderProps, main: HTMLElement | null): (() => void) | undefined {
   const as = /^[1-9]$/.test(key) ? key : LEADER_AS[key];
   if (as) return keyAction(as, p);
-  if (key === "a" && p.review !== null && !p.pull && !p.coordinator)
+  if (key === "a" && p.session !== null && !p.pull && !p.coordinator)
     return () => window.dispatchEvent(new Event(OPEN_SUBAGENTS));
   if (key === "z" && p.zen !== null) return () => window.dispatchEvent(new Event(TOGGLE_ZEN));
   if (key === "m" && main)
@@ -357,26 +336,23 @@ function afterLeader(
  * shown: a review session (`pull`), or an `ordinary` one, with a message box and a folder to start in, and a Review tab
  * unless it is a `coordinator` or queued.
  */
-function sessionsIn(rows: readonly WorkspaceEntry[], selected: string | null, review: boolean | null) {
+function sessionsIn(rows: readonly WorkspaceEntry[], route: Route) {
   const sessions = rows.flatMap((r) => r.sessions);
   const all = sessions.flatMap((s) => [s, ...(s.earlierPhases ?? [])]);
-  const shown = all.find((s) => s.id === selected);
+  const shown = all.find((s) => s.id === rowOf(route));
   const pull = shown?.pull === true;
   const coordinator = shown?.coordinator === true || shown?.queued === true;
-  const ordinary = review !== null && !pull;
+  const ordinary = sessionOf(route) !== null && !pull;
   return { sessions, all, shown, pull, coordinator, ordinary, reviewable: ordinary && !coordinator };
 }
 
 /** The status bar's words for what shows from Azure DevOps: the item home starts from, your work, the inbox, or the open review. */
 const devOpsWordsOf = (p: WindowProps, shown: SessionEntry | undefined) => {
-  if (p.selected === null) return p.homeStatus ?? null;
-  if (p.selected === DEVOPS) return p.workStatus;
-  return p.selected === PULLS || shown?.pull || p.pullView ? p.pullsStatus : null;
+  const { view } = p.route;
+  if (view === "home") return p.homeStatus ?? null;
+  if (view === "devops") return p.workStatus;
+  return view === "pulls" || shown?.pull || overOf(p.route) === "pull" ? p.pullsStatus : null;
 };
-
-/** The session the pane keys act on: the one shown, while its view (not its Review tab or its pull request) is. */
-const paneSessionOf = (review: boolean | null, pullView: boolean | null, selected: string | null) =>
-  review === false && !pullView ? selected : null;
 
 /** The leader panel's title and keys for the keys typed since Space: the pane keys after w, the panes after w m. */
 function leaderPanelOf(
@@ -392,26 +368,26 @@ function leaderPanelOf(
 }
 
 /** What the command line runs (board *Command line*): the palette's commands, by name, and `session <name>`. */
-function lineCommands(p: LeaderProps, mac: boolean, sessionId: string | null): LineCommand[] {
+function lineCommands(p: LeaderProps, mac: boolean): LineCommand[] {
+  const { session: sessionId, over } = p;
   const sessions = p.rows.flatMap((r) => r.sessions);
   const done = (act: () => void) => (): undefined => void act();
   const session = (name: string): string | undefined => {
     // The completion puts a whole name on the line, so a session of exactly that name wins over the best match.
     const found =
       sessions.find((s) => s.name.toLowerCase() === name.toLowerCase()) ?? ranked(sessions, name, (s) => s.name)[0];
-    if (name && found) return void p.onSelect(found.id);
+    if (name && found) return void p.onPick(found.id);
     return name ? `No session named "${name}"` : "Name a session, as :session and part of its name";
   };
-  const review = p.review;
   const surfaceCmds: LineCommand[] =
-    review === null || p.pull || p.coordinator
+    sessionId === null || p.pull || p.coordinator
       ? []
       : [
           {
             name: "review",
             detail: "Show the Review tab or the session",
             keys: modKey(mac, "R", true),
-            run: done(() => p.onReview(!review)),
+            run: done(() => p.onOver(over === "review" ? null : "review")),
           },
           {
             name: "stage",
@@ -452,7 +428,7 @@ function lineCommands(p: LeaderProps, mac: boolean, sessionId: string | null): L
       name: "search",
       detail: "History, by title and transcript",
       keys: modKey(mac, "Y"),
-      run: done(() => p.onSelect(HISTORY)),
+      run: done(() => p.go({ view: "history" })),
     },
     {
       name: "send-feedback",
@@ -468,12 +444,22 @@ function lineCommands(p: LeaderProps, mac: boolean, sessionId: string | null): L
       run: done(p.onSidebar),
     },
     { name: "messages", detail: "What the status bar said before", run: done(p.onMessages) },
-    { name: "needs-you", detail: "Show Needs you", keys: modKey(mac, "0"), run: done(() => p.onSelect(NEEDS_YOU)) },
+    {
+      name: "needs-you",
+      detail: "Show Needs you",
+      keys: modKey(mac, "0"),
+      run: done(() => p.go({ view: "needs-you" })),
+    },
     { name: "next", detail: "Go to the next card that waits", keys: modKey(mac, "J"), run: done(p.onNext) },
     { name: "new", detail: "Start a session", keys: modKey(mac, "N"), run: done(p.onNew) },
-    { name: "pulls", detail: "Show Pull requests", keys: modKey(mac, "P", true), run: done(() => p.onSelect(PULLS)) },
-    { name: "devops", detail: "Show DevOps", keys: modKey(mac, "D", true), run: done(() => p.onSelect(DEVOPS)) },
-    { name: "home", detail: "Show home", keys: modKey(mac, "N", true), run: done(() => p.onSelect(HOME)) },
+    {
+      name: "pulls",
+      detail: "Show Pull requests",
+      keys: modKey(mac, "P", true),
+      run: done(() => p.go({ view: "pulls" })),
+    },
+    { name: "devops", detail: "Show DevOps", keys: modKey(mac, "D", true), run: done(() => p.go({ view: "devops" })) },
+    { name: "home", detail: "Show home", keys: modKey(mac, "N", true), run: done(p.onNew) },
     ...surfaceCmds,
     { name: "shortcuts", detail: "Show keyboard shortcuts", keys: "?", run: done(p.onShortcuts) },
   ];
@@ -669,56 +655,43 @@ function NoSessions({ onDropFolder }: { onDropFolder: (folder: File) => void }) 
   );
 }
 
-/** The views of the window's own, named in the breadcrumb across all projects. */
-const OWN_VIEWS: Record<string, string> = {
-  [NEEDS_YOU]: "Needs you",
-  [PULLS]: "Pull requests",
-  [DEVOPS]: "My work",
-  [HISTORY]: "History",
-};
-
-/** The breadcrumb's name for one of the window's own views; Pull requests and DevOps say what is open in them. */
-function ownView(selected: string | null, pull: string | null, item: string | null): string | undefined {
-  if (selected === null) return undefined;
-  if (selected === PULLS && pull !== null) return pull;
-  if (selected === DEVOPS && item !== null) return item;
-  return OWN_VIEWS[selected];
+/** The breadcrumb's name for a view without a session. Pull requests and DevOps say what is open in them; home has none. */
+function ownView(view: View, pull: string | null, item: string | null): string | null {
+  const names = {
+    "needs-you": "Needs you",
+    pulls: pull ?? "Pull requests",
+    devops: item ?? "My work",
+    history: "History",
+  };
+  return view === "session" || view === "home" || view === "cloud" ? null : names[view];
 }
 
 /** Where the breadcrumb says the shown session or view is. */
-function placeOf(selected: string | null, shown: SessionEntry | undefined): string {
-  if (selected === DEVOPS) return "DevOps";
-  return shown?.pull || selected === PULLS ? "Azure DevOps" : (shown?.project ?? shown?.path ?? "all projects");
+function placeOf(view: View, shown: SessionEntry | undefined): string {
+  if (view === "devops") return "DevOps";
+  return shown?.pull || view === "pulls" ? "Azure DevOps" : (shown?.project ?? shown?.path ?? "all projects");
 }
 
-/** The breadcrumb's end: what covers the shown session's view, and the buttons to what else can. */
-function CrumbTabs(props: {
-  mac: boolean;
-  /** What covers it now; null for its view. */
-  over: string | null;
-  /** It has a Review tab: it neither reviews a pull request nor is a coordinator. */
-  reviewable: boolean;
-  review: boolean | null;
-  onReview: (open: boolean) => void;
-  pullView: boolean | null;
-  onPullView: (open: boolean) => void;
-}) {
-  const { mac, over, reviewable, review, onReview, pullView, onPullView } = props;
+/** What can stand over a session's chat, as the breadcrumb names it. */
+const OVER = { review: "Review", pull: "Pull request" };
+
+/** The breadcrumb's end: what stands over the shown session's chat, and the buttons to what else can. */
+function CrumbTabs({ mac, shown, over, onOver }: Omit<OnShown, "session"> & { mac: boolean; shown: SessionEntry }) {
   return (
     <>
       {over && (
         <>
           <span aria-hidden="true">/</span>
-          <span className="kd-crumb-title">{over}</span>
+          <span className="kd-crumb-title">{OVER[over]}</span>
         </>
       )}
-      {pullView === false && (
-        <Button variant="quiet" onClick={() => onPullView(true)}>
+      {shown.own && over !== "pull" && (
+        <Button variant="quiet" onClick={() => onOver("pull")}>
           Pull request
         </Button>
       )}
-      {review === false && !pullView && reviewable && (
-        <Button variant="quiet" kbd={modKey(mac, "R", true)} onClick={() => onReview(true)}>
+      {over === null && !shown.pull && !shown.coordinator && !shown.queued && !shown.cloud && (
+        <Button variant="quiet" kbd={modKey(mac, "R", true)} onClick={() => onOver("review")}>
           Review
         </Button>
       )}
@@ -728,48 +701,42 @@ function CrumbTabs(props: {
 
 /**
  * Where the window is: the shown session's ring, folder and name, then its Review (⇧⌘R) to open, or Review while it
- * shows, and likewise your own pull request it works on; or one of the window's own views across all projects. Home, with
- * nothing selected, has none.
+ * shows, and likewise your own pull request it works on; or one of the window's own views across all projects. Home has
+ * none.
  */
-function Breadcrumb(props: {
-  mac: boolean;
-  selected: string | null;
-  shown: SessionEntry | undefined;
-  waiting: number;
-  /** The teammate's pull request open in Pull requests, named in its place. */
-  pull: string | null;
-  /** The work item open in DevOps, named in its place. */
-  item: string | null;
-  review: boolean | null;
-  onReview: (open: boolean) => void;
-  pullView: boolean | null;
-  onPullView: (open: boolean) => void;
-}) {
-  const { mac, selected, shown, waiting, review, onReview, pullView, onPullView } = props;
-  const over = review ? "Review" : pullView ? "Pull request" : null;
-  const own = ownView(selected, props.pull, props.item);
-  if (!shown && !own) return <div className="kd-crumb" />;
+function Breadcrumb(
+  props: Omit<OnShown, "session"> & {
+    mac: boolean;
+    view: View;
+    shown: SessionEntry | undefined;
+    waiting: number;
+    /** The teammate's pull request open in Pull requests, named in its place. */
+    pull: string | null;
+    /** The work item open in DevOps, named in its place. */
+    item: string | null;
+  },
+) {
+  const { mac, view, shown, waiting, over, onOver } = props;
+  const own = ownView(view, props.pull, props.item);
+  if (!shown && own === null) return <div className="kd-crumb" />;
   return (
     <nav className="kd-crumb" aria-label="Where you are">
       {shown && <StatusRing state={shown.ring} size={14} />}
-      {selected === NEEDS_YOU && <StatusRing state={waiting > 0 ? "waiting" : "done"} size={14} />}
+      {view === "needs-you" && <StatusRing state={waiting > 0 ? "waiting" : "done"} size={14} />}
       <span className="kd-crumb-path">
-        <span className="kd-crumb-place" data-own={own !== undefined || undefined} title={shown?.folder}>
-          {placeOf(selected, shown)}
+        <span className="kd-crumb-place" data-own={own !== null || undefined} title={shown?.folder}>
+          {placeOf(view, shown)}
         </span>
         <span aria-hidden="true">/</span>
       </span>
       {over ? (
-        <button type="button" className="kd-crumb-back" onClick={() => onReview(false)}>
+        <button type="button" className="kd-crumb-back" onClick={() => onOver(null)}>
           {shown?.name}
         </button>
       ) : (
-        <span className="kd-crumb-title">{shown ? shown.name : own}</span>
+        <span className="kd-crumb-title">{own ?? shown?.name}</span>
       )}
-      <CrumbTabs
-        {...{ mac, over, review, onReview, pullView, onPullView }}
-        reviewable={!shown?.pull && !shown?.coordinator && !shown?.queued}
-      />
+      {shown && <CrumbTabs {...{ mac, shown, over, onOver }} />}
     </nav>
   );
 }
@@ -790,20 +757,14 @@ function EntryWords({ name, count, keys }: { name: string; count?: number | stri
 }
 
 /** The sidebar's Needs you. On the rail how many wait also stands beside its ring, for the eye. */
-function NeedsYouEntry(props: {
-  waiting: number;
-  rail: boolean;
-  selected: string | null;
-  mac: boolean;
-  onSelect: (id: string) => void;
-}) {
-  const { waiting, rail, selected, mac, onSelect } = props;
+function NeedsYouEntry(props: { waiting: number; rail: boolean; view: View; mac: boolean; go: Go }) {
+  const { waiting, rail, view, mac, go } = props;
   return (
     <button
       type="button"
       className="kd-sidebar-entry"
-      aria-current={selected === NEEDS_YOU || undefined}
-      onClick={() => onSelect(NEEDS_YOU)}
+      aria-current={view === "needs-you" || undefined}
+      onClick={() => go({ view: "needs-you" })}
     >
       <StatusRing state={waiting > 0 ? "waiting" : "idle"} size={14} />
       {rail && waiting > 0 && (
@@ -847,14 +808,13 @@ function ListHead({ moved, order }: { moved: string | null | undefined; order: W
 }
 
 /** The sidebar's DevOps entry, with how many work items are yours. */
-function DevOpsEntry(props: { selected: string | null; work: number; mac: boolean; onSelect: (id: string) => void }) {
-  const { selected, work, mac, onSelect } = props;
+function DevOpsEntry({ view, work, mac, go }: { view: View; work: number; mac: boolean; go: Go }) {
   return (
     <button
       type="button"
       className="kd-sidebar-entry"
-      aria-current={selected === DEVOPS || undefined}
-      onClick={() => onSelect(DEVOPS)}
+      aria-current={view === "devops" || undefined}
+      onClick={() => go({ view: "devops" })}
     >
       {/* A board and its columns, in the same 14px box as Needs you's ring. */}
       <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
@@ -902,15 +862,13 @@ export function Window(props: WindowProps) {
     waiting,
     pulls,
     work,
-    selected,
-    onSelect,
+    route,
+    go,
+    onPick,
     onNext,
     onNew,
     onShortcuts,
     onPalette,
-    review,
-    onReview,
-    pullView,
     onRename,
     onMarkDone,
     onArchive,
@@ -933,21 +891,24 @@ export function Window(props: WindowProps) {
   const mode = useKeyMode();
   const [command, openCommand, closeCommand] = useCommandLine(vim.vimKeys, vim.keys.command);
   const [listing, openMessages, toggleMessages] = useMessagesList();
-  const { sessions, all, shown, pull, coordinator, ordinary, reviewable } = sessionsIn(rows, selected, review);
+  const { view } = route;
+  const session = sessionOf(route);
+  const over = overOf(route);
+  const onOver = useCallback(
+    (to: Over) => session !== null && go({ view: "session", id: session, over: to }),
+    [session, go],
+  );
+  const { sessions, all, shown, pull, coordinator, ordinary, reviewable } = sessionsIn(rows, route);
   const sidebar = useSidebar(props.onNotice);
   const onSidebar = sidebar.toggle;
   const words = useRailWords(sidebar.rail, sessions);
   const acts: LeaderProps = {
     pull,
     coordinator,
-    rows,
-    onSelect,
+    ...{ session, over, onOver, rows, go, onPick },
     onNext,
     onNew,
     onPalette,
-    review,
-    onReview,
-    pullView,
     onRename,
     onMarkDone,
     onArchive,
@@ -966,7 +927,8 @@ export function Window(props: WindowProps) {
   const hinting = hints !== null;
   const { onHints } = order;
   useEffect(() => onHints(hinting), [onHints, hinting]);
-  const paneSession = paneSessionOf(review, pullView, selected);
+  // The session the pane keys act on: the one shown, while its view (not its Review tab or its pull request) is.
+  const paneSession = over === null ? session : null;
   const [leader, leaderPanel, closeLeader, leaderTyped] = useLeader(
     main,
     (typed) => afterLeader(typed, acts, paneSession, onPanes, main.current),
@@ -975,7 +937,7 @@ export function Window(props: WindowProps) {
     vim.keys.leader,
   );
   const typedKeys = leaderTyped.toLowerCase();
-  useViewFocus(main, `${selected}:${review}:${pullView}`);
+  useViewFocus(main, `${view}:${rowOf(route)}:${over}`);
   useEffect(keepFocus, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -991,14 +953,10 @@ export function Window(props: WindowProps) {
       const act = keyAction(key, {
         pull,
         coordinator,
-        rows,
-        onSelect,
+        ...{ session, over, onOver, rows, go, onPick },
         onNext,
         onNew,
         onPalette,
-        review,
-        onReview,
-        pullView,
         onRename,
         onMarkDone,
         onArchive,
@@ -1016,14 +974,15 @@ export function Window(props: WindowProps) {
     coordinator,
     mac,
     rows,
-    onSelect,
+    session,
+    over,
+    onOver,
+    go,
+    onPick,
     onNext,
     onNew,
     onShortcuts,
     onPalette,
-    review,
-    onReview,
-    pullView,
     onRename,
     onMarkDone,
     onArchive,
@@ -1037,14 +996,14 @@ export function Window(props: WindowProps) {
     const onKey = (e: KeyboardEvent) => {
       // Held down, it would go on to end the session shown next.
       const back = windowKey(e, mac) === "⇧e" && !e.repeat && !inDialog(e.target);
-      if (!(back || startsHere(e, mac)) || !ordinary || selected === null) return;
+      if (!(back || startsHere(e, mac)) || !ordinary || session === null) return;
       e.preventDefault();
-      if (back) rowActions.backToCli(selected);
-      else rowActions.newIn(selected);
+      if (back) rowActions.backToCli(session);
+      else rowActions.newIn(session);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, ordinary, selected, rowActions]);
+  }, [mac, ordinary, session, rowActions]);
 
   const chip = [command && "command", leader && "space", hints && "hints"].find(Boolean) || mode;
   return (
@@ -1057,18 +1016,7 @@ export function Window(props: WindowProps) {
       <header className="kd-titlebar" data-inset={mac || undefined}>
         <TrafficLights mac={mac} onControl={props.onWindowControl} />
         <span className="kd-titlebar-name">MoonVane</span>
-        <Breadcrumb
-          mac={mac}
-          selected={selected}
-          shown={shown}
-          waiting={waiting}
-          pull={props.pullsCrumb}
-          item={props.workCrumb}
-          review={review}
-          onReview={onReview}
-          pullView={pullView}
-          onPullView={props.onPullView}
-        />
+        <Breadcrumb {...{ mac, view, shown, waiting, over, onOver }} pull={props.pullsCrumb} item={props.workCrumb} />
         <button type="button" className="kd-titlebar-search" onClick={onPalette}>
           <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
             <circle cx="7" cy="7" r="4.5" />
@@ -1080,7 +1028,7 @@ export function Window(props: WindowProps) {
         <div className="kd-titlebar-end">
           <DragHint drag={drag} />
           {waiting > 0 && (
-            <button type="button" className="kd-titlebar-waiting" onClick={() => onSelect(NEEDS_YOU)}>
+            <button type="button" className="kd-titlebar-waiting" onClick={() => go({ view: "needs-you" })}>
               <StatusRing state="waiting" size={12} />
               {`waiting ${waiting}`}
             </button>
@@ -1098,13 +1046,13 @@ export function Window(props: WindowProps) {
         aria-label="Sessions"
         data-nav-list=".kd-sidebar-entry:not(.kd-sidebar-switch), .kd-workspace > .kd-session, .kd-workspace-main"
       >
-        <NeedsYouEntry waiting={waiting} rail={sidebar.rail} selected={selected} mac={mac} onSelect={onSelect} />
-        <NewSessionEntry shown={selected === null} mac={mac} onNew={onNew} />
+        <NeedsYouEntry {...{ waiting, view, mac, go }} rail={sidebar.rail} />
+        <NewSessionEntry shown={view === "home"} mac={mac} onNew={onNew} />
         <button
           type="button"
           className="kd-sidebar-entry"
-          aria-current={selected === PULLS || undefined}
-          onClick={() => onSelect(PULLS)}
+          aria-current={view === "pulls" || undefined}
+          onClick={() => go({ view: "pulls" })}
         >
           {/* A branch and its merge, in the same 14px box as Needs you's ring. */}
           <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
@@ -1115,7 +1063,7 @@ export function Window(props: WindowProps) {
           </svg>
           <EntryWords name="Pull requests" {...(pulls > 0 && { count: pulls })} keys={modKey(mac, "P", true)} />
         </button>
-        <DevOpsEntry selected={selected} work={work} mac={mac} onSelect={onSelect} />
+        <DevOpsEntry {...{ view, work, mac, go }} />
         <ListHead moved={props.moved} order={order} />
         <div className="kd-sidebar-list" {...order.hold}>
           {rows.length === 0 && <NoSessions onDropFolder={props.onDropFolder} />}
@@ -1123,13 +1071,13 @@ export function Window(props: WindowProps) {
             <WorkspaceRow
               key={row.id}
               row={row}
-              selected={selected}
+              selected={rowOf(route)}
               words={words}
               {...(i < 9 ? { kbd: modKey(mac, String(i + 1)) } : {})}
               vimKeys={vim.vimKeys}
               mac={mac}
               actions={rowActions}
-              onSelect={onSelect}
+              onSelect={onPick}
               drag={drag}
               onPlace={(session, key) => onPanes(placeKey(key, session, rows, paneSession))}
             />
@@ -1139,8 +1087,8 @@ export function Window(props: WindowProps) {
         <button
           type="button"
           className="kd-sidebar-entry kd-sidebar-history"
-          aria-current={selected === HISTORY || undefined}
-          onClick={() => onSelect(HISTORY)}
+          aria-current={view === "history" || undefined}
+          onClick={() => go({ view: "history" })}
         >
           {/* A clock in the same 14px box as Needs you's ring. */}
           <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="kd-sidebar-plus">
@@ -1171,7 +1119,7 @@ export function Window(props: WindowProps) {
         <ModeChip chip={chip} vim={vim} />
         {command ? (
           <CommandLine
-            commands={lineCommands(acts, mac, selected)}
+            commands={lineCommands(acts, mac)}
             sessions={sessions.map((s) => s.name)}
             wrap={vim.listWrap}
             onClose={closeCommand}

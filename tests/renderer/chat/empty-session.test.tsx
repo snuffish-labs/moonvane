@@ -87,6 +87,7 @@ function Chat({
       loaded={loaded}
       visible={visible}
       stopped={false}
+      starting={false}
       draft={draft}
       setDraft={setDraft}
       rewind={undefined}

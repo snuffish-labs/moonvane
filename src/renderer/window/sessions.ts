@@ -8,7 +8,6 @@ import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { clockTime } from "../clock.js";
-import { errorText } from "../error-text.js";
 import type { Reviewing } from "../pulls/count.js";
 import { samePull } from "../pulls/same-pull.js";
 import type { SessionState } from "../session/types.js";
@@ -309,8 +308,9 @@ export function cloudRows(sessions: readonly CloudRow[], now: number): Workspace
 
 /**
  * The workspace the stage lays out in panes for the shown session (WS3): its row when it holds more than one session,
- * else null and the session shows alone. The pane holding the session shows it, as main is told to (`pick`) and may
- * not have answered yet. A coordinator's row in one pane needs no tabs over it: the sidebar lists its sessions. While that pane is `maximized` (TL14) it is the only one, at the stage's full size.
+ * else null and the session shows alone. The pane holding the session shows it, as main is told to and may not have
+ * answered yet. A coordinator's row in one pane needs no tabs over it: the sidebar lists its sessions. While that pane
+ * is `maximized` (TL14) it is the only one, at the stage's full size.
  */
 export function stageOf(
   rows: readonly WorkspaceEntry[],
@@ -340,24 +340,6 @@ export function oneRowEach(entries: readonly SessionEntry[]): WorkspaceEntry[] {
     dividers: [],
     focus: e,
   }));
-}
-
-/** What picking needs: the window's session ids, what shows the pick, and main's workspaces to tell. */
-export interface Picking {
-  sessions: readonly string[];
-  show(id: string): void;
-  activate(session: string): Promise<void>;
-  onError(message: string): void;
-}
-
-/**
- * Shows what was picked: a session, or one of the window's own views. A session is also shown and focused in its
- * workspace by main (decision 0026); the window's own views have none.
- */
-export function pick(id: string, p: Picking): void {
-  p.show(id);
-  if (!p.sessions.includes(id)) return;
-  p.activate(id).catch((err: unknown) => p.onError(`Couldn't show the session in its workspace: ${errorText(err)}`));
 }
 
 /**

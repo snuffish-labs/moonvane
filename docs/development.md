@@ -348,10 +348,12 @@ Needs you, the answer panel, the menu bar, the Dock and the notifications all re
    quiet, it stands in `QUIET` too, and needs only its kind and its row.
 2. In `src/main/needs-you/entries.ts`, take what its source hands over, put it in its place in `list`, and say which are
    news.
-3. In `src/renderer/needs-you/NeedsYou.tsx`, give it its chip, what its open card shows (`OpenBody`), and where ↵ goes.
-4. Add it to `KINDS` in `tests/main/needs-you/alerts.test.ts`, which checks that it counts and notifies, or does neither.
+3. In `src/renderer/needs-you/`, give it its chip (`place.ts`), where its ↵ goes (`answeredAt` in `ways.ts`), and what its
+   open card shows (`OpenBody` in `NeedsYou.tsx`).
+4. Add it to `KINDS` in `tests/main/needs-you/alerts.test.ts`, which checks that it counts and notifies, or does neither,
+   and to the table in `tests/renderer/needs-you/ways.test.tsx`, which checks where it takes you.
 
-The compiler asks for the words, the chip and the row in `KINDS`. The counts, the badge, the menu bar, the panel and the
+The compiler asks for the words, the chip, where ↵ goes and the row in `KINDS`. The counts, the badge, the menu bar, the panel and the
 notifications need nothing more.
 
 ## When the docs check is wrong

@@ -1,5 +1,5 @@
 // A page of every component in both modes, for screenshots and /design-review. Not shipped in the app.
-import { StrictMode, useCallback, useState } from "react";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@ui-sdk/core/web.css";
 import "../fonts.js";
@@ -48,13 +48,15 @@ import { FollowCard, type FollowSource, useFollow } from "../../renderer/devops/
 import { HandoffBanner } from "../../renderer/handoff/HandoffBanner.js";
 import { PhaseDoneCard } from "../../renderer/handoff/PhaseDoneCard.js";
 import { Home, useHomeDraft } from "../../renderer/home/Home.js";
-import { type Filter, NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
+import { NeedsYou } from "../../renderer/needs-you/NeedsYou.js";
+import { NEEDS_YOU_START } from "../../renderer/needs-you/place.js";
 import { Panel } from "../../renderer/panel/Panel.js";
 import { pullsCount } from "../../renderer/pulls/count.js";
 import { PullReview } from "../../renderer/pulls/PullReview.js";
 import { PullsView } from "../../renderer/pulls/PullsView.js";
+import { PULLS_START } from "../../renderer/pulls/place.js";
 import { ReviewView } from "../../renderer/review/ReviewView.js";
-import { mountSessionView } from "../../renderer/session/mount-session-view.js";
+import { SessionView } from "../../renderer/session/SessionView.js";
 import { SessionClient } from "../../renderer/session/session-client.js";
 import { SURFACE_EVENTS } from "../../renderer/session/surface-store.js";
 import { RenameSheet } from "../../renderer/session-menu/RenameSheet.js";
@@ -66,10 +68,11 @@ import { LimitBanner } from "../../renderer/usage/LimitBanner.js";
 import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters.js";
 import { useSessionDrag } from "../../renderer/window/drag.js";
 import { Panes } from "../../renderer/window/Panes.js";
+import { chatOf, sessionOf, shownOf, useRoute } from "../../renderer/window/route.js";
 import { type RowActions, RowMenu } from "../../renderer/window/row-menu.js";
 import { useRowOrder } from "../../renderer/window/row-order.js";
 import { stageOf, workspaceRows } from "../../renderer/window/sessions.js";
-import { PULLS, type SessionEntry, Window } from "../../renderer/window/Window.js";
+import { type SessionEntry, Window } from "../../renderer/window/Window.js";
 import { DEFAULT_KEY_MAP } from "../../shared/key-map.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../shared/settings.js";
 import { counter, move, panes, sync, type Workspace } from "../../shared/workspaces.js";
@@ -678,10 +681,13 @@ const noActions: RowActions = {
 };
 
 function WindowSample() {
-  const [selected, setSelected] = useState<string | null>("a");
   const drag = useSessionDrag(() => undefined);
   const { rows, ...order } = useRowOrder(windowRows(), drag.session !== null);
-  const stage = stageOf(rows, selected);
+  const { route: at, go } = useRoute();
+  const route = shownOf(at, windowSessions, "a", []);
+  const session = sessionOf(route);
+  const stage = stageOf(rows, session);
+  const show = (id: string) => go(chatOf(id));
   return (
     <div className="gallery-window">
       <Window
@@ -696,10 +702,9 @@ function WindowSample() {
         workStatus=""
         workCrumb={null}
         pullsStatus={null}
-        review={false}
-        pullView={null}
-        onPullView={() => undefined}
-        onReview={() => undefined}
+        route={route}
+        go={go}
+        onPick={show}
         onTheme={() => undefined}
         onSettings={() => undefined}
         vim={{ ...vimOf(DEFAULT_SETTINGS), keys: DEFAULT_KEY_MAP }}
@@ -716,8 +721,6 @@ function WindowSample() {
         onHandOff={() => undefined}
         onPanes={() => undefined}
         rowActions={noActions}
-        selected={selected}
-        onSelect={setSelected}
         notice={null}
         onNotice={() => undefined}
         messages={[]}
@@ -738,7 +741,7 @@ function WindowSample() {
         }
         banner={null}
       >
-        {selected === PULLS ? (
+        {route.view === "pulls" ? (
           <PullsView
             onReviewing={() => undefined}
             inbox={inboxSample}
@@ -751,8 +754,9 @@ function WindowSample() {
             onMergeFailed={() => undefined}
             startStep={() => undefined}
             starting={[]}
-            open={null}
-            onOpened={() => undefined}
+            at={PULLS_START}
+            onAt={() => undefined}
+            onOpen={() => undefined}
             yours={{
               fix: () => Promise.reject(new Error("no fix in the gallery")),
               reply: () => Promise.reject(new Error("no reply in the gallery")),
@@ -774,12 +778,12 @@ function WindowSample() {
         ) : (
           <>
             <p className="gallery-window-stage">The selected session's view</p>
-            {stage && selected && (
+            {stage && session && (
               <div className="kd-window-area">
                 <Panes
                   row={stage}
-                  shown={selected}
-                  onSelect={setSelected}
+                  shown={session}
+                  onSelect={show}
                   onOwnRow={() => undefined}
                   onResize={() => undefined}
                   onMaximize={() => undefined}
@@ -800,8 +804,7 @@ function WindowSample() {
 }
 
 function Theme({ mode }: { mode: "mocha" | "latte" }) {
-  const [needsFilter, setNeedsFilter] = useState<Filter>("all");
-  const [needsOpen, setNeedsOpen] = useState<string | null>(null);
+  const [needsAt, setNeedsAt] = useState(NEEDS_YOU_START);
   return (
     <section className="gallery-theme" data-theme={mode}>
       <h2 className="gallery-caps">{mode.toUpperCase()} · THE SPARK</h2>
@@ -941,11 +944,9 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       </div>
       <h2 className="gallery-caps">NEEDS YOU</h2>
       <NeedsYou
-        onAnswerInChat={() => undefined}
-        onLook={() => undefined}
+        go={() => undefined}
         buildsTrouble={null}
         onFix={() => undefined}
-        onOpenItem={() => undefined}
         onNotNow={() => undefined}
         onOpenComment={() => undefined}
         onOpenCloud={() => undefined}
@@ -1011,18 +1012,15 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           },
         ]}
         said="Your answer goes to kladler in 8 seconds. U undoes it."
-        open={needsOpen}
-        onOpen={setNeedsOpen}
+        at={needsAt}
+        onAt={setNeedsAt}
         answer={() => undefined}
         undo={() => undefined}
         sessionName={(id) => (id === "1" ? "kladler" : "dotfiles")}
         now={HOME_NOW}
-        onShowSession={() => undefined}
         onHandOff={() => undefined}
         onNewSession={() => undefined}
         mac
-        filter={needsFilter}
-        onFilter={setNeedsFilter}
       />
       <h2 className="gallery-caps">SESSIONS</h2>
       <div>
@@ -2421,47 +2419,39 @@ function GalleryNativeSession() {
     return c;
   });
 
-  const mount = useCallback(
-    (el: HTMLDivElement) => {
-      // The view has its own React root, so it gets a fresh node each time StrictMode attaches this one.
-      const view = el.appendChild(document.createElement("div"));
-      view.className = "gallery-session-view";
-      view.dataset.session = "gallery-s1";
-      const handle = mountSessionView(
-        view,
-        client,
-        (props) => (
-          <ChatColumn
-            {...props}
-            onReview={() => undefined}
-            empty={EMPTY}
-            handoff={undefined}
-            onOpenHandoff={() => undefined}
-            askPhase={async () => ""}
-            watchPhases={() => () => undefined}
-            follow={NO_FOLLOW}
-            watchWaits={() => () => undefined}
-            onWriteHandoff={() => undefined}
-            onReviewPlan={() => undefined}
-            onItsOwn={false}
-            onStop={() => undefined}
-            onOpenFile={() => undefined}
-          />
-        ),
-        // The hello above is signed in, so the view never shows its starting state.
-        () => null,
-      );
-      return () => {
-        // Unmounting one root while another is committing is an error, so wait for the commit to end.
-        queueMicrotask(handle.unmount);
-        view.remove();
-      };
-    },
-    [client],
-  );
-
   // The window gives a session view its height; the gallery has to, or the stacked chat and stage collapse.
-  return <div className="gallery-session" ref={mount} />;
+  return (
+    <div className="gallery-session">
+      <div className="gallery-session-view" data-session="gallery-s1">
+        <SessionView
+          sessionId="gallery-s1"
+          client={client}
+          visible
+          onReview={() => undefined}
+          chat={(props) => (
+            <ChatColumn
+              {...props}
+              onReview={() => undefined}
+              empty={EMPTY}
+              handoff={undefined}
+              onOpenHandoff={() => undefined}
+              askPhase={async () => ""}
+              watchPhases={() => () => undefined}
+              follow={NO_FOLLOW}
+              watchWaits={() => () => undefined}
+              onWriteHandoff={() => undefined}
+              onReviewPlan={() => undefined}
+              onItsOwn={false}
+              onStop={() => undefined}
+              onOpenFile={() => undefined}
+            />
+          )}
+          // The hello above is signed in, so the view never shows its starting state.
+          starting={() => null}
+        />
+      </div>
+    </div>
+  );
 }
 
 const root = document.getElementById("root");

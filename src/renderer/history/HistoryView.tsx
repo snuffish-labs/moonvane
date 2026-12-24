@@ -30,6 +30,7 @@ import "./history.css";
 import type { PastPlan } from "../../main/plans/plans.js";
 import { decisionRecord } from "./decision-record.js";
 import { decisionText } from "./decision-text.js";
+import { type HistoryAt, rowKey, type Scope } from "./place.js";
 import { plainText } from "./plain-text.js";
 import { type HandoffActions, HandoffPreview, PlanPreview, type PlanRow, PlanRowText, planRows } from "./plans.js";
 
@@ -66,17 +67,21 @@ export function historyRows(
   });
 }
 
-/** The transcript search's matches for `query`, once typing pauses; none below SEARCH_MIN characters. */
+/**
+ * The transcript search's matches for `query`, once typing pauses; none below SEARCH_MIN characters. `searched`: none
+ * are to come.
+ */
 function useMatches(
   history: HistoryBridge,
   sessions: readonly StoredSession[] | null,
   query: string,
   onError: (message: string) => void,
-): SessionMatch[] {
-  const [matches, setMatches] = useState<SessionMatch[]>([]);
+): { matches: SessionMatch[]; searched: boolean } {
+  const [found, setFound] = useState<SessionMatch[] | null>(null);
+  const searches = query.trim().length >= SEARCH_MIN && sessions !== null && sessions.length > 0;
   useEffect(() => {
-    setMatches((m) => (m.length === 0 ? m : []));
-    if (query.trim().length < SEARCH_MIN || !sessions?.length) return;
+    setFound(null);
+    if (!searches) return;
     let current = true;
     const t = setTimeout(() => {
       history
@@ -85,16 +90,20 @@ function useMatches(
           sessions.map((s) => s.sessionId),
         )
         .then(
-          (found) => current && setMatches(found),
-          (err: unknown) => current && onError(`Couldn't search the transcripts: ${errorText(err)}`),
+          (matches) => current && setFound(matches),
+          (err: unknown) => {
+            if (!current) return;
+            setFound([]);
+            onError(`Couldn't search the transcripts: ${errorText(err)}`);
+          },
         );
     }, SEARCH_DELAY_MS);
     return () => {
       current = false;
       clearTimeout(t);
     };
-  }, [history, sessions, query, onError]);
-  return matches;
+  }, [history, sessions, query, searches, onError]);
+  return { matches: found ?? [], searched: sessions !== null && (!searches || found !== null) };
 }
 
 type Preview = { preview: SessionPreview } | { error: string };
@@ -340,12 +349,6 @@ function lineWriter({ role, by }: PreviewLine): string {
   return role === "user" ? "You" : "Claude";
 }
 
-/**
- * What History lists: past sessions with their screens and decision records (All), only the sessions, only the screens,
- * only the decisions, what the last shown session's repository has of all three, or the archived sessions.
- */
-type Scope = "all" | "sessions" | "plans" | "screens" | "decisions" | "project" | "archived";
-
 /** The filters History offers, in order; `title` explains one that isn't obvious. */
 const SCOPES: { value: Scope; label: string; title?: string }[] = [
   { value: "all", label: "All" },
@@ -463,22 +466,28 @@ export function decisionRows(
   });
 }
 
-/** The screens, decision records and plans of past sessions, read once while History is open; none until they load. */
+/**
+ * The screens, decision records and plans of past sessions, read once while History is open; none until they load.
+ * `read`: all have, or couldn't.
+ */
 function useRecords(
   history: HistoryBridge,
   onError: (message: string) => void,
-): { screens: PastScreen[]; decisions: PastDecision[]; plans: PastPlan[] } {
+): { screens: PastScreen[]; decisions: PastDecision[]; plans: PastPlan[]; read: boolean } {
   const [screens, setScreens] = useState<PastScreen[]>([]);
   const [decisions, setDecisions] = useState<PastDecision[]>([]);
   const [plans, setPlans] = useState<PastPlan[]>([]);
+  const [read, setRead] = useState(false);
   useEffect(() => {
-    history.plans().then(setPlans, (err: unknown) => onError(`Couldn't read the plans: ${errorText(err)}`));
-    history.screens().then(setScreens, (err: unknown) => onError(`Couldn't read the screens: ${errorText(err)}`));
-    history
-      .decisions()
-      .then(setDecisions, (err: unknown) => onError(`Couldn't read the decision records: ${errorText(err)}`));
+    void Promise.all([
+      history.plans().then(setPlans, (err: unknown) => onError(`Couldn't read the plans: ${errorText(err)}`)),
+      history.screens().then(setScreens, (err: unknown) => onError(`Couldn't read the screens: ${errorText(err)}`)),
+      history
+        .decisions()
+        .then(setDecisions, (err: unknown) => onError(`Couldn't read the decision records: ${errorText(err)}`)),
+    ]).then(() => setRead(true));
   }, [history, onError]);
-  return { screens, decisions, plans };
+  return { screens, decisions, plans, read };
 }
 
 /** What a scope's rows are, for "No … matches". */
@@ -491,15 +500,6 @@ const NOUN: Record<Scope, string> = {
   project: "session",
   archived: "session",
 };
-
-/** A row's key: its session, and the screen or decision record it is. */
-const rowKey = ({
-  session,
-  screen,
-  decision,
-  plan,
-}: Pick<HistoryRow, "screen" | "decision" | "plan"> & { session: Pick<PastSession, "sessionId"> }) =>
-  `${session.sessionId} ${screen?.file ?? ""} ${decision ? `${decision.id} ${decision.topic}` : ""} ${plan ? `${plan.plan.path} ${plan.phase?.number ?? "plan"}${plan.handoff ? " handoff" : ""}` : ""}`;
 
 /** A screen's name as History shows it: its file name without `.html`. */
 const screenName = (file: string) => file.replace(/\.html$/i, "");
@@ -656,26 +656,26 @@ function RowText({ row, now }: { row: HistoryRow; now: number }) {
   );
 }
 
-/** The filter and the picked row's key History opens with: the decision's, or All with none picked. */
-const openedOn = (decision: PastDecision | null | undefined): { scope: Scope; key: string | null } =>
-  decision ? { scope: "decisions", key: rowKey({ session: decision, decision }) } : { scope: "all", key: null };
-
 /**
- * Focuses the row of the decision History opened on (`picked` at first) once it is read, so it is in sight and J and K
- * go on from it, unless the user has gone to the search or a filter meanwhile. Returns the list's ref.
+ * Focuses the row picked before History opened (`picked` at first) once it is read, so it is in sight and J and K go on
+ * from it, unless the user has gone to the search or a filter meanwhile. Returns the list's ref, and whether the row
+ * shown can take the focus: that picks it, so as History opens it waits while the one picked may still come (until
+ * the records are `read` and the transcripts `searched`).
  */
-function useOpenedRow(picked: string | null, shown: HistoryRow | undefined, onOpened: (() => void) | undefined) {
+function useOpenedRow(picked: string | null, shown: HistoryRow | undefined, read: boolean, searched: boolean) {
   const list = useRef<HTMLUListElement>(null);
   const [opened, setOpened] = useState(picked);
-  useEffect(() => onOpened?.(), [onOpened]);
-  const drawn = opened !== null && shown !== undefined && rowKey(shown) === opened;
+  const [settled, setSettled] = useState(picked === null);
+  const key = shown && rowKey(shown);
+  if (!settled && ((read && searched) || key === picked)) setSettled(true);
+  const drawn = opened !== null && key === opened;
   useLayoutEffect(() => {
     if (!drawn) return;
     if (!list.current?.closest(".kd-history")?.contains(document.activeElement))
       list.current?.querySelector<HTMLElement>("[data-picked] .kd-history-row")?.focus();
     setOpened(null);
   }, [drawn]);
-  return list;
+  return { list, settled };
 }
 
 /** Says that the search finds nothing. Opened on a decision, the list is empty until the decisions are read. */
@@ -714,8 +714,8 @@ export function HistoryView({
   last,
   start,
   onReopened,
-  decision,
-  onOpened,
+  at,
+  onAt,
 }: {
   history: HistoryBridge;
   /** Ask phase N and Start again from a plan's handoff. */
@@ -732,13 +732,11 @@ export function HistoryView({
   start: (cwd: string) => Promise<string>;
   /** The window's session that goes on with the chosen one, and a first message to send it once it runs. */
   onReopened: (id: string, message?: string) => void;
-  /** The decision to open on, picked in the palette: under Decisions, with its row picked and focused. */
-  decision?: PastDecision | null;
-  /** History has taken `decision`, so the next time it opens it starts on All again. */
-  onOpened?: () => void;
+  at: HistoryAt;
+  onAt: (change: (was: HistoryAt) => HistoryAt) => void;
 }) {
   const [sessions, setSessions] = useState<PastSession[] | null>(null);
-  const [query, setQuery] = useState("");
+  const { query, picked } = at;
   const [error, setError] = useState<string | null>(null);
   const [reopening, setReopening] = useState<string | null>(null);
   // What a row menu's Back to CLI says: the preview's button says it beside itself, but the row may not be the shown one.
@@ -749,21 +747,21 @@ export function HistoryView({
     return () => clearTimeout(timer);
   }, [copied]);
   // The row the preview shows: the one last pointed at or focused, else the first.
-  const [picked, setPicked] = useState(() => openedOn(decision).key);
+  const pick = (row: HistoryRow) => rowKey(row) !== picked && onAt((was) => ({ ...was, picked: rowKey(row) }));
+  const search = (query: string) => onAt((was) => ({ ...was, query }));
   const moved = usePointerMoved();
   useEffect(() => {
     // Read again once the inbox has synced: it names the reviews.
     void synced;
     history.list().then(setSessions, (err: unknown) => setError(`Couldn't read the history: ${errorText(err)}`));
   }, [history, synced]);
-  const matches = useMatches(history, sessions, query, setError);
+  const { matches, searched } = useMatches(history, sessions, query, setError);
   const [archived, archive] = useArchived(history, setError);
-  const [chosen, setScope] = useState(() => openedOn(decision).scope);
-  const { screens, decisions, plans } = useRecords(history, setError);
+  const { screens, decisions, plans, read } = useRecords(history, setError);
   // The shown session is itself in Claude Code's history once it has had a turn; until then only its own folder is known.
   const repository = sessions?.find((s) => s.cwd === project)?.repository ?? project;
   const { offered, scope, rows } = listed(sessions, archived, {
-    chosen,
+    chosen: at.scope,
     project: repository,
     query,
     matches,
@@ -772,7 +770,7 @@ export function HistoryView({
     plans,
   });
   const shown = rows.find((r) => rowKey(r) === picked) ?? rows[0];
-  const list = useOpenedRow(picked, shown, onOpened);
+  const { list, settled } = useOpenedRow(picked, shown, read, searched);
   const preview = usePreview(history, shown?.session.sessionId ?? null);
   const { view, list: listWidth } = useListWidth();
 
@@ -826,9 +824,14 @@ export function HistoryView({
           aria-label="Search titles, transcripts and handoffs"
           placeholder="Search titles, transcripts and handoffs"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => search(e.target.value)}
         />
-        <ScopePicker scope={scope} offered={offered} project={repository} onScope={setScope} />
+        <ScopePicker
+          scope={scope}
+          offered={offered}
+          project={repository}
+          onScope={(to) => onAt((was) => ({ ...was, scope: to }))}
+        />
         {error && (
           <p className="kd-history-error" role="alert">
             {error}
@@ -851,12 +854,12 @@ export function HistoryView({
               <button
                 type="button"
                 className="kd-history-row"
-                data-view-focus={row === shown || undefined}
+                data-view-focus={(settled && row === shown) || undefined}
                 disabled={reopening !== null}
                 onClick={() => void open(row.session.sessionId, "reopen")}
-                onFocus={() => setPicked(rowKey(row))}
+                onFocus={() => pick(row)}
                 // Rows drawn under a still pointer, as when a click in the palette opens a decision, don't take the pick.
-                onMouseMove={(e) => moved(e) && setPicked(rowKey(row))}
+                onMouseMove={(e) => moved(e) && pick(row)}
               >
                 <RowText row={row} now={now} />
                 {reopening === row.session.sessionId && <span className="kd-history-meta">Opening…</span>}

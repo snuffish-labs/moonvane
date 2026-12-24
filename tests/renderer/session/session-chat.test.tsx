@@ -31,7 +31,7 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
       {
         info: { id: "1", cwd: "/work/shop-web", state: "running", startedAt: AT, ...next },
         ...{ connected: false, unreachable: false, ring: "idle", status: "Stopped", since: AT, usage: EMPTY_USAGE },
-        ...{ approval: null, card: null, proposes: null, settings: null, starting: false, reviewIn: null },
+        ...{ approval: null, card: null, proposes: null, settings: null, starting: false },
       },
     ];
   };
@@ -42,7 +42,15 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
   render(
     <SessionChat
       {...{ messages: [you("u", { [TURN_FLAG]: turn }), claude], busy: false, working: false, errors: [], queued: [] }}
-      {...{ sendQueuedNow: vi.fn(), deleteQueued: vi.fn(), live: false, loaded: true, visible: true, stopped: false }}
+      {...{
+        sendQueuedNow: vi.fn(),
+        deleteQueued: vi.fn(),
+        live: false,
+        loaded: true,
+        visible: true,
+        stopped: false,
+        starting: false,
+      }}
       {...{ draft: "Go on", rewind: undefined, commands: [], history: [], attachments: [], focusSignal: 0, cards: [] }}
       {...{ stop: vi.fn(), attach: vi.fn(), replaceAttachment: vi.fn(), answer: vi.fn(), ...on }}
       subagents={{ list: [], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c }}

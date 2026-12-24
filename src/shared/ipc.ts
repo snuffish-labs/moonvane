@@ -525,9 +525,10 @@ export type MoonVaneBridge = {
   archive(id: string, goesOn?: boolean): Promise<WorktreeEnd | null>;
   /** Mark done (⌘D) and Mark not done; main keeps the mark across launches. */
   markDone(id: string, done: boolean): Promise<void>;
-  /** A review session was opened: the push that waited for that no longer does. */
-  seePush(id: string): Promise<void>;
-  /** The session the window shows while it has the focus; null when it shows none, or isn't in front. */
+  /**
+   * The session the window shows while it has the focus; null when it shows none, or isn't in front. A push that waited
+   * in it for you no longer does.
+   */
   look(id: string | null): Promise<void>;
   /** Where a coordinator works, for the strip over its view: in each of its folders the branch and what `origin` is, or why not. */
   worksIn(id: string): Promise<WorksIn[]>;

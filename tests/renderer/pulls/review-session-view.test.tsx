@@ -5,7 +5,7 @@ import { connectTab, type FileDiff, SessionHub } from "@moonvane/core";
 import { SUGGEST_COMMENT_TOOL, TURN_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { type ComponentProps, useState } from "react";
+import type { ComponentProps } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { firstReadContext } from "../../../packages/azure-devops/src/first-read.js";
 import { pushContext } from "../../../packages/azure-devops/src/pull-ask.js";
@@ -86,7 +86,7 @@ const changed: FileDiff = {
 };
 
 type Props = ComponentProps<typeof ReviewSession>;
-const base = (id: number): Omit<Props, "el"> => ({
+const base = (id: number): Props => ({
   id: String(id),
   pull: { ...pull(id) },
   inbox: synced([pull(1), pull(2)]),
@@ -173,24 +173,14 @@ function running(before: UIMessage[] = []) {
   };
 }
 
-/** A session's box on the stage, with its review drawn in it. */
-function Box(props: Omit<Props, "el">) {
-  const [el, setEl] = useState<HTMLElement | null>(null);
-  return (
-    <>
-      <div ref={setEl} />
-      {el && <ReviewSession {...props} el={el} />}
-    </>
-  );
-}
 const review = (id: number) => screen.findByRole("region", { name: `Review !${id}` });
 
 describe("a review session's view", () => {
   it("goes to a file and to Ask Claude in its own review, not in another one in the page", async () => {
     render(
       <>
-        <Box {...base(1)} shown={false} />
-        <Box {...base(2)} />
+        <ReviewSession {...base(1)} shown={false} />
+        <ReviewSession {...base(2)} />
       </>,
     );
     const mine = await review(2);
@@ -239,24 +229,24 @@ describe("a review session's view", () => {
 
     it("turns to it, and back to every change, each time it is asked", async () => {
       const { diff, props } = setup();
-      const view = render(<Box {...props} />);
+      const view = render(<ReviewSession {...props} />);
       await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
-      view.rerender(<Box {...props} asked={{ part: "new" }} />);
+      view.rerender(<ReviewSession {...props} asked={{ part: "new" }} />);
       await showsNew(diff);
-      view.rerender(<Box {...props} asked={{ part: "whole" }} />);
+      view.rerender(<ReviewSession {...props} asked={{ part: "whole" }} />);
       await waitFor(() => expect(diff.mock.lastCall?.length).toBe(1));
-      view.rerender(<Box {...props} asked={{ part: "new" }} />);
+      view.rerender(<ReviewSession {...props} asked={{ part: "new" }} />);
       await showsNew(diff);
     });
 
     it("waits until the comment you are writing is done, so its text stays", async () => {
       const { diff, props } = setup();
-      const view = render(<Box {...props} />);
+      const view = render(<ReviewSession {...props} />);
       await waitFor(() => expect(codeLine(1)).toBeTruthy());
       commentOnLine(1);
       const box = await screen.findByRole("textbox", { name: /^Comment on/ });
       fireEvent.change(box, { target: { value: "Why a brace?" } });
-      view.rerender(<Box {...props} asked={{ part: "new" }} />);
+      view.rerender(<ReviewSession {...props} asked={{ part: "new" }} />);
       expect((await screen.findByText(/once you are done with your comment/)).getAttribute("role")).toBe("status");
       expect((box as HTMLTextAreaElement).value).toBe("Why a brace?");
       expect(diff.mock.lastCall?.length).toBe(1);
@@ -271,10 +261,10 @@ describe("a review session's view", () => {
         if (fails) throw new Error("HTTP 500");
         return [push(1, true), push(2, false)];
       });
-      const view = render(<Box {...props} asked={{ part: "new" }} />);
+      const view = render(<ReviewSession {...props} asked={{ part: "new" }} />);
       expect((await screen.findByRole("alert")).textContent).toContain("HTTP 500");
       fails = false;
-      view.rerender(<Box {...props} asked={{ part: "new" }} />);
+      view.rerender(<ReviewSession {...props} asked={{ part: "new" }} />);
       await showsNew(diff);
       expect(screen.queryByRole("alert")).toBeNull();
     });
@@ -282,23 +272,23 @@ describe("a review session's view", () => {
     it("says nothing about looking when a later push comes", async () => {
       const { diff, props } = setup();
       const asked = { part: "new" as const };
-      const view = render(<Box {...props} asked={asked} />);
+      const view = render(<ReviewSession {...props} asked={asked} />);
       await showsNew(diff);
       const never = () => new Promise<never>(() => undefined);
       const next = { ...pull(1), head: "b".repeat(40) };
-      view.rerender(<Box {...props} asked={asked} iterations={never} inbox={synced([next])} />);
+      view.rerender(<ReviewSession {...props} asked={asked} iterations={never} inbox={synced([next])} />);
       expect(screen.queryByText(/^Looking for what's new/)).toBeNull();
     });
 
     it("takes no comment on a line removed since a push, which Azure DevOps counts otherwise", async () => {
       const { diff, props } = setup();
-      const view = render(<Box {...props} asked={{ part: "new" }} />);
+      const view = render(<ReviewSession {...props} asked={{ part: "new" }} />);
       await showsNew(diff);
       await waitFor(() => expect(codeLine(1, { removed: true })).toBeTruthy());
       commentOnLine(1, { removed: true });
       expect((await screen.findByRole("alert")).textContent).toContain("removed between two pushes");
       expect(screen.queryByRole("textbox", { name: /^Comment on/ })).toBeNull();
-      view.rerender(<Box {...props} asked={{ part: "whole" }} />);
+      view.rerender(<ReviewSession {...props} asked={{ part: "whole" }} />);
       await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
       await waitFor(() => expect(codeLine(1, { removed: true })).toBeTruthy());
       commentOnLine(1, { removed: true });
@@ -321,11 +311,11 @@ describe("a review session's view", () => {
         writeDrafts(draftsKey(pull(1)), [draft]);
         const { diff, props } = setup();
         const all = { ...props, threads: async () => [onRemoved] };
-        const view = render(<Box {...all} asked={{ part: "new" }} />);
+        const view = render(<ReviewSession {...all} asked={{ part: "new" }} />);
         await showsNew(diff);
         const file = await screen.findByRole("article", { name: "package.json" });
         await waitFor(() => expect(codeLine(1, { removed: true })).toBeTruthy());
-        return { file, whole: () => view.rerender(<Box {...all} asked={{ part: "whole" }} />) };
+        return { file, whole: () => view.rerender(<ReviewSession {...all} asked={{ part: "whole" }} />) };
       };
       const marks = () =>
         [...document.querySelectorAll(".kd-ruler [title]")].map((m) => m.getAttribute("title")).slice(1);
@@ -372,7 +362,7 @@ describe("a review session's view", () => {
   it("says on the Iterations tab that the pushes are being read, and why they couldn't be", async () => {
     let fail = (_: Error) => {};
     const iterations = () => new Promise<never>((_, reject) => (fail = reject));
-    render(<Box {...base(1)} iterations={iterations} />);
+    render(<ReviewSession {...base(1)} iterations={iterations} />);
     fireEvent.click(await screen.findByRole("tab", { name: "Iterations" }));
     expect(screen.getByText("Reading the pushes from Azure DevOps…")).toBeTruthy();
     await act(async () => fail(new Error("HTTP 500")));
@@ -381,28 +371,28 @@ describe("a review session's view", () => {
   });
 
   it("keeps the review, and what is typed in it, while a sync can't read the organization", async () => {
-    const view = render(<Box {...base(1)} />);
+    const view = render(<ReviewSession {...base(1)} />);
     await within(await review(1)).findByRole("article", { name: "package.json" });
     const box = screen.getByPlaceholderText(/^Ask Claude about this PR/);
     fireEvent.change(box, { target: { value: "Why this?" } });
-    view.rerender(<Box {...base(1)} inbox={synced([], "timed out")} />);
+    view.rerender(<ReviewSession {...base(1)} inbox={synced([], "timed out")} />);
     expect(screen.getByRole("alert").textContent).toContain("timed out");
     expect(screen.getByDisplayValue("Why this?")).toBe(box);
     // Read again without the pull request: it is gone.
-    view.rerender(<Box {...base(1)} inbox={synced([])} />);
+    view.rerender(<ReviewSession {...base(1)} inbox={synced([])} />);
     expect(screen.queryByDisplayValue("Why this?")).toBeNull();
     expect(screen.getByText(/^It isn't in your inbox any more/)).toBeTruthy();
   });
 
   it("waits for this run's first sync before it says the pull request is gone", async () => {
     const kept = (inbox: Inbox): Inbox => ({ ...inbox, kept: true }) as Inbox;
-    const view = render(<Box {...base(1)} inbox={kept(synced([]))} />);
+    const view = render(<ReviewSession {...base(1)} inbox={kept(synced([]))} />);
     expect(screen.getByText("Reading your pull requests from Azure DevOps…")).toBeTruthy();
     // The last run's list has it: it opens, and says it may be old.
-    view.rerender(<Box {...base(1)} inbox={kept(base(1).inbox)} />);
+    view.rerender(<ReviewSession {...base(1)} inbox={kept(base(1).inbox)} />);
     await review(1);
     expect(screen.getByRole("alert").textContent).toContain("may be out of date");
-    view.rerender(<Box {...base(1)} inbox={synced([])} />);
+    view.rerender(<ReviewSession {...base(1)} inbox={synced([])} />);
     expect(screen.getByText(/^It isn't in your inbox any more/)).toBeTruthy();
   });
 
@@ -412,7 +402,7 @@ describe("a review session's view", () => {
     writeDrafts(key, [{ path: "a.ts", line: 1, removed: false, text: "Why?", before: [], head: null }]);
     writeSettles(key, [{ thread: 3, status: "fixed" }]);
     const ended = { ...base(1), inbox: synced([]), ended: "completed" as const, onDiscard };
-    render(<Box {...ended} />);
+    render(<ReviewSession {...ended} />);
     expect(screen.getByText("It was completed. 2 drafts on it were never sent.")).toBeTruthy();
     const listed = within(screen.getByRole("list", { name: "Your drafts" })).getAllByRole("listitem");
     expect(listed.map((l) => l.textContent)).toEqual(["a.ts:1Why?", "thread 3Resolved"]);
@@ -452,7 +442,7 @@ describe("a review session's view", () => {
 
   it("keeps a review whose drafts can't be read, and says so", () => {
     localStorage.setItem("kladler.pullDrafts", "{");
-    render(<Box {...base(1)} inbox={synced([])} ended="abandoned" />);
+    render(<ReviewSession {...base(1)} inbox={synced([])} ended="abandoned" />);
     expect(screen.getByText("It was abandoned. Your drafts on it couldn't be read, so it stays.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Discard/ })).toBeNull();
     localStorage.removeItem("kladler.pullDrafts");
@@ -460,7 +450,7 @@ describe("a review session's view", () => {
 
   it("says that its session stopped and why, and starts it again", async () => {
     const onStart = vi.fn();
-    render(<Box {...base(1)} stopped="git fetch failed" onStart={onStart} />);
+    render(<ReviewSession {...base(1)} stopped="git fetch failed" onStart={onStart} />);
     await review(1);
     expect(screen.getByRole("alert").textContent).toContain("git fetch failed");
     fireEvent.click(screen.getByRole("button", { name: "Start again" }));
@@ -471,7 +461,7 @@ describe("a review session's view", () => {
     const page = (inbox: Inbox) => (
       <>
         <input aria-label="Palette" />
-        <Box {...base(1)} inbox={inbox} />
+        <ReviewSession {...base(1)} inbox={inbox} />
       </>
     );
     const view = render(page({ state: "syncing" }));
@@ -484,12 +474,12 @@ describe("a review session's view", () => {
   });
 
   it("puts Finish review away while another view is shown", async () => {
-    const view = render(<Box {...base(1)} />);
+    const view = render(<ReviewSession {...base(1)} />);
     await within(await review(1)).findByRole("article", { name: "package.json" });
     fireEvent.click(screen.getByRole("button", { name: /^Finish review/ }));
     const sheet = () => screen.queryByRole("dialog", { name: /^Finish review/ });
     expect(sheet()).toBeTruthy();
-    view.rerender(<Box {...base(1)} shown={false} />);
+    view.rerender(<ReviewSession {...base(1)} shown={false} />);
     await act(async () => undefined);
     expect(sheet()).toBeNull();
   });
@@ -521,7 +511,7 @@ describe("Ask Claude about picked lines", () => {
     press("Enter");
   };
   const open = async (over: Partial<Props>) => {
-    render(<Box {...base(1)} {...over} />);
+    render(<ReviewSession {...base(1)} {...over} />);
     await within(await review(1)).findByRole("article", { name: "package.json" });
   };
   /** Asks and is answered, with the file Claude read. */
@@ -701,7 +691,7 @@ describe("Ask Claude about picked lines", () => {
 
   it("closes when a push changes what the lines read", async () => {
     const { claude } = running();
-    const view = render(<Box {...base(1)} claude={claude} />);
+    const view = render(<ReviewSession {...base(1)} claude={claude} />);
     await within(await review(1)).findByRole("article", { name: "package.json" });
     askLines();
     expect(under()).toBeTruthy();
@@ -709,7 +699,9 @@ describe("Ask Claude about picked lines", () => {
     const lines = (hunk?.lines ?? []).map((l) => ({ ...l, text: `${l.text} ` }));
     const pushed: FileDiff = { ...changed, blob: "b2", hunks: hunk ? [{ ...hunk, lines }] : [] };
     const moved = { ...pull(1), head: "f".repeat(40) };
-    view.rerender(<Box {...base(1)} claude={claude} inbox={synced([moved, pull(2)])} diff={async () => [pushed]} />);
+    view.rerender(
+      <ReviewSession {...base(1)} claude={claude} inbox={synced([moved, pull(2)])} diff={async () => [pushed]} />,
+    );
     await waitFor(() => expect(screen.queryByRole("region", { name: "Ask Claude about lines 1–2" })).toBeNull());
     await within(await review(1)).findByRole("article", { name: "package.json" });
     expect(screen.queryByRole("region", { name: "Ask Claude about lines 1–2" })).toBeNull();
@@ -770,7 +762,7 @@ describe("Ask Claude in a review session", () => {
     act(() => void fireEvent.keyDown(box(), { key: "Enter" }));
   };
   const open = async (over: Partial<Props>) => {
-    const view = render(<Box {...base(1)} {...over} />);
+    const view = render(<ReviewSession {...base(1)} {...over} />);
     await within(await review(1)).findByRole("article", { name: "package.json" });
     return view;
   };
@@ -919,7 +911,7 @@ describe("Ask Claude in a review session", () => {
     ask("Is it safe?");
     starts();
     ask("And fast?");
-    view.rerender(<Box {...base(1)} claude={claude} stopped="It crashed" />);
+    view.rerender(<ReviewSession {...base(1)} claude={claude} stopped="It crashed" />);
     expect(chat().queryByText(/^Claude is reading/)).toBeNull();
     expect(chat().queryByRole("button", { name: "Stop" })).toBeNull();
     expect(chat().getByText("Not sent: Claude isn't running")).toBeTruthy();
@@ -1011,7 +1003,9 @@ describe("Ask Claude in a review session", () => {
     expect(more).toEqual([]);
     act(() => only?.focus());
     fireEvent.keyDown(only as Element, { key: "x" });
-    view.rerender(<Box {...base(1)} claude={claude} inbox={synced([{ ...pull(1), head: "b".repeat(40) }])} />);
+    view.rerender(
+      <ReviewSession {...base(1)} claude={claude} inbox={synced([{ ...pull(1), head: "b".repeat(40) }])} />,
+    );
     await act(async () => undefined);
     expect(screen.queryByRole("region", { name: /^Claude's suggestion/ })).toBeNull();
   });
@@ -1076,14 +1070,14 @@ describe("Ask Claude in a review session", () => {
     expect(agent.interrupt).toHaveBeenCalled();
     say({ type: "RUN_ERROR", message: "Overloaded" });
     expect(chat().getByRole("alert").textContent).toContain("Overloaded");
-    view.rerender(<Box {...base(1)} claude={claude} stopped="" />);
+    view.rerender(<ReviewSession {...base(1)} claude={claude} stopped="" />);
     expect(box().disabled).toBe(true);
     expect(chat().getByText("Is it safe?")).toBeTruthy();
   });
 
   it("can still be asked when the changes couldn't be read", async () => {
     const { claude, agent } = running();
-    render(<Box {...base(1)} claude={claude} diff={() => Promise.reject(new Error("Other content"))} />);
+    render(<ReviewSession {...base(1)} claude={claude} diff={() => Promise.reject(new Error("Other content"))} />);
     await screen.findByText(/Couldn't read the changes/);
     fireEvent.keyDown(await review(1), { key: "l", metaKey: true });
     await waitFor(() => expect(document.activeElement).toBe(box()));

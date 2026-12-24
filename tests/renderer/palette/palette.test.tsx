@@ -16,7 +16,6 @@ import { Palette } from "../../../src/renderer/palette/Palette.js";
 import { pastRecords, usePastRecords } from "../../../src/renderer/palette/records.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
 import { TOGGLE_SIDEBAR } from "../../../src/renderer/window/sidebar.js";
-import { HISTORY, NEEDS_YOU } from "../../../src/renderer/window/Window.js";
 import type { HistoryBridge, PastDecision, PastSession } from "../../../src/shared/ipc.js";
 import "../../helpers/setup-ui-sdk.js";
 
@@ -45,7 +44,7 @@ function context(over: Partial<PaletteContext> = {}): PaletteContext {
     reopen: vi.fn(),
     openDecision: vi.fn(),
     openCard: vi.fn(),
-    select: vi.fn(),
+    go: vi.fn(),
     maximize: vi.fn(),
     newSession: vi.fn(),
     next: vi.fn(),
@@ -422,6 +421,14 @@ describe("the palette", () => {
     expect(findItems(items, "shosh").map((i) => i.label)).toEqual(["Show keyboard shortcuts"]);
   });
 
+  it("goes to a cloud session's own view", () => {
+    const { sessions } = context();
+    const csv = { ...sessions[0], id: "cloud-csv", name: "CSV export", cloud: true } as (typeof sessions)[number];
+    const c = context({ sessions: [csv] });
+    findItems(paletteItems(c), "csv exp")[0]?.run();
+    expect(c.go).toHaveBeenCalledExactlyOnceWith({ view: "cloud", id: "cloud-csv" });
+  });
+
   it("runs what the items stand for", () => {
     const c = context();
     const sidebar = vi.fn();
@@ -430,7 +437,12 @@ describe("the palette", () => {
     window.removeEventListener(TOGGLE_SIDEBAR, sidebar);
     expect(sidebar).toHaveBeenCalledOnce();
     expect(c.openCard).toHaveBeenCalledWith({ sessionId: "2", since: 0, card: approval });
-    expect(vi.mocked(c.select).mock.calls).toEqual([["1"], ["2"], [NEEDS_YOU], [HISTORY]]);
+    expect(vi.mocked(c.go).mock.calls).toEqual([
+      [{ view: "session", id: "1" }],
+      [{ view: "session", id: "2" }],
+      [{ view: "needs-you" }],
+      [{ view: "history" }],
+    ]);
     for (const f of [c.newSession, c.next, c.review, c.shortcuts]) expect(f).toHaveBeenCalledOnce();
     // Open Settings asks for no search; each Settings row asks for its own.
     expect(vi.mocked(c.settings).mock.calls[0]).toEqual([]);
@@ -498,7 +510,7 @@ describe("the palette", () => {
     expect(screen.getByText("Nothing matches “zebra”.")).toBeTruthy();
     fireEvent.change(find(), { target: { value: "kladler" } });
     fireEvent.click(screen.getByRole("option", { name: /kladler/ }));
-    expect(c.select).toHaveBeenCalledWith("1");
+    expect(c.go).toHaveBeenCalledWith({ view: "session", id: "1" });
   });
 
   it("lists the inbox's pull requests after the screens and decisions, each opening its pull request", () => {

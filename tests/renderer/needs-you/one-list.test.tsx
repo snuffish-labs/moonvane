@@ -6,6 +6,7 @@ import "../../helpers/setup-ui-sdk.js";
 import { Alerts, type TrayEntry } from "../../../src/main/needs-you/alerts.js";
 import { Entries } from "../../../src/main/needs-you/entries.js";
 import { NeedsYou } from "../../../src/renderer/needs-you/NeedsYou.js";
+import { NEEDS_YOU_START } from "../../../src/renderer/needs-you/place.js";
 import { Panel } from "../../../src/renderer/panel/Panel.js";
 import { counted, type Waiting } from "../../../src/shared/cards.js";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
@@ -84,11 +85,10 @@ it("shows what waits in one order and number in Needs you, the panel, the menu b
   const { container } = render(
     <NeedsYou
       queue={list.list}
-      {...{ filter: "all", onFilter: nothing, mac: true, now: Date.parse(at) }}
-      {...{ sending: [], earlier: [], said: "", open: null, buildsTrouble: null }}
-      {...{ sessionName: name, onOpen: nothing, answer: nothing, undo: nothing, onShowSession: nothing }}
-      {...{ onHandOff: nothing, onNewSession: nothing, onAnswerInChat: nothing, onLook: nothing, onFix: nothing }}
-      {...{ onOpenItem: nothing, onNotNow: nothing, onOpenComment: nothing, onOpenCloud: nothing, onReopen: nothing }}
+      {...{ at: NEEDS_YOU_START, onAt: nothing, go: nothing, mac: true, now: Date.parse(at) }}
+      {...{ sending: [], earlier: [], said: "", buildsTrouble: null }}
+      {...{ sessionName: name, answer: nothing, undo: nothing, onHandOff: nothing, onNewSession: nothing }}
+      {...{ onFix: nothing, onNotNow: nothing, onOpenComment: nothing, onOpenCloud: nothing, onReopen: nothing }}
     />,
   );
   expect(orderIn(container.textContent ?? "")).toEqual(withQuiet);

@@ -8,6 +8,8 @@ import { AskPhase } from "../handoff/AskPhase.js";
 import { HandoffBanner } from "../handoff/HandoffBanner.js";
 import { PhaseDoneCard, usePhaseDone } from "../handoff/PhaseDoneCard.js";
 import type { ChatSlotProps } from "../session/types.js";
+import { uncoverChat } from "../window/maximize.js";
+import { useArrival } from "./arrival.js";
 import { ChatLog, type ChatLogProps } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
 import { type EmptyActions, EmptyMore, EmptySky, useSessionFolder } from "./EmptySession.js";
@@ -49,7 +51,7 @@ function afterCards(phase: PhaseDone | null, following: ReturnType<typeof useFol
 }
 
 export type ChatColumnProps = ChatSlotProps &
-  Pick<ChatLogProps, "rest" | "did" | "lookAt" | "under" | "asks" | "ended"> & {
+  Pick<ChatLogProps, "rest" | "did" | "lookAt" | "land" | "onLanded" | "under" | "asks" | "ended"> & {
     onReview: () => void;
     /** What the chat shows and offers while it has no messages. */
     empty: EmptyActions;
@@ -78,6 +80,27 @@ export type ChatColumnProps = ChatSlotProps &
     /** Optional override for opening a `path:line` link in Antigravity (for tests). */
     onOpenFile?: (path: string, line: number | null) => Promise<void> | void;
   };
+
+/** How often you came to the chat to write in it, as with Needs you's Answer: the message box then takes the focus. */
+function useArrivals({ land, onLanded, live, starting }: ChatColumnProps): number {
+  const [arrivals, setArrivals] = useState(0);
+  const landed = () => onLanded?.();
+  const arrive = () => {
+    let off = false;
+    // What covers the chat goes at once, which React only does between two draws.
+    queueMicrotask(() => {
+      if (off) return;
+      uncoverChat();
+      setArrivals((n) => n + 1);
+      landed();
+    });
+    return () => {
+      off = true;
+    };
+  };
+  useArrival(land === "message", live && !starting, arrive, landed);
+  return arrivals;
+}
 
 /**
  * MoonVane's chat column inside vc's session view (plan 0d4c2c2): the conversation with its
@@ -112,6 +135,7 @@ export function ChatColumn(props: ChatColumnProps) {
   const folder = useSessionFolder(props.empty.read, isEmpty && (props.live || props.stopped), props.visible);
   // A starter goes on in the message box, so each one moves the focus there.
   const [startersUsed, setStartersUsed] = useState(0);
+  const arrivals = useArrivals(props);
   const columnRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -156,6 +180,8 @@ export function ChatColumn(props: ChatColumnProps) {
               rest={props.rest}
               did={props.did}
               lookAt={props.lookAt}
+              land={props.land}
+              onLanded={props.onLanded}
               under={props.under}
               asks={props.asks === true}
               ended={props.ended}
@@ -229,7 +255,7 @@ export function ChatColumn(props: ChatColumnProps) {
         onRemoveAttachment={props.removeAttachment}
         onReplaceAttachment={props.replaceAttachment}
         notes={noted}
-        focusSignal={props.focusSignal + startersUsed + noted.done}
+        focusSignal={props.focusSignal + startersUsed + noted.done + arrivals}
       />
       {isEmpty && (
         <EmptyMore

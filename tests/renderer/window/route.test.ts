@@ -1,0 +1,184 @@
+// @vitest-environment jsdom
+import { act, renderHook } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { OpenAt } from "../../../src/renderer/pulls/place.js";
+import {
+  chatOf,
+  moved,
+  overOf,
+  type Route,
+  reviewOf,
+  START,
+  sessionOf,
+  shownOf,
+  type To,
+  useRoute,
+} from "../../../src/renderer/window/route.js";
+
+const item = { organization: "shop", id: 9012, title: "Retry card payments" };
+const review = { key: "contoso/7", asReviewer: true, thread: null };
+/** Each view, with something open in it where something can be. */
+const PLACES: To[] = [
+  { view: "session", id: "2" },
+  { view: "home" },
+  { view: "needs-you" },
+  { view: "pulls", row: "contoso/7", open: review },
+  { view: "devops", tab: "sprint", open: [item] },
+  { view: "history", scope: "plans", query: "cart", picked: "a" },
+  { view: "cloud", id: "cloud-csv" },
+];
+const PAIRS = PLACES.flatMap((from) => PLACES.filter((to) => to !== from).map((to) => [from, to] as const));
+
+/** To the view of `to`, with nothing said of what to open there. */
+const only = (to: To): To => (to.view === "session" ? { view: to.view, id: to.id } : ({ view: to.view } as To));
+/** What `route` has open in the view of `to`, of what `to` says. */
+const openIn = (route: Route, { view, ...open }: To) => {
+  const at: Record<string, unknown> = { ...route[view] };
+  return Object.fromEntries(Object.keys(open).map((key) => [key, at[key]]));
+};
+
+describe("going from one view to another", () => {
+  it.each(PAIRS)("from $view to $view, with something open and without, and back", (from, to) => {
+    const { view: _, ...asked } = to;
+    const { view: __, ...was } = from;
+    const here = moved(START, from);
+    const there = moved(here, to);
+    expect([there.view, openIn(there, to)]).toEqual([to.view, asked]);
+    // Nothing asked for: as you left it.
+    const back = moved(there, only(from));
+    expect([back.view, openIn(back, from)]).toEqual([from.view, was]);
+    expect(moved(back, only(to))).toEqual(there);
+    // Never opened: as it starts.
+    const fresh = to.view === "session" ? { ...START.session, id: to.id } : START[to.view];
+    expect(moved(here, only(to))[to.view]).toEqual(fresh);
+  });
+});
+
+describe("going into a session", () => {
+  const a = { view: "session", id: "a" } as const;
+  const b = { view: "session", id: "b" } as const;
+  const chat = { ...START.session, id: "a" };
+  const author = { asReviewer: false, thread: 5 };
+  const reading = { asReviewer: true, thread: null };
+  /** The session after going to each of these in turn. */
+  const been = (...ways: To[]) => ways.reduce(moved, START).session;
+
+  /** Everything a session can have open. */
+  const OPEN: [string, To][] = [
+    ["its chat", a],
+    ["its Review tab", reviewOf("a", "turn")],
+    ["your own pull request", { ...a, over: "pull", own: author }],
+    ["a review of your own", { ...a, over: "pull", own: reading }],
+    ["a coordinator's Rules", { ...a, page: { tab: "Rules", draft: "d" } }],
+  ];
+
+  it.each(OPEN)("shows its chat from %s, to write in or to look at what was decided", (_what, from) => {
+    for (const land of ["message", "decided"] as const) {
+      const { own, ...there } = been(from, chatOf("a", land));
+      expect(there).toEqual({ id: "a", over: null, page: { tab: "Conversation" }, land });
+      expect(own?.asReviewer ?? true).toBe(true);
+    }
+  });
+
+  it.each(OPEN)("shows its Review tab from %s, at what is asked for", (_what, from) => {
+    expect(been(from, reviewOf("a", { path: "a.ts" }))).toMatchObject({
+      ...{ id: "a", over: "review", land: { review: { path: "a.ts" } } },
+    });
+  });
+
+  it.each(OPEN)("shows your own pull request from %s, at a thread", (_what, from) => {
+    const own = { asReviewer: false, thread: 9 };
+    expect(been(from, { ...a, over: "pull", own })).toMatchObject({ over: "pull", own, land: null });
+  });
+
+  it.each(OPEN)("forgets %s once another session or view shows, but that you are in Review", (what, from) => {
+    const kept = { ...chat, over: what === "its Review tab" ? "review" : null };
+    expect(been(from, b)).toEqual({ ...kept, id: "b" });
+    expect(been(from, b, a)).toEqual(kept);
+    expect(been(from, { view: "home" })).toEqual(kept);
+    expect(been(from, { view: "home" }, a)).toEqual(kept);
+  });
+
+  it("keeps a review of your own behind the chat, and not its author view", () => {
+    const behind = (own: OpenAt) => been({ ...a, over: "pull", own }, chatOf("a"), { ...a, over: "pull" }).own;
+    expect(behind(reading)).toEqual({ ...reading, times: 1 });
+    // The breadcrumb's Pull request then shows the author view on its first thread.
+    expect(behind(author)).toBeNull();
+  });
+
+  it("counts each time your own pull request is opened, so the author view starts over", () => {
+    const at = { ...a, over: "pull", own: author } as const;
+    expect([been(at).own?.times, been(at, at).own?.times]).toEqual([1, 2]);
+    expect(been(at, { ...a, over: "pull" }).own?.times).toBe(1);
+  });
+
+  it("asks once: not again after another move there", () => {
+    expect(been(reviewOf("a", "turn"), { ...a, over: "review" }).land).toBeNull();
+    expect(been(chatOf("a", "message"), a).land).toBeNull();
+  });
+});
+
+describe("the session a route shows", () => {
+  const at = (id: string) => moved(START, { view: "session", id });
+  const both = [{ id: "1" }, { id: "2" }];
+
+  it("is the one gone to while it is there, else the first row's, else home", () => {
+    expect(sessionOf(shownOf(at("2"), both, "1", []))).toBe("2");
+    expect(sessionOf(shownOf(at("9"), both, "1", []))).toBe("1");
+    expect(sessionOf(shownOf(START, both, "1", []))).toBe("1");
+    expect(shownOf(at("9"), [], undefined, []).view).toBe("home");
+  });
+
+  it("has nothing open that the one gone to had, which is gone", () => {
+    const rules = moved(START, { view: "session", id: "9", page: { tab: "Rules" }, land: "message" });
+    expect(shownOf(rules, both, "1", []).session).toEqual({ ...START.session, id: "1" });
+  });
+
+  it("has over its chat only what it can show, and Review again for the next session that has one", () => {
+    const review = (id: string) => moved(moved(START, reviewOf("a", "turn")), { view: "session", id });
+    const own = (id: string) => moved(START, { view: "session", id, over: "pull" });
+    const [pull, coordinator] = [{}, {}];
+    const queued = { id: "queued", state: "queued" };
+    const all = [{ id: "a" }, { id: "review", pull }, { id: "lead", coordinator }, queued, { id: "own", own: {} }];
+    const over = (route: Route) => overOf(shownOf(route, all, "a", []));
+    expect([review("review"), review("lead"), review("queued"), own("a")].map(over)).toEqual([null, null, null, null]);
+    expect([review("own"), own("own")].map(over)).toEqual(["review", "pull"]);
+    expect(over(moved(review("lead"), { view: "session", id: "own" }))).toBe("review");
+  });
+
+  it("is the first row's again when the cloud session shown is removed", () => {
+    const route = moved(at("2"), { view: "cloud", id: "cloud-csv" });
+    expect(shownOf(route, both, "1", [{ id: "cloud-csv" }])).toBe(route);
+    expect(sessionOf(shownOf(route, both, "1", []))).toBe("1");
+  });
+
+  it("is none in another view, which stays", () => {
+    const route = moved(at("2"), { view: "history" });
+    expect([shownOf(route, both, "1", []), sessionOf(route)]).toEqual([route, null]);
+  });
+});
+
+describe("the window's route", () => {
+  it("asks a function from where the window is by then, which can stay", () => {
+    const { result } = renderHook(useRoute);
+    act(() => {
+      result.current.go({ view: "session", id: "2" });
+      result.current.go((from) => (from.session.id === null ? { view: "home" } : null));
+    });
+    expect(sessionOf(result.current.route)).toBe("2");
+  });
+
+  it("forgets what to do on the way in once that is done", () => {
+    const { result } = renderHook(useRoute);
+    act(() => result.current.go(chatOf("2", "message")));
+    expect(result.current.route.session.land).toBe("message");
+    act(() => result.current.landed());
+    expect(result.current.route.session).toEqual({ ...START.session, id: "2" });
+  });
+
+  it("changes a view behind the one that shows", () => {
+    const { result } = renderHook(useRoute);
+    act(() => result.current.change.pulls((was) => ({ ...was, open: review })));
+    expect([result.current.route.view, result.current.route.pulls.open]).toEqual(["session", review]);
+  });
+});

@@ -11,8 +11,9 @@ import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { SECTIONS } from "../settings/sections.js";
 import { OPEN_MESSAGES } from "../window/messages.js";
 import type { Maximize } from "../window/pane-keys.js";
+import { type Go, rowAt } from "../window/route.js";
 import { TOGGLE_SIDEBAR } from "../window/sidebar.js";
-import { HISTORY, NEEDS_YOU, type SessionEntry } from "../window/Window.js";
+import type { SessionEntry } from "../window/Window.js";
 import type { PastRecord } from "./records.js";
 
 /** The palette's groups, in the order it lists them (docs/design/README.md, "Palette"). */
@@ -196,7 +197,7 @@ export interface PaletteContext {
   /** Opens History on a past decision. */
   openDecision(decision: PastDecision): void;
   openCard(item: Waiting): void;
-  select(id: string): void;
+  go: Go;
   newSession(): void;
   next(): void;
   review(): void;
@@ -261,7 +262,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       label: s.name,
       detail: `${s.status} · ${s.path}`,
       ...(i !== -1 && i < 9 ? { keys: modKey(c.mac, String(i + 1)) } : {}),
-      run: () => c.select(s.id),
+      run: () => c.go(rowAt(s.id)),
     };
   });
   const liveSurfaces = (c.openSurfaces ?? []).map((s) => {
@@ -273,7 +274,7 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       label: s.title || s.surfaceId,
       detail: `${c.sessionName(s.sessionId)} · ${status}${conf}`,
       keywords: `surface ${s.slot} ${s.surfaceId} ${status}`,
-      run: () => (c.openSurface ? c.openSurface(s.sessionId, s.surfaceId) : c.select(s.sessionId)),
+      run: () => (c.openSurface ? c.openSurface(s.sessionId, s.surfaceId) : c.go({ view: "session", id: s.sessionId })),
     };
   });
   const records = c.records.map((r) => ({
@@ -391,9 +392,9 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
     ...work,
     // "new" is how docs/design/README.md says to start a session from the palette.
     command("new", "Start a session", modKey(c.mac, "N"), c.newSession, "new session"),
-    command("needs-you", "Show Needs you", modKey(c.mac, "0"), () => c.select(NEEDS_YOU)),
+    command("needs-you", "Show Needs you", modKey(c.mac, "0"), () => c.go({ view: "needs-you" })),
     command("next", "Go to the next card that waits", modKey(c.mac, "J"), c.next),
-    command("history", "Show History", modKey(c.mac, "Y"), () => c.select(HISTORY)),
+    command("history", "Show History", modKey(c.mac, "Y"), () => c.go({ view: "history" })),
     ...sessionCommands,
     command(
       "messages",
