@@ -148,7 +148,7 @@ export function ChatColumn(props: ChatColumnProps) {
               sent={sent}
               onStop={stop}
               onMissed={setMissed}
-              onRewind={noted.rewind}
+              onRewind={props.rewind}
               waiting={waitOf(props, since)}
               rest={props.rest}
               did={props.did}
@@ -157,6 +157,7 @@ export function ChatColumn(props: ChatColumnProps) {
               asks={props.asks === true}
               ended={props.ended}
               cards={props.inlineSurfaces}
+              holds={noted.writing !== null}
               over={<NoteLayer noted={noted} />}
               asked={
                 handoff &&

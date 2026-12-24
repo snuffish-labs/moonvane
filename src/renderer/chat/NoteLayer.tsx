@@ -4,6 +4,7 @@ import {
   type RefObject,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -167,10 +168,13 @@ function useSelected(host: RefObject<HTMLElement | null>, on: boolean) {
     document.addEventListener("mousedown", down);
     document.addEventListener("mouseup", up);
     document.addEventListener("selectionchange", look);
+    // Your side stays in sight while Claude's scrolls.
+    document.addEventListener("scroll", look, { capture: true, passive: true });
     return () => {
       document.removeEventListener("mousedown", down);
       document.removeEventListener("mouseup", up);
       document.removeEventListener("selectionchange", look);
+      document.removeEventListener("scroll", look, { capture: true });
     };
   }, [host, on]);
   return [line, () => setLine(null)] as const;
@@ -196,6 +200,9 @@ function useFound(host: RefObject<HTMLElement | null>, notes: readonly AttachedN
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(find);
     };
+    // Your side stays in sight while Claude's scrolls, and may scroll by itself.
+    const onScroll = () => setMarks((now) => now.map((m) => ({ ...m, lines: linesOf(m.range, log) })));
+    log.addEventListener("scroll", onScroll, { capture: true, passive: true });
     const sizes = new ResizeObserver(soon);
     const watchSizes = () => {
       sizes.disconnect();
@@ -210,6 +217,7 @@ function useFound(host: RefObject<HTMLElement | null>, notes: readonly AttachedN
     drawn.observe(log, { childList: true, characterData: true, subtree: true });
     return () => {
       cancelAnimationFrame(frame);
+      log.removeEventListener("scroll", onScroll, { capture: true });
       sizes.disconnect();
       drawn.disconnect();
     };
@@ -219,18 +227,20 @@ function useFound(host: RefObject<HTMLElement | null>, notes: readonly AttachedN
 
 /** Which mark you point at, a moment after you do and until a moment after you leave it and its note. */
 function usePointed(host: RefObject<HTMLElement | null>, marks: readonly Mark[], onPoint: (id: string | null) => void) {
-  const point = useRef(onPoint);
-  point.current = onPoint;
+  // The log draws anew many times a second while Claude writes.
+  const now = useRef({ marks, onPoint });
+  now.current = { marks, onPoint };
+  const any = marks.length > 0;
   useEffect(() => {
     const log = logOf(host);
-    if (!log || marks.length === 0) return;
+    if (!log || !any) return;
     let timer = 0;
     let at: string | null | undefined;
     const go = (id: string | null) => {
       if (id === at) return;
       at = id;
       clearTimeout(timer);
-      timer = window.setTimeout(() => point.current(id), POINT_MS);
+      timer = window.setTimeout(() => now.current.onPoint(id), POINT_MS);
     };
     const onMove = (e: PointerEvent) => {
       // On a note or its number it stays as it is; and a press may be the start of a selection.
@@ -243,7 +253,7 @@ function usePointed(host: RefObject<HTMLElement | null>, marks: readonly Mark[],
       const pane = log.getBoundingClientRect();
       const [x, y] = [e.clientX - pane.left + log.scrollLeft, e.clientY - pane.top + log.scrollTop];
       const on = (l: Line) => x >= l.left && x <= l.right && y >= l.top && y <= l.bottom;
-      go(marks.find((m) => m.lines.some(on))?.id ?? null);
+      go(now.current.marks.find((m) => m.lines.some(on))?.id ?? null);
     };
     const onLeave = () => go(null);
     log.addEventListener("pointermove", onMove);
@@ -253,7 +263,7 @@ function usePointed(host: RefObject<HTMLElement | null>, marks: readonly Mark[],
       log.removeEventListener("pointermove", onMove);
       log.removeEventListener("pointerleave", onLeave);
     };
-  }, [host, marks]);
+  }, [host, any]);
 }
 
 /**
@@ -261,17 +271,16 @@ function usePointed(host: RefObject<HTMLElement | null>, marks: readonly Mark[],
  * wait in the message box. Nothing under it moves.
  */
 export function NoteLayer({ noted }: { noted: Noted }) {
-  const { notes, on, lit } = noted;
+  const { notes, on, lit, writing: draft, setWriting } = noted;
   const host = useRef<HTMLDivElement>(null);
-  const [writing, setWriting] = useState<readonly AttachedNote[]>([]);
   const [shown, setShown] = useState<string | null>(null);
-  const [draft] = writing;
+  const written = useMemo(() => (draft ? [draft] : []), [draft]);
   const [selected, letGo] = useSelected(host, on && !draft);
   const marks = useFound(host, notes);
-  const draftMarks = useFound(host, writing);
+  const draftMarks = useFound(host, written);
   // Its turn may fold while you write: the note stays where it was.
   const draftLine = useRef<Line | undefined>(undefined);
-  draftLine.current = draft && (draftMarks[0]?.lines.at(-1) ?? draftLine.current);
+  draftLine.current = draft ? (draftMarks[0]?.lines.at(-1) ?? draftLine.current) : undefined;
   useMarks(marks, lit);
   useMarks(draftMarks, draft?.id ?? null);
   const show = (id: string | null) => {
@@ -285,7 +294,7 @@ export function NoteLayer({ noted }: { noted: Noted }) {
     const found = log && selectedQuote(log);
     if (!found) return;
     draftLine.current = selected ?? undefined;
-    setWriting([{ id: crypto.randomUUID(), quote: found.quote, text: "", place: found.place }]);
+    setWriting({ id: crypto.randomUUID(), quote: found.quote, text: "", place: found.place });
     document.getSelection()?.removeAllRanges();
     letGo();
     show(null);
@@ -293,11 +302,11 @@ export function NoteLayer({ noted }: { noted: Noted }) {
   useSingleKey(on && selected !== null, "q", write);
 
   const close = (then: (note: AttachedNote) => void) => (note: AttachedNote) => {
-    setWriting([]);
+    setWriting(null);
     then(note);
   };
   const cancel = () => {
-    setWriting([]);
+    setWriting(null);
     // J, K and the arrow keys go on from the conversation.
     logOf(host)?.focus({ preventScroll: true });
   };
@@ -349,7 +358,7 @@ export function NoteLayer({ noted }: { noted: Noted }) {
                     <Button
                       variant="secondary"
                       onClick={() => {
-                        setWriting([note]);
+                        setWriting(note);
                         show(null);
                       }}
                     >

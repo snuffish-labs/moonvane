@@ -1,15 +1,8 @@
-import type { UIMessage } from "@tanstack/ai";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import type { ChatSlotProps } from "../session/types.js";
 import { type AttachedNote, splitNotes, withNotes } from "./notes.js";
-import { saidBy } from "./said.js";
-import { surfaceReplyOf } from "./UserMessage.js";
 
-/** A message's own text; a stored one has only a placeholder for each image. */
-const typedIn = (m: UIMessage) =>
-  m.parts.map((p) => (p.type === "text" && p.content !== "[image]" ? p.content : "")).join("");
-
-type Props = Pick<ChatSlotProps, "live" | "visible" | "setDraft" | "rewind">;
+type Props = Pick<ChatSlotProps, "live" | "visible" | "draft" | "setDraft">;
 
 interface Sends {
   send: (text: string) => void;
@@ -18,12 +11,21 @@ interface Sends {
 }
 
 /** The notes that go with your next message, and what the message box and the log do with them. */
-export function useNotes({ live, visible, setDraft, rewind }: Props, { send, sendBeside }: Sends) {
+export function useNotes({ live, visible, draft, setDraft }: Props, { send, sendBeside }: Sends) {
   const [notes, setNotes] = useState<readonly AttachedNote[]>([]);
   /** The note you point at, on its mark or in the message box: both light up. */
   const [lit, setLit] = useState<string | null>(null);
+  /** The note you write, or change: the log then stays where it is. */
+  const [writing, setWriting] = useState<AttachedNote | null>(null);
   // Each note you are done with puts you back in the message box.
   const [done, setDone] = useState(0);
+  // A message with notes that comes back in the box, by a rewind or since it didn't go, has them back as notes.
+  useLayoutEffect(() => {
+    const { words, notes: back } = splitNotes(draft);
+    if (back.length === 0) return;
+    setDraft(words);
+    setNotes((now) => [...now, ...back.map((note) => ({ ...note, id: crypto.randomUUID(), place: { nth: 0 } }))]);
+  }, [draft, setDraft]);
   const drop = (id: string) => {
     setNotes((now) => now.filter((n) => n.id !== id));
     setLit(null);
@@ -34,6 +36,8 @@ export function useNotes({ live, visible, setDraft, rewind }: Props, { send, sen
     notes,
     lit,
     setLit,
+    writing,
+    setWriting,
     done,
     /** Attaches the note, in the place of the one it is an edit of. */
     add: (note: AttachedNote) => {
@@ -56,16 +60,6 @@ export function useNotes({ live, visible, setDraft, rewind }: Props, { send, sen
       drop(note.id);
       setDone((n) => n + 1);
     },
-    /** A message you rewind to comes back in the box, its notes as notes. */
-    rewind:
-      rewind &&
-      ((message: UIMessage) => {
-        rewind(message);
-        if (saidBy(message) || surfaceReplyOf(message)) return;
-        const { words, notes: back } = splitNotes(typedIn(message));
-        if (back.length > 0) setDraft(words);
-        setNotes(back.map((note) => ({ ...note, id: crypto.randomUUID(), place: { nth: 0 } })));
-      }),
   };
 }
 

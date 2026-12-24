@@ -6,23 +6,31 @@ export interface Place {
   /** None for a note that came back with a message you rewound to: it is looked for from the top. */
   turn?: string | undefined;
   nth: number;
+  /** It stands in what the turn did. What a turn did is otherwise no part of a quote. */
+  aside?: boolean;
 }
 
-/** Not said by anyone: buttons, what only a screen reader gets, how the turn goes, and what stands over the log. */
-const SKIPPED = "button, .kd-sr-only, [aria-hidden=true], .kd-turn-state, .kd-noting";
+/**
+ * Not said by anyone: buttons but for the links in the text, what only a screen reader gets, a code block's head, how
+ * the turn goes, and what stands over the log.
+ */
+const SKIPPED = `button:not(.kd-file-link, .kd-session-link), .kd-sr-only, [aria-hidden=true], .kd-code-head,
+  .kd-turn-now, .kd-turn-state, .kd-noting`;
+/** What the turn did, which grows, opens and folds beside what Claude says. */
+const ASIDE = ".kd-receipt, .kd-steps";
 const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, div, td, th";
 
-const turnOf = (node: Node | null): HTMLElement | null =>
-  (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>("[data-turn]") ?? null;
+const elementOf = (node: Node | null) => (node instanceof Element ? node : (node?.parentElement ?? null));
+const turnOf = (node: Node | null) => elementOf(node)?.closest<HTMLElement>("[data-turn]") ?? null;
 
-/** The words of the log's turns, from `start` on. */
-function wordsIn(log: Element, start: Element | null): Text[] {
+/** The words of the log's turns from `start` on, with what they did for a quote that is `aside`. */
+function wordsIn(log: Element, start: Element | null, aside: boolean): Text[] {
   const out: Text[] = [];
   const walker = document.createTreeWalker(log, NodeFilter.SHOW_TEXT);
   if (start) walker.currentNode = start;
   while (walker.nextNode()) {
     const text = walker.currentNode as Text;
-    if (turnOf(text) && !text.parentElement?.closest(SKIPPED)) out.push(text);
+    if (turnOf(text) && !text.parentElement?.closest(aside ? SKIPPED : `${SKIPPED}, ${ASIDE}`)) out.push(text);
   }
   return out;
 }
@@ -64,7 +72,8 @@ export function selectedQuote(log: Element): { quote: string; place: Place; rang
   const range = selection.getRangeAt(0);
   const turn = turnOf(range.startContainer);
   if (!turn || !log.contains(turn)) return null;
-  const words = wordsIn(log, turn);
+  const aside = Boolean(elementOf(range.startContainer)?.closest(ASIDE));
+  const words = wordsIn(log, turn, aside);
   const quote = quoteIn(words, range);
   const sought = squash(quote);
   if (!sought) return null;
@@ -75,7 +84,7 @@ export function selectedQuote(log: Element): { quote: string; place: Place; rang
   const all = squash(words.map((text) => text.data).join(""));
   let nth = 0;
   for (let at = all.indexOf(sought); at >= 0 && at < from; at = all.indexOf(sought, at + 1)) nth++;
-  return { quote, place: { turn: turn.dataset.turn, nth }, range };
+  return { quote, place: { turn: turn.dataset.turn, nth, aside }, range };
 }
 
 /** The point in `words` that `count` characters, leaving out white space, stand before. */
@@ -93,13 +102,13 @@ function pointAt(words: readonly Text[], count: number): [Text, number] | null {
 }
 
 /** Where the quote stands in the log now; null while its turn is folded or its words are gone. */
-export function findQuote(log: Element, quote: string, { turn, nth }: Place): Range | null {
+export function findQuote(log: Element, quote: string, { turn, nth, aside = false }: Place): Range | null {
   const start =
     turn === undefined
       ? null
       : [...log.querySelectorAll<HTMLElement>("[data-turn]")].find((el) => el.dataset.turn === turn);
   if (start === undefined) return null;
-  const words = wordsIn(log, start);
+  const words = wordsIn(log, start, aside);
   const all = squash(words.map((text) => text.data).join(""));
   const sought = squash(quote);
   let at = all.indexOf(sought);

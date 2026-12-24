@@ -197,8 +197,7 @@ function MountedSession({
     (text: string) => {
       setAttachError(null);
       const command = bashCommand(text);
-      const toShell = attachments.attachments.length === 0 && splitNotes(text).notes.length === 0;
-      if (command !== null && toShell) {
+      if (command !== null && attachments.attachments.length === 0) {
         if (command) {
           client.send({ type: "bash", command });
           setDraft("");

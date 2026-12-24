@@ -134,6 +134,8 @@ export interface ChatLogProps {
   asked?: ReactNode;
   /** What stands over the conversation, and scrolls with it. */
   over?: ReactNode;
+  /** You write a note on what it shows, so it doesn't follow what comes. */
+  holds?: boolean;
   /** How the newest turn stands once it is done and none runs, given when it ended; without it, how it ended. */
   rest?: ((endedAt: number) => TurnWords) | undefined;
   /** What MoonVane shows that a turn did, under Claude's side of it. */
@@ -181,6 +183,7 @@ export function ChatLog(props: ChatLogProps) {
   );
   const place = useLogPlace({
     follows: messages.length > 0 || working,
+    holds: props.holds === true,
     messages,
     cards: props.cards,
     working,

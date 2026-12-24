@@ -192,15 +192,27 @@ describe("a note on what you select in the chat", () => {
     await screen.findByRole("button", { name: "Note 1" });
   });
 
-  it("comes back as a note with the message you rewind to", () => {
-    const rewind = vi.fn();
-    const message = said("u2", "user", `Two things.\n\n${NOTES}\n\n> ${STRIPE}\n\nGood.`);
-    chat({ rewind, messages: [said("u1", "user", "Round once."), ANSWER, message] });
-    fireEvent.click(screen.getAllByRole("button", { name: "Rewind to here" }).at(-1) as HTMLElement);
-    expect(rewind).toHaveBeenCalledWith(message);
+  it("comes back as a note with a message that is put back in the box", () => {
+    const { send } = chat();
+    const message = `Two things.\n\n${NOTES}\n\n> ${STRIPE}\n\nGood.`;
+    fireEvent.change(box(), { target: { value: message } });
     expect(box().value).toBe("Two things.");
-    expect(attached().map((li) => li.querySelector(".kd-note-text")?.textContent)).toContain("Good.");
-    expect(screen.getByRole("button", { name: "Remove note 1" })).toBeTruthy();
+    expect(attached().map((li) => li.textContent)).toEqual([`1${STRIPE}Good.×`]);
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(send).toHaveBeenCalledWith(message);
+  });
+
+  it("keeps the log where it is while you write it, and follows what comes again after", () => {
+    const { again } = chat({ working: true, busy: true });
+    const follow = vi.spyOn(Element.prototype, "scrollIntoView");
+    const more = [ANSWER, said("a2", "assistant", "More.")];
+    write(STRIPE, "Go");
+    follow.mockClear();
+    again({ working: true, busy: true, messages: [said("u1", "user", "Round once."), ...more] });
+    expect(follow).not.toHaveBeenCalled();
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(follow).toHaveBeenCalled();
+    follow.mockRestore();
   });
 
   it("says a queued message by its words", () => {

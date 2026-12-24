@@ -38,6 +38,12 @@ describe("what you select in the conversation", () => {
     );
   });
 
+  it("keeps the file links in it, and leaves out a code block's head", () => {
+    log.innerHTML = `<div data-turn="u1"><p>See <button class="kd-file-link">pay.ts:42</button>.</p>
+      <header class="kd-code-head"><span>ts</span></header><pre>a</pre></div>`;
+    expect(select(find("p"), find("pre"))?.quote).toBe("See pay.ts:42.\na");
+  });
+
   it("is only the part you selected", () => {
     const text = find("li").firstChild as Text;
     expect(select(text, text, 7, 9)?.quote).toBe("is");
@@ -52,11 +58,19 @@ describe("what you select in the conversation", () => {
 describe("where a quote stands", () => {
   it("is found again after the log has drawn anew, the same one of several", () => {
     const selected = select(find("li", 1), find("li", 1));
-    expect(selected?.place).toEqual({ turn: "u1", nth: 1 });
+    expect(selected?.place).toEqual({ turn: "u1", nth: 1, aside: false });
     log.innerHTML = `<div data-turn="u0"><p>Stripe is untouched.</p></div>${TURNS}`;
     const range = selected && findQuote(log, selected.quote, selected.place);
     expect(range?.toString()).toBe("Stripe is untouched.");
     expect(range?.startContainer.parentElement).toBe(find("li", 1));
+  });
+
+  it("is the same once what the turn did opens over it with the same words", () => {
+    const place = select(find("li"), find("li"))?.place ?? { nth: -1 };
+    find("h3").insertAdjacentHTML("afterend", '<ol class="kd-steps"><li>Stripe is untouched.</li></ol>');
+    const range = findQuote(log, "Stripe is untouched.", place);
+    expect(range?.startContainer.parentElement?.closest("ul")).toBe(find("ul"));
+    expect(select(find("ol li"), find("ol li"))?.place).toEqual({ turn: "u1", nth: 0, aside: true });
   });
 
   it("runs over blocks and markup", () => {

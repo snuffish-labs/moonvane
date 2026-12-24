@@ -112,6 +112,12 @@
   text-align: center;
   transform: translate(calc(-1 * var(--space-1)), -50%);
 }
+/* Easier to hit than it is large. */
+.kd-noting-n::after {
+  position: absolute;
+  inset: calc(-1 * var(--space-1));
+  content: "";
+}
 .kd-noting-n:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
