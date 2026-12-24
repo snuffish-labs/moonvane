@@ -62,6 +62,15 @@ function pullOf(v: unknown): Pull {
   return { number, url, draft: isDraft, said: said && { ...said, at: Date.parse(String(createdAt)) } };
 }
 
+/** What `gh` answered. The branch was read all the same, so an answer that can't be read is the pull request's trouble. */
+function answerOf(out: string): PullRead {
+  try {
+    return { pull: pullOf(JSON.parse(out)) };
+  } catch (err) {
+    return { unread: { kind: "failed", why: err instanceof Error ? err.message : String(err) } };
+  }
+}
+
 /** Reads the pull request of a session's branch. An answer of `gh` that can't be read is a read that failed. */
 export async function readPull(session: { repository: string; branch: string }, runGh: Run = run): Promise<PullRead> {
   const fields = "number,url,isDraft,author,comments";
@@ -75,12 +84,7 @@ export async function readPull(session: { repository: string; branch: string }, 
       if (/no pull requests found/i.test(why)) return { pull: null };
       return { unread: { kind: /gh auth login/i.test(why) ? "signed-out" : "failed", why } };
     }
-    try {
-      return { pull: pullOf(JSON.parse(out)) };
-    } catch (err) {
-      // The branch was read all the same, so this is the pull request's trouble and not the row's.
-      return { unread: { kind: "failed", why: err instanceof Error ? err.message : String(err) } };
-    }
+    return answerOf(out);
   }
   return { unread: { kind: "missing", why: "gh: command not found" } };
 }
