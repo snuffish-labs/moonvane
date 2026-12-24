@@ -28,3 +28,39 @@
 .kd-coordinator-page .kd-surf-row > .kd-sheet-error {
   flex: 1 0 100%;
 }
+/* A draft from a session's question reads as the rule it will be, and its title is the field. */
+.kd-rule-draft {
+  field-sizing: content;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  resize: none;
+}
+.kd-rule-draft::placeholder {
+  color: var(--fg-3);
+}
+.kd-rule-draft:hover {
+  background: var(--surface-sunken);
+}
+.kd-rule-draft:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+}
+/* The row has the focus once ⇧R opened the page at it. The ring keeps off the words, as a row's you can press does. */
+.kd-coordinator-page .kd-surf-row:focus-visible {
+  outline: none;
+}
+.kd-coordinator-page .kd-surf-row:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: var(--rule) calc(-1 * var(--space-2));
+  border-radius: var(--radius-2);
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+  pointer-events: none;
+}

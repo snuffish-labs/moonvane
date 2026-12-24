@@ -26,7 +26,18 @@ function whenOf(at: number, now: number): string {
   return `${asked} · waits ${ageOf(ms)}${more}`;
 }
 
+/** Its coordinator left it to you, and `why` stands in that one's conversation. */
+const PassedOn = ({ why }: { why: string }) => (
+  <>
+    <span title={why}>
+      passed on by the coordinator<span className="kd-sr-only">: {why}</span>
+    </span>{" "}
+    ·{" "}
+  </>
+);
+
 function Row({ entry, session, now }: { entry: AskedEntry; session: string; now: number }) {
+  const { passedOn } = entry.asked;
   return (
     <>
       <svg className="kd-needs-asked-mark" viewBox="0 0 14 14" aria-hidden="true">
@@ -35,7 +46,8 @@ function Row({ entry, session, now }: { entry: AskedEntry; session: string; now:
       <span className="kd-needs-asked-words">
         <span className="kd-needs-asked-question">“{entry.asked.question}”</span>
         <span className="kd-needs-asked-when">
-          {session} · {whenOf(entry.asked.at, now)}
+          {session} · {passedOn && <PassedOn why={passedOn.why} />}
+          {whenOf(entry.asked.at, now)}
         </span>
       </span>
     </>

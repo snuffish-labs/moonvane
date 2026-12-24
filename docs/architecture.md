@@ -150,7 +150,7 @@ Claude Code's tools ([decision 0071](decisions/0071-a-coordinator-is-a-session-w
 gives it no built-in tool, no settings, no memory, no `canUseTool` and only its own MCP server, `moonvane-coordinator`, with a system
 prompt of its own (core's `coordinator.ts`) in place of Claude Code's. It has no surfaces, `phase_done` or `work_done`,
 asks no folder trust, refuses `set-mode`, and starts on Sonnet at low effort unless `--model` names another model. A
-resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`, `start_sessions`, `note_word`, `list_words`, `message_session`) posts `coordinate` to main with an `ask` number and waits for the
+resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`, `start_sessions`, `note_word`, `list_words`, `message_session`, `pass_on`) posts `coordinate` to main with an `ask` number and waits for the
 `coordinated` message with the same number, for at most 10 s; `start_sessions` waits for a person, so it has no limit. An error in it reaches Claude as a tool error, so main decides what each
 call may do.
 
@@ -244,6 +244,14 @@ window's `coordinator:add-rule` and `coordinator:remove-rule`: `CoordinateCall` 
 
 - `Words.rules` makes what the page shows: the words of this work, and each rule with the times of its uses by any
   coordinator of the repository. Main pushes it with each change of `Words`.
+
+**Passing a question on.** `pass_on` leaves what a session asks in its chat to you, with why and, if it likes, a standing
+rule to suggest. `Coordinators` refuses it for a session this coordinator didn't start, one marked done, one that asks
+nothing now and one that asks something else than the `question` the call quotes, and holds both texts to one line of at most `RULE_CHARS`. `Sessions.passOn` keeps them on the session (`asked.passedOn`,
+and `passedOn` in `open-sessions.json`) for as long as that same question waits. It says nothing to the session and has no way
+to `Words`: the rule is a text until you save it. In the window a draft is a copy of that text in `RuleDrafts`
+(`src/renderer/coordinator/rule-drafts.ts`, on `SessionViews`), which the page and the conversation both read. `Wakes`
+tells the question with the end of the session's turn.
 
 **Notes.** `Notes` (`src/main/coordinator/notes.ts`) keeps what the sessions of a repository learned, a markdown file per
 subject in the profile's `coordinator-notes` ([decision 0083](decisions/0083-what-a-session-learned-is-a-note.md)). It
@@ -367,8 +375,9 @@ list with lines that begin with one into rows with the sessions' rings. Any othe
 **A coordinator's chat between turns.** `CoordinatorChat.tsx` follows Needs you's queue for the cards of the coordinator's
 sessions and gives the chat three things: how its newest turn stands while none runs (`rest`), what each turn decided without you
 (`did`, drawn by `Decided.tsx`, an opened older turn's too), and what MoonVane draws under the newest one (`under`). The
-last is `UnderTurn.tsx`: the actions for what waits and for a session that stopped, or else the caption, which a turn that
-decided something doesn't have.
+last is `UnderTurn.tsx`: the actions for what waits, for a question in a session's chat and for a session that stopped, or
+else the caption, which a turn that decided something doesn't have. It says instead what became of a rule you made of a
+question.
 
 **What MoonVane says.** `Sessions.say` posts a `say` with the text and who it is by, and `SessionHub.say` starts a turn on
 it as the user's own message would, but tells main of no `sent`

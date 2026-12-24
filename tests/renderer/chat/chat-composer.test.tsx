@@ -59,7 +59,7 @@ afterEach(() => {
 
 const box = () => screen.getByLabelText("Message Claude") as HTMLTextAreaElement;
 const type = (text: string) => fireEvent.change(box(), { target: { value: text } });
-const key = (k: string, mods: Partial<Record<"shiftKey" | "ctrlKey" | "metaKey", boolean>> = {}) =>
+const key = (k: string, mods: Partial<Record<"shiftKey" | "ctrlKey" | "metaKey" | "repeat", boolean>> = {}) =>
   fireEvent.keyDown(box(), { key: k, ...mods });
 
 describe("matchCommands", () => {
@@ -87,6 +87,14 @@ describe("Composer", () => {
     type("Hello");
     key("Enter");
     expect(sent).toHaveBeenCalledWith("Hello");
+  });
+
+  it("doesn't send what stands in it with an Enter still held from opening the chat", () => {
+    render(<Box />);
+    type("Hello");
+    key("Enter", { repeat: true });
+    expect(sent).not.toHaveBeenCalled();
+    expect(box().value).toBe("Hello");
   });
 
   it("adds a line on Shift+Enter, ⌘/Ctrl+Enter and Enter inside an open ``` block", () => {

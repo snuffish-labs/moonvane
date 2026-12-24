@@ -7,7 +7,7 @@ do.
 | Word | Means |
 | --- | --- |
 | Approval | A card that asks you to allow or deny something Claude wants to do, such as running a command. |
-| Asked in the chat | Needs you's quiet group of questions Claude wrote as plain text at the end of a turn, instead of with a question card ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)). |
+| Asked in the chat | Needs you's quiet group of questions Claude wrote as plain text at the end of a turn, instead of with a question card ([decision 0064](decisions/0064-chat-questions-by-a-plain-rule.md)). One of a coordinator's session also stands under the coordinator's turn, and says *passed on by the coordinator* once it left the question to you. |
 | Band | What waits on you in a session, between its turns and the message box: an approval, a question, folder trust or a phase that is done ([decision 0046](decisions/0046-chat-in-two-sides.md)). |
 | Board | One drawing on the redesign canvas. A UI change names its board and matches it ([decision 0013](decisions/0013-build-what-the-board-shows.md)). |
 | Brief | The first message of a session a coordinator starts: what to do and which paths to keep to. The chat shows it as the coordinator's, not yours ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). |
