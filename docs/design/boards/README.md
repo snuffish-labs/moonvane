@@ -60,6 +60,5 @@ over the text* ([#1534](https://github.com/snuffish-labs/moonvane/issues/1534)),
 draw the chat alone, 627px wide, and `QT-sent` 1278px. They are for the notes; the turn around them is filler.
 
 The `WT-*` boards are drawn by hand over the built window on 2026-12-24, in both themes
-([#1592](https://github.com/snuffish-labs/moonvane/issues/1592)): New session with New worktree off, on, suggested, not
-possible and beside Run as phases, and the session's row, at 1440×900, and Settings › Projects at 1120×800. They hold
-Run in cloud, which was planned and not built then, and a session's words, files and starters are filler.
+([#1592](https://github.com/snuffish-labs/moonvane/issues/1592)): `WT-session` is a session in a worktree, at 1440×900,
+and `WT-setting` is Settings › Projects, at 1120×800. The first is for the row and the title bar; the chat is filler.

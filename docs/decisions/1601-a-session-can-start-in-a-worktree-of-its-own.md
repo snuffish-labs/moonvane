@@ -1,4 +1,4 @@
-# NNNN. A session can start in a worktree of its own, when you say so
+# 1601. A session can start in a worktree of its own, when you say so
 
 - **Status:** Accepted
 - **Date:** 2026-12-24
@@ -18,7 +18,7 @@ settles the rest.
 
 ### The branch
 
-- **It is named after your first message**: its first line as a slug, cut at a whole word within 32 characters, without
+- **It is named after your first message**: its first line as a slug, cut at a whole word within 28 characters, without
   a prefix. "Round the order total once, on the order" gives `round-the-order-total-once`. When the name is taken it
   gets `-2`, and a message without words for a name gives `new-work`.
 - MoonVane doesn't ask for a name, since you often have none yet, and the window says where it comes from. `git branch
@@ -42,8 +42,9 @@ settles the rest.
 
 - **The row and the title bar say the repository and the branch**, as for a session a coordinator started. MoonVane reads
   from git's own files which repository a worktree belongs to, each time, and saves nothing of its own about it.
-- **The work comes back by its branch**: a pull request or a push, as from any session, or `git switch` to the branch in
-  your folder once Archive has removed the worktree. MoonVane merges nothing into your folder.
+- **The work comes back by its branch**: a pull request or a push, as from any session, or `git merge` of the branch in
+  your folder, which works without a push. `git switch` to it works only once Archive has removed the worktree, since git
+  checks a branch out in one place at a time. MoonVane merges nothing into your folder.
 - **Archive does what [0091](0091-an-archived-sessions-worktree-goes.md) says** for a coordinator's session: the worktree
   goes when nothing in it would be lost, the branch always stays, and History brings the worktree back.
 
@@ -76,5 +77,6 @@ says why. It never starts in your folder instead, since you asked for the opposi
 - Trust carries to a worktree's root only (0072). A session in a subfolder of one asks again whether to load the folder's
   settings.
 - Every worktree of a project with packages needs its own install.
-- A copied `.env` that a session changed keeps its worktree at Archive. An unchanged one doesn't.
+- A copied `.env` keeps its worktree at Archive when it differs from the one in your folder by then, whichever of the two
+  changed. A copied folder that git ignores always keeps it, since 0091 doesn't compare folders.
 - A session you started in a worktree of your own keeps working as before, and Archive leaves that worktree alone.
