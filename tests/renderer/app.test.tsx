@@ -2164,7 +2164,9 @@ describe("a cloud session", () => {
     expect(await screen.findByRole("heading", { name: "The list exports as CSV." })).toBeTruthy();
     expect(screen.getByText(/^From Claude’s newest commit, pushed at \d/)).toBeTruthy();
     expect(screen.getByText(/^its commit at \d/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /pull request/ })).toBeNull();
+    // It has no pull request, so it offers to open one.
+    expect(screen.queryByRole("button", { name: /^Open pull request/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open a pull request…" })).toBeTruthy();
     await act(async () => void fireEvent.click(row("Texts")));
     expect(screen.getByRole("heading", { name: "Nothing on Azure DevOps yet." })).toBeTruthy();
   });
