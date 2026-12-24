@@ -756,7 +756,7 @@ describe("what changed since you looked at a session", () => {
       await page.screenshot({ path: resolve(shots, `window-since-looked-${mode}.png`) });
       // The rail of a narrow window has rings only.
       await page.setViewportSize({ width: 900, height: 900 });
-      expect(await diff.isVisible()).toBe(false);
+      await expect.poll(() => diff.isVisible()).toBe(false);
       await page.setViewportSize({ width: 1440, height: 900 });
       await diff.click();
       await expect
@@ -1084,7 +1084,7 @@ describe("the sidebar's divider", () => {
   }, 60_000);
 
   it("keeps what you read at the chat's top when the sidebar folds and unfolds", async () => {
-    const page = await browser.newPage({ viewport: { width: 1000, height: 600 }, reducedMotion: "reduce" });
+    const page = await browser.newPage({ viewport: { width: 960, height: 500 }, reducedMotion: "reduce" });
     const now = Date.now();
     const data: BridgeData = {
       sessions: [{ id: "1", title: "checkout", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now }],
@@ -1099,7 +1099,7 @@ describe("the sidebar's divider", () => {
     await windowReady(page);
     await page.keyboard.press("Meta+1");
     const log = page.locator(".kd-chat:visible");
-    const marked = log.getByText("The extra öre came from rounding");
+    const marked = log.getByText("Every line is rounded down first.");
     await marked.waitFor();
     /** How far the marked line is under the log's top. */
     const place = async () => ((await marked.boundingBox())?.y ?? 0) - ((await log.boundingBox())?.y ?? 0);
@@ -1107,13 +1107,16 @@ describe("the sidebar's divider", () => {
     const by = (await place()) + 8;
     await log.evaluate((el, by) => el.scrollBy(0, by), by);
     await expect.poll(place).toBeCloseTo(-8, 0);
-    const wide = await chatWidth();
+    const narrow = await chatWidth();
+    const scrolled = await log.evaluate((el) => el.scrollTop);
     await page.keyboard.press("ControlOrMeta+Shift+B");
-    await expect.poll(chatWidth).toBeGreaterThan(wide);
-    await expect.poll(async () => Math.abs((await place()) + 8)).toBeLessThan(8);
+    await expect.poll(chatWidth).toBeGreaterThan(narrow);
+    await expect.poll(async () => Math.abs((await place()) + 8)).toBeLessThan(5);
+    // The lines over it wrapped anew, so staying at the top took a scroll.
+    expect(await log.evaluate((el) => el.scrollTop)).toBeLessThan(scrolled);
     await page.keyboard.press("ControlOrMeta+Shift+B");
-    await expect.poll(chatWidth).toBe(wide);
-    await expect.poll(async () => Math.abs((await place()) + 8)).toBeLessThan(8);
+    await expect.poll(chatWidth).toBe(narrow);
+    await expect.poll(async () => Math.abs((await place()) + 8)).toBeLessThan(5);
     await page.close();
   }, 60_000);
 });
