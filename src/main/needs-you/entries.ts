@@ -9,9 +9,9 @@ import {
   askedEntry,
   type BuildEntry,
   buildEntry,
-  type CommentEntry,
+  type CommentsEntry,
   type Counted,
-  commentEntry,
+  commentEntries,
   type DecidedEntry,
   decidedEntry,
   type Entry,
@@ -56,7 +56,7 @@ export class Entries {
   private pushes: readonly PushEntry[] = [];
   /** The sessions as last heard of: a push one is brought back with at launch is no news. */
   private known: ReadonlySet<string> = new Set();
-  private comments: readonly CommentEntry[] = [];
+  private comments: readonly CommentsEntry[] = [];
   private decided: readonly DecidedEntry[] = [];
 
   constructor(
@@ -123,11 +123,18 @@ export class Entries {
     this.tell(before, news);
   }
 
-  /** The reviewers' comments on your own pull requests that you haven't seen, and those a sync just added. */
+  /**
+   * The reviewers' comments on your own pull requests that you haven't seen, and those a sync just added: each pull
+   * request one came on is news, also when others on it already wait.
+   */
   onComments(waiting: readonly NewComment[], added: readonly NewComment[]): void {
     const before = this.list;
-    this.comments = waiting.map(commentEntry);
-    this.tell(before, added.map(commentEntry));
+    this.comments = commentEntries(waiting);
+    const came = new Set(commentEntries(added).map(entryKey));
+    this.tell(
+      before,
+      this.comments.filter((e) => came.has(entryKey(e))),
+    );
   }
 
   private tell(before: readonly Entry[], news: readonly Counted[]): void {

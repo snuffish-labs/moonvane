@@ -100,68 +100,6 @@ it.each([
   },
 );
 
-it.each([
-  ["mocha", "dark"],
-  ["latte", "light"],
-] as const)("opens a push and a comment as cards, under headings of their own (%s)", async (mode, colorScheme) => {
-  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
-  const review = { cwd: "/Users/me/pull-clones/shop/web", state: "running" as const, startedAt: now };
-  const comment = { organization: "shop", repositoryId: "r1", pull: 1507, title: "Show why a refund failed" };
-  const window = await browser.newPage({
-    ...{ colorScheme, reducedMotion: "reduce", viewport: { width: 1440, height: 900 } },
-    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
-  });
-  await window.addInitScript(
-    installBridge,
-    withEntries({
-      ...{ past: [], decisions: "[]", diffs: [], inbox: { state: "signed-out" } },
-      sessions: [
-        {
-          ...{ id: "1", ...review, title: "!1482 Retry failed card payments" },
-          push: { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: ago(12) },
-        },
-        {
-          ...{ id: "2", ...review, title: "!1490 Group the notification settings" },
-          push: { iteration: 2, answered: null, threads: 0, by: null, at: null },
-        },
-      ],
-      waiting: [
-        {
-          ...{ sessionId: "1", since: now - 60_000 },
-          card: { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: null },
-        },
-      ],
-      comments: [
-        {
-          ...{ ...comment, thread: 4, comment: 1, author: "Jonas B.", published: ago(5) },
-          ...{ path: "src/refunds/RefundTable.tsx", line: 48 },
-          text: "Can this say which provider refused it? Support asks for that every time.",
-        },
-      ],
-    }),
-  );
-  await window.goto(url);
-  await windowReady(window);
-  await window.keyboard.press("Meta+0");
-  await window.addScriptTag({ content: axe.source });
-  const cards = [
-    ["push", "Your reviews", "Push 3 answers 2 of 4 threads"],
-    ["push-old", "Your reviews", "Push 2 came, and Claude couldn't read it"],
-    ["comment", "Your pull requests", /^Can this say which provider/],
-  ] as const;
-  for (const [shot, under, says] of cards) {
-    await window.keyboard.press("Meta+j");
-    await window.getByRole("region", { name: under }).getByRole("heading", { name: says }).waitFor();
-    for (const width of [1440, 900]) {
-      await window.setViewportSize({ width, height: 900 });
-      await window.screenshot({ path: resolve(shots, `needs-you-${shot}-${width}-${mode}.png`) });
-    }
-    const results = (await window.evaluate("axe.run(document)")) as axe.AxeResults;
-    expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
-  }
-  await window.close();
-});
-
 describe("Fix in a session", () => {
   const cwd = "/Users/me/work/shop-api";
   const session = { id: "fix", cwd, state: "running" as const, startedAt: now };

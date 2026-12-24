@@ -20,8 +20,8 @@ MoonVane's own clone until you push them.
 
 ## Open your pull request
 
-A reviewer's new comment shows in Needs you (⌘0) under *Your pull requests*, and alerts like a card. Open, it says what
-they wrote; press ↵ there to open the pull request on that thread.
+A reviewer's new comment shows in Needs you (⌘0) under *Your pull requests*, and alerts like a card. New comments on the
+same pull request share a card that lists them. Press ↵ there to open the pull request on the first one's thread.
 
 You can also press ⇧⌘P, pick **Mine**, pick the pull request and press **Work through comments** (↵).
 

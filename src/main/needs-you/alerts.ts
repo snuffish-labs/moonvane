@@ -63,7 +63,7 @@ export type TrayEntry = { id: string; label: string; card?: { sessionId: string;
 
 const trayEntry = (e: Counted, sessionName: (id: string) => string): TrayEntry => ({
   id: e.card.id,
-  label: `${aboutOf(e, sessionName)} · ${wordsOf(e).menu}`,
+  label: `${cut(aboutOf(e, sessionName), 60)} · ${wordsOf(e).menu}`,
   ...("sessionId" in e && { card: { sessionId: e.sessionId, answers: buttonsOf(e.card) } }),
 });
 

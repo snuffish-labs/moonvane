@@ -30,8 +30,9 @@ export type BuildEntry = { card: { id: string; kind: "build" }; since: number; b
 /** A push to a pull request you review (plan RS4), until you open its session. */
 export type PushEntry = { card: { id: string; kind: "push" }; since: number | null; push: WaitingPush };
 
-/** A reviewer's comment on a pull request of your own (plan YP8), until you open it. */
-export type CommentEntry = { card: { id: string; kind: "comment" }; since: number | null; comment: NewComment };
+/** The reviewers' new comments on one pull request of your own (plan YP8), oldest first, until you open it. */
+export type CommentsEntry = { card: { id: string; kind: "comments" }; since: number | null; comments: NewComments };
+type NewComments = readonly [NewComment, ...NewComment[]];
 
 /** A question Claude asked in a session's chat (plan AW2), until that session gets a message. */
 export type AskedEntry = { card: { id: string; kind: "asked" }; since: number; asked: AskedInChat };
@@ -57,7 +58,7 @@ export const counted = (entries: readonly Entry[]): Counted[] =>
 export const cardsOf = (entries: readonly Entry[]): Waiting[] => entries.filter((e) => "sessionId" in e);
 
 /** One that comes from Azure DevOps, and not from a session. */
-export type DevOpsEntry = MentionEntry | BuildEntry | PushEntry | CommentEntry;
+export type DevOpsEntry = MentionEntry | BuildEntry | PushEntry | CommentsEntry;
 
 /** How an ask left the queue: answered, allowed or trusted, denied, cancelled by its session, or left with it. */
 export type Outcome = "answered" | "approved" | "denied" | "dismissed" | "expired";
@@ -116,7 +117,7 @@ type Subject = { [K in Ask["kind"]]: Extract<Ask, { kind: K }> } & {
   mention: Discussion;
   build: ExplainedBuild;
   push: WaitingPush;
-  comment: NewComment;
+  comments: NewComments;
   asked: AskedInChat;
   decided: DecidedAlone;
 };
@@ -191,13 +192,22 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => WordsFor<K> } = {
     title: `Push ${push.iteration} to ${name}`,
     body: pushWords(push),
   }),
-  comment: ({ author, pull, text }) => ({
-    kind: "Comment",
-    row: `${author}: ${text}`,
-    menu: `${author}: ${line(text)}`,
-    title: `${author} commented on !${pull}`,
-    body: cut(text, 200),
-  }),
+  comments: (all) => {
+    const [{ author, pull, text }] = all;
+    if (all.length > 1) {
+      const from = new Intl.ListFormat("en").format(new Set(all.map((c) => c.author)));
+      const says = `${all.length} new comments from ${from}`;
+      const row = `${all.length} new from ${from}`;
+      return { kind: "Comments", row, menu: says, title: says, body: cut(commentedOn(all), 200) };
+    }
+    return {
+      kind: "Comment",
+      row: `${author}: ${text}`,
+      menu: `${author}: ${line(text)}`,
+      title: `${author} commented on !${pull}`,
+      body: cut(text, 200),
+    };
+  },
   asked: ({ question }) => ({ kind: "Asked in the chat", row: `“${question}”` }),
   decided: ({ count }) => ({ kind: "Decided without you", row: `Decided without you · ${count}` }),
 };
@@ -213,18 +223,26 @@ export function wordsOf(entry: Entry): Pick<Words, "kind" | "row"> {
   if ("mention" in entry) return wordsFor("mention", entry.mention);
   if ("build" in entry) return wordsFor("build", entry.build);
   if ("push" in entry) return wordsFor("push", entry.push);
-  if ("comment" in entry) return wordsFor("comment", entry.comment);
+  if ("comments" in entry) return wordsFor("comments", entry.comments);
   return wordsFor(entry.card.kind, entry.card);
 }
 
-/** What an entry from Azure DevOps is about: its work item, its branch, its review, or its place in a pull request. */
+/** Where in its pull request a comment is: its line, its file, or null when it is about the whole of it. */
+export const commentPlace = ({ path, line }: NewComment): string | null =>
+  path === null || line === null ? path : `${path.slice(path.lastIndexOf("/") + 1)}:${line}`;
+
+/** What new comments are on: the pull request by its title, or one comment's place in it. */
+function commentedOn([first, ...more]: NewComments): string {
+  const at = more.length > 0 ? first.title : commentPlace(first);
+  return at === null ? `!${first.pull}` : `!${first.pull} ${at}`;
+}
+
+/** What an entry from Azure DevOps is about: its work item, its branch, its review, or its pull request. */
 export function itemOf(entry: DevOpsEntry): string {
   if ("mention" in entry) return `#${entry.mention.id}`;
   if ("build" in entry) return entry.build.branch;
   if ("push" in entry) return entry.push.name;
-  const { pull, path, line } = entry.comment;
-  if (path === null) return `!${pull}`;
-  return `!${pull} ${line === null ? path : `${path.slice(path.lastIndexOf("/") + 1)}:${line}`}`;
+  return commentedOn(entry.comments);
 }
 
 /** What an entry is about, as its row says it: the session it waits in, or what it names in Azure DevOps. */
@@ -324,11 +342,21 @@ export const pushEntry = (push: WaitingPush): PushEntry => ({
   push,
 });
 
-export const commentEntry = (c: NewComment): CommentEntry => ({
-  card: { id: `comment:${c.organization}/${c.repositoryId}/${c.pull}/${c.thread}.${c.comment}`, kind: "comment" },
-  since: timeOf(c.published),
-  comment: c,
-});
+/** New comments as Needs you lists them, one entry to a pull request, as opening it takes them all off the list. */
+export function commentEntries(comments: readonly NewComment[]): CommentsEntry[] {
+  const pulls = new Map<string, [NewComment, ...NewComment[]]>();
+  for (const c of comments) {
+    const id = `comments:${c.organization}/${c.repositoryId}/${c.pull}`;
+    const others = pulls.get(id);
+    if (others) others.push(c);
+    else pulls.set(id, [c]);
+  }
+  return [...pulls].map(([id, all]) => ({
+    card: { id, kind: "comments" },
+    since: timeOf(all[0].published),
+    comments: all,
+  }));
+}
 
 /** `pushWords` where they stand alone: "Push 3 answers 2 of 4 threads". */
 export const pushSentence = (push: ReviewPush): string => pushWords(push).replace(/^p/, "P");

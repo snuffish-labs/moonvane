@@ -963,7 +963,7 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
         label: "A & B — Allow bash?",
         card: { sessionId: "s1", answers: ["Allow once", "Always"] },
       },
-      { id: "comment:acme/web/12/1.1", label: "PR #12 & review" },
+      { id: "comments:acme/web/12", label: "PR #12 & review" },
     ];
     mac.windows.showTray(2, entries);
     const macTray = mac.createdTrays[0];
@@ -991,7 +991,7 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     if (macItems[1] && "click" in macItems[1]) macItems[1].click?.();
     expect(mac.windows.mainWindow?.sent.at(-1)).toEqual({
       channel: "needs-you:jump",
-      args: ["comment:acme/web/12/1.1"],
+      args: ["comments:acme/web/12"],
     });
 
     // Left-click opens the answer panel

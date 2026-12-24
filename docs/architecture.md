@@ -784,8 +784,8 @@ its session had a Claude Code session (a trust prompt comes first) gets it when 
 (`sessionLearned`), in the same run.
 
 `Entries` (`src/main/needs-you/entries.ts`) is the one list of what Needs you shows: the queue's cards, then the new mentions of
-you on work items, the failed builds on your branches, what Claude asked in the chats, the pushes to the pull requests you review, the comments from
-reviewers on your own ([Azure DevOps](#azure-devops)) and what coordinators decided without you. An entry counts or is quiet, as its kind says
+you on work items, the failed builds on your branches, what Claude asked in the chats, the pushes to the pull requests you review, your own that
+reviewers wrote new comments on ([Azure DevOps](#azure-devops)) and what coordinators decided without you. An entry counts or is quiet, as its kind says
 (`QUIET` in `src/shared/cards.ts`): a quiet one is in Needs you alone, and `counted` leaves it out of everything else. Each source hands it all it has, and says which are news: a card
 that just opened, a mention or a comment the read just found, a build that failed after the first read, a push that came
 to a session already open. A push comes from the session list, where a session's `push` waits until you open it. The list tells `Alerts` what is news and what no longer waits, and goes whole to the window and the answer panel
@@ -1203,7 +1203,8 @@ and keeps the reviewers' comments you have seen in `pull-comments.json`; a pull 
 all its comments as seen. The rest are its `comments()`, and `onChange` names those a sync just added. A pull request
 whose threads can't be read keeps the comments it had, and those of pull requests no longer open are forgotten. The new
 comments show in Needs you below the cards, count in its badges and alert as a card does: main's count of what waits
-is the cards, the pushes to reviews, the new mentions, the failed builds and `comments()`. Opening the pull request marks them seen (`seen(key)`).
+is the cards, the pushes to reviews, the new mentions, the failed builds and the pull requests in `comments()`, as
+`commentEntries` in `src/shared/cards.ts` makes one entry of those on the same pull request. Opening the pull request marks them seen (`seen(key)`).
 
 ### PR clones
 

@@ -34,7 +34,7 @@ import { BuildView, fixable, logUrl } from "./Build.js";
 import { Earlier } from "./Earlier.js";
 import type { QueueAnswer } from "./outbox.js";
 import { Quiet } from "./Quiet.js";
-import { SaidView } from "./Said.js";
+import { CommentList, SaidView } from "./Said.js";
 
 /** The order note beside "Needs you", matching Settings › Needs you & alerts › Order. */
 const ORDER_LABEL: Record<QueueOrder, string> = {
@@ -188,7 +188,7 @@ function wayOf(item: Counted): { label: string; keys: string } {
   if ("build" in item) return { label: "Open the log", keys: "O" };
   if ("mention" in item) return { label: "Open the item", keys: "↵" };
   if ("push" in item) return { label: "Open the review", keys: "↵" };
-  return { label: "comment" in item ? "Open the pull request" : "Show session", keys: "↵" };
+  return { label: "comments" in item ? "Open the pull request" : "Show session", keys: "↵" };
 }
 
 /** The open entry, by what it is; `skip` is null with nothing to skip to. */
@@ -216,9 +216,14 @@ function OpenBody(props: {
     const { title, comment } = item.mention;
     return <SaidView note={title} said={comment.text} {...said} onNotNow={() => onNotNow(item)} />;
   }
-  if ("comment" in item) {
-    const { author, title, text } = item.comment;
-    return <SaidView note={`${author} on ${title}`} said={text} {...said} />;
+  if ("comments" in item) {
+    const [{ author, title, text }, ...more] = item.comments;
+    if (more.length === 0) return <SaidView note={`${author} on ${title}`} said={text} {...said} />;
+    return (
+      <SaidView note={null} said={wordsOf(item).title} {...said}>
+        <CommentList comments={item.comments} />
+      </SaidView>
+    );
   }
   const { push } = item.push;
   return <SaidView note={push.by && `Pushed by ${push.by}`} said={pushSentence(push)} {...said} />;
@@ -303,7 +308,7 @@ const CHIP: Record<Kind | PastAsk["kind"], Filter> = {
   mention: "devops",
   build: "devops",
   push: "devops",
-  comment: "devops",
+  comments: "devops",
   asked: "questions",
 };
 
@@ -444,7 +449,7 @@ export function NeedsYou(props: NeedsYouProps) {
     (item: Listed) => {
       if ("build" in item) window.open(logUrl(item.build), "_blank", "noopener");
       else if ("mention" in item) onOpenItem(item.mention);
-      else if ("comment" in item) onOpenComment(item.comment);
+      else if ("comments" in item) onOpenComment(item.comments[0]);
       else if (isAsked(item)) onAnswerInChat(item.asked.sessionId);
       else onShowSession("push" in item ? item.push.sessionId : item.sessionId);
     },
@@ -578,8 +583,8 @@ export function NeedsYou(props: NeedsYouProps) {
         <StatusRing state="waiting" size={12} />
         <span className="kd-needs-kind">{wordsOf(item).kind}</span>
         <span className="kd-needs-row-text">{wordsOf(item).row}</span>
-        <span className="kd-needs-row-session">
-          {about(item)} · {waited(item)}
+        <span className="kd-needs-row-session kd-needs-row-about" title={about(item)}>
+          <span>{about(item)}</span> · {waited(item)}
         </span>
       </button>
     </ContextMenu>
@@ -667,7 +672,7 @@ export function NeedsYou(props: NeedsYouProps) {
       {entries.length > 0 && shown.length === 0 && (
         <p className="kd-needs-empty">Nothing here. {entries.length} waiting under All.</p>
       )}
-      {rows((item) => !("push" in item || "comment" in item))}
+      {rows((item) => !("push" in item || "comments" in item))}
       {buildsTrouble && <p className="kd-needs-empty">Some failed builds may be missing. {buildsTrouble}</p>}
       <Asked
         entries={shown.filter(isAsked)}
@@ -679,7 +684,7 @@ export function NeedsYou(props: NeedsYouProps) {
         skip={shown.length > 1 ? skip : null}
       />
       {under("Your reviews", (item) => "push" in item)}
-      {under("Your pull requests", (item) => "comment" in item)}
+      {under("Your pull requests", (item) => "comments" in item)}
       <Quiet rows={decided} sessionName={sessionName} now={now} onLook={onLook} />
       {shown.length + decided.length > 0 && (
         <p className="kd-needs-legend">

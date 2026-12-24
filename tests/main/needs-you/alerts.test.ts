@@ -23,7 +23,6 @@ import {
   type Ask,
   askedEntry,
   buildEntry,
-  commentEntry,
   counted,
   decidedEntry,
   type Entry,
@@ -351,7 +350,7 @@ describe("Alerts notifications and card actions", () => {
     expect(answerFor(two, 2)).toBeNull();
     // One press would leave out the other picks.
     const several = surface(["a", "b"], null, true);
-    h.entries.onCards([waiting("1", several)], [waiting("1", several)]);
+    h.entries.onCards([waiting("1", several)], [waiting("1", several)], []);
     expect(h.notices.at(-1)?.spec.actions).toEqual([]);
     expect(answerFor(several, 0)).toBeNull();
   });
@@ -405,6 +404,20 @@ describe("Alerts notifications and card actions", () => {
     h.setAcceptAnswer(false);
     h.alerts.answerFromOutside("1", "a1", 0);
     expect(h.jumps).toEqual(["a1", "a1", "a1"]);
+  });
+
+  it("tells of a comment on a pull request that others wait on, in the place of what it told of those", () => {
+    const h = harness();
+    const [first, second] = [comment(1), comment(2, { author: "Sam" })];
+    const elsewhere = comment(3, { pull: 99 });
+    h.entries.onComments([first, elsewhere], [first, elsewhere]);
+    h.entries.onComments([first, second, elsewhere], [second]);
+    expect(h.notices.map((n) => [n.spec.title, n.closed])).toEqual([
+      ["Mina commented on !42", true],
+      ["Mina commented on !99", false],
+      ["2 new comments from Mina and Sam", false],
+    ]);
+    expect(h.badges.at(-1)).toBe(2);
   });
 
   it("tracks PR-comment notices alongside card notices and closes them on seen, focus, and quit", () => {
@@ -483,9 +496,20 @@ describe("Alerts unified waiting count, single bounce, chime and quiet hours", (
       kind: "a comment",
       wait: (e: Entries) => e.onComments([comment(1)], [comment(1)]),
       leave: (e: Entries) => e.onComments([], []),
-      id: "comment:acme/repo-1/42/10.1",
+      id: "comments:acme/repo-1/42",
       words: ["Mina commented on !42", "Comment 1"],
       menu: "!42 alerts.ts:12 · Mina: Comment 1",
+    },
+    {
+      kind: "a pull request's comments, as one,",
+      wait(e: Entries) {
+        const all = [comment(1), comment(2), comment(3, { author: "Sam" })];
+        e.onComments(all, all);
+      },
+      leave: (e: Entries) => e.onComments([], []),
+      id: "comments:acme/repo-1/42",
+      words: ["3 new comments from Mina and Sam", "!42 Add alerts"],
+      menu: "!42 Add alerts · 3 new comments from Mina and Sam",
     },
   ])("counts $kind, notifies of it, opens it on a click, and stops once it no longer waits", (kind) => {
     const h = harness();
@@ -499,6 +523,16 @@ describe("Alerts unified waiting count, single bounce, chime and quiet hours", (
     kind.leave(h.entries);
     expect(h.notices[0]?.closed).toBe(true);
     expect([h.badges.at(-1), h.trays.at(-1)]).toEqual([0, { count: 0, entries: [] }]);
+  });
+
+  it("cuts a long title in the menu bar before what waits", () => {
+    const h = harness();
+    const title = "Show why a refund failed, for each of the providers we use today";
+    const both = [comment(1, { title }), comment(2, { title })];
+    h.entries.onComments(both, both);
+    expect(h.trays.at(-1)?.entries.map((e) => e.label)).toEqual([
+      "!42 Show why a refund failed, for each of the providers we … · 2 new comments from Mina",
+    ]);
   });
 
   it("names a renamed session in the menu bar at once", () => {
@@ -546,10 +580,10 @@ describe("Alerts unified waiting count, single bounce, chime and quiet hours", (
   it("bounces once across cards and PR comments on a 0 -> >0 transition and respects dockBounce and chime", () => {
     const h = harness({ sound: "chime", dockBounce: "until-seen" });
     const c1 = comment(1);
-    const c2 = comment(2);
+    const c2 = comment(2, { pull: 99 });
     const aItem = waiting("1", approval);
 
-    // Two comments arrive into an empty queue: one critical bounce, two silent notices + chimes.
+    // Comments on two pull requests arrive into an empty queue: one critical bounce, two silent notices + chimes.
     h.entries.onComments([c1, c2], [c1, c2]);
     expect(h.bounces).toEqual(["critical"]);
     expect(h.chimes()).toBe(2);
@@ -633,14 +667,17 @@ const KINDS: Record<Entry["card"]["kind"], { entry: Entry; counts: boolean }> = 
   surface: {
     entry: waiting("1", {
       ...{ kind: "surface", id: "sc", title: "Pick a layout", slot: "stage", asker: "Main" },
-      ...{ confidence: null, recommended: null, choices: [], openedAt: 0 },
+      ...{ confidence: null, recommended: null, choices: [], multi: false, openedAt: 0 },
     }),
     counts: true,
   },
   mention: { entry: mentionEntry(mention(9052)), counts: true },
   build: { entry: buildEntry(build(6)), counts: true },
   push: { entry: pushEntry({ sessionId: "1", name: "Retry payments", push }), counts: true },
-  comment: { entry: commentEntry(comment(1)), counts: true },
+  comments: {
+    entry: { card: { id: "comments:acme/repo-1/42", kind: "comments" }, since: 1, comments: [comment(1)] },
+    counts: true,
+  },
   asked: { entry: askedEntry({ sessionId: "1", question: "Which one?", at: 1 }), counts: false },
   decided: { entry: decidedEntry({ sessionId: "1", count: 2, at: 1 }), counts: false },
 };
@@ -850,7 +887,7 @@ describe("Alerts Dock state machine and Status ring entries", () => {
         { id: "q1", label: "dotfiles · Which layout?", ...card("2", "Rail left", "Rail right") },
         { id: "t1", label: "Dark mode switch · Trust this folder?", ...card("1") },
         { id: "sc", label: "dotfiles · Pick a layout", ...card("2") },
-        { id: "comment:acme/repo-1/42/10.1", label: "!42 alerts.ts:12 · Mina: Comment 1" },
+        { id: "comments:acme/repo-1/42", label: "!42 alerts.ts:12 · Mina: Comment 1" },
       ],
     });
     h.entries.onCards([], [], []);

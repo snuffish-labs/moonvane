@@ -226,6 +226,13 @@ The set `/ds-make` builds first. All sizes come from the scales above.
   note, then the answers right-aligned with the primary (Allow, Trust) last, in Needs you with its ⌘↵
   chip. Deny… swaps the row for a note field, Back and Deny.
 
+### New comments on your pull request
+
+The card in Needs you for several new comments on one pull request of yours (board `NY-comments`): how many and from whom as its title, then a line for each.
+
+- A line has a `--line` rule over it and `--space-1` plus `--space-half` above and below: where the comment is in mono `--text-xs` `--fg-2`, who wrote it in `--text-sm` `--fg-2`, and what in `--text-base`, on one baseline.
+- The columns stand `--space-6` apart. The first two are as wide as their longest line, up to 28% and 18% of the card. A long path, name or comment wraps; none is cut.
+
 ### Asked in the chat
 
 The quiet group in Needs you (board [*5A*](https://claude.ai/artifact/84C14fQi3mNEcu5DAeC3vp#artboard-P5A)), under the cards and the same caps heading as *Your reviews*, with its count.

@@ -6,7 +6,6 @@ import { Panel, type PanelSession } from "../../../src/renderer/panel/Panel.js";
 import {
   buildEntry,
   type Counted,
-  commentEntry,
   mentionEntry,
   pushEntry,
   quickSurfaceReply,
@@ -131,6 +130,11 @@ describe("the menu-bar answer panel", () => {
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("pr");
   });
 
+  const comment = {
+    ...{ organization: "acme", repositoryId: "repo-1", pull: 42, title: "Billing", thread: 7, comment: 1 },
+    ...{ author: "Mina", text: "Please handle", path: "src/billing.ts", line: 19 },
+    published: "2026-12-17T10:00:00Z",
+  };
   // One entry of every kind that isn't a session's card, each with the row the panel shows for it.
   const others: readonly [string, Counted, RegExp][] = [
     [
@@ -165,12 +169,20 @@ describe("the menu-bar answer panel", () => {
     ],
     [
       "comment",
-      commentEntry({
-        ...{ organization: "acme", repositoryId: "repo-1", pull: 42, title: "Billing", thread: 7, comment: 1 },
-        ...{ author: "Mina", text: "Please handle", path: "src/billing.ts", line: 19 },
-        published: "2026-12-17T10:00:00Z",
-      }),
+      { card: { id: "comments:acme/repo-1/42", kind: "comments" }, since: null, comments: [comment] },
       /^Comment · !42 billing\.ts:19\s*Mina: Please handle$/,
+    ],
+    [
+      "pull request with two comments",
+      {
+        card: { id: "comments:acme/repo-1/43", kind: "comments" },
+        since: null,
+        comments: [
+          { ...comment, pull: 43 },
+          { ...comment, pull: 43, thread: 8, author: "Sam" },
+        ],
+      },
+      /^Comments · !43 Billing\s*2 new from Mina and Sam$/,
     ],
   ];
 
@@ -184,7 +196,7 @@ describe("the menu-bar answer panel", () => {
 
   it("shows a session's card first and the rest under it in the list's order, all in one count", () => {
     panel([approval("a"), approval("b"), ...others.map(([, entry]) => entry)]);
-    expect(screen.getByText("5 more waiting")).toBeTruthy();
+    expect(screen.getByText("6 more waiting")).toBeTruthy();
     const rows = screen.getAllByRole("button", { name: / · / });
     expect(rows).toHaveLength(others.length);
     for (const [i, [, , row]] of others.entries()) expect(rows[i]?.textContent).toMatch(row);

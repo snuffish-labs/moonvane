@@ -1581,7 +1581,7 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **NL2.** Main keeps mentions and failed builds in the one list
   ([#1504](https://github.com/snuffish-labs/moonvane/issues/1504)).
 
-- ✓ **NL3.** Pushes and comments count, open and step like everything else that waits, board *Answer from the queue*
+- ✓ **NL3.** Pushes and comments count, open and step like everything else that waits, boards `NY-push` and `NY-comments`
   ([#1505](https://github.com/snuffish-labs/moonvane/issues/1505)).
 
 - ✓ **NL4.** The window, the answer panel and the menu bar read the one list

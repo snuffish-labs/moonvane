@@ -1183,7 +1183,7 @@ describe("a card in Needs you", () => {
       await act(async () => void fireEvent.click(row("Session b")));
       act(() => jump("push:b/3"));
       expect(front()).toBe("Session b");
-      act(() => jump(`comment:${organization}/r1/7/1.1`));
+      act(() => jump(`comments:${organization}/r1/7`));
       await screen.findByRole("heading", { name: "Needs you" });
       expect(opened()).toBe("Comment · !7");
     });

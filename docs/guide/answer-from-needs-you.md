@@ -57,7 +57,7 @@ list and walk it with J and K, then press ↵, to open its session. It keeps the
 | ⌘J | Go to the next card that waits, from anywhere in the window |
 | ⌥⌘J | The same from any app, when it is on in Settings › Keyboard |
 | / | Go to the filter chips: All, Questions, Approvals, Screens, DevOps |
-| ↵ | Open the card's session, a mention's work item, a push's review, a comment's pull request, or the chat a question was asked in |
+| ↵ | Open the card's session, a mention's work item, a push's review, your pull request with new comments, or the chat a question was asked in |
 | O | Open a failed build's log in Azure DevOps |
 
 ## Mentions on work items
@@ -102,7 +102,8 @@ the push off the list.
 ## Comments on your own pull requests
 
 When a reviewer comments on a pull request of yours, the comment stands last, under **Your pull requests**. Open, it says
-who wrote it, where and what. Press ↵ to open the pull request at the comment; that takes all its comments off the list.
+who wrote it, where and what. New comments on the same pull request share one card, which lists them and counts as one.
+Press ↵ to open the pull request at the first of them; that takes the card off the list.
 What to do then is in [work through comments on your pull request](work-through-comments-on-your-pr.md).
 
 ## When the window is hidden

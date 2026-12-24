@@ -9,7 +9,7 @@ import {
   type AskedInChat,
   askedEntry,
   buildEntry,
-  commentEntry,
+  commentEntries,
   decidedEntry,
   type Entry,
   mentionEntry,
@@ -793,7 +793,7 @@ describe("failed builds on your branches (plan DO17)", () => {
   it("leave the keys to Send feedback while it is open over them", () => {
     vi.setSystemTime(NOW);
     const onFix = vi.fn();
-    const card = <Queue queue={[]} builds={[read]} onFix={onFix} />;
+    const card = <Queue queue={[buildEntry(read)]} onFix={onFix} />;
     const { rerender } = render(card);
     const { send, drawing } = feedbackOver((sheet) =>
       rerender(
@@ -849,7 +849,7 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
 
   it("wait under Your pull requests, and the open one opens its pull request on ↵ or its button", () => {
     const onOpenComment = vi.fn();
-    render(<Queue queue={[question, commentEntry(comment)]} onOpenComment={onOpenComment} />);
+    render(<Queue queue={[question, ...commentEntries([comment])]} onOpenComment={onOpenComment} />);
     const pulls = screen.getByRole("region", { name: "Your pull requests" });
     const row = within(pulls).getByRole("button", { name: /^Comment.*Jonas B\.: Chrome, at 1280px\./ });
     expect(row.textContent).toContain("!1507 AdminTable.tsx:48 · 5m");
@@ -860,6 +860,35 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     fireEvent.keyDown(window, { key: "Enter" });
     fireEvent.click(within(pulls).getByRole("button", { name: /^Open the pull request/ }));
     expect(onOpenComment.mock.calls).toEqual([[comment], [comment]]);
+  });
+
+  it("share one card when they are on the same pull request, which lists them and opens at the first", () => {
+    const wide = { ...comment, thread: 5, text: "Cut off at 1280.", line: 72 };
+    const whole = { ...comment, thread: 6, author: "Mira K.", text: "Good to go otherwise.", path: null, line: null };
+    const other = { ...comment, pull: 1510, title: "Refund mails" };
+    const onOpenComment = vi.fn();
+    const all = commentEntries([comment, wide, whole, other]);
+    render(<Queue queue={[question, ...all]} onOpenComment={onOpenComment} />);
+    const pulls = screen.getByRole("region", { name: "Your pull requests" });
+    const [row, alone] = within(pulls).getAllByRole("button");
+    expect(row?.textContent).toBe("Comments3 new from Jonas B. and Mira K.!1507 Retry status · 5m");
+    expect(alone?.textContent).toContain("!1510 AdminTable.tsx:48 · 5m");
+    const counts = [...document.querySelectorAll(".kd-needs-chip .kd-needs-count")].map((c) => c.textContent);
+    expect(counts).toEqual(["3", "1", "0", "0", "2"]);
+    fireEvent.keyDown(window, { key: "j" });
+    expect(pulls.querySelector(".kd-needs-card-head")?.textContent).toBe("Comments · !1507 Retry status5m");
+    within(pulls).getByRole("heading", { name: "3 new comments from Jonas B. and Mira K." });
+    expect(
+      within(pulls)
+        .getAllByRole("listitem")
+        .map((li) => [...li.children].map((c) => c.textContent)),
+    ).toEqual([
+      ["AdminTable.tsx:48", "Jonas B.", "Chrome, at 1280px."],
+      ["AdminTable.tsx:72", "Jonas B.", "Cut off at 1280."],
+      ["The pull request", "Mira K.", "Good to go otherwise."],
+    ]);
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onOpenComment).toHaveBeenCalledExactlyOnceWith(comment);
   });
 });
 
