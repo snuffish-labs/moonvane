@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { codeLine, commentOnLine, cursorLine, gutterOf, selectLines } from "../../helpers/code-lines.js";
 import { markedCode, withHighlights } from "../../helpers/highlights.js";
 import "../../helpers/setup-ui-sdk.js";
-import { cursorRow } from "../../../src/renderer/review/code-field.js";
+import { cursorRow, putCursor } from "../../../src/renderer/review/code-field.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 
 afterEach(cleanup);
@@ -170,76 +170,14 @@ describe("commenting on several lines (RX12)", () => {
     expect(screen.queryByRole("textbox", { name: /^Comment on/ })).toBeNull();
   });
 
-  const plus = (text: string) => row(text).querySelector("button.kd-review-add") as HTMLElement;
-  const press = (key: string, shiftKey = false) =>
-    fireEvent.keyDown(document.activeElement as HTMLElement, { key, shiftKey });
-
-  /** Split still has a + to focus on each line; Unified's lines are a text field, which selects with ⇧ by itself. */
-  const startSplit = async (...args: Parameters<typeof start>) => {
-    await start(...args);
-    fireEvent.click(screen.getByRole("button", { name: "Split" }));
-  };
-
-  it("grows and shrinks a range with ⇧↓ and ⇧↑ from a focused +, in Split", async () => {
-    await startSplit();
-    act(() => plus("new one").focus());
-    press("ArrowDown", true);
-    press("ArrowDown", true);
-    expect(picked()).toEqual(["new one", "new two", "new three"]);
-    expect(document.activeElement).toBe(plus("new three"));
-    expect(plus("new three").getAttribute("aria-label")).toBe("Comment on lines 21–23");
-    press("ArrowUp", true);
-    expect(picked()).toEqual(["new one", "new two"]);
-    fireEvent.click(document.activeElement as HTMLElement);
-    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 21–22" })).toBeTruthy();
-    expect(picked()).toEqual(["new one", "new two"]);
-  });
-
-  it("keeps a range picked with the keys on its side, and C writes on it", async () => {
-    await startSplit();
-    act(() => plus("old two").focus());
-    // The next line down is an added one: there is no more of the old side.
-    press("ArrowDown", true);
-    expect(document.activeElement).toBe(plus("old two"));
-    press("ArrowUp", true);
-    expect(picked()).toEqual(["old one", "old two"]);
-    press("c");
-    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 21–22" })).toBeTruthy();
-  });
-
-  it("writes on the lines picked with the keys from a mouse click on their +", async () => {
-    await startSplit();
-    act(() => plus("new one").focus());
-    press("ArrowDown", true);
-    const held = plus("new two");
-    fireEvent.mouseDown(held);
-    fireEvent.mouseUp(held);
-    fireEvent.click(held);
-    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 21–22" })).toBeTruthy();
-  });
-
   it("moves the focus into the box when an empty one is open under the same line", async () => {
-    await startSplit();
-    fireEvent.click(plus("new three"));
-    act(() => plus("new two").focus());
-    press("ArrowDown", true);
-    fireEvent.click(document.activeElement as HTMLElement);
+    await start();
+    drag("new three", []);
+    fireEvent.mouseUp(window);
+    act(() => screen.getByRole("article", { name: "src/a.ts" }).focus());
+    drag("new two", ["new three"]);
+    fireEvent.mouseUp(window);
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Comment on src/a.ts lines 22–23" }));
-  });
-
-  it("lets go of the lines picked with the keys on Esc, or when the focus moves on", async () => {
-    await startSplit();
-    act(() => plus("new one").focus());
-    press("ArrowDown", true);
-    press("Escape");
-    expect(picked()).toEqual([]);
-    expect(document.activeElement).toBe(plus("new two"));
-    press("ArrowDown", true);
-    expect(picked()).toEqual(["new two", "new three"]);
-    act(() => plus("new one").focus());
-    expect(picked()).toEqual([]);
-    press("c");
-    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts line 21" })).toBeTruthy();
   });
 
   // Lines 21 and 22 (20 and 21 before) sit in a gap between two hunks.
@@ -287,26 +225,6 @@ describe("commenting on several lines (RX12)", () => {
     expect(scrolled.mock.contexts).toEqual([box.closest(".kd-review-box")]);
     // Only the gap it crosses: the ones above and below stay closed.
     expect(within(file).getAllByRole("button", { name: /^Show / })).toHaveLength(2);
-  });
-
-  it("opens the gap ⇧↓ crosses, and ⇧↑ then goes through its lines", async () => {
-    const scrolled = vi.fn();
-    HTMLElement.prototype.scrollIntoView = scrolled;
-    onTestFinished(() => void delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView);
-    let done: (lines: string[]) => void = () => undefined;
-    await startSplit(noSend, apart, () => new Promise((resolve) => (done = resolve)));
-    act(() => plus("top").focus());
-    press("ArrowDown", true);
-    press("ArrowDown", true);
-    // Going on while the file is read keeps the + in view once the lines show.
-    press("ArrowUp", true);
-    press("ArrowDown", true);
-    done(source);
-    await vi.waitFor(() => expect(picked()).toEqual(["top", "top two", "hidden one", "hidden two", "foot"]));
-    expect(document.activeElement).toBe(plus("foot"));
-    expect(scrolled.mock.contexts.at(-1)).toBe(plus("foot"));
-    press("ArrowUp", true);
-    expect(picked()).toEqual(["top", "top two", "hidden one", "hidden two"]);
   });
 
   it("opens the gap a range of removed lines crosses", async () => {
@@ -459,36 +377,29 @@ describe("commenting on several lines (RX12)", () => {
       expect(picked()).toEqual(["new one", "", "new three"]);
     });
 
-    it.each([
-      ["Unified", () => [number]],
-      ["Split", () => [plus, number]],
-    ])(
-      "comments on the selection from the + or the number of a line in it, else on that line, in %s",
-      async (view, on) => {
+    it.each(["Unified", "Split"])(
+      "comments on the selection from the number of a line in it, else on that line, in %s",
+      async (view) => {
         await startColoured();
         fireEvent.click(screen.getByRole("button", { name: view }));
-        const press = (el: HTMLElement) => {
-          fireEvent.mouseDown(el);
-          fireEvent.mouseUp(el);
-          fireEvent.click(el);
+        const press = (text: string) => {
+          selectPart(["new one", 4], ["new two", 3]);
+          fireEvent.mouseDown(number(text));
+          fireEvent.mouseUp(number(text));
         };
-        for (const part of on()) {
-          selectPart(["new one", 4], ["new two", 3]);
-          press(part("new two"));
-          expect(held()).toBe("one|new");
-          fireEvent.keyDown(box(), { key: "Escape" });
-          selectPart(["new one", 4], ["new two", 3]);
-          press(part("new three"));
-          expect(box().getAttribute("aria-label")).toBe("Comment on src/a.ts line 23");
-          expect(held()).toBe("new three");
-          fireEvent.keyDown(box(), { key: "Escape" });
-        }
+        press("new two");
+        expect(held()).toBe("one|new");
+        fireEvent.keyDown(box(), { key: "Escape" });
+        press("new three");
+        expect(box().getAttribute("aria-label")).toBe("Comment on src/a.ts line 23");
+        expect(held()).toBe("new three");
       },
     );
 
     it("stays on the removed side in Split, though the page puts the new side's cells between its lines", async () => {
       const file = await startColoured();
       fireEvent.click(screen.getByRole("button", { name: "Split" }));
+      fireEvent.mouseDown(code("old one"));
       selectPart(["old one", 4], ["old two", 3]);
       fireEvent.keyDown(file, { key: "c" });
       expect(picked()).toEqual(["old one", "old two"]);
@@ -667,7 +578,7 @@ describe("ReviewView", () => {
         .map((li) => li.textContent);
     expect(rows()).toEqual(["src", "a.ts+1−1", "b.ts← old-b.tsR"]);
     fireEvent.click(within(files).getByRole("button", { name: "src", expanded: true }));
-    expect(rows()).toEqual(["src", "b.ts← old-b.tsR"]);
+    expect(rows()).toEqual(["src+1−1", "b.ts← old-b.tsR"]);
     const file = screen.getByRole("article", { name: "src/a.ts" });
     expect(file.textContent).toContain("@@ −4,2 +4,2 @@ function a()");
     // Said and shown by the style, from the line's kind, so that neither is in what is selected and copied.
@@ -727,11 +638,11 @@ describe("ReviewView", () => {
       />,
     );
     const files = await screen.findByRole("navigation", { name: "Changed files" });
-    expect(within(files).getAllByRole("checkbox")).toHaveLength(1);
+    expect(within(files).getAllByRole("checkbox", { name: /^Viewed / })).toHaveLength(1);
     fireEvent.click(within(files).getByRole("button", { name: "Generated · 2 files · 44 lines", expanded: false }));
     expect(
       within(files)
-        .getAllByRole("checkbox")
+        .getAllByRole("checkbox", { name: /^Viewed / })
         .map((c) => c.getAttribute("aria-label")),
     ).toEqual(["Viewed src/a.ts", "Viewed Data/Migrations/20261203180505_AddScan.cs", "Viewed web/yarn.lock"]);
     // In the diffs too they come last, folded behind a quiet Show.
@@ -922,10 +833,62 @@ describe("ReviewView", () => {
       "old line",
       "new line",
     ]);
-    // A context line takes one comment, not one per side.
-    expect(screen.getAllByRole("button", { name: "Comment on line 4" })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Comment on line 5, removed" }));
-    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" })).toBeTruthy();
+    // A kept line takes one comment, not one per side.
+    expect(codeLine(4)).toBeTruthy();
+    expect(codeLine(4, { removed: true })).toBeNull();
+    commentOnLine(5, { removed: true });
+    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 5" });
+    fireEvent.keyDown(box, { key: "Escape" });
+    // From the old side's cell of the kept line, the comment is on that same line.
+    const kept = hunk?.querySelector<HTMLElement>(".kd-review-row") as HTMLElement;
+    fireEvent.mouseDown(kept.querySelector(".kd-diff-code") as HTMLElement);
+    act(() => void putCursor(kept));
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "c" });
+    expect(screen.getByRole("textbox", { name: "Comment on src/a.ts line 4" })).toBeTruthy();
+  });
+
+  it("has the cursor on Split's old side where only that has lines, and under a card of a line removed alone", async () => {
+    const gone: FileDiff = {
+      ...changed,
+      status: "deleted",
+      hunks: [
+        {
+          oldStart: 1,
+          oldLines: 2,
+          newStart: 0,
+          newLines: 0,
+          section: "",
+          lines: [
+            { kind: "del", text: "first", old: 1 },
+            { kind: "del", text: "second", old: 2 },
+          ],
+        },
+      ],
+    };
+    render(
+      <ReviewView
+        lines={noLines}
+        revert={noRevert}
+        open={noOpen}
+        sessionId={sid}
+        reviewed={done}
+        send={noSend}
+        diff={() => Promise.resolve([gone])}
+      />,
+    );
+    await screen.findByRole("article", { name: "src/a.ts" });
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    expect(screen.getByRole("textbox", { name: "Old lines of src/a.ts" })).toBeTruthy();
+    expect(document.querySelectorAll('.kd-review-row[contenteditable="false"]')).toHaveLength(0);
+    commentOnLine(2, { removed: true });
+    const box = screen.getByRole("textbox", { name: "Comment on src/a.ts line 2" });
+    fireEvent.change(box, { target: { value: "Still used?" } });
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    selectLines(1, undefined, { removed: true });
+    const discard = screen.getByRole("button", { name: "Discard" });
+    await act(async () => discard.focus());
+    fireEvent.click(discard);
+    expect(cursorLine()).toBe("src/a.ts old 2");
   });
 
   it("brings back a viewed file that changed since, marked changed", async () => {
@@ -1698,12 +1661,12 @@ describe("ReviewView", () => {
     expect(within(files).queryByRole("checkbox", { name: "Viewed src/a.ts" })).toBeNull();
     fireEvent.change(filter, { target: { value: "" } });
     // While it filters, a match shows in a folder you had folded too.
-    fireEvent.click(within(files).getByRole("button", { name: "tests" }));
+    fireEvent.click(within(files).getByRole("button", { name: /^tests/ }));
     expect(within(files).queryByRole("checkbox", { name: "Viewed tests/a.test.ts" })).toBeNull();
     fireEvent.change(filter, { target: { value: "test" } });
     expect(within(files).getByRole("checkbox", { name: "Viewed tests/a.test.ts" })).toBeTruthy();
     fireEvent.change(filter, { target: { value: "" } });
-    fireEvent.click(within(files).getByRole("button", { name: "tests" }));
+    fireEvent.click(within(files).getByRole("button", { name: /^tests/ }));
 
     fireEvent.click(within(files).getByRole("checkbox", { name: "Viewed src/a.ts" }));
     expect(within(files).getByRole("progressbar", { name: "Files viewed" }).getAttribute("value")).toBe("1");

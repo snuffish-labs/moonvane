@@ -15,7 +15,8 @@
   color: var(--fg);
   font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
 }
-.kd-tree-row:hover {
+/* The file in view has its own fill: both together put --fg-2 under 4.5:1 in Latte. */
+.kd-tree-row:not([data-here]):hover {
   background: var(--line-hover);
 }
 /* A folder, a chapter or the generated files: a chevron where a file has its ring, then a bold name. */
@@ -42,8 +43,47 @@
   flex: none;
   margin: 0 calc((var(--control-sm) - var(--icon-sm)) / 2);
 }
-.kd-tree-head > .kd-ring {
-  margin-right: var(--space-1);
+/* A folder's ring is at its right end, and shows once everything in it is viewed, and else under the pointer or the
+   keys. A chapter's is always there, between its chevron and its name. */
+.kd-tree-row[data-kind="folder"] {
+  padding-right: var(--space-2);
+}
+.kd-tree-row[data-kind="folder"] > .kd-tree-head {
+  padding-right: var(--space-1);
+}
+.kd-tree-row[data-kind="folder"]:not(:hover, :has(:focus-visible)) > .kd-file-viewed:not([data-state="done"]) {
+  opacity: 0;
+}
+.kd-tree-row[data-kind="chapter"] > .kd-file-viewed {
+  position: absolute;
+  left: calc(var(--inset) + var(--control-sm) + var(--space-1));
+}
+.kd-tree-row[data-kind="chapter"] > .kd-tree-head > .kd-list-chevron {
+  margin-right: calc((var(--control-sm) - var(--icon-sm)) / 2 + var(--space-1) + var(--control-sm));
+}
+/* A guide for every row this one is in, a hairline under that one's chevron. */
+.kd-tree-row::before,
+.kd-tree-row[data-branch]::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--inset) + var(--control-sm) / 2 - var(--rule));
+  content: "";
+  pointer-events: none;
+}
+.kd-tree-row::before {
+  width: calc(var(--depth) * var(--step));
+  background: repeating-linear-gradient(
+    to right,
+    var(--indent-guide) 0 var(--rule),
+    transparent var(--rule) var(--step)
+  );
+}
+/* The folder of the file in view has a stronger one. */
+.kd-tree-row[data-branch]::after {
+  width: var(--rule);
+  background: var(--line-control);
+  transform: translateX(calc((var(--branch) - 1) * var(--step)));
 }
 .kd-tree-name {
   flex: 1;
@@ -61,6 +101,10 @@
 }
 .kd-tree-row[data-kind="chapter"] .kd-tree-end {
   color: var(--fg-2);
+}
+/* Apart from the comments of a folded chapter: "1 6 min" is not 16. */
+.kd-file-marks + .kd-tree-end {
+  margin-left: var(--space-1);
 }
 .kd-tree-row[data-kind="generated"] {
   border-top: var(--rule) dashed var(--line-frame);

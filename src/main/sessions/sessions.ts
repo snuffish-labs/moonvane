@@ -136,7 +136,7 @@ export type SessionInfo = {
   ended?: PullEnd;
   /** What its session never pushed, once your own pull request ended; null when that couldn't be read. */
   unpushed?: Unpushed | null;
-  /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
+  /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent until it is read. */
   workLeft?: Unpushed | null;
   /** What changed in its folder since you last looked at it; absent for nothing. */
   sinceLooked?: SinceLooked;
@@ -802,7 +802,8 @@ export class Sessions {
     let changed = false;
     for (const entry of this.entries.values()) {
       const { id, state, done, workLeft } = entry.info;
-      if (!entry.claimed || entry.turning || state !== "running" || workLeft !== undefined || waits(id)) continue;
+      if (!entry.claimed || entry.turning || state !== "running" || waits(id)) continue;
+      if (workLeft === null || (workLeft && workLeft.commits + workLeft.files > 0)) continue;
       entry.claimed = false;
       if (done) continue;
       entry.info = { ...entry.info, done: true, doneByClaude: Date.now() };
@@ -838,12 +839,11 @@ export class Sessions {
 
   /** Notes on every session in `cwd` that can write what the folder holds that isn't committed or pushed. */
   noteWorkLeft(cwd: string, left: Unpushed | null): void {
-    const now = left && left.commits + left.files === 0 ? undefined : left;
     let changed = false;
     for (const entry of this.entries.values()) {
-      const { workLeft: before, ...info } = entry.info;
-      if (info.cwd !== cwd || !hasWork(info) || JSON.stringify(before) === JSON.stringify(now)) continue;
-      entry.info = now === undefined ? info : { ...info, workLeft: now };
+      const { info } = entry;
+      if (info.cwd !== cwd || !hasWork(info) || JSON.stringify(info.workLeft) === JSON.stringify(left)) continue;
+      entry.info = { ...info, workLeft: left };
       changed = true;
     }
     if (changed) this.changed();

@@ -72,7 +72,7 @@ const box = () => within(list()).getByRole<HTMLInputElement>("searchbox", { name
 const type = (value: string) => fireEvent.change(box(), { target: { value } });
 const shown = () =>
   within(list())
-    .queryAllByRole("checkbox")
+    .queryAllByRole("checkbox", { name: /^Viewed / })
     .map((el) => nameOf(el.getAttribute("aria-label") ?? ""));
 const marked = () => [...list().querySelectorAll(".kd-found")].map((el) => el.textContent);
 const count = () => list().querySelector(".kd-tree-count")?.textContent;
@@ -82,7 +82,14 @@ describe("a session's filter", () => {
     const onPick = vi.fn();
     render(
       <FileList
-        {...{ files, isViewed, onPick, isChanged: () => false, onToggleViewed: () => undefined }}
+        {...{
+          files,
+          isViewed,
+          onPick,
+          isChanged: () => false,
+          onToggleViewed: () => undefined,
+          onMarkAll: () => undefined,
+        }}
         comments={new Map()}
         here={undefined}
         onOpen={() => Promise.resolve()}

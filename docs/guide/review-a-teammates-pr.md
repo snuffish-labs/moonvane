@@ -131,15 +131,17 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 
 ## Read and comment
 
-![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments on lines the diff doesn't show as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread and a suggestion folded to one line under a line marked with a Spark, and the context rail on the right with Claude's read of the file, what to check and its thread](images/pr-review.png#gh-dark-mode-only)
-![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments on lines the diff doesn't show as dashed drafts with Add to my review, Edit and Discard, then the first file's diff with a teammate's thread and a suggestion folded to one line under a line marked with a Spark, and the context rail on the right with Claude's read of the file, what to check and its thread](images/pr-review-latte.png#gh-light-mode-only)
+![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments on lines the diff doesn't show as dashed drafts with Add to my review, Edit and Discard, then the first two files' diffs, the second with a teammate's thread under a line marked with a purple dot, and the context rail on the right with Claude's read of the first file and Ask Claude](images/pr-review.png#gh-dark-mode-only)
+![The Files tab: the file tree down the left, its first chapter open on its folder and file, two suggested comments on lines the diff doesn't show as dashed drafts with Add to my review, Edit and Discard, then the first two files' diffs, the second with a teammate's thread under a line marked with a purple dot, and the context rail on the right with Claude's read of the first file and Ask Claude](images/pr-review-latte.png#gh-light-mode-only)
 
 1. Pick a file in the tree on the left to go to it. Claude's chapters come first, in the order to read them: click one to
    open it and see its files in their folders. The file you're reading is marked in the tree, and its chapter opens as you
-   get to it. A chapter's ring is ticked once you've viewed all its files, and a Spark marks a file Claude suggests a
-   comment on. A number after a speech bubble counts your drafts and the open
+   get to it. A chapter's ring is ticked once you've viewed all its files; press it
+   to mark them all viewed, and again to take that back. A folder has such a ring at its end when you point at it. A
+   Spark marks a file Claude suggests a comment on. A number after a speech bubble counts your drafts and the open
    threads on the file. Press the ring before a file to mark it viewed; it turns into an orange dot when the file changes
-   after that. To browse the files as in a file explorer instead, press **Folders** over the list:
+   after that. A folded folder or chapter shows the Spark and the count of what is in it. Under the list, **Hide viewed**
+   leaves only what is left to view, and **Fold all** and **Unfold all** fold or open every folder. To browse the files as in a file explorer instead, press **Folders** over the list:
    every file by folder, with the diffs in the same order. MoonVane remembers which one you use.
    Press / to filter the tree: type a part of a file's name, the first letters of its words or a part of its folder. ↵ goes
    to the first match, ↓ into the tree, and Esc clears the box. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
@@ -160,8 +162,8 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
 4. To see what a call does without leaving the review, rest the pointer on its name: a peek shows the code around its
    definition, with the file and line and whether the pull request adds it. From the keyboard, press g then d on a line;
    press them again for the next name on it. If several declarations fit, pick one from the list. Press ↵ to go
-   to the definition; a file outside the pull request opens in the peek. Press ⇧↵ to list where the pull request uses
-   the name, and pick a line to go there. Esc closes the peek.
+   to the definition; a file outside the pull request opens in the peek, with a cursor to move, select and copy with. Press
+   ⇧↵ to list where the pull request uses the name, and pick a line to go there. Esc closes the peek.
    MoonVane searches its own copy of the pull request's code, which it fetches for Claude's first read, by name, so a
    peek can miss a definition or list one from an unrelated class.
 5. Claude's suggested comments show under their lines, folded to one line each, and a dot in the gutter marks the

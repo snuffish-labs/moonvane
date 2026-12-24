@@ -1339,6 +1339,24 @@ side.
 - ✓ **RZ4.** History, the pull request list and DevOps
   ([#1287](https://github.com/snuffish-labs/moonvane/issues/1287)).
 
+## SR · The sidebar's rail
+
+The sidebar folds to its rail at any window width, and the rail is something to work from: each session has a word of
+its name under its ring. Snuffish asked for it on 2026-12-24 and picked the drawing with words the same day; tracking issue
+[#1431](https://github.com/snuffish-labs/moonvane/issues/1431).
+
+- ✓ **SR1.** Fold the sidebar to the rail and back by its edge, a button, ⇧⌘B and ⌘K, and remember it
+  ([#1432](https://github.com/snuffish-labs/moonvane/issues/1432)).
+
+- ✓ **SR2.** The session's name stays in the title bar of a narrow window
+  ([#1433](https://github.com/snuffish-labs/moonvane/issues/1433)).
+
+- **SR3.** A word for each session on the rail, and the Needs you count
+  ([#1434](https://github.com/snuffish-labs/moonvane/issues/1434)).
+
+- **SR4.** The name, status, folder and key of what you point at or focus on the rail
+  ([#1435](https://github.com/snuffish-labs/moonvane/issues/1435)).
+
 ## PN · New plans
 
 [Run as phases](../guide/run-a-plan-as-phases.md) needs a plan file someone already wrote. These steps go from a goal
@@ -1400,7 +1418,7 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 - ✓ **DX7.** Other uses of the name at the cursor
   ([#1361](https://github.com/snuffish-labs/moonvane/issues/1361)).
 
-- **DX8.** The cursor in the split view and in whole files
+- ✓ **DX8.** The cursor in the split view and in whole files
   ([#1362](https://github.com/snuffish-labs/moonvane/issues/1362)).
 
 ## FT · One file tree for reviews
@@ -1423,7 +1441,7 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - ✓ **FT3.** The file in view is marked and followed, board `FT-session`
   ([#1393](https://github.com/snuffish-labs/moonvane/issues/1393)).
 
-- **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
+- ✓ **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
   ([#1394](https://github.com/snuffish-labs/moonvane/issues/1394)).
 
 - **FT5.** The arrow keys, board `FT-folded`

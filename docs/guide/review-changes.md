@@ -28,7 +28,7 @@ flowchart LR
 | Scope | Shows changes since |
 | --- | --- |
 | This turn | The latest turn started |
-| Since I looked | The count on the session's row in the sidebar began: when you had looked at the session and left it. It stays there until the row counts new changes. **Diff since I looked** on the row opens this one |
+| Since I looked | The count on the session's row in the sidebar began: when you had looked at the session and left it. It stays there until the row counts new changes, or until you send a review. **Diff since I looked** on the row opens this one |
 | Since my review | You last pressed Approve or Request changes; this is where it opens |
 | Whole session | The session started |
 | Branch vs main | The branch left `main` (or `origin/HEAD`, or `master`) |
@@ -51,11 +51,13 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    To find a file, press ⌘P and type a part of its name, the first letters of its words (`uhp` finds
    `UpdateHarvestParameters`) or a part of its folder. The letters found are underlined, and the box says how many files
    match. ↵ goes to the first one, ↓ into the list, and Esc clears the box.
-   Drag the list's edge to make it wider or narrower; a double-click puts it back.
+   Press **Hide viewed** under the list to see only what is left, and **Fold all** or **Unfold all** to fold or open every
+   folder. Drag the list's edge to make it wider or narrower; a double-click puts it back.
 2. Press V, tick **Viewed** in a file's header or press the ring before its name in the list to mark the file viewed. It
    folds to its header, and the ring is ticked. The ring is an orange dot when Claude changes the file after that. In
    the list, a speech bubble counts your drafts on the file, and **A**, **D** or **R** at the end says it is new, deleted
-   or renamed. The header stays
+   or renamed. A folded folder shows what its files add up to. Point at a folder and press the ring at its end to mark
+   everything in it viewed, and press it again to take that back. The header stays
    at the top of the diffs while you read the file, so its path is always in sight; press its name to go back to the
    file's top. Under it, a line names the class and method you are in; press one to go to where it starts.
 3. Switch between **Unified** and **Split** to read the diff one way or side by side. Long lines wrap at the pane's
@@ -73,7 +75,8 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 9. Click in the code to put a cursor there. It moves and selects as in an editor: the arrows, a word at a time with
    ⌥← and ⌥→ (Ctrl+← and Ctrl+→ on Windows), to the line's ends with ⌘← and ⌘→ (Home and End), and to the file's ends
    with ⌘↑ and ⌘↓ (Ctrl+Home and Ctrl+End). Hold ⇧ to select. The status bar says the line and the column. Nothing you
-   type changes the code; Tab goes on to the next button. The Split view has no cursor.
+   type changes the code; Tab goes on to the next button. In Split the cursor is in one side at a time, and a selection
+   stays in the side it started on. Click in the other side to go there, or press Tab, and ⇧Tab to go back.
 10. Put the cursor on a name, or double-click it, to see where else the file says it: the lines shown get a grey ground
     behind each use, a comment's too.
 
@@ -88,14 +91,17 @@ A file with more than 1,000 changed lines starts folded as _Large diff_, and a g
 1. Press **+** beside a line, or its number, and write a comment. For a word or any other part of the code, select it
    and press **Comment** (C): the comment is on just that, which stays marked in the file. Point at the comment to see
    its code stand out. For several lines, drag down their numbers; hidden lines between them open. With the keyboard,
-   put the cursor on a line, or select with ⇧ and the arrows, and press C or ↵. In Split, go to a line's **+** with Tab
-   and press ⇧↓ or ⇧↑ first. **Add to my review** (⌘↵) keeps it as a draft; Esc cancels. The cursor is back on its line
-   after either.
+   put the cursor on a line, or select with ⇧ and the arrows, and press C or ↵. **Add to my review** (⌘↵) keeps it as a
+   draft; Esc cancels. The cursor is back on its line after either.
    To suggest the code itself, press **Suggestion** (⌘G) on new lines: the box gets a `suggestion` block holding the
    lines, which you edit into what they should be. Under the text, the change shows as a small diff, and Claude gets it
    as the lines before and after.
 2. Press **Request changes** (⇧⌘↵) to send every draft to Claude as one message, or **Approve** (⌘↵) when it looks
-   right. Either one moves **Since my review** to now.
+   right. Either one closes Review and shows the session's chat, and moves **Since my review** and **Since I looked**
+   to what you just read. What you reviewed doesn't show there again; what Claude changed while you read does.
+
+**Approve** is off while the scope has no changes and you have no drafts. When everything in the session's folder is
+committed and pushed, a line over the files says so.
 
 ## Undo one change
 

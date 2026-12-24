@@ -1724,6 +1724,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await startReview(p);
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
       await p.getByText(/^Reviewing · 0 of 5 files/).waitFor();
+      await p.locator(".kd-review-row .kd-code").first().waitFor();
     },
     data: { ...reviewData, review: reviewSession },
   },
@@ -1779,17 +1780,6 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.keyboard.type(
         "These three belong together. Queue the retry in one place so a new event can't skip the log.",
       );
-    },
-    data: rangeData,
-  },
-  {
-    board: "PRD-Range-keys",
-    keys: ["Meta+Shift+p"],
-    open: async (p) => {
-      const webhook = await openWebhook(p);
-      await webhook.locator('.kd-review-row[data-side="new"][data-at="21"] .kd-review-add').focus();
-      await p.keyboard.press("Shift+ArrowDown");
-      await p.keyboard.press("Shift+ArrowDown");
     },
     data: rangeData,
   },
@@ -2134,7 +2124,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "V-Review",
     // Account header, the board's session, then its Review tab.
     keys: ["Meta+3", "Meta+Shift+r"],
-    open: (p) => p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).waitFor(),
+    open: (p) => p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).locator(".kd-code").first().waitFor(),
     data: { past, sessions, waiting: [], inbox: { state: "signed-out" }, diffs },
   },
   {
