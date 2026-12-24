@@ -24,14 +24,16 @@ flowchart TD
 1. **Start from the plan.** Work comes from a step in [`design/plan.md`](design/plan.md), or a bug. A new idea goes
    on the redesign canvas and into [`design/README.md`](design/README.md) first, then into the plan. Nothing is built
    that the design base doesn't describe.
-2. **Branch from `main`.** One branch and one PR per step, or per part of a big step.
+2. **Branch from `main`.** One branch and one PR per step, or per part of a big step. When four or more would merge one
+   after another, they [land in a few combined PRs](#land-a-big-feature-in-a-few-prs).
 3. **Open a draft PR early** with the template filled in: which step, what changes, what is left out.
 4. **Write the test first where you can.** A bug fix starts with a test that fails. New behaviour comes with tests of
    what the user or the next module sees.
 5. **Build the smallest thing that does the step.** The rules in `AGENTS.md` say how.
 6. **Check it.** Run `npm run check`. For anything visible, put the build beside its board, as
    [Compare a view with its board](#compare-a-view-with-its-board) says, and use what you added with the keyboard
-   only. Every difference you see is fixed or listed under *Follow-ups*.
+   only. Every difference you see is fixed or listed under *Follow-ups*. A view marks its picked row with
+   `data-view-focus`, and the window then brings a lost focus back to it: don't write a repair for that in the view.
 7. **Review it.** Run `/code-review` on the diff and fix what it finds. For UI, also run `/design-review` on the
    side-by-side, against the board and `DESIGN.md`. Say in the PR what each found and what you changed.
 8. **Mark it ready and turn on auto-merge.** GitHub squash-merges it once the `check` job is green; nothing merges
@@ -41,11 +43,38 @@ flowchart TD
    Snuffish merges by hand only the exceptions in `AGENTS.md`: repository settings (CI permissions and secrets
    included) or a decision not made yet.
 
+## Land a big feature in a few PRs
+
+A big feature is built as small stacked draft PRs and merged as about three combined ones. When to do it and how to
+choose the groups is in [`AGENTS.md`](../AGENTS.md#landing-a-big-feature); why is in
+[decision 1572](decisions/1572-big-features-land-in-a-few-prs.md). You need every PR of the group built, reviewed and
+passing `npm run check`. Then, for each group in landing order:
+
+1. **Take the group's last PR as the combined one.** In a stack its branch already holds the PRs under it. Check each
+   with `git rev-list --count origin/<last>..origin/<other>`: 0 means it is all there. Merge in any branch that isn't.
+   Set the combined PR's base to `main`, or auto-merge would aim at the draft under it.
+2. **Merge `main` in** and fix the conflicts. After an earlier group's squash merge, `main` has that group's code as
+   one new commit, so check that the diff against `main` shows this group's changes only.
+3. **Rewrite its title and description** for the whole group, from the template:
+   - One `Fixes #N` line for each issue the group finishes.
+   - A `Large PR:` line that names the PRs it combines, when it is over 1000 lines.
+   - Under *What changes*, one line per PR it combines, with its number and what it did. Their side-by-sides and
+     review notes stay in those PRs.
+4. **Check the whole.** Run `npm run check`, and `/code-review` on what combining changed: the conflicts you resolved,
+   and code two of the PRs both touch.
+5. **Close the PRs it replaces**, each with a comment that links the combined one. Don't close one before its code is
+   in the combined branch.
+6. **Mark it ready and turn on auto-merge.** Build the next group while it runs, and start again at step 1 when it has
+   merged.
+
+When a combined PR fails, fix it there. If one part can't be fixed soon and the rest doesn't need it, take that part
+out into a PR of its own, so it doesn't hold up the group.
+
 ## Definition of done
 
 A PR is done when all of these hold. The PR template repeats them as a checklist.
 
-- It does one step (or one named part of it), and the PR says which.
+- It does one step (or one named part of it), or combines one group of a big feature, and the PR says which.
 - `npm run check` passes and CI is green.
 - Every behaviour change has a test that fails without it.
 - No `TODO`, commented-out code, unused exports or dependencies (Knip enforces the last two).
@@ -76,8 +105,8 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load the session host, the Azure DevOps sync or the read-only host, misses an icon, packs the workspace packages' sources, or quits within 20 s of a start with a fresh profile |
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
-CI runs these as parallel jobs: the docs check and MoonVane's checks (including `@moonvane/dsl`, `@moonvane/core` and
-`@moonvane/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
+CI runs these as parallel jobs: the docs check, the visual checks (four jobs that share the files) and MoonVane's other
+checks (including `@moonvane/dsl`, `@moonvane/core` and `@moonvane/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
 pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
 the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
 the workflow included, runs them all. A push to `main` always runs everything. A newer push to a pull request cancels
@@ -102,6 +131,12 @@ It then launches the app again and measures it:
   and `dist/perf/startup.json`.
 - **Memory.** With the sessions back and idle, the resident memory of main, the window's renderer and the shared
   session host, from Electron's `app.getAppMetrics()`: `Memory:` in the log, and `dist/perf/memory.json`.
+
+`tests/smoke/break-out.smoke.test.ts` runs a hostile [drawing with code](reference/dsl-surfaces.md#drawings-with-code) in
+the app (`tests/smoke/hostile-drawing.html`). It tries about 60 ways to reach the network, the page around it, the
+computer and MoonVane, some of them again after a press, and the test fails when one gets something or anything is
+heard outside. A new way to try is one line in that page. It fails too when the drawing's policy stops refusing an
+address by itself, although the window has no network ([decision 0095](decisions/0095-drawings-with-code-run-sealed.md)).
 
 ### Coverage
 
@@ -155,13 +190,25 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
 - **The review's layout.** At 1440×900, a teammate's pull request with a line too long for its file
   (`tests/visual/review.visual.test.ts`): with Wrap off it scrolls inside the file and nothing else moves, in Mocha
   and Latte, and axe over it. The overview ruler's marks stay inside it, and a press or a drag on it scrolls.
+- **A review's file list.** At 1440×900, the file tree beside its boards, its keys and its mark
+  (`tests/visual/compare-file-tree.visual.test.ts`). A list ten times as tall as its box draws fewer than 100 rows
+  wherever it is scrolled, and no frame shows a gap. The check counts rows, since times differ from machine to machine.
 - **Labels on one line.** In every view the main window, Settings and Compare shoot, `brokenLabels`
   (`tests/visual/labels.ts`) fails on a tab, button or key chip whose label takes a second line or spills out. It sees
   only what is drawn, so give the example data every tab a view can have. The palette has a test of its own, in a wide
   and a narrow window.
 - **Compare.** The side-by-sides below.
 
-The screenshots go to `dist/screenshots`, which CI uploads as the `screenshots` artifact with each PR.
+CI spreads the files over four jobs, *Visual 1/4* to *4/4*, with Vitest's `--shard`
+([decision 1539](decisions/1539-vitest-runs-every-suite.md)). It deals out whole files by their paths, not by how long they
+take. When one job runs much longer than the others, first give its longest file
+`it.concurrent` for tests that each open a page of their own, as `compare.visual.test.ts` does. To run one job's files:
+
+```sh
+npm run test:visual -- --shard=2/4
+```
+
+The screenshots go to `dist/screenshots`. CI gathers the four jobs' in one `screenshots` artifact with each PR.
 
 #### Compare a view with its board
 
@@ -219,9 +266,13 @@ Last, it starts the isolated packaged app itself with an empty profile (`--user-
 prints its output, `main.log` and, on macOS, the newest crash report, whose stack says where it died
 ([issue 566](https://github.com/snuffish-labs/moonvane/issues/566)).
 
-Its macOS job sometimes ends as cancelled after about 15 minutes with no step run, and the annotation "The job was not
-acquired by Runner of type hosted even after multiple attempts": GitHub had no macOS arm64 runner free. Nothing in the
-job causes it; re-run the failed job.
+GitHub often has no macOS arm64 runner free. It then gives the job up after about 15 minutes, before its first step,
+with "The job was not acquired by Runner of type hosted even after multiple attempts". Nothing in the change causes it,
+so `macos-first` and `macos-second`, which is a second try, can't fail the run themselves. The `macos` job after them
+decides: it fails when one of them started and didn't finish, and only warns when neither got a runner. The change is
+then not packaged for macOS until the next push to `main`, or until you run the workflow by hand.
+
+The steps both systems share are in `.github/actions/package-app/action.yml`.
 
 ## Make the pictures again
 
@@ -309,7 +360,7 @@ they take longer.
   sentence ("Bounce the Dock when a card opens unseen"), no `feat:` prefixes. The body says why.
 - A PR closes only the issue it finishes: `Fixes #N` once, on its own line under *Plan step*, and Fixes, Closes or
   Resolves nowhere else in its title, description or commits, since GitHub closes every issue they name. An earlier
-  part of a multi-part step writes `Part of #N`.
+  part of a multi-part step writes `Part of #N`. A combined PR has one `Fixes #N` line for each issue it finishes.
 - Agent branches are named by the session (`claude/…`); a person's branches by topic.
 - No force-pushes to `main`. Merged branches are deleted.
 

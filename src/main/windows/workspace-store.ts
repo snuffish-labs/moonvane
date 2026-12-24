@@ -14,10 +14,12 @@ import {
   fromSaved,
   join,
   move,
+  pin,
   resize,
   type SavedWorkspace,
   savedWorkspacesOf,
   sessionsOf,
+  sharePin,
   sync,
   type Target,
   toSaved,
@@ -92,6 +94,15 @@ export class WorkspaceStore {
 
   activate(sessionId: string): void {
     this.mutate(activate(this.workspaces, sessionId));
+  }
+
+  pin(sessionId: string, on: boolean, phasesBefore: (session: string) => readonly string[]): void {
+    this.mutate(pin(this.workspaces, sessionId, on, phasesBefore));
+  }
+
+  /** Gives the row of `session`, a phase of a plan, the pin of the phases `before` it. */
+  sharePin(before: readonly string[], session: string): void {
+    this.mutate(sharePin(this.workspaces, before, session));
   }
 
   resize(split: string, ratio: number): void {
@@ -297,6 +308,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     coordinator = null,
     startedBy = null,
     brief = null,
+    activeAt = null,
     begunAt = null,
     queued = null,
     turns = 0,
@@ -313,6 +325,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
   }
   // Files written before read-only sessions have neither; core's marks still say which past ones are.
   if (typeof readOnly !== "boolean") throw new Error(`${file}: a session's readOnly is not true or false`);
+  if (activeAt !== null && typeof activeAt !== "number") throw new Error(`${file}: a session's activeAt is not a time`);
   if (pull !== null && !readOnly) throw new Error(`${file}: a review session is not read-only`);
   if (typeof cut !== "boolean") throw new Error(`${file}: a session's cut is not true or false`);
   // Files written before the model picker have no model.
@@ -336,6 +349,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     startedBy: placeOf(startedBy, file),
     // Files written before a coordinator could start sessions have no brief.
     brief: textOf(brief, "brief is not text", file),
+    activeAt,
     ...ranOf(begunAt, turns, tokens, wakes, file),
     // Files written before sessions waited in a queue have none that do.
     queued: textOf(queued, "queued is not a branch", file),

@@ -244,6 +244,7 @@
   --thumb-w: 160px; /* a pasted image in the chat */
   --thumb-h: 120px;
   --output-h: 240px; /* a `! <cmd>` output before it scrolls */
+  --note: 340px; /* a note written over the conversation */
   --composer-h: 160px; /* the message box before it scrolls */
   --menu-h: 260px; /* the slash command menu before it scrolls */
   --preview-h: 160px; /* a question option's preview frame */

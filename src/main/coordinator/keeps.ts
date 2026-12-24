@@ -1,5 +1,5 @@
 // What keeps a worktree when its session is archived: work that would go with the folder, and programs that run in it
-// (decision 0085). It only reads. No Electron import, so tests use real folders and processes.
+// (decision 0091). It only reads. No Electron import, so tests use real folders and processes.
 
 import { execFile } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";

@@ -166,10 +166,6 @@ export function Board(props: {
     () => board.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true }),
     [],
   );
-  // What was shown before took itself away as it brought the board.
-  useEffect(() => {
-    if (document.activeElement === document.body) toPicked();
-  }, [toPicked]);
   // Over the whole board, so a read that puts the task in another column leaves the sheet as it is.
   const { ask, sheet } = useChangeSheet({
     items: sending.items,

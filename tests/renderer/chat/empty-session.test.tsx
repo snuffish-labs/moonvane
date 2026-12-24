@@ -42,6 +42,7 @@ const subagents: ChatSlotProps["subagents"] = {
 
 const others = {
   send: vi.fn(),
+  sendBeside: vi.fn(),
   stop: vi.fn(),
   sendQueuedNow: vi.fn(),
   deleteQueued: vi.fn(),

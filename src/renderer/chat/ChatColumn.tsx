@@ -12,9 +12,12 @@ import { ChatLog, type ChatLogProps } from "./ChatLog.js";
 import { Composer } from "./Composer.js";
 import { type EmptyActions, EmptyMore, EmptySky, useSessionFolder } from "./EmptySession.js";
 import { FileLinkContext, type OpenFileHandler } from "./Markdown.js";
+import { NoteLayer } from "./NoteLayer.js";
+import { gistOf } from "./notes.js";
 import { Subagents } from "./Subagents.js";
 import { subagentCalls } from "./turn-steps.js";
 import { SurfaceTitles, surfaceTitles } from "./UserMessage.js";
+import { useNotes } from "./use-notes.js";
 import { WaitingBand } from "./WaitingBand.js";
 import { waitsFor } from "./waiting.js";
 
@@ -97,11 +100,13 @@ export function ChatColumn(props: ChatColumnProps) {
   // How many messages went straight in: one that waits in the queue goes in by itself, whatever you are reading then.
   const [sent, setSent] = useState(0);
   const held = oldest !== undefined && waits.held.has(oldest.id);
-  const send = (text: string) => {
+  const counted = (go: ChatSlotProps["send"]) => (text: string) => {
     if (!busy) setSent((n) => n + 1);
-    if (held) props.send(text, true);
-    else props.send(text);
+    if (held) go(text, true);
+    else go(text);
   };
+  const send = counted(props.send);
+  const noted = useNotes(props, { send, sendBeside: counted(props.sendBeside) });
   const [missed, setMissed] = useState(false);
   const isEmpty = messages.length === 0 && !props.working;
   const folder = useSessionFolder(props.empty.read, isEmpty && (props.live || props.stopped), props.visible);
@@ -155,6 +160,8 @@ export function ChatColumn(props: ChatColumnProps) {
               asks={props.asks === true}
               ended={props.ended}
               cards={props.inlineSurfaces}
+              holds={noted.writing !== null}
+              over={<NoteLayer noted={noted} />}
               asked={
                 handoff &&
                 asking !== null && (
@@ -204,7 +211,7 @@ export function ChatColumn(props: ChatColumnProps) {
         oneLine={isOneLine(oldest, after, missed)}
         value={props.draft}
         onChange={props.setDraft}
-        onSend={send}
+        onSend={noted.sendWith}
         onEscape={() => {
           if (busy) stop();
           return busy;
@@ -212,7 +219,7 @@ export function ChatColumn(props: ChatColumnProps) {
         disabled={!props.live}
         placeholder={props.placeholder}
         errors={props.errors}
-        queued={props.queued}
+        queued={props.queued.map((q) => ({ id: q.id, text: gistOf(q.text) }))}
         onSendNow={props.sendQueuedNow}
         onDelete={props.deleteQueued}
         commands={props.commands}
@@ -221,7 +228,8 @@ export function ChatColumn(props: ChatColumnProps) {
         onAttach={props.attach}
         onRemoveAttachment={props.removeAttachment}
         onReplaceAttachment={props.replaceAttachment}
-        focusSignal={props.focusSignal + startersUsed}
+        notes={noted}
+        focusSignal={props.focusSignal + startersUsed + noted.done}
       />
       {isEmpty && (
         <EmptyMore

@@ -68,10 +68,12 @@ import { HostRegistry, QuitSequence, quitFromTray } from "./app/quit.js";
 import {
   allowsPermission,
   appLogsDir,
+  DRAWING_SCHEME,
   devOpsSyncPath,
   hasUserDataDirSwitch,
   KnownFolders,
   moveKladlerProfile,
+  NO_NETWORK,
   PAGE_ORIGIN,
   PAGE_URL,
   pinnedUserDataDir,
@@ -153,6 +155,8 @@ try {
   // Synchronous on purpose: going on would create an empty profile, and the next launch would no longer move the old.
   process.exit(1);
 }
+app.commandLine.appendSwitch("host-resolver-rules", NO_NETWORK.hostRules);
+app.on("web-contents-created", (_e, contents) => contents.setWebRTCIPHandlingPolicy(NO_NETWORK.webRtc));
 const pinnedProfile = pinnedUserDataDir(process.platform, app.getPath("appData"), explicitProfile);
 if (pinnedProfile) app.setPath("userData", pinnedProfile);
 app.setAppLogsPath(
@@ -275,6 +279,8 @@ const QUIT_FLUSH_MS = 3000;
 // Before ready: the page's scheme acts like https (its own origin, fetch, module scripts, storage).
 protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+  // A drawing with code (decision 0095): an origin of its own, so the page may frame it and it gets nothing of the page's.
+  { scheme: DRAWING_SCHEME, privileges: { standard: true, secure: true, corsEnabled: true } },
 ]);
 
 let win: BrowserWindow | null = null;
@@ -397,6 +403,7 @@ const plans = new Plans({
   yourPulls: () => yourPulls(),
   phaseEnd: () => settingsStore.current.phaseEnd,
   onPlanChanged: (id, view) => win?.webContents.send(PLAN_CHANGED, id, view),
+  onPhaseLinked: (id, before) => workspaceStore.sharePin(before, id),
   onPhaseDone: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
   onPhaseNext: (step) => win?.webContents.send(PHASE_NEXT, step),
   onRunError: (err) => {
@@ -548,7 +555,10 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       pool.spawn(
         id,
         cwd,
-        sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd)),
+        [
+          ...sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd)),
+          ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
+        ],
         JSON.stringify(settingsStore.current.trustedFolders),
         claudeAccount.token(),
       ),
@@ -694,6 +704,8 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   copyDiagnostics: () => void copyDiagnostics(),
   openFeedback: () => void openFeedback(),
   registerAppProtocol: (handler) => protocol.handle("app", handler),
+  registerDrawingProtocol: (handler) => protocol.handle(DRAWING_SCHEME, handler),
+  codeDrawings: () => settingsStore.current.codeDrawings,
   createBrowserWindow: (options) => new BrowserWindow(options),
   createTray: ({ path, resizeHeight }) => {
     const icon = nativeImage.createFromPath(path);

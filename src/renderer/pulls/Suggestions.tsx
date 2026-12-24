@@ -3,8 +3,8 @@ import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useStat
 import { DraftComment, FoldedDraft } from "../../ui/components/Comment.js";
 import { lineOver, putCursor } from "../review/code-field.js";
 import type { Spot } from "../review/comments.js";
+import { landOn } from "../review/move.js";
 import { type AskedComment, readHandled, suggestionKey, writeHandled } from "./handled-suggestions.js";
-import { landOn } from "./motions.js";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -89,7 +89,7 @@ export function useSuggestions({ pull, asked, pullKey, ready, isShown, onAdd, on
   const placed = offered.filter((c) => !isOld(c));
   const handle = (c: Offered) => {
     // Its card goes, and the focus would go with it to the page, where the review's keys don't work. Its line takes the
-    // cursor, or in Split its file the focus, so V and the motions go on from here.
+    // cursor, or its file the focus where it stands under none, so V and the motions go on from here.
     const inFocus = document.activeElement?.closest<HTMLElement>("[data-suggestion]");
     if (inFocus?.dataset.suggestion === suggestionKey(c)) {
       const [line, file] = [lineOver(inFocus), inFocus.closest<HTMLElement>(".kd-review-file")];

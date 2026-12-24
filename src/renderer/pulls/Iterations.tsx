@@ -141,7 +141,7 @@ export function IterationsTab(props: {
     if (
       !act ||
       typing(e.target) ||
-      (key === "enter" && target.closest("a, button:not(.kd-chapters-row)")) ||
+      (key === "enter" && target.closest("a, button:not(.kd-pushes-row)")) ||
       e.metaKey ||
       e.ctrlKey ||
       e.altKey ||
@@ -181,14 +181,14 @@ export function IterationsTab(props: {
             <li key={p.id}>
               <button
                 type="button"
-                className="kd-chapters-row"
+                className="kd-pushes-row"
                 aria-current={p.id === picked || undefined}
                 onClick={() => setPicked(p.id)}
               >
-                <span className="kd-chapters-n">{p.id}</span>
-                <span className="kd-chapters-text">
-                  <span className="kd-chapters-title">Iteration {p.id}</span>
-                  <span className="kd-chapters-story">{whatOf(p)}</span>
+                <span className="kd-pushes-n">{p.id}</span>
+                <span className="kd-pushes-text">
+                  <span className="kd-pushes-title">Iteration {p.id}</span>
+                  <span className="kd-pushes-story">{whatOf(p)}</span>
                   <span className="kd-threads-meta">
                     {p.created && ageOf(Math.max(0, now - Date.parse(p.created)))} ·{" "}
                     {p.files === 1 ? "1 file" : `${p.files} files`}
@@ -210,14 +210,14 @@ export function IterationsTab(props: {
           <li>
             <button
               type="button"
-              className="kd-chapters-row"
+              className="kd-pushes-row"
               aria-current={picked === 0 || undefined}
               onClick={() => setPicked(0)}
             >
-              <span className="kd-chapters-n">·</span>
-              <span className="kd-chapters-text">
-                <span className="kd-chapters-title">{target}</span>
-                <span className="kd-chapters-story">The base branch</span>
+              <span className="kd-pushes-n">·</span>
+              <span className="kd-pushes-text">
+                <span className="kd-pushes-title">{target}</span>
+                <span className="kd-pushes-story">The base branch</span>
               </span>
               {ends(0)}
             </button>
@@ -244,14 +244,14 @@ export function IterationsTab(props: {
       {open && (
         <section className="kd-threads-open" aria-label={`Iteration ${open.id}`}>
           <header className="kd-threads-open-head">
-            <h2 className="kd-chapter-title">Iteration {open.id}</h2>
+            <h2 className="kd-pull-part-title">Iteration {open.id}</h2>
             <span className="kd-threads-meta">
               {open.author} · {open.created && ageOf(Math.max(0, now - Date.parse(open.created)))} ·{" "}
               {open.head.slice(0, 7)}
             </span>
           </header>
           {range && open.id === range.to && <PushNote reading={reading} />}
-          <section className="kd-chapter-files" aria-label="Commits">
+          <section className="kd-pull-part-files" aria-label="Commits">
             <h3 className="kd-pulls-caps">Commits · {open.commits.length}</h3>
             <ul>
               {open.commits.map((c) => (
@@ -262,7 +262,7 @@ export function IterationsTab(props: {
             </ul>
           </section>
           {range && open.id === range.to && (
-            <section className="kd-chapter-files" aria-label="Files changed">
+            <section className="kd-pull-part-files" aria-label="Files changed">
               <h3 className="kd-pulls-caps">
                 Files changed since {range.from === 0 ? target : `iteration ${range.from}`}
               </h3>
@@ -276,7 +276,7 @@ export function IterationsTab(props: {
                 <ul>
                   {files.files.map((f) => (
                     <li key={f.path}>
-                      <span className="kd-chapter-path">
+                      <span className="kd-pull-part-path">
                         {f.path}
                         <span className="kd-pull-counts">
                           {f.added > 0 && <span data-kind="add">+{f.added}</span>}
@@ -290,12 +290,12 @@ export function IterationsTab(props: {
             </section>
           )}
           {range && open.id === range.to && onFiles.length > 0 && (
-            <section className="kd-chapter-files" aria-label="Threads on these files">
+            <section className="kd-pull-part-files" aria-label="Threads on these files">
               <h3 className="kd-pulls-caps">Threads on these files</h3>
               <ul>
                 {onFiles.map((t) => (
                   <li key={t.id}>
-                    <span className="kd-chapter-path">
+                    <span className="kd-pull-part-path">
                       {t.path}
                       {t.line !== null && `:${t.line}`} · {t.comments[0]?.author}
                     </span>

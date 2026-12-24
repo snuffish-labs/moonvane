@@ -15,6 +15,7 @@ import { findItems, type PaletteContext, paletteItems } from "../../../src/rende
 import { Palette } from "../../../src/renderer/palette/Palette.js";
 import { pastRecords, usePastRecords } from "../../../src/renderer/palette/records.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
+import { TOGGLE_SIDEBAR } from "../../../src/renderer/window/sidebar.js";
 import { HISTORY, NEEDS_YOU } from "../../../src/renderer/window/Window.js";
 import type { HistoryBridge, PastDecision, PastSession } from "../../../src/shared/ipc.js";
 import "../../helpers/setup-ui-sdk.js";
@@ -256,6 +257,7 @@ describe("the palette", () => {
       ["Commands", "Accept recommended surface option", "", "⇧R"],
       ["Commands", "Copy surface reply DSL", "", ""],
       ["Commands", "Show earlier messages", "", "Space E"],
+      ["Commands", "Fold or unfold the sidebar", "", "⇧⌘B"],
       ["Commands", "Show keyboard shortcuts", "", "?"],
       ["Commands", "Open Settings", "", "⌘,"],
     ]);
@@ -422,7 +424,11 @@ describe("the palette", () => {
 
   it("runs what the items stand for", () => {
     const c = context();
+    const sidebar = vi.fn();
+    window.addEventListener(TOGGLE_SIDEBAR, sidebar);
     for (const item of paletteItems(c)) item.run();
+    window.removeEventListener(TOGGLE_SIDEBAR, sidebar);
+    expect(sidebar).toHaveBeenCalledOnce();
     expect(c.openCard).toHaveBeenCalledWith({ sessionId: "2", since: 0, card: approval });
     expect(vi.mocked(c.select).mock.calls).toEqual([["1"], ["2"], [NEEDS_YOU], [HISTORY]]);
     for (const f of [c.newSession, c.next, c.review, c.shortcuts]) expect(f).toHaveBeenCalledOnce();
@@ -838,6 +844,7 @@ describe("work items in the palette", () => {
     rerender(palette());
     await screen.findByText("Export refunds");
     rerender(palette());
+    // Past the 250 ms the palette waits before it asks.
     await new Promise((r) => setTimeout(r, 300));
     expect(devOps.read).toHaveBeenCalledTimes(1);
   });

@@ -8,6 +8,7 @@ import { clockTime } from "../../../src/renderer/clock.js";
 import { SessionChat, type StoppableViews } from "../../../src/renderer/session/SessionChat.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
 import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
+import { NOTES } from "../../../src/shared/copied.js";
 import "../../helpers/setup-ui-sdk.js";
 
 afterEach(cleanup);
@@ -37,7 +38,7 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
   list(info);
   let changed: () => void = () => undefined;
   const startAgain = vi.fn<StoppableViews["startAgain"]>(async () => undefined);
-  const on = { setDraft: vi.fn(), send: vi.fn(), removeAttachment: vi.fn() };
+  const on = { setDraft: vi.fn(), send: vi.fn(), sendBeside: vi.fn(), removeAttachment: vi.fn() };
   render(
     <SessionChat
       {...{ messages: [you("u", { [TURN_FLAG]: turn }), claude], busy: false, working: false, errors: [], queued: [] }}
@@ -137,6 +138,23 @@ describe("the chat of a session that stopped", () => {
     expect(startAgain).toHaveBeenLastCalledWith("1", { text: "Go on", images });
     expect(screen.queryByRole("alert")).toBeNull();
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("a note sent now in the chat of a stopped session", () => {
+  it("starts it again with the note alone, and comes back in the box when that fails", async () => {
+    Range.prototype.getClientRects = () => [new DOMRect(0, 0, 50, 10)] as unknown as DOMRectList;
+    const { startAgain, setDraft } = chat(gone, { startedAt: AT });
+    startAgain.mockRejectedValueOnce(new Error("Session 1 was archived"));
+    const line = document.querySelector(".kd-said") as HTMLElement;
+    document.getSelection()?.selectAllChildren(line);
+    fireEvent.mouseUp(line);
+    fireEvent.keyDown(document.body, { key: "q" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Your note" }), { target: { value: "Why?" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Send now/ }));
+    const text = `${NOTES}\n\n> ${line.textContent}\n\nWhy?`;
+    expect(startAgain).toHaveBeenCalledWith("1", { text, images: [] });
+    await waitFor(() => expect(setDraft).toHaveBeenCalledWith(`Go on\n\n${text}`));
   });
 });
 

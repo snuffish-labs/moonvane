@@ -17,12 +17,16 @@ export interface RowActions {
   runPlan: (id: string) => void;
   backToCli: (id: string) => void;
   archive: (id: string) => void;
+  /** Pins the session's workspace, or takes its pin off. */
+  pin: (id: string, on: boolean) => void;
 }
 
 interface MenuContext {
   mac: boolean;
   /** Settings › Vim's Vim keys: V, S and T place a session only with them on. */
   vimKeys: boolean;
+  /** Whether the session's workspace is pinned; absent outside the sidebar, whose rows a pin orders. */
+  pinned?: boolean;
   actions: RowActions;
   /** v, s or t on the session's row: beside, below or as a tab of the shown session's pane. */
   onPlace: (session: string, key: "v" | "s" | "t") => void;
@@ -42,12 +46,18 @@ export function sessionMenu(s: SessionEntry, c: MenuContext): (MenuAction | Menu
     disabled: s.queued === true,
     onSelect: () => actions.markDone(s.id),
   };
+  const { pinned } = c;
+  const pin: MenuAction[] =
+    pinned === undefined
+      ? []
+      : [{ label: pinned ? "Unpin workspace" : "Pin workspace", onSelect: () => actions.pin(s.id, !pinned) }];
   const end: (MenuAction | MenuSubmenu)[][] = [
     [
       {
         label: "Place in this workspace",
         items: [place("Beside", "v"), place("Below", "s"), place("As a tab", "t")],
       },
+      ...pin,
     ],
     [{ label: "Archive", keys: modKey(mac, "⌫"), destructive: true, onSelect: () => actions.archive(s.id) }],
   ];
@@ -85,6 +95,7 @@ export function RowMenu({
   session,
   mac,
   vimKeys,
+  pinned,
   actions,
   onPlace,
   ...area
@@ -92,7 +103,7 @@ export function RowMenu({
   return (
     <ContextMenu
       top={{ kind: "header", ring: session.ring, name: session.name, folder: session.path }}
-      groups={sessionMenu(session, { mac, vimKeys, actions, onPlace })}
+      groups={sessionMenu(session, { mac, vimKeys, actions, onPlace, ...(pinned === undefined ? {} : { pinned }) })}
       {...area}
     />
   );

@@ -3,18 +3,21 @@ const FENCE = /^ {0,3}(`{3,})\s*([^`\s]*)[^`]*$/;
 
 export type Segment = { kind: "text"; text: string } | { kind: "code"; lang: string | null; code: string };
 
-/** True when the text ends inside a ``` block that isn't closed yet, so Enter adds a line instead of sending. */
-export function insideOpenFence(textBeforeCaret: string): boolean {
+/** For each line, whether a ``` block is open once it has been read. */
+export function openAfterEach(lines: readonly string[]): boolean[] {
   let open: number | null = null;
-  for (const line of textBeforeCaret.split("\n")) {
+  return lines.map((line) => {
     const fence = FENCE.exec(line);
     const ticks = fence?.[1]?.length ?? 0;
-    if (!fence) continue;
-    if (open === null) open = ticks;
-    else if (ticks >= open && !fence[2]) open = null;
-  }
-  return open !== null;
+    if (fence && open === null) open = ticks;
+    else if (fence && open !== null && ticks >= open && !fence[2]) open = null;
+    return open !== null;
+  });
 }
+
+/** True when the text ends inside a ``` block that isn't closed yet, so Enter adds a line instead of sending. */
+export const insideOpenFence = (textBeforeCaret: string): boolean =>
+  openAfterEach(textBeforeCaret.split("\n")).at(-1) === true;
 
 type Open = { ticks: number; lang: string | null; lines: string[] };
 

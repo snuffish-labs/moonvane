@@ -58,7 +58,8 @@ describe("packaging configuration and release gate", () => {
   });
 
   it("runs package.yml checks from an isolated copy outside the repo without ELECTRON_RUN_AS_NODE, boots the GUI, and widens PR triggers", () => {
-    const workflow = read(".github", "workflows", "package.yml");
+    const triggers = read(".github", "workflows", "package.yml");
+    const workflow = triggers + read(".github", "actions", "package-app", "action.yml");
     // runAsNode: false disables ELECTRON_RUN_AS_NODE on the packaged binary.
     expect(workflow).not.toContain("ELECTRON_RUN_AS_NODE");
     // macOS bundle uses ASCII MoonVane.app (issue 566).
@@ -82,9 +83,20 @@ describe("packaging configuration and release gate", () => {
       "src/main/sessions/session*.ts",
       "src/main/plans/plans.ts",
       "assets/icons/**",
+      ".github/actions/package-app/**",
     ]) {
-      expect(workflow).toContain(`- ${trigger}`);
+      expect(triggers).toContain(`- ${trigger}`);
     }
+  });
+
+  it("fails the run for a macOS package that broke, and not for a macOS runner that never came", () => {
+    const workflow = read(".github", "workflows", "package.yml");
+    const verdict = /^ {2}macos:\n[\s\S]*?^ {8}run: \|\n((?: {10}.*\n?)+)/m.exec(workflow)?.[1] ?? "";
+    const says = (STARTED: string, DONE: string) =>
+      spawnSync("bash", ["-e", "-c", verdict], { encoding: "utf8", env: { ...process.env, STARTED, DONE } });
+    expect(says("true", "true")).toMatchObject({ status: 0, stdout: expect.stringContaining("was packaged") });
+    expect(says("true", "")).toMatchObject({ status: 1, stdout: expect.stringContaining("::error::") });
+    expect(says("", "")).toMatchObject({ status: 0, stdout: expect.stringContaining("::warning::") });
   });
 
   it("loads azure-devops/dist/sync.js from an isolated temp directory when @moonvane/core is staged as configured", () => {

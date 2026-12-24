@@ -1,0 +1,79 @@
+/* Notes on parts of the conversation (DESIGN.md "Notes"): attached to a message, sent or still in the message box. */
+.kd-said-all {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.kd-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-note {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: flex-start;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-2);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kd-note-n {
+  flex: none;
+  box-sizing: border-box;
+  min-width: var(--space-4);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  font: 600 var(--text-xs) / var(--space-4) var(--font-mono);
+  text-align: center;
+}
+.kd-note-said {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.kd-note-quote {
+  color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-base) var(--font-ui);
+}
+.kd-note-quote[data-folded] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-note-text {
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-note-text[data-folded] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* Waiting in the message box, beside the pasted images; lit while you point at it or at its mark. */
+.kd-attachments > .kd-notes {
+  display: contents;
+}
+.kd-attachments .kd-note {
+  flex: 0 1 calc(var(--note) * 0.8);
+}
+.kd-attachments .kd-note > .kd-button {
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0 0;
+  padding: 0 var(--space-2);
+}
+.kd-attachments .kd-note[data-lit] {
+  outline: var(--focus-width) solid var(--pick);
+  outline-offset: calc(-1 * var(--rule));
+}

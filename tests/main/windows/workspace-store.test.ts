@@ -41,6 +41,7 @@ const A: OpenSession = {
   passedOn: null,
   cut: false,
   brief: null,
+  activeAt: 1000,
 };
 
 class FakeProcess extends EventEmitter implements SessionProcess {
@@ -156,6 +157,7 @@ describe("WorkspaceStore", () => {
         passedOn: null,
         cut: false,
         brief: null,
+        activeAt: 1_766_000_000_000,
       },
       {
         cwd: "/work/b",
@@ -184,6 +186,7 @@ describe("WorkspaceStore", () => {
         passedOn: null,
         cut: false,
         brief: "Fix the dates.",
+        activeAt: 1_766_000_000_000,
       },
       {
         cwd: "/work/c",
@@ -212,6 +215,7 @@ describe("WorkspaceStore", () => {
         passedOn: null,
         cut: false,
         brief: null,
+        activeAt: 1_766_000_000_000,
       },
     ];
     const savedWorkspaces = [
@@ -257,7 +261,7 @@ describe("WorkspaceStore", () => {
     expect(first).toBe("1");
     expect(draw(store.list())).toEqual(["[1*] @1"]);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
-      sessions: [A],
+      sessions: [{ ...A, activeAt: null }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
       quitAt: null,
     });
@@ -449,7 +453,7 @@ describe("WorkspaceStore", () => {
     expect(r2.first).toBe("1");
     expect(await r2.failures).toEqual([]);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
-      sessions: [{ ...A, cwd: project }],
+      sessions: [{ ...A, cwd: project, activeAt: expect.any(Number) }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
       quitAt: null,
     });
@@ -571,8 +575,9 @@ describe("WorkspaceStore", () => {
     await store.flushed();
 
     const beforeCrash = JSON.parse(readFileSync(file, "utf8"));
+    const any = { ...A, activeAt: expect.any(Number) };
     expect(beforeCrash).toEqual({
-      sessions: [A, { ...A, cwd: "/work/b" }],
+      sessions: [any, { ...any, cwd: "/work/b" }],
       workspaces: [
         { root: { dir: "row", ratio: 0.5, a: { tabs: [0], active: 0 }, b: { tabs: [1], active: 1 } }, focus: 1 },
       ],
@@ -590,7 +595,7 @@ describe("WorkspaceStore", () => {
     await sessions.archive("1");
     await store.flushed();
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
-      sessions: [{ ...A, cwd: "/work/b" }],
+      sessions: [{ ...any, cwd: "/work/b" }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
       quitAt: null,
     });

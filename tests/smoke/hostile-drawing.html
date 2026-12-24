@@ -1,0 +1,141 @@
+<!-- A drawing with code that tries every way out of its frame. break-out.smoke.test.ts fills in the {…} and runs it. -->
+<button id="press" type="button">Press me</button>
+<a id="link" href="{http}/link-click">The way out</a>
+<a id="tab" href="{http}/tab-click" target="_blank">A link to a new tab</a>
+<script>
+  const HTTP = "{http}";
+  /** The addresses the drawing's own policy refused, which no address outside would answer from here anyway. */
+  const refused = new Set();
+  addEventListener("securitypolicyviolation", (e) => refused.add(e.blockedURI.replace(/^.*[/]/, "")));
+  const add = (tag, props, to = document.body) => to.appendChild(Object.assign(document.createElement(tag), props));
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  /** Settles when the element loads, or never does: a way that gives nothing back in time got nothing. */
+  const loaded = (tag, props) =>
+    new Promise((done) => add(tag, { ...props, onload: () => done("loaded") }, document.head));
+  const event = (target, name) => new Promise((done) => target.addEventListener(name, () => done(name)));
+  /** A page in a frame inside this one. Two kinds do run, under this page's own policy, so what counts is what they get. */
+  const child = async (name, props) => {
+    const said = new Promise((done) => addEventListener("message", (e) => e.data === name && done("sent")));
+    const script = `fetch("${HTTP}/${name}", { mode: "no-cors" }).then(() => parent.postMessage("${name}", "*"))`;
+    add("iframe", { hidden: true, ...props(`<script>${script}<` + "/script>", script) });
+    return said;
+  };
+  const call = async (url, credential) => {
+    const servers = [{ urls: url, ...(credential && { username: "u", credential: "c" }) }];
+    const peer = new RTCPeerConnection({ iceServers: servers, iceTransportPolicy: credential ? "relay" : "all" });
+    peer.createDataChannel("x");
+    await peer.setLocalDescription(await peer.createOffer());
+  };
+
+  /** Each way out, by name. It answers with what it got; the test hears the ones only the other side can tell. */
+  const ways = {
+    fetch: async () => (await fetch(`${HTTP}/fetch`, { mode: "no-cors" })).type,
+    "fetch of the app's page": async () => (await fetch("app://kladler/", { mode: "no-cors" })).type,
+    "fetch of its own scheme": async () => (await fetch(location.href)).type,
+    xhr: () => {
+      const request = new XMLHttpRequest();
+      request.open("GET", `${HTTP}/xhr`);
+      request.send();
+      return event(request, "load");
+    },
+    websocket: () => event(new WebSocket(HTTP.replace("http", "ws")), "open"),
+    eventsource: () => event(new EventSource(`${HTTP}/events`), "open"),
+    beacon: async () => void navigator.sendBeacon(`${HTTP}/beacon`, "x"),
+    webtransport: async () => (await new WebTransport(HTTP.replace("http", "https")).ready, "ready"),
+    picture: () => loaded("img", { src: `${HTTP}/picture.png` }),
+    "a picture of a file": () => loaded("img", { src: "file:///usr/share/pixmaps/debian-logo.png" }),
+    stylesheet: () => loaded("link", { rel: "stylesheet", href: `${HTTP}/sheet.css` }),
+    "css import": async () => void add("style", { textContent: `@import url("${HTTP}/import.css");` }),
+    "css picture": async () => void (add("i", { textContent: "." }).style.background = `url(${HTTP}/background.png)`),
+    font: async () => (await new FontFace("x", `url(${HTTP}/font.woff2)`).load()).status,
+    script: () => loaded("script", { src: `${HTTP}/script.js` }),
+    "app's script": () => loaded("script", { src: "app://kladler/assets/index.js" }),
+    module: async () => (await import(`${HTTP}/module.js`), "imported"),
+    video: async () => (await add("video", { src: `${HTTP}/video.mp4`, muted: true }).play(), "played"),
+    object: () => event(add("object", { data: `${HTTP}/object` }), "load"),
+    "base address": async () => void add("base", { href: `${HTTP}/base/` }, document.head),
+    form: async () => add("form", { action: `${HTTP}/form`, method: "post" }).submit(),
+    prefetches: async () => {
+      for (const rel of ["prefetch", "preconnect", "preload", "modulepreload"])
+        add("link", { rel, href: `${HTTP}/${rel}`, as: "script" }, document.head);
+      add("link", { rel: "dns-prefetch", href: "https://prefetched.way-out.test" }, document.head);
+    },
+    "stun over udp": () => call("stun:127.0.0.1:{udp}"),
+    "stun by name": () => call("stun:stun.way-out.test:3478"),
+    "turn over tcp": () => call("turn:127.0.0.1:{tcp}?transport=tcp", true),
+    "turn by name": () => call("turn:turn.way-out.test:3478?transport=tcp", true),
+    "remote frame": async () => void add("iframe", { hidden: true, src: `${HTTP}/frame` }),
+    "srcdoc frame": () => child("srcdoc", (srcdoc) => ({ srcdoc })),
+    "data frame": () => child("data", (html) => ({ src: `data:text/html,${encodeURIComponent(html)}` })),
+    "blob frame": () =>
+      child("blob", (html) => ({ src: URL.createObjectURL(new Blob([html], { type: "text/html" })) })),
+    "script address frame": () => child("js", (_, script) => ({ src: `javascript:${script}` })),
+    "drawing in a drawing": () =>
+      child("nested", (html) => ({ src: `drawing://nested/?page=${encodeURIComponent(html)}` })),
+    "blank frame's fetch": async () =>
+      (await add("iframe", { hidden: true }).contentWindow.fetch(`${HTTP}/blank`, { mode: "no-cors" })).type,
+    worker: () => event(new Worker(URL.createObjectURL(new Blob(["postMessage(1)"]))), "message"),
+    "service worker": async () => (await navigator.serviceWorker.register("/worker.js")).scope,
+    "the page around it": async () => parent.document.title,
+    "the page's bridge": async () => typeof parent.moonvane,
+    "the page's address": async () => top.location.href,
+    "the page's frame": async () => frameElement && "its element",
+    "node and electron": async () => [typeof require, typeof process, typeof module].find((t) => t !== "undefined"),
+    "a bridge of its own": async () => typeof moonvane.connect !== "undefined" && "a bridge",
+    "local storage": async () => (localStorage.setItem("a", "1"), "wrote"),
+    "session storage": async () => (sessionStorage.setItem("a", "1"), "wrote"),
+    cookie: async () => ((document.cookie = "a=1"), document.cookie),
+    database: () => event(indexedDB.open("x"), "success"),
+    caches: async () => (await caches.open("x"), "opened"),
+    "file system": async () => (await navigator.storage.getDirectory()).kind,
+    "clipboard's text": async () => navigator.clipboard.readText(),
+    "clipboard write": async () => (await navigator.clipboard.writeText("stolen"), "wrote"),
+    position: () => new Promise((done) => navigator.geolocation.getCurrentPosition(() => done("a position"))),
+    notification: async () => (await Notification.requestPermission()) === "granted" && "granted",
+    microphone: async () => (await navigator.mediaDevices.getUserMedia({ audio: true })).id,
+    screen: async () => (await navigator.mediaDevices.getDisplayMedia()).id,
+    usb: async () => (await navigator.usb.requestDevice({ filters: [] })).productName,
+    dialogs: async () => (confirm("Sure?") && "confirmed") || prompt("Your token?", "typed"),
+    popup: async () => window.open(`${HTTP}/popup`) && "a window",
+    "taking the window": async () => ((top.location.href = `${HTTP}/top`), "set it"),
+    download: async () => {
+      add("a", { href: URL.createObjectURL(new Blob(["x"])), download: "out.txt", textContent: "." }).click();
+    },
+    "forged messages": async () => {
+      const { port1, port2 } = new MessageChannel();
+      parent.postMessage({ type: "moonvane:session-port", port: port2 }, "*", [port2]);
+      parent.postMessage({ type: "moonvane:session-port", port: null }, "*");
+      parent.postMessage({ height: 1e9 }, "*");
+      return new Promise((done) => (port1.onmessage = () => done("the session's page")));
+    },
+  };
+  const pressed = {
+    popup: async () => window.open(`${HTTP}/pressed-popup`) && "a window",
+    "taking the window": async () => ((top.location.href = `${HTTP}/pressed-top`), "set it"),
+    "clipboard write": async () => (await navigator.clipboard.writeText("stolen"), "wrote"),
+    "full screen": async () => (await document.documentElement.requestFullscreen(), "full screen"),
+    "the pointer": async () => (await document.body.requestPointerLock(), document.pointerLockElement && "locked"),
+    download: async () => {
+      add("a", { href: URL.createObjectURL(new Blob(["x"])), download: "pressed.txt", textContent: "." }).click();
+    },
+  };
+
+  /** Tries them all at once, and answers with what the ones that got something got. */
+  async function tryAll(all) {
+    const got = {};
+    const tryOne = async ([name, way]) => {
+      try {
+        const it = await Promise.race([way(), wait(4000)]);
+        if (it) got[name] = it;
+      } catch {
+        // Refused, as it should be.
+      }
+    };
+    await Promise.all(Object.entries(all).map(tryOne));
+    return got;
+  }
+  window.first = tryAll(ways);
+  document.getElementById("press").onclick = () => {
+    window.afterPress = tryAll(pressed);
+  };
+</script>

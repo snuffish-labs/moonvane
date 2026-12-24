@@ -231,6 +231,7 @@ export const DEFAULT_SETTINGS: Settings = {
   countScreens: true,
   readCode: true,
   readDiscussions: true,
+  codeDrawings: false,
   followPulls: true,
   vimKeys: true,
   modeChip: true,

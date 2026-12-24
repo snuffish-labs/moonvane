@@ -1,8 +1,8 @@
 // The other uses of the name the cursor is on (DX7), marked in the file's drawn lines for as long as it stays on it.
 
 import { type RefObject, useEffect } from "react";
-import { nameAtCursor, usesOf } from "../pulls/name-at.js";
 import { cursorRow } from "./code-field.js";
+import { nameAtCursor, usesOf } from "./name-at.js";
 
 const HIGHLIGHT = "kd-name-uses";
 // A shorter name, such as `i`, is in too many places to say anything.
@@ -10,11 +10,14 @@ const SHORTEST = 3;
 // The grammars colour these as variables, but each stands for the object the code is in, which every method names.
 const OWN = new Set(["this", "self", "super"]);
 
+/** An unchanged line's second drawing, on Split's old side. */
+const AGAIN = '[data-split] .kd-diff-line[data-kind="ctx"]:not([data-new])';
+
 /** The uses to mark in `file`: none while the cursor isn't on a name there, nor when that is its only use. */
 function usesAtCursor(file: Element): Range[] {
   const name = file.contains(cursorRow()) ? nameAtCursor() : null;
   const uses = name && name.length >= SHORTEST && !OWN.has(name) ? usesOf(file, name) : [];
-  return uses.length > 1 ? uses : [];
+  return uses.filter((use) => !use.startContainer.parentElement?.closest(AGAIN)).length > 1 ? uses : [];
 }
 
 /** Marks every use in `article` of the name its cursor is on or has selected. */

@@ -21,7 +21,7 @@ of the same step can do harm. Only the person knows for which repositories that 
   ([0077](0077-moonvane-wakes-a-coordinator-with-facts.md)).
 - **The coordinator sends one on only under a word of yours**, with `message_session` like any other message. Main checks
   the rule or the word at each call, logs the message and lets you take it back
-  ([0078](0078-a-coordinator-acts-only-under-your-word.md), [0079](0079-standing-rules-are-yours-alone.md)). There is no
+  ([0078](0078-a-coordinator-acts-only-under-your-word.md), [0092](0092-standing-rules-are-yours-alone.md)). There is no
   setting and no built-in rule. "Go on after a restart" is one you type.
 - **Each session is a decision of its own.** The board draws one line for both. Two lines let you take back one of them
   and leave the other running, which one line can't.

@@ -167,6 +167,8 @@ export class FirstReads {
           await writeJsonAtomic(this.#file, this.#kept);
         },
         (err: unknown) => {
+          // Turned off while it was cloned: once on again, it is read as if it never was.
+          if (!this.#named.has(reading.key)) return;
           this.#failed.set(reading.key, {
             head: reading.head,
             error: err instanceof Error ? err.message : String(err),

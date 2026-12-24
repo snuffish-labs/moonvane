@@ -248,7 +248,7 @@ export type UnsayMsg = { type: "unsay"; id: string; instead: SayMsg };
  * `wake` is for one that wakes a coordinator (decision 0077): its first fact, `#4220 ended a turn`, when that happened
  * (ms since the epoch), how many more there are, and when it was `sent`, whose day its times without one are of (an
  * older wake doesn't say). The first after MoonVane was quit has when that was, as `closedAt`. `word` is for one a coordinator sent under the user's word
- * (decision 0078): what they typed, as they typed it; with `rule` it is a standing rule of theirs (decision 0079).
+ * (decision 0078): what they typed, as they typed it; with `rule` it is a standing rule of theirs (decision 0092).
  * `answered` is for one under the user's answer to the coordinator's own question (decision 0086): when they answered.
  * `takenBack` is for one that says such a message no longer stands: when the user took it back. `again` is for the
  * first one after the session stopped and the user started it again.

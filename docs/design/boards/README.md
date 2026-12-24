@@ -43,9 +43,18 @@ state. `CO-new` is home with Coordinate on. `CO-session`, `CO-session-asked`, `C
 `CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the coordinator's own view; `CO-two` is `CO-working`
 with a second folder in *Works in*.
 
+The `SR-*` boards are the sidebar's rail with 3, 10 and 25 made-up sessions, the left 400px of a window 800px tall, at
+twice the pixels ([#1431](https://github.com/snuffish-labs/moonvane/issues/1431)). They were drawn over the build on
+2026-12-24, so they are for the rail and the cards beside it; the title bar and the chat are filler. In the
+app workspaces that need you come first, so Cart stands above Date there.
+
 The `FT-*` boards come from [*File tree: three directions*](https://claude.ai/artifact/JAfG4GFL3ravYkJbFHBQ5z), direction 2
 ([#1400](https://github.com/snuffish-labs/moonvane/issues/1400)), at 1440×900 in both themes, with made-up files. They are
-for the file list and, in `FT-suggested` and `FT-folders`, the header without the Chapters lens and the chapter's block in
+for the file list and, in `FT-suggested` and `FT-folders`, the header and the chapter's block in
 the context rail; the diffs beside them are filler. `FT-states` holds a file in every state, and `FT-folded` has the keys
 on a row. The filter's `/` chip is ⌘P in a session, and on the page a name that is cut leaves a gap before its ending
 that the build doesn't keep.
+
+The `QT-*` boards come from [*Quote text in a session*](https://claude.ai/artifact/WYf52v3f4bzGxpB4kLvyj9), section *A note
+over the text* ([#1534](https://github.com/snuffish-labs/moonvane/issues/1534)), in both themes at twice the pixels. They
+draw the chat alone, 627px wide, and `QT-sent` 1278px. They are for the notes; the turn around them is filler.
