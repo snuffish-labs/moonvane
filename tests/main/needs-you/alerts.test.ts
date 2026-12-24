@@ -288,7 +288,7 @@ describe("Alerts notifications and card actions", () => {
     expect(h.notices[0]?.spec).toMatchObject({
       title: "Claude wants to use Bash",
       body: `${"x".repeat(199)}…`,
-      actions: ["Allow", "Deny"],
+      actions: [],
     });
     expect(h.notices[1]?.spec).toMatchObject({
       title: "Layout",
@@ -304,6 +304,27 @@ describe("Alerts notifications and card actions", () => {
       body: "Claude Code held its automatic compact.",
       actions: [],
     });
+  });
+
+  it("allows a command from a notice or the menu bar only where all of it shows", () => {
+    const h = harness();
+    const push = " && git push --force origin main";
+    const short = `npm test${push}`;
+    const middling = `npm test && git add -A && git commit -m "Add the date filter"${push}`;
+    const long = `npm test && git add -A && git commit -m "${"Add the date filter. ".repeat(10)}"${push}`;
+    const opened = [short, middling, long].map((detail) => waiting("1", { ...approval, id: detail, detail }));
+    h.entries.onCards(opened, opened, []);
+
+    const both = ["Allow", "Deny"];
+    expect(h.notices.map((n) => n.spec.actions)).toEqual([both, both, []]);
+    expect(h.trays.at(-1)?.entries.map((e) => e.card?.answers)).toEqual([both, [], []]);
+    // The system shows a notification's first lines only.
+    const lines: Card = { ...approval, id: "lines", detail: `npm test${"\n".repeat(20)}git push` };
+    h.entries.onCards([waiting("1", lines)], [waiting("1", lines)], []);
+    expect(h.notices[3]?.spec).toMatchObject({ body: "npm test git push", actions: both });
+    // A click still opens the card, which shows the whole command.
+    h.notices[2]?.spec.onClick();
+    expect(h.jumps).toEqual([long]);
   });
 
   it("answers a coordinator's question from its notice only when the notice shows each answer whole", () => {

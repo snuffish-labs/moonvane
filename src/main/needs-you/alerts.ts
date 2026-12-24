@@ -2,7 +2,16 @@
 // No Electron import here: main injects a narrow OS adapter so Vitest drives it directly.
 
 import type { AnswerMsg, SurfaceReplyMsg } from "@moonvane/core/protocol";
-import { type Ask, aboutOf, type Counted, counted, cut, quickSurfaceReply, wordsOf } from "../../shared/cards.js";
+import {
+  type Ask,
+  aboutOf,
+  type Counted,
+  counted,
+  cut,
+  oneLine,
+  quickSurfaceReply,
+  wordsOf,
+} from "../../shared/cards.js";
 import type { DockIcon, QuietHours, Settings } from "../../shared/settings.js";
 import type { SessionInfo } from "../sessions/sessions.js";
 import { type EntriesChange, entryKey } from "./entries.js";
@@ -15,18 +24,22 @@ const ACTION_CHARS = 40;
 
 /**
  * The buttons on a card's notification and over it in the menu bar; pressing button `i` sends `answerFor(card, i)`.
- * Only where one press is a whole answer: Allow and Deny on an approval (Always adds a rule, so it stays in the
- * window), a surface with up to four choices of which you pick one, and the options of a card with one single-select
- * question. The rest open the window: a trust prompt, several questions, a question or surface that takes several
- * picks, a proposal, whose briefs are read before Start, and a held compact, whose Hand off opens a sheet.
+ * Only where one press is a whole answer: Allow and Deny on an approval whose command is all in `shown`, the words
+ * beside the buttons, as its end can be a push (Always adds a rule, so it stays in the window), a surface with up to
+ * four choices of which you pick one, and the options of a card with one single-select question. The rest open the
+ * window: a trust prompt, several questions, a question or surface that takes several picks, a proposal, whose briefs
+ * are read before Start, and a held compact, whose Hand off opens a sheet.
  */
-function buttonsOf(card: Ask): string[] {
-  if (card.kind === "approval") return ["Allow", "Deny"];
+function buttonsOf(card: Ask, shown: string): string[] {
+  if (card.kind === "approval") return oneLine(shown).includes(oneLine(card.detail)) ? ["Allow", "Deny"] : [];
   if (card.kind === "surface") {
     const oneTap = !card.multi && card.choices.length <= MAX_NOTICE_ACTIONS;
     return oneTap ? card.choices.map((c) => cut(c.title, ACTION_CHARS)) : [];
   }
-  if (card.kind !== "question") return [];
+  return card.kind === "question" ? questionButtons(card) : [];
+}
+
+function questionButtons(card: Extract<Ask, { kind: "question" }>): string[] {
   const [first, ...more] = card.questions;
   if (!first || more.length > 0 || first.multiSelect || first.options.length > MAX_NOTICE_ACTIONS) return [];
   // A coordinator acts under the whole label, so nobody picks one they can't read to its end.
@@ -41,7 +54,7 @@ function surfaceAnswerFor(card: Extract<Ask, { kind: "surface" }>, index: number
 }
 
 function questionAnswerFor(card: Extract<Ask, { kind: "question" }>, index: number): AnswerMsg | null {
-  if (buttonsOf(card).length <= index) return null;
+  if (questionButtons(card).length <= index) return null;
   const q = card.questions[0];
   const option = q?.options[index];
   return q && option ? { type: "answer", id: card.id, answer: { answers: { [q.question]: option.label } } } : null;
@@ -61,11 +74,14 @@ export function answerFor(card: Ask, index: number): AnswerMsg | SurfaceReplyMsg
 /** One row of the menu-bar menu: an entry of Needs you, and a card's one-click answers. */
 export type TrayEntry = { id: string; label: string; card?: { sessionId: string; answers: string[] } };
 
-const trayEntry = (e: Counted, sessionName: (id: string) => string): TrayEntry => ({
-  id: e.card.id,
-  label: `${cut(aboutOf(e, sessionName), 60)} · ${wordsOf(e).menu}`,
-  ...("sessionId" in e && { card: { sessionId: e.sessionId, answers: buttonsOf(e.card) } }),
-});
+const trayEntry = (e: Counted, sessionName: (id: string) => string): TrayEntry => {
+  const { menu } = wordsOf(e);
+  return {
+    id: e.card.id,
+    label: `${cut(aboutOf(e, sessionName), 60)} · ${menu}`,
+    ...("sessionId" in e && { card: { sessionId: e.sessionId, answers: buttonsOf(e.card, menu) } }),
+  };
+};
 
 type DockState = "idle" | "waiting" | "working" | "done";
 
@@ -275,7 +291,7 @@ export class Alerts {
     if ("sessionId" in e) {
       const { sessionId, card } = e;
       const onAction = (index: number) => this.answerFromOutside(sessionId, card.id, index);
-      this.showNotice(entryKey(e), { ...notice, actions: buttonsOf(card), onAction });
+      this.showNotice(entryKey(e), { ...notice, actions: buttonsOf(card, body), onAction });
     } else this.showNotice(entryKey(e), notice);
   }
 

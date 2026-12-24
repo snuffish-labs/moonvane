@@ -914,7 +914,8 @@ from main:
 
 - **Notifications.** An entry that is news notifies unless the main window is shown and focused. A card gets buttons
   only where one press is a whole answer: Allow and Deny on an approval, or the options of a single question with at
-  most four. Clicking opens the entry in Needs you; `Alerts` tracks the notifications
+  most four. An approval whose command is cut there gets none, here or in the menu bar.
+  Clicking opens the entry in Needs you; `Alerts` tracks the notifications
   together, closing an entry's once it no longer waits (a card also when its answer is in the outbox), and every notice on
   main-window focus or quit.
 
