@@ -142,7 +142,8 @@ depend on each other, land as they are: the queue tests those side by side.
 - **Keep the risky part apart.** What guards the user (permissions, pushing, sending, the window's isolation) is a
   group of its own, so it is easy to review and revert. The guide page and its pictures go last.
 - **Build each step as a draft PR**, stacked on the one before and under the usual size, with its own tests, board and
-  `/code-review`. It stays a draft: only the combined PR is marked ready and queued.
+  `/code-review`. Its base is the branch under it, so its diff shows its own part. It stays a draft: only the combined
+  PR is marked ready and queued.
 - **Combine when a group is built.** Don't stop a PR that is already in CI or the queue. How to combine, and what the
   description says, is in
   [*Land a big feature in a few PRs*](docs/development.md#land-a-big-feature-in-a-few-prs).

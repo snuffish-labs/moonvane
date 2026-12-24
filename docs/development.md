@@ -52,6 +52,7 @@ passing `npm run check`. Then, for each group in landing order:
 
 1. **Take the group's last PR as the combined one.** In a stack its branch already holds the PRs under it. Check each
    with `git rev-list --count origin/<last>..origin/<other>`: 0 means it is all there. Merge in any branch that isn't.
+   Set the combined PR's base to `main`, or auto-merge would aim at the draft under it.
 2. **Merge `main` in** and fix the conflicts. After an earlier group's squash merge, `main` has that group's code as
    one new commit, so check that the diff against `main` shows this group's changes only.
 3. **Rewrite its title and description** for the whole group, from the template:
