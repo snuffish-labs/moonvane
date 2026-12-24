@@ -121,9 +121,9 @@ Lanes run side by side, so every PR is built to merge into a `main` that moved w
   so a tick or an edit beside someone else's merges cleanly. `npm run lint:docs` fails on a missing one.
 - **Add, don't rewrite, in shared pages.** Change only the item your step is about; don't rewrap, reorder or
   reformat the rest of a shared page.
-- **Decision numbers can clash.** Take the next free number when you write a record. If `main` took it first,
-  `npm run lint:docs` says so after you merge `main` in: renumber your record, its row and its links to the next free
-  one. The decisions index merges by union, so both rows stay; drop a row that ends up there twice.
+- **A decision record takes its pull request's number** ([decision 1529](docs/decisions/1529-records-take-the-pull-requests-number.md)),
+  so open the draft first. No other pull request can have it. The decisions index merges by union, so two new rows
+  both stay; drop a row that ends up there twice.
 - **Merge `main` in as soon as it moves**, not only when GitHub says the PR conflicts, and run `npm run check` again.
 - **Lanes own folders.** Plan lanes so two never edit the same source files, as
   [*Working through several issues*](#working-through-several-issues) says.

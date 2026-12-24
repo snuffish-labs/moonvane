@@ -1,9 +1,9 @@
 # Decisions
 
-One record per engineering choice someone could reasonably question, numbered in the order they were made. A record
-is never edited to say something else; a new one supersedes it and says so. Design choices for views are logged at
-the end of the [design base](../design/README.md#decisions-log) instead. How to write one is in the
-[style guide](../style.md#kinds-of-page).
+One record per engineering choice someone could reasonably question, numbered after the pull request that adds it (below
+1529, in the order they were made). A record is never edited to say something else; a new one supersedes it and says
+so. Design choices for views are logged at the end of the [design base](../design/README.md#decisions-log) instead. How
+to write one is in the [style guide](../style.md#kinds-of-page).
 
 | Record | Status | Date |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0040. Review motions start with a bracket, so chapters move with a double one](0040-review-motions.md) | Accepted | 2026-12-21 |
 | [0041. Shiki colours every line in full, and leaves only very long lines plain](0041-shiki-no-time-limit.md) | Accepted | 2026-12-21 |
 | [0042. Surfaces draw Mermaid flowcharts with our own small parser and layout](0042-own-flowchart.md) | Accepted | 2026-12-21 |
-| [0043. The pages every PR edits are shaped so parallel PRs merge cleanly](0043-merge-friendly-docs.md) | Accepted | 2026-12-21 |
+| [0043. The pages every PR edits are shaped so parallel PRs merge cleanly](0043-merge-friendly-docs.md) | Accepted; its way of numbering records superseded by 1529 | 2026-12-21 |
 | [0044. A past decision is copied as a record, not written to the repository](0044-copy-decision-records.md) | Accepted | 2026-12-21 |
 | [0045. Surfaces show live data from a fixed list of feeds](0045-surface-feeds.md) | Accepted | 2026-12-21 |
 | [0046. The chat has two sides, yours and Claude's](0046-chat-in-two-sides.md) | Accepted | 2026-12-21 |
@@ -97,10 +97,12 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0092. Standing rules are the user's alone to write](0092-standing-rules-are-yours-alone.md) | Accepted | 2026-12-24 |
 | [0094. A drawing is a checked part of SVG that MoonVane draws itself](0094-drawings-are-checked-svg.md) | Accepted | 2026-12-24 |
 | [0095. A drawing with code runs sealed off, behind a setting](0095-drawings-with-code-run-sealed.md) | Accepted | 2026-12-24 |
+| [1529. A decision record takes its pull request's number](1529-records-take-the-pull-requests-number.md) | Accepted | 2026-12-24 |
 
 ## Adding a record
 
-Take the next number, copy the shape of the latest record (Status, Date, then Context, Decision and Consequences),
-add a row here, and link the record from the pages it changes. `npm run lint:docs` fails if a record is missing
-from this table, if two records share a number, or if a record is listed twice. When `main` already took your number,
-take the next free one ([0043](0043-merge-friendly-docs.md)).
+Open the draft pull request first and give the record its number, in four digits. Copy the shape of the latest record
+(Status, Date, then Context, Decision and Consequences), add a row here, and link the record from the pages it changes.
+A pull request adds one record at most: a second decision goes in its own. `npm run lint:docs` fails if a record
+is missing from this table, if two records share a number, or if a record is listed twice. Why the number isn't the
+next free one is in [1529](1529-records-take-the-pull-requests-number.md).
