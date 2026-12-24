@@ -70,6 +70,8 @@ export function DiffLine({ kind, oldNo, newNo, wholeFile, children }: DiffLinePr
 interface FileRowProps {
   status: "added" | "deleted" | "modified" | "renamed";
   name: string;
+  /** The places in the name of the letters the list's filter found. */
+  found?: ReadonlySet<number> | undefined;
   /** What a renamed file was called. */
   oldName?: string | undefined;
   /** The whole path, for the ring's name. */
@@ -161,7 +163,7 @@ export const FileCounts = ({ adds, dels }: { adds: number; dels: number }) => (
 
 /** One file of a review's list: its viewed ring, its name, then in columns at the right what is on it and how it changed. */
 export function FileRow(props: FileRowProps) {
-  const { status, name, oldName, path, title, adds, dels, viewed, changed, suggested = false, comments } = props;
+  const { status, name, found, oldName, path, title, adds, dels, viewed, changed, suggested = false, comments } = props;
   const { onToggleViewed, onPick } = props;
   return (
     <div className="kd-file" data-status={status} data-viewed={viewed || undefined}>
@@ -176,6 +178,7 @@ export function FileRow(props: FileRowProps) {
         <CutName
           name={name}
           cut={fileNameCut(name)}
+          found={found}
           after={
             oldName && (
               <span className="kd-file-from" role="img" aria-label={`renamed from ${oldName}`}>

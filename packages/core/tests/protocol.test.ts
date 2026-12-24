@@ -132,8 +132,15 @@ describe("protocol edge parsers", () => {
   it("parses SayMsg and refuses one that doesn't say who speaks", () => {
     const say = { type: "say", text: "Fix the date filter.", by: { who: "coordinator", label: "brief" } };
     expect(sayMsgOf({ ...say, extra: 1 })).toEqual(say);
+    const wake = { at: 1, headline: "#4220 ended a turn", more: 2 };
+    const waking = { ...say, by: { who: "moonvane", label: "wake", wake } };
+    expect(sayMsgOf(waking)).toEqual(waking);
     for (const bad of [
       null,
+      ...[null, "08:58", { ...wake, at: "08:58" }, { ...wake, more: undefined }].map((w) => ({
+        ...waking,
+        by: { ...waking.by, wake: w },
+      })),
       { ...say, text: 1 },
       { type: "say", text: "Hi" },
       { ...say, by: { who: "you", label: "brief" } },

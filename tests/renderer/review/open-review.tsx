@@ -8,8 +8,10 @@ import { orchard } from "../../visual/file-tree-data.js";
 
 const refused = () => Promise.reject(new Error("This isn't part of this test"));
 const nothing = () => Promise.resolve([]);
-/** The boards' files, but for the ones no test here reads: every line of a diff is drawn here. */
-const diffs = orchard.diffs.filter((f) => /Domain\/|Harvests\/|rooms\/|Clock|CHANGELOG|package-lock/.test(f.path));
+/** The boards' files, but for those no test here reads, and the top of each one's diff: jsdom takes long over the rest. */
+const diffs = orchard.diffs
+  .filter((f) => /Domain\/|Harvests\/|rooms\/|Clock|CHANGELOG|package-lock/.test(f.path))
+  .map((f) => ({ ...f, hunks: f.hunks.slice(0, 1).map((h) => ({ ...h, lines: h.lines.slice(0, 8) })) }));
 export const [pull] = orchard.inbox.state === "synced" ? orchard.inbox.pulls : [];
 
 /** Opens the review; `generated` names the chapter Claude put the lock file in. The answer hands a pull request another read. */

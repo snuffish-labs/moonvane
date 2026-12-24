@@ -24,27 +24,35 @@ const indexOf = (row: Element | null) => (row?.parentElement ? [...row.parentEle
  * Makes a file list one stop for Tab, with the arrow keys between its rows: `stop` is the row the keys are on, or while
  * they are elsewhere the marked one, `at`, else the first. `act` does what a key asks of a row. The list takes `keys`.
  *
- * A row that goes from under the focus, as with Hide viewed on, hands it to the row now in its place, or to the list's
- * foot when none is left: the review's keys go nowhere from the page. Rows that go because the diffs moved to another
- * file, `here`, are the review's to answer for.
+ * A row that goes from under the focus, as with Hide viewed on, hands it to the next file, so V goes on down the list and
+ * marks no folder you haven't seen, else to what is left of the list, or to its foot: the review's keys go nowhere from
+ * the page. Rows that go because the diffs moved to another file, `here`, are the review's to answer for.
  */
 export function useTreeFocus(
-  list: RefObject<HTMLElement | null>,
-  rows: readonly Row[],
-  at: number,
-  here: string | undefined,
+  tree: {
+    list: RefObject<HTMLElement | null>;
+    rows: readonly Row[];
+    at: number;
+    here: string | undefined;
+    /** Rows can fold: not while the list is filtered. */
+    folds: boolean;
+  },
   act: (step: Exclude<Step, object>, row: Row) => void,
 ) {
+  const { list, rows, at, here, folds } = tree;
   const [on, setOn] = useState<string | null>(null);
   const held = rows.findIndex((row) => row.id === on);
-  const was = useRef({ held: 0, here });
+  const was = useRef({ rows, held, here });
   useLayoutEffect(() => {
     const last = was.current;
-    was.current = { held: held >= 0 ? held : last.held, here };
+    was.current = { rows, held, here };
     if (held >= 0 || on === null) return;
     setOn(null);
     if (last.here !== here || document.activeElement !== document.body) return;
-    const next = list.current?.children[Math.min(last.held, rows.length - 1)];
+    // By the rows themselves: a folder that is empty now goes too, so the places have changed.
+    const after = new Set(last.rows.slice(last.held + 1).map((row) => row.id));
+    const left = rows.flatMap((row, i) => (after.has(row.id) ? [i] : []));
+    const next = list.current?.children[left.find((i) => rows[i]?.kind === "file") ?? left[0] ?? rows.length - 1];
     const foot = list.current?.closest("nav")?.querySelector(".kd-review-files-foot button");
     ((next ?? foot) as HTMLElement | null | undefined)?.focus();
   });
@@ -67,7 +75,7 @@ export function useTreeFocus(
       onKeyDown: (e: KeyboardEvent) => {
         if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
         const index = indexOf(rowAt(e.target));
-        const step = stepOf(e.key, rows, index);
+        const step = stepOf(e.key, rows, index, folds);
         const row = rows[index];
         if (step === null || !row) return;
         e.preventDefault();

@@ -97,6 +97,12 @@ async function open(kind: Kind, mode: "mocha" | "latte", options: Options = {}):
   return page;
 }
 
+/** Types into the filter, on its key from the diffs. */
+async function filterBy(page: Page, kind: Kind, text: string) {
+  await page.getByRole("region", { name: "Diffs" }).press(kind === "session" ? "Meta+p" : "/");
+  await page.keyboard.type(text);
+}
+
 /** Shoots the review, with the focus where it is only if `focused`, and lays it beside its board. */
 async function compare(
   page: Page,
@@ -105,7 +111,8 @@ async function compare(
   mode: "mocha" | "latte",
   { name = board, focused = false } = {},
 ) {
-  if (!focused) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // The boards have the focus nowhere else, but for the filter's.
+  if (!focused) await page.evaluate(() => document.querySelector<HTMLElement>(":focus:not([type=search])")?.blur());
   await page.mouse.move(5, 5);
   const build = await page
     .getByRole("region", { name: REVIEW[kind], exact: true })
@@ -148,13 +155,15 @@ const gaps = (page: Page) =>
       const pen = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
       pen.font = getComputedStyle(start).font;
       const ellipsis = pen.measureText("…").width;
-      let shown = 0;
-      for (let n = 1; n <= (start.textContent ?? "").length; n++) {
-        text.setEnd(start.firstChild as Node, n);
-        const width = text.getBoundingClientRect().width + ellipsis;
-        if (width <= box.width) shown = width;
-      }
-      return [box.width - shown];
+      const widths = [0];
+      // A filter's marks split a name into several texts.
+      const texts = document.createTreeWalker(start, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node; node = texts.nextNode())
+        for (let n = 1; n <= (node.textContent ?? "").length; n++) {
+          text.setEnd(node, n);
+          widths.push(text.getBoundingClientRect().width + ellipsis);
+        }
+      return [box.width - Math.max(...widths.filter((width) => width <= box.width))];
     }),
   );
 
@@ -195,6 +204,14 @@ describe("the file tree beside its boards", () => {
         .evaluateAll((counts) => counts.map((c) => c.getBoundingClientRect().right));
       expect(edges).toHaveLength(4);
       expect(new Set(edges).size).toBe(1);
+      // The marked row keeps its own fill under the pointer, so its --fg-2 text stays at 4.5:1.
+      const plain: boolean[] = [];
+      for (const name of [/^docs/, /^tests/]) {
+        const row = list.getByRole("treeitem").filter({ has: page.getByRole("button", { name }) });
+        await row.hover();
+        plain.push(await row.evaluate((el) => getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)"));
+      }
+      expect(plain).toEqual([true, false]);
       await compare(page, "session", "FT-folded", mode, { focused: true });
     }, 60_000);
 
@@ -213,6 +230,27 @@ describe("the file tree beside its boards", () => {
       expect(Math.max(...narrow)).toBeLessThan(1);
       expect(await cutEndings(page)).toEqual([]);
       await compare(page, "session", "FT-narrow", mode);
+    }, 60_000);
+
+    it(`shoots FT-filter and FT-no-match in ${mode}`, async () => {
+      const page = await open("session", mode);
+      await filterBy(page, "session", "harv");
+      await page.getByText("16 of 48", { exact: true }).waitFor();
+      expect((await measured(page)).heights).toEqual([22]);
+      // The marked letters are wider, so a cut name's gap is closed anew when they come and when others take their place.
+      for (const typed of ["harv", "endpoint", "harv"]) {
+        await page.getByRole("searchbox", { name: "Filter files" }).fill(typed);
+        await page.waitForTimeout(100);
+        const left = await gaps(page);
+        expect(left.length).toBeGreaterThan(0);
+        expect(Math.max(...left)).toBeLessThan(1);
+        expect(await cutEndings(page)).toEqual([]);
+      }
+      await compare(page, "session", "FT-filter", mode);
+      const none = await open("session", mode);
+      await filterBy(none, "session", "zzzz");
+      await none.getByRole("button", { name: "Clear filter" }).waitFor();
+      await compare(none, "session", "FT-no-match", mode);
     }, 60_000);
   }
 
@@ -238,6 +276,18 @@ describe("the file tree beside its boards", () => {
     }));
     expect(box.height).toBeLessThan(18);
     expect(from.top).toBeGreaterThanOrEqual(box.bottom - 0.1);
+    await page.close();
+  }, 60_000);
+
+  it("leaves the filter for the review with a second Esc", async () => {
+    const page = await open("pull", "mocha");
+    await filterBy(page, "pull", "harv");
+    const at = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    await page.keyboard.press("Escape");
+    expect(await at()).toBe("Filter files");
+    expect(await page.getByRole("searchbox", { name: "Filter files" }).inputValue()).toBe("");
+    await page.keyboard.press("Escape");
+    expect(await at()).toBe("Review !2104");
     await page.close();
   }, 60_000);
 });

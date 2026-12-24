@@ -12,8 +12,11 @@ function holderOf(rows: readonly Row[], at: number): number {
   return holder < 0 ? at : holder;
 }
 
-/** What `key` does on row `at`, as in any file explorer; null for a key that isn't the list's. */
-export function stepOf(key: string, rows: readonly Row[], at: number): Step | null {
+/**
+ * What `key` does on row `at`, as in any file explorer; null for a key that isn't the list's. While `folds` is false, as in
+ * a filtered list, every row stays open, so ← goes out of one.
+ */
+export function stepOf(key: string, rows: readonly Row[], at: number, folds: boolean): Step | null {
   const row = rows[at];
   if (!row) return null;
   const last = rows.length - 1;
@@ -31,7 +34,7 @@ export function stepOf(key: string, rows: readonly Row[], at: number): Step | nu
       if (row.kind === "file") return { to: at };
       return open ? { to: Math.min(at + 1, last) } : "turn";
     case "ArrowLeft":
-      return open ? "turn" : { to: holderOf(rows, at) };
+      return open && folds ? "turn" : { to: holderOf(rows, at) };
     case "Enter":
       return row.kind === "file" ? "pick" : "turn";
     case "v":

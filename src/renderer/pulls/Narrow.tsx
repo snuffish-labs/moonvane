@@ -85,7 +85,8 @@ export function useNarrowReview(
   const [sheet, setSheet] = useState<number | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const { room, small } = useRoom(root, (to, at) => {
-    setWalkOpen(false);
+    // Leaving zen for / can turn a pane narrow: the list stays open for what is typed in its filter.
+    setWalkOpen(to === "narrow" && at?.closest(".kd-review-filter") != null);
     // Once open, the sheet stays so for when the rail goes.
     const asking = written.asking || at?.closest(".kd-ask") != null;
     setAskOpen((was) => was || (asking && to !== "wide"));
@@ -185,6 +186,8 @@ function WalkOver(props: { onClose: () => void; onLeave: () => void; children: R
   const { onClose, onLeave, children } = props;
   const over = useRef<HTMLElement>(null);
   useEffect(() => {
+    // The filter keeps the focus it was given as the panel opened.
+    if (over.current?.contains(document.activeElement)) return;
     const first = over.current?.querySelector<HTMLElement>('button:not([tabindex="-1"]), [tabindex="0"]');
     first?.focus({ preventScroll: true });
   }, []);

@@ -123,6 +123,49 @@ flowchart TD
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("with bind, picks the box pressed into $ui, shows it picked, and lets go when pressed again", () => {
+    render(
+      <SurfaceRenderer
+        dsl={`surface "s" title="S" {
+          state { q="" }
+          diagram bind=$ui.q ${BODY}
+          text $ui.q
+        }`}
+      />,
+    );
+    const api = screen.getByRole("button", { name: "API" });
+    expect(api.getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(api);
+    expect(screen.getByText("api")).toBeTruthy();
+    expect(api.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Database" }).getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(api);
+    expect(screen.queryByText("api")).toBeNull();
+    expect(api.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("sends the picked box's id in the reply's ui", () => {
+    const onReply = vi.fn();
+    render(
+      <SurfaceRenderer
+        dsl={`surface "s" title="S" wait=true { state { q="" }; diagram bind=$ui.q ${BODY} }`}
+        onReply={onReply}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Database" }));
+    fireEvent.click(screen.getByRole("button", { name: /Send/ }));
+    expect(onReply.mock.calls[0]?.[0].ui).toEqual({ q: "db" });
+  });
+
+  it("without bind, draws plain boxes with no buttons in the figure", () => {
+    render(<SurfaceRenderer dsl={`surface "s" title="S" { diagram label="Plain" ${BODY} }`} />);
+    const figure = screen.getByRole("figure", { name: "Plain" });
+    expect(within(figure).getByText("API")).toBeTruthy();
+    expect(within(figure).queryAllByRole("button")).toEqual([]);
+  });
+
   it("shows why a bound diagram can't be drawn, with its text", () => {
     render(
       <SurfaceRenderer

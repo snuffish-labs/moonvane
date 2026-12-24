@@ -50,6 +50,7 @@ function Tree(props: { chapters?: ListChapter[]; viewed?: string[]; here?: strin
     <FileTree
       {...nothing}
       rows={rowsOf(FILES, props.chapters ?? null, { turned, at: 0 })}
+      query=""
       here={props.here}
       filesIn={filesUnder(FILES, props.chapters ?? null)}
       onTurn={(row) => setTurned(turn(turned, row.id))}
@@ -207,14 +208,52 @@ describe("the foot of the list", () => {
     expect(box("All viewed in src/").indeterminate).toBe(true);
     expect(document.activeElement).toBe(rowOf("Viewed src/api/refund.ts"));
 
+    // The folder goes with the last file in it, and the focus is on the next file, not one past it.
+    press("Viewed src/api/refund.ts");
+    expect(list.queryByRole("button", { name: "api" })).toBeNull();
+    expect(document.activeElement).toBe(rowOf("Viewed src/web/cart.ts"));
+
     fireEvent.click(list.getByRole("button", { name: "src" }));
     expect(list.getByRole("button", { name: /^src/ }).textContent).toBe("src+17−7");
+    // Only web is left in it, and it is still the row you folded.
+    fireEvent.click(list.getByRole("button", { name: "Hide viewed" }));
+    fireEvent.click(list.getByRole("button", { name: "Hide viewed" }));
+    expect(list.getByRole("button", { name: /^src/, expanded: false }).textContent).toBe("src+17−7");
     press("All viewed in src/");
     expect(document.activeElement).toBe(rowOf("Viewed README.md"));
     press("Viewed README.md");
     press("All viewed in docs/");
     expect(list.getByText("5 of 5 viewed")).toBeTruthy();
     expect(document.activeElement).toBe(list.getByRole("button", { name: "Hide viewed" }));
+  });
+
+  it("marks all of a folder while a filter shows part of it, and keeps the focus as the last match goes", async () => {
+    render(
+      <ReviewView
+        sessionId="filtered"
+        diff={() => Promise.resolve(FILES)}
+        lines={refused}
+        revert={refused}
+        open={refused}
+        reviewed={refused}
+        send={vi.fn()}
+      />,
+    );
+    const list = within(await screen.findByRole("navigation", { name: "Changed files" }));
+    fireEvent.click(list.getByRole("button", { name: "Hide viewed" }));
+    fireEvent.change(list.getByRole("searchbox"), { target: { value: "refund" } });
+    // Every row is open for the match, so there is nothing to fold.
+    fireEvent.click(list.getByRole("button", { name: "Fold all" }));
+    const ring = list.getByRole("checkbox", { name: "All viewed in src/api/" });
+    expect(ring.title).toBe("0 of 2 viewed. Mark them all as viewed · V");
+    act(() => ring.focus());
+    fireEvent.click(ring);
+    expect(list.getByText("2 of 5 viewed")).toBeTruthy();
+    expect(list.getByText("Every match is viewed.")).toBeTruthy();
+    expect(document.activeElement).toBe(list.getByRole("button", { name: "Hide viewed" }));
+    // Fold all did nothing to come back to.
+    fireEvent.change(list.getByRole("searchbox"), { target: { value: "" } });
+    expect(list.getByRole("checkbox", { name: "Viewed src/web/cart.ts" })).toBeTruthy();
   });
 
   it("hides the viewed files of a pull request, and says when none is left", () => {
@@ -224,6 +263,7 @@ describe("the foot of the list", () => {
         {...{ onToggle: vi.fn(), onMarkAll: vi.fn(), onSplit: vi.fn(), onPick: vi.fn(), isChanged: () => false }}
         pull={{ firstRead: null, url: "https://dev.azure.com" } as InboxPull}
         files={FILES}
+        filter={{ text: "", setText: vi.fn(), query: "", matches: FILES }}
         here={undefined}
         chapters={null}
         turned={new Set()}
