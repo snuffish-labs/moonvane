@@ -86,7 +86,8 @@ export type SurfaceFeatureOptions = {
   extraPrompt?: string;
 };
 
-function extractToolUseId(extra: unknown): string | undefined {
+/** The id of the tool call an MCP tool's handler was called for. */
+export function extractToolUseId(extra: unknown): string | undefined {
   if (!extra || typeof extra !== "object") return undefined;
   const rec = extra as { toolUseId?: unknown; _meta?: Record<string, unknown> };
   if (typeof rec.toolUseId === "string" && rec.toolUseId) return rec.toolUseId;

@@ -14,7 +14,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { UIMessage } from "@tanstack/ai";
 import { Agent, type AgentConfig } from "../agent.js";
-import { coordinatorFeature, STARTED_PROMPT } from "../coordinator.js";
+import { coordinatorFeature, reportTool, STARTED_PROMPT } from "../coordinator.js";
 import { sessionCwd } from "../cwd.js";
 import { buildSdkEnv, loadToken } from "../env.js";
 import type { Feature } from "../feature.js";
@@ -154,7 +154,8 @@ function buildCombinedFeature(
   onPhaseDone: () => void,
   onWorkDone: () => void,
   compact: ReturnType<typeof createCompactHold>,
-  startedByCoordinator: boolean,
+  /** Null for a session no coordinator started, which has nobody to report to. */
+  report: ReturnType<typeof reportTool> | null,
 ): Feature {
   const phaseServer = createSdkMcpServer({
     name: "kladler-phase",
@@ -178,6 +179,7 @@ function buildCombinedFeature(
           return { content: [{ type: "text", text: "Noted by MoonVane. Nothing more is needed for it." }] };
         },
       ),
+      ...(report ? [report] : []),
     ],
   });
 
@@ -205,7 +207,7 @@ function buildCombinedFeature(
   };
 
   return {
-    prompt: [surfaceFeature.prompt, WORK_DONE_PROMPT, ...(startedByCoordinator ? [STARTED_PROMPT] : [])].join("\n\n"),
+    prompt: [surfaceFeature.prompt, WORK_DONE_PROMPT, ...(report ? [STARTED_PROMPT] : [])].join("\n\n"),
     mcpServers: {
       ...surfaceFeature.mcpServers,
       "kladler-phase": phaseServer,
@@ -627,7 +629,12 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           () => opts.host.postMessage({ type: "phase-done" }),
           () => opts.host.postMessage({ type: "work-done" }),
           compact,
-          args.startedByCoordinator,
+          args.startedByCoordinator
+            ? reportTool(
+                (report) => opts.host.postMessage({ type: "report", ...report }),
+                (toolUseId) => hub.askerFor(toolUseId),
+              )
+            : null,
         );
 
   const launch = launcher({

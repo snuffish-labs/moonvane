@@ -18,12 +18,14 @@ import {
   type ImageInput,
   type ProposedMsg,
   READ_ONLY_REASON,
+  REPORT_TOOL,
   type SaidBy,
   type SlashCommandInfo,
   STOPPED_WAITING,
   type SubagentInfo,
   type TurnEnd,
   type UsageInfo,
+  WORK_DONE_TOOL,
 } from "../protocol.js";
 import { attributed, writerOf } from "../said.js";
 import { SurfaceController } from "../surfaces/controller.js";
@@ -110,12 +112,11 @@ export type SessionHubOptions = {
 
 export const PHASE_DONE_TOOL = "mcp__kladler-phase__phase_done";
 
-const WORK_DONE_TOOL = "mcp__kladler-phase__work_done";
-
 export const MOONVANE_AUTO_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   ...SURFACE_MCP_TOOLS,
   PHASE_DONE_TOOL,
   WORK_DONE_TOOL,
+  REPORT_TOOL,
 ]);
 
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,100}$/;

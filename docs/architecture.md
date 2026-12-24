@@ -184,6 +184,14 @@ one whose host failed gets its brief when it is restarted, or on the next launch
 `read_session` say `startedByYou` from it, and each start passes `--started-by-coordinator`, with which the host adds a
 paragraph to the system prompt: a coordinator may write to the session, and isn't the person it works for.
 
+With that flag the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
+(`reportTool` in core's `coordinator.ts`); no other session has it. It runs without a card, as it only tells. A `done`
+that says nothing is refused, and so is a subagent's call. The host posts `report`, which main parses with `reportOf` and hands to `Wakes`. A report
+marks nothing: `work_done` stays the one way a session says it is done. Main keeps no copy. `read_session` finds the last
+report (`lastReport`) in the stored conversation, as it does the last answer: a rewind to before it drops it, and so can
+a compact. The chat draws it from the call (`turnParts` in `src/renderer/chat/turn-steps.ts`), at the end of the
+turn's answer.
+
 **A coordinator's view.** `src/renderer/coordinator/` draws the strip (`WorksIn.tsx`) and the overview (`Overview.tsx`,
 its words in `overview-words.ts`), and wraps the chat (`CoordinatorChat.tsx`). The strip asks main for the branch and the kind of `origin` (`worksIn` in
 `session-folder.ts`, over `session:works-in`). The overview reads only what `SessionViews` holds of every session, so it
@@ -227,6 +235,8 @@ Needs you, and each process that ended, and holds a fact for:
 
 - a turn in which Claude called `work_done`: also how the work was checked (`checkedIn`) and what isn't pushed or
   committed (`workLeftIn`);
+
+- a report: what is done, left and learned, each cut at 500 characters;
 
 - a card or a blocking screen that opened: its line from `summaryOf`, and for a question card the questions and options;
 
@@ -959,7 +969,7 @@ packages load from their built `dist` (`npm run core:build`, part of `npm run bu
 
 A feature (`packages/core/src/feature.ts`) gives a session in-process MCP servers, SDK hooks, a prompt to append and a
 Claude Code plugin folder; the core's `Agent` merges it into the `query()` options. The session host combines the
-AG-UI surface feature (`packages/core/src/surfaces/feature.ts`) the `phase_done` and `work_done` tools and the `PreCompact` hooks.
+AG-UI surface feature (`packages/core/src/surfaces/feature.ts`) the `phase_done` and `work_done` tools (and `report`, for a coordinator's session) and the `PreCompact` hooks.
 
 A feature imports only core's public exports. Its main-side code is one class in its package, and main passes in
 everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For

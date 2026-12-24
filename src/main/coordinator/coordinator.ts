@@ -14,6 +14,9 @@ import {
   OPEN_SESSIONS,
   type ProposalCard,
   type ProposedSession,
+  REPORT_TOOL,
+  type Report,
+  reportOf,
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { Checked } from "../../shared/test-runs.js";
@@ -23,7 +26,7 @@ import type { SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions
 import type { Words } from "./words.js";
 import type { Worktrees } from "./worktrees.js";
 
-/** Characters of a session's last answer `read_session` returns. */
+/** Characters of a session's last answer, and of each text of its last report, `read_session` returns. */
 const LAST_ANSWER = 4000;
 
 type CoordinatorsDeps = {
@@ -99,21 +102,33 @@ export function checkedWords(checked: Checked): string {
   return "no tests ran after its last edit";
 }
 
+const cut = (text: string) => (text.length > LAST_ANSWER ? `${text.slice(0, LAST_ANSWER - 1)}…` : text);
+
 /** Claude's last words in a stored conversation, cut to `LAST_ANSWER`; null when it has said nothing. */
 export function lastAnswerOf(messages: readonly UIMessage[]): string | null {
   const text = messages
     .filter((m) => m.role === "assistant")
     .flatMap((m) => m.parts.flatMap((p) => (p.type === "text" && p.content.trim() ? [p.content.trim()] : [])))
     .at(-1);
-  if (text === undefined) return null;
-  return text.length > LAST_ANSWER ? `${text.slice(0, LAST_ANSWER - 1)}…` : text;
+  return text === undefined ? null : cut(text);
 }
 
 /** The sessions coordinator `id` started that are open: one marked done isn't, also while it still runs. */
 const openOf = (list: readonly SessionInfo[], id: string) => list.filter((s) => s.startedBy === id && !s.done);
 
-/** What a session is told first: its brief, and the paths it should keep to, which nothing else holds it to. */
-const briefOf = ({ brief, owns }: ProposedSession) => `${brief.trim()}\n\nYou own ${owns.trim()}: change nothing else.`;
+/** What the session last told its coordinator, in a stored conversation; null when that holds no report. */
+function lastReportOf(messages: readonly UIMessage[]): Report | null {
+  const report = messages
+    .flatMap((m) => m.parts.flatMap((p) => (p.type === "tool-call" && p.name === REPORT_TOOL ? [p.input] : [])))
+    .flatMap((input) => reportOf(input) ?? [])
+    .at(-1);
+  if (!report) return null;
+  return { done: cut(report.done), left: cut(report.left), learned: cut(report.learned) };
+}
+
+/** What a session is told first: its brief, the paths it should keep to, which nothing else holds it to, and to report. */
+const briefOf = ({ brief, owns }: ProposedSession) =>
+  `${brief.trim()}\n\nYou own ${owns.trim()}: change nothing else. Report when you are done or stuck.`;
 
 /** Throws when `session` has something missing or too long to say. */
 function checkWhole(session: ProposedSession): void {
@@ -337,7 +352,11 @@ export class Coordinators {
         const session = other(call.id);
         const claude = this.#sessions().claudeSession(session.id);
         const messages = claude === null ? [] : await this.#deps.conversation(claude);
-        return { ...(await this.#now(session, id)), lastAnswer: lastAnswerOf(messages) };
+        return {
+          ...(await this.#now(session, id)),
+          lastAnswer: lastAnswerOf(messages),
+          lastReport: lastReportOf(messages),
+        };
       }
       case "note_word": {
         const { id: word, quote } = words.note(this.#sessions().linkOf(id), call.quote);
