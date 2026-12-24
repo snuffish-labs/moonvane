@@ -14,10 +14,16 @@ describe("the files you viewed", () => {
     await viewed.load();
     // At once, as V pressed fast: each write has the marks before it.
     await Promise.all([
-      viewed.mark(key, { path: "a.ts", blob: "a1" }, true),
-      viewed.mark(key, { path: "gone.ts", blob: null }, true),
-      viewed.mark(key, { path: "b.ts", blob: "b1" }, true),
-      viewed.mark(key, { path: "b.ts", blob: "b1" }, false),
+      viewed.mark(key, [{ path: "a.ts", blob: "a1" }], true),
+      viewed.mark(
+        key,
+        [
+          { path: "gone.ts", blob: null },
+          { path: "b.ts", blob: "b1" },
+        ],
+        true,
+      ),
+      viewed.mark(key, [{ path: "b.ts", blob: "b1" }], false),
     ]);
     const next = new ViewedFiles(at);
     await next.load();
@@ -36,16 +42,16 @@ describe("the files you viewed", () => {
       const viewed = new ViewedFiles(at);
       await expect(viewed.load()).rejects.toThrow(`It is set aside as ${at}.corrupt`);
       expect([existsSync(at), readFileSync(`${at}.corrupt`, "utf8")]).toEqual([false, text]);
-      await viewed.mark(key, { path: "a.ts", blob: "a1" }, true);
+      await viewed.mark(key, [{ path: "a.ts", blob: "a1" }], true);
       expect(JSON.parse(readFileSync(at, "utf8"))).toEqual({ "shop/r1/1": { "a.ts": "a1" } });
     },
   );
 
   it("still count when they can't be kept, and the next mark tries again", async () => {
     const viewed = new ViewedFiles(join(file(), "no-such-folder", "pull-viewed.json"));
-    await expect(viewed.mark(key, { path: "a.ts", blob: "a1" }, true)).rejects.toThrow("ENOENT");
+    await expect(viewed.mark(key, [{ path: "a.ts", blob: "a1" }], true)).rejects.toThrow("ENOENT");
     expect(viewed.of(key)).toHaveLength(1);
-    await expect(viewed.mark(key, { path: "b.ts", blob: "b1" }, true)).rejects.toThrow("ENOENT");
+    await expect(viewed.mark(key, [{ path: "b.ts", blob: "b1" }], true)).rejects.toThrow("ENOENT");
   });
 
   it("aren't written over what couldn't be read at launch, and join it once it can", async () => {
@@ -55,22 +61,21 @@ describe("the files you viewed", () => {
     mkdirSync(at);
     const viewed = new ViewedFiles(at);
     await expect(viewed.load()).rejects.toThrow("EISDIR");
-    await expect(viewed.mark(key, { path: "b.ts", blob: "b1" }, true)).rejects.toThrow("EISDIR");
+    await expect(viewed.mark(key, [{ path: "b.ts", blob: "b1" }], true)).rejects.toThrow("EISDIR");
     rmdirSync(at);
     renameSync(`${at}.good`, at);
-    await viewed.mark(key, { path: "c.ts", blob: "c1" }, true);
+    await viewed.mark(key, [{ path: "c.ts", blob: "c1" }], true);
     expect(JSON.parse(readFileSync(at, "utf8"))).toEqual({
       "shop/r1/1": { "a.ts": "a1", "b.ts": "b1", "c.ts": "c1" },
     });
   });
 
   it("takes only a whole mark from the window", () => {
-    expect(viewedMarkOf({ ...key, path: "a.ts", blob: null, on: true, more: 1 })).toEqual({
-      key,
-      file: { path: "a.ts", blob: null },
-      on: true,
-    });
-    for (const bad of [{ path: 1 }, { blob: undefined }, { on: "yes" }])
-      expect(() => viewedMarkOf({ ...key, path: "a.ts", blob: "a1", on: true, ...bad })).toThrow("needs its path");
+    const file = { path: "a.ts", blob: null };
+    expect(viewedMarkOf({ ...key, files: [{ ...file, more: 1 }], on: true })).toEqual({ key, files: [file], on: true });
+    for (const bad of [{ path: 1 }, { blob: undefined }])
+      expect(() => viewedMarkOf({ ...key, files: [file, { ...file, ...bad }], on: true })).toThrow("needs its path");
+    for (const bad of [{ files: file }, { on: "yes" }])
+      expect(() => viewedMarkOf({ ...key, files: [file], on: true, ...bad })).toThrow("needs the files");
   });
 });

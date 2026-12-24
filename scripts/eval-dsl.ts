@@ -279,6 +279,29 @@ flowchart LR
     `,
   },
   {
+    id: "drawing-lock-and-key",
+    prompt:
+      "Draw a non-blocking picture of how a pin tumbler lock works, with a button for no key and one for the right key, so I can see the pins line up.",
+    requiredPrimitives: ["surface", "drawing"],
+    expectedSlots: ["stage", "inline", "pane"],
+    expectedWait: false,
+    goldenDsl: `
+      surface "lock" title="How a pin lock opens" slot=stage wait=false {
+        state { key="none" }
+        tabs bind=$ui.key items=["none", "right"]
+        drawing label="Pins at the shear line" alt="Two pins in a lock: without a key they block the barrel, with the right key they meet at its edge" """
+<svg viewBox="0 0 480 160" stroke="line-control">
+  <rect x="20" y="70" width="440" height="70" rx="6" fill="surface-high"/>
+  <line x1="20" y1="70" x2="460" y2="70" stroke="accent" stroke-width="2"/>
+  <g show="$ui.key == 'none'" fill="series-1"><rect x="160" y="50" width="20" height="50"/><rect x="260" y="50" width="20" height="60"/></g>
+  <g show="$ui.key == 'right'" fill="done"><rect x="160" y="70" width="20" height="50"/><rect x="260" y="70" width="20" height="60"/></g>
+  <text x="30" y="30" font-size="13" fill="fg-2" stroke="none">The barrel turns when no pin crosses the line</text>
+</svg>
+"""
+      }
+    `,
+  },
+  {
     id: "shiki-code-diff-review",
     prompt:
       "Create a blocking code review surface with a disclosure section containing Shiki-highlighted TypeScript code and a unified diff with line numbers enabled.",
@@ -472,6 +495,26 @@ flowchart LR
 \`\`\``,
   },
   {
+    id: "answer-illustration",
+    prompt:
+      "Show me how binary search finds 37 in 3, 8, 12, 19, 23, 37, 41. Animate it, so I can watch low, mid and high move.",
+    shownWith: ["drawing"],
+    goldenAnswer: `Two looks are enough: 19 is too low, and then 37 is in the middle of what is left.
+\`\`\`kdl
+surface "binary-search" title="Finding 37" slot=stage wait=false {
+  drawing label="Where mid looks" alt="Seven numbers in a row, and a mark that moves from 19 to 37" """
+<svg viewBox="0 0 490 100" font-family="mono" font-size="14" text-anchor="middle">
+  <rect x="352" y="20" width="66" height="40" rx="6" fill="pick-surface" stroke="accent">
+    <animate attributeName="x" values="212;212;352" dur="4s" calcMode="discrete"/>
+  </rect>
+  <text x="35" y="45" fill="fg-2">3</text><text x="105" y="45" fill="fg-2">8</text><text x="175" y="45" fill="fg-2">12</text>
+  <text x="245" y="45" fill="fg">19</text><text x="315" y="45" fill="fg">23</text><text x="385" y="45" fill="fg">37</text><text x="455" y="45" fill="fg">41</text>
+</svg>
+"""
+}
+\`\`\``,
+  },
+  {
     id: "answer-one-fact",
     prompt: "Which port does the dev server use? You read vite.config.ts and it says server.port is 5173.",
     shownWith: [],
@@ -541,6 +584,34 @@ export const MALFORMED_CASES: readonly MalformedCase[] = [
     dsl: 'surface "bad-dup" title="Bad" { text id="same" "A"\n text id="same" "B" }',
     expectedCode: "duplicate-id",
     expectedHintFragment: "unique `id=`",
+  },
+  {
+    id: "drawing-with-a-script",
+    kind: "surface",
+    dsl: 'surface "bad-svg" title="Bad" { drawing alt="A box" """<svg viewBox="0 0 9 9"><script>alert(1)</script></svg>""" }',
+    expectedCode: "invalid-drawing",
+    expectedHintFragment: "no scripts",
+  },
+  {
+    id: "drawing-with-a-hex-colour",
+    kind: "surface",
+    dsl: 'surface "bad-svg" title="Bad" { drawing alt="A box" """<svg viewBox="0 0 9 9"><rect width="9" height="9" fill="#c6a0f6"/></svg>""" }',
+    expectedCode: "invalid-drawing",
+    expectedHintFragment: "role tokens",
+  },
+  {
+    id: "drawing-with-a-style",
+    kind: "surface",
+    dsl: 'surface "bad-svg" title="Bad" { drawing alt="A box" """<svg viewBox="0 0 9 9"><rect width="9" height="9" style="fill: red"/></svg>""" }',
+    expectedCode: "invalid-drawing",
+    expectedHintFragment: "looks are attributes",
+  },
+  {
+    id: "drawing-without-alt",
+    kind: "surface",
+    dsl: 'surface "bad-svg" title="Bad" { drawing """<svg viewBox="0 0 9 9"><rect width="9" height="9"/></svg>""" }',
+    expectedCode: "missing-alt",
+    expectedHintFragment: "what the drawing shows",
   },
   {
     id: "non-patch-root",

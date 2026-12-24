@@ -13,7 +13,6 @@ const PICTURES = [
   ["review", "compare/build/V-Review"],
   ["pr-inbox", "compare/build/PL-list"],
   ["pr-review", "compare/build/PRD-Session"],
-  ["pr-chapters", "compare/build/PRV-Chapters"],
   ["pr-threads", "compare/build/PRD-Threads"],
   ["pr-iterations", "compare/build/PRD-Iterations"],
   ["your-pr", "compare/build/F-Author"],
@@ -30,6 +29,7 @@ const PICTURES = [
   ["shortcuts", "compare/build/V-Keys"],
   ["workspace", "compare/build/Workspace"],
   ["pane-keys", "compare/build/Workspace-keys"],
+  ["rail", "compare/build/SR-rail-10"],
   ["settings-appearance", "settings-appearance"],
   ["settings-alerts", "settings-needs-you"],
 ] as const;

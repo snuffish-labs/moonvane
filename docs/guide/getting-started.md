@@ -78,6 +78,11 @@ Claude shows what can be shown, such as a list, a comparison or a diagram, as a 
 chat, which keeps the takeaway. **Maximize** gives it the whole session until **Restore** or Esc. **Hide stage** closes it, and **Show stage** over the chat opens it again. These buttons stay in view while
 you scroll the surface.
 
+When you ask how something works or looks, Claude can also draw it: a picture in the app's own colours, which can move
+and have buttons to try. **Pause** stops a moving drawing, and **Play** starts it, also when your system is set to
+reduce motion. Ask for a drawing in your own words, such as "draw how binary search finds 37". To have it changed,
+press **Comment** and say what.
+
 When a surface
 lists open questions, press **Answer** on each, write, and press ↵, or press **Do that** where Claude recommends an answer you agree with; **Send** gives Claude all the answers at once. The status
 bar at the bottom says what the session is doing. Click it, or press Space then E, to see what it said before.

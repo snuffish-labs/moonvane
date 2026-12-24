@@ -58,11 +58,17 @@ describe("the shortcuts sheet", () => {
     expect(rowsOf("Session")).toEqual(expect.arrayContaining(["Focus the message box ⌘L", "Back to CLI ⇧⌘E"]));
     fireEvent.click(tab("Screen"));
     expect(rowsOf("Screen")).toEqual(
-      expect.arrayContaining(["Show or hide the Live pane L", "Mark the file viewed V"]),
+      expect.arrayContaining([
+        "Show or hide the Live pane L",
+        "Mark the file viewed; in the file list, also all in a folder V",
+      ]),
     );
     fireEvent.click(tab("PR review"));
     expect(rowsOf("PR review")).toEqual(
-      expect.arrayContaining(["Go to Claude's next suggestion N", "Show the chapters, or the files ⇧C"]),
+      expect.arrayContaining([
+        "Go to Claude's next suggestion N",
+        "Go to the open chapter in the file tree, in Files ⇧C",
+      ]),
     );
     fireEvent.click(tab("Space"));
     expect(rowsOf("Space")).toEqual(expect.arrayContaining(["Focus the pane on the left H", "Every key ?"]));

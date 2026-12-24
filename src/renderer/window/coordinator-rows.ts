@@ -1,7 +1,12 @@
-import { stoppedAlone } from "../coordinator/overview-words.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { folderName, shortPath } from "./sessions.js";
 import type { SessionEntry } from "./Window.js";
+
+// Not in the overview's words, which load with a coordinator's view: the rows are in the window's first paint.
+
+/** Whether a session stopped by itself, so that you have to start it again: its process ended, or Claude Code in it. */
+export const stoppedAlone = ({ stoppedAt, error }: SessionSnapshot["info"]) =>
+  stoppedAt !== undefined && error !== undefined;
 
 /** What decides a coordinator's words. */
 interface CoordinatorNow {

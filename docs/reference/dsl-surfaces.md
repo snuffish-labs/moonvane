@@ -50,6 +50,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `table` | `from`, `cols`, `sort`, `filter`, `empty`, `limit`, `link` | Leaf. Sortable, filterable table bound to `$data.*` arrays (capped at 500 rows). `link` lets each row's first cell open a web page (see [Links](#links)). A column looks like what most of its values are: a path, a number (also with a unit, `640 ms`), a status word such as `passed`, or text. A table whose columns don't fit stacks its rows. Data that is `{ "error": "..." }` instead of an array shows that text as what went wrong. |
 | `disclosure` | `title`, `open` | Collapsible `<details>` section. |
 | `diagram` | `value`, `label`, `bind` | Leaf. Flowchart in Mermaid's syntax ([decision 0042](../decisions/0042-own-flowchart.md)), from the positional string or `value=$data.*`: node shapes `[]`, `()`, `([])`, `(())`, `{}` and `[()]`; links `-->`, `---`, `-.->` and `==>`, with labels; chains and `&`. An `LR` or `RL` one that doesn't fit runs down instead when that is narrower. `subgraph`, styling and other Mermaid diagrams aren't supported: a static one fails validation, and a bound one shows the reason and its text. With `bind=$ui.*` each box is a button: pressing one writes its node id to that key and shows it picked, and pressing it again empties the key. |
+| `drawing` | `value`, `label`, `alt` | Leaf. A picture as SVG, from the positional string or `value=$data.*` (see [Drawings](#drawings)). `label` is its title. `alt` says what it shows, for someone who can't see it; without it the surface is refused (`missing-alt`). |
 | `chart` | `kind` (`bar`, `line`, `area`), `from`, `x`, `y`, `series`, `label` | Leaf. Chart over a `$data.*` array of objects (capped at 500 rows). `x` names the column under the axis; `y` names one column to plot, `series` up to three, all on one scale. Bars and areas start at zero, and a value that isn't a number leaves a gap. Pointing at a row reads out its numbers; *Show data* lists them all in a table. |
 | `sparkline` | `values`, `label`, `min`, `max`, `kind` (`line`, `bar`) | Leaf. Compact SVG trend line or bar chart over numeric arrays, with the latest value and the range beside its label. |
 
@@ -68,6 +69,44 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `part` | `name`, `source`, `owner` | Named region inside an `option` that can be mixed across options when `mixable=true`. `source` names its file when that isn't the frame's; `owner` makes it a subagent's [section](#shared-surfaces). |
 | `matrix` | `criteria`, `scale`, `scores` | Leaf. Criteria rating table across options. `scores` binds `$data.*` to Claude's starting scores, `{ [optionId]: number[] }` in criteria order; `scale` runs from 2 to 10, and a score that isn't a whole number from 1 to `scale` shows as `—`. A score the user changed says what Claude gave (`was 4`). The reply carries only the scores the user changed, with 0 for one they cleared. |
 | `approval` | `tool`, `risk` (`low`, `medium`, `high`) | Approval framing container for tool confirmation surfaces. |
+
+## Drawings
+
+A `drawing` holds one `<svg viewBox="0 0 width height">`, and MoonVane draws it from its own list of SVG
+([decision 0094](../decisions/0094-drawings-are-checked-svg.md)). It is as wide as its tile, from three quarters of its
+own width, where it starts to scroll sideways, up to half again.
+
+- **Elements:** `g`, `defs`, `use`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `tspan`,
+  `title` (a tooltip), `desc`, `linearGradient`, `radialGradient`, `stop`, `marker` and `clipPath`.
+- **Colours** (`fill`, `stroke`, `stop-color`): a role token by its name, `none`, `currentColor` or `url(#id)`. The
+  tokens are `fg`, `fg-2`, `fg-3`, `line`, `line-control`, `accent`, `on-primary`, `surface`, `surface-raised`,
+  `surface-high`, `surface-sunken`, `pick-surface`, `done`, `waiting`, `working` and `error` (each also with `-surface`),
+  `info`, and `series-1` to `series-3`.
+- **Looks** are attributes, never `style` or `class`. `font-family` is `sans` or `mono`. Numbers and `transform` are
+  plain, without CSS units or functions.
+- **Ids** belong to the drawing: `href="#id"` and `url(#id)` name something in it, and two drawings can use the same ones.
+- **Motion:** `animate`, `animateTransform`, `animateMotion` and `set` stand inside the shape or `g` they move, never
+  straight in the `<svg>`. They change numbers, `d`, `points`, `stroke-dasharray`, `visibility` and transforms, not
+  colours. `begin` and `end` are times, such as `1.5s`.
+- **State:** `show="$ui.step >= 2"` draws an element only while the condition holds. An attribute can be a whole value
+  from the state, as in `r="{$ui.size}"`, and words can hold one, as in `<text>{$ui.size} cm</text>`; ids, what names
+  one, `viewBox` and animations can't. A value is checked each time it is drawn. One that fails is left out, and the
+  reason stands under the drawing.
+- **Buttons:** `on-click='set($ui.step, 2)'` on a `g`, a shape or a `text` takes the actions a `button` takes, with a
+  `label` for what it is called. It is reached with Tab and pressed with Enter or Space too. A drawing from `$data` has
+  no buttons, since `$data` can hold what others wrote.
+- **Limits:** 100,000 characters, 40 elements deep, and 2,000 elements with each copy a `use` makes counted.
+
+What isn't on the list is an `invalid-drawing` error with its line in the drawing, up to eight at a time. In a drawing
+from `$data`, the reason stands where the drawing would.
+
+While what a drawing shows can move, it has a button beside its title: *Pause* while it plays, *Play* when it stands
+still and *Play again* once every animation has ended. With reduced motion, and while Claude writes it, it stands still,
+as it is without its animations; *Play* starts it all the same. When a `show` brings another part into view, that part
+plays from its start, or stands still too after *Pause*.
+
+`SURFACE_PROMPT` has a section on drawings: when to draw rather than use a `diagram` or `chart`, how large, and the
+tokens by what they are for. Claude draws 480 to 560 wide, because the stage beside the chat is about that wide.
 
 ## Actions and expressions
 
