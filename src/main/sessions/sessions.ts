@@ -359,9 +359,12 @@ export class Sessions {
     return true;
   }
 
-  /** Has Claude take a turn in a running session on what `by` wrote, after the one that runs; false when it isn't running. */
-  say(id: string, text: string, by: SaidBy): boolean {
-    return this.send(id, { type: "say", text, by });
+  /**
+   * Has Claude take a turn in a running session on what `by` wrote, after the one that runs; false when it isn't running.
+   * The session says that Claude got it with `as`, and by that it can be taken back.
+   */
+  say(id: string, text: string, by: SaidBy, as?: string): boolean {
+    return this.send(id, { type: "say", text, by, ...(as === undefined ? {} : { id: as }) });
   }
 
   /** Hands a window tab port to a running session's host; false when the session is absent or not running. */

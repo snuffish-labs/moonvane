@@ -94,6 +94,7 @@ async function setup() {
     conversation,
     checked,
     workLeft: workLeftIn,
+    words: { tookBack: () => [], noteBack: () => undefined },
     failed,
   });
   const coordinator = await sessions.start(web, null, null, "Coordinator · shop-web", null, null, null, {

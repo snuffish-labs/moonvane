@@ -134,6 +134,8 @@ export interface ChatLogProps {
   asked?: ReactNode;
   /** How the newest turn stands once it is done and none runs, given when it ended; without it, how it ended. */
   rest?: ((endedAt: number) => TurnWords) | undefined;
+  /** What MoonVane shows that a turn did, under Claude's side of it. */
+  did?: ((turn: Turn, newest: boolean) => ReactNode) | undefined;
   /** What MoonVane draws under the newest turn, on Claude's side, while none runs. */
   under?: ReactNode;
   /** The session stopped; undefined while it can go on. */
@@ -239,6 +241,7 @@ export function ChatLog(props: ChatLogProps) {
     const isRunning = working && t === live;
     const result = turnResult(t) ?? proposalLine(t);
     const claudes = t.rest.filter((m) => !isYours(m));
+    const did = props.did?.(t, t === newest) ?? null;
     return (
       <div ref={refOf(t)} className="kd-turn" data-turn={idOf(t)}>
         <div className="kd-turn-mine" data-said={t.user && saidBy(t.user)?.who}>
@@ -269,9 +272,11 @@ export function ChatLog(props: ChatLogProps) {
               live={t === live}
               result={result?.key ?? null}
               info={t.info}
+              listed={did !== null}
             />
           )}
           {props.waiting?.proposal && t === live && <ProposedSessions card={props.waiting.proposal} />}
+          {did}
           {t === settled && props.under}
         </div>
       </div>

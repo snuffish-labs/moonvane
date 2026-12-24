@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { type Card, EMPTY_USAGE, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import { type Card, EMPTY_USAGE, SAID_FLAG, STEERED_FLAG, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -137,5 +137,28 @@ describe("the chat of a session that stopped", () => {
     expect(startAgain).toHaveBeenLastCalledWith("1", { text: "Go on", images });
     expect(screen.queryByRole("alert")).toBeNull();
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("the chat of a session whose coordinator's message you took back", () => {
+  const by = { who: "moonvane", label: "taken back", takenBack: AT };
+  const done: TurnInfo = { startedAt: AT, endedAt: AT, end: "done" };
+  const told = you("t", { [TURN_FLAG]: done, [SAID_FLAG]: by });
+
+  it("says so as the coordinator's, and waits for a word from you", () => {
+    chat({}, done, { messages: [told, claude], live: true });
+    expect(
+      screen.getByRole("heading", { name: `Coordinator · taken back at ${clockTime(AT, Date.now())}` }),
+    ).toBeTruthy();
+    expect(state()).toBe("Waitingfor a word from you");
+  });
+
+  it("doesn't once you wrote to it", () => {
+    chat({}, done, { messages: [told, claude, you("u", { [TURN_FLAG]: done }), { ...claude, id: "b" }], live: true });
+    expect(state()).toMatch(/^Done/);
+    cleanup();
+    // While Claude was told so: it goes into that turn, and starts none.
+    chat({}, done, { messages: [told, you("u", { [STEERED_FLAG]: true }), claude], live: true });
+    expect(state()).toMatch(/^Done/);
   });
 });

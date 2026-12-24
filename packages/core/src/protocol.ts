@@ -102,8 +102,10 @@ export type HostMsg =
   | { type: "work" }
   /** A message the user sent went to Claude, as its own turn or into the running one: a queued one hasn't until then. */
   | { type: "sent"; text: string }
-  /** What main had MoonVane say (`SayMsg`) went to Claude as a turn of its own, which starts now. */
-  | { type: "said" }
+  /** What main had MoonVane say (`SayMsg`) went to Claude as a turn of its own, which starts now, with the `id` main gave it. */
+  | { type: "said"; id?: string }
+  /** What an `UnsayMsg` was about still waited here, so Claude never gets it, nor the message that would have followed it. */
+  | { type: "withdrawn"; id: string }
   /**
    * An error ended the turn, which `idle` then says too, after `tries` requests. With `gone` it ended Claude Code
    * itself: nothing runs in the session until it is started again.
@@ -202,23 +204,30 @@ export type MainMsg =
   | StartedMsg
   | ContextMsg
   | SayMsg
+  | UnsayMsg
   | { type: "tab" }
   | { type: "plan" };
 /** What Claude should know before its first turn: it joins the conversation, and Claude isn't asked to answer it. */
 export type ContextMsg = { type: "context"; id: string; text: string };
 /** What MoonVane says to a session in the user's place (decision 0073): it starts a turn, after the one that runs. */
-export type SayMsg = { type: "say"; text: string; by: SaidBy };
+export type SayMsg = { type: "say"; text: string; by: SaidBy; id?: string };
+/**
+ * Takes back what an earlier `SayMsg` with this `id` said. While that waits for the running turn it goes no further, and
+ * nothing is said; once Claude has it, MoonVane says `instead`. The host decides which, so nothing comes in between.
+ */
+export type UnsayMsg = { type: "unsay"; id: string; instead: SayMsg };
 /**
  * Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so.
  * `wake` is for one that wakes a coordinator (decision 0077): its first fact, `#4220 ended a turn`, when that happened
  * (ms since the epoch), and how many more there are. `word` is for one a coordinator sent under the user's word
- * (decision 0078): what they typed, as they typed it. `again` is for the first one after the session stopped and the
- * user started it again.
+ * (decision 0078): what they typed, as they typed it. `takenBack` is for one that says such a message no longer stands:
+ * when the user took it back. `again` is for the first one after the session stopped and the user started it again.
  */
 export type SaidBy = {
   who: "coordinator" | "moonvane";
   label: string;
   word?: string;
+  takenBack?: number;
   wake?: { at: number; headline: string; more: number };
   again?: StartedAgain;
 };
@@ -283,6 +292,10 @@ function namedOf(type: "session" | "told", id: unknown): HostMsg | null {
   if (typeof id === "string") return { type, id };
   return type === "session" && id === null ? { type, id } : null;
 }
+
+const saidMsgOf = (id: unknown): HostMsg => ({ type: "said", ...(typeof id === "string" ? { id } : {}) });
+
+const withdrawnOf = (id: unknown): HostMsg | null => (typeof id === "string" ? { type: "withdrawn", id } : null);
 
 function rewoundOf(left: unknown): HostMsg | null {
   return Array.isArray(left) && left.every(isText) ? { type: "rewound", left } : null;
@@ -482,7 +495,7 @@ function reportMsgOf(m: Record<string, unknown>): HostMsg | null {
 const backgroundOf = (running: unknown): HostMsg | null =>
   typeof running === "boolean" ? { type: "background", running } : null;
 
-type SimpleHostType = "ready" | "turn" | "idle" | "phase-done" | "work" | "work-done" | "said";
+type SimpleHostType = "ready" | "turn" | "idle" | "phase-done" | "work" | "work-done";
 const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
   "ready",
   "turn",
@@ -490,12 +503,13 @@ const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
   "phase-done",
   "work",
   "work-done",
-  "said",
 ] satisfies SimpleHostType[]);
 
 /** The messages of one type each, by that type. */
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
   ["sent", (m) => sentOf(m.text)],
+  ["said", (m) => saidMsgOf(m.id)],
+  ["withdrawn", (m) => withdrawnOf(m.id)],
   ["failed", failedOf],
   ["rewound", (m) => rewoundOf(m.left)],
   ["spent", (m) => spentOf(m.usd, m.tokens)],
@@ -635,6 +649,8 @@ export function saidByOf(data: unknown): SaidBy | null {
   const { who, label, word, ...more } = data as Record<string, unknown>;
   if ((who !== "coordinator" && who !== "moonvane") || typeof label !== "string") return null;
   if (word !== undefined) return isText(word) ? { who, label, word } : null;
+  if (more.takenBack !== undefined)
+    return typeof more.takenBack === "number" ? { who, label, takenBack: more.takenBack } : null;
   const [wake, again] = [wakeOf(more.wake), againOf(more.again)];
   return wake && again ? { who, label, ...wake, ...again } : null;
 }
@@ -642,9 +658,18 @@ export function saidByOf(data: unknown): SaidBy | null {
 /** What main says to a session, checked where it enters the host; null for anything else. */
 export function sayMsgOf(data: unknown): SayMsg | null {
   if (typeof data !== "object" || data === null) return null;
-  const { type, text, by } = data as Record<string, unknown>;
+  const { type, text, by, id } = data as Record<string, unknown>;
   const said = saidByOf(by);
-  return type === "say" && typeof text === "string" && said ? { type, text, by: said } : null;
+  if (type !== "say" || typeof text !== "string" || !said || (id !== undefined && !isText(id))) return null;
+  return { type, text, by: said, ...(id === undefined ? {} : { id }) };
+}
+
+/** What main takes back of what it said, checked where it enters the host; null for anything else. */
+export function unsayMsgOf(data: unknown): UnsayMsg | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { type, id, instead: next } = data as Record<string, unknown>;
+  const instead = sayMsgOf(next);
+  return type === "unsay" && typeof id === "string" && instead ? { type, id, instead } : null;
 }
 
 /** A control message from main to the shared session pool, checked where it enters vc; null for anything else. */

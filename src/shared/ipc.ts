@@ -88,6 +88,7 @@ import type { DaySpend } from "../main/sessions/spend.js";
 import type { ClaudeDefaults, ProjectOverrides, RuleList } from "../main/settings/claude-settings.js";
 import type { ClaudeAccountState } from "../main/settings/claude-token.js";
 import type { PastAsk, Waiting } from "./cards.js";
+import type { DecidedBy } from "./decided.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
 import type { OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner } from "./settings.js";
 import type { Switch } from "./switches.js";
@@ -465,6 +466,10 @@ export type MoonVaneBridge = {
   look(id: string | null): Promise<void>;
   /** Where a coordinator works, for the strip over its view: its folder's branch and what `origin` is; rejects with why. */
   worksIn(id: string): Promise<WorksIn>;
+  /** Calls `fn` with what every coordinator decided without you, then after each change, until the returned function is called. */
+  decided(fn: (by: DecidedBy) => void, onError: (err: Error) => void): () => void;
+  /** Takes a decision back, by its id: only you can. Rejects with why when there is none. */
+  takeBack(decision: string): Promise<void>;
   /** What an empty session shows of its folder: branch, uncommitted files and earlier sessions; rejects with why. */
   folderOf(id: string): Promise<SessionFolder>;
   /** The same of `cwd`, a folder main handed out, for home before there is a session in it. */

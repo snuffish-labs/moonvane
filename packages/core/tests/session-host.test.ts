@@ -136,6 +136,58 @@ describe("a session host's stop", () => {
     await vi.waitFor(() => expect(exited).toEqual([0]), { timeout: 1_000 });
     await done;
   }, 20_000);
+
+  it("doesn't hand what waits for the turn's end to the Claude Code it is closing", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
+    dirs.push(dir);
+    const project = join(dir, "project");
+    mkdirSync(project);
+    // It ends the turn it is told to interrupt, as Claude Code does, before it answers that.
+    const cli = join(dir, "working-claude.mjs");
+    writeFileSync(
+      cli,
+      `import { createInterface } from "node:readline";
+const say = (m) => console.log(JSON.stringify(m));
+const session_id = "0b4c3f9e-1d2a-4e5f-8a6b-7c8d9e0f1a2b";
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line);
+  if (m.type !== "control_request") return;
+  if (m.request.subtype === "interrupt") {
+    const spent = { duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: {}, modelUsage: {} };
+    say({ type: "result", subtype: "error_during_execution", is_error: true, errors: [], permission_denials: [], uuid: "r", session_id, ...spent });
+  }
+  const response = { commands: [], models: [], account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" } };
+  const answer = () => say({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
+  setTimeout(answer, m.request.subtype === "interrupt" ? 200 : 0);
+});
+`,
+    );
+    process.env.MOONVANE_CLAUDE = cli;
+    const posted: HostMsg[] = [];
+    let fromMain: (e: { data: unknown }) => void = () => undefined;
+    const stopped = new AbortController();
+    const done = runSession({
+      argv: [],
+      cwd: project,
+      pageOrigin: "app://kladler",
+      liveKey: "",
+      token: "test-token",
+      host: { postMessage: (msg) => void posted.push(msg), on: (_event, fn) => void (fromMain = fn) },
+      stdout: () => undefined,
+      stderr: () => undefined,
+      installProcessHandlers: false,
+      signal: stopped.signal,
+      onExit: () => undefined,
+    });
+    await vi.waitFor(() => expect(posted).toContainEqual({ type: "ready" }), { timeout: 10_000 });
+    const by = { who: "moonvane", label: "taken back", takenBack: 1 };
+    for (const id of ["a", "b"]) fromMain({ data: { type: "say", text: `Message ${id}`, by, id } });
+    await vi.waitFor(() => expect(posted).toContainEqual({ type: "said", id: "a" }), { timeout: 10_000 });
+    stopped.abort();
+    await done;
+    expect(posted.filter((m) => m.type === "idle").length).toBeGreaterThan(0);
+    expect(posted.filter((m) => m.type === "said")).toEqual([{ type: "said", id: "a" }]);
+  }, 20_000);
 });
 
 /**

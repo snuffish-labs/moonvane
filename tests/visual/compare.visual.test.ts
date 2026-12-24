@@ -31,11 +31,13 @@ import {
   COORDINATE_GOAL,
   clockAt,
   coordinatorStopped,
+  decidedAlone,
   endDate,
   proposesSessions,
   sessionAsks,
   sessionReports,
   sessionStopped,
+  takenBack,
   toldUnderWord,
 } from "./coordinator-data.js";
 import { brokenLabels } from "./labels.js";
@@ -1351,7 +1353,20 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-card": clockAt(9, 15), "CO-needs-card": clockAt(9, 15), "CO-stopped": clockAt(12, 56) },
   ...{ "CO-session-asked": clockAt(12, 35), "CO-session-done": clockAt(14, 0) },
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
+  ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
 };
+
+/** #4211 works for 6 minutes and #4215 for 2, on the boards that show what the coordinator decided. */
+async function twoWork(p: Page): Promise<void> {
+  await p.getByText("3 sessions · 1 working · 1 done").first().waitFor();
+  await p.clock.fastForward("04:00");
+  await p.evaluate(() => {
+    (window as unknown as { say: (msg: unknown, id: string) => void }).say({ type: "busy", busy: true }, "4");
+  });
+  await p.getByText("Working · now").first().waitFor();
+  await p.clock.fastForward("02:00");
+  await p.getByText("Working · 6m").first().waitFor();
+}
 
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
@@ -1474,6 +1489,38 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("heading", { name: "The session's process ended." }).waitFor();
     },
     data: sessionStopped(),
+  },
+  {
+    board: "CO-decided",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await twoWork(p);
+      await p.getByRole("heading", { name: "Decided without you · 2" }).waitFor();
+    },
+    data: decidedAlone(),
+  },
+  {
+    board: "CO-taken-back",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await twoWork(p);
+      await p.getByRole("button", { name: "Open #4220" }).waitFor();
+    },
+    data: takenBack(),
+  },
+  {
+    board: "CO-session-taken-back",
+    keys: [],
+    open: async (p) => {
+      await twoWork(p);
+      await p
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^#4220 Dependency upgrade/ })
+        .click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("heading", { name: "Coordinator · taken back at 12:12" }).waitFor();
+    },
+    data: takenBack(),
   },
   {
     board: "CO-session-asked",

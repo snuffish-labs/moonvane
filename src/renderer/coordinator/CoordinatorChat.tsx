@@ -3,26 +3,37 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Waiting } from "../../shared/cards.js";
+import type { DecidedBy } from "../../shared/decided.js";
 import { shortName } from "../../shared/session-name.js";
 import { ChatColumn, type ChatColumnProps } from "../chat/ChatColumn.js";
 import { inWords } from "../chat/Stopped.js";
 import { SessionLinksContext } from "../chat/session-links.js";
 import type { TurnWords } from "../chat/TurnState.js";
+import { groupTurns, type Turn } from "../chat/turn.js";
 import { useWaited } from "../chat/WaitingBand.js";
 import { clockTime } from "../clock.js";
 import { type StoppableViews, useStartAgain, useStopped } from "../session/SessionChat.js";
+import { errorText } from "../window/actions.js";
 import { nameOf } from "../window/sessions.js";
+import { Decided, decidedIn } from "./Decided.js";
 import { ringOf, startedBy, stoppedAlone } from "./overview-words.js";
 import { UnderTurn } from "./UnderTurn.js";
 
 /** Tells what waits in Needs you, now and on each change; returns an unsubscribe. */
 type WatchQueue = (fn: (waiting: readonly Waiting[]) => void) => () => void;
 
+/** What coordinators decided without you, now and on each change, and taking one of those back. */
+export interface Decisions {
+  watch: (fn: (by: DecidedBy) => void, onError: (err: Error) => void) => () => void;
+  takeBack: (decision: string) => Promise<void>;
+}
+
 interface CoordinatorChatProps extends ChatColumnProps {
   views: StoppableViews;
   /** The coordinator's session. */
   id: string;
   watchQueue: WatchQueue;
+  decided: Decisions;
   /** Shows a session. */
   onOpen: (session: string) => void;
   onNeedsYou: () => void;
@@ -44,10 +55,23 @@ function withoutIt(n: number): string {
 }
 
 export function CoordinatorChat(props: CoordinatorChatProps) {
-  const { views, id, watchQueue, onOpen, onNeedsYou, ...chat } = props;
+  const { views, id, watchQueue, decided, onOpen, onNeedsYou, ...chat } = props;
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   const [queue, setQueue] = useState<readonly Waiting[]>([]);
   useEffect(() => watchQueue(setQueue), [watchQueue]);
+  const [decisions, setDecisions] = useState<DecidedBy>({});
+  /** Why what was decided can't be shown or taken back. */
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(
+    () => decided.watch(setDecisions, (err) => setProblem(`Couldn't read what it decided without you: ${err.message}`)),
+    [decided],
+  );
+  const link = sessions.find((s) => s.info.id === id)?.info.link;
+  const own = (link !== undefined && decisions[link]) || [];
+  const takeBack = (decision: string) => {
+    setProblem(null);
+    decided.takeBack(decision).catch((err: unknown) => setProblem(`Couldn't take it back: ${errorText(err)}`));
+  };
   const its = startedBy(sessions, id);
   const waits = queue.filter((w) => its.some((s) => s.info.id === w.sessionId)).toSorted((a, b) => a.since - b.since);
   const waited = useWaited(waits[0]?.since);
@@ -83,11 +107,32 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
           detail: [waited, onWhat(waits, nameIn)].filter(Boolean).join(", "),
         }
       : asleep(endedAt);
+  const problems = [
+    ...(failed === null ? [] : [`Couldn't start it again: ${failed}`]),
+    ...(problem === null ? [] : [problem]),
+  ];
+  /** What a turn decided. Its keys act on the newest turn alone, whose rows you see. */
+  const did = ({ rest: messages }: Turn, newest: boolean) => {
+    const made = decidedIn(messages, own);
+    if (made.length === 0) return null;
+    const keys = chat.visible && newest;
+    return (
+      <Decided
+        decided={made}
+        sessions={sessions.map((s) => s.info)}
+        // ↵ opens the session that stopped where there is one.
+        keys={{ takeBack: keys, open: keys && (stopped.ended !== undefined || !again) }}
+        onTakeBack={takeBack}
+        onOpen={onOpen}
+      />
+    );
+  };
   return (
     <SessionLinksContext.Provider value={find}>
       <ChatColumn
         {...stopped}
-        errors={failed === null ? stopped.errors : [...stopped.errors, `Couldn't start it again: ${failed}`]}
+        errors={[...stopped.errors, ...problems]}
+        did={did}
         // Nothing wakes one that stopped, so its turn says how it ended, and starting it again comes first.
         rest={stopped.ended ? undefined : rest}
         under={
@@ -95,6 +140,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
             waits={waits}
             stopped={stopped.ended ? undefined : again}
             messages={stopped.ended ? [] : chat.messages}
+            decided={decidedIn(groupTurns(chat.messages).at(-1)?.rest ?? [], own).length > 0}
             keys={chat.visible}
             onNeedsYou={onNeedsYou}
           />

@@ -15,6 +15,7 @@ import {
   sayMsgOf,
   startedMsgOf,
   surfaceReplyMsgOf,
+  unsayMsgOf,
 } from "../protocol.js";
 import { SESSION_CAPS } from "./caps.js";
 import type { SessionHub, SessionServerMsg } from "./hub.js";
@@ -58,6 +59,15 @@ function takesAnswer(hub: SessionHub, data: unknown): boolean {
   return [feed, coordinated, proposed, started].some((msg) => msg !== null);
 }
 
+/** Has MoonVane say what main sends, or take back what it said; false for anything else. */
+function speaks(hub: SessionHub, data: unknown): boolean {
+  const say = sayMsgOf(data);
+  if (say) hub.say(say);
+  const unsay = unsayMsgOf(data);
+  if (unsay) hub.unsay(unsay);
+  return say !== null || unsay !== null;
+}
+
 /** Attaches one Electron renderer window tab to `hub` over a transferred `MessagePort`. */
 export function connectTab(hub: SessionHub, port: TabPort): void {
   const client: SessionClient<SessionServerMsg> = { send: (msg) => port.postMessage(JSON.stringify(msg)) };
@@ -88,7 +98,7 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 /**
  * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
  * and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `CoordinatedMsg`,
- * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg` and `plan` messages.
+ * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg` and `plan` messages.
  */
 export function connectHostPort(
   hub: SessionHub,
@@ -124,11 +134,7 @@ export function connectHostPort(
       return;
     }
     if (takesAnswer(hub, e.data)) return;
-    const say = sayMsgOf(e.data);
-    if (say) {
-      hub.say(say.text, say.by);
-      return;
-    }
+    if (speaks(hub, e.data)) return;
     if (isPlan(e.data)) {
       on.plan();
       return;
