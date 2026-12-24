@@ -417,10 +417,11 @@ every session in that folder you aren't looking at, and `Sessions.noteSinceLooke
 
 **What a coordinator decided since you looked.** `Looked` also tells `Sessions.noteLookedAt` when you looked at a
 session, or at MoonVane's quit at the one still shown. For a coordinator `open-sessions.json` keeps that time, and
-`Sessions.countDecided` counts the decisions `Words` has after it (`Words.decidedSince`), when a tool call of a
-coordinator's is answered and on each change of the list. The count and the time of the last one are `decided` on the
-list, which only Needs you's quiet row reads (`src/renderer/needs-you/Quiet.tsx`): `Alerts` never sees it. Look shows the
-session and scrolls to the last element in it with `data-decided` (`scrollToDecided` in `src/renderer/window/focus.ts`).
+`Sessions.countDecided` counts the decisions `Words` has after it that you didn't take back (`Words.decidedSince`), when a tool call of a
+coordinator's is answered and on each change of the list or of the words. The count and the time of the last one are `decided` on the
+list, for Needs you's quiet row (`src/renderer/needs-you/Quiet.tsx`) and the coordinator's own chat: `Alerts` never reads it. Look shows the
+session, whose chat marks the newest turn that holds a decision it counts with `data-look`, on its folded row
+too. `scrollToDecided` in `src/renderer/window/focus.ts` presses that row when it is folded and scrolls to the turn's list.
 
 **Would conflict.** Each time a session ends a turn, and when one joins or leaves a repository, `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
 of its repository that has a writable session as a tree and asks git, pair by pair, whether they would merge
