@@ -33,6 +33,7 @@ import {
 import { Diffs, rowAt, useDiffs } from "../review/Diffs.js";
 import { type FileComments, Quote, SuggestedChange } from "../review/Drafts.js";
 import { useFileFilter } from "../review/FileFilter.js";
+import { articleOf } from "../review/file-at.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { ReviewBody } from "../review/panels.js";
 import { selectionKeys } from "../review/ReviewView.js";
@@ -100,7 +101,8 @@ const askAlone = (box: ReactNode, tab: string, files: number, state: string) =>
 const SUGGESTED_NOTE = "the author can apply it in Azure DevOps";
 
 /** Azure DevOps counts a removed line in the target branch's file, and between two pushes it is an earlier push's. */
-const isLost = (spot: Spot | null, range: PushRange | null) => spot?.removed === true && (range?.from ?? 0) > 0;
+const isLost = (spot: { removed?: boolean } | null, range: PushRange | null) =>
+  spot?.removed === true && (range?.from ?? 0) > 0;
 /** Why such a line takes no comment. */
 const REMOVED_BETWEEN =
   "This line was removed between two pushes, so Azure DevOps would put the comment somewhere else. Comment on a line beside it, or show all changes first.";
@@ -365,6 +367,13 @@ function useLoad<T>(load: () => Promise<T>, key: string): Loading<T> & { key: st
   return loaded;
 }
 
+/** The pushes the diff on screen is of: `range`, or the ones before it while that one is still being read. */
+function useShownRange(range: PushRange | null, stale: boolean): PushRange | null {
+  const last = useRef(range);
+  if (!stale) last.current = range;
+  return last.current;
+}
+
 /**
  * A teammate's pull request in the review view (plan M3 R4b, T1, T2): its latest iteration's files and diff, read-only,
  * with teammates' threads, and your own draft comments on its lines that only you see until they are posted.
@@ -537,6 +546,8 @@ export function PullReview({
   const loaded = useLoad(() => diff({ organization, repositoryId, id }, ...rangeArgs(range)), diffKey);
   // Until the diff asked for is read, Files shows the one before, which may be of other pushes.
   const stale = loaded.key !== diffKey;
+  // What threads and drafts on removed lines go by (`isLost`).
+  const shownRange = useShownRange(range, stale);
   const [reads, setReads] = useState(0);
   const pushesKey = `${key}@${head} ${reads}`;
   const pushes = useLoad(() => iterations({ organization, repositoryId, id }), pushesKey);
@@ -581,9 +592,9 @@ export function PullReview({
   const checks = useChecks(key, setDraftError);
   useEffect(() => {
     if (tab !== "files" || jumping === null) return;
-    if (!goToDraft(root.current, jumping, diffs)) root.current?.focus({ preventScroll: true });
+    if (!goToDraft(root.current, jumping, diffs, shownRange)) root.current?.focus({ preventScroll: true });
     setJumping(null);
-  }, [tab, jumping, diffs]);
+  }, [tab, jumping, diffs, shownRange]);
   const openPushes = (r: PushRange | null) => {
     setRange(r);
     reading.narrow(null);
@@ -619,7 +630,7 @@ export function PullReview({
   // Only the files shown count: a chapter's files alone after Read this chapter, so what the others hold goes above.
   const shown = shownSpots(listed, isFolded);
   const underOf = (t: PullThread) => {
-    const at = threadSpot(t);
+    const at = isLost(t, shownRange) ? null : threadSpot(t);
     return at === null ? undefined : shown.get(at);
   };
   // Until the diff is read, nobody knows which threads go under a line: none shows, rather than all above then moving.
@@ -629,6 +640,7 @@ export function PullReview({
   const inlineDraft = (d: PullDraft) =>
     d.thread === undefined &&
     d.head === head &&
+    !isLost(d, shownRange) &&
     shown.get(spotKey(d.path, lastLine(d), d.removed)) === spotKey(d.path, lastLine(d), d.removed);
   // A reply shows in its thread; one whose thread isn't shown (deleted in Azure DevOps, or the threads couldn't be
   // read) waits above the files, and Post leaves it out rather than fail on it.
@@ -692,7 +704,7 @@ export function PullReview({
     ),
     ...suggestions.placed.map((c) => ({ kind: "suggestion" as const, path: c.path, line: c.line, removed: false })),
     ...drafts.filter((d) => d.thread === undefined && d.head === head).map((d) => ({ ...d, kind: "draft" as const })),
-  ];
+  ].filter((n) => !isLost(n, shownRange));
   const commentActs = {
     onWrite: setWriting,
     onAdd: (d: DraftComment) => {
@@ -1008,6 +1020,7 @@ export function PullReview({
           threads={all}
           drafts={drafts}
           files={files}
+          isLost={(t) => isLost(t, shownRange)}
           pushes={readyOr(pushes, [])}
           pushRead={(r) => pushRead({ organization, repositoryId, id }, r)}
           onReplyWith={(t, text) => repliesOf(t).onAdd(text)}
@@ -1451,20 +1464,22 @@ function goToDraft(
   root: HTMLElement | null,
   to: PostComment | PostSettle,
   { go, pane }: ReturnType<typeof useDiffs>,
+  range: PushRange | null,
 ): boolean {
   const thread = to.thread === undefined ? undefined : threadCard(root, to.thread);
   if (thread || !("path" in to)) {
     thread?.scrollIntoView?.({ block: "center" });
     return false;
   }
-  const at = { path: to.path, line: lastLine(to), removed: to.removed };
+  const at = { path: to.path, line: isLost(to, range) ? null : lastLine(to), removed: to.removed };
   // A comment whose line isn't drawn (its file viewed, or outside the chapter or pushes shown) waits in Your other
   // drafts; a thread not under a shown line is drawn above the files, so the lookup above finds it there.
   const other = root?.querySelector<HTMLElement>('[aria-label="Your other drafts"]');
   if (!other || rowAt(pane.current, at)) return go(at);
-  const drawn = go({ path: to.path, line: null });
   other.scrollIntoView?.({ block: "start" });
-  return drawn;
+  const file = articleOf(pane.current, to.path);
+  file?.focus({ preventScroll: true });
+  return file !== undefined;
 }
 
 /** Where the focus is on Files, which picks the keys the foot lists (board V-PR, RX6). */
