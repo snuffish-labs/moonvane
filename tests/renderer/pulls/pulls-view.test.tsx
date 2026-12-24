@@ -3967,6 +3967,19 @@ describe("the pull request inbox", () => {
     expect(screen.getByText("Your review: 1 comment drafted")).toBeTruthy();
   });
 
+  it("closes a line's right-click menu on Escape, and stays in the review", async () => {
+    view(synced([pull(5, "waiting")]), undefined, undefined, () => Promise.resolve([changed]));
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    const file = await screen.findByRole("article", { name: "src/pay.ts" });
+    const code = [...file.querySelectorAll("code.kd-diff-code")].find(
+      (c) => c.textContent === "retry(() => pay(card))",
+    );
+    fireEvent.contextMenu(code as Element, { button: 2, clientX: 10, clientY: 10 });
+    fireEvent.keyDown(await screen.findByRole("menu", { name: "src/pay.ts · line 3" }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(screen.getByRole("region", { name: "Review !5" })).toBeTruthy();
+  });
+
   it("drops the comment being written on Escape, and stays in the review", async () => {
     render(
       <PullsView
