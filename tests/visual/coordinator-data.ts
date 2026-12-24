@@ -10,6 +10,8 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { Decided } from "../../src/shared/decided.js";
+import { ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE } from "../../src/shared/facts.js";
+import { FOUND_CONFLICT } from "../../src/shared/forecast.js";
 import type { LandingRow, Why } from "../../src/shared/landing.js";
 import type { Rules } from "../../src/shared/rules.js";
 import type { BridgeData } from "./bridge.js";
@@ -203,7 +205,7 @@ function conversation(wakes: readonly Wake[]): UIMessage[] {
       const id = `wake-${wake.at}`;
       const turn = { startedAt: wake.at, endedAt: wake.at + MINUTE / 3, end: "done" as const };
       return [
-        asked(id, text, turn, { who: "moonvane", label: "wake", wake }),
+        asked(id, text, turn, { who: "moonvane", label: "wake", wake: { ...wake, sent: wake.at } }),
         {
           ...{ id: `${id}-answer`, role: "assistant" },
           parts: [
@@ -394,24 +396,37 @@ function wakeAt(at: number, number: string, what: string, answer: string): Wake 
 
 const clock = (at: number) => new Date(at).toLocaleTimeString("sv-SE", { timeStyle: "short" });
 
+/** The boards draw no wake for your answer at 09:34 nor for your reply at 12:44, so a later wake tells both. */
+const ANSWERED = `09:34 [#4211 Date filter](session:9f2c41d7) ${GOT_ANSWER}: “Should the end date be included?” “Include it”`;
+const REPLIED = `12:44 [#4215 Report export](session:3b60ae15) ${GOT_MESSAGE}: “Yes, add it. Pin the version.”`;
+const ASKED = `12:40 [#4215 Report export](session:3b60ae15) ${ENDED_ASKING}: “The PDF library is not in the project. Should I add it?”.`;
+
+const after = (fact: string, wake: Wake): Wake => ({ ...wake, text: `${fact}\n${wake.text}` });
+
 /** The day's wakes until noon, as the boards of a coordinator that stopped fold them. */
 const MORNING: readonly Wake[] = [
   { ...WAKES.ended, answer: "Three sessions were working. Nothing needed you." },
   { ...WAKES.card, answer: "#4211 waited for your answer." },
   {
-    ...wakeAt(
-      clockAt(11, 48),
-      "#4220",
-      " reported that it is done",
-      "One was ready for you to review and two were working.",
+    ...after(
+      ANSWERED,
+      wakeAt(
+        clockAt(11, 48),
+        "#4220",
+        " reported that it is done",
+        "One was ready for you to review and two were working.",
+      ),
     ),
     decided: ["branch", "lockfile"],
   },
-  wakeAt(clockAt(12, 40), "#4215", " ended a turn with a question", "#4215 asked something I may not answer."),
+  {
+    ...wakeAt(clockAt(12, 40), "#4215", " ended a turn with a question", "#4215 asked something I may not answer."),
+    text: ASKED,
+  },
 ];
 
 const OVERLOADED = "API Error: 529 overloaded_error";
-const TOOK_UP = wakeAt(clockAt(13, 2), "#4215", " took up your reply", OVERLOADED);
+const TOOK_UP = { ...wakeAt(clockAt(13, 2), "#4215", " took up your reply", OVERLOADED), text: REPLIED };
 
 /** The coordinator's conversation to 13:02, when its request failed for the third time. */
 function untilItStopped(): UIMessage[] {
@@ -499,7 +514,7 @@ function untilItEnded(): UIMessage[] {
     asked("yes", "Yes, add it. Pin the version.", done(clockAt(12, 44), 38)),
     answer("pinned", "The PDF library is added and pinned.", 5, 5),
     asked("rebase", "Rebase on lanes/4220-upgrade before you go on. #4220 goes first.", last, {
-      ...{ who: "coordinator", label: "your answer at 13:22" },
+      ...{ who: "coordinator", label: "your answer", answered: clockAt(13, 22) },
     }),
     {
       ...{ id: "rebasing", role: "assistant" },
@@ -513,6 +528,101 @@ function untilItEnded(): UIMessage[] {
       ],
     },
   ];
+}
+
+/** The merge forecast found at 13:20 what #4215 and #4220 changed in the same lines, after you started the coordinator again. */
+const CONFLICT: Wake = {
+  ...{ at: clockAt(13, 20), headline: FOUND_CONFLICT, more: 0 },
+  text: "13:20 [#4215 Report export](session:3b60ae15) and [#4220 Dependency upgrade](session:c81d07f2) would conflict if both were merged now, in “package.json”",
+  answer: "",
+};
+
+/** The coordinator's conversation to then, with `later` wakes after it. */
+function withConflict(...later: Wake[]): UIMessage[] {
+  const again = { at: clockAt(13, 6), error: OVERLOADED, tries: 3 };
+  const by = { who: "moonvane", label: "wake", wake: wakeOf(CONFLICT), again };
+  const [found, answer, ...rest] = conversation([CONFLICT, ...later]).slice(2);
+  if (!found || !answer) return untilItStopped();
+  const first = { answeredAt: clockAt(13, 22), word: "0a1b2c3d", answer: "#4220 first, #4215 rebases" };
+  const parts: UIMessage["parts"] = [
+    { type: "text", content: "#4215 and #4220 would conflict. Which gives way?" },
+    ...did("ask", "mcp__moonvane-coordinator__ask_user", {}, JSON.stringify(first)),
+    { type: "text", content: "Told #4215 to rebase on #4220's branch." },
+  ];
+  return [
+    ...untilItStopped(),
+    { ...found, metadata: { ...found.metadata, [SAID_FLAG]: by } },
+    { ...answer, parts },
+    ...rest,
+  ];
+}
+
+/** What it asks you about that. */
+const manifest: QuestionCard = {
+  ...{ id: "manifest", kind: "question", coordinator: true },
+  questions: [
+    {
+      ...{ question: "Both changed the manifest. Which one rebases on the other?", header: "Manifest" },
+      multiSelect: false,
+      options: [
+        {
+          label: "#4220 first, #4215 rebases",
+          description: "The upgrade lands as it is. #4215 adds its PDF library on top.",
+        },
+        { label: "#4215 first, #4220 rebases", description: "#4220 runs its upgrade again over the new library." },
+        { label: "Leave both", description: "Neither changes. You sort it out when they land." },
+      ],
+    },
+  ],
+};
+
+/** The coordinator asks which of the two gives way (board CO-conflict). #4215 starts to work once the page has it say so. */
+export function asksWhichFirst(): BridgeData {
+  const before = briefedSessions();
+  const clash = (session: string) => ({ wouldConflict: [{ session, files: ["package.json"] }] });
+  // It waits in the middle of that turn, so without the turn's end and its answer.
+  const wake = withConflict()
+    .slice(-2, -1)
+    .map((m) => ({ ...m, metadata: { ...m.metadata, [TURN_FLAG]: { startedAt: CONFLICT.at } } }));
+  const asking: UIMessage = {
+    ...{ id: "which-first", role: "assistant" },
+    parts: [
+      {
+        type: "text",
+        content: `#4215 and #4220 would conflict. Which gives way?
+
+#4215 added the PDF library to the manifest, and #4220's upgrade changed the same lines. You gave an order for #4211, and none for these two. Both keep working until you answer.`,
+      },
+      {
+        ...{ type: "tool-call", id: "ask", name: "mcp__moonvane-coordinator__ask_user", arguments: "" },
+        ...{ input: {}, state: "input-complete" },
+      },
+    ],
+  };
+  return {
+    ...before,
+    sessions: changed(before, {
+      "2": { tokens: 52_000, wakes: 17 },
+      "3": { task: "Writing tests", turns: 6, sinceLooked: { added: 84, removed: 31, turns: 3, at: now } },
+      "4": {
+        ...{ task: "Adding the PDF library", turns: 11, ...clash("5") },
+        sinceLooked: { added: 164, removed: 14, turns: 8, at: now },
+      },
+      "5": { ...upgradeDone, ...clash("4") },
+    }),
+    waiting: [{ sessionId: "2", card: manifest, since: CONFLICT.at }],
+    said: {
+      ...before.said,
+      "2": [
+        {
+          ...{ ...loginHello, ...coordinatorHello(63), busy: true, cards: [manifest] },
+          messages: [...untilItStopped(), ...wake, asking],
+        },
+      ],
+      "4": [restingHello("4", 63)],
+      "5": [restingHello("5", 63)],
+    },
+  };
 }
 
 /** #4215's process ended at 13:45, which woke the coordinator (boards CO-session-stopped and CO-session-ended). */
@@ -529,12 +639,6 @@ export function sessionStopped(): BridgeData {
 - [#4211 Date filter](session:9f2c41d7) is done. Tests ran after the last edit, 321 passed.
   ↑ 3 commits not pushed`,
   );
-  const conflict: Wake = {
-    ...{ at: clockAt(13, 20), headline: "the merge forecast found a conflict", more: 0 },
-    ...{ text: "13:20 #4215 and #4220 would conflict in package.json.", answer: "#4215 and #4220 would conflict." },
-  };
-  const again = { at: clockAt(13, 6), error: OVERLOADED, tries: 3 };
-  const later = conversation([conflict, stopped]).slice(2);
   return {
     ...before,
     sessions: changed(before, {
@@ -554,20 +658,7 @@ export function sessionStopped(): BridgeData {
       "2": [
         {
           ...{ ...loginHello, ...coordinatorHello(71) },
-          messages: [
-            ...untilItStopped(),
-            ...later.map((m, i) =>
-              i === 0
-                ? {
-                    ...m,
-                    metadata: {
-                      ...m.metadata,
-                      [SAID_FLAG]: { who: "moonvane", label: "wake", wake: wakeOf(conflict), again },
-                    },
-                  }
-                : m,
-            ),
-          ],
+          messages: withConflict(stopped),
         },
       ],
       "3": [restingHello("3", 71)],
@@ -577,7 +668,7 @@ export function sessionStopped(): BridgeData {
   };
 }
 
-const wakeOf = ({ at, headline, more }: Wake) => ({ at, headline, more });
+const wakeOf = ({ at, headline, more }: Wake) => ({ at, headline, more, sent: at });
 
 /** The coordinator told #4215 at 10:50 to build on #4211's branch, under your word, and #4215 asks now (board CO-session-asked). */
 export function toldUnderWord(): BridgeData {
@@ -717,7 +808,7 @@ const EARLIER: Earlier[] = [
   },
   {
     words: "Rebase on lanes/4220-upgrade before you go on. #4220 goes first.",
-    ...{ by: { who: "coordinator", label: "your answer at 13:22" }, answer: "" },
+    ...{ by: { who: "coordinator", label: "your answer", answered: clockAt(13, 22) }, answer: "" },
     ...{ steps: 8, files: 7, minutes: 1, at: clockAt(13, 22) },
   },
   {
@@ -829,16 +920,19 @@ export function decidedAlone(decided: readonly Decided[] = DECIDED): BridgeData 
   const before = briefedSessions();
   const own = "5e0a94b1";
   const done: Wake = {
-    ...wakeAt(
-      clockAt(11, 48),
-      "#4220",
-      " reported that it is done",
-      `One is ready for you to review and two are working. Nothing waits for you.
+    ...after(
+      ANSWERED,
+      wakeAt(
+        clockAt(11, 48),
+        "#4220",
+        " reported that it is done",
+        `One is ready for you to review and two are working. Nothing waits for you.
 
 - [#4220 Dependency upgrade](session:c81d07f2) is done. Tests ran after the last edit, 318 passed.
   ↑ 2 commits not pushed
 - [#4211 Date filter](session:9f2c41d7) is writing tests. You answered its question at 09:34.
 - [#4215 Report export](session:3b60ae15) builds on #4211's branch.`,
+      ),
     ),
     decided: decided.map((d) => d.id),
   };
@@ -1040,7 +1134,9 @@ export function allFourDone(): BridgeData {
   const [five, week] = used.rateLimits;
   const usage = { ...used, rateLimits: [five, { ...week, utilization: 38 }] };
   const context = { cwd: WEB, forkOf: null, sessionId: null };
-  const row = (session: string, branch: string, why: Why): LandingRow => ({ session, branch, why });
+  const row = (session: string, branch: string, why: Why): LandingRow => ({
+    ...{ session, branch, tip: `${session}0ff1ce`, why },
+  });
   return {
     ...before,
     decided: {
@@ -1053,7 +1149,7 @@ export function allFourDone(): BridgeData {
     },
     landing: {
       "2": {
-        ...{ onto: "main", yours: false },
+        ...{ onto: "main", to: "https://dev.azure.com/shop/shop/_git/shop-web", pulls: true, yours: false },
         rows: [
           row("5", "lanes/4220-upgrades", { is: "clean", after: [] }),
           row("3", "lanes/4211-date-filter", { is: "clean", after: ["5"] }),
@@ -1081,5 +1177,26 @@ export function allFourDone(): BridgeData {
         },
       ],
     },
+  };
+}
+
+/** The same once you pressed Push in this order at 09:14 (board CO-landed). */
+export function allFourLanded(): BridgeData {
+  const done = allFourDone();
+  const order = done.landing?.["2"];
+  if (!order) throw new Error("The four have no order");
+  const landed = (row: LandingRow, i: number): LandingRow => {
+    const at = clockAt(9, 14) + i;
+    return { ...row, pushed: { at }, pull: { open: true, at } };
+  };
+  const isPushed = (s: SessionInfo): SessionInfo => ({
+    ...s,
+    ...(s.branch && { branch: { ...s.branch, pushed: true } }),
+    ...{ workLeft: { commits: 0, files: 0 }, pullOpen: true },
+  });
+  return {
+    ...done,
+    landing: { "2": { ...order, rows: order.rows.map(landed) } },
+    sessions: done.sessions.map((s) => (s.startedBy === "2" ? isPushed(s) : s)),
   };
 }

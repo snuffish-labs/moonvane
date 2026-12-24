@@ -123,6 +123,7 @@ const bridge: MoonVaneBridge = {
         onError,
       }),
     move: (id, session, by) => ipcRenderer.invoke("coordinator:move", { id, session, by }),
+    push: (id, shown) => ipcRenderer.invoke("coordinator:push", { id, shown }),
   },
   notes: {
     on: (id, fn, onError) =>

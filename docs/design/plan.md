@@ -1474,7 +1474,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
   `CO-session-asked`
   ([#1342](https://github.com/snuffish-labs/moonvane/issues/1342)).
 
-- **CO9.** It asks you when two sessions would conflict, boards `CO-conflict` and `CO-session-ended`
+- ✓ **CO9.** It asks you when two sessions would conflict, boards `CO-conflict` and `CO-session-ended`
   ([#1343](https://github.com/snuffish-labs/moonvane/issues/1343)).
 
 - **CO10.** Limits MoonVane holds for it, boards `CO-limit` and `CO-limit-raised`
@@ -1489,7 +1489,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - ✓ **CO13.** Notes it keeps for a repository, board `CO-notes`
   ([#1347](https://github.com/snuffish-labs/moonvane/issues/1347)).
 
-- **CO14.** Landing: the order to push in, and the push, boards `CO-landing`, `CO-landed` and `CO-done`
+- ✓ **CO14.** Landing: the order to push in, and the push, boards `CO-landing`, `CO-landed` and `CO-done`
   ([#1348](https://github.com/snuffish-labs/moonvane/issues/1348)).
 
 - **CO15.** A coordinator on two repositories, board `CO-two`

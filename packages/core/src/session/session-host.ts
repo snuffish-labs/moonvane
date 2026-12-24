@@ -622,7 +622,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   // One for each agent: an MCP server serves one connection.
   const featureFor = (): Feature =>
     args.coordinator
-      ? coordinatorFeature(hub.coordinatorCalls, cwd)
+      ? coordinatorFeature(hub.coordinatorCalls, hub.cards, cwd)
       : buildCombinedFeature(
           createSurfaceFeature(hub.surfaces.broker, {
             ...(kit?.prompt ? { extraPrompt: kit.prompt } : {}),

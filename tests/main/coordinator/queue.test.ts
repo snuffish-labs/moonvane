@@ -10,6 +10,7 @@ import type { MainMsg } from "@moonvane/core/protocol";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
 import { Landings } from "../../../src/main/coordinator/landing.js";
+import { landingPulls } from "../../../src/main/coordinator/landing-pulls.js";
 import { Notes } from "../../../src/main/coordinator/notes.js";
 import { WAKE_MS, Wakes } from "../../../src/main/coordinator/wakes.js";
 import { Words } from "../../../src/main/coordinator/words.js";
@@ -329,8 +330,12 @@ it("has nothing to mark done, write to or show in Landing before it starts", asy
   expect(() => c.sessions.markDone(id, true)).toThrow("It hasn't started");
   await expect(c.sessions.ensureRunning(id)).rejects.toThrow("waits in the queue");
   expect(c.sessions.send(id, { type: "say", text: "Hi", by: { who: "moonvane", label: "wake" } })).toBe(false);
+  // Without a remote, nothing is asked of it.
+  const devOps = (): never => expect.unreachable("Azure DevOps was asked");
   const landings = new Landings({
-    ...{ sessions: () => c.sessions, file: join(root, "landing.json"), changed: () => undefined, failed: c.failed },
+    ...{ sessions: () => c.sessions, file: join(root, "landing.json"), landed: join(root, "landed.json") },
+    ...{ changed: () => undefined, failed: c.failed, pushed: () => undefined, pullOpen: () => undefined },
+    ...{ nameOf: (id) => id, cardWaits: () => false, pulls: landingPulls(devOps), brief: async () => "" },
   });
   expect((await landings.of(c.id)).rows.map((r) => r.session)).toEqual(["a", "b", "c"].map((name) => c.named(name).id));
   expect(c.failed).not.toHaveBeenCalled();

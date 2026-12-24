@@ -8,7 +8,7 @@ import type { Decided as Decision, Since, TakenBack } from "../../shared/decided
 import { shortName } from "../../shared/session-name.js";
 import { Button } from "../../ui/components/Button.js";
 import { useSingleKey } from "../chat/answer-key.js";
-import { wordLine } from "../chat/said.js";
+import { answerLine, wordLine } from "../chat/said.js";
 import { decisionsIn } from "../chat/turn-steps.js";
 import { clockTime } from "../clock.js";
 import { counted, nameOf } from "../window/sessions.js";
@@ -81,7 +81,9 @@ function Row({ one, keyed, onTakeBack }: { one: Decision; keyed: boolean; onTake
       <span className="kd-decided-at">{clockTime(one.at, now)}</span>
       <div>
         <p>{one.back ? <del>{one.summary}</del> : one.summary}</p>
-        <p className="kd-lines-meta">{wordLine(one.word, one.rule === true)}</p>
+        <p className="kd-lines-meta">
+          {one.answered === undefined ? wordLine(one.word, one.rule === true) : answerLine(one.word, one.answered, now)}
+        </p>
       </div>
       {one.back ? (
         <span className="kd-decided-at">Taken back {clockTime(one.back.at, now)}</span>

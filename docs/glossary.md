@@ -30,7 +30,7 @@ do.
 | History | The view of past sessions (⌘Y), to search, reopen or continue them. |
 | Iteration | One push to a pull request, as Azure DevOps counts them. The Iterations tab compares two. |
 | MoonVane | The desktop app. It runs every session and owns the chat, the cards and the window ([decision 0002](decisions/0002-kladler-orchestrates.md)). |
-| Landing | A coordinator's tab with its sessions in the order to push them in, and why each stands there. Git works the order out, and you can change it ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). |
+| Landing | A coordinator's tab with its sessions in the order to push them in, and why each stands there. Git works the order out, and you can change it ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). Its button pushes them and opens their draft pull requests in Azure DevOps ([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)). |
 | Leader | Space in normal mode: it opens a panel of the keys that can follow it. |
 | Looked at | A session is looked at while the focused window shows it. Its row counts what changed since you last did ([decision 0066](decisions/0066-looked-at-a-session.md)). |
 | Merge forecast | Whether a session's folder would merge with another session's, or with the branch it lands on as last fetched, if merged now, asked of git at each turn's end. A row says "Would conflict with" when not ([decision 0068](decisions/0068-forecast-merges-between-sessions.md)). |
@@ -78,7 +78,7 @@ do.
 | Surface kit | A project's own surface tokens, macros and templates, in its `.moonvane/surfaces/` ([DSL surfaces](reference/dsl-surfaces.md)). |
 | Tile | One group of content in a surface, on its own tone and without an edge. A tile never holds a tile ([decision 0057](decisions/0057-surfaces-in-tiles.md)). |
 | Turn | One message of yours and everything Claude does until the next one, with how it ended: done, stopped or an error. |
-| Word | Something you typed to a coordinator that it may act under, quoted from your own message. MoonVane checks the quote, and the word ends with the work ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
+| Word | Something you typed to a coordinator that it may act under, quoted from your own message. MoonVane checks the quote, and the word ends with the work ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). Your answer to a question the coordinator asks you itself is one too ([decision 0086](decisions/0086-a-coordinator-asks-and-your-answer-is-a-word.md)). |
 | Works in | The strip over a coordinator, in the plan strip's place: its folder, branch, remote and how many worktrees its sessions have. |
 | Wake | A message MoonVane sends a coordinator by itself, with what happened in the sessions it started. Besides a message of yours it is the only thing that gives a coordinator a turn ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). |
 | Workspace | One row of the sidebar: a layout of panes, side by side or one above the other, each a stack of session tabs. One session alone is a workspace too. Kept across launches ([decision 0026](decisions/0026-workspaces.md)). |

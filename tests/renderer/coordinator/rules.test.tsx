@@ -78,6 +78,7 @@ describe("a coordinator's Rules", () => {
         word("b", { used: 1 }),
         word("c", { used: 3 }),
         word("d", { used: 1, takenBack: true, saidAt: YESTERDAY }),
+        word("e", { answer: true }),
       ],
       standing: [],
     });
@@ -86,6 +87,7 @@ describe("a coordinator's Rules", () => {
       `“do b”from your message at ${clockTime(EIGHT, NOW)}used once`,
       `“do c”from your message at ${clockTime(EIGHT, NOW)}used 3 times`,
       `“do d”from your message at ${clockTime(YESTERDAY, NOW)}taken back`,
+      `“do e”from your answer at ${clockTime(EIGHT, NOW)}not used yet`,
     ]);
   });
 

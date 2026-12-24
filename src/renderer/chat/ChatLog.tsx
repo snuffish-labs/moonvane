@@ -18,11 +18,12 @@ import { ProposedSessions } from "./Proposal.js";
 import { type Stopped, StoppedBand } from "./Stopped.js";
 import { saidBy } from "./said.js";
 import { TurnState, type TurnWords } from "./TurnState.js";
+import { thenYou } from "./then.js";
 import {
   elapsed,
   groupTurns,
+  leadLine,
   nowDoing,
-  proposalLine,
   type ToolResults,
   type Turn,
   toolResults,
@@ -245,7 +246,7 @@ export function ChatLog(props: ChatLogProps) {
   const lookOf = (t: Turn) => (t === look ? "" : undefined);
   const row = (t: Turn) => {
     const isRunning = working && t === live;
-    const result = turnResult(t) ?? proposalLine(t);
+    const result = turnResult(t) ?? leadLine(t);
     const claudes = t.rest.filter((m) => !isYours(m));
     const did = props.did?.(t, t === newest) ?? null;
     return (
@@ -301,7 +302,7 @@ export function ChatLog(props: ChatLogProps) {
   return (
     <>
       <div ref={place.log} className="kd-chat" tabIndex={-1} aria-live="polite" onScroll={place.onScroll}>
-        {turns.map((t) => {
+        {turns.map((t, i) => {
           const stands = !folds(t) || folding.stands(t.user.id);
           return (
             <Fragment key={idOf(t)}>
@@ -311,6 +312,7 @@ export function ChatLog(props: ChatLogProps) {
                   surface={surfaces.get(t.user.id)}
                   again={againAfter(t)}
                   asks={props.asks === true}
+                  then={thenYou(t, turns.slice(i + 1), Date.now())}
                   open={stands}
                   look={t === look}
                   today={today}

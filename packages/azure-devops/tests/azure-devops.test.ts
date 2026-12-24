@@ -253,6 +253,40 @@ const firstReadsOf = (d: AzureDevOps) => {
 const aRead = { summary: "Adds a.", order: [] };
 
 describe("the Azure DevOps feature", () => {
+  it("opens a draft pull request with the sign-in there is, where it reaches, and reads yours again", async () => {
+    const posts: unknown[] = [];
+    let expired = false;
+    const answer = (path: string, init?: RequestInit) => {
+      const one = /\/pullRequests\/(\d+)/.exec(path);
+      if (one) return Response.json({ status: one[1] === "31" ? "active" : "completed" });
+      if (init?.method !== "POST") return Response.json({ value: [] });
+      posts.push(JSON.parse(String(init.body)));
+      return Response.json({ pullRequestId: 31, repository: { id: "r1" } });
+    };
+    const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (expired) return new Response("", { status: 401 });
+      return /\/pullrequests/i.test(String(url)) ? answer(String(url), init) : devOpsFetch(url, init);
+    }) as typeof fetch;
+    const { d, child } = await syncedWith([], fetcher);
+    expect([d.reaches("Shop"), d.reaches("elsewhere")]).toEqual([true, false]);
+    const asked = child.sent.length;
+    const ask = {
+      ...{ organization: "shop", project: "payments", repository: "web", source: "lanes/a", target: "main" },
+      ...{ title: "Date filter", description: "Include the end date." },
+    };
+    expect(await d.openDraft(ask)).toEqual({ organization: "shop", repositoryId: "r1", id: 31 });
+    expect(posts).toMatchObject([{ title: "Date filter", isDraft: true }]);
+    await vi.waitFor(() => expect(child.sent.length).toBeGreaterThan(asked));
+    const seen = { organization: "shop", repositoryId: "r1", id: 31 };
+    expect([await d.isOver(seen), await d.isOver({ ...seen, id: 30 })]).toEqual([false, true]);
+    // Once it ran out, asking still says so rather than leave the pull request out.
+    expired = true;
+    await expect(d.openDraft(ask)).rejects.toThrow("Azure DevOps refused the sign-in");
+    expect(d.reaches("shop")).toBe(true);
+    await d.signOut();
+    expect(d.reaches("shop")).toBe(false);
+  });
+
   it("says how far the first sync is, and keeps quiet about later ones", async () => {
     const { d, asked } = devOps();
     await d.signIn({ kind: "token", token: "good" });

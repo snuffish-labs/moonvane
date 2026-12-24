@@ -42,9 +42,12 @@ function setup(folders: Record<string, string>, more: Record<string, Partial<Ses
   );
   const rows = new Map<string, WouldConflict[]>();
   const failed = vi.fn();
+  /** What each session would conflict with, each time a forecast was over. */
+  const compared: Record<string, WouldConflict[]>[] = [];
   const forecasts = new Forecasts({
     sessions: () => sessions,
     note: (id, clashes) => void (clashes ? rows.set(id, clashes) : rows.delete(id)),
+    compared: () => void compared.push(Object.fromEntries(rows)),
     failed,
   });
   forecasts.track(sessions);
@@ -65,7 +68,7 @@ function setup(folders: Record<string, string>, more: Record<string, Partial<Ses
     sessions = [...sessions, { id, cwd, state: "running", startedAt: 0 }];
     forecasts.track(sessions);
   };
-  return { forecasts, failed, said, archive, change, start };
+  return { forecasts, failed, compared, said, archive, change, start };
 }
 
 describe("which sessions' work would conflict", () => {
@@ -91,6 +94,21 @@ describe("which sessions' work would conflict", () => {
     forecasts.turnEnded("1");
     await said({});
     expect(failed).not.toHaveBeenCalled();
+  });
+
+  it("says that it is over once every session has what it found, also when that is what it was", async () => {
+    const [, a, b] = repo("a", "b") as [string, string, string];
+    const { forecasts, compared } = setup({ "1": a, "2": b });
+    writeFileSync(join(a, "needs-you.ts"), "one\nA\nthree\n");
+    writeFileSync(join(b, "needs-you.ts"), "one\nB\nthree\n");
+    const both = {
+      "1": [{ session: "2", files: ["needs-you.ts"] }],
+      "2": [{ session: "1", files: ["needs-you.ts"] }],
+    };
+    forecasts.turnEnded("1");
+    await vi.waitFor(() => expect(compared).toEqual([both]), { timeout: 4000 });
+    forecasts.turnEnded("2");
+    await vi.waitFor(() => expect(compared).toEqual([both, both]), { timeout: 4000 });
   });
 
   it("leaves edits to different files and to different lines of one file alone", async () => {

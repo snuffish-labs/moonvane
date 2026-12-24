@@ -78,10 +78,16 @@ function noticeFor(card: Ask): CardNotice {
   return questionNotice(card);
 }
 
+/** The most of an answer a notification's button shows. */
+const ACTION_CHARS = 40;
+
 function questionNotice(card: Extract<Ask, { kind: "question" }>): CardNotice {
   const [first] = card.questions;
   if (!first) return { cardId: card.id, title: "Claude has a question", body: "", actions: [] };
-  const oneTap = card.questions.length === 1 && !first.multiSelect && first.options.length <= MAX_NOTICE_ACTIONS;
+  // A coordinator acts under the whole label, so nobody picks one they can't read to its end.
+  const isCut = card.coordinator && first.options.some((o) => o.label.length > ACTION_CHARS);
+  const oneTap =
+    card.questions.length === 1 && !first.multiSelect && first.options.length <= MAX_NOTICE_ACTIONS && !isCut;
   const body =
     card.questions.length > 1
       ? `${cut(first.question, 160)} (+${card.questions.length - 1} more)`
@@ -90,7 +96,7 @@ function questionNotice(card: Extract<Ask, { kind: "question" }>): CardNotice {
     cardId: card.id,
     title: first.header ? cut(first.header, 60) : "Claude has a question",
     body,
-    actions: oneTap ? first.options.map((o) => cut(o.label, 40)) : [],
+    actions: oneTap ? first.options.map((o) => cut(o.label, ACTION_CHARS)) : [],
   };
 }
 

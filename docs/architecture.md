@@ -58,7 +58,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
 
-- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/take-back.ts`, `src/main/coordinator/notes.ts` (`Notes`), `src/main/coordinator/landing.ts` (`Landings`), `src/main/coordinator/landing-order.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, take one back when you say so, and work out the order they land in. Keep the notes of a repository. [Sessions](#sessions)
+- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/take-back.ts`, `src/main/coordinator/notes.ts` (`Notes`), `src/main/coordinator/landing.ts` (`Landings`), `src/main/coordinator/landing-order.ts`, `src/main/coordinator/landing-push.ts`, `src/main/coordinator/landing-pulls.ts`, `src/main/coordinator/landed.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, take one back when you say so, work out the order they land in, and push them in it and open their pull requests when you press its button. Keep the notes of a repository. [Sessions](#sessions)
 
 - **Workspaces.** `src/shared/workspaces.ts`, `src/main/windows/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
 
@@ -247,6 +247,21 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
 - After a rewind the coordinator's host posts `rewound` with your messages that are still in the conversation, read from
   the stored one, since the chat holds only its newest part. The others go, with the words from them.
 
+**A question of a coordinator's own.** `ask_user` opens a question card in the coordinator's own host (`CardBroker.ask`),
+marked `coordinator`, and returns once you answered it
+([decision 0086](decisions/0086-a-coordinator-asks-and-your-answer-is-a-word.md)).
+
+- `Coordinators.heard` keeps each question card a coordinator's host posts. When that card closes with an answer,
+  `Words.answered` keeps the answer as a word, with the question it answers (`question`) and when you gave it.
+
+- The tool then asks main with the card's id alone. Main answers with the word's id, what you answered and when, once, and
+  only for a card of this coordinator's process that it saw you answer.
+
+- The message's `SaidBy` has `answered`, when you answered, in place of `word`. `list_words`, `rules()` and `decided()` say
+  of such a word that it is an answer.
+
+- An answer is in none of your messages, so `rewound` keeps only those you gave before the last message that is left.
+
 **Standing rules.** `Words` also keeps, by the repository's path (`repositoryIn`), the rules you type on a coordinator's Rules
 page ([decision 0079](decisions/0079-standing-rules-are-yours-alone.md)). `Coordinators.addRule` and `removeRule` run only for the
 window's `coordinator:add-rule` and `coordinator:remove-rule`: `CoordinateCall` has no such call.
@@ -325,7 +340,7 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
 `message_session` results name, so a turn you rewound takes its list with it.
 
 **Landing.** `Landings` (`src/main/coordinator/landing.ts`) keeps the order each coordinator's sessions land in
-([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)) and pushes nothing.
+([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)), and pushes them in it on your press.
 
 - `WorkLeft` calls `look` each time it has read the folders. A few quick commands say where every branch, the branch they
   land on and what isn't committed stand. Only when one of those moved, or a turn ended, does git work out the order again: one
@@ -336,6 +351,16 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
 
 - `landing.json` holds the order you set, as the sessions' links by the coordinator's link. The window reads the order over
   `coordinator:landing` and moves a session over `coordinator:move`. `landing-words.ts` in the renderer writes what a row says.
+
+- `Landings.push` is the only way to a push ([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)), and only the
+  window's `coordinator:push` calls it, with what stood on the page. It checks each session and works the order out again,
+  refuses when anything differs, then has `pushBranch` (`landing-push.ts`) push one commit after the other. `landed.json`
+  (`LandedFile`) keeps what went, where to and when. What `origin` has is read from its branches as last fetched.
+
+- `landing-pulls.ts` is its way to Azure DevOps. It tells whether `origin` is a repository there that your sign-in may reach,
+  which pull requests of yours are open, as the inbox has them, and opens a draft after the push. `briefIn` (`coordinator.ts`)
+  takes its description from the session's stored conversation. After each sync main calls `Landings.pullsChanged`, which asks
+  how those it opened ended, and notes on each session whether its pull request is open (`SessionInfo.pullOpen`).
 
 **Wakes.** `Wakes` (`src/main/coordinator/wakes.ts`) tells a coordinator what happened in the sessions it started
 ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and
@@ -358,6 +383,10 @@ Needs you, and each process that ended, and holds a fact for:
 - its process that ended, or Claude Code in it: the error, how many turns it had run, its branch and how many files aren't
   committed;
 
+- what the merge forecast found (`Wakes.compared`, after each one): a pair of its sessions once, one of them with a session
+  of yours, or with the branch it lands on, and the files. It is held when it is new or in other files, and dropped when it
+  is gone as the wake goes. No other fact pushes it out. The wake's `SaidBy` then has this fact in place of the first;
+
 - all its sessions being done, with everything committed and nothing running or waiting: how many branches aren't pushed. It is
   held once, after a session had work, and dropped when it no longer holds as the wake goes.
 
@@ -370,10 +399,13 @@ counts the turn ends a later one of the same session replaced, then the oldest o
 quit drops those not told, except what you took back. A new kind of fact is one more
 call of `Wakes`' `#note`.
 
-The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, and how many more there are.
+The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, how many more there are and when
+the wake was sent.
 `said.jsonl` keeps it, so the window reads when a coordinator was last woken, and by what, from the conversation, also
 after a restart. How often is `Sessions`' count of its `said` messages (`wakes`, in `open-sessions.json`), since the window
-has only the newest part of a long conversation. The end of a turn on a wake doesn't turn the Dock icon to done, unless you wrote into that turn.
+has only the newest part of a long conversation. What came of a turn for a session that waited for you, the window reads
+from the later wakes' text (`thenYou` in `src/renderer/chat/then.ts`): both sides take the words of those facts from
+`src/shared/facts.ts`. The end of a turn on a wake doesn't turn the Dock icon to done, unless you wrote into that turn.
 
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.
@@ -418,7 +450,7 @@ it as the user's own message would, but tells main of no `sent`
 Claude gets it under a line that names who wrote it, with `client_composed`, so nothing in it runs as a command or
 attaches a file. Core's `said.ts` keeps who wrote it by message id in `~/.moonvane/said.jsonl`, and `history.ts` reads
 that back when the session is opened again. Main sends five kinds: the briefs of a coordinator's sessions, a
-coordinator's wakes, what a coordinator writes to a session, whose `SaidBy` has your `word`, that such a message no longer
+coordinator's wakes, what a coordinator writes to a session, whose `SaidBy` has your `word` or when you `answered`, that such a message no longer
 stands, whose `SaidBy` has when you took it back (`takenBack`), and one message to a coordinator's session that you started
 again.
 
@@ -518,7 +550,7 @@ list for both rows, without the files Review calls generated
 its work lands on as last fetched (`landsOn`: the one `origin/HEAD` names, else origin's `main` or `master`, else a local one), unless
 its `HEAD` already holds that commit; the row then gets the branch and, when the newest commit to the first file
 there names one, the pull request. MoonVane doesn't fetch for this, and turns that end before a repository's forecast
-has started share that one. No ref, index or working file changes, and
+has started share that one. After each forecast `Forecasts` calls `Wakes.compared`, which tells the coordinators. No ref, index or working file changes, and
 nothing of it is saved.
 
 **How a done session was checked.** `DoneChecks` (`src/main/sessions/done-checks.ts`) reads a done session's transcript,
@@ -829,7 +861,8 @@ environment variables or arguments.
 Azure DevOps lives in its own package and process ([decision 0007](decisions/0007-features-are-packages.md)). Its code
 is in `packages/azure-devops`: main imports the package (`@moonvane/azure-devops`), and the window imports only
 `@moonvane/azure-devops/protocol` (types and browser-safe read helpers). Main, through its `AzureDevOps`, is the only process that writes to
-Azure DevOps, and only through the package's `post.ts` and the push in its `pull-clones.ts`.
+Azure DevOps, and only through the package's `post.ts`, `merge.ts`, `write.ts`, `open-pull.ts` and the push in its
+`pull-clones.ts`.
 
 Main holds one `AzureDevOps` (`azure-devops.ts`), which owns the sign-in, the sync process, the inbox, the
 operations on one pull request in it, Claude's reads of them and new comments on your own pull requests. Each
@@ -1030,6 +1063,11 @@ asks for a sync, so the inbox shows the new vote or head. A personal access toke
 **Merging.** `merge.ts` completes your own pull request ([decision 0061](decisions/0061-merge-from-the-list.md)). It
 reads the pull request first and sends nothing when the branch has a commit the window didn't show. It sends the merge
 once, then looks for up to ten seconds until Azure DevOps says how it went. The class asks for a sync afterwards.
+
+**Opening a pull request.** `open-pull.ts` opens a draft for a coordinator's session, only as you press Push in this order
+([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)). It first looks whether one is open from that branch into
+that target, and looks again when Azure DevOps gave no answer, so a second press never opens a second one. The class asks for a
+sync afterwards.
 
 **New comments on your pull requests.** After each good sync, the class reads the threads of your own pull requests
 and keeps the reviewers' comments you have seen in `pull-comments.json`; a pull request seen for the first time counts

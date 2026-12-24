@@ -1,0 +1,85 @@
+// What you did after a coordinator's turn about a session that waited for you, which its next wakes say. Pure.
+
+import {
+  A_SCREEN,
+  ENDED,
+  ENDED_ASKING,
+  GOT_ANSWER,
+  GOT_MESSAGE,
+  IS_DONE,
+  PUT_UP,
+  STOPPED,
+} from "../../shared/facts.js";
+import { clockTime } from "../clock.js";
+import { saidBy } from "./said.js";
+import type { Turn } from "./turn.js";
+import { textOf } from "./UserMessage.js";
+
+/** A fact of a wake that begins with a session's link: the day unless it was that of the wake, the time, and what of whom. */
+const FACT = /^(?:(\S+) )?(\d\d:\d\d) \[(?:\\.|[^\\\]])*\]\(session:(\w+)\) (.*)$/;
+
+interface Fact {
+  at: number;
+  session: string;
+  what: string;
+}
+
+function factsIn({ user }: Turn): Fact[] {
+  const sent = user ? saidBy(user)?.wake?.sent : undefined;
+  if (!user || sent === undefined) return [];
+  return textOf(user)
+    .split("\n")
+    .flatMap((line) => {
+      const [, day, time = "", session, what] = FACT.exec(line) ?? [];
+      if (session === undefined || what === undefined) return [];
+      const at = day === undefined ? new Date(sent) : new Date(`${day}T00:00`);
+      at.setHours(Number(time.slice(0, 2)), Number(time.slice(3)), 0, 0);
+      return [{ at: at.getTime(), session, what }];
+    });
+}
+
+/** `Include it` of `“Should the end date be included?” “Include it”`, and `allowed` as it is. */
+function pickedIn(answer: string): string {
+  const picks = [...answer.matchAll(/“[^”]*” “([^”]*)”/g)].map(([, pick]) => pick);
+  return picks.length > 0 ? picks.join(", ") : answer.replace(/[“”]/g, "");
+}
+
+/** `You answered at 09:34: Include it`, of a card or of a coordinator's own question. */
+export const answeredWords = (at: number, answer: string, now: number): string =>
+  `You answered at ${clockTime(at, now)}: ${answer}`;
+
+const begins = ({ what }: Fact, words: readonly string[]) => words.some((w) => what.startsWith(w));
+const isAsk = (fact: Fact) => begins(fact, [PUT_UP, ENDED_ASKING]);
+
+/**
+ * Whether `next` is what came of `ask`: what you did about it, or that the session went on without that, since what you
+ * answer or write to it afterwards is about something else.
+ */
+function settles(next: Fact, ask: Fact): boolean {
+  if (next.session !== ask.session) return false;
+  const over = [PUT_UP, STOPPED, ENDED, IS_DONE];
+  if (!begins(ask, [PUT_UP])) return begins(next, [GOT_MESSAGE, ...over]);
+  // A turn can end while its screen still waits for you, but not while a card does.
+  return begins(next, [GOT_ANSWER, ...(begins(ask, [`${PUT_UP} ${A_SCREEN}`]) ? [PUT_UP, STOPPED] : over)]);
+}
+
+/**
+ * What you did about the first session that still waited for you when `turn` began, as a later wake says it: `You
+ * answered at 09:34: Include it` for its card, `You replied at 12:44` for its question in the chat. Undefined until you
+ * did, and where the session went on or asked again before.
+ */
+export function thenYou(turn: Turn, later: readonly Turn[], now: number): string | undefined {
+  const told = factsIn(turn);
+  const ask = told.find((f, i) => isAsk(f) && !told.slice(i + 1).some((next) => settles(next, f)));
+  if (!ask) return undefined;
+  // Most were settled in the next wake, so the rest of the day isn't read for each.
+  let next: Fact | undefined;
+  for (const t of later) {
+    next = factsIn(t).find((f) => settles(f, ask));
+    if (next) break;
+  }
+  if (!next) return undefined;
+  if (begins(next, [GOT_MESSAGE])) return `You replied at ${clockTime(next.at, now)}`;
+  if (!begins(next, [GOT_ANSWER])) return undefined;
+  return answeredWords(next.at, pickedIn(next.what.slice(`${GOT_ANSWER}: `.length)), now);
+}

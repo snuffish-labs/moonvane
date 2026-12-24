@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
-import { onDisk, repositoryIn } from "../sessions/repository.js";
+import { checkoutOf, onDisk, repositoryIn } from "../sessions/repository.js";
 import { isIn, keptBy, runningIn } from "./keeps.js";
 
 /** What a session needs its worktree for: its name, for errors, the folder to branch from, and the branch. */
@@ -72,6 +72,12 @@ const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(e
 /** `<repository folder name>-<8 hex of its path's hash>`: two repositories of one name keep their worktrees apart. */
 export const folderOf = (repository: string) =>
   `${basename(repository)}-${createHash("sha256").update(repository).digest("hex").slice(0, 8)}`;
+
+/** The name of a branch's worktree. */
+const treeOf = (branch: string) => branch.replaceAll("/", "-");
+
+/** Whether the worktree `cwd` is, or is in, was made for `branch`, and not for one checked out there since. */
+export const isMadeFor = (cwd: string, branch: string): boolean => basename(checkoutOf(cwd)) === treeOf(branch);
 
 /**
  * Where a removed worktree's repository and branch are kept, to bring it back from. Beside it, under a name no worktree
@@ -300,7 +306,7 @@ async function plan(root: string, wanted: Wanted, before: readonly Planned[]): P
   if (taken) throw new Error(`Git can't keep a branch ${branch} beside ${taken}, which is there already.`);
   const twin = before.find((p) => p.repository === repository && clash(p.branch, branch));
   if (twin) throw new Error(`Its branch ${branch} clashes with ${twin.branch}, the branch of ${twin.name}.`);
-  const dir = join(root, folderOf(repository), branch.replaceAll("/", "-"));
+  const dir = join(root, folderOf(repository), treeOf(branch));
   // An archived session's conversation goes on in the folder it had, so that is never another session's.
   if (existsSync(noteOf(dir))) throw new Error(`The folder for its branch, ${dir}, was an archived session's.`);
   // `a/b` and `a-b` are two branches and one folder.
