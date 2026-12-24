@@ -38,61 +38,9 @@ them once you say so, and watches them. [Work with a coordinator](work-with-a-co
 
 ## Run it in the cloud
 
-A cloud session is one that claude.ai runs on a clone of the repository from GitHub, so it goes on with this computer
-closed. MoonVane fills in the task and the repository, and you send it on claude.ai.
-
-1. On home, pick a folder whose `origin` is on GitHub and type the task.
-2. Press **This folder** in the message box and choose **Run in cloud** (4). The button now says **Run in cloud**, the
-   line under the question says the repository and the branch the session starts from, and the mode and model are
-   gone: claude.ai has its own.
-3. Read the lines under the buttons. A cloud session starts from the repository's default branch on GitHub, so
-   commits and files that aren't there yet are counted in a second line. Push them first if the task needs them.
-4. Press **Open on claude.ai** (↵). Your browser opens claude.ai with the task and the repository filled in. After
-   your words, the task asks Claude to work on a branch MoonVane named, to open a draft pull request with its first
-   push, and to comment there when it waits for you or is done.
-5. Press send there. The session runs on your claude.ai plan.
-
-MoonVane keeps a row for the session at the top of `WORKSPACES`, named after the task's first line. It says **Opened on
-claude.ai** and how long ago, and under it the repository and the branch Claude is asked to push to. Press the row to
-see where it runs and the task you gave it. **Open on claude.ai** there opens the task again, in case you never sent
-it. **Remove the row**, also in the row's right-click menu, takes the row away and leaves the session and its branch
-alone.
-
-Once Claude has pushed, the row says **Pushed**, how many commits and how long ago, and its view names the newest
-commit, lists the files and commits on the branch, and has **Review** (⇧⌘R) to
-[read what changed](review-changes.md#review-a-cloud-session). MoonVane reads this from GitHub every minute, with git in the folder you started from, so it can't see whether
-the session is working now. After an hour without a push the row says when the last one was. A row that says **Can't
-read GitHub** has git's reason in its view, with **Check again**.
-
-The task asked Claude to comment on its pull request before it waits for you and when it is done. MoonVane reads those
-comments with GitHub's CLI, `gh`, and your sign-in there. The row then says **Asks you**, with the waiting ring, or
-**Done** with the pull request's number and what was pushed. One that asks you is also
-[a card in Needs you](answer-from-needs-you.md#questions-from-cloud-sessions). From then on **Open on claude.ai** opens
-claude.ai's list of sessions, not the task again. It goes back to **Pushed** when a push comes after the
-comment. Only comments by whoever opened the pull request count. Without `gh` the row stops at Pushed:
-[a cloud session's row says gh is missing](when-something-goes-wrong.md#a-cloud-sessions-row-says-gh-is-missing).
-
-In a folder that isn't a git repository, or whose `origin` isn't on GitHub, **Run in cloud** can't be picked, and its
-row in the menu says why.
-A `!` command and pasted images don't go to a cloud session; MoonVane says so and keeps what you wrote.
-
-### Bring it home
-
-A cloud session that is **Done** has **Bring home** beside Review. It takes the work to this computer, to go on with it
-in a session here:
-
-1. Press **Bring home**. MoonVane makes a [worktree](work-in-a-new-worktree.md) on the session's branch, as GitHub has
-   it, and starts a session in it with the cloud session's name.
-2. Read what the session answers. Its first message tells it the task, the commits, the pull request and what Claude
-   last said, and asks where the work stands. It changes nothing until you ask.
-
-The cloud session's row stays, and says **Brought home** and when. Its view has **Show the local session** in place of
-Bring home while that session is open. Once you archive that session, **Bring home** starts another in the same
-worktree, with what GitHub has since and with what you did there. The branch in the worktree follows GitHub's, so `git pull` there gets what the
-cloud session pushes later, and a push from here goes to the same pull request.
-
-If you already have a branch of that name, MoonVane moves it forward to GitHub's. When yours has commits GitHub lacks
-and GitHub's has commits yours lacks, Bring home says so and makes nothing: merge or rename yours first.
+To have the work go on with this computer closed, press **This folder** in the message box and choose **Run in cloud** (4)
+before you send. claude.ai then runs the session on a clone of the repository from GitHub, and MoonVane keeps a row for
+it. [Run work in the cloud](run-work-in-the-cloud.md) says how to send it, read its row and bring the work home.
 
 ## With the folder already picked
 
