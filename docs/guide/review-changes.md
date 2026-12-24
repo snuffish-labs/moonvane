@@ -89,7 +89,7 @@ A file with more than 1,000 changed lines starts folded as _Large diff_, and a g
    as the lines before and after.
 2. Press **Request changes** (⇧⌘↵) to send every draft to Claude as one message, or **Approve** (⌘↵) when it looks
    right. Either one closes Review and shows the session's chat, and moves **Since my review** and **Since I looked**
-   to now, so what you reviewed doesn't show there again.
+   to what you just read. What you reviewed doesn't show there again; what Claude changed while you read does.
 
 **Approve** is off while the scope has no changes and you have no drafts. When everything in the session's folder is
 committed and pushed, a line over the files says so.

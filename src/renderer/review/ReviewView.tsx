@@ -236,15 +236,15 @@ export function ReviewView(props: ReviewProps) {
     onAskShown?.();
   }, [ask, onAskShown]);
 
-  // Claude may have changed the files while the view was behind the chat.
+  // Claude may have changed the files while the view was behind the chat. A comment being written keeps the diff it is on.
   const wasShown = useRef(shown);
   useEffect(() => {
-    if (shown && !wasShown.current) {
+    if (shown && !wasShown.current && writing === null) {
       setRound((n) => n + 1);
       keepDiffs.current = true;
     }
     wasShown.current = shown;
-  }, [shown]);
+  }, [shown, writing]);
 
   // What was viewed and drafted belongs to one session's review; another session can change a file of the same name.
   useEffect(() => {
@@ -294,7 +294,10 @@ export function ReviewView(props: ReviewProps) {
 
   // In the file list's order, so V and [ ] go down it: folders before files, and the generated ones last.
   const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
-  const nothingToSend = { approve: files.length === 0 && drafts.length === 0, changes: drafts.length === 0 };
+  const nothingToSend = {
+    approve: loaded.state === "ready" && files.length === 0 && drafts.length === 0,
+    changes: drafts.length === 0,
+  };
 
   const finish = (verdict: Verdict) => {
     if (nothingToSend[verdict]) return;
@@ -309,12 +312,10 @@ export function ReviewView(props: ReviewProps) {
     setDrafts([]);
     setWriting(null);
     setSendError(null);
+    // What was just reviewed is settled: the next look is at what came after it.
+    setScope("review");
     reviewed(sessionId).then(
-      () => {
-        // What was just reviewed is settled: the next look is at what came after it.
-        setScope("review");
-        setRound((n) => n + 1);
-      },
+      () => setRound((n) => n + 1),
       (err: unknown) => setSendError(`The review was sent, but Since my review didn't move: ${errorText(err)}`),
     );
   };
@@ -901,15 +902,24 @@ export function FileDiffView(props: FileDiffProps) {
   const field = isField(file, drawn, split);
   const range = usePickRange(article, comments);
   useMarked(article, range.held, "held");
+  // The file changed: its lines and gaps are of the version before.
+  const blob = useRef(file.blob);
+  useLayoutEffect(() => {
+    if (blob.current === file.blob) return;
+    blob.current = file.blob;
+    setWhole({ state: "unread" });
+    setOpen(new Set());
+  }, [file.blob]);
   const readWhole = () => {
     if (whole.state !== "unread" && whole.state !== "error") return;
     setWhole({ state: "reading" });
     lines().then(
       (read) => {
+        if (blob.current !== file.blob) return;
         setWhole({ state: "read", lines: read });
         onRead?.(read.length);
       },
-      (err: unknown) => setWhole({ state: "error", message: errorText(err) }),
+      (err: unknown) => blob.current === file.blob && setWhole({ state: "error", message: errorText(err) }),
     );
   };
 

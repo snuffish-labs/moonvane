@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -105,6 +105,31 @@ describe("Reviews", () => {
     expect(paths(await reviews.diff("1", "review"))).toEqual(["after.txt"]);
   });
 
+  it("still shows what Claude changed after Review read the folder, though you sent the review later", async () => {
+    const cwd = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "seen.txt"), "1\n");
+    await reviews.diff("1", "review");
+    writeFileSync(join(cwd, "unseen.txt"), "2\n");
+    // Listing the changed files isn't looking at them.
+    await reviews.changed("1");
+    await reviews.reviewed("1");
+    expect(paths(await reviews.diff("1", "review"))).toEqual(["unseen.txt"]);
+    expect(paths(await reviews.diff("1", "looked"))).toEqual(["unseen.txt"]);
+  });
+
+  it("fails a review it can't keep the folder for, and leaves the scopes as they were", async () => {
+    const cwd = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    renameSync(join(cwd, ".git"), join(cwd, "git-away"));
+    await expect(reviews.reviewed("1")).rejects.toThrow(/not a git repository/i);
+    renameSync(join(cwd, "git-away"), join(cwd, ".git"));
+    writeFileSync(join(cwd, "new.txt"), "1\n");
+    expect(paths(await reviews.diff("1", "looked"))).toEqual(["new.txt"]);
+  });
+
   it("shows Since I looked from your review until the row counts again", async () => {
     const cwd = repo();
     const reviews = new Reviews();
@@ -112,10 +137,14 @@ describe("Reviews", () => {
     writeFileSync(join(cwd, "reviewed.txt"), "1\n");
     await reviews.sinceLooked("1");
     expect(paths(await reviews.diff("1", "looked"))).toEqual(["reviewed.txt"]);
+    // A count that was under way as the review went doesn't bring it back either.
+    const counting = reviews.sinceLooked("1");
     await reviews.reviewed("1");
+    await counting;
     // Committing what was reviewed doesn't bring it back.
     git(cwd, "add", "--all");
     git(cwd, "commit", "-q", "-m", "reviewed");
+    expect(await reviews.sinceLooked("1")).toEqual({ added: 0, removed: 0 });
     expect(await reviews.diff("1", "looked")).toEqual([]);
     await reviews.lookedAway("1");
     writeFileSync(join(cwd, "after.txt"), "2\n");

@@ -94,6 +94,42 @@ describe("the Review tab once a review is sent", () => {
     diff.mockResolvedValue([]);
   });
 
+  it("keeps a comment being written, and the diff it is on, when it shows again", async () => {
+    diff.mockResolvedValue([ADDED]);
+    const { rerender } = render(review({ shown: true }));
+    await waitFor(() => expect(codeLine(1)).toBeTruthy());
+    commentOnLine(1);
+    fireEvent.change(screen.getByRole("textbox", { name: /^Comment on/ }), { target: { value: "Why?" } });
+    rerender(review({ shown: false }));
+    // Claude added lines above, so the hunk is another one.
+    diff.mockResolvedValue([{ ...ADDED, blob: "2", hunks: [{ ...HUNK, newStart: 5, lines: [{ ...LINE, new: 5 }] }] }]);
+    rerender(review({ shown: true }));
+    await act(async () => {});
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Comment on/ }).value).toBe("Why?");
+    diff.mockResolvedValue([]);
+  });
+
+  it("reads a file's hidden lines again once Claude has changed it", async () => {
+    const at = (start: number, blob: string): FileDiff => ({
+      ...ADDED,
+      status: "modified",
+      blob,
+      hunks: [{ ...HUNK, oldStart: start, oldLines: 0, newStart: start, lines: [{ ...LINE, new: start }] }],
+    });
+    diff.mockResolvedValue([at(3, "1")]);
+    const lines = vi.fn(async (_id: string, blob: string) => [`first of ${blob}`, "second", "a"]);
+    const { rerender } = render(review({ shown: true, lines }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Show 2 unchanged lines/ }));
+    await waitFor(() => expect(document.body.textContent).toContain("first of 1"));
+    rerender(review({ shown: false, lines }));
+    diff.mockResolvedValue([at(3, "2")]);
+    rerender(review({ shown: true, lines }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Show 2 unchanged lines/ }));
+    await waitFor(() => expect(document.body.textContent).toContain("first of 2"));
+    expect(document.body.textContent).not.toContain("first of 1");
+    diff.mockResolvedValue([]);
+  });
+
   it("says when all it shows is committed and pushed, and not while something is left", async () => {
     diff.mockResolvedValue([ADDED]);
     const { rerender } = render(review({ workLeft: { files: 0, commits: 0 } }));

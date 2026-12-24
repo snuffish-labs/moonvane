@@ -1869,14 +1869,6 @@ function App({ views }: { views: SessionViews }) {
       if (info && !losesMessages(info)) archive(info, setNotice);
     },
   };
-  // The review went to the session, so what it does with it is in the chat.
-  const reviewSent = (id: string) => {
-    setReviewing(false);
-    return reviewed(id).catch((err: unknown) => {
-      setNotice(`Since my review didn't move: ${errorText(err)}`);
-      throw err;
-    });
-  };
   const showChat = (id: string) => {
     setReviewing(false);
     setPicked(id);
@@ -1887,6 +1879,14 @@ function App({ views }: { views: SessionViews }) {
     uncoverChat();
     const main = document.querySelector("main");
     if (main) focusMessageBoxOf(main, id);
+  };
+  // The review went to the session, so what it does with it is in the chat.
+  const reviewSent = (id: string) => {
+    answerInChat(id);
+    return reviewed(id).catch((err: unknown) => {
+      setNotice(`Since my review didn't move: ${errorText(err)}`);
+      throw err;
+    });
   };
   const steps = useStartStep(views, showChat, setNotice);
   const yours = yoursActions(views, sessions, showChat, setNotice);
