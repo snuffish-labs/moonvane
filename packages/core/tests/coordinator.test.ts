@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { COORDINATE_MS, CoordinatorCalls } from "../src/coordinator.js";
+import { COORDINATE_MS, CoordinatorCalls, reportTool } from "../src/coordinator.js";
 import type { TabPort } from "../src/pool.js";
-import { type HostMsg, STOPPED_WAITING } from "../src/protocol.js";
+import { type HostMsg, type Report, STOPPED_WAITING } from "../src/protocol.js";
 import { runSession } from "../src/session/session-host.js";
 
 const dirs: string[] = [];
@@ -278,4 +278,19 @@ describe("a coordinator's host", () => {
     await host.stop();
     err.mockRestore();
   }, 20_000);
+});
+
+describe("a session's report", () => {
+  it("is the main agent's to make, not a subagent's", async () => {
+    const reports: Report[] = [];
+    const report = { done: "The export", left: "", learned: "" };
+    const { handler } = reportTool(
+      (r) => reports.push(r),
+      (id) => (id === "toolu_sub" ? { kind: "subagent", id: "t1" } : { kind: "main" }),
+    );
+    expect(await handler(report, { _meta: { "claudecode/toolUseId": "toolu_sub" } })).toMatchObject({ isError: true });
+    expect(reports).toEqual([]);
+    expect(await handler(report, { _meta: { "claudecode/toolUseId": "toolu_main" } })).not.toHaveProperty("isError");
+    expect(reports).toEqual([report]);
+  });
 });
