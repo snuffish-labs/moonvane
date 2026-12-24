@@ -6,7 +6,8 @@ for the full life cycle of a change.
 
 ## Read first
 
-- [`docs/design/plan.md`](docs/design/plan.md): which step you are on. One PR does one step, or one part of one.
+- [`docs/design/plan.md`](docs/design/plan.md): which step you are on. One PR does one step, or one part of one;
+  a big feature then [lands in a few combined PRs](#landing-a-big-feature).
 - [`docs/design/README.md`](docs/design/README.md): what each view must do. It wins over the canvas and over code.
 - [`DESIGN.md`](DESIGN.md): tokens and components. Read it before any change to how something looks.
 - [`docs/architecture.md`](docs/architecture.md): the processes and who owns what.
@@ -128,6 +129,26 @@ Lanes run side by side, so every PR is built to merge into a `main` that moved w
 - **Lanes own folders.** Plan lanes so two never edit the same source files, as
   [*Working through several issues*](#working-through-several-issues) says.
 
+## Landing a big feature
+
+Build in small PRs, land in a few. Every PR goes through the whole CI twice, on its own and in the merge queue, and a
+PR stacked on another waits for that one first. So when four or more PRs would merge one after another, don't queue
+them one by one: combine them into about three
+([decision 1572](docs/decisions/1572-big-features-land-in-a-few-prs.md)). Fewer PRs than that, and PRs that don't
+depend on each other, land as they are: the queue tests those side by side.
+
+- **Plan the groups first.** The tracking issue names the groups and the steps in each, in landing order. A group
+  leaves the app working, and can be undone on its own.
+- **Keep the risky part apart.** What guards the user (permissions, pushing, sending, the window's isolation) is a
+  group of its own, so it is easy to review and revert. The guide page and its pictures go last.
+- **Build each step as a draft PR**, stacked on the one before and under the usual size, with its own tests, board and
+  `/code-review`. It stays a draft: only the combined PR is marked ready and queued.
+- **Combine when a group is built.** Don't stop a PR that is already in CI or the queue. How to combine, and what the
+  description says, is in
+  [*Land a big feature in a few PRs*](docs/development.md#land-a-big-feature-in-a-few-prs).
+- **Not one PR for everything.** One failing test or conflict would hold up the whole feature, and undoing a bug would
+  undo all of it.
+
 ## Issues are the shared memory
 
 Sessions don't remember each other, and what a conversation knew is gone when it ends. GitHub issues on
@@ -172,7 +193,8 @@ do the work. The planning session writes no code of its own.
    agent starts, so two lanes never race for one.
 7. **Brief each lane in full.** The agent knows only its brief: the issue numbers, the screenshot paths, the files
    the other lanes own, its branch names, and the steps from [*Pull requests*](#pull-requests) (draft PR,
-   `Fixes #N`, `npm run check`, `/code-review`, then ready and auto-merge). `gh pr merge --auto --squash` puts the PR in
+   `Fixes #N`, `npm run check`, `/code-review`, then ready and auto-merge, or a draft that waits for its group when the
+   feature [lands in a few PRs](#landing-a-big-feature)). `gh pr merge --auto --squash` puts the PR in
    `main`'s merge queue, before or after its checks pass.
 8. **Watch, don't redo.** The planning session follows the PRs, gives Snuffish each link, and hands queued work on as
    lanes finish. A lane fixes its own CI; the planning session steps in only when a lane stops.
@@ -188,14 +210,15 @@ plan step, says `Fixes #N`, which closes the issue; if you drop the work instead
 ## Pull requests
 
 Open a draft PR early, fill in the template, and keep it under about 400 changed lines (lockfiles and docs don't
-count). CI fails a PR over 1000 lines unless its description has a `Large PR:` line saying why it can't be split.
+count). CI fails a PR over 1000 lines unless its description has a `Large PR:` line saying why it can't be split. A
+[combined PR](#landing-a-big-feature) may be larger, and its `Large PR:` line names the PRs it combines.
 Squash-merge only; the PR title becomes the commit, so write it as a plain sentence in the imperative
 ("Add the Spark spinner"), no prefixes.
 
 A PR closes only the issue it finishes. Write `Fixes #N` once, on its own line under *Plan step*, and nowhere else in
 the title, description or commits: GitHub closes every issue that Fixes, Closes or Resolves names, even in a quote or
 a sentence about another PR. An earlier part of a multi-part step writes `Part of #N` instead, and only its last part
-says `Fixes #N`.
+says `Fixes #N`. A combined PR writes one `Fixes #N` line for each issue it finishes.
 
 **Merging is yours, not Snuffish's.** When `npm run check` passes and `/code-review` is done, mark the PR ready and
 turn on squash auto-merge (`gh pr merge --auto --squash`); the merge queue tests it on top of the latest `main` and

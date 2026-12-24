@@ -73,7 +73,7 @@ do.
 | Stage | The pane beside a session's chat where MoonVane renders DSL surfaces (`SurfaceStage`). |
 | Status ring | The mark that shows a session's state: waiting, working, done or idle. Before a file in a review's list it marks the file viewed: idle, done, or waiting when the file changed since. |
 | Standing rule | A case you decided for good, typed on a coordinator's Rules. Every coordinator of that repository may act under it until you remove it, and only you add or remove one ([decision 0092](decisions/0092-standing-rules-are-yours-alone.md)). |
-| Step | One item of the [build plan](design/plan.md). One PR does one step, or one named part of it. |
+| Step | One item of the [build plan](design/plan.md). One PR does one step, or one named part of it; a big feature's PRs are [combined to land](development.md#land-a-big-feature-in-a-few-prs). |
 | Sticky scroll | The line under a file's stuck header in a review that names the class and method around the top line, each a link to where it starts. |
 | Suggested change | Code a review comment proposes for the lines it is on, written in a `suggestion` block (⌘G) and shown as a mini diff. Azure DevOps offers the author to apply it. Not Claude's *suggested comments*, which are drafts Claude writes for you. |
 | Surface | An interactive native view Claude opens over AG-UI using `@moonvane/dsl` ([DSL surfaces](reference/dsl-surfaces.md)). |
