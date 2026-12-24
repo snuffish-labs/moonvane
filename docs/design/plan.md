@@ -1563,7 +1563,7 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **FB2.** The pull requests' and the review's own repairs go
   ([#1497](https://github.com/snuffish-labs/moonvane/issues/1497)).
 
-- **DF1.** The file viewer gets a file of its own
+- ✓ **DF1.** The file viewer gets a file of its own
   ([#1498](https://github.com/snuffish-labs/moonvane/issues/1498)).
 
 - **DF2.** A review's file is found in one place

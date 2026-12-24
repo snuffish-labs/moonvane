@@ -11,9 +11,10 @@ import {
 } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import type { FileComments } from "../review/Drafts.js";
 import { OVERVIEW, useSidePanel } from "../review/panels.js";
-import { type FileComments, isViewed, type Viewed } from "../review/ReviewView.js";
 import { backToWriting } from "../review/range.js";
+import { isViewed, type Viewed } from "../review/viewed.js";
 import { Description } from "./About.js";
 import type { PullDraft } from "./drafts.js";
 import { isCalm, OverviewSide, readOf, startOf, voteOf } from "./OverviewSide.js";

@@ -7,7 +7,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import { Button } from "../../ui/components/Button.js";
 import { typing } from "../keys.js";
 import { isGenerated } from "../review/generated.js";
-import { isViewed, type Viewed } from "../review/ReviewView.js";
+import { isViewed, type Viewed } from "../review/viewed.js";
 import { TOGGLE_ZEN } from "./count.js";
 
 // Kept per pull request while the app runs, as viewed marks are, but not across launches.

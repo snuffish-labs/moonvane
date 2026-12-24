@@ -1,7 +1,7 @@
 // The name in the diff that the peek looks up (plan RX18): the one selected, under the pointer, or on the
 // line the focus is in. Rows say their file and code in the page, so all three read it from there.
 
-import { cursorRow, focusedAt } from "../review/code-field.js";
+import { cursorRow, focusedAt } from "./code-field.js";
 
 /**
  * A name in a line of the diff: the file it is read in, whether a grammar marks it there as a function or a type, and

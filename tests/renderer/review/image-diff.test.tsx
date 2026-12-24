@@ -2,7 +2,7 @@
 import type { FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { FileDiffView } from "../../../src/renderer/review/ReviewView.js";
+import { FileDiffView } from "../../../src/renderer/review/FileDiffView.js";
 import { ReadImage } from "../../../src/renderer/review/read-image.js";
 
 afterEach(cleanup);

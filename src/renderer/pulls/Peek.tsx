@@ -16,10 +16,17 @@ import { Code } from "../../ui/components/Diff.js";
 import { typing } from "../keys.js";
 import { cursorAt, inCode, letGo } from "../review/code-field.js";
 import { type Definition, definitionsOf } from "../review/definition.js";
+import {
+  markedUnder,
+  type NamePlace,
+  namesByFocus,
+  namesSelected,
+  namesUnder,
+  type Pointer,
+} from "../review/name-at.js";
 import { useNear } from "../review/near.js";
 import { openAt, useWholeFile, wholeFileProps } from "../review/whole-file.js";
 import type { Place } from "./GoTo.js";
-import { markedUnder, type NamePlace, namesByFocus, namesSelected, namesUnder, type Pointer } from "./name-at.js";
 import { type Use, usesOf } from "./used-in.js";
 
 /** How long the pointer rests on a name before the peek opens, and how long it may be off both before it closes. */

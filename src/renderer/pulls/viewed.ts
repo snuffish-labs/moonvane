@@ -1,7 +1,7 @@
 import type { InboxPull, ViewedFile } from "@moonvane/azure-devops/protocol";
 import { useEffect, useState } from "react";
 import { bridge } from "../bridge.js";
-import type { Viewed } from "../review/ReviewView.js";
+import type { Viewed } from "../review/viewed.js";
 
 const NONE: Viewed = new Map();
 
