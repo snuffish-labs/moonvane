@@ -104,6 +104,12 @@ It then launches the app again and measures it:
 - **Memory.** With the sessions back and idle, the resident memory of main, the window's renderer and the shared
   session host, from Electron's `app.getAppMetrics()`: `Memory:` in the log, and `dist/perf/memory.json`.
 
+`tests/smoke/break-out.smoke.test.ts` runs a hostile [drawing with code](reference/dsl-surfaces.md#drawings-with-code) in
+the app (`tests/smoke/hostile-drawing.html`). It tries about 60 ways to reach the network, the page around it, the
+computer and MoonVane, some of them again after a press, and the test fails when one gets something or anything is
+heard outside. A new way to try is one line in that page. It fails too when the drawing's policy stops refusing an
+address by itself, although the window has no network ([decision 0095](decisions/0095-drawings-with-code-run-sealed.md)).
+
 ### Coverage
 
 CI runs each suite's tests with `--coverage` and prints its summary. Each suite's `vitest.config.ts` sets floors for
