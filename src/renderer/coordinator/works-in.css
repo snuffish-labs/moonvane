@@ -1,4 +1,4 @@
-/* One line at every width: the place gives way with an ellipsis, so the tabs keep the right end. */
+/* One line at every width: the places give way with an ellipsis, the last one first, so the tabs keep the right end. */
 .kd-plan-strip.kd-works-in {
   flex-wrap: nowrap;
   justify-content: flex-start;
@@ -15,12 +15,20 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
-.kd-works-in-folder {
+.kd-works-in-folders {
   display: flex;
   align-items: baseline;
-  gap: var(--space-2);
   min-width: 0;
+  overflow: hidden;
+}
+/* Its parts are the row's own, so that every folder keeps its name while another still says where it is: each weight
+   below is so much larger than the one before that its parts are gone before the next ones get narrower. */
+.kd-works-in-folder {
+  display: contents;
   white-space: nowrap;
+}
+.kd-works-in-folder + .kd-works-in-folder > svg {
+  margin-left: var(--space-3);
 }
 .kd-works-in-folder > svg {
   flex: none;
@@ -30,16 +38,33 @@
   stroke-width: var(--stroke-icon);
   stroke-linejoin: round;
 }
-.kd-works-in-folder > strong {
-  flex: none;
-  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
-}
+.kd-works-in-folder > strong,
 .kd-works-in-where {
   min-width: 0;
+  margin-left: var(--space-2);
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kd-works-in-folder > strong {
+  flex-shrink: 1;
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-works-in-folder + .kd-works-in-folder + .kd-works-in-folder > strong {
+  flex-shrink: 1e6;
+}
+.kd-works-in-where {
+  flex-shrink: 1e12;
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-  text-overflow: ellipsis;
+}
+.kd-works-in-folder + .kd-works-in-folder > .kd-works-in-where {
+  flex-shrink: 1e18;
+}
+.kd-works-in-folder + .kd-works-in-folder + .kd-works-in-folder > .kd-works-in-where {
+  flex-shrink: 1e24;
+}
+.kd-works-in > .kd-button {
+  flex: none;
 }
 .kd-works-in > .kd-surf-tabs {
   flex: none;
@@ -48,4 +73,19 @@
 }
 .kd-works-in .kd-surf-tab {
   white-space: nowrap;
+}
+/* Why a folder wasn't added, under the strip until you try again. */
+.kd-works-in-refused {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-8);
+  border-bottom: var(--rule) solid var(--line);
+  color: var(--error);
+  font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+}
+/* The strip's own padding is narrower here (chat.css), and this line starts where its label does. */
+@media (max-width: 959px) {
+  .kd-works-in-refused {
+    padding-inline: calc(var(--space-3) + var(--space-4));
+  }
 }

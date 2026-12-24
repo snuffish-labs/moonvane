@@ -622,6 +622,42 @@ describe("a coordinator that works in two repositories", () => {
     });
   });
 
+  it("gets its second repository's own folder when you add one, also by a worktree of it, and keeps it over a quit", async () => {
+    const web = repo("shop-web");
+    const api = repo("shop-api");
+    const tree = join(root, "shop-api-4215");
+    git(api, "worktree", "add", "-q", "-b", "4215", tree);
+    const { sessions, coordinators, ask } = setup();
+    const id = await coordinators.start(web, PICKS);
+    coordinators.addFolder(id, tree);
+    expect(sessions.list()).toMatchObject([{ id, cwd: web, title: "Coordinator · shop-web", folders: [api] }]);
+    expect(await ask(id, { tool: "list_sessions" })).toMatchObject({ value: { folders: [web, api] } });
+    expect(coordinators.of(tree)?.id).toBe(id);
+    expect(sessions.open()).toMatchObject([{ cwd: web, folders: [api] }]);
+  });
+
+  it("is added no folder of a repository it has, or that has a coordinator, or outside git, and says why", async () => {
+    const s = await inBoth();
+    const tree = join(root, "shop-web-4211");
+    git(s.web, "worktree", "add", "-q", "-b", "4211", tree);
+    const docs = repo("shop-docs");
+    const other = await s.coordinators.start(docs, PICKS);
+    mkdirSync(join(root, "plain"));
+    const refusals = [
+      [s.web, "This coordinator works in shop-web already."],
+      [tree, "This coordinator works in shop-web already."],
+      [s.api, "This coordinator works in shop-api already."],
+      [docs, "shop-docs has a coordinator of its own."],
+      [join(root, "plain"), "plain isn't in a git checkout"],
+    ] as const;
+    for (const [folder, why] of refusals) expect(() => s.coordinators.addFolder(s.id, folder)).toThrow(why);
+    // Nor does the other get one of this one's, and a session has no folders.
+    expect(() => s.coordinators.addFolder(other, s.api)).toThrow("shop-api has a coordinator of its own.");
+    const own = await s.sessions.startFor(s.id, s.web, "#4211", "Fix it.");
+    expect(() => s.coordinators.addFolder(own, repo("shop-more"))).toThrow("Only a coordinator has these tools.");
+    expect(s.sessions.list().map((one) => one.folders)).toEqual([[s.api], undefined, undefined]);
+  });
+
   it("is the coordinator of both, so neither gets a second", async () => {
     const s = await inBoth();
     expect(s.coordinators.of(s.api)?.id).toBe(s.id);

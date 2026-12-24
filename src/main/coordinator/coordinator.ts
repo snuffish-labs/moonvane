@@ -59,6 +59,7 @@ type CoordinatorsDeps = {
     | "queue"
     | "startQueued"
     | "noteCantStart"
+    | "addFolder"
     | "ensureRunning"
     | "send"
     | "say"
@@ -287,6 +288,26 @@ export class Coordinators {
         .list()
         .find((s) => s.coordinator && foldersOf(s).some((f) => repositoryIn(f) === repository)) ?? null
     );
+  }
+
+  /**
+   * You added `picked` in the strip over coordinator `id`: it works in the repository of that folder too from now on.
+   * Throws why it may not. Only the window asks for it: it widens where the coordinator may propose sessions, so there
+   * is no tool for it.
+   */
+  addFolder(id: string, picked: string): void {
+    const { folders } = this.#coordinator(id);
+    if (!inGit(picked))
+      throw new Error(`${basename(picked)} isn't in a git checkout, so no session can get a worktree there.`);
+    const repository = repositoryIn(picked);
+    const there = folders.find((folder) => repositoryIn(folder) === repository);
+    if (there !== undefined) throw new Error(`This coordinator works in ${basename(there)} already.`);
+    const folder = homeOf(picked);
+    if (this.of(picked))
+      throw new Error(
+        `${basename(folder)} has a coordinator of its own. Archive that one first, or write to it there.`,
+      );
+    this.#sessions().addFolder(id, folder);
   }
 
   /**

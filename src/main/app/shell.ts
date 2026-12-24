@@ -3,6 +3,7 @@
 import { existsSync, realpathSync, renameSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, resolve } from "node:path";
 import { PERMISSION_MODES, type PermissionMode } from "@moonvane/core/protocol";
+import { foldersOf } from "../../shared/folders.js";
 import type { SessionStart } from "../sessions/sessions.js";
 import { MODELS } from "../settings/claude-settings.js";
 
@@ -67,7 +68,7 @@ export function droppedFolder(raw: unknown): string | null {
 
 /**
  * The folders main handed the page (picked, dropped, recent, fix worktrees or from History) and the ones its sessions
- * run in: the only folders the page may start a session or run a plan in, or ask Claude Code's settings for. A page
+ * run in, or a coordinator works in: the only folders the page may start a session or run a plan in, or ask Claude Code's settings for. A page
  * that names any other folder is refused, even one that exists. A session's folder stays known once it was checked while
  * the session was listed, so a plan being written in it can still be saved after the session is archived. A teammate's
  * pull request (`readOnly`) isn't remembered.
@@ -75,7 +76,7 @@ export function droppedFolder(raw: unknown): string | null {
 export class KnownFolders {
   private handed = new Set<string>();
 
-  constructor(private running: () => readonly { cwd: string; readOnly?: boolean }[]) {}
+  constructor(private running: () => readonly { cwd: string; folders?: string[]; readOnly?: boolean }[]) {}
 
   /** Remembers folders as main hands them to the page. */
   hand(paths: readonly string[]): void {
@@ -94,7 +95,7 @@ export class KnownFolders {
   }
 
   private knows(path: string): boolean {
-    const here = this.running().filter((s) => s.cwd === path);
+    const here = this.running().filter((s) => foldersOf(s).includes(path));
     // Main's own session list is the evidence, never the page's word for it.
     if (here.some((s) => !s.readOnly)) this.handed.add(path);
     return here.length > 0 || this.handed.has(path);

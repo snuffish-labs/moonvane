@@ -116,7 +116,7 @@ export type BridgeData = {
   /** What a session's vc says as the window connects to it (its hello, usage and the rest), by session id. */
   said?: Record<string, unknown[]>;
   /** Where a coordinator works; without, outside git. */
-  worksIn?: WorksIn;
+  worksIn?: Pick<WorksIn, "branch" | "remote">[];
   /** What coordinators decided without you, by their links; none without it. */
   decided?: DecidedBy;
   /** What each coordinator may decide without you, by its session's id; nothing without it. */
@@ -289,7 +289,14 @@ export function installBridge(data: BridgeData): void {
       edit: refused,
       remove: refused,
     },
-    worksIn: async () => data.worksIn ?? { branch: null, remote: null },
+    worksIn: async (id) => {
+      const session = sessions.find((s) => s.id === id);
+      return (session ? [session.cwd, ...(session.folders ?? [])] : []).map((folder, i) => ({
+        ...{ folder, branch: null, remote: null },
+        ...data.worksIn?.[i],
+      }));
+    },
+    addFolder: refused,
     folderOf: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     folderAt: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     workspaces: {

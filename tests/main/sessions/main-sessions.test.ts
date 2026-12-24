@@ -117,6 +117,7 @@ function createHarness(
   };
   const coordinators = {
     ...{ of: vi.fn((): SessionInfo | null => null), start: vi.fn(async () => "7"), takeBack: vi.fn() },
+    addFolder: vi.fn(),
     ...{ rules: vi.fn(() => ({ words: [], standing: [] })), addRule: vi.fn(), removeRule: vi.fn() },
     ...{
       notes: vi.fn(() => [{ folder: "/work/web", subjects: [], unread: [] }]),
@@ -529,6 +530,15 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("folders:read", h.repoA)).not.toHaveProperty("coordinator");
     h.coordinators.of.mockReturnValue({ id: "7", cwd: h.repoA, state: "running", startedAt: 0 });
     expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator: "repo-a" });
+    // One that came to work here too is named after this repository, not the one it runs in.
+    h.coordinators.of.mockReturnValue({
+      id: "7",
+      cwd: "/work/web",
+      folders: [h.repoA],
+      state: "running",
+      startedAt: 0,
+    });
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({ coordinator: "repo-a" });
   });
 
   it("gives a coordinator none of its folder's changes, which it has no Review for", async () => {
@@ -549,9 +559,30 @@ describe("serveSessions IPC handlers", () => {
     execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
     const [session] = h.sessions.list();
     if (!session) throw new Error("No session");
-    h.sessions.list.mockReturnValue([{ ...session, cwd: h.repoA }]);
-    expect(await h.invoke("session:works-in", "1")).toEqual({ branch: "main", remote: null });
-    await expect(h.invoke("session:works-in", "9")).rejects.toThrow("No session 9");
+    writeFileSync(join(h.repoB, ".git"), "gitdir: /nowhere");
+    h.sessions.list.mockReturnValue([Object.assign(session, { cwd: h.repoA, folders: [h.repoB] })]);
+    // One that git can't read takes nothing from the other.
+    expect(await h.invoke("session:works-in", "1")).toEqual([
+      { folder: h.repoA, branch: "main", remote: null },
+      { folder: h.repoB, branch: null, remote: null, error: expect.stringContaining("fatal") },
+    ]);
+    await expect(async () => h.invoke("session:works-in", "9")).rejects.toThrow("No session 9");
+  });
+
+  it("adds the folder you pick to a coordinator, and none when you pick none or a teammate's", async () => {
+    const h = createHarness();
+    await h.invoke("coordinator:add-folder", "1");
+    expect(h.coordinators.addFolder).toHaveBeenCalledExactlyOnceWith("1", h.repoB);
+    // The page can't say which: main asks you.
+    await expect(h.invoke("coordinator:add-folder", { id: "1", folder: h.repoA })).rejects.toThrow("must be a string");
+    const none = createHarness({ pickedFolder: null });
+    await none.invoke("coordinator:add-folder", "1");
+    expect(none.coordinators.addFolder).not.toHaveBeenCalled();
+    const theirs = createHarness({ pickedFolder: "/work/shop-api-pr-7" });
+    await expect(theirs.invoke("coordinator:add-folder", "1")).rejects.toThrow(
+      "shop-api-pr-7 holds a teammate's pull request, so no coordinator works there.",
+    );
+    expect(theirs.coordinators.addFolder).not.toHaveBeenCalled();
   });
 
   it("runs a plan for a work item, and remembers its folder only when it started", async () => {

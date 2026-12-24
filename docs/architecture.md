@@ -213,6 +213,10 @@ paragraph to the system prompt: a coordinator may write to the session, and isn'
 and each session it starts for one of those has it as `startedIn`
 ([decision 0093](decisions/0093-a-coordinator-works-in-several-repositories.md)). `src/shared/folders.ts` reads both for main and the window.
 
+- `Coordinators.addFolder` runs only for the window's `coordinator:add-folder`, for which main opens the folder picker itself.
+  It takes the repository's own folder, as `start` does, and refuses one outside git, one the coordinator works in and one
+  that has a coordinator. `Coordinators.of` then finds this coordinator from any of its folders, and `KnownFolders` knows them all.
+
 - `list_sessions` gives the folders, and `start_sessions` takes any of them for each session.
 
 - Standing rules, notes and landing orders go to the window with the `folder` they are for, and what the window asks to
@@ -247,7 +251,7 @@ pushes, merges, or sends something to Azure DevOps or GitHub; `shell-commands.ts
 hook answers "ask", and `canUseTool` lets that one call through. `PreSkillShellCommand` refuses such a command while a skill loads.
 
 **A coordinator's view.** `src/renderer/coordinator/` draws the strip (`WorksIn.tsx`) and the overview (`Overview.tsx`,
-its words in `overview-words.ts`), and wraps the chat (`CoordinatorChat.tsx`). The strip asks main for the branch and the kind of `origin` (`worksIn` in
+its words in `overview-words.ts`), and wraps the chat (`CoordinatorChat.tsx`). The strip asks main for the branch and the kind of `origin` of each folder (`worksIn` in
 `session-folder.ts`, over `session:works-in`). The overview reads only what `SessionViews` holds of every session, so it
 starts no turn: `SessionViews` hands it to `mountSessionView` as the stage's content, in place of `SurfaceStage`. For its counts
 `Sessions` adds up each session's `turn` messages (`turns`) and the tokens of its `spent` ones (`tokens`), and keeps when

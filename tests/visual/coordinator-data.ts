@@ -75,7 +75,7 @@ export const beforeCoordinator: BridgeData = {
 };
 
 /** What shop-web's folder says to the strip over its coordinator. */
-const worksIn = { branch: "main", remote: "Azure DevOps" };
+const worksIn = [{ branch: "main", remote: "Azure DevOps" }];
 
 /** The coordinator's settings, as the overview's last card says them. */
 function coordinating() {
@@ -311,6 +311,20 @@ const proposal: ProposalCard = {
     },
   ],
 };
+
+/** The same three, with #4215 in a second repository (board CO-two). */
+export function twoRepositories(): BridgeData {
+  const before = briefedSessions();
+  return {
+    ...before,
+    sessions: before.sessions.map((s) => ({
+      ...s,
+      ...(s.coordinator ? { folders: [API] } : {}),
+      ...(s.title?.startsWith("#4215") ? { startedIn: API } : {}),
+    })),
+    worksIn: [...worksIn, { branch: "main", remote: "GitHub" }],
+  };
+}
 
 /** The coordinator proposes its first three sessions, which wait for Start (board CO-proposes). */
 export function proposesSessions(): BridgeData {

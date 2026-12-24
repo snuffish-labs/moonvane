@@ -493,6 +493,13 @@ export class Sessions {
     return { ...FRESH, cwd: folder ?? cwd, title, ...coordinator, startedIn, brief, begunAt: Date.now() };
   }
 
+  /** Coordinator `id` works in `folder` too from now on. Whether it may is `Coordinators.addFolder`'s to say. */
+  addFolder(id: string, folder: string): void {
+    const entry = this.entry(id);
+    entry.info = { ...entry.info, folders: [...(entry.info.folders ?? []), folder] };
+    this.changed();
+  }
+
   /** Lists a session as `startFor` starts one, which waits for `startQueued`, also across launches. Gives its id. */
   queue(by: string, branch: string, title: string, brief: string, folder?: string): string {
     const { id } = this.register({ ...this.startOf(by, title, brief, folder), queued: branch }, null, by).info;

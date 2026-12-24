@@ -1471,9 +1471,9 @@ app.whenReady().then(async () => {
       savedPlans,
       drafts,
       flushNeedsYou: (id) => needsYou.flush(QUIT_FLUSH_MS, id),
-      pickFolder: async () => {
+      pickFolder: async (title) => {
         const options: OpenDialogOptions = {
-          title: "Start a session in",
+          title,
           properties: ["openDirectory", "createDirectory"],
         };
         const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);

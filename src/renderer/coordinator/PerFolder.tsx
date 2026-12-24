@@ -1,14 +1,8 @@
 // What a coordinator's Rules, Notes and Landing hold for one repository each, for every one it works in (decision 0093).
 
 import { type ReactNode, useState } from "react";
-import { folderName, shortPath } from "../window/sessions.js";
+import { calledIn } from "./folder-names.js";
 import "./rules.css";
-
-/** What `folder`, one of `folders`, is called: by its path when another has the same name. */
-const calledIn = (folder: string, folders: readonly string[]) =>
-  folders.some((one) => one !== folder && folderName(one) === folderName(folder))
-    ? shortPath(folder)
-    : folderName(folder);
 
 /**
  * `children` for each folder, one under the other, by the folder's `name`. The page's single keys do what they do in one

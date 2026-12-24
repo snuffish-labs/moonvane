@@ -7,6 +7,7 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
@@ -241,6 +242,23 @@ describe("starting a session", () => {
     expect(next.getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("tells a coordinator that works in several folders which one you picked, over your message", async () => {
+    const coordinator = info("b", { coordinator: { mode: null, model: null }, folders: ["/home/me/shop-api"] });
+    const lane = info("c", { startedBy: "b", startedIn: "/home/me/shop-api" });
+    const start = vi.fn(async () => "b");
+    const w = await open({ sessions: [coordinator, lane] }, { start });
+    // Home starts in the folder of the session you came from: the coordinator's second.
+    await act(async () => void fireEvent.click(row("Session c")));
+    await press("n", { ctrlKey: true });
+    fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Add a refund date" } });
+    await click("Coordinate", await newSession());
+    await click(/^Send/, await newSession());
+    expect(start).toHaveBeenCalledExactlyOnceWith("/home/me/shop-api", undefined, undefined, undefined, true);
+    expect(front()).toBe("Session b");
+    const text = "In ~/shop-api:\n\nAdd a refund date";
+    await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text }]));
+  });
+
   it("starts the next session where the coordinator works, not in the worktree of one of its sessions", async () => {
     const coordinator = info("b", { coordinator: { mode: null, model: null } });
     const lane = info("c", { startedBy: "b" });
@@ -275,7 +293,8 @@ describe("starting a session", () => {
   it("says over a coordinator's view where it works, also why that can't be read", async () => {
     const coordinator = info("b", { coordinator: { mode: null, model: null } });
     const lanes = [info("c", { startedBy: "b" }), info("d", { startedBy: "b" })];
-    let read = async () => ({ branch: "main" as string | null, remote: "GitHub" as string | null });
+    const place = { folder: "/work/b", branch: null, remote: null };
+    let read = async (): Promise<WorksIn[]> => [{ ...place, branch: "main", remote: "GitHub" }];
     const worksIn = vi.fn((_id: string) => read());
     await open({ sessions: [info("a"), coordinator, ...lanes] }, { worksIn });
     const strip = () => screen.queryByRole("region", { name: "Works in" });
@@ -286,13 +305,63 @@ describe("starting a session", () => {
     expect(where()).toBe("b/work/b · main · GitHub · 2 worktrees");
     expect(worksIn).toHaveBeenLastCalledWith("b");
     // Back in the window after a switch in a terminal, to a detached HEAD in a folder without a remote.
-    read = async () => ({ branch: null, remote: null });
+    read = async () => [place];
     await act(async () => void window.dispatchEvent(new Event("focus")));
     expect(where()).toBe("b/work/b · 2 worktrees");
-    read = () => Promise.reject(new Error("fatal: not a git repository"));
+    read = async () => [{ ...place, error: "fatal: not a git repository" }];
     await act(async () => void window.dispatchEvent(new Event("focus")));
     expect(where()).toBe("b/work/b · couldn't read its branch · 2 worktrees");
     expect(within(strip() as HTMLElement).getByTitle("fatal: not a git repository")).toBeTruthy();
+  });
+
+  it("names each repository a coordinator works in, with its own sessions, and its path as its tooltip", async () => {
+    const folders = ["/work/shop-api"];
+    const coordinator = info("b", { coordinator: { mode: null, model: null }, folders });
+    const lanes = [info("c", { startedBy: "b" }), info("d", { startedBy: "b", startedIn: "/work/shop-api" })];
+    const queued = info("e", { startedBy: "b", startedIn: "/work/shop-api", state: "queued" });
+    const worksIn = async () => [
+      { folder: "/work/b", branch: "main", remote: "Azure DevOps" },
+      { folder: "/work/shop-api", branch: null, remote: null, error: "fatal: not a git repository" },
+    ];
+    await open({ sessions: [coordinator, ...lanes, queued] }, { worksIn });
+    await act(async () => void fireEvent.click(row("Session b")));
+    const strip = await screen.findByRole("region", { name: "Works in" });
+    await waitFor(() =>
+      expect(
+        [...strip.querySelectorAll(".kd-works-in-folder")].map((f) => [f.textContent, f.getAttribute("title")]),
+      ).toEqual([
+        ["bmain · Azure DevOps · 1 worktree", "/work/b"],
+        ["shop-apicouldn't read its branch · 1 worktree", "fatal: not a git repository"],
+      ]),
+    );
+  });
+
+  it("asks main for a folder to add with ⇧A or its button, and says under the strip why there is none", async () => {
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    let answer: () => Promise<void> = () => Promise.reject(new Error("shop-api has a coordinator of its own."));
+    const addFolder = vi.fn((_id: string) => answer());
+    const w = await open({ sessions: [coordinator, info("a")] }, { addFolder });
+    await act(async () => void fireEvent.click(row("Session b")));
+    const button = await screen.findByRole("button", { name: /^Add a folder/ });
+    expect(button.textContent).toBe("Add a folder⇧A");
+    const key = () => act(async () => void fireEvent.keyDown(window, { key: "A", shiftKey: true }));
+    await key();
+    expect(addFolder).toHaveBeenCalledExactlyOnceWith("b");
+    expect(screen.getByRole("alert").textContent).toBe("shop-api has a coordinator of its own.");
+    let picked = () => {};
+    answer = () => new Promise((resolve) => (picked = resolve));
+    await act(async () => void fireEvent.click(button));
+    expect(screen.queryByRole("alert")).toBeNull();
+    // The picker is open already.
+    await key();
+    expect(addFolder).toHaveBeenCalledTimes(2);
+    await act(async () => picked());
+    await w.list([{ ...coordinator, folders: ["/work/shop-api"] }, info("a")]);
+    const names = () => [...document.querySelectorAll(".kd-works-in-folder > strong")].map((name) => name.textContent);
+    expect(names()).toEqual(["b", "shop-api"]);
+    await act(async () => void fireEvent.click(row("Session a")));
+    await key();
+    expect(addFolder).toHaveBeenCalledTimes(2);
   });
 
   it("shows a coordinator's overview where a session's stage stands, and opens a session from its row", async () => {

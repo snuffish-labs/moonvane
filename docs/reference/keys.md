@@ -123,6 +123,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⇧R | Make a standing rule of a session's question, under a coordinator's turn |
 | ⇧L | Raise the share of the 5-hour window for today, under a coordinator's turn |
 | U | Take back what a coordinator decided last without you |
+| ⇧A | Add a folder a coordinator works in |
 | A | Add a standing rule, on a coordinator's Rules |
 | ⌘↵ | Open Landing, once all of a coordinator's sessions are done |
 | ⌘↵ | Push a coordinator's sessions in this order, on its Landing |
