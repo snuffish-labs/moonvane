@@ -600,6 +600,10 @@ links and images (`src/main/windows/context-menu.ts` decides its items; main sho
 suggestions, Open link, Copy link and Copy image. Open link takes the same path as a link the page opens, but a menu
 click is the ask, so it needs no earlier press. Send feedback cancels `contextmenu` on its screenshot, so a right-click
 doesn't interrupt marking. Every web permission is denied except copying text from MoonVane's own pages.
+Nothing in a window reaches the network, by any way a page has (`NO_NETWORK` in `src/main/app/shell.ts`,
+[decision 0095](decisions/0095-drawings-with-code-run-sealed.md)): Chromium resolves no name or address, but for the
+spelling dictionaries it downloads itself, and WebRTC sends no UDP. What MoonVane asks of the internet, main asks with
+Node's `fetch`; never Electron's `net` or a page.
 `backgroundThrottling` is off, so the page's timers and ports keep full speed while hidden.
 
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,

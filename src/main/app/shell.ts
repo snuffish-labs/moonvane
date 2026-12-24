@@ -181,6 +181,16 @@ export const PAGE_CSP =
   "default-src 'self'; frame-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
   "script-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
+/**
+ * What keeps the window off the network, whatever runs in it (decision 0095): the content policy above stops neither
+ * DNS prefetch nor WebRTC. No name or address resolves, and WebRTC sends no UDP, which skips the resolver. Main's own
+ * requests are Node's and don't pass here. Off macOS, Chromium still gets its spelling dictionaries from Google.
+ */
+export const NO_NETWORK = {
+  hostRules: "MAP * ~NOTFOUND , EXCLUDE *.gvt1.com",
+  webRtc: "disable_non_proxied_udp",
+} as const;
+
 const PAGE_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
