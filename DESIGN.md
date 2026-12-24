@@ -278,23 +278,26 @@ A coordinator's proposal (board `CO-proposes`) in the turn it was written in, an
   with a `--space-half` `--fg-3` tick where Claude Code compacts on its own. `role="meter"`, its text the tokens, the
   percent and where it compacts. In a plan session at or past Settings' Suggest a handoff at (60% by default), the bar
   is `--waiting` (peach, as what needs you) instead of `--accent`, and its text says it's a good time to hand off.
-- In a session that runs a plan's phase, the strip starts with the plan: a 14px link icon and "PLAN" (caps, mono
-  `--text-xs` weight 600, `--fg-3`) and the file in mono `--text-sm` `--fg-2`, then a chip per phase: `--space-6`
-  tall, `--radius-full`, inline padding `--space-2`, gap `--space-2` between chips, `--text-sm` weight 600 with the
-  number in mono `--text-xs`. A chip not done has a `--rule` `--line` border and `--fg-2` text; a done one is
-  `--done` on `--done-surface` with "✓" before its number; this session's phase has a `--rule` `--pick` outline,
-  offset `--rule` (`aria-current="step"`). A plan file that can't be read says why in `--error` `--text-xs`, and the
-  chips stay as last read.
-- "PLAN docs/plan.md" is a button that shows or hides the **Plan pane**: `--plan-pane` wide, beside the chat, a
-  `--rule` `--line` hairline on its left. Its header is `--space-8` tall with inline padding `--space-4`: "Plan"
-  `--text-sm` weight 600, the plan's title and phase count in mono `--text-xs` `--fg-2`, quiet Screens and Review
-  at the right, then Maximize with a 14px icon. Maximized, the pane covers the session's chat and stage, its note and
-  rows stay `--plan-pane` wide in the middle, and the button is Restore with an `Esc` chip. Under a `--text-sm` `--fg-2` note, the phases are rows in a `--line` box with `--radius-2`: padding
-  `--space-2` `--space-3`, a 14px status ring (done or idle), the number in mono `--fg-2` and the name `--text-base`
-  weight 600, then a mono `--text-xs` `--fg-2` line (`Session 2 · 612k tokens`, Done, Next, Not started). A phase
-  that wrote a handoff adds a link to it, "Handoff 1 → 2" in `--accent` `--text-sm` weight 600, a button with no box
-  that underlines on hover; this session's row says "Handoff not written yet" in `--text-sm` `--fg-2` until it has
-  one. This session's row is on `--pick-surface`.
+- In a session that runs a plan's phase, the strip starts with where the session is (board `I-Plan`,
+  [decision 0080](docs/decisions/0080-the-strip-says-where-the-pane-lists.md)), one button that shows or hides the Plan
+  pane: `--space-8` tall, `--radius-1`, inline padding `--space-2`, gap `--space-2`, on `--surface-high` while hovered or
+  while the pane shows. In it, a 14px link icon, the plan's name (its file when it has no title) in `--text-sm` weight 600
+  `--fg`, a 14px status ring per phase (done or idle), and `Phase 2/5 · Payment service` in `--text-sm` `--fg-2`. This
+  session's ring stands in a `--rule` `--pick` circle on `--pick-surface`. A strip
+  under 800px and a plan of more than 12 phases have no rings, and what doesn't fit of the two texts is cut. A plan file that can't be read says why in `--error` `--text-xs` after
+  the button, and the rest stays as last read.
+- The **Plan pane** lists the phases: `--plan-pane` wide, beside the chat, a `--rule` `--line` hairline on its left. Its
+  header is `--space-8` tall with inline padding `--space-4`: "Plan" `--text-sm` weight 600, `2 of 5 done` in mono
+  `--text-xs` `--fg-2`, and at the right the stage's own actions, quiet: Hide plan, then Maximize with a 14px icon.
+  Maximized, the pane covers the session's chat and stage, its file and rows stay `--plan-pane` wide in the middle, and the
+  button is Restore with an `Esc` chip. Under the header, the plan file in mono `--text-xs` `--fg-2`, whole, on more lines
+  if it needs them.
+- The phases are rows in a `--line` box with `--radius-2`, padding `--space-2` `--space-3`, each with the same two lines: a
+  14px status ring (done or idle), the number in mono `--fg-2` and the name `--text-base` weight 600; then in mono
+  `--text-xs` `--fg-2` how it stands (Done, Under way, Handed off, Next or Not started) and the tokens its session holds or
+  used (`Done · 612k tokens`). A phase that wrote a handoff ends its second line with a link to it, "Handoff 1 → 2" in
+  `--accent` `--text-xs` weight 600, a button with no box that underlines on hover. This session's row is on
+  `--pick-surface`.
 
 ### Phase done card
 
