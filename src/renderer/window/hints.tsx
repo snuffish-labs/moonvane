@@ -49,7 +49,8 @@ const inBoth = (a: Edges, b: Edges): Edges => ({
   right: Math.min(a.right, b.right),
   bottom: Math.min(a.bottom, b.bottom),
 });
-const isSeen = (e: Edges) => e.right - e.left >= 1 && e.bottom - e.top >= 1;
+/** Not a whole pixel: that is what a radio button drawn by its label keeps, and a zoomed window rounds it down. */
+const isSeen = (e: Edges) => e.right - e.left >= 0.5 && e.bottom - e.top >= 0.5;
 
 /** The part of `el` inside the window and inside every box that scrolls or clips it. */
 function unclipped(el: HTMLElement): Edges {
@@ -71,16 +72,28 @@ function unclipped(el: HTMLElement): Edges {
   return part;
 }
 
-/** `part` of `el` without what is behind something that sticks to the top of the box it scrolls in, such as a header. */
-function uncovered(el: HTMLElement, part: Edges): Edges {
+/** Down to where a sticky element that `el` isn't in covers a point, with what hangs under it; null where none does. */
+function coveredTo(el: HTMLElement, x: number, y: number): number | null {
+  let bottom = y;
   // jsdom lays nothing out, so it finds nothing at a point.
-  let over = document.elementFromPoint?.(part.left + 1, part.top + 1) ?? null;
+  let over = document.elementFromPoint?.(x, y) ?? null;
   while (over && !over.contains(el)) {
-    if (getComputedStyle(over).position === "sticky")
-      return { ...part, top: Math.max(part.top, over.getBoundingClientRect().bottom) };
+    bottom = Math.max(bottom, over.getBoundingClientRect().bottom);
+    if (getComputedStyle(over).position === "sticky") return bottom;
     over = over.parentElement;
   }
-  return part;
+  return null;
+}
+
+/** `part` of `el` without what is behind the headers that stick over the box it scrolls in. */
+function uncovered(el: HTMLElement, part: Edges): Edges {
+  let { top } = part;
+  while (top < part.bottom) {
+    const to = coveredTo(el, part.left + 1, top + 1);
+    if (to === null) break;
+    top = to;
+  }
+  return { ...part, top };
 }
 
 /** What can be clicked and is in sight, with where that begins: in the open sheet if there is one, else in the window. */
