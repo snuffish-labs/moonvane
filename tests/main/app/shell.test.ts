@@ -364,6 +364,27 @@ describe("shell.ts", () => {
     ).toBe(false);
   });
 
+  it("lets the page frame a drawing with code, and the drawing go nowhere", () => {
+    const drawing = "drawing://d1/?page=x";
+    const goes = (target: string, current: string, initiatorUrl: string | null, isDirectChild = true) =>
+      staysInSubframe({
+        target,
+        current,
+        parentUrl: PAGE_URL,
+        initiatorUrl,
+        isDirectChild,
+        staysIn: (u) => staysInWindow(u, PAGE_URL),
+      });
+    expect(goes(drawing, "", PAGE_URL)).toBe(true);
+    expect(goes(drawing, "", null)).toBe(true);
+    expect(goes("drawing://d1/?page=y", drawing, PAGE_URL)).toBe(true);
+    for (const target of ["drawing://d1/?page=y", "about:blank", PAGE_URL, "https://a.example/?secret"]) {
+      expect(goes(target, drawing, drawing), target).toBe(false);
+      expect(goes(target, drawing, null), target).toBe(false);
+    }
+    expect(goes(drawing, "", drawing, false)).toBe(false);
+  });
+
   it("gives web permissions only to MoonVane's own pages, and only to copy text", () => {
     expect(allowsPermission("clipboard-sanitized-write", PAGE_URL)).toBe(true);
     expect(allowsPermission("clipboard-sanitized-write", "app://kladler/settings.html")).toBe(true);

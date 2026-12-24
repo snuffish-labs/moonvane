@@ -20,14 +20,18 @@ import {
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
+import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { Settings, SprintLook } from "../../../src/shared/settings.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
+
+// As the window does for every view.
+beforeAll(keepFocus);
 
 afterEach(() => {
   cleanup();

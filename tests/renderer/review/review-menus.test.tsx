@@ -2,7 +2,8 @@
 import type { FileDiff } from "@moonvane/core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FileDiffView, ReviewView } from "../../../src/renderer/review/ReviewView.js";
+import { FileDiffView } from "../../../src/renderer/review/FileDiffView.js";
+import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
 import { clickInLine } from "../../helpers/code-lines.js";
 import "../../helpers/setup-ui-sdk.js";
 

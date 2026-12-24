@@ -7,6 +7,7 @@ import "../../helpers/setup-ui-sdk.js";
 import { splitFences } from "../../../src/renderer/chat/fences.js";
 import { SessionNote, SurfaceTitles, surfaceTitles, UserMessage } from "../../../src/renderer/chat/UserMessage.js";
 import { clockTime } from "../../../src/renderer/clock.js";
+import { NOTES } from "../../../src/shared/copied.js";
 
 afterEach(cleanup);
 
@@ -48,6 +49,34 @@ describe("UserMessage", () => {
     const code = within(screen.getByRole("region", { name: "ts, 1 line" }));
     expect(code.getByRole("button", { name: "Copy" })).toBeTruthy();
     expect(code.getByRole("button", { name: /^Open/ })).toBeTruthy();
+  });
+
+  it("shows the notes attached to their words, each with what it is about, and folds to their words", () => {
+    const content = `Two things.\n\nBefore you merge.\n\n${NOTES}\n\n> It reads\n> those lines.\n\nShow me.\n\nThen go on.\n\n> Stripe\n\n>50 files`;
+    const { container } = render(<UserMessage message={you([{ type: "text", content }])} />);
+    expect(container.querySelector(".kd-said")?.textContent).toBe("Two things.");
+    const notes = within(screen.getByRole("list", { name: "Notes" })).getAllByRole("listitem");
+    const parts = notes.map((n) =>
+      [".kd-note-n", ".kd-note-quote", ".kd-note-text"].map((c) => n.querySelector(c)?.textContent),
+    );
+    expect(parts).toEqual([
+      ["1", "It reads\nthose lines.", "Show me.\n\nThen go on."],
+      ["2", "Stripe", ">50 files"],
+    ]);
+    expect(container.querySelectorAll(".kd-note [data-folded]")).toHaveLength(4);
+    fireEvent.click(screen.getByRole("button", { name: "1 more paragraph" }));
+    expect(container.querySelector(".kd-said")?.textContent).toBe("Two things.\n\nBefore you merge.");
+    expect(container.querySelector("[data-folded]")).toBeNull();
+  });
+
+  it("keeps a quote they typed as typed, and shows a message of notes alone without empty words", () => {
+    const typed = render(<UserMessage message={you([{ type: "text", content: "> a\n\nb" }])} />);
+    expect(typed.container.querySelector(".kd-said")?.textContent).toBe("> a");
+    expect(screen.queryByRole("list", { name: "Notes" })).toBeNull();
+    typed.unmount();
+    const { container } = render(<UserMessage message={you([{ type: "text", content: `${NOTES}\n\n> a\n\nb` }])} />);
+    expect(screen.getByRole("list", { name: "Notes" })).toBeTruthy();
+    expect(container.querySelector(".kd-said")).toBeNull();
   });
 
   it("has Rewind to here, where it can, and Copy as buttons the keyboard reaches", async () => {

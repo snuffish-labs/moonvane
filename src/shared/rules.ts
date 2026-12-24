@@ -1,4 +1,4 @@
-// What a coordinator may decide without you (decision 0079), as main gives it to its Rules page. Types only.
+// What a coordinator may decide without you (decision 0092), as main gives it to its Rules page. Types only.
 
 /** Something you typed to it for the work it has now, and noted by it as a word, or answered it. */
 export type WordOfYours = {

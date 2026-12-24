@@ -4,7 +4,7 @@ import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { modKey } from "../keys.js";
 import { isGenerated } from "../review/generated.js";
-import { isViewed, type Viewed } from "../review/ReviewView.js";
+import { isViewed, type Viewed } from "../review/viewed.js";
 import { Details } from "./About.js";
 import { Avatar } from "./Avatar.js";
 import { biggestFirst } from "./OverviewStates.js";

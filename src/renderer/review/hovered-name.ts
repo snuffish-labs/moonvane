@@ -1,7 +1,7 @@
 // The name under the pointer in a review's code (DX4), marked for as long as the pointer is on it.
 
 import { type RefObject, useEffect } from "react";
-import { nameUnder } from "../pulls/name-at.js";
+import { nameUnder } from "./name-at.js";
 
 const HIGHLIGHT = "kd-hovered-name";
 

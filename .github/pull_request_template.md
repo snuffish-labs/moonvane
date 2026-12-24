@@ -1,6 +1,6 @@
 ## Plan step
 
-<!-- Which step of docs/design/plan.md this does, or the bug it fixes. One step (or one named part of it) per PR. -->
+<!-- Which step of docs/design/plan.md this does, or the bug it fixes. One step (or one named part of it) per PR, or one group of a big feature (AGENTS.md, Landing a big feature). -->
 
 ## What changes
 

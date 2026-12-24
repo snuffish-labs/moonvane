@@ -210,6 +210,7 @@ export function installBridge(data: BridgeData): void {
   let pushWorkspaces: (rows: Workspace[]) => void = () => {};
   let pushSessions: (list: SessionInfo[]) => void = () => {};
   let pushLooks: (looks: Settings["sprintLooks"]) => void = () => {};
+  let pushDiscussions: (discussions: Discussions) => void = () => {};
   const ownRows = (): Workspace[] =>
     sessions.map((s) => ({
       id: `w${s.id}`,
@@ -312,6 +313,7 @@ export function installBridge(data: BridgeData): void {
         if (data.moved) pushWorkspaces(data.moved);
       },
       activate: async () => {},
+      pin: refused,
       resize: refused,
       even: refused,
     },
@@ -407,6 +409,7 @@ export function installBridge(data: BridgeData): void {
       onPhaseNext: off,
     },
     spendByDay: async () => [],
+    onDrawingEnded: () => () => {},
     onHandoffAt: (fn) => {
       fn(60);
       return () => {};
@@ -515,10 +518,16 @@ export function installBridge(data: BridgeData): void {
     discussions: {
       onChange: (fn) => {
         fn(data.discussions ?? { state: "signed-out" });
+        pushDiscussions = fn;
         return () => {};
       },
       readNow: refused,
-      setAside: refused,
+      setAside: async ({ id, aside }) => {
+        const all = data.discussions;
+        if (all?.state !== "synced") return refused();
+        const mention = aside ? "aside" : "new";
+        pushDiscussions({ ...all, items: all.items.map((d) => (d.id === id ? { ...d, mention } : d)) });
+      },
     },
     items: {
       known: async ({ id }) => {

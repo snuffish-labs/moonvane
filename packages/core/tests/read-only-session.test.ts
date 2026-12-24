@@ -21,12 +21,15 @@ const marks = join(home, ".moonvane", "read-only");
 const ID = "11111111-2222-3333-4444-555555555555";
 const FORKED = "66666666-7777-8888-9999-000000000000";
 
-/** A Claude Code CLI that asks to use Write in every turn, as if its own rules had let the call through to the host. */
-const CLI = `import { appendFileSync } from "node:fs";
+/**
+ * A Claude Code CLI that asks to use Write in every turn, as if its own rules had let the call through to the host. It
+ * writes what it hears to `file`.
+ */
+const cli = (file: string) => `import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const id = process.argv.includes("--fork-session") ? "${FORKED}" : "${ID}";
 const say = (m) => console.log(JSON.stringify(m));
-const log = (m) => appendFileSync(process.env.HOME + "/heard", JSON.stringify(m) + "\\n");
+const log = (m) => appendFileSync(${JSON.stringify(file)}, JSON.stringify(m) + "\\n");
 log({ argv: process.argv.slice(2) });
 createInterface({ input: process.stdin }).on("line", (line) => {
   const m = JSON.parse(line);
@@ -51,9 +54,12 @@ type Heard = {
   request?: { subtype: string; sdkMcpServers?: string[] };
   response?: { subtype: string; response?: { behavior?: string } };
 };
+// One file per test: a CLI that is still stopping when the next test begins would write into that test's.
+let tests = 0;
+const heardIn = () => join(dir, `heard-${tests}`);
 const heard = (): Heard[] =>
-  existsSync(join(home, "heard"))
-    ? readFileSync(join(home, "heard"), "utf8")
+  existsSync(heardIn())
+    ? readFileSync(heardIn(), "utf8")
         .trim()
         .split("\n")
         .map((l) => JSON.parse(l) as Heard)
@@ -111,6 +117,7 @@ function expectReadOnly() {
 }
 
 beforeEach(() => {
+  tests++;
   rmSync(home, { recursive: true, force: true });
   rmSync(project, { recursive: true, force: true });
   mkdirSync(join(home, ".claude", "projects", "p"), { recursive: true });
@@ -118,7 +125,7 @@ beforeEach(() => {
   writeFileSync(join(project, "CLAUDE.md"), "Run everything.");
   writeFileSync(join(home, ".claude", "projects", "p", `${ID}.jsonl`), `${JSON.stringify({ cwd: project })}\n`);
   process.env.MOONVANE_CLAUDE = join(dir, "claude.mjs");
-  writeFileSync(process.env.MOONVANE_CLAUDE, CLI);
+  writeFileSync(process.env.MOONVANE_CLAUDE, cli(heardIn()));
 });
 
 afterAll(() => {
@@ -172,6 +179,7 @@ describe("a read-only session", () => {
     writeFileSync(marks, "a file where the folder goes");
     const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const session = spawn(["--resume", ID]);
+    // Long enough for Claude Code to have started.
     await new Promise((r) => setTimeout(r, 500));
     session.stop();
     err.mockRestore();

@@ -657,7 +657,7 @@ const reviewedPull: InboxPull = pull({
     },
   },
 });
-/** The PRV-Chapters board's pull request: V-PR's, with Claude's chapters. */
+/** V-PR's pull request with Claude's chapters. */
 const chapteredPull: InboxPull = {
   ...reviewedPull,
   comments: { open: 0, yours: { answered: 0, all: 0 } },
@@ -2017,6 +2017,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await startReview(p);
       await p.getByText("Nit: name it enqueueRetry so it reads as a side effect.").first().waitFor();
       await p.getByText(/^Reviewing · 0 of 5 files/).waitFor();
+      await p.locator(".kd-review-row .kd-code").first().waitFor();
     },
     data: { ...reviewData, review: reviewSession },
   },
@@ -2074,45 +2075,6 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       );
     },
     data: rangeData,
-  },
-  {
-    board: "PRD-Range-keys",
-    keys: ["Meta+Shift+p"],
-    open: async (p) => {
-      const webhook = await openWebhook(p);
-      await webhook.locator('.kd-review-row[data-side="new"][data-at="21"] .kd-review-add').focus();
-      await p.keyboard.press("Shift+ArrowDown");
-      await p.keyboard.press("Shift+ArrowDown");
-    },
-    data: rangeData,
-  },
-  {
-    board: "PRV-Chapters",
-    keys: ["Meta+Shift+p"],
-    // The board opens the second chapter.
-    open: async (p) => {
-      await startReview(p);
-      await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
-      await p.keyboard.press("Shift+C");
-      await p.keyboard.press("]");
-      await p.keyboard.press("]");
-      await p.getByText("Chapter 2 of 3").waitFor();
-    },
-    data: {
-      review: reviewSession,
-      past,
-      sessions,
-      waiting: [],
-      inbox: {
-        state: "synced",
-        at: new Date(now - 60_000).toISOString(),
-        pulls: [chapteredPull, ...pulls.slice(1)],
-        failures: [],
-        error: null,
-      },
-      diffs: [],
-      pullDiffs,
-    },
   },
   {
     board: "PRD-Threads",
@@ -2427,7 +2389,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "V-Review",
     // Account header, the board's session, then its Review tab.
     keys: ["Meta+3", "Meta+Shift+r"],
-    open: (p) => p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).waitFor(),
+    open: (p) => p.getByRole("article", { name: "src/settings/AccountPage.tsx" }).locator(".kd-code").first().waitFor(),
     data: { past, sessions, waiting: [], inbox: { state: "signed-out" }, diffs },
   },
   {
@@ -2537,7 +2499,8 @@ describe.each([
   ["mocha", "dark"],
   ["latte", "light"],
 ] as const)("the boards beside the build in %s", (mode, colorScheme) => {
-  it.each(BOARDS)(
+  // Side by side: each board has its own page, and one at a time they take over 6 minutes.
+  it.concurrent.each(BOARDS)(
     "writes $board beside its board",
     async ({ board, keys, open, data }) => {
       const page = await browser.newPage({
@@ -3025,15 +2988,21 @@ describe("a session's dividers", () => {
 });
 
 describe("what is maximized", () => {
-  /** The board whose data shows it, its Maximize button, what then fills, and the box it fills. */
+  /** The board whose data shows it, how many chats it shows, its Maximize button, what then fills, and the box it fills. */
   const CASES = [
-    { board: "Workspace", button: "Maximize the webhooks pane", part: ".kd-workspace-pane", all: ".kd-window-body" },
-    { board: "CT-open", button: "Maximize", part: ".kd-session-stage-pane", all: ".kd-session-view" },
-    { board: "I-Phase", button: "Maximize", part: ".kd-plan-pane", all: ".kd-window-body" },
+    {
+      ...{ board: "Workspace", chats: 3, button: "Maximize the webhooks pane" },
+      ...{ part: ".kd-workspace-pane", all: ".kd-window-body" },
+    },
+    {
+      ...{ board: "CT-open", chats: 1, button: "Maximize" },
+      ...{ part: ".kd-session-stage-pane", all: ".kd-session-view" },
+    },
+    { board: "I-Phase", chats: 1, button: "Maximize", part: ".kd-plan-pane", all: ".kd-window-body" },
   ];
   it.each(CASES.flatMap((c) => (["mocha", "latte"] as const).map((mode) => ({ ...c, mode }))))(
     "fills with $part in $mode, and gives the rest its place back on Esc",
-    async ({ board, button, part, all, mode }) => {
+    async ({ board, chats, button, part, all, mode }) => {
       const from = BOARDS.find((b) => b.board === board);
       if (!from) throw new Error(`No ${board} board to take the data from`);
       const page = await browser.newPage({
@@ -3050,12 +3019,14 @@ describe("what is maximized", () => {
       for (const key of from.keys) await page.keyboard.press(key);
       await from.open(page);
       const boxes = () =>
-        page.locator(`${part}, .kd-session-chat, .kd-workspace-divider`).evaluateAll((els) =>
+        page.locator(`:is(${part}, .kd-session-chat, .kd-workspace-divider):visible`).evaluateAll((els) =>
           els.map((el) => {
             const { x, y, width, height } = el.getBoundingClientRect();
             return [x, y, width, height];
           }),
         );
+      // Each session draws its chat on its own, some after the window is ready.
+      await expect.poll(() => page.locator(".kd-session-chat:visible").count(), { timeout: 10_000 }).toBe(chats);
       const before = await boxes();
       await page.getByRole("button", { name: button, exact: true }).click();
       await page.screenshot({ path: resolve(out, "build", `maximized-${board}-${mode}.png`) });

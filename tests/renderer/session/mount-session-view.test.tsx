@@ -10,8 +10,9 @@ import { mountSessionView } from "../../../src/renderer/session/mount-session-vi
 import { SessionClient, type SessionSocket } from "../../../src/renderer/session/session-client.js";
 import { dispatchSurfaceCommand } from "../../../src/renderer/session/surface-commands.js";
 import { SURFACE_EVENTS } from "../../../src/renderer/session/surface-store.js";
-import type { ChatSlot, SessionViewHandle, StartingSlot } from "../../../src/renderer/session/types.js";
+import type { ChatSlot, ChatSlotProps, SessionViewHandle, StartingSlot } from "../../../src/renderer/session/types.js";
 import { Starting } from "../../../src/renderer/window/Starting.js";
+import { NOTES } from "../../../src/shared/copied.js";
 import "../../helpers/setup-ui-sdk.js";
 
 /** The folder of a session with nothing in it yet: no git, no earlier session. */
@@ -59,7 +60,11 @@ afterEach(() => {
 });
 
 /** A real client on a real hub, as the window's MessagePort joins them; only the agent and the shell are fakes. */
-async function mount(options: Partial<SessionHubOptions> = {}, onReview?: (path?: string) => void) {
+async function mount(
+  options: Partial<SessionHubOptions> = {},
+  onReview?: (path?: string) => void,
+  slot: ChatSlot = chat,
+) {
   const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null }, ...options });
   const agent = {
     isClosed: false,
@@ -98,7 +103,7 @@ async function mount(options: Partial<SessionHubOptions> = {}, onReview?: (path?
 
   const el = document.body.appendChild(document.createElement("div"));
   el.dataset.session = "s1";
-  const handle = await act(async () => mountSessionView(el, client, chat, starting, onReview));
+  const handle = await act(async () => mountSessionView(el, client, slot, starting, onReview));
   view = { handle, client, el };
   return { hub, agent, sent, handle };
 }
@@ -224,6 +229,21 @@ describe("the mounted session view's message box", () => {
     expect(screen.queryByRole("group", { name: "Which first?" })).toBeNull();
   });
 
+  it("stops a question of a coordinator's own with a note sent beside the box, but not once you answered it", async () => {
+    let beside: ChatSlotProps["sendBeside"] = () => {};
+    const { hub, sent } = await mount({}, undefined, (props) => {
+      beside = props.sendBeside;
+      return chat(props);
+    });
+    act(() => hub.setBusy(true));
+    act(() => void hub.cards.ask({ question: "Which first?", header: "Manifest", multiSelect: false, options: [] }));
+    await screen.findByText("The coordinator has a question");
+    await act(async () => beside("And the changelog", true));
+    expect(sent).not.toContainEqual({ type: "interrupt" });
+    await act(async () => beside("Neither"));
+    expect(sent).toContainEqual({ type: "interrupt" });
+  });
+
   it("runs `! cmd` in the session's shell and clears the box", async () => {
     const shell = vi.fn(async (command: string) => ({ command, output: "ok", exitCode: 0, timedOut: false }));
     const { sent } = await mount({ shell });
@@ -231,6 +251,27 @@ describe("the mounted session view's message box", () => {
     expect(sent).toEqual([{ type: "bash", command: "ls -la" }]);
     expect(shell).toHaveBeenCalledWith("ls -la", "/tmp/project", expect.anything());
     expect(box().value).toBe("");
+  });
+
+  it("gives a `!` line with notes to Claude, and brings back only its words with ↑", async () => {
+    const { sent } = await mount();
+    const text = `! is this right?\n\n${NOTES}\n\n> Stripe\n\nWhy?`;
+    await act(async () => send(text));
+    expect(sent).toEqual([{ type: "send", text }]);
+    press(box(), "ArrowUp");
+    expect(box().value).toBe("! is this right?");
+  });
+
+  it("sends a note beside the message box without what stands in it", async () => {
+    let beside: ChatSlotProps["sendBeside"] = () => {};
+    const { sent } = await mount({}, undefined, (props) => {
+      beside = props.sendBeside;
+      return chat(props);
+    });
+    fireEvent.change(box(), { target: { value: "Half a thought" } });
+    await act(async () => beside("Why?"));
+    expect(sent).toEqual([{ type: "send", text: "Why?" }]);
+    expect(box().value).toBe("Half a thought");
   });
 
   it("says why the session refused a request, until the next one", async () => {

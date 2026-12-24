@@ -42,22 +42,78 @@ function labels(n: number, letters: string): string[] {
   );
 }
 
-/** What can be clicked and is on screen: in the open sheet if there is one, else anywhere in the window. */
+type Edges = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+const inBoth = (a: Edges, b: Edges): Edges => ({
+  left: Math.max(a.left, b.left),
+  top: Math.max(a.top, b.top),
+  right: Math.min(a.right, b.right),
+  bottom: Math.min(a.bottom, b.bottom),
+});
+/** Not a whole pixel: that is what a radio button drawn by its label keeps, and a zoomed window rounds it down. */
+const isSeen = (e: Edges) => e.right - e.left >= 0.5 && e.bottom - e.top >= 0.5;
+
+/** The part of `el` inside the window and inside every box that scrolls or clips it. */
+function unclipped(el: HTMLElement): Edges {
+  let part = inBoth(el.getBoundingClientRect(), {
+    left: 0,
+    top: 0,
+    right: window.innerWidth,
+    bottom: window.innerHeight,
+  });
+  if (!isSeen(part)) return part;
+  let { position } = getComputedStyle(el);
+  for (let box = el.parentElement; box && box !== document.body && position !== "fixed"; box = box.parentElement) {
+    const css = getComputedStyle(box);
+    // An absolute box is clipped by the one it is placed in, not by those between the two.
+    if (position === "absolute" && css.position === "static") continue;
+    position = css.position;
+    if (css.overflow !== "visible") part = inBoth(part, box.getBoundingClientRect());
+  }
+  return part;
+}
+
+/** Down to where a sticky element that `el` isn't in covers a point, with what hangs under it; null where none does. */
+function coveredTo(el: HTMLElement, x: number, y: number): number | null {
+  let bottom = y;
+  // jsdom lays nothing out, so it finds nothing at a point.
+  let over = document.elementFromPoint?.(x, y) ?? null;
+  while (over && !over.contains(el)) {
+    bottom = Math.max(bottom, over.getBoundingClientRect().bottom);
+    if (getComputedStyle(over).position === "sticky") return bottom;
+    over = over.parentElement;
+  }
+  return null;
+}
+
+/** `part` of `el` without what is behind the headers that stick over the box it scrolls in. */
+function uncovered(el: HTMLElement, part: Edges): Edges {
+  let { top } = part;
+  while (top < part.bottom) {
+    const to = coveredTo(el, part.left + 1, top + 1);
+    if (to === null) break;
+    top = to;
+  }
+  return { ...part, top };
+}
+
+/** What can be clicked and is in sight, with where that begins: in the open sheet if there is one, else in the window. */
 function hintsFor(root: ParentNode, letters: string): Hint[] {
   const shown = [...root.querySelectorAll<HTMLElement>(CLICKABLE)].flatMap((el) => {
-    const r = el.getBoundingClientRect();
-    const onScreen = r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0;
-    const visible = onScreen && r.top < window.innerHeight && r.left < window.innerWidth;
-    return visible && el.closest("[hidden], [inert], [data-no-hints]") === null ? [{ el, x: r.left, y: r.top }] : [];
+    const inside = unclipped(el);
+    if (!isSeen(inside) || el.closest("[hidden], [inert], [data-no-hints]") !== null) return [];
+    const part = uncovered(el, inside);
+    return isSeen(part) ? [{ el, x: part.left, y: part.top }] : [];
   });
   const names = labels(shown.length, letters);
   return shown.slice(0, letters.length ** 2).map((s, i) => ({ ...s, label: names[i] ?? "" }));
 }
 
 /** A text field takes focus, as a click would put the caret there; anything else is clicked. */
-function press(el: HTMLElement): void {
+function press(el: HTMLElement | SVGElement): void {
   if (typing(el)) el.focus();
-  else el.click();
+  else if (el instanceof HTMLElement) el.click();
+  // A button in a drawing on a surface is SVG, which has no `click`.
+  else el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 }
 
 /** The hint key (f, unless the key map says otherwise) with no modifier, outside a text field. */

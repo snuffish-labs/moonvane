@@ -8,6 +8,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { bridge } from "../bridge.js";
 import { useAttachments } from "../chat/images.js";
+import { splitNotes } from "../chat/notes.js";
 import { saidBy } from "../chat/said.js";
 import { type SurfaceLinks, SurfaceLinksContext } from "../chat/surface-links.js";
 import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
@@ -167,9 +168,11 @@ function MountedSession({
     const out: string[] = [];
     for (const m of snap.messages) {
       if (m.role !== "user" || saidBy(m)) continue;
-      const text = extractText(m);
+      const said = extractText(m);
       // A click or reply on a surface is DSL the user never wrote.
-      if (!text || parseSurfaceChatMessage(text)) continue;
+      if (parseSurfaceChatMessage(said)) continue;
+      const text = splitNotes(said).words;
+      if (!text) continue;
       if (out[out.length - 1] !== text) out.push(text);
     }
     return out;
@@ -177,6 +180,22 @@ function MountedSession({
 
   const live = snap.state.connected && !snap.state.stopped;
   const working = snap.state.busy && snap.state.cards.length === 0 && surfaceSnap.waitingCount === 0;
+
+  const sendChat = useCallback(
+    (text: string, images: ImageInput[], answered: boolean) => {
+      setAttachError(null);
+      // A proposal has no Deny: what you write instead turns it down, and goes in once its turn has stopped. The same for
+      // a coordinator's own question, which holds its turn open, unless your answer to it is on its way.
+      const [card] = client.getSnapshot().state.cards;
+      const instead =
+        card?.kind === "proposal"
+          ? !card.starting
+          : card?.kind === "question" && card.coordinator === true && !answered;
+      client.sendChat(text, images, instead);
+      if (instead) client.send({ type: "interrupt" });
+    },
+    [client],
+  );
 
   const sendMessage = useCallback(
     (text: string, answered = false) => {
@@ -189,19 +208,14 @@ function MountedSession({
         }
         return;
       }
-      const images: ImageInput[] = attachments.take().map((a) => ({ mimeType: a.mimeType, data: a.data }));
-      // A proposal has no Deny: what you write instead turns it down, and goes in once its turn has stopped. The same for
-      // a coordinator's own question, which holds its turn open, unless your answer to it is on its way.
-      const [card] = client.getSnapshot().state.cards;
-      const instead =
-        card?.kind === "proposal"
-          ? !card.starting
-          : card?.kind === "question" && card.coordinator === true && !answered;
-      client.sendChat(text, images, instead);
-      if (instead) client.send({ type: "interrupt" });
+      sendChat(
+        text,
+        attachments.take().map((a) => ({ mimeType: a.mimeType, data: a.data })),
+        answered,
+      );
       setDraft("");
     },
-    [attachments, client],
+    [attachments, client, sendChat],
   );
 
   const hostActions = useMemo(
@@ -284,6 +298,7 @@ function MountedSession({
                   draft,
                   setDraft,
                   send: sendMessage,
+                  sendBeside: (text, answered = false) => sendChat(text, [], answered),
                   stop: () => client.send({ type: "interrupt" }),
                   rewind:
                     live && !snap.state.busy

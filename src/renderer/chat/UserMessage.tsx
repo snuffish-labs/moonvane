@@ -9,6 +9,8 @@ import { extractPartialDslArg, extractStreamingHeader, isSurfaceOpenToolName } f
 import { splitFences } from "./fences.js";
 import { ImageView } from "./ImageView.js";
 import { CodeBlock } from "./Markdown.js";
+import { NoteCard } from "./NoteCard.js";
+import { splitNotes } from "./notes.js";
 import { againWords, saidBy, signature, wordLine, writerName } from "./said.js";
 import { type ToolResults, toolResults } from "./turn.js";
 import { WakeWords } from "./WakeWords.js";
@@ -113,17 +115,23 @@ function firstParagraph(text: string): { first: string; more: number } {
   };
 }
 
-/** The user's words, folded to the first lines of their first paragraph, so the turn's state under them stays near. */
+/**
+ * The user's words, folded to the first lines of their first paragraph, so the turn's state under them stays near, with
+ * the notes attached to them under that, each folded too.
+ */
 function FoldedText({ text }: { text: string }) {
-  const { first, more } = firstParagraph(text);
+  const { words: own, notes } = splitNotes(text);
+  const { first, more } = firstParagraph(own);
   const [open, setOpen] = useState(false);
   const [cut, setCut] = useState(false);
-  const words = useRef<HTMLDivElement>(null);
+  const said = useRef<HTMLDivElement>(null);
   // Whether the clamp cuts anything depends on how wide the side is.
   useEffect(() => {
-    const el = words.current;
+    const el = said.current;
     if (!el || open) return;
-    const watch = new ResizeObserver(() => setCut(el.scrollHeight > el.clientHeight));
+    const folds = [...el.querySelectorAll("[data-folded]")];
+    const isCut = (f: Element) => f.scrollHeight > f.clientHeight || f.scrollWidth > f.clientWidth;
+    const watch = new ResizeObserver(() => setCut(folds.some(isCut)));
     watch.observe(el);
     return () => watch.disconnect();
   }, [open]);
@@ -131,8 +139,20 @@ function FoldedText({ text }: { text: string }) {
   if (open) label = "Show less";
   return (
     <>
-      <div ref={words} className="kd-said" data-folded={(!open && !text.trimStart().startsWith("```")) || undefined}>
-        <UserText text={open ? text : first} />
+      <div ref={said} className="kd-said-all">
+        {(own || notes.length === 0) && (
+          <div className="kd-said" data-folded={(!open && !own.trimStart().startsWith("```")) || undefined}>
+            <UserText text={open ? own : first} />
+          </div>
+        )}
+        {notes.length > 0 && (
+          <ul className="kd-notes" aria-label="Notes">
+            {notes.map((note, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a sent message's notes never change or reorder.
+              <NoteCard key={i} n={i + 1} note={note} folded={!open} />
+            ))}
+          </ul>
+        )}
       </div>
       {(open || more > 0 || cut) && (
         <button type="button" className="kd-said-more" aria-expanded={open} onClick={() => setOpen(!open)}>

@@ -605,7 +605,7 @@ describe("SurfaceController & SurfaceFeature", () => {
     const { parseAndValidateSurface, parsePatch } = await import("@moonvane/dsl");
     const { SURFACE_PROMPT_EXAMPLES } = await import("../src/surfaces/prompt.js");
 
-    for (const key of ["answer", "decision", "dashboard", "mockup"] as const) {
+    for (const key of ["answer", "decision", "dashboard", "drawing", "mockup"] as const) {
       const res = parseAndValidateSurface(SURFACE_PROMPT_EXAMPLES[key]);
       expect(res.diagnostics, `example ${key}`).toEqual([]);
       expect(res.surface, `example ${key}`).not.toBeNull();
@@ -783,6 +783,24 @@ describe("surface tools", () => {
     const bad = await call("surface_patch", { dsl: 'patch "m" { append @m { stat val=2 } }' });
     expect(bad.text).toContain("Macro 'stat' needs value=");
     expect(bad.text).toContain("Pass every param");
+  });
+
+  it("refuses a drawing with code while they are off, opened or patched in, and says what to do", async () => {
+    const broker = new SurfaceBroker({ onChunk: () => undefined });
+    const call = await connectTools(broker);
+    const sandbox = 'sandbox "<p>Hi</p>" label="Hi"';
+    const out = await call("surface_open", { dsl: `surface "s" { card { ${sandbox} } }` });
+    expect(out.isError).toBe(true);
+    expect(out.text).toContain("[sandbox-off]");
+    expect(out.text).toContain("Draw it with `drawing`");
+    await call("surface_open", { dsl: 'surface "p" wait=false { text "Hi" }' });
+    const patched = await call("surface_patch", { dsl: `patch "p" { append @p { ${sandbox} } }` });
+    expect(patched.text).toContain("[sandbox-off]");
+    expect(broker.snapshot()[0]?.surface.children).toHaveLength(1);
+
+    broker.allowCode();
+    const now = await call("surface_patch", { dsl: `patch "p" { append @p { ${sandbox} } }` });
+    expect(now.isError).toBe(false);
   });
 
   it("answers a non-blocking open at once, passing its data on", async () => {

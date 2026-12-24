@@ -6,7 +6,7 @@
 ## Context
 
 A coordinator writes to its sessions while you are away ([0078](0078-a-coordinator-acts-only-under-your-word.md)), and MoonVane
-takes "Push when the tests pass" as a standing rule ([0079](0079-standing-rules-are-yours-alone.md)). In Auto such a session could
+takes "Push when the tests pass" as a standing rule ([0092](0092-standing-rules-are-yours-alone.md)). In Auto such a session could
 run `git push` without a card. Only the prompts said not to, and a prompt isn't a check.
 
 The Agent SDK calls a `PreToolUse` hook before every tool call, in every permission mode and for subagents too. What each

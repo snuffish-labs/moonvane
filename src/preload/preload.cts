@@ -3,6 +3,7 @@
 
 import electron = require("electron");
 
+import type { DrawingEnd } from "../main/app/drawing-guard.js";
 import type { MoonVaneBridge } from "../shared/ipc.js";
 import type { Landing } from "../shared/landing.js";
 import type { FolderNotes } from "../shared/notes.js";
@@ -146,6 +147,7 @@ const bridge: MoonVaneBridge = {
     on: (fn, onError) => subscribe("workspaces:changed", "workspaces:list", fn, onError),
     move: (session, to) => ipcRenderer.invoke("workspace:move", { session, to }),
     activate: (session) => ipcRenderer.invoke("workspace:activate", session),
+    pin: (session, on) => ipcRenderer.invoke("workspace:pin", { session, on }),
     resize: (split, ratio) => ipcRenderer.invoke("workspace:resize", { split, ratio }),
     even: (row) => ipcRenderer.invoke("workspace:even", row),
   },
@@ -203,6 +205,11 @@ const bridge: MoonVaneBridge = {
   onHandoffAt: (fn, onError) => subscribe("handoff:at-changed", "handoff:at", fn, onError),
   onWorkingSpinner: (fn, onError) => subscribe("look:spinner-changed", "look:spinner", fn, onError),
   onVimKeys: (fn, onError) => subscribe("keys:vim-changed", "keys:vim", fn, onError),
+  onDrawingEnded(fn) {
+    const listener = (_e: unknown, host: string, why: DrawingEnd) => fn(host, why);
+    ipcRenderer.on("drawing:ended", listener);
+    return () => ipcRenderer.off("drawing:ended", listener);
+  },
   feedback: {
     onOpen(fn) {
       const listener = (_e: unknown, shot: string, folder: string, repo: string) => fn(shot, folder, repo);
@@ -302,8 +309,12 @@ const bridge: MoonVaneBridge = {
     post: (pull, comments, settles, vote) =>
       ipcRenderer.invoke("pulls:post", { ...pullKey(pull), comments, settles, vote }),
     viewed: (pull) => ipcRenderer.invoke("pulls:viewed", pullKey(pull)),
-    markViewed: (pull, { path, blob }, on) =>
-      ipcRenderer.invoke("pulls:mark-viewed", { ...pullKey(pull), path, blob, on }),
+    markViewed: (pull, files, on) =>
+      ipcRenderer.invoke("pulls:mark-viewed", {
+        ...pullKey(pull),
+        files: files.map(({ path, blob }) => ({ path, blob })),
+        on,
+      }),
     openFile: (repoKey, path, line) => ipcRenderer.invoke("pulls:open-file", repoKey, path, line),
     onRepoCheckouts: (fn, onError) => subscribe("pulls:repo-checkouts-changed", "pulls:repo-checkouts", fn, onError),
   },

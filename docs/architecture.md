@@ -66,7 +66,9 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Page.** `src/renderer`, `src/main/windows/main-windows.ts` (`servePage`). Draw the window: chrome, chat, native DSL surfaces (`src/renderer/surface`, `src/renderer/session`), views and sheets. [The window](#the-window)
 
-- **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)).
+- **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
+
+- **Focus.** `src/renderer/window/focus.ts`. Where the keys go: into the view you pick, out of a text field, through its lists. `keepFocus`, which the window starts once, brings the focus back when what had it leaves the page (a row that closed or moved to another group, a button that took itself away), since the browser drops it on the page, where no key acts. It goes to the element itself if that only moved, else outwards to the nearest `data-view-focus`, an element marked `data-focus-back`, `main` or the open sheet, and in the sidebar to the shown view's row; to a message box only from that box drawn anew, and never when you let go of it yourself. A row that takes it stays in sight, unless you had scrolled away from the one that went. A view puts `data-view-focus` on its picked row, not its first, since rows pick as they get the focus, and repairs nothing itself.
 
 - **Window.** `src/main/windows/main-windows.ts` (`createWindow`), `src/preload/preload.cts`, `src/preload/preload-settings.cts`, `src/preload/preload-panel.cts`, `src/main/app/shell.ts`, `src/main/windows/context-menu.ts`. Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, Settings window, app menu and the native right-click menu. [The window](#the-window)
 
@@ -231,7 +233,7 @@ and each session it starts for one of those has it as `startedIn`
 
 **An archived session's worktree.** `session:archive` ends the session, then `Worktrees.remove` removes the folder with
 `git worktree remove` if MoonVane made it and nothing keeps it
-([decision 0085](decisions/0085-an-archived-sessions-worktree-goes.md)). `src/main/coordinator/keeps.ts` looks for what does:
+([decision 0091](decisions/0091-an-archived-sessions-worktree-goes.md)). `src/main/coordinator/keeps.ts` looks for what does:
 work that isn't committed or pushed, ignored files that are only there, files git was told not to look at, and programs that run in it, from `/proc` or
 `lsof`. The window says the answer in the status bar. A removed worktree leaves `.<branch>.json` beside it, which `Worktrees.bringBack` checks it out
 from again before anything in History goes on in it. Both wait their turn behind the worktrees that are being made.
@@ -272,8 +274,9 @@ words from its sessions' rows in one function, `coordinatorStatus` (`src/rendere
 keeps in `coordinators.json`, by the coordinator's link, what you typed to it, the words it noted and what it sent.
 
 - What you typed comes from `sent` alone, which the hub posts for nothing but your own messages. `ownPart`
-  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps, and the line that names the folder you picked. `Coordinators.start` tells `Words` which item home
-  names in the message to come, so no quote reaches into its title.
+  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps, the line that names the folder you picked, and what the
+  message quotes in lines that start with `>`, as the user's notes do (`src/renderer/chat/notes.ts`).
+  `Coordinators.start` tells `Words` which item home names in the message to come, so no quote reaches into its title.
 
 - `note_word` finds the quote in one of those messages and keeps it as you typed it. It refuses one that is shorter than
   8 characters, has no letter, begins or ends inside a word or number (`10` of `10%` too), or stands in no message.
@@ -305,7 +308,7 @@ marked `coordinator`, and returns once you answered it
 - An answer is in none of your messages, so `rewound` keeps only those you gave before the last message that is left.
 
 **Standing rules.** `Words` also keeps, by the repository's path (`repositoryIn`), the rules you type on a coordinator's Rules
-page ([decision 0079](decisions/0079-standing-rules-are-yours-alone.md)). `Coordinators.addRule` and `removeRule` run only for the
+page ([decision 0092](decisions/0092-standing-rules-are-yours-alone.md)). `Coordinators.addRule` and `removeRule` run only for the
 window's `coordinator:add-rule` and `coordinator:remove-rule`: `CoordinateCall` has no such call.
 
 - `list_words` returns them as `standingRules`. `message_session` takes a rule's id as its `word`, and every other check
@@ -571,6 +574,13 @@ its own; one that leaves takes its pane with it when it was the pane's last, and
 side. Session ids start again at 1 each launch, so `open-sessions.json` names a workspace's sessions by their place
 in the same file's list, written in the same rename; a launch maps each place to the id the session came back under.
 
+**Order.** Main keeps the workspaces in the order you made. The window sorts what it shows
+(`src/renderer/window/row-order.ts`), by a choice kept in its own storage, and holds the rows still while you reach for
+one. Pinned rows come first and those that need you next; a pin is a number on the workspace, its place among the pinned
+(`workspace:pin`), saved with the layout. A plan's next phase shares the pin of the phases
+before it, whose rows are hidden. `Sessions` notes on each session when a turn in it last started or ended (`activeAt`), and `open-sessions.json`
+keeps that across launches.
+
 **Names.** A session's row is named after its task: main reads its Claude Code title, summary or first prompt
 (core's `sessionTitle`) once the host names the session, and again after each turn. A session that goes on with a
 conversation is named when it is ready, since its host names it only at the next turn (`SessionNames`,
@@ -665,8 +675,8 @@ page reload never ends the user's open cards or blocking surfaces.
 ## The window
 
 **The page.** The window loads `app://kladler/`, a standard, secure scheme that main serves from the renderer build
-(`dist/renderer`): `index.html` and `/assets/<name>` only, under `PAGE_CSP` (`frame-src 'self'`, with no loopback
-iframe exemptions). MoonVane's renderer draws the chrome (title bar, sidebar, status bar), the chat, native DSL
+(`dist/renderer`): `index.html` and `/assets/<name>` only, under `PAGE_CSP` (`frame-src 'self' drawing:`, with no
+loopback iframe exemptions). MoonVane's renderer draws the chrome (title bar, sidebar, status bar), the chat, native DSL
 surfaces (`SurfaceRenderer`, `SurfaceStage` and `ChatLog`-anchored inline surfaces), Needs you, Review, the PR views,
 History, the palette and the sheets. Inside each session `mountSessionView`
 (`src/renderer/session/mount-session-view.tsx`) draws the session view, with `ChatColumn` and `SurfaceStage`.
@@ -699,6 +709,15 @@ links and images (`src/main/windows/context-menu.ts` decides its items; main sho
 suggestions, Open link, Copy link and Copy image. Open link takes the same path as a link the page opens, but a menu
 click is the ask, so it needs no earlier press. Send feedback cancels `contextmenu` on its screenshot, so a right-click
 doesn't interrupt marking. Every web permission is denied except copying text from MoonVane's own pages.
+A drawing with code runs in a frame on the `drawing:` scheme, which main answers (`serveDrawingRequest`) with the page its
+address holds, under a policy of its own. Each drawing has its own host, and so its own origin and process.
+Chromium lets no drawing take the keyboard by itself (`focus-without-user-activation`, a rule it has but hasn't switched
+on, so the window's `enableBlinkFeatures` does). `DrawingGuard` in `src/main/app/drawing-guard.ts` looks at what each
+drawing's process uses once a second while there is one, ends a process that runs away and tells the page (`drawing:ended`).
+Nothing in a window reaches the network, by any way a page has (`NO_NETWORK` in `src/main/app/shell.ts`,
+[decision 0095](decisions/0095-drawings-with-code-run-sealed.md)): Chromium resolves no name or address, but for the
+spelling dictionaries it downloads itself, and WebRTC sends no UDP. What MoonVane asks of the internet, main asks with
+Node's `fetch`; never Electron's `net` or a page.
 `backgroundThrottling` is off, so the page's timers and ports keep full speed while hidden.
 
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
@@ -783,8 +802,8 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 | Scope | Diffs from |
 | --- | --- |
 | This turn | The snapshot at the latest turn's start |
-| Since I looked | The tree the row's last count that found changes began at (*Since you looked*, above), or the first snapshot |
-| Since my review | The last Approve or Request changes |
+| Since I looked | The tree the row's last count that found changes began at (*Since you looked*, above), or your last review after it, or the first snapshot |
+| Since my review | The folder as Review last read it before your last Approve or Request changes, so what Claude changed while you read still shows |
 | Whole session | The session's first snapshot |
 | Branch vs main | The merge base with `origin/HEAD`, `main` or `master` |
 | Not committed | The last commit, or nothing before the first one; the whole repository, as `git status` counts |
@@ -927,7 +946,9 @@ Azure DevOps lives in its own package and process ([decision 0007](decisions/000
 is in `packages/azure-devops`: main imports the package (`@moonvane/azure-devops`), and the window imports only
 `@moonvane/azure-devops/protocol` (types and browser-safe read helpers). Main, through its `AzureDevOps`, is the only process that writes to
 Azure DevOps, and only through the package's `post.ts`, `merge.ts`, `write.ts`, `open-pull.ts` and the push in its
-`pull-clones.ts`.
+`pull-clones.ts`. Before each write to a pull request or a work item it asks Azure DevOps who the sign-in is, and sends
+nothing when that isn't the signed-in person it was read for: `az login` in a terminal changes that without MoonVane being
+told. A draft pull request that `open-pull.ts` opens was read for nobody, so there it doesn't ask.
 
 Main holds one `AzureDevOps` (`azure-devops.ts`), which owns the sign-in, the sync process, the inbox, the
 operations on one pull request in it, Claude's reads of them and new comments on your own pull requests. Each
@@ -1179,7 +1200,8 @@ that pull request's worktree: Read, Grep and Glob, no persisted session, no sett
 changed files, builds the `ReadOnlyRequest` (`first-read.ts`, `pull-ask.ts`), asks the host through core's `askHost`,
 and checks the structured output once. Main forks the read-only host in Electron's `utilityProcess`. Settings › Accounts
 can turn code reading off, or opt out a repository (`neverRead`), and then none of these run; the class reads those
-settings through `readSettings()` at each read, and drops the queued first reads when they change.
+settings through `readSettings()` before the checkout, after it and once Claude has answered, and drops the queued
+first reads when they change. An answer about a worktree that moved to another commit meanwhile isn't kept.
 
 - **First read.** After each sync, the class reads the pull requests waiting on you whose head has no read yet, one
   at a time, and removes the worktrees of pull requests no longer open. A read is a summary, chapters that hold every

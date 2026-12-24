@@ -4,9 +4,10 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { Drafts, type FileComments } from "../review/Drafts.js";
+import { hangOf } from "../review/FileDiffView.js";
 import { gapLines, gapsOf } from "../review/gaps.js";
 import { useColours } from "../review/highlight.js";
-import { Drafts, type FileComments, hangOf } from "../review/ReviewView.js";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 

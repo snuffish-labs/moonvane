@@ -46,6 +46,28 @@ export const SURFACE_PROMPT_EXAMPLES = {
     }
   }
 }`,
+  drawing: `surface "lever" title="Why a long lever lifts more" slot=stage wait=false {
+  state { arm="short" }
+  tabs bind=$ui.arm items=["short", "long"]
+  drawing label="The same push, two levers" alt="A lever on a pivot with a crate at its left end: a push far from the pivot lifts it, the same push close to the pivot does not" """
+<svg viewBox="0 0 480 200">
+  <path d="M220 150 l20 -34 l20 34 z" fill="surface-high" stroke="fg-3"/>
+  <g show="$ui.arm == 'short'">
+    <rect x="60" y="106" width="250" height="8" rx="4" fill="fg-3"/>
+    <rect x="70" y="70" width="44" height="36" rx="4" fill="series-1"/>
+    <text x="300" y="80" text-anchor="middle" font-size="13" fill="fg-2">Not enough</text>
+  </g>
+  <g show="$ui.arm == 'long'">
+    <g transform="rotate(8 240 110)">
+      <rect x="60" y="106" width="380" height="8" rx="4" fill="fg-3"/>
+      <rect x="70" y="70" width="44" height="36" rx="4" fill="series-1"/>
+      <animateTransform attributeName="transform" type="rotate" from="0 240 110" to="8 240 110" dur="1.2s"/>
+    </g>
+    <text x="410" y="60" text-anchor="middle" font-size="13" fill="accent">It lifts</text>
+  </g>
+</svg>
+"""
+}`,
 } as const;
 
 export const SURFACE_PROMPT = `## MoonVane Surfaces (DSL over AG-UI)
@@ -61,6 +83,7 @@ A surface is your default for every answer that can be shown, not only for quest
 - Status, progress, a plan, findings from a review: \`progress\`, \`badge\`, and \`list\` with a \`row\` each.
 - Folders and files, as they are or as they will be: \`code lang=tree\` (see Primitives).
 - How something looks or could look: a \`frame\` mockup.
+- What none of these can show, such as an illustration, how a thing or an algorithm works, or something to try by hand: a \`drawing\` (see Drawings).
 - Never put a Markdown table, an ASCII drawing or a Mermaid block in the chat, and don't repeat there what the surface shows. When a thing has a web page, make it a link there: \`href\` on a \`row\` or \`button\`, \`link\` on a \`table\`.
 - When a later answer is about a surface that is still open, patch it instead of opening another. Once more than four answers are open, close the oldest.
 - Answer in the chat alone when there is nothing to show: one fact, a yes or no, a short explanation, a snippet, or text the user wants as text, such as a commit message. The same when the user asks for no surface.
@@ -88,6 +111,15 @@ KDL-style blocks: \`node "arg" key=value { children }\`. Lists: \`["a", "b"]\`. 
 - **Icon names** (\`icon\`, and \`icon=\` on \`button\` and \`row\`): ${ICON_NAMES.join(", ")}. Any other name shows a plain dot.
 - **Universal modifiers:** \`id\`, \`gap\`/\`pad\` (\`none|xs|sm|md|lg\`), \`tone\` (\`neutral|accent|ok|warn|danger\`), \`surface\` (\`base|raised|sunken\`), \`density\` (\`compact|normal|airy\`), \`align\`.
 
+### Drawings
+\`drawing\` (leaf; \`label\`, a short title above it; \`alt\`, required: what it shows, for someone who can't see it; positional \`"""..."""\` body or \`value=$data.*\`) holds one \`<svg viewBox="0 0 W H">\` with no \`width\` or \`height\`. Boxes and arrows are a \`diagram\`, and numbers a \`chart\`: they lay themselves out. Draw when the picture itself explains.
+- **Size:** \`W\` is 480 to 560, since the stage beside the chat is about that wide; grow downwards. Words are 12 or larger, at about 7 units a letter: check that each fits where it stands and that no line crosses it.
+- **Elements:** \`g\`, \`defs\`, \`use\`, \`path\`, \`rect\`, \`circle\`, \`ellipse\`, \`line\`, \`polyline\`, \`polygon\`, \`text\`, \`tspan\`, \`title\`, \`desc\`, \`linearGradient\`, \`radialGradient\`, \`stop\`, \`marker\`, \`clipPath\`, and to move \`animate\`, \`animateTransform\`, \`animateMotion\`, \`set\`. Looks are attributes, never \`style\` or \`class\`. No scripts, images, filters or \`pattern\`.
+- **Colours** are role tokens by name, \`none\` or \`url(#id)\`, so the drawing follows light and dark. It stands on \`surface-raised\`. Words: \`fg\`, \`fg-2\`, on a solid \`accent\` \`on-primary\`. Outlines: \`fg-3\`, \`line-control\`, faint \`line\`. Bodies: \`surface-high\`, \`surface-sunken\`, \`surface\`. Things to tell apart: \`series-1\` to \`series-3\`; the one that matters: \`accent\`, softly \`pick-surface\`. Meaning, never decoration: \`done\`, \`waiting\`, \`working\`, \`error\` (softly \`done-surface\` and so on) and \`info\`. \`font-family\` is \`sans\` or \`mono\`.
+- **Motion** only where it explains: an order, a path, a change. An animation stands inside the shape or \`g\` it moves, with times such as \`dur="6s"\`, and never changes a colour. The user has Pause and Play. It stands still, as if the animations weren't there, for a user who wants no motion, so that picture must make sense too.
+- **State:** \`show="$ui.step >= 2"\` draws an element only while that holds. A whole attribute can come from the state, \`r="{$ui.size}"\`, and words can hold it, \`<text>{$ui.size} cm</text>\`. There is no arithmetic: for a value worked out from a \`slider\`, keep the slider's steps few and draw one \`g\` with \`show\` for each. Put the controls beside the drawing, in the same surface.
+- **Buttons:** \`on-click='set($ui.step, 2)'\` with a \`label\` on a \`g\`, a shape or a \`text\`: the actions a \`button\` takes, written in single quotes. Not on a copy, inside another button, or in a drawing from \`$data\`.
+
 ### Examples
 Answer to "which branches are stale?", with \`data\` \`{ "branches": [{ "Branch": "fix/login", "Author": "Kim", "Last commit": "Nov 3", "State": "merged" }, ...] }\` (a table's \`cols\` are the rows' keys and its headings, so name them for the user), then in the chat "Four branches are stale, and three of them are already merged.":
 \`\`\`kdl
@@ -105,6 +137,11 @@ ${SURFACE_PROMPT_EXAMPLES.dashboard}
 \`\`\`
 \`\`\`kdl
 ${SURFACE_PROMPT_EXAMPLES.patch}
+\`\`\`
+
+Drawing (what \`show\` compares with is declared in \`state\`):
+\`\`\`kdl
+${SURFACE_PROMPT_EXAMPLES.drawing}
 \`\`\`
 
 Editable mockup:

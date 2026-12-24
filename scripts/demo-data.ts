@@ -1,6 +1,6 @@
 // The made-up shop that `npm run demo` (demo.ts) plays: its sessions, cards, diffs, pull requests and sprint.
 
-import type { InboxPull, SprintFound, WorkItemRow } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, SprintFound, WorkItemDetails, WorkItemRow } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import type { SessionInfo } from "../src/main/sessions/sessions.ts";
@@ -391,6 +391,53 @@ const sprint: SprintFound = {
     ],
   },
 };
+/** The sprint's picked task, as the panel beside the board reads it. */
+const picked: WorkItemDetails = {
+  organization: "contoso",
+  project: "shop",
+  id: 9035,
+  type: "Task",
+  title: "Say when a card has expired",
+  state: "New",
+  category: "proposed",
+  assigned: null,
+  rev: 3,
+  sprint: `${TEAM}\\Sprint 51`,
+  createdBy: { name: "Anna L." },
+  description: {
+    format: "html",
+    text: "<div>A saved card that has expired still looks like one you can pay with. Say so on the card, and offer to add a new one.</div>",
+  },
+  criteria: null,
+  steps: null,
+  severity: null,
+  foundIn: null,
+  remaining: null,
+  related: {
+    parent: {
+      organization: "contoso",
+      id: 9031,
+      type: "User Story",
+      title: "Saved cards for returning customers",
+      state: "Active",
+      category: "inProgress",
+      assigned: { name: "Alex L.", you: true },
+      criteria: {
+        format: "html",
+        text: "<ul><li>A saved card shows its last four digits</li><li>An expired card can't be picked</li><li>A card can be removed</li></ul>",
+      },
+    },
+    children: [],
+    beside: [],
+  },
+  comments: [],
+  branches: [],
+  pulls: [],
+  morePulls: 0,
+  attachments: [],
+  failed: null,
+  url: item(9035),
+};
 const mine = (
   id: number,
   type: string,
@@ -449,6 +496,7 @@ export const start: BridgeData = {
     next: null,
   },
   sprint,
+  items: { [picked.id]: picked },
   diffs,
   pullDiffs,
 };

@@ -30,7 +30,7 @@ const REPAIR_HINTS: Readonly<Record<string, string>> = {
     'Write the feeds out, as in `feeds=["git.status"]`; other live data goes in `$data` with `surface_patch`.',
   "refresh-without-feeds": 'Give the surface the feeds first, as in `feeds=["git.status"]`, or use `emit("name")`.',
   "unexpected-children":
-    "Leaf primitives (text, badge, button, table, code, diff, diagram, chart, sparkline, recommend, matrix) cannot contain `{ ... }` children.",
+    "Leaf primitives (text, badge, button, table, code, diff, diagram, drawing, sandbox, chart, sparkline, recommend, matrix) cannot contain `{ ... }` children.",
   "unterminated-string": 'Close every `"..."` or multiline `"""..."""` string literal.',
   "macro-args": 'Name every value of a macro, as in `stat label="Open" value=$data.open`.',
   "missing-macro-param": "Pass every param the macro's line in the prompt lists.",
@@ -41,6 +41,10 @@ const REPAIR_HINTS: Readonly<Record<string, string>> = {
   "nested-owner": "Put each worker's section beside the others, not inside one.",
   "not-your-section":
     "Patch nodes inside the card or part with your name as `owner`, without adding `state`, `tokens` or `recommend`, and `$data` under your name, as in `data /<name>/done = 3`.",
+  "invalid-drawing":
+    "Use only the elements and attributes under Drawings: colours are role tokens such as `accent`, looks are attributes, never `style` or `class`, and there are no scripts, images or outside links.",
+  "missing-alt": 'Say what the drawing shows, for someone who can\'t see it: `alt="..."`.',
+  "sandbox-off": "Draw it with `drawing`, or without a picture. The user can turn on drawings with code in Settings.",
   "duplicate-id": "Give each node a unique `id=` within the surface.",
 };
 

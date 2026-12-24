@@ -23,6 +23,7 @@ system:
 1. **`@kladler/dsl` (`packages/dsl`).** An indentation-based, line-oriented DSL parsed into a typed AST with schema
    validation, deterministic `patch` operations (`set`, `append`, `remove`, `replace`, `data`) and a concise
    structured `reply` serializer (`pick`, `field`, `pin`, `comment`, `action`). No raw HTML or scripts are supported.
+   [Decision 0095](0095-drawings-with-code-run-sealed.md) lets one primitive hold them, sealed off from the window.
 2. **AG-UI surface runtime in `@kladler/core`.** `SurfaceStore`, `SurfaceBroker`, `createSurfaceFeature` (in-process
    MCP tools `surface_open`, `surface_patch`, `surface_close`) and `SessionHub` / `session-host.ts` live directly in
    `@kladler/core`. Surfaces travel over AG-UI `STATE_SNAPSHOT`, `STATE_DELTA` and `CUSTOM` events on the existing

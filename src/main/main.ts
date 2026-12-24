@@ -62,16 +62,20 @@ import { costs } from "../shared/limits.js";
 import { onScreenWith } from "../shared/workspaces.js";
 import { dirFromArgv } from "./app/cli-launch.js";
 import { diagnostics, type Versions } from "./app/diagnostics.js";
+import { DrawingGuard, type RunningDrawing } from "./app/drawing-guard.js";
 import { ErrorBannerQueue } from "./app/error-banner.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./app/log.js";
 import { HostRegistry, QuitSequence, quitFromTray } from "./app/quit.js";
 import {
   allowsPermission,
   appLogsDir,
+  DRAWING_SCHEME,
   devOpsSyncPath,
   hasUserDataDirSwitch,
+  isDrawing,
   KnownFolders,
   moveKladlerProfile,
+  NO_NETWORK,
   PAGE_ORIGIN,
   PAGE_URL,
   pinnedUserDataDir,
@@ -153,6 +157,8 @@ try {
   // Synchronous on purpose: going on would create an empty profile, and the next launch would no longer move the old.
   process.exit(1);
 }
+app.commandLine.appendSwitch("host-resolver-rules", NO_NETWORK.hostRules);
+app.on("web-contents-created", (_e, contents) => contents.setWebRTCIPHandlingPolicy(NO_NETWORK.webRtc));
 const pinnedProfile = pinnedUserDataDir(process.platform, app.getPath("appData"), explicitProfile);
 if (pinnedProfile) app.setPath("userData", pinnedProfile);
 app.setAppLogsPath(
@@ -208,6 +214,7 @@ const NOTES_CHANGED = "coordinator:notes-changed";
 const WORKSPACES_CHANGED = "workspaces:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const HANDOFF_AT_CHANGED = "handoff:at-changed";
+const DRAWING_ENDED = "drawing:ended";
 const SPINNER_CHANGED = "look:spinner-changed";
 const VIM_CHANGED = "keys:vim-changed";
 const PLAN_CHANGED = "plan:changed";
@@ -275,6 +282,8 @@ const QUIT_FLUSH_MS = 3000;
 // Before ready: the page's scheme acts like https (its own origin, fetch, module scripts, storage).
 protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+  // A drawing with code (decision 0095): an origin of its own, so the page may frame it and it gets nothing of the page's.
+  { scheme: DRAWING_SCHEME, privileges: { standard: true, secure: true, corsEnabled: true } },
 ]);
 
 let win: BrowserWindow | null = null;
@@ -397,6 +406,7 @@ const plans = new Plans({
   yourPulls: () => yourPulls(),
   phaseEnd: () => settingsStore.current.phaseEnd,
   onPlanChanged: (id, view) => win?.webContents.send(PLAN_CHANGED, id, view),
+  onPhaseLinked: (id, before) => workspaceStore.sharePin(before, id),
   onPhaseDone: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
   onPhaseNext: (step) => win?.webContents.send(PHASE_NEXT, step),
   onRunError: (err) => {
@@ -548,7 +558,10 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       pool.spawn(
         id,
         cwd,
-        sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd)),
+        [
+          ...sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd)),
+          ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
+        ],
         JSON.stringify(settingsStore.current.trustedFolders),
         claudeAccount.token(),
       ),
@@ -648,6 +661,29 @@ const sessionNames = new SessionNames({
 const TRAY_ID = "6f0b8a52-3c1d-4e7a-9b64-2d5e8c7f1a90";
 
 /** MoonVane's windows, page serving, context menus, link guards, tray, answer panel and app menu (src/main/windows/main-windows.ts). */
+/** The window's drawings with code, each with what its process uses. */
+function runningDrawings(): RunningDrawing[] {
+  if (!win || win.isDestroyed()) return [];
+  const page = win.webContents.mainFrame;
+  const used = new Map(app.getAppMetrics().map((metric) => [metric.pid, metric]));
+  return page.framesInSubtree.flatMap((frame) => {
+    if (frame.isDestroyed() || !isDrawing(frame.url) || frame.osProcessId === page.osProcessId) return [];
+    const { pid, cpu, memory } = used.get(frame.osProcessId) ?? {};
+    if (!pid || !cpu || !memory) return [];
+    const { host } = new URL(frame.url);
+    return [{ host, pid, cpuSeconds: cpu.cumulativeCPUUsage ?? 0, megabytes: memory.workingSetSize / 1024 }];
+  });
+}
+
+const drawingGuard = new DrawingGuard({
+  running: runningDrawings,
+  end: (pid) => process.kill(pid, "SIGKILL"),
+  onEnd: (host, why) => {
+    if (why !== "crashed") log.warn(`ended a drawing with code: ${why}`);
+    if (win && !win.isDestroyed()) win.webContents.send(DRAWING_ENDED, host, why);
+  },
+});
+
 const windows = new MainWindows<BrowserWindow, Menu>({
   platform: process.platform,
   appName: app.name,
@@ -694,6 +730,9 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   copyDiagnostics: () => void copyDiagnostics(),
   openFeedback: () => void openFeedback(),
   registerAppProtocol: (handler) => protocol.handle("app", handler),
+  registerDrawingProtocol: (handler) => protocol.handle(DRAWING_SCHEME, handler),
+  watchDrawings: () => drawingGuard.watch(),
+  codeDrawings: () => settingsStore.current.codeDrawings,
   createBrowserWindow: (options) => new BrowserWindow(options),
   createTray: ({ path, resizeHeight }) => {
     const icon = nativeImage.createFromPath(path);

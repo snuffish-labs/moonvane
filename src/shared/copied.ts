@@ -15,6 +15,19 @@ const PICKED = "Picked on New session: ";
 export const pickedFor = (folder: string, text: string): string =>
   text.startsWith("/") ? text : `${PICKED}${folder}\n\n${text}`;
 
-/** The user's own part of a message they sent, still with the item it names. */
+/** Stands over the notes a message carries (`renderer/chat/notes.ts`), which run to its end: a quote, then its note. */
+export const NOTES = "My notes on parts of this conversation:";
+
+/** The quoted lines of a message, one after another; `\\>` is one you typed in a note. */
+const QUOTES = /^(?: {0,3}\\*>(?: [^\n]*)?(?:\n|$))+/gm;
+
+/**
+ * The user's own part of a message they sent, still with the item it names. A bare mark stands for each quote, so what
+ * they wrote on either side of one never reads as one sentence.
+ */
 export const ownPart = (text: string): string =>
-  (text.split(COPIED, 1)[0] ?? "").replace(new RegExp(`^${PICKED}.*`), "").trim();
+  (text.split(COPIED, 1)[0] ?? "")
+    .replace(new RegExp(`^${PICKED}.*`), "")
+    .replace(NOTES, ">")
+    .replace(QUOTES, ">\n")
+    .trim();

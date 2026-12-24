@@ -613,7 +613,8 @@ export type SurfaceStateApi = {
   /** Token changes carried over from the reply to the previous revision, which the draft starts with. */
   carriedTokens: Record<string, string>;
   setUiKey: (path: readonly string[], value: JsonValue) => void;
-  runUiCall: (action: Extract<DslValue, { kind: "call" }>) => void;
+  /** Runs a `set` or `toggle`; `scope` is where its button stands, such as a row of an `each`. */
+  runUiCall: (action: Extract<DslValue, { kind: "call" }>, scope: EvalScope) => void;
   togglePick: (optionId: string, multi: boolean) => void;
   setPick: (optionId: string) => void;
   setMixPart: (partName: string, optionId: string) => void;
@@ -728,8 +729,8 @@ export function useSurfaceState(
     setDraft((prev) => ({ ...prev, ui: applyJsonPatch(prev.ui, [op]) }));
   }, []);
 
-  const runUiCall = useCallback((action: Extract<DslValue, { kind: "call" }>) => {
-    setDraft((prev) => ({ ...prev, ui: applyUiAction(prev.ui, action) }));
+  const runUiCall = useCallback((action: Extract<DslValue, { kind: "call" }>, scope: EvalScope) => {
+    setDraft((prev) => ({ ...prev, ui: applyUiAction(prev.ui, action, scope) }));
   }, []);
 
   const togglePick = useCallback((optionId: string, multi: boolean) => {
