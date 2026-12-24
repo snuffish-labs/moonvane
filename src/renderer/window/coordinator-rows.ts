@@ -2,7 +2,7 @@ import { goesOnIn } from "../../shared/landing.js";
 import { hasPlace, heldByWindow, type Limits } from "../../shared/limits.js";
 import { clockTime } from "../clock.js";
 import type { SessionSnapshot } from "../session/session-views.js";
-import { folderName, shortPath } from "./sessions.js";
+import { counted, folderName, shortPath } from "./sessions.js";
 import type { SessionEntry } from "./Window.js";
 
 // Not in the overview's words, which load with a coordinator's view: the rows are in the window's first paint.
@@ -21,17 +21,22 @@ interface CoordinatorNow {
   /** How many sessions its proposal that waits would start, or null. */
   proposes: number | null;
   /**
-   * The sessions it started, wherever they stand in the sidebar, and whether a remote has each one's branch, if known.
+   * The sessions it started, wherever they stand in the sidebar, whether a remote has each one's branch, if known, and
+   * whether its pull request is open.
    * One that `stopped` has an error for a ring when it did by itself, and a `queued` one when it couldn't start.
    */
   its: readonly (Pick<SessionEntry, "ring"> & {
     pushed: boolean | undefined;
     toPush?: boolean;
+    pullOpen?: boolean;
     stopped?: boolean;
     queued?: boolean;
+    conflicts?: boolean;
   })[];
   /** The 5-hour window while it alone keeps one of them from starting. */
   paused?: Limits["window"];
+  /** It has a question of its own for you, on a card. */
+  asks?: boolean;
 }
 
 /**
@@ -44,6 +49,7 @@ export function coordinatorStatus({
   proposes,
   its,
   paused,
+  asks = false,
 }: CoordinatorNow): Pick<SessionEntry, "ring" | "status" | "age"> {
   // The window keeps the cards of a process that ended, so before its proposal.
   if (own.status === "Stopped") {
@@ -53,15 +59,19 @@ export function coordinatorStatus({
   }
   if (own.stopped) return own;
   if (proposes !== null) return { ring: "waiting", status: `Proposes ${sessionCount(proposes)}` };
+  const conflicts = its.filter((s) => s.conflicts).length;
+  if (asks && conflicts > 0) return { ring: "waiting", status: `${conflicts} would conflict · asks you` };
   if (its.length === 0 || own.ring === "waiting") return own;
   return itsStatus(its, own.ring === "working", paused);
 }
 
-/** What of its sessions' work no remote has, once all are done. */
-function unpushedWords(its: CoordinatorNow["its"]): string | false {
+/** What of its sessions' work no remote has, once all are done, else how many of their pull requests are open. */
+function pushedWords(its: CoordinatorNow["its"]): string | false {
   if (its.every((s) => s.pushed === false)) return "nothing pushed";
   const left = its.filter((s) => s.toPush).length;
-  return left > 0 && `${left} not pushed`;
+  if (left > 0) return `${left} not pushed`;
+  const open = its.filter((s) => s.pullOpen).length;
+  return open > 0 && `${counted(open, "pull request")} open`;
 }
 
 /** Until when none of its queued ones starts. */
@@ -87,7 +97,7 @@ function itsStatus(
     asking || (!allDone && stopped + stuck === 0 && sessionCount(its.length)),
     ...[some(stopped, "stopped"), some(stuck, "can't start"), some(working, "working")],
     ...[some(done, "done"), some(idle, "idle"), some(queued, "queued")],
-    allDone && unpushedWords(its),
+    allDone && pushedWords(its),
   ];
   const resting = allDone ? "done" : "idle";
   const going = working > 0 || turning ? "working" : resting;
@@ -134,7 +144,7 @@ const takesPlace = ({ state, stoppedAt, done }: SessionSnapshot["info"]) =>
 /** The rows with each coordinator's saying how its sessions do, and each session it started saying where it works. */
 export function coordinatorRows(
   rows: readonly SessionEntry[],
-  sessions: readonly Pick<SessionSnapshot, "info" | "proposes">[],
+  sessions: readonly Pick<SessionSnapshot, "info" | "proposes" | "card">[],
   limits: Limits | null,
 ): SessionEntry[] {
   const byId = new Map(sessions.map((s) => [s.info.id, s]));
@@ -147,7 +157,7 @@ export function coordinatorRows(
     return running > 0 ? ` · ${running} running` : "";
   };
   return rows.map((row) => {
-    const { info, proposes = null } = byId.get(row.id) ?? {};
+    const { info, proposes = null, card } = byId.get(row.id) ?? {};
     const home = info?.startedBy === undefined ? undefined : byId.get(info.startedBy)?.info.cwd;
     if (info && home !== undefined) return startedRow(row, home, info, waitsOf(info));
     if (!info || !row.coordinator) return row;
@@ -167,6 +177,8 @@ export function coordinatorRows(
                 pushed: started.branch?.pushed,
                 toPush: Boolean(byId.get(id)?.info.workLeft?.commits),
               },
+              pullOpen: started.pullOpen === true,
+              conflicts: started.wouldConflict !== undefined,
             },
           ]
         : [];
@@ -177,6 +189,7 @@ export function coordinatorRows(
       proposes,
       its,
       paused: limits && heldByWindow(infos, row.id, limits),
+      asks: card?.kind === "question",
     });
     return { ...rest, ring, status, ...(age === undefined ? {} : { age }) };
   });

@@ -203,6 +203,8 @@ describe("protocol edge parsers", () => {
     const wake = { at: 1, headline: "#4220 ended a turn", more: 2 };
     const waking = { ...say, by: { who: "moonvane", label: "wake", wake } };
     expect(sayMsgOf(waking)).toEqual(waking);
+    const sent = { ...waking, by: { ...waking.by, wake: { ...wake, sent: 3 } } };
+    expect(sayMsgOf(sent)).toEqual(sent);
     const again = { at: 2, error: "API Error: 529", tries: 3, left: "14 turns in", cut: true };
     for (const by of [
       { ...waking.by, again },
@@ -215,6 +217,8 @@ describe("protocol edge parsers", () => {
     const rule = { ...say, by: { ...under.by, word: "Go on after a restart", rule: true } };
     expect(sayMsgOf(rule)).toEqual(rule);
     expect(sayMsgOf({ ...under, by: { ...under.by, rule: "yes" } })).toEqual(under);
+    const answer = { ...say, by: { who: "coordinator", label: "your answer", answered: 5 } };
+    expect(sayMsgOf(answer)).toEqual(answer);
     for (const bad of [
       null,
       ...[null, "08:58", { ...wake, at: "08:58" }, { ...wake, more: undefined }].map((w) => ({
@@ -227,6 +231,7 @@ describe("protocol edge parsers", () => {
       { ...say, by: { who: "you", label: "brief" } },
       { ...say, by: { who: "moonvane" } },
       { ...under, by: { ...under.by, word: 1 } },
+      { ...answer, by: { ...answer.by, answered: "13:22" } },
     ]) {
       expect(sayMsgOf(bad)).toBeNull();
     }

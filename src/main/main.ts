@@ -80,8 +80,9 @@ import {
   sessionHost,
   staysInWindow,
 } from "./app/shell.js";
-import { Coordinators } from "./coordinator/coordinator.js";
+import { briefIn, Coordinators } from "./coordinator/coordinator.js";
 import { Landings } from "./coordinator/landing.js";
+import { landingPulls } from "./coordinator/landing-pulls.js";
 import { CoordinatorLimits } from "./coordinator/limits.js";
 import { Notes } from "./coordinator/notes.js";
 import { Wakes } from "./coordinator/wakes.js";
@@ -871,6 +872,7 @@ const workLeft = new WorkLeft({
 const forecasts = new Forecasts({
   sessions: () => sessions?.list() ?? [],
   note: (id, clashes) => sessions?.noteWouldConflict(id, clashes),
+  compared: () => wakes.compared(),
   failed: (repository, err) => log.error(`forecasting merges between the sessions in ${repository}`, err),
 });
 
@@ -1023,9 +1025,25 @@ const wakes = new Wakes({
 /** The order each coordinator's sessions land in (decision 0084). */
 const landings = new Landings({
   sessions: () => sessions,
+  nameOf: (id) => sessionMeta(id).sessionName,
+  cardWaits: (id) => needsYou.waitsIn(id),
   file: join(app.getPath("userData"), "landing.json"),
+  landed: join(app.getPath("userData"), "landed.json"),
   changed: (id, landing) => win?.webContents.send(LANDING_CHANGED, id, landing),
   failed: (id, err) => log.error(`working out the order the sessions of coordinator ${id} land in`, err),
+  pulls: landingPulls(() => devOps),
+  brief: async (id) => {
+    const claude = sessions?.claudeSession(id) ?? null;
+    // All of it: the brief is what the conversation begins with.
+    return claude === null ? "" : briefIn(await historyMessages(claude, undefined, Number.POSITIVE_INFINITY));
+  },
+  pullOpen: (id, open) => sessions?.notePullOpen(id, open),
+  pushed: (id, err) => {
+    if (err === undefined) log.info(`pushed the branch of session ${id}, as you pressed Push in this order`);
+    else log.error(`pushing the branch of session ${id} and opening its pull request`, err);
+    // The rows count what isn't pushed.
+    void workLeft.look();
+  },
 });
 /** What you told coordinators and the orders you set, each from its file; one that can't be read starts empty. */
 function loadCoordinators(): void {
@@ -1055,6 +1073,12 @@ function loadCoordinators(): void {
     "coordinator-limits.json",
     "MoonVane can't read how full the 5-hour window was",
     "It goes by what the next session's turn reports, and a raise for today no longer holds.",
+  );
+  load(
+    landings.landed,
+    "landed.json",
+    "MoonVane can't read what it pushed from Landing",
+    "Landing goes by what git knows of the remote.",
   );
 }
 let sessionPool: SessionPool | null = null;
@@ -1262,6 +1286,9 @@ const follows = new Follows({
 });
 devOps.onChange((inbox, added) => {
   void follows.look(inbox);
+  landings
+    .pullsChanged(inbox.state === "synced" && !inbox.kept ? inbox.at : null)
+    .catch(showFailure("MoonVane can't keep which pull requests ended", "keeping which pull requests ended"));
   sessions?.tellPushes();
   sessions?.tellFirstReads();
   if (inbox.state === "synced")

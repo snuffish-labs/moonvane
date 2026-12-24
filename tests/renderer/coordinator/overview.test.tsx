@@ -66,6 +66,9 @@ describe("CoordinatorOverview", () => {
       lane("1", { title: "Idles" }),
       lane("2", { title: "Works" }, working),
       lane("3", { title: "Is done" }, done),
+      lane("8", { title: "Landed", pullOpen: true }, done),
+      // One that works on for its pull request isn't only waiting for it.
+      lane("9", { title: "Goes on", pullOpen: true }, working),
       lane("4", { title: "Stopped", state: "stopped" }, stopped),
       lane("5", { title: "Asks" }, { ring: "waiting", status: "Question" }),
       lane("6", { title: "Works too" }, working),
@@ -75,12 +78,13 @@ describe("CoordinatorOverview", () => {
       "Needs you · 1",
       "Stopped · 1",
       "Ready for review · 1",
-      "Working · 2",
+      "Pull request open · 1",
+      "Working · 3",
       "Idle · 1",
       "Today",
     ]);
-    const group = screen.getByRole("region", { name: "Working · 2" });
-    expect(within(group).getAllByRole("button")).toHaveLength(2);
+    const group = screen.getByRole("region", { name: "Working · 3" });
+    expect(within(group).getAllByRole("button")).toHaveLength(3);
     fireEvent.click(within(group).getByRole("button", { name: /^Works too/ }));
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("6");
     expect(screen.queryByText("Not its own")).toBeNull();

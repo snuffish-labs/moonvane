@@ -27,6 +27,8 @@ import {
 } from "./cart.js";
 import {
   allFourDone,
+  allFourLanded,
+  asksWhichFirst,
   beforeCoordinator,
   briefedSessions,
   COORDINATE_GOAL,
@@ -1363,7 +1365,8 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
   ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
-  ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11) },
+  ...{ "CO-conflict": clockAt(13, 15) },
+  ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
 };
 
 /** #4211 works for 6 minutes and #4215 for 2, on the boards that show what the coordinator decided. */
@@ -1480,6 +1483,22 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("Working · 6m").first().waitFor();
     },
     data: coordinatorStopped(),
+  },
+  {
+    board: "CO-conflict",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("2 would conflict · asks you").first().waitFor();
+      await p.clock.fastForward("02:00");
+      await p.evaluate(() => {
+        (window as unknown as { say: (msg: unknown, id: string) => void }).say({ type: "busy", busy: true }, "4");
+      });
+      await p.getByText("Working · now").first().waitFor();
+      await p.clock.fastForward("04:02");
+      await p.getByText("Working · 6m").first().waitFor();
+      await p.getByText("The coordinator has a question").waitFor();
+    },
+    data: asksWhichFirst(),
   },
   {
     board: "CO-session-stopped",
@@ -1601,6 +1620,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("built on 2, so it goes after it").waitFor();
     },
     data: allFourDone(),
+  },
+  {
+    board: "CO-landed",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("tab", { name: "Landing" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByText("built on 2, so it goes after it").waitFor();
+    },
+    data: allFourLanded(),
   },
   {
     board: "CO-notes",

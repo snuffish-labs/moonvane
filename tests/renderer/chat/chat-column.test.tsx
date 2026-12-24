@@ -175,6 +175,7 @@ describe("ChatColumn", () => {
     const asked = column({ cards: [{ id: "q", kind: "question", questions: [question] }] });
     const group = screen.getByRole("group", { name: "Old receipts?" });
     expect(group.textContent).toContain("Claude has a questionReceipts");
+    expect(document.querySelector("[data-line]")).toBeTruthy();
     // 1 to 9 pick an option in Needs you only, so the chat shows no numbers and takes no digit.
     expect(group.querySelectorAll(".kd-option .kd-kbd")).toHaveLength(0);
     fireEvent.keyDown(window, { key: "1" });
@@ -182,6 +183,12 @@ describe("ChatColumn", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Leave them" }));
     fireEvent.keyDown(screen.getByRole("radio", { name: "Leave them" }), { key: "Enter", metaKey: true });
     expect(asked.answer).toHaveBeenCalledWith("q", { answers: { "Old receipts?": "Leave them" } });
+    cleanup();
+    column({ cards: [{ id: "q", kind: "question", questions: [question], coordinator: true }] });
+    const own = screen.getByRole("group", { name: "Old receipts?" });
+    expect(own.textContent).toContain("The coordinator has a questionReceipts");
+    // What you want instead goes in the box, which keeps its whole height for it.
+    expect(document.querySelector("[data-line]")).toBeNull();
     cleanup();
     const compact = column({ cards: [{ id: "c", kind: "compact" }] });
     fireEvent.click(screen.getByRole("button", { name: "Hand off" }));
@@ -288,6 +295,19 @@ describe("ChatColumn", () => {
     expect(buttons().map((b) => b.disabled)).toEqual([true, true]);
     expect(screen.getByText(/^You started this from Needs you/)).toBeTruthy();
     expect(screen.getByText("with a proposal", { exact: false }).closest(".kd-turn-mine")).not.toBeNull();
+  });
+
+  it("says with what you send that Needs you holds your answer to the card", () => {
+    let hold: (held: ReadonlySet<string>) => void = () => {};
+    const watchWaits: WatchWaits = (fn) => {
+      hold = (held) => fn(new Map(), held);
+      return () => {};
+    };
+    const { send } = column({ cards: [approval], watchWaits });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    act(() => hold(new Set([approval.id])));
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(send.mock.calls).toEqual([["next"], ["next", true]]);
   });
 
   it("answers a card with its id", () => {

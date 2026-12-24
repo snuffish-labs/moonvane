@@ -14,7 +14,7 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WAKE_MS, Wakes } from "../../../src/main/coordinator/wakes.js";
-import { type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
+import { type SessionProcess, Sessions, type WouldConflict } from "../../../src/main/sessions/sessions.js";
 import { workLeftIn } from "../../../src/main/sessions/work-left.js";
 import type { Checked } from "../../../src/shared/test-runs.js";
 
@@ -152,7 +152,7 @@ const END_DATE: Card = {
 const wakeBy = (headline: string, more = 0, at = new Date(2026, 11, 23, 8, 58).getTime()): SaidBy => ({
   who: "moonvane",
   label: "wake",
-  wake: { at, headline, more },
+  wake: { at, headline, more, sent: expect.any(Number) },
 });
 
 describe("waking a coordinator", () => {
@@ -179,6 +179,7 @@ describe("waking a coordinator", () => {
         by: wakeBy("#4220 took up your reply", 2),
       },
     ]);
+    expect(s.woken()[0]?.by?.wake?.sent).toBe(new Date(2026, 11, 23, 8, 59).getTime());
     // Told once, and nothing wakes it while nothing happens.
     s.wakeTurn();
     await s.wait(60 * WAKE_MS);
@@ -687,6 +688,135 @@ describe("waking a coordinator", () => {
       await s.wait(WAKE_MS);
       await s.wokenTimes(1);
       expect(s.told()).toBe(0);
+    });
+  });
+
+  describe("when the merge forecast finds that sessions would conflict", () => {
+    const FOUND = "the merge forecast found a conflict";
+    /** A forecast is over that found this for each session, and nothing for the others. */
+    const forecast = (s: Awaited<ReturnType<typeof setup>>, found: Record<string, WouldConflict[]>) => {
+      for (const { id } of s.sessions.list()) s.sessions.noteWouldConflict(id, found[id]);
+      s.wakes.compared();
+    };
+    const pair = (a: string, b: string, ...files: string[]) => ({
+      [a]: [{ session: b, files }],
+      [b]: [{ session: a, files }],
+    });
+    const link = (s: Awaited<ReturnType<typeof setup>>, id: string) =>
+      `[${s.sessions.list().find((o) => o.id === id)?.title}](session:${s.sessions.linkOf(id)})`;
+
+    it("tells it once for both, ahead of the turn that ended, and again only for other files or once it was gone", async () => {
+      const s = await setup();
+      const found = pair(s.filter, s.upgrade, "package.json", "package-lock.json");
+      s.turn(s.upgrade);
+      forecast(s, found);
+      await s.wait(WAKE_MS);
+      const [woken] = await s.wokenTimes(1);
+      expect(woken?.by).toEqual(wakeBy(FOUND, 1));
+      expect(woken?.text.split("\n").at(-1)).toBe(
+        `08:58 ${link(s, s.filter)} and ${link(s, s.upgrade)} would conflict if both were merged now, in “package.json, package-lock.json”`,
+      );
+      s.wakeTurn();
+
+      // The same after the next turn's end, which is all it is told of then.
+      s.turn(s.upgrade);
+      forecast(s, found);
+      await s.wait(WAKE_MS);
+      expect((await s.wokenTimes(2))[1]?.text).not.toContain("would conflict");
+      s.wakeTurn();
+
+      forecast(s, pair(s.filter, s.upgrade, "package.json"));
+      await s.wait(WAKE_MS);
+      expect((await s.wokenTimes(3))[2]?.text).toMatch(/would conflict if both were merged now, in “package\.json”$/);
+      s.wakeTurn();
+      forecast(s, {});
+      forecast(s, pair(s.filter, s.upgrade, "package.json"));
+      await s.wait(WAKE_MS);
+      expect((await s.wokenTimes(4))[3]?.by).toMatchObject({ wake: { headline: FOUND, more: 0 } });
+    });
+
+    it("tells nothing of one that was gone before the wake went", async () => {
+      const s = await setup();
+      forecast(s, pair(s.filter, s.upgrade, "package.json"));
+      await s.wait(WAKE_MS / 2);
+      forecast(s, {});
+      await s.wait(2 * WAKE_MS);
+      expect(s.woken()).toEqual([]);
+    });
+
+    it("doesn't tell again after a stop what is gone since, and tells once what still stands", async () => {
+      const s = await setup();
+      forecast(s, { ...pair(s.filter, s.upgrade, "package.json"), [s.coordinator]: [] });
+      await s.wait(WAKE_MS);
+      s.say(s.coordinator, { type: "work" }, { type: "said" }, { type: "turn" });
+      // While its turn on that wake runs one conflict goes and another comes.
+      forecast(s, { [s.filter]: [{ branch: "main", files: ["filter.ts"] }] });
+      await s.sessions.stop(s.coordinator);
+      await s.sessions.restart(s.coordinator);
+      await s.wait(2 * WAKE_MS);
+      const { text } = s.woken().at(-1) ?? {};
+      expect(text).toContain("would conflict with “main”");
+      expect(text).not.toContain("package.json");
+    });
+
+    it("keeps it among more facts than a wake carries", async () => {
+      const s = await setup();
+      forecast(s, pair(s.filter, s.upgrade, "package.json"));
+      for (let i = 0; i < 60; i++) s.say(s.filter, { type: "sent", text: `Message ${i}` });
+      await s.wait(WAKE_MS);
+      expect(s.woken()[0]?.text).toContain("would conflict if both were merged now");
+      s.wakeTurn();
+      forecast(s, pair(s.filter, s.upgrade, "package.json", "lockfile.json"));
+      // The ends of turns that say a session is done, none of which another replaces.
+      for (let i = 0; i < 60; i++) s.turn(s.filter, { type: "work-done" });
+      await s.wait(WAKE_MS);
+      expect((await s.wokenTimes(2))[1]?.text).toContain("lockfile.json");
+    });
+
+    it("tells of one with the person's folder once, however many sessions they have in it", async () => {
+      const s = await setup();
+      const mine = async (name: string) => s.sessions.start(join(root, "mine"), null, null, name);
+      const [one, two] = [await mine("Login redirect"), await mine("Slow search")];
+      const files = ["login.ts"];
+      forecast(s, { [s.filter]: [one, two].map((session) => ({ session, files })) });
+      await s.wait(WAKE_MS);
+      expect(s.woken()[0]?.text.split("\n")).toHaveLength(1);
+      s.wakeTurn();
+      const three = await mine("Typos");
+      forecast(s, { [s.filter]: [one, two, three].map((session) => ({ session, files })) });
+      await s.wait(2 * WAKE_MS);
+      expect(s.woken()).toHaveLength(1);
+      // One that closed meanwhile isn't named.
+      const now = ["login.ts", "list.ts"];
+      forecast(s, { [s.filter]: [{ session: three, files: now }] });
+      forecast(s, { [s.filter]: [{ session: one, files: now }] });
+      await s.wait(WAKE_MS);
+      expect((await s.wokenTimes(2))[1]?.text).toContain(link(s, one));
+    });
+
+    it("tells of one with a session of the person's as theirs, and wakes nobody for two of theirs", async () => {
+      const s = await setup();
+      const yours = await s.sessions.start(join(root, "yours"), null, null, "Login redirect");
+      const other = await s.sessions.start(join(root, "other"), null, null, "Slow search");
+      forecast(s, pair(yours, other, "login.ts"));
+      await s.wait(WAKE_MS);
+      expect(s.woken()).toEqual([]);
+      forecast(s, pair(yours, s.filter, "login.ts"));
+      await s.wait(WAKE_MS);
+      expect(s.woken()[0]?.text).toMatch(
+        new RegExp(
+          `would conflict with \\[Login redirect\\]\\(session:${s.sessions.linkOf(yours)}\\), a session of the person's own, in “login\\.ts”$`,
+        ),
+      );
+    });
+
+    it("tells of one with the branch a session lands on", async () => {
+      const s = await setup();
+      forecast(s, { [s.filter]: [{ branch: "main", files: ["filter.ts"] }] });
+      await s.wait(WAKE_MS);
+      expect(s.woken()[0]?.text).toBe(
+        `08:58 ${link(s, s.filter)} would conflict with “main”, the branch it lands on, in “filter.ts”`,
+      );
     });
   });
 

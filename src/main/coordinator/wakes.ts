@@ -14,11 +14,22 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { type Ask, summaryOf } from "../../shared/cards.js";
+import {
+  A_SCREEN,
+  ENDED,
+  ENDED_ASKING,
+  GOT_ANSWER,
+  GOT_MESSAGE,
+  IS_DONE,
+  PUT_UP,
+  STOPPED,
+} from "../../shared/facts.js";
+import { FOUND_CONFLICT } from "../../shared/forecast.js";
 import { goesOnIn, isCommitted } from "../../shared/landing.js";
 import { type Limits, pausedBy } from "../../shared/limits.js";
 import { shortName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
-import type { SessionInfo, Sessions } from "../sessions/sessions.js";
+import type { SessionInfo, Sessions, WouldConflict } from "../sessions/sessions.js";
 import { checkedWords, counted, lastAnswerOf, leftWords, timeOf } from "./coordinator.js";
 import type { Words } from "./words.js";
 
@@ -67,6 +78,8 @@ type Fact = {
   allDone?: true;
   /** The 5-hour window lets no new session start. It is told only while that is so. */
   paused?: true;
+  /** What would conflict, by its key in `#clashes`. It is told only while that is so. */
+  clash?: string;
 };
 
 /** A coordinator stopped: what it reads of it once the user started it `again`, null until then. */
@@ -100,8 +113,8 @@ const KINDS: Record<Ask["kind"], string> = {
   trust: "a folder trust card",
   compact: "a card",
   proposal: "a proposal",
-  screen: "a screen",
-  surface: "a screen",
+  screen: A_SCREEN,
+  surface: A_SCREEN,
 };
 
 /** On one line, so that nothing quoted can pass for a fact of its own. */
@@ -175,14 +188,10 @@ function sumUp(held: Held): void {
     const replaced = facts.findIndex(
       (f, i) => f.turn === "ended" && facts.some((later, j) => j > i && later.turn && later.session === f.session),
     );
-    const at =
-      replaced >= 0
-        ? replaced
-        : Math.max(
-            0,
-            facts.findIndex((f) => !f.turn),
-          );
-    const [out] = facts.splice(at, 1);
+    // A conflict is told once while it stands, so one that is dropped would never be told.
+    const other = facts.findIndex((f) => !f.turn && f.clash === undefined);
+    const any = facts.findIndex((f) => f.clash === undefined);
+    const [out] = facts.splice([replaced, other, any].find((at) => at >= 0) ?? 0, 1);
     if (out?.turn) held.turnEnds += 1;
     else held.others += 1;
   }
@@ -227,6 +236,8 @@ export class Wakes {
   #seen = new Map<string, Seen>();
   /** The coordinators with a session that worked, or wasn't done, since they were last told that all are. */
   #unfinished = new Set<string>();
+  /** What the last merge forecast found for each coordinator, by what conflicts and in which files. */
+  #clashes = new Map<string, ReadonlySet<string>>();
   /** The sessions of coordinators that stopped: when, and how far each was, in the window's words. */
   #stopped = new Map<string, { at: number; left: Promise<string>; cut: boolean }>();
 
@@ -296,6 +307,74 @@ export class Wakes {
       if (!list.some((s) => s.id === id)) this.#unfinished.delete(id);
       else if (this.#allDone(id)) this.#tellAllDone(id);
     }
+  }
+
+  /**
+   * The merge forecast compared a repository's folders, and the list has what it found. Each coordinator is told of a
+   * conflict that is new, or in other files than before, and no more of one that is gone before it was told.
+   */
+  compared(): void {
+    const list = this.#sessions()?.list() ?? [];
+    for (const { id } of list.filter((s) => s.coordinator)) {
+      const now = this.#clashesOf(id, list);
+      const before = this.#clashes.get(id);
+      this.#clashes.set(id, new Set(now.keys()));
+      this.#dropGone(id);
+      // Of the person's sessions in one folder another may have to be named by now.
+      for (const fact of this.#held.get(id)?.facts ?? []) Object.assign(fact, now.get(fact.clash ?? ""));
+      for (const [clash, { session, text }] of now)
+        if (!before?.has(clash)) this.#hold(id, { at: Date.now(), headline: FOUND_CONFLICT, text, session, clash });
+    }
+  }
+
+  /** Drops what is held of conflicts that are gone, or in other files by now, and of one held twice the older. */
+  #dropGone(id: string): void {
+    const held = this.#held.get(id);
+    if (!held) return;
+    const now = this.#clashes.get(id);
+    held.facts = held.facts.filter(
+      ({ clash }, i) =>
+        clash === undefined || (now?.has(clash) && !held.facts.some((f, j) => j > i && f.clash === clash)),
+    );
+    if (held.facts.length === 0) held.due = false;
+  }
+
+  /** What the sessions of coordinator `id` would conflict with now, each pair once: the text, by what conflicts where. */
+  #clashesOf(id: string, list: readonly SessionInfo[]): Map<string, { session: string; text: string }> {
+    const its = list.filter((s) => s.startedBy === id);
+    return new Map(
+      its.flatMap((s) =>
+        (s.wouldConflict ?? []).flatMap((clash) => {
+          const words = this.#clashWords(s, clash, its, list);
+          if (words === null) return [];
+          // The person's sessions in one folder conflict as one, and as they come and go it is the same conflict.
+          const other = "branch" in clash ? clash.branch : list.find((o) => o.id === clash.session)?.cwd;
+          const text = `${words}, in ${quote(clash.files.join(", "))}`;
+          return [[JSON.stringify([s.id, other, clash.files]), { session: s.id, text }] as const];
+        }),
+      ),
+    );
+  }
+
+  /** What session `s` of a coordinator would conflict with, unless another line of `its` says so. */
+  #clashWords(
+    s: SessionInfo,
+    clash: WouldConflict,
+    its: readonly SessionInfo[],
+    list: readonly SessionInfo[],
+  ): string | null {
+    const link = (o: SessionInfo) => this.#linkTo(o.id, this.#deps.nameOf(o.id));
+    if ("branch" in clash) return `${link(s)} would conflict with ${quote(clash.branch)}, the branch it lands on`;
+    const other = list.find((o) => o.id === clash.session);
+    if (!other) return null;
+    // Both of a pair have it: the first one's line is for both.
+    if (its.includes(other))
+      return its.indexOf(other) > its.indexOf(s)
+        ? `${link(s)} and ${link(other)} would conflict if both were merged now`
+        : null;
+    // One of the person's that goes on in the worktree of one of these conflicts as that one does.
+    if (its.some((o) => o.cwd === other.cwd)) return null;
+    return `${link(s)} would conflict with ${link(other)}, a session of the person's own`;
   }
 
   /** Whether coordinator `id` has sessions, and each is done and at rest with all its work committed. */
@@ -410,7 +489,7 @@ export class Wakes {
     });
     const work = await left;
     fact.text = [
-      `${link} stopped: its process ended.`,
+      `${link} ${STOPPED}.`,
       error === undefined ? "The person stopped it." : quote(error),
       `It was ${ran};${branch ? ` its work is in ${branch.name};` : ""} ${work ? leftWords(work) : "what it left couldn't be read"}.`,
     ].join(" ");
@@ -472,7 +551,7 @@ export class Wakes {
       seen.worked = false;
       void this.#turnEnded(session, by, seen.done);
     } else if (msg.type === "sent") {
-      this.#note(session, by, "took up your reply", `got a message from the person: ${quote(msg.text)}`);
+      this.#note(session, by, "took up your reply", `${GOT_MESSAGE}: ${quote(msg.text)}`);
     } else if (msg.type === "report") this.#note(session, by, "reported", `reported: ${reportWords(msg)}`);
     else this.#heardAsk(session, by, seen, msg);
   }
@@ -482,13 +561,13 @@ export class Wakes {
     // A surface comes again each time Claude changes it.
     if (ask && !seen.open.has(ask.id)) {
       seen.open.add(ask.id);
-      const put = `put up ${KINDS[ask.kind]}`;
+      const put = `${PUT_UP} ${KINDS[ask.kind]}`;
       this.#note(session, by, put, `${put} for the person: ${askWords(ask)}`);
     }
     if (msg.type !== "card-closed" && msg.type !== "screen-closed" && msg.type !== "surface-closed") return;
     seen.open.delete(msg.id);
     const answer = answerIn(msg);
-    if (answer !== null) this.#note(session, by, "got your answer", `got the person's answer to its card: ${answer}`);
+    if (answer !== null) this.#note(session, by, "got your answer", `${GOT_ANSWER}: ${answer}`);
   }
 
   /** A fact about `session` for coordinator `by`: `what` as the window says it, `text` as the coordinator reads it. */
@@ -505,7 +584,7 @@ export class Wakes {
   /** Its turn ended, with `done` when Claude said the work is finished: what it says and left is read right away. */
   async #turnEnded({ id, cwd }: SessionInfo, by: string, done: boolean): Promise<void> {
     const name = this.#deps.nameOf(id);
-    const what = done ? "reported that it is done" : "ended a turn";
+    const what = done ? IS_DONE : ENDED;
     // Before the read: the session may be archived meanwhile.
     const link = this.#linkTo(id, name);
     const at = Date.now();
@@ -527,7 +606,7 @@ export class Wakes {
     const asks = !done && asked !== undefined;
     if (asks) fact.headline += " with a question";
     fact.text = [
-      asks ? `${link} ${what} with a question in its chat: ${quote(asked.question)}.` : `${link} ${what}.`,
+      asks ? `${link} ${ENDED_ASKING}: ${quote(asked.question)}.` : `${link} ${what}.`,
       ...(work === null ? [] : [work]),
       ...(task === undefined ? [] : [`Its task: ${quote(task)}.`]),
       answer,
@@ -605,6 +684,7 @@ export class Wakes {
 
   /** Says what is held for a coordinator, once it is due and read, and the coordinator could take it at once. */
   #wake(id: string): void {
+    this.#dropGone(id);
     const held = this.#held.get(id);
     if (held) this.#dropOver(id, held);
     const [first] = held?.facts ?? [];
@@ -614,9 +694,12 @@ export class Wakes {
     if (session?.state !== "running" || session.stoppedAt !== undefined || sessions?.working(id) !== false) return;
     if (this.#sent.has(id) || this.#deps.cardWaits(id)) return;
     const more = held.facts.length - 1 + held.turnEnds + held.others;
-    const wake = { at: first.at, headline: first.headline, more };
+    // A conflict shows at a turn's end, so it would always stand behind that, and it is what may need the user.
+    const lead = held.facts.find((f) => f.clash !== undefined) ?? first;
+    const sent = Date.now();
+    const wake = { at: lead.at, headline: lead.headline, more, sent };
     const by: SaidBy = { who: "moonvane", label: "wake", wake, ...againOf(held.stops.at(-1)) };
-    if (!sessions.say(id, wakeText(held, Date.now()), by)) return;
+    if (!sessions.say(id, wakeText(held, sent), by)) return;
     this.#held.delete(id);
     this.#sent.set(id, held);
   }

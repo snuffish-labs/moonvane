@@ -621,8 +621,11 @@ describe("a coordinator's tabs", () => {
   it("open on Landing from under its turn once its sessions are done, where a row opens its session", async () => {
     const left = { workLeft: { commits: 1, files: 0 }, branch: { name: "lanes/a", pushed: false } };
     const done = info("a", { startedBy: "b", done: true, ...left });
-    const rows = [{ session: "a", branch: "lanes/a", why: { is: "clean" as const, after: [] } }];
-    const w = await open({ sessions: [done, coordinator], landing: { b: { onto: "main", yours: false, rows } } });
+    const rows = [{ session: "a", branch: "lanes/a", tip: "a1", why: { is: "clean" as const, after: [] } }];
+    const w = await open({
+      sessions: [done, coordinator],
+      landing: { b: { onto: "main", to: "/srv/web.git", pulls: false, yours: false, rows } },
+    });
     await act(async () => void fireEvent.click(row("Session b")));
     const turn = { startedAt: 1, endedAt: 2, end: "done" };
     const asked = { id: "u", role: "user", parts: [{ type: "text", content: "Go" }], metadata: { [TURN_FLAG]: turn } };

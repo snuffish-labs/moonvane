@@ -21,6 +21,8 @@ export type QuestionCard = {
   questions: Question[];
   /** As ApprovalCard's. */
   agent?: string;
+  /** A coordinator asks it, with `ask_user`: the answer is a word of the user's (decision 0086). */
+  coordinator?: true;
 };
 /** What a folder's project settings would load (core's `folderSettings`), shown on the trust card. */
 export type FolderSettings = {
@@ -168,7 +170,9 @@ export type CoordinateCall =
   /** `session` is the one it learned that from. */
   | { tool: "write_note"; subject: string; line: string; session: string }
   /** The one call that a session a coordinator started makes too. Without a `subject` it asks which there are. */
-  | { tool: "read_notes"; subject?: string };
+  | { tool: "read_notes"; subject?: string }
+  /** The user answered question `card` of `ask_user`: asks what main saw them answer, and the word it made of that. */
+  | { tool: "ask_user"; card: string };
 
 /** A question Claude wrote as plain text at the end of a turn: the sentence, and when that turn ended (ms since the epoch). */
 export type ChatQuestion = { question: string; at: number };
@@ -240,8 +244,10 @@ export type UnsayMsg = { type: "unsay"; id: string; instead: SayMsg };
 /**
  * Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so.
  * `wake` is for one that wakes a coordinator (decision 0077): its first fact, `#4220 ended a turn`, when that happened
- * (ms since the epoch), and how many more there are. `word` is for one a coordinator sent under the user's word
+ * (ms since the epoch), how many more there are, and when it was `sent`, whose day its times without one are of (an
+ * older wake doesn't say). `word` is for one a coordinator sent under the user's word
  * (decision 0078): what they typed, as they typed it; with `rule` it is a standing rule of theirs (decision 0079).
+ * `answered` is for one under the user's answer to the coordinator's own question (decision 0086): when they answered.
  * `takenBack` is for one that says such a message no longer stands: when the user took it back. `again` is for the
  * first one after the session stopped and the user started it again.
  */
@@ -250,8 +256,9 @@ export type SaidBy = {
   label: string;
   word?: string;
   rule?: true;
+  answered?: number;
   takenBack?: number;
-  wake?: { at: number; headline: string; more: number };
+  wake?: { at: number; headline: string; more: number; sent?: number };
   again?: StartedAgain;
 };
 
@@ -390,6 +397,7 @@ const CALLS: { [T in Tool]: (call: Record<string, unknown>) => Extract<Coordinat
     if (subject === undefined) return { tool: "read_notes" };
     return isText(subject) ? { tool: "read_notes", subject } : null;
   },
+  ask_user: ({ card }) => (isText(card) ? { tool: "ask_user", card } : null),
 };
 
 const isTool = (tool: unknown): tool is Tool => isText(tool) && Object.hasOwn(CALLS, tool);
@@ -678,9 +686,9 @@ export function contextMsgOf(data: unknown): ContextMsg | null {
 function wakeOf(data: unknown): Pick<SaidBy, "wake"> | null {
   if (data === undefined) return {};
   if (typeof data !== "object" || data === null) return null;
-  const { at, headline, more } = data as Record<string, unknown>;
+  const { at, headline, more, sent } = data as Record<string, unknown>;
   const whole = typeof at === "number" && typeof headline === "string" && typeof more === "number";
-  return whole ? { wake: { at, headline, more } } : null;
+  return whole ? { wake: { at, headline, more, ...(typeof sent === "number" ? { sent } : {}) } } : null;
 }
 
 function againOf(data: unknown): Pick<SaidBy, "again"> | null {
@@ -713,6 +721,8 @@ export function saidByOf(data: unknown): SaidBy | null {
     const under = underOf(word, more.rule);
     return under && { who, label, ...under };
   }
+  if (more.answered !== undefined)
+    return typeof more.answered === "number" ? { who, label, answered: more.answered } : null;
   if (more.takenBack !== undefined)
     return typeof more.takenBack === "number" ? { who, label, takenBack: more.takenBack } : null;
   const [wake, again] = [wakeOf(more.wake), againOf(more.again)];

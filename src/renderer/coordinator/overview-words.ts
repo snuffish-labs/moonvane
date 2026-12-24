@@ -29,14 +29,14 @@ export function nowIn(session: SessionSnapshot, sessions: readonly SessionSnapsh
 
 export type Group = { title: string; members: SessionSnapshot[] };
 
-const GROUPS = ["Needs you", "Stopped", "Ready for review", "Working", "Queued", "Idle"] as const;
+const GROUPS = ["Needs you", "Stopped", "Ready for review", "Pull request open", "Working", "Queued", "Idle"] as const;
 
 function groupOf({ ring, status, info }: SessionSnapshot): (typeof GROUPS)[number] {
   // Only you can have one that couldn't start try again.
   if (info.state === "queued") return info.error === undefined ? "Queued" : "Stopped";
   if (ring === "waiting") return "Needs you";
   if (status === "Stopped") return "Stopped";
-  if (ring === "done") return "Ready for review";
+  if (ring === "done") return info.pullOpen ? "Pull request open" : "Ready for review";
   return ring === "working" ? "Working" : "Idle";
 }
 
@@ -111,6 +111,7 @@ export function lineOf(session: SessionSnapshot, all: readonly SessionSnapshot[]
   const turns = info.turns ? counted(info.turns, "turn") : null;
   const task = taskOf(info);
   const asks = status === ASKED_YOU && info.asked ? `Asks in its chat: ${cut(info.asked.question)}` : null;
+  const done = () => [checkedWords(info), changed, left?.commits ? counted(left.commits, "commit") : null, turns];
   const parts = {
     "Needs you": () => [
       card === null ? (asks ?? status) : card.kind === "question" ? `Asks: ${summaryOf(card)}` : summaryOf(card),
@@ -118,12 +119,8 @@ export function lineOf(session: SessionSnapshot, all: readonly SessionSnapshot[]
       turns,
     ],
     Stopped: () => [stoppedWords(session), turns, left?.files ? `${counted(left.files, "file")} not committed` : null],
-    "Ready for review": () => [
-      checkedWords(info),
-      changed,
-      left?.commits ? counted(left.commits, "commit") : null,
-      turns,
-    ],
+    "Ready for review": done,
+    "Pull request open": done,
     Working: () => [task, changed && `${changed} since you looked`, turns],
     Queued: () => [`Starts ${startsWhen(info, all, limits)}`, "not started"],
     Idle: () => [status === "Idle" ? null : status, task, changed && `${changed} since you looked`, turns],

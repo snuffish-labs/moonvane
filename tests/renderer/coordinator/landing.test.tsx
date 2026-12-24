@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { LandingPage } from "../../../src/renderer/coordinator/Landing.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
-import type { Landing, Why } from "../../../src/shared/landing.js";
+import type { Landing, Shown, Why } from "../../../src/shared/landing.js";
 import "../../helpers/setup-ui-sdk.js";
 
 afterEach(cleanup);
@@ -29,26 +29,27 @@ const works = (id: string, info: Partial<SessionInfo> = {}) =>
 
 /** An order of the sessions in `whys`, by id; each is on its branch. */
 const order = (whys: Record<string, Why | null>, more: Partial<Landing> = {}): Landing => ({
-  ...{ onto: "main", yours: false },
-  rows: Object.entries(whys).map(([id, why]) => ({ session: id, branch: `lanes/${id}`, why })),
+  ...{ onto: "main", to: "/srv/shop-web.git", pulls: false, yours: false },
+  rows: Object.entries(whys).map(([id, why]) => ({ session: id, branch: `lanes/${id}`, tip: `tip-${id}`, why })),
   ...more,
 });
 const clean = (...after: string[]): Why => ({ is: "clean", after });
 
 function show(first: Landing | Error | null, sessions: SessionSnapshot[]) {
-  let push: (landing: Landing) => void = () => undefined;
+  let tell: (landing: Landing) => void = () => undefined;
   const source = {
     on: vi.fn((_id: string, fn: (landing: Landing) => void, onError: (err: Error) => void) => {
-      push = fn;
+      tell = fn;
       if (first instanceof Error) onError(first);
       else if (first) fn(first);
       return () => undefined;
     }),
     move: vi.fn<(id: string, session: string, by: 1 | -1) => Promise<void>>(async () => undefined),
+    push: vi.fn<(id: string, shown: Shown) => Promise<void>>(async () => undefined),
   };
   const onOpen = vi.fn();
   render(<LandingPage {...{ id: "co", sessions, source, onOpen }} />);
-  return { ...source, onOpen, push: (landing: Landing) => act(() => push(landing)) };
+  return { ...source, onOpen, tell: (landing: Landing) => act(() => tell(landing)) };
 }
 
 const rows = () => [...document.querySelectorAll(".kd-surf-row")].map((r) => r.textContent);
@@ -179,7 +180,7 @@ describe("a coordinator's Landing", () => {
 
   it("says of a session git couldn't read what git said, and that it couldn't be read", () => {
     const unread: Landing["rows"][number] = {
-      ...{ session: "a", branch: null, why: { is: "unread", problem: "git add failed" } },
+      ...{ session: "a", branch: null, tip: null, why: { is: "unread", problem: "git add failed" } },
     };
     show(order({}, { rows: [unread] }), [session("a")]);
     expect(rows()).toEqual(["1Session agit add failedcouldn't be read"]);
@@ -187,16 +188,16 @@ describe("a coordinator's Landing", () => {
 
   it("moves the focused row by J and K, keeps the focus on it, and says where it stands", async () => {
     const all = [session("a"), session("b"), session("c")];
-    const { move, push } = show(order({ a: clean(), b: clean("a"), c: clean("a", "b") }), all);
+    const { move, tell } = show(order({ a: clean(), b: clean("a"), c: clean("a", "b") }), all);
     act(() => row("a").focus());
     expect(row("a").getAttribute("aria-current")).toBe("true");
     press("j");
     expect(move).toHaveBeenLastCalledWith("co", "a", 1);
     // What Chrome does with the focus of a row that is put elsewhere.
     act(() => (document.activeElement as HTMLElement).blur());
-    push(order({ b: clean(), a: clean("b"), c: clean("a", "b") }, { yours: true }));
+    tell(order({ b: clean(), a: clean("b"), c: clean("a", "b") }, { yours: true }));
     expect(document.activeElement).toBe(row("a"));
-    expect(screen.getByRole("status").textContent).toBe("Session a is now 2 of 3");
+    expect(screen.getByText("Session a is now 2 of 3")).toBeTruthy();
     expect(screen.getByText("The order to push in, your order")).toBeTruthy();
     press("k");
     expect(move).toHaveBeenLastCalledWith("co", "a", -1);
@@ -216,10 +217,10 @@ describe("a coordinator's Landing", () => {
 
   it("takes the first down and the last up with none picked, and stops at the ends", async () => {
     const landing = order({ a: clean(), b: clean("a"), c: clean("a", "b") });
-    const { move, push } = show(landing, [session("a"), session("b"), session("c")]);
+    const { move, tell } = show(landing, [session("a"), session("b"), session("c")]);
     fireEvent.click(button(/^Move up/));
     expect(move).toHaveBeenLastCalledWith("co", "c", -1);
-    push(order({ c: clean(), a: clean("c"), b: clean("c", "a") }));
+    tell(order({ c: clean(), a: clean("c"), b: clean("c", "a") }));
     expect(button(/^Move up/).disabled).toBe(true);
     press("k");
     expect(move).toHaveBeenCalledOnce();
@@ -241,9 +242,9 @@ describe("a coordinator's Landing", () => {
   });
 
   it("has nothing to move with one session, and says why a move isn't kept", async () => {
-    const { move, push } = show(order({ a: clean() }), [session("a"), session("b")]);
+    const { move, tell } = show(order({ a: clean() }), [session("a"), session("b")]);
     expect([button(/^Move down/).disabled, button(/^Move up/).disabled]).toEqual([true, true]);
-    push(order({ a: clean(), b: clean("a") }));
+    tell(order({ a: clean(), b: clean("a") }));
     move.mockRejectedValueOnce(new Error("disk full"));
     press("j");
     await settled();
@@ -255,13 +256,175 @@ describe("a coordinator's Landing", () => {
     expect(screen.getByText("Nothing to land yet. No session has started.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Move down/ })).toBeNull();
     cleanup();
-    const { push } = show(null, [session("a")]);
+    const { tell } = show(null, [session("a")]);
     expect(screen.getByText("Working out the order from git.")).toBeTruthy();
-    push(order({ a: null }, { onto: null, problem: "Git took longer than 60 s, so MoonVane stopped it." }));
+    tell(order({ a: null }, { onto: null, problem: "Git took longer than 60 s, so MoonVane stopped it." }));
     expect(screen.getByRole("alert").textContent).toContain("Git took longer than 60 s");
     expect(rows()).toEqual(["1Session a"]);
     cleanup();
     show(new Error("no such session"), [session("a")]);
     expect(screen.getByRole("alert").textContent).toBe("Couldn't read the order. no such session");
+  });
+});
+
+describe("Push in this order", () => {
+  const NINE = new Date(2026, 11, 24, 9, 0).getTime();
+  const three = () => [session("a"), session("b"), session("c")];
+  const landing = (more: Partial<Landing> = {}) => order({ a: clean(), b: clean("a"), c: clean("a", "b") }, more);
+  /** The same with what became of each session's push, by id. */
+  const landingWith = (states: Record<string, Partial<Landing["rows"][number]>>, more: Partial<Landing> = {}) => {
+    const now = landing(more);
+    return { ...now, rows: now.rows.map((r) => ({ ...r, ...states[r.session] })) };
+  };
+  const pushButton = () => button(/^Push in this order/);
+  const words = () => pushButton().closest(".kd-surf-hstack")?.previousElementSibling?.textContent;
+  /** ⌘↵ or Ctrl↵, once the page has been there long enough to be read. */
+  const enter = () => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1000);
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+  };
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("says what it will do, and sends what stands on the page by the button or ⌘↵", async () => {
+    const { push } = show(landing(), three());
+    expect(words()).toBe("Pushes 3 branches, in this order.");
+    expect(screen.getByText(/the only thing here that sends anything, and it is yours to press/)).toBeTruthy();
+    fireEvent.click(pushButton());
+    const shown = {
+      ...{ onto: "main", to: "/srv/shop-web.git", pulls: false },
+      rows: ["a", "b", "c"].map((id) => ({ session: id, branch: `lanes/${id}`, tip: `tip-${id}`, opens: false })),
+    };
+    expect(push).toHaveBeenLastCalledWith("co", shown);
+    // Until main has done it, a second press is none.
+    expect(pushButton().disabled).toBe(true);
+    await settled();
+    enter();
+    expect(push).toHaveBeenCalledTimes(2);
+    await settled();
+  });
+
+  it("waits while anything is in the way of any session, and says for what", () => {
+    const { tell, push } = show(landing(), [session("a"), works("b"), session("c")]);
+    expect(words()).toBe("Pushes 3 branches, in this order. It waits until every session is done.");
+    expect(pushButton().disabled).toBe(true);
+    enter();
+    expect(push).not.toHaveBeenCalled();
+    cleanup();
+    show(landing(), [session("a"), session("b", { workLeft: { commits: 1, files: 2 } }), session("c")]);
+    expect(words()).toBe("Pushes 3 branches, in this order. It waits until nothing is in the way of any session.");
+    expect(pushButton().disabled).toBe(true);
+    cleanup();
+    show(landingWith({ c: { strayed: true } }), three());
+    expect(badges()[2]).toEqual(["not its branch danger"]);
+    expect(pushButton().disabled).toBe(true);
+    tell(landing());
+  });
+
+  it("passes over a session with nothing to push, which it doesn't count", () => {
+    show(order({ a: clean(), b: { is: "nothing" } }), [session("a"), session("b")]);
+    expect(words()).toBe("Pushes 1 branch.");
+    expect(pushButton().disabled).toBe(false);
+    cleanup();
+    show(order({ b: { is: "nothing" } }), [session("b")]);
+    expect(words()).toBe("Nothing is left to push.");
+    expect(pushButton().disabled).toBe(true);
+  });
+
+  it("has nowhere to push to without an origin, and nothing it may push while git can't tell the order", () => {
+    show(landing({ to: null }), three());
+    expect(words()).toBe("There is nowhere to push to: the repository has no remote named origin.");
+    expect(pushButton().disabled).toBe(true);
+    cleanup();
+    show(landing({ to: null, problem: "Git took longer than 60 s." }), three());
+    expect(words()).toBe("Nothing can be pushed until git can tell the order.");
+    expect(pushButton().disabled).toBe(true);
+  });
+
+  it("shows which one goes now, and moves nothing meanwhile", () => {
+    const { tell } = show(landing(), three());
+    tell(landingWith({ a: { pushed: { at: NINE } } }, { pushing: "b" }));
+    expect(words()).toBe("Pushing in this order.");
+    expect(badges()).toEqual([["pushed ok"], ["pushing"], ["ready ok"]]);
+    expect([pushButton(), button(/^Move down/), button(/^Move up/)].map((b) => b.disabled)).toEqual([true, true, true]);
+  });
+
+  it("says once all are pushed how many and when, and nothing of an order you changed since", () => {
+    vi.spyOn(Date, "now").mockReturnValue(NINE + 60_000);
+    const at = (n: number) => ({ pushed: { at: NINE + n } });
+    const { tell } = show(landingWith({ a: at(1), b: at(2), c: at(3) }), three());
+    const time = new Date(NINE).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    expect(words()).toBe(`Pushed 3 branches at ${time}, in this order.`);
+    expect(badges()).toEqual([["pushed ok"], ["pushed ok"], ["pushed ok"]]);
+    expect(pushButton().disabled).toBe(true);
+    tell(landingWith({ a: at(3), b: at(1), c: at(2) }));
+    expect(words()).toBe(`Pushed 3 branches at ${time}.`);
+    // Those that were pushed from elsewhere aren't MoonVane's to count.
+    tell(landingWith({ a: { pushed: { at: null } }, b: { pushed: { at: null } }, c: { pushed: { at: null } } }));
+    expect(words()).toBe("Nothing is left to push.");
+  });
+
+  it("stops at a row with what git said there, and goes on from it", () => {
+    const failed = "! [remote rejected] lanes/b (Exports are frozen)";
+    const { push } = show(landingWith({ a: { pushed: { at: NINE } }, b: { failed } }), three());
+    expect(badges()).toEqual([["pushed ok"], ["not pushed danger"], ["ready ok"]]);
+    expect(screen.getByRole("alert").textContent).toBe(`Couldn't push Session b. ${failed}`);
+    expect(screen.getByRole("alert").previousElementSibling).toBe(row("b").parentElement);
+    expect(words()).toBe("Pushes the 2 branches left, in this order.");
+    fireEvent.click(pushButton());
+    expect(push).toHaveBeenCalledOnce();
+    return settled();
+  });
+
+  it("says of one that was pushed what failed after it", () => {
+    const failed = "could not lock config file .git/config: File exists";
+    show(landingWith({ a: { pushed: { at: NINE }, failed } }), three());
+    expect(badges()).toEqual([["pushed ok"], ["ready ok"], ["ready ok"]]);
+    const said = `Session a was pushed, but then something failed. ${failed}`;
+    expect(screen.getByRole("alert").textContent).toBe(said);
+  });
+
+  it("opens pull requests too where main says so, and says which are open", () => {
+    const at = (n: number) => ({ pushed: { at: NINE + n }, pull: { open: true, at: NINE + n } });
+    const { tell } = show(landing({ pulls: true }), three());
+    expect(words()).toBe("Pushes 3 branches and opens 3 pull requests in Azure DevOps, in this order.");
+    tell(landingWith({ a: { pushed: { at: NINE } } }, { pulls: true, pushing: "a" }));
+    expect(badges()[0]).toEqual(["opening pull request"]);
+    tell(landingWith({ a: at(1), b: { pushed: { at: null } } }, { pulls: true }));
+    expect(badges()).toEqual([["pull request open ok"], ["pushed ok"], ["ready ok"]]);
+    const left = "Pushes the 1 branch left and opens 2 pull requests in Azure DevOps, in this order.";
+    expect(words()).toBe(left);
+    tell(landingWith({ a: at(1), b: at(2), c: at(3) }, { pulls: true }));
+    const time = new Date(NINE).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const done = `Pushed 3 branches and opened 3 pull requests in Azure DevOps at ${time}, in this order.`;
+    expect(words()).toBe(done);
+    expect(pushButton().disabled).toBe(true);
+    // One that was completed since is not open, and it was still opened.
+    tell(landingWith({ a: { ...at(1), pull: { open: false, at: NINE + 1 } }, b: at(2), c: at(3) }, { pulls: true }));
+    expect(badges()[0]).toEqual(["pushed ok"]);
+    expect(words()).toBe(done);
+  });
+
+  it("goes on with a pull request that couldn't be opened, whose branch is pushed", () => {
+    const failed = "Azure DevOps refused the sign-in";
+    const there = { pushed: { at: NINE }, pull: { open: true, at: NINE } };
+    const { push } = show(
+      landingWith({ a: there, b: { pushed: { at: NINE }, failed }, c: there }, { pulls: true }),
+      three(),
+    );
+    expect(badges()[1]).toEqual(["no pull request danger"]);
+    expect(screen.getByRole("alert").textContent).toBe(`Couldn't open the pull request of Session b. ${failed}`);
+    expect(words()).toBe("Opens 1 pull request in Azure DevOps.");
+    fireEvent.click(pushButton());
+    expect(push).toHaveBeenCalledOnce();
+    return settled();
+  });
+
+  it("says why main refused it", async () => {
+    const { push } = show(landing(), three());
+    push.mockRejectedValueOnce(new Error("Session b isn't done."));
+    fireEvent.click(pushButton());
+    await settled();
+    expect(screen.getByRole("alert").textContent).toBe("Nothing was pushed. Session b isn't done.");
+    expect(pushButton().disabled).toBe(false);
   });
 });

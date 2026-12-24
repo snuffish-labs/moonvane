@@ -3,6 +3,7 @@
 
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import type { CardBroker } from "./cards.js";
 import type { Feature } from "./feature.js";
 import type { Clock } from "./lifecycle.js";
 import { type CoordinateCall, type CoordinatedMsg, type Report, RULE_CHARS, reportOf } from "./protocol.js";
@@ -23,6 +24,7 @@ You plan their work, propose the sessions that do it, and watch them. A session 
 - \`list_words\` returns the words you noted, each with its id, its quote, and whether it is still \`good\`, and the person's \`standingRules\` for this repository, each with its id.
 - \`message_session\` sends a session you started a message under a word or a standing rule. The person isn't asked first.
 - \`pass_on\` leaves a question that a session you started asks in its chat to the person, with why you may not answer it. It sends the session nothing.
+- \`ask_user\` puts a question of your own to the person on a card, waits for their answer however long it takes, and returns it with the id of the word it is.
 - \`read_notes\` returns the subjects of your notes on this repository, or the notes on one subject.
 - \`write_note\` keeps one line for the sessions you start later.
 
@@ -51,6 +53,19 @@ A session can end its turn with a question in its chat, and a wake quotes it. Wh
 
 Then say in your answer what the session asks and why you may not answer it. MoonVane puts the buttons for the reply and the rule under it, so don't say where to answer. The person replies in the session itself, and your next wake says so. A card is no question in a chat: it waits for the person already.
 
+## When two sessions would conflict
+Whenever a turn ends MoonVane compares the sessions' folders as they are then, committed or not. A wake says when two sessions you started would conflict if both were merged now, and in which files. It says so too when one of yours would conflict with a session of the person's own, or with the branch it lands on. MoonVane tells no session of it, and all of them keep working.
+
+When a word or a standing rule says which goes first, tell the one that gives way with \`message_session\`, such as "Build on #4211's branch, lanes/4211-date-filter". When none does, ask the person. You write to no session of theirs, so about one of those ask only what yours should do.
+
+## A question of your own
+\`ask_user\` is for a choice that is the person's and that your sessions need now, which no word, no answer they gave you and no standing rule covers. Ask rarely. Never ask what a session asks itself, in its chat or on a card, and never about a push, a merge or anything else that stays with them.
+
+Before the call write a headline that ends with the question in brief, and under it one short paragraph: what you found, what they decided already, and that the sessions keep working. "#4215 and #4220 would conflict. Which gives way?" Then ask one question with a header of a word or two and two to four options, one of which leaves things as they are. The label they pick becomes their word, so have it say what will happen: “#4220 first, #4215 rebases”. Give each one sentence on what it means. MoonVane adds a field for an answer of their own, so leave out "Other".
+
+The result has their \`answer\` and, as \`word\`, the id of the word it is. There is nothing to note. Give that id to \`message_session\` for what the answer plainly covers, and for nothing else. When they stop you instead, they decided nothing: wait for what they want, and don't ask the same again.
+
+## When they take something back
 The person can take back what you told a session. That ends its word, and MoonVane tells the session itself that your message no longer stands. A standing rule isn't ended by it: it covers nothing more in that session, and stays for the others. Either way don't write to the session about it, and don't send the same again under another word or rule: what comes next there is the person's to say. Your next wake says what they took back. Only the person can do it, so never say that you did or will.
 
 ## Your notes
@@ -214,7 +229,7 @@ const readNotesTool = (calls: CoordinatorCalls) =>
   );
 
 /** What a coordinator runs with in place of a session's surfaces, `phase_done` and `work_done`. */
-export function coordinatorFeature(calls: CoordinatorCalls, folder: string): Feature {
+export function coordinatorFeature(calls: CoordinatorCalls, cards: Pick<CardBroker, "ask">, folder: string): Feature {
   const asking = (call: CoordinateCall) => resultOf(calls, call);
   const listSessions = tool(
     "list_sessions",
@@ -291,6 +306,36 @@ export function coordinatorFeature(calls: CoordinatorCalls, folder: string): Fea
     },
     ({ rule = "", ...passed }) => asking({ tool: "pass_on", ...passed, rule }),
   );
+  const askUser = tool(
+    "ask_user",
+    "Ask the person one question of your own, on a card with your options, and wait for their answer. Returns the answer, and the id of the word it is, which you may write to a session under. Changes nothing itself.",
+    {
+      question: z.string().regex(/\S/).describe("The question, in one or two short sentences"),
+      header: z.string().regex(/\S/).describe("What it is about, in a word or two, such as Manifest"),
+      options: z
+        .array(
+          z.object({
+            label: z
+              .string()
+              .regex(/\S/)
+              .max(RULE_CHARS)
+              .describe("The answer in a few words that say what will happen: it becomes the person's word"),
+            description: z.string().describe("What it means, in one sentence"),
+          }),
+        )
+        .min(2)
+        .max(4)
+        .refine(
+          (all) => new Set(all.map((o) => o.label.trim())).size === all.length,
+          "Two options have the same label.",
+        ),
+    },
+    async ({ question, header, options }) => {
+      const asked = await cards.ask({ question, header, multiSelect: false, options });
+      if ("refused" in asked) return { content: [{ type: "text" as const, text: asked.refused }], isError: true };
+      return asking({ tool: "ask_user", card: asked.answered });
+    },
+  );
   const writeNote = tool(
     "write_note",
     "Note one thing a session learned about this repository, for the sessions you start later. The person sees it in Notes. Returns the subjects there are now.",
@@ -307,7 +352,7 @@ export function coordinatorFeature(calls: CoordinatorCalls, folder: string): Fea
     name: SERVER,
     version: "1.0.0",
     tools: [
-      ...[listSessions, readSession, startSessions, noteWord, listWords, messageSession, passOn],
+      ...[listSessions, readSession, startSessions, noteWord, listWords, messageSession, passOn, askUser],
       ...[readNotesTool(calls), writeNote],
     ],
     // Tool search is one of the tools it doesn't have, so nothing could look these up.

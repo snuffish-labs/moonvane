@@ -60,6 +60,7 @@ import { MentionNotes } from "./mention-notes.js";
 import { type MergeAsk, type MergeState, mergePull } from "./merge.js";
 import { type StateChoice, statesFor, type TypeStates, typeKey, typeStates } from "./moves.js";
 import { type NamedRepo, readable } from "./never-read.js";
+import { type DraftPull, openDraft } from "./open-pull.js";
 import { type Approved, Outbox, type Unsent, type Waits } from "./outbox.js";
 import {
   PostError,
@@ -232,6 +233,8 @@ export class AzureDevOps {
   private lastSync: DevOpsSyncNote | null = null;
   /** Your Azure DevOps identity, as the sync now running asked with; null once signed out. */
   private me: string | null = null;
+  /** The organizations it reached then, also after the sign-in ran out; null until the first sync knows. */
+  private reached: string[] | null = null;
   /** The last sync's Authorization header, for pictures: the Azure CLI takes a second to make one, too long for each. */
   private syncAuth: string | null = null;
   /** People's pictures by organization and descriptor while MoonVane runs; one that failed is asked again after a sync. */
@@ -609,6 +612,7 @@ export class AzureDevOps {
     this.sync.stop();
     this.lastSync = null;
     this.me = null;
+    this.reached = null;
     this.syncAuth = null;
     this.avatars.clear();
     this.forgetItems();
@@ -699,6 +703,21 @@ export class AzureDevOps {
   readPullsNow(): void {
     if (this.inbox.state === "failed") this.set({ state: "syncing" }, false);
     this.readNow("sync", this.inbox.state === "signed-out");
+  }
+
+  /** Whether the sign-in may reach `organization`: you are signed in, and what it was last seen to reach has it. */
+  reaches(organization: string): boolean {
+    if (this.inbox.state === "signed-out") return false;
+    const its = organization.toLowerCase();
+    return this.reached === null || this.reached.some((one) => one.toLowerCase() === its);
+  }
+
+  /** Opens a draft pull request, as you: only your press of Push in this order may ask for it (decision 0088). */
+  async openDraft(ask: DraftPull): Promise<PullKey> {
+    const opened = await openDraft(ask, await this.auth(), this.deps.fetch);
+    this.deps.log.info(`azure devops: opened draft pull request ${opened.id} from ${ask.source}`);
+    this.readPullsNow();
+    return opened;
   }
 
   /** A process that couldn't be started is tried again; it reads everything once it is ready. */
@@ -1607,6 +1626,11 @@ export class AzureDevOps {
     }
   }
 
+  /** Asks Azure DevOps now whether a pull request was completed or abandoned, whatever the last sync had. */
+  async isOver(key: PullKey): Promise<boolean> {
+    return (await askEnd(key, await this.auth(), this.deps.fetch)) !== "left";
+  }
+
   /** What Azure DevOps says of a pull request that `inbox` lacks, as far as that sync can be trusted to lack it. */
   private async askedEnd(key: PullKey, inbox: Extract<Held, { state: "synced" }>): Promise<PullEnd | "unsure" | null> {
     const { turn } = this;
@@ -2192,6 +2216,7 @@ export class AzureDevOps {
     });
     const someoneElse = this.me !== null && this.me !== id;
     this.me = id;
+    if (this.turn === turn) this.reached = organizations;
     this.askedAs.set(what, id);
     if (what === "discussions") this.mentions.ask(id, organizations, new Date()).catch(this.unkept);
     if (this.turn === turn) {

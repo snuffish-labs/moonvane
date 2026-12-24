@@ -17,7 +17,7 @@ import { isMac, modKey } from "../keys.js";
 import { useAnswerKey } from "./answer-key.js";
 import { Proposal } from "./Proposal.js";
 
-/** An AskUserQuestion: its questions one at a time, sent together after the last. */
+/** An AskUserQuestion, or a question of a coordinator's own: its questions one at a time, sent together after the last. */
 export function Question(props: {
   card: QuestionCard;
   onAnswer: (answer: QuestionAnswer) => void;
@@ -52,7 +52,7 @@ export function Question(props: {
       multiSelect={q.multiSelect}
       other
       keys={keys}
-      band={band}
+      band={band && card.coordinator ? { ...band, who: "The coordinator" } : band}
       onAnswer={answer}
       {...(onSkip ? { onSkip } : {})}
       {...(onOpen ? { onOpen } : {})}

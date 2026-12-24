@@ -269,6 +269,24 @@ describe("Alerts notifications and card actions", () => {
     });
   });
 
+  it("answers a coordinator's question from its notice only when the notice shows each answer whole", () => {
+    const h = harness();
+    const own = (label: string): Ask => ({
+      ...{ id: label, kind: "question", coordinator: true },
+      questions: [
+        {
+          ...{ question: "Which one rebases?", header: "Manifest", multiSelect: false },
+          options: [label, "Leave both"].map((l) => ({ label: l, description: "" })),
+        },
+      ],
+    });
+    const long = own("#4220 first, #4215 rebases, and every later conflict in the manifest goes the same way");
+    h.alerts.onCardOpened(waiting("1", own("#4220 first, #4215 rebases")), false);
+    h.alerts.onCardOpened(waiting("1", long), false);
+    expect(h.notices.map((n) => n.spec.actions)).toEqual([["#4220 first, #4215 rebases", "Leave both"], []]);
+    expect(answerFor(long, 0)).toBeNull();
+  });
+
   it("names a surface's choices on its notice, up to four, and answers with the one pressed", () => {
     const h = harness();
     const surface = (ids: string[], confidence: "high" | null): Ask => ({

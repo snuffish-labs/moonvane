@@ -91,7 +91,7 @@ import type { ClaudeAccountState } from "../main/settings/claude-token.js";
 import type { PastAsk, Waiting } from "./cards.js";
 import type { DecidedBy } from "./decided.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
-import type { Landing } from "./landing.js";
+import type { Landing, Shown } from "./landing.js";
 import type { Limits } from "./limits.js";
 import type { RepositoryNotes } from "./notes.js";
 import type { Rules } from "./rules.js";
@@ -493,12 +493,17 @@ export type MoonVaneBridge = {
     add(id: string, text: string): Promise<void>;
     remove(id: string, rule: string): Promise<void>;
   };
-  /** The order a coordinator's sessions, by its session's id, land in. Nothing here pushes. */
+  /** The order a coordinator's sessions, by its session's id, land in, and the push that only you start. */
   landing: {
     /** Calls `fn` with it, then after each change, until the returned function is called. */
     on(id: string, fn: (landing: Landing) => void, onError: (err: Error) => void): () => void;
     /** Moves `session` one place later (1) or earlier (-1), which makes the order yours; rejects with why it isn't kept. */
     move(id: string, session: string, by: 1 | -1): Promise<void>;
+    /**
+     * You pressed Push in this order on a page that had `shown`: pushes each session's branch to `origin`, in order.
+     * Resolves once all are pushed or one failed, which its row says; rejects with why when nothing may be pushed.
+     */
+    push(id: string, shown: Shown): Promise<void>;
   };
   /** The notes of a coordinator's repository, by its session's id, and what you write, reword and remove there. */
   notes: {

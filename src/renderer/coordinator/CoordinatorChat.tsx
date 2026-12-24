@@ -4,9 +4,11 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { type Waiting, waitsForReply } from "../../shared/cards.js";
 import type { DecidedBy } from "../../shared/decided.js";
+import { FOUND_CONFLICT } from "../../shared/forecast.js";
 import { shortName } from "../../shared/session-name.js";
 import { ChatColumn, type ChatColumnProps } from "../chat/ChatColumn.js";
 import { inWords } from "../chat/Stopped.js";
+import { saidBy } from "../chat/said.js";
 import { SessionLinksContext } from "../chat/session-links.js";
 import type { TurnWords } from "../chat/TurnState.js";
 import { groupTurns, type Turn } from "../chat/turn.js";
@@ -160,10 +162,22 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
     const { session, name, at, passedOn } = question;
     onDraft(drafts.begin(id, { session, name, at }, passedOn?.rule ?? ""));
   };
+  /** Under a question about a conflict, while it waits: where that is from, and that there is time to choose. */
+  const forecast = ({ user }: Turn) => {
+    const wake = user && saidBy(user)?.wake;
+    if (wake?.headline !== FOUND_CONFLICT || chat.cards[0]?.kind !== "question") return null;
+    const pushed = its.every((s) => s.info.branch?.pushed === false) ? " · nothing is pushed" : "";
+    return (
+      <p className="kd-under-caption">
+        From the merge forecast at {clockTime(wake.at, Date.now())}
+        {pushed}
+      </p>
+    );
+  };
   /** What a turn decided. Its keys act on the newest turn alone, whose rows you see. */
-  const did = ({ rest: messages }: Turn, newest: boolean) => {
-    const made = decidedIn(messages, own);
-    if (made.length === 0) return null;
+  const did = (turn: Turn, newest: boolean) => {
+    const made = decidedIn(turn.rest, own);
+    if (made.length === 0) return newest ? forecast(turn) : null;
     const keys = chat.visible && newest;
     return (
       <Decided
