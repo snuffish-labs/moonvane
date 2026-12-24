@@ -31,6 +31,9 @@ const A: OpenSession = {
   item: null,
   coordinator: null,
   startedBy: null,
+  begunAt: null,
+  turns: 0,
+  tokens: 0,
   brief: null,
 };
 
@@ -137,6 +140,9 @@ describe("WorkspaceStore", () => {
         item: null,
         coordinator: null,
         startedBy: null,
+        begunAt: null,
+        turns: 0,
+        tokens: 0,
         brief: null,
       },
       {
@@ -156,6 +162,9 @@ describe("WorkspaceStore", () => {
         item: { organization: "shop", id: 9108, project: "Payments", title: "Email the customer" },
         coordinator: null,
         startedBy: 2,
+        begunAt: 1_781_500_000_000,
+        turns: 6,
+        tokens: 5200,
         brief: "Fix the dates.",
       },
       {
@@ -175,6 +184,9 @@ describe("WorkspaceStore", () => {
         item: null,
         coordinator: { mode: "auto", model: "opus" },
         startedBy: null,
+        begunAt: null,
+        turns: 0,
+        tokens: 0,
         brief: null,
       },
     ];
@@ -243,6 +255,9 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"startedBy":"1"}]', /startedBy is not a place/],
       ['[{"cwd":"/a","resume":null,"mode":null,"startedBy":0}]', /started by one that is no coordinator/],
       ['[{"cwd":"/a","resume":null,"mode":null,"brief":1}]', /brief is not text/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"begunAt":"now"}]', /begunAt is not a time/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"turns":null}]', /turns is not a number/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"tokens":"many"}]', /tokens is not a number/],
       ['[{"cwd":"/a","resume":null,"mode":null,"item":{"id":9108}}]', /named by its organization/],
     ];
     for (const [content, pattern] of cases) {

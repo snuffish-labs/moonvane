@@ -55,12 +55,32 @@ export const beforeCoordinator: BridgeData = {
   },
 };
 
+/** What shop-web's folder says to the strip over its coordinator. */
+const worksIn = { branch: "main", remote: "Azure DevOps" };
+
+/** The coordinator's settings, as the overview's last card says them. */
+function coordinating() {
+  const sonnet = {
+    value: "sonnet",
+    displayName: "Sonnet",
+    description: "",
+    resolvedModel: null,
+    efforts: ["low", "medium", "high"],
+  };
+  return {
+    settings: { model: "sonnet", effort: "low", mode: "auto", models: [sonnet], readOnly: false, coordinator: true },
+    usage: { ...loginHello.usage, model: "claude-sonnet-5-5" },
+  };
+}
+
 const BRIEF: SaidBy = { who: "coordinator", label: "brief" };
 
 /** The sessions the coordinator started, with each one's brief and the files it read for it. */
 const members = [
   {
     title: "#4211 Date filter",
+    task: "Reading how the filter builds its query",
+    turns: 3,
     branch: "lanes/4211-date-filter",
     brief:
       "Fix the date filter on the report list, work item #4211, with a test. You own reports/filters. Report when you are done or stuck.",
@@ -68,6 +88,8 @@ const members = [
   },
   {
     title: "#4215 Report export",
+    task: "Choosing where the export button goes",
+    turns: 3,
     branch: "lanes/4215-report-export",
     brief:
       "Add a PDF export to the report list, work item #4215. You own reports/export. Report when you are done or stuck.",
@@ -75,6 +97,8 @@ const members = [
   },
   {
     title: "#4220 Dependency upgrade",
+    task: "Running the install",
+    turns: 2,
     branch: "lanes/4220-upgrades",
     brief: "Upgrade the dependencies work item #4220 names. You own the manifest. Report when you are done or stuck.",
     files: ["package.json"],
@@ -109,20 +133,21 @@ export function briefedSessions(startedAt: number): BridgeData {
   return {
     ...beforeCoordinator,
     sessions: [
-      { ...open, id: "2", title: "Coordinator · shop-web", coordinator: { mode: null, model: null } },
-      ...members.map(({ title, branch }, i) => ({
-        ...{ ...open, id: String(i + 3), title, startedBy: "2" },
+      { ...open, id: "2", title: "Coordinator · shop-web", coordinator: { mode: null, model: null }, tokens: 5000 },
+      ...members.map(({ title, task, turns, branch }, i) => ({
+        ...{ ...open, id: String(i + 3), title, task, turns, startedBy: "2", begunAt: startedAt },
         branch: { name: branch, pushed: false },
       })),
       login,
     ],
+    worksIn,
     workspaces: [
       { id: "w1", root: { kind: "pane", id: "p1", tabs: ["2", "3", "4", "5"], active: "2" }, focus: "2" },
       { id: "w2", root: { kind: "pane", id: "p2", tabs: ["1"], active: "1" }, focus: "1" },
     ],
     said: {
       "1": [loginHello],
-      "2": [workingHello("2", asked("goal", COORDINATE_GOAL), [])],
+      "2": [{ ...workingHello("2", asked("goal", COORDINATE_GOAL), []), ...coordinating() }],
       ...Object.fromEntries(
         members.map(({ brief, files }, i) => {
           const id = String(i + 3);
@@ -177,13 +202,20 @@ export function proposesSessions(): BridgeData {
       {
         ...{ id: "2", title: "Coordinator · shop-web", cwd: WEB, state: "running", startedAt },
         coordinator: { mode: null, model: null },
+        tokens: 3000,
       },
       login,
     ],
+    worksIn,
     waiting: [{ sessionId: "2", card: proposal, since: Date.now() - MINUTE }],
     said: {
       "1": [loginHello],
-      "2": [{ ...loginHello, threadId: "2", busy: true, context, messages: [goal, answer], cards: [proposal] }],
+      "2": [
+        {
+          ...{ ...loginHello, ...coordinating(), threadId: "2", busy: true, context },
+          ...{ messages: [goal, answer], cards: [proposal] },
+        },
+      ],
     },
   };
 }

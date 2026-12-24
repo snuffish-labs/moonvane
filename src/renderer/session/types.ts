@@ -54,6 +54,9 @@ export interface ChatSlotProps {
 
 export type ChatSlot = (props: ChatSlotProps) => ReactNode;
 
+/** Draws what stands on the stage of a session that has no surfaces: a coordinator's overview. `tools` go in its head. */
+export type StageSlot = (tools: ReactNode) => ReactNode;
+
 /** Starting overlay state drawn until Claude Code is ready. */
 export interface StartingSlotProps {
   failed: boolean;

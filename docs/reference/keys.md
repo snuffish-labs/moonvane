@@ -48,6 +48,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌥⌘J | Go to the next card that waits, from any app |
 | ⌘Y | Show History |
 | ⌘1–9 | Show workspace 1 to 9 |
+| ⇧⌘B | Fold the sidebar to a rail of icons, or unfold it |
 | ⌘, | Open Settings |
 | ? | Show keyboard shortcuts |
 | ⇥ / ⇧⇥ | Step through the tabs: the palette, the shortcuts sheet, DevOps, the pull requests and a pull request's review |
@@ -231,6 +232,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | L | Focus the pane on the right |
 | W | Pane keys |
 | Z | Zen mode |
+| B | Fold or unfold the sidebar |
 | T | Light or dark |
 | , | Settings |
 | : | Command line |

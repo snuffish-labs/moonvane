@@ -539,6 +539,9 @@ describe("Sessions", () => {
         item: null,
         coordinator: null,
         startedBy: null,
+        begunAt: null,
+        turns: 0,
+        tokens: 0,
         brief: null,
       },
     ]);
@@ -674,6 +677,9 @@ describe("Sessions", () => {
         item: null,
         coordinator: null,
         startedBy: null,
+        begunAt: null,
+        turns: 0,
+        tokens: 0,
         brief: null,
       },
     ]);
@@ -938,6 +944,9 @@ describe("Sessions", () => {
       item: null,
       coordinator: null,
       startedBy: null,
+      begunAt: null,
+      turns: 0,
+      tokens: 0,
       brief: null,
     }));
     const back = sessions.bringBack(saved);
@@ -997,6 +1006,9 @@ describe("Sessions", () => {
       item: null,
       coordinator: null,
       startedBy: null,
+      begunAt: null,
+      turns: 0,
+      tokens: 0,
       brief: null,
     }));
     const back = sessions.bringBack(saved);
@@ -1013,7 +1025,7 @@ describe("Sessions", () => {
     expect(await back[2]?.ready).toBe("3");
   });
 
-  it("notes the work left on every session in the folder that can write, and drops it once there is none", async () => {
+  it("notes the work left on every session in the folder that can write, also that there is none", async () => {
     const { sessions, forked, lists } = setup();
     const starts = [sessions.start("/work", null), sessions.start("/work", null), sessions.start("/other", null)];
     for (const p of forked) p.ready();
@@ -1028,7 +1040,7 @@ describe("Sessions", () => {
     sessions.noteWorkLeft("/work", null);
     expect(left()).toEqual([null, null, undefined]);
     sessions.noteWorkLeft("/work", { files: 0, commits: 0 });
-    expect(sessions.list().some((s) => "workLeft" in s)).toBe(false);
+    expect(left()).toEqual([{ files: 0, commits: 0 }, { files: 0, commits: 0 }, undefined]);
   });
 
   it("notes what changed since you looked at a session, and drops it once there is nothing", async () => {
@@ -1219,6 +1231,36 @@ describe("starting from a handoff", () => {
     next.sessions.bringBack(sessions.open());
     expect(next.sessions.list()).toMatchObject([{ id: "1", coordinator: picks }, { startedBy: "1" }]);
     expect(next.starts.map((s) => s.startedByCoordinator)).toEqual([false, true]);
+  });
+
+  it("counts a session's turns and tokens, and keeps when its coordinator started it, across a restart and a launch", async () => {
+    const { sessions, forked, last } = setup();
+    const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
+    last().ready();
+    const before = Date.now();
+    const started = sessions.startFor(await coordinator, "/trees/a", "Dates", "Fix the dates.");
+    last().ready();
+    const id = await started;
+    const { begunAt } = sessions.list()[1] ?? {};
+    expect(begunAt).toBeGreaterThanOrEqual(before);
+    expect(sessions.list()[1]).not.toHaveProperty("turns");
+    const turn = () => {
+      last().emit("message", { type: "turn" });
+      last().emit("message", { type: "spent", usd: 0.1, tokens: 1000 });
+      last().emit("message", { type: "idle" });
+    };
+    turn();
+    turn();
+    const restarted = sessions.restart(id);
+    await vi.waitFor(() => expect(forked).toHaveLength(3));
+    last().ready();
+    await restarted;
+    turn();
+    expect(sessions.list()[1]).toMatchObject({ begunAt, turns: 3, tokens: 3000 });
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    expect(next.sessions.list()[1]).toMatchObject({ begunAt, turns: 3, tokens: 3000 });
+    expect(next.sessions.list()[0]).not.toHaveProperty("begunAt");
   });
 
   it("says a session its coordinator's brief at each start until Claude Code keeps its conversation", async () => {
