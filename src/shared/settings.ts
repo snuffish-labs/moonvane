@@ -76,10 +76,10 @@ export type LeaderPause = (typeof LEADER_PAUSES)[number];
 export const HL_PANES = ["after-space", "always"] as const;
 export type HlPanes = (typeof HL_PANES)[number];
 
-/** The usage percentages the footer's meters can warn at; the Settings row offers these and Off. */
 /** Settings › Sessions' Sessions at a time, of those a coordinator started. */
 export const COORDINATOR_SESSIONS = [1, 2, 3, 4, 5, 6] as const;
 export type CoordinatorSessions = (typeof COORDINATOR_SESSIONS)[number];
+/** The usage percentages the footer's meters can warn at; the Settings row offers these and Off. */
 export const USAGE_WARNINGS = [50, 80, 90] as const;
 
 /** What a sprint's items are grouped by; progress is what stands still, moves and is done. */
