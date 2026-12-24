@@ -3,7 +3,7 @@
 
 import { diffTrees, type FileDiff, git, withGenerated } from "@moonvane/core/diff";
 import { cloudHost } from "../../shared/cloud-host.js";
-import { readPull, saidInCommit } from "./cloud-pull.js";
+import { type PullRead, readPull, saidInCommit } from "./cloud-pull.js";
 import type { CloudSession, Pushed, Seen } from "./cloud-sessions.js";
 
 /** How long after one look at GitHub the next starts. */
@@ -113,10 +113,17 @@ export async function readDiff(session: Pick<CloudSession, "folder" | "from" | "
   return withGenerated(folder, await diffTrees(folder, base, pushed.sha));
 }
 
-/** Everything origin has of a session: its branch, and once that is pushed, its pull request on GitHub. */
-export async function readGitHub(session: CloudSession, pull = readPull): Promise<Seen> {
+type ReadPull = (session: CloudSession) => Promise<PullRead>;
+
+/** Everything origin has of a session: its branch, and once that is pushed, its pull request there. */
+export async function readOrigin(
+  session: CloudSession,
+  onAzure: ReadPull,
+  onGitHub: ReadPull = readPull,
+): Promise<Seen> {
   const pushed = await readPushed(session);
-  return { pushed, pull: pushed && cloudHost(session.repository) === "GitHub" ? await pull(session) : { pull: null } };
+  if (!pushed) return { pushed, pull: { pull: null } };
+  return { pushed, pull: await (cloudHost(session.repository) === "GitHub" ? onGitHub : onAzure)(session) };
 }
 
 type CloudWatchDeps = {

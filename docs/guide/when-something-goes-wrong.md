@@ -100,6 +100,17 @@ when Claude asks you something or is done.
 
 `gh failed` means the CLI ran and GitHub didn't answer it. The band says why, and MoonVane tries again every minute.
 
+## A cloud session pushes nothing to Azure DevOps
+
+The row stays at **Opened on claude.ai** while Claude can't clone the repository or push to it. MoonVane can't see why:
+the session's chat can.
+
+1. Open the session on claude.ai and read what Azure DevOps answered.
+2. A refused sign-in means the environment has no token, or one that has run out or is for another organization.
+   [Set up Azure DevOps](run-work-in-the-cloud.md#set-up-azure-devops) again.
+3. A push that is refused means the token lacks **Code (Read & write)**, or that you may not push there yourself.
+4. A blocked host means the environment's network access leaves out `dev.azure.com`. Allow it there.
+
 ## A view couldn't be shown
 
 A fault in MoonVane stopped that view from being drawn. The sidebar, your sessions and the other views go on.
