@@ -16,8 +16,6 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - Hover over a group or split, or reach it with J and K, and its sessions slide out to the right. L steps into them,
   H or Esc back out, and ↵ or a click opens one.
 - ⌘1–9 opens the session a row focuses.
-- The button beside **WORKSPACES** sorts the rows: **Your order**, or **Recent activity**, the one where Claude last
-  started or ended a turn first. ⌘1–9 follow the order you see. Rows keep still while you point at the list.
 - Right-click a session row, or focus it and press ⇧F10, for its menu: New session in this folder (⌥⌘N), Rename,
   Mark done, Hand off…, Run as phases…, Back to CLI, Place in this workspace (beside, below or as a tab) and Archive.
   The same menu opens on a session in a group's slide-out and on a pane's tab. It acts on the one you opened it on, not

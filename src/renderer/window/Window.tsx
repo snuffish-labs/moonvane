@@ -35,8 +35,6 @@ import { uncoverChat } from "./maximize.js";
 import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js";
 import { type PaneIntent, paneKeys, placeKey } from "./pane-keys.js";
 import type { RowActions } from "./row-menu.js";
-import type { RowOrder } from "./row-order.js";
-import { SortMenu } from "./SortMenu.js";
 import { stageOf } from "./sessions.js";
 import { useSidebar } from "./sidebar.js";
 import { WorkspaceRow } from "./WorkspaceRow.js";
@@ -63,8 +61,6 @@ export interface SessionEntry {
   path: string;
   /** The folder the breadcrumb names in place of the path: where the coordinator that started it works. */
   project?: string;
-  /** When a turn in it last started or ended, which Recent activity sorts by. */
-  activeAt?: number;
   /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
   workLeft?: WorkLeft;
   /** What changed in its folder since you looked at it, and when that count began; absent for nothing. */
@@ -130,10 +126,7 @@ export interface WorkspaceEntry {
 interface WindowProps {
   /** macOS: the title bar leaves room for the traffic lights, and ⌘ is the shortcut key (Ctrl elsewhere). */
   mac: boolean;
-  /** In the order shown, which ⌘1–9 go by. */
   rows: readonly WorkspaceEntry[];
-  /** How the rows are sorted, and what holds them still. */
-  order: Omit<RowOrder, "rows">;
   /** "4 moved since 09:53", beside the list's heading; absent while no row counts changes. */
   moved?: string | null;
   /** How many cards wait in Needs you. */
@@ -770,14 +763,11 @@ function NewSessionEntry({ shown, mac, onNew }: { shown: boolean; mac: boolean; 
   );
 }
 
-/** The list's heading and its sort, with how many sessions moved since you looked beside it, or under it in a narrow sidebar. */
-function ListHead({ moved, order }: { moved: string | null | undefined; order: WindowProps["order"] }) {
+/** The list's heading, with how many sessions moved since you looked beside it, or under it in a narrow sidebar. */
+function ListHead({ moved }: { moved: string | null | undefined }) {
   return (
     <div className="kd-sidebar-head">
-      <div className="kd-sidebar-title">
-        <h2 className="kd-sidebar-caps">Workspaces</h2>
-        <SortMenu sort={order.sort} onSort={order.onSort} />
-      </div>
+      <h2 className="kd-sidebar-caps">Workspaces</h2>
       {moved && <p className="kd-sidebar-caps">{moved}</p>}
     </div>
   );
@@ -838,7 +828,6 @@ export function Window(props: WindowProps) {
   const {
     mac,
     rows,
-    order,
     waiting,
     pulls,
     work,
@@ -902,9 +891,6 @@ export function Window(props: WindowProps) {
   };
   // Before the leader, so its key listener comes first: a key spelling a label is never the leader's.
   const { hints, typed } = useHints(vim.vimKeys, vim.hintLetters, vim.keys.hints);
-  const hinting = hints !== null;
-  const { onHints } = order;
-  useEffect(() => onHints(hinting), [onHints, hinting]);
   const paneSession = paneSessionOf(review, pullView, selected);
   const [leader, leaderPanel, closeLeader, leaderTyped] = useLeader(
     main,
@@ -1066,8 +1052,8 @@ export function Window(props: WindowProps) {
           <Kbd keys={modKey(mac, "P", true)} />
         </button>
         <DevOpsEntry selected={selected} work={work} mac={mac} onSelect={onSelect} />
-        <ListHead moved={props.moved} order={order} />
-        <div className="kd-sidebar-list" {...order.hold}>
+        <ListHead moved={props.moved} />
+        <div className="kd-sidebar-list">
           {rows.length === 0 && <NoSessions onDropFolder={props.onDropFolder} />}
           {rows.map((row, i) => (
             <WorkspaceRow

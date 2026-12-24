@@ -67,7 +67,6 @@ import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters
 import { useSessionDrag } from "../../renderer/window/drag.js";
 import { Panes } from "../../renderer/window/Panes.js";
 import { type RowActions, RowMenu } from "../../renderer/window/row-menu.js";
-import { useRowOrder } from "../../renderer/window/row-order.js";
 import { stageOf, workspaceRows } from "../../renderer/window/sessions.js";
 import { PULLS, type SessionEntry, Window } from "../../renderer/window/Window.js";
 import { DEFAULT_KEY_MAP } from "../../shared/key-map.js";
@@ -677,7 +676,7 @@ const noActions: RowActions = {
 function WindowSample() {
   const [selected, setSelected] = useState<string | null>("a");
   const drag = useSessionDrag(() => undefined);
-  const { rows, ...order } = useRowOrder(windowRows(), drag.session !== null);
+  const rows = windowRows();
   const stage = stageOf(rows, selected);
   return (
     <div className="gallery-window">
@@ -686,7 +685,6 @@ function WindowSample() {
         zen={null}
         mac
         rows={rows}
-        order={order}
         waiting={2}
         pulls={pullsCount(inboxSample)}
         work={0}
