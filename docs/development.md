@@ -164,8 +164,9 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
   and a narrow window.
 - **Compare.** The side-by-sides below.
 
-CI spreads the files over four jobs, *Visual 1/4* to *4/4*, with Vitest's `--shard`. It deals out whole files by their
-paths, not by how long they take. When one job runs much longer than the others, first give its longest file
+CI spreads the files over four jobs, *Visual 1/4* to *4/4*, with Vitest's `--shard`
+([decision 1539](decisions/1539-vitest-runs-every-suite.md)). It deals out whole files by their paths, not by how long they
+take. When one job runs much longer than the others, first give its longest file
 `it.concurrent` for tests that each open a page of their own, as `compare.visual.test.ts` does. To run one job's files:
 
 ```sh

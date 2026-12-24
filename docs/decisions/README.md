@@ -97,6 +97,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0092. Standing rules are the user's alone to write](0092-standing-rules-are-yours-alone.md) | Accepted | 2026-12-24 |
 | [0094. A drawing is a checked part of SVG that MoonVane draws itself](0094-drawings-are-checked-svg.md) | Accepted | 2026-12-24 |
 | [0095. A drawing with code runs sealed off, behind a setting](0095-drawings-with-code-run-sealed.md) | Accepted | 2026-12-24 |
+| [1539. Vitest runs every suite, and Playwright drives the browser](1539-vitest-runs-every-suite.md) | Accepted | 2026-12-24 |
 
 ## Adding a record
 
