@@ -1,6 +1,5 @@
 import type { Inbox, InboxPull, PullEnd } from "@moonvane/azure-devops/protocol";
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useReducer, useRef } from "react";
-import { createPortal } from "react-dom";
 import type { ReviewPull } from "../../main/sessions/sessions.js";
 import { Button } from "../../ui/components/Button.js";
 import type { Reviewing } from "./count.js";
@@ -139,14 +138,12 @@ export function Missing(props: {
 }
 
 /**
- * A review session's view (RS2): the review of its pull request, drawn in `el`, the box the stage gives the session, so
- * it splits, joins tabs and drags as any session's view does. `shown` is whether it is the session the window's keys
- * act on.
+ * A review session's view (RS2): the review of its pull request, in the box the stage gives the session, so it splits,
+ * joins tabs and drags as any session's view does. `shown` is whether it is the session the window's keys act on.
  */
 export function ReviewSession({
   id,
   pull,
-  el,
   inbox,
   shown,
   stopped,
@@ -159,7 +156,6 @@ export function ReviewSession({
 }: {
   id: string;
   pull: ReviewPull;
-  el: HTMLElement;
   inbox: Inbox;
   shown: boolean;
   /** Why its session stopped, empty when nothing says why; null while it runs or starts. */
@@ -181,23 +177,8 @@ export function ReviewSession({
   const why = unread(inbox, pull);
   const read = usePull(inbox, pull, why);
   const back = () => onBack(pull);
-  return createPortal(
-    read ? (
-      <div className="kd-pull-session">
-        {stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
-        {why !== null && <Banner title="This review may be out of date.">{why}</Banner>}
-        <PullReview
-          {...calls}
-          pull={read.pull}
-          syncedAt={read.at}
-          active={shown}
-          stopped={stopped !== null}
-          onReviewing={reviewing}
-          readYours={undefined}
-          onBack={back}
-        />
-      </div>
-    ) : (
+  if (!read)
+    return (
       <NoReview
         pull={pull}
         why={why ?? GONE}
@@ -206,7 +187,21 @@ export function ReviewSession({
         onDiscard={() => onDiscard(id)}
         onBack={back}
       />
-    ),
-    el,
+    );
+  return (
+    <div className="kd-pull-session">
+      {stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
+      {why !== null && <Banner title="This review may be out of date.">{why}</Banner>}
+      <PullReview
+        {...calls}
+        pull={read.pull}
+        syncedAt={read.at}
+        active={shown}
+        stopped={stopped !== null}
+        onReviewing={reviewing}
+        readYours={undefined}
+        onBack={back}
+      />
+    </div>
   );
 }

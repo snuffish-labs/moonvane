@@ -274,7 +274,7 @@ hook answers "ask", and `canUseTool` lets that one call through. `PreSkillShellC
 **A coordinator's view.** `src/renderer/coordinator/` draws the strip (`WorksIn.tsx`) and the overview (`Overview.tsx`,
 its words in `overview-words.ts`), and wraps the chat (`CoordinatorChat.tsx`). The strip asks main for the branch and the kind of `origin` of each folder (`worksIn` in
 `session-folder.ts`, over `session:works-in`). The overview reads only what `SessionViews` holds of every session, so it
-starts no turn: `SessionViews` hands it to `mountSessionView` as the stage's content, in place of `SurfaceStage`. For its counts
+starts no turn: `WindowSession` hands it to `SessionView` as the stage's content, in place of `SurfaceStage`. For its counts
 `Sessions` adds up each session's `turn` messages (`turns`) and the tokens of its `spent` ones (`tokens`), and keeps when
 the coordinator started it (`begunAt`), all in `open-sessions.json`.
 
@@ -579,7 +579,7 @@ A push reaches the review too. The session keeps the commit its conversation kno
 has moved. That checks the push out in the worktree first, then has Claude read it (*Read a push* below), and the session
 gets the read as a `context` message, which the chat shows. The host answers `told` once a Claude Code that runs has it;
 only then does the session know the commit, so a restart before that tells of the push again. Until you open the session
-(`session:see-push`), it keeps the push for its row, across launches. A push that can't be fetched is told of at the next
+(`session:look`), it keeps the push for its row, across launches. A push that can't be fetched is told of at the next
 sync; one Claude couldn't read says so. A conversation History brings back is only told that the code may have changed.
 
 **Bringing sessions back.** `WorkspaceStore` (`src/main/windows/workspace-store.ts`) keeps the open sessions in `open-sessions.json`:
@@ -638,8 +638,8 @@ session, or at MoonVane's quit at the one still shown. For a coordinator `open-s
 `Sessions.countDecided` counts the decisions `Words` has after it that you didn't take back (`Words.decidedSince`), when a tool call of a
 coordinator's is answered and on each change of the list or of the words. The count and the time of the last one are `decided` on the
 list, for Needs you's quiet row (`src/renderer/needs-you/Quiet.tsx`) and the coordinator's own chat: `Alerts` never reads it. Look shows the
-session, whose chat marks the newest turn that holds a decision it counts with `data-look`, on its folded row
-too. `scrollToDecided` in `src/renderer/window/focus.ts` presses that row when it is folded and scrolls to the turn's list.
+session, whose chat opens the newest turn that holds a decision it counts, once those are read, and scrolls to the turn's
+list.
 
 **Would conflict.** Each time a session ends a turn, and when one joins or leaves a repository, `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
 of its repository that has a writable session as a tree and asks git, pair by pair, whether they would merge
@@ -705,11 +705,34 @@ page reload never ends the user's open cards or blocking surfaces.
 (`dist/renderer`): `index.html` and `/assets/<name>` only, under `PAGE_CSP` (`frame-src 'self' drawing:`, with no
 loopback iframe exemptions). MoonVane's renderer draws the chrome (title bar, sidebar, status bar), the chat, native DSL
 surfaces (`SurfaceRenderer`, `SurfaceStage` and `ChatLog`-anchored inline surfaces), Needs you, Review, the PR views,
-History, the palette and the sheets. Inside each session `mountSessionView`
-(`src/renderer/session/mount-session-view.tsx`) draws the session view, with `ChatColumn` and `SurfaceStage`.
+History, the palette and the sheets. Inside each session `SessionView` (`src/renderer/session/SessionView.tsx`) draws
+the session view, with `ChatColumn` and `SurfaceStage`.
 
-The window keeps one session view per session (`SessionViews`). A view mounts the first time its session is shown and
-then stays, hidden, so switching preserves surface UI state and drafts; a hidden view's hotkeys and alerts are off.
+The window keeps one session view per session, all in one React tree. `SessionBoxes` (`src/renderer/session/SessionBoxes.tsx`)
+gives each a box in the page, in the order they were first shown, and never moves one. A view is drawn the first time its
+session is shown and then stays, hidden, so switching preserves surface UI state and drafts; a hidden view's hotkeys and
+alerts are off. One that can't be drawn leaves the others standing, and the status bar says so. A review session's box
+holds the review of its pull request instead.
+
+`WindowSession` fills a view with its chat, or a coordinator's. It is drawn again only for news of its own session:
+`SessionViews`, which holds each session's client and what its connection says, keeps a session's entry the same object
+while main lists it unchanged. What a view asks of the window (go somewhere, go on with a past session, write a handoff) is
+one object, `SessionActs`, which `App` hands to every view in one ref.
+
+Where the window is, its *route*, is one module's to know, `src/renderer/window/route.ts`: the view that shows, and
+where you are in each, which stays while another view shows. A row, a key, ⌘K, a notification and the launch all go
+somewhere with its `go`; what `go` isn't told is as you left it. `App` keeps nothing else about which view shows, and
+`Window`, with the sidebar, the title bar and the keys, takes the route and `go` rather than a prop for each way in. A
+view gets its own place and what changes it (`at` and `onAt`), and nothing else about where the window is. What a sync or a sign-out takes away closes from `closes.ts`, also behind
+another view.
+
+Of a session the route says what stands over its chat (its Review tab, or your own pull request), a coordinator's page,
+and what to do on the way in, `land`: put the caret in the message box, go to what was decided, or have the review show
+what was asked. The view does that itself, once it has drawn what it needs (`src/renderer/chat/arrival.ts` in a chat),
+and says so with `landed`; what you press before then drops it. All of it closes when another session or view shows, but
+that you were in Review: the next session that has a Review tab opens there too (`shownOf` leaves it out for one that
+has none). Main hears which session you look at from one place, `look`.
+
 Views the window doesn't show at first paint load on first use through React's `lazy`, and `scripts/bundle-budget.ts`
 holds the largest chunk to its budget ([decision 0021](decisions/0021-performance-budgets.md)).
 A started session's first message (`SessionViews.sendFirst`) waits until the window's list shows the session running:
@@ -808,6 +831,10 @@ that just opened, a mention or a comment the read just found, a build that faile
 to a session already open. A push comes from the session list, where a session's `push` waits until you open it. The list tells `Alerts` what is news and what no longer waits, and goes whole to the window and the answer panel
 (`needs-you:queue`), so Needs you, the panel, the menu bar and the Dock show the same in the same order. What a new kind needs is in [Development](development.md#add-a-kind-to-needs-you). Only cards make a session busy, so quitting,
 updating and "waits in this session" look at cards alone.
+
+Where an entry takes you is one module's to say, `src/renderer/needs-you/ways.ts`: `nextAt` for ⌘J, ⌥⌘J, a notification
+and a row in the menu bar, which all open an entry in Needs you, and `answeredAt` for its ↵, its button and Look, which
+go where it is answered. An entry the chip you picked hides opens under All.
 
 A question Claude asks as plain text at the end of a turn is not in the queue. The host finds it in its transcript
 (core's `chat-question.ts`) and posts `asked` whenever it changes, `Sessions` keeps it on the session's `SessionInfo`,

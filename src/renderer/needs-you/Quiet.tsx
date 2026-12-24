@@ -14,7 +14,7 @@ export function Quiet(props: {
   sessionName: (sessionId: string) => string;
   now: number;
   /** Shows a coordinator's conversation at what it decided. */
-  onLook: (sessionId: string) => void;
+  onLook: (entry: DecidedEntry) => void;
 }) {
   const { rows, sessionName, now, onLook } = props;
   if (rows.length === 0) return null;
@@ -25,7 +25,7 @@ export function Quiet(props: {
         const { sessionId, at } = entry.decided;
         const words = wordsOf(entry);
         const name = sessionName(sessionId);
-        const look = () => onLook(sessionId);
+        const look = () => onLook(entry);
         return (
           <ContextMenu
             key={entry.card.id}

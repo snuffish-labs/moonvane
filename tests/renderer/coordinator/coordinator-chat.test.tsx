@@ -16,6 +16,7 @@ import { CoordinatorChat } from "../../../src/renderer/coordinator/CoordinatorCh
 import { RuleDrafts } from "../../../src/renderer/coordinator/rule-drafts.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
 import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
+import type { Land } from "../../../src/renderer/window/route.js";
 import type { Waiting } from "../../../src/shared/cards.js";
 import type { Decided, TakenBack } from "../../../src/shared/decided.js";
 import { LEFT_QUEUE } from "../../../src/shared/facts.js";
@@ -37,7 +38,7 @@ function snap(id: string, info: Partial<SessionInfo>, more: Partial<SessionSnaps
   return {
     info: { id, cwd: "/work/shop-web", state: "running", startedAt: NOW, ...info },
     ...{ connected: true, unreachable: false, ring: "idle", status: "Idle", since: NOW, usage: EMPTY_USAGE },
-    ...{ approval: null, card: null, proposes: null, settings: null, starting: false, reviewIn: null },
+    ...{ approval: null, card: null, proposes: null, settings: null, starting: false },
     ...more,
   };
 }
@@ -94,6 +95,7 @@ function chat(
     limits?: Limits;
     onRaise?: () => Promise<void>;
     cards?: Card[];
+    land?: Land;
   } = {},
 ) {
   const self = { ...co, info: { ...co.info, ...more.self } };
@@ -101,7 +103,14 @@ function chat(
   let sessions: readonly SessionSnapshot[] = [self, ...(more.sessions ?? [filter(), upgrade])];
   const changed = new Set<() => void>();
   let queue: (waiting: readonly Waiting[]) => void = () => undefined;
-  const on = { onOpen: vi.fn(), onNeedsYou: vi.fn(), onReply: vi.fn(), onDraft: vi.fn(), onLanding: vi.fn() };
+  const on = {
+    onOpen: vi.fn(),
+    onNeedsYou: vi.fn(),
+    onReply: vi.fn(),
+    onDraft: vi.fn(),
+    onLanding: vi.fn(),
+    onLanded: vi.fn(),
+  };
   const drafts = new RuleDrafts();
   const takeBack = vi.fn<(decision: string) => Promise<void>>(async () => undefined);
   let decide: (decided: Decided[]) => void = () => undefined;
@@ -120,12 +129,14 @@ function chat(
     ...{ replaceAttachment: vi.fn(), answer: vi.fn() },
     cards: more.cards ?? [],
     stopped: false,
+    starting: false,
     subagents: { list: [], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c },
   };
   render(
     <CoordinatorChat
       {...slot}
       {...on}
+      land={more.land}
       drafts={drafts}
       onRaise={more.onRaise ?? vi.fn()}
       views={{
@@ -1037,18 +1048,46 @@ describe("what a coordinator decided without you", () => {
     expect(onOpen.mock.calls).toEqual([["1"], ["2"]]);
   });
 
-  it("marks for Look the newest turn with one you haven't seen, and none when that one isn't in the chat", () => {
+  describe("when you come with Look", () => {
     const messages = [...deciding("a", "d1"), ...deciding("b", "d2"), ...deciding("c")];
-    const marked = () => [...document.querySelectorAll("[data-look]")].map((el) => folds().indexOf(el));
     const self = { decided: { count: 1, at: NOW } };
-    const { decide } = chat(messages, { decided: [one, two], self });
-    expect(marked()).toEqual([1]);
-    // Its turn was rewound: the one before it has been seen.
-    decide([one, two, decision("gone", NOW)]);
-    expect(marked()).toEqual([]);
-    cleanup();
-    chat(messages, { decided: [one, two] });
-    expect(marked()).toEqual([]);
+    /** The turns whose decisions were scrolled to. */
+    const went = () => {
+      const turns: (string | undefined)[] = [];
+      vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+        if (this.hasAttribute("data-decided")) turns.push(this.closest<HTMLElement>("[data-turn]")?.dataset.turn);
+      });
+      return turns;
+    };
+    /** The two frames that going there takes. */
+    const frames = () => act(() => new Promise((done) => setTimeout(done, 50)));
+
+    it("goes to the newest turn with one you haven't seen", async () => {
+      const turns = went();
+      const { onLanded } = chat(messages, { decided: [one, two], self, land: "decided" });
+      expect(onLanded).not.toHaveBeenCalled();
+      await frames();
+      expect(turns).toEqual(["wake-b"]);
+      expect(onLanded).toHaveBeenCalledOnce();
+    });
+
+    it("goes nowhere when you have seen them all", async () => {
+      const turns = went();
+      const { onLanded } = chat(messages, { decided: [one, two], land: "decided" });
+      expect(onLanded).toHaveBeenCalledOnce();
+      await frames();
+      expect(turns).toEqual([]);
+    });
+
+    it("waits for a turn that isn't in the chat yet, until you press something", async () => {
+      const turns = went();
+      const { onLanded } = chat(messages, { decided: [one, decision("gone", NOW)], self, land: "decided" });
+      await frames();
+      expect(onLanded).not.toHaveBeenCalled();
+      press("j");
+      expect(onLanded).toHaveBeenCalledOnce();
+      expect(turns).toEqual([]);
+    });
   });
 
   it("folds to how often, and keeps its keys to the newest turn", () => {

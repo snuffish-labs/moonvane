@@ -28,6 +28,8 @@ export interface ChatSlotProps {
   visible: boolean;
   /** The session has ended. */
   stopped: boolean;
+  /** Its starting state stands over the chat, which takes no focus until Claude Code is ready. */
+  starting: boolean;
   draft: string;
   setDraft: (text: string) => void;
   /** `answered`: the oldest card has its answer from Needs you, held there while it can be undone. */
@@ -102,12 +104,6 @@ export type SessionState = {
   usage: UsageInfo;
   settings: SessionSettings | null;
 };
-
-/** Handle returned by `mountSessionView`. */
-export interface SessionViewHandle {
-  show(visible: boolean): void;
-  unmount(): void;
-}
 
 /** One row in MoonVane's `?` shortcuts sheet. */
 export interface SessionShortcut {

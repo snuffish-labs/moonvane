@@ -2,6 +2,7 @@
 // it stands between two turns, which its sessions decide.
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { type Waiting, waitsForReply } from "../../shared/cards.js";
 import type { DecidedBy } from "../../shared/decided.js";
 import { startedInOf } from "../../shared/folders.js";
@@ -74,28 +75,46 @@ function withoutIt(n: number): string {
   return `${n === 0 ? "" : `${on} Cards still reach Needs you. `}Nothing is decided without you while it is stopped.`;
 }
 
+/** What a coordinator decided without you, what of it you haven't seen, and taking one back; `onProblem` hears why not. */
+function useDecided(
+  { watch, takeBack }: Decisions,
+  self: SessionInfo | undefined,
+  onProblem: (problem: string | null) => void,
+  { land, onLanded }: Pick<ChatColumnProps, "land" | "onLanded">,
+) {
+  /** By the coordinator's link; null until it has been read. */
+  const [all, setAll] = useState<DecidedBy | null>(null);
+  useEffect(
+    () => watch(setAll, (err) => onProblem(`Couldn't read what it decided without you: ${err.message}`)),
+    [watch, onProblem],
+  );
+  const own = (self?.link !== undefined && all?.[self.link]) || [];
+  // What Needs you's row counts: the newest that still stand.
+  const unseen = self?.decided ? own.filter((d) => !d.back).slice(-self.decided.count) : [];
+  // Look finds nothing once you have seen it all. What is decided after that isn't what you came for.
+  const nothing = land === "decided" && all !== null && unseen.length === 0;
+  useEffect(() => {
+    if (nothing) onLanded?.();
+  }, [nothing, onLanded]);
+  return {
+    ...{ own, unseen },
+    takeBack: (decision: string) => {
+      onProblem(null);
+      takeBack(decision).catch((err: unknown) => onProblem(`Couldn't take it back: ${errorText(err)}`));
+    },
+  };
+}
+
 export function CoordinatorChat(props: CoordinatorChatProps) {
   const { views, id, watchQueue, decided, onOpen, onNeedsYou, onReply, onRaise, drafts, onDraft, onLanding, ...chat } =
     props;
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   const [queue, setQueue] = useState<readonly Waiting[]>([]);
   useEffect(() => watchQueue(setQueue), [watchQueue]);
-  const [decisions, setDecisions] = useState<DecidedBy>({});
+  const self = sessions.find((s) => s.info.id === id)?.info;
   /** Why what was decided can't be shown or taken back, or the limit not raised. */
   const [problem, setProblem] = useState<string | null>(null);
-  useEffect(
-    () => decided.watch(setDecisions, (err) => setProblem(`Couldn't read what it decided without you: ${err.message}`)),
-    [decided],
-  );
-  const self = sessions.find((s) => s.info.id === id)?.info;
-  const link = self?.link;
-  const own = (link !== undefined && decisions[link]) || [];
-  // What Needs you's row counts: the newest that still stand.
-  const unseen = self?.decided ? own.filter((d) => !d.back).slice(-self.decided.count) : [];
-  const takeBack = (decision: string) => {
-    setProblem(null);
-    decided.takeBack(decision).catch((err: unknown) => setProblem(`Couldn't take it back: ${errorText(err)}`));
-  };
+  const { own, unseen, takeBack } = useDecided(decided, self, setProblem, chat);
   const raise = () => {
     setProblem(null);
     onRaise().catch((err: unknown) => setProblem(`Couldn't raise it for today: ${errorText(err)}`));
@@ -201,7 +220,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
         {...stopped}
         errors={[...stopped.errors, ...problems]}
         did={did}
-        lookAt={unseen.length > 0 ? (turn) => decidedIn(turn.rest, unseen).length > 0 : undefined}
+        lookAt={(turn) => decidedIn(turn.rest, unseen).length > 0}
         // Nothing wakes one that stopped, so its turn says how it ended, and starting it again comes first.
         rest={stopped.ended ? undefined : rest}
         under={

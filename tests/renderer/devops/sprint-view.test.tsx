@@ -22,7 +22,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
-import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { Settings, SprintLook } from "../../../src/shared/settings.js";
@@ -109,12 +108,11 @@ const readOf = (one: Sprint | null, team = TEAM): SprintRead => ({
 });
 
 /** The view as the window shows it, which keeps the open item. */
-function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen" | "at" | "onAt">) {
-  const [open, setOpen] = useState<readonly OpenItem[]>([]);
+function View(props: Omit<ComponentProps<typeof DevOpsView>, "at" | "onAt">) {
   const [at, setAt] = useState(DEVOPS_START);
   // As when another of the window's views shows.
   if (props.work.state === "failed") return null;
-  return <DevOpsView {...props} open={open} onOpen={setOpen} at={at} onAt={setAt} />;
+  return <DevOpsView {...props} at={at} onAt={setAt} />;
 }
 
 let looks: Settings["sprintLooks"] = {};

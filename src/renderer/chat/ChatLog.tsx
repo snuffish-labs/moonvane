@@ -3,12 +3,14 @@ import type { UIMessage } from "@tanstack/ai";
 import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
+import type { Land } from "../window/route.js";
 import { AgentsContext } from "./agents.js";
+import { useArrival } from "./arrival.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
 import { EndedEarly, endedEarly } from "./EndedEarly.js";
 import { FoldRow } from "./FoldRow.js";
 import { newsOf } from "./folded.js";
-import { useFolding } from "./folding.js";
+import { turnIn, useFolding } from "./folding.js";
 import { useLogPlace } from "./log-place.js";
 import { ResultLine } from "./Markdown.js";
 import { Missed } from "./Missed.js";
@@ -143,6 +145,9 @@ export interface ChatLogProps {
   did?: ((turn: Turn, newest: boolean) => ReactNode) | undefined;
   /** Whether a turn has what Needs you's Look goes to, which is in the newest that does. */
   lookAt?: ((turn: Turn) => boolean) | undefined;
+  /** What the way into the session asked for, such as Look; `onLanded` says that it is done. */
+  land?: Land | null | undefined;
+  onLanded?: (() => void) | undefined;
   /** What MoonVane draws under the newest turn, on Claude's side, while none runs. */
   under?: ReactNode;
   /** An older turn that ended with a question in the chat says so on its row. */
@@ -202,7 +207,6 @@ export function ChatLog(props: ChatLogProps) {
     if (folding.opened > 0) onScroll();
   }, [folding.opened, onScroll]);
   const today = new Date().toDateString();
-  const look = props.lookAt && turns.findLast(props.lookAt);
 
   const yours = (m: UIMessage) =>
     m.role === "user" ? (
@@ -248,14 +252,13 @@ export function ChatLog(props: ChatLogProps) {
   );
 
   const refOf = (t: Turn) => (t === newest ? place.newest : undefined);
-  const lookOf = (t: Turn) => (t === look ? "" : undefined);
   const row = (t: Turn) => {
     const isRunning = working && t === live;
     const result = turnResult(t) ?? leadLine(t);
     const claudes = t.rest.filter((m) => !isYours(m));
     const did = props.did?.(t, t === newest) ?? null;
     return (
-      <div ref={refOf(t)} className="kd-turn" data-turn={idOf(t)} data-look={lookOf(t)}>
+      <div ref={refOf(t)} className="kd-turn" data-turn={idOf(t)}>
         <div className="kd-turn-mine" data-said={t.user && saidBy(t.user)?.who}>
           <div className="kd-turn-stick">
             {words(t)}
@@ -298,6 +301,21 @@ export function ChatLog(props: ChatLogProps) {
   /** An older turn has its row, folded or not; the newest, one that still runs and a trimmed log's first have none. */
   const folds = (t: Turn): t is Turn & { user: UIMessage } => t.user !== null && !must.includes(t.user.id);
 
+  const stands = (t: Turn) => !folds(t) || folding.stands(t.user.id);
+  const landed = () => props.onLanded?.();
+  const looks = props.land === "decided";
+  const look = looks ? turns.findLast((t) => props.lookAt?.(t)) : undefined;
+  useArrival(
+    looks,
+    look !== undefined,
+    () => {
+      if (look?.user && !stands(look)) folding.toggle(look.user.id);
+      const list = () => look && turnIn(place.log.current, idOf(look))?.querySelector("[data-decided]");
+      return place.goTo(list, landed);
+    },
+    landed,
+  );
+
   const jump = () => {
     place.land(true);
     // The button goes, and the arrow keys go on from here.
@@ -308,7 +326,6 @@ export function ChatLog(props: ChatLogProps) {
     <>
       <div ref={place.log} className="kd-chat" tabIndex={-1} aria-live="polite" onScroll={place.onScroll}>
         {turns.map((t, i) => {
-          const stands = !folds(t) || folding.stands(t.user.id);
           return (
             <Fragment key={idOf(t)}>
               {folds(t) && (
@@ -319,13 +336,12 @@ export function ChatLog(props: ChatLogProps) {
                   asks={props.asks === true}
                   then={thenYou(t, turns.slice(i + 1), Date.now())}
                   began={thenStarted(t, turns.slice(i + 1), Date.now())}
-                  open={stands}
-                  look={t === look}
+                  open={stands(t)}
                   today={today}
                   onToggle={folding.toggle}
                 />
               )}
-              {stands && row(t)}
+              {stands(t) && row(t)}
             </Fragment>
           );
         })}

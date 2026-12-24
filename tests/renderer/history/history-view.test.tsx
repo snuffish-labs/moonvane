@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 import type { SessionMatch, StoredSession } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { type ComponentProps, useRef, useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PastPlan } from "../../../src/main/plans/plans.js";
 import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../../src/shared/ipc.js";
 import "../../helpers/setup-ui-sdk.js";
 import { cliCommand } from "../../../src/renderer/cli-command.js";
-import { HistoryView, historyRows } from "../../../src/renderer/history/HistoryView.js";
+import { historyRows, HistoryView as View } from "../../../src/renderer/history/HistoryView.js";
+import { atDecision, HISTORY_START, type HistoryAt, rowKey } from "../../../src/renderer/history/place.js";
 import { plainText } from "../../../src/renderer/history/plain-text.js";
-import { keepFocus } from "../../../src/renderer/window/focus.js";
+import { keepFocus, useViewFocus } from "../../../src/renderer/window/focus.js";
 
 // As the window does for every view.
 beforeAll(keepFocus);
@@ -17,6 +19,15 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
+
+/** History, kept where you go in it, as the window does. */
+function HistoryView({
+  from = HISTORY_START,
+  ...props
+}: Omit<ComponentProps<typeof View>, "at" | "onAt"> & { from?: HistoryAt }) {
+  const [at, setAt] = useState(from);
+  return <View {...props} at={at} onAt={setAt} />;
+}
 
 const NOW = Date.UTC(2026, 11, 16, 12);
 const stored = (n: number, title: string, cwd: string, hoursAgo: number, screens = 0, decisions = 0): PastSession => ({
@@ -113,6 +124,18 @@ function fakeHistory(
       };
     }),
   };
+}
+
+/** History in the window's main region, as you left it. */
+function InMain({ history, from }: { history: HistoryBridge; from: Partial<HistoryAt> }) {
+  const main = useRef<HTMLElement>(null);
+  useViewFocus(main, "history");
+  const rest = { handoff: handoffFake(), project: null, synced: true, start: vi.fn(), onReopened: vi.fn() };
+  return (
+    <main ref={main} tabIndex={-1}>
+      <HistoryView {...{ history, ...rest }} mac now={NOW} from={{ ...HISTORY_START, ...from }} />
+    </main>
+  );
 }
 
 /** Moves the pointer onto `row`: its first event may be the list drawn under a still pointer, so it takes a second. */
@@ -528,7 +551,6 @@ describe("History", () => {
         read = done;
       }),
     );
-    const onOpened = vi.fn();
     render(
       <HistoryView
         handoff={handoffFake()}
@@ -539,8 +561,7 @@ describe("History", () => {
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
-        decision={shell}
-        onOpened={onOpened}
+        from={atDecision(shell, HISTORY_START)}
       />,
     );
     // Until the decisions are read, nothing says that none match.
@@ -548,7 +569,6 @@ describe("History", () => {
     expect(screen.queryByText(/No decision matches/)).toBeNull();
     await act(async () => read([limiter, shell]));
     expect(names()).toEqual(["Rate limiter", "Shell"]);
-    expect(onOpened).toHaveBeenCalledOnce();
     const row = screen.getByRole("button", { name: /^Shell/ });
     expect(document.activeElement).toBe(row);
     const pane = () => screen.getByRole("complementary", { name: "Preview" }).textContent;
@@ -561,6 +581,36 @@ describe("History", () => {
     fireEvent.mouseMove(other, { screenX: 2 });
     expect(pane()).toContain("PickedToken bucket");
     expect(history.reopen).not.toHaveBeenCalled();
+  });
+
+  describe("when you come back", () => {
+    const [button, tidy] = sessions as [PastSession, PastSession];
+    const focused = () => document.querySelector(".kd-history-row:focus .kd-history-name")?.textContent;
+
+    it("goes on from the row you picked, also when only its transcript has the word", async () => {
+      const history = fakeHistory([{ sessionId: tidy.sessionId, snippet: "the export button there" }]);
+      render(<InMain history={history} from={{ query: "export button", picked: rowKey({ session: tidy }) }} />);
+      expect(await screen.findByRole("button", { name: /^Fix the Safari/ })).toBeTruthy();
+      expect(focused()).toBeUndefined();
+      await waitFor(() => expect(focused()).toBe("Tidy the dotfiles"));
+    });
+
+    it("goes on from the first row when the one you picked isn't listed any more", async () => {
+      const gone = stored(3, "Gone", "/work", 1);
+      const history = fakeHistory();
+      let read: (decisions: PastDecision[]) => void = () => {};
+      vi.mocked(history.decisions).mockReturnValue(
+        new Promise((done) => {
+          read = done;
+        }),
+      );
+      render(<InMain history={history} from={{ picked: rowKey({ session: gone }) }} />);
+      // The rows are drawn, and none takes the focus while the one picked may still come.
+      expect(await screen.findByRole("button", { name: /^Fix the Safari/ })).toBeTruthy();
+      expect(focused()).toBeUndefined();
+      await act(async () => read([]));
+      await waitFor(() => expect(focused()).toBe(button.title));
+    });
   });
 
   it("leaves focus in the search when the user typed there before the decisions were read", async () => {
@@ -583,7 +633,7 @@ describe("History", () => {
         synced
         start={vi.fn()}
         onReopened={vi.fn()}
-        decision={limiter}
+        from={atDecision(limiter, HISTORY_START)}
       />,
     );
     await screen.findByRole("radio", { name: "Decisions" });

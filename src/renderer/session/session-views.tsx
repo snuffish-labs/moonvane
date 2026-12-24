@@ -1,31 +1,15 @@
 import type { Card, ImageInput, UsageInfo } from "@moonvane/core/protocol";
-import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
-import { asksYou, cardsOf, type Waiting } from "../../shared/cards.js";
+import { asksYou } from "../../shared/cards.js";
 import type { Limits } from "../../shared/limits.js";
 import { bridge } from "../bridge.js";
-import type { ChatColumnProps, WatchWaits } from "../chat/ChatColumn.js";
-import type { EmptyActions } from "../chat/EmptySession.js";
-import type { Decisions } from "../coordinator/CoordinatorChat.js";
 import { RuleDrafts } from "../coordinator/rule-drafts.js";
-import type { FollowSource } from "../devops/FollowCard.js";
 import type { LiveSurfaceEntry } from "../palette/items.js";
-import type { ReviewAsk } from "../review/ReviewView.js";
-import { ASKED_YOU, nameOf, rowStatus, type SessionStatus } from "../window/sessions.js";
-import { NEEDS_YOU } from "../window/Window.js";
+import { ASKED_YOU, rowStatus, type SessionStatus } from "../window/sessions.js";
 import { bashCommand, createSession, type SessionClient } from "./session-client.js";
-import type { SessionSettings, SessionViewHandle, SettingMsg } from "./types.js";
+import type { SessionSettings, SettingMsg } from "./types.js";
 
 type Session = SessionClient;
-
-interface ViewBundle {
-  mountSessionView: typeof import("./mount-session-view.js").mountSessionView;
-  SessionChat: typeof import("./SessionChat.js").SessionChat;
-  Starting: typeof import("../window/Starting.js").Starting;
-  CoordinatorChat: typeof import("../coordinator/CoordinatorChat.js").CoordinatorChat;
-  CoordinatorOverview: typeof import("../coordinator/Overview.js").CoordinatorOverview;
-  Queued: typeof import("../coordinator/Queued.js").Queued;
-}
 
 export type First = { text: string; images: ImageInput[] };
 
@@ -56,8 +40,6 @@ export interface SessionSnapshot extends SessionStatus {
   settings: SessionSettings | null;
   /** Its view shows the starting state, so the plan strip over the view takes no clicks either. */
   starting: boolean;
-  /** A review session's box on the stage, once it was shown: the window draws the review in it (RS2). */
-  reviewIn: HTMLElement | null;
 }
 
 const same = (a: SessionSnapshot, b: SessionSnapshot) =>
@@ -72,6 +54,8 @@ const same = (a: SessionSnapshot, b: SessionSnapshot) =>
   a.proposes === b.proposes &&
   a.settings === b.settings &&
   a.starting === b.starting;
+
+const isSame = (a: SessionInfo, b: SessionInfo) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The session's next report of its settings, which it sends after every change, taken or not. */
 function nextSettings(session: Session, timeoutMs: number): Promise<SessionSettings | null> {
@@ -103,62 +87,23 @@ interface View {
   session: Session;
   snap: SessionSnapshot;
   unsubscribe: () => void;
-  /** Its view, from the first time it was shown until the session leaves the list. */
-  mounted?: { el: HTMLElement; handle: SessionViewHandle; visible: boolean };
-}
-
-/** Where a session's view goes in a workspace laid out in panes (WS3): its pane's place, as shares of the stage. */
-export interface ViewPlace {
-  session: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-const samePlace = (a: ViewPlace, b: ViewPlace | undefined): boolean =>
-  b !== undefined && a.session === b.session && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
-
-/** Puts a view's element in its pane's place, or takes the place off a view that shows alone or not at all. */
-function placeIn(el: HTMLElement, p: ViewPlace | undefined): void {
-  for (const side of ["x", "y", "w", "h"] as const) {
-    if (p) el.style.setProperty(`--pane-${side}`, String(p[side]));
-    else el.style.removeProperty(`--pane-${side}`);
-  }
 }
 
 /**
- * Every session's vc `Session` (plan 2b2), made the first time main lists the session and closed when it leaves the
- * list. A session's view mounts the first time it is shown and then stays, hidden behind the shown one (plan 3b4), so
- * switching keeps its screens and Live loaded; a hidden view takes no keys and raises no alerts. In a workspace laid
- * out in panes (WS3) every pane's view is drawn in its place, and only the shown one takes keys; the others are quiet.
- * Views never move to another element, since that would reload the screens in them.
- * A session is connected only while main reports its process running, so a restart dials again at once.
+ * What every session's connection says, and the way to say something back. A session's client is made the first time main
+ * lists the session, and closed when it leaves the list; it is connected only while main reports its process running, so
+ * a restart dials again at once.
  * A store for useSyncExternalStore: a new snapshot array on every change.
  */
 export class SessionViews {
   private views = new Map<string, View>();
   private listeners = new Set<() => void>();
-  private reviewers = new Set<(id: string, ask: ReviewAsk) => void>();
-  private continuers = new Set<(past: string) => Promise<void>>();
-  private handoffOpeners = new Set<(file: string) => void>();
-  private handoffWriters = new Set<(id: string) => void>();
-  private surfaceReopeners = new Set<(cwd: string, message: string) => Promise<void>>();
-  private sessionOpeners = new Set<(id: string, reply: boolean) => void>();
-  private rulesOpeners = new Set<(coordinator: string, draft: string) => void>();
-  private landingOpeners = new Set<(id: string) => void>();
-  private ownStoppers = new Set<(id: string, edit: boolean) => void>();
   /** Sessions a phase's end started on their own in this run (HO4b): their banners offer Stop and Edit. */
   private onItsOwn = new Set<string>();
   readonly ruleDrafts = new RuleDrafts();
   /** What coordinators' sessions are held to; null until main says. */
   limits: Limits | null = null;
   private snapshot: readonly SessionSnapshot[] = [];
-  private stage: HTMLElement | null = null;
-  private shown: string | null = null;
-  private places: readonly ViewPlace[] = [];
-  private bundle: ViewBundle | null = null;
-  private loading = false;
   /** First messages for started sessions this list doesn't show running yet (`sendFirst`). */
   private firsts: (First & { id: string; sent: () => void; failed: (err: Error) => void })[] = [];
   /** Sessions that left the list. Main never reuses an id, so a first message for one of them can only fail. */
@@ -169,18 +114,17 @@ export class SessionViews {
     const ids = new Set(list.map((info) => info.id));
     for (const [id, view] of this.views) {
       if (ids.has(id)) continue;
-      this.unmount(view);
       view.unsubscribe();
       view.session.close();
       this.views.delete(id);
       this.archived.add(id);
     }
-    for (const info of list) {
-      const known = this.views.get(info.id);
+    for (const listed of list) {
+      const known = this.views.get(listed.id);
+      // Main sends each list as a copy, and a chat is drawn again for another `info`, not for what another session did.
+      const info = known && isSame(known.snap.info, listed) ? known.snap.info : listed;
       const view = known ?? this.make(info);
       const wasRunning = known?.snap.info.state === "running";
-      // A queued session gets its folder as it starts, and its view is drawn for one folder.
-      if (view.snap.info.cwd !== info.cwd) this.unmount(view);
       if (info.state !== "running") view.session.close();
       else if (!wasRunning) {
         view.session.close();
@@ -189,7 +133,6 @@ export class SessionViews {
       view.snap = this.snapOf(view, info);
     }
     this.sendFirsts();
-    this.place();
     this.emit();
   }
 
@@ -199,78 +142,7 @@ export class SessionViews {
     this.emit();
   }
 
-  /** Where the views go: the window's main area. */
-  attach(host: HTMLElement): void {
-    this.stage = host;
-    this.place();
-  }
-
-  /** Shows session `id`, or none; with `places`, every pane's session in its place beside it. */
-  show(id: string | null, places: readonly ViewPlace[] = []): void {
-    const same =
-      id === this.shown && places.length === this.places.length && places.every((p, i) => samePlace(p, this.places[i]));
-    // The window calls this on every render, and each place() renders the views it shows again.
-    if (same) return;
-    this.shown = id;
-    this.places = places;
-    this.place();
-  }
-
-  /**
-   * Calls `fn` with a session's id when it asks for its Review tab: on this turn (an approval card's Review this turn),
-   * on Not committed (an empty session's uncommitted files), or at a file (a mockup's Review changes).
-   */
-  onReview(fn: (id: string, ask: ReviewAsk) => void): () => void {
-    this.reviewers.add(fn);
-    return () => this.reviewers.delete(fn);
-  }
-
-  /** Calls `fn` with a past session's Claude Code id when an empty session's Continue asks to go on with it. */
-  onContinue(fn: (past: string) => Promise<void>): () => void {
-    this.continuers.add(fn);
-    return () => this.continuers.delete(fn);
-  }
-
-  /** Calls `fn` with a handoff's file when a session's banner asks to open the handoff it started from (HO1d). */
-  onOpenHandoff(fn: (file: string) => void): () => void {
-    this.handoffOpeners.add(fn);
-    return () => this.handoffOpeners.delete(fn);
-  }
-
-  /** Calls `fn` with a session's id when its Phase done card asks to write the handoff (HO2c). */
-  onWriteHandoff(fn: (id: string) => void): () => void {
-    this.handoffWriters.add(fn);
-    return () => this.handoffWriters.delete(fn);
-  }
-
-  /** Calls `fn` with a session's folder and the message that has a new session there show the surface on its stage. */
-  onReopenSurface(fn: (cwd: string, message: string) => Promise<void>): () => void {
-    this.surfaceReopeners.add(fn);
-    return () => this.surfaceReopeners.delete(fn);
-  }
-
-  /**
-   * Calls `fn` with the id of a session, or `NEEDS_YOU`, that is to be shown: it was picked in a coordinator's view.
-   * With `reply` you are to write to it next.
-   */
-  onOpenSession(fn: (id: string, reply: boolean) => void): () => void {
-    this.sessionOpeners.add(fn);
-    return () => this.sessionOpeners.delete(fn);
-  }
-
-  /** Calls `fn` with a coordinator's id and the key of one of its `ruleDrafts` when its Rules are to open at that. */
-  onOpenRules(fn: (coordinator: string, draft: string) => void): () => void {
-    this.rulesOpeners.add(fn);
-    return () => this.rulesOpeners.delete(fn);
-  }
-
-  /** Calls `fn` with a coordinator's id when Open Landing under its turn is pressed. */
-  onOpenLanding(fn: (id: string) => void): () => void {
-    this.landingOpeners.add(fn);
-    return () => this.landingOpeners.delete(fn);
-  }
-
-  /** Marks session `id` as started on its own at a phase's end, before its view mounts. */
+  /** Marks session `id` as started on its own at a phase's end, before its view is drawn. */
   startedOnItsOwn(id: string): void {
     this.onItsOwn.add(id);
   }
@@ -280,13 +152,12 @@ export class SessionViews {
     this.onItsOwn.delete(id);
   }
 
-  /** Calls `fn` with a session's id when its banner asks to Stop (or, with `edit`, to Edit) a phase it started on its own. */
-  onStopOwn(fn: (id: string, edit: boolean) => void): () => void {
-    this.ownStoppers.add(fn);
-    return () => this.ownStoppers.delete(fn);
+  /** Whether session `id`'s banner has Stop and Edit. */
+  isOnItsOwn(id: string): boolean {
+    return this.onItsOwn.has(id);
   }
 
-  /** Session `id`'s conversation, for the review drawn in its place (RS3). */
+  /** Session `id`'s conversation, for the view drawn of it. */
   client(id: string): SessionClient {
     const view = this.views.get(id);
     if (!view) throw new Error(`No session ${id}`);
@@ -386,210 +257,6 @@ export class SessionViews {
     }
   }
 
-  private loadBundle(): void {
-    if (this.bundle || this.loading) return;
-    this.loading = true;
-    void Promise.all([
-      import("./mount-session-view.js"),
-      import("./SessionChat.js"),
-      import("../window/Starting.js"),
-      import("../coordinator/CoordinatorChat.js"),
-      import("../coordinator/Overview.js"),
-      import("../coordinator/Queued.js"),
-    ]).then(
-      ([
-        { mountSessionView },
-        { SessionChat },
-        { Starting },
-        { CoordinatorChat },
-        { CoordinatorOverview },
-        { Queued },
-      ]) => {
-        this.bundle = { mountSessionView, SessionChat, Starting, CoordinatorChat, CoordinatorOverview, Queued };
-        this.loading = false;
-        this.place();
-      },
-      (err: unknown) => {
-        this.loading = false;
-        throw err;
-      },
-    );
-  }
-
-  /**
-   * Draws the shown view, and in a workspace laid out in panes every pane's view at its place (CSS sets the boxes from
-   * `--pane-*`); a view mounts once its stage is in the page, so its divider measures the space it has.
-   */
-  private place(): void {
-    const host = this.stage;
-    if (!host) return;
-    const view = this.shown === null ? undefined : this.views.get(this.shown);
-    const at = new Map(this.places.map((p) => [p.session, p]));
-    host.toggleAttribute("data-split", at.size > 0);
-    const drawn = new Set([...at.keys(), ...(view ? [view.snap.info.id] : [])]);
-    for (const id of drawn) {
-      const v = this.views.get(id);
-      if (v && !v.mounted) this.mountIn(v, host);
-    }
-    for (const [id, v] of this.views) {
-      if (!v.mounted) continue;
-      const { el, handle, visible } = v.mounted;
-      el.hidden = !drawn.has(id);
-      el.toggleAttribute("data-quiet", drawn.has(id) && v !== view);
-      placeIn(el, at.get(id));
-      const nextVisible = v === view;
-      if (visible !== nextVisible) {
-        v.mounted.visible = nextVisible;
-        handle.show(nextVisible);
-      }
-    }
-  }
-
-  private unmount(view: View): void {
-    view.mounted?.handle.unmount();
-    view.mounted?.el.remove();
-    delete view.mounted;
-  }
-
-  private mountIn(view: View, host: HTMLElement): void {
-    if (view.snap.info.pull) this.mountReview(view, host);
-    else if (this.bundle) this.mount(view, host, this.bundle);
-    else this.loadBundle();
-  }
-
-  /** A review session's view is the review, which the window draws, since it follows the inbox. */
-  private mountReview(view: View, host: HTMLElement): void {
-    const el = this.box(view, host);
-    view.mounted = { el, visible: true, handle: { show: () => undefined, unmount: () => undefined } };
-    view.snap = { ...view.snap, reviewIn: el };
-    this.emit();
-  }
-
-  private box(view: View, host: HTMLElement): HTMLElement {
-    const el = document.createElement("div");
-    el.className = "kd-window-stage";
-    // Which session a click landed in, so a click in a quiet pane can show it.
-    el.dataset.session = view.snap.info.id;
-    host.append(el);
-    return el;
-  }
-
-  private mount(view: View, host: HTMLElement, bundle: ViewBundle): void {
-    const { mountSessionView, SessionChat, Starting, CoordinatorChat, CoordinatorOverview, Queued } = bundle;
-    const el = this.box(view, host);
-    const id = view.snap.info.id;
-    // One function for the view's life, so the card subscribes once, not on every render of the chat.
-    const watchPhases = (fn: (done: PhaseDone | null) => void) => bridge().plan.onPhaseDone(id, fn);
-    const watchWaits: WatchWaits = (fn) =>
-      bridge().needsYou.onQueue((waiting, sending) => {
-        const own = (cards: readonly Waiting[]) => cards.filter((w) => w.sessionId === id);
-        fn(
-          new Map(own(cardsOf(waiting)).map((w) => [w.card.id, w.since])),
-          new Set(own(sending).map((w) => w.card.id)),
-        );
-      });
-    const watchQueue = (fn: (waiting: readonly Waiting[]) => void) =>
-      bridge().needsYou.onQueue((waiting) => fn(cardsOf(waiting)));
-    const decided: Decisions = {
-      watch: (fn, onError) => bridge().decided(fn, onError),
-      takeBack: (decision) => bridge().takeBack(decision),
-    };
-    const follow: FollowSource = {
-      watch: (fn) => bridge().follows.onChange((offers) => fn(offers.find((o) => o.sessions.includes(id)) ?? null)),
-      link: (item, pull) => bridge().items.link(item, pull),
-      move: (item, move) => bridge().items.move(item, move),
-      answer: (answer) => bridge().follows.answer(answer),
-    };
-    const review = (ask: ReviewAsk) => {
-      for (const fn of this.reviewers) fn(id, ask);
-    };
-    const show = (what: string, reply = false) => {
-      for (const fn of this.sessionOpeners) fn(what, reply);
-    };
-    const empty: EmptyActions = {
-      cwd: view.snap.info.cwd,
-      read: () => bridge().folderOf(id),
-      onReview: () => review("uncommitted"),
-      onContinue: async (past) => {
-        await Promise.all([...this.continuers].map((fn) => fn(past)));
-      },
-    };
-    view.mounted = {
-      el,
-      visible: true,
-      handle: mountSessionView(
-        el,
-        view.session,
-        // The link as it is now: a session keeps the handoff it started from for its whole life.
-        (slot) => {
-          const props: ChatColumnProps = {
-            ...slot,
-            onReview: () => review("turn"),
-            onReviewPlan: () => review("branch"),
-            empty,
-            placeholder: view.snap.info.coordinator && "Write to the coordinator",
-            handoff: view.snap.info.handoff,
-            onOpenHandoff: () => {
-              const file = view.snap.info.handoff?.file;
-              if (file) for (const fn of this.handoffOpeners) fn(file);
-            },
-            watchPhases,
-            watchWaits,
-            follow,
-            onItsOwn: this.onItsOwn.has(id),
-            onStop: (edit) => {
-              for (const fn of this.ownStoppers) fn(id, edit);
-            },
-            onWriteHandoff: () => {
-              for (const fn of this.handoffWriters) fn(id);
-            },
-            askPhase: (question) => {
-              const from = view.snap.info.handoff?.from;
-              return from
-                ? bridge().handoff.ask(from, question)
-                : Promise.reject(new Error("This session has no handoff"));
-            },
-          };
-          return view.snap.info.coordinator ? (
-            <CoordinatorChat
-              {...props}
-              views={this}
-              id={id}
-              watchQueue={watchQueue}
-              decided={decided}
-              onOpen={show}
-              onNeedsYou={() => show(NEEDS_YOU)}
-              onReply={(session) => show(session, true)}
-              onRaise={() => bridge().raiseForToday()}
-              drafts={this.ruleDrafts}
-              onDraft={(draft) => {
-                for (const fn of this.rulesOpeners) fn(id, draft);
-              }}
-              onLanding={() => {
-                for (const fn of this.landingOpeners) fn(id);
-              }}
-            />
-          ) : (
-            <SessionChat {...props} views={this} id={id} />
-          );
-        },
-        // The name as it is now: a task Claude Code names later changes it.
-        (props) => (
-          <Queued views={this} id={id} retry={() => bridge().restart(id)}>
-            <Starting {...props} name={nameOf(view.snap.info)} retry={() => bridge().restart(id)} />
-          </Queued>
-        ),
-        (path) => review(path === undefined ? "turn" : { path }),
-        view.snap.info.cwd,
-        async (message) => {
-          await Promise.all([...this.surfaceReopeners].map((fn) => fn(view.snap.info.cwd, message)));
-        },
-        view.snap.info.coordinator &&
-          ((tools) => <CoordinatorOverview views={this} id={id} tools={tools} onOpen={show} />),
-      ),
-    };
-  }
-
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -637,7 +304,6 @@ export class SessionViews {
         proposes: null,
         settings: null,
         starting: true,
-        reviewIn: null,
       },
       unsubscribe: () => undefined,
     };
@@ -676,7 +342,6 @@ export class SessionViews {
       settings: state.settings,
       // As the view decides when to show its starting state.
       starting: !state.started && state.cards.length === 0 && !state.stopped,
-      reviewIn: view.snap.reviewIn,
     };
   }
 

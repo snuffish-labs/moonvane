@@ -6,7 +6,7 @@ import { foldTurn } from "./motion.js";
 /** `must`: stands since it is the newest or still runs. `kept`: older, but you opened it or were in it. */
 type Stands = ReadonlyMap<string, "must" | "kept">;
 
-const turnIn = (log: Element | null, id: string) =>
+export const turnIn = (log: Element | null, id: string) =>
   [...(log?.querySelectorAll<HTMLElement>("[data-turn]") ?? [])].find((t) => t.dataset.turn === id) ?? null;
 
 /** Whether you have text of the turn selected, or the focus in it or in a dialog, which may be one of its own. */

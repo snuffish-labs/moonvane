@@ -9,8 +9,8 @@ import { useSingleKey } from "../chat/answer-key.js";
 import { errorText } from "../error-text.js";
 import { TabList } from "../surface/TabList.js";
 import { counted, shortPath } from "../window/sessions.js";
-import { COORDINATOR_TABS, type CoordinatorTab } from "./coordinator-tab.js";
 import { calledIn } from "./folder-names.js";
+import { COORDINATOR_TABS, type CoordinatorTab } from "./place.js";
 import "./works-in.css";
 
 /** How often the folders are read again while the window is in front: a branch is switched in a terminal too. */
