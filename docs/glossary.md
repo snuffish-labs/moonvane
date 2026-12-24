@@ -63,13 +63,13 @@ do.
 | PR inbox | The Pull requests view (⇧⌘P): what to review next and why, your own pull requests, and all active ones. |
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |
 | Queued | How a session stands that you started for a coordinator and that waits for a free place, for the next day's dollars or for the 5-hour window to reset. It has a brief but no worktree, and MoonVane starts it at its turn ([decision 0087](decisions/0087-a-coordinators-limits-are-held-in-code.md)). |
-| Read-only session | A session whose Claude can only read: Read, Grep and Glob, a tool that suggests a comment, none of the folder's settings, and a mode that can't change. For a teammate's pull request ([decision 0050](decisions/0050-review-is-a-read-only-session.md)). |
+| Read-only session | A session whose Claude can only read: Read, Grep and Glob, a tool that suggests a comment, none of the folder's settings or memory, and a mode that can't change. For a teammate's pull request ([decision 0050](decisions/0050-review-is-a-read-only-session.md)). |
 | Receipt | What Claude did in a turn, in groups: Changed, Ran, Asked and Read, with results. |
 | Report | What a session a coordinator started tells it in one tool call: what it did, what is left and what it learned. It marks nothing done. |
 | Result line | The title of a finished turn: the first paragraph of Claude's last reply, when it is short. |
 | Right-click menu | The menu a right-click (or ⇧F10, or the Menu key) opens on a row, a diff line or a code block: a Mocka menu with a header, a title line or nothing on top. Text fields, links and images get the native menu instead ([decision 0029](decisions/0029-right-click-menus.md)). |
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
-| Run as phases | Running a plan file one phase per session: MoonVane reads the phases from its headings and checkboxes and starts a session on the first not done. On home it is a menu of the folder's unfinished plans; from a session it opens *Run a phase*, which can run the phase in that session. |
+| Run as phases | Running a plan file one phase per session: MoonVane reads the phases from its headings and checkboxes and starts a session on the first not done. On home it is in the menu of where a session runs, and lists the folder's unfinished plans; from a session it opens *Run a phase*, which can run the phase in that session. |
 | Rail | The sidebar folded to a 52px strip of icons and status rings: with ⇧⌘B or its edge, and always in a window under 960px ([decision 0081](decisions/0081-the-rail-at-any-width.md)). The *context rail* is another thing. |
 | Run in cloud | New session's switch that opens claude.ai with the task filled in, in place of starting a session on this computer. Only for a folder whose origin is on GitHub. |
 | Screen | Legacy term for a view Claude opens beside the chat; now rendered natively as a Surface ([decision 0033](decisions/0033-agui-dsl-surfaces.md)). |

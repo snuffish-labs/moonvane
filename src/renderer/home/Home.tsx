@@ -6,7 +6,6 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk
 import { type KeyboardEvent, lazy, type RefObject, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import type { SessionFolder } from "../../main/sessions/session-folder.js";
-import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Composer } from "../chat/Composer.js";
 import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../chat/EmptySession.js";
@@ -18,7 +17,7 @@ import { bashCommand } from "../session/session-client.js";
 import { errorText } from "../window/actions.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import { MODELS, MODES } from "./choices.js";
-import { PlanMenu } from "./PlanMenu.js";
+import { WhereMenu } from "./WhereMenu.js";
 
 /** Recent folders that get a number key (1–4) in the folder menu. */
 const KEYED = 4;
@@ -314,7 +313,7 @@ export function Home(props: HomeProps) {
   const send = () => {
     // It may be in the middle of an answer, when the shell takes no line.
     if (draft.coordinate && command !== null)
-      return setError("A coordinator takes a message, not a command. Turn Coordinate off to run this in a session.");
+      return setError("A coordinator takes a message, not a command. Pick This folder to run this in a session.");
     void run((at) => props.onStart(at, first(), draft.coordinate));
   };
   const newPlan = (cwd: string) =>
@@ -386,29 +385,21 @@ export function Home(props: HomeProps) {
                 onResume={props.onResume}
               />
               <Picks draft={draft} defaultModel={props.defaultModel} />
-              <span className="kd-home-gap" />
-              <PlanMenu
+              <WhereMenu
                 folder={folder}
                 disabled={draft.starting}
+                coordinate={draft.coordinate}
+                coordinator={state?.coordinator}
+                onCoordinate={(to) => {
+                  draft.setCoordinate(to);
+                  draft.focus();
+                }}
                 read={props.openPlans}
                 onError={setError}
                 onRun={(file) => void run((at) => props.onRunPlan(at, first(), file))}
                 written={draft.message.trim() !== ""}
                 onNew={() => folder !== null && newPlan(folder)}
               />
-              <Button
-                variant="secondary"
-                aria-pressed={draft.coordinate}
-                disabled={draft.starting}
-                title={
-                  state?.coordinator
-                    ? `${folderName(state.coordinator)} already has a coordinator. With this on, your message goes to it.`
-                    : "Your message goes to a coordinator for this folder, and it answers with a proposal."
-                }
-                onClick={() => draft.setCoordinate(!draft.coordinate)}
-              >
-                Coordinate
-              </Button>
             </div>
           }
         />

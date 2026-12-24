@@ -27,7 +27,7 @@ import {
   type SubagentInfo,
   type UsageInfo,
 } from "./protocol.js";
-import { READ_ONLY_OPTIONS } from "./read-only.js";
+import { READ_ONLY_OPTIONS, withoutMemory } from "./read-only.js";
 import { SubagentTracker } from "./subagents.js";
 import { suggestCommentServer } from "./suggest-comment.js";
 
@@ -177,7 +177,7 @@ const CITE_LINES = "When you point at code, write its path from the working fold
 function readOnlyOptionsFor(cfg: AgentConfig): Options {
   return {
     pathToClaudeCodeExecutable: cfg.claudePath,
-    env: cfg.env,
+    env: withoutMemory(cfg.env),
     cwd: cfg.cwd,
     includePartialMessages: true,
     systemPrompt: { type: "preset", preset: "claude_code", append: CITE_LINES },
@@ -193,8 +193,7 @@ function coordinatorOptionsFor(cfg: AgentConfig): Options {
   const { mcpServers = {}, prompt = "" } = cfg.feature ?? {};
   return {
     pathToClaudeCodeExecutable: cfg.claudePath,
-    // The folder's sessions write its memory, and no settings doesn't leave it out.
-    env: { ...cfg.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" },
+    env: withoutMemory(cfg.env),
     cwd: cfg.cwd,
     includePartialMessages: true,
     systemPrompt: prompt,
