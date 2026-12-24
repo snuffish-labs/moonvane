@@ -53,6 +53,8 @@ export type SessionClientState = {
   commands: SlashCommandInfo[];
   stopped: boolean;
   error: string | null;
+  /** The `!` command the session refused, until the message box takes it back. */
+  refused: string | null;
   resumable: boolean;
   settings: SessionSettings | null;
   subagents: SubagentInfo[];
@@ -110,6 +112,7 @@ export const INITIAL_CLIENT_STATE: SessionClientState = {
   commands: [],
   stopped: false,
   error: null,
+  refused: null,
   resumable: false,
   settings: null,
   subagents: [],
@@ -284,7 +287,9 @@ function reduceSessionMeta(state: SessionClientState, msg: Record<string, unknow
     case "stopped":
       return { ...state, stopped: true, busy: false, resumable: Boolean(msg.resumable) };
     case "error":
-      return typeof msg.message === "string" ? { ...state, error: msg.message } : state;
+      return typeof msg.message === "string"
+        ? { ...state, error: msg.message, refused: typeof msg.command === "string" ? msg.command : state.refused }
+        : state;
     case "project-settings":
       return typeof msg.loaded === "boolean" ? { ...state, projectSettings: msg.loaded } : state;
     default:
@@ -387,6 +392,13 @@ export class SessionClient {
       return;
     }
     this.outbox.push({ msg, thread: this.thread });
+  }
+
+  /** Hands over the command the session refused, once. */
+  takeRefused(): string | null {
+    const { refused } = this.snap.state;
+    if (refused !== null) this.patchState({ refused: null });
+    return refused;
   }
 
   /** Sends a user chat message, queuing locally if a turn is currently running, or about to when `behind` one sent. */

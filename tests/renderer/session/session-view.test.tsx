@@ -256,6 +256,30 @@ describe("a session view's message box", () => {
     expect(box().value).toBe("");
   });
 
+  it("puts a command the session refused back in the box, where it runs once Claude is done", async () => {
+    const shell = vi.fn(async (command: string) => ({ command, output: "ok", exitCode: 0, timedOut: false }));
+    const { hub } = await mount({ shell });
+    act(() => hub.setBusy(true));
+    send("! npm test");
+    expect(screen.getByRole("alert").textContent).toMatch(/^Wait for Claude to finish/);
+    expect(box().value).toBe("! npm test");
+    press(box(), "Enter");
+    expect(box().value).toBe("! npm test");
+    expect(shell).not.toHaveBeenCalled();
+    act(() => hub.setBusy(false));
+    await act(async () => press(box(), "Enter"));
+    expect(shell).toHaveBeenCalledOnce();
+    expect(box().value).toBe("");
+  });
+
+  it("puts a refused command after what you wrote since", async () => {
+    await mount();
+    type("Look at the footer");
+    // Its refusal can come late: a command sent while Claude Code starts is held until it has.
+    act(() => client?.handleInbound({ type: "error", message: "Claude Code has stopped.", command: "npm test" }));
+    expect(box().value).toBe("Look at the footer\n\n! npm test");
+  });
+
   it("gives a `!` line with notes to Claude, and brings back only its words with ↑", async () => {
     const { sent } = await mount();
     const text = `! is this right?\n\n${NOTES}\n\n> Stripe\n\nWhy?`;

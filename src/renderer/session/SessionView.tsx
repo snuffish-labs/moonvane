@@ -221,6 +221,13 @@ export function SessionView({
     [attachments, client, sendChat],
   );
 
+  const { refused } = snap.state;
+  useEffect(() => {
+    if (refused === null) return;
+    const command = client.takeRefused();
+    if (command) setDraft((now) => [now, `! ${command}`].filter(Boolean).join("\n\n"));
+  }, [refused, client]);
+
   const hostActions = useMemo(
     () => ({
       onReview: () => onReview(),

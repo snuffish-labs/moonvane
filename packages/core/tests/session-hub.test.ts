@@ -812,7 +812,7 @@ describe("SessionHub control messages", () => {
     expect(errors(sent)).toEqual([]);
   });
 
-  it("bash is refused once Claude Code stopped, during a turn, and reports a shell that fails", async () => {
+  it("bash is refused once Claude Code stopped and during a turn, with the command, and reports a shell that fails", async () => {
     const { hub, tab, sent } = setup({
       shell: async () => {
         throw new Error("spawn /bin/zsh ENOENT");
@@ -829,10 +829,15 @@ describe("SessionHub control messages", () => {
     hub.handle(tab, { type: "send", text: "hello" });
     hub.handle(tab, { type: "bash", command: "ls" });
 
-    expect(errors(sent)).toEqual([
-      AGENT_STOPPED,
-      "spawn /bin/zsh ENOENT",
-      "Wait for Claude to finish, or stop the turn, before running a command.",
+    expect(sent.filter((m) => m.type === "error")).toEqual([
+      { type: "error", message: AGENT_STOPPED, command: "ls" },
+      // It ran, so it stands in the chat.
+      { type: "error", message: "spawn /bin/zsh ENOENT" },
+      {
+        type: "error",
+        message: "Wait for Claude to finish, or stop the turn, before running a command.",
+        command: "ls",
+      },
     ]);
   });
 
@@ -1254,7 +1259,10 @@ describe("SessionHub of a read-only session", () => {
     await flush();
 
     const reason = "Read-only: a teammate's pull request";
-    expect(errors(sent)).toEqual([reason, reason]);
+    expect(sent.filter((m) => m.type === "error")).toEqual([
+      { type: "error", message: reason },
+      { type: "error", message: reason, command: "touch x" },
+    ]);
     expect(ran).toEqual([]);
     expect(calls.control).toEqual([["model", "opus"]]);
     expect(calls.sent).toEqual(["What does this change?"]);
