@@ -583,7 +583,9 @@ export class SessionViews {
   private snapOf(view: View, info: SessionInfo): SessionSnapshot {
     const state = view.session.getSnapshot().state;
     const { ring, status } = rowStatus(info, state);
-    const since = status === view.snap.status ? view.snap.since : Date.now();
+    const changed = status === view.snap.status ? view.snap.since : Date.now();
+    // Idle since its last turn, which main keeps across launches, not since the window opened.
+    const since = (status === "Idle" && info.activeAt) || changed;
     const approval = state.cards.find((c) => c.kind === "approval");
     const proposal = state.cards.find((c) => c.kind === "proposal");
     return {

@@ -11,6 +11,8 @@ const made = vi.hoisted(() => new Map<string, { open: number; close: number }>()
 const sent = vi.hoisted(() => [] as unknown[]);
 /** The sessions that are in the middle of a turn. */
 const busy = vi.hoisted(() => new Set<string>());
+/** The sessions that have their process on the line. */
+const online = vi.hoisted(() => new Set<string>());
 /** How the fake session answers a settings change: with the settings it then reports, or not at all. */
 const reply = vi.hoisted(() => ({
   settings: (_m: Record<string, unknown>, s: Record<string, unknown>): Record<string, unknown> | null => s,
@@ -38,7 +40,7 @@ vi.mock("../../../src/renderer/session/session-client.js", async (original) => (
     made.set(id, calls);
     const listeners = new Set<() => void>();
     let state = {
-      connected: false,
+      connected: online.has(id),
       unreachable: false,
       busy: busy.has(id),
       stopped: false,
@@ -120,6 +122,7 @@ beforeEach(() => {
     return { ...settings, [field]: m[field] };
   };
   made.clear();
+  online.clear();
   sent.length = 0;
   mounts.live = [];
   mounts.log = [];
@@ -221,6 +224,16 @@ describe("SessionViews", () => {
     views.sync([info("1", "starting")]);
     views.sync([info("1", "running")]);
     expect(made.get("1")?.open).toBe(2);
+  });
+
+  it("says a session has been idle since its last turn, which may be before the window opened", () => {
+    const views = new SessionViews();
+    const at = Date.now() - 3_600_000;
+    for (const id of ["1", "2"]) online.add(id);
+    views.sync([{ ...info("1", "running"), activeAt: at }, info("2", "running")]);
+    const [first, second] = views.getSnapshot();
+    expect([first?.status, first?.since]).toEqual(["Idle", at]);
+    expect(second?.since).toBeGreaterThan(at);
   });
 
   it("sends a message to a running session, and refuses one that isn't running", () => {
