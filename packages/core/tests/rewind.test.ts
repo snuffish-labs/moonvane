@@ -357,13 +357,16 @@ describe("a rewind", () => {
 
 describe("what MoonVane said to a session", () => {
   const BRIEF = { who: "coordinator", label: "brief" };
+  const WAKE = { who: "moonvane", label: "wake", wake: { at: 1, headline: "#4220 ended a turn", more: 2 } };
 
   it("is still the coordinator's once the session is opened again, copied or rewound, and in History", async () => {
     const first = session();
     await first.sayTurn("Fix the date filter.", BRIEF);
+    await first.sayTurn("08:58 #4220 ended a turn.", WAKE);
     await first.turn("Use UTC");
     const saw = [
       ["Fix the date filter.", BRIEF],
+      ["08:58 #4220 ended a turn.", WAKE],
       ["Use UTC", undefined],
     ];
     expect(first.said()).toEqual(saw);
@@ -386,7 +389,7 @@ describe("what MoonVane said to a session", () => {
 
     // The rewind's copy has ids of its own.
     const last = session(["--resume", rewound]);
-    await last.wait(() => expect(last.said()).toEqual([["Fix the date filter.", BRIEF]]));
+    await last.wait(() => expect(last.said()).toEqual(saw.slice(0, 2)));
     await last.stop();
   }, 30_000);
 
