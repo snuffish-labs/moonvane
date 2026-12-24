@@ -24,7 +24,8 @@ export function Queued(props: {
   children: ReactNode;
 }) {
   const { views, id, retry, children } = props;
-  const info = useSyncExternalStore(views.subscribe, views.getSnapshot).find((s) => s.info.id === id)?.info;
+  const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
+  const info = sessions.find((s) => s.info.id === id)?.info;
   if (info?.state !== "queued") return children;
   const brief = {
     ...{ id: "brief", role: "user" as const, metadata: { [SAID_FLAG]: BRIEF } },
@@ -48,7 +49,7 @@ export function Queued(props: {
         <div className="kd-turn-claude">
           {info.error === undefined ? (
             <p className="kd-queue-why">
-              Nothing has run yet. MoonVane starts this session {startsWhen(views.limits)}.
+              Nothing has run yet. MoonVane starts this session {startsWhen(info, sessions, views.limits)}.
             </p>
           ) : (
             <CouldNotStart error={info.error} retry={retry} />

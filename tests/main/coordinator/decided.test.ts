@@ -100,11 +100,11 @@ async function launch() {
     ...{ sessions: () => sessions, nameOf: (id: string) => id, cardWaits: () => false, conversation: async () => [] },
     ...{ words, failed },
     notes: new Notes(join(root, "coordinator-notes"), () => undefined),
+    limits: () => ({ sessions: 3, share: 80, raisedAt: null, window: null }),
   };
   const coordinators: Coordinators = new Coordinators({
     ...reads,
     worktrees: new Worktrees(join(root, "worktrees")),
-    limits: () => ({ sessions: 3, share: 80, raisedAt: null, window: null }),
     tookBack: (id) => wakes.tookBack(id),
     leftQueue: (id, error) => wakes.leftQueue(id, error),
   });

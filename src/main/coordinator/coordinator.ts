@@ -22,8 +22,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { waitsForReply } from "../../shared/cards.js";
-import { goesOnIn } from "../../shared/landing.js";
-import { type Limits, pausedBy, shareNow } from "../../shared/limits.js";
+import { hasPlace, type Limits, openOf, pausedBy, queueOf, shareNow } from "../../shared/limits.js";
 import type { RepositoryNotes } from "../../shared/notes.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Checked } from "../../shared/test-runs.js";
@@ -198,17 +197,6 @@ export function lastAnswerOf(messages: readonly UIMessage[]): string | null {
     .at(-1);
   return text === undefined ? null : cut(text);
 }
-
-/**
- * The sessions coordinator `id` started that take a place: one marked done doesn't, also while it still runs, unless a
- * session you handed it to goes on in its worktree.
- */
-const openOf = (list: readonly SessionInfo[], id: string) =>
-  list.filter((s) => s.startedBy === id && !goesOnIn(s, list).done && s.state !== "queued");
-
-/** Those that wait for one, oldest first. One that couldn't start waits for the user instead. */
-const queueOf = (list: readonly SessionInfo[], id: string) =>
-  list.filter((s) => s.startedBy === id && s.state === "queued" && s.error === undefined);
 
 /**
  * Whether nothing more goes to a session. One done by its own word with commits that aren't pushed can still be written
@@ -451,7 +439,19 @@ export class Coordinators {
     for (const { id } of list.filter((s) => s.coordinator)) {
       const next = queueOf(list, id).filter((s) => !this.#leaving.has(s.id));
       for (const session of next.slice(0, this.#freeOf(id))) void this.#leaveQueue(id, session);
+      this.#refresh(id);
     }
+  }
+
+  /** Has a proposal of coordinator `id` that waits for you say what would wait if you pressed Start now. */
+  #refresh(id: string): void {
+    const proposal = this.#proposals.get(id);
+    if (!proposal || proposal.card.starting) return;
+    const { atATime, waitsUntil, ...card } = proposal.card;
+    const words = this.#waitWords(id, card.sessions.length);
+    if (words.atATime === atATime && words.waitsUntil === waitsUntil) return;
+    proposal.card = { ...card, ...words };
+    this.#show(id, proposal);
   }
 
   /** How many more sessions of coordinator `id` may start now. */
@@ -596,13 +596,12 @@ export class Coordinators {
       made = await this.#deps.worktrees.make(wanted.slice(0, places), stillWanted, wanted.slice(places));
     } catch (err) {
       this.#hold(id, -places);
-      this.startWaiting();
-      if (dropped()) {
-        proposal.reply({ error: errorOf(err) });
-        return;
+      if (dropped()) proposal.reply({ error: errorOf(err) });
+      else {
+        proposal.card = { ...card, problem: errorOf(err) };
+        this.#show(id, proposal);
       }
-      proposal.card = { ...card, problem: errorOf(err) };
-      this.#show(id, proposal);
+      this.startWaiting();
       return;
     }
     const startedAt = Date.now();
@@ -626,11 +625,19 @@ export class Coordinators {
     const queued = this.#sessions().queue(id, branch, name, briefOf(session));
     const limits = this.#deps.limits();
     const paused = pausedBy(limits);
+    const waits = [
+      ...(hasPlace(this.#sessions().list(), id, queued, limits)
+        ? []
+        : [`one of your sessions is done: the person has ${counted(limits.sessions, "session")} run at a time`]),
+      ...(paused
+        ? [
+            `the 5-hour window resets at ${timeOf(paused.resetsAt, Date.now())}: that is at ${paused.used}%, and the person lets no new session start at ${shareNow(limits)}% or more`,
+          ]
+        : []),
+    ];
     return {
       ...{ name, branch, id: this.#sessions().linkOf(queued) },
-      queued: paused
-        ? `It starts once the 5-hour window resets at ${timeOf(paused.resetsAt, Date.now())}: that is at ${paused.used}%, and the person lets no new session start at ${shareNow(limits)}% or more.`
-        : `It starts when one of your sessions is done: the person has ${counted(limits.sessions, "session")} run at a time.`,
+      queued: `It starts once ${waits.join("; and once ")}.`,
     };
   }
 

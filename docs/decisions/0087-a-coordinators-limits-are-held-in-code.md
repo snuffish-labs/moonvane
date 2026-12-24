@@ -41,6 +41,8 @@ prompt is a request: a model can miscount, forget it after a compact, or be talk
 ## Consequences
 
 - MoonVane learns how full the window is only from a session's turn. While none runs, what you use elsewhere isn't seen.
+- The reading is of one account. MoonVane forgets it when you sign in with another token, but a session that runs goes
+  on under the old one until it starts again, and what it reports still counts.
 - The coordinator is woken once when the window is full, which costs it a turn. Without that it would promise that a
   session starts soon.
 - A coordinator can propose more than run at a time, so a card can hold more than three briefs to read. The card says

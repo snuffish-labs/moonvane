@@ -1,10 +1,18 @@
 import { goesOnIn } from "../../shared/landing.js";
-import { type Limits, pausedBy } from "../../shared/limits.js";
+import { hasPlace, heldByWindow, type Limits } from "../../shared/limits.js";
 import { clockTime } from "../clock.js";
-import { cannotStart, stoppedAlone } from "../coordinator/overview-words.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { folderName, shortPath } from "./sessions.js";
 import type { SessionEntry } from "./Window.js";
+
+// Not in the overview's words, which load with a coordinator's view: the rows are in the window's first paint.
+
+/** Whether a session stopped by itself, so that you have to start it again: its process ended, or Claude Code in it. */
+export const stoppedAlone = ({ stoppedAt, error }: SessionSnapshot["info"]) =>
+  stoppedAt !== undefined && error !== undefined;
+
+/** Whether a queued session couldn't start at its turn, so that you have to have it try again. */
+export const cannotStart = ({ state, error }: SessionSnapshot["info"]) => state === "queued" && error !== undefined;
 
 /** What decides a coordinator's words. */
 interface CoordinatorNow {
@@ -22,7 +30,7 @@ interface CoordinatorNow {
     stopped?: boolean;
     queued?: boolean;
   })[];
-  /** The 5-hour window while it lets no new session start. */
+  /** The 5-hour window while it alone keeps one of them from starting. */
   paused?: Limits["window"];
 }
 
@@ -85,7 +93,7 @@ function itsStatus(
   const going = working > 0 || turning ? "working" : resting;
   // Only you can start one again, so it comes before what works.
   const yours = its.some((s) => s.ring === "error") ? "error" : going;
-  const waits = paused && queued > 0 && !asking && stopped + stuck === 0;
+  const waits = paused && !asking && stopped + stuck === 0;
   return {
     ring: asking ? "waiting" : yours,
     status: waits ? pausedWords(paused) : parts.filter(Boolean).join(" · "),
@@ -131,17 +139,17 @@ export function coordinatorRows(
 ): SessionEntry[] {
   const byId = new Map(sessions.map((s) => [s.info.id, s]));
   const infos = sessions.map((s) => s.info);
-  const paused = limits && pausedBy(limits);
-  /** What a queued one of coordinator `by` waits for: the window, or how many run. */
-  const waitsOf = (by: string | undefined) => {
-    if (paused) return ` · window at ${paused.used}%`;
+  /** What a queued one waits for: the window, or how many run. */
+  const waitsOf = ({ id, startedBy: by = "" }: SessionSnapshot["info"]) => {
+    const paused = limits && heldByWindow(infos, by, limits);
+    if (paused && hasPlace(infos, by, id, limits)) return ` · window at ${paused.used}%`;
     const running = infos.filter((s) => s.startedBy === by && takesPlace(goesOnIn(s, infos))).length;
     return running > 0 ? ` · ${running} running` : "";
   };
   return rows.map((row) => {
     const { info, proposes = null } = byId.get(row.id) ?? {};
     const home = info?.startedBy === undefined ? undefined : byId.get(info.startedBy)?.info.cwd;
-    if (info && home !== undefined) return startedRow(row, home, info, waitsOf(info.startedBy));
+    if (info && home !== undefined) return startedRow(row, home, info, waitsOf(info));
     if (!info || !row.coordinator) return row;
     const its = rows.flatMap((other) => {
       const { id, status, earlierPhases = [] } = other;
@@ -168,7 +176,7 @@ export function coordinatorRows(
       own: { ...row, ring: ringIn(row, info) },
       proposes,
       its,
-      paused,
+      paused: limits && heldByWindow(infos, row.id, limits),
     });
     return { ...rest, ring, status, ...(age === undefined ? {} : { age }) };
   });

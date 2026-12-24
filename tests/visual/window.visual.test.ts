@@ -23,7 +23,7 @@ import type { PastDecision, PastSession } from "../../src/shared/ipc.js";
 import { details } from "../renderer/devops/work-item-details.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
-import { decidedInTurn, queuedSessions } from "./coordinator-data.js";
+import { clockAt, decidedInTurn, queuedSessions, windowFull } from "./coordinator-data.js";
 import { cursorOn } from "./diff-page.js";
 import { brokenLabels } from "./labels.js";
 import { pullList } from "./pull-list-data.js";
@@ -2657,6 +2657,39 @@ describe("a session that waits in the queue (CO10)", () => {
       return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
     });
     expect(hit).toBe(true);
+    await page.close();
+  });
+});
+
+describe("a coordinator that the 5-hour window holds back (CO10)", () => {
+  it.each([
+    ["mocha", "dark"],
+    ["latte", "light"],
+  ] as const)("is raised for today by a key, with no serious or critical axe issues, in %s", async (mode, scheme) => {
+    const page = await browser.newPage({
+      viewport: { width: 900, height: 900 },
+      colorScheme: scheme,
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    await page.clock.setFixedTime(clockAt(14, 9));
+    await page.addInitScript(installBridge, windowFull(false));
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("Meta+1");
+    await page.getByRole("button", { name: "Raise for today" }).waitFor();
+    await page.screenshot({ path: resolve(shots, `window-full-${mode}.png`) });
+    await page.addScriptTag({ content: axe.source });
+    const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
+    expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+    const raised = () => page.evaluate(() => (window as unknown as { raised?: boolean }).raised === true);
+    // A letter for the message as long as that has the focus.
+    await page.keyboard.press("Meta+L");
+    await page.keyboard.press("Shift+L");
+    expect(await raised()).toBe(false);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Shift+L");
+    expect(await raised()).toBe(true);
     await page.close();
   });
 });

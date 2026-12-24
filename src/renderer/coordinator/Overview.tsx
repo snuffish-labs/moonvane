@@ -58,7 +58,7 @@ export function CoordinatorOverview({ views, id, tools, onOpen }: CoordinatorOve
                     <RowWords
                       icon={<StatusRing state={ringOf(s)} size={16} />}
                       title={nameOf(s.info)}
-                      subtitle={lineOf(s, views.limits)}
+                      subtitle={lineOf(s, sessions, views.limits)}
                     />
                   </button>
                 </div>

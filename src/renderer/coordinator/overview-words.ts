@@ -3,11 +3,12 @@
 
 import { summaryOf } from "../../shared/cards.js";
 import { goesOnIn, isCommitted } from "../../shared/landing.js";
-import { type Limits, pausedBy } from "../../shared/limits.js";
+import { hasPlace, type Limits, pausedBy } from "../../shared/limits.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { clockTime } from "../clock.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { dayStart } from "../usage/usage.js";
+import { cannotStart } from "../window/coordinator-rows.js";
 import { ASKED_YOU, counted } from "../window/sessions.js";
 
 /** The most of a session's task, or of what it asks in its chat, its line shows: a first prompt can be pages long. */
@@ -45,15 +46,8 @@ export const groupsOf = (members: readonly SessionSnapshot[]): Group[] =>
     (g) => g.members.length > 0,
   );
 
-/** Whether a session stopped by itself, so that you have to start it again: its process ended, or Claude Code in it. */
-export const stoppedAlone = ({ stoppedAt, error }: SessionSnapshot["info"]) =>
-  stoppedAt !== undefined && error !== undefined;
-
 /** Whether a stopped session was stopped by you. Main lists one whose Claude Code ended by itself as running still. */
 const byYou = ({ state, error }: SessionSnapshot["info"]) => state === "stopped" && error === undefined;
-
-/** Whether a queued session couldn't start at its turn, so that you have to have it try again. */
-export const cannotStart = ({ state, error }: SessionSnapshot["info"]) => state === "queued" && error !== undefined;
 
 /** A session's ring, with the cross a row in the sidebar has no room to explain: it stopped by itself. */
 export const ringOf = ({ ring, status, info }: SessionSnapshot): RingState =>
@@ -94,15 +88,23 @@ function stoppedWords({ info, unreachable }: SessionSnapshot): string {
   return info.state !== "stopped" && unreachable ? "MoonVane can't reach it" : "The session's process ended";
 }
 
-/** When a queued session starts, as things are now. */
-export function startsWhen(limits: Limits | null): string {
+/** When the queued session `info`, one of `all`, starts, as things are now. */
+export function startsWhen(
+  { id, startedBy = "" }: SessionSnapshot["info"],
+  all: readonly SessionSnapshot[],
+  limits: Limits | null,
+): string {
   const paused = limits && pausedBy(limits);
   if (!paused) return "when one of the others is done";
-  return `when the 5-hour window resets at ${clockTime(paused.resetsAt, Date.now())}`;
+  const at = clockTime(paused.resetsAt, Date.now());
+  const infos = all.map((s) => s.info);
+  return hasPlace(infos, startedBy, id, limits)
+    ? `when the 5-hour window resets at ${at}`
+    : `once one of the others is done and the 5-hour window has reset at ${at}`;
 }
 
-/** The line under a session's name: what it does, asks or how it ended, then its counts. */
-export function lineOf(session: SessionSnapshot, limits: Limits | null): string {
+/** The line under the name of a session, one of `all`: what it does, asks or how it ended, then its counts. */
+export function lineOf(session: SessionSnapshot, all: readonly SessionSnapshot[], limits: Limits | null): string {
   const { info, card, status } = session;
   const { sinceLooked: since, workLeft: left } = info;
   const changed = since && since.added + since.removed > 0 ? `+${since.added} −${since.removed}` : null;
@@ -123,7 +125,7 @@ export function lineOf(session: SessionSnapshot, limits: Limits | null): string 
       turns,
     ],
     Working: () => [task, changed && `${changed} since you looked`, turns],
-    Queued: () => [`Starts ${startsWhen(limits)}`, "not started"],
+    Queued: () => [`Starts ${startsWhen(info, all, limits)}`, "not started"],
     Idle: () => [status === "Idle" ? null : status, task, changed && `${changed} since you looked`, turns],
   }[groupOf(session)]();
   return parts.filter(Boolean).join(" · ");

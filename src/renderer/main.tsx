@@ -73,7 +73,6 @@ import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { type CoordinatorTab, useCoordinatorTab } from "./coordinator/coordinator-tab.js";
-import { startedBy } from "./coordinator/overview-words.js";
 import type { RuleDrafts } from "./coordinator/rule-drafts.js";
 import { WorksIn } from "./coordinator/WorksIn.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
@@ -877,7 +876,7 @@ function StageStrip({
 } & ComponentProps<typeof PlanStrip>) {
   if (shown?.info.coordinator) {
     const { id, cwd } = shown.info;
-    const worktrees = startedBy(sessions, id).filter((s) => s.info.state !== "queued").length;
+    const worktrees = sessions.filter(({ info }) => info.startedBy === id && info.state !== "queued").length;
     const place = { id, cwd, worktrees, starting: strip.starting };
     return <WorksIn {...place} tab={tab} onTab={onTab} />;
   }

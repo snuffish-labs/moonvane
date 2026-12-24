@@ -642,6 +642,11 @@ describe("a coordinator whose sessions the 5-hour window holds back", () => {
     expect(notice()).toMatch(/Fix build 1223\.4 started at .+, and 1 more since\.$/);
   });
 
+  it("says nothing of it while the one that waits has no free place either", () => {
+    chat(messages, { sessions: [filter(), queued], limits: { ...paused, sessions: 1 } });
+    expect(notice()).toBeNull();
+  });
+
   it("says nothing of it while none of its sessions waits or started by a raise", () => {
     for (const limits of [paused, { ...paused, raisedAt: NOW }]) {
       chat(messages, { sessions: [filter()], limits });

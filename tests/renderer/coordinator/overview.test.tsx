@@ -99,15 +99,15 @@ describe("CoordinatorOverview", () => {
   });
 
   it("says of a queued one until when the 5-hour window holds it back", () => {
+    const queued = { state: "queued" as const };
     const window = { used: 80, resetsAt: NOW + 51 * 60_000 };
-    show([lane("1", { title: "Waits", state: "queued" })], {}, 0, 0, {
-      sessions: 3,
-      share: 80,
-      raisedAt: null,
-      window,
-    });
+    const limits = { sessions: 1, share: 80, raisedAt: null, window };
+    show([lane("1", { title: "Waits", ...queued }), lane("2", { title: "Waits too", ...queued })], {}, 0, 0, limits);
     const at = new Date(window.resetsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     expect(line("Waits")).toBe(`Starts when the 5-hour window resets at ${at} · not started`);
+    expect(line("Waits too")).toBe(
+      `Starts once one of the others is done and the 5-hour window has reset at ${at} · not started`,
+    );
   });
 
   it("shows how many sessions run of as many as Settings lets, and none before that is known", () => {

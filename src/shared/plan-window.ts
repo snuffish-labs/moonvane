@@ -25,5 +25,9 @@ export function planReading(
 
 function newer(a: RateLimit, b: RateLimit): boolean {
   if ((a.resetsAt ?? 0) !== (b.resetsAt ?? 0)) return (a.resetsAt ?? 0) > (b.resetsAt ?? 0);
-  return (a.utilization ?? -1) > (b.utilization ?? -1);
+  return usedOf(a) > usedOf(b);
 }
+
+/** A refused window is used up, also when it doesn't say how much. */
+export const usedOf = ({ status, utilization }: RateLimit): number =>
+  status === "rejected" ? 100 : (utilization ?? -1);

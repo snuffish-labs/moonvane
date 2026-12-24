@@ -1017,6 +1017,7 @@ const wakes = new Wakes({
   checked: (claude, cwd) => checkedIn(claude, cwd, PROJECTS_ROOT),
   workLeft: workLeftIn,
   words,
+  limits: () => limits.now(),
   failed: (id, err) => log.error(`reading what session ${id} did, for its coordinator`, err),
 });
 /** The order each coordinator's sessions land in (decision 0084). */
@@ -1215,6 +1216,7 @@ const claudeAccount = new ClaudeAccountStore({
   onChange: () => {
     invalidateModelLabel();
     pushSetupChecks();
+    limits.forget();
   },
 });
 

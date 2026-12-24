@@ -15,10 +15,11 @@ import { clockTime } from "../clock.js";
 import { type StoppableViews, useStartAgain, useStopped } from "../session/SessionChat.js";
 import type { SessionViews } from "../session/session-views.js";
 import { errorText } from "../window/actions.js";
+import { stoppedAlone } from "../window/coordinator-rows.js";
 import { nameOf } from "../window/sessions.js";
 import { Decided, decidedIn } from "./Decided.js";
 import { limitNotice } from "./limit-words.js";
-import { allDone, nowIn, ringOf, startedBy, stoppedAlone } from "./overview-words.js";
+import { allDone, nowIn, ringOf, startedBy } from "./overview-words.js";
 import { draftKey, type RuleDrafts } from "./rule-drafts.js";
 import { UnderTurn } from "./UnderTurn.js";
 
@@ -197,7 +198,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
             }
             drafted={kept.drafts.some((d) => d.from !== null)}
             stopped={stopped.ended ? undefined : again}
-            limit={limitNotice(views.limits, its, Date.now())}
+            limit={limitNotice(views.limits, id, sessions, Date.now())}
             messages={stopped.ended ? [] : chat.messages}
             decided={decidedIn(groupTurns(chat.messages).at(-1)?.rest ?? [], own).length > 0}
             keys={chat.visible}

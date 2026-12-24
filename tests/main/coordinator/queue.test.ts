@@ -112,10 +112,11 @@ async function launch() {
   const about = {
     ...{ sessions: () => sessions, cardWaits: () => false, conversation: async () => [], words, failed },
     nameOf: (id: string) => sessions.list().find((s) => s.id === id)?.title ?? "untitled",
+    limits: () => held.now(),
   };
   const worktrees = new Worktrees(join(root, "worktrees"));
   const coordinators: Coordinators = new Coordinators({
-    ...{ ...about, worktrees, limits: () => held.now(), notes: new Notes(join(root, "notes"), () => undefined) },
+    ...{ ...about, worktrees, notes: new Notes(join(root, "notes"), () => undefined) },
     tookBack: () => undefined,
     leftQueue: (id, error) => wakes.leftQueue(id, error),
   });
@@ -517,8 +518,70 @@ it("takes a refused window as used up, and one that doesn't say when it resets a
   const c = await launchAt();
   c.held.heard(window5(99, { resetsAt: null }));
   expect(c.held.now().window).toBeNull();
+  c.held.heard(window5(85));
   c.held.heard([{ window: "five_hour", utilization: null, resetsAt: RESETS / 1000, status: "rejected" }]);
   expect(c.held.now().window).toEqual({ used: 100, resetsAt: RESETS });
+});
+
+it("forgets how full the window was when you sign in to another account", async () => {
+  const c = await launchAt();
+  await c.start("a");
+  c.held.heard(window5(95));
+  await c.start("b");
+  c.held.forget();
+  await c.settles(["a running", "b running"]);
+  c.held.heard(window5(10, { resetsAt: RESETS / 1000 - 1800 }));
+  expect(c.held.now().window).toBeNull();
+});
+
+it("tells of both when a queued one waits for a place and for the window", async () => {
+  const c = await launchAt();
+  c.limits.sessions = 2;
+  c.held.look();
+  await c.start("a");
+  c.held.heard(window5(80));
+  const said = await c.start("b", "c");
+  const both = /^It starts once one of your sessions is done: .+; and once the 5-hour window resets at 15:00: .+\.$/;
+  expect(said).toMatchObject({
+    value: {
+      sessions: [
+        { name: "b", queued: expect.stringMatching(/^It starts once the 5-hour window resets at 15:00: /) },
+        { name: "c", queued: expect.stringMatching(both) },
+      ],
+    },
+  });
+});
+
+it("tells the coordinator nothing of a full window that you raised before it could hear so", async () => {
+  const c = await launchAt();
+  await c.start("a");
+  c.held.heard(window5(80));
+  c.held.raise();
+  await vi.advanceTimersByTimeAsync(2 * WAKE_MS);
+  expect(texts(c)).toEqual([]);
+  // The next one is told as ever.
+  c.held.heard(window5(90));
+  await vi.advanceTimersByTimeAsync(WAKE_MS);
+  expect(texts(c)).toEqual([expect.stringContaining("The 5-hour window is at 90%")]);
+});
+
+it("keeps a proposal that waits for you saying what Start would do now", async () => {
+  const c = await launchAt();
+  await c.start("a");
+  await c.call({ tool: "start_sessions", sessions: ["b", "c"].map((name) => ({ ...wanted(name), folder: web })) });
+  const id = c.card()?.id;
+  expect(c.card()).not.toHaveProperty("waitsUntil");
+  c.held.heard(window5(80));
+  expect(c.card()).toMatchObject({ id, waitsUntil: RESETS });
+  const shown = c.heard().length;
+  c.held.heard(window5(81));
+  expect(c.heard()).toHaveLength(shown);
+  c.held.raise();
+  expect(c.card()).toMatchObject({ id });
+  expect(c.card()).not.toHaveProperty("waitsUntil");
+  c.limits.sessions = 2;
+  c.held.look();
+  expect(c.card()).toMatchObject({ id, atATime: 2 });
 });
 
 it("says why coordinator-limits.json can't be read, and goes by the next reading", async () => {

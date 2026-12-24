@@ -186,6 +186,12 @@ describe("the rows of a coordinator and its sessions", () => {
       "Working",
       "Queued · 1 running",
     ]);
+    // Without a free place the reset lets none start.
+    expect(said(works, { ...limits, sessions: 1 })).toEqual([
+      "2 sessions · 1 working · 1 queued",
+      "Working",
+      "Queued · 1 running",
+    ]);
     // With none queued nothing waits for the window.
     expect(coordinatorRows(list(works).slice(0, 2), sessions.slice(0, 2), limits)[0]?.status).toBe(
       "1 session · 1 working",

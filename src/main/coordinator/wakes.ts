@@ -15,6 +15,7 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import { type Ask, summaryOf } from "../../shared/cards.js";
 import { goesOnIn, isCommitted } from "../../shared/landing.js";
+import { type Limits, pausedBy } from "../../shared/limits.js";
 import { shortName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { SessionInfo, Sessions } from "../sessions/sessions.js";
@@ -43,6 +44,8 @@ type WakesDeps = {
   workLeft: (cwd: string) => Promise<Unpushed>;
   /** What the user took back of what each coordinator decided, and whether it heard so. */
   words: Pick<Words, "tookBack" | "noteBack">;
+  /** What its sessions are held to now. */
+  limits: () => Limits;
   /** Something a fact about session `id` tells couldn't be read; the fact says so too. */
   failed: (id: string, err: unknown) => void;
 };
@@ -62,6 +65,8 @@ type Fact = {
   tookBack?: string;
   /** All of the coordinator's sessions are done. It is told only while that is so. */
   allDone?: true;
+  /** The 5-hour window lets no new session start. It is told only while that is so. */
+  paused?: true;
 };
 
 /** A coordinator stopped: what it reads of it once the user started it `again`, null until then. */
@@ -349,7 +354,7 @@ export class Wakes {
     for (const { id, coordinator } of this.#sessions()?.list() ?? [])
       if (coordinator && this.#its(id).some((s) => !s.done))
         this.#hold(id, {
-          at: now,
+          ...{ at: now, paused: true },
           headline: `the 5-hour window reached ${used}%`,
           text: `The 5-hour window is at ${used}%: no new session starts until ${timeOf(resetsAt, now)}. The running ones go on, and only the person can lift that.`,
         });
@@ -584,17 +589,24 @@ export class Wakes {
     sumUp(since);
   }
 
+  /** Leaves out of what is held for a coordinator what is no longer so. */
+  #dropOver(id: string, held: Held): void {
+    const allDone = held.facts.find((f) => f.allDone);
+    if (allDone && this.#allDone(id)) allDone.text = this.#allDoneWords(id);
+    // One works, stopped or changed a file since: that all are done is told once it is so again.
+    else if (allDone) {
+      held.facts = held.facts.filter((f) => f !== allDone);
+      this.#unfinished.add(id);
+    }
+    // The window reset, or the user raised the share.
+    if (!pausedBy(this.#deps.limits())) held.facts = held.facts.filter((f) => !f.paused);
+    if (held.facts.length === 0) held.due = false;
+  }
+
   /** Says what is held for a coordinator, once it is due and read, and the coordinator could take it at once. */
   #wake(id: string): void {
     const held = this.#held.get(id);
-    const allDone = held?.facts.find((f) => f.allDone);
-    if (allDone && this.#allDone(id)) allDone.text = this.#allDoneWords(id);
-    // One works, stopped or changed a file since: that all are done is told once it is so again.
-    else if (held && allDone) {
-      held.facts = held.facts.filter((f) => f !== allDone);
-      this.#unfinished.add(id);
-      if (held.facts.length === 0) held.due = false;
-    }
+    if (held) this.#dropOver(id, held);
     const [first] = held?.facts ?? [];
     if (!held?.due || !first || held.facts.some((f) => f.text === null)) return;
     const sessions = this.#sessions();

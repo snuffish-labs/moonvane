@@ -6,7 +6,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
 import { isRateLimit, type RateLimit } from "@moonvane/core/protocol";
 import { canRaise, type Limits } from "../../shared/limits.js";
-import { planReading } from "../../shared/plan-window.js";
+import { planReading, usedOf } from "../../shared/plan-window.js";
 import { dayOf } from "../sessions/spend.js";
 
 const WINDOW = "five_hour";
@@ -55,7 +55,7 @@ export class CoordinatorLimits {
     const { reading: kept, raisedAt } = this.#kept;
     const at = Date.now();
     const reading = planReading([{ rateLimits: kept ? [kept] : [] }], WINDOW, at);
-    const used = reading?.status === "rejected" ? 100 : (reading?.utilization ?? 0);
+    const used = reading ? usedOf(reading) : 0;
     // One that doesn't say when it resets would hold them back for good.
     const window = reading?.resetsAt != null && used >= share ? { used, resetsAt: reading.resetsAt * 1000 } : null;
     const today = raisedAt !== null && dayOf(raisedAt) === dayOf(at);
@@ -68,6 +68,11 @@ export class CoordinatorLimits {
     const latest = planReading([{ rateLimits: [...(reading ? [reading] : []), ...rateLimits] }], WINDOW, Date.now());
     if (latest === null || latest === reading) return;
     this.#keep({ ...this.#kept, reading: latest });
+  }
+
+  /** You signed in to Claude with another account, whose windows are its own. */
+  forget(): void {
+    this.#keep({ ...this.#kept, reading: null });
   }
 
   /** You let new sessions start up to `RAISED_SHARE` until midnight. Throws when that lets none start. */

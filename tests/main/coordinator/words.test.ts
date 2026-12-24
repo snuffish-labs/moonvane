@@ -188,13 +188,13 @@ function launch() {
     nameOf: (id: string) => sessions.list().find((s) => s.id === id)?.title ?? "untitled",
     cardWaits: () => false,
     conversation: async () => [],
+    limits: () => ({ sessions: 3, share: 80, raisedAt: null, window: null }),
   };
   const coordinators: Coordinators = new Coordinators({
     ...about,
     worktrees: new Worktrees(join(root, "worktrees")),
     words,
     notes: new Notes(join(root, "coordinator-notes"), () => undefined),
-    limits: () => ({ sessions: 3, share: 80, raisedAt: null, window: null }),
     tookBack: (id) => wakes.tookBack(id),
     leftQueue: (id, error) => wakes.leftQueue(id, error),
     failed,
