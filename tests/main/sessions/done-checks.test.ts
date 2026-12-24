@@ -28,11 +28,15 @@ function setup(first: Partial<SessionInfo> = { done: true }) {
   let session = { id: "1", cwd: "/work", state: "running", startedAt: 0, ...first } as SessionInfo;
   const noted: (Checked | null)[] = [];
   const failed = vi.fn();
+  // Another done session, read before and never started, so a read of it says nothing but that it came.
+  const last = { id: "last", cwd: "/work", state: "running", startedAt: 0, done: true, checked: null } as SessionInfo;
+  let lastRead = () => {};
   const checks = new DoneChecks({
-    sessions: () => [session],
-    claudeSession: () => CLAUDE,
+    sessions: () => [session, last],
+    claudeSession: (id) => (id === "last" ? null : CLAUDE),
     projects,
-    note: (_id, checked) => {
+    note: (id, checked) => {
+      if (id === "last") return lastRead();
       noted.push(checked);
       session = { ...session, checked };
     },
@@ -42,36 +46,42 @@ function setup(first: Partial<SessionInfo> = { done: true }) {
     const { done: _, ...rest } = session;
     session = rest;
   };
-  return { checks, noted, failed, markNotDone };
+  /** Resolves once every read asked for so far has ended, since they run in the order asked. */
+  const allRead = () =>
+    new Promise<void>((done) => {
+      lastRead = done;
+      checks.turnEnded("last");
+    });
+  return { checks, noted, failed, markNotDone, allRead };
 }
 
 describe("how done sessions were checked", () => {
   it("reads a done session's transcript once, however often the sessions change meanwhile", async () => {
     transcript(...EDIT, ...TEST);
-    const { checks, noted } = setup();
+    const { checks, noted, allRead } = setup();
     checks.look();
     checks.look();
     await vi.waitFor(() => expect(noted).toEqual([{ tests: "passed", count: 212 }]));
     checks.look();
-    await new Promise((r) => setTimeout(r, 20));
+    await allRead();
     expect(noted).toHaveLength(1);
   });
 
   it("leaves a session that isn't done alone", async () => {
     transcript(...EDIT);
-    const { checks, noted } = setup({});
+    const { checks, noted, allRead } = setup({});
     checks.look();
     checks.turnEnded("1");
-    await new Promise((r) => setTimeout(r, 20));
+    await allRead();
     expect(noted).toEqual([]);
   });
 
   it("has nothing to check of a coordinator you marked done", async () => {
     transcript(...EDIT, ...TEST);
-    const { checks, noted } = setup({ done: true, coordinator: { mode: null, model: null } });
+    const { checks, noted, allRead } = setup({ done: true, coordinator: { mode: null, model: null } });
     checks.look();
     checks.turnEnded("1");
-    await new Promise((r) => setTimeout(r, 20));
+    await allRead();
     expect(noted).toEqual([]);
   });
 
@@ -87,10 +97,10 @@ describe("how done sessions were checked", () => {
 
   it("notes nothing on a session marked not done while its read waited", async () => {
     transcript(...EDIT);
-    const { checks, noted, markNotDone } = setup();
+    const { checks, noted, markNotDone, allRead } = setup();
     checks.look();
     markNotDone();
-    await new Promise((r) => setTimeout(r, 20));
+    await allRead();
     expect(noted).toEqual([]);
   });
 
@@ -116,13 +126,13 @@ describe("how done sessions were checked", () => {
   });
 
   it("says so, and notes nothing to show, when the transcript can't be read", async () => {
-    const { checks, noted, failed } = setup();
+    const { checks, noted, failed, allRead } = setup();
     checks.look();
     await vi.waitFor(() => expect(noted).toEqual([null]));
     expect(failed).toHaveBeenCalledWith("1", expect.objectContaining({ message: expect.stringContaining(CLAUDE) }));
     // Once is enough: the session is read again when it ends a turn.
     checks.look();
-    await new Promise((r) => setTimeout(r, 20));
+    await allRead();
     expect(failed).toHaveBeenCalledTimes(1);
   });
 });

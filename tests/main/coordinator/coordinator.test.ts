@@ -691,6 +691,7 @@ describe("a coordinator's tools", () => {
       expect(hostMsgOf({ type: "coordinate", ask: 5, call: { tool, id: link } })).toBeNull();
       say(id, { type: "coordinate", ask: 5, call: { tool, id: link } });
     }
+    // Long enough for a start or a stop to have reached the sessions.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(sessions.list().map((s) => s.state)).toEqual(["running", "running", "stopped"]);
     expect([...forked.values()]).toEqual(before);

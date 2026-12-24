@@ -25,6 +25,7 @@ import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
 import { decidedInTurn } from "./coordinator-data.js";
 import { cursorOn } from "./diff-page.js";
+import { drawn } from "./drawn.js";
 import { brokenLabels } from "./labels.js";
 import { pullList } from "./pull-list-data.js";
 
@@ -1871,7 +1872,7 @@ describe("a review session", () => {
     const review2 = alone.page.getByRole("region", { name: "Review !1482", exact: true });
     await review2.waitFor();
     await alone.page.evaluate(() => (window as unknown as { jump: (id: string | null) => void }).jump(null));
-    await alone.page.waitForTimeout(200);
+    await drawn(alone.page);
     expect(await review2.isVisible()).toBe(true);
     await alone.page.close();
     expect([...errors, ...alone.errors]).toEqual([]);
@@ -2702,6 +2703,7 @@ describe("Look at what a coordinator decided (CO6)", () => {
       await list.waitFor();
       // It goes there two frames after the chat is shown, and stays.
       await expect.poll(seen).toBeGreaterThan(0.99);
+      // Long enough for a late scroll of the chat to have moved it.
       await page.waitForTimeout(200);
       expect(await seen()).toBeGreaterThan(0.99);
       expect(await log.locator('.kd-fold[aria-expanded="true"]').count()).toBe(turn === "older" ? 1 : 0);
@@ -3584,7 +3586,7 @@ describe("what moves in the chat (CT11)", () => {
         const place = () => log.evaluate((el) => Math.round(el.scrollTop));
         const first = await place();
         if (reducedMotion === "reduce") {
-          await page.waitForTimeout(100);
+          await drawn(page);
           landed.push(await place());
         } else {
           await expect.poll(place).toBe(landed[0]);

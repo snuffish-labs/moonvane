@@ -1037,6 +1037,7 @@ describe("Claude's reads of a pull request", () => {
     hold.restore();
     await t.d.signIn({ kind: "token", token: "good" });
     hold.release();
+    // Long enough for the read to have begun.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(t.hosts).toEqual([]);
   });
@@ -1303,6 +1304,7 @@ describe("Claude's reads of a pull request", () => {
         neverRead: {},
       },
     );
+    // Long enough for a read nobody asked for to have begun.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(hosts).toEqual([]);
     d.readYours(keyOf(1));
@@ -1491,6 +1493,7 @@ describe("Claude's reads of a pull request", () => {
     const { head } = origin();
     let who = "me";
     let threadsRead = false;
+    let waits = false;
     let go: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {
       go = resolve;
@@ -1499,7 +1502,10 @@ describe("Claude's reads of a pull request", () => {
     const cli = (async (url: string | URL | Request, init?: RequestInit) => {
       if (String(url).includes("/profiles/me"))
         return Response.json({ id: who, displayName: who, emailAddress: `${who}@shop.example`, publicAlias: who });
-      if (who === "me" && threadsRead && String(url).includes("/threads?")) await held;
+      if (who === "me" && threadsRead && String(url).includes("/threads?")) {
+        waits = true;
+        await held;
+      }
       return base(url, init);
     }) as typeof fetch;
     const { d, hosts, states } = await syncedWith([{ ...yourPull(1), head }], cli, { readCode: true, neverRead: {} });
@@ -1507,7 +1513,7 @@ describe("Claude's reads of a pull request", () => {
     await vi.waitFor(() => expect(states.some(([, added]) => added !== null)).toBe(true));
     threadsRead = true;
     const steps = d.suggest(keyOf(1));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.waitFor(() => expect(waits).toBe(true));
     who = "kim";
     d.readPullsNow();
     await vi.waitFor(() => expect(d.state().state).toBe("syncing"));
@@ -1600,6 +1606,7 @@ describe("new reviewer comments on your own pull requests", () => {
     await t.d.signIn({ kind: "token", token: "good" });
     expect(t.d.comments()).toEqual([]);
     hold.release();
+    // Long enough for the comments to have been taken.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(t.d.comments()).toEqual([]);
   });
@@ -2388,6 +2395,7 @@ describe("Claude's check of an item's acceptance criteria", () => {
     expect(hosts[0]?.child.sent[0]).toMatchObject({ cwd: tree, prompt: expect.stringContaining("2. One email") });
     // A sync removes the worktrees of pull requests outside the inbox, but not this one while it is read.
     child.reply(synced([]));
+    // Long enough for git to have removed it.
     await new Promise((done) => setTimeout(done, 100));
     expect(existsSync(tree)).toBe(true);
     hosts[0]?.child.reply(
@@ -2457,6 +2465,7 @@ describe("Claude's check of an item's acceptance criteria", () => {
     asked("One email")?.child.reply(answer([]));
     expect((await first).criteria).toHaveLength(3);
     child.reply(synced([]));
+    // Long enough for git to have removed it.
     await new Promise((done) => setTimeout(done, 100));
     expect(existsSync(tree)).toBe(true);
     asked("Has a test")?.child.reply(answer([{ number: 1, state: "met", path: "a.txt", note: "" }]));

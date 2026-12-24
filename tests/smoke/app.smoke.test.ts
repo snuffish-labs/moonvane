@@ -1,43 +1,22 @@
 import { execFileSync } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { parseAndValidateSurface } from "@moonvane/dsl";
 import { type ElectronApplication, _electron as electron } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DISABLE_FEEDBACK_ISSUE_ENV } from "../../src/main/feedback/feedback-issue.js";
+import { isMac, smokeHome, surfaceOpener } from "./smoke-app.js";
 
 /**
  * Starts the built app (`npm run build`) the way a person does, under a throwaway HOME with a
  * placeholder token: no prompt is sent, so the token is never checked. CI runs it under xvfb.
  */
 const root = resolve(import.meta.dirname, "..", "..");
-const home = mkdtempSync(join(tmpdir(), "kladler-smoke-"));
+const { home, env, profileDir } = smokeHome();
 let app: ElectronApplication;
 let warmSessionMs = 0;
 let multiSessionBytes = 0;
-// Disable issue filing and strip GitHub CLI / keyring env so local smoke runs never read OS-keyring gh auth or file live issues.
-const {
-  GH_TOKEN: _gh,
-  GITHUB_TOKEN: _github,
-  GH_CONFIG_DIR: _ghConfig,
-  DBUS_SESSION_BUS_ADDRESS: _dbus,
-  ...outside
-} = process.env;
-const env = {
-  // A proxy named in the environment would catch what the window sends, and hide a leak.
-  ...Object.fromEntries(Object.entries(outside).filter(([name]) => !/_proxy$/i.test(name))),
-  HOME: home,
-  // macOS finds the home folder without HOME, so Electron would open the user's real profile.
-  CFFIXED_USER_HOME: home,
-  XDG_CONFIG_HOME: join(home, ".config"),
-  [DISABLE_FEEDBACK_ISSUE_ENV]: "1",
-};
-const isMac = process.platform === "darwin";
-const profileDir = isMac ? join(home, "Library", "Application Support", "MoonVane") : join(home, ".config", "moonvane");
 const oldProfileDir = isMac
   ? join(home, "Library", "Application Support", "Klådler")
   : join(home, ".config", "kladler");
@@ -48,9 +27,6 @@ beforeAll(async () => {
   // A profile Klådler left, which the first launch moves to MoonVane's folder (decision 0038).
   mkdirSync(oldProfileDir, { recursive: true });
   writeFileSync(join(oldProfileDir, "from-kladler.txt"), "kept");
-  mkdirSync(join(home, ".claude"));
-  const token = { env: { CLAUDE_CODE_OAUTH_TOKEN: "smoke-test-placeholder-token" } };
-  writeFileSync(join(home, ".claude", "settings.api-key.json"), JSON.stringify(token), { mode: 0o600 });
   const project = join(home, "project");
   mkdirSync(project);
   // Project settings, so the session's first card asks whether to trust them (a bare folder asks nothing).
@@ -169,29 +145,17 @@ describe("the built app", () => {
 
   it("runs a drawing with code in a sealed frame of its own process, and only while the setting is on", async () => {
     const page = await app.firstWindow();
-    // Keeps the session's port, so the test can say what the session would when Claude opens a surface.
-    await page.addInitScript(`addEventListener("message", (e) => {
-      if (e.data?.type === "moonvane:session-port" && e.data.port) window.smokePort = e.data.port;
-    })`);
-    await page.reload();
-    await expect.poll(() => page.evaluate("!!window.smokePort"), { timeout: 15_000 }).toBe(true);
-    const show = async (id: string) => {
-      const { surface, summary, diagnostics } =
-        parseAndValidateSurface(`surface "${id}" title="Code" slot=stage wait=false {
-sandbox label="Sim ${id}" """
+    const open = await surfaceOpener(page);
+    const show = (id: string) =>
+      open(
+        id,
+        `sandbox label="Sim ${id}" """
 <p id="said"></p>
 <svg viewBox="0 0 100 60" style="display:block;width:100%"></svg>
 <script>said.textContent = [typeof require, origin, moonvane.reducedMotion, "needsYou" in moonvane].join(" ")</script>
 """
-sandbox label="Another" "<p>Beside it</p>"
-}`);
-      expect(diagnostics).toEqual([]);
-      const value = { id, rev: 1, surface, summary, data: {}, asker: { kind: "main" }, openedAt: Date.now() };
-      const chunk = { type: "CUSTOM", name: "moonvane.surface.open", value, timestamp: value.openedAt };
-      const data = JSON.stringify(JSON.stringify({ type: "chunk", chunk }));
-      await page.evaluate(`smokePort.dispatchEvent(new MessageEvent("message", { data: ${data} }))`);
-      return page.frameLocator(`iframe[title="Sim ${id}"]`);
-    };
+sandbox label="Another" "<p>Beside it</p>"`,
+      );
     await (await show("off")).getByText("Drawings with code are off").waitFor();
 
     const file = join(profileDir, "settings.json");

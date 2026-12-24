@@ -5217,6 +5217,7 @@ describe("peeking at a definition (RX18)", () => {
     fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
     fireEvent.mouseMove(review, { clientX: 500, clientY: 500 });
     fireEvent.mouseMove(name, { clientX: 5, clientY: 5, buttons: 1 });
+    // Past the 400 ms a pointer rests before a peek opens.
     await new Promise((r) => setTimeout(r, 500));
     expect(definitions).not.toHaveBeenCalled();
     fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
@@ -5226,6 +5227,7 @@ describe("peeking at a definition (RX18)", () => {
     // On the way into the peek it stays; off both it goes.
     fireEvent.mouseMove(review, { clientX: 500, clientY: 500 });
     fireEvent.mouseMove(peek, { clientX: 500, clientY: 500 });
+    // Past the 300 ms a peek waits before it closes.
     await new Promise((r) => setTimeout(r, 400));
     expect(screen.getByRole("dialog", { name: "Definition of retry" })).toBe(peek);
     fireEvent.mouseMove(review, { clientX: 500, clientY: 500 });
@@ -5261,6 +5263,7 @@ describe("peeking at a definition (RX18)", () => {
     await waitFor(() => expect(definitions).toHaveBeenCalled());
     fireEvent.mouseLeave(review);
     await act(async () => late({ state: "found", files: [STEP], more: false }));
+    // Long enough for the late answer to have been drawn.
     await act(() => new Promise((r) => setTimeout(r, 50)));
     noPeek();
   });
@@ -5409,6 +5412,7 @@ describe("peeking at a definition (RX18)", () => {
     expect(document.activeElement).toBe(peek);
     // Used now, so it stays though the pointer leaves it.
     fireEvent.mouseMove(review, { clientX: 500, clientY: 500 });
+    // Past the 300 ms a peek waits before it closes.
     await act(() => new Promise((r) => setTimeout(r, 400)));
     expect(screen.getByRole("dialog", { name: "Definition of retry" })).toBe(peek);
   });

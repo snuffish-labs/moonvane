@@ -99,6 +99,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [0094. A drawing is a checked part of SVG that MoonVane draws itself](0094-drawings-are-checked-svg.md) | Accepted | 2026-12-24 |
 | [0095. A drawing with code runs sealed off, behind a setting](0095-drawings-with-code-run-sealed.md) | Accepted | 2026-12-24 |
 | [1529. A decision record takes its pull request's number](1529-records-take-the-pull-requests-number.md) | Accepted | 2026-12-24 |
+| [1546. A cloud session is a row that takes its state from GitHub, and its chat stays on claude.ai](1546-cloud-sessions-show-their-state-from-github.md) | Accepted | 2026-12-24 |
 | [1539. Vitest runs every suite, and Playwright drives the browser](1539-vitest-runs-every-suite.md) | Accepted | 2026-12-24 |
 
 ## Adding a record
