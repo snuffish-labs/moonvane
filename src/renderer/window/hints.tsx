@@ -42,13 +42,54 @@ function labels(n: number, letters: string): string[] {
   );
 }
 
-/** What can be clicked and is on screen: in the open sheet if there is one, else anywhere in the window. */
+type Edges = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+const inBoth = (a: Edges, b: Edges): Edges => ({
+  left: Math.max(a.left, b.left),
+  top: Math.max(a.top, b.top),
+  right: Math.min(a.right, b.right),
+  bottom: Math.min(a.bottom, b.bottom),
+});
+const isSeen = (e: Edges) => e.right - e.left >= 1 && e.bottom - e.top >= 1;
+
+/** The part of `el` inside the window and inside every box that scrolls or clips it. */
+function unclipped(el: HTMLElement): Edges {
+  let part = inBoth(el.getBoundingClientRect(), {
+    left: 0,
+    top: 0,
+    right: window.innerWidth,
+    bottom: window.innerHeight,
+  });
+  if (!isSeen(part)) return part;
+  let { position } = getComputedStyle(el);
+  for (let box = el.parentElement; box && box !== document.body && position !== "fixed"; box = box.parentElement) {
+    const css = getComputedStyle(box);
+    // An absolute box is clipped by the one it is placed in, not by those between the two.
+    if (position === "absolute" && css.position === "static") continue;
+    position = css.position;
+    if (css.overflow !== "visible") part = inBoth(part, box.getBoundingClientRect());
+  }
+  return part;
+}
+
+/** `part` of `el` without what is behind something that sticks to the top of the box it scrolls in, such as a header. */
+function uncovered(el: HTMLElement, part: Edges): Edges {
+  // jsdom lays nothing out, so it finds nothing at a point.
+  let over = document.elementFromPoint?.(part.left + 1, part.top + 1) ?? null;
+  while (over && !over.contains(el)) {
+    if (getComputedStyle(over).position === "sticky")
+      return { ...part, top: Math.max(part.top, over.getBoundingClientRect().bottom) };
+    over = over.parentElement;
+  }
+  return part;
+}
+
+/** What can be clicked and is in sight, with where that begins: in the open sheet if there is one, else in the window. */
 function hintsFor(root: ParentNode, letters: string): Hint[] {
   const shown = [...root.querySelectorAll<HTMLElement>(CLICKABLE)].flatMap((el) => {
-    const r = el.getBoundingClientRect();
-    const onScreen = r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0;
-    const visible = onScreen && r.top < window.innerHeight && r.left < window.innerWidth;
-    return visible && el.closest("[hidden], [inert], [data-no-hints]") === null ? [{ el, x: r.left, y: r.top }] : [];
+    const inside = unclipped(el);
+    if (!isSeen(inside) || el.closest("[hidden], [inert], [data-no-hints]") !== null) return [];
+    const part = uncovered(el, inside);
+    return isSeen(part) ? [{ el, x: part.left, y: part.top }] : [];
   });
   const names = labels(shown.length, letters);
   return shown.slice(0, letters.length ** 2).map((s, i) => ({ ...s, label: names[i] ?? "" }));

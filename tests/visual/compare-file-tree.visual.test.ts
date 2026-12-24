@@ -605,6 +605,32 @@ const keyed = (page: Page) =>
     };
   });
 
+/**
+ * Where the hint labels in the file list's column stand that aren't on a control outside its rows, and where they should:
+ * on each of a row's controls that shows, from the list's top, or the line over it, to its foot.
+ */
+const hinted = (page: Page) =>
+  page.locator(".kd-review-files-list").evaluate((list) => {
+    const box = list.getBoundingClientRect();
+    const over = list.querySelector(".kd-tree-over")?.getBoundingClientRect().bottom ?? box.top;
+    const at = (x: number, y: number) => `${Math.round(x)}, ${Math.round(y)}`;
+    const controls = [...document.querySelectorAll("button, input, a")].map((el) => ({
+      ofRow: el.closest(".kd-tree-row") !== null,
+      ...el.getBoundingClientRect().toJSON(),
+    }));
+    // The status bar's button moves a little as its mode chip goes from NORMAL to HINTS.
+    const isOther = (x: number, y: number) =>
+      controls.some((c) => !c.ofRow && Math.abs(c.left - x) < 10 && Math.abs(c.top - y) < 1);
+    const labels = [...document.querySelectorAll<HTMLElement>(".kd-hint")]
+      .map((label) => ({ x: Number.parseFloat(label.style.left), y: Number.parseFloat(label.style.top) }))
+      .filter(({ x, y }) => x >= box.left && x < box.right && !isOther(x, y));
+    const inSight = controls.filter((c) => c.ofRow && c.bottom - over >= 1 && box.bottom - c.top >= 1);
+    return {
+      labelled: labels.map(({ x, y }) => at(x, y)).sort(),
+      inSight: inSight.map((c) => at(c.left, Math.max(c.top, over))).sort(),
+    };
+  });
+
 /** How many rows the list has, drawn or not. */
 const listed = (page: Page) =>
   page.locator(".kd-tree").evaluate((tree) => Number((tree as HTMLElement).style.getPropertyValue("--rows")));
@@ -785,6 +811,22 @@ describe("a file list of 1,000 files", () => {
     const after = await drawnAt(page, null, "area-10");
     expect(after.y).toBeCloseTo(before.y ?? Number.NaN, 0);
     expect(after.bare).toBeLessThan(0.5);
+    await page.close();
+  }, 60_000);
+
+  it("labels only the rows in sight for the hints, not those past its edges or under the line over it", async () => {
+    const page = await open("session", "mocha", { data: big, viewed: [], changed: [] });
+    // At its top, where a row is half under the line, where one is wholly, and at its end.
+    for (const top of [0, 4 + 22 * 5 + 9, 4 + 22 * 40, 9000, 99_999]) {
+      await drawnAt(page, top);
+      await page.locator(".kd-review-diffs").focus();
+      await page.keyboard.press("f");
+      await page.locator(".kd-hint").first().waitFor();
+      const { labelled, inSight } = await hinted(page);
+      expect(labelled, `at ${top}`).toEqual(inSight);
+      expect(inSight.length).toBeGreaterThan(40);
+      await page.keyboard.press("Escape");
+    }
     await page.close();
   }, 60_000);
 });
