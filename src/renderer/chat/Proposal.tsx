@@ -66,7 +66,7 @@ function Terms({ card }: { card: ProposalCard }) {
   ];
   return (
     <p className="kd-card-note kd-proposal-terms">
-      {card.sessions.length === 1 ? "It gets" : "Each gets"} a worktree of its own under{" "}
+      {card.sessions.length === 1 ? "It gets" : "Each gets"} its own worktree of{" "}
       {foldersIn(card).map((folder, i) => (
         <Fragment key={folder}>
           {i > 0 && " or "}

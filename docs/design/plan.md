@@ -1513,7 +1513,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - ✓ **CO15.** A coordinator on two repositories, board `CO-two`
   ([#1349](https://github.com/snuffish-labs/moonvane/issues/1349)).
 
-- **CO16.** The guide page and its pictures
+- ✓ **CO16.** The guide page and its pictures
   ([#1350](https://github.com/snuffish-labs/moonvane/issues/1350)).
 
 ## WL · The workspaces list
@@ -1710,10 +1710,10 @@ the picker that holds where a session runs, which Snuffish picked on 2026-12-24.
 - **WT1.** The decision, this plan and the boards `WT-*`. Left: New session's boards, on that picker
   ([#1592](https://github.com/snuffish-labs/moonvane/issues/1592)).
 
-- **WT2.** A worktree for any session: its branch's name, its base, a subfolder, and why one can't be made
+- ✓ **WT2.** A worktree for any session: its branch's name, its base, a subfolder, and why one can't be made
   ([#1593](https://github.com/snuffish-labs/moonvane/issues/1593)).
 
-- **WT3.** The row, the title bar and Review say which worktree, board `WT-session`
+- ✓ **WT3.** The row, the title bar and Review say which worktree, board `WT-session`
   ([#1594](https://github.com/snuffish-labs/moonvane/issues/1594)).
 
 - **WT4.** New worktree on New session (⌘T), and what it says won't come along
@@ -1845,6 +1845,14 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 
 - **Approve also pushes:** whether approving a review in Klådler pushes and updates the PR (a Settings choice, off by
   default).
+
+- **Tokens per folded turn of a coordinator**, such as "woken once, 2k tokens" ([#1333](https://github.com/snuffish-labs/moonvane/issues/1333)).
+
+- **Files read in a coordinator's overview**, on each session's row. Main doesn't know how many there were ([#1333](https://github.com/snuffish-labs/moonvane/issues/1333)).
+
+- **Removing a folder from a coordinator.** Today one that was added stays until the coordinator is archived.
+
+- **Reopening a coordinator from History as one.** Today it comes back as an ordinary session.
 
 - **Start a cloud session without the browser:** a scheduled task's start address, set up once for a repository, so
   Send starts the session itself. Decision 1546 allows it only where the link still works without it.

@@ -40,7 +40,8 @@ for the full life cycle of a change.
    No `any`, no `!` non-null assertions in `src/`, no `@ts-ignore` or `biome-ignore` without a reason on the same line.
 6. **Comments say why, not what.** One line above the tricky part. Don't narrate the code or the change.
 7. **Design comes from `DESIGN.md`.** Role tokens only, no hex or Catppuccin names in rules, no new sizes, radii or
-   spacing. If the design needs something new, change `DESIGN.md` (and the canvas) in the same PR and say so.
+   spacing. If the design needs something new, [Snuffish picks it first](#design-decisions-are-snuffishs); then change
+   `DESIGN.md` (and the canvas) in the same PR and say so.
 8. **Every button with a shortcut shows it** as a key chip (`<Kbd>`) as the button's last child, never in the
    label text. Waiting never animates; motion respects reduced motion.
 9. **Docs move with the code.** The PR that changes behaviour updates the page that describes it, from the table
@@ -95,6 +96,25 @@ layers and abstractions this app doesn't need.
 - **Tests use the real thing.** Don't mock our own modules. Fake only what crosses a process or the network
   (a socket, a child process, Electron), and prefer vc's real server where the tests can reach it.
 
+## Design decisions are Snuffish's
+
+A design decision is any choice about how something looks, is laid out or behaves for the person using the app. When
+work may need one, always propose three directions and let Snuffish pick before you build it
+([decision 1611](docs/decisions/1611-snuffish-picks-from-three-directions.md)).
+
+- **When it applies.** A new view, state or component, a changed layout or flow, or anything its board, the README and
+  `DESIGN.md` don't settle. If you aren't sure, it applies. Building what an approved board shows, or fixing the app to
+  match it, needs no new pick.
+- **Draw all three.** Each is a real alternative, not the same idea in three colours. Draw them with the same example
+  data, in Mocha and Latte, and say in a line or two what each is good at and what it costs. Say which you recommend
+  and why.
+- **Ask once, where Snuffish will see it.** Show the drawings with the question in the session, and link them from the
+  step's issue. A lane that can't ask Snuffish itself hands the drawings to the session that planned it.
+- **Carry on meanwhile.** Do the parts that don't depend on the pick, then the next step. Never build your
+  recommendation while you wait, and never take silence as a yes.
+- **Write down the pick.** Put it on the step's issue with its date, and draw the picked direction as the board before
+  you build it.
+
 ## Keeping work moving
 
 Snuffish is often away for hours, so an agent that waits stalls the plan.
@@ -102,12 +122,14 @@ Snuffish is often away for hours, so an agent that waits stalls the plan.
 - **Start the next step yourself.** When a plan step or phase is done, start the next one in `plan.md` without asking.
 - **Run lanes in parallel.** When work can run side by side, split it into lanes as
   [*Working through several issues*](#working-through-several-issues) says.
-- **Don't wait; decide.** Before you wait for Snuffish, find out why you're stuck and solve it. For a choice, go with
-  your own recommendation, say which you picked in the PR (and in a decision record if someone could question it),
-  and carry on. Ask only when the work truly can't go on without Snuffish, such as a repository setting.
+- **Don't wait; decide.** Before you wait for Snuffish, find out why you're stuck and solve it. For a choice that isn't
+  a [design decision](#design-decisions-are-snuffishs), go with your own recommendation, say which you picked in the PR
+  (and in a decision record if someone could question it), and carry on. Ask only for a design decision, or
+  when the work truly can't go on without Snuffish, such as a repository setting.
 - **Never ask for a go-ahead.** Don't end a turn with "Should I…?", "Want me to…?" or a plan to confirm, including
-  whether to start the next step or fix what you found. Do it, then say what you did. When something truly can't go on
-  without Snuffish, ping them and say exactly what you need.
+  whether to start the next step or fix what you found. Do it, then say what you did. Offering three design directions
+  isn't asking for a go-ahead, so always do that. When something truly can't go on without
+  Snuffish, ping them and say exactly what you need.
 - **Say when you need them, and when you're done.** Tell Snuffish right away when something needs them, and again
   when nothing is running any more.
 - **Status page, if your setup has one.** In a Claude Project with a Project status page, refresh it after you open or

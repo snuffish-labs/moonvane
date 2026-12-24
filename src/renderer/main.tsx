@@ -147,6 +147,7 @@ import {
   placeOf,
   planRows,
   reviewRow,
+  shortPath,
   stageOf,
   waitingPushes,
   waitsAloud,
@@ -610,16 +611,22 @@ function useLastSession(selected: string | null, views: SessionViews, show: (id:
   }, [selected]);
   const info = views.getSnapshot().find((s) => s.info.id === last)?.info;
   // A review session holds a teammate's code: no project of yours, and nothing past opens in it.
-  if (!info || info.pull) return { folder: null, running: undefined };
+  if (!info || info.pull) return { folder: null, project: null, running: undefined };
   const open = async (message: string) => {
     views.sendChat(info.id, message);
     show(info.id);
   };
   // A coordinator has no tool to show a past surface with.
   const opens = info.state === "running" && !info.coordinator;
-  // A coordinator's session has its worktree to itself; its project is where the coordinator works.
+  // A session has the worktree MoonVane made for it to itself; its project is where you or its coordinator started it.
   const by = views.getSnapshot().find((s) => s.info.id === info.startedBy)?.info;
-  return { folder: by ? startedInOf(info, by) : info.cwd, running: opens ? { name: nameOf(info), open } : undefined };
+  const its = by ? startedInOf(info, by) : null;
+  return {
+    folder: its ?? info.worktreeOf?.folder ?? info.cwd,
+    // History knows a folder's repository only from a session that ran there, as this one did.
+    project: its ?? info.cwd,
+    running: opens ? { name: nameOf(info), open } : undefined,
+  };
 }
 
 /**
@@ -736,6 +743,7 @@ function useRows(
         status: s.status,
         age: ageOf(Math.max(0, now - s.since)),
         path: placeOf(s.info),
+        ...(s.info.worktreeOf !== undefined && { folder: shortPath(s.info.cwd) }),
         activeAt: s.info.activeAt ?? 0,
         asks: s.info.asked !== undefined && s.info.state === "running",
         done: s.info.done === true,
@@ -2269,7 +2277,7 @@ function App({ views }: { views: SessionViews }) {
               handoff={bridge().handoff}
               mac={mac}
               now={now}
-              project={last.folder}
+              project={last.project}
               synced={inbox.state === "synced" && !inbox.kept}
               last={last.running}
               start={(cwd) => bridge().start(cwd)}
@@ -2412,7 +2420,7 @@ function App({ views }: { views: SessionViews }) {
         scope={scopeOf(selected, session, reviewing, openReview !== null)}
         onClose={() => setOverlay(null)}
         onError={setNotice}
-        folder={last.folder}
+        folder={last.project}
         palette={{
           mac,
           queue: queue.waiting,

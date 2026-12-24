@@ -16,12 +16,16 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Worktrees, worktreeRepository } from "../../../src/main/coordinator/worktrees.js";
+import { Worktrees, worktreeOf, worktreeRepository } from "../../../src/main/coordinator/worktrees.js";
 
 let top: string;
 let root: string;
 let web: string;
 let worktrees: Worktrees;
+
+/** What `makeFor` asks for when no session is queued. */
+const none = () => [];
+const ran = (cwd: string) => ({ ...{ cwd, sessionId: cwd, title: "Timeouts" }, lastModified: 1, gitBranch: null });
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@example.com", ...args], {
@@ -59,6 +63,159 @@ const left = () => ({
 });
 const make = (list: ReturnType<typeof wanted>[]) => worktrees.make(list, () => undefined);
 const NOTHING = { branches: [], worktrees: 0 };
+
+describe("a worktree for a session you start", () => {
+  const branchOf = (folder: string) => git(folder, "branch", "--show-current");
+
+  it("is on a new branch named after its first message, and keeps its files to itself", async () => {
+    const words = "Round the order total once, on the order and not on every line.\nKeep the VAT per line.";
+    // Two at once, as from two windows' Send: neither may get the other's name.
+    const [first, second] = await Promise.all([
+      worktrees.makeFor(web, words, none),
+      worktrees.makeFor(web, words, none),
+    ]);
+    expect([branchOf(first), branchOf(second)]).toEqual(["round-the-order-total-once", "round-the-order-total-once-2"]);
+    writeFileSync(join(first, "README.md"), "# First\n");
+    writeFileSync(join(second, "README.md"), "# Second\n");
+    expect([web, first, second].map((f) => readFileSync(join(f, "README.md"), "utf8"))).toEqual([
+      "# Shop\n",
+      "# First\n",
+      "# Second\n",
+    ]);
+    expect(git(web, "status", "--porcelain")).toBe("");
+  });
+
+  it("has a name git and the folder have room for, whatever the message", async () => {
+    git(web, "branch", "fix/rounding");
+    const names: [string, string][] = [
+      ["Fix", "fix-2"],
+      ["  \n\nÅtgärda öresavrundning ", "atgarda-oresavrundning"],
+      ["修复舍入", "new-work"],
+      ["", "new-work-2"],
+      ["Donaudampfschifffahrtsgesellschaft", "donaudampfschifffahrtsgesell"],
+    ];
+    for (const [words, branch] of names) expect(branchOf(await worktrees.makeFor(web, words, none))).toBe(branch);
+  });
+
+  it("never gets the folder an archived session had", async () => {
+    const first = await worktrees.makeFor(web, "Date filter", none);
+    expect(await worktrees.remove(first, () => [])).toEqual({ branch: "date-filter" });
+    git(web, "branch", "-D", "date-filter");
+    expect(basename(await worktrees.makeFor(web, "Date filter", none))).toBe("date-filter-2");
+  });
+
+  it("never gets the name of a branch that is only on a remote", async () => {
+    git(web, "update-ref", "refs/remotes/origin/date-filter", "HEAD");
+    expect(branchOf(await worktrees.makeFor(web, "Date filter", none))).toBe("date-filter-2");
+  });
+
+  it("is of your own checkout when it was made from a worktree of MoonVane's", async () => {
+    const first = await worktrees.makeFor(web, "Date filter", none);
+    const second = await worktrees.makeFor(first, "Timeouts", none);
+    expect(worktreeOf(root, second)).toEqual({ checkout: web, folder: web });
+  });
+
+  it("asks for the queued sessions' branches at its turn, after the start before it", async () => {
+    const queued: string[] = [];
+    const start = worktrees.make([], () => queued.push("date-filter"));
+    const tree = worktrees.makeFor(web, "Date filter", () => queued);
+    await start;
+    expect(branchOf(await tree)).toBe("date-filter-2");
+  });
+
+  it("leaves a queued session its branch, and git's list a folder you deleted", async () => {
+    expect(branchOf(await worktrees.makeFor(web, "Date filter", () => ["date-filter"]))).toBe("date-filter-2");
+    const gone = await worktrees.makeFor(web, "Timeouts", none);
+    git(gone, "branch", "-m", "longer-timeouts");
+    rmSync(gone, { recursive: true });
+    expect(branchOf(await worktrees.makeFor(web, "Timeouts", none))).toBe("timeouts-2");
+  });
+
+  it("is of the checkout you picked, a worktree of yours too, also after it was removed and came back", async () => {
+    const yours = join(top, "code", "shop-web-next");
+    git(web, "worktree", "add", "-q", "-b", "next", yours);
+    const tree = await worktrees.makeFor(yours, "Date filter", none);
+    expect(worktreeOf(root, tree)).toEqual({ checkout: yours, folder: yours });
+    await worktrees.remove(tree, () => []);
+    await worktrees.bringBack(tree);
+    expect(worktreeOf(root, tree)).toEqual({ checkout: yours, folder: yours });
+    // Once you removed that one, the repository's own folder is what is left of it.
+    git(web, "worktree", "remove", yours);
+    expect(worktreeOf(root, tree)).toEqual({ checkout: web, folder: web });
+    // Also when another repository took its place.
+    repo(yours);
+    expect(worktreeOf(root, tree)).toEqual({ checkout: web, folder: web });
+    await worktrees.remove(tree, () => []);
+    expect((await worktrees.startedIn([ran(tree)]))[0]?.cwd).toBe(web);
+  });
+
+  it("starts at the picked folder's HEAD and in the same subfolder", async () => {
+    git(web, "switch", "-q", "-c", "next");
+    mkdirSync(join(web, "api"));
+    writeFileSync(join(web, "api", "index.ts"), "");
+    git(web, "add", ".");
+    git(web, "commit", "-q", "-m", "Second");
+    const cwd = await worktrees.makeFor(join(web, "api"), "Timeouts", none);
+    expect(cwd.endsWith(join("timeouts", "api"))).toBe(true);
+    expect(git(cwd, "rev-parse", "HEAD")).toBe(git(web, "rev-parse", "HEAD"));
+    expect(worktreeOf(root, cwd)).toEqual({ checkout: web, folder: join(web, "api") });
+    expect(worktreeOf(root, dirname(cwd))).toEqual({ checkout: web, folder: web });
+    // The branch you are on now has no such folder.
+    git(web, "switch", "-q", "main");
+    expect(worktreeOf(root, cwd)).toEqual({ checkout: web, folder: web });
+    expect(worktreeOf(root, web)).toBeNull();
+  });
+
+  it("isn't made where it can't be, which says why and leaves nothing", async () => {
+    const plain = join(top, "plain");
+    mkdirSync(join(web, "new"));
+    mkdirSync(plain);
+    const empty = join(top, "empty");
+    mkdirSync(empty);
+    git(empty, "init", "-q");
+    const clone = repo(join(top, "profile", "pull-clones", "shop"));
+    const cases: [string, RegExp][] = [
+      [plain, /plain isn't in git\.$/],
+      [empty, /empty has no commit to branch from yet/],
+      [clone, /is in a clone MoonVane keeps for itself/],
+      [join(web, "new"), /^new isn't committed, so a worktree doesn't have it\.$/],
+    ];
+    for (const [folder, why] of cases) {
+      await expect(worktrees.makeFor(folder, "Date filter", none)).rejects.toThrow(why);
+      expect(left()).toEqual(NOTHING);
+    }
+    // Also through a link to the profile, before its first worktree.
+    symlinkSync(join(top, "profile"), join(top, "link"));
+    const linked = new Worktrees(join(top, "link", "worktrees"));
+    await expect(linked.makeFor(clone, "Date filter", none)).rejects.toThrow("a clone MoonVane keeps");
+  });
+
+  it("counts as its repository in a list of folders, also once it was removed", async () => {
+    mkdirSync(join(web, "api"));
+    writeFileSync(join(web, "api", "index.ts"), "");
+    git(web, "add", ".");
+    git(web, "commit", "-q", "-m", "Second");
+    const [open, gone] = [
+      await worktrees.makeFor(join(web, "api"), "Timeouts", none),
+      await worktrees.makeFor(join(web, "api"), "Date filter", none),
+    ];
+    await worktrees.remove(gone, () => []);
+    const folders = async () => (await worktrees.startedIn([open, gone, web].map(ran))).map((s) => s.cwd);
+    expect(await folders()).toEqual([join(web, "api"), join(web, "api"), web]);
+    // A stored folder can name the profile through a link.
+    symlinkSync(join(top, "profile"), join(top, "link"));
+    const linked = new Worktrees(join(top, "link", "worktrees"));
+    const through = gone.replace(root, join(top, "link", "worktrees"));
+    expect((await linked.startedIn([ran(through)]))[0]?.cwd).toBe(join(web, "api"));
+    // One bad file in the profile leaves the others be.
+    writeFileSync(join(dirname(dirname(gone)), ".date-filter.json"), "{}");
+    expect(await folders()).toEqual([join(web, "api"), gone, web]);
+    rmSync(join(dirname(open), ".git"));
+    mkdirSync(join(dirname(open), ".git"));
+    writeFileSync(join(dirname(open), ".git", "HEAD"), "");
+    expect(await folders()).toEqual([open, gone, web]);
+  });
+});
 
 describe("making worktrees", () => {
   it("makes one each on a new branch at the folder's HEAD, in the profile, by repository and branch", async () => {

@@ -16,7 +16,7 @@ sending to the page, which listens with `on`.
 | --- | --- | --- | --- |
 | `sessions:list` | ask | `sessions(fn)` | The sessions main runs, once, as `fn` subscribes. |
 | `sessions:changed` | push | `sessions(fn)` | The list again after each change. |
-| `session:start` | ask | `start(cwd, mode, model, item, coordinate)` | Starts a session in a folder main handed out (picked, dropped, recent, from History, or a session's own); resolves with its id, and refuses any other folder. With `coordinate` it resolves with the coordinator of the folder's repository, the one it has or a new one that keeps the mode and model for the sessions it starts. It starts none for a teammate's pull request. |
+| `session:start` | ask | `start(cwd, mode, model, item, coordinate, worktree)` | Starts a session in a folder main handed out (picked, dropped, recent, from History, or a session's own); resolves with its id, and refuses any other folder. With `coordinate` it resolves with the coordinator of the folder's repository, the one it has or a new one that keeps the mode and model for the sessions it starts. It starts none for a teammate's pull request. With `worktree`, the first message, the session starts in a new worktree of the folder, on a branch named after that ([decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)); refused with why when there can't be one, and together with `coordinate`. |
 | `session:stop` | ask | `stop(id)` | Stops a session's process. |
 | `session:restart` | ask | `restart(id)` | Restarts it, resuming its Claude Code session. |
 | `session:rename` | ask | `rename(id, title)` | Names a session; the name wins over its own title. |
