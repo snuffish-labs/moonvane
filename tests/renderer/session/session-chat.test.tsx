@@ -58,6 +58,7 @@ function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlot
       empty={{ cwd: "/work/shop-web", read: vi.fn(), onReview: vi.fn(), onContinue: vi.fn() }}
       handoff={undefined}
       onReview={vi.fn()}
+      onReviewPlan={vi.fn()}
       onOpenHandoff={vi.fn()}
       askPhase={vi.fn()}
       onWriteHandoff={vi.fn()}
