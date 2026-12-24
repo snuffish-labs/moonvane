@@ -49,10 +49,12 @@ Ways the answer could have become a word:
   picking it makes that your word. So the label is one line of at most 200 characters, what the card shows is what is
   kept, and each use shows it. Main checks that you gave the answer, not that a message fits it.
 - "Leave both" is a word too. What it allows is nothing much, and only the prompt says so.
-- An answer has no message in the conversation. After a rewind main ends those you gave at or after the first message that
-  went, and all of them when it can't tell which one that was.
+- An answer has no message in the conversation, and you can rewind to a wake as well as to your own message. After a rewind
+  main keeps only the answers you gave before the last message of yours that is left, so it can end one that still stands.
+- A notification answers with a button only when it shows every option whole.
+- Your sessions in one folder conflict as one, and only one of them is named.
 - A conflict that still stands is told once more after a relaunch, since what was told is in memory only.
 - A question that waits holds the coordinator's turn open, so it hears nothing new until you answer, stop it or write
-  to it. Its wakes are held meanwhile, as with a proposal.
+  to it. What you write stops the question and goes in then, as with a proposal.
 - Asking about each conflict costs a wake each time the files that conflict change. While two sessions edit the same
   files that can be often.

@@ -188,6 +188,23 @@ describe("the mounted session view's message box", () => {
     expect(sent.at(-1)).toEqual({ type: "send", text: "Make it two" });
   });
 
+  it("stops a question of a coordinator's own with what you write instead, but not one of Claude's", async () => {
+    const { hub, sent } = await mount();
+    const question = { question: "Which first?", header: "Manifest", multiSelect: false, options: [] };
+    const opts = { signal: new AbortController().signal, toolUseID: "t", requestId: "r" };
+    act(() => hub.setBusy(true));
+    act(() => void hub.cards.canUseTool("AskUserQuestion", { questions: [question] }, opts));
+    await screen.findByRole("group", { name: "Which first?" });
+    await act(async () => send("Neither"));
+    expect(sent).not.toContainEqual({ type: "interrupt" });
+    act(() => void hub.cards.cancelAll("Stopped"));
+    act(() => void hub.cards.ask(question));
+    await screen.findByText("The coordinator has a question");
+    await act(async () => send("Neither, stop #4215"));
+    expect(sent).toContainEqual({ type: "interrupt" });
+    expect(screen.queryByRole("group", { name: "Which first?" })).toBeNull();
+  });
+
   it("runs `! cmd` in the session's shell and clears the box", async () => {
     const shell = vi.fn(async (command: string) => ({ command, output: "ok", exitCode: 0, timedOut: false }));
     const { sent } = await mount({ shell });

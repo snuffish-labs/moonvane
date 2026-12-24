@@ -742,6 +742,44 @@ describe("waking a coordinator", () => {
       expect(s.woken()).toEqual([]);
     });
 
+    it("doesn't tell again after a stop what is gone since, and tells once what still stands", async () => {
+      const s = await setup();
+      forecast(s, { ...pair(s.filter, s.upgrade, "package.json"), [s.coordinator]: [] });
+      await s.wait(WAKE_MS);
+      s.say(s.coordinator, { type: "work" }, { type: "said" }, { type: "turn" });
+      // While its turn on that wake runs one conflict goes and another comes.
+      forecast(s, { [s.filter]: [{ branch: "main", files: ["filter.ts"] }] });
+      await s.sessions.stop(s.coordinator);
+      await s.sessions.restart(s.coordinator);
+      await s.wait(2 * WAKE_MS);
+      const { text } = s.woken().at(-1) ?? {};
+      expect(text).toContain("would conflict with “main”");
+      expect(text).not.toContain("package.json");
+    });
+
+    it("keeps it among more facts than a wake carries", async () => {
+      const s = await setup();
+      forecast(s, pair(s.filter, s.upgrade, "package.json"));
+      for (let i = 0; i < 60; i++) s.say(s.filter, { type: "sent", text: `Message ${i}` });
+      await s.wait(WAKE_MS);
+      expect(s.woken()[0]?.text).toContain("would conflict if both were merged now");
+    });
+
+    it("tells of one with the person's folder once, however many sessions they have in it", async () => {
+      const s = await setup();
+      const mine = async (name: string) => s.sessions.start(join(root, "mine"), null, null, name);
+      const [one, two] = [await mine("Login redirect"), await mine("Slow search")];
+      const files = ["login.ts"];
+      forecast(s, { [s.filter]: [one, two].map((session) => ({ session, files })) });
+      await s.wait(WAKE_MS);
+      expect(s.woken()[0]?.text.split("\n")).toHaveLength(1);
+      s.wakeTurn();
+      const three = await mine("Typos");
+      forecast(s, { [s.filter]: [one, two, three].map((session) => ({ session, files })) });
+      await s.wait(2 * WAKE_MS);
+      expect(s.woken()).toHaveLength(1);
+    });
+
     it("tells of one with a session of the person's as theirs, and wakes nobody for two of theirs", async () => {
       const s = await setup();
       const yours = await s.sessions.start(join(root, "yours"), null, null, "Login redirect");

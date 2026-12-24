@@ -251,7 +251,7 @@ marked `coordinator`, and returns once you answered it
 - The message's `SaidBy` has `answered`, when you answered, in place of `word`. `list_words`, `rules()` and `decided()` say
   of such a word that it is an answer.
 
-- An answer is in none of your messages, so `rewound` ends those you gave at or after the first message that went.
+- An answer is in none of your messages, so `rewound` keeps only those you gave before the last message that is left.
 
 **Standing rules.** `Words` also keeps, by the repository's path (`repositoryIn`), the rules you type on a coordinator's Rules
 page ([decision 0079](decisions/0079-standing-rules-are-yours-alone.md)). `Coordinators.addRule` and `removeRule` run only for the
@@ -366,7 +366,7 @@ Needs you, and each process that ended, and holds a fact for:
 
 - what the merge forecast found (`Wakes.compared`, after each one): a pair of its sessions once, one of them with a session
   of yours, or with the branch it lands on, and the files. It is held when it is new or in other files, and dropped when it
-  is gone as the wake goes. The wake's `SaidBy` then has this fact in place of the first;
+  is gone as the wake goes. No other fact pushes it out. The wake's `SaidBy` then has this fact in place of the first;
 
 - all its sessions being done, with everything committed and nothing running or waiting: how many branches aren't pushed. It is
   held once, after a session had work, and dropped when it no longer holds as the wake goes.

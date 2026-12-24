@@ -1071,6 +1071,15 @@ describe("an answer to a question of the coordinator's own", () => {
     expect(coordinators.rules(by).words).toMatchObject([{ quote: FIRST, answer: true, takenBack: true }]);
   });
 
+  it("takes nothing out of what they typed when it is taken back, however short", async () => {
+    const { by, report, word, tell, note, coordinators } = await answered("go");
+    const { word: order } = await note(by, ORDER);
+    const { decision } = await tell(by, report, word);
+    coordinators.takeBack(String(decision));
+    expect(await tell(by, report, order)).toHaveProperty("decision");
+    expect(await note(by, "#4211 goes first")).toHaveProperty("word");
+  });
+
   it("ends with the work, and is out of Rules then, also one they took back", async () => {
     const { by, filter, report, word, tell, coordinators, process, sessions } = await answered();
     const card = await process(by).asks("And the lockfile?", "Keep it", "Drop it").answers("Keep it");
@@ -1087,11 +1096,14 @@ describe("an answer to a question of the coordinator's own", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
     const { by, report, word, tell, type, process } = await answered();
     const rewind = (...left: string[]) => process(by).tell({ type: "rewound", left });
-    vi.setSystemTime(Date.now() + 1000);
-    type(by, "The export may wait a day.");
-    rewind(GOAL);
+    for (const text of ["The export may wait a day.", "And the lockfile?"]) {
+      vi.setSystemTime(Date.now() + 1000);
+      type(by, text);
+    }
+    rewind(GOAL, "The export may wait a day.");
     expect(await tell(by, report, word)).toHaveProperty("decision");
-    rewind();
+    // Back to a wake, the answer could be from before it or after.
+    rewind(GOAL);
     expect((await tell(by, report, word)).error).toMatch(/^The person took the message that word is from out/);
   });
 

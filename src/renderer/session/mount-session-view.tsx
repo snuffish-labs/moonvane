@@ -190,9 +190,11 @@ function MountedSession({
         return;
       }
       const images: ImageInput[] = attachments.take().map((a) => ({ mimeType: a.mimeType, data: a.data }));
-      // A proposal has no Deny: what you write instead turns it down, and goes in once its turn has stopped.
+      // A proposal has no Deny: what you write instead turns it down, and goes in once its turn has stopped. The same for
+      // a coordinator's own question, which holds its turn open.
       const [card] = client.getSnapshot().state.cards;
-      const instead = card?.kind === "proposal" && !card.starting;
+      const instead =
+        card?.kind === "proposal" ? !card.starting : card?.kind === "question" && card.coordinator === true;
       client.sendChat(text, images, instead);
       if (instead) client.send({ type: "interrupt" });
       setDraft("");

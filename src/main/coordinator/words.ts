@@ -167,14 +167,14 @@ export class Words {
     const still = new Set(left.map((text) => oneLine(ownPart(text))));
     const kept = this.#of(coordinator);
     const typed = kept.typed.filter((t) => still.has(oneLine(t.text)));
-    // No message holds an answer, so one goes with the first message that went, or that they typed twice, as `left`
-    // doesn't say which of those is left. Without any it can't be told, and all answers go.
-    const texts = kept.typed.map((t) => oneLine(t.text));
-    const cut = kept.typed.find((t, i) => !typed.includes(t) || texts.indexOf(texts[i] ?? "") < i)?.at ?? 0;
+    // No message holds an answer, and the chat goes back to a wake too. So only one from before the last message left
+    // surely stands, or before the first that reads the same.
+    const last = [...still].at(-1);
+    const until = typed.find((t) => oneLine(t.text) === last)?.at ?? 0;
     const stands = (w: Word) =>
       w.question === undefined
         ? typed.some((t) => t.at === w.saidAt && t.text.match(finderOf(w.quote)))
-        : w.saidAt < cut;
+        : w.saidAt < until;
     const words = ending(kept.words, "rewound", (w) => !stands(w));
     this.#note({ ...this.#kept, [coordinator]: { ...kept, typed, words } });
   }
@@ -460,7 +460,8 @@ function ending(words: readonly Word[], why: Ending["why"], over: (word: Word) =
  * A message without what the user took back since they sent it, so no other quote brings that back.
  */
 function standing(text: string, at: number, words: readonly Word[]): string {
-  const back = words.filter((w) => w.ended?.why === "taken back" && w.ended.at >= at);
+  // An answer is a quote from no message, and as short as "go", so it takes nothing out of one.
+  const back = words.filter((w) => w.question === undefined && w.ended?.why === "taken back" && w.ended.at >= at);
   return without(
     back.map((w) => w.quote),
     text,

@@ -186,7 +186,8 @@ function sumUp(held: Held): void {
         ? replaced
         : Math.max(
             0,
-            facts.findIndex((f) => !f.turn),
+            // A conflict is told once while it stands, so dropped it would never be told.
+            facts.findIndex((f) => !f.turn && f.clash === undefined),
           );
     const [out] = facts.splice(at, 1);
     if (out?.turn) held.turnEnds += 1;
@@ -316,14 +317,22 @@ export class Wakes {
       const now = this.#clashesOf(id, list);
       const before = this.#clashes.get(id);
       this.#clashes.set(id, new Set(now.keys()));
-      const held = this.#held.get(id);
-      if (held) {
-        held.facts = held.facts.filter((f) => f.clash === undefined || now.has(f.clash));
-        if (held.facts.length === 0) held.due = false;
-      }
+      this.#dropGone(id);
       for (const [clash, { session, text }] of now)
         if (!before?.has(clash)) this.#hold(id, { at: Date.now(), headline: FOUND_CONFLICT, text, session, clash });
     }
+  }
+
+  /** Drops what is held of conflicts that are gone, or in other files by now, and of one held twice the older. */
+  #dropGone(id: string): void {
+    const held = this.#held.get(id);
+    if (!held) return;
+    const now = this.#clashes.get(id);
+    held.facts = held.facts.filter(
+      ({ clash }, i) =>
+        clash === undefined || (now?.has(clash) && !held.facts.some((f, j) => j > i && f.clash === clash)),
+    );
+    if (held.facts.length === 0) held.due = false;
   }
 
   /** What the sessions of coordinator `id` would conflict with now, each pair once: the text, by what conflicts where. */
@@ -334,7 +343,8 @@ export class Wakes {
         (s.wouldConflict ?? []).flatMap((clash) => {
           const words = this.#clashWords(s, clash, its, list);
           if (words === null) return [];
-          const other = "branch" in clash ? clash.branch : clash.session;
+          // The person's sessions in one folder conflict as one, and as they come and go it is the same conflict.
+          const other = "branch" in clash ? clash.branch : list.find((o) => o.id === clash.session)?.cwd;
           const text = `${words}, in ${quote(clash.files.join(", "))}`;
           return [[JSON.stringify([s.id, other, clash.files]), { session: s.id, text }] as const];
         }),
@@ -629,6 +639,7 @@ export class Wakes {
 
   /** Says what is held for a coordinator, once it is due and read, and the coordinator could take it at once. */
   #wake(id: string): void {
+    this.#dropGone(id);
     const held = this.#held.get(id);
     const allDone = held?.facts.find((f) => f.allDone);
     if (allDone && this.#allDone(id)) allDone.text = this.#allDoneWords(id);
