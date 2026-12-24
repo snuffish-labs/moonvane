@@ -2,6 +2,7 @@
 // its commits and how many files it changed, for the review's Iterations tab. No Electron import: main passes `fetch`.
 
 import { isObject } from "@moonvane/core/json-file";
+import type { PushRange } from "./diff.js";
 import { getJson, iterationChanges, type Json, listIterations, type PullRef, pullUrl } from "./get.js";
 
 /** One push to the pull request, oldest is 1. `reviewed`: the one whose head your vote was on. */
@@ -37,9 +38,16 @@ export async function isLatestPush(ref: PullRef, to: number, auth: string, fetch
 const headOf = (it: Json) =>
   isObject(it.sourceRefCommit) && typeof it.sourceRefCommit.commitId === "string" ? it.sourceRefCommit.commitId : "";
 
+/** Who pushed it; null when Azure DevOps doesn't say. */
+const authorOf = (it: Json) =>
+  isObject(it.author) && typeof it.author.displayName === "string" ? it.author.displayName : null;
+
+/** When it was pushed (ISO); null when Azure DevOps doesn't say. */
+const createdOf = (it: Json) => (typeof it.createdDate === "string" ? it.createdDate : null);
+
 /**
- * The pushes since the commit `since`, as a range up to the latest; the latest alone when no push was at `since`. Null
- * while the latest isn't at `head`, where the inbox has the pull request.
+ * The pushes since the commit `since`, as a range up to the latest, with who made that one and when; the latest alone
+ * when no push was at `since`. Null while the latest isn't at `head`, where the inbox has the pull request.
  */
 export async function pushesSince(
   ref: PullRef,
@@ -47,13 +55,14 @@ export async function pushesSince(
   head: string,
   auth: string,
   fetcher: typeof fetch,
-): Promise<{ from: number; to: number } | null> {
+): Promise<{ range: PushRange; by: string | null; at: string | null } | null> {
   const pushes = (await listIterations(ref, auth, fetcher)).flatMap((it) =>
-    typeof it.id === "number" ? [{ id: it.id, head: headOf(it) }] : [],
+    typeof it.id === "number" ? [{ id: it.id, head: headOf(it), by: authorOf(it), at: createdOf(it) }] : [],
   );
   const last = pushes.at(-1);
   if (last?.head !== head) return null;
-  return { from: pushes.findLast((p) => p.head === since)?.id ?? last.id - 1, to: last.id };
+  const from = pushes.findLast((p) => p.head === since)?.id ?? last.id - 1;
+  return { range: { from, to: last.id }, by: last.by, at: last.at };
 }
 
 /** The pull request's pushes, oldest first; `reviewedHead` is the head your vote was on, if you voted. */
@@ -76,8 +85,8 @@ export async function pullIterations(
     const paths = (await iterationChanges(ref, id, id - 1, auth, fetcher)).map((c) => c.path.replace(/^\//, ""));
     read.push({
       id,
-      author: isObject(it.author) && typeof it.author.displayName === "string" ? it.author.displayName : "Someone",
-      created: typeof it.createdDate === "string" ? it.createdDate : "",
+      author: authorOf(it) ?? "Someone",
+      created: createdOf(it) ?? "",
       head,
       commits,
       files: paths.length,

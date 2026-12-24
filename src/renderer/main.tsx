@@ -62,7 +62,7 @@ import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
-import { buildsTrouble, newMentions, type PastAsk, type Waiting, waitingBuilds } from "../shared/cards.js";
+import { buildsTrouble, newMentions, type PastAsk, pushEntry, type Waiting, waitingBuilds } from "../shared/cards.js";
 import { pickedFor } from "../shared/copied.js";
 import { foldersOf, startedInOf } from "../shared/folders.js";
 import type { PastDecision } from "../shared/ipc.js";
@@ -1793,27 +1793,24 @@ function App({ views }: { views: SessionViews }) {
     setOpenCard(card.id);
   };
   // From another app (⌥⌘J) the card open in Needs you hasn't been seen since, so it is where the window lands.
-  // A card named from outside (the menu bar) opens itself while it waits.
+  // A card named from outside (a notification, the menu bar) opens itself while it waits.
   const next = (fromElsewhere = false, cardId: string | null = null) => {
+    // A review already shown is where its push is seen, and coming back to the window has just done so.
+    const seen = pushes.find((p) => p.sessionId === selected);
+    if (seen && pushEntry(seen).card.id === cardId) return;
+    const unseen = pushes.filter((p) => p !== seen);
     // What Claude asked in a chat is quiet: it never brings you here from another app.
-    const entries = entriesOf(queue.waiting, mentions, builds, fromElsewhere ? [] : asked);
+    const entries = entriesOf(queue.waiting, mentions, builds, fromElsewhere ? [] : asked, unseen, comments);
     const named = entries.find((w) => w.card.id === cardId);
     const to = fromElsewhere
       ? (named ?? landingCard(entries, filter, openCard))
       : nextCard(entries, filter, openCard, selected === NEEDS_YOU);
-    // A push or a comment can be what waits (YP10): with no card to open, Needs you still shows it. A review already
-    // shown is where its push is seen, and coming back to the window has just taken it out of Needs you.
-    if (!to) {
-      const here = pushes.some((p) => p.sessionId === selected);
-      if (fromElsewhere && !here && pushes.length + comments.length > 0) setPicked(NEEDS_YOU);
-      return;
-    }
+    if (!to) return;
     reveal(to.card);
     setPicked(NEEDS_YOU);
   };
   // ⌥⌘J from another app is ⌘J here; the listener reads the latest `land` without subscribing again.
-  const land = (id: string | null) =>
-    id !== null && sessions.some((s) => s.info.id === id) ? setPicked(id) : next(true, id);
+  const land = (id: string | null) => next(true, id);
   const jump = useRef(land);
   jump.current = land;
   useEffect(() => bridge().needsYou.onJump((id) => jump.current(id)), []);

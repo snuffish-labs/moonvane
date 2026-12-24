@@ -98,8 +98,9 @@ function needsYou(
   let queue: readonly Waiting[] = [];
   let sending: readonly Waiting[] = [];
   // `-` for each card that left the list, `+` for each that is news in it.
-  const entries = new Entries(({ news, gone }) =>
-    log.push(...gone.map((e) => `-${name(e)}`), ...news.map((e) => `+${name(e)}`)),
+  const entries = new Entries(
+    ({ news, gone }) => log.push(...gone.map((e) => `-${name(e)}`), ...news.map((e) => `+${name(e)}`)),
+    (id) => id,
   );
   const q = new NeedsYou(
     {

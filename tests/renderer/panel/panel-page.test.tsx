@@ -126,7 +126,7 @@ describe("the menu-bar answer panel's page", () => {
 
   it("lists new mentions, comments and pushes, and opens the window on the one you click", async () => {
     const opened = vi.fn(async () => undefined);
-    const push = { iteration: 3, answered: 2, threads: 4 };
+    const push = { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: null };
     await open([], (bridge) => {
       bridge.sessions = (fn) => {
         fn([{ ...session, push }]);

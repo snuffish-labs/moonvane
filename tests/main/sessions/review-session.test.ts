@@ -335,7 +335,7 @@ describe("a review session", () => {
   });
 
   describe("when a push comes", () => {
-    const push = { iteration: 3, answered: 2, threads: 4 };
+    const push = { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: "2026-12-20T09:00:00Z" };
     const news = { head: "c2", text: "Push 3 to !7 came in", push };
     const opened = { head: "c1", text: "The review of !7 is open again", push: null };
 

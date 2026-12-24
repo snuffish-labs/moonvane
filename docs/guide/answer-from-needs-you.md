@@ -1,7 +1,7 @@
 # Answer from Needs you
 
 Needs you holds everything that waits on you, from every session: questions, approvals and screens to review. Open
-it with ⌘0, or **Needs you** at the top of the sidebar; the count beside it is how many cards wait.
+it with ⌘0, or **Needs you** at the top of the sidebar; the count beside it is how many of them wait.
 
 ![Needs you: a question card open with three options, an approval folded below it, and the filter chips and keys around them](images/needs-you.png#gh-dark-mode-only)
 ![Needs you: a question card open with three options, an approval folded below it, and the filter chips and keys around them](images/needs-you-latte.png#gh-light-mode-only)
@@ -57,7 +57,7 @@ list and walk it with J and K, then press ↵, to open its session. It keeps the
 | ⌘J | Go to the next card that waits, from anywhere in the window |
 | ⌥⌘J | The same from any app, when it is on in Settings › Keyboard |
 | / | Go to the filter chips: All, Questions, Approvals, Screens, DevOps |
-| ↵ | Open the card's session, a mention's work item, or the chat a question was asked in |
+| ↵ | Open the card's session, a mention's work item, a push's review, a comment's pull request, or the chat a question was asked in |
 | O | Open a failed build's log in Azure DevOps |
 
 ## Mentions on work items
@@ -95,11 +95,18 @@ from a repository you keep from it in Settings › Accounts.
 
 ## Pushes to your reviews
 
-When someone pushes to a pull request you have a review session for, **Your reviews** below the cards lists it, with
-how many of your threads the push answers. Click the row to open the session; that takes it off the list.
+When someone pushes to a pull request you have a review session for, the push stands under **Your reviews**, below the
+cards. Open, it says who pushed and how many of your threads the push answers. Press ↵ to open the review; that takes
+the push off the list.
+
+## Comments on your own pull requests
+
+When a reviewer comments on a pull request of yours, the comment stands last, under **Your pull requests**. Open, it says
+who wrote it, where and what. Press ↵ to open the pull request at the comment; that takes all its comments off the list.
+What to do then is in [work through comments on your pull request](work-through-comments-on-your-pr.md).
 
 ## When the window is hidden
 
-A card, a push, a mention or a failed build that arrives while you are elsewhere still reaches you: the Dock badge counts them, the Dock bounces
-when the queue fills, and the menu-bar status ring shows that something waits. Settings › Needs you & alerts turns
+A card, a mention, a failed build, a push or a comment that arrives while you are elsewhere still reaches you: the Dock badge counts them, the Dock bounces
+when the queue fills, and the menu-bar status ring shows that something waits. A click on its notification, or on its row in the menu-bar menu, opens it in Needs you. Settings › Needs you & alerts turns
 each of these on and off, and sets whether the bounce happens once or until you look.

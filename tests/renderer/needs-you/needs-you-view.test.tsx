@@ -669,6 +669,9 @@ function Queue(props: {
   onNotNow?: (d: Discussion) => void;
   onOpenItem?: (d: Discussion) => void;
   onShowSession?: () => void;
+  pushes?: WaitingPush[];
+  comments?: NewComment[];
+  onOpenComment?: (c: NewComment) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const rest = { sending: [], said: "", sessionName: name, answer: vi.fn(), undo: vi.fn() };
@@ -862,72 +865,48 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     published: new Date(NOW - 5 * 60_000).toISOString(),
   };
 
-  it("lists each under Your pull requests, outside the cards' count, and opens its pull request on a click", () => {
+  it("wait under Your pull requests, and the open one opens its pull request on ↵ or its button", () => {
     const onOpenComment = vi.fn();
-    render(
-      <NeedsYou
-        queue={[question]}
-        sending={[]}
-        said=""
-        open={null}
-        sessionName={name}
-        onOpen={vi.fn()}
-        answer={vi.fn()}
-        undo={vi.fn()}
-        comments={[comment]}
-        onOpenComment={onOpenComment}
-      />,
-    );
+    render(<Queue queue={[question]} comments={[comment]} onOpenComment={onOpenComment} />);
     const pulls = screen.getByRole("region", { name: "Your pull requests" });
-    const row = screen.getByRole("button", { name: /Jonas B\.: Chrome, at 1280px\./ });
-    expect(pulls.contains(row)).toBe(true);
+    const row = within(pulls).getByRole("button", { name: /^Comment.*Jonas B\.: Chrome, at 1280px\./ });
     expect(row.textContent).toContain("!1507 AdminTable.tsx:48 · 5m");
-    // The cards' count stays the cards': All counts the one question.
-    expect(document.querySelector(".kd-needs-chip .kd-needs-count")?.textContent).toBe("1");
-    fireEvent.click(row);
-    expect(onOpenComment).toHaveBeenCalledWith(comment);
-  });
-
-  it("isn't empty while a comment waits, even with no cards", () => {
-    render(
-      <NeedsYou
-        queue={[]}
-        sending={[]}
-        said=""
-        open={null}
-        sessionName={name}
-        onOpen={vi.fn()}
-        answer={vi.fn()}
-        undo={vi.fn()}
-        comments={[comment]}
-      />,
-    );
-    expect(screen.queryByText(/Nothing needs you/)).toBeNull();
+    const counts = [...document.querySelectorAll(".kd-needs-chip .kd-needs-count")].map((c) => c.textContent);
+    expect(counts).toEqual(["2", "1", "0", "0", "1"]);
+    fireEvent.keyDown(window, { key: "j" });
+    within(pulls).getByText("Jonas B. on Retry status");
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.click(within(pulls).getByRole("button", { name: /^Open the pull request/ }));
+    expect(onOpenComment.mock.calls).toEqual([[comment], [comment]]);
   });
 });
 
 describe("pushes to the pull requests you review", () => {
-  it("lists each under Your reviews, and opens its session on a click", () => {
+  const push = { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: new Date(NOW - 5 * 60_000).toISOString() };
+
+  it("wait under Your reviews, and the open one says what came, from whom, and opens its review on ↵", () => {
     const onShowSession = vi.fn();
     render(
-      <NeedsYou
-        queue={[]}
-        sending={[]}
-        said=""
-        open={null}
-        sessionName={name}
-        onOpen={vi.fn()}
-        answer={vi.fn()}
-        undo={vi.fn()}
-        pushes={[{ sessionId: "2", name: "Retry payments", push: { iteration: 3, answered: 2, threads: 4 } }]}
-        onShowSession={onShowSession}
-      />,
+      <Queue queue={[]} pushes={[{ sessionId: "2", name: "Retry payments", push }]} onShowSession={onShowSession} />,
     );
-    expect(screen.queryByText(/Nothing needs you/)).toBeNull();
-    const row = screen.getByRole("button", { name: /Retry payments.*push 3 answers 2 of 4 threads/ });
-    expect(screen.getByRole("region", { name: "Your reviews" }).contains(row)).toBe(true);
+    const reviews = screen.getByRole("region", { name: "Your reviews" });
+    expect(reviews.querySelector(".kd-needs-card-head")?.textContent).toBe("Push · Retry payments5m");
+    within(reviews).getByText("Pushed by Anna L.");
+    within(reviews).getByText("Push 3 answers 2 of 4 threads");
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.click(within(reviews).getByRole("button", { name: /^Open the review/ }));
+    expect(onShowSession.mock.calls).toEqual([["2"], ["2"]]);
+  });
+
+  it("say no more than is known of one from before a review kept who pushed and when", () => {
+    const old = { sessionId: "2", name: "Retry payments", push: { ...push, by: null, at: null } };
+    render(<Queue queue={[question]} pushes={[old]} />);
+    const reviews = screen.getByRole("region", { name: "Your reviews" });
+    const row = within(reviews).getByRole("button", { name: /^Push.*Push 3 answers 2 of 4 threads/ });
+    expect(row.textContent).toContain("Retry payments · —");
     fireEvent.click(row);
-    expect(onShowSession).toHaveBeenCalledExactlyOnceWith("2");
+    expect(reviews.querySelector(".kd-needs-card-head")?.textContent).toBe("Push · Retry payments—");
+    expect(screen.queryByText(/Pushed by/)).toBeNull();
   });
 });
 

@@ -623,6 +623,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         sessionNames.prune(activeIds);
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
+        entries.onSessions(list);
         coordinators.follow(list);
         doneChecks.look();
         looked.track(list);
@@ -819,7 +820,10 @@ const alerts = new Alerts({
   answerCard: (sessionId, msg) => needsYou.answer(sessionId, msg),
 });
 
-const entries = new Entries((change) => alerts.onEntriesChanged(change));
+const entries = new Entries(
+  (change) => alerts.onEntriesChanged(change),
+  (id) => sessionMeta(id).sessionName,
+);
 
 const needsYou = new NeedsYou(
   {
@@ -1353,7 +1357,7 @@ devOps.onChange((inbox, added) => {
     const comments = devOps.comments();
     win?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
     panel?.webContents.send(PULLS_COMMENTS_CHANGED, comments);
-    alerts.onCommentsChanged(comments, added);
+    entries.onComments(comments, added);
   }
 });
 devOps.onWork((work) => win?.webContents.send(WORK_CHANGED, work));

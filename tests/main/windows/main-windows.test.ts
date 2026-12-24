@@ -890,27 +890,6 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     expect(trayIconSpec("/icons", "linux")).toEqual({ path: "/icons/icon.png", resizeHeight: 22 });
   });
 
-  it.each([
-    ["the review from a push", { kind: "push", sessionId: "2", label: "Retry: push 3 came" }, "2"],
-    ["a mention's own card", { kind: "mention", cardId: "mention:shop/9012/1", label: "Now?" }, "mention:shop/9012/1"],
-    [
-      "a failed build's own card",
-      { kind: "build", cardId: "build:shop/Payments/5", label: "f: web" },
-      "build:shop/Payments/5",
-    ],
-  ] as const)("opens %s in the tray's menu", (_, entry, id) => {
-    const jumpTo = vi.fn();
-    const [item] = trayMenuTemplate([entry], "darwin", {
-      jumpTo,
-      answerFromOutside: vi.fn(),
-      showPanel: vi.fn(),
-      showWindow: vi.fn(),
-      quit: vi.fn(),
-    });
-    if (item && "click" in item) item.click?.();
-    expect(jumpTo).toHaveBeenCalledExactlyOnceWith(id);
-  });
-
   it("closes to the Spark: out of the Dock, back with the window or when the Spark is turned off, and Quit in its menu", () => {
     const h = createHarness({ platform: "darwin", statusRing: true });
     const w = h.windows.createWindow(PAGE_URL);
@@ -980,13 +959,11 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
 
     const entries: TrayEntry[] = [
       {
-        kind: "card",
-        sessionId: "s1",
-        cardId: "c1",
+        id: "c1",
         label: "A & B — Allow bash?",
-        answers: ["Allow once", "Always"],
+        card: { sessionId: "s1", answers: ["Allow once", "Always"] },
       },
-      { kind: "comment", label: "PR #12 & review" },
+      { id: "comment:acme/web/12/1.1", label: "PR #12 & review" },
     ];
     mac.windows.showTray(2, entries);
     const macTray = mac.createdTrays[0];
@@ -1012,7 +989,10 @@ describe("tray, status ring, answer panel, and jump shortcut", () => {
     expect(mac.windows.mainWindow?.sent.at(-1)).toEqual({ channel: "needs-you:jump", args: ["c1"] });
 
     if (macItems[1] && "click" in macItems[1]) macItems[1].click?.();
-    expect(mac.windows.mainWindow?.sent.at(-1)).toEqual({ channel: "needs-you:jump", args: [null] });
+    expect(mac.windows.mainWindow?.sent.at(-1)).toEqual({
+      channel: "needs-you:jump",
+      args: ["comment:acme/web/12/1.1"],
+    });
 
     // Left-click opens the answer panel
     macTray?.emit("click");

@@ -1,18 +1,8 @@
 // MoonVane: OS alerts, Dock badge and icon state, quiet hours, and Status ring entries for what Needs you lists.
 // No Electron import here: main injects a narrow OS adapter so Vitest drives it directly.
 
-import type { NewComment } from "@moonvane/azure-devops/protocol";
 import type { AnswerMsg, SurfaceReplyMsg } from "@moonvane/core/protocol";
-import {
-  type Ask,
-  aboutOf,
-  cut,
-  type Entry,
-  pushWords,
-  quickSurfaceReply,
-  type WaitingPush,
-  wordsOf,
-} from "../../shared/cards.js";
+import { type Ask, aboutOf, cut, type Entry, quickSurfaceReply, wordsOf } from "../../shared/cards.js";
 import type { DockIcon, QuietHours, Settings } from "../../shared/settings.js";
 import type { SessionInfo } from "../sessions/sessions.js";
 import { type EntriesChange, entryKey } from "./entries.js";
@@ -68,47 +58,14 @@ export function answerFor(card: Ask, index: number): AnswerMsg | SurfaceReplyMsg
   return null;
 }
 
-/** One item in the menu-bar menu: a card (with one-click answers), a push to a review, a mention, a failed build or a new reviewer PR comment. */
-export type TrayEntry =
-  | { kind: "card"; sessionId: string; cardId: string; label: string; answers: string[] }
-  | { kind: "push"; sessionId: string; label: string }
-  | { kind: "mention"; cardId: string; label: string }
-  | { kind: "build"; cardId: string; label: string }
-  | { kind: "comment"; label: string };
+/** One row of the menu-bar menu: an entry of Needs you, and a card's one-click answers. */
+export type TrayEntry = { id: string; label: string; card?: { sessionId: string; answers: string[] } };
 
-/**
- * The menu-bar menu's items: waiting cards (with one-click answers where one press suffices) followed by pushes to the
- * pull requests you review, mentions on work items, failed builds on your branches and new reviewer comments on your
- * own, so the menu never says "Nothing needs you" while the badge counts them.
- */
-function trayEntries(
-  entries: readonly Entry[],
-  pushes: readonly WaitingPush[],
-  comments: readonly NewComment[],
-  sessionName: (id: string) => string,
-): TrayEntry[] {
-  const listed = entries.map((e): TrayEntry => {
-    const label = `${aboutOf(e, sessionName)} · ${wordsOf(e).menu}`;
-    return "sessionId" in e
-      ? { kind: "card", sessionId: e.sessionId, cardId: e.card.id, label, answers: buttonsOf(e.card) }
-      : { kind: e.card.kind, cardId: e.card.id, label };
-  });
-  const prComments: TrayEntry[] = comments.map((c) => ({
-    kind: "comment",
-    label: `!${c.pull} · ${c.author}: ${cut(c.text.replace(/\s+/g, " "), 60)}`,
-  }));
-  const reviews: TrayEntry[] = pushes.map((p) => ({
-    kind: "push",
-    sessionId: p.sessionId,
-    label: `${p.name} · ${pushWords(p.push)}`,
-  }));
-  return [
-    ...listed.filter((e) => e.kind === "card"),
-    ...reviews,
-    ...listed.filter((e) => e.kind !== "card"),
-    ...prComments,
-  ];
-}
+const trayEntry = (e: Entry, sessionName: (id: string) => string): TrayEntry => ({
+  id: e.card.id,
+  label: `${aboutOf(e, sessionName)} · ${wordsOf(e).menu}`,
+  ...("sessionId" in e && { card: { sessionId: e.sessionId, answers: buttonsOf(e.card) } }),
+});
 
 type DockState = "idle" | "waiting" | "working" | "done";
 
@@ -142,7 +99,7 @@ function inQuietHours(quiet: QuietHours, at: Date): boolean {
 
 export type WindowState = { visible: boolean; minimized: boolean; focused: boolean };
 
-/** A card or comment notifies unless the user is looking at the window, where it already shows. */
+/** An entry notifies unless the user is looking at the window, where it already shows. */
 function shouldNotify(w: WindowState): boolean {
   return !w.visible || w.minimized || !w.focused;
 }
@@ -172,8 +129,8 @@ export type AlertsHost = {
   bounceDock(type: "informational" | "critical"): void;
   chime(): void;
   updateTray(count: number, entries: readonly TrayEntry[]): void;
-  /** Opens a card or a review session by its id, or Needs you without one. */
-  jumpTo(id: string | null): void;
+  /** Opens an entry of Needs you by its id. */
+  jumpTo(id: string): void;
   windowState(): WindowState | null;
   isAnyWindowFocused(): boolean;
   isDark(): boolean;
@@ -184,25 +141,16 @@ export type AlertsHost = {
   now?(): Date;
 };
 
-const commentKey = (c: NewComment) => `comment:${c.organization}/${c.repositoryId}/${c.pull}/${c.thread}.${c.comment}`;
-
-const pushKey = (p: WaitingPush) => `push:${p.sessionId}\0${p.push.iteration}`;
-
 /** A mention or a failed build can wait for days, so neither keeps the Dock from bouncing for what comes after it. */
 const canWait = (e: Entry) => e.card.kind === "mention" || e.card.kind === "build";
 
 /**
- * Turns what waits on you (the entries of Needs you, pushes to reviews and reviewer PR comments) and session turns into
- * OS notifications, the Dock badge and icon, the Dock bounce, the chime and the Status ring menu. Keeps a single waiting
- * count and one notices map across them all, so notices close whenever their entry no longer waits, their review is
- * opened, their PR is seen, the main window focuses, or the app quits.
+ * Turns what waits on you (the entries of Needs you) and session turns into OS notifications, the Dock badge and icon,
+ * the Dock bounce, the chime and the Status ring menu. A notice closes once its entry no longer waits, the main window
+ * focuses, or the app quits.
  */
 export class Alerts {
   private entries: readonly Entry[] = [];
-  private comments: readonly NewComment[] = [];
-  private pushes: readonly WaitingPush[] = [];
-  /** The sessions as last heard of: a push one is brought back with at launch is no news. */
-  private known: ReadonlySet<string> = new Set();
   private notices = new Map<string, NoticeHandle>();
   private working = new Set<string>();
   /** The sessions with a shell, subagent or workflow running beside their turns. */
@@ -212,53 +160,19 @@ export class Alerts {
 
   constructor(private host: AlertsHost) {}
 
-  /** Everything Needs you holds: its entries, the pushes to reviews and the new comments on your own pull requests. */
-  get waitingCount(): number {
-    return this.entries.length + this.pushes.length + this.comments.length;
-  }
-
   /** How many sessions quitting would stop in their work: those in a turn, with background work, or with a card that waits. */
   get busySessions(): number {
     const asking = this.entries.flatMap((e) => ("sessionId" in e ? [e.sessionId] : []));
     return new Set([...this.working, ...this.background, ...asking]).size;
   }
 
-  /** Whether what comes now fills Needs you, which bounces the Dock once. */
-  private get fills(): boolean {
-    return this.entries.every(canWait) && this.pushes.length + this.comments.length === 0;
-  }
-
   /** Applies a change to what Needs you lists: closes the notices of what is gone, and alerts for what is news. */
   onEntriesChanged({ entries, news, gone }: EntriesChange): void {
-    const { fills } = this;
+    const fills = this.entries.every(canWait);
     this.entries = entries;
     for (const e of gone) this.closeNotice(entryKey(e));
     this.syncChrome();
-    this.tell(fills, news, (e) => {
-      const { title, body } = wordsOf(e);
-      const notice = { key: entryKey(e), title, body, onClick: () => this.host.jumpTo(e.card.id) };
-      if (!("sessionId" in e)) return notice;
-      const { sessionId, card } = e;
-      const onAction = (index: number) => this.answerFromOutside(sessionId, card.id, index);
-      return { ...notice, actions: buttonsOf(card), onAction };
-    });
-  }
-
-  /**
-   * Applies a PR comments update: closes notices for comments no longer waiting, refreshes badge, Dock icon and tray,
-   * and alerts for each comment a sync just added (bouncing once on a 0 -> >0 transition).
-   */
-  onCommentsChanged(comments: readonly NewComment[], added: readonly NewComment[]): void {
-    const { fills } = this;
-    this.comments = comments;
-    this.keepNotices("comment:", new Set(comments.map(commentKey)));
-    this.syncChrome();
-    this.tell(fills, added, (c) => ({
-      key: commentKey(c),
-      title: `${c.author} commented on !${c.pull}`,
-      body: c.text,
-      onClick: () => this.host.jumpTo(null),
-    }));
+    for (const [i, e] of news.entries()) if (this.alert(fills && i === 0)) this.notify(e);
   }
 
   /** A session's turn started or ended, for the Dock icon; `own` for one it took by itself, whose end is no news. */
@@ -275,32 +189,12 @@ export class Alerts {
     else this.background.delete(sessionId);
   }
 
-  /**
-   * Drops non-running sessions from `working` and `background`, takes the pushes that wait for you to open a review, alerts for each new
-   * one, and refreshes the badge, the Dock icon and the tray.
-   */
-  onSessionsChanged(list: readonly Pick<SessionInfo, "id" | "state" | "push">[]): void {
+  /** Drops sessions that no longer run from those at work. */
+  onSessionsChanged(list: readonly Pick<SessionInfo, "id" | "state">[]): void {
     for (const ids of [this.working, this.background]) {
       for (const id of [...ids]) if (!list.some((s) => s.id === id && s.state === "running")) ids.delete(id);
     }
-    const { fills } = this;
-    const before = new Set(this.pushes.map(pushKey));
-    this.pushes = list.flatMap((s) =>
-      s.push ? [{ sessionId: s.id, name: this.host.sessionName(s.id), push: s.push }] : [],
-    );
-    const now = new Set(this.pushes.map(pushKey));
-    for (const key of before) if (!now.has(key)) this.closeNotice(key);
-    if (before.size > 0 || now.size > 0) this.applyBadge();
     this.applyDock();
-    this.refreshTray();
-    const added = this.pushes.filter((p) => this.known.has(p.sessionId) && !before.has(pushKey(p)));
-    this.known = new Set(list.map((s) => s.id));
-    this.tell(fills, added, (p) => ({
-      key: pushKey(p),
-      title: `Push ${p.push.iteration} to ${p.name}`,
-      body: pushWords(p.push),
-      onClick: () => this.host.jumpTo(p.sessionId),
-    }));
   }
 
   /** Showing the main window answers nothing; the user answers in the card there, so notices clear. */
@@ -334,10 +228,8 @@ export class Alerts {
 
   /** Pushes the current waiting count and everything it counts to the Status ring tray. */
   refreshTray(): void {
-    this.host.updateTray(
-      this.waitingCount,
-      trayEntries(this.entries, this.pushes, this.comments, (id) => this.host.sessionName(id)),
-    );
+    const rows = this.entries.map((e) => trayEntry(e, (id) => this.host.sessionName(id)));
+    this.host.updateTray(rows.length, rows);
   }
 
   /** Answers a card with one of its notice's buttons, from a notification or the menu bar; else the window answers. */
@@ -373,22 +265,16 @@ export class Alerts {
     return s.notifications;
   }
 
-  /** Alerts for each of `added`, with one bounce when they fill Needs you. */
-  private tell<T>(
-    fills: boolean,
-    added: readonly T[],
-    noticeOf: (item: T) => Omit<NoticeSpec, "silent"> & { key: string },
-  ): void {
-    for (const [i, item] of added.entries()) {
-      if (!this.alert(fills && i === 0)) continue;
-      const { key, ...notice } = noticeOf(item);
-      this.showNotice(key, { ...notice, silent: this.host.readSettings().sound === "chime" });
-    }
-  }
-
-  /** Closes the notices of one kind that aren't `active` any more. */
-  private keepNotices(kind: string, active: ReadonlySet<string>): void {
-    for (const key of [...this.notices.keys()]) if (key.startsWith(kind) && !active.has(key)) this.closeNotice(key);
+  /** Shows an entry's notification: a click opens it, and a card's buttons answer where one press can. */
+  private notify(e: Entry): void {
+    const { title, body } = wordsOf(e);
+    const silent = this.host.readSettings().sound === "chime";
+    const notice = { title, body, silent, onClick: () => this.host.jumpTo(e.card.id) };
+    if ("sessionId" in e) {
+      const { sessionId, card } = e;
+      const onAction = (index: number) => this.answerFromOutside(sessionId, card.id, index);
+      this.showNotice(entryKey(e), { ...notice, actions: buttonsOf(card), onAction });
+    } else this.showNotice(entryKey(e), notice);
   }
 
   private showNotice(key: string, spec: NoticeSpec): void {
@@ -416,11 +302,11 @@ export class Alerts {
   }
 
   private applyBadge(): void {
-    this.host.setBadge(this.host.readSettings().dockBadge ? this.waitingCount : 0);
+    this.host.setBadge(this.host.readSettings().dockBadge ? this.entries.length : 0);
   }
 
   private applyDock(): void {
-    const state = dockState(this.waitingCount, this.doneUnseen, this.working.size);
+    const state = dockState(this.entries.length, this.doneUnseen, this.working.size);
     const file = dockIconFile(state, this.host.readSettings().dockIcon, this.host.isDark());
     if (file === this.dockShown) return;
     this.dockShown = file;

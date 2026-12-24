@@ -142,13 +142,13 @@ describe("the menu-bar answer panel", () => {
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("pr");
   });
 
-  it("shows waiting PR comments instead of 'Nothing needs you' and opens Needs you on click", () => {
+  it("shows waiting PR comments instead of 'Nothing needs you' and opens the one you click", () => {
     const { onOpen } = panel([], "", true, { comments: [prComment(1)] });
     expect(screen.queryByText("Nothing needs you.")).toBeNull();
     expect(screen.getByRole("region", { name: "Your pull requests" })).toBeTruthy();
     expect(screen.getByText("1 comment waiting")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /!42 · Mina/ }));
-    expect(onOpen).toHaveBeenCalledExactlyOnceWith(null);
+    fireEvent.click(screen.getByRole("button", { name: /!42 billing\.ts:19.*Mina: Please handle/ }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("comment:acme/repo-1/42/7.1");
   });
 
   it("lists the mentions on work items, counts them, and opens the one you click in Needs you", () => {
@@ -159,7 +159,13 @@ describe("the menu-bar answer panel", () => {
       comment: { id: 1, author: { name: "Anna L." }, text: "In which language?", created: "2026-12-20T09:00:00Z" },
       mention: "new",
     };
-    const pushes = [{ sessionId: "2", name: "Retry payments", push: { iteration: 3, answered: 2, threads: 4 } }];
+    const pushes = [
+      {
+        sessionId: "2",
+        name: "Retry payments",
+        push: { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: null },
+      },
+    ];
     const { onOpen } = panel([], "", true, { mentions: [mention], pushes, comments: [prComment(1)] });
     expect(screen.getByText("1 push, 1 mention and 1 comment waiting")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /#9012.*Anna L\.: In which language\?/ }));
@@ -191,13 +197,19 @@ describe("the menu-bar answer panel", () => {
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("build:shop/Payments/5/2026-12-20T09:00:00Z");
   });
 
-  it("lists the pushes to your reviews, counts them, and opens the review on a click", () => {
-    const pushes = [{ sessionId: "2", name: "Retry payments", push: { iteration: 3, answered: 2, threads: 4 } }];
+  it("lists the pushes to your reviews, counts them, and opens the one you click in Needs you", () => {
+    const pushes = [
+      {
+        sessionId: "2",
+        name: "Retry payments",
+        push: { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: null },
+      },
+    ];
     const { onOpen } = panel([], "", true, { pushes, comments: [prComment(1), prComment(2)] });
     expect(screen.queryByText("Nothing needs you.")).toBeNull();
     expect(screen.getByText("1 push and 2 comments waiting")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Retry payments.*push 3 answers 2 of 4 threads/ }));
-    expect(onOpen).toHaveBeenCalledExactlyOnceWith("2");
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("push:2/3");
     cleanup();
     panel([approval("a")], "", true, { pushes, comments: [prComment(1)] });
     expect(screen.getByText("2 more waiting")).toBeTruthy();

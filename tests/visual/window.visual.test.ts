@@ -1829,7 +1829,10 @@ describe("a review session", () => {
   );
 
   it.each(["dark", "light"] as const)("says in its row that a push needs you, until you open it (%s)", async (mode) => {
-    const review = { ...(data.review as SessionInfo), push: { iteration: 3, answered: 2, threads: 4 } };
+    const review = {
+      ...(data.review as SessionInfo),
+      push: { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: new Date(now - 12 * 60_000).toISOString() },
+    };
     const { page, errors } = await open({ sessions: [ordinary, review] });
     await page.emulateMedia({ colorScheme: mode });
     await row(page).getByText("Needs you · push 3 answers 2 of 4 threads").waitFor();
@@ -1840,42 +1843,31 @@ describe("a review session", () => {
       .getByRole("button", { name: /^Needs you/ })
       .first()
       .click();
-    const listed = page.getByRole("region", { name: "Your reviews" }).getByRole("button");
-    await listed.waitFor();
+    const card = page.getByRole("region", { name: "Your reviews" });
+    await card.getByText("Pushed by Anna L.").waitFor();
     await page.screenshot({ path: resolve(shots, `review-push-needs-you-${theme}.png`) });
     expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
-    await listed.click();
+    await page.keyboard.press("Enter");
     await page.waitForFunction(() => (window as unknown as { seen: string[] }).seen.includes("2"));
     await page.close();
     expect(errors).toEqual([]);
   });
 
-  it("opens the review a push's notification names, and leaves one already shown where it is", async () => {
-    const review = { ...(data.review as SessionInfo), push: { iteration: 3, answered: 2, threads: 4 } };
-    const approval: Waiting = {
-      sessionId: "1",
-      since: now,
-      card: { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: null },
+  it("leaves a review where it is when its own push brings you back to the window", async () => {
+    const review = {
+      ...(data.review as SessionInfo),
+      push: { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: null },
     };
-    const { page, errors } = await open({ sessions: [ordinary, review], waiting: [approval] });
-    const jump = (id: string | null) =>
-      page.evaluate((to) => (window as unknown as { jump: (id: string | null) => void }).jump(to), id);
-    const shown = page.getByRole("region", { name: "Review !1482", exact: true });
-    await page.waitForFunction("window.jump");
-    // A card waits too, and the push still opens its own review.
-    await jump("2");
-    await shown.waitFor();
-    await page.close();
     // The bridge keeps the push waiting, as main does until it hears that the review was seen.
-    const alone = await open({ sessions: [ordinary, review] });
-    await row(alone.page).click();
-    const review2 = alone.page.getByRole("region", { name: "Review !1482", exact: true });
-    await review2.waitFor();
-    await alone.page.evaluate(() => (window as unknown as { jump: (id: string | null) => void }).jump(null));
-    await drawn(alone.page);
-    expect(await review2.isVisible()).toBe(true);
-    await alone.page.close();
-    expect([...errors, ...alone.errors]).toEqual([]);
+    const { page, errors } = await open({ sessions: [ordinary, review] });
+    await row(page).click();
+    const shown = page.getByRole("region", { name: "Review !1482", exact: true });
+    await shown.waitFor();
+    await page.evaluate(() => (window as unknown as { jump: (id: string | null) => void }).jump(null));
+    await drawn(page);
+    expect(await shown.isVisible()).toBe(true);
+    await page.close();
+    expect(errors).toEqual([]);
   });
 
   it.each(["dark", "light"] as const)(

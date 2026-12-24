@@ -7,6 +7,7 @@ import type {
   Discussions,
   ExplainedBuild,
   FailedBuild,
+  NewComment,
   ReviewPush,
 } from "@moonvane/azure-devops/protocol";
 import type { Card, ChatQuestion, ProposalCard, WaitingSurface } from "@moonvane/core/protocol";
@@ -26,8 +27,17 @@ export type MentionEntry = { card: { id: string; kind: "mention" }; since: numbe
 /** A failed build on a branch of yours (plan DO17), until a later one passes. */
 export type BuildEntry = { card: { id: string; kind: "build" }; since: number; build: ExplainedBuild };
 
-/** One thing that waits on you: `card` says which and of what kind, `since` when it began to wait. */
-export type Entry = Waiting | MentionEntry | BuildEntry;
+/** A push to a pull request you review (plan RS4), until you open its session. */
+export type PushEntry = { card: { id: string; kind: "push" }; since: number | null; push: WaitingPush };
+
+/** A reviewer's comment on a pull request of your own (plan YP8), until you open it. */
+export type CommentEntry = { card: { id: string; kind: "comment" }; since: number | null; comment: NewComment };
+
+/** One thing that waits on you: `card` says which and of what kind, `since` when it began to wait, if that is known. */
+export type Entry = Waiting | DevOpsEntry;
+
+/** One that comes from Azure DevOps, and not from a session. */
+export type DevOpsEntry = MentionEntry | BuildEntry | PushEntry | CommentEntry;
 
 /** How an ask left the queue: answered, allowed or trusted, denied, cancelled by its session, or left with it. */
 export type Outcome = "answered" | "approved" | "denied" | "dismissed" | "expired";
@@ -82,7 +92,12 @@ export const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1
 const line = (s: string) => cut(s.replace(/\s+/g, " "), 60);
 
 /** What each kind's words are made from. */
-type Subject = { [K in Ask["kind"]]: Extract<Ask, { kind: K }> } & { mention: Discussion; build: ExplainedBuild };
+type Subject = { [K in Ask["kind"]]: Extract<Ask, { kind: K }> } & {
+  mention: Discussion;
+  build: ExplainedBuild;
+  push: WaitingPush;
+  comment: NewComment;
+};
 
 /** Every kind of entry, and its words. */
 const WORDS: { [K in keyof Subject]: (of: Subject[K]) => Words } = {
@@ -144,6 +159,20 @@ const WORDS: { [K in keyof Subject]: (of: Subject[K]) => Words } = {
     title: `The build on ${cut(build.branch, 60)} failed`,
     body: build.step && "name" in build.step ? `${build.pipeline}: ${build.step.name}` : build.pipeline,
   }),
+  push: ({ name, push }) => ({
+    kind: "Push",
+    row: push.by === null ? pushSentence(push) : `${push.by}: ${pushWords(push)}`,
+    menu: pushWords(push),
+    title: `Push ${push.iteration} to ${name}`,
+    body: pushWords(push),
+  }),
+  comment: ({ author, pull, text }) => ({
+    kind: "Comment",
+    row: `${author}: ${text}`,
+    menu: `${author}: ${line(text)}`,
+    title: `${author} commented on !${pull}`,
+    body: cut(text, 200),
+  }),
 };
 
 const wordsFor = <K extends keyof Subject>(kind: K, of: Subject[K]): Words => WORDS[kind](of);
@@ -152,14 +181,22 @@ const wordsFor = <K extends keyof Subject>(kind: K, of: Subject[K]): Words => WO
 export function wordsOf(entry: Entry): Words {
   if ("mention" in entry) return wordsFor("mention", entry.mention);
   if ("build" in entry) return wordsFor("build", entry.build);
+  if ("push" in entry) return wordsFor("push", entry.push);
+  if ("comment" in entry) return wordsFor("comment", entry.comment);
   return wordsFor(entry.card.kind, entry.card);
 }
 
-/** What an entry from Azure DevOps is about: its work item or its branch. */
-export const itemOf = (entry: MentionEntry | BuildEntry): string =>
-  "mention" in entry ? `#${entry.mention.id}` : entry.build.branch;
+/** What an entry from Azure DevOps is about: its work item, its branch, its review, or its place in a pull request. */
+export function itemOf(entry: DevOpsEntry): string {
+  if ("mention" in entry) return `#${entry.mention.id}`;
+  if ("build" in entry) return entry.build.branch;
+  if ("push" in entry) return entry.push.name;
+  const { pull, path, line } = entry.comment;
+  if (path === null) return `!${pull}`;
+  return `!${pull} ${line === null ? path : `${path.slice(path.lastIndexOf("/") + 1)}:${line}`}`;
+}
 
-/** What an entry is about, as its row says it: the session it waits in, its work item or its branch. */
+/** What an entry is about, as its row says it: the session it waits in, or what it names in Azure DevOps. */
 export const aboutOf = (entry: Entry, sessionName: (sessionId: string) => string): string =>
   "sessionId" in entry ? sessionName(entry.sessionId) : itemOf(entry);
 
@@ -224,6 +261,27 @@ export const asksYou = <S extends Parameters<typeof waitsForReply>[0] & { starte
 
 /** A push to the pull request a review session is for, which waits for you to open the session. */
 export type WaitingPush = { sessionId: string; name: string; push: ReviewPush };
+
+/** A time Azure DevOps gives, in ms since the epoch; null when it gives none. */
+function timeOf(iso: string | null): number | null {
+  const at = Date.parse(iso ?? "");
+  return Number.isNaN(at) ? null : at;
+}
+
+export const pushEntry = (push: WaitingPush): PushEntry => ({
+  card: { id: `push:${push.sessionId}/${push.push.iteration}`, kind: "push" },
+  since: timeOf(push.push.at),
+  push,
+});
+
+export const commentEntry = (c: NewComment): CommentEntry => ({
+  card: { id: `comment:${c.organization}/${c.repositoryId}/${c.pull}/${c.thread}.${c.comment}`, kind: "comment" },
+  since: timeOf(c.published),
+  comment: c,
+});
+
+/** `pushWords` where they stand alone: "Push 3 answers 2 of 4 threads". */
+export const pushSentence = (push: ReviewPush): string => pushWords(push).replace(/^p/, "P");
 
 /** What a push that waits for you did: "push 3 answers 2 of 4 threads". */
 export function pushWords({ iteration, answered, threads }: ReviewPush): string {

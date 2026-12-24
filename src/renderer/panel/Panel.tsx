@@ -2,12 +2,12 @@ import type { Discussion, ExplainedBuild, NewComment } from "@moonvane/azure-dev
 import type { CardAnswer } from "@moonvane/core/protocol";
 import { useRef, useState } from "react";
 import {
-  type BuildEntry,
   buildEntry,
+  commentEntry,
+  type DevOpsEntry,
   itemOf,
-  type MentionEntry,
   mentionEntry,
-  pushWords,
+  pushEntry,
   quickSurfaceReply,
   type Waiting,
   type WaitingPush,
@@ -40,26 +40,7 @@ function footSummary(hasCard: boolean, waiting: number, { pushes, mentions, buil
   return words.length > 0 ? `${new Intl.ListFormat("en-GB").format(words)} waiting` : "";
 }
 
-function PanelPushes({ pushes, onOpen }: { pushes: readonly WaitingPush[]; onOpen: (sessionId: string) => void }) {
-  if (pushes.length === 0) return null;
-  return (
-    <section className="kd-panel-comments" aria-label="Your reviews">
-      <h2 className="kd-panel-caps">Your reviews</h2>
-      {pushes.map((p) => (
-        <button key={p.sessionId} type="button" className="kd-panel-comment" onClick={() => onOpen(p.sessionId)}>
-          <span className="kd-panel-comment-meta">{p.name}</span>
-          <span className="kd-panel-comment-text">{pushWords(p.push)}</span>
-        </button>
-      ))}
-    </section>
-  );
-}
-
-function PanelEntries(props: {
-  title: string;
-  entries: readonly (MentionEntry | BuildEntry)[];
-  onOpen: (id: string) => void;
-}) {
+function PanelEntries(props: { title: string; entries: readonly DevOpsEntry[]; onOpen: (id: string) => void }) {
   const { title, entries, onOpen } = props;
   if (entries.length === 0) return null;
   return (
@@ -69,29 +50,6 @@ function PanelEntries(props: {
         <button key={e.card.id} type="button" className="kd-panel-comment" onClick={() => onOpen(e.card.id)}>
           <span className="kd-panel-comment-meta">{itemOf(e)}</span>
           <span className="kd-panel-comment-text">{wordsOf(e).row}</span>
-        </button>
-      ))}
-    </section>
-  );
-}
-
-function PanelComments({ comments, onOpen }: { comments: readonly NewComment[]; onOpen: () => void }) {
-  if (comments.length === 0) return null;
-  return (
-    <section className="kd-panel-comments" aria-label="Your pull requests">
-      <h2 className="kd-panel-caps">Your pull requests</h2>
-      {comments.map((c) => (
-        <button
-          key={`${c.organization}/${c.repositoryId}/${c.pull}/${c.thread}/${c.comment}`}
-          type="button"
-          className="kd-panel-comment"
-          onClick={onOpen}
-        >
-          <span className="kd-panel-comment-meta">
-            !{c.pull} · {c.author}
-            {c.path ? ` · ${c.path}${c.line !== null ? `:${c.line}` : ""}` : ""}
-          </span>
-          <span className="kd-panel-comment-text">{c.text}</span>
         </button>
       ))}
     </section>
@@ -204,10 +162,10 @@ export function Panel(props: {
         once={once}
         onOpen={onOpen}
       />
-      <PanelPushes pushes={pushes} onOpen={onOpen} />
       <PanelEntries title="Mentions" entries={mentions.map(mentionEntry)} onOpen={onOpen} />
       <PanelEntries title="Failed builds" entries={builds.map(buildEntry)} onOpen={onOpen} />
-      <PanelComments comments={comments} onOpen={() => onOpen(null)} />
+      <PanelEntries title="Your reviews" entries={pushes.map(pushEntry)} onOpen={onOpen} />
+      <PanelEntries title="Your pull requests" entries={comments.map(commentEntry)} onOpen={onOpen} />
       {problem && (
         <p className="kd-panel-note" role="alert">
           {problem}

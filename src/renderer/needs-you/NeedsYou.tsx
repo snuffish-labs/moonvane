@@ -5,11 +5,13 @@ import {
   type AskedInChat,
   aboutOf,
   buildEntry,
+  commentEntry,
   type Entry,
   type MentionEntry,
   mentionEntry,
   type PastAsk,
-  pushWords,
+  pushEntry,
+  pushSentence,
   quickSurfaceReply,
   type SurfaceAsk,
   summaryOf,
@@ -33,9 +35,9 @@ import { ageOf } from "../window/sessions.js";
 import { Asked, type AskedEntry, askedEntry } from "./Asked.js";
 import { BuildView, fixable, logUrl } from "./Build.js";
 import { Earlier } from "./Earlier.js";
-import { MentionView } from "./Mention.js";
 import type { QueueAnswer } from "./outbox.js";
 import { Quiet, type QuietDecisions } from "./Quiet.js";
+import { SaidView } from "./Said.js";
 
 /** The order note beside "Needs you", matching Settings › Needs you & alerts › Order. */
 const ORDER_LABEL: Record<QueueOrder, string> = {
@@ -43,11 +45,7 @@ const ORDER_LABEL: Record<QueueOrder, string> = {
   oldest: "oldest first",
 };
 
-/** Where a comment is: its file and line, its file, or the whole pull request. */
-const placeOf = (c: NewComment) =>
-  c.path === null ? "" : c.line ? `${c.path.slice(c.path.lastIndexOf("/") + 1)}:${c.line}` : c.path;
-
-/** What Needs you walks through: what waits on you, then what Claude asked in the chats. */
+/** What Needs you walks through: what waits on you, and what Claude asked in the chats. */
 export type Listed = Entry | AskedEntry;
 const isAsked = (item: Listed): item is AskedEntry => "asked" in item;
 type Kind = Listed["card"]["kind"];
@@ -57,11 +55,15 @@ export const entriesOf = (
   mentions: readonly Discussion[],
   builds: readonly ExplainedBuild[],
   asked: readonly AskedInChat[],
+  pushes: readonly WaitingPush[],
+  comments: readonly NewComment[],
 ): readonly Listed[] => [
   ...waiting,
   ...mentions.map(mentionEntry),
   ...builds.map(buildEntry),
   ...asked.map(askedEntry),
+  ...pushes.map(pushEntry),
+  ...comments.map(commentEntry),
 ];
 
 function matchSurfacePickKey(e: KeyboardEvent, surface: SurfaceAsk): string | null {
@@ -195,42 +197,53 @@ function OpenAskBody({
   );
 }
 
-/** The open card, by what it is; `skip` is null with nothing to skip to. */
+/** What an entry's way out of Needs you is called, and its key. */
+function wayOf(item: Entry): { label: string; keys: string } {
+  if ("build" in item) return { label: "Open the log", keys: "O" };
+  if ("mention" in item) return { label: "Open the item", keys: "↵" };
+  if ("push" in item) return { label: "Open the review", keys: "↵" };
+  return { label: "comment" in item ? "Open the pull request" : "Show session", keys: "↵" };
+}
+
+/** The open entry, by what it is; `skip` is null with nothing to skip to. */
 function OpenBody(props: {
   item: Entry;
   covered: boolean;
   mac: boolean;
   skip: (() => void) | null;
   answer: (item: Waiting, answer: QueueAnswer) => void;
-  onOpenItem: (mention: Discussion) => void;
+  /** Goes where the entry is answered. */
+  goTo: (item: Entry) => void;
   onNotNow: (item: MentionEntry) => void;
   onFix: (build: ExplainedBuild, step: FailedStep) => void;
   onShowSession: (sessionId: string) => void;
   onHandOff: (sessionId: string) => void;
 }) {
-  const { item, skip, onOpenItem, onNotNow, onFix, ...rest } = props;
+  const { item, skip, goTo, onNotNow, onFix, ...rest } = props;
   if ("build" in item)
     return (
       <BuildView key={item.card.id} build={item.build} keys={!rest.covered} mac={rest.mac} onFix={onFix} skip={skip} />
     );
-  if ("mention" in item)
-    return (
-      <MentionView
-        mention={item.mention}
-        onOpen={() => onOpenItem(item.mention)}
-        onNotNow={() => onNotNow(item)}
-        skip={skip}
-      />
-    );
-  return <OpenAskBody item={item} skip={skip} {...rest} />;
+  if ("sessionId" in item) return <OpenAskBody item={item} skip={skip} {...rest} />;
+  const said = { way: wayOf(item).label, onOpen: () => goTo(item), skip };
+  if ("mention" in item) {
+    const { title, comment } = item.mention;
+    return <SaidView note={title} said={comment.text} {...said} onNotNow={() => onNotNow(item)} />;
+  }
+  if ("comment" in item) {
+    const { author, title, text } = item.comment;
+    return <SaidView note={`${author} on ${title}`} said={text} {...said} />;
+  }
+  const { push } = item.push;
+  return <SaidView note={push.by && `Pushed by ${push.by}`} said={pushSentence(push)} {...said} />;
 }
 
-/** Needs you's keys while a mention is open: it is answered in Azure DevOps. */
-const MENTION_LEGEND: [string[], string][] = [
+/** Needs you's keys while an entry that is answered elsewhere is open; a mention can be set aside. */
+const saidLegend = (item: Entry): [string[], string][] => [
   [["J", "K"], "move"],
   [["S"], "skip"],
-  [["X"], "not now"],
-  [["↵"], "open the item"],
+  ...("mention" in item ? [[["X"], "not now"] satisfies [string[], string]] : []),
+  [["↵"], wayOf(item).label.toLowerCase()],
 ];
 
 /** Needs you's keys while a failed build is open. */
@@ -272,7 +285,7 @@ function legendFor(item: Listed | undefined, mac: boolean): [string[], string][]
   if (item && "build" in item) return buildLegend(item.build, mac);
   if (item && isAsked(item)) return ASKED_LEGEND;
   if (item?.card.kind === "proposal") return proposalLegend(mac);
-  if (item && "mention" in item) return MENTION_LEGEND;
+  if (item && !("sessionId" in item)) return saidLegend(item);
   // With no card open there is nothing to accept (board CO-needs-quiet).
   if (!item) return legendOf(mac);
   const keys =
@@ -303,6 +316,8 @@ const CHIP: Record<Kind | PastAsk["kind"], Filter> = {
   surface: "screens",
   mention: "devops",
   build: "devops",
+  push: "devops",
+  comment: "devops",
   asked: "questions",
 };
 
@@ -394,9 +409,9 @@ interface NeedsYouProps {
   /** The chip picked; the window holds it so that ⌘J walks the cards the view shows. */
   filter: Filter;
   onFilter: (filter: Filter) => void;
-  /** Pushes to the pull requests you review, listed below the cards until you open their sessions. */
+  /** Pushes to the pull requests you review, under a heading of their own until you open their sessions. */
   pushes: readonly WaitingPush[];
-  /** New reviewer comments on your own pull requests (plan M6, YP8), listed below the cards until you open the PR. */
+  /** New reviewer comments on your own pull requests (plan M6, YP8), last, until you open the pull request. */
   comments: readonly NewComment[];
   /** Opens a comment's pull request in the author view, on its thread. */
   onOpenComment: (comment: NewComment) => void;
@@ -404,12 +419,6 @@ interface NeedsYouProps {
   earlier: readonly PastAsk[];
   /** Opens an earlier ask's Claude Code session. */
   onReopen: (claudeSession: string) => void;
-}
-
-/** What the card's way out of Needs you is called, and its key. */
-function wayOf(item: Entry): { label: string; keys: string } {
-  if ("build" in item) return { label: "Open the log", keys: "O" };
-  return { label: "mention" in item ? "Open the item" : "Show session", keys: "↵" };
 }
 
 /** The card `by` places after (1) or before (-1) the shown one, wrapping when `wrap` is set. */
@@ -461,20 +470,23 @@ export function NeedsYou(props: NeedsYouProps) {
     earlier,
     onReopen,
   } = props;
-  const waited = (item: Entry) => ageOf(Math.max(0, now - item.since));
+  const waited = ({ since }: Entry) => (since === null ? "—" : ageOf(Math.max(0, now - since)));
   const about = (item: Entry) => aboutOf(item, sessionName);
   const goTo = useCallback(
     (item: Listed) => {
       if ("build" in item) window.open(logUrl(item.build), "_blank", "noopener");
       else if ("mention" in item) onOpenItem(item.mention);
+      else if ("comment" in item) onOpenComment(item.comment);
       else if (isAsked(item)) onAnswerInChat(item.asked.sessionId);
-      else onShowSession(item.sessionId);
+      else onShowSession("push" in item ? item.push.sessionId : item.sessionId);
     },
-    [onOpenItem, onAnswerInChat, onShowSession],
+    [onOpenItem, onOpenComment, onAnswerInChat, onShowSession],
   );
-  const entries = useMemo(() => entriesOf(queue, mentions, builds, asked), [queue, mentions, builds, asked]);
+  const entries = useMemo(
+    () => entriesOf(queue, mentions, builds, asked, pushes, comments),
+    [queue, mentions, builds, asked, pushes, comments],
+  );
   const shown = useMemo(() => filtered(entries, filter), [entries, filter]);
-  const cards = shown.filter((item): item is Entry => !isAsked(item));
   const section = useRef<HTMLElement>(null);
   const current = shownCard(shown, open);
   // J, K and S open a card in place without moving focus, so nothing else would bring it into sight.
@@ -517,7 +529,7 @@ export function NeedsYou(props: NeedsYouProps) {
         if (newest !== undefined) undo(newest);
       },
     };
-    // ↵ opens the open card's session, or a mention's item; on a button, a field or an option, Enter stays theirs.
+    // ↵ goes where the open card is answered; on a button, a field or an option, Enter stays theirs.
     if (current) keys["build" in current ? "o" : "Enter"] = () => goTo(current);
     const [quiet] = decided;
     if (!current && quiet) keys.Enter = () => onLook(quiet.sessionId);
@@ -549,7 +561,77 @@ export function NeedsYou(props: NeedsYouProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [shown, current, after, newest, onOpen, undo, covered, goTo, setAside, decided, onLook]);
-  const nothing = entries.length + sending.length + pushes.length + comments.length === 0;
+  const openCard = (item: Entry) => (
+    <ContextMenu
+      key={item.card.id}
+      className="kd-needs-menu"
+      top={{ kind: "none", label: `${wordsOf(item).kind} · ${about(item)}` }}
+      groups={[
+        [
+          { ...("build" in item ? wayOf(item) : { label: "Open", keys: "↵" }), onSelect: () => goTo(item) },
+          ...(shown.length > 1 ? [{ label: "Skip", keys: "S", onSelect: skip }] : []),
+        ],
+      ]}
+    >
+      <div id={`kd-needs-${item.card.id}`} className="kd-needs-open" tabIndex={-1} data-view-focus>
+        <p className="kd-needs-card-head">
+          <StatusRing state="waiting" size={12} />
+          <span className="kd-needs-kind">
+            {wordsOf(item).kind} · {about(item)}
+          </span>
+          <span className="kd-needs-age">{waited(item)}</span>
+        </p>
+        <OpenBody
+          item={item}
+          covered={covered}
+          mac={mac}
+          skip={shown.length > 1 ? skip : null}
+          answer={answer}
+          goTo={goTo}
+          onNotNow={setAside}
+          onFix={onFix}
+          onShowSession={onShowSession}
+          onHandOff={onHandOff}
+        />
+      </div>
+    </ContextMenu>
+  );
+  const foldedRow = (item: Entry) => (
+    <ContextMenu
+      key={item.card.id}
+      className="kd-needs-menu"
+      top={{ kind: "none", label: `${wordsOf(item).kind} · ${about(item)}` }}
+      groups={[
+        [
+          { label: "Open", onSelect: () => onOpen(item.card.id) },
+          { label: wayOf(item).label, onSelect: () => goTo(item) },
+        ],
+      ]}
+    >
+      <button type="button" className="kd-needs-row" onClick={() => onOpen(item.card.id)}>
+        <StatusRing state="waiting" size={12} />
+        <span className="kd-needs-kind">{wordsOf(item).kind}</span>
+        <span className="kd-needs-row-text">{wordsOf(item).row}</span>
+        <span className="kd-needs-row-session">
+          {about(item)} · {waited(item)}
+        </span>
+      </button>
+    </ContextMenu>
+  );
+  /** The entries of `these` kinds: the open one as its card, the rest folded to a row. */
+  const rows = (these: (item: Entry) => boolean) =>
+    shown.map((item) => {
+      if (isAsked(item) || !these(item)) return null;
+      return item === current ? openCard(item) : foldedRow(item);
+    });
+  const under = (title: string, these: (item: Entry) => boolean) =>
+    shown.some((item) => !isAsked(item) && these(item)) && (
+      <section className="kd-needs-pulls" aria-label={title}>
+        <h2 className="kd-needs-pulls-title">{title}</h2>
+        {rows(these)}
+      </section>
+    );
+  const nothing = entries.length + sending.length === 0;
   return (
     <section ref={section} className="kd-needs" aria-labelledby="kd-needs-title">
       <header className="kd-needs-head">
@@ -619,67 +701,7 @@ export function NeedsYou(props: NeedsYouProps) {
       {entries.length > 0 && shown.length === 0 && (
         <p className="kd-needs-empty">Nothing here. {entries.length} waiting under All.</p>
       )}
-      {cards.map((item) =>
-        item === current ? (
-          <ContextMenu
-            key={item.card.id}
-            className="kd-needs-menu"
-            top={{ kind: "none", label: `${wordsOf(item).kind} · ${about(item)}` }}
-            groups={[
-              [
-                { ...("build" in item ? wayOf(item) : { label: "Open", keys: "↵" }), onSelect: () => goTo(item) },
-                ...(shown.length > 1 ? [{ label: "Skip", keys: "S", onSelect: skip }] : []),
-              ],
-            ]}
-          >
-            <div id={`kd-needs-${item.card.id}`} className="kd-needs-open" tabIndex={-1} data-view-focus>
-              <p className="kd-needs-card-head">
-                <StatusRing state="waiting" size={12} />
-                <span className="kd-needs-kind">
-                  {wordsOf(item).kind} · {about(item)}
-                </span>
-                <span className="kd-needs-age">{waited(item)}</span>
-              </p>
-              <OpenBody
-                item={item}
-                covered={covered}
-                mac={mac}
-                skip={shown.length > 1 ? skip : null}
-                answer={answer}
-                onOpenItem={onOpenItem}
-                onNotNow={setAside}
-                onFix={onFix}
-                onShowSession={onShowSession}
-                onHandOff={onHandOff}
-              />
-            </div>
-          </ContextMenu>
-        ) : (
-          <ContextMenu
-            key={item.card.id}
-            className="kd-needs-menu"
-            top={{ kind: "none", label: `${wordsOf(item).kind} · ${about(item)}` }}
-            groups={[
-              [
-                { label: "Open", onSelect: () => onOpen(item.card.id) },
-                {
-                  label: wayOf(item).label,
-                  onSelect: () => goTo(item),
-                },
-              ],
-            ]}
-          >
-            <button type="button" className="kd-needs-row" onClick={() => onOpen(item.card.id)}>
-              <StatusRing state="waiting" size={12} />
-              <span className="kd-needs-kind">{wordsOf(item).kind}</span>
-              <span className="kd-needs-row-text">{wordsOf(item).row}</span>
-              <span className="kd-needs-row-session">
-                {about(item)} · {waited(item)}
-              </span>
-            </button>
-          </ContextMenu>
-        ),
-      )}
+      {rows((item) => !("push" in item || "comment" in item))}
       {buildsTrouble && <p className="kd-needs-empty">Some failed builds may be missing. {buildsTrouble}</p>}
       <Asked
         entries={shown.filter(isAsked)}
@@ -690,39 +712,8 @@ export function NeedsYou(props: NeedsYouProps) {
         onAnswer={onAnswerInChat}
         skip={shown.length > 1 ? skip : null}
       />
-      {pushes.length > 0 && (
-        <section className="kd-needs-pulls" aria-label="Your reviews">
-          <h2 className="kd-needs-pulls-title">Your reviews</h2>
-          {pushes.map((p) => (
-            <button key={p.sessionId} type="button" className="kd-needs-row" onClick={() => onShowSession(p.sessionId)}>
-              <span className="kd-needs-kind">Push</span>
-              <span className="kd-needs-row-text">{p.name}</span>
-              <span className="kd-needs-row-session">{pushWords(p.push)}</span>
-            </button>
-          ))}
-        </section>
-      )}
-      {comments.length > 0 && (
-        <section className="kd-needs-pulls" aria-label="Your pull requests">
-          <h2 className="kd-needs-pulls-title">Your pull requests</h2>
-          {comments.map((c) => (
-            <button
-              key={`${c.organization}/${c.repositoryId}/${c.pull}/${c.thread}/${c.published}`}
-              type="button"
-              className="kd-needs-row"
-              onClick={() => onOpenComment(c)}
-            >
-              <span className="kd-needs-kind">Comment</span>
-              <span className="kd-needs-row-text">
-                {c.author}: {c.text}
-              </span>
-              <span className="kd-needs-row-session">
-                !{c.pull} {placeOf(c)} · {c.published ? ageOf(Math.max(0, now - Date.parse(c.published))) : "—"}
-              </span>
-            </button>
-          ))}
-        </section>
-      )}
+      {under("Your reviews", (item) => "push" in item)}
+      {under("Your pull requests", (item) => "comment" in item)}
       <Quiet rows={decided} sessionName={sessionName} now={now} onLook={onLook} />
       {shown.length + decided.length > 0 && (
         <p className="kd-needs-legend">
