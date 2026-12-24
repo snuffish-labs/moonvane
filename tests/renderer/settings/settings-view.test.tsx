@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OptOut } from "../../../src/renderer/settings/Accounts.js";
 import { SettingsView } from "../../../src/renderer/settings/SettingsView.js";
-import type { Project, SettingsSnapshot } from "../../../src/shared/ipc.js";
+import type { PhoneBridge, Project, SettingsSnapshot } from "../../../src/shared/ipc.js";
 import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS } from "../../../src/shared/settings.js";
 
@@ -28,6 +28,15 @@ const noOptOut: OptOut = {
   clearRepoCheckout: vi.fn(async (_key: string) => undefined),
 };
 
+const noPhone: PhoneBridge = {
+  onChange: () => () => undefined,
+  look: async () => undefined,
+  offer: async () => undefined,
+  withdraw: async () => undefined,
+  remove: async () => undefined,
+  openTailscale: async () => undefined,
+};
+
 function view(
   onChange = vi.fn(async () => undefined),
   settings = snapshot,
@@ -49,6 +58,7 @@ function view(
       onAction={onAction}
       accounts={<p>The Azure DevOps sign-in</p>}
       optOut={optOut}
+      phone={noPhone}
       projects={projects}
       onSetProject={onSetProject}
       onAbout={onAbout}
@@ -75,6 +85,7 @@ describe("the Settings window", () => {
         onAction={vi.fn(async () => undefined)}
         accounts={null}
         optOut={noOptOut}
+        phone={noPhone}
         projects={[]}
         onSetProject={vi.fn(async () => undefined)}
         onAbout={onAbout}
@@ -93,6 +104,7 @@ describe("the Settings window", () => {
       "Sessions",
       "Needs you & alerts",
       "Permissions",
+      "Phone",
       "Accounts",
       "Projects",
       "Keyboard",
@@ -693,6 +705,7 @@ describe("the Settings window", () => {
         onAction={vi.fn(async () => undefined)}
         accounts={null}
         optOut={noOptOut}
+        phone={noPhone}
         projects={[]}
         onSetProject={vi.fn(async () => undefined)}
         onAbout={vi.fn(async () => undefined)}

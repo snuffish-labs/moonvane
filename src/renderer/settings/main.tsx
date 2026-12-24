@@ -47,6 +47,7 @@ function App() {
           follow={bridge().settings.follow}
         />
       }
+      phone={bridge().settings.phone}
       projects={projects}
       onSetProject={(path, key, value) => bridge().settings.setProject(path, key, value).then(setProjects)}
       onAbout={() => bridge().settings.about()}

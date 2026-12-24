@@ -1,0 +1,5 @@
+{
+  "name": "MoonVane",
+  "display": "standalone",
+  "icons": [{ "src": "/phone-icon.png", "sizes": "180x180", "type": "image/png" }]
+}

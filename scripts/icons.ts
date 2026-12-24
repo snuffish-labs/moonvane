@@ -79,6 +79,9 @@ try {
   writeFileSync(new URL("icon.svg", out), appIcon(mocha));
   writeFileSync(new URL("icon-latte.svg", out), appIcon(latte));
   writeFileSync(new URL("icon.png", out), await render(appIcon(mocha), 1024));
+  // iOS cuts its own corners, so the Home Screen icon is the body alone, edge to edge.
+  const home = appIcon(mocha).replace('viewBox="0 0 1024 1024"', 'viewBox="156 156 712 712"');
+  writeFileSync(new URL("../src/renderer/public/phone-icon.png", import.meta.url), await render(home, 180));
   writeFileSync(new URL("icon-latte.png", out), await render(appIcon(latte), 1024));
   const entries = [];
   for (const [type, size] of Object.entries(ICNS_TYPES))

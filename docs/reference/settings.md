@@ -95,6 +95,7 @@ Settings › Vim's Leader key, Command line and Hint key rows, and Your key map,
 | --- | --- | --- | --- |
 | `trustedFolders` | folder path to the fingerprint of its project settings | `{}` | Folders trusted for good from the trust card ([decision 0011](../decisions/0011-remembered-trust.md)). A session skips the card while the fingerprint matches, also in a worktree MoonVane made of the folder ([decision 0072](../decisions/0072-worktrees-for-a-coordinators-sessions.md)). The window can only forget one (`forgetFolder`). |
 | `readCode` | `true`, `false` | `true` | Claude reads the code of pull requests that wait on you, in MoonVane's own clone. |
+| `phone` | `true`, `false` | `false` | Phones you paired reach MoonVane over Tailscale ([decision 1651](../decisions/1651-the-phone-page-comes-from-moonvane-over-tailscale.md)). While it is off, MoonVane opens no port and has no address there. |
 | `readDiscussions` | `true`, `false` | `true` | A session started from a work item gets the discussion under it. |
 | `followPulls` | `true`, `false` | `true` | A session started from a work item offers to link its pull request and move its tasks, when the pull request opens and when it is merged. |
 | `neverRead` | `organization/repository id` to the repository's name | `{}` | Azure DevOps repositories Claude never reads. The window takes one off with `readAgain`. |

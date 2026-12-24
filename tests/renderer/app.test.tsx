@@ -120,6 +120,9 @@ async function open(data: Partial<BridgeData>, changes: Changes = {}) {
     Object.assign(bridge, { [name]: typeof change === "function" ? change : { ...(known as object), ...change } });
   }
   document.body.innerHTML = '<div id="root"></div>';
+  // A test can end while a view's code is still being read. A reset in the middle of that can leave the next read of it
+  // waiting forever.
+  await vi.dynamicImportSettled();
   vi.resetModules();
   await act(async () => void (await import("../../src/renderer/main.js")));
   /** Main lists `now` from here on, each session in a row of its own. */

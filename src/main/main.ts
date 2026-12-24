@@ -103,6 +103,10 @@ import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
 import { Entries } from "./needs-you/entries.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
+import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
+import { Phones } from "./phone/phones.js";
+import { servePhone } from "./phone/serve-phone.js";
+import { Tailscale } from "./phone/tailscale.js";
 import { PlanDrafts } from "./plans/drafts.js";
 import { Plans } from "./plans/plans.js";
 import { SavedPlans } from "./plans/saved-plans.js";
@@ -1201,7 +1205,8 @@ const quitSequence = new QuitSequence({
     return Promise.allSettled([...stops, readOnlyHosts.dispose(), worktrees.stop()]).then(() => undefined);
   },
   disposePool: () => sessionPool?.dispose(),
-  flushStores: () => Promise.allSettled([workspaceStore.flushed(), settingsStore.flushed()]).then(() => undefined),
+  flushStores: () =>
+    Promise.allSettled([workspaceStore.flushed(), settingsStore.flushed(), phoneLink.quit()]).then(() => undefined),
   flushLogs: () => Promise.allSettled([...sessionLogs.values()].map((l) => l.flushed())).then(() => undefined),
   // On the next turn, not in a microtask: Electron ignores a quit until its current quit event handling returns.
   retriggerQuit: () => setImmediate(() => app.quit()),
@@ -1292,6 +1297,7 @@ const settingsStore = new MainSettings({
     keptItems: (kept) => win?.webContents.send("work:kept-changed", kept),
     repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
     followPulls: () => void follows.look(devOps.state(), true),
+    phone: (on) => void phoneLink.turn(on),
     limits: () => limits.look(),
   },
   onSettingsChanged: () => {
@@ -1311,6 +1317,17 @@ const settingsStore = new MainSettings({
   openPath: (file) => shell.openPath(file),
   listHistory,
   worktrees,
+});
+
+/** The phones paired with MoonVane (decision 1651). */
+const phones = new Phones(join(app.getPath("userData"), "phones.json"), () => phoneLink.tell());
+const phoneLink = new PhoneLink({
+  phones,
+  tailscale: new Tailscale(),
+  webDist: join(root, "dist", "renderer"),
+  port: PHONE_PORT,
+  onChange: (state) => settingsWin?.webContents.send("phone:changed", state),
+  onError: (what, err) => log.error(what, err),
 });
 
 const openSettings = (find?: string): void => windows.openSettings(find);
@@ -1448,6 +1465,7 @@ app.whenReady().then(async () => {
     fromSettings,
     claudeAccount,
   });
+  servePhone({ ipcMain: ipc, fromSettings, link: phoneLink, openExternal: (url) => shell.openExternal(url) });
   setMenu();
   servePage(join(root, "dist", "renderer"));
   const argv = process.argv.slice(app.isPackaged ? 1 : 2);
@@ -1458,6 +1476,13 @@ app.whenReady().then(async () => {
     await Promise.all([
       settingsStore.loadSettings(),
       settingsStore.followKeyMap(),
+      phones.load().catch((err: unknown) => {
+        const id = log.error("reading phones.json", err);
+        reportError(
+          "MoonVane can't read your paired phones",
+          withErrorId(`Pair them again in Settings › Phone. ${err instanceof Error ? err.message : String(err)}`, id),
+        );
+      }),
       claudeAccount.load(),
       plans.load().catch((err: unknown) => {
         const id = log.error("reading plans.json", err);
@@ -1474,6 +1499,10 @@ app.whenReady().then(async () => {
         );
       }),
     ]);
+    // Tailscale answering slowly, or not at all, is no reason to keep the window from opening.
+    phoneLink
+      .start(settingsStore.current.phone)
+      .catch((err: unknown) => log.error("taking back the phone's address", err));
     loadCoordinators();
     void devOps.start();
     const all = sessionsFor(host, vcPassThrough(argv));

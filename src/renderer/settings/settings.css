@@ -201,6 +201,17 @@ body {
 .kd-settings-row + .kd-settings-row {
   border-top: var(--rule) solid var(--line);
 }
+.kd-settings-row > .kd-ring {
+  flex: none;
+}
+/* A code to scan is dark on light whatever the theme, and large enough to read from a hand away. */
+.kd-settings-qr {
+  flex: none;
+  width: calc(var(--space-8) * 4.5);
+  border-radius: var(--radius-1);
+  background: white;
+  fill: black;
+}
 .kd-settings-text {
   display: flex;
   flex: 1;

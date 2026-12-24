@@ -510,6 +510,14 @@ export function installBridge(data: BridgeData): void {
       projects: async () => [],
       setProject: refused,
       claude: { account: refused, setToken: refused, clearToken: refused },
+      phone: {
+        onChange: off,
+        look: refused,
+        offer: refused,
+        withdraw: refused,
+        remove: refused,
+        openTailscale: refused,
+      },
       devOps: { account: refused, signIn: refused, signOut: refused, teams: refused },
     },
     sprint: {

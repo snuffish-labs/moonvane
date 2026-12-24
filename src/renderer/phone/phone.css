@@ -1,0 +1,76 @@
+/* The phone's page (DESIGN.md, "On a phone"). */
+
+/* 16px where the window has 13px: every step of the type scale follows, and iOS doesn't zoom in on a field. */
+html {
+  font-size: 123.077%;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--surface);
+  color: var(--fg);
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kp {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+/* The form is there for the keyboard's Go; its parts are laid out by the page. */
+.kp-form {
+  display: contents;
+}
+.kp-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+.kp h1 {
+  margin: 0;
+  font-size: var(--text-2xl);
+  line-height: var(--leading-2xl);
+}
+.kp p {
+  margin: 0;
+  line-height: var(--leading-read);
+}
+.kp .kp-note {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.kp .kp-problem {
+  color: var(--error);
+}
+.kp-field {
+  box-sizing: border-box;
+  width: 100%;
+  height: 48px;
+  padding: 0 var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--fg);
+  font: var(--text-base) var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+}
+.kp-foot {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--rule) solid var(--line);
+}
+.kp-foot .kd-button {
+  flex: 1;
+  justify-content: center;
+  height: 48px;
+  font-size: var(--text-base);
+}

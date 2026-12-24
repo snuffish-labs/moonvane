@@ -86,6 +86,7 @@ export interface MainSettingsDeps {
     sprintLooks: (looks: Settings["sprintLooks"]) => void;
     keptItems: (kept: Settings["keptItems"]) => void;
     followPulls: () => void;
+    phone: (on: boolean) => void;
     limits: () => void;
   };
   onSettingsChanged: () => void;
@@ -319,6 +320,7 @@ export class MainSettings {
     if ("team" in change) this.deps.notifyMain.team(this.settings.team);
     if (Object.keys(change).some((key) => key.startsWith("coordinator"))) this.deps.notifyMain.limits();
     if ("followPulls" in change) this.deps.notifyMain.followPulls();
+    if ("phone" in change) this.deps.notifyMain.phone(this.settings.phone);
     if ("sprintLooks" in change) this.deps.notifyMain.sprintLooks(this.settings.sprintLooks);
     if ("keptItems" in change) this.deps.notifyMain.keptItems(this.settings.keptItems);
     if ("repoCheckouts" in change) this.deps.notifyMain.repoCheckouts(this.settings.repoCheckouts);

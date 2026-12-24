@@ -1,0 +1,161 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { request } from "node:http";
+import { createServer, type Server } from "node:https";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import axe from "axe-core";
+import { type Browser, chromium, type Page } from "playwright-core";
+import { preview } from "vite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PhoneDoor } from "../../src/main/phone/phone-door.js";
+import { Phones } from "../../src/main/phone/phones.js";
+import type { PhoneState } from "../../src/shared/phone.js";
+import { settingsStubWith } from "./settings-bridge.js";
+import { sideBySide } from "./side-by-side.js";
+
+/** The phone's part of `npm run compare`: Settings › Phone and the page a phone gets, beside the PH boards. */
+const root = resolve(import.meta.dirname, "..", "..");
+const boards = resolve(root, "docs", "design", "boards");
+const out = resolve(root, "dist", "screenshots", "compare");
+const webDist = resolve(root, "dist", "renderer");
+const HOST = "studio-mac.example.ts.net";
+let server: Awaited<ReturnType<typeof preview>>;
+let browser: Browser;
+let base: string;
+let dir: string;
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), "moonvane-phone-"));
+  server = await preview({
+    configFile: resolve(root, "vite.renderer.config.ts"),
+    preview: { port: 4424, strictPort: false },
+  });
+  const local = server.resolvedUrls?.local[0];
+  if (!local) throw new Error("vite preview printed no local URL");
+  base = local;
+  browser = await chromium.launch({
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    // The name is this computer here, whatever proxy the one the tests run on has.
+    args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1`, "--no-proxy-server"],
+  });
+  mkdirSync(resolve(out, "build"), { recursive: true });
+}, 60_000);
+
+afterAll(async () => {
+  await browser?.close();
+  if (server) await new Promise((done) => server.httpServer.close(done));
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const at = (year: number, month: number, day: number) => new Date(year, month, day, 12).getTime();
+const phone = { id: "p1", name: "Sam's iPhone", pairedAt: at(2026, 11, 24), seenAt: Date.now() + 60_000 };
+const works = { state: "works", host: HOST } as const;
+const code = { code: "7QK4-M2XD", until: 0 };
+const states: Record<string, PhoneState> = {
+  off: { tailscale: "off", address: { state: "waiting" }, code: null, phones: [] },
+  setup: { tailscale: "missing", address: { state: "waiting" }, code: null, phones: [] },
+  pair: { tailscale: "running", address: works, code, phones: [phone] },
+  paired: { tailscale: "running", address: works, code: null, phones: [phone] },
+};
+
+async function check(page: Page): Promise<void> {
+  await page.evaluate(axe.source);
+  const found = await page.evaluate<string[]>("axe.run().then((r) => r.violations.map((v) => v.id + ': ' + v.help))");
+  expect(found).toEqual([]);
+}
+
+/** The board beside the shot of the build. */
+const beside = (page: Page, board: string, mode: string, width: number, height: number) => {
+  const file = `${board}-${mode}.png`;
+  const [drawn, build] = [resolve(boards, file), resolve(out, "build", file)].map((path) => readFileSync(path));
+  if (!drawn || !build) throw new Error(`No ${file}`);
+  return sideBySide(page, `${board} · ${mode}`, drawn, build, resolve(out, file), width, height);
+};
+
+/** What `tailscale serve` does: HTTPS on this computer's name, carried to MoonVane's port as it came. */
+async function tailscaleServe(port: number): Promise<{ proxy: Server; url: string }> {
+  const [key, cert] = [join(dir, "key.pem"), join(dir, "cert.pem")];
+  const subject = ["-subj", `/CN=${HOST}`, "-days", "1"];
+  const args = ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, ...subject];
+  execFileSync("openssl", args, { stdio: "ignore" });
+  const proxy = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
+    // The browser's port is the test's; on Tailscale it is 443, which no header names.
+    const headers = { ...req.headers, host: HOST, ...(req.headers.origin ? { origin: `https://${HOST}` } : {}) };
+    const on = request({ port, host: "127.0.0.1", path: req.url, method: req.method, headers }, (reply) => {
+      res.writeHead(reply.statusCode ?? 500, reply.headers);
+      reply.pipe(res);
+    });
+    req.pipe(on);
+  });
+  await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
+  return { proxy, url: `https://${HOST}:${(proxy.address() as AddressInfo).port}` };
+}
+
+describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
+  const look = { colorScheme: mode === "mocha" ? "dark" : "light", reducedMotion: "reduce" } as const;
+
+  it.each(Object.keys(states))("Settings › Phone, %s", async (name) => {
+    const page = await browser.newPage({
+      ...look,
+      viewport: { width: 1120, height: 800 },
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const state = states[name];
+    if (!state) throw new Error(`No state ${name}`);
+    await page.addInitScript(settingsStubWith(state, name !== "off"));
+    await page.goto(new URL("settings.html", base).href);
+    await page.getByRole("button", { name: "Phone", exact: true }).click();
+    await page.evaluate("document.fonts.ready");
+    const build = resolve(out, "build", `PH-${name}-${mode}.png`);
+    await page.screenshot({ path: build });
+    await check(page);
+    await beside(page, `PH-${name}`, mode, 1120, 800);
+    await page.close();
+  });
+
+  it("pairs a phone over HTTPS with the code from the address", async () => {
+    const phones = new Phones(join(dir, `phones-${mode}.json`), () => undefined);
+    const errors: unknown[] = [];
+    const deps = {
+      host: () => HOST,
+      webDist,
+      onError: (e: unknown) => errors.push(e),
+    };
+    const door = new PhoneDoor(phones, deps);
+    const { proxy, url } = await tailscaleServe(await door.open(0));
+    const context = await browser.newContext({
+      ...look,
+      ignoreHTTPSErrors: true,
+      viewport: { width: 393, height: 852 },
+      deviceScaleFactor: 2,
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)",
+    });
+    const page = await context.newPage();
+    await page.goto(`${url}/#${phones.offer().code}`);
+    await page.getByLabel("Code").waitFor();
+    await page.evaluate("document.fonts.ready");
+    const build = resolve(out, "build", `PH-code-${mode}.png`);
+    await page.screenshot({ path: build });
+    await check(page);
+    await page.getByRole("button", { name: "Pair" }).click();
+    await page.getByRole("heading", { name: "Paired with studio-mac" }).waitFor();
+    await page.screenshot({ path: resolve(out, `PH-code-paired-${mode}.png`) });
+    await page.reload();
+    await page.getByRole("heading", { name: "Paired with studio-mac" }).waitFor();
+    expect(phones.list().map((p) => p.name)).toEqual(["iPhone"]);
+    // Nothing the page's scripts can read gives the secret away.
+    expect(await page.evaluate("document.cookie")).toBe("");
+    await phones.remove(phones.list()[0]?.id ?? "");
+    await page.reload();
+    await page.getByRole("heading", { name: "Pair this phone" }).waitFor();
+    expect(errors).toEqual([]);
+    await context.close();
+    const sheet = await browser.newPage();
+    await beside(sheet, "PH-code", mode, 393, 852);
+    await sheet.close();
+    await new Promise((done) => proxy.close(done));
+    await door.close();
+  });
+});

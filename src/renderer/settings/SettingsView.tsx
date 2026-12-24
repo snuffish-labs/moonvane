@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import type { ProjectOverrides, RuleList } from "../../main/settings/claude-settings.js";
-import type { Project, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
+import type { PhoneBridge, Project, SettingKey, SettingsSnapshot } from "../../shared/ipc.js";
 import { KEY_ROWS, type KeyRow } from "../../shared/key-map.js";
 import { SWITCHES, type Switch } from "../../shared/switches.js";
 import { Button } from "../../ui/components/Button.js";
@@ -24,6 +24,7 @@ import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../shortcuts/
 import { ageOf, shortPath } from "../window/sessions.js";
 import { AccentSwatches } from "./AccentSwatches.js";
 import { HowItIsSent, LocalCheckouts, type OptOut } from "./Accounts.js";
+import { PhoneSettings } from "./Phone.js";
 import { ON_OFF, type Row, SECTIONS, type Section } from "./sections.js";
 import { TextSizeControl } from "./TextSizeControl.js";
 
@@ -77,6 +78,12 @@ const ICONS: Record<string, ReactNode> = {
   sessions: <path d="M8 2c.5 3.5 1.5 4.5 5 6-3.5 1.5-4.5 2.5-5 6-.5-3.5-1.5-4.5-5-6 3.5-1.5 4.5-2.5 5-6z" />,
   "needs-you": <circle cx="8" cy="8" r="5.5" />,
   permissions: <path d="M8 1.8l5 2v4c0 3-2.2 5.2-5 6.4C5.2 13 3 10.8 3 7.8v-4z" />,
+  phone: (
+    <>
+      <rect x="4.5" y="1.5" width="7" height="13" rx="1.5" />
+      <path d="M7 12.25h2" />
+    </>
+  ),
   accounts: (
     <>
       <circle cx="8" cy="5.5" r="2.5" />
@@ -157,6 +164,9 @@ function rowValue(settings: SettingsSnapshot, key: SettingKey): { value: string 
   return { value: settings.claude[key] };
 }
 
+/** What a search finds Phone's steps by, since they aren't Settings rows. */
+const PHONE_WORDS = "phone iphone ios tailscale pair pairing code qr home screen paired phones remove";
+
 /** What a search finds Your key map by, since it isn't a Settings row. */
 const KEY_MAP_WORDS = "your key map remap keys keys.json open reset to defaults";
 
@@ -205,6 +215,8 @@ type Props = {
   onAction: (action: Action) => Promise<void>;
   /** Settings › Accounts, which asks main itself. */
   accounts: ReactNode;
+  /** Settings › Phone, which asks main itself. */
+  phone: PhoneBridge;
   /** Accounts' Per-repo opt out. */
   optOut: OptOut;
   projects: Projects;
@@ -241,6 +253,7 @@ export function SettingsView({
   onForgetFolder,
   onAction,
   accounts,
+  phone,
   optOut,
   projects,
   onSetProject,
@@ -283,6 +296,7 @@ export function SettingsView({
             (s.keys && findShortcuts(keys, q).length > 0) ||
             (s.advanced && actionsFor(q).length > 0) ||
             (s.accounts && ACCOUNT_WORDS.includes(q)) ||
+            (s.phone && PHONE_WORDS.includes(q)) ||
             (s.projects && anyProject(projectsFor(projects, q))) ||
             (s.keyMap && fuzzyMatches(q, KEY_MAP_WORDS)),
         )
@@ -362,6 +376,7 @@ export function SettingsView({
                 </div>
               </div>
             ))}
+            {s.phone && <PhoneSettings bridge={phone} shownError={reportError} />}
             {s.rules && (
               <Rules
                 rules={rulesFor(settings, q)}

@@ -1,0 +1,182 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import { networkInterfaces, tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PhoneDoor } from "../../../src/main/phone/phone-door.js";
+import { Phones } from "../../../src/main/phone/phones.js";
+
+const ORIGIN = "https://studio-mac.example.ts.net";
+let dir: string;
+let file: string;
+let phones: Phones;
+let door: PhoneDoor;
+let port: number;
+const errors: unknown[] = [];
+
+type Reply = { status: number; body: string; cookie: string | undefined };
+/** What Tailscale Serve sends on, or, with other headers, what anything on this computer can. */
+function ask(path: string, headers: Record<string, string> = {}, body?: string, host = "127.0.0.1"): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const method = body === undefined ? "GET" : "POST";
+    const all = { Host: "studio-mac.example.ts.net", ...(body === undefined ? {} : { Origin: ORIGIN }), ...headers };
+    const req = request({ host, port, path, method, headers: all, agent: false }, (res) => {
+      let text = "";
+      res.on("data", (chunk) => {
+        text += String(chunk);
+      });
+      res.on("end", () =>
+        resolve({ status: res.statusCode ?? 0, body: text, cookie: res.headers["set-cookie"]?.[0]?.split(";")[0] }),
+      );
+      res.on("error", reject);
+    });
+    req.on("error", reject);
+    req.end(body);
+  });
+}
+/** What only a paired phone gets. */
+const ME = "/api/computer";
+const pair = (code: string, headers?: Record<string, string>) =>
+  ask("/pair", headers, JSON.stringify({ code, name: "My iPhone" }));
+const paired = async () => ({ Cookie: (await pair(phones.offer().code)).cookie ?? "" });
+
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), "moonvane-phone-"));
+  file = join(dir, "phones.json");
+  errors.length = 0;
+  mkdirSync(join(dir, "web", "assets"), { recursive: true });
+  writeFileSync(join(dir, "web", "phone.html"), "the page");
+  writeFileSync(join(dir, "web", "index.html"), "the window's page");
+  writeFileSync(join(dir, "web", "assets", "phone-1a.js"), "its script");
+  phones = new Phones(file, () => undefined);
+  door = new PhoneDoor(phones, {
+    host: () => "studio-mac.example.ts.net",
+    webDist: join(dir, "web"),
+    onError: (err) => errors.push(err),
+  });
+  port = await door.open(0);
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await door.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+it("lets a paired phone in, also after a restart, and keeps no secret it could be paired with", async () => {
+  const cookie = await paired();
+  expect(await ask(ME, cookie)).toMatchObject({ status: 200, body: '{"computer":"studio-mac"}' });
+  const secret = cookie.Cookie.split("=")[1] ?? "none";
+  expect(readFileSync(file, "utf8")).not.toContain(secret);
+  expect(statSync(file).mode & 0o777).toBe(0o600);
+  const next = new Phones(file, () => undefined);
+  await next.load();
+  expect(next.holding(secret)?.name).toBe("My iPhone");
+});
+
+it("refuses anyone without a paired phone's secret, whatever Tailscale's headers say", async () => {
+  await paired();
+  const faked = { "Tailscale-User-Login": "me@example.com", "Tailscale-User-Name": "Me" };
+  expect((await ask(ME, faked)).status).toBe(401);
+  expect((await ask(ME, { Cookie: "__Host-moonvane-phone=guess" })).status).toBe(401);
+  expect((await ask(ME, faked, "{}")).status).toBe(401);
+});
+
+it("takes a code once, as people type it, and none that MoonVane didn't offer", async () => {
+  expect((await pair("AAAA-AAAA")).status).toBe(403);
+  const { code } = phones.offer();
+  expect((await pair(` ${code.toLowerCase().replace("-", " ")}`)).status).toBe(204);
+  expect((await pair(code)).status).toBe(403);
+  phones.offer();
+  const withdrawn = phones.offer().code;
+  phones.withdraw();
+  expect((await pair(withdrawn)).status).toBe(403);
+  expect(phones.list()).toHaveLength(1);
+});
+
+it("pairs one phone when two send the code at once", async () => {
+  const { code } = phones.offer();
+  const both = await Promise.all([pair(code), pair(code)]);
+  expect(both.map((r) => r.status).sort()).toEqual([204, 403]);
+});
+
+it("drops a code after two minutes, and after five wrong tries", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const late = phones.offer();
+  vi.setSystemTime(late.until);
+  expect((await pair(late.code)).status).toBe(403);
+  const { code } = phones.offer();
+  for (let i = 0; i < 5; i++) expect((await pair("AAAA-AAAA")).status).toBe(403);
+  expect((await pair(code)).status).toBe(403);
+});
+
+it("refuses another site's page and another site's name for this computer", async () => {
+  const cookie = await paired();
+  expect((await ask(ME, { ...cookie, Origin: "https://evil.example" }, "{}")).status).toBe(403);
+  expect((await pair(phones.offer().code, { Origin: "https://evil.example" })).status).toBe(403);
+  expect((await ask(ME, { ...cookie, Host: "evil.example" })).status).toBe(421);
+});
+
+it("refuses a removed phone at once, and after a restart", async () => {
+  const cookie = await paired();
+  const [phone] = phones.list();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + 60_000);
+  // It asks just before, which writes the file too.
+  expect((await ask(ME, cookie)).status).toBe(200);
+  await phones.remove(phone?.id ?? "");
+  expect((await ask(ME, cookie)).status).toBe(401);
+  expect(JSON.parse(readFileSync(file, "utf8"))).toEqual([]);
+});
+
+it("notes when a phone was seen, once a minute", async () => {
+  const cookie = await paired();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const first = phones.list()[0]?.seenAt ?? 0;
+  vi.setSystemTime(first + 59_000);
+  await ask(ME, cookie);
+  expect(phones.list()[0]?.seenAt).toBe(first);
+  vi.setSystemTime(first + 61_000);
+  await ask(ME, cookie);
+  expect(phones.list()[0]?.seenAt).toBe(first + 61_000);
+});
+
+it("gives any of your devices the page and its assets, and no other file", async () => {
+  expect(await ask("/")).toMatchObject({ status: 200, body: "the page" });
+  expect(await ask("/assets/phone-1a.js")).toMatchObject({ status: 200, body: "its script" });
+  expect((await ask("/assets/gone.js")).status).toBe(404);
+  for (const path of [
+    "/index.html",
+    "/assets/../index.html",
+    "/assets/..%2Findex.html",
+    "/phones.json",
+    "/constructor",
+  ])
+    expect((await ask(path)).status).toBe(401);
+});
+
+it("listens on this computer only, and not at all once closed", async () => {
+  const outside = Object.values(networkInterfaces())
+    .flat()
+    .find((n) => n && n.family === "IPv4" && !n.internal);
+  if (outside) await expect(ask("/", {}, undefined, outside.address)).rejects.toThrow("ECONNREFUSED");
+  await door.close();
+  await expect(ask("/")).rejects.toThrow("ECONNREFUSED");
+});
+
+it("says that something broke without saying what, and logs it", async () => {
+  mkdirSync(join(dir, "web", "assets", "folder.js"));
+  const reply = await ask("/assets/folder.js");
+  expect(reply).toMatchObject({ status: 500, body: "MoonVane couldn't answer. Its log says why." });
+  expect(errors).toHaveLength(1);
+});
+
+it("refuses a pairing request that is too long or isn't one", async () => {
+  phones.offer();
+  expect((await ask("/pair", {}, "x".repeat(5000))).status).toBe(400);
+  expect((await ask("/pair", {}, '{"code":1}')).status).toBe(400);
+});
+
+it("names a file of phones that can't be read", async () => {
+  writeFileSync(file, '[{"id":1}]');
+  await expect(new Phones(file, () => undefined).load()).rejects.toThrow(`${file} is not a list of paired phones`);
+});

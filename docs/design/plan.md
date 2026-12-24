@@ -1763,7 +1763,7 @@ PH6 and PH7.
 - ✓ **PH1.** The decision, this plan and the boards `PH-*`, which Snuffish picked from three directions on 2026-12-24
   ([#1644](https://github.com/snuffish-labs/moonvane/issues/1644)).
 
-- **PH2.** A paired phone reaches MoonVane, and nothing else does
+- ✓ **PH2.** A paired phone reaches MoonVane, and nothing else does
   ([#1645](https://github.com/snuffish-labs/moonvane/issues/1645)).
 
 - **PH3.** Sessions and Needs you on the phone, read only
