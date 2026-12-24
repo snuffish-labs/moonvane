@@ -2200,6 +2200,44 @@ describe("home's folder menu", () => {
   }, 30_000);
 });
 
+describe("home's message box", () => {
+  it.each([1440, 720])(
+    "stands its buttons in two rows, the second ended by Send, at %ipx",
+    async (width) => {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      const data: BridgeData = { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] };
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await windowReady(page);
+      const home = page.getByRole("region", { name: "New session" });
+      await home.getByRole("button", { name: /^shop/ }).waitFor();
+      const at = async (control: Locator) => {
+        const box = await control.boundingBox();
+        if (!box) throw new Error("A control of home's message box isn't shown");
+        return { left: box.x, right: box.x + box.width, middle: Math.round(box.y + box.height / 2) };
+      };
+      const starts = [
+        await at(home.getByRole("button", { name: /^shop/ })),
+        await at(home.getByRole("combobox", { name: "Mode", exact: true })),
+        await at(home.getByRole("combobox", { name: "Model" })),
+      ];
+      const goes = [
+        await at(home.getByRole("button", { name: "Coordinate" })),
+        await at(home.getByRole("button", { name: "Run as phases" })),
+        await at(home.getByRole("button", { name: /^Send/ })),
+      ];
+      for (const row of [starts, goes]) {
+        expect(new Set(row.map((c) => c.middle)).size).toBe(1);
+        expect(row.map((c) => c.left)).toEqual(row.map((c) => c.left).toSorted((a, b) => a - b));
+      }
+      expect(goes[0]?.middle).toBeGreaterThan(starts[0]?.middle ?? Number.POSITIVE_INFINITY);
+      expect(goes[0]?.left).toBe(starts[0]?.left);
+      await page.close();
+    },
+    30_000,
+  );
+});
+
 describe("a past decision picked in the palette", () => {
   it("opens History on it, by click or ↵, and again while History is open", async () => {
     const page = await browser.newPage({

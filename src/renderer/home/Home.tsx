@@ -375,42 +375,46 @@ export function Home(props: HomeProps) {
           focusSignal={draft.focusSignal}
           mac={mac}
           tools={
-            <div className="kd-home-tools">
-              <FolderMenu
-                mac={mac}
-                folder={folder}
-                recent={recent}
-                now={props.now}
-                button={folderButton}
-                onPick={pick}
-                onBrowse={browse}
-                onResume={props.onResume}
-              />
-              <Picks draft={draft} defaultModel={props.defaultModel} />
-              <span className="kd-home-gap" />
-              <PlanMenu
-                folder={folder}
-                disabled={draft.starting}
-                read={props.openPlans}
-                onError={setError}
-                onRun={(file) => void run((at) => props.onRunPlan(at, first(), file))}
-                written={draft.message.trim() !== ""}
-                onNew={() => folder !== null && newPlan(folder)}
-              />
-              <Button
-                variant="secondary"
-                aria-pressed={draft.coordinate}
-                disabled={draft.starting}
-                title={
-                  state?.coordinator
-                    ? `${state.coordinator} already has a coordinator. With this on, your message goes to it.`
-                    : "Your message goes to a coordinator for this folder, and it answers with a proposal."
-                }
-                onClick={() => draft.setCoordinate(!draft.coordinate)}
-              >
-                Coordinate
-              </Button>
-            </div>
+            <>
+              <div className="kd-home-row" data-first>
+                <FolderMenu
+                  mac={mac}
+                  folder={folder}
+                  recent={recent}
+                  now={props.now}
+                  button={folderButton}
+                  onPick={pick}
+                  onBrowse={browse}
+                  onResume={props.onResume}
+                />
+                <Picks draft={draft} defaultModel={props.defaultModel} />
+              </div>
+              <div className="kd-home-row">
+                <Button
+                  variant="secondary"
+                  aria-pressed={draft.coordinate}
+                  disabled={draft.starting}
+                  title={
+                    state?.coordinator
+                      ? `${state.coordinator} already has a coordinator. With this on, your message goes to it.`
+                      : "Your message goes to a coordinator for this folder, and it answers with a proposal."
+                  }
+                  onClick={() => draft.setCoordinate(!draft.coordinate)}
+                >
+                  Coordinate
+                </Button>
+                <span className="kd-home-gap" />
+                <PlanMenu
+                  folder={folder}
+                  disabled={draft.starting}
+                  read={props.openPlans}
+                  onError={setError}
+                  onRun={(file) => void run((at) => props.onRunPlan(at, first(), file))}
+                  written={draft.message.trim() !== ""}
+                  onNew={() => folder !== null && newPlan(folder)}
+                />
+              </div>
+            </>
           }
         />
         {draft.from ? (
