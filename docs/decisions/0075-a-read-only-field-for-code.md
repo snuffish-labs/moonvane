@@ -30,7 +30,8 @@ a budget of 1,660 kB.
 - **What stands between the lines isn't editable**, so the browser steps over it.
 - **Numbers, signs and the + are drawn by the style, not elements**, so the cursor never goes into them. The words
   *added* and *removed* are said through the drawn text's alternative.
-- **Split view keeps its lines as they were** until DX8, since its two sides run through each other in the page.
+- **Split view opens one of its sides at a time** ([decision 0079](0079-split-opens-one-side.md)), since its two sides run
+  through each other in the page.
 
 CodeMirror 6 stays the way back if a screen reader or an input method can't be made to work.
 

@@ -1,0 +1,12 @@
+/* Under a coordinator's newest turn (DESIGN.md "Under a coordinator's turn"). */
+.kd-under-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.kd-under-caption {
+  max-width: var(--chat-text);
+  margin: 0;
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-sm) var(--font-mono);
+}

@@ -106,6 +106,7 @@ const flush = async () => {
     import("../../../src/renderer/session/mount-session-view.js"),
     import("../../../src/renderer/chat/ChatColumn.js"),
     import("../../../src/renderer/window/Starting.js"),
+    import("../../../src/renderer/coordinator/CoordinatorChat.js"),
   ]);
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 };
