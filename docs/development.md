@@ -76,8 +76,8 @@ A PR is done when all of these hold. The PR template repeats them as a checklist
 | Packaged app | The Package workflow, not a required check ([The Package workflow](#the-package-workflow)) | A packaged app whose main can't load the workspace packages, or that can't load the session host, the Azure DevOps sync or the read-only host, misses an icon, packs the workspace packages' sources, or quits within 20 s of a start with a fresh profile |
 | PR size | The `pr-size` job in `.github/workflows/ci.yml` | More than 1000 changed lines (lockfiles and Markdown excluded) without a `Large PR:` line in the description |
 
-CI runs these as parallel jobs: the docs check and MoonVane's checks (including `@moonvane/dsl`, `@moonvane/core` and
-`@moonvane/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
+CI runs these as parallel jobs: the docs check, the visual checks (four jobs that share the files) and MoonVane's other
+checks (including `@moonvane/dsl`, `@moonvane/core` and `@moonvane/azure-devops`). One job, `check`, gathers their results, and it is the status branch protection requires. A
 pull request that only changes prose (`docs/` apart from `docs/design/boards/` and `docs/reference/`, and Markdown at
 the root or a package's root) skips the builds and tests (`scripts/ci-scope.ts`); `check` still reports. Anything else,
 the workflow included, runs them all. A push to `main` always runs everything. A newer push to a pull request cancels
@@ -164,7 +164,15 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
   and a narrow window.
 - **Compare.** The side-by-sides below.
 
-The screenshots go to `dist/screenshots`, which CI uploads as the `screenshots` artifact with each PR.
+CI spreads the files over four jobs, *Visual 1/4* to *4/4*, with Vitest's `--shard`. It deals out whole files by their
+paths, not by how long they take. When one job runs much longer than the others, first give its longest file
+`it.concurrent` for tests that each open a page of their own, as `compare.visual.test.ts` does. To run one job's files:
+
+```sh
+npm run test:visual -- --shard=2/4
+```
+
+The screenshots go to `dist/screenshots`. CI gathers the four jobs' in one `screenshots` artifact with each PR.
 
 #### Compare a view with its board
 

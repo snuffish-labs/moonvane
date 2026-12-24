@@ -125,24 +125,11 @@ jobs:
             gh run download "$run" -R "$GITHUB_REPOSITORY" -n perf -D "dist/perf-history/$run" || echo "Run $run kept no perf artifact"
           done
           node --experimental-strip-types --no-warnings scripts/perf-trend.ts dist/perf-history | tee -a "$GITHUB_STEP_SUMMARY"
-      # Screenshots of the component gallery, each Settings section and the main window's views in Mocha and Latte,
-      # and axe over them: serious or critical issues fail. The two windows come from `npm run build`'s dist/renderer.
-      - name: Visual and accessibility checks
-        run: |
-          npm run gallery
-          CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual
       # High-severity advisories in what ships fail the build.
       - name: Dependency audit
         run: |
           npm audit --omit=dev --audit-level=high --workspaces=false
           npm audit --omit=dev --audit-level=high --workspace @moonvane/core
-      - name: Upload the screenshots
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: screenshots
-          path: dist/screenshots
-          if-no-files-found: ignore
       # Each run's measured numbers, kept so later runs on main can show how they move.
       - name: Upload the performance numbers
         if: always()
@@ -152,10 +139,59 @@ jobs:
           path: dist/perf
           if-no-files-found: ignore
 
+  # Screenshots of the component gallery, each Settings section and the main window's views in Mocha and Latte, and axe
+  # over them: serious or critical issues fail. They take more than 10 minutes on one machine, so four share the files.
+  visual:
+    name: Visual ${{ matrix.shard }}/4
+    needs: scope
+    if: needs.scope.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # A failure in one leaves the others running, so one run shows every view that broke.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The two windows come from `npm run build`'s dist/renderer.
+      - run: npm run build
+      - run: npm run gallery
+      - name: Visual and accessibility checks
+        run: CHROMIUM_PATH="$(command -v google-chrome)" npm run test:visual -- --shard=${{ matrix.shard }}/4
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-${{ matrix.shard }}
+          path: dist/screenshots
+          if-no-files-found: ignore
+
+  # The four jobs' pictures in one `screenshots` artifact, for whoever reviews the pull request. Not a check.
+  screenshots:
+    name: Gather the screenshots
+    needs: visual
+    if: always() && needs.visual.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/upload-artifact/merge@v7
+        with:
+          name: screenshots
+          pattern: screenshots-*
+          delete-merged: true
+
   # The one status branch protection requires. It always reports, so a skipped job can't leave a pull request waiting,
   # and it fails when any job failed or was cancelled, or was skipped although the change needed it.
   check:
-    needs: [scope, docs, kladler]
+    needs: [scope, docs, kladler, visual]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
