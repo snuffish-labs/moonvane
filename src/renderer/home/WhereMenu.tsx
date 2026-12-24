@@ -3,9 +3,10 @@
 // phases turns the menu into the folder's plans with a phase left to do, and any other plan file (board PN-menu).
 
 import { Menu, MenuContent, MenuTrigger } from "@ui-sdk/react/menu";
-import { type KeyboardEvent, lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, Suspense, useLayoutEffect, useRef, useState } from "react";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import { errorText } from "../error-text.js";
+import { lazyView } from "../lazy-view.js";
 import { folderName } from "../window/sessions.js";
 import { KEYED_PLANS } from "./choices.js";
 
@@ -25,7 +26,7 @@ const LABELS: Record<Place, string> = {
 const CLOUD_DOES = "claude.ai runs the session on a clone from GitHub, so it goes on with this computer closed.";
 
 // The window opens on home, so what the menu shows isn't in its first scripts.
-const WhereItems = lazy(async () => ({ default: (await import("./WhereItems.js")).WhereItems }));
+const WhereItems = lazyView(async () => (await import("./WhereItems.js")).WhereItems);
 
 export function WhereMenu(props: {
   folder: string | null;

@@ -112,6 +112,15 @@ A fault in MoonVane stopped that view from being drawn. The sidebar, your sessio
 When it says **MoonVane couldn't be shown**, the fault was outside any one view and took the whole window. Your
 sessions still run, and **Show it again** brings the window back.
 
+## The window stopped and was drawn again
+
+The part of MoonVane that draws the window ended by itself, from a fault or too little memory. MoonVane loaded the
+window again and says so on top of it. Your sessions run outside the window, so they went on. Text you hadn't sent may
+be gone.
+
+If it ends again within a minute, MoonVane stops trying and says so in a dialog. Quit MoonVane and start it again, then
+[send feedback](#send-feedback) with the id it shows.
+
 ## Find the logs
 
 An error MoonVane shows has a six-character id. The same id is in the logs, with the error's full stack.

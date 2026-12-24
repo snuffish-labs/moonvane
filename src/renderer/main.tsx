@@ -5,7 +5,6 @@
 import type { ImageInput, RecentFolder } from "@moonvane/core/protocol";
 import {
   type ComponentProps,
-  lazy,
   type ReactNode,
   StrictMode,
   Suspense,
@@ -17,6 +16,7 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { errorText } from "./error-text.js";
+import { lazyView } from "./lazy-view.js";
 import type { ReviewAsk } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
 import { type SettingMsg, sessionShortcuts } from "./session/types.js";
@@ -180,26 +180,24 @@ import {
 import { type SessionEntry, Window, type WorkspaceEntry } from "./window/Window.js";
 
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
-const OpenCloud = lazy(async () => ({ default: (await import("./cloud/OpenCloud.js")).OpenCloud }));
-const FeedbackView = lazy(async () => ({ default: (await import("./feedback/FeedbackView.js")).FeedbackView }));
-const HandoffSheet = lazy(async () => ({ default: (await import("./handoff/HandoffSheet.js")).HandoffSheet }));
-const NewPlanSheet = lazy(async () => ({ default: (await import("./new-plan/NewPlanSheet.js")).NewPlanSheet }));
-const HistoryView = lazy(async () => ({ default: (await import("./history/HistoryView.js")).HistoryView }));
-const PaletteOverlay = lazy(async () => ({
-  default: (await import("./palette/PaletteOverlay.js")).PaletteOverlay,
-}));
-const DevOpsView = lazy(async () => ({ default: (await import("./devops/DevOpsView.js")).DevOpsView }));
-const OwnPull = lazy(async () => ({ default: (await import("./pulls/OwnPull.js")).OwnPull }));
-const PullsView = lazy(async () => ({ default: (await import("./pulls/PullsView.js")).PullsView }));
-const ReviewSession = lazy(async () => ({ default: (await import("./pulls/ReviewSession.js")).ReviewSession }));
-const RenameSheet = lazy(async () => ({ default: (await import("./session-menu/RenameSheet.js")).RenameSheet }));
-const RunPhase = lazy(async () => ({ default: (await import("./session-menu/RunPhase.js")).RunPhase }));
-const LandingPage = lazy(async () => ({ default: (await import("./coordinator/Landing.js")).LandingPage }));
-const NotesPage = lazy(async () => ({ default: (await import("./coordinator/Notes.js")).NotesPage }));
-const WorksIn = lazy(async () => ({ default: (await import("./coordinator/WorksIn.js")).WorksIn }));
-const RulesPage = lazy(async () => ({ default: (await import("./coordinator/Rules.js")).RulesPage }));
-const ReviewView = lazy(async () => ({ default: (await import("./review/ReviewView.js")).ReviewView }));
-const ShortcutsSheet = lazy(async () => ({ default: (await import("./shortcuts/ShortcutsSheet.js")).ShortcutsSheet }));
+const OpenCloud = lazyView(async () => (await import("./cloud/OpenCloud.js")).OpenCloud);
+const FeedbackView = lazyView(async () => (await import("./feedback/FeedbackView.js")).FeedbackView);
+const HandoffSheet = lazyView(async () => (await import("./handoff/HandoffSheet.js")).HandoffSheet);
+const NewPlanSheet = lazyView(async () => (await import("./new-plan/NewPlanSheet.js")).NewPlanSheet);
+const HistoryView = lazyView(async () => (await import("./history/HistoryView.js")).HistoryView);
+const PaletteOverlay = lazyView(async () => (await import("./palette/PaletteOverlay.js")).PaletteOverlay);
+const DevOpsView = lazyView(async () => (await import("./devops/DevOpsView.js")).DevOpsView);
+const OwnPull = lazyView(async () => (await import("./pulls/OwnPull.js")).OwnPull);
+const PullsView = lazyView(async () => (await import("./pulls/PullsView.js")).PullsView);
+const ReviewSession = lazyView(async () => (await import("./pulls/ReviewSession.js")).ReviewSession);
+const RenameSheet = lazyView(async () => (await import("./session-menu/RenameSheet.js")).RenameSheet);
+const RunPhase = lazyView(async () => (await import("./session-menu/RunPhase.js")).RunPhase);
+const LandingPage = lazyView(async () => (await import("./coordinator/Landing.js")).LandingPage);
+const NotesPage = lazyView(async () => (await import("./coordinator/Notes.js")).NotesPage);
+const WorksIn = lazyView(async () => (await import("./coordinator/WorksIn.js")).WorksIn);
+const RulesPage = lazyView(async () => (await import("./coordinator/Rules.js")).RulesPage);
+const ReviewView = lazyView(async () => (await import("./review/ReviewView.js")).ReviewView);
+const ShortcutsSheet = lazyView(async () => (await import("./shortcuts/ShortcutsSheet.js")).ShortcutsSheet);
 
 /** Ages are in whole minutes, so the rows redraw twice a minute. */
 const TICK_MS = 30_000;

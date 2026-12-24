@@ -1,7 +1,8 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
+import { lazyView } from "../lazy-view.js";
 
 // The drawing tools load when an image is first opened, so the window's first paint doesn't carry them (PB5).
-const ImageViewer = lazy(async () => ({ default: (await import("./ImageViewer.js")).ImageViewer }));
+const ImageViewer = lazyView(async () => (await import("./ImageViewer.js")).ImageViewer);
 
 /** A pasted image's thumbnail, which opens the image to draw on. */
 export function PastedImage({ src, alt, onDrawn }: { src: string; alt: string; onDrawn: (file: File) => void }) {

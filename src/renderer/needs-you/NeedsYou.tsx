@@ -1,6 +1,6 @@
 import type { Discussion, ExplainedBuild, FailedStep, NewComment } from "@moonvane/azure-devops/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   type AskedEntry,
   aboutOf,
@@ -28,6 +28,7 @@ import { sheetOpen } from "../../ui/sheet-open.js";
 import { CardView } from "../chat/Cards.js";
 import { useActiveInView } from "../in-view.js";
 import { modKey, typing } from "../keys.js";
+import { lazyView } from "../lazy-view.js";
 import type { Go } from "../window/route.js";
 import { ageOf } from "../window/sessions.js";
 import { Asked } from "./Asked.js";
@@ -40,7 +41,7 @@ import { CommentList, SaidView } from "./Said.js";
 import { answeredAt } from "./ways.js";
 
 // Few have a cloud session that asks, so its card stays out of the window's first paint.
-const CloudAskView = lazy(async () => ({ default: (await import("./Cloud.js")).CloudAskView }));
+const CloudAskView = lazyView(async () => (await import("./Cloud.js")).CloudAskView);
 
 /** The order note beside "Needs you", matching Settings › Needs you & alerts › Order. */
 const ORDER_LABEL: Record<QueueOrder, string> = {

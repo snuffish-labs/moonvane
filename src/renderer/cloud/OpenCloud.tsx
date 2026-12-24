@@ -1,14 +1,15 @@
 // The cloud session picked in the sidebar: its view, and Review of its branch over it. Loaded when a cloud row is
 // first picked, so the window's first paint carries none of it.
 
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import { bridge } from "../bridge.js";
 import { errorText } from "../error-text.js";
+import { lazyView } from "../lazy-view.js";
 import { ReadImage } from "../review/read-image.js";
 import { CloudView } from "./CloudView.js";
 
-const CloudReview = lazy(async () => ({ default: (await import("./CloudReview.js")).CloudReview }));
+const CloudReview = lazyView(async () => (await import("./CloudReview.js")).CloudReview);
 
 const cloudWork = (id: string) => bridge().cloud.work(id);
 const cloudDiff = (id: string) => bridge().cloud.diff(id);
