@@ -6,12 +6,13 @@ import { startWords } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { sheetOpen } from "../../ui/sheet-open.js";
 import { bridge } from "../bridge.js";
 import { clockTime } from "../clock.js";
 import { MODELS, MODES } from "../home/choices.js";
 import { isMac, modKey, windowKey } from "../keys.js";
 import { shortPath } from "../window/sessions.js";
-import { sheetOpen, useAnswerKey, useSingleKey } from "./answer-key.js";
+import { useAnswerKey, useSingleKey } from "./answer-key.js";
 import { useBriefs } from "./briefs.js";
 
 /** The folders its sessions go to, each once. */
