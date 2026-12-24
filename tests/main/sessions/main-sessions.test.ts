@@ -118,7 +118,12 @@ function createHarness(
   const coordinators = {
     ...{ of: vi.fn((): SessionInfo | null => null), start: vi.fn(async () => "7"), takeBack: vi.fn() },
     ...{ rules: vi.fn(() => ({ words: [], standing: [] })), addRule: vi.fn(), removeRule: vi.fn() },
-    ...{ notes: vi.fn(() => ({ subjects: [], unread: [] })), addNote: vi.fn(), editNote: vi.fn(), removeNote: vi.fn() },
+    ...{
+      notes: vi.fn(() => ({ subjects: [], unread: [] })),
+      addNote: vi.fn(),
+      editNote: vi.fn(() => "n2"),
+      removeNote: vi.fn(),
+    },
   };
   const decided = { "0c0": [{ id: "d1", at: 1, session: "9f2c41d7", summary: "Told it.", word: "it is fine" }] };
   const workspaceStore = {
@@ -676,7 +681,7 @@ describe("serveSessions notes channels", () => {
     expect(await h.invoke("coordinator:notes", "1")).toEqual({ subjects: [], unread: [] });
     await h.invoke("coordinator:add-note", { id: "1", subject: "Reports", text: "In UTC." });
     expect(h.coordinators.addNote).toHaveBeenCalledExactlyOnceWith("1", "Reports", "In UTC.");
-    await h.invoke("coordinator:edit-note", { id: "1", note: "n1", text: "In UTC+1." });
+    expect(await h.invoke("coordinator:edit-note", { id: "1", note: "n1", text: "In UTC+1." })).toBe("n2");
     expect(h.coordinators.editNote).toHaveBeenCalledExactlyOnceWith("1", "n1", "In UTC+1.");
     await h.invoke("coordinator:remove-note", { id: "1", note: "n1" });
     expect(h.coordinators.removeNote).toHaveBeenCalledExactlyOnceWith("1", "n1");

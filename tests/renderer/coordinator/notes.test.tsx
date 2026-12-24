@@ -47,7 +47,7 @@ function show(first: RepositoryNotes | Error, drafts: Partial<NoteDrafts> = {}) 
       return () => undefined;
     }),
     add: vi.fn(async (_id: string, _subject: string, _text: string) => undefined),
-    edit: vi.fn(async (_id: string, _note: string, _text: string) => undefined),
+    edit: vi.fn(async (_id: string, _note: string, text: string) => `id of ${text}`),
     remove: vi.fn(async (_id: string, _note: string) => undefined),
   };
   render(<Page source={source} from={drafts} />);
@@ -118,6 +118,8 @@ describe("a coordinator's Notes", () => {
 describe("a note of yours", () => {
   it("is typed with N, its subject first, and saved with Enter from the note", async () => {
     const page = show(some);
+    // A note you were on before isn't the one Edit takes after.
+    act(() => button("Remove “It takes 4 minutes.”").focus());
     key("n");
     expect(document.activeElement).toBe(field("Subject"));
     expect([...document.querySelectorAll("option")].map((o) => o.value)).toEqual(["Build and install", "Reports"]);
@@ -127,6 +129,8 @@ describe("a note of yours", () => {
     expect(page.add).toHaveBeenCalledExactlyOnceWith("co", "Reports", "Its fixtures are in UTC.");
     expect(field("Note")).toBeNull();
     expect(document.activeElement).toBe(button(/^New note/));
+    key("e");
+    expect(field("Note")?.value).toBe(LOCKFILE.text);
   });
 
   it("stays with why when main refuses it, and goes with Discard", async () => {
@@ -170,6 +174,12 @@ describe("a note that is there", () => {
     await click(/^Save note/);
     expect(page.edit).toHaveBeenCalledExactlyOnceWith("co", MINUTES.id, "It takes 5 minutes.");
     expect(document.activeElement).toBe(button(/^Edit/));
+    // It is another line now, and still the one you are on.
+    page.push({ ...some, subjects: [{ name: "Reports", notes: [LOCKFILE, note("It takes 5 minutes.")] }] });
+    key("e");
+    expect(field("Note")?.value).toBe("It takes 5 minutes.");
+    await click("Discard");
+    page.push(some);
     await click(/^Typed by hand/);
     expect(field("Note")?.value).toBe("Typed by hand.");
     await click("Discard");

@@ -166,7 +166,8 @@ describe("a note the user rewords or removes", () => {
     const { add, notes, lines, idOf, changed } = setup();
     for (const text of ["One", "Two", "Three"]) add("Reports", text);
     const [before] = notes.of(web).subjects;
-    notes.edit(web, idOf("Two"), " Two,\nreworded ");
+    const now = notes.edit(web, idOf("Two"), " Two,\nreworded ");
+    expect(now).toBe(idOf("Two, reworded"));
     expect(lines()).toEqual([["Reports", ["One", "Two, reworded", "Three"]]]);
     const was = before?.notes[1];
     expect(notes.of(web).subjects[0]?.notes[1]).toMatchObject({ from: UPGRADE, at: was?.at });
@@ -191,6 +192,30 @@ describe("a note the user rewords or removes", () => {
     expect(fileOf("reports.md")).toBe("# Reports\n\n\nMore.\n");
     expect(notes.of(web).subjects).toEqual([]);
     expect(files()).toEqual(["reports.md"]);
+  });
+
+  it("keeps the session it is from when its time can't be read", () => {
+    const { add, notes, idOf } = setup();
+    add("Reports", MINUTES);
+    writeFileSync(join(folder(), "reports.md"), "# Reports\n- One <!-- from #4220, yesterday -->\n");
+    expect(notes.of(web).subjects).toMatchObject([{ notes: [{ text: "One", from: "#4220", at: null }] }]);
+    notes.edit(web, idOf("One"), "Two");
+    expect(notes.of(web).subjects).toMatchObject([{ notes: [{ text: "Two", from: "#4220", at: null }] }]);
+  });
+
+  it("isn't made one that another file has on the same subject", () => {
+    const { add, notes, idOf } = setup();
+    add("Reports", "One");
+    writeFileSync(join(folder(), "more.md"), "# REPORTS\n- Two\n");
+    expect(() => notes.edit(web, idOf("One"), "two")).toThrow("Reports has this note already.");
+  });
+
+  it("leaves a file in which the user began another heading", () => {
+    const { add, notes, idOf } = setup();
+    add("Reports", "One");
+    writeFileSync(join(folder(), "reports.md"), `${fileOf("reports.md")}\n# To write up\n`);
+    notes.remove(web, idOf("One"));
+    expect(fileOf("reports.md")).toContain("# To write up");
   });
 
   it("isn't hit when its line was changed since, or another took its place", () => {

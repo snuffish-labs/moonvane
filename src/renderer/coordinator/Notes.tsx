@@ -159,7 +159,8 @@ function Lines(props: {
   drafts: NoteDrafts;
   onDraft: (part: Partial<NoteDrafts>) => void;
   onAdd: (note: Draft) => Promise<void>;
-  onEdit: (note: string, text: string) => Promise<void>;
+  /** Gives the id the note then has. */
+  onEdit: (note: string, text: string) => Promise<string>;
   onRemove: (note: string) => Promise<void>;
 }) {
   const { notes, repository, now, drafts, onDraft, onAdd, onEdit, onRemove } = props;
@@ -199,7 +200,11 @@ function Lines(props: {
       draft={{ subject: "", text: edited.text }}
       subjects={null}
       onDraft={({ text }) => onDraft({ edited: { ...edited, text } })}
-      onSave={() => onEdit(edited.note, edited.text)}
+      onSave={() =>
+        onEdit(edited.note, edited.text).then((id) => {
+          last.current = id;
+        })
+      }
       onClose={() => {
         flushSync(() => onDraft({ edited: null }));
         editButton.current?.focus();
@@ -249,7 +254,12 @@ function Lines(props: {
             draft={added}
             subjects={notes.subjects.map((s) => s.name)}
             onDraft={(draft) => onDraft({ added: draft })}
-            onSave={() => onAdd(added)}
+            onSave={() =>
+              onAdd(added).then(() => {
+                // The newest, which Edit then takes.
+                last.current = null;
+              })
+            }
             onClose={() => {
               onDraft({ added: null });
               addButton.current?.focus();

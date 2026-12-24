@@ -60,9 +60,9 @@ const MARK = /^(\d*)(?=\\[\\#>*+.)-]|[#>*+.)-]+(?:\s|$))/;
  * typed there has none.
  */
 function written({ text, from, at }: Omit<Note, "id">): string {
-  if (at === null) return `- ${text.replace(MARK, "$1\\")}`;
+  if (from === null && at === null) return `- ${text.replace(MARK, "$1\\")}`;
   const by = from === null ? "yours" : `from ${oneLine(from.replace(/[<>]/g, " "))}`;
-  return `- ${text.replace(MARK, "$1\\")} <!-- ${by}, ${new Date(at).toISOString()} -->`;
+  return `- ${text.replace(MARK, "$1\\")} <!-- ${by}, ${at === null ? "unknown" : new Date(at).toISOString()} -->`;
 }
 
 /**
@@ -162,32 +162,37 @@ export class Notes {
     this.#write(repository, into.file, `${before}${gap}${line}\n`);
   }
 
-  /** The user rewords a note, which stays where it is and from whom it is. Throws why it can't be so. */
-  edit(repository: string, id: string, to: string): void {
+  /**
+   * The user rewords a note, which stays where it is and from whom it is. The id it then has; throws why it can't be so.
+   */
+  edit(repository: string, id: string, to: string): string {
     const text = lineOf("note", to, NOTE_CHARS);
-    const { file, lines, name, notes, note } = this.#find(repository, id);
-    if (note.text === text) return;
-    if (notes.some((n) => n.id !== id && same(n.text, text))) throw new Error(`${name} has this note already.`);
-    this.#write(
-      repository,
-      file,
-      lines.toSpliced(note.start, note.end - note.start, written({ ...note, text })).join("\n"),
-    );
+    const { file, lines, name, note, twins } = this.#find(repository, id);
+    if (note.text === text) return id;
+    if (twins.some((n) => n.id !== id && same(n.text, text))) throw new Error(`${name} has this note already.`);
+    const left = lines.toSpliced(note.start, note.end - note.start, written({ ...note, text })).join("\n");
+    this.#write(repository, file, left);
+    return parse(file, left).notes.find((n) => n.start === note.start)?.id ?? id;
   }
 
   /** The user removes a note, and with the last one of a file its file, unless they wrote more in it. */
   remove(repository: string, id: string): void {
     const { file, lines, note } = this.#find(repository, id);
     const left = lines.toSpliced(note.start, note.end - note.start);
-    const more = left.filter((line) => line.trim());
-    this.#write(repository, file, more.some((line) => !/^#\s/.test(line)) ? left.join("\n") : null);
+    const [heading = "#", ...more] = left.filter((line) => line.trim());
+    const over = more.length === 0 && heading.startsWith("#");
+    this.#write(repository, file, over ? null : left.join("\n"));
   }
 
-  /** The note `id` and the file it is in, as they are now: a line that was changed meanwhile is never hit. */
-  #find(repository: string, id: string): SubjectFile & { note: SubjectFile["notes"][number] } {
-    for (const file of this.#read(repository).files) {
+  /**
+   * The note `id`, the file it is in and all notes on its subject, as they are now: a line that was changed meanwhile is
+   * never hit.
+   */
+  #find(repository: string, id: string): SubjectFile & { note: SubjectFile["notes"][number]; twins: Note[] } {
+    const { files } = this.#read(repository);
+    for (const file of files) {
       const note = file.notes.find((n) => n.id === id);
-      if (note) return { ...file, note };
+      if (note) return { ...file, note, twins: files.filter((f) => same(f.name, file.name)).flatMap((f) => f.notes) };
     }
     throw new Error("That note isn't there any more, or was changed since.");
   }

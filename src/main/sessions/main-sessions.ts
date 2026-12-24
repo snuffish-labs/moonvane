@@ -520,7 +520,7 @@ export function serveSessions<
   handle(COORDINATOR_EDIT_NOTE, (arg) => {
     const { id, note, text } = recordOf(arg);
     if (typeof note !== "string" || typeof text !== "string") throw new Error("A note must be a string");
-    coordinators.editNote(idOf(id), note, text);
+    return coordinators.editNote(idOf(id), note, text);
   });
   handle(COORDINATOR_REMOVE_NOTE, (arg) => {
     const { id, note } = recordOf(arg);

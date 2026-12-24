@@ -470,8 +470,8 @@ export class Coordinators {
     this.#deps.notes.add(repositoryIn(this.#coordinator(id).cwd), { subject, text, from: null });
   }
 
-  editNote(id: string, note: string, text: string): void {
-    this.#deps.notes.edit(repositoryIn(this.#coordinator(id).cwd), note, text);
+  editNote(id: string, note: string, text: string): string {
+    return this.#deps.notes.edit(repositoryIn(this.#coordinator(id).cwd), note, text);
   }
 
   removeNote(id: string, note: string): void {

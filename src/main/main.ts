@@ -970,7 +970,12 @@ const coordinators = new Coordinators({
   words,
   notes: new Notes(join(app.getPath("userData"), "coordinator-notes"), () => {
     for (const s of sessions?.list() ?? [])
-      if (s.coordinator) win?.webContents.send(NOTES_CHANGED, s.id, coordinators.notes(s.id));
+      try {
+        if (s.coordinator) win?.webContents.send(NOTES_CHANGED, s.id, coordinators.notes(s.id));
+      } catch (err) {
+        // The note is written: that another repository's can't be read is no reason to say that it isn't.
+        showFailure("MoonVane can't read a coordinator's notes", `reading the notes of session ${s.id}`)(err);
+      }
   }),
   tookBack: (id) => wakes.tookBack(id),
   failed: (id, err) => log.error(`counting what session ${id} did since it got a message`, err),

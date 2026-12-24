@@ -484,7 +484,8 @@ export type MoonVaneBridge = {
     on(id: string, fn: (notes: RepositoryNotes) => void, onError: (err: Error) => void): () => void;
     /** Rejects with why it can't be one, as `edit` does. */
     add(id: string, subject: string, text: string): Promise<void>;
-    edit(id: string, note: string, text: string): Promise<void>;
+    /** The id the note then has. */
+    edit(id: string, note: string, text: string): Promise<string>;
     remove(id: string, note: string): Promise<void>;
   };
   /** What an empty session shows of its folder: branch, uncommitted files and earlier sessions; rejects with why. */
