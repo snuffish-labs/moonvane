@@ -58,7 +58,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
 
-- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/take-back.ts`, `src/main/coordinator/notes.ts` (`Notes`), `src/main/coordinator/landing.ts` (`Landings`), `src/main/coordinator/landing-order.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, take one back when you say so, and work out the order they land in. Keep the notes of a repository. [Sessions](#sessions)
+- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/take-back.ts`, `src/main/coordinator/notes.ts` (`Notes`), `src/main/coordinator/landing.ts` (`Landings`), `src/main/coordinator/landing-order.ts`, `src/main/coordinator/landing-push.ts`, `src/main/coordinator/landed.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, take one back when you say so, work out the order they land in, and push them in it when you press its button. Keep the notes of a repository. [Sessions](#sessions)
 
 - **Workspaces.** `src/shared/workspaces.ts`, `src/main/windows/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
 
@@ -319,7 +319,7 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
 `message_session` results name, so a turn you rewound takes its list with it.
 
 **Landing.** `Landings` (`src/main/coordinator/landing.ts`) keeps the order each coordinator's sessions land in
-([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)) and pushes nothing.
+([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)), and pushes them in it on your press.
 
 - `WorkLeft` calls `look` each time it has read the folders. A few quick commands say where every branch, the branch they
   land on and what isn't committed stand. Only when one of those moved, or a turn ended, does git work out the order again: one
@@ -330,6 +330,11 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
 
 - `landing.json` holds the order you set, as the sessions' links by the coordinator's link. The window reads the order over
   `coordinator:landing` and moves a session over `coordinator:move`. `landing-words.ts` in the renderer writes what a row says.
+
+- `Landings.push` is the only way to a push ([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)), and only the
+  window's `coordinator:push` calls it, with what stood on the page. It checks each session and works the order out again,
+  refuses when anything differs, then has `pushBranch` (`landing-push.ts`) push one commit after the other. `landed.json`
+  (`LandedFile`) keeps what went, where to and when. What `origin` has is read from its branches as last fetched.
 
 **Wakes.** `Wakes` (`src/main/coordinator/wakes.ts`) tells a coordinator what happened in the sessions it started
 ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and

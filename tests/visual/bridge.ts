@@ -266,10 +266,11 @@ export function installBridge(data: BridgeData): void {
     },
     landing: {
       on: (id, fn) => {
-        fn(data.landing?.[id] ?? { onto: null, yours: false, rows: [] });
+        fn(data.landing?.[id] ?? { onto: null, to: null, yours: false, rows: [] });
         return () => {};
       },
       move: refused,
+      push: refused,
     },
     notes: {
       on: (id, fn) => {
