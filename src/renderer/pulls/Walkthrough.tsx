@@ -11,6 +11,8 @@ type Props = {
   pull: InboxPull;
   /** The files shown, in the order of the list. */
   files: FileDiff[];
+  /** The path of the file in view in the diffs, which the list marks and follows. */
+  here: string | undefined;
   /** Claude's chapters while the list goes by its suggested order; null while it goes by folder. */
   chapters: readonly ListChapter[] | null;
   onFolders: (folders: boolean) => void;
@@ -42,7 +44,7 @@ type Props = {
  * Claude's chapters or by folder. A click goes to the file.
  */
 export function Walkthrough(props: Props) {
-  const { pull, files, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
+  const { pull, files, here, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
   const { suggested, comments, split, onSplit, narrowed, onPick, ask } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   const rows = rowsOf(files, chapters, { turned, at });
@@ -84,7 +86,10 @@ export function Walkthrough(props: Props) {
       </div>
       <div className="kd-review-files-list">
         <FileTree
+          // Another order is another list, so it opens on the file in view.
+          key={chapters ? "suggested" : "folders"}
           rows={rows}
+          here={here}
           onTurn={(row) => {
             if (row.kind === "chapter") onAt(row.open ? null : row.at);
             else onTurn(row.id);
