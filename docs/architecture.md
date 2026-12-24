@@ -217,6 +217,12 @@ report (`lastReport`) in the stored conversation, as it does the last answer: a 
 a compact. The chat draws it from the call (`turnParts` in `src/renderer/chat/turn-steps.ts`), at the end of the
 turn's answer.
 
+The same flag gives the session the hooks of core's `sends.ts`
+([decision 0090](decisions/0090-a-coordinators-session-asks-before-it-sends.md)). Before each tool call `PreToolUse` reads whether it
+pushes, merges, or sends something to Azure DevOps or GitHub; `shell-commands.ts` takes a command line apart for it. If so,
+`CardBroker.askFirst` opens an approval card without a rule to remember, and the call waits, whatever the permission mode. After an Allow the
+hook answers "ask", and `canUseTool` lets that one call through. `PreSkillShellCommand` refuses such a command while a skill loads.
+
 **A coordinator's view.** `src/renderer/coordinator/` draws the strip (`WorksIn.tsx`) and the overview (`Overview.tsx`,
 its words in `overview-words.ts`), and wraps the chat (`CoordinatorChat.tsx`). The strip asks main for the branch and the kind of `origin` (`worksIn` in
 `session-folder.ts`, over `session:works-in`). The overview reads only what `SessionViews` holds of every session, so it

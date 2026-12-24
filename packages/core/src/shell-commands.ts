@@ -1,0 +1,237 @@
+// The commands a shell text runs, as far as they can be read without running it: enough to say what a command line does
+// for `sends.ts`, not a shell.
+
+/** Stands in a word for what only the shell knows: a variable, a command's output. */
+export const UNKNOWN = "\0";
+
+export type ShellCommand = {
+  /** Without quotes, redirections and the shell's own words before it, such as `then`. */
+  words: string[];
+  /** Its words and what a heredoc gives it. */
+  text: string;
+  /** It reads what the command before it writes. */
+  piped: boolean;
+};
+
+type Heredoc = { end: string; tabs: boolean; quoted: boolean; to: ShellCommand | null };
+/** The command being read. `word` is null between words. */
+type Line = { words: string[]; word: string | null; dropNext: boolean; piped: boolean; heredocs: Heredoc[] };
+
+const LEADING = new Set(["{", "!", "if", "then", "else", "elif", "while", "until", "do"]);
+
+class Unreadable extends Error {}
+
+class Reader {
+  readonly commands: ShellCommand[] = [];
+  private at = 0;
+  /** Those whose text starts after the next line break. */
+  private heredocs: Heredoc[] = [];
+
+  constructor(private readonly source: string) {}
+
+  /** Reads up to `close`, or to the end for null. */
+  script(close: ")" | "`" | null, piped = false): void {
+    const line: Line = { words: [], word: null, dropNext: false, piped, heredocs: [] };
+    while (this.at < this.source.length) {
+      const c = this.source[this.at] ?? "";
+      if (c === close) {
+        this.at += 1;
+        this.endCommand(line, false);
+        // A pattern of `case` ends in the same bracket, so where this one ends isn't known.
+        if (this.commands.some((one) => one.words[0] === "case")) throw new Unreadable();
+        return;
+      }
+      if (!this.between(c, line)) this.inWord(c, line);
+    }
+    if (close !== null) throw new Unreadable();
+    this.endCommand(line, false);
+  }
+
+  /** Takes what stands between words and commands; false when `c` belongs to a word. */
+  private between(c: string, line: Line): boolean {
+    if (c === " " || c === "\t" || c === "\r") {
+      this.at += 1;
+      this.endWord(line);
+    } else if (c === "\n") {
+      this.at += 1;
+      this.endCommand(line, false);
+      for (const heredoc of this.heredocs.splice(0)) this.body(heredoc);
+    } else if (";&|)".includes(c)) {
+      const or = this.source.startsWith("||", this.at);
+      this.at += or ? 2 : 1;
+      this.endCommand(line, c === "|" && !or);
+    } else if (c === "(") {
+      this.at += 1;
+      this.endCommand(line, false);
+      this.script(")", line.piped);
+    } else if (c === "<" || c === ">") this.redirect(c, line);
+    else if (c === "#" && line.word === null) this.at = this.until("\n", this.at);
+    else return false;
+    return true;
+  }
+
+  private inWord(c: string, line: Line): void {
+    this.at += 1;
+    line.word ??= "";
+    if (c === "\\") {
+      const next = this.source[this.at] ?? "";
+      this.at += 1;
+      // A line that goes on in the next one.
+      if (next !== "\n") line.word += next;
+      else if (line.word === "") line.word = null;
+    } else if (c === "'") line.word += this.quoted();
+    else if (c === '"') line.word += this.doubleQuoted();
+    else if (c === "$" || c === "`") line.word += this.expansion(c);
+    else line.word += c;
+  }
+
+  private quoted(): string {
+    const from = this.at;
+    const to = this.source.indexOf("'", from);
+    if (to < 0) throw new Unreadable();
+    this.at = to + 1;
+    return this.source.slice(from, to);
+  }
+
+  private doubleQuoted(): string {
+    let text = "";
+    while (this.at < this.source.length) {
+      const c = this.source[this.at] ?? "";
+      this.at += 1;
+      if (c === '"') return text;
+      if (c === "$" || c === "`") text += this.expansion(c);
+      else text += c === "\\" ? this.escaped() : c;
+    }
+    throw new Unreadable();
+  }
+
+  /** After a backslash in double quotes, which stays unless it stands before one of these. */
+  private escaped(): string {
+    const next = this.source[this.at] ?? "";
+    this.at += 1;
+    if (next === "\n") return "";
+    return '"\\$`'.includes(next) ? next : `\\${next}`;
+  }
+
+  /** After a `$` or a backtick: reads the commands in it, and gives what stands for it in the word. */
+  private expansion(c: string): string {
+    if (c === "`") {
+      this.script("`");
+      return UNKNOWN;
+    }
+    const next = this.source[this.at] ?? "";
+    if (next === "(") {
+      this.at += 1;
+      this.script(")");
+      return UNKNOWN;
+    }
+    if (next === "{") return this.braces();
+    if (next === "'") {
+      const [text] = /^'(?:\\[\s\S]|[^'\\])*'/.exec(this.source.slice(this.at)) ?? [];
+      if (text === undefined) throw new Unreadable();
+      this.at += text.length;
+      return UNKNOWN + text;
+    }
+    const [name] = /^(?:\w+|[?!#$*@-])/.exec(this.source.slice(this.at)) ?? [];
+    if (name === undefined) return next === '"' ? "" : "$";
+    this.at += name.length;
+    return UNKNOWN;
+  }
+
+  /** `${…}`, whose default can run commands too. */
+  private braces(): string {
+    const from = this.at;
+    while (this.at < this.source.length) {
+      const c = this.source[this.at] ?? "";
+      this.at += 1;
+      if (c === "}") return UNKNOWN + this.source.slice(from, this.at);
+      if (c === "$" || c === "`") this.expansion(c);
+    }
+    throw new Unreadable();
+  }
+
+  private redirect(c: string, line: Line): void {
+    if (this.source[this.at + 1] === "(") {
+      this.at += 2;
+      this.script(")");
+      line.word = (line.word ?? "") + UNKNOWN;
+      return;
+    }
+    // The number of what is redirected, as in 2>.
+    if (line.word !== null && /^\d+$/.test(line.word)) line.word = null;
+    this.endWord(line);
+    if (this.source.startsWith("<<<", this.at)) this.at += 3;
+    else if (this.source.startsWith("<<", this.at)) this.heredoc(line);
+    else {
+      this.at += 1;
+      if (c === ">" && this.source[this.at] === "|") this.at += 1;
+      while (">&".includes(this.source[this.at] ?? " ")) this.at += 1;
+      line.dropNext = true;
+    }
+  }
+
+  private heredoc(line: Line): void {
+    const [start = "", dash, end = ""] =
+      /^<<(-?)[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\.|[^\s;&|<>()'"\\])+)/.exec(this.source.slice(this.at)) ?? [];
+    if (!end) throw new Unreadable();
+    this.at += start.length;
+    const bare = end.replace(/['"\\]/g, "");
+    line.heredocs.push({ end: bare, tabs: dash === "-", quoted: bare !== end, to: null });
+  }
+
+  /** What a heredoc holds: the shell runs the commands in it too, unless its end is quoted. */
+  private body(heredoc: Heredoc): void {
+    const from = this.at;
+    let to = from;
+    while (to < this.source.length) {
+      const next = this.until("\n", to);
+      const row = this.source.slice(to, next);
+      if ((heredoc.tabs ? row.replace(/^\t+/, "") : row) === heredoc.end) break;
+      to = next + 1;
+    }
+    const end = Math.min(to, this.source.length);
+    if (heredoc.to) heredoc.to.text += ` ${this.source.slice(from, end)}`;
+    while (!heredoc.quoted && this.at < end) {
+      const c = this.source[this.at] ?? "";
+      this.at += c === "\\" ? 2 : 1;
+      if (c === "$" || c === "`") this.expansion(c);
+    }
+    this.at = this.until("\n", end) + 1;
+  }
+
+  private until(c: string, from: number): number {
+    const at = this.source.indexOf(c, from);
+    return at < 0 ? this.source.length : at;
+  }
+
+  private endWord(line: Line): void {
+    if (line.word === null) return;
+    if (!line.dropNext) line.words.push(line.word);
+    line.dropNext = false;
+    line.word = null;
+  }
+
+  private endCommand(line: Line, pipes: boolean): void {
+    this.endWord(line);
+    const { words, heredocs, piped } = line;
+    while (LEADING.has(words[0] ?? "")) words.shift();
+    const command = { words, text: words.join(" "), piped };
+    if (words.length > 0) this.commands.push(command);
+    for (const heredoc of heredocs) this.heredocs.push({ ...heredoc, to: command });
+    // A pipe goes on over a line break, and into a group.
+    Object.assign(line, { words: [], dropNext: false, piped: pipes || (words.length === 0 && piped), heredocs: [] });
+  }
+}
+
+/** Every command `source` runs, those in substitutions and subshells too; null when it can't be read. */
+export function commandsIn(source: string): ShellCommand[] | null {
+  const reader = new Reader(source);
+  try {
+    reader.script(null);
+  } catch (err) {
+    // A RangeError: nested too deep to follow.
+    if (err instanceof Unreadable || err instanceof RangeError) return null;
+    throw err;
+  }
+  return reader.commands;
+}

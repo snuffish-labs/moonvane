@@ -33,14 +33,11 @@ import { Card } from "./Card.js";
 import type { RuleDraft, RuleDrafts, RuleSource } from "./rule-drafts.js";
 import "./rules.css";
 
-/** The coordinator has no tool for any of these. What its sessions send is held by their permission mode alone. */
-const ALWAYS_YOURS: { what: string; note?: string }[] = [
-  { what: "Every approval and question card" },
-  { what: "Trust for a folder, and a session's permission mode" },
-  {
-    what: "Push, merge, and anything sent to Azure DevOps or GitHub",
-    note: "The coordinator can't. Its sessions ask you as their permission mode says.",
-  },
+/** The coordinator has no tool for any of these, and its sessions ask before they send (decision 0090). */
+const ALWAYS_YOURS = [
+  "Every approval and question card",
+  "Trust for a folder, and a session's permission mode",
+  "Push, merge, and anything sent to Azure DevOps or GitHub",
 ];
 
 /** `used once`, `used 3 times`; `never` for none. */
@@ -390,8 +387,8 @@ export function RulesPage(props: {
           </>
         )}
         <Card title="Always yours" note="no rule can change these">
-          {ALWAYS_YOURS.map(({ what, note }) => (
-            <Row key={what} title={what} subtitle={note} />
+          {ALWAYS_YOURS.map((what) => (
+            <Row key={what} title={what} />
           ))}
         </Card>
         {limits && <Held limits={limits} />}

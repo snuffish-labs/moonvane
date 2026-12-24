@@ -114,7 +114,7 @@ describe("a coordinator's Rules", () => {
     expect(rows("Always yours")).toEqual([
       "Every approval and question card",
       "Trust for a folder, and a session's permission mode",
-      "Push, merge, and anything sent to Azure DevOps or GitHubThe coordinator can't. Its sessions ask you as their permission mode says.",
+      "Push, merge, and anything sent to Azure DevOps or GitHub",
     ]);
   });
 

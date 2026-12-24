@@ -93,6 +93,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0078. A coordinator acts without you only under a word of yours](0078-a-coordinator-acts-only-under-your-word.md) | Accepted | 2026-12-23 |
 | [0087. A coordinator's limits are held in code, and only you change them](0087-a-coordinators-limits-are-held-in-code.md) | Accepted | 2026-12-24 |
 | [0079. Standing rules are the user's alone to write](0079-standing-rules-are-yours-alone.md) | Accepted | 2026-12-24 |
+| [0090. A coordinator's session asks you before it pushes, merges or sends, whatever its mode](0090-a-coordinators-session-asks-before-it-sends.md) | Accepted | 2026-12-24 |
 
 ## Adding a record
 
