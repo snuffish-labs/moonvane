@@ -136,6 +136,8 @@ export interface ChatLogProps {
   rest?: ((endedAt: number) => TurnWords) | undefined;
   /** What MoonVane shows that a turn did, under Claude's side of it. */
   did?: ((turn: Turn, newest: boolean) => ReactNode) | undefined;
+  /** Whether a turn has what Needs you's Look goes to, which is in the newest that does. */
+  lookAt?: ((turn: Turn) => boolean) | undefined;
   /** What MoonVane draws under the newest turn, on Claude's side, while none runs. */
   under?: ReactNode;
   /** The session stopped; undefined while it can go on. */
@@ -192,6 +194,7 @@ export function ChatLog(props: ChatLogProps) {
     if (folding.opened > 0) onScroll();
   }, [folding.opened, onScroll]);
   const today = new Date().toDateString();
+  const look = props.lookAt && turns.findLast(props.lookAt);
 
   const yours = (m: UIMessage) =>
     m.role === "user" ? (
@@ -237,13 +240,14 @@ export function ChatLog(props: ChatLogProps) {
   );
 
   const refOf = (t: Turn) => (t === newest ? place.newest : undefined);
+  const lookOf = (t: Turn) => (t === look ? "" : undefined);
   const row = (t: Turn) => {
     const isRunning = working && t === live;
     const result = turnResult(t) ?? proposalLine(t);
     const claudes = t.rest.filter((m) => !isYours(m));
     const did = props.did?.(t, t === newest) ?? null;
     return (
-      <div ref={refOf(t)} className="kd-turn" data-turn={idOf(t)}>
+      <div ref={refOf(t)} className="kd-turn" data-turn={idOf(t)} data-look={lookOf(t)}>
         <div className="kd-turn-mine" data-said={t.user && saidBy(t.user)?.who}>
           <div className="kd-turn-stick">
             {words(t)}
@@ -305,6 +309,7 @@ export function ChatLog(props: ChatLogProps) {
                   surface={surfaces.get(t.user.id)}
                   again={againAfter(t)}
                   open={stands}
+                  look={t === look}
                   today={today}
                   onToggle={folding.toggle}
                 />
