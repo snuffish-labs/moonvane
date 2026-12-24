@@ -24,7 +24,8 @@ flowchart TD
 1. **Start from the plan.** Work comes from a step in [`design/plan.md`](design/plan.md), or a bug. A new idea goes
    on the redesign canvas and into [`design/README.md`](design/README.md) first, then into the plan. Nothing is built
    that the design base doesn't describe.
-2. **Branch from `main`.** One branch and one PR per step, or per part of a big step.
+2. **Branch from `main`.** One branch and one PR per step, or per part of a big step. When four or more would merge one
+   after another, they [land in a few combined PRs](#land-a-big-feature-in-a-few-prs).
 3. **Open a draft PR early** with the template filled in: which step, what changes, what is left out.
 4. **Write the test first where you can.** A bug fix starts with a test that fails. New behaviour comes with tests of
    what the user or the next module sees.
@@ -42,11 +43,37 @@ flowchart TD
    Snuffish merges by hand only the exceptions in `AGENTS.md`: repository settings (CI permissions and secrets
    included) or a decision not made yet.
 
+## Land a big feature in a few PRs
+
+A big feature is built as small stacked draft PRs and merged as about three combined ones. When to do it and how to
+choose the groups is in [`AGENTS.md`](../AGENTS.md#landing-a-big-feature); why is in
+[decision NNNN](decisions/NNNN-big-features-land-in-a-few-prs.md). You need every PR of the group built, reviewed and
+passing `npm run check`. Then, for each group in landing order:
+
+1. **Take the group's last PR as the combined one.** In a stack its branch already holds the PRs under it. Check each
+   with `git rev-list --count origin/<last>..origin/<other>`: 0 means it is all there. Merge in any branch that isn't.
+2. **Merge `main` in** and fix the conflicts. After an earlier group's squash merge, `main` has that group's code as
+   one new commit, so check that the diff against `main` shows this group's changes only.
+3. **Rewrite its title and description** for the whole group, from the template:
+   - One `Fixes #N` line for each issue the group finishes.
+   - A `Large PR:` line that names the PRs it combines, when it is over 1000 lines.
+   - Under *What changes*, one line per PR it combines, with its number and what it did. Their side-by-sides and
+     review notes stay in those PRs.
+4. **Check the whole.** Run `npm run check`, and `/code-review` on what combining changed: the conflicts you resolved,
+   and code two of the PRs both touch.
+5. **Close the PRs it replaces**, each with a comment that links the combined one. Don't close one before its code is
+   in the combined branch.
+6. **Mark it ready and turn on auto-merge.** Build the next group while it runs, and start again at step 1 when it has
+   merged.
+
+When a combined PR fails, fix it there. If one part can't be fixed soon and the rest doesn't need it, take that part
+out into a PR of its own, so it doesn't hold up the group.
+
 ## Definition of done
 
 A PR is done when all of these hold. The PR template repeats them as a checklist.
 
-- It does one step (or one named part of it), and the PR says which.
+- It does one step (or one named part of it), or combines one group of a big feature, and the PR says which.
 - `npm run check` passes and CI is green.
 - Every behaviour change has a test that fails without it.
 - No `TODO`, commented-out code, unused exports or dependencies (Knip enforces the last two).
@@ -332,7 +359,7 @@ they take longer.
   sentence ("Bounce the Dock when a card opens unseen"), no `feat:` prefixes. The body says why.
 - A PR closes only the issue it finishes: `Fixes #N` once, on its own line under *Plan step*, and Fixes, Closes or
   Resolves nowhere else in its title, description or commits, since GitHub closes every issue they name. An earlier
-  part of a multi-part step writes `Part of #N`.
+  part of a multi-part step writes `Part of #N`. A combined PR has one `Fixes #N` line for each issue it finishes.
 - Agent branches are named by the session (`claude/…`); a person's branches by topic.
 - No force-pushes to `main`. Merged branches are deleted.
 

@@ -100,11 +100,14 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1529. A decision record takes its pull request's number](1529-records-take-the-pull-requests-number.md) | Accepted | 2026-12-24 |
 | [1546. A cloud session is a row that takes its state from GitHub, and its chat stays on claude.ai](1546-cloud-sessions-show-their-state-from-github.md) | Accepted | 2026-12-24 |
 | [1539. Vitest runs every suite, and Playwright drives the browser](1539-vitest-runs-every-suite.md) | Accepted | 2026-12-24 |
+| [NNNN. A big feature lands in a few combined pull requests](NNNN-big-features-land-in-a-few-prs.md) | Accepted | 2026-12-24 |
 
 ## Adding a record
 
 Open the draft pull request first and give the record its number, in four digits. Copy the shape of the latest record
 (Status, Date, then Context, Decision and Consequences), add a row here, and link the record from the pages it changes.
-A pull request adds one record at most: a second decision goes in its own. `npm run lint:docs` fails if a record
+A pull request adds one record at most: a second decision goes in its own. A
+[combined pull request](NNNN-big-features-land-in-a-few-prs.md) keeps the records of those it combines, under the numbers
+they have. `npm run lint:docs` fails if a record
 is missing from this table, if two records share a number, or if a record is listed twice. Why the number isn't the
 next free one is in [1529](1529-records-take-the-pull-requests-number.md).
