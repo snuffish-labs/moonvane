@@ -1660,6 +1660,44 @@ issue [#1534](https://github.com/snuffish-labs/moonvane/issues/1534). In order.
 - ✓ **QT2.** Write a note on a selection in the chat, and attach it to the message
   ([#1536](https://github.com/snuffish-labs/moonvane/issues/1536)).
 
+## CL · Cloud sessions
+
+Work that goes on with the laptop closed: a cloud session is one that claude.ai runs on a clone from GitHub, on the
+Claude subscription. MoonVane shows it as a row that takes its state from GitHub alone, and opens claude.ai for the chat
+([decision 1546](../decisions/1546-cloud-sessions-show-their-state-from-github.md)). Found out in
+[*Cloud sessions from MoonVane*](https://claude.ai/artifact/QgUT3FX53bF2sggfaeguii), picked by Snuffish on 2026-12-24;
+tracking issue [#1549](https://github.com/snuffish-labs/moonvane/issues/1549). CL1 runs beside CL2 and CL3; from CL3
+on it is one lane, in order.
+
+- **CL1.** Measure how often a cloud session reports on its pull request, and fix the brief's words
+  ([#1550](https://github.com/snuffish-labs/moonvane/issues/1550)).
+
+- **CL2.** Boards and words for cloud sessions, boards `CL-*`
+  ([#1551](https://github.com/snuffish-labs/moonvane/issues/1551)).
+
+- **CL3.** Run in cloud on New session opens claude.ai, boards `CL-new` and `CL-cant`
+  ([#1552](https://github.com/snuffish-labs/moonvane/issues/1552)).
+
+- **CL4.** The cloud row, saved before claude.ai opens, board `CL-rows`
+  ([#1553](https://github.com/snuffish-labs/moonvane/issues/1553)).
+
+- **CL5.** The row follows its branch: Pushed, and since when
+  ([#1554](https://github.com/snuffish-labs/moonvane/issues/1554)).
+
+- **CL6.** Asks you and Done from the pull request, through `gh`, board `CL-no-gh`
+  ([#1555](https://github.com/snuffish-labs/moonvane/issues/1555)).
+
+- **CL7.** A cloud session that asks you is a card in Needs you, board `CL-asks`
+  ([#1556](https://github.com/snuffish-labs/moonvane/issues/1556)).
+
+- **CL8.** The open cloud session, and Review of its branch, boards `CL-open` and `CL-done`
+  ([#1557](https://github.com/snuffish-labs/moonvane/issues/1557)).
+
+- **CL9.** Bring home: a worktree on the branch and a local session in it
+  ([#1558](https://github.com/snuffish-labs/moonvane/issues/1558)).
+
+- **CL10.** Picture cloud sessions in the guide ([#1559](https://github.com/snuffish-labs/moonvane/issues/1559)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by
@@ -1774,6 +1812,15 @@ Designed or discussed, not planned. Each stays out of the code until Snuffish mo
 
 - **Approve also pushes:** whether approving a review in Klådler pushes and updates the PR (a Settings choice, off by
   default).
+
+- **Start a cloud session without the browser:** a scheduled task's start address, set up once for a repository, so
+  Send starts the session itself. Decision 1546 allows it only where the link still works without it.
+
+- **The cloud chat inside MoonVane,** once Anthropic documents a way to read a cloud session (decision 1546 turned
+  the alpha stream down).
+
+- **A coordinator's sessions in the cloud:** it proposes where each session runs and lands their branches, after
+  [#1333](https://github.com/snuffish-labs/moonvane/issues/1333).
 
 ## Open questions
 
