@@ -2201,7 +2201,7 @@ describe("home's folder menu", () => {
 });
 
 describe("home's message box", () => {
-  it.each([1440, 720, 560])(
+  it.each([1440, 720, 520])(
     "keeps its buttons on one row, inside the box, at %ipx",
     async (width) => {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -2233,6 +2233,7 @@ describe("home's message box", () => {
       // Each starts after the one before it ends, and the last ends inside the box.
       const edges = [frame.left, ...row.flatMap((c) => [c.left, c.right]), frame.right];
       expect(edges).toEqual(edges.toSorted((a, b) => a - b));
+      expect(await brokenLabels(page)).toEqual([]);
       await page.screenshot({ path: resolve(shots, `home-row-${width}.png`) });
       await page.close();
     },
