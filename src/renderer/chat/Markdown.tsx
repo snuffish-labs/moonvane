@@ -17,14 +17,19 @@ import {
   type ReactNode,
   useContext,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
 import { ContextMenu } from "../../ui/components/Menu.js";
+import { letGo } from "../review/code-field.js";
 import { grammarOfFence, useColouredText } from "../review/highlight.js";
+import { useWholeFile, wholeFileProps } from "../review/whole-file.js";
 import { fileRefsExtension } from "./file-links.js";
 import { COMMENT, COMMENT_WITH_PICTURES, FILE, parseFile, REPLY } from "./markdown-profiles.js";
+import { SessionLink, SessionMore, SessionRow, SessionRows } from "./SessionLink.js";
+import { SessionLinksContext, withSessionLinks } from "./session-links.js";
 
 /** Opens a `path:line` link. One that rejects has its reason shown under the link's paragraph. */
 export type OpenFileHandler = (path: string, line: number | null) => Promise<void> | void;
@@ -63,7 +68,7 @@ function DiffCode({ text }: { text: string }) {
   const kinds: Record<string, string> = { "+": "add", "-": "del", "@": "hunk" };
   return text.split("\n").map((line, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: a line's place in the block is its identity.
-    <span key={i} className="kd-code-diff" data-kind={kinds[line.charAt(0)]}>
+    <span key={i} className="kd-code-diff" data-no={i + 1} data-kind={kinds[line.charAt(0)]}>
       {line || " "}
       {"\n"}
     </span>
@@ -94,7 +99,7 @@ function ColouredCode({ text, lang }: { text: string; lang: string | null }) {
     <>
       {lines.map((line, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: a line's place in the block is its identity.
-        <span key={i}>
+        <span key={i} data-no={i + 1}>
           {line.map((t, j) =>
             t.role ? (
               // biome-ignore lint/suspicious/noArrayIndexKey: a token's place in its line is its identity.
@@ -251,6 +256,21 @@ interface PreviewProps {
   onClose: () => void;
 }
 
+/** All of a block's text with a cursor in it: a read-only text field, as a review's code is. */
+function WholeText({ text, lang }: { text: string; lang: string | null }) {
+  const box = useRef<HTMLPreElement>(null);
+  const writes = useWholeFile(box);
+  // Esc lets go of what is selected before it closes the dialog.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (letGo(e)) e.stopPropagation();
+  };
+  return (
+    <pre ref={box} className="kd-preview-src" {...wholeFileProps("the file")} onKeyDown={onKeyDown}>
+      <BlockCode key={writes} text={text} lang={lang} />
+    </pre>
+  );
+}
+
 /**
  * The block in a large dialog. Markdown (an `md` fence, or one with no language) switches between rendered Preview
  * and its Source; other languages show the source only.
@@ -261,11 +281,7 @@ export function CodePreview({ text, lang, open, onClose }: PreviewProps) {
   const [copyLabel, copy] = useCopy();
   // Not gated on `open`: the dialog stays mounted while it closes, and its tabs list needs the Tabs root till then.
   const parsed = useMemo(() => (renderable ? parseFile(text) : null), [renderable, text]);
-  const code = (
-    <pre className="kd-preview-src">
-      <BlockCode text={text} lang={lang} />
-    </pre>
-  );
+  const code = <WholeText text={text} lang={lang} />;
   const bar = (
     <div className="kd-preview-bar">
       <span className="kd-preview-lang">{lang ?? "text"}</span>
@@ -383,6 +399,10 @@ const components = {
   h6: linkBlock("h6"),
   li: ListItem,
   "kd-file-ref": FileRefButton,
+  "kd-session-link": SessionLink,
+  "kd-session-rows": SessionRows,
+  "kd-session-row": SessionRow,
+  "kd-session-more": SessionMore,
 };
 /** The result line is a heading, so its paragraph brings no <p> of its own. */
 const resultComponents = { ...components, p: Fragment };
@@ -392,10 +412,19 @@ const REPLY_WITH_LINKS: Readonly<ParseOptions> = Object.freeze({
   extensions: [...(REPLY.extensions ?? []), fileRefsExtension],
 });
 
+const COORDINATOR_REPLY = withSessionLinks(REPLY);
+const COORDINATOR_REPLY_WITH_LINKS = withSessionLinks(REPLY_WITH_LINKS);
+
 const COMMENT_WITH_LINKS: Readonly<ParseOptions> = Object.freeze({
   ...COMMENT,
   extensions: [...(COMMENT.extensions ?? []), fileRefsExtension],
 });
+
+/** How Claude's text in this chat is read; `opensFiles` where a `path:line` in it can open. */
+function useReplyOptions(opensFiles: boolean): Readonly<ParseOptions> {
+  if (useContext(SessionLinksContext)) return opensFiles ? COORDINATOR_REPLY_WITH_LINKS : COORDINATOR_REPLY;
+  return opensFiles ? REPLY_WITH_LINKS : REPLY;
+}
 
 /**
  * A reply without its first paragraph, which the result line shows. An empty one keeps its place, so the blocks after
@@ -420,7 +449,7 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
 }) {
   const inherited = useContext(FileLinkContext);
   const open = onOpenFile ?? inherited;
-  const options = open ? REPLY_WITH_LINKS : REPLY;
+  const options = useReplyOptions(open !== undefined);
   const doc = parseMarkdown(source, options);
   const body = (
     <div className="kd-md">
@@ -436,7 +465,7 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
 
 /** A finished turn's title: the short first paragraph of its last reply (`openingResult`). */
 export const ResultLine = memo(function ResultLine({ source }: { source: string }) {
-  const options = useContext(FileLinkContext) ? REPLY_WITH_LINKS : REPLY;
+  const options = useReplyOptions(useContext(FileLinkContext) !== undefined);
   const doc = parseMarkdown(source, options);
   return (
     <div className="kd-result">

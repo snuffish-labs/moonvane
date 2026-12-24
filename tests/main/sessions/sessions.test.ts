@@ -539,6 +539,11 @@ describe("Sessions", () => {
         item: null,
         coordinator: null,
         startedBy: null,
+        begunAt: null,
+        turns: 0,
+        tokens: 0,
+        wakes: 0,
+        link: null,
         brief: null,
       },
     ]);
@@ -674,6 +679,11 @@ describe("Sessions", () => {
         item: null,
         coordinator: null,
         startedBy: null,
+        begunAt: null,
+        turns: 0,
+        tokens: 0,
+        wakes: 0,
+        link: null,
         brief: null,
       },
     ]);
@@ -707,6 +717,46 @@ describe("Sessions", () => {
     expect(next.sessions.list()[0]).not.toHaveProperty("done");
     expect(next.sessions.open()).toMatchObject([{ done: false }]);
     expect(() => sessions.markDone("9", true)).toThrow("No session 9");
+  });
+
+  it("gives a coordinator a name for a session that no other session gets, also in the next launch", async () => {
+    const { sessions, last } = setup();
+    for (const cwd of ["/work/a", "/work/b"]) {
+      const started = sessions.start(cwd, null);
+      last().ready();
+      await started;
+    }
+    expect(sessions.list()[0]).not.toHaveProperty("link");
+    const [a, b] = [sessions.linkOf("1"), sessions.linkOf("2")];
+    expect(b).not.toBe(a);
+    expect(sessions.linkOf("1")).toBe(a);
+    expect(sessions.list()).toMatchObject([{ link: a }, { link: b }]);
+    // Archived, the first one's id goes to the second at the next launch, and its name to none.
+    await sessions.archive("1");
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    expect(next.sessions.list()).toMatchObject([{ id: "1", cwd: "/work/b", link: b }]);
+    expect(next.sessions.linkOf("1")).toBe(b);
+  });
+
+  it("counts how often a coordinator was woken, also across launches, and not the brief of its session", async () => {
+    const { sessions, last } = setup();
+    const picks = { mode: null, model: null };
+    const started = sessions.start("/work/a", null, null, null, null, null, null, picks);
+    last().ready();
+    await started;
+    expect(sessions.list()[0]).not.toHaveProperty("wakes");
+    last().emit("message", { type: "said" });
+    last().emit("message", { type: "said" });
+    const lane = sessions.startFor("1", "/work/b", "#4211", "Fix it.");
+    last().ready();
+    await lane;
+    last().emit("message", { type: "said" });
+    expect(sessions.list()).toMatchObject([{ wakes: 2 }, { id: "2" }]);
+    expect(sessions.list()[1]).not.toHaveProperty("wakes");
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    expect(next.sessions.list()).toMatchObject([{ wakes: 2 }, { id: "2" }]);
   });
 
   it("keeps what Claude asks in the chat until it is answered, or a new process says it again", async () => {
@@ -938,6 +988,11 @@ describe("Sessions", () => {
       item: null,
       coordinator: null,
       startedBy: null,
+      begunAt: null,
+      turns: 0,
+      tokens: 0,
+      wakes: 0,
+      link: null,
       brief: null,
     }));
     const back = sessions.bringBack(saved);
@@ -997,6 +1052,11 @@ describe("Sessions", () => {
       item: null,
       coordinator: null,
       startedBy: null,
+      begunAt: null,
+      turns: 0,
+      tokens: 0,
+      wakes: 0,
+      link: null,
       brief: null,
     }));
     const back = sessions.bringBack(saved);
@@ -1013,7 +1073,7 @@ describe("Sessions", () => {
     expect(await back[2]?.ready).toBe("3");
   });
 
-  it("notes the work left on every session in the folder that can write, and drops it once there is none", async () => {
+  it("notes the work left on every session in the folder that can write, also that there is none", async () => {
     const { sessions, forked, lists } = setup();
     const starts = [sessions.start("/work", null), sessions.start("/work", null), sessions.start("/other", null)];
     for (const p of forked) p.ready();
@@ -1028,7 +1088,7 @@ describe("Sessions", () => {
     sessions.noteWorkLeft("/work", null);
     expect(left()).toEqual([null, null, undefined]);
     sessions.noteWorkLeft("/work", { files: 0, commits: 0 });
-    expect(sessions.list().some((s) => "workLeft" in s)).toBe(false);
+    expect(left()).toEqual([{ files: 0, commits: 0 }, { files: 0, commits: 0 }, undefined]);
   });
 
   it("notes what changed since you looked at a session, and drops it once there is nothing", async () => {
@@ -1219,6 +1279,36 @@ describe("starting from a handoff", () => {
     next.sessions.bringBack(sessions.open());
     expect(next.sessions.list()).toMatchObject([{ id: "1", coordinator: picks }, { startedBy: "1" }]);
     expect(next.starts.map((s) => s.startedByCoordinator)).toEqual([false, true]);
+  });
+
+  it("counts a session's turns and tokens, and keeps when its coordinator started it, across a restart and a launch", async () => {
+    const { sessions, forked, last } = setup();
+    const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
+    last().ready();
+    const before = Date.now();
+    const started = sessions.startFor(await coordinator, "/trees/a", "Dates", "Fix the dates.");
+    last().ready();
+    const id = await started;
+    const { begunAt } = sessions.list()[1] ?? {};
+    expect(begunAt).toBeGreaterThanOrEqual(before);
+    expect(sessions.list()[1]).not.toHaveProperty("turns");
+    const turn = () => {
+      last().emit("message", { type: "turn" });
+      last().emit("message", { type: "spent", usd: 0.1, tokens: 1000 });
+      last().emit("message", { type: "idle" });
+    };
+    turn();
+    turn();
+    const restarted = sessions.restart(id);
+    await vi.waitFor(() => expect(forked).toHaveLength(3));
+    last().ready();
+    await restarted;
+    turn();
+    expect(sessions.list()[1]).toMatchObject({ begunAt, turns: 3, tokens: 3000 });
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    expect(next.sessions.list()[1]).toMatchObject({ begunAt, turns: 3, tokens: 3000 });
+    expect(next.sessions.list()[0]).not.toHaveProperty("begunAt");
   });
 
   it("says a session its coordinator's brief at each start until Claude Code keeps its conversation", async () => {

@@ -36,7 +36,7 @@ import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import type { OpenPlan, PastPlan, PlanView } from "../../src/main/plans/plans.js";
 import type { ItemFollow } from "../../src/main/pulls/follows.js";
-import type { SessionFolder } from "../../src/main/sessions/session-folder.js";
+import type { SessionFolder, WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { MoonVaneBridge, PastSession } from "../../src/shared/ipc.js";
@@ -108,6 +108,8 @@ export type BridgeData = {
   preview?: SessionPreview;
   /** What a session's vc says as the window connects to it (its hello, usage and the rest), by session id. */
   said?: Record<string, unknown[]>;
+  /** Where a coordinator works; without, outside git. */
+  worksIn?: WorksIn;
   /** What an empty session shows of its folder; without, no git and no earlier session. */
   folder?: SessionFolder;
   /** The handoff main writes for any session; without one, Hand off is refused. */
@@ -172,7 +174,7 @@ export function installBridge(data: BridgeData): void {
   const off = () => () => {};
   const refused = () => Promise.reject(new Error("The visual check's bridge doesn't do this"));
   // Each session's end of its port stays open, so the page sees its sessions connected, as a running app's are.
-  const held: MessagePort[] = [];
+  const held: [id: string | undefined, port: MessagePort][] = [];
   // For `windowReady`. The window adds all its key listeners at once, after its first draw.
   const listen = window.addEventListener.bind(window);
   window.addEventListener = (type: string, fn: EventListenerOrEventListenerObject, options?: object | boolean) => {
@@ -185,9 +187,9 @@ export function installBridge(data: BridgeData): void {
   // What the window said to each session, by its id.
   (window as unknown as { heard: unknown[] }).heard = [];
   (window as unknown as { archived: string[] }).archived = [];
-  // What every connected session's vc says next, for a check that moves a session on (`say({ type: "auth", ... })`).
-  (window as unknown as { say: (msg: unknown) => void }).say = (msg) => {
-    for (const port of held) port.postMessage(JSON.stringify(msg));
+  // What the connected sessions' vc says next, for a check that moves one (`id`) or all on (`say({ type: "auth", ... })`).
+  (window as unknown as { say: (msg: unknown, id?: string) => void }).say = (msg, id) => {
+    for (const [of, port] of held) if (id === undefined || of === id) port.postMessage(JSON.stringify(msg));
   };
   // Where main's next workspaces go, for a move with `moved` to send.
   let pushWorkspaces: (rows: Workspace[]) => void = () => {};
@@ -211,7 +213,7 @@ export function installBridge(data: BridgeData): void {
   const bridge: MoonVaneBridge = {
     connect: (id) => {
       const { port1, port2 } = new MessageChannel();
-      held.push(port1);
+      held.push([id, port1]);
       port1.onmessage = (e) => (window as unknown as { heard: unknown[] }).heard.push([id, JSON.parse(e.data)]);
       for (const msg of data.said?.[id ?? ""] ?? []) port1.postMessage(JSON.stringify(msg));
       window.postMessage({ type: "moonvane:session-port", port: port2 }, location.origin, [port2]);
@@ -233,6 +235,7 @@ export function installBridge(data: BridgeData): void {
     markDone: refused,
     seePush: async (id) => void (window as unknown as { seen: string[] }).seen.push(id),
     look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
+    worksIn: async () => data.worksIn ?? { branch: null, remote: null },
     folderOf: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     folderAt: async () => data.folder ?? { branch: null, uncommitted: 0, files: [], earlier: 0, last: null },
     workspaces: {

@@ -290,7 +290,13 @@ describe("a coordinator's start_sessions", () => {
 
   it("stands in the open: nothing while the card waits, then how many you started", () => {
     expect(turnOf(start())).toMatchObject({ steps: [], shown: [{ kind: "text" }] });
-    expect(turnOf(start(), result("s", "complete")).shown[1]).toEqual({ kind: "started", key: "a:1", sessions: 2 });
+    expect(turnOf(start(), result("s", "complete")).shown[1]).toEqual({
+      kind: "started",
+      key: "a:1",
+      sessions: 2,
+      at: null,
+      failed: false,
+    });
     render(
       <ClaudeTurn
         messages={[claude("a", [start(), result("s", "complete")])]}

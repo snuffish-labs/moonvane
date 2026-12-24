@@ -756,7 +756,7 @@ describe("what changed since you looked at a session", () => {
       await page.screenshot({ path: resolve(shots, `window-since-looked-${mode}.png`) });
       // The rail of a narrow window has rings only.
       await page.setViewportSize({ width: 900, height: 900 });
-      expect(await diff.isVisible()).toBe(false);
+      await expect.poll(() => diff.isVisible()).toBe(false);
       await page.setViewportSize({ width: 1440, height: 900 });
       await diff.click();
       await expect
@@ -1046,6 +1046,88 @@ describe("the sidebar's divider", () => {
     expect(await widths()).toEqual([240, 1200]);
     await page.close();
     expect(errors).toEqual([]);
+  }, 60_000);
+
+  it("snaps to the rail by its edge or ⇧⌘B, keeps it after a reload, and gives the view the space", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+    await page.addInitScript(installBridge, splitData());
+    await page.goto(url);
+    await windowReady(page);
+    const widths = () =>
+      page.evaluate(() =>
+        [".kd-sidebar", ".kd-window-main"].map((s) => document.querySelector(s)?.getBoundingClientRect().width),
+      );
+    const drag = async (from: number, to: number) => {
+      await page.mouse.move(from, 450);
+      await page.mouse.down();
+      await page.mouse.move(to, 450, { steps: 4 });
+      await page.mouse.up();
+    };
+    await drag(240, 300);
+    await drag(300, 60);
+    await expect.poll(widths).toEqual([52, 1228]);
+    await page.reload();
+    await windowReady(page);
+    await expect.poll(widths).toEqual([52, 1228]);
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.screenshot({
+        path: resolve(shots, `window-rail-1280-${colorScheme === "dark" ? "mocha" : "latte"}.png`),
+      });
+    }
+    await page.keyboard.press("ControlOrMeta+Shift+B");
+    await expect.poll(widths).toEqual([300, 980]);
+    await page.keyboard.press("ControlOrMeta+Shift+B");
+    await drag(52, 260);
+    await expect.poll(widths).toEqual([260, 1020]);
+    await page.close();
+  }, 60_000);
+
+  it("keeps what you read at the chat's top when the sidebar folds and unfolds", async () => {
+    const page = await browser.newPage({ viewport: { width: 960, height: 500 }, reducedMotion: "reduce" });
+    const now = Date.now();
+    const data: BridgeData = {
+      sessions: [{ id: "1", title: "checkout", cwd: "/Users/me/work/shop-web", state: "running", startedAt: now }],
+      past: [],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [scrolledHello(now, false)] },
+    };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("Meta+1");
+    const log = page.locator(".kd-chat:visible");
+    const marked = log.getByText("Every line is rounded down first.");
+    await marked.waitFor();
+    /** How far the marked line is under the log's top. */
+    const place = async () => ((await marked.boundingBox())?.y ?? 0) - ((await log.boundingBox())?.y ?? 0);
+    const chatWidth = () => log.evaluate((el) => el.clientWidth);
+    const by = (await place()) + 8;
+    await log.evaluate((el, by) => el.scrollBy(0, by), by);
+    await expect.poll(place).toBeCloseTo(-8, 0);
+    const narrow = await chatWidth();
+    const scrolled = await log.evaluate((el) => el.scrollTop);
+    await page.keyboard.press("ControlOrMeta+Shift+B");
+    await expect.poll(chatWidth).toBeGreaterThan(narrow);
+    await expect.poll(async () => Math.abs((await place()) + 8)).toBeLessThan(5);
+    // The lines over it wrapped anew, so staying at the top took a scroll.
+    expect(await log.evaluate((el) => el.scrollTop)).toBeLessThan(scrolled);
+    await page.keyboard.press("ControlOrMeta+Shift+B");
+    await expect.poll(chatWidth).toBe(narrow);
+    await expect.poll(async () => Math.abs((await place()) + 8)).toBeLessThan(5);
+    // A drag changes the width in frame after frame, each with a scroll of its own.
+    await page.setViewportSize({ width: 1120, height: 500 });
+    await page.mouse.move(240, 250);
+    await page.mouse.down();
+    for (let x = 240; x <= 400; x += 8) {
+      await page.mouse.move(x, 250);
+      await page.evaluate(() => new Promise((next) => requestAnimationFrame(next)));
+    }
+    await page.mouse.up();
+    await expect.poll(async () => Math.abs((await place()) + 8)).toBeLessThan(5);
+    await page.close();
   }, 60_000);
 });
 
@@ -3220,6 +3302,7 @@ describe("what waits on you, over the message box (CT7)", () => {
   const phaseDone: PhaseDone = {
     phase: 2,
     name: "Receipts",
+    plan: null,
     file: "docs/plan.md",
     ticked: true,
     tests: { command: "npm test", passed: false, count: 212, at: now - 60_000 },

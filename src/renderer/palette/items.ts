@@ -11,6 +11,7 @@ import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { SECTIONS } from "../settings/sections.js";
 import { OPEN_MESSAGES } from "../window/messages.js";
 import type { Maximize } from "../window/pane-keys.js";
+import { TOGGLE_SIDEBAR } from "../window/sidebar.js";
 import { HISTORY, NEEDS_YOU, type SessionEntry } from "../window/Window.js";
 import type { PastRecord } from "./records.js";
 
@@ -400,6 +401,13 @@ export function paletteItems(c: PaletteContext): PaletteItem[] {
       "Space E",
       () => window.dispatchEvent(new Event(OPEN_MESSAGES)),
       "status bar log",
+    ),
+    command(
+      "sidebar",
+      "Fold or unfold the sidebar",
+      modKey(c.mac, "B", true),
+      () => window.dispatchEvent(new Event(TOGGLE_SIDEBAR)),
+      "rail narrow widen collapse expand toggle",
     ),
     command("shortcuts", "Show keyboard shortcuts", "?", c.shortcuts),
     command("settings", "Open Settings", modKey(c.mac, ","), () => c.settings()),

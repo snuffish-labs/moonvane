@@ -36,6 +36,7 @@ do.
 | Needs you | The queue of everything that waits on you, from every session: questions, approvals and screens to review. |
 | New plan sheet | The sheet, opened from home or a session, where Claude drafts a plan from a goal, or you write it by hand, then save it or start its phase 1. The plan is a new file in the folder's `docs/plans/`, out of git ([decision 0069](decisions/0069-where-written-plans-are-kept.md)). |
 | Normal mode | Focus is not in a text field, so single keys act instead of being typed. The status bar says which mode the keys are in, and VISUAL while code is selected in a review. |
+| Overview | A coordinator's sessions in groups and the figures of its work, where a session's stage stands. MoonVane builds it from what it already knows, so it costs no tokens. A pull request's *Overview* is a tab of its review. |
 | Overview ruler | The strip at the right edge of a review's diffs that stands for the whole file in view: its changes, threads, suggestions and drafts, and a band over the lines in sight. |
 | Palette | The search ⌘K opens: sessions, cards, surfaces, commands and every setting. |
 | Pane | One part of a workspace: a stack of session tabs, one of them shown. The Plan pane and `SurfaceStage` are separate panels inside a session. |
@@ -43,7 +44,7 @@ do.
 | Peek | A small read-only window over a pull request's diff with the code around a name's definition. Rest the pointer on the name, or press gd ([decision 0049](decisions/0049-search-the-clone-for-definitions.md)). |
 | Performance budget | The most a measured number may be, such as startup time, memory per session or the window's JavaScript size, kept in `perf-budgets.json`. CI fails when a number goes over its budget ([decision 0021](decisions/0021-performance-budgets.md)). |
 | Phase | One part of a plan, run as a session of its own. A phase ends with a handoff. |
-| Phase done card | The card a session shows when Claude says its phase is done, with MoonVane's checks and the handoff to review. |
+| Phase done card | The card a session shows when Claude says its phase is done, with MoonVane's checks and the handoff to review. After the last phase it says the plan is done. |
 | Plan | A piece of work run as a chain of phases, read from the headings of `plan.md`. |
 | Plan pane | The pane beside a plan's session that lists its phases, read from the plan file, with this session's marked. |
 | Plan strip | The bar above a session with the context meter and, in a plan's session, the plan's name and which phase it is on. |
@@ -57,6 +58,7 @@ do.
 | Right-click menu | The menu a right-click (or ⇧F10, or the Menu key) opens on a row, a diff line or a code block: a Mocka menu with a header, a title line or nothing on top. Text fields, links and images get the native menu instead ([decision 0029](decisions/0029-right-click-menus.md)). |
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
 | Run as phases | Running a plan file one phase per session: MoonVane reads the phases from its headings and checkboxes and starts a session on the first not done. On home it is a menu of the folder's unfinished plans; from a session it opens *Run a phase*, which can run the phase in that session. |
+| Rail | The sidebar folded to a 52px strip of icons and status rings: with ⇧⌘B or its edge, and always in a window under 960px ([decision 0081](decisions/0081-the-rail-at-any-width.md)). The *context rail* is another thing. |
 | Screen | Legacy term for a view Claude opens beside the chat; now rendered natively as a Surface ([decision 0033](decisions/0033-agui-dsl-surfaces.md)). |
 | Session | Claude Code working in one folder. Sessions run in a shared host process apart from the window ([decision 0030](decisions/0030-shared-session-host.md)). |
 | Spark (Crescent Vane) | MoonVane's icon (a crescent moon cradling a directional vane dart) and the shape of its spinners ([decision 0039](decisions/0039-crescent-vane-and-moonlit-orbit.md)). Moonlit orbit is the working spinner by default; Settings can pick another. |
@@ -70,6 +72,7 @@ do.
 | Surface kit | A project's own surface tokens, macros and templates, in its `.moonvane/surfaces/` ([DSL surfaces](reference/dsl-surfaces.md)). |
 | Tile | One group of content in a surface, on its own tone and without an edge. A tile never holds a tile ([decision 0057](decisions/0057-surfaces-in-tiles.md)). |
 | Turn | One message of yours and everything Claude does until the next one, with how it ended: done, stopped or an error. |
+| Works in | The strip over a coordinator, in the plan strip's place: its folder, branch, remote and how many worktrees its sessions have. |
 | Wake | A message MoonVane sends a coordinator by itself, with what happened in the sessions it started. Besides a message of yours it is the only thing that gives a coordinator a turn ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). |
 | Workspace | One row of the sidebar: a layout of panes, side by side or one above the other, each a stack of session tabs. One session alone is a workspace too. Kept across launches ([decision 0026](decisions/0026-workspaces.md)). |
 | Your PR | The author view of a pull request you opened: the reviewers' threads, each with a next step, and the reviewers' votes. |

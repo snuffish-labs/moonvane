@@ -1,4 +1,11 @@
-import { type ProposalCard, SAID_FLAG, type SaidBy, TURN_FLAG } from "@moonvane/core/protocol";
+import {
+  type ProposalCard,
+  type QuestionCard,
+  SAID_FLAG,
+  type SaidBy,
+  TURN_FLAG,
+  type TurnInfo,
+} from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { BridgeData } from "./bridge.js";
@@ -6,7 +13,12 @@ import type { BridgeData } from "./bridge.js";
 // What the CO boards draw: shop-web, whose items #4211, #4215 and #4220 a coordinator takes on.
 
 const DAY = 24 * 3_600_000;
-const now = Date.now();
+const MINUTE = 60_000;
+
+/** A time of the boards' made-up day, today. */
+export const clockAt = (hours: number, minutes: number): number => new Date().setHours(hours, minutes, 0, 0);
+
+const now = clockAt(9, 0);
 const WEB = "/Users/me/code/shop-web";
 const API = "/Users/me/code/shop-api";
 
@@ -55,12 +67,40 @@ export const beforeCoordinator: BridgeData = {
   },
 };
 
+/** What shop-web's folder says to the strip over its coordinator. */
+const worksIn = { branch: "main", remote: "Azure DevOps" };
+
+/** The coordinator's settings, as the overview's last card says them. */
+function coordinating() {
+  const sonnet = {
+    value: "sonnet",
+    displayName: "Sonnet",
+    description: "",
+    resolvedModel: null,
+    efforts: ["low", "medium", "high"],
+  };
+  return {
+    settings: { model: "sonnet", effort: "low", mode: "auto", models: [sonnet], readOnly: false, coordinator: true },
+    usage: { ...loginHello.usage, model: "claude-sonnet-5-5" },
+  };
+}
+
+/** What the coordinator, which sleeps, says on connecting. */
+function coordinatorHello(percent: number) {
+  const { settings, usage } = coordinating();
+  const context = { cwd: WEB, forkOf: null, sessionId: null };
+  return { threadId: "2", context, settings, usage: { ...usedFiveHours(percent), model: usage.model } };
+}
+
 const BRIEF: SaidBy = { who: "coordinator", label: "brief" };
 
 /** The sessions the coordinator started, with each one's brief and the files it read for it. */
 const members = [
   {
     title: "#4211 Date filter",
+    link: "9f2c41d7",
+    task: "Reading how the filter builds its query",
+    turns: 3,
     branch: "lanes/4211-date-filter",
     brief:
       "Fix the date filter on the report list, work item #4211, with a test. You own reports/filters. Report when you are done or stuck.",
@@ -68,6 +108,9 @@ const members = [
   },
   {
     title: "#4215 Report export",
+    link: "3b60ae15",
+    task: "Choosing where the export button goes",
+    turns: 3,
     branch: "lanes/4215-report-export",
     brief:
       "Add a PDF export to the report list, work item #4215. You own reports/export. Report when you are done or stuck.",
@@ -75,11 +118,20 @@ const members = [
   },
   {
     title: "#4220 Dependency upgrade",
+    link: "c81d07f2",
+    task: "Running the install",
+    turns: 2,
     branch: "lanes/4220-upgrades",
     brief: "Upgrade the dependencies work item #4220 names. You own the manifest. Report when you are done or stuck.",
     files: ["package.json"],
   },
 ];
+
+/** The account's use, with `percent` of the 5-hour window gone. */
+function usedFiveHours(percent: number) {
+  const [window, week] = loginHello.usage.rateLimits;
+  return { ...loginHello.usage, rateLimits: [{ ...window, utilization: percent }, week] };
+}
 
 /** What a session at work says on connecting: the message it is on, and the files it read for it. */
 function workingHello(id: string, message: UIMessage, files: readonly string[]) {
@@ -90,50 +142,113 @@ function workingHello(id: string, message: UIMessage, files: readonly string[]) 
     },
     { type: "tool-result", toolCallId: file, content: "", state: "complete" },
   ]);
-  const [window, week] = loginHello.usage.rateLimits;
   return {
     ...loginHello,
     ...{ threadId: id, busy: true, context: { cwd: WEB, forkOf: null, sessionId: null } },
     messages: [message, { id: `${id}-answer`, role: "assistant", parts: read }],
-    usage: { ...loginHello.usage, rateLimits: [{ ...window, utilization: 14 }, week] },
+    usage: usedFiveHours(14),
   };
 }
 
-/** Three sessions work on the briefs their coordinator gave them at `startedAt` (boards CO-session and CO-working). */
-export function briefedSessions(startedAt: number): BridgeData {
-  const asked = (id: string, content: string, by?: SaidBy): UIMessage => ({
-    ...{ id, role: "user", parts: [{ type: "text", content }] },
-    metadata: { [TURN_FLAG]: { startedAt }, ...(by ? { [SAID_FLAG]: by } : {}) },
-  });
+const WAKES = {
+  ended: {
+    ...{ at: clockAt(8, 58), headline: "#4220 ended a turn", more: 0 },
+    text: `08:58 [#4220 Dependency upgrade](session:c81d07f2) ended a turn. Its task: “Upgrade the dependencies”. Its last answer: “The new versions are in the manifest. I run the install next.”`,
+    answer: `Three sessions are working. Nothing needs you.
+
+- [#4211 Date filter](session:9f2c41d7) is reading how the filter builds its query.
+- [#4215 Report export](session:3b60ae15) is choosing where the export button goes.
+- [#4220 Dependency upgrade](session:c81d07f2) is running the install.`,
+  },
+  card: {
+    ...{ at: clockAt(9, 30), headline: "#4211 put up a question card", more: 0 },
+    text: "09:30 [#4211 Date filter](session:9f2c41d7) put up a question card for the person: “Should the end date be included?” Options: “Include it”, “Keep it as it is”.",
+    answer: `#4211 waits for your answer. The other two are working.
+
+- [#4211 Date filter](session:9f2c41d7) asks you: “Should the end date be included?”
+  A question card · since 09:30 · I have no tool that answers a card`,
+  },
+};
+
+/** The coordinator's conversation: you started its three sessions at 08:41, then each of `wakes` woke it. */
+function conversation(wakes: readonly (typeof WAKES)["card"][]): UIMessage[] {
+  const goalAt = { startedAt: clockAt(8, 39), endedAt: clockAt(8, 40), end: "done" as const };
+  const startedAt = clockAt(8, 41);
+  return [
+    { ...asked("goal", COORDINATE_GOAL, goalAt) },
+    {
+      ...{ id: "goal-answer", role: "assistant" },
+      parts: [
+        { type: "text", content: "Three sessions, each in a worktree of its own. Nothing has started." },
+        {
+          ...{ type: "tool-call", id: "start", name: "mcp__moonvane-coordinator__start_sessions", arguments: "" },
+          ...{ input: { sessions: proposal.sessions.map((s) => ({ ...s, folder: WEB })) }, state: "input-complete" },
+        },
+        {
+          ...{ type: "tool-result", toolCallId: "start", state: "complete" },
+          content: JSON.stringify({
+            startedAt,
+            sessions: members.map(({ link, title }) => ({ id: link, name: title })),
+          }),
+        },
+        { type: "text", content: "All three have started." },
+      ],
+    },
+    ...wakes.flatMap(({ text, answer, ...wake }): UIMessage[] => {
+      const id = `wake-${wake.at}`;
+      const turn = { startedAt: wake.at, endedAt: wake.at + MINUTE / 3, end: "done" as const };
+      return [
+        asked(id, text, turn, { who: "moonvane", label: "wake", wake }),
+        { id: `${id}-answer`, role: "assistant", parts: [{ type: "text", content: answer }] },
+      ];
+    }),
+  ];
+}
+
+/** A message that started a turn, by you or by who `by` says. */
+const asked = (id: string, content: string, turn: TurnInfo, by?: SaidBy): UIMessage => ({
+  ...{ id, role: "user", parts: [{ type: "text", content }] },
+  metadata: { [TURN_FLAG]: turn, ...(by ? { [SAID_FLAG]: by } : {}) },
+});
+
+/** Three sessions work on the briefs their coordinator gave them at 08:41 (boards CO-session and CO-working). */
+export function briefedSessions(): BridgeData {
+  const startedAt = clockAt(8, 41);
   const open = { cwd: WEB, state: "running" as const, startedAt };
   return {
     ...beforeCoordinator,
     sessions: [
-      { ...open, id: "2", title: "Coordinator · shop-web", coordinator: { mode: null, model: null } },
-      ...members.map(({ title, branch }, i) => ({
-        ...{ ...open, id: String(i + 3), title, startedBy: "2" },
+      {
+        ...open,
+        id: "2",
+        title: "Coordinator · shop-web",
+        coordinator: { mode: null, model: null },
+        tokens: 5000,
+        wakes: 2,
+      },
+      ...members.map(({ title, link, task, turns, branch }, i) => ({
+        ...{ ...open, id: String(i + 3), title, link, task, turns, startedBy: "2", begunAt: startedAt },
         branch: { name: branch, pushed: false },
       })),
       login,
     ],
+    worksIn,
     workspaces: [
       { id: "w1", root: { kind: "pane", id: "p1", tabs: ["2", "3", "4", "5"], active: "2" }, focus: "2" },
       { id: "w2", root: { kind: "pane", id: "p2", tabs: ["1"], active: "1" }, focus: "1" },
     ],
     said: {
       "1": [loginHello],
-      "2": [workingHello("2", asked("goal", COORDINATE_GOAL), [])],
+      "2": [{ ...loginHello, ...coordinatorHello(14), messages: conversation([WAKES.ended]) }],
       ...Object.fromEntries(
         members.map(({ brief, files }, i) => {
           const id = String(i + 3);
-          return [id, [workingHello(id, asked(`${id}-brief`, brief, BRIEF), files)]];
+          return [id, [workingHello(id, asked(`${id}-brief`, brief, { startedAt }, BRIEF), files)]];
         }),
       ),
     },
   };
 }
-
-const MINUTE = 60_000;
 
 const proposal: ProposalCard = {
   ...{ id: "proposal", kind: "proposal", folder: WEB, mode: null, model: null },
@@ -155,7 +270,7 @@ const proposal: ProposalCard = {
 
 /** The coordinator proposes its first three sessions, which wait for Start (board CO-proposes). */
 export function proposesSessions(): BridgeData {
-  const startedAt = Date.now() - 2 * MINUTE;
+  const startedAt = clockAt(8, 38);
   const goal: UIMessage = {
     ...{ id: "goal", role: "user", parts: [{ type: "text", content: COORDINATE_GOAL }] },
     metadata: { [TURN_FLAG]: { startedAt } },
@@ -177,13 +292,51 @@ export function proposesSessions(): BridgeData {
       {
         ...{ id: "2", title: "Coordinator · shop-web", cwd: WEB, state: "running", startedAt },
         coordinator: { mode: null, model: null },
+        tokens: 3000,
       },
       login,
     ],
-    waiting: [{ sessionId: "2", card: proposal, since: Date.now() - MINUTE }],
+    worksIn,
+    waiting: [{ sessionId: "2", card: proposal, since: clockAt(8, 39) }],
     said: {
       "1": [loginHello],
-      "2": [{ ...loginHello, threadId: "2", busy: true, context, messages: [goal, answer], cards: [proposal] }],
+      "2": [
+        {
+          ...{ ...loginHello, ...coordinating(), threadId: "2", busy: true, context },
+          ...{ messages: [goal, answer], cards: [proposal] },
+        },
+      ],
+    },
+  };
+}
+
+/** What #4211 asks you at 09:30. */
+export const endDate: QuestionCard = {
+  ...{ id: "end-date", kind: "question" },
+  questions: [
+    {
+      ...{ question: "Should the end date be included?", header: "End date", multiSelect: false },
+      options: [
+        { label: "Include it", description: "A filter that ends on the 31st shows reports from the 31st." },
+        { label: "Keep it as it is", description: "The filter ends at midnight before the end date." },
+      ],
+    },
+  ],
+};
+
+/** #4211 has a question for you, which woke the coordinator (boards CO-card and CO-needs-card). */
+export function sessionAsks(): BridgeData {
+  const before = briefedSessions();
+  const { sessions, said } = before;
+  return {
+    ...before,
+    sessions: sessions.map((s) =>
+      s.id === "2" ? { ...s, tokens: 9000, wakes: 3 } : s.id === "3" ? { ...s, turns: 4 } : s,
+    ),
+    waiting: [{ sessionId: "3", card: endDate, since: clockAt(9, 30) }],
+    said: {
+      ...said,
+      "2": [{ ...loginHello, ...coordinatorHello(19), messages: conversation([WAKES.ended, WAKES.card]) }],
     },
   };
 }

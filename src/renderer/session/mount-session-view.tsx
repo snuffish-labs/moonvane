@@ -15,11 +15,11 @@ import { type PanelRange, shareOfParent, usePanelSize, useWidth } from "../panel
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
 import { uncoverChat, useCoversChat } from "../window/maximize.js";
-import { InlineSurfaceList, SurfaceStage } from "./SurfaceStage.js";
+import { InlineSurfaceList, StageTools, SurfaceStage } from "./SurfaceStage.js";
 import { bashCommand, type SessionClient } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
 import { dispatchSurfaceCommand, onSurfaceCommand, type SurfaceCommand } from "./surface-commands.js";
-import type { ChatSlot, SessionViewHandle, StartingSlot } from "./types.js";
+import type { ChatSlot, SessionViewHandle, StageSlot, StartingSlot } from "./types.js";
 import "./surface-stage.css";
 
 function extractText(m: UIMessage): string {
@@ -95,6 +95,7 @@ function MountedSession({
   onReview,
   cwd,
   onReopenSurface,
+  stage,
 }: {
   sessionId: string;
   client: SessionClient;
@@ -104,6 +105,7 @@ function MountedSession({
   onReview: (path?: string) => void;
   cwd: string | undefined;
   onReopenSurface: ((message: string) => Promise<void>) | undefined;
+  stage: StageSlot | undefined;
 }) {
   const snap = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const surfaceSnap = useSyncExternalStore(client.surfaces.subscribe, client.surfaces.getSnapshot);
@@ -118,7 +120,10 @@ function MountedSession({
   const stagePaneRef = useRef<HTMLDivElement>(null);
 
   const hasStageContent =
-    surfaceSnap.stage.length > 0 || surfaceSnap.pinned.length > 0 || surfaceSnap.streaming !== null;
+    stage !== undefined ||
+    surfaceSnap.stage.length > 0 ||
+    surfaceSnap.pinned.length > 0 ||
+    surfaceSnap.streaming !== null;
   const showStage = hasStageContent && !stageHidden;
   // Over the chat, which stays mounted: a half-written message is still there on Restore.
   const maximized = showStage && stageMaximized;
@@ -342,18 +347,28 @@ function MountedSession({
                   tabIndex={-1}
                   data-maximized={maximized || undefined}
                 >
-                  <SurfaceStage
-                    store={client.surfaces}
-                    sessionId={sessionId}
-                    cwd={cwd}
-                    onReopen={onReopenSurface}
-                    onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
-                    onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
-                    hostActions={hostActions}
-                    maximized={maximized}
-                    onMaximize={toggleMaximized}
-                    onClose={() => setStageHidden(true)}
-                  />
+                  {stage ? (
+                    stage(
+                      <StageTools
+                        maximized={maximized}
+                        onMaximize={toggleMaximized}
+                        onClose={() => setStageHidden(true)}
+                      />,
+                    )
+                  ) : (
+                    <SurfaceStage
+                      store={client.surfaces}
+                      sessionId={sessionId}
+                      cwd={cwd}
+                      onReopen={onReopenSurface}
+                      onReply={(id, _reply, dslText) => client.sendSurfaceReply(id, dslText)}
+                      onAction={(id, action, payload, ui) => client.sendSurfaceAction(id, action, payload, ui)}
+                      hostActions={hostActions}
+                      maximized={maximized}
+                      onMaximize={toggleMaximized}
+                      onClose={() => setStageHidden(true)}
+                    />
+                  )}
                 </div>
               </>
             )}
@@ -388,6 +403,8 @@ export function mountSessionView(
   /** The session's folder as main lists it: the session's own word for it has symlinks resolved, and main refuses that. */
   cwd?: string,
   onReopenSurface?: (message: string) => Promise<void>,
+  /** What the stage shows instead of surfaces, for a session that has none. */
+  stage?: StageSlot,
 ): SessionViewHandle {
   const root = createRoot(el);
   const sessionId = el.dataset.session ?? "";
@@ -405,6 +422,7 @@ export function mountSessionView(
           onReview={onReview}
           cwd={cwd}
           onReopenSurface={onReopenSurface}
+          stage={stage}
         />
       </StrictMode>,
     );

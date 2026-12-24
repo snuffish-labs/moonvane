@@ -48,6 +48,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌥⌘J | Go to the next card that waits, from any app |
 | ⌘Y | Show History |
 | ⌘1–9 | Show workspace 1 to 9 |
+| ⇧⌘B | Fold the sidebar to a rail of icons, or unfold it |
 | ⌘, | Open Settings |
 | ? | Show keyboard shortcuts |
 | ⇥ / ⇧⇥ | Step through the tabs: the palette, the shortcuts sheet, DevOps, the pull requests and a pull request's review |
@@ -126,7 +127,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | V | Mark the file viewed |
 | C | Comment on the code selected in the diff, or on the cursor's line |
 | ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select |
-| ⇧↑ / ⇧↓ | Pick more lines from a line's +, in Split |
+| ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one |
 | ⌘G | Suggest a change to the new lines, in a comment box |
 | W | Wrap the file's diff lines, or unwrap them |
 | ⌘↵ | Approve the changes |
@@ -146,7 +147,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | X | Discard the suggestion; in Threads, resolve the thread |
 | C | Comment on the code selected in the diff, on the cursor's line, or on Overview's step |
 | ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select |
-| ⇧↑ / ⇧↓ | Pick more lines from a line's +, in Split |
+| ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one |
 | ⌘G | Suggest a change to the new lines, in a comment box |
 | ↵ | Comment on the selection or the cursor's line; open the file, from the walkthrough |
 | ⌘P | Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:) |
@@ -231,6 +232,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | L | Focus the pane on the right |
 | W | Pane keys |
 | Z | Zen mode |
+| B | Fold or unfold the sidebar |
 | T | Light or dark |
 | , | Settings |
 | : | Command line |

@@ -27,7 +27,7 @@ type CoordinatorsDeps = {
   /** Null until main has made them. */
   sessions: () => Pick<
     Sessions,
-    "list" | "start" | "startFor" | "ensureRunning" | "send" | "working" | "claudeSession"
+    "list" | "start" | "startFor" | "ensureRunning" | "send" | "working" | "claudeSession" | "linkOf"
   > | null;
   /** The name the window shows a session under. */
   nameOf: (id: string) => string;
@@ -52,6 +52,7 @@ const NOTHING_STARTED = "The person stopped you, so nothing started.";
 
 /** One session as a coordinator's tools return it. */
 type SessionNow = {
+  /** `Sessions.linkOf`, not the id main has it under. */
   id: string;
   name: string;
   folder: string;
@@ -259,6 +260,7 @@ export class Coordinators {
       this.#show(id, proposal);
       return;
     }
+    const startedAt = Date.now();
     // Nothing takes it back from here on: a Stop now ends the coordinator's turn and leaves its sessions.
     this.#proposals.delete(id);
     this.#sessions().send(id, { type: "started", id: card.id, start: card.sessions.map((s) => s.brief) });
@@ -268,13 +270,15 @@ export class Coordinators {
         return folder === undefined ? [] : [this.#startIn(id, folder, session)];
       }),
     );
-    proposal.reply({ value: { sessions } });
+    // When, for the chat, which has the call and its result and no other time of it.
+    proposal.reply({ value: { startedAt, sessions } });
   }
 
   async #startIn(id: string, folder: string, session: ProposedSession): Promise<StartedSession> {
     const { name, branch } = session;
     try {
-      return { name, folder, branch, id: await this.#sessions().startFor(id, folder, name, briefOf(session)) };
+      const started = await this.#sessions().startFor(id, folder, name, briefOf(session));
+      return { name, folder, branch, id: this.#sessions().linkOf(started) };
     } catch (err) {
       return { name, folder, branch, error: errorOf(err) };
     }
@@ -286,7 +290,7 @@ export class Coordinators {
       .list()
       .filter((s) => s.id !== id && repositoryIn(s.cwd) === repository);
     if (call.tool === "list_sessions") return { sessions: await Promise.all(others.map((s) => this.#now(s, id))) };
-    const session = others.find((s) => s.id === call.id);
+    const session = others.find((s) => s.link === call.id);
     // The same words for one that is elsewhere: another repository's sessions are none of its business.
     if (!session) throw new Error(`No open session ${call.id} in this repository.`);
     const claude = this.#sessions().claudeSession(session.id);
@@ -307,7 +311,7 @@ export class Coordinators {
   async #now(s: SessionInfo, asker: string): Promise<SessionNow> {
     const working = this.#sessions().working(s.id);
     return {
-      id: s.id,
+      id: this.#sessions().linkOf(s.id),
       name: this.#deps.nameOf(s.id),
       folder: s.cwd,
       startedByYou: s.startedBy === asker,
