@@ -10,6 +10,7 @@ import {
   diffSince,
   hunkOf,
   revertHunk,
+  git as run,
   snapshot,
   withGenerated,
 } from "../src/diff.js";
@@ -29,6 +30,17 @@ function repo(files: Record<string, string | Buffer>): string {
 }
 
 const lines = (n: number, tag = "line") => Array.from({ length: n }, (_, i) => `${tag} ${i + 1}`).join("\n");
+
+describe("git", () => {
+  it("fails with git's own reason when git stops before it has read what it was sent", async () => {
+    const cwd = repo({ "a.txt": "a\n" });
+    // More than a pipe holds, so the write is still going on when git ends.
+    const sent = "x".repeat(4 * 1024 * 1024);
+    await expect(run(cwd, ["hash-object", "--no-such-option"], undefined, sent)).rejects.toThrow(
+      /git hash-object failed in .*unknown option/,
+    );
+  });
+});
 
 describe("diffSince", () => {
   it("numbers the lines of a changed hunk on both sides", async () => {

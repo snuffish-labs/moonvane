@@ -155,6 +155,9 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
 - **The review's layout.** At 1440×900, a teammate's pull request with a line too long for its file
   (`tests/visual/review.visual.test.ts`): with Wrap off it scrolls inside the file and nothing else moves, in Mocha
   and Latte, and axe over it. The overview ruler's marks stay inside it, and a press or a drag on it scrolls.
+- **A review's file list.** At 1440×900, the file tree beside its boards, its keys and its mark
+  (`tests/visual/compare-file-tree.visual.test.ts`). A list ten times as tall as its box draws fewer than 100 rows
+  wherever it is scrolled, and no frame shows a gap. The check counts rows, since times differ from machine to machine.
 - **Labels on one line.** In every view the main window, Settings and Compare shoot, `brokenLabels`
   (`tests/visual/labels.ts`) fails on a tab, button or key chip whose label takes a second line or spills out. It sees
   only what is drawn, so give the example data every tab a view can have. The palette has a test of its own, in a wide

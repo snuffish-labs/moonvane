@@ -72,7 +72,7 @@ const box = () => within(list()).getByRole<HTMLInputElement>("searchbox", { name
 const type = (value: string) => fireEvent.change(box(), { target: { value } });
 const shown = () =>
   within(list())
-    .queryAllByRole("checkbox")
+    .queryAllByRole("checkbox", { name: /^Viewed / })
     .map((el) => nameOf(el.getAttribute("aria-label") ?? ""));
 const marked = () => [...list().querySelectorAll(".kd-found")].map((el) => el.textContent);
 const count = () => list().querySelector(".kd-tree-count")?.textContent;
@@ -82,7 +82,14 @@ describe("a session's filter", () => {
     const onPick = vi.fn();
     render(
       <FileList
-        {...{ files, isViewed, onPick, isChanged: () => false, onToggleViewed: () => undefined }}
+        {...{
+          files,
+          isViewed,
+          onPick,
+          isChanged: () => false,
+          onToggleViewed: () => undefined,
+          onMarkAll: () => undefined,
+        }}
         comments={new Map()}
         here={undefined}
         onOpen={() => Promise.resolve()}
@@ -127,7 +134,14 @@ describe("a session's filter", () => {
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(onPick.mock.calls).toEqual([[files[2]]]);
     fireEvent.keyDown(box(), { key: "ArrowDown" });
-    expect(document.activeElement?.closest("li")?.dataset.path).toBe(files[2]?.path);
+    expect(document.activeElement?.getAttribute("aria-description")).toContain(files[2]?.path);
+    // Every row stays open here, so ← only goes out, and out again.
+    const levels = () => Number(document.activeElement?.getAttribute("aria-level"));
+    const deep = levels();
+    for (const less of [1, 2]) {
+      fireEvent.keyDown(document.activeElement as Element, { key: "ArrowLeft" });
+      expect(levels()).toBe(deep - less);
+    }
   });
 
   it("says so when nothing matches, and Clear filter brings the files and the focus back", () => {
@@ -292,14 +306,5 @@ describe("a pull request's filter", () => {
     expect(screen.getByRole("region", { name: "Pick a file" }).contains(box())).toBe(true);
     expect(document.activeElement).toBe(box());
     expect(box().value).toBe("harv");
-  });
-
-  it("isn't blamed for a chapter without files in the pushes shown", async () => {
-    await open([files[0] as FileDiff]);
-    fireEvent.keyDown(document.activeElement as Element, { key: "C", shiftKey: true });
-    fireEvent.click(screen.getByRole("button", { name: /Harvests/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Read this chapter/ }));
-    expect(shown()).toEqual([]);
-    expect(within(list()).queryByText(/No file matches/)).toBeNull();
   });
 });

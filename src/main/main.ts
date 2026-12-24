@@ -389,6 +389,7 @@ const plans = new Plans({
   yourPulls: () => yourPulls(),
   phaseEnd: () => settingsStore.current.phaseEnd,
   onPlanChanged: (id, view) => win?.webContents.send(PLAN_CHANGED, id, view),
+  onPhaseLinked: (id, before) => workspaceStore.sharePin(before, id),
   onPhaseDone: (id, done) => win?.webContents.send(PHASE_DONE, id, done),
   onPhaseNext: (step) => win?.webContents.send(PHASE_NEXT, step),
   onRunError: (err) => {
