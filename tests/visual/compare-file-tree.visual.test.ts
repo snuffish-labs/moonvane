@@ -624,7 +624,7 @@ const hinted = (page: Page) =>
     const labels = [...document.querySelectorAll<HTMLElement>(".kd-hint")]
       .map((label) => ({ x: Number.parseFloat(label.style.left), y: Number.parseFloat(label.style.top) }))
       .filter(({ x, y }) => x >= box.left && x < box.right && !isOther(x, y));
-    const inSight = controls.filter((c) => c.ofRow && c.bottom - over >= 1 && box.bottom - c.top >= 1);
+    const inSight = controls.filter((c) => c.ofRow && c.bottom - over >= 0.5 && box.bottom - c.top >= 0.5);
     return {
       labelled: labels.map(({ x, y }) => at(x, y)).sort(),
       inSight: inSight.map((c) => at(c.left, Math.max(c.top, over))).sort(),
