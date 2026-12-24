@@ -1492,7 +1492,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
   `CO-session-asked`
   ([#1342](https://github.com/snuffish-labs/moonvane/issues/1342)).
 
-- **CO9.** It asks you when two sessions would conflict, boards `CO-conflict` and `CO-session-ended`
+- ✓ **CO9.** It asks you when two sessions would conflict, boards `CO-conflict` and `CO-session-ended`
   ([#1343](https://github.com/snuffish-labs/moonvane/issues/1343)).
 
 - **CO10.** Limits MoonVane holds for it, boards `CO-limit` and `CO-limit-raised`
@@ -1641,7 +1641,7 @@ says how far. In order, after DR3.
 - ✓ **SB4.** Run the break-out suite in CI
   ([#1485](https://github.com/snuffish-labs/moonvane/issues/1485)).
 
-- **SB5.** Keep focus with the user, and end a drawing that runs away
+- ✓ **SB5.** Keep focus with the user, and end a drawing that runs away, board `SB-stopped`
   ([#1486](https://github.com/snuffish-labs/moonvane/issues/1486)).
 
 - **SB6.** Let a drawing with code talk back, and teach Claude to use it

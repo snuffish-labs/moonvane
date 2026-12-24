@@ -12,7 +12,7 @@ layout types them, Option included (Swerty on a Mac types its punctuation with â
 
 | Mode | When | What keys do |
 | --- | --- | --- |
-| INSERT | Focus is in a text field | Type. Single letters never act. |
+| INSERT | Focus is in a text field, or in a [drawing with code](dsl-surfaces.md#drawings-with-code) | Type. Single letters never act, and in a drawing no other key of the window's does either, until Esc. |
 | NORMAL | Focus is anywhere else | Single keys act, as the tables below say. |
 | VISUAL | Code is selected in a review | Single keys act, and C and â†µ comment on the selection. Esc lets it go. |
 | SPACE | After the leader key | The next key does what the panel says; after W (and W M) the panel shows the pane keys and waits for one more. The panel shows after a pause (400 ms by default). Esc, any other key, a click outside or another app closes it. |

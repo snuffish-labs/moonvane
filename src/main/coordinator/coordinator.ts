@@ -216,6 +216,8 @@ export class Coordinators {
   #deps: CoordinatorsDeps;
   /** The proposal of each coordinator that waits for one, by the coordinator's id. Only `startProposal` starts any. */
   #proposals = new Map<string, Proposal>();
+  /** Each question a coordinator put to the user itself, by its card's id, with the word they made of it by answering. */
+  #questions = new Map<string, { by: string; question: string; word?: ReturnType<Words["answered"]> }>();
   /** How many processes of each coordinator have ended: the next one counts its calls from 1 again. */
   #ended = new Map<string, number>();
 
@@ -280,7 +282,10 @@ export class Coordinators {
 
   /** Proposal `cardId` of coordinator `id` was cancelled, or with no `cardId` its process ended: nothing starts. */
   drop(id: string, cardId?: string): void {
-    if (cardId === undefined) this.#ended.set(id, this.#endedOf(id) + 1);
+    if (cardId === undefined) {
+      this.#ended.set(id, this.#endedOf(id) + 1);
+      for (const [card, { by }] of this.#questions) if (by === id) this.#questions.delete(card);
+    }
     const proposal = this.#proposals.get(id);
     if (!proposal || (cardId !== undefined && proposal.card.id !== cardId)) return;
     this.#proposals.delete(id);
@@ -388,8 +393,40 @@ export class Coordinators {
     void this.#countSince(session, taken.id);
   }
 
-  /** A message from session `id`'s host. What the user typed to a coordinator is all its words can come from. */
+  /**
+   * A question coordinator `id` put to the user itself, and their answer, which becomes a word here: of what main saw
+   * on that card, and not of anything the coordinator says of it.
+   */
+  #heardQuestion(id: string, msg: Extract<HostMsg, { type: "card" | "card-closed" }>): void {
+    if (msg.type === "card") {
+      const isIts = this.#sessions()
+        .list()
+        .some((s) => s.id === id && s.coordinator);
+      const [first] = msg.card.kind === "question" ? msg.card.questions : [];
+      if (isIts && first) this.#questions.set(msg.card.id, { by: id, question: first.question });
+      return;
+    }
+    const asked = this.#questions.get(msg.id);
+    if (asked?.by !== id) return;
+    const answers =
+      msg.outcome && "answer" in msg.outcome && "answers" in msg.outcome.answer && msg.outcome.answer.answers;
+    const answer = answers && answers[asked.question];
+    if (answer) asked.word = this.#deps.words.answered(this.#sessions().linkOf(id), asked.question, answer);
+    else this.#questions.delete(msg.id);
+  }
+
+  /** What the user answered to question `card` of coordinator `id`, once, and the word it is. */
+  #answerTo(id: string, card: string): Record<string, unknown> {
+    const asked = this.#questions.get(card);
+    if (asked?.by !== id || !asked.word) throw new Error("The person gave no answer to that question of yours.");
+    this.#questions.delete(card);
+    const { id: word, quote: answer, saidAt } = asked.word;
+    return { answeredAt: saidAt, word, answer };
+  }
+
+  /** A message from session `id`'s host. What the user typed to a coordinator or answered it is all its words can come from. */
   heard(id: string, msg: HostMsg): void {
+    if (msg.type === "card" || msg.type === "card-closed") this.#heardQuestion(id, msg);
     if (["ready", "said", "withdrawn"].includes(msg.type)) this.#heardOf(id, msg);
     if (msg.type !== "sent" && msg.type !== "rewound") return;
     const list = this.#sessions().list();
@@ -601,8 +638,9 @@ export class Coordinators {
       }
       case "list_words":
         return {
-          words: words.list(this.#sessions().linkOf(id)).map(({ id: word, quote, saidAt, ended }) => ({
+          words: words.list(this.#sessions().linkOf(id)).map(({ id: word, quote, saidAt, ended, question }) => ({
             ...{ word, quote, saidAt, good: ended === null },
+            ...(question === undefined ? {} : { answers: question }),
             ...(ended ? { ended: ended.why } : {}),
           })),
           standingRules: words.standing(repository).map(({ id: word, text: rule }) => ({ word, rule })),
@@ -616,6 +654,8 @@ export class Coordinators {
         return this.#message(id, repository, other(call.session), call);
       case "pass_on":
         return this.#passOn(id, other(call.session), call);
+      case "ask_user":
+        return this.#answerTo(id, call.card);
     }
   }
 
@@ -636,7 +676,7 @@ export class Coordinators {
     if (isOver(session)) throw new Error(`${name} is marked done, so nothing more goes to it.`);
     if (!call.word.trim())
       throw new Error(
-        "Every message needs a word: note_word makes one from what the person typed to you, or a standing rule's id from list_words.",
+        "Every message needs a word: note_word makes one from what the person typed to you, ask_user from what they answer, or a standing rule's id from list_words.",
       );
     const text = call.text.trim();
     const summary = call.summary.replace(/\s+/g, " ").trim();
@@ -646,13 +686,13 @@ export class Coordinators {
     if (!summary) throw new Error("The message has no summary, which tells the person what you sent and why.");
     const { words } = this.#deps;
     const own = this.#sessions().linkOf(id);
-    const { id: word, text: under, rule } = words.good(own, repository, call.session, call.word.trim());
+    const { id: word, text: under, rule, answered } = words.good(own, repository, call.session, call.word.trim());
     const sending = { session: call.session, text, summary, word, ...(rule ? { rule: under } : {}) };
     const { id: decision, at } = words.decide(own, sending);
-    const by: SaidBy = {
-      ...{ who: "coordinator", label: "decided without you", word: under },
-      ...(rule ? { rule: true } : {}),
-    };
+    const by: SaidBy =
+      answered === undefined
+        ? { who: "coordinator", label: "decided without you", word: under, ...(rule ? { rule: true } : {}) }
+        : { who: "coordinator", label: "your answer", answered };
     if (this.#sessions().say(session.id, text, by, decision)) return { decision, at };
     words.undecide(own, decision);
     throw new Error(`${name} isn't running, so it didn't get the message.`);

@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,7 +19,8 @@ const before = vi.hoisted(() => {
   return { HOME, MOONVANE_CLAUDE };
 });
 const home = process.env.HOME ?? "";
-const dir = mkdtempSync(join(tmpdir(), "moonvane-review-"));
+// The real path, as git gives it: macOS's temp folder is a link.
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "moonvane-review-")));
 /** The teammate's worktree, whose settings would allow everything and run a hook. */
 const tree = join(dir, "r1-pr-7");
 const own = join(dir, "own");

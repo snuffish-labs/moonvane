@@ -73,7 +73,7 @@ do.
 | Stage | The pane beside a session's chat where MoonVane renders DSL surfaces (`SurfaceStage`). |
 | Status ring | The mark that shows a session's state: waiting, working, done or idle. Before a file in a review's list it marks the file viewed: idle, done, or waiting when the file changed since. |
 | Standing rule | A case you decided for good, typed on a coordinator's Rules. Every coordinator of that repository may act under it until you remove it, and only you add or remove one ([decision 0092](decisions/0092-standing-rules-are-yours-alone.md)). |
-| Step | One item of the [build plan](design/plan.md). One PR does one step, or one named part of it. |
+| Step | One item of the [build plan](design/plan.md). One PR does one step, or one named part of it; a big feature's PRs are [combined to land](development.md#land-a-big-feature-in-a-few-prs). |
 | Sticky scroll | The line under a file's stuck header in a review that names the class and method around the top line, each a link to where it starts. |
 | Suggested change | Code a review comment proposes for the lines it is on, written in a `suggestion` block (⌘G) and shown as a mini diff. Azure DevOps offers the author to apply it. Not Claude's *suggested comments*, which are drafts Claude writes for you. |
 | Surface | An interactive native view Claude opens over AG-UI using `@moonvane/dsl` ([DSL surfaces](reference/dsl-surfaces.md)). |
@@ -81,7 +81,7 @@ do.
 | Surface kit | A project's own surface tokens, macros and templates, in its `.moonvane/surfaces/` ([DSL surfaces](reference/dsl-surfaces.md)). |
 | Tile | One group of content in a surface, on its own tone and without an edge. A tile never holds a tile ([decision 0057](decisions/0057-surfaces-in-tiles.md)). |
 | Turn | One message of yours and everything Claude does until the next one, with how it ended: done, stopped or an error. |
-| Word | Something you typed to a coordinator that it may act under, quoted from your own message. MoonVane checks the quote, and the word ends with the work ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). |
+| Word | Something you typed to a coordinator that it may act under, quoted from your own message. MoonVane checks the quote, and the word ends with the work ([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). Your answer to a question the coordinator asks you itself is one too ([decision 0086](decisions/0086-a-coordinator-asks-and-your-answer-is-a-word.md)). |
 | Works in | The strip over a coordinator, in the plan strip's place: its folder, branch, remote and how many worktrees its sessions have. |
 | Wake | A message MoonVane sends a coordinator by itself, with what happened in the sessions it started. Besides a message of yours it is the only thing that gives a coordinator a turn ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). |
 | Workspace | One row of the sidebar: a layout of panes, side by side or one above the other, each a stack of session tabs. One session alone is a workspace too. Kept across launches ([decision 0026](decisions/0026-workspaces.md)). |

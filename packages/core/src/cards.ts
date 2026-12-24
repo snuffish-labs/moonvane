@@ -180,10 +180,11 @@ export class CardBroker {
   private askQuestion(
     input: Record<string, unknown>,
     signal: AbortSignal,
-    agent: { agent?: string },
+    asker: Pick<QuestionCard, "agent" | "coordinator">,
+    id = this.newId(),
   ): Promise<PermissionResult> {
     const questions = (Array.isArray(input.questions) ? input.questions : []) as Question[];
-    const card: QuestionCard = { id: this.newId(), kind: "question", questions, ...agent };
+    const card: QuestionCard = { id, kind: "question", questions, ...asker };
     return new Promise((resolve) => {
       const settle = (answer: unknown): CardAnswer | null => {
         const taken = questionResult(answer, questions, input);
@@ -193,6 +194,14 @@ export class CardBroker {
       const cancel = (reason: string) => resolve({ behavior: "deny", message: reason });
       this.open(card, settle, cancel, signal);
     });
+  }
+
+  /** A question of a coordinator's own: its card's id once the user answered it, or why they didn't. */
+  async ask(question: Question): Promise<{ answered: string } | { refused: string }> {
+    const id = this.newId();
+    const { signal } = new AbortController();
+    const result = await this.askQuestion({ questions: [question] }, signal, { coordinator: true }, id);
+    return result.behavior === "allow" ? { answered: id } : { refused: result.message };
   }
 
   /**

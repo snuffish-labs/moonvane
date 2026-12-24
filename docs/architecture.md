@@ -241,6 +241,21 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
 - After a rewind the coordinator's host posts `rewound` with your messages that are still in the conversation, read from
   the stored one, since the chat holds only its newest part. The others go, with the words from them.
 
+**A question of a coordinator's own.** `ask_user` opens a question card in the coordinator's own host (`CardBroker.ask`),
+marked `coordinator`, and returns once you answered it
+([decision 0086](decisions/0086-a-coordinator-asks-and-your-answer-is-a-word.md)).
+
+- `Coordinators.heard` keeps each question card a coordinator's host posts. When that card closes with an answer,
+  `Words.answered` keeps the answer as a word, with the question it answers (`question`) and when you gave it.
+
+- The tool then asks main with the card's id alone. Main answers with the word's id, what you answered and when, once, and
+  only for a card of this coordinator's process that it saw you answer.
+
+- The message's `SaidBy` has `answered`, when you answered, in place of `word`. `list_words`, `rules()` and `decided()` say
+  of such a word that it is an answer.
+
+- An answer is in none of your messages, so `rewound` keeps only those you gave before the last message that is left.
+
 **Standing rules.** `Words` also keeps, by the repository's path (`repositoryIn`), the rules you type on a coordinator's Rules
 page ([decision 0092](decisions/0092-standing-rules-are-yours-alone.md)). `Coordinators.addRule` and `removeRule` run only for the
 window's `coordinator:add-rule` and `coordinator:remove-rule`: `CoordinateCall` has no such call.
@@ -362,6 +377,10 @@ Needs you, and each process that ended, and holds a fact for:
 - its process that ended, or Claude Code in it: the error, how many turns it had run, its branch and how many files aren't
   committed;
 
+- what the merge forecast found (`Wakes.compared`, after each one): a pair of its sessions once, one of them with a session
+  of yours, or with the branch it lands on, and the files. It is held when it is new or in other files, and dropped when it
+  is gone as the wake goes. No other fact pushes it out. The wake's `SaidBy` then has this fact in place of the first;
+
 - all its sessions being done, with everything committed and nothing running or waiting: how many branches aren't pushed. It is
   held once, after a session had work, and dropped when it no longer holds as the wake goes.
 
@@ -422,7 +441,7 @@ it as the user's own message would, but tells main of no `sent`
 Claude gets it under a line that names who wrote it, with `client_composed`, so nothing in it runs as a command or
 attaches a file. Core's `said.ts` keeps who wrote it by message id in `~/.moonvane/said.jsonl`, and `history.ts` reads
 that back when the session is opened again. Main sends five kinds: the briefs of a coordinator's sessions, a
-coordinator's wakes, what a coordinator writes to a session, whose `SaidBy` has your `word`, that such a message no longer
+coordinator's wakes, what a coordinator writes to a session, whose `SaidBy` has your `word` or when you `answered`, that such a message no longer
 stands, whose `SaidBy` has when you took it back (`takenBack`), and one message to a coordinator's session that you started
 again.
 
@@ -529,7 +548,7 @@ list for both rows, without the files Review calls generated
 its work lands on as last fetched (`landsOn`: the one `origin/HEAD` names, else origin's `main` or `master`, else a local one), unless
 its `HEAD` already holds that commit; the row then gets the branch and, when the newest commit to the first file
 there names one, the pull request. MoonVane doesn't fetch for this, and turns that end before a repository's forecast
-has started share that one. No ref, index or working file changes, and
+has started share that one. After each forecast `Forecasts` calls `Wakes.compared`, which tells the coordinators. No ref, index or working file changes, and
 nothing of it is saved.
 
 **How a done session was checked.** `DoneChecks` (`src/main/sessions/done-checks.ts`) reads a done session's transcript,
@@ -615,6 +634,9 @@ click is the ask, so it needs no earlier press. Send feedback cancels `contextme
 doesn't interrupt marking. Every web permission is denied except copying text from MoonVane's own pages.
 A drawing with code runs in a frame on the `drawing:` scheme, which main answers (`serveDrawingRequest`) with the page its
 address holds, under a policy of its own. Each drawing has its own host, and so its own origin and process.
+Chromium lets no drawing take the keyboard by itself (`focus-without-user-activation`, a rule it has but hasn't switched
+on, so the window's `enableBlinkFeatures` does). `DrawingGuard` in `src/main/app/drawing-guard.ts` looks at what each
+drawing's process uses once a second while there is one, ends a process that runs away and tells the page (`drawing:ended`).
 Nothing in a window reaches the network, by any way a page has (`NO_NETWORK` in `src/main/app/shell.ts`,
 [decision 0095](decisions/0095-drawings-with-code-run-sealed.md)): Chromium resolves no name or address, but for the
 spelling dictionaries it downloads itself, and WebRTC sends no UDP. What MoonVane asks of the internet, main asks with

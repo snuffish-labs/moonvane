@@ -21,8 +21,8 @@ import { TurnState, type TurnWords } from "./TurnState.js";
 import {
   elapsed,
   groupTurns,
+  leadLine,
   nowDoing,
-  proposalLine,
   type ToolResults,
   type Turn,
   toolResults,
@@ -250,7 +250,7 @@ export function ChatLog(props: ChatLogProps) {
   const lookOf = (t: Turn) => (t === look ? "" : undefined);
   const row = (t: Turn) => {
     const isRunning = working && t === live;
-    const result = turnResult(t) ?? proposalLine(t);
+    const result = turnResult(t) ?? leadLine(t);
     const claudes = t.rest.filter((m) => !isYours(m));
     const did = props.did?.(t, t === newest) ?? null;
     return (

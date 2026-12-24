@@ -724,6 +724,7 @@ describe("a coordinator's tools", () => {
       pass_on: { tool: "pass_on", session: link, question: PUSH, why: PUSH, rule: "" },
       write_note: { tool: "write_note", subject: "Push", line: PUSH, session: link },
       read_notes: { tool: "read_notes" },
+      ask_user: { tool: "ask_user", card: PUSH },
       start_sessions: {
         tool: "start_sessions",
         sessions: [{ name: PUSH, brief: PUSH, branch: "lanes/push", owns: ".", folder: web }],
