@@ -101,8 +101,10 @@ import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
 import { Alerts, type TrayEntry } from "./needs-you/alerts.js";
 import { Entries } from "./needs-you/entries.js";
 import { NeedsYou } from "./needs-you/needs-you.js";
+import { PhoneFollows } from "./phone/phone-follows.js";
 import { PHONE_PORT, PhoneLink } from "./phone/phone-link.js";
-import { phoneListOf } from "./phone/phone-list.js";
+import { phoneShownOf, takesMessages } from "./phone/phone-list.js";
+import { phoneSends } from "./phone/phone-sends.js";
 import { Phones } from "./phone/phones.js";
 import { servePhone } from "./phone/serve-phone.js";
 import { Tailscale } from "./phone/tailscale.js";
@@ -627,7 +629,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
         if (msg.type === "ready" || msg.type === "idle") void workLeft.look();
-        if (msg.type === "doing") onDoing(id, msg.call);
+        tellPhones(id, msg);
         if (msg.type === "idle") landings.turnEnded(id);
         if (msg.type === "idle") doneChecks.turnEnded(id);
         if (msg.type === "idle") looked.turnEnded(id);
@@ -1331,19 +1333,40 @@ function onDoing(id: string, call: Doing | null): void {
   else doing.delete(id);
   phoneLink.listChanged();
 }
+/** What a phone shows of a session: the call under way, and its last turn while one has it open. */
+function tellPhones(id: string, msg: HostMsg): void {
+  if (msg.type === "doing") onDoing(id, msg.call);
+  phoneFollows.heard(id, msg);
+}
+const phoneFollows = new PhoneFollows(
+  (id, msg) => sessions?.send(id, msg),
+  () => phoneLink.listChanged(),
+);
 const phoneLink = new PhoneLink({
   phones,
   tailscale: new Tailscale(),
   webDist: join(root, "dist", "renderer"),
   port: PHONE_PORT,
-  list: () =>
-    phoneListOf({
-      entries: entries.list,
-      sessions: sessions?.list() ?? [],
-      nameOf: (id) => sessionMeta(id).sessionName,
-      working: (id) => sessions?.working(id) ?? false,
-      doing,
+  page: {
+    shown: (at) =>
+      phoneShownOf(at, {
+        cards: needsYou.listed,
+        answered: needsYou.answered,
+        entries: entries.list,
+        sessions: sessions?.list() ?? [],
+        nameOf: (id) => sessionMeta(id).sessionName,
+        working: (id) => sessions?.working(id) ?? false,
+        doing,
+        latest: (id) => phoneFollows.latest(id),
+      }),
+    sends: phoneSends({
+      needsYou,
+      write: (id, text) =>
+        (sessions?.list().some((s) => s.id === id && takesMessages(s)) && sessions.send(id, { type: "write", text })) ??
+        false,
     }),
+    onOpen: (ids) => phoneFollows.want(ids),
+  },
   onChange: (state) => settingsWin?.webContents.send("phone:changed", state),
   onError: (what, err) => log.error(what, err),
 });

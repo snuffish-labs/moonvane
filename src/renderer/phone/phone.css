@@ -84,13 +84,15 @@ body {
   line-height: var(--leading-base);
 }
 .kp-row {
+  all: unset;
   display: flex;
   gap: var(--space-3);
   box-sizing: border-box;
+  width: 100%;
   min-height: 48px;
   padding: var(--space-3);
 }
-.kp-row + .kp-row {
+.kp-rows > li + li {
   border-top: var(--rule) solid var(--line);
 }
 /* On the middle of the name's line. */
@@ -107,7 +109,8 @@ body {
 .kp-name {
   font-weight: 600;
 }
-.kp-row .kp-line {
+.kp-row .kp-line,
+.kp-cut {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -117,14 +120,24 @@ body {
 }
 .kp-field {
   box-sizing: border-box;
+  field-sizing: content;
+  flex: none;
   width: 100%;
-  height: 48px;
-  padding: 0 var(--space-3);
+  min-height: 48px;
+  max-height: 30vh;
+  padding: 11px var(--space-3);
   border: var(--rule) solid var(--line-control);
   border-radius: var(--radius-2);
   background: var(--surface-raised);
   color: var(--fg);
-  font: var(--text-base) var(--font-mono);
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+  resize: none;
+}
+.kp-field::placeholder {
+  color: var(--fg-3);
+}
+.kp-code {
+  font-family: var(--font-mono);
   letter-spacing: var(--tracking-caps);
 }
 .kp-foot {
@@ -138,4 +151,156 @@ body {
   justify-content: center;
   height: 48px;
   font-size: var(--text-base);
+}
+/* A session's and a card's page. */
+.kp-link {
+  all: unset;
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 36px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.kp-row > .kp-link {
+  align-self: center;
+  padding: 0 var(--space-1);
+}
+.kp-last {
+  margin-top: auto;
+}
+.kp :is(.kp-link, .kp-row, .kp-opt, .kp-send, .kp-field):focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+/* Stays while a long turn scrolls under it. */
+.kp-top {
+  position: sticky;
+  z-index: 1;
+  top: calc(-1 * var(--space-2));
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 36px;
+  background: var(--surface);
+}
+.kp-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-weight: 600;
+}
+.kp-who > h1 {
+  font: inherit;
+}
+.kp-who > :first-child {
+  flex: none;
+}
+/* Whole, however long: you approve what it says. */
+.kp-cmd {
+  flex: none;
+  margin: 0;
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-2);
+  background: var(--surface-sunken);
+  font: var(--text-sm) / var(--leading-base) var(--font-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.kp-note[data-ring="working"] {
+  color: var(--working);
+}
+.kp .kp-mine {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--pick-surface);
+  line-height: var(--leading-base);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.kp-waits {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+.kp-said {
+  line-height: var(--leading-read);
+  overflow-wrap: anywhere;
+}
+.kp-said > * {
+  margin: 0;
+}
+.kp-said > * + * {
+  margin-top: var(--space-3);
+}
+.kp-said :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--fg);
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: var(--leading-base);
+}
+.kp-said :is(ul, ol) {
+  padding-left: var(--space-5);
+}
+.kp-said a {
+  color: var(--accent);
+}
+.kp-said :is(code, pre) {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.kp-said :is(pre, table) {
+  display: block;
+  overflow-x: auto;
+}
+.kp-said pre {
+  padding: var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--surface-sunken);
+}
+.kp-opt {
+  all: unset;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: var(--space-3);
+  border: var(--rule) solid var(--line-control);
+  border-radius: var(--radius-2);
+}
+.kp-opt[aria-pressed="true"] {
+  border-color: var(--pick);
+  background: var(--pick-surface);
+}
+.kp-write {
+  position: relative;
+  display: flex;
+  flex: 1;
+}
+.kp-write .kp-field {
+  padding-right: 64px;
+}
+.kp-send {
+  all: unset;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 var(--space-3);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.kp-send:enabled {
+  color: var(--accent);
 }

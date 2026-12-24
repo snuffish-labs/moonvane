@@ -1,4 +1,4 @@
-import { BEAT_MS, PHONE_LIST, type PhoneList } from "../../shared/phone.js";
+import { BEAT_MS, PHONE_LIST, type PhoneAt, type PhoneShown } from "../../shared/phone.js";
 import { errorText } from "../error-text.js";
 
 /** How long the page waits before it asks again. */
@@ -7,7 +7,7 @@ const AGAIN_MS = 3000;
 const QUIET_MS = 2.5 * BEAT_MS;
 
 export type Heard = {
-  onList: (list: PhoneList) => void;
+  onShown: (shown: PhoneShown) => void;
   /** Nothing comes any more; it goes on trying. */
   onLost: (why: string) => void;
   /** This phone isn't paired, or was removed: it stops. */
@@ -25,8 +25,10 @@ async function trouble(): Promise<string | null> {
   }
 }
 
-/** Follows the list over every drop of the network, and at once when the page is shown again; returns how to stop. */
-export function followList({ onList, onLost, onUnpaired }: Heard): () => void {
+/** Follows the list, and what is open at `at`, over every drop of the network, and at once when the page is shown again; returns how to stop. */
+export function follow(at: PhoneAt, { onShown, onLost, onUnpaired }: Heard): () => void {
+  const open = Object.entries(at).flatMap(([name, id]) => (id === null ? [] : [[name, id]]));
+  const path = open.length > 0 ? `${PHONE_LIST}?${new URLSearchParams(open)}` : PHONE_LIST;
   let source: EventSource | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
@@ -34,7 +36,7 @@ export function followList({ onList, onLost, onUnpaired }: Heard): () => void {
     stopped = true;
     clearTimeout(timer);
     source?.close();
-    document.removeEventListener("visibilitychange", onShown);
+    document.removeEventListener("visibilitychange", onVisible);
   };
   const lose = async () => {
     const lost = source;
@@ -54,21 +56,21 @@ export function followList({ onList, onLost, onUnpaired }: Heard): () => void {
   const start = () => {
     clearTimeout(timer);
     source?.close();
-    source = new EventSource(PHONE_LIST);
+    source = new EventSource(path);
     source.onerror = () => void lose();
     source.onmessage = (e: MessageEvent<string>) => {
       clearTimeout(timer);
       timer = setTimeout(() => void lose(), QUIET_MS);
       // From MoonVane's own port, by the same type.
-      onList(JSON.parse(e.data) as PhoneList);
+      onShown(JSON.parse(e.data) as PhoneShown);
     };
     timer = setTimeout(() => void lose(), QUIET_MS);
   };
   // iOS ends a page's connections while it is away, and tells it late.
-  const onShown = () => {
+  const onVisible = () => {
     if (document.visibilityState === "visible") start();
   };
-  document.addEventListener("visibilitychange", onShown);
+  document.addEventListener("visibilitychange", onVisible);
   start();
   return stop;
 }

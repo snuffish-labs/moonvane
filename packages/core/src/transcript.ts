@@ -7,6 +7,7 @@ import {
   type BashResult,
   type ChatQuestion,
   type ImageInput,
+  type LatestTurn,
   SAID_FLAG,
   type SaidBy,
   STEERED_FLAG,
@@ -192,6 +193,19 @@ export class Transcript {
     if (info?.end !== "done" || info.endedAt === undefined) return null;
     const question = closingQuestion(part.content);
     return question === null ? null : { question, at: info.endedAt };
+  }
+
+  /** The last turn's words, in the order they were said: the user's own, those sent into it, and Claude's. */
+  latest(): Omit<LatestTurn, "waiting"> {
+    const all = this.proc.getMessages();
+    const from = all.findLastIndex((m) => m.role === "user" && !m.metadata?.[STEERED_FLAG]);
+    const words = all.slice(Math.max(from, 0)).flatMap((m): LatestTurn["words"] => {
+      if (m.role === "system" || m.metadata?.[SAID_FLAG]) return [];
+      const text = m.parts.flatMap((p) => (p.type === "text" && p.content.trim() ? [p.content.trim()] : []));
+      return text.length > 0 ? [{ from: m.role === "user" ? "you" : "claude", text: text.join("\n\n") }] : [];
+    });
+    const failed = (all[from]?.metadata?.[TURN_FLAG] as TurnInfo | undefined)?.error;
+    return { words, ...(failed === undefined ? {} : { failed }) };
   }
 
   /** Plain JSON, safe to send over the WebSocket. */

@@ -1,33 +1,70 @@
 import { useCallback, useEffect, useState } from "react";
-import type { PhoneList } from "../../shared/phone.js";
+import type { PhoneAt, PhoneShown } from "../../shared/phone.js";
 import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
-import { followList } from "./follow.js";
+import { CardPage } from "./CardPage.js";
+import { follow } from "./follow.js";
 import { ListPage } from "./ListPage.js";
+import { SessionPage } from "./SessionPage.js";
 
 type Shown =
   | { view: "pair" }
-  | { view: "list"; list: PhoneList; heardAt: number; lost: boolean }
+  /** `of` is what was open when it came. */
+  | { view: "page"; of: PhoneAt; shown: PhoneShown; heardAt: number; lost: boolean }
   /** Never heard from since the page opened, so there is no list to show. */
   | { view: "lost"; why: string };
 
+const LIST: PhoneAt = { session: null, card: null };
+
 export function PhonePage() {
   const [shown, setShown] = useState<Shown | null>(null);
+  const [at, setAt] = useState(LIST);
   const [round, setRound] = useState(0);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const again = useCallback(() => setRound((n) => n + 1), []);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another round follows the list anew.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another round follows anew.
   useEffect(
     () =>
-      followList({
-        onList: (list) => setShown({ view: "list", list, heardAt: Date.now(), lost: false }),
-        onLost: (why) => setShown((was) => (was?.view === "list" ? { ...was, lost: true } : { view: "lost", why })),
-        onUnpaired: () => setShown({ view: "pair" }),
+      follow(at, {
+        onShown: (now) => setShown({ view: "page", of: at, shown: now, heardAt: Date.now(), lost: false }),
+        onLost: (why) => setShown((was) => (was?.view === "page" ? { ...was, lost: true } : { view: "lost", why })),
+        onUnpaired: () => {
+          setAt(LIST);
+          setShown({ view: "pair" });
+        },
       }),
-    [round],
+    [round, at],
   );
   if (!shown) return null;
   if (shown.view === "pair") return <Pair onPaired={again} />;
-  if (shown.view === "list") return <ListPage {...shown} />;
+  if (shown.view === "page") {
+    const { heardAt, lost, of, shown: now } = shown;
+    const heard = { computer: now.computer, heardAt, lost };
+    // The list came with every page; what you just opened comes in a moment.
+    if (at === LIST || of !== at) return <ListPage list={now} onOpen={setAt} {...heard} />;
+    const back = () => setAt(LIST);
+    if (at.card !== null || !now.session)
+      return (
+        <CardPage
+          key={at.card}
+          shown={now}
+          onBack={back}
+          onSession={(session) => setAt({ session, card: null })}
+          {...heard}
+        />
+      );
+    const { id } = now.session;
+    return (
+      <SessionPage
+        key={id}
+        session={now.session}
+        draft={drafts[id] ?? ""}
+        onDraft={(text) => setDrafts((was) => ({ ...was, [id]: text }))}
+        onBack={back}
+        {...heard}
+      />
+    );
+  }
   return (
     <main className="kp">
       <div className="kp-body">
@@ -84,7 +121,7 @@ function Pair({ onPaired }: { onPaired: () => void }) {
           )}
           <p>In MoonVane on your computer, open Settings › Phone and press Pair a phone. Type the code it shows.</p>
           <input
-            className="kp-field"
+            className="kp-field kp-code"
             aria-label="Code"
             value={code}
             onChange={(e) => setCode(e.target.value)}

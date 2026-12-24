@@ -4,8 +4,9 @@ import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PhoneDoor } from "../../../src/main/phone/phone-door.js";
+import type { Refusal } from "../../../src/main/phone/phone-sends.js";
 import { Phones } from "../../../src/main/phone/phones.js";
-import type { PhoneList } from "../../../src/shared/phone.js";
+import type { PhoneAt, PhoneShown } from "../../../src/shared/phone.js";
 
 const ORIGIN = "https://studio-mac.example.ts.net";
 let dir: string;
@@ -13,7 +14,11 @@ let file: string;
 let phones: Phones;
 let door: PhoneDoor;
 let port: number;
-let list: Omit<PhoneList, "computer">;
+let list: Omit<PhoneShown, "computer">;
+/** What came of each thing a phone sent, and the sessions that pages have open. */
+const received: unknown[] = [];
+let refusal: Refusal | null;
+let open: string[];
 const errors: unknown[] = [];
 
 type Reply = { status: number; body: string; cookie: string | undefined };
@@ -46,7 +51,10 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "moonvane-phone-"));
   file = join(dir, "phones.json");
   errors.length = 0;
-  list = { waiting: [], sessions: [] };
+  list = { waiting: [], sessions: [], session: null, card: null };
+  received.length = 0;
+  refusal = null;
+  open = [];
   mkdirSync(join(dir, "web", "assets"), { recursive: true });
   writeFileSync(join(dir, "web", "phone.html"), "the page");
   writeFileSync(join(dir, "web", "index.html"), "the window's page");
@@ -55,7 +63,16 @@ beforeEach(async () => {
   door = new PhoneDoor(phones, {
     host: () => "studio-mac.example.ts.net",
     webDist: join(dir, "web"),
-    list: () => list,
+    shown: ({ card }: PhoneAt) => (card === null ? list : { ...list, waiting: [], sessions: [] }),
+    sends: {
+      "/api/answer": (sent) => {
+        received.push(sent);
+        return refusal;
+      },
+    },
+    onOpen: (sessions) => {
+      open = [...sessions];
+    },
     onError: (err) => errors.push(err),
   });
   port = await door.open(0);
@@ -186,34 +203,36 @@ it("names a file of phones that can't be read", async () => {
 });
 
 /** Follows the list as the page does; `got` is each list that came, and `ended` when the door cut it off. */
-function follow(headers: Record<string, string>) {
-  const got: PhoneList[] = [];
+function follow(headers: Record<string, string>, at = "") {
+  const got: PhoneShown[] = [];
+  let leave = () => undefined as unknown;
   const ended = new Promise<void>((resolve, reject) => {
     const all = { Host: "studio-mac.example.ts.net", ...headers };
-    request({ host: "127.0.0.1", port, path: "/api/list", headers: all, agent: false }, (res) => {
+    const req = request({ host: "127.0.0.1", port, path: `/api/list${at}`, headers: all, agent: false }, (res) => {
       res.on("data", (chunk) => {
         for (const event of String(chunk).split("\n\n").filter(Boolean)) got.push(JSON.parse(event.slice(6)));
       });
       res.on("end", resolve);
-    })
-      .on("error", reject)
-      .end();
+      res.on("error", () => resolve());
+    }).on("error", reject);
+    req.end();
+    leave = () => req.destroy();
   });
-  return { got, ended };
+  return { got, ended, leave: () => leave() };
 }
 
 it("sends the list to a paired phone alone: at first, when it changes, and nothing once it is removed", async () => {
   expect((await ask("/api/list")).status).toBe(401);
   const { got, ended } = follow(await paired());
-  await vi.waitFor(() => expect(got).toEqual([{ computer: "studio-mac", waiting: [], sessions: [] }]));
+  await vi.waitFor(() => expect(got).toEqual([{ computer: "studio-mac", ...list }]));
   door.tell();
-  const row = { id: "1", name: "Cart rounding", line: "Idle", ring: "idle", at: 1 } as const;
-  list = { waiting: [], sessions: [row] };
+  const row = { id: "1", session: "1", name: "Cart rounding", line: "Idle", ring: "idle", at: 1 } as const;
+  list = { ...list, sessions: [row] };
   door.tell();
   await vi.waitFor(() => expect(got).toHaveLength(2));
   expect(got[1]?.sessions).toEqual([row]);
   const removed = phones.remove(phones.list()[0]?.id ?? "");
-  list = { waiting: [], sessions: [] };
+  list = { ...list, sessions: [] };
   door.tell();
   await Promise.all([ended, removed]);
   expect(got).toHaveLength(2);
@@ -227,4 +246,35 @@ it("says the list again while nothing changes, so the phone knows the computer i
   await vi.waitFor(() => expect(got).toHaveLength(1));
   vi.advanceTimersByTime(15_000);
   await vi.waitFor(() => expect(got).toHaveLength(2));
+});
+
+it("sends each page what it has open, and says which sessions those are until it leaves", async () => {
+  const cookie = await paired();
+  const first = follow(cookie, "?session=1");
+  const second = follow(cookie, "?session=2&card=c1");
+  await vi.waitFor(() => expect([first.got.length, second.got.length]).toEqual([1, 1]));
+  expect(open).toEqual(["1", "2"]);
+  const row = { id: "1", session: "1", name: "Cart rounding", line: "Idle", ring: "idle", at: 1 } as const;
+  list = { ...list, sessions: [row] };
+  door.tell();
+  await vi.waitFor(() => expect(first.got).toHaveLength(2));
+  expect(second.got).toHaveLength(1);
+  first.leave();
+  await vi.waitFor(() => expect(open).toEqual(["2"]));
+  second.leave();
+  await vi.waitFor(() => expect(open).toEqual([]));
+});
+
+it("takes what a paired phone sends from its own page alone, and says why something wasn't done", async () => {
+  const cookie = await paired();
+  expect((await ask("/api/answer", {}, "{}")).status).toBe(401);
+  expect((await ask("/api/answer", { ...cookie, Origin: "https://evil.example" }, "{}")).status).toBe(403);
+  expect((await ask("/api/answer", cookie)).status).toBe(404);
+  expect((await ask("/api/constructor", cookie, "{}")).status).toBe(404);
+  expect(received).toEqual([]);
+  expect((await ask("/api/answer", cookie, '{"pick":"å"}')).status).toBe(204);
+  refusal = { status: 409, why: "This no longer waits." };
+  expect(await ask("/api/answer", cookie, "not JSON")).toMatchObject({ status: 409, body: "This no longer waits." });
+  await ask("/api/answer", cookie, `"${"x".repeat(130_000)}"`);
+  expect(received).toEqual([{ pick: "å" }, null, null]);
 });

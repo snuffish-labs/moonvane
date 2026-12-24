@@ -1769,10 +1769,10 @@ PH6 and PH7.
 - ✓ **PH3.** Sessions and Needs you on the phone, read only
   ([#1646](https://github.com/snuffish-labs/moonvane/issues/1646)).
 
-- **PH4.** Answer from the phone
+- ✓ **PH4.** Answer from the phone
   ([#1647](https://github.com/snuffish-labs/moonvane/issues/1647)).
 
-- **PH5.** Read and write to a session from the phone
+- ✓ **PH5.** Read and write to a session from the phone
   ([#1648](https://github.com/snuffish-labs/moonvane/issues/1648)).
 
 - **PH6.** A notification on the phone when something needs you

@@ -5,13 +5,17 @@ import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join } from "node:path";
 import { isObject } from "@moonvane/core/json-file";
-import { BEAT_MS, computerOf, PHONE_LIST, type PhoneList } from "../../shared/phone.js";
+import { MESSAGE_CHARS } from "@moonvane/core/protocol";
+import { BEAT_MS, computerOf, PHONE_LIST, type PhoneAt, type PhoneShown } from "../../shared/phone.js";
+import type { Refusal } from "./phone-sends.js";
 import type { Phones } from "./phones.js";
 
 const COOKIE = "__Host-moonvane-phone";
 const YEAR_S = 365 * 86_400;
 /** A pairing request is a code and a name. */
-const MAX_PAIR_BYTES = 1024;
+const MAX_PAIR_CHARS = 1024;
+/** An answer or a message, as JSON: a character can take six there. */
+const MAX_SENT_CHARS = 6 * MESSAGE_CHARS + 1024;
 
 /** The page alone, which any of your devices may load: it holds nothing of yours until its phone is paired. */
 const FILES: Record<string, string> = {
@@ -52,18 +56,23 @@ function refuse(res: ServerResponse, status: number, why: string): void {
   res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }).end(why);
 }
 
-async function pairingOf(req: IncomingMessage): Promise<{ code: string; name: string } | null> {
+/** The JSON a request sent, or null when it is none or over `max` characters. */
+async function sentBy(req: IncomingMessage, max: number): Promise<unknown> {
   let body = "";
+  req.setEncoding("utf8");
   for await (const chunk of req) {
     body += String(chunk);
-    if (body.length > MAX_PAIR_BYTES) return null;
+    if (body.length > max) return null;
   }
-  let data: unknown;
   try {
-    data = JSON.parse(body);
+    return JSON.parse(body);
   } catch {
     return null;
   }
+}
+
+async function pairingOf(req: IncomingMessage): Promise<{ code: string; name: string } | null> {
+  const data = await sentBy(req, MAX_PAIR_CHARS);
   return isObject(data) && typeof data.code === "string" && typeof data.name === "string"
     ? { code: data.code, name: data.name }
     : null;
@@ -71,8 +80,8 @@ async function pairingOf(req: IncomingMessage): Promise<{ code: string; name: st
 
 export class PhoneDoor {
   private server: Server | null = null;
-  /** The phones that follow the list, each with the secret it came with and what it was last sent. */
-  private following = new Map<ServerResponse, { secret: string; sent: string }>();
+  /** The pages that follow, each with its phone's secret, what it has open and what it was last sent. */
+  private following = new Map<ServerResponse, { secret: string; at: PhoneAt; sent: string }>();
   private beat: NodeJS.Timeout | null = null;
 
   constructor(
@@ -82,8 +91,12 @@ export class PhoneDoor {
       host: () => string | null;
       /** The folder of the built pages. */
       webDist: string;
-      /** What needs you and your sessions, now. */
-      list: () => Omit<PhoneList, "computer">;
+      /** What a page shows now that has `at` open. */
+      shown: (at: PhoneAt) => Omit<PhoneShown, "computer">;
+      /** What a phone may send, by its path: each does it, or says why not. */
+      sends: Record<string, (sent: unknown) => Refusal | null>;
+      /** The sessions that pages have open changed. */
+      onOpen: (sessions: ReadonlySet<string>) => void;
       onError: (err: unknown) => void;
     },
   ) {}
@@ -123,17 +136,19 @@ export class PhoneDoor {
     });
   }
 
-  /** Sends the list to every phone that follows it and has another one, or `all`; a phone removed meanwhile is cut off. */
+  /** Sends each page that follows what it shows, when that changed or to `all`; a phone removed meanwhile is cut off. */
   tell(all = false): void {
     const host = this.deps.host();
-    const list: PhoneList | null = host === null ? null : { computer: computerOf(host), ...this.deps.list() };
-    const data = `data: ${JSON.stringify(list)}\n\n`;
     for (const [res, to] of this.following) {
       const phone = this.phones.holding(to.secret);
-      if (!phone || list === null) {
-        this.following.delete(res);
+      if (!phone || host === null) {
         res.end();
-      } else if (all || to.sent !== data) {
+        this.leave(res);
+        continue;
+      }
+      const shown: PhoneShown = { computer: computerOf(host), ...this.deps.shown(to.at) };
+      const data = `data: ${JSON.stringify(shown)}\n\n`;
+      if (all || to.sent !== data) {
         to.sent = data;
         res.write(data);
         this.phones.seen(phone.id).catch(this.deps.onError);
@@ -148,25 +163,54 @@ export class PhoneDoor {
     const reads = req.method === "GET" || req.method === "HEAD";
     if (!reads && req.headers.origin !== `https://${host}`) return refuse(res, 403, "Not from MoonVane's page.");
     if (req.method === "POST" && req.url === "/pair") return this.pair(req, res);
-    const path = new URL(req.url ?? "/", `https://${host}`).pathname;
+    const { pathname: path, searchParams } = new URL(req.url ?? "/", `https://${host}`);
     const file = reads ? fileAt(this.deps.webDist, path) : null;
     if (file) return this.send(res, file);
+    return this.answer(req, res, host, path, searchParams);
+  }
+
+  /** What only a paired phone gets. */
+  private answer(
+    req: IncomingMessage,
+    res: ServerResponse,
+    host: string,
+    path: string,
+    params: URLSearchParams,
+  ): Promise<void> | void {
     // Never by Tailscale's headers: anything on this computer can ask the port directly and send them.
     const secret = secretOf(req);
     const phone = secret ? this.phones.holding(secret) : null;
     if (!phone) return refuse(res, 401, "This phone isn't paired.");
     this.phones.seen(phone.id).catch(this.deps.onError);
-    if (path === PHONE_LIST && secret) return this.follow(res, secret);
+    if (path === PHONE_LIST && secret)
+      return this.follow(res, secret, { session: params.get("session"), card: params.get("card") });
+    if (req.method === "POST" && Object.hasOwn(this.deps.sends, path)) return this.receive(req, res, path);
     if (path !== "/api/computer") return refuse(res, 404, "MoonVane has nothing there.");
     res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
     res.end(JSON.stringify({ computer: computerOf(host) }));
   }
 
-  private follow(res: ServerResponse, secret: string): void {
+  private async receive(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
+    const sent = await sentBy(req, MAX_SENT_CHARS);
+    const refusal = this.deps.sends[path]?.(sent);
+    if (refusal) return refuse(res, refusal.status, refusal.why);
+    res.writeHead(204, { "Cache-Control": "no-store" }).end();
+  }
+
+  private follow(res: ServerResponse, secret: string, at: PhoneAt): void {
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
-    this.following.set(res, { secret, sent: "" });
-    res.on("close", () => this.following.delete(res));
+    this.following.set(res, { secret, at, sent: "" });
+    res.on("close", () => this.leave(res));
+    this.opened();
     this.tell();
+  }
+
+  private leave(res: ServerResponse): void {
+    if (this.following.delete(res)) this.opened();
+  }
+
+  private opened(): void {
+    this.deps.onOpen(new Set([...this.following.values()].flatMap(({ at }) => at.session ?? [])));
   }
 
   private async send(res: ServerResponse, file: { path: string; type: string }): Promise<void> {

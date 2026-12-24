@@ -10,6 +10,7 @@ import {
   contextMsgOf,
   coordinatedMsgOf,
   feedMsgOf,
+  followMsgOf,
   type HostMsg,
   proposedMsgOf,
   type RateLimit,
@@ -17,6 +18,7 @@ import {
   startedMsgOf,
   surfaceReplyMsgOf,
   unsayMsgOf,
+  writeMsgOf,
 } from "../protocol.js";
 import { SESSION_CAPS } from "./caps.js";
 import type { SessionHub, SessionServerMsg } from "./hub.js";
@@ -66,7 +68,12 @@ function speaks(hub: SessionHub, data: unknown): boolean {
   if (say) hub.say(say);
   const unsay = unsayMsgOf(data);
   if (unsay) hub.unsay(unsay);
-  return say !== null || unsay !== null;
+  // What a phone asks for through main: a message of the user's, or the session's last turn.
+  const write = writeMsgOf(data);
+  if (write) hub.write(write.text);
+  const follow = followMsgOf(data);
+  if (follow) hub.follow(follow.on);
+  return [say, unsay, write, follow].some((msg) => msg !== null);
 }
 
 /** Attaches one Electron renderer window tab to `hub` over a transferred `MessagePort`. */
@@ -99,7 +106,7 @@ export function connectTab(hub: SessionHub, port: TabPort): void {
 /**
  * Attaches Electron main as a host client on `hub`: forwards open cards, waiting DSL surfaces, turn/session events,
  * plan windows' readings and spend deltas to main, and routes inbound tab ports, `AnswerMsg`, `SurfaceReplyMsg`, `FeedMsg`, `CoordinatedMsg`,
- * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg` and `plan` messages.
+ * `ProposedMsg`, `StartedMsg`, `ContextMsg`, `SayMsg`, `UnsayMsg`, `WriteMsg`, `FollowMsg` and `plan` messages.
  */
 export function connectHostPort(
   hub: SessionHub,

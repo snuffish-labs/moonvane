@@ -86,7 +86,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Settings.** `src/main/settings/main-settings.ts`, `src/preload/preload-settings.cts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
 
-- **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
+- **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phone-sends.ts`, `phone-follows.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
 - **Spend.** `src/main/sessions/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
 
@@ -1113,13 +1113,22 @@ tailnet. Everything else needs a paired phone's secret, in a cookie the page's o
 another host name is refused, and so is a write from another site's page. Tailscale's headers that name the user are never
 trusted, since any program on this computer, also a command a session runs, can reach the port and send them.
 
-**The list.** The page follows `/api/list`, an event stream. `phoneListOf` in `phone-list.ts` makes its rows in main, so a
+**What a page shows.** The page follows `/api/list`, an event stream, and names the session and the card it has open in the
+address. `phoneShownOf` in `phone-list.ts` makes the rows and what is open in main, so a
 phone gets the words it shows and not the cards or the sessions behind them: what counts in Needs you, in its order, then
-the other sessions. The host tells main which tool call is under way (`doing`), for the line of a session that works.
-Main sends the list when it changed, at most four times a second, and again every 15 seconds, so the page knows that the
+the other sessions, and of an open session its last turn's words, without calls or pictures. While a phone has one open,
+`PhoneFollows` has the session's host tell that turn (`FollowMsg`, `latest`), at most four times a second. The host tells main which tool call is under way (`doing`), for the line of a session that works.
+Main sends a page what it shows when that changed, at most four times a second, and again every 15 seconds, so the page knows that the
 computer is there. After 37 seconds without one, or when the stream ends, the page says since when it can't reach the
 computer, keeps the rows, and asks again every 3 seconds and when you come back to it. Every send checks the phone's
 secret again, so a removed phone's stream ends.
+
+**What a phone can do.** Three paths, in `phone-sends.ts`, each for a paired phone and from MoonVane's own page only. An
+answer goes through Needs you's outbox as one from the window does, so it can be undone and a second one is refused; a
+card is answered only by what its page offered, and main refuses Always, trust and every kind but an approval, a question
+and a surface's single choice. Undo takes an answer back out of the outbox. A message goes to the session's host as a
+`WriteMsg`, which holds it until nothing runs and then gives it to Claude as the user's own: a phone is put away long
+before a turn ends, so the page can't hold it as the window does.
 
 **Pairing.** Only a press in the Settings window makes a code. It pairs one phone, within two minutes and five wrong tries.
 `phones.json` keeps the secret's hash, and a removed phone is refused at its next request. The scanned address has the

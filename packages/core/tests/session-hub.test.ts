@@ -451,6 +451,80 @@ describe("SessionHub turns", () => {
   });
 });
 
+describe("a session as a phone follows it", () => {
+  const ended = { type: EventType.RUN_FINISHED, threadId: "t", runId: "r", timestamp: 0 } as StreamChunk;
+  const words = (id: string, delta: string) =>
+    ({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: id, delta, timestamp: 0 }) as StreamChunk;
+  function following() {
+    const posted: HostMsg[] = [];
+    const timers: (() => void)[] = [];
+    const clock = { now: () => 0, setTimeout: (fn: () => void) => timers.push(fn), clearTimeout: () => undefined };
+    const all = setup({ onHostMsg: (m) => void posted.push(m), clock });
+    const { agent, calls } = fakeAgent();
+    all.hub.attachAgent(agent);
+    const host = makeHostPort();
+    connectHostPort(all.hub, host.port, { plan: () => undefined, context: () => undefined });
+    const main = (data: object) => host.emitter.emit("message", { data });
+    /** What main hears once the changes have gathered. */
+    const latest = () => {
+      posted.length = 0;
+      for (const run of timers.splice(0)) run();
+      return posted.flatMap((m) => (m.type === "latest" ? [m.turn] : []));
+    };
+    return { ...all, calls, posted, main, latest };
+  }
+
+  it("holds what you wrote on the phone until the turn ends, then gives it to Claude as yours", () => {
+    const { hub, tab, calls, main, posted, latest } = following();
+    hub.handle(tab, { type: "send", text: "First this" });
+    main({ type: "follow", on: true });
+    main({ type: "write", text: "Then this" });
+    expect(calls).toMatchObject({ sent: ["First this"], steered: [] });
+    expect(latest()).toEqual([{ words: [{ from: "you", text: "First this" }], waiting: ["Then this"] }]);
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    expect(calls.sent).toEqual(["First this", "Then this"]);
+    expect(posted).toContainEqual({ type: "sent", text: "Then this" });
+    expect(latest()).toEqual([{ words: [{ from: "you", text: "Then this" }], waiting: [] }]);
+  });
+
+  it("tells the last turn's words in their order, gathered, and only while main follows", () => {
+    const { hub, tab, main, latest } = following();
+    hub.handle(tab, { type: "send", text: "Round once" });
+    expect(latest()).toEqual([]);
+    main({ type: "follow", on: true });
+    hub.onAgentChunk({
+      type: EventType.TEXT_MESSAGE_START,
+      messageId: "m",
+      role: "assistant",
+      timestamp: 0,
+    } as StreamChunk);
+    hub.onAgentChunk(words("m", "It is rounded "));
+    hub.onAgentChunk(words("m", "once now."));
+    hub.handle(tab, { type: "send", text: "And the tests?", now: true });
+    const turn = [
+      { from: "you", text: "Round once" },
+      { from: "claude", text: "It is rounded once now." },
+      { from: "you", text: "And the tests?" },
+    ];
+    expect(latest()).toEqual([{ words: turn, waiting: [] }]);
+    main({ type: "follow", on: false });
+    hub.onAgentChunk(ended);
+    expect(latest()).toEqual([]);
+  });
+
+  it("keeps what still waits when the session stops, so the phone has it back", () => {
+    const { hub, tab, sent, calls, main, latest } = following();
+    hub.handle(tab, { type: "send", text: "First this" });
+    main({ type: "follow", on: true });
+    main({ type: "write", text: "Then this" });
+    hub.onAgentExit();
+    expect(calls.sent).toEqual(["First this"]);
+    expect(latest().at(-1)?.waiting).toEqual(["Then this"]);
+    expect(notices(sent)).toEqual([]);
+  });
+});
+
 describe("what MoonVane says to a session", () => {
   const BRIEF = { who: "coordinator", label: "brief" } as const;
   const TAKEN_BACK = { who: "moonvane", label: "taken back", takenBack: 5 };

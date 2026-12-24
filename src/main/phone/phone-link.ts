@@ -1,7 +1,7 @@
 // Holds the phone's way in open while the setting is on (decision 1651): the port, the address Tailscale gives it, and
 // what Settings › Phone shows of both. No Electron import.
 
-import type { PhoneAddress, PhoneList, PhoneState } from "../../shared/phone.js";
+import type { PhoneAddress, PhoneState } from "../../shared/phone.js";
 import { PhoneDoor } from "./phone-door.js";
 import type { Phones } from "./phones.js";
 import type { Tailscale } from "./tailscale.js";
@@ -21,8 +21,8 @@ type Deps = {
   /** The folder of the built pages. */
   webDist: string;
   port: number;
-  /** What a phone lists. */
-  list: () => Omit<PhoneList, "computer">;
+  /** What a phone shows and may do. */
+  page: Pick<ConstructorParameters<typeof PhoneDoor>[1], "shown" | "sends" | "onOpen">;
   onChange: (state: PhoneState) => void;
   onError: (what: string, err: unknown) => void;
 };
@@ -126,7 +126,7 @@ export class PhoneLink {
   }
 
   private async reach(): Promise<void> {
-    const { phones, tailscale, port, webDist, list, onError } = this.deps;
+    const { phones, tailscale, port, webDist, page, onError } = this.deps;
     if (this.tailscale === "off") {
       this.tailscale = "looking";
       this.tell();
@@ -139,7 +139,7 @@ export class PhoneLink {
       const door = new PhoneDoor(phones, {
         host: () => this.host,
         webDist,
-        list,
+        ...page,
         onError: (err) => onError("answering a phone", err),
       });
       try {

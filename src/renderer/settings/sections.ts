@@ -396,8 +396,8 @@ export const SECTIONS: Section[] = [
         rows: [
           {
             key: "phone",
-            label: "Let your phone in",
-            note: "Only phones you paired, over Tailscale. While it is off, no phone can reach MoonVane.",
+            label: "Answer from your phone",
+            note: "See your sessions, answer Needs you and write to Claude from your iPhone, over Tailscale. While it is off, nothing can reach MoonVane.",
             options: ON_OFF,
           },
         ],

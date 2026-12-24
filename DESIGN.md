@@ -825,6 +825,10 @@ The page MoonVane serves to a paired iPhone (boards `PH-*`) uses the same role t
 - **Controls:** the touch sizes in [*Space, size and shape*](#space-size-and-shape): 48px for a button or a field at the bottom, at least 48px for a row, 36px for a link in the top line.
 - **Page:** `--surface`, `--space-4` at the sides, `--space-3` between its parts, and the space iOS keeps for its bars outside it. A card's buttons stand in a bar at the bottom over a `--line` hairline, `--space-3` apart, the primary at the right.
 - **Rows:** in one `--surface-raised` frame, `--rule` `--line`, `--radius-3`, a hairline between them: the status ring (the working spinner while it works), the name in weight 600, one line of `--text-sm` `--fg-2` that is cut, and the time at the right.
+- **An answered row:** the done ring, what you said and `goes in 6 s` as its line, and Undo as a link at its right (board `PH-answered`).
+- **Links:** the way back, Open the session and Undo are `--accent` weight 600, 36px high. The top line stays while the page scrolls under it.
+- **Words:** yours at the right on `--pick-surface`, `--radius-2`, at most 85% wide; Claude's across the page in `--leading-read`. What the session does now stands under them in `--text-sm`, `--working` while it works.
+- **Choices:** one under the other, at least 48px high, a `--rule` `--line-control` edge and `--radius-2`; a picked one has a `--pick` edge on `--pick-surface`.
 - **Command:** mono `--text-sm` on `--surface-sunken` with a `--rule` `--line-control` edge, `--radius-2`. It wraps and is never cut, since you approve what it says.
 - **Can't reach the computer:** a band on `--error-surface`, `--radius-2`, its first sentence in `--error` weight 600.
 

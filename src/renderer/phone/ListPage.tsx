@@ -1,77 +1,72 @@
-import { useEffect, useState } from "react";
-import type { PhoneList, PhoneRow } from "../../shared/phone.js";
+import { useState } from "react";
+import type { PhoneAt, PhoneList, PhoneRow } from "../../shared/phone.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
-import { clock } from "../clock.js";
+import { type Heard, Lost, Problem, useNow } from "./Parts.js";
+import { send } from "./send.js";
+import { when } from "./times.js";
 
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
+type RowProps = { row: PhoneRow; now: number; onOpen: () => void; onUndo: (row: PhoneRow, session: string) => void };
 
-/** "now", "4 min", "2 h", "3 d". */
-function lasted(ms: number): string {
-  if (ms < MINUTE) return "now";
-  if (ms < HOUR) return `${Math.floor(ms / MINUTE)} min`;
-  return ms < 24 * HOUR ? `${Math.floor(ms / HOUR)} h` : `${Math.floor(ms / (24 * HOUR))} d`;
-}
-
-/** How long a row waits or works, else when something last happened in it. */
-function when({ ring, at }: PhoneRow, now: number): string {
-  if (at === null) return "";
-  if (ring === "waiting" || ring === "working") return lasted(now - at);
-  const { time, day } = clock(at, now);
-  return day || time;
-}
-
-function Rows({ rows, now }: { rows: readonly PhoneRow[]; now: number }) {
+/** A row that opens; one just answered has Undo instead, until its answer goes (board PH-answered). */
+function Row({ row, now, onOpen, onUndo }: RowProps) {
+  const { ring, name, line, until, session } = row;
+  const text = (
+    <>
+      <StatusRing state={ring} size={14} />
+      <span className="kp-text">
+        <span className="kp-name">{name}</span>
+        <span className="kp-line">
+          {until === undefined ? line : `${line}, goes in ${Math.max(0, Math.ceil((until - now) / 1000))} s`}
+        </span>
+      </span>
+    </>
+  );
+  if (until !== undefined && session !== null)
+    return (
+      <div className="kp-row">
+        {text}
+        <button type="button" className="kp-link" aria-label={`Undo ${name}`} onClick={() => onUndo(row, session)}>
+          Undo
+        </button>
+      </div>
+    );
   return (
+    <button type="button" className="kp-row" onClick={onOpen}>
+      {text}
+      <span className="kp-at">{when(row, now)}</span>
+    </button>
+  );
+}
+
+/** Boards PH-list, PH-empty, PH-lost and PH-answered. */
+export function ListPage({ list, onOpen, ...heard }: { list: PhoneList; onOpen: (at: PhoneAt) => void } & Heard) {
+  const now = useNow(heard, list.waiting.some((r) => r.until !== undefined) ? 1000 : 30_000);
+  const [problem, setProblem] = useState<string | null>(null);
+  const undo = async ({ id }: PhoneRow, session: string) => setProblem(await send("/api/undo", { session, card: id }));
+  const rows = (of: readonly PhoneRow[], at: (row: PhoneRow) => PhoneAt) => (
     <ul className="kp-rows">
-      {rows.map((row) => (
-        <li key={row.id} className="kp-row">
-          <StatusRing state={row.ring} size={14} />
-          <span className="kp-text">
-            <span className="kp-name">{row.name}</span>
-            <span className="kp-line">{row.line}</span>
-          </span>
-          <span className="kp-at">{when(row, now)}</span>
+      {of.map((row) => (
+        <li key={`${row.session} ${row.id}`}>
+          <Row row={row} now={now} onOpen={() => onOpen(at(row))} onUndo={undo} />
         </li>
       ))}
     </ul>
   );
-}
-
-/** Boards PH-list, PH-empty and PH-lost: `heardAt` is when MoonVane last sent the list, `lost` that it no longer does. */
-export function ListPage({ list, heardAt, lost }: { list: PhoneList; heardAt: number; lost: boolean }) {
-  const [now, setNow] = useState(heardAt);
-  useEffect(() => {
-    setNow(Date.now());
-    const tick = setInterval(() => setNow(Date.now()), MINUTE / 2);
-    return () => clearInterval(tick);
-  }, []);
-  // The rows stay as they were when the computer was last heard from.
-  const at = lost ? heardAt : Math.max(now, heardAt);
-  const { time, day } = clock(heardAt, now);
   return (
     <main className="kp">
       <div className="kp-body">
         <h1>Needs you</h1>
-        {lost ? (
-          <p className="kp-lost" role="status">
-            <b>
-              Can't reach {list.computer} since {day ? `${time} ${day}` : time}.
-            </b>{" "}
-            It may be asleep, or Tailscale is off on this phone. This is what it said then.
-          </p>
-        ) : (
-          <p className="kp-note">{list.computer} · heard from just now</p>
-        )}
+        {heard.lost ? <Lost {...heard} /> : <p className="kp-note">{list.computer} · heard from just now</p>}
+        {problem && <Problem>{problem}</Problem>}
         {list.waiting.length > 0 ? (
-          <Rows rows={list.waiting} now={at} />
+          rows(list.waiting, ({ session, id }) => ({ session, card: id }))
         ) : (
           <p className="kp-rows kp-none">Nothing needs you.</p>
         )}
         {list.sessions.length > 0 && (
           <>
             <h2>Sessions</h2>
-            <Rows rows={list.sessions} now={at} />
+            {rows(list.sessions, ({ id }) => ({ session: id, card: null }))}
           </>
         )}
       </div>
