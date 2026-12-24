@@ -100,7 +100,7 @@ layers and abstractions this app doesn't need.
 
 A design decision is any choice about how something looks, is laid out or behaves for the person using the app. When
 work may need one, always propose three directions and let Snuffish pick before you build it
-([decision NNNN](docs/decisions/NNNN-snuffish-picks-from-three-directions.md)).
+([decision 1611](docs/decisions/1611-snuffish-picks-from-three-directions.md)).
 
 - **When it applies.** A new view, state or component, a changed layout or flow, or anything its board, the README and
   `DESIGN.md` don't settle. If you aren't sure, it applies. Building what an approved board shows, or fixing the app to
@@ -123,13 +123,12 @@ Snuffish is often away for hours, so an agent that waits stalls the plan.
 - **Run lanes in parallel.** When work can run side by side, split it into lanes as
   [*Working through several issues*](#working-through-several-issues) says.
 - **Don't wait; decide.** Before you wait for Snuffish, find out why you're stuck and solve it. For a choice that isn't
-  a [design decision](#design-decisions-are-snuffishs), go with your own recommendation, say which you picked in the PR (and in a decision record if someone could question it),
-  and carry on. Ask only for a design decision, or when the work truly can't go on without Snuffish, such as a
+  a [design decision](#design-decisions-are-snuffishs), go with your own recommendation, say which you picked in the PR
+  (and in a decision record if someone could question it), and carry on. Ask only for a design decision, or when the work truly can't go on without Snuffish, such as a
   repository setting.
 - **Never ask for a go-ahead.** Don't end a turn with "Should I…?", "Want me to…?" or a plan to confirm, including
   whether to start the next step or fix what you found. Do it, then say what you did. Offering three design directions
-  is not a go-ahead: it is always asked. When something truly can't go on
-  without Snuffish, ping them and say exactly what you need.
+  isn't asking for a go-ahead, so always do that. When something truly can't go on without Snuffish, ping them and say exactly what you need.
 - **Say when you need them, and when you're done.** Tell Snuffish right away when something needs them, and again
   when nothing is running any more.
 - **Status page, if your setup has one.** In a Claude Project with a Project status page, refresh it after you open or
