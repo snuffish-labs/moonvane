@@ -28,7 +28,7 @@ import { CursorPlace } from "../review/CursorPlace.js";
 import { dispatchSurfaceCommand } from "../session/surface-commands.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
 import type { SessionDrag } from "./drag.js";
-import { focusMessageBox, focusPane, normalKey, useKeyMode, useViewFocus } from "./focus.js";
+import { focusMessageBox, focusPane, keepFocus, normalKey, useKeyMode, useViewFocus } from "./focus.js";
 import { HintLayer, useHints } from "./hints.js";
 import { LeaderPanel, useLeader } from "./leader.js";
 import { uncoverChat } from "./maximize.js";
@@ -968,6 +968,7 @@ export function Window(props: WindowProps) {
   );
   const typedKeys = leaderTyped.toLowerCase();
   useViewFocus(main, `${selected}:${review}:${pullView}`);
+  useEffect(keepFocus, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (normalKey(e, main.current, keys.current, vim)) return;
