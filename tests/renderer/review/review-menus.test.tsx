@@ -13,12 +13,7 @@ afterEach(() => {
   window.getSelection()?.removeAllRanges();
 });
 
-let sessions = 0;
-let sid = "";
-beforeEach(() => {
-  sessions++;
-  sid = `menus${sessions}`;
-});
+beforeEach(() => localStorage.clear());
 
 const done = () => Promise.resolve();
 const never = () => Promise.reject(new Error("not part of this test"));
@@ -64,7 +59,8 @@ const lineRow = (text: string) => codeOf(text).closest(".kd-review-row") as Elem
 function review(props: { open?: (...a: unknown[]) => Promise<void>; revert?: () => Promise<void> } = {}) {
   return render(
     <ReviewView
-      sessionId={sid}
+      sessionId="1"
+      link="9f2c41d7"
       diff={() => Promise.resolve([file, other])}
       reviewed={done}
       send={() => {}}
@@ -94,7 +90,7 @@ describe("a file row's menu", () => {
         .map((i) => i.textContent),
     ).toEqual(["Open in editor", "Copy path", "Mark viewedV"]);
     fireEvent.click(item("Open in editor"));
-    expect(open).toHaveBeenCalledWith(sid, "src/b.ts", 4);
+    expect(open).toHaveBeenCalledWith("1", "src/b.ts", 4);
 
     rightClick(await rowOf("Viewed src/b.ts"));
     fireEvent.click(item("Copy path"));
@@ -149,7 +145,7 @@ describe("a diff line's menu", () => {
     ).toEqual(["Comment on this line", "Open in editor at this line", "Copy line", "Revert this change…"]);
     expect(item("Revert this change…").hasAttribute("data-destructive")).toBe(true);
     fireEvent.click(item("Open in editor at this line"));
-    expect(open).toHaveBeenCalledWith(sid, "src/a.ts", 5);
+    expect(open).toHaveBeenCalledWith("1", "src/a.ts", 5);
 
     rightClick(lineRow("new line"));
     fireEvent.click(item("Copy line"));
@@ -189,7 +185,7 @@ describe("a diff line's menu", () => {
     expect(screen.getAllByText("Revert this change?")).toHaveLength(1);
     expect(revert).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Revert" }));
-    expect(revert).toHaveBeenCalledWith(sid, "src/a.ts", file.hunks[0]);
+    expect(revert).toHaveBeenCalledWith("1", "src/a.ts", file.hunks[0]);
   });
 
   it("leaves out Revert where the hunk can't be reverted, and Comment and Open on a read-only diff", async () => {

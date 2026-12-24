@@ -158,6 +158,7 @@ describe("the foot of the list", () => {
     render(
       <ReviewView
         sessionId="holders"
+        link="holders-link"
         diff={() => Promise.resolve(FILES)}
         lines={refused}
         revert={refused}
@@ -186,6 +187,7 @@ describe("the foot of the list", () => {
     render(
       <ReviewView
         sessionId="hidden"
+        link="hidden-link"
         diff={() => Promise.resolve(FILES)}
         lines={refused}
         revert={refused}
@@ -231,6 +233,7 @@ describe("the foot of the list", () => {
     render(
       <ReviewView
         sessionId="filtered"
+        link="filtered-link"
         diff={() => Promise.resolve(FILES)}
         lines={refused}
         revert={refused}

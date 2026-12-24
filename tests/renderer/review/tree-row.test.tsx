@@ -137,12 +137,13 @@ it("counts the comments on each file, and none for one on the whole pull request
 
 it("counts your drafts on a file's row in a session's review", async () => {
   const draft = { path: "a.ts", line: 1, removed: false, text: "Name this" };
-  localStorage.setItem("kladler.reviewDrafts", JSON.stringify({ s1: [draft, draft] }));
+  localStorage.setItem("kladler.reviewDrafts", JSON.stringify({ "s1-link": [draft, draft] }));
   onTestFinished(() => localStorage.clear());
   const refused = () => Promise.reject(new Error("Not part of this test"));
   render(
     <ReviewView
       sessionId="s1"
+      link="s1-link"
       diff={() => Promise.resolve([file("a.ts"), file("b.ts")])}
       lines={refused}
       revert={refused}

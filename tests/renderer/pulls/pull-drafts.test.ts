@@ -25,8 +25,8 @@ describe("the drafts kept in the page's storage", () => {
     "says the drafts can't be read when the storage holds %s, and doesn't write over it",
     (held) => {
       localStorage.setItem("kladler.pullDrafts", held);
-      expect(() => readDrafts(PULL)).toThrow("The saved drafts aren't a list by pull request");
-      expect(() => writeDrafts(PULL, [draft])).toThrow("The saved drafts aren't a list by pull request");
+      expect(() => readDrafts(PULL)).toThrow("What was saved isn't a list for each review");
+      expect(() => writeDrafts(PULL, [draft])).toThrow("What was saved isn't a list for each review");
       expect(localStorage.getItem("kladler.pullDrafts")).toBe(held);
     },
   );

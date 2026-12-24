@@ -6,6 +6,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { fuzzyMatch } from "../fuzzy.js";
 import { useActiveInView, usePointerMoved } from "../in-view.js";
 import { isMac, modKey, typing, windowKey } from "../keys.js";
+import type { Place } from "../review/Diffs.js";
 import { gapsOf } from "../review/gaps.js";
 import { isGenerated } from "../review/generated.js";
 import { errorText } from "../review/menus.js";
@@ -14,9 +15,6 @@ import type { ReviewTab } from "./Threads.js";
 import "../palette/palette.css";
 
 const STATUS = { added: "A", deleted: "D", modified: "M", renamed: "M" } as const;
-
-/** Where the palette goes: a file of the pull request, at its top or at one of its lines now. */
-export type Place = { path: string; line: number | null };
 
 type Row = {
   id: string;
