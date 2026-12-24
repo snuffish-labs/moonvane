@@ -159,6 +159,128 @@ describe("parseDrawing", () => {
   });
 });
 
+describe("a drawing that moves", () => {
+  const moving = (motion: string) => svg(`<g>${motion}<rect width="4" height="4"/></g>`);
+  const motionOf = (src: string) => {
+    const read = parseDrawing(src);
+    return "drawing" in read ? read.drawing.moves : problemsOf(src);
+  };
+
+  it.each([
+    [
+      '<animate attributeName="opacity" values="0;1;0" keyTimes="0;.2;1" dur="2s" repeatCount="indefinite"/>',
+      Number.POSITIVE_INFINITY,
+    ],
+    ['<animate attributeName="r" from="2" to="9" begin="0.5s;4s" dur="300ms" fill="freeze"/>', 4.3],
+    ['<animate attributeName="d" values="M0 0L1 1; M0 0L9 9;" dur="1s" calcMode="spline" keySplines=".4 0 .2 1"/>', 1],
+    ['<animateTransform attributeName="transform" type="rotate" values="0 5 5;360 5 5" dur="3s"/>', 3],
+    ['<animateMotion path="M0 0C1 2 3 4 5 6" dur="3s" rotate="auto" repeatCount="2"/>', 6],
+    ['<animateMotion path="M0 0L9 9" dur="1s" calcMode="linear" keyPoints="0;.5;1" keyTimes="0; 0.2; 1.0"/>', 1],
+    ['<set attributeName="visibility" to="hidden" begin="2s"/>', 2],
+    ["", null],
+  ])("takes %s", (motion, how) => {
+    expect(motionOf(moving(motion))).toBe(how);
+  });
+
+  it.each([
+    ["a colour", '<animate attributeName="fill" values="accent;done" dur="1s"/>', "Colours can't move"],
+    ["an address", '<animate attributeName="href" values="#a;#b" dur="1s"/>', 'attributeName="href" has to be'],
+    ["another element", '<animate href="#a" attributeName="x" to="1" dur="1s"/>', "can't have 'href'"],
+    [
+      "a press or another animation as its start",
+      '<set attributeName="x" to="1" begin="a.click"/>',
+      "has to be a time",
+    ],
+    ["a handler", '<animate attributeName="x" to="1" dur="1s" onend="alert(1)"/>', "can't have 'onend'"],
+    [
+      "CSS in a value",
+      '<animate attributeName="x" values="1;var(--x)" dur="1s"/>',
+      'values="var(--x)" has to be a number',
+    ],
+    ["no time", '<animate attributeName="x" to="1"/>', "<animate> needs dur"],
+    ["nothing to change to", '<animate attributeName="x" dur="1s"/>', "<animate> needs values, to or by"],
+    [
+      "a transform on the wrong element",
+      '<animate attributeName="transform" to="1" dur="1s"/>',
+      "write <animateTransform>",
+    ],
+    [
+      "a number on the wrong element",
+      '<animateTransform attributeName="x" type="scale" to="1" dur="1s"/>',
+      "write <animate>",
+    ],
+    [
+      "times that don't fit",
+      '<animate attributeName="x" values="1;2" keyTimes="0;.5;1" dur="1s"/>',
+      "one of its keyTimes for each value",
+    ],
+    [
+      "times that are shares of something else",
+      '<animate attributeName="x" values="1;2" keyTimes="0;100%" dur="1s"/>',
+      "numbers from 0 to 1",
+    ],
+    [
+      "times that stop early",
+      '<animate attributeName="x" values="1;2" keyTimes="0;.5" dur="1s"/>',
+      "keyTimes that rise from 0 to 1",
+    ],
+    [
+      "times that go back",
+      '<animate attributeName="x" values="1;2;3;4" keyTimes="0;.5;.4;1" dur="1s"/>',
+      "keyTimes that rise",
+    ],
+    ["no time at all", '<animate attributeName="x" to="1" dur="0s"/>', 'dur="0s" has to be a time'],
+    ["no rounds", '<animate attributeName="x" to="1" dur="1s" repeatCount="0"/>', 'repeatCount="0" has to be'],
+    ["a list as its end", '<set attributeName="x" to="1;2"/>', 'to="1;2" has to be a number'],
+    [
+      "a turn to nowhere",
+      '<animateTransform attributeName="transform" type="rotate" dur="1s"/>',
+      "needs values, to or by",
+    ],
+    [
+      "points on a path without their times",
+      '<animateMotion path="M0 0L1 1" keyPoints="0;1" dur="1s"/>',
+      "needs keyTimes and calcMode",
+    ],
+    [
+      "curves without their mode",
+      '<animate attributeName="x" values="1;2" keySplines="0 0 1 1" dur="1s"/>',
+      'calcMode="spline" together',
+    ],
+    [
+      "curves that don't fit",
+      '<animate attributeName="x" values="1;2;3" calcMode="spline" keySplines="0 0 1 1" dur="1s"/>',
+      "needs 2 keySplines",
+    ],
+  ])("refuses %s, and says why", (_, motion, why) => {
+    expect(problemsOf(moving(motion))).toEqual([expect.stringContaining(why)]);
+  });
+
+  it("can't move the whole picture out of its tile", () => {
+    const whole = svg('<animateTransform attributeName="transform" type="translate" to="0 -300" dur="1s"/>');
+    expect(problemsOf(whole)).toEqual([
+      "1: <animateTransform> can't move the whole <svg>: put it in the <g> or shape that moves",
+    ]);
+  });
+});
+
+describe("a drawing that is still being written", () => {
+  const src = svg('<!-- a crate --><use href="#crate"/><g id="crate"><text x="1">4 &lt; 7</text><path d="M0 0"/></g>');
+
+  it("is what can be drawn so far, wherever it stops", () => {
+    for (let end = '<svg viewBox="0 0 100 60">'.length; end <= src.length; end += 1) {
+      const read = parseDrawing(src.slice(0, end), true);
+      expect("problems" in read ? read.problems : []).toEqual([]);
+    }
+    const half = parseDrawing(src.slice(0, src.indexOf(" 7")), true);
+    expect("drawing" in half && half.drawing.svg.children.at(-1)).toMatchObject({ children: [{ children: ["4 <"] }] });
+  });
+
+  it("still can't hold what a drawing can't", () => {
+    expect("problems" in parseDrawing('<svg viewBox="0 0 9 9"><script>', true)).toBe(true);
+  });
+});
+
 describe("a drawing on a surface", () => {
   const opened = (drawing: string) =>
     parseAndValidateSurface(`surface "s" title="S" {\n  ${drawing}\n}`).diagnostics.map(

@@ -73,8 +73,8 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 ## Drawings
 
 A `drawing` holds one `<svg viewBox="0 0 width height">`, and MoonVane draws it from its own list of SVG
-([decision 0094](../decisions/0094-drawings-are-checked-svg.md)). It is as wide as its tile, up to half again its own
-width.
+([decision 0094](../decisions/0094-drawings-are-checked-svg.md)). It is as wide as its tile, from three quarters of its
+own width, where it starts to scroll sideways, up to half again.
 
 - **Elements:** `g`, `defs`, `use`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `tspan`,
   `title` (a tooltip), `desc`, `linearGradient`, `radialGradient`, `stop`, `marker` and `clipPath`.
@@ -85,10 +85,17 @@ width.
 - **Looks** are attributes, never `style` or `class`. `font-family` is `sans` or `mono`. Numbers and `transform` are
   plain, without CSS units or functions.
 - **Ids** belong to the drawing: `href="#id"` and `url(#id)` name something in it, and two drawings can use the same ones.
+- **Motion:** `animate`, `animateTransform`, `animateMotion` and `set` stand inside the shape or `g` they move, never
+  straight in the `<svg>`. They change numbers, `d`, `points`, `stroke-dasharray`, `visibility` and transforms, not
+  colours. `begin` and `end` are times, such as `1.5s`.
 - **Limits:** 100,000 characters, 40 elements deep, and 2,000 elements with each copy a `use` makes counted.
 
 What isn't on the list is an `invalid-drawing` error with its line in the drawing, up to eight at a time. In a drawing
 from `$data`, the reason stands where the drawing would.
+
+A drawing that moves has a button beside its title: *Pause* while it plays, *Play* when it stands still and *Play again*
+once every animation has ended. With reduced motion, and while Claude writes it, it stands still, as it is without its
+animations; *Play* starts it all the same.
 
 ## Actions and expressions
 
