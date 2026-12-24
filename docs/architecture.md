@@ -834,10 +834,12 @@ marks are kept under the row's id, which the row keeps across launches.
 `src/main/coordinator/worktrees.ts` makes a worktree in the profile on the session's own branch, where every other
 worktree MoonVane makes is on a new one: it makes the local branch from `origin`'s and has it follow that, or moves
 yours forward when it is only behind, and refuses when each has commits the other lacks or the branch is checked out
-elsewhere. Main then starts a session in the worktree, saves the worktree's folder and the time on the row
-(`broughtHome`), and answers with the session's id and its first message, which `homeBrief` in
-`src/main/cloud/cloud-home.ts` writes from what was read from GitHub. The page sends that message as it does a new
-session's first. The row keeps the folder and not the session's id, which lasts one launch: the view finds the open
+elsewhere. A worktree that is there from before is used again, moved forward by a merge that only fast-forwards, and
+refused when it is on another branch now; one that was removed with its session is brought back first. Main writes the
+brief before it starts anything, so a failure leaves no session that was never told: `homeBrief` in
+`src/main/cloud/cloud-home.ts` writes it from what was read from GitHub. Main then starts a session in the worktree,
+saves the worktree's folder and the time on the row (`broughtHome`), and answers with the session's id and the brief.
+The page sends that as it does a new session's first message. The row keeps the folder and not the session's id, which lasts one launch: the view finds the open
 session by its folder, and a second ask while one is open there answers with that session and no brief.
 
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,

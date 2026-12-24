@@ -760,6 +760,15 @@ describe("serveSessions IPC handlers", () => {
     expect(h.sessions.start).toHaveBeenCalledOnce();
     expect(await h.invoke("cloud:list")).toMatchObject([{ id: "cloud-2", home: null }, { id: "cloud-1" }]);
     await expect(h.invoke("cloud:home", "cloud-9")).rejects.toThrow("No cloud session cloud-9");
+
+    // What it pushed can't be listed in this folder: it comes home all the same, and the brief says why.
+    const start = { repository: "acme/shop-web", folder: h.repoA, from: "main" };
+    const lost = await h.cloudSessions.add(start, "Translate the error texts", []);
+    const pushed = { sha: "3f9c2a1", subject: "Translate the texts", at: 900, ahead: null };
+    await h.cloudSessions.saw(lost.id, { pushed, pull: { pull: null } });
+    const told = (await h.invoke("cloud:home", lost.id)) as CloudHome;
+    expect(told.brief).toMatch(/\n\nMoonVane couldn't list what it pushed: git diff/);
+    expect(h.sessions.start).toHaveBeenCalledTimes(2);
   });
 
   it("says where a listed session works", async () => {

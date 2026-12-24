@@ -211,7 +211,10 @@ function bandOf({ session, onCheck }: CloudViewProps) {
   return session.unread && <PullNotRead unread={session.unread} onCheck={onCheck} />;
 }
 
-/** Bring home, or the way to the session that was (board CL-home). */
+/**
+ * Bring home, or the way to the session that was (board CL-home). For a session that is done, and from then on for one
+ * that was brought home: a push from its worktree takes the row back to Pushed.
+ */
 function HomeButton({ bringing, onHome, onShowLocal }: CloudViewProps) {
   if (onShowLocal)
     return (
@@ -279,14 +282,14 @@ function OnGitHub(props: CloudViewProps) {
               Review
             </Button>
           )}
-          {said === "done" && <HomeButton {...props} />}
+          {(said === "done" || session.home) && <HomeButton {...props} />}
           {pull && (
             <Button variant="secondary" onClick={props.onOpenPull}>
               Open pull request {pull.number}
             </Button>
           )}
         </div>
-        {said === "done" && <DoneCaption {...props} />}
+        {(said === "done" || session.home) && <DoneCaption {...props} />}
       </div>
     );
   }

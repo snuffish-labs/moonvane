@@ -51,5 +51,8 @@ describe("the brief of a cloud session brought home", () => {
     );
     const waits = { ...went, pull: went.pull && { ...went.pull, said: { ...asked, at: 350 } } };
     expect(homeBrief(waits, null)).toContain("It asked me:\n\nInclude archived reports?");
+    expect(homeBrief(waits, { failed: "git diff failed: unknown revision origin/main" })).toContain(
+      "\n\nMoonVane couldn't list what it pushed: git diff failed: unknown revision origin/main\n\n",
+    );
   });
 });

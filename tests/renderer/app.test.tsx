@@ -2243,6 +2243,13 @@ describe("a cloud session", () => {
     expect(sidebar().querySelector('[aria-current="true"]')?.textContent).toContain("Idle");
     expect(home).toHaveBeenCalledOnce();
 
+    // A push from the worktree takes the row back to Pushed, and the way to its session stays.
+    const later = { ...done, home: { cwd: worktree, at }, pushed: { ...pushed, at: minutes(2) } };
+    await act(async () => main.push([later]));
+    await act(async () => void fireEvent.click(cloudRow));
+    expect(cloudRow.textContent).toMatch(/Pushed · [12]m/);
+    expect(await screen.findByRole("button", { name: "Show the local session" })).toBeTruthy();
+
     // Its session archived, it can come home again; a second press of a slow one opens the same session untold.
     await w.list(two);
     await act(async () => void fireEvent.click(row("CSV export for reports")));

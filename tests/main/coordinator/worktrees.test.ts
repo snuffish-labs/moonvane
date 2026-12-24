@@ -631,6 +631,64 @@ describe("a worktree on a branch that came from GitHub", () => {
     push("export.test.csv");
     expect(await worktrees.makeOn(web, BRANCH)).toBe(tree);
     expect(existsSync(join(tree, "export.csv"))).toBe(true);
+    expect(existsSync(join(tree, "export.test.csv"))).toBe(true);
+
+    // Its branch deleted since: both are made anew from GitHub's.
+    await worktrees.remove(tree, () => []);
+    git(web, "branch", "-D", BRANCH);
+    expect(await worktrees.makeOn(web, BRANCH)).toBe(tree);
+    expect(git(tree, "branch", "--show-current")).toBe(BRANCH);
+    expect(left()).toEqual({ branches: [BRANCH], worktrees: 1 });
+  });
+
+  it("goes on in the worktree from before with what GitHub has since, and keeps what you did there", async () => {
+    const { push } = pushed();
+    const tree = await worktrees.makeOn(web, BRANCH);
+    writeFileSync(join(tree, "notes.txt"), "mine\n");
+    // A file you deleted and didn't commit is no reason to make the worktree again.
+    rmSync(join(tree, "README.md"));
+    push("export.test.csv");
+    expect(await worktrees.makeOn(web, BRANCH)).toBe(tree);
+    expect(existsSync(join(tree, "export.test.csv"))).toBe(true);
+    expect(existsSync(join(tree, "notes.txt"))).toBe(true);
+    expect(existsSync(join(tree, "README.md"))).toBe(false);
+
+    // A commit of yours there and a newer one on GitHub: neither is given up.
+    git(tree, "add", "notes.txt");
+    git(tree, "commit", "-q", "-m", "Notes");
+    const mine = git(tree, "rev-parse", "HEAD");
+    push("more.csv");
+    await expect(worktrees.makeOn(web, BRANCH)).rejects.toThrow("each have commits the other lacks");
+    expect(git(tree, "rev-parse", "HEAD")).toBe(mine);
+  });
+
+  it("refuses a worktree that is on another branch now, there or when its session was archived", async () => {
+    pushed();
+    const tree = await worktrees.makeOn(web, BRANCH);
+    git(tree, "checkout", "-q", "-b", "fix-2");
+    await expect(worktrees.makeOn(web, BRANCH)).rejects.toThrow(
+      `Its worktree ${tree} is on fix-2 now, not on ${BRANCH}.`,
+    );
+    expect(await worktrees.remove(tree, () => [])).toEqual({ branch: "fix-2" });
+    await expect(worktrees.makeOn(web, BRANCH)).rejects.toThrow(
+      `Its worktree was on fix-2, not on ${BRANCH}, when its session was archived. History can reopen that session.`,
+    );
+    expect(existsSync(tree)).toBe(false);
+  });
+
+  it("is the worktree itself where the branch no longer has the folder it was started from", async () => {
+    mkdirSync(join(web, "packages", "web"), { recursive: true });
+    writeFileSync(join(web, "packages", "web", "index.ts"), "export {};\n");
+    git(web, "add", ".");
+    git(web, "commit", "-q", "-m", "Add the web package");
+    const { cloud, push } = pushed();
+    const from = join(web, "packages", "web");
+    const tree = join(root, folderOf(web), "claude-csv-export");
+    expect(await worktrees.makeOn(from, BRANCH)).toBe(join(tree, "packages", "web"));
+    git(cloud, "mv", "packages/web", "apps");
+    push("moved.csv");
+    expect(await worktrees.makeOn(from, BRANCH)).toBe(tree);
+    expect(existsSync(join(tree, "apps", "index.ts"))).toBe(true);
   });
 
   it("moves a branch of yours by that name forward, and leaves one that went its own way", async () => {

@@ -156,6 +156,49 @@ const placeIn = (checkout: string, within: string): string => {
   return existsSync(place) ? place : checkout;
 };
 
+const hasRef = (folder: string, ref: string): Promise<boolean> =>
+  git(folder, ["rev-parse", "--verify", "--quiet", ref]).then(
+    () => true,
+    () => false,
+  );
+
+/** Whether your `branch` in `folder` lacks commits GitHub's has. Rejects when each has commits the other lacks. */
+async function isBehind(folder: string, branch: string): Promise<boolean> {
+  const [theirs, mine] = [`refs/remotes/origin/${branch}`, `refs/heads/${branch}`];
+  const holds = (all: string, part: string) =>
+    git(folder, ["merge-base", "--is-ancestor", part, all]).then(
+      () => true,
+      () => false,
+    );
+  if (await holds(mine, theirs)) return false;
+  if (!(await holds(theirs, mine)))
+    throw new Error(`Your ${branch} in ${folder} and GitHub's each have commits the other lacks.`);
+  return true;
+}
+
+/** Has `branch` in `folder` hold what origin's does: made to follow it, or yours from before moved forward. */
+async function branchFromOrigin(folder: string, branch: string, undo: (() => Promise<unknown>)[]): Promise<void> {
+  if (!(await hasRef(folder, `refs/heads/${branch}`))) {
+    await git(folder, ["branch", "--quiet", "--track", branch, `origin/${branch}`]);
+    undo.push(() => git(folder, ["branch", "-D", branch]));
+    return;
+  }
+  // By a git that refuses where you have the branch checked out.
+  if (await isBehind(folder, branch))
+    await git(folder, ["fetch", "--quiet", ".", `refs/remotes/origin/${branch}:refs/heads/${branch}`]);
+}
+
+/**
+ * Goes on in the worktree `dir`, which was made for `branch` before: as it is, with what GitHub has since. A merge that
+ * only moves forward, so git refuses where it would write over a file you changed there.
+ */
+async function goOnIn(dir: string, folder: string, branch: string): Promise<void> {
+  const on = (await git(dir, ["branch", "--show-current"])).trim();
+  if (on !== branch) throw new Error(`Its worktree ${dir} is on ${on || "no branch"} now, not on ${branch}.`);
+  if (await isBehind(folder, branch))
+    await git(dir, ["merge", "--ff-only", "--quiet", `refs/remotes/origin/${branch}`]);
+}
+
 /** The worktrees MoonVane makes in one folder of the profile, `root`. */
 export class Worktrees {
   /** The work before: each waits for it, so git never runs twice at once in a repository. */
@@ -215,43 +258,43 @@ export class Worktrees {
   /**
    * Makes a worktree on `branch` as `folder`'s clone has it from origin, such as a cloud session's (decision 1546). The
    * branch here follows origin's, so a push from the worktree goes on in the same pull request; one of yours by that
-   * name is only moved forward. A worktree that is there from before is used as it is. Resolves with the same place in
-   * the worktree as `folder` is in its checkout. Rejects with why, and then nothing is left of it.
+   * name is only moved forward, and so is a worktree that is there from before, which keeps what you did in it.
+   * Resolves with the same place in the worktree as `folder` is in its checkout, or the worktree itself where the branch
+   * has no such folder. Rejects with why, and then nothing new is left of it.
    */
   makeOn(folder: string, branch: string): Promise<string> {
     return this.#inTurn(async () => {
       const repository = await this.#repositoryFor(folder);
       const dir = join(this.root, folderOf(repository), treeOf(branch));
       const checkout = checkoutOf(onDisk(folder));
-      const at = join(dir, relative(checkout, onDisk(folder)));
-      if (existsSync(noteOf(dir))) await this.#bringBack(dir);
-      if (await this.#isWhole(dir)) return at;
-      const [theirs, mine] = [`refs/remotes/origin/${branch}`, `refs/heads/${branch}`];
-      const has = (ref: string) => git(folder, ["rev-parse", "--verify", "--quiet", ref]).then(Boolean, () => false);
-      const holds = (all: string, part: string) =>
-        git(folder, ["merge-base", "--is-ancestor", part, all]).then(
-          () => true,
-          () => false,
-        );
-      if (!(await has(theirs))) throw new Error(`${folder} doesn't have GitHub's ${branch} yet.`);
-      await this.#orNothing(async (undo) => {
-        if (await has(mine)) {
-          // Yours from before is only ever moved forward, by a git that refuses where you have it checked out.
-          if (!(await holds(mine, theirs))) {
-            if (!(await holds(theirs, mine)))
-              throw new Error(`Your ${branch} in ${folder} and GitHub's each have commits the other lacks.`);
-            await git(folder, ["fetch", "--quiet", ".", `${theirs}:${mine}`]);
-          }
-        } else {
-          await git(folder, ["branch", "--quiet", "--track", branch, `origin/${branch}`]);
-          undo.push(() => git(folder, ["branch", "-D", branch]));
-        }
-        const copies = { from: checkout, files: await includedIn(checkout) };
-        const made = { folder, branch, dir, checkout: this.#checkoutFrom(folder), copies };
-        await checkOut(made, undo, this.#quitting.signal);
-      });
-      return at;
+      if (!(await hasRef(folder, `refs/remotes/origin/${branch}`)))
+        throw new Error(`${folder} doesn't have GitHub's ${branch} yet.`);
+      await this.#backOn(dir, folder, branch);
+      if (worktreeRepository(this.root, dir) !== null) await goOnIn(dir, folder, branch);
+      else
+        await this.#orNothing(async (undo) => {
+          await branchFromOrigin(folder, branch, undo);
+          const copies = { from: checkout, files: await includedIn(checkout) };
+          const made = { folder, branch, dir, checkout: this.#checkoutFrom(folder), copies };
+          await checkOut(made, undo, this.#quitting.signal);
+        });
+      return placeIn(dir, relative(checkout, onDisk(folder)));
     });
+  }
+
+  /**
+   * Brings back the worktree on `branch` that was removed from `dir` when its session was archived, if one was. Its
+   * note goes when the branch does: `makeOn` then makes both anew from origin's.
+   */
+  async #backOn(dir: string, folder: string, branch: string): Promise<void> {
+    const removed = await removedFrom(dir);
+    if (!removed) return;
+    if (removed.branch !== branch)
+      throw new Error(
+        `Its worktree was on ${removed.branch}, not on ${branch}, when its session was archived. History can reopen that session.`,
+      );
+    if (await hasRef(folder, `refs/heads/${branch}`)) await this.#bringBack(dir);
+    else rmSync(noteOf(dir));
   }
 
   /**

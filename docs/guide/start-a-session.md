@@ -87,7 +87,8 @@ in a session here:
    last said, and asks where the work stands. It changes nothing until you ask.
 
 The cloud session's row stays, and says **Brought home** and when. Its view has **Show the local session** in place of
-Bring home while that session is open. The branch in the worktree follows GitHub's, so `git pull` there gets what the
+Bring home while that session is open. Once you archive that session, **Bring home** starts another in the same
+worktree, with what GitHub has since and with what you did there. The branch in the worktree follows GitHub's, so `git pull` there gets what the
 cloud session pushes later, and a push from here goes to the same pull request.
 
 If you already have a branch of that name, MoonVane moves it forward to GitHub's. When yours has commits GitHub lacks
