@@ -835,7 +835,8 @@ refuses a read-only or stopped one, and the window sends the message there, wher
 works. The session host tells main each message that goes to Claude (`sent`); a `phase_done` before the phase's own is
 about earlier work, so it doesn't end the phase. If you delete that message from the queue (`plan:unqueued`), the session keeps the phase and
 your next message counts as its own.
-Main refuses a phase that another open session still works on, naming it. A session can run
+Main refuses a phase that another session still works on, naming it, also when a new session would run it; one that
+stopped doesn't count. Of two sessions on one phase, the last to start on it has it, and only that one can end it. A session can run
 several phases; its last one is what it comes back to and what a handoff goes on from.
 `Plans` keeps which session runs which phase in `plans.json`, so a resumed session finds its run after a launch. It
 watches each active plan file's folder, since editors often save by replacing the file, and pushes the phases to the
