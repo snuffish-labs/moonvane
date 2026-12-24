@@ -124,11 +124,12 @@ Snuffish is often away for hours, so an agent that waits stalls the plan.
   [*Working through several issues*](#working-through-several-issues) says.
 - **Don't wait; decide.** Before you wait for Snuffish, find out why you're stuck and solve it. For a choice that isn't
   a [design decision](#design-decisions-are-snuffishs), go with your own recommendation, say which you picked in the PR
-  (and in a decision record if someone could question it), and carry on. Ask only for a design decision, or when the work truly can't go on without Snuffish, such as a
-  repository setting.
+  (and in a decision record if someone could question it), and carry on. Ask only for a design decision, or
+  when the work truly can't go on without Snuffish, such as a repository setting.
 - **Never ask for a go-ahead.** Don't end a turn with "Should I…?", "Want me to…?" or a plan to confirm, including
   whether to start the next step or fix what you found. Do it, then say what you did. Offering three design directions
-  isn't asking for a go-ahead, so always do that. When something truly can't go on without Snuffish, ping them and say exactly what you need.
+  isn't asking for a go-ahead, so always do that. When something truly can't go on without
+  Snuffish, ping them and say exactly what you need.
 - **Say when you need them, and when you're done.** Tell Snuffish right away when something needs them, and again
   when nothing is running any more.
 - **Status page, if your setup has one.** In a Claude Project with a Project status page, refresh it after you open or
