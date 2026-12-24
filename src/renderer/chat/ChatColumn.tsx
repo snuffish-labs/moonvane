@@ -67,6 +67,8 @@ export function ChatColumn(
     follow: FollowSource;
     /** The Phase done card's Write the handoff: the handoff sheet, as Hand off (⇧⌘H) opens it. */
     onWriteHandoff: () => void;
+    /** The Phase done card's Review the changes, once the plan is done: the branch in the Review tab. */
+    onReviewPlan: () => void;
     /** Started on its own at a phase's end (HO4b): the strip offers Stop and Edit. */
     onItsOwn: boolean;
     /** Stop, or with `edit` Edit, on that strip. */
@@ -177,6 +179,7 @@ export function ChatColumn(
             done={phase}
             now={Date.now()}
             onWrite={props.onWriteHandoff}
+            onReview={props.onReviewPlan}
             onKeep={putAway}
             onCompact={() => {
               putAway();
