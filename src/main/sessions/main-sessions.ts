@@ -73,6 +73,7 @@ const GONE = "Pull request no longer in your inbox";
 const WORKSPACES_LIST = "workspaces:list";
 const WORKSPACE_MOVE = "workspace:move";
 const WORKSPACE_ACTIVATE = "workspace:activate";
+const WORKSPACE_PIN = "workspace:pin";
 const WORKSPACE_RESIZE = "workspace:resize";
 const WORKSPACE_EVEN = "workspace:even";
 /** Folders for starting a session (step 5): the system picker, dropped folders and recent folders. */
@@ -234,7 +235,7 @@ export interface MainSessionsDeps<
   words: Pick<Words, "decided">;
   worktrees: Pick<Worktrees, "remove" | "bringBack" | "removedOf">;
   first: string | null;
-  workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "resize" | "even">;
+  workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
   knownFolders: Pick<KnownFolders, "check" | "hand">;
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
   isTeammates: (cwd: string) => boolean;
@@ -252,6 +253,7 @@ export interface MainSessionsDeps<
     | "run"
     | "view"
     | "phaseChecks"
+    | "phasesBefore"
     | "stop"
     | "unqueued"
     | "writeHandoff"
@@ -570,6 +572,11 @@ export function serveSessions<
     workspaceStore.move(idOf(session), targetOf(to));
   });
   handle(WORKSPACE_ACTIVATE, (session) => workspaceStore.activate(idOf(session)));
+  handle(WORKSPACE_PIN, (arg) => {
+    const { session, on } = recordOf(arg);
+    if (typeof on !== "boolean") throw new Error("A pin is on or off");
+    workspaceStore.pin(idOf(session), on, (s) => plans.phasesBefore(s));
+  });
   handle(WORKSPACE_RESIZE, (arg) => {
     const { split, ratio } = parseResizeArg(arg);
     workspaceStore.resize(split, ratio);

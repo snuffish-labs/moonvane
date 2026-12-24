@@ -28,17 +28,19 @@ const show = (f: FileDiff, look: Look = {}) =>
     <FileTree
       rows={rowsOf([f], null, null)}
       here={undefined}
+      filesIn={() => []}
       onTurn={vi.fn()}
       isViewed={() => false}
       isChanged={() => false}
       onToggleViewed={vi.fn()}
+      onMarkAll={vi.fn()}
       onPick={vi.fn()}
       comments={new Map()}
       query=""
       {...look}
     />,
   );
-const row = () => screen.getByRole("checkbox").closest<HTMLElement>(".kd-file") as HTMLElement;
+const row = () => screen.getByRole("checkbox", { name: /^Viewed / }).closest<HTMLElement>(".kd-file") as HTMLElement;
 const ring = () => row().querySelector(".kd-ring")?.getAttribute("data-state");
 
 describe("a file's row", () => {
@@ -47,7 +49,7 @@ describe("a file's row", () => {
     const f = file("a.ts");
     const { unmount } = show(f, { onToggleViewed });
     const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "Viewed a.ts" });
-    expect([ring(), box.checked, box.title]).toEqual(["idle", false, "Not viewed"]);
+    expect([ring(), box.checked, box.title]).toEqual(["idle", false, "Not viewed · V"]);
     fireEvent.click(box);
     expect(onToggleViewed).toHaveBeenCalledExactlyOnceWith(f);
     unmount();
@@ -57,7 +59,10 @@ describe("a file's row", () => {
     viewed.unmount();
 
     show(f, { isChanged: () => true });
-    expect([ring(), screen.getByRole("checkbox").title]).toEqual(["waiting", "Changed since you viewed it"]);
+    expect([ring(), screen.getByRole("checkbox", { name: /^Viewed / }).title]).toEqual([
+      "waiting",
+      "Changed since you viewed it · V",
+    ]);
   });
 
   it("ends with a letter for a new, deleted or renamed file, and none for a modified one", () => {
@@ -83,15 +88,28 @@ describe("a file's row", () => {
     expect(row().querySelector(".kd-spark")).toBeNull();
   });
 
-  it("says all of it in words to a screen reader, with the name in one piece", () => {
+  it("is named by what it shows, with the name in one piece", () => {
     const path = "src/UpdateHarvestParametersEndpoint.cs";
     const { unmount } = show(file(path), { suggested: new Set([path]), comments: new Map([[path, 1]]) });
-    const said = /^UpdateHarvestParametersEndpoint\.cs ?Claude suggests a comment, 1 comment ?\+2 ?−1 ?modified$/;
-    expect(screen.getByRole("button", { name: said })).toBeTruthy();
+    expect(screen.getByRole("treeitem", { name: /^UpdateHarvestParametersEndpoint\.cs ?1 ?\+2 ?−1$/ })).toBeTruthy();
     unmount();
     show(file("src/rooms/New.cs", { status: "renamed", oldPath: "src/rooms/Old.cs", added: 0, removed: 0 }));
-    expect(screen.getByRole("button", { name: /^New\.cs ?renamed from Old\.cs/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "src/rooms" })).toBeTruthy();
+    expect(screen.getByRole("treeitem", { name: /^New\.cs ?← Old\.cs ?R$/ })).toBeTruthy();
+  });
+
+  it("says its signs in words to a screen reader, then its path", () => {
+    const moved = file("src/rooms/New.cs", { status: "renamed", oldPath: "src/Old.cs" });
+    const look = { comments: new Map([[moved.path, 2]]), why: new Map([[moved.path, "Start here."]]) };
+    const said = () =>
+      ["aria-checked", "aria-description"].map((a) => screen.getByRole("treeitem", { name: /ts|cs/ }).getAttribute(a));
+    const { unmount } = show(moved, { ...look, isChanged: () => true });
+    expect(said()).toEqual([
+      "false",
+      "2 comments. Renamed. Changed since you viewed it. src/Old.cs → src/rooms/New.cs: Start here.",
+    ]);
+    unmount();
+    show(file("a.ts"), { suggested: new Set(["a.ts"]), isViewed: () => true });
+    expect(said()).toEqual(["true", "Claude suggests a comment. Modified. Viewed. a.ts"]);
   });
 });
 
@@ -134,6 +152,6 @@ it("counts your drafts on a file's row in a session's review", async () => {
     />,
   );
   const list = await screen.findByRole("navigation", { name: "Changed files" });
-  const rows = within(list).getAllByRole("listitem");
+  const rows = within(list).getAllByRole("treeitem");
   expect(rows.map((li) => li.textContent)).toEqual(["a.ts2+2−1", "b.ts+2−1"]);
 });

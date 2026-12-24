@@ -25,8 +25,6 @@ export function useFileInView(files: readonly FileDiff[]) {
   return {
     file,
     onShown,
-    /** Back to the first file, for diffs that go away. */
-    restart: () => setInView(null),
     whole: (file && read.get(file.blob)) ?? null,
     onRead: (f: FileDiff, count: number) => setRead((was) => new Map(was).set(f.blob, count)),
     onScroll: (e: UIEvent<HTMLElement>) => {

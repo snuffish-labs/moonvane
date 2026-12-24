@@ -6,7 +6,7 @@ import type { Viewed } from "../review/ReviewView.js";
 const NONE: Viewed = new Map();
 
 /**
- * The files you marked viewed in a pull request (plan PL8), which main keeps in the profile, and `mark` to change one.
+ * The files you marked viewed in a pull request (plan PL8), which main keeps in the profile, and `mark` to change some.
  * `onError` gets why they couldn't be read or kept; a mark still shows while the review is open.
  */
 export function useViewed(
@@ -36,13 +36,15 @@ export function useViewed(
       current = false;
     };
   }, [organization, repositoryId, id]);
-  const mark = ({ path, blob }: ViewedFile, on: boolean) => {
+  const mark = (files: readonly ViewedFile[], on: boolean) => {
     const next = new Map(viewed);
-    if (on) next.set(path, blob);
-    else next.delete(path);
+    for (const { path, blob } of files) {
+      if (on) next.set(path, blob);
+      else next.delete(path);
+    }
     setMarks({ pull, viewed: next });
     bridge()
-      ?.pulls.markViewed({ organization, repositoryId, id }, { path, blob }, on)
+      ?.pulls.markViewed({ organization, repositoryId, id }, files, on)
       .catch((err: unknown) => onError(`Couldn't keep which files you viewed: ${messageOf(err)}`));
   };
   return { viewed, mark };

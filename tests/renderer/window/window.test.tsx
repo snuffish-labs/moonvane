@@ -13,6 +13,7 @@ import { TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
 import type { SessionState } from "../../../src/renderer/session/types.js";
 import { useSessionDrag, zoneAt } from "../../../src/renderer/window/drag.js";
 import { Drops, Panes } from "../../../src/renderer/window/Panes.js";
+import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import {
   ageOf,
   folderName,
@@ -31,6 +32,7 @@ import {
   withClashes,
   workspaceRows,
 } from "../../../src/renderer/window/sessions.js";
+import { TOGGLE_SIDEBAR } from "../../../src/renderer/window/sidebar.js";
 import {
   Window as Bare,
   DEVOPS,
@@ -49,6 +51,7 @@ import {
   join,
   move,
   panes,
+  pin,
   sync,
   type Target,
   type Workspace,
@@ -81,8 +84,9 @@ function Stage(p: {
 function Window({
   onMove,
   ...props
-}: Omit<Parameters<typeof Bare>[0], "drag"> & { onMove?: (s: string, to: Target) => void }) {
-  return <Bare {...props} drag={useSessionDrag(onMove ?? vi.fn())} />;
+}: Omit<Parameters<typeof Bare>[0], "drag" | "order"> &
+  Partial<Pick<Parameters<typeof Bare>[0], "order">> & { onMove?: (s: string, to: Target) => void }) {
+  return <Bare order={useRowOrder(props.rows, false)} {...props} drag={useSessionDrag(onMove ?? vi.fn())} />;
 }
 
 const idle: SessionState = {
@@ -154,6 +158,7 @@ function win(
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
+      onNotice={vi.fn()}
       vim={VIM}
       messages={[]}
       {...over}
@@ -202,6 +207,7 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
       onFeedback={vi.fn()}
       onDropFolder={vi.fn()}
       notice={null}
+      onNotice={vi.fn()}
       vim={vim}
       messages={[]}
     >
@@ -219,11 +225,14 @@ describe("the window", () => {
       "New session⌘N",
       "Pull requests3⇧⌘P",
       "DevOps⇧⌘D",
+      // The list's sort, an icon.
+      "",
       "kladler⌘1Idle · now~/Projects/kladler",
       "dotfiles⌘2Idle · now~/Projects/dotfiles",
       "History⌘Y",
+      "Fold sidebar⇧⌘B",
     ]);
-    expect(rows[4]?.getAttribute("aria-current")).toBe("true");
+    expect(rows[5]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALIdle · now");
   });
@@ -237,12 +246,26 @@ describe("the window", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
+  it("holds the rows still while hints label them", () => {
+    const onHints = vi.fn();
+    const spies = { onPointerMove: vi.fn(), onPointerLeave: vi.fn(), onFocus: vi.fn(), onBlur: vi.fn() };
+    const held = { sort: "own" as const, onSort: vi.fn(), hold: spies, onHints };
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    rect.mockReturnValue(new DOMRect(10, 10, 40, 20));
+    win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { order: held });
+    fireEvent.keyDown(window, { key: "f" });
+    expect(onHints).toHaveBeenLastCalledWith(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onHints).toHaveBeenLastCalledWith(false);
+    rect.mockRestore();
+  });
+
   it("selects with Ctrl off a Mac", () => {
     const onSelect = win(false, [entry("a", "kladler"), entry("b", "dotfiles")]);
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
     expect(onSelect.mock.calls).toEqual([["a"]]);
-    expect(within(screen.getByRole("navigation", { name: "Sessions" })).getAllByRole("button")[5]?.textContent).toBe(
+    expect(within(screen.getByRole("navigation", { name: "Sessions" })).getAllByRole("button")[6]?.textContent).toBe(
       "dotfilesCtrl2Idle · now~/Projects/dotfiles",
     );
   });
@@ -578,8 +601,22 @@ describe("a session row's right-click menu", () => {
       "Run as phases…",
       "Back to CLI⇧⌘E",
       "Place in this workspace›",
+      "Pin workspace",
       "Archive⌘⌫",
     ]);
+  });
+
+  it("pins the row's workspace, and takes the pin off a pinned one, whose name starts with a pin", () => {
+    const [a, b] = oneRowEach([entry("a", "kladler"), entry("b", "dotfiles")]);
+    if (!a || !b) throw new Error("no rows");
+    const { actions } = menuWin({ rows: [a, { ...b, pinned: 1 }] });
+    open("kladler");
+    choose("Pin workspace");
+    expect(actions.pin).toHaveBeenLastCalledWith("a", true);
+    expect(screen.getAllByRole("img", { name: "Pinned," })).toHaveLength(1);
+    fireEvent.contextMenu(screen.getByRole("button", { name: /^Pinned,\s*dotfiles/ }), { button: 2 });
+    choose("Unpin workspace");
+    expect(actions.pin).toHaveBeenLastCalledWith("b", false);
   });
 
   it("acts on the right-clicked session, not the shown one, and doesn't show it", () => {
@@ -1014,6 +1051,7 @@ describe("the Space leader", () => {
         banner={null}
         onDropFolder={vi.fn()}
         notice={null}
+        onNotice={vi.fn()}
         vim={vim}
         messages={[]}
         {...props}
@@ -1274,6 +1312,7 @@ describe("hints", () => {
         onFeedback={onFeedback}
         onDropFolder={vi.fn()}
         notice={null}
+        onNotice={vi.fn()}
         vim={VIM}
         messages={[]}
       >
@@ -1307,6 +1346,17 @@ describe("hints", () => {
     expect([labels(), mode()]).toEqual([["a", "s"], "HINTS"]);
     press("S");
     expect([clicks.mock.calls, labels(), mode()]).toEqual([[["two"]], [], "NORMAL"]);
+  });
+
+  it("labels a radio button of under a pixel, as a zoomed window draws one that its label stands for", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 0.99, 0.99));
+    hintWin(
+      <div role="dialog" aria-label="sheet">
+        <input type="radio" aria-label="approve" />
+      </div>,
+    );
+    press("f", screen.getByRole("main"));
+    expect(labels()).toEqual(["a"]);
   });
 
   it("labels the whole window without a sheet, and a session row's label picks it", () => {
@@ -1429,6 +1479,7 @@ describe("the command line", () => {
         onFeedback={vi.fn()}
         onDropFolder={vi.fn()}
         notice={null}
+        onNotice={vi.fn()}
         vim={vim}
         messages={[]}
         {...props}
@@ -1805,7 +1856,7 @@ describe("Settings › Vim in the window", () => {
     withVim({ listWrap: true });
     act(() => rows()[0]?.focus());
     press("k");
-    expect(document.activeElement).toBe(rows().at(-1));
+    expect(document.activeElement?.textContent).toMatch(/^History/);
     press("ArrowDown");
     expect(document.activeElement).toBe(rows()[0]);
   });
@@ -2042,6 +2093,7 @@ describe("the sidebar's width", () => {
     localStorage.clear();
     window.innerWidth = 1440;
   });
+  afterEach(() => localStorage.clear());
 
   it("starts at the --sidebar token", () => {
     win(true, []);
@@ -2057,7 +2109,7 @@ describe("the sidebar's width", () => {
     expect(width()).toBe("310px");
     fireEvent.pointerMove(divider(), { clientX: 900 });
     expect(width()).toBe("400px");
-    fireEvent.pointerMove(divider(), { clientX: 10 });
+    fireEvent.pointerMove(divider(), { clientX: 130 });
     expect(width()).toBe("200px");
     fireEvent.pointerMove(divider(), { clientX: 320 });
     fireEvent.pointerUp(divider(), { clientX: 320 });
@@ -2084,9 +2136,107 @@ describe("the sidebar's width", () => {
     win(true, []);
     expect(width()).toBe("240px");
   });
+
+  const rail = () => document.querySelector(".kd-window")?.getAttribute("data-rail") === "true";
+  const drag = (from: number, ...to: number[]) => {
+    divider().setPointerCapture = vi.fn();
+    fireEvent.pointerDown(divider(), { clientX: from });
+    for (const clientX of to) fireEvent.pointerMove(divider(), { clientX });
+    fireEvent.pointerUp(divider(), { clientX: to.at(-1) });
+  };
+
+  it("snaps to the rail when its edge is dragged past the smallest width, and comes back when the rail's is dragged out", () => {
+    const tokens = readFileSync("src/ui/tokens.css", "utf8");
+    win(true, []);
+    expect(rail()).toBe(false);
+    drag(240, 180, 90);
+    expect(tokens).toContain(`--sidebar-rail: ${width()};`);
+    expect(rail()).toBe(true);
+    drag(52, 70);
+    expect(rail()).toBe(true);
+    drag(52, 150, 260);
+    expect([rail(), width()]).toEqual([false, "260px"]);
+    fireEvent.keyDown(divider(), { key: "ArrowLeft" });
+    for (let i = 0; i < 4; i++) fireEvent.keyDown(divider(), { key: "ArrowLeft" });
+    expect(rail()).toBe(true);
+    fireEvent.keyDown(divider(), { key: "ArrowRight" });
+    expect([rail(), width()]).toEqual([false, "200px"]);
+  });
+
+  it("keeps the rail and the last full width for the next launch, and a double-click on the rail's edge brings it back", () => {
+    win(true, []);
+    drag(240, 320);
+    drag(320, 250, 60);
+    cleanup();
+    win(true, []);
+    expect(rail()).toBe(true);
+    fireEvent.doubleClick(divider());
+    expect([rail(), width()]).toEqual([false, "320px"]);
+    cleanup();
+    win(true, []);
+    expect(width()).toBe("320px");
+  });
+
+  it("switches with its button, ⇧⌘B, Space b, the command line and the palette's command", () => {
+    win(true, []);
+    const button = screen.getByRole("button", { name: /^Fold sidebar/ });
+    expect(button.lastElementChild?.textContent).toBe("⇧⌘B");
+    fireEvent.click(button);
+    expect(rail()).toBe(true);
+    // The same button, so the focus stays on it.
+    expect(screen.getByRole("button", { name: /^Unfold sidebar/ })).toBe(button);
+    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    expect(rail()).toBe(false);
+    // ⌘B is the file tree's, in a pull request's review.
+    fireEvent.keyDown(window, { key: "b", metaKey: true });
+    expect(rail()).toBe(false);
+    const main = screen.getByRole("main");
+    fireEvent.keyDown(main, { key: " " });
+    fireEvent.keyDown(main, { key: "b" });
+    expect(rail()).toBe(true);
+    fireEvent.keyDown(main, { key: ":" });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "sidebar" } });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(rail()).toBe(false);
+    act(() => void window.dispatchEvent(new Event(TOGGLE_SIDEBAR)));
+    expect(rail()).toBe(true);
+  });
+
+  it("is a rail in a window under 960px, says so when asked to widen, and gives back what was chosen", () => {
+    const onNotice = vi.fn();
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onNotice });
+    drag(240, 300);
+    windowWidth(959);
+    expect([rail(), width()]).toEqual([true, "52px"]);
+    expect(screen.queryByRole("separator")).toBeNull();
+    expect(screen.queryByRole("button", { name: /old sidebar/ })).toBeNull();
+    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    expect(onNotice).toHaveBeenCalledWith("The sidebar stays folded while the window is under 960px wide.");
+    windowWidth(1440);
+    expect([rail(), width()]).toEqual([false, "300px"]);
+    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    windowWidth(900);
+    windowWidth(1440);
+    expect(rail()).toBe(true);
+  });
+
+  it("lets go of its edge when the window gets too narrow for it mid-drag", () => {
+    win(true, []);
+    divider().setPointerCapture = vi.fn();
+    fireEvent.pointerDown(divider(), { clientX: 240 });
+    fireEvent.pointerMove(divider(), { clientX: 320 });
+    expect(width()).toBe("320px");
+    windowWidth(900);
+    windowWidth(1440);
+    expect(width()).toBe("240px");
+    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    expect(rail()).toBe(true);
+  });
 });
 
 describe("the sidebar's workspaces", () => {
+  afterEach(() => localStorage.clear());
+
   const sessions = [
     { ...entry("a", "kladler"), ring: "working" as const, status: "Working" },
     { ...entry("b", "dotfiles"), ring: "waiting" as const, status: "Question" },
@@ -2124,7 +2274,7 @@ describe("the sidebar's workspaces", () => {
       rows,
       moved: movedSince(rows, now),
     });
-    const head = () => screen.getByRole("heading", { name: "Workspaces" }).parentElement?.textContent;
+    const head = () => screen.getByRole("heading", { name: "Workspaces" }).closest(".kd-sidebar-head")?.textContent;
     expect(head()).toBe(`Workspaces1 moved since ${time(at(17, 6))} yesterday`);
     cleanup();
     win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows });
@@ -2142,6 +2292,17 @@ describe("the sidebar's workspaces", () => {
     expect(list().getByRole("button", { name: /shop \+1/ }).textContent).toContain("2 panes");
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     expect(onSelect).toHaveBeenLastCalledWith("d");
+  });
+
+  it("puts a word of its session under each ring on the rail, for the eye only, and none beside the full sidebar's names", () => {
+    const rows = workspaceRows(layouts(), sessions);
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows });
+    const words = () => [...document.querySelectorAll(".kd-rail-word")].map((w) => w.textContent);
+    expect(words()).toEqual([]);
+    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    expect(words()).toEqual(rows.map((r) => r.focus.name.replace(/^./, (c) => c.toUpperCase())));
+    expect(document.querySelector('.kd-rail-word:not([aria-hidden="true"])')).toBeNull();
+    expect(list().getByRole("button", { name: /^shop \+1 2 panes/ })).toBeTruthy();
   });
 
   describe("a coordinator's row", () => {
@@ -2185,6 +2346,21 @@ describe("the sidebar's workspaces", () => {
       expect(onSelect).toHaveBeenLastCalledWith("c");
       fireEvent.keyDown(window, { key: "2", metaKey: true });
       expect(onSelect).toHaveBeenLastCalledWith("x");
+    });
+
+    it("shows its pin once, and unpins from each of its rows", () => {
+      const actions = rowActions();
+      show("s1", {
+        rows: workspaceRows(
+          pin(joined(), "s1", true, () => []),
+          led,
+        ),
+        rowActions: actions,
+      });
+      expect(screen.getAllByRole("img", { name: "Pinned," })).toHaveLength(1);
+      fireEvent.contextMenu(screen.getByRole("button", { name: /^Report export/ }), { button: 2 });
+      fireEvent.click(screen.getByRole("menuitem", { name: "Unpin workspace" }));
+      expect(actions.pin).toHaveBeenCalledWith("s2", false);
     });
 
     it("is walked with j and k as the other rows are", () => {
@@ -2713,11 +2889,11 @@ describe("the sidebar's workspaces", () => {
     expect(rows[1]?.panes).toHaveLength(1);
   });
 
-  it("keeps sidebar rail icons visible below 960px while clipping only text labels and key chips", async () => {
+  it("keeps the rail's icons visible while clipping only text labels and key chips", async () => {
     const { readFileSync } = await import("node:fs");
     const { resolve } = await import("node:path");
     const css = readFileSync(resolve(import.meta.dirname, "../../../src/renderer/window/window.css"), "utf8");
-    const narrow = /@media \(max-width: 959px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+    const narrow = /\.kd-window\[data-rail="true"\] \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
     const clipSelector = /([^\n{}]*\.kd-sidebar-entry[^\n{}]*)(?=,\s*\.kd-sidebar \.kd-session)/
       .exec(narrow)?.[1]
       ?.trim();
@@ -2782,6 +2958,7 @@ describe("window-wide folder drop", () => {
           onFeedback={vi.fn()}
           onDropFolder={onDropFolder}
           notice={null}
+          onNotice={vi.fn()}
           vim={VIM}
           messages={[]}
         >
@@ -2913,6 +3090,6 @@ describe("a review session's row", () => {
     expect(screen.getByText("Reviewing !1482 · 3 comments drafted")).toBeTruthy();
     fireEvent.contextMenu(screen.getByRole("button", { name: /!1482 Retry/ }), { button: 2, clientX: 30, clientY: 40 });
     const items = screen.getAllByRole("menuitem").map((m) => m.textContent?.replace(/[⌘⌫D›]+$/, ""));
-    expect(items).toEqual(["Mark done", "Place in this workspace", "Archive"]);
+    expect(items).toEqual(["Mark done", "Place in this workspace", "Pin workspace", "Archive"]);
   });
 });

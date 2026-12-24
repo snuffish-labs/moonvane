@@ -1,4 +1,4 @@
-# 0085. An archived session's worktree goes when nothing in it would be lost, and comes back with the session
+# 0091. An archived session's worktree goes when nothing in it would be lost, and comes back with the session
 
 - **Status:** Accepted
 - **Date:** 2026-12-24

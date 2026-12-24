@@ -74,6 +74,9 @@ export function git(
         else resolve(out);
       },
     );
+    child.stdin?.on("error", () => {
+      // A git that stops before it has read it all breaks the pipe: its exit says why, and rejects above.
+    });
     if (input !== undefined) child.stdin?.end(input);
   });
 }
