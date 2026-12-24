@@ -102,6 +102,27 @@ describe("what you did about what a coordinator was woken for", () => {
     expect(thenYou(screen, [next], NOW)).toBe(`${ANSWERED}: The left one`);
   });
 
+  const stopped = wake(at(13, 45), `13:45 ${REPORT} stopped: its process ended. “exit code 1” It was 14 turns in.`);
+  const runs = `13:47 ${REPORT} runs again: the person started it.`;
+
+  it("says when you started one that stopped again, unless something in the same wake asked you", () => {
+    const next = wake(at(14, 17), runs, `14:16 ${REPORT} ended a turn.`);
+    const words = `You started it again at ${clockTime(at(13, 47), NOW)}`;
+    expect(thenYou(stopped, [next], NOW)).toBe(words);
+    const both = wake(at(13, 45), ...[stopped, card].map((t) => (t.user ? textOf(t.user) : "")));
+    expect(thenYou(both, [wake(at(14, 17), runs, `${answer}: allowed`)], NOW)).toBe(`${ANSWERED}: allowed`);
+  });
+
+  it.each([
+    ["nothing came yet", []],
+    [
+      "a wake from before that was told has what it did next",
+      [`14:16 ${REPORT} ended a turn.`, `15:00 ${REPORT} runs again`],
+    ],
+  ])("says nothing of one that stopped where %s", (_, facts) => {
+    expect(thenYou(stopped, [wake(at(15, 1), ...facts)], NOW)).toBeUndefined();
+  });
+
   it.each([
     ["nothing came yet", card, []],
     ["another session was answered", card, [`09:34 ${REPORT} got the person's answer to its card: allowed`]],

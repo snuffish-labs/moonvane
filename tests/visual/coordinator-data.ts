@@ -10,7 +10,7 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { Decided } from "../../src/shared/decided.js";
-import { ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE } from "../../src/shared/facts.js";
+import { ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE, RUNS_AGAIN, STOPPED } from "../../src/shared/facts.js";
 import { FOUND_CONFLICT } from "../../src/shared/forecast.js";
 import type { LandingRow, Why } from "../../src/shared/landing.js";
 import type { Rules } from "../../src/shared/rules.js";
@@ -401,6 +401,10 @@ const ANSWERED = `09:34 [#4211 Date filter](session:9f2c41d7) ${GOT_ANSWER}: “
 const REPLIED = `12:44 [#4215 Report export](session:3b60ae15) ${GOT_MESSAGE}: “Yes, add it. Pin the version.”`;
 const ASKED = `12:40 [#4215 Report export](session:3b60ae15) ${ENDED_ASKING}: “The PDF library is not in the project. Should I add it?”.`;
 
+/** Nor one for you starting #4215 again at 13:47, the day before the boards that tell it. */
+const ranAgain = (stopped: number) =>
+  `${new Date(stopped).toLocaleDateString("sv-SE")} 13:47 [#4215 Report export](session:3b60ae15) ${RUNS_AGAIN}.`;
+
 const after = (fact: string, wake: Wake): Wake => ({ ...wake, text: `${fact}\n${wake.text}` });
 
 /** The day's wakes until noon, as the boards of a coordinator that stopped fold them. */
@@ -631,13 +635,17 @@ export function asksWhichFirst(): BridgeData {
   };
 }
 
+/** The wake for #4215's process that ended. */
+const itStopped = (at: number, answer: string): Wake => ({
+  ...wakeAt(at, "#4215", "'s process ended", answer),
+  text: `${clock(at)} [#4215 Report export](session:3b60ae15) ${STOPPED}. “claude exited with code 137” It was 14 turns in; its work is in lanes/4215-report-export; 3 files not committed.`,
+});
+
 /** #4215's process ended at 13:45, which woke the coordinator (boards CO-session-stopped and CO-session-ended). */
 export function sessionStopped(): BridgeData {
   const before = briefedSessions();
-  const stopped = wakeAt(
+  const stopped = itStopped(
     clockAt(13, 45),
-    "#4215",
-    "'s process ended",
     `#4215 stopped with an error. The other two are done.
 
 - [#4215 Report export](session:3b60ae15) stopped: the session's process ended.
@@ -1177,11 +1185,11 @@ function untilAllDone(): UIMessage[] {
 - [Fix build 1223.4](session:e41b7a60). Tests ran after the last edit, 326 passed.
   ↑ 1 commit`,
   );
-  const stopped = wakeAt(yesterday(13, 45), "#4215", "'s process ended", "#4215 stopped with an error.");
+  const stopped = itStopped(yesterday(13, 45), "#4215 stopped with an error.");
   return [
     ...conversation([stopped]),
     ...buildStarted(yesterday(14, 8), yesterday(14, 11)),
-    ...conversation([opened, last]).slice(2),
+    ...conversation([after(ranAgain(stopped.at), opened), last]).slice(2),
   ];
 }
 
@@ -1304,7 +1312,7 @@ export function backAfterQuit(): BridgeData {
 - [#4215 Report export](session:3b60ae15) was cut in the middle of an edit. It is checking the file first.
 - [Fix build 1223.4](session:e41b7a60) was cut while it ran the tests. It is running them again.`,
   };
-  const stopped = wakeAt(clockAt(13, 45), "#4215", "'s process ended", "#4215 stopped with an error.");
+  const stopped = itStopped(clockAt(13, 45), "#4215 stopped with an error.");
   const used = usedFiveHours(6);
   const [five, week] = used.rateLimits;
   const usage = {
@@ -1344,7 +1352,7 @@ export function backAfterQuit(): BridgeData {
           messages: [
             ...withConflict(stopped),
             ...buildStarted(clockAt(14, 8), clockAt(14, 11)),
-            ...conversation([opened]).slice(2),
+            ...conversation([after(ranAgain(stopped.at), opened)]).slice(2),
           ],
         },
       ],

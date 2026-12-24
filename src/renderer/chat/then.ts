@@ -1,4 +1,4 @@
-// What you did after a coordinator's turn about a session that waited for you, which its next wakes say. Pure.
+// What you did after a coordinator's turn about a session that waited for you or stopped, which its next wakes say. Pure.
 
 import {
   A_SCREEN,
@@ -8,10 +8,11 @@ import {
   GOT_MESSAGE,
   IS_DONE,
   PUT_UP,
+  RUNS_AGAIN,
   STOPPED,
 } from "../../shared/facts.js";
 import { clockTime } from "../clock.js";
-import { saidBy } from "./said.js";
+import { againWords, saidBy } from "./said.js";
 import type { Turn } from "./turn.js";
 import { textOf } from "./UserMessage.js";
 
@@ -50,6 +51,7 @@ export const answeredWords = (at: number, answer: string, now: number): string =
 
 const begins = ({ what }: Fact, words: readonly string[]) => words.some((w) => what.startsWith(w));
 const isAsk = (fact: Fact) => begins(fact, [PUT_UP, ENDED_ASKING]);
+const isStop = (fact: Fact) => begins(fact, [STOPPED]);
 
 /**
  * Whether `next` is what came of `ask`: what you did about it, or that the session went on without that, since what you
@@ -58,6 +60,8 @@ const isAsk = (fact: Fact) => begins(fact, [PUT_UP, ENDED_ASKING]);
 function settles(next: Fact, ask: Fact): boolean {
   if (next.session !== ask.session) return false;
   const over = [PUT_UP, STOPPED, ENDED, IS_DONE];
+  // Only you start it again. A wake from before that was told says what it did next.
+  if (isStop(ask)) return begins(next, [RUNS_AGAIN, GOT_MESSAGE, ...over]);
   if (!begins(ask, [PUT_UP])) return begins(next, [GOT_MESSAGE, ...over]);
   // A turn can end while its screen still waits for you, but not while a card does.
   return begins(next, [GOT_ANSWER, ...(begins(ask, [`${PUT_UP} ${A_SCREEN}`]) ? [PUT_UP, STOPPED] : over)]);
@@ -65,12 +69,15 @@ function settles(next: Fact, ask: Fact): boolean {
 
 /**
  * What you did about the first session that still waited for you when `turn` began, as a later wake says it: `You
- * answered at 09:34: Include it` for its card, `You replied at 12:44` for its question in the chat. Undefined until you
- * did, and where the session went on or asked again before.
+ * answered at 09:34: Include it` for its card, `You replied at 12:44` for its question in the chat. With none, what you
+ * did about the first that had stopped: `You started it again at 13:47`. Undefined until you did, and where the session
+ * went on or asked again before.
  */
 export function thenYou(turn: Turn, later: readonly Turn[], now: number): string | undefined {
   const told = factsIn(turn);
-  const ask = told.find((f, i) => isAsk(f) && !told.slice(i + 1).some((next) => settles(next, f)));
+  const open = told.filter((f, i) => !told.slice(i + 1).some((next) => settles(next, f)));
+  // What asked you something comes before what stopped.
+  const ask = open.find(isAsk) ?? open.find(isStop);
   if (!ask) return undefined;
   // Most were settled in the next wake, so the rest of the day isn't read for each.
   let next: Fact | undefined;
@@ -79,6 +86,7 @@ export function thenYou(turn: Turn, later: readonly Turn[], now: number): string
     if (next) break;
   }
   if (!next) return undefined;
+  if (isStop(ask)) return begins(next, [RUNS_AGAIN]) ? againWords(next, now) : undefined;
   if (begins(next, [GOT_MESSAGE])) return `You replied at ${clockTime(next.at, now)}`;
   if (!begins(next, [GOT_ANSWER])) return undefined;
   return answeredWords(next.at, pickedIn(next.what.slice(`${GOT_ANSWER}: `.length)), now);

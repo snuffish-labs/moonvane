@@ -9,6 +9,7 @@ export const ENDED = "ended a turn";
 export const ENDED_ASKING = `${ENDED} with a question in its chat`;
 export const IS_DONE = "reported that it is done";
 export const STOPPED = "stopped: its process ended";
+export const RUNS_AGAIN = "runs again: the person started it";
 /** Before what you picked: `“Which?” “This”`, or `allowed`. */
 export const GOT_ANSWER = "got the person's answer to its card";
 /** Before what you wrote. */

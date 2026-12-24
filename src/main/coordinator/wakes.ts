@@ -22,6 +22,7 @@ import {
   GOT_MESSAGE,
   IS_DONE,
   PUT_UP,
+  RUNS_AGAIN,
   STOPPED,
 } from "../../shared/facts.js";
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
@@ -76,6 +77,8 @@ type Fact = {
   turn?: "ended" | "done";
   /** The decision the user took back. */
   tookBack?: string;
+  /** No reason to wake the coordinator: it goes with the next wake. */
+  aside?: true;
   /** All of the coordinator's sessions are done. It is told only while that is so. */
   allDone?: true;
   /** The 5-hour window lets no new session start. It is told only while that is so. */
@@ -134,6 +137,8 @@ function askOf(msg: HostMsg): Ask | null {
   if (msg.type === "screen") return { ...msg.screen, kind: "screen" };
   return msg.type === "surface" ? { ...msg.surface, kind: "surface" } : null;
 }
+
+const wakes = (fact: Fact): boolean => !fact.aside;
 
 /** `14 turns in`, for how far a session was. */
 const ranFor = (turns = 0): string => `${counted(turns, "turn")} in`;
@@ -356,7 +361,7 @@ export class Wakes {
       ({ clash }, i) =>
         clash === undefined || (now?.has(clash) && !held.facts.some((f, j) => j > i && f.clash === clash)),
     );
-    if (held.facts.length === 0) held.due = false;
+    if (!held.facts.some(wakes)) held.due = false;
   }
 
   /** What the sessions of coordinator `id` would conflict with now, each pair once: the text, by what conflicts where. */
@@ -587,10 +592,17 @@ export class Wakes {
     if (!stop) return;
     this.#stopped.delete(id);
     const again = Date.now();
+    const session = this.#session(id);
+    if (session?.startedBy !== undefined) {
+      const name = this.#deps.nameOf(id);
+      this.#hold(session.startedBy, {
+        ...{ at: again, headline: `${shortName(name)} runs again`, session: id, aside: true },
+        text: `${this.#linkTo(id, name)} ${RUNS_AGAIN}.`,
+      });
+    }
     if (this.#sessions()?.claudeSession(id) == null) return;
     // It is told right now to do nothing more on a message you took back, and this would have it go on.
-    const link = this.#session(id)?.link;
-    if (this.#deps.words.tookBack((d) => d.session === link && d.back.told === "waits").length > 0) return;
+    if (this.#deps.words.tookBack((d) => d.session === session?.link && d.back.told === "waits").length > 0) return;
     const text = `You were stopped at ${timeOf(stop.at, again)} and started again at ${timeOf(again, again)}. Check what was left uncommitted before you go on.`;
     const left = await stop.left;
     const how = { at: again, left, ...(stop.cut ? { cut: true as const } : {}) };
@@ -728,7 +740,7 @@ export class Wakes {
 
   #hold(coordinator: string, fact: Fact): void {
     const held = this.#heldFor(coordinator);
-    if (held.facts.length === 0) {
+    if (!fact.aside && !held.facts.some(wakes)) {
       setTimeout(() => {
         held.due = true;
         this.#wake(coordinator);
@@ -766,7 +778,7 @@ export class Wakes {
     if (!pausedBy(this.#deps.limits())) held.facts = held.facts.filter((f) => !f.paused);
     // You sent it on or started it again yourself, or closed it.
     held.facts = held.facts.filter((f) => f.found?.() ?? true);
-    if (held.facts.length === 0) held.due = false;
+    if (!held.facts.some(wakes)) held.due = false;
   }
 
   /** Says what is held for a coordinator, once it is due and read, and the coordinator could take it at once. */
@@ -774,7 +786,7 @@ export class Wakes {
     this.#dropGone(id);
     const held = this.#held.get(id);
     if (held) this.#dropOver(id, held);
-    const [first] = held?.facts ?? [];
+    const first = held?.facts.find(wakes);
     if (!held?.due || !first || held.facts.some((f) => f.text === null)) return;
     const sessions = this.#sessions();
     const session = this.#session(id);
