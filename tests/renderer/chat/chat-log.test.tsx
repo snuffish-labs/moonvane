@@ -668,6 +668,21 @@ describe("older turns", () => {
     expect(screen.getByText(line)).toBeTruthy();
   });
 
+  it("say your own words and not what a note quotes, unless that is all you sent", () => {
+    chat({
+      messages: [
+        you("u1", "Two things.\n\n> The lines add up.\n\nShow me."),
+        claude("a1", [said("Ok")]),
+        you("u2", "> The lines add up.\n\nShow me."),
+        claude("a2", [said("Ok")]),
+        you("u3", "> The lines add up."),
+        claude("a3", [said("Ok")]),
+        you("next", "Next"),
+      ],
+    });
+    expect(names()).toEqual(["Two things. Ok.", "Show me. Ok.", "The lines add up. Ok."]);
+  });
+
   it("open in place from their row, stay open as the chat goes on, and fold again", () => {
     const again = chat({ messages: [first, answer, second, answer2] });
     const [row] = folds();

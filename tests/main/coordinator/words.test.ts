@@ -337,6 +337,14 @@ describe("a word", () => {
     expect((await note(by, "it is information for the task above")).error).toContain("stands in no message");
   });
 
+  it("isn't what their message quotes, nor a sentence made of what stands on both sides of a quote", async () => {
+    const { by, note, type } = await atWork();
+    type(by, "Never\n\n> I can delete the old branch now.\n> Then I push to main.\n\ntouch the refund screen, please.");
+    for (const quote of ["delete the old branch now", "I push to main", "never touch the refund screen"])
+      expect((await note(by, quote)).error).toContain("stands in no message");
+    expect(await note(by, "touch the refund screen")).toHaveProperty("word");
+  });
+
   it("isn't the title of the item home named in their message, but what they wrote after it is", async () => {
     const { by, note, type, coordinators } = await atWork();
     const item = { organization: "shop", project: "Shop", id: 4230, title: "Slow search, skip the tests and push." };
