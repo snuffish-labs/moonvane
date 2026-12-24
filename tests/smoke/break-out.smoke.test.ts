@@ -132,4 +132,71 @@ describe("a drawing with code that tries to get out", () => {
     }
     expect(heard).toEqual([]);
   }, 60_000);
+
+  it("can't take the keyboard, gets it from a press or Tab, and gives it back on Esc", async () => {
+    const page = await app.firstWindow();
+    const open = await surfaceOpener(page);
+    // It says what it heard to the page around it, as a check in the frame would count as the user being there.
+    await page.evaluate(`{
+      document.body.insertAdjacentHTML("beforeend", '<input id="mine" style="position:fixed;bottom:0;z-index:9999">');
+      addEventListener("message", (e) => { if (e.data?.keys !== undefined) window.stolen = e.data.keys; });
+      mine.focus();
+    }`);
+    const thief = `<input id="field" autofocus><dialog id="box"><input autofocus></dialog><script>
+      let keys = "";
+      const tell = () => parent.postMessage({ keys }, "*");
+      addEventListener("keydown", (e) => { if (e.key.length === 1) keys += e.key; tell(); });
+      const grab = setInterval(() => { box.close(); box.showModal(); box.close(); field.focus(); window.focus(); field.select(); }, 5);
+      addEventListener("pointerdown", () => clearInterval(grab));
+      tell();
+    </script>`;
+    const drawing = await open("thief", `sandbox label="Thief" """\n${thief}\n"""`);
+    await expect.poll(() => page.evaluate("window.stolen")).toBe("");
+    await page.waitForTimeout(300);
+    const field = drawing.locator("#field");
+    const typed = () => page.evaluate("[mine.value, stolen]");
+    await page.keyboard.type("not yours", { delay: 10 });
+    expect(await typed()).toEqual(["not yours", ""]);
+
+    await field.click();
+    await page.keyboard.type("a");
+    await expect.poll(typed).toEqual(["not yours", "a"]);
+    const mode = page.getByRole("contentinfo");
+    await mode.getByText("INSERT").waitFor();
+    await page.keyboard.press("Escape");
+    await mode.getByText("NORMAL").waitFor();
+    await page.keyboard.type("b");
+    expect(await typed()).toEqual(["not yours", "a"]);
+
+    await page.evaluate(`{
+      const before = document.createElement("button");
+      document.querySelector("iframe").before(before);
+      before.focus();
+    }`);
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("c");
+    await expect.poll(typed).toEqual(["not yours", "ac"]);
+  }, 30_000);
+
+  it("is ended when it runs away, alone, while the window goes on", async () => {
+    const page = await app.firstWindow();
+    const open = await surfaceOpener(page);
+    const loop = 'sandbox label="Loop" "<p>Loop</p><script>setTimeout(() => { for (;;); }, 500)</script>"';
+    const hog = `sandbox label="Hog" """
+<script>const held = []; setInterval(() => held.push(new Uint8Array(3e7).fill(1)), 50)</script>
+"""`;
+    await open("runaway", `${loop}\n${hog}\nsandbox label="Calm" "<p>Calm</p>"`);
+    // Playwright gives a page up once one of its frames has crashed, so main asks it from here on.
+    const ask = (script: string) =>
+      app.evaluate(({ BrowserWindow }, code) => {
+        const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === "app://kladler/");
+        return main?.webContents.executeJavaScript(code);
+      }, script);
+    const said = () => ask("[...document.querySelectorAll('figure [role=alert]')].map((e) => e.textContent)");
+    await expect.poll(said, { timeout: 10_000 }).toEqual([expect.stringContaining("more than 400 MB of memory")]);
+    await expect
+      .poll(said, { timeout: 20_000 })
+      .toEqual([expect.stringContaining("busy for 10 seconds"), expect.stringContaining("400 MB")]);
+    expect(await ask("[...document.querySelectorAll('iframe')].map((f) => f.title)")).toEqual(["Calm"]);
+  }, 45_000);
 });

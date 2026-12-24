@@ -30,7 +30,7 @@ import {
 import type { InboxPull, NamedRepo } from "@moonvane/azure-devops/protocol";
 import { PROJECTS_ROOT } from "@moonvane/core/cwd";
 import { buildSdkEnv, checkClaudeAccount } from "@moonvane/core/env";
-import { historyMessages, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
+import { historyMessages, lastTool, listHistory, recentFolders, sessionTitle } from "@moonvane/core/history";
 import { askHost, type Host, type HostProcess, STOP } from "@moonvane/core/host-ask";
 import type { HostMsg } from "@moonvane/core/protocol";
 import {
@@ -58,9 +58,11 @@ import {
   utilityProcess,
 } from "electron";
 import { newMentions, waitingBuilds } from "../shared/cards.js";
+import { costs } from "../shared/limits.js";
 import { onScreenWith } from "../shared/workspaces.js";
 import { dirFromArgv } from "./app/cli-launch.js";
 import { diagnostics, type Versions } from "./app/diagnostics.js";
+import { DrawingGuard, type RunningDrawing } from "./app/drawing-guard.js";
 import { ErrorBannerQueue } from "./app/error-banner.js";
 import { type LineLog, openLineLog, openLog, shownWith, withErrorId } from "./app/log.js";
 import { HostRegistry, QuitSequence, quitFromTray } from "./app/quit.js";
@@ -70,6 +72,7 @@ import {
   DRAWING_SCHEME,
   devOpsSyncPath,
   hasUserDataDirSwitch,
+  isDrawing,
   KnownFolders,
   moveKladlerProfile,
   NO_NETWORK,
@@ -84,6 +87,7 @@ import {
 import { briefIn, Coordinators } from "./coordinator/coordinator.js";
 import { Landings } from "./coordinator/landing.js";
 import { landingPulls } from "./coordinator/landing-pulls.js";
+import { CoordinatorLimits } from "./coordinator/limits.js";
 import { Notes } from "./coordinator/notes.js";
 import { Wakes } from "./coordinator/wakes.js";
 import { Words } from "./coordinator/words.js";
@@ -202,6 +206,7 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
 
 /** Push channels main sends to the window and panel; invoke/on channels live in src/main/sessions/main-sessions.ts and src/main/pulls/main-pulls.ts. */
 const SESSIONS_CHANGED = "sessions:changed";
+const LIMITS_CHANGED = "coordinator:limits-changed";
 const DECIDED_CHANGED = "coordinator:decided-changed";
 const RULES_CHANGED = "coordinator:rules-changed";
 const LANDING_CHANGED = "coordinator:landing-changed";
@@ -209,6 +214,7 @@ const NOTES_CHANGED = "coordinator:notes-changed";
 const WORKSPACES_CHANGED = "workspaces:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const HANDOFF_AT_CHANGED = "handoff:at-changed";
+const DRAWING_ENDED = "drawing:ended";
 const SPINNER_CHANGED = "look:spinner-changed";
 const VIM_CHANGED = "keys:vim-changed";
 const PLAN_CHANGED = "plan:changed";
@@ -495,7 +501,12 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   if (msg.type === "phase-done") plans.calledDone(id);
   if (msg.type === "feed") void answerPullChecks(all, id, msg.ask);
   // The popover reads the same file, so a failure here shows there.
-  if (msg.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
+  if (msg.type === "spent") {
+    spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
+    const by = costs(all.list(), id);
+    if (by) limits.spent(all.linkOf(by.id), msg.usd);
+  }
+  if (msg.type === "rate-limits") limits.heard(msg.rateLimits);
   if (msg.type === "session" && msg.id !== null) void needsYou.sessionLearned(id, msg.id);
   sessionNames.heard(id, msg);
 }
@@ -650,6 +661,29 @@ const sessionNames = new SessionNames({
 const TRAY_ID = "6f0b8a52-3c1d-4e7a-9b64-2d5e8c7f1a90";
 
 /** MoonVane's windows, page serving, context menus, link guards, tray, answer panel and app menu (src/main/windows/main-windows.ts). */
+/** The window's drawings with code, each with what its process uses. */
+function runningDrawings(): RunningDrawing[] {
+  if (!win || win.isDestroyed()) return [];
+  const page = win.webContents.mainFrame;
+  const used = new Map(app.getAppMetrics().map((metric) => [metric.pid, metric]));
+  return page.framesInSubtree.flatMap((frame) => {
+    if (frame.isDestroyed() || !isDrawing(frame.url) || frame.osProcessId === page.osProcessId) return [];
+    const { pid, cpu, memory } = used.get(frame.osProcessId) ?? {};
+    if (!pid || !cpu || !memory) return [];
+    const { host } = new URL(frame.url);
+    return [{ host, pid, cpuSeconds: cpu.cumulativeCPUUsage ?? 0, megabytes: memory.workingSetSize / 1024 }];
+  });
+}
+
+const drawingGuard = new DrawingGuard({
+  running: runningDrawings,
+  end: (pid) => process.kill(pid, "SIGKILL"),
+  onEnd: (host, why) => {
+    if (why !== "crashed") log.warn(`ended a drawing with code: ${why}`);
+    if (win && !win.isDestroyed()) win.webContents.send(DRAWING_ENDED, host, why);
+  },
+});
+
 const windows = new MainWindows<BrowserWindow, Menu>({
   platform: process.platform,
   appName: app.name,
@@ -697,6 +731,7 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   openFeedback: () => void openFeedback(),
   registerAppProtocol: (handler) => protocol.handle("app", handler),
   registerDrawingProtocol: (handler) => protocol.handle(DRAWING_SCHEME, handler),
+  watchDrawings: () => drawingGuard.watch(),
   codeDrawings: () => settingsStore.current.codeDrawings,
   createBrowserWindow: (options) => new BrowserWindow(options),
   createTray: ({ path, resizeHeight }) => {
@@ -880,6 +915,7 @@ const workLeft = new WorkLeft({
 const forecasts = new Forecasts({
   sessions: () => sessions?.list() ?? [],
   note: (id, clashes) => sessions?.noteWouldConflict(id, clashes),
+  compared: () => wakes.compared(),
   failed: (repository, err) => log.error(`forecasting merges between the sessions in ${repository}`, err),
 });
 
@@ -961,6 +997,22 @@ const worktrees = new Worktrees(worktreesDir());
 const isWorktree = (cwd: string) => worktreeRepository(worktreesDir(), cwd) !== null;
 
 let sessions: Sessions | null = null;
+/** What a coordinator's sessions are held to (decision 0087): only Settings and Raise for today change it. */
+const limits = new CoordinatorLimits({
+  file: join(app.getPath("userData"), "coordinator-limits.json"),
+  settings: () => ({
+    sessions: settingsStore.current.coordinatorSessions,
+    turns: settingsStore.current.coordinatorTurns,
+    dollars: settingsStore.current.coordinatorDollars,
+    share: settingsStore.current.coordinatorShare,
+  }),
+  changed: (now, before) => {
+    win?.webContents.send(LIMITS_CHANGED, now);
+    wakes.limitsChanged(now, before);
+    coordinators.startWaiting();
+  },
+  failed: showFailure("MoonVane can't keep what your coordinators are held to", "saving coordinator-limits.json"),
+});
 /** What each coordinator may act under without you, and what it sent (decision 0078). */
 const words = new Words(
   join(app.getPath("userData"), "coordinators.json"),
@@ -986,6 +1038,7 @@ const coordinators = new Coordinators({
   nameOf: (id) => sessionMeta(id).sessionName,
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
+  limits: () => limits.now(),
   worktrees,
   words,
   notes: new Notes(join(app.getPath("userData"), "coordinator-notes"), () => {
@@ -998,6 +1051,7 @@ const coordinators = new Coordinators({
       }
   }),
   tookBack: (id) => wakes.tookBack(id),
+  leftQueue: (id, error) => wakes.leftQueue(id, error),
   failed: (id, err) => log.error(`counting what session ${id} did since it got a message`, err),
 });
 /** What happened in a coordinator's sessions, and when it is told (decision 0077). */
@@ -1006,9 +1060,11 @@ const wakes = new Wakes({
   nameOf: (id) => sessionMeta(id).sessionName,
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
+  lastTool,
   checked: (claude, cwd) => checkedIn(claude, cwd, PROJECTS_ROOT),
   workLeft: workLeftIn,
   words,
+  limits: () => limits.now(),
   failed: (id, err) => log.error(`reading what session ${id} did, for its coordinator`, err),
 });
 /** The order each coordinator's sessions land in (decision 0084). */
@@ -1056,6 +1112,12 @@ function loadCoordinators(): void {
     "landing.json",
     "MoonVane can't read the order you set in Landing",
     "It goes by its own order until you set one again.",
+  );
+  load(
+    limits,
+    "coordinator-limits.json",
+    "MoonVane can't read what your coordinators were held to",
+    "It goes by the 5-hour window the next turn reports and counts today's dollars from nothing. A raise for today no longer holds.",
   );
   load(
     landings.landed,
@@ -1186,6 +1248,7 @@ const settingsStore = new MainSettings({
     keptItems: (kept) => win?.webContents.send("work:kept-changed", kept),
     repoCheckouts: (checkouts) => win?.webContents.send("pulls:repo-checkouts-changed", checkouts),
     followPulls: () => void follows.look(devOps.state(), true),
+    limits: () => limits.look(),
   },
   onSettingsChanged: () => {
     alerts.onSettingsChanged();
@@ -1222,6 +1285,7 @@ const claudeAccount = new ClaudeAccountStore({
   onChange: () => {
     invalidateModelLabel();
     pushSetupChecks();
+    limits.forget();
   },
 });
 
@@ -1376,7 +1440,7 @@ app.whenReady().then(async () => {
     const pendingOpenFiles = openFiles.ready();
     const launchDir = projectDir(argv) ?? pendingOpenFiles.shift() ?? null;
     if (launchDir) knownFolders.hand([launchDir]);
-    const { first, failures } = await workspaceStore.restore(all, {
+    const { first, failures, quitAt } = await workspaceStore.restore(all, {
       dir: launchDir,
       baseDir: process.env.INIT_CWD ?? process.cwd(),
     });
@@ -1390,12 +1454,13 @@ app.whenReady().then(async () => {
     };
     // The window doesn't wait for the sessions coming back: they join its sidebar as each one is ready. With none
     // back (including a clean install) it opens on Home, so a session can be started from there.
-    void failures.then((list) =>
+    void failures.then((list) => {
       showFailures(
         all.list().some((s) => s.state === "running") ? "Some sessions didn't come back" : "No sessions came back",
         list,
-      ),
-    );
+      );
+      return wakes.opened(quitAt);
+    });
     const isPage = (e: IpcMainEvent | IpcMainInvokeEvent) => fromPage(e, PAGE_URL);
     const reviewPullOf = ({ pull }: PullSession): ReviewPull => {
       const { organization, repositoryId, id, title, repository, source } = pull;
@@ -1420,6 +1485,7 @@ app.whenReady().then(async () => {
       makeChannel: () => new MessageChannelMain(),
       sessions,
       coordinators,
+      limits,
       landings,
       words,
       worktrees,

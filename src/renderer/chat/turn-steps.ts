@@ -9,12 +9,13 @@ import {
   isSurfaceOpenToolName,
   isSurfacePatchToolName,
 } from "../session/surface-store.js";
-import { answersOf } from "./Answered.js";
+import { answersOf, ownAnswerIn } from "./Answered.js";
 import { allLines, type Lines, type Outcome } from "./outcome.js";
 import {
   AGENT_TOOLS,
   isLook,
   isMessage,
+  isOwnQuestion,
   isPassOn,
   isProposal,
   isUnderWord,
@@ -40,7 +41,8 @@ export type Step =
  */
 export type Shown =
   | { kind: "text"; key: string; text: string; last: boolean }
-  | { kind: "answers"; key: string; answers: string[] }
+  /** With `at` it is your answer to a coordinator's own question, and when you gave it. */
+  | { kind: "answers"; key: string; answers: string[]; at?: number }
   | { kind: "started"; key: string; sessions: number; at: number | null; failed: boolean }
   | { kind: "report"; key: string; report: Report }
   | { kind: "note"; key: string; message: UIMessage };
@@ -62,7 +64,8 @@ function isRemark(parts: readonly Part[], at: number): boolean {
     .slice(at + 1)
     .filter((p) => p.type !== "tool-result" && !(p.type === "tool-call" && tellsOutcome(p.name)))
     .find((p) => p.type !== "text" || written(p));
-  const onItsWay = next?.type === "tool-call" && next.name !== "AskUserQuestion" && !isProposal(next.name);
+  const asksYou = (name: string) => name === "AskUserQuestion" || isOwnQuestion(name) || isProposal(name);
+  const onItsWay = next?.type === "tool-call" && !asksYou(next.name);
   return onItsWay && text.length <= MAX_REMARK && !text.includes("\n");
 }
 
@@ -76,14 +79,15 @@ function newestText(messages: readonly UIMessage[], error: string | undefined): 
 }
 
 /**
- * A question, and a proposal nobody refused, show in the open instead. A coordinator looks at its sessions before each
+ * A question, and a proposal or a question of its own nobody refused, show in the open instead. A coordinator looks at its sessions before each
  * answer, which is about them and nothing else, so only a look that failed is a step. MoonVane shows
  * itself what `work_done` and a report say, which question a coordinator left to you, and where it is `listed`, what it
  * sent under your word.
  */
 const isNoStep = ({ id, name }: ToolCall, results: ToolResults, listed: boolean) =>
   name === "AskUserQuestion" ||
-  (([isProposal, isLook, isPassOn, tellsOutcome].some((shown) => shown(name)) || (listed && isUnderWord(name))) &&
+  (([isProposal, isOwnQuestion, isLook, isPassOn, tellsOutcome].some((shown) => shown(name)) ||
+    (listed && isUnderWord(name))) &&
     results.get(id) !== "error");
 
 /** The ids of what a coordinator decided without you in a turn: main gave each with its message's result. */
@@ -114,13 +118,24 @@ function stepOf(
 }
 
 /**
- * What main's result of a proposal says: when you started its sessions, null where that isn't there, and whether one of
- * them didn't start.
+ * What main's result of a proposal says: when you started its sessions, null where that isn't there, and whether
+ * one of them didn't start.
  */
 function startOf(output: string): { at: number | null; failed: boolean } {
   // The result can be JSON in a JSON string, so its quotes can be escaped.
   const at = /startedAt\\?":(\d+)/.exec(output)?.[1];
   return { at: at === undefined ? null : Number(at), failed: /[{,]\\?"error\\?":/.test(output) };
+}
+
+/** The link of the one session you started in a turn, where it had to wait in the queue; undefined for any other turn. */
+export function queuedIn(messages: readonly UIMessage[]): string | undefined {
+  const [call, ...more] = messages.flatMap((m) =>
+    m.parts.flatMap((p) => (p.type === "tool-call" && isProposal(p.name) ? [p] : [])),
+  );
+  if (!call || more.length > 0) return undefined;
+  const { sessions } = toolInput(call);
+  if (!Array.isArray(sessions) || sessions.length !== 1) return undefined;
+  return /"id\\?":\\?"(\w+)\\?",\\?"queued\\?":/.exec(toolOutputs(messages).get(call.id) ?? "")?.[1];
 }
 
 /** What a call shows in the open: what you did to a question or a proposal, once you have, and a report once it went. */
@@ -134,7 +149,10 @@ function inOpen(call: ToolCall, key: string, outputs: ReadonlyMap<string, string
     const report = results.get(call.id) === "done" ? reportOf(toolInput(call)) : null;
     return report ? [{ kind: "report", key, report }] : [];
   }
-  const answers = answersOf(call, outputs.get(call.id) ?? "");
+  const output = outputs.get(call.id) ?? "";
+  const own = isOwnQuestion(call.name) ? ownAnswerIn(output) : null;
+  if (own) return [{ kind: "answers", key, answers: [own.answer], at: own.at }];
+  const answers = answersOf(call, output);
   return answers.length > 0 ? [{ kind: "answers", key, answers }] : [];
 }
 

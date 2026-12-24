@@ -4,19 +4,23 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { type Waiting, waitsForReply } from "../../shared/cards.js";
 import type { DecidedBy } from "../../shared/decided.js";
+import { FOUND_CONFLICT } from "../../shared/forecast.js";
 import { shortName } from "../../shared/session-name.js";
 import { ChatColumn, type ChatColumnProps } from "../chat/ChatColumn.js";
 import { inWords } from "../chat/Stopped.js";
+import { saidBy } from "../chat/said.js";
 import { SessionLinksContext } from "../chat/session-links.js";
 import type { TurnWords } from "../chat/TurnState.js";
 import { groupTurns, type Turn } from "../chat/turn.js";
 import { useWaited } from "../chat/WaitingBand.js";
 import { clockTime } from "../clock.js";
 import { type StoppableViews, useStartAgain, useStopped } from "../session/SessionChat.js";
+import type { SessionViews } from "../session/session-views.js";
 import { errorText } from "../window/actions.js";
 import { stoppedAlone } from "../window/coordinator-rows.js";
 import { nameOf } from "../window/sessions.js";
 import { Decided, decidedIn } from "./Decided.js";
+import { limitNotice, wakesAt } from "./limit-words.js";
 import { allDone, nowIn, ringOf, startedBy } from "./overview-words.js";
 import { draftKey, type RuleDrafts } from "./rule-drafts.js";
 import { UnderTurn } from "./UnderTurn.js";
@@ -31,7 +35,7 @@ export interface Decisions {
 }
 
 interface CoordinatorChatProps extends ChatColumnProps {
-  views: StoppableViews;
+  views: StoppableViews & Pick<SessionViews, "limits">;
   /** The coordinator's session. */
   id: string;
   watchQueue: WatchQueue;
@@ -41,6 +45,8 @@ interface CoordinatorChatProps extends ChatColumnProps {
   onNeedsYou: () => void;
   /** Shows a session to write to it. */
   onReply: (session: string) => void;
+  /** Lets new sessions start past the share of the 5-hour window, for today. */
+  onRaise: () => Promise<void>;
   /** The rules you are writing on its Rules page. */
   drafts: RuleDrafts;
   /** Opens that page at one of them. */
@@ -69,12 +75,13 @@ function withoutIt(n: number): string {
 }
 
 export function CoordinatorChat(props: CoordinatorChatProps) {
-  const { views, id, watchQueue, decided, onOpen, onNeedsYou, onReply, drafts, onDraft, onLanding, ...chat } = props;
+  const { views, id, watchQueue, decided, onOpen, onNeedsYou, onReply, onRaise, drafts, onDraft, onLanding, ...chat } =
+    props;
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   const [queue, setQueue] = useState<readonly Waiting[]>([]);
   useEffect(() => watchQueue(setQueue), [watchQueue]);
   const [decisions, setDecisions] = useState<DecidedBy>({});
-  /** Why what was decided can't be shown or taken back. */
+  /** Why what was decided can't be shown or taken back, or the limit not raised. */
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(
     () => decided.watch(setDecisions, (err) => setProblem(`Couldn't read what it decided without you: ${err.message}`)),
@@ -88,6 +95,10 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
   const takeBack = (decision: string) => {
     setProblem(null);
     decided.takeBack(decision).catch((err: unknown) => setProblem(`Couldn't take it back: ${errorText(err)}`));
+  };
+  const raise = () => {
+    setProblem(null);
+    onRaise().catch((err: unknown) => setProblem(`Couldn't raise it for today: ${errorText(err)}`));
   };
   const its = startedBy(sessions, id);
   const waits = queue.filter((w) => its.some((s) => s.info.id === w.sessionId)).toSorted((a, b) => a.since - b.since);
@@ -115,7 +126,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
     [sessions, onOpen],
   );
   const nameIn = (session: string) => its.flatMap((s) => (s.info.id === session ? [nameOf(s.info)] : []))[0] ?? "";
-  const running = its.filter((s) => s.status !== "Stopped").length;
+  const running = its.filter((s) => s.status !== "Stopped" && s.info.state !== "queued").length;
   const stopped = useStopped(views, id, chat, withoutIt(running));
   const { failed, start } = useStartAgain(views);
   const [oldest] = its
@@ -132,7 +143,11 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
       ? { ring: "waiting", title: "Waiting for you", detail: "no rule lets me restart a session" }
       : landed
         ? { ring: "done", title: "Done", detail: landed.words }
-        : { ring: "idle", title: "Asleep", detail: `since ${clockTime(endedAt, Date.now())}, until something happens` };
+        : {
+            ring: "idle",
+            title: "Asleep",
+            detail: `since ${clockTime(endedAt, Date.now())}, until ${wakesAt(views.limits, id, sessions)}`,
+          };
   const rest = (endedAt: number): TurnWords =>
     waiting.length > 0
       ? {
@@ -151,10 +166,22 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
     const { session, name, at, passedOn } = question;
     onDraft(drafts.begin(id, { session, name, at }, passedOn?.rule ?? ""));
   };
+  /** Under a question about a conflict, while it waits: where that is from, and that there is time to choose. */
+  const forecast = ({ user }: Turn) => {
+    const wake = user && saidBy(user)?.wake;
+    if (wake?.headline !== FOUND_CONFLICT || chat.cards[0]?.kind !== "question") return null;
+    const pushed = its.every((s) => s.info.branch?.pushed === false) ? " · nothing is pushed" : "";
+    return (
+      <p className="kd-under-caption">
+        From the merge forecast at {clockTime(wake.at, Date.now())}
+        {pushed}
+      </p>
+    );
+  };
   /** What a turn decided. Its keys act on the newest turn alone, whose rows you see. */
-  const did = ({ rest: messages }: Turn, newest: boolean) => {
-    const made = decidedIn(messages, own);
-    if (made.length === 0) return null;
+  const did = (turn: Turn, newest: boolean) => {
+    const made = decidedIn(turn.rest, own);
+    if (made.length === 0) return newest ? forecast(turn) : null;
     const keys = chat.visible && newest;
     return (
       <Decided
@@ -189,10 +216,12 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
             }
             drafted={kept.drafts.some((d) => d.from !== null)}
             stopped={stopped.ended ? undefined : again}
+            limit={limitNotice(views.limits, id, sessions, Date.now())}
             messages={stopped.ended ? [] : chat.messages}
             decided={decidedIn(groupTurns(chat.messages).at(-1)?.rest ?? [], own).length > 0}
             keys={chat.visible}
             onNeedsYou={onNeedsYou}
+            onRaise={raise}
             onLanding={landed?.toPush && !stopped.ended ? onLanding : undefined}
           />
         }

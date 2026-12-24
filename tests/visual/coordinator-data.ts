@@ -10,6 +10,8 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { Decided } from "../../src/shared/decided.js";
+import { ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE, LEFT_QUEUE, RUNS_AGAIN, STOPPED } from "../../src/shared/facts.js";
+import { FOUND_CONFLICT } from "../../src/shared/forecast.js";
 import type { LandingRow, Why } from "../../src/shared/landing.js";
 import type { Rules } from "../../src/shared/rules.js";
 import type { BridgeData } from "./bridge.js";
@@ -203,7 +205,7 @@ function conversation(wakes: readonly Wake[]): UIMessage[] {
       const id = `wake-${wake.at}`;
       const turn = { startedAt: wake.at, endedAt: wake.at + MINUTE / 3, end: "done" as const };
       return [
-        asked(id, text, turn, { who: "moonvane", label: "wake", wake }),
+        asked(id, text, turn, { who: "moonvane", label: "wake", wake: { ...wake, sent: wake.at } }),
         {
           ...{ id: `${id}-answer`, role: "assistant" },
           parts: [
@@ -260,6 +262,34 @@ export function briefedSessions(): BridgeData {
         }),
       ),
     },
+  };
+}
+
+/** The three work, and two more wait for a place: one in the queue, and one that couldn't start at its turn. */
+export function queuedSessions(): BridgeData {
+  const before = briefedSessions();
+  const queued = { cwd: WEB, state: "queued" as const, startedAt: 0, startedBy: "2", begunAt: clockAt(8, 41) };
+  const branch = (name: string) => ({ name, pushed: false });
+  return {
+    ...before,
+    sessions: [
+      ...before.sessions,
+      {
+        ...{ ...queued, id: "6", title: "Fix build 1223.4", link: "5f0e9a64", branch: branch("lanes/build-1223-4") },
+        brief:
+          "Build 1223.4 on main fails in the test step. Read its log, fix what broke it, and add a test.\n\nYou own ci: change nothing else. Report when you are done or stuck.",
+      },
+      {
+        ...{ ...queued, id: "7", title: "#4231 Totals", link: "77aa01c3", branch: branch("lanes/4231-totals") },
+        brief:
+          "Show a total under each column, work item #4231.\n\nYou own reports/totals: change nothing else. Report when you are done or stuck.",
+        error: "There is already a branch lanes/4231-totals.",
+      },
+    ],
+    workspaces: [
+      { id: "w1", root: { kind: "pane", id: "p1", tabs: ["2", "3", "4", "5", "6", "7"], active: "2" }, focus: "2" },
+      { id: "w2", root: { kind: "pane", id: "p2", tabs: ["1"], active: "1" }, focus: "1" },
+    ],
   };
 }
 
@@ -355,7 +385,7 @@ export function sessionAsks(): BridgeData {
 }
 
 /** With the ids of what the coordinator decided without you in it. */
-type Wake = (typeof WAKES)["card"] & { decided?: readonly string[] };
+type Wake = (typeof WAKES)["card"] & { decided?: readonly string[]; closedAt?: number };
 
 /** A wake by one fact about a session, by its number, and what the coordinator answered. */
 function wakeAt(at: number, number: string, what: string, answer: string): Wake {
@@ -366,24 +396,41 @@ function wakeAt(at: number, number: string, what: string, answer: string): Wake 
 
 const clock = (at: number) => new Date(at).toLocaleTimeString("sv-SE", { timeStyle: "short" });
 
+/** The boards draw no wake for your answer at 09:34 nor for your reply at 12:44, so a later wake tells both. */
+const ANSWERED = `09:34 [#4211 Date filter](session:9f2c41d7) ${GOT_ANSWER}: “Should the end date be included?” “Include it”`;
+const REPLIED = `12:44 [#4215 Report export](session:3b60ae15) ${GOT_MESSAGE}: “Yes, add it. Pin the version.”`;
+const ASKED = `12:40 [#4215 Report export](session:3b60ae15) ${ENDED_ASKING}: “The PDF library is not in the project. Should I add it?”.`;
+
+/** Nor one for you starting #4215 again at 13:47, the day before the boards that tell it. */
+const ranAgain = (stopped: number) =>
+  `${new Date(stopped).toLocaleDateString("sv-SE")} 13:47 [#4215 Report export](session:3b60ae15) ${RUNS_AGAIN}.`;
+
+const after = (fact: string, wake: Wake): Wake => ({ ...wake, text: `${fact}\n${wake.text}` });
+
 /** The day's wakes until noon, as the boards of a coordinator that stopped fold them. */
 const MORNING: readonly Wake[] = [
   { ...WAKES.ended, answer: "Three sessions were working. Nothing needed you." },
   { ...WAKES.card, answer: "#4211 waited for your answer." },
   {
-    ...wakeAt(
-      clockAt(11, 48),
-      "#4220",
-      " reported that it is done",
-      "One was ready for you to review and two were working.",
+    ...after(
+      ANSWERED,
+      wakeAt(
+        clockAt(11, 48),
+        "#4220",
+        " reported that it is done",
+        "One was ready for you to review and two were working.",
+      ),
     ),
     decided: ["branch", "lockfile"],
   },
-  wakeAt(clockAt(12, 40), "#4215", " ended a turn with a question", "#4215 asked something I may not answer."),
+  {
+    ...wakeAt(clockAt(12, 40), "#4215", " ended a turn with a question", "#4215 asked something I may not answer."),
+    text: ASKED,
+  },
 ];
 
 const OVERLOADED = "API Error: 529 overloaded_error";
-const TOOK_UP = wakeAt(clockAt(13, 2), "#4215", " took up your reply", OVERLOADED);
+const TOOK_UP = { ...wakeAt(clockAt(13, 2), "#4215", " took up your reply", OVERLOADED), text: REPLIED };
 
 /** The coordinator's conversation to 13:02, when its request failed for the third time. */
 function untilItStopped(): UIMessage[] {
@@ -399,6 +446,12 @@ function untilItStopped(): UIMessage[] {
 const upgradeDone: Partial<SessionInfo> = {
   ...{ done: true, checked: { tests: "passed", count: 318 }, workLeft: { commits: 2, files: 0 }, turns: 5 },
   sinceLooked: { added: 12, removed: 9, turns: 5, at: now },
+};
+
+/** #4211 as it stands once its work is done. */
+const filterDone: Partial<SessionInfo> = {
+  ...{ done: true, checked: { tests: "passed", count: 321 }, workLeft: { commits: 3, files: 0 }, turns: 9 },
+  sinceLooked: { added: 96, removed: 31, turns: 6, at: now },
 };
 
 /** `before` with each session's info changed by id. */
@@ -471,7 +524,7 @@ function untilItEnded(): UIMessage[] {
     asked("yes", "Yes, add it. Pin the version.", done(clockAt(12, 44), 38)),
     answer("pinned", "The PDF library is added and pinned.", 5, 5),
     asked("rebase", "Rebase on lanes/4220-upgrade before you go on. #4220 goes first.", last, {
-      ...{ who: "coordinator", label: "your answer at 13:22" },
+      ...{ who: "coordinator", label: "your answer", answered: clockAt(13, 22) },
     }),
     {
       ...{ id: "rebasing", role: "assistant" },
@@ -487,13 +540,112 @@ function untilItEnded(): UIMessage[] {
   ];
 }
 
+/** The merge forecast found at 13:20 what #4215 and #4220 changed in the same lines, after you started the coordinator again. */
+const CONFLICT: Wake = {
+  ...{ at: clockAt(13, 20), headline: FOUND_CONFLICT, more: 0 },
+  text: "13:20 [#4215 Report export](session:3b60ae15) and [#4220 Dependency upgrade](session:c81d07f2) would conflict if both were merged now, in “package.json”",
+  answer: "",
+};
+
+/** The coordinator's conversation to then, with `later` wakes after it. */
+function withConflict(...later: Wake[]): UIMessage[] {
+  const again = { at: clockAt(13, 6), error: OVERLOADED, tries: 3 };
+  const by = { who: "moonvane", label: "wake", wake: wakeOf(CONFLICT), again };
+  const [found, answer, ...rest] = conversation([CONFLICT, ...later]).slice(2);
+  if (!found || !answer) return untilItStopped();
+  const first = { answeredAt: clockAt(13, 22), word: "0a1b2c3d", answer: "#4220 first, #4215 rebases" };
+  const parts: UIMessage["parts"] = [
+    { type: "text", content: "#4215 and #4220 would conflict. Which gives way?" },
+    ...did("ask", "mcp__moonvane-coordinator__ask_user", {}, JSON.stringify(first)),
+    { type: "text", content: "Told #4215 to rebase on #4220's branch." },
+  ];
+  return [
+    ...untilItStopped(),
+    { ...found, metadata: { ...found.metadata, [SAID_FLAG]: by } },
+    { ...answer, parts },
+    ...rest,
+  ];
+}
+
+/** What it asks you about that. */
+const manifest: QuestionCard = {
+  ...{ id: "manifest", kind: "question", coordinator: true },
+  questions: [
+    {
+      ...{ question: "Both changed the manifest. Which one rebases on the other?", header: "Manifest" },
+      multiSelect: false,
+      options: [
+        {
+          label: "#4220 first, #4215 rebases",
+          description: "The upgrade lands as it is. #4215 adds its PDF library on top.",
+        },
+        { label: "#4215 first, #4220 rebases", description: "#4220 runs its upgrade again over the new library." },
+        { label: "Leave both", description: "Neither changes. You sort it out when they land." },
+      ],
+    },
+  ],
+};
+
+/** The coordinator asks which of the two gives way (board CO-conflict). #4215 starts to work once the page has it say so. */
+export function asksWhichFirst(): BridgeData {
+  const before = briefedSessions();
+  const clash = (session: string) => ({ wouldConflict: [{ session, files: ["package.json"] }] });
+  // It waits in the middle of that turn, so without the turn's end and its answer.
+  const wake = withConflict()
+    .slice(-2, -1)
+    .map((m) => ({ ...m, metadata: { ...m.metadata, [TURN_FLAG]: { startedAt: CONFLICT.at } } }));
+  const asking: UIMessage = {
+    ...{ id: "which-first", role: "assistant" },
+    parts: [
+      {
+        type: "text",
+        content: `#4215 and #4220 would conflict. Which gives way?
+
+#4215 added the PDF library to the manifest, and #4220's upgrade changed the same lines. You gave an order for #4211, and none for these two. Both keep working until you answer.`,
+      },
+      {
+        ...{ type: "tool-call", id: "ask", name: "mcp__moonvane-coordinator__ask_user", arguments: "" },
+        ...{ input: {}, state: "input-complete" },
+      },
+    ],
+  };
+  return {
+    ...before,
+    sessions: changed(before, {
+      "2": { tokens: 52_000, wakes: 17 },
+      "3": { task: "Writing tests", turns: 6, sinceLooked: { added: 84, removed: 31, turns: 3, at: now } },
+      "4": {
+        ...{ task: "Adding the PDF library", turns: 11, ...clash("5") },
+        sinceLooked: { added: 164, removed: 14, turns: 8, at: now },
+      },
+      "5": { ...upgradeDone, ...clash("4") },
+    }),
+    waiting: [{ sessionId: "2", card: manifest, since: CONFLICT.at }],
+    said: {
+      ...before.said,
+      "2": [
+        {
+          ...{ ...loginHello, ...coordinatorHello(63), busy: true, cards: [manifest] },
+          messages: [...untilItStopped(), ...wake, asking],
+        },
+      ],
+      "4": [restingHello("4", 63)],
+      "5": [restingHello("5", 63)],
+    },
+  };
+}
+
+/** The wake for #4215's process that ended. */
+const itStopped = (at: number, answer: string): Wake => ({
+  ...wakeAt(at, "#4215", "'s process ended", answer),
+  text: `${clock(at)} [#4215 Report export](session:3b60ae15) ${STOPPED}. “claude exited with code 137” It was 14 turns in; its work is in lanes/4215-report-export; 3 files not committed.`,
+});
+
 /** #4215's process ended at 13:45, which woke the coordinator (boards CO-session-stopped and CO-session-ended). */
 export function sessionStopped(): BridgeData {
   const before = briefedSessions();
-  const stopped = wakeAt(
+  const stopped = itStopped(
     clockAt(13, 45),
-    "#4215",
-    "'s process ended",
     `#4215 stopped with an error. The other two are done.
 
 - [#4215 Report export](session:3b60ae15) stopped: the session's process ended.
@@ -501,20 +653,11 @@ export function sessionStopped(): BridgeData {
 - [#4211 Date filter](session:9f2c41d7) is done. Tests ran after the last edit, 321 passed.
   ↑ 3 commits not pushed`,
   );
-  const conflict: Wake = {
-    ...{ at: clockAt(13, 20), headline: "the merge forecast found a conflict", more: 0 },
-    ...{ text: "13:20 #4215 and #4220 would conflict in package.json.", answer: "#4215 and #4220 would conflict." },
-  };
-  const again = { at: clockAt(13, 6), error: OVERLOADED, tries: 3 };
-  const later = conversation([conflict, stopped]).slice(2);
   return {
     ...before,
     sessions: changed(before, {
       "2": { tokens: 57_000, wakes: 19 },
-      "3": {
-        ...{ done: true, checked: { tests: "passed", count: 321 }, workLeft: { commits: 3, files: 0 }, turns: 9 },
-        sinceLooked: { added: 96, removed: 31, turns: 6, at: now },
-      },
+      "3": filterDone,
       "4": {
         ...{ error: "claude exited with code 137", stoppedAt: stopped.at, turns: 14 },
         workLeft: { commits: 0, files: 3 },
@@ -526,20 +669,7 @@ export function sessionStopped(): BridgeData {
       "2": [
         {
           ...{ ...loginHello, ...coordinatorHello(71) },
-          messages: [
-            ...untilItStopped(),
-            ...later.map((m, i) =>
-              i === 0
-                ? {
-                    ...m,
-                    metadata: {
-                      ...m.metadata,
-                      [SAID_FLAG]: { who: "moonvane", label: "wake", wake: wakeOf(conflict), again },
-                    },
-                  }
-                : m,
-            ),
-          ],
+          messages: withConflict(stopped),
         },
       ],
       "3": [restingHello("3", 71)],
@@ -549,7 +679,84 @@ export function sessionStopped(): BridgeData {
   };
 }
 
-const wakeOf = ({ at, headline, more }: Wake) => ({ at, headline, more });
+const wakeOf = ({ at, headline, more }: Wake) => ({ at, headline, more, sent: at });
+
+/**
+ * #4215 works again, and you asked for a fix of build 1223.4 at 14:08 with the 5-hour window at 80% (board CO-limit).
+ * With `raised` you let it start at 14:11 by Raise for today (board CO-limit-raised).
+ */
+export function windowFull(raised: boolean): BridgeData {
+  const before = sessionStopped();
+  const used = raised ? 81 : 80;
+  const build = raised
+    ? `Fix build 1223.4 is working.
+
+- [Fix build 1223.4](session:5f0e9a64) is reading the build log.
+  owns ci · branch lanes/build-1223-4
+- [#4215 Report export](session:3b60ae15) is checking what was left uncommitted.`
+    : `The brief is written. It can't start yet.
+
+- [Fix build 1223.4](session:5f0e9a64) waits for the window.
+  owns ci · branch lanes/build-1223-4
+- [#4215 Report export](session:3b60ae15) is checking what was left uncommitted.`;
+  const brief = "Build 1223.4 on main fails in the test step. Read its log and fix what broke it.\n\nYou own ci.";
+  const [its] = (before.said?.["2"] ?? []) as { messages: UIMessage[] }[];
+  const askedAt = { startedAt: clockAt(14, 8), endedAt: clockAt(14, 9), end: "done" as const };
+  const usage = { ...usedFiveHours(used), model: "claude-sonnet-5-5" };
+  return {
+    ...before,
+    limits: {
+      ...{ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: raised ? clockAt(14, 10) : null },
+      window: { used, resetsAt: clockAt(15, 0) },
+    },
+    sessions: [
+      ...changed(briefedSessions(), {
+        "2": { tokens: 63_000, wakes: 21 },
+        "3": filterDone,
+        "4": {
+          ...{ task: "Checking what was left uncommitted", turns: 16, workLeft: { commits: 0, files: 3 } },
+          sinceLooked: { added: 188, removed: 20, turns: 2, at: now },
+        },
+        "5": upgradeDone,
+      }).filter((s) => s.id !== "1"),
+      {
+        ...{ id: "6", title: "Fix build 1223.4", cwd: WEB, startedBy: "2", link: "5f0e9a64" },
+        branch: { name: "lanes/build-1223-4", pushed: false },
+        ...(raised
+          ? {
+              state: "running",
+              startedAt: clockAt(14, 11),
+              begunAt: clockAt(14, 11),
+              task: "Reading the build log",
+              turns: 1,
+            }
+          : { state: "queued", startedAt: clockAt(14, 9), begunAt: clockAt(14, 9), brief }),
+      },
+      login,
+    ],
+    workspaces: [
+      { id: "w1", root: { kind: "pane", id: "p1", tabs: ["2", "3", "4", "5", "6"], active: "2" }, focus: "2" },
+      { id: "w2", root: { kind: "pane", id: "p2", tabs: ["1"], active: "1" }, focus: "1" },
+    ],
+    said: {
+      ...before.said,
+      "2": [
+        {
+          ...{ ...its, usage },
+          messages: [
+            ...(its?.messages ?? []),
+            asked("build", "Also fix build 1223.4 on main.", askedAt),
+            { id: "build-answer", role: "assistant", parts: [{ type: "text", content: build }] },
+          ],
+        },
+      ],
+      "3": [restingHello("3", used)],
+      "4": [{ ...restingHello("4", used), busy: true }],
+      "5": [restingHello("5", used)],
+      "6": [restingHello("6", used)],
+    },
+  };
+}
 
 /** The coordinator told #4215 at 10:50 to build on #4211's branch, under your word, and #4215 asks now (board CO-session-asked). */
 export function toldUnderWord(): BridgeData {
@@ -689,7 +896,7 @@ const EARLIER: Earlier[] = [
   },
   {
     words: "Rebase on lanes/4220-upgrade before you go on. #4220 goes first.",
-    ...{ by: { who: "coordinator", label: "your answer at 13:22" }, answer: "" },
+    ...{ by: { who: "coordinator", label: "your answer", answered: clockAt(13, 22) }, answer: "" },
     ...{ steps: 8, files: 7, minutes: 1, at: clockAt(13, 22) },
   },
   {
@@ -801,16 +1008,19 @@ export function decidedAlone(decided: readonly Decided[] = DECIDED): BridgeData 
   const before = briefedSessions();
   const own = "5e0a94b1";
   const done: Wake = {
-    ...wakeAt(
-      clockAt(11, 48),
-      "#4220",
-      " reported that it is done",
-      `One is ready for you to review and two are working. Nothing waits for you.
+    ...after(
+      ANSWERED,
+      wakeAt(
+        clockAt(11, 48),
+        "#4220",
+        " reported that it is done",
+        `One is ready for you to review and two are working. Nothing waits for you.
 
 - [#4220 Dependency upgrade](session:c81d07f2) is done. Tests ran after the last edit, 318 passed.
   ↑ 2 commits not pushed
 - [#4211 Date filter](session:9f2c41d7) is writing tests. You answered its question at 09:34.
 - [#4215 Report export](session:3b60ae15) builds on #4211's branch.`,
+      ),
     ),
     decided: decided.map((d) => d.id),
   };
@@ -956,8 +1166,10 @@ function untilAllDone(): UIMessage[] {
   const yesterday = (hours: number, minutes: number) => clockAt(hours, minutes) - DAY;
   const at = clockAt(8, 5);
   const opened: Wake = {
-    ...{ at, headline: "MoonVane opened. It was closed for 15 hours", more: 0, decided: ["go-on"] },
-    text: "08:05 MoonVane opened. It was closed for 15 hours.",
+    ...{ at, headline: "MoonVane opened", closedAt: yesterday(17, 40), more: 0, decided: ["go-on"] },
+    // The board draws no wake for the session that started once you raised the share, so this one tells it.
+    text: `${buildLeft(yesterday(14, 11))}
+08:05 MoonVane opened. The person had quit it yesterday, so it was closed for 14 hours.`,
     answer: "Two sessions were cut mid-turn, and I sent both on.",
   };
   const last = wakeAt(
@@ -975,27 +1187,38 @@ function untilAllDone(): UIMessage[] {
 - [Fix build 1223.4](session:e41b7a60). Tests ran after the last edit, 326 passed.
   ↑ 1 commit`,
   );
-  const stopped = wakeAt(yesterday(13, 45), "#4215", "'s process ended", "#4215 stopped with an error.");
-  const startedAt = yesterday(14, 11);
+  const stopped = itStopped(yesterday(13, 45), "#4215 stopped with an error.");
   return [
     ...conversation([stopped]),
-    asked("build", "Also fix build 1223.4 on main.", {
-      ...{ startedAt: yesterday(14, 7), endedAt: yesterday(14, 8), end: "done" },
-    }),
-    {
-      ...{ id: "build-answer", role: "assistant" },
-      parts: [
-        { type: "text", content: "Fix build 1223.4 started when you raised the limit." },
-        ...did(
-          ...(["start-build", "mcp__moonvane-coordinator__start_sessions"] as const),
-          { sessions: [{ name: "Fix build 1223.4", folder: WEB }] },
-          JSON.stringify({ startedAt, sessions: [{ id: "e41b7a60", name: "Fix build 1223.4" }] }),
-        ),
-      ],
-    },
-    ...conversation([opened, last]).slice(2),
+    ...buildStarted(yesterday(14, 8)),
+    ...conversation([after(ranAgain(stopped.at), opened), last]).slice(2),
   ];
 }
+
+/** You asked for a fix of build 1223.4, which was answered at `at` and waited for the 5-hour window. */
+const buildStarted = (at: number): UIMessage[] => [
+  asked("build", "Also fix build 1223.4 on main.", { startedAt: at - MINUTE, endedAt: at, end: "done" }),
+  {
+    ...{ id: "build-answer", role: "assistant" },
+    parts: [
+      { type: "text", content: "Fix build 1223.4 started when you raised the limit." },
+      ...did(
+        ...(["start-build", "mcp__moonvane-coordinator__start_sessions"] as const),
+        { sessions: [{ name: "Fix build 1223.4", folder: WEB }] },
+        JSON.stringify({
+          startedAt: at,
+          sessions: [
+            { name: "Fix build 1223.4", id: "e41b7a60", queued: "It starts once the 5-hour window resets at 15:00." },
+          ],
+        }),
+      ),
+    ],
+  },
+];
+
+/** What a wake says of that session, which left the queue at `at`. */
+const buildLeft = (at: number) =>
+  `${new Date(at).toLocaleDateString("sv-SE")} ${new Date(at).toTimeString().slice(0, 5)} [Fix build 1223.4](session:e41b7a60) ${LEFT_QUEUE}.`;
 
 /** All four sessions are done, with nothing pushed, and the order they land in (boards CO-done and CO-landing). */
 export function allFourDone(): BridgeData {
@@ -1076,5 +1299,80 @@ export function allFourLanded(): BridgeData {
     ...done,
     landing: { "2": { ...order, rows: order.rows.map(landed) } },
     sessions: done.sessions.map((s) => (s.startedBy === "2" ? isPushed(s) : s)),
+  };
+}
+
+/** When MoonVane opens on board CO-back: the day after all that the boards before it show. */
+export const REOPENED_AT = clockAt(8, 5) + DAY;
+
+/** MoonVane opened again after a night, and the coordinator sent on the two sessions that were cut off (board CO-back). */
+export function backAfterQuit(): BridgeData {
+  const before = windowFull(true);
+  const own = "5e0a94b1";
+  const goOn = (id: string, session: string, summary: string): Decided => ({
+    ...{ id, at: REOPENED_AT, session, word: "Go on after a restart", rule: true, summary },
+  });
+  const opened: Wake = {
+    ...{ at: REOPENED_AT, headline: "MoonVane opened", closedAt: clockAt(17, 40), more: 0 },
+    decided: ["a1c5e2f0", "b7d03e94"],
+    text: `${buildLeft(clockAt(14, 11))}
+08:05 MoonVane opened. The person had quit it at ${new Date(clockAt(17, 40)).toLocaleDateString("sv-SE")} 17:40, so it was closed for 14 hours.
+08:05 [#4215 Report export](session:3b60ae15) was cut off in the middle of a turn when MoonVane closed, and has done nothing since. The last tool it called there is Edit.
+08:05 [Fix build 1223.4](session:e41b7a60) was cut off in the middle of a turn when MoonVane closed, and has done nothing since. The last tool it called there is Bash.`,
+    answer: `MoonVane was closed for 14 hours. Two sessions were cut mid-turn, and I sent both on.
+
+- [#4215 Report export](session:3b60ae15) was cut in the middle of an edit. It is checking the file first.
+- [Fix build 1223.4](session:e41b7a60) was cut while it ran the tests. It is running them again.`,
+  };
+  const stopped = itStopped(clockAt(13, 45), "#4215 stopped with an error.");
+  const used = usedFiveHours(6);
+  const [five, week] = used.rateLimits;
+  const usage = {
+    ...used,
+    rateLimits: [
+      { ...five, resetsAt: (REOPENED_AT + 4 * 3_600_000) / 1000 },
+      { ...week, utilization: 38 },
+    ],
+  };
+  const hello = (id: string) => ({ ...restingHello(id, 6), usage });
+  return {
+    ...before,
+    limits: {
+      ...{ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null },
+      window: { used: 6, resetsAt: REOPENED_AT + 4 * 3_600_000 },
+    },
+    decided: {
+      [own]: [
+        goOn("a1c5e2f0", "3b60ae15", "Told #4215 to go on with what it was doing when MoonVane quit."),
+        goOn("b7d03e94", "e41b7a60", "Told Fix build 1223.4 to go on with what it was doing when MoonVane quit."),
+      ],
+    },
+    sessions: changed(before, {
+      "2": { link: own, tokens: 66_000, wakes: 22 },
+      "4": {
+        ...{ task: "Checking the file it was editing", turns: 21 },
+        sinceLooked: { added: 201, removed: 20, turns: 1, at: now },
+      },
+      "6": {
+        ...{ link: "e41b7a60", task: "Running the tests again", turns: 6 },
+        ...{ branch: { name: "lanes/build-1223.4", pushed: false } },
+        sinceLooked: { added: 9, removed: 2, turns: 1, at: now },
+      },
+    }),
+    said: {
+      "1": [{ ...loginHello, usage }],
+      "2": [
+        {
+          ...{ ...loginHello, ...coordinatorHello(6), usage: { ...usage, model: "claude-sonnet-5-5" } },
+          messages: [
+            ...withConflict(stopped),
+            ...buildStarted(clockAt(14, 8)),
+            ...conversation([after(ranAgain(stopped.at), opened)]).slice(2),
+          ],
+        },
+      ],
+      ...{ "3": [hello("3")], "4": [{ ...hello("4"), busy: true }] },
+      ...{ "5": [hello("5")], "6": [{ ...hello("6"), busy: true }] },
+    },
   };
 }

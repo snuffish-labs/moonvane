@@ -3,9 +3,12 @@
 
 import { summaryOf } from "../../shared/cards.js";
 import { goesOnIn, isCommitted } from "../../shared/landing.js";
+import { atItsLimit, type Limits, type Wait, waitsFor } from "../../shared/limits.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
+import { clockTime } from "../clock.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { dayStart } from "../usage/usage.js";
+import { cannotStart } from "../window/coordinator-rows.js";
 import { ASKED_YOU, counted } from "../window/sessions.js";
 
 /** The most of a session's task, or of what it asks in its chat, its line shows: a first prompt can be pages long. */
@@ -26,9 +29,11 @@ export function nowIn(session: SessionSnapshot, sessions: readonly SessionSnapsh
 
 export type Group = { title: string; members: SessionSnapshot[] };
 
-const GROUPS = ["Needs you", "Stopped", "Ready for review", "Pull request open", "Working", "Idle"] as const;
+const GROUPS = ["Needs you", "Stopped", "Ready for review", "Pull request open", "Working", "Queued", "Idle"] as const;
 
 function groupOf({ ring, status, info }: SessionSnapshot): (typeof GROUPS)[number] {
+  // Only you can have one that couldn't start try again.
+  if (info.state === "queued") return info.error === undefined ? "Queued" : "Stopped";
   if (ring === "waiting") return "Needs you";
   if (status === "Stopped") return "Stopped";
   if (ring === "done") return info.pullOpen ? "Pull request open" : "Ready for review";
@@ -46,7 +51,7 @@ const byYou = ({ state, error }: SessionSnapshot["info"]) => state === "stopped"
 
 /** A session's ring, with the cross a row in the sidebar has no room to explain: it stopped by itself. */
 export const ringOf = ({ ring, status, info }: SessionSnapshot): RingState =>
-  status === "Stopped" && !byYou(info) ? "error" : ring;
+  (status === "Stopped" && !byYou(info)) || cannotStart(info) ? "error" : ring;
 
 /** Whether a session is done and nothing of its is only in its folder. */
 const isDone = ({ ring, status, info }: SessionSnapshot) =>
@@ -77,17 +82,42 @@ function checkedWords({ checked }: SessionSnapshot["info"]): string | null {
 }
 
 function stoppedWords({ info, unreachable }: SessionSnapshot): string {
+  if (cannotStart(info)) return `It couldn't start: ${cut(info.error ?? "")}`;
   if (byYou(info)) return "You stopped it";
   if (info.state === "stopped" && info.exitCode === undefined) return "The session didn't start";
   return info.state !== "stopped" && unreachable ? "MoonVane can't reach it" : "The session's process ended";
 }
 
-/** The line under a session's name: what it does, asks or how it ended, then its counts. */
-export function lineOf(session: SessionSnapshot): string {
+/** What has to be so for a queued session to start: alone after "when", and with others after "once". */
+function waitWords(wait: Wait): { when: string; once: string } {
+  if (wait.for === "place") return { when: "when one of the others is done", once: "one of the others is done" };
+  if (wait.for === "day") return { when: `at midnight, as $${wait.spent} is spent today`, once: "the day is over" };
+  const at = clockTime(wait.window.resetsAt, Date.now());
+  return { when: `when the 5-hour window resets at ${at}`, once: `the 5-hour window has reset at ${at}` };
+}
+
+/** When the queued session `info`, one of `all`, starts, as things are now. */
+export function startsWhen(
+  { id, startedBy = "" }: SessionSnapshot["info"],
+  all: readonly SessionSnapshot[],
+  limits: Limits | null,
+): string {
+  const infos = all.map((s) => s.info);
+  const waits = limits ? waitsFor(infos, startedBy, id, limits).map(waitWords) : [];
+  const [last, ...before] = waits.toReversed();
+  if (!last) return "when one of the others is done";
+  if (before.length === 0) return last.when;
+  const first = before.toReversed().map((w) => w.once);
+  return `once ${first.join(", ")} and ${last.once}`;
+}
+
+/** The line under the name of a session, one of `all`: what it does, asks or how it ended, then its counts. */
+export function lineOf(session: SessionSnapshot, all: readonly SessionSnapshot[], limits: Limits | null): string {
   const { info, card, status } = session;
   const { sinceLooked: since, workLeft: left } = info;
   const changed = since && since.added + since.removed > 0 ? `+${since.added} −${since.removed}` : null;
-  const turns = info.turns ? counted(info.turns, "turn") : null;
+  const full = limits && info.startedBy !== undefined && atItsLimit(info, limits) ? " · at its limit" : "";
+  const turns = info.turns ? `${counted(info.turns, "turn")}${full}` : null;
   const task = taskOf(info);
   const asks = status === ASKED_YOU && info.asked ? `Asks in its chat: ${cut(info.asked.question)}` : null;
   const done = () => [checkedWords(info), changed, left?.commits ? counted(left.commits, "commit") : null, turns];
@@ -101,6 +131,7 @@ export function lineOf(session: SessionSnapshot): string {
     "Ready for review": done,
     "Pull request open": done,
     Working: () => [task, changed && `${changed} since you looked`, turns],
+    Queued: () => [`Starts ${startsWhen(info, all, limits)}`, "not started"],
     Idle: () => [status === "Idle" ? null : status, task, changed && `${changed} since you looked`, turns],
   }[groupOf(session)]();
   return parts.filter(Boolean).join(" · ");

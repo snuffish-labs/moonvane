@@ -73,6 +73,7 @@ import type {
   SurfaceReplyMsg,
 } from "@moonvane/core/protocol";
 import type { DslNode, JsonObject } from "@moonvane/dsl";
+import type { DrawingEnd } from "../main/app/drawing-guard.js";
 import type { AppError } from "../main/app/error-banner.js";
 import type { WorktreeEnd } from "../main/coordinator/worktrees.js";
 import type { FeedbackReport, FeedbackSent } from "../main/feedback/feedback.js";
@@ -92,6 +93,7 @@ import type { PastAsk, Waiting } from "./cards.js";
 import type { DecidedBy } from "./decided.js";
 import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
 import type { Landing, Shown } from "./landing.js";
+import type { Limits } from "./limits.js";
 import type { RepositoryNotes } from "./notes.js";
 import type { Rules } from "./rules.js";
 import type { OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner } from "./settings.js";
@@ -259,6 +261,10 @@ export type SettingKey =
   | "undoWindow"
   | "phaseEnd"
   | "handoffAt"
+  | "coordinatorSessions"
+  | "coordinatorTurns"
+  | "coordinatorDollars"
+  | "coordinatorShare"
   | "queueOrder"
   | "sound"
   | "quietHours"
@@ -476,6 +482,10 @@ export type MoonVaneBridge = {
   look(id: string | null): Promise<void>;
   /** Where a coordinator works, for the strip over its view: its folder's branch and what `origin` is; rejects with why. */
   worksIn(id: string): Promise<WorksIn>;
+  /** Calls `fn` with the limits coordinators' sessions are held to, then after each change, until the returned function is called. */
+  limits(fn: (limits: Limits) => void, onError: (err: Error) => void): () => void;
+  /** Lets coordinators' sessions start up to 90% of the 5-hour window until midnight: only you can. Rejects when that lets none start. */
+  raiseForToday(): Promise<void>;
   /** Calls `fn` with what every coordinator decided without you, then after each change, until the returned function is called. */
   decided(fn: (by: DecidedBy) => void, onError: (err: Error) => void): () => void;
   /** Takes a decision back, by its id: only you can. Rejects with why when there is none. */
@@ -550,6 +560,11 @@ export type MoonVaneBridge = {
   history: HistoryBridge;
   /** Saves a surface's source as a template in the kit of `cwd`, a folder main handed out; resolves with its path there. */
   saveTemplate(cwd: string, dsl: string): Promise<string>;
+  /**
+   * Calls `fn` when a drawing with code ended by itself, or main ended it for what it used: the host of its address, and
+   * why. Returns an unsubscribe.
+   */
+  onDrawingEnded(fn: (host: string, why: DrawingEnd) => void): () => void;
   review: ReviewBridge;
   handoff: HandoffBridge;
   plan: PlanBridge;

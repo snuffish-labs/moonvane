@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { EMPTY_USAGE, type QuestionCard, SAID_FLAG, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import {
+  type Card,
+  EMPTY_USAGE,
+  type QuestionCard,
+  SAID_FLAG,
+  TURN_FLAG,
+  type TurnInfo,
+} from "@moonvane/core/protocol";
 import type { MessagePart, UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +18,9 @@ import type { SessionSnapshot } from "../../../src/renderer/session/session-view
 import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
 import type { Waiting } from "../../../src/shared/cards.js";
 import type { Decided, TakenBack } from "../../../src/shared/decided.js";
+import { LEFT_QUEUE } from "../../../src/shared/facts.js";
+import { FOUND_CONFLICT } from "../../../src/shared/forecast.js";
+import type { Limits } from "../../../src/shared/limits.js";
 import "../../helpers/setup-ui-sdk.js";
 
 const NOW = new Date(2026, 11, 23, 9, 32).getTime();
@@ -54,7 +64,11 @@ const woken = (more: number, info: TurnInfo = turn(WOKEN)): UIMessage => ({
   ...you(`wake-${more}`, FACTS.join("\n")),
   metadata: {
     [TURN_FLAG]: info,
-    [SAID_FLAG]: { who: "moonvane", label: "wake", wake: { at: WOKEN, headline: "#4220 ended a turn", more } },
+    [SAID_FLAG]: {
+      who: "moonvane",
+      label: "wake",
+      wake: { at: WOKEN, headline: "#4220 ended a turn", more, sent: WOKEN },
+    },
   },
 });
 const card: QuestionCard = {
@@ -77,6 +91,9 @@ function chat(
     waiting?: Waiting[];
     self?: Partial<SessionInfo>;
     decided?: Decided[];
+    limits?: Limits;
+    onRaise?: () => Promise<void>;
+    cards?: Card[];
   } = {},
 ) {
   const self = { ...co, info: { ...co.info, ...more.self } };
@@ -91,7 +108,7 @@ function chat(
   const slot: ChatSlotProps = {
     ...{ messages, busy: more.busy ?? false, working: more.busy ?? false, errors: [], queued: [] },
     ...{ sendQueuedNow: vi.fn(), deleteQueued: vi.fn(), live: true, loaded: true, visible: true },
-    ...{ draft: "", rewind: undefined, commands: [], history: [], attachments: [], focusSignal: 0, cards: [] },
+    ...{ draft: "", rewind: undefined, commands: [], history: [], attachments: [], focusSignal: 0 },
     ...{
       setDraft: vi.fn(),
       send: vi.fn(),
@@ -101,6 +118,7 @@ function chat(
       removeAttachment: vi.fn(),
     },
     ...{ replaceAttachment: vi.fn(), answer: vi.fn() },
+    cards: more.cards ?? [],
     stopped: false,
     subagents: { list: [], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c },
   };
@@ -109,6 +127,7 @@ function chat(
       {...slot}
       {...on}
       drafts={drafts}
+      onRaise={more.onRaise ?? vi.fn()}
       views={{
         subscribe: (fn) => {
           changed.add(fn);
@@ -116,6 +135,7 @@ function chat(
         },
         getSnapshot: () => sessions,
         startAgain,
+        limits: more.limits ?? null,
       }}
       id="co"
       watchQueue={(fn) => {
@@ -195,6 +215,30 @@ describe("a coordinator's wake", () => {
     expect(screen.getByRole("button", { name: /^08:58.* · #4220 ended a turn$/ })).toBeTruthy();
   });
 
+  it("says when MoonVane was closed, on the day it is read, also once it is folded", () => {
+    const closedAt = WOKEN - 14 * 3_600_000;
+    const by = { who: "moonvane", label: "wake", wake: { at: WOKEN, headline: "MoonVane opened", more: 0, closedAt } };
+    const wake = { ...woken(0), metadata: { [TURN_FLAG]: turn(WOKEN), [SAID_FLAG]: by } };
+    const words = `${time(WOKEN)} · MoonVane opened. It was closed at ${time(closedAt)}`;
+    chat([wake, claude("a", text("Fine.")), you("u", "Go on")]);
+    expect(folds()[0]?.querySelector(".kd-fold-mine")?.textContent).toContain(`MoonVane woke it: ${words}`);
+    cleanup();
+    chat([wake, claude("a", text("Fine."))]);
+    expect(screen.getByRole("button", { name: words })).toBeTruthy();
+    expect(screen.getByText(`Last woken ${time(WOKEN)}, when MoonVane opened.`)).toBeTruthy();
+  });
+
+  it("links every session of a fact, but nothing that stands in quotes", () => {
+    const fact = `08:58 [#4211 Date filter](session:9f2c41d7) and [#4220 Upgrade](session:c81d07f2) would conflict, in “[a.ts](session:c81d07f2)”`;
+    const { onOpen } = chat([{ ...woken(0), parts: [text(fact)] }, claude("a", text("Fine."))]);
+    fireEvent.click(screen.getByRole("button", { name: /^08:58/ }));
+    expect(document.querySelector(".kd-wake-facts")?.textContent).toBe(
+      "08:58 #4211 Date filter and #4220 Upgrade would conflict, in “[a.ts](session:c81d07f2)”",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "#4220 Upgrade" }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("2");
+  });
+
   it("folds to a row that says it, off your colour", () => {
     chat([woken(2), claude("a", text("Fine.")), you("u", "Go on")]);
     const [row] = folds();
@@ -202,6 +246,50 @@ describe("a coordinator's wake", () => {
       `MoonVane woke it: ${time(WOKEN)} · #4220 ended a turn and 2 more`,
     );
     expect(row?.getAttribute("data-said")).toBe("moonvane");
+  });
+});
+
+describe("the folded row of a coordinator's turn", () => {
+  const fact = (id: string, words: string) => ({ ...woken(0), id, parts: [text(words)] });
+  const called = (tool: string, result: object): MessagePart[] => [
+    {
+      ...{ type: "tool-call", id: tool, name: `mcp__moonvane-coordinator__${tool}`, arguments: "{}" },
+      state: "input-complete",
+    },
+    { type: "tool-result", toolCallId: tool, content: JSON.stringify(result), state: "complete" },
+  ];
+  const row = () => folds()[0]?.textContent ?? "";
+  const ASKED = `08:58 [#4211 Date filter](session:9f2c41d7) put up a question card for the person: “Include it?” Options: “Yes”.`;
+  const ANSWER = `09:01 [#4211 Date filter](session:9f2c41d7) got the person's answer to its card: “Include it?” “Yes”`;
+
+  it("says what you answered to the card it was woken for, once a wake has told", () => {
+    const asked = [fact("w1", ASKED), claude("a", text("#4211 waits for you."))];
+    chat([...asked, you("u", "Go on")]);
+    expect(row()).not.toContain("You answered");
+    cleanup();
+    chat([...asked, fact("w2", ANSWER), claude("b", text("Fine."))]);
+    expect(row()).toContain(`You answered at ${time(new Date(2026, 11, 23, 9, 1).getTime())}: Yes`);
+  });
+
+  it("says that it decided, rather than what you answered a session of it", () => {
+    chat([
+      fact("w1", ASKED),
+      claude("a", ...called("message_session", { decision: "d1", at: 1 }), text("Told it.")),
+      fact("w2", ANSWER),
+      claude("b", text("Fine.")),
+    ]);
+    expect(row()).toContain("decided once without you");
+    expect(row()).not.toContain("You answered");
+  });
+
+  it("says what it asked you itself and what you answered, also when it decided on that", () => {
+    const at = new Date(2026, 11, 23, 9, 10).getTime();
+    const ask = called("ask_user", { answeredAt: at, word: "w", answer: "#4220 first" });
+    const told = called("message_session", { decision: "d1", at });
+    const lead = text("#4215 and #4220 would conflict. Which gives way?");
+    chat([woken(0), claude("a", lead, ...ask, ...told, text("Told #4215.")), you("u", "Go on")]);
+    expect(row()).toContain(`#4215 and #4220 would conflict. You answered at ${time(at)}: #4220 first`);
+    expect(row()).not.toContain("Which gives way?");
   });
 });
 
@@ -379,7 +467,8 @@ describe("a coordinator that stopped", () => {
     [0, ""],
   ])("counts the sessions that go on: %i", (count, first) => {
     const stopped = snap("2", { startedBy: "co", state: "stopped", stoppedAt: NOW }, { status: "Stopped" });
-    const sessions = [...(count > 0 ? [filter()] : []), stopped];
+    const queued = snap("3", { startedBy: "co", state: "queued" }, { status: "Queued" });
+    const sessions = [...(count > 0 ? [filter()] : []), stopped, queued];
     chat([woken(0, broke), claude("a", text(ERROR))], { self: failed, sessions });
     expect(words()[2]).toBe(`${first}Nothing is decided without you while it is stopped.`);
   });
@@ -587,6 +676,99 @@ describe("a coordinator whose session asks in its chat", () => {
   });
 });
 
+describe("a coordinator whose sessions the 5-hour window holds back", () => {
+  const RESETS = NOW + 51 * MINUTE;
+  const paused: Limits = {
+    sessions: 3,
+    turns: 40,
+    dollars: 30,
+    spentUp: {},
+    share: 80,
+    raisedAt: null,
+    window: { used: 80, resetsAt: RESETS },
+  };
+  const fix = (info: Partial<SessionInfo>) => snap("3", { startedBy: "co", title: "Fix build 1223.4", ...info });
+  const queued = fix({ state: "queued" });
+  const messages = [woken(0), claude("a", text("The brief is written."))];
+  const notice = () => document.querySelector(".kd-under-notice p")?.textContent ?? null;
+  const raiseButton = () => screen.queryByRole("button", { name: /^Raise for today/ });
+
+  it("says until when, and raises the share for today by its button and ⇧L", () => {
+    const onRaise = vi.fn(async () => undefined);
+    chat(messages, { sessions: [filter(), queued], limits: paused, onRaise });
+    expect(notice()).toBe(
+      `Paused. The 5-hour window is at 80%. No new sessions until it resets at ${time(RESETS)}. The running ones go on.`,
+    );
+    expect(screen.queryByText(/^Last woken/)).toBeNull();
+    fireEvent.click(raiseButton() as HTMLElement);
+    fireEvent.keyDown(window, { key: "L", shiftKey: true });
+    expect(onRaise).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "L", shiftKey: true });
+    expect(onRaise).toHaveBeenCalledTimes(2);
+  });
+
+  it("says why it couldn't be raised", async () => {
+    const onRaise = () => Promise.reject(new Error("There is nothing to raise now."));
+    chat(messages, { sessions: [queued], limits: paused, onRaise });
+    await act(async () => void fireEvent.click(raiseButton() as HTMLElement));
+    expect(screen.getByText(/Couldn't raise it for today: There is nothing to raise now\./)).toBeTruthy();
+  });
+
+  it("offers no raise where that lets none start", () => {
+    for (const limits of [
+      { ...paused, window: { used: 90, resetsAt: RESETS } },
+      { ...paused, share: 90, window: { used: 92, resetsAt: RESETS } },
+      { ...paused, raisedAt: NOW, window: { used: 91, resetsAt: RESETS } },
+    ]) {
+      chat(messages, { sessions: [queued], limits });
+      expect(notice()).toMatch(/^Paused\./);
+      expect(raiseButton()).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("says once it is raised up to where, and what started since", () => {
+    const raised: Limits = { ...paused, raisedAt: NOW - 2 * MINUTE, window: { used: 81, resetsAt: RESETS } };
+    const started = fix({ begunAt: NOW - MINUTE });
+    chat(messages, { sessions: [filter(), started], limits: raised });
+    expect(notice()).toBe(
+      `Raised for today. New sessions may start until the 5-hour window is at 90%. Fix build 1223.4 started at ${time(NOW - MINUTE)}.`,
+    );
+    cleanup();
+    const after = snap("4", { startedBy: "co", title: "#4231 Totals", begunAt: NOW });
+    chat(messages, { sessions: [after, started], limits: raised });
+    expect(notice()).toMatch(/Fix build 1223\.4 started at .+, and 1 more since\.$/);
+  });
+
+  it("says once the day's dollars are spent that it sleeps until midnight or you write, with no raise", () => {
+    const spent = { ...paused, spentUp: { c00d1a7e: 31 } };
+    const rests = [woken(0), { ...claude("a", text("Two run.")) }];
+    chat(rests, { sessions: [filter()], limits: spent });
+    expect(notice()).toBe(
+      "Paused. The coordinator and its sessions spent $31 today. No new sessions, and nothing wakes it, until midnight. The running ones go on, and it answers what you write. To go on today, raise Dollars per day in Settings.",
+    );
+    expect(raiseButton()).toBeNull();
+    expect(screen.getByText(/, until midnight, or you write$/)).toBeTruthy();
+    cleanup();
+    chat(rests, { sessions: [filter()], limits: { ...paused, spentUp: { "0therc00": 31 } } });
+    expect(notice()).toBeNull();
+    expect(screen.getByText(/, until something happens$/)).toBeTruthy();
+  });
+
+  it("says nothing of it while the one that waits has no free place either", () => {
+    chat(messages, { sessions: [filter(), queued], limits: { ...paused, sessions: 1 } });
+    expect(notice()).toBeNull();
+  });
+
+  it("says nothing of it while none of its sessions waits or started by a raise", () => {
+    for (const limits of [paused, { ...paused, raisedAt: NOW }]) {
+      chat(messages, { sessions: [filter()], limits });
+      expect(notice()).toBeNull();
+      cleanup();
+    }
+  });
+});
+
 describe("the turn whose sessions you started", () => {
   const start = (sessions: object[], output: string): MessagePart[] => [
     text("Three sessions, each in a worktree of its own. Nothing has started."),
@@ -615,6 +797,27 @@ describe("the turn whose sessions you started", () => {
     expect(fold().queryByText(/^You started/)).toBeNull();
   });
 
+  it("folds to when the one that waited in the queue started, once a wake says so", () => {
+    const LINK = "5f0e9a64";
+    const output = JSON.stringify({
+      startedAt: WOKEN,
+      sessions: [{ name: "Fix", id: LINK, queued: "It starts once …" }],
+    });
+    const asked = [you("u", "Do it", turn(NOW)), claude("a", ...start([{}], output))];
+    const wake = (of: string): UIMessage => ({
+      ...{ id: "w", role: "user", parts: [{ type: "text", content: `09:31 [Fix](session:${of}) ${LEFT_QUEUE}.` }] },
+      metadata: {
+        ...{ [TURN_FLAG]: turn(NOW) },
+        [SAID_FLAG]: { who: "moonvane", label: "wake", wake: { at: NOW, headline: "x", more: 0, sent: NOW } },
+      },
+    });
+    chat([...asked, wake("9f2c41d7"), claude("b", text("Fine."))]);
+    expect(fold().getByText(`You started it at ${time(WOKEN)}`)).toBeTruthy();
+    cleanup();
+    chat([...asked, wake(LINK), claude("b", text("Fine."))]);
+    expect(fold().getByText(`started at ${time(new Date(NOW).setHours(9, 31, 0, 0))}`)).toBeTruthy();
+  });
+
   it("leaves the time out where a stored conversation doesn't have it, and says it of one session", () => {
     chat([you("u", "Do it", turn(NOW)), claude("a", ...start([{}], "")), you("n", "Next")]);
     expect(fold().getByText("You started it")).toBeTruthy();
@@ -634,6 +837,35 @@ it.each(["list_sessions", "read_notes"])("doesn't show a %s as a step, but one t
   cleanup();
   chat([you("u", "How is it?", turn(NOW)), claude("a", ...look("l", "error"), text("Fine."))]);
   expect(screen.getByRole("button", { name: /step/ })).toBeTruthy();
+});
+
+describe("a coordinator's question about a conflict", () => {
+  const wake = { at: WOKEN, headline: FOUND_CONFLICT, more: 0 };
+  const found: UIMessage = {
+    ...you("w", "08:58 They would conflict", turn(WOKEN)),
+    metadata: { [TURN_FLAG]: turn(WOKEN), [SAID_FLAG]: { who: "moonvane", label: "wake", wake } },
+  };
+  const branch = (pushed: boolean) => ({ branch: { name: "lanes/x", pushed } });
+  const its = (...pushed: boolean[]) =>
+    pushed.map((p, i) => snap(String(i), { startedBy: "co", title: `#${i}`, link: `0000000${i}`, ...branch(p) }));
+  const caption = () => document.querySelector(".kd-under-caption")?.textContent ?? null;
+  const answer = claude("a", text("Which gives way?"));
+  const from = `From the merge forecast at ${time(WOKEN)}`;
+
+  it("says under it that it is from the merge forecast, and that nothing is pushed while nothing is", () => {
+    const { move } = chat([found, answer], { cards: [{ ...card, coordinator: true }], sessions: its(false, false) });
+    expect(caption()).toBe(`${from} · nothing is pushed`);
+    move(its(false, true));
+    expect(caption()).toBe(from);
+  });
+
+  it("says so only while it asks, and only of a turn that a conflict woke it for", () => {
+    chat([found, answer], { sessions: its(false) });
+    expect(caption()).toBe(`Last woken ${time(WOKEN)}, when the merge forecast found a conflict.`);
+    cleanup();
+    chat([woken(0), answer], { cards: [{ ...card, coordinator: true }], sessions: its(false) });
+    expect(caption() ?? "").not.toMatch(/^From/);
+  });
 });
 
 describe("what a coordinator decided without you", () => {
@@ -679,6 +911,13 @@ describe("what a coordinator decided without you", () => {
     expect(notices()[0]).toMatch(
       /The standing rule stays until you remove it in Rules, and covers nothing more in that session\.$/,
     );
+  });
+
+  it("names your answer with its time for what went under one", () => {
+    chat(deciding("a", "d1"), { decided: [{ ...one, answered: WOKEN - MINUTE, word: "#42 first" }] });
+    expect(words()).toEqual([
+      `${time(WOKEN)}Told #4220 d1.Your answer at ${time(WOKEN - MINUTE)}: “#42 first”Take backU`,
+    ]);
   });
 
   it("isn't there for a turn that decided nothing", () => {

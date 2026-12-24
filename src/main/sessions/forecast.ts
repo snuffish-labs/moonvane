@@ -13,6 +13,8 @@ import type { SessionInfo, WouldConflict } from "./sessions.js";
 type ForecastOptions = {
   sessions: () => readonly SessionInfo[];
   note: (id: string, clashes: WouldConflict[] | undefined) => void;
+  /** A repository's folders were compared, and `note` heard of each of its sessions. */
+  compared: () => void;
   /** A repository's folders couldn't be compared; said once per repository until they can be again. */
   failed: (repository: string, err: unknown) => void;
 };
@@ -139,6 +141,7 @@ export class Forecasts {
     for (const [id, found] of await clashesOf(sessions)) {
       if (this.known.get(id) === repository) this.opts.note(id, found.length === 0 ? undefined : found);
     }
+    this.opts.compared();
   }
 
   private after(repository: string): void {

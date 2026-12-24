@@ -42,6 +42,7 @@ import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { DecidedBy } from "../../src/shared/decided.js";
 import type { MoonVaneBridge, PastSession } from "../../src/shared/ipc.js";
 import type { Landing } from "../../src/shared/landing.js";
+import type { Limits } from "../../src/shared/limits.js";
 import type { RepositoryNotes } from "../../src/shared/notes.js";
 import type { Rules } from "../../src/shared/rules.js";
 import type { Settings } from "../../src/shared/settings.js";
@@ -56,6 +57,8 @@ export type BridgeData = {
   /** History's decisions (PastDecision[]) as JSON, since a surface's tree is too deep for Playwright's argument type. */
   decisions?: string;
   sessions: SessionInfo[];
+  /** The limits coordinators' sessions are held to; as at the first launch when left out. */
+  limits?: Limits;
   waiting: Waiting[];
   inbox: Inbox;
   /** Your open work items; signed out when left out. */
@@ -254,6 +257,11 @@ export function installBridge(data: BridgeData): void {
     markDone: refused,
     seePush: async (id) => void (window as unknown as { seen: string[] }).seen.push(id),
     look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
+    limits: (fn) => {
+      fn(data.limits ?? { sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null });
+      return () => {};
+    },
+    raiseForToday: async () => void ((window as unknown as { raised: boolean }).raised = true),
     decided: (fn) => {
       fn(data.decided ?? {});
       return () => {};
@@ -396,6 +404,7 @@ export function installBridge(data: BridgeData): void {
       onPhaseNext: off,
     },
     spendByDay: async () => [],
+    onDrawingEnded: () => () => {},
     onHandoffAt: (fn) => {
       fn(60);
       return () => {};

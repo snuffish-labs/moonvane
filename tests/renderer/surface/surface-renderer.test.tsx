@@ -863,6 +863,37 @@ describe("SurfaceRenderer", () => {
     expect(screen.getByText("No checks")).toBeTruthy();
   });
 
+  it("sets what a button in a list names on its own row, in $ui and in the reply", () => {
+    const onReply = vi.fn();
+    render(
+      <SurfaceRenderer
+        dsl={`surface "s" title="Steps" wait=true {
+          state { from="none" }
+          each in=$data.steps {
+            button label=$item.name on-click=set($ui.step, $item.id)
+            button label="Start" on-click=set($ui.from, $ui.step)
+            button label="Owner" on-click=set($ui.owner, $data.owners.0)
+          }
+          when "$ui.step == 'ship'" { text "Shipping it" }
+        }`}
+        data={{
+          steps: [
+            { id: "build", name: "Build" },
+            { id: "ship", name: "Ship" },
+          ],
+          owners: ["core"],
+        }}
+        onReply={onReply}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ship" }));
+    expect(screen.getByText("Shipping it")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Start" })[1]!);
+    fireEvent.click(screen.getAllByRole("button", { name: "Owner" })[1]!);
+    fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+    expect(onReply.mock.calls[0]![0].ui).toEqual({ step: "ship", from: "ship", owner: "core" });
+  });
+
   it("renders sortable and filterable table bound to $data and $ui", () => {
     const dsl = `
       surface "bench" title="Benchmarks" slot=stage wait=false {

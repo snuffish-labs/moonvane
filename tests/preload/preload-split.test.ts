@@ -133,6 +133,7 @@ const PRIVILEGED_TOP_KEYS = [
   "onWorkingSpinner",
   "onVimKeys",
   "errors",
+  "onDrawingEnded",
   "feedback",
 ] as const;
 

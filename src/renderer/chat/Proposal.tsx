@@ -7,6 +7,7 @@ import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { bridge } from "../bridge.js";
+import { clockTime } from "../clock.js";
 import { MODELS, MODES } from "../home/choices.js";
 import { isMac, modKey, windowKey } from "../keys.js";
 import { shortPath } from "../window/sessions.js";
@@ -54,11 +55,19 @@ function Terms({ card }: { card: ProposalCard }) {
   const own = useOwnModel(card.model === null);
   const mode = MODES.find((m) => m.value === card.mode)?.label ?? "Default";
   const model = card.model === null ? own : (MODELS.find((m) => m.value === card.model)?.label ?? card.model);
+  const held = [
+    ...(card.spentToday === undefined ? [] : [`the day ends, as $${card.spentToday} is spent today`]),
+    ...(card.waitsUntil === undefined ? [] : [`the 5-hour window resets at ${clockTime(card.waitsUntil, Date.now())}`]),
+  ];
   return (
     <p className="kd-card-note kd-proposal-terms">
       {card.sessions.length === 1 ? "It gets" : "Each gets"} a worktree of its own under{" "}
       <code className="kd-card-rule">{shortPath(card.folder)}</code>, in {mode} mode on {model ?? "your default model"},
       as you picked.
+      {card.atATime !== undefined &&
+        ` ${card.atATime === 1 ? "One session runs" : `${card.atATime} sessions run`} at a time. One without a free place waits in a queue.`}
+      {held.length > 0 &&
+        ` No new session starts until ${held.join(", and ")}, so ${card.sessions.length === 1 ? "it waits" : "they wait"} in a queue.`}
     </p>
   );
 }

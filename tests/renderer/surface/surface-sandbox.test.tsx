@@ -2,10 +2,20 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SurfaceRenderer } from "../../../src/renderer/surface/SurfaceRenderer.js";
+import type { MoonVaneBridge } from "../../../src/shared/ipc.js";
 
 const DARK = "(prefers-color-scheme: dark)";
 const queries = new Map<string, EventTarget & { matches: boolean }>();
+/** Main saying that a drawing ended. */
+let ends: Parameters<MoonVaneBridge["onDrawingEnded"]>[0] = () => {};
 beforeEach(() => {
+  const bridge: Pick<MoonVaneBridge, "onDrawingEnded"> = {
+    onDrawingEnded: (fn) => {
+      ends = fn;
+      return () => {};
+    },
+  };
+  vi.stubGlobal("moonvane", bridge);
   queries.clear();
   vi.stubGlobal("matchMedia", (query: string) => {
     const at = queries.get(query) ?? Object.assign(new EventTarget(), { matches: false });
@@ -60,6 +70,31 @@ describe("a drawing with code", () => {
     rerender(<SurfaceRenderer dsl={surface("<p>Bye</p>")} />);
     expect(frame()).not.toBe(first);
     expect(pageOf()).toContain("<p>Bye</p>");
+  });
+
+  it("lets the keyboard go when its page says Esc was pressed", () => {
+    render(<SurfaceRenderer dsl={surface("<p>Hi</p>")} />);
+    // jsdom keeps the focus on a frame that is blurred.
+    const blur = vi.spyOn(frame(), "blur");
+    says({ leave: true }, window);
+    expect(blur).not.toHaveBeenCalled();
+    says({ leave: true });
+    expect(blur).toHaveBeenCalledOnce();
+  });
+
+  it("says why it was ended, and starts again as a new one", () => {
+    render(<SurfaceRenderer dsl={surface("<p>Hi</p>")} />);
+    const { host } = new URL(frame().src);
+    act(() => ends("d-another", "busy"));
+    expect(frame()).not.toBeNull();
+    act(() => ends(host, "busy"));
+    expect(screen.queryByTitle("A simulation")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "MoonVane stopped this drawing: it kept the processor busy for 10 seconds.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(new URL(frame().src).host).not.toBe(host);
   });
 
   it("waits until Claude has written it", () => {

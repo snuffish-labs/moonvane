@@ -9,8 +9,8 @@ import { FileLinkContext } from "../../../src/renderer/chat/Markdown.js";
 import { outcomeOf } from "../../../src/renderer/chat/outcome.js";
 import {
   groupTurns,
+  leadLine,
   nowDoing,
-  proposalLine,
   type ToolCall,
   type ToolResults,
   type ToolStatus,
@@ -36,6 +36,7 @@ const said = (content: string): MessagePart => ({ type: "text", content });
 const claude = (id: string, parts: MessagePart[]): UIMessage => ({ id, role: "assistant", parts });
 const you = (id: string, content: string): UIMessage => ({ id, role: "user", parts: [said(content)] });
 
+const ASK_USER = "mcp__moonvane-coordinator__ask_user";
 const read = (id: string) => call(id, "Read", { file_path: `src/${id}.ts` });
 
 describe("toolDetail", () => {
@@ -323,10 +324,38 @@ describe("a coordinator's start_sessions", () => {
   it("makes the line above it the turn's title, and no other tool's", () => {
     const title = (tool: ToolCall) => {
       const [turn] = groupTurns([you("u", "Do both"), claude("a", [said(line), tool])]);
-      return turn && proposalLine(turn);
+      return turn && leadLine(turn);
     };
     expect(title(start())).toEqual({ key: "a:0", source: line });
+    expect(title(call("q", ASK_USER, {}))).toEqual({ key: "a:0", source: line });
     expect(title(read("x"))).toBeNull();
+  });
+});
+
+describe("a question of a coordinator's own", () => {
+  const lead = "#4215 and #4220 would conflict. Which gives way?\n\nBoth keep working until you answer.";
+  const answered = (content: string, state: "complete" | "error" = "complete"): MessagePart => ({
+    ...{ type: "tool-result", toolCallId: "q", content },
+    state,
+  });
+  const turnOf = (...rest: MessagePart[]) =>
+    turnParts([claude("a", [said(lead), call("q", ASK_USER, { header: "Manifest" }), ...rest])]);
+
+  it("is no step: what it wrote over it stays in the open, and then your answer does", () => {
+    expect(turnOf()).toMatchObject({ steps: [], shown: [{ kind: "text", text: lead }] });
+    const result = JSON.stringify({ answeredAt: 1, word: "0a1b2c3d", answer: 'The "upgrade" first' });
+    expect(turnOf(answered(result)).shown.at(-1)).toMatchObject({ answers: ['The "upgrade" first'] });
+  });
+
+  it("is a step when it was refused, and no answer", () => {
+    const { steps, shown } = turnOf(answered("You stopped the turn.", "error"));
+    expect(steps).toMatchObject([{ kind: "call" }]);
+    expect(shown.map((s) => s.kind)).toEqual(["text"]);
+  });
+
+  it("has its own words while it runs", () => {
+    expect(nowDoing({ ...call("q", ASK_USER, {}), state: "input-streaming" })).toBe("Writing a question");
+    expect(nowDoing(call("q", ASK_USER, {}))).toBe("Asking you");
   });
 });
 

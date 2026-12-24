@@ -12,7 +12,7 @@ layout types them, Option included (Swerty on a Mac types its punctuation with �
 
 | Mode | When | What keys do |
 | --- | --- | --- |
-| INSERT | Focus is in a text field | Type. Single letters never act. |
+| INSERT | Focus is in a text field, or in a [drawing with code](dsl-surfaces.md#drawings-with-code) | Type. Single letters never act, and in a drawing no other key of the window's does either, until Esc. |
 | NORMAL | Focus is anywhere else | Single keys act, as the tables below say. |
 | VISUAL | Code is selected in a review | Single keys act, and C and ↵ comment on the selection. Esc lets it go. |
 | SPACE | After the leader key | The next key does what the panel says; after W (and W M) the panel shows the pane keys and waits for one more. The panel shows after a pause (400 ms by default). Esc, any other key, a click outside or another app closes it. |
@@ -128,6 +128,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | R | Start a session that stopped again |
 | ↵ | Reply to the session that asks, or open the one that stopped or whose message you took back, under a coordinator's turn |
 | ⇧R | Make a standing rule of a session's question, under a coordinator's turn |
+| ⇧L | Raise the share of the 5-hour window for today, under a coordinator's turn |
 | U | Take back what a coordinator decided last without you |
 | A | Add a standing rule, on a coordinator's Rules |
 | ⌘↵ | Open Landing, once all of a coordinator's sessions are done |

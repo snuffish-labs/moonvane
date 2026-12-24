@@ -5,7 +5,7 @@ import type { ProposalCard, SubagentInfo } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ChatColumn } from "../../../src/renderer/chat/ChatColumn.js";
+import { ChatColumn, type WatchWaits } from "../../../src/renderer/chat/ChatColumn.js";
 import { mountSessionView } from "../../../src/renderer/session/mount-session-view.js";
 import { SessionClient, type SessionSocket } from "../../../src/renderer/session/session-client.js";
 import { dispatchSurfaceCommand } from "../../../src/renderer/session/surface-commands.js";
@@ -22,6 +22,12 @@ const empty = {
   onReview: () => undefined,
   onContinue: async () => undefined,
 };
+/** Has Needs you hold your answers to these cards. */
+let hold: (held: ReadonlySet<string>) => void = () => undefined;
+const watchWaits: WatchWaits = (fn) => {
+  hold = (held) => fn(new Map(), held);
+  return () => undefined;
+};
 const chat: ChatSlot = (props) => (
   <ChatColumn
     {...props}
@@ -32,7 +38,7 @@ const chat: ChatSlot = (props) => (
     askPhase={() => Promise.reject(new Error("This session has no handoff"))}
     watchPhases={() => () => undefined}
     follow={{ watch: () => () => undefined, link: vi.fn(), move: vi.fn(), answer: vi.fn() }}
-    watchWaits={() => () => undefined}
+    watchWaits={watchWaits}
     onWriteHandoff={() => undefined}
     onReviewPlan={() => undefined}
     onItsOwn={false}
@@ -191,6 +197,43 @@ describe("the mounted session view's message box", () => {
     expect(screen.queryByRole("region", { name: "Start 1 session?" })).toBeNull();
     act(() => hub.onAgentChunk({ type: "RUN_FINISHED", threadId: "t", runId: "r" } as never));
     expect(sent.at(-1)).toEqual({ type: "send", text: "Make it two" });
+  });
+
+  it("stops a question of a coordinator's own with what you write instead, but not one of Claude's", async () => {
+    const { hub, sent } = await mount();
+    const question = { question: "Which first?", header: "Manifest", multiSelect: false, options: [] };
+    const opts = { signal: new AbortController().signal, toolUseID: "t", requestId: "r" };
+    act(() => hub.setBusy(true));
+    act(() => void hub.cards.canUseTool("AskUserQuestion", { questions: [question] }, opts));
+    await screen.findByRole("group", { name: "Which first?" });
+    await act(async () => send("Neither"));
+    expect(sent).not.toContainEqual({ type: "interrupt" });
+    act(() => void hub.cards.cancelAll("Stopped"));
+    act(() => void hub.cards.ask(question));
+    await screen.findByText("The coordinator has a question");
+    // Your answer in Needs you is on its way, so it isn't stopped then.
+    act(() => hold(new Set(hub.cards.cards().map((c) => c.id))));
+    await act(async () => send("And the changelog"));
+    expect(sent).not.toContainEqual({ type: "interrupt" });
+    act(() => hold(new Set()));
+    await act(async () => send("Neither, stop #4215"));
+    expect(sent).toContainEqual({ type: "interrupt" });
+    expect(screen.queryByRole("group", { name: "Which first?" })).toBeNull();
+  });
+
+  it("stops a question of a coordinator's own with a note sent beside the box, but not once you answered it", async () => {
+    let beside: ChatSlotProps["sendBeside"] = () => {};
+    const { hub, sent } = await mount({}, undefined, (props) => {
+      beside = props.sendBeside;
+      return chat(props);
+    });
+    act(() => hub.setBusy(true));
+    act(() => void hub.cards.ask({ question: "Which first?", header: "Manifest", multiSelect: false, options: [] }));
+    await screen.findByText("The coordinator has a question");
+    await act(async () => beside("And the changelog", true));
+    expect(sent).not.toContainEqual({ type: "interrupt" });
+    await act(async () => beside("Neither"));
+    expect(sent).toContainEqual({ type: "interrupt" });
   });
 
   it("runs `! cmd` in the session's shell and clears the box", async () => {

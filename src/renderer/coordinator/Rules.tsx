@@ -15,6 +15,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import type { MoonVaneBridge } from "../../shared/ipc.js";
+import { type Limits, shareNow } from "../../shared/limits.js";
 import type { Rules, StandingRule, WordOfYours } from "../../shared/rules.js";
 import { Button } from "../../ui/components/Button.js";
 import { useSingleKey } from "../chat/answer-key.js";
@@ -73,8 +74,12 @@ function Words({ words, now }: { words: readonly WordOfYours[]; now: number }) {
       {words.length === 0 && (
         <Empty icon="message-square">None yet. A word you give in the conversation shows up here.</Empty>
       )}
-      {words.map(({ id, quote, saidAt, used, takenBack }) => (
-        <Row key={id} title={`“${quote}”`} subtitle={`from your message at ${clockTime(saidAt, now)}`}>
+      {words.map(({ id, quote, saidAt, used, takenBack, answer }) => (
+        <Row
+          key={id}
+          title={`“${quote}”`}
+          subtitle={`from your ${answer ? "answer" : "message"} at ${clockTime(saidAt, now)}`}
+        >
           {takenBack ? <Badge tone="warn">taken back</Badge> : <Badge>{usedWords(used, "not used yet")}</Badge>}
         </Row>
       ))}
@@ -330,6 +335,29 @@ function Itself({ coordinator }: { coordinator: SessionSnapshot }) {
   );
 }
 
+/** What MoonVane holds its sessions to. Settings changes it, so there is nothing to press here. */
+function Held({ limits }: { limits: Limits }) {
+  const raised = shareNow(limits) !== limits.share;
+  return (
+    <Card title="Limits" note="held by MoonVane, not by the coordinator">
+      <Row title="Sessions at a time">
+        <Badge>{limits.sessions}</Badge>
+      </Row>
+      <Row title="Turns per session">
+        <Badge>{limits.turns}</Badge>
+      </Row>
+      <Row title="Dollars per day">
+        <Badge>${limits.dollars}</Badge>
+      </Row>
+      <Row title="No new sessions past this share of the 5-hour window">
+        <Badge>
+          {shareNow(limits)}%{raised && " today"}
+        </Badge>
+      </Row>
+    </Card>
+  );
+}
+
 export function RulesPage(props: {
   /** The coordinator's session. */
   coordinator: SessionSnapshot;
@@ -338,9 +366,11 @@ export function RulesPage(props: {
   drafts: RuleDrafts;
   /** The key of the one the page opened at; undefined for none. */
   at: string | undefined;
+  /** Null until main says. */
+  limits: Limits | null;
   now: number;
 }) {
-  const { coordinator, source, drafts, at, now } = props;
+  const { coordinator, source, drafts, at, limits, now } = props;
   const { id, cwd } = coordinator.info;
   const { rules, unread } = useRules(source, id);
   if (!rules && unread === null) return null;
@@ -370,6 +400,7 @@ export function RulesPage(props: {
             <Row key={what} title={what} subtitle={note} />
           ))}
         </Card>
+        {limits && <Held limits={limits} />}
         <Itself coordinator={coordinator} />
       </div>
     </div>
