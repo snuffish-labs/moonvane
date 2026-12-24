@@ -1542,7 +1542,7 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **WH1.** A review goes out only as the person whose pull requests are shown
   ([#1490](https://github.com/snuffish-labs/moonvane/issues/1490)).
 
-- **WH2.** Every read of code by Claude keeps the same rules
+- ✓ **WH2.** Every read of code by Claude keeps the same rules
   ([#1491](https://github.com/snuffish-labs/moonvane/issues/1491)).
 
 - **WH3.** Comments you just saw don't come back as new

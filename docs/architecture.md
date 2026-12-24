@@ -1050,7 +1050,8 @@ that pull request's worktree: Read, Grep and Glob, no persisted session, no sett
 changed files, builds the `ReadOnlyRequest` (`first-read.ts`, `pull-ask.ts`), asks the host through core's `askHost`,
 and checks the structured output once. Main forks the read-only host in Electron's `utilityProcess`. Settings › Accounts
 can turn code reading off, or opt out a repository (`neverRead`), and then none of these run; the class reads those
-settings through `readSettings()` at each read, and drops the queued first reads when they change.
+settings through `readSettings()` before the checkout, after it and once Claude has answered, and drops the queued
+first reads when they change. An answer about a worktree that moved to another commit meanwhile isn't kept.
 
 - **First read.** After each sync, the class reads the pull requests waiting on you whose head has no read yet, one
   at a time, and removes the worktrees of pull requests no longer open. A read is a summary, chapters that hold every
