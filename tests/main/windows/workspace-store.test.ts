@@ -441,6 +441,25 @@ describe("WorkspaceStore", () => {
     expect(changes).toHaveLength(countBeforeError);
   });
 
+  it("puts each session a coordinator starts in its row, and leaves one you moved out where it is", async () => {
+    const { store, sessions, forked, file } = harness();
+    const coordinator = sessions.start("/work/a", null, null, null, null, null, null, { mode: null, model: null });
+    forked[0]?.proc.ready();
+    const by = await coordinator;
+    void sessions.start("/work/b", null);
+    void sessions.startFor(by, "/trees/dates", "Dates", "Fix the dates.");
+    void sessions.startFor(by, "/trees/export", "Export", "Add an export.");
+    expect(draw(store.list())).toEqual(["[1* 3 4] @1", "[2*] @2"]);
+    store.move("3", "own");
+    void sessions.startFor(by, "/trees/deps", "Upgrade", "Upgrade them.");
+    expect(draw(store.list())).toEqual(["[1* 4 5] @1", "[2*] @2", "[3*] @3"]);
+    await store.flushed();
+
+    const next = harness(file);
+    await next.store.restore(next.sessions, { dir: null, baseDir: "/" });
+    expect(draw(next.store.list())).toEqual(["[1* 4 5] @1", "[2*] @2", "[3*] @3"]);
+  });
+
   it("freezes persistence on freezeForQuit so stopAll leaves the last open sessions and layout intact on disk", async () => {
     const { file, store, sessions, forked } = harness();
     const started = ["/work/a", "/work/b"].map((cwd) => sessions.start(cwd, null));
