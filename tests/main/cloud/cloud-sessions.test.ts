@@ -26,7 +26,7 @@ function store(file = join(dir, "cloud-sessions.json")) {
 }
 
 /** A saved session as its row before GitHub was read this launch. */
-const unread = (s: CloudSession): CloudRow => ({ ...s, readAt: null, failed: null });
+const unread = (s: CloudSession): CloudRow => ({ ...s, readAt: null, failed: null, unread: null });
 
 describe("a cloud session's branch", () => {
   it("makes a branch under claude/ from the task's first words, which no other row has", () => {
@@ -49,7 +49,7 @@ describe("the saved cloud sessions", () => {
     const one = await first.sessions.add(start, ` ${TASK} `, []);
     expect(one).toEqual({
       ...{ id: "cloud-1", name: "Add a CSV export to the report list.", task: TASK },
-      ...{ ...start, branch: "claude/add-a-csv-export-to", openedAt: 1_001, pushed: null },
+      ...{ ...start, branch: "claude/add-a-csv-export-to", openedAt: 1_001, pushed: null, pull: null },
     });
     // A long first line is cut to a title's length.
     const long = await first.sessions.add(
@@ -77,25 +77,36 @@ describe("the saved cloud sessions", () => {
   it("keeps what GitHub had of a row's branch across a launch, and how this launch's reads went", async () => {
     const { sessions, onChange, file } = store();
     const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK);
-    await sessions.saw(one.id, null);
-    expect(sessions.list()).toEqual([{ ...one, readAt: 1_001, failed: null }]);
+    const read = { readAt: 1_001, failed: null, unread: null };
+    await sessions.saw(one.id, { pushed: null, pull: { pull: null } });
+    expect(sessions.list()).toEqual([{ ...one, ...read }]);
 
-    const pushed = { sha: "3f9c2a1", commits: 2, subject: "Add the CSV writer", at: 900 };
-    await sessions.saw(one.id, pushed);
+    const ahead = { commits: 2, added: 111, removed: 9 };
+    const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead };
+    await sessions.saw(one.id, { pushed, pull: { pull: null } });
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [{ ...one, pushed }] });
     sessions.failed(one.id, "git ls-remote failed");
-    expect(onChange).toHaveBeenLastCalledWith([{ ...one, pushed, readAt: 1_001, failed: "git ls-remote failed" }]);
+    expect(onChange).toHaveBeenLastCalledWith([{ ...one, pushed, ...read, failed: "git ls-remote failed" }]);
     // A read that succeeds takes the failure off, also when it has nothing new.
-    await sessions.saw(one.id, pushed);
-    expect(onChange).toHaveBeenLastCalledWith([{ ...one, pushed, readAt: 1_001, failed: null }]);
+    await sessions.saw(one.id, { pushed, pull: { pull: null } });
+    expect(onChange).toHaveBeenLastCalledWith([{ ...one, pushed, ...read }]);
+
+    // Its pull request is saved with what Claude said there, and stays when gh can't read it any more.
+    const said = { what: "asks" as const, text: "Include archived reports?", at: 950 };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said };
+    await sessions.saw(one.id, { pushed, pull: { pull } });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [{ ...one, pushed, pull }] });
+    const missing = { kind: "missing" as const, why: "gh: command not found" };
+    await sessions.saw(one.id, { pushed, pull: { unread: missing } });
+    expect(onChange).toHaveBeenLastCalledWith([{ ...one, pushed, pull, ...read, unread: missing }]);
 
     const next = store();
     await next.sessions.read();
-    expect(next.sessions.list()).toEqual([unread({ ...one, pushed })]);
+    expect(next.sessions.list()).toEqual([unread({ ...one, pushed, pull })]);
 
     // A row removed while GitHub was read gets nothing.
     await sessions.remove(one.id);
-    await sessions.saw(one.id, pushed);
+    await sessions.saw(one.id, { pushed, pull: { pull } });
     sessions.failed(one.id, "git ls-remote failed");
     expect(sessions.list()).toEqual([]);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [] });
@@ -132,6 +143,9 @@ describe("the saved cloud sessions", () => {
     const saved = { ...whole, branch: "claude/a", from: null, openedAt: 1, pushed: { sha: "3f9c2a1" } };
     writeFileSync(file, JSON.stringify({ sessions: [saved] }));
     await expect(sessions.read()).rejects.toThrow("What a cloud session pushed needs a commit");
+    const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead: null };
+    writeFileSync(file, JSON.stringify({ sessions: [{ ...saved, pushed, pull: { number: 482 } }] }));
+    await expect(sessions.read()).rejects.toThrow("A cloud session's pull request needs its number");
     writeFileSync(file, "[]");
     await expect(sessions.read()).rejects.toThrow(`${file}: expected { "sessions": [...] }`);
   });

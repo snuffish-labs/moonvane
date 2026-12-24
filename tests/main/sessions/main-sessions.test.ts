@@ -670,7 +670,7 @@ describe("serveSessions IPC handlers", () => {
       {
         ...{ ...row, repository: "acme/shop-web", folder: h.repoA },
         ...{ branch: "claude/add-a-csv-export-tests", from: null, openedAt: 1_000 },
-        ...{ pushed: null, readAt: null, failed: null },
+        ...{ pushed: null, pull: null, readAt: null, failed: null, unread: null },
       },
     ]);
     // GitHub is read from the first row on, and when the window asks.

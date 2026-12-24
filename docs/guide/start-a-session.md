@@ -63,6 +63,12 @@ commit. MoonVane reads this from GitHub every minute, with git in the folder you
 the session is working now. After an hour without a push the row says when the last one was. A row that says **Can't
 read GitHub** has git's reason in its view, with **Check again**.
 
+The task asked Claude to comment on its pull request before it waits for you and when it is done. MoonVane reads those
+comments with GitHub's CLI, `gh`, and your sign-in there. The row then says **Asks you**, with the waiting ring, or
+**Done** with the pull request's number and what was pushed. It goes back to **Pushed** when a push comes after the
+comment. Only comments by whoever opened the pull request count. Without `gh` the row stops at Pushed:
+[a cloud session's row says gh is missing](when-something-goes-wrong.md#a-cloud-sessions-row-says-gh-is-missing).
+
 In a folder that isn't a git repository, or whose `origin` isn't on GitHub, **Run in cloud** can't be picked, and its
 row in the menu says why.
 A `!` command and pasted images don't go to a cloud session; MoonVane says so and keeps what you wrote.

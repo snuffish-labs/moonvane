@@ -98,7 +98,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Feedback.** `src/main/feedback/feedback.ts`, `src/main/feedback/feedback-issue.ts`, `src/renderer/feedback`. Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback)
 
-- **Cloud sessions.** `src/main/cloud/cloud-start.ts`, `src/main/cloud/cloud-sessions.ts`, `src/main/cloud/cloud-watch.ts`. What Run in cloud needs of a folder, the link that opens claude.ai with a task, the rows of the sessions opened there, and what GitHub has of their branches. [The window](#the-window)
+- **Cloud sessions.** `src/main/cloud/cloud-start.ts`, `src/main/cloud/cloud-sessions.ts`, `src/main/cloud/cloud-watch.ts`, `src/main/cloud/cloud-pull.ts`. What Run in cloud needs of a folder, the link that opens claude.ai with a task, the rows of the sessions opened there, and what GitHub has of their branches and pull requests. [The window](#the-window)
 
 - **App IPC.** `src/main/pulls/main-pulls.ts` (`servePulls`, `serveDevOps`, `serveClaudeAccount`, `serveUsage`, `serveErrors`, `serveFeedback`, `serveNeedsYou`, `serveSettings`). Main-process IPC handlers and edge payload checks for pull requests, Azure DevOps and Claude accounts, usage, error banners, feedback, Needs you and Settings. [Azure DevOps](#azure-devops)
 
@@ -773,6 +773,17 @@ had in the row, so the next launch shows it before GitHub answers, and keeps bes
 last answered and why the last read failed. A branch that is gone from GitHub keeps what it had. The row says
 **Pushed** with its commits and how long ago, after an hour the time of the last push instead, and **Can't read
 GitHub** while a read fails; the view then has git's own words.
+
+**What a cloud session says.** Once the branch is pushed, the same read asks for its pull request: `readPull` in
+`src/main/cloud/cloud-pull.ts` runs `gh pr view <branch> --repo <owner/name> --json …` with the sign-in the CLI has,
+as feedback does ([decision 0014](decisions/0014-feedback-goes-to-a-folder-and-an-issue.md)); MoonVane keeps no token.
+The brief's two first lines, `MoonVane: asks you` and `MoonVane: done`, are constants of that module, so the task
+that asks for them and `saidIn` that reads them can't drift apart. Only the newest comment of the pull request's
+author counts: on a public repository anyone can comment, and Claude writes as whoever opened the pull request. The
+row saves the pull request with what that comment says. The window shows **Asks you** or **Done** for as long as the
+comment is newer than the branch's newest commit (`cloudSaid` in `src/renderer/window/sessions.ts`), since a push
+after it means the work went on. Where `gh` is missing, isn't signed in or fails, the row keeps the pull request it
+had, stops at Pushed and says which, and the view has the CLI's words with Check again.
 
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
 `VC_CLAUDE`, `~/.local/bin/claude`, then `PATH`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.

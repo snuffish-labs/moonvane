@@ -7,6 +7,7 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { CloudRow } from "../../src/main/cloud/cloud-sessions.js";
 import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import type { PastPlan } from "../../src/main/plans/plans.js";
@@ -1393,7 +1394,8 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
   ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
-  ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3), "CL-open": clockAt(9, 16) },
+  ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
+  ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16) },
   ...{ "CO-back": REOPENED_AT },
   ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
 };
@@ -1419,6 +1421,29 @@ async function askedYou(p: Page): Promise<void> {
 }
 
 /** The folder home reads on the CL boards, before what it says of the cloud. */
+/** A cloud session's row on the boards CL-*: opened from shop-web, on the branch `claude/<slug>`. */
+function cloudRow(slug: string, name: string, openedAt: number, rest: Partial<CloudRow> = {}): CloudRow {
+  return {
+    ...{ id: `cloud-${slug}`, name, repository: "acme/shop-web", folder: "/Users/me/code/shop-web" },
+    task: slug === "csv" ? "Add a CSV export to the report list. Follow the PDF export and add tests." : `${name}.`,
+    ...{ branch: `claude/${slug === "csv" ? "csv-export" : slug}`, from: "main", openedAt },
+    ...{ pushed: null, pull: null, readAt: clockAt(9, 2), failed: null, unread: null },
+    ...rest,
+  };
+}
+const pushedAt = (at: number, commits: number, lines = { added: 40, removed: 6 }) => ({
+  ...{ sha: "3f9c2a1", subject: "Its newest commit", at },
+  ahead: { commits, ...lines },
+});
+const cloudPull = (number: number) => ({
+  ...{ number, url: `https://github.com/acme/shop-web/pull/${number}`, draft: true, said: null },
+});
+const csvPushed = { ...pushedAt(clockAt(9, 14), 2), subject: "Export the report list as CSV" };
+const linterDone = cloudRow("eslint-10", "Upgrade the linter", clockAt(7, 5), {
+  pushed: pushedAt(clockAt(7, 50), 4, { added: 212, removed: 20 }),
+  pull: { ...cloudPull(479), said: { what: "done", text: "ESLint 10 is in, and lint passes.", at: clockAt(7, 52) } },
+});
+
 const cloudFolder = beforeCoordinator.folder ?? { branch: "main", uncommitted: 0, files: [], earlier: 0, last: null };
 
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
@@ -1491,35 +1516,24 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   },
   {
     board: "CL-rows",
-    keys: ["Meta+1"],
+    keys: [],
     open: async (p) => {
+      // Not ⌘1: the session that asks you stands first.
+      await p.getByRole("button", { name: /^CSV export for reports/ }).click();
       await p.getByRole("heading", { name: "Nothing on GitHub yet." }).waitFor();
       await p.mouse.move(0, 0);
     },
     data: {
       ...beforeCoordinator,
       cloud: [
-        {
-          ...{ id: "cloud-csv", name: "CSV export for reports", repository: "acme/shop-web" },
-          folder: "/Users/me/code/shop-web",
-          task: "Add a CSV export to the report list. Follow the PDF export and add tests.",
-          ...{ branch: "claude/csv-export", from: "main", openedAt: clockAt(9, 2) },
-          ...{ pushed: null, readAt: clockAt(9, 2), failed: null },
-        },
-        {
-          ...{ id: "cloud-texts", name: "Translate the error texts", repository: "acme/shop-web" },
-          ...{ folder: "/Users/me/code/shop-web", task: "Translate the error texts." },
-          ...{ branch: "claude/error-texts", from: "main", openedAt: clockAt(8, 30) },
-          pushed: { sha: "3f9c2a1", commits: 2, subject: "Translate the checkout errors", at: clockAt(8, 51) },
-          ...{ readAt: clockAt(9, 2), failed: null },
-        },
-        {
-          ...{ id: "cloud-index", name: "Rebuild the search index", repository: "acme/shop-web" },
-          ...{ folder: "/Users/me/code/shop-web", task: "Rebuild the search index." },
-          ...{ branch: "claude/search-index", from: "main", openedAt: clockAt(6, 10) },
-          pushed: { sha: "b71e04d", commits: 5, subject: "Index the archive", at: clockAt(6, 40) },
-          ...{ readAt: clockAt(9, 2), failed: null },
-        },
+        cloudRow("csv", "CSV export for reports", clockAt(9, 2)),
+        cloudRow("flaky-checkout", "Flaky checkout test", clockAt(8, 20), {
+          pushed: pushedAt(clockAt(8, 50), 3),
+          pull: { ...cloudPull(480), said: { what: "asks", text: "Retry the payment step?", at: clockAt(8, 57) } },
+        }),
+        cloudRow("error-texts", "Translate the error texts", clockAt(8, 30), { pushed: pushedAt(clockAt(8, 51), 2) }),
+        cloudRow("search-index", "Rebuild the search index", clockAt(6, 10), { pushed: pushedAt(clockAt(6, 40), 5) }),
+        linterDone,
       ],
     },
   },
@@ -1532,15 +1546,24 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
     data: {
       ...beforeCoordinator,
+      cloud: [cloudRow("csv", "CSV export for reports", clockAt(9, 2), { pushed: csvPushed, readAt: clockAt(9, 16) })],
+    },
+  },
+  {
+    board: "CL-no-gh",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "MoonVane can’t read the pull request." }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: {
+      ...beforeCoordinator,
       cloud: [
-        {
-          ...{ id: "cloud-csv", name: "CSV export for reports", repository: "acme/shop-web" },
-          folder: "/Users/me/code/shop-web",
-          task: "Add a CSV export to the report list. Follow the PDF export and add tests.",
-          ...{ branch: "claude/csv-export", from: "main", openedAt: clockAt(9, 2) },
-          pushed: { sha: "b71e04d", commits: 2, subject: "Export the report list as CSV", at: clockAt(9, 14) },
-          ...{ readAt: clockAt(9, 16), failed: null },
-        },
+        cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
+          ...{ pushed: csvPushed, readAt: clockAt(9, 16) },
+          unread: { kind: "missing", why: "gh: command not found" },
+        }),
+        linterDone,
       ],
     },
   },

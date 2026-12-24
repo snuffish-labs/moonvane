@@ -3,17 +3,21 @@
 // import, so tests run against real temp folders.
 
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
+import { ASKS_LINE, DONE_LINE, type Pull, type PullRead, type Unread } from "./cloud-pull.js";
 import { cloudLink } from "./cloud-start.js";
 
-/** What GitHub has of a session's branch: its newest commit, and how many the start branch doesn't have. */
+/** What GitHub has of a session's branch: its newest commit, and what the start branch doesn't have. */
 export type Pushed = {
   sha: string;
-  /** Null where the clone didn't know the branch it started from. */
-  commits: number | null;
   /** The newest commit's first line, and when it was made. */
   subject: string;
   at: number;
+  /** Its commits, and the lines they add and remove; null where the clone didn't know the branch it started from. */
+  ahead: { commits: number; added: number; removed: number } | null;
 };
+
+/** What reading GitHub for a session found: its branch, and its pull request or why that couldn't be read. */
+export type Seen = { pushed: Pushed | null; pull: PullRead };
 
 /** One cloud session's row: what MoonVane filled in on claude.ai, and where its work shows on GitHub. */
 export type CloudSession = {
@@ -33,6 +37,8 @@ export type CloudSession = {
   openedAt: number;
   /** What its branch had when GitHub was last read; null before Claude's first push. */
   pushed: Pushed | null;
+  /** Its pull request as last read; null before there is one. */
+  pull: Pull | null;
 };
 
 /** A row as the window gets it: the saved session, and how reading GitHub went since launch. */
@@ -41,6 +47,8 @@ export type CloudRow = CloudSession & {
   readAt: number | null;
   /** Why the last read failed, in git's words; null when it didn't. */
   failed: string | null;
+  /** Why the pull request couldn't be read, which leaves the row at what its branch has; null when it could. */
+  unread: Unread | null;
 };
 
 const NAME_MAX = 70;
@@ -82,8 +90,8 @@ function cloudTask(session: Pick<CloudSession, "name" | "task" | "branch">): str
     "How to report. I follow this session from its pull request on GitHub, not from this chat.",
     `1. Work on the branch ${session.branch}. Push your first commit to it early.`,
     `2. With the first push, open a draft pull request from that branch, titled "${session.name}".`,
-    '3. Before you stop to ask me anything or wait for me, first comment on the pull request. Start the comment with the line "MoonVane: asks you", then the question.',
-    '4. When the work is done, comment on the pull request. Start the comment with the line "MoonVane: done", then one sentence on the result.',
+    `3. Before you stop to ask me anything or wait for me, first comment on the pull request. Start the comment with the line "${ASKS_LINE}", then the question.`,
+    `4. When the work is done, comment on the pull request. Start the comment with the line "${DONE_LINE}", then one sentence on the result.`,
     "5. If the repository is public, keep private details out of the pull request and its comments.",
   ].join("\n");
 }
@@ -94,19 +102,29 @@ export const cloudSessionLink = (session: CloudSession) => cloudLink(session.rep
 function pushedOf(v: unknown): Pushed | null {
   // A row saved before its first push, or by a MoonVane that didn't read the branch yet.
   if (v === undefined || v === null) return null;
-  const { sha, commits, subject, at } = isObject(v) ? v : {};
-  if (
-    typeof sha !== "string" ||
-    (commits !== null && typeof commits !== "number") ||
-    typeof subject !== "string" ||
-    typeof at !== "number"
-  )
-    throw new Error("What a cloud session pushed needs a commit, how many, its first line and when");
-  return { sha, commits, subject, at };
+  const { sha, subject, at, ahead } = isObject(v) ? v : {};
+  const { commits, added, removed } = isObject(ahead) ? ahead : {};
+  const counted = typeof commits === "number" && typeof added === "number" && typeof removed === "number";
+  if (typeof sha !== "string" || typeof subject !== "string" || typeof at !== "number" || (ahead !== null && !counted))
+    throw new Error("What a cloud session pushed needs a commit, its first line, when and what is new in it");
+  return { sha, subject, at, ahead: typeof commits === "number" && counted ? { commits, added, removed } : null };
+}
+
+function pullOf(v: unknown): Pull | null {
+  // A row saved before its pull request was opened, or by a MoonVane that didn't read it yet.
+  if (v === undefined || v === null) return null;
+  const { number, url, draft, said } = isObject(v) ? v : {};
+  const { what, text, at } = isObject(said) ? said : {};
+  const says = (what === "asks" || what === "done") && typeof text === "string" && typeof at === "number";
+  if (typeof number !== "number" || typeof url !== "string" || typeof draft !== "boolean" || (said !== null && !says))
+    throw new Error(
+      "A cloud session's pull request needs its number, its address, whether it is a draft and what it says",
+    );
+  return { number, url, draft, said: says ? { what, text, at } : null };
 }
 
 function sessionOf(v: unknown): CloudSession {
-  const { id, name, task, repository, folder, branch, from, openedAt, pushed } = isObject(v) ? v : {};
+  const { id, name, task, repository, folder, branch, from, openedAt, pushed, pull } = isObject(v) ? v : {};
   if (
     typeof id !== "string" ||
     typeof name !== "string" ||
@@ -120,7 +138,11 @@ function sessionOf(v: unknown): CloudSession {
     throw new Error(
       "A cloud session needs an id, a name, a task, a repository, a folder, a branch, where it started and when",
     );
-  return { id, name, task, repository, folder, branch, from, openedAt, pushed: pushedOf(pushed) };
+  return {
+    ...{ id, name, task, repository, folder, branch, from, openedAt },
+    pushed: pushedOf(pushed),
+    pull: pullOf(pull),
+  };
 }
 
 export type CloudSessionsDeps = {
@@ -135,7 +157,7 @@ export type CloudSessionsDeps = {
 export class CloudSessions {
   private sessions: CloudSession[] = [];
   // Not saved: a read is of this launch.
-  private reads = new Map<string, Pick<CloudRow, "readAt" | "failed">>();
+  private reads = new Map<string, Pick<CloudRow, "readAt" | "failed" | "unread">>();
   private last: Promise<unknown> = Promise.resolve();
   /** Why the file couldn't be read: nothing is saved over rows that aren't shown. */
   private unread: string | null = null;
@@ -160,7 +182,8 @@ export class CloudSessions {
 
   /** Newest first. */
   list(): CloudRow[] {
-    return this.sessions.map((s) => ({ ...s, ...(this.reads.get(s.id) ?? { readAt: null, failed: null }) }));
+    const unread = { readAt: null, failed: null, unread: null };
+    return this.sessions.map((s) => ({ ...s, ...(this.reads.get(s.id) ?? unread) }));
   }
 
   get(id: string): CloudSession {
@@ -183,28 +206,32 @@ export class CloudSessions {
       const branch = cloudBranch(task, [...rows, ...pushed]);
       const session = {
         ...{ id: this.deps.newId(), name: cloudName(task), task: task.trim() },
-        ...{ ...start, branch, openedAt: this.deps.now(), pushed: null },
+        ...{ ...start, branch, openedAt: this.deps.now(), pushed: null, pull: null },
       };
       await this.save([session, ...this.sessions]);
       return session;
     });
   }
 
-  /** GitHub was read for a row, and its branch has `pushed`. Saved when that is news; a row removed meanwhile is left. */
-  saw(id: string, pushed: Pushed | null): Promise<void> {
+  /** GitHub was read for a row. Saved when it has news; a pull request that couldn't be read stays as it was. */
+  saw(id: string, seen: Seen): Promise<void> {
     return this.change(async () => {
       const session = this.sessions.find((s) => s.id === id);
+      // Removed while GitHub was read.
       if (!session) return;
-      if (pushed?.sha !== session.pushed?.sha)
-        await this.save(this.sessions.map((s) => (s.id === id ? { ...s, pushed } : s)));
-      this.reads.set(id, { readAt: this.deps.now(), failed: null });
+      const pull = "pull" in seen.pull ? seen.pull.pull : session.pull;
+      const news = seen.pushed?.sha !== session.pushed?.sha || JSON.stringify(pull) !== JSON.stringify(session.pull);
+      if (news) await this.save(this.sessions.map((s) => (s.id === id ? { ...s, pushed: seen.pushed, pull } : s)));
+      const unread = "unread" in seen.pull ? seen.pull.unread : null;
+      this.reads.set(id, { readAt: this.deps.now(), failed: null, unread });
     });
   }
 
   /** GitHub couldn't be read for a row, which says so until a read succeeds. */
   failed(id: string, why: string): void {
     if (!this.sessions.some((s) => s.id === id)) return;
-    this.reads.set(id, { readAt: this.reads.get(id)?.readAt ?? null, failed: why });
+    const last = this.reads.get(id);
+    this.reads.set(id, { readAt: last?.readAt ?? null, failed: why, unread: last?.unread ?? null });
     this.deps.onChange(this.list());
   }
 

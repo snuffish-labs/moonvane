@@ -1580,7 +1580,7 @@ describe("a cloud session", () => {
   const csv: CloudRow = {
     ...{ id: "cloud-csv", name: "CSV export for reports", task: "Add a CSV export.\nFollow the PDF export." },
     ...{ repository: "acme/shop-web", folder: "/work/shop-web", branch: "claude/csv-export", from: "main" },
-    ...{ openedAt: Date.now() - 90_000, pushed: null, readAt: null, failed: null },
+    ...{ openedAt: Date.now() - 90_000, pushed: null, pull: null, readAt: null, failed: null, unread: null },
   };
   /** Main's cloud sessions, which the test changes as main would. */
   function cloud(saved: CloudRow[]) {
@@ -1647,11 +1647,12 @@ describe("a cloud session", () => {
 
   it("says what its branch has on GitHub, and since when once that is a while ago", async () => {
     const minutes = (n: number) => Date.now() - n * 60_000;
-    const pushed = { sha: "3f9c2a1", commits: 2, subject: "Export the report list as CSV", at: minutes(12) };
+    const ahead = { commits: 2, added: 111, removed: 9 };
+    const pushed = { sha: "3f9c2a1", subject: "Export the report list as CSV", at: minutes(12), ahead };
     const quiet = { ...csv, id: "cloud-old", name: "Rebuild the search index" };
     const main = cloud([
       { ...csv, pushed, readAt: minutes(1) },
-      { ...quiet, pushed: { ...pushed, commits: 1, at: minutes(150) } },
+      { ...quiet, pushed: { ...pushed, at: minutes(150) } },
     ]);
     await open({ sessions: two }, { cloud: main });
     expect(row("CSV export for reports").textContent).toContain("Pushed · 2 commits · 12m");
@@ -1664,6 +1665,46 @@ describe("a cloud session", () => {
       screen.getByText(/^Read from GitHub at \d.*\. MoonVane can’t see whether it is working now\.$/),
     ).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Nothing on GitHub yet." })).toBeNull();
+  });
+
+  it("says Asks you and Done from what Claude wrote on its pull request, until a push comes after", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const ahead = { commits: 4, added: 212, removed: 20 };
+    const pushed = { sha: "3f9c2a1", subject: "Export the report list as CSV", at: minutes(12), ahead };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
+    const asks = { what: "asks" as const, text: "Include archived reports?", at: minutes(6) };
+    const done = { what: "done" as const, text: "The list exports as CSV.", at: minutes(3) };
+    const named = (id: string, name: string) => ({ ...csv, id, name, pushed });
+    const main = cloud([
+      { ...csv, pushed, pull: { ...pull, said: asks } },
+      { ...named("cloud-done", "Upgrade the linter"), pull: { ...pull, number: 479, draft: false, said: done } },
+      // It pushed after its question, so it went on.
+      { ...named("cloud-on", "Translate the error texts"), pull: { ...pull, said: { ...asks, at: minutes(20) } } },
+      {
+        ...named("cloud-no-gh", "Rebuild the search index"),
+        unread: { kind: "missing", why: "gh: command not found" },
+      },
+    ]);
+    await open({ sessions: two }, { cloud: main });
+    const asking = row("CSV export for reports");
+    expect(asking.textContent).toContain("Asks you · 6m");
+    expect(asking.querySelector('[data-state="waiting"]')).not.toBeNull();
+    const finished = row("Upgrade the linter");
+    expect(finished.textContent).toContain("Done · PR 479");
+    expect(finished.textContent).toContain("+212 −20 pushed · 4 commits");
+    expect(finished.querySelector('[data-state="done"]')).not.toBeNull();
+    expect(row("Translate the error texts").textContent).toContain("Pushed · 4 commits · 12m");
+    expect(row("Rebuild the search index").textContent).toContain("Pushed · gh is missing");
+
+    await act(async () => void fireEvent.click(row("Rebuild the search index")));
+    expect(screen.getByRole("heading", { name: "MoonVane can’t read the pull request." })).toBeTruthy();
+    expect(screen.getByText("gh: command not found")).toBeTruthy();
+    expect(screen.getByText(/Install GitHub’s CLI and sign in with gh auth login\.$/)).toBeTruthy();
+    await click("Check again");
+    expect(main.check).toHaveBeenCalledOnce();
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(screen.getByText("Asks you")).toBeTruthy();
+    expect(screen.getByText(/^On draft PR 482, at \d/)).toBeTruthy();
   });
 
   it("says on the row and in the view when GitHub couldn't be read, and reads it again when asked", async () => {

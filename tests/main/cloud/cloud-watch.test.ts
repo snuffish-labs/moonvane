@@ -3,8 +3,8 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CloudSession, Pushed } from "../../../src/main/cloud/cloud-sessions.js";
-import { CLOUD_WATCH_MS, CloudWatch, readPushed } from "../../../src/main/cloud/cloud-watch.js";
+import type { CloudSession, Seen } from "../../../src/main/cloud/cloud-sessions.js";
+import { CLOUD_WATCH_MS, CloudWatch, readGitHub, readPushed } from "../../../src/main/cloud/cloud-watch.js";
 
 let root: string;
 beforeEach(() => {
@@ -67,9 +67,10 @@ describe("readPushed", () => {
     const first = await readPushed(session);
     expect(first).toEqual({
       sha: git(cloud, "rev-parse", "HEAD"),
-      commits: 1,
       subject: "Add the CSV writer",
       at: 300_000,
+      // One line of a.txt replaced.
+      ahead: { commits: 1, added: 1, removed: 1 },
     });
     // The folder's own branch and files are as they were.
     expect(git(work, "log", "-1", "--format=%s")).toBe("First");
@@ -77,7 +78,7 @@ describe("readPushed", () => {
     commit(cloud, "Export the report list as CSV\n\nWith tests.", 400);
     git(cloud, "push", "-q", "origin", BRANCH);
     const second = await readPushed({ ...session, pushed: first });
-    expect(second).toMatchObject({ commits: 2, subject: "Export the report list as CSV", at: 400_000 });
+    expect(second).toMatchObject({ subject: "Export the report list as CSV", at: 400_000, ahead: { commits: 2 } });
     // Nothing new is the same news.
     expect(await readPushed({ ...session, pushed: second })).toBe(second);
   });
@@ -88,7 +89,7 @@ describe("readPushed", () => {
     commit(cloud, "Add the CSV writer", 300);
     git(cloud, "push", "-q", "origin", BRANCH);
     expect(await readPushed({ ...session, from: null })).toMatchObject({
-      commits: null,
+      ahead: null,
       subject: "Add the CSV writer",
     });
   });
@@ -110,15 +111,39 @@ describe("readPushed", () => {
   });
 });
 
+describe("readGitHub", () => {
+  it("asks gh for the pull request only once the branch is pushed", async () => {
+    const { cloud, session } = repositories();
+    const row = { ...session, id: "cloud-1", name: "CSV", task: "CSV", repository: "acme/shop-web", openedAt: 1 };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
+    const readPull = vi.fn(async () => ({ pull }));
+    expect(await readGitHub({ ...row, pull: null }, readPull)).toEqual({ pushed: null, pull: { pull: null } });
+    expect(readPull).not.toHaveBeenCalled();
+
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "Add the CSV writer", 300);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    expect(await readGitHub({ ...row, pull: null }, readPull)).toMatchObject({
+      pushed: { subject: "Add the CSV writer" },
+      pull: { pull },
+    });
+    expect(readPull).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ repository: "acme/shop-web" }));
+  });
+});
+
 describe("CloudWatch", () => {
   const session = (id: string): CloudSession => ({
     ...{ id, name: id, task: id, repository: "acme/shop-web", folder: "/work/shop-web" },
-    ...{ branch: `claude/${id}`, from: "main", openedAt: 1, pushed: null },
+    ...{ branch: `claude/${id}`, from: "main", openedAt: 1, pushed: null, pull: null },
   });
-  const news: Pushed = { sha: "3f9c2a1", commits: 2, subject: "Add the CSV writer", at: 300_000 };
+  const ahead = { commits: 2, added: 111, removed: 9 };
+  const news: Seen = {
+    pushed: { sha: "3f9c2a1", subject: "Add the CSV writer", at: 300_000, ahead },
+    pull: { pull: null },
+  };
 
   function watching(rows: CloudSession[]) {
-    const read = vi.fn(async (_: CloudSession): Promise<Pushed | null> => news);
+    const read = vi.fn(async (_: CloudSession): Promise<Seen> => news);
     const saw = vi.fn(async () => undefined);
     const failed = vi.fn();
     const watch = new CloudWatch({ sessions: () => rows, read, saw, failed });
@@ -161,12 +186,12 @@ describe("CloudWatch", () => {
 
   it("reads once more after the read under way, however often it was asked meanwhile", async () => {
     const { watch, read } = watching([session("a")]);
-    let answer: (pushed: Pushed | null) => void = () => undefined;
+    let answer: (seen: Seen) => void = () => undefined;
     read.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
     const first = watch.look();
     void watch.look();
     void watch.look();
-    answer(null);
+    answer(news);
     await first;
     expect(read).toHaveBeenCalledTimes(2);
   });

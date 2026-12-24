@@ -26,7 +26,7 @@ function assertFilingAllowed(): void {
 }
 
 /** `gh` from a Dock or Finder launch, which has no shell PATH: Homebrew's folders on Apple silicon and Intel. */
-const GH_PATHS = ["gh", "/opt/homebrew/bin/gh", "/usr/local/bin/gh"];
+export const GH_PATHS = ["gh", "/opt/homebrew/bin/gh", "/usr/local/bin/gh"];
 
 type Run = (file: string, args: string[]) => Promise<string>;
 

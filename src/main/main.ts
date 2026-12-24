@@ -86,7 +86,7 @@ import {
   staysInWindow,
 } from "./app/shell.js";
 import { CloudSessions } from "./cloud/cloud-sessions.js";
-import { CloudWatch, readPushed } from "./cloud/cloud-watch.js";
+import { CloudWatch, readGitHub } from "./cloud/cloud-watch.js";
 import { briefIn, Coordinators } from "./coordinator/coordinator.js";
 import { Landings } from "./coordinator/landing.js";
 import { landingPulls } from "./coordinator/landing-pulls.js";
@@ -376,8 +376,8 @@ const cloudSessions = new CloudSessions({
 /** Reads their branches on GitHub; a read that fails is on the row, in git's words. */
 const cloudWatch = new CloudWatch({
   sessions: () => cloudSessions.list(),
-  read: readPushed,
-  saw: (id, pushed) => cloudSessions.saw(id, pushed),
+  read: (session) => readGitHub(session),
+  saw: (id, seen) => cloudSessions.saw(id, seen),
   failed: (id, err) => cloudSessions.failed(id, err instanceof Error ? err.message : String(err)),
 });
 

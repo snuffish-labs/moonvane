@@ -1,15 +1,17 @@
 // The open cloud session (decision 1546, board CL-rows): where it runs, your task, and what GitHub shows of it. Its
 // conversation is on claude.ai, so the chat's column holds no message box.
 
+import type { Unread } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import { Button } from "../../ui/components/Button.js";
+import type { RingState } from "../../ui/components/StatusRing.js";
 import { TurnState } from "../chat/TurnState.js";
 import { clockTime } from "../clock.js";
 import "../chat/ended.css";
 import "../coordinator/under-turn.css";
 import "../coordinator/works-in.css";
 import "../session/surface-stage.css";
-import { counted } from "../window/sessions.js";
+import { cloudSaid, counted, pullName } from "../window/sessions.js";
 import "./cloud.css";
 
 const MINUTE = 60_000;
@@ -52,10 +54,40 @@ function NotRead({ why, onCheck }: { why: string; onCheck: () => void }) {
   );
 }
 
+const UNREAD_NEXT = {
+  missing: " Install GitHub’s CLI and sign in with gh auth login.",
+  "signed-out": " Sign in with gh auth login.",
+  failed: "",
+};
+
+/** Why the pull request couldn't be read (board CL-no-gh), and what that leaves the row without. */
+function PullNotRead({ unread, onCheck }: { unread: Unread; onCheck: () => void }) {
+  return (
+    <div className="kd-ended-error">
+      <h4 className="kd-ended-title">MoonVane can’t read the pull request.</h4>
+      <p className="kd-ended-text">{unread.why}</p>
+      <p>
+        So this row stops at Pushed, and can’t say when Claude asks you something or is done.
+        {UNREAD_NEXT[unread.kind]}
+      </p>
+      <Button variant="secondary" onClick={onCheck}>
+        Check again
+      </Button>
+    </div>
+  );
+}
+
+/** The band over what GitHub had: the branch that couldn't be read, else the pull request that couldn't. */
+function bandOf({ session, onCheck }: CloudViewProps) {
+  if (session.failed !== null) return <NotRead why={session.failed} onCheck={onCheck} />;
+  return session.unread && <PullNotRead unread={session.unread} onCheck={onCheck} />;
+}
+
 /** Claude's side of the turn: what GitHub has of the branch. */
-function OnGitHub({ session, now, onOpen, onRemove, onCheck }: CloudViewProps) {
-  const { pushed, failed, readAt } = session;
-  const band = failed !== null && <NotRead why={failed} onCheck={onCheck} />;
+function OnGitHub(props: CloudViewProps) {
+  const { session, now, onOpen, onRemove } = props;
+  const { pushed, readAt } = session;
+  const band = bandOf(props);
   if (pushed)
     return (
       <div className="kd-turn-claude">
@@ -102,14 +134,19 @@ function OnGitHub({ session, now, onOpen, onRemove, onCheck }: CloudViewProps) {
 }
 
 /** The state under your task: what GitHub last showed, and when. */
-function stateOf(session: CloudRow, now: number): { title: string; detail: string } {
-  const { pushed } = session;
-  if (!pushed) return { title: "Opened on claude.ai", detail: openedWords(session.openedAt, now) };
+function stateOf(session: CloudRow, now: number): { ring: RingState; title: string; detail: string } {
+  const { pushed, pull } = session;
+  if (!pushed) return { ring: "idle", title: "Opened on claude.ai", detail: openedWords(session.openedAt, now) };
+  const said = cloudSaid(session);
+  if (said && pull) {
+    const detail = `On ${pullName(pull)}, at ${clockTime(said.at, now)}`;
+    return said.what === "asks"
+      ? { ring: "waiting", title: "Asks you", detail }
+      : { ring: "done", title: "Done", detail };
+  }
   const newest = `the newest at ${clockTime(pushed.at, now)}`;
-  return {
-    title: "Pushed",
-    detail: pushed.commits === null ? `Its commits, ${newest}` : `${counted(pushed.commits, "commit")}, ${newest}`,
-  };
+  const detail = pushed.ahead ? `${counted(pushed.ahead.commits, "commit")}, ${newest}` : `Its commits, ${newest}`;
+  return { ring: "idle", title: "Pushed", detail };
 }
 
 export function CloudView(props: CloudViewProps) {
@@ -154,7 +191,7 @@ export function CloudView(props: CloudViewProps) {
                               </div>
                             </div>
                           </div>
-                          <TurnState ring="idle" {...stateOf(session, now)} />
+                          <TurnState {...stateOf(session, now)} />
                         </div>
                       </div>
                       <OnGitHub {...props} />
