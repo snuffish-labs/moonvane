@@ -1395,7 +1395,7 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
   ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
   ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
-  ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16) },
+  ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16), "CL-asks": clockAt(9, 20) },
   ...{ "CO-back": REOPENED_AT },
   ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
 };
@@ -1562,6 +1562,31 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
         cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
           ...{ pushed: csvPushed, readAt: clockAt(9, 16) },
           unread: { kind: "missing", why: "gh: command not found" },
+        }),
+        linterDone,
+      ],
+    },
+  },
+  {
+    board: "CL-asks",
+    keys: ["Meta+0"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Should the export include archived reports?" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: {
+      ...beforeCoordinator,
+      cloud: [
+        cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
+          pushed: { ...csvPushed, at: clockAt(9, 10) },
+          pull: {
+            ...cloudPull(482),
+            said: {
+              what: "asks",
+              text: "Should the export include archived reports?\n\nThey are 40% of the rows, and the PDF export leaves them out.",
+              at: clockAt(9, 14),
+            },
+          },
         }),
         linterDone,
       ],

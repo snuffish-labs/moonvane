@@ -65,7 +65,9 @@ read GitHub** has git's reason in its view, with **Check again**.
 
 The task asked Claude to comment on its pull request before it waits for you and when it is done. MoonVane reads those
 comments with GitHub's CLI, `gh`, and your sign-in there. The row then says **Asks you**, with the waiting ring, or
-**Done** with the pull request's number and what was pushed. It goes back to **Pushed** when a push comes after the
+**Done** with the pull request's number and what was pushed. One that asks you is also
+[a card in Needs you](answer-from-needs-you.md#questions-from-cloud-sessions). From then on **Open on claude.ai** opens
+claude.ai's list of sessions, not the task again. It goes back to **Pushed** when a push comes after the
 comment. Only comments by whoever opened the pull request count. Without `gh` the row stops at Pushed:
 [a cloud session's row says gh is missing](when-something-goes-wrong.md#a-cloud-sessions-row-says-gh-is-missing).
 

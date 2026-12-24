@@ -191,6 +191,7 @@ export function withEntries(data: BridgeData): BridgeData {
   entries.onCards(cardsOf(data.waiting), [], []);
   entries.onDiscussions(data.discussions ?? { state: "signed-out" }, []);
   entries.onBuilds(data.builds ?? { state: "signed-out" });
+  entries.onCloud(data.cloud ?? []);
   entries.onSessions(data.sessions);
   entries.onComments(data.comments ?? [], []);
   return { ...data, waiting: [...entries.list] };

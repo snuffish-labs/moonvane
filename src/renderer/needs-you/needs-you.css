@@ -281,3 +281,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A cloud session's question (board CL-asks): the rest of Claude's comment, and where the answer goes. */
+.kd-needs-cloud-more {
+  margin: 0;
+  color: var(--fg-2);
+  white-space: pre-wrap;
+}
+/* Set off from the comment over it and from the buttons under it. */
+.kd-needs-cloud-from {
+  max-width: none;
+  margin: var(--space-1) 0 var(--space-3);
+}
+.kd-needs-cloud-where {
+  align-self: center;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}

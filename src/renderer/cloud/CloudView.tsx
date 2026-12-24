@@ -3,6 +3,7 @@
 
 import type { Unread } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
+import { cloudSaid } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { TurnState } from "../chat/TurnState.js";
@@ -11,7 +12,7 @@ import "../chat/ended.css";
 import "../coordinator/under-turn.css";
 import "../coordinator/works-in.css";
 import "../session/surface-stage.css";
-import { cloudSaid, counted, pullName } from "../window/sessions.js";
+import { counted, pullName } from "../window/sessions.js";
 import "./cloud.css";
 
 const MINUTE = 60_000;

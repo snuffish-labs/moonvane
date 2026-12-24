@@ -31,6 +31,7 @@ import { modKey, typing } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 import { Asked } from "./Asked.js";
 import { BuildView, fixable, logUrl } from "./Build.js";
+import { CloudAskView } from "./Cloud.js";
 import { Earlier } from "./Earlier.js";
 import type { QueueAnswer } from "./outbox.js";
 import { Quiet } from "./Quiet.js";
@@ -186,6 +187,7 @@ function OpenAskBody({
 /** What an entry's way out of Needs you is called, and its key. */
 function wayOf(item: Counted): { label: string; keys: string } {
   if ("build" in item) return { label: "Open the log", keys: "O" };
+  if ("cloud" in item) return { label: "Open on claude.ai", keys: "↵" };
   if ("mention" in item) return { label: "Open the item", keys: "↵" };
   if ("push" in item) return { label: "Open the review", keys: "↵" };
   return { label: "comments" in item ? "Open the pull request" : "Show session", keys: "↵" };
@@ -211,6 +213,7 @@ function OpenBody(props: {
       <BuildView key={item.card.id} build={item.build} keys={!rest.covered} mac={rest.mac} onFix={onFix} skip={skip} />
     );
   if ("sessionId" in item) return <OpenAskBody item={item} skip={skip} {...rest} />;
+  if ("cloud" in item) return <CloudAskView ask={item.cloud} onOpen={() => goTo(item)} skip={skip} />;
   const said = { way: wayOf(item).label, onOpen: () => goTo(item), skip };
   if ("mention" in item) {
     const { title, comment } = item.mention;
@@ -235,6 +238,14 @@ const saidLegend = (item: Counted): [string[], string][] => [
   [["S"], "skip"],
   ...("mention" in item ? [[["X"], "not now"] satisfies [string[], string]] : []),
   [["↵"], wayOf(item).label.toLowerCase()],
+];
+
+/** Needs you's keys while a cloud session's question is open (board CL-asks): it is answered on claude.ai. */
+const CLOUD_LEGEND: [string[], string][] = [
+  [["J", "K"], "move"],
+  [["↵"], "open on claude.ai"],
+  [["S"], "skip"],
+  [["U"], "undo"],
 ];
 
 /** Needs you's keys while a failed build is open. */
@@ -276,6 +287,7 @@ function legendFor(item: Listed | undefined, mac: boolean): [string[], string][]
   if (item && "build" in item) return buildLegend(item.build, mac);
   if (item && isAsked(item)) return ASKED_LEGEND;
   if (item?.card.kind === "proposal") return proposalLegend(mac);
+  if (item && "cloud" in item) return CLOUD_LEGEND;
   if (item && !("sessionId" in item)) return saidLegend(item);
   // With no card open there is nothing to accept (board CO-needs-quiet).
   if (!item) return legendOf(mac);
@@ -293,6 +305,7 @@ const FILTERS = [
   { value: "approvals", label: "Approvals" },
   { value: "screens", label: "Screens" },
   { value: "devops", label: "DevOps" },
+  { value: "cloud", label: "Cloud" },
 ] as const;
 export type Filter = (typeof FILTERS)[number]["value"];
 
@@ -309,6 +322,7 @@ const CHIP: Record<Kind | PastAsk["kind"], Filter> = {
   build: "devops",
   push: "devops",
   comments: "devops",
+  cloud: "cloud",
   asked: "questions",
 };
 
@@ -362,6 +376,8 @@ interface NeedsYouProps {
   buildsTrouble: string | null;
   /** Opens a mention's work item. */
   onOpenItem: (mention: Discussion) => void;
+  /** Opens claude.ai for a cloud session, where its question is answered. */
+  onOpenCloud: (id: string) => void;
   /** Not now: the mention leaves Needs you, and stays in DevOps' Threads. */
   onNotNow: (mention: Discussion) => void;
   /** Answered cards still in the outbox, oldest first. */
@@ -422,6 +438,7 @@ export function NeedsYou(props: NeedsYouProps) {
     buildsTrouble,
     onFix,
     onOpenItem,
+    onOpenCloud,
     onNotNow,
     sending,
     order = "least-sure",
@@ -450,10 +467,11 @@ export function NeedsYou(props: NeedsYouProps) {
       if ("build" in item) window.open(logUrl(item.build), "_blank", "noopener");
       else if ("mention" in item) onOpenItem(item.mention);
       else if ("comments" in item) onOpenComment(item.comments[0]);
+      else if ("cloud" in item) onOpenCloud(item.cloud.id);
       else if (isAsked(item)) onAnswerInChat(item.asked.sessionId);
       else onShowSession("push" in item ? item.push.sessionId : item.sessionId);
     },
-    [onOpenItem, onOpenComment, onAnswerInChat, onShowSession],
+    [onOpenItem, onOpenComment, onOpenCloud, onAnswerInChat, onShowSession],
   );
   const entries = useMemo(() => listed(queue), [queue]);
   const decided = useMemo(() => queue.filter(isDecided), [queue]);

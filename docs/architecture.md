@@ -781,9 +781,17 @@ The brief's two first lines, `MoonVane: asks you` and `MoonVane: done`, are cons
 that asks for them and `saidIn` that reads them can't drift apart. Only the newest comment of the pull request's
 author counts: on a public repository anyone can comment, and Claude writes as whoever opened the pull request. The
 row saves the pull request with what that comment says. The window shows **Asks you** or **Done** for as long as the
-comment is newer than the branch's newest commit (`cloudSaid` in `src/renderer/window/sessions.ts`), since a push
+comment is newer than the branch's newest commit (`cloudSaid` in `src/shared/cards.ts`), since a push
 after it means the work went on. Where `gh` is missing, isn't signed in or fails, the row keeps the pull request it
 had, stops at Pushed and says which, and the view has the CLI's words with Check again.
+
+**A cloud session that asks you.** `cloudEntries` in `src/shared/cards.ts` picks the rows whose comment asks and
+still stands, and `Entries.onCloud` (`src/main/needs-you/entries.ts`) puts them in the one list of what waits on you,
+after the failed builds. From there each is a card in Needs you (`src/renderer/needs-you/Cloud.tsx`), counts in the
+sidebar, the title bar, the Dock badge and the menu bar, and notifies once, known by the session and the comment's
+time; what the first read after a launch finds is no news. Nothing is answered from MoonVane: the card's button calls
+`cloud:show`, which opens `https://claude.ai/code` once the session has pushed, since MoonVane doesn't know the
+session's address there, and the prefilled task before that.
 
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
 `VC_CLAUDE`, `~/.local/bin/claude`, then `PATH`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.

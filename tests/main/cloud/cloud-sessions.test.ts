@@ -186,4 +186,11 @@ describe("the link of a saved cloud session", () => {
     expect(prompt).toContain('Start the comment with the line "MoonVane: asks you"');
     expect(prompt).toContain('Start the comment with the line "MoonVane: done"');
   });
+
+  it("is claude.ai's own list once the session pushed, where the task isn't sent again", async () => {
+    const { sessions } = store();
+    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
+    const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead: null };
+    expect(cloudSessionLink({ ...one, pushed })).toBe("https://claude.ai/code");
+  });
 });

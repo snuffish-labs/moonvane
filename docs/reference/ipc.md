@@ -60,7 +60,7 @@ sending to the page, which listens with `on`.
 | `cloud:open` | ask | `cloud.start(cwd, task)` | Run in cloud: saves a row for the task, then opens claude.ai in the browser with the task, its brief and the folder's repository on GitHub filled in. Answers with the row's id. Main reads the repository itself, and refuses a folder that wasn't picked, dropped or worked in, or whose origin isn't on GitHub; where the browser doesn't open, no row is left. |
 | `cloud:list` | ask | `cloud.on(fn)` | The saved cloud sessions, newest first, once, as `fn` subscribes ([decision 1546](../decisions/1546-cloud-sessions-show-their-state-from-github.md)). |
 | `cloud:changed` | push | `cloud.on(fn)` | The cloud sessions again after each change and each read of GitHub. |
-| `cloud:show` | ask | `cloud.show(id)` | Opens claude.ai with the session's task filled in again, for a task that was never sent. |
+| `cloud:show` | ask | `cloud.show(id)` | Opens claude.ai: with the session's task filled in again while nothing is pushed, for a task that was never sent, and on its list of sessions after that. |
 | `cloud:remove` | ask | `cloud.remove(id)` | Takes a cloud session's row away. The session on claude.ai and its branch stay. |
 | `cloud:check` | ask | `cloud.check()` | Reads GitHub for every cloud session now: what its branch has, with git in the folder it was opened from. Answers when all are read; a read that fails is on its row. |
 | `folders:recent` | ask | `recentFolders()` | Folders Claude Code worked in, newest first. |

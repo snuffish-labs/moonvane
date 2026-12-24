@@ -1,9 +1,9 @@
 import type { NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
-import type { Pull, Said } from "../../main/cloud/cloud-pull.js";
+import type { Pull } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, WouldConflict } from "../../main/sessions/sessions.js";
-import { asksYou, pushWords } from "../../shared/cards.js";
+import { asksYou, cloudSaid, pushWords } from "../../shared/cards.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -266,15 +266,6 @@ export const isCloud = (id: string | null): id is string => id?.startsWith("clou
 // After this long without a push the row gives the time of the last one: a session that waits without saying so
 // looks like one with no news (decision 1546).
 const NO_NEWS_MS = 60 * 60_000;
-
-/**
- * What Claude's newest comment on a cloud session's pull request says, for as long as it is the pull request's last
- * news: a push after it means the work went on.
- */
-export function cloudSaid(s: CloudRow): Said | null {
-  const said = s.pull?.said;
-  return said && s.pushed && said.at >= s.pushed.at ? said : null;
-}
 
 /** "draft PR 479", as a row names a cloud session's pull request. */
 export const pullName = (pull: Pull) => `${pull.draft ? "draft PR" : "PR"} ${pull.number}`;

@@ -96,8 +96,13 @@ function cloudTask(session: Pick<CloudSession, "name" | "task" | "branch">): str
   ].join("\n");
 }
 
-/** The link that opens claude.ai with a saved session's task and brief filled in; throws on a task too long for it. */
-export const cloudSessionLink = (session: CloudSession) => cloudLink(session.repository, cloudTask(session));
+/**
+ * Where Open on claude.ai goes: the task and its brief filled in again for a session with nothing pushed, which may
+ * never have been sent, and claude.ai's own list once it has pushed, since MoonVane doesn't know the session's address
+ * there. Throws on a task too long for a link.
+ */
+export const cloudSessionLink = (session: CloudSession) =>
+  session.pushed ? "https://claude.ai/code" : cloudLink(session.repository, cloudTask(session));
 
 function pushedOf(v: unknown): Pushed | null {
   // A row saved before its first push, or by a MoonVane that didn't read the branch yet.

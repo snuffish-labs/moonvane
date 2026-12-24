@@ -1707,6 +1707,22 @@ describe("a cloud session", () => {
     expect(screen.getByText(/^On draft PR 482, at \d/)).toBeTruthy();
   });
 
+  it("is a card in Needs you while it asks you, which counts and opens claude.ai", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: minutes(12), ahead: null };
+    const said = { what: "asks" as const, text: "Include archived reports?", at: minutes(6) };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said };
+    const asks = { ...csv, pushed, pull };
+    const main = cloud([asks]);
+    await open({ sessions: two, cloud: [asks] }, { cloud: main });
+    const entry = within(sidebar()).getByRole("button", { name: /^Needs you/ });
+    expect(entry.textContent).toContain("Needs you1");
+    await act(async () => void fireEvent.click(entry));
+    await screen.findByRole("heading", { name: "Include archived reports?" });
+    await click(/^Open on claude\.ai/);
+    expect(main.show).toHaveBeenCalledExactlyOnceWith("cloud-csv");
+  });
+
   it("says on the row and in the view when GitHub couldn't be read, and reads it again when asked", async () => {
     const why = "git ls-remote failed in /work/shop-web: Could not resolve host: github.com";
     const main = cloud([{ ...csv, failed: why }]);

@@ -88,7 +88,7 @@ it("shows what waits in one order and number in Needs you, the panel, the menu b
       {...{ sending: [], earlier: [], said: "", open: null, buildsTrouble: null }}
       {...{ sessionName: name, onOpen: nothing, answer: nothing, undo: nothing, onShowSession: nothing }}
       {...{ onHandOff: nothing, onNewSession: nothing, onAnswerInChat: nothing, onLook: nothing, onFix: nothing }}
-      {...{ onOpenItem: nothing, onNotNow: nothing, onOpenComment: nothing, onReopen: nothing }}
+      {...{ onOpenItem: nothing, onNotNow: nothing, onOpenComment: nothing, onOpenCloud: nothing, onReopen: nothing }}
     />,
   );
   expect(orderIn(container.textContent ?? "")).toEqual(withQuiet);

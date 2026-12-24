@@ -636,6 +636,12 @@ const withCloudRows = (actions: RowActions, remove: (id: string) => void): RowAc
   archive: (id) => (isCloud(id) ? remove(id) : actions.archive(id)),
 });
 
+/** Opens claude.ai for a cloud session: where its question is answered, and its task is sent. */
+const openCloudWith = (onError: (message: string) => void) => (id: string) =>
+  void bridge()
+    .cloud.show(id)
+    .catch((err: unknown) => onError(`Couldn't open claude.ai: ${errorText(err)}`));
+
 /** The cloud session picked in the sidebar, in the stage's place; nothing while another row or view shows. */
 function ShownCloud(props: {
   cloud: readonly CloudRow[];
@@ -651,11 +657,7 @@ function ShownCloud(props: {
       <CloudView
         session={session}
         now={props.now}
-        onOpen={() =>
-          void bridge()
-            .cloud.show(session.id)
-            .catch((err: unknown) => props.onError(`Couldn't open claude.ai: ${errorText(err)}`))
-        }
+        onOpen={() => openCloudWith(props.onError)(session.id)}
         onRemove={() => props.onRemove(session.id)}
         onCheck={() =>
           void bridge()
@@ -2384,6 +2386,7 @@ function App({ views }: { views: SessionViews }) {
             setOpenPull({ key: `${c.organization}/${c.pull}`, thread: c.thread });
             setPicked(PULLS);
           }}
+          onOpenCloud={openCloudWith(setNotice)}
           earlier={earlier}
           onReopen={reopen}
           queue={queue.waiting}

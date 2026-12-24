@@ -371,7 +371,10 @@ const cloudSessions = new CloudSessions({
   file: join(app.getPath("userData"), "cloud-sessions.json"),
   newId: () => `cloud-${randomUUID()}`,
   now: Date.now,
-  onChange: (next) => win?.webContents.send(CLOUD_CHANGED, next),
+  onChange: (next) => {
+    win?.webContents.send(CLOUD_CHANGED, next);
+    entries.onCloud(next);
+  },
 });
 /** Reads their branches on GitHub; a read that fails is on the row, in git's words. */
 const cloudWatch = new CloudWatch({
