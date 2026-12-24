@@ -29,7 +29,7 @@ const works = (id: string, info: Partial<SessionInfo> = {}) =>
 
 /** An order of the sessions in `whys`, by id; each is on its branch. */
 const order = (whys: Record<string, Why | null>, more: Partial<Landing> = {}): Landing => ({
-  ...{ onto: "main", to: "/srv/shop-web.git", yours: false },
+  ...{ onto: "main", to: "/srv/shop-web.git", pulls: false, yours: false },
   rows: Object.entries(whys).map(([id, why]) => ({ session: id, branch: `lanes/${id}`, tip: `tip-${id}`, why })),
   ...more,
 });
@@ -291,8 +291,8 @@ describe("Push in this order", () => {
     expect(screen.getByText(/the only thing here that sends anything, and it is yours to press/)).toBeTruthy();
     fireEvent.click(pushButton());
     const shown = {
-      ...{ onto: "main", to: "/srv/shop-web.git" },
-      rows: ["a", "b", "c"].map((id) => ({ session: id, branch: `lanes/${id}`, tip: `tip-${id}` })),
+      ...{ onto: "main", to: "/srv/shop-web.git", pulls: false },
+      rows: ["a", "b", "c"].map((id) => ({ session: id, branch: `lanes/${id}`, tip: `tip-${id}`, opens: false })),
     };
     expect(push).toHaveBeenLastCalledWith("co", shown);
     // Until main has done it, a second press is none.
@@ -381,6 +381,42 @@ describe("Push in this order", () => {
     expect(badges()).toEqual([["pushed ok"], ["ready ok"], ["ready ok"]]);
     const said = `Session a was pushed, but then something failed. ${failed}`;
     expect(screen.getByRole("alert").textContent).toBe(said);
+  });
+
+  it("opens pull requests too where main says so, and says which are open", () => {
+    const at = (n: number) => ({ pushed: { at: NINE + n }, pull: { open: true, at: NINE + n } });
+    const { tell } = show(landing({ pulls: true }), three());
+    expect(words()).toBe("Pushes 3 branches and opens 3 pull requests in Azure DevOps, in this order.");
+    tell(landingWith({ a: { pushed: { at: NINE } } }, { pulls: true, pushing: "a" }));
+    expect(badges()[0]).toEqual(["opening pull request"]);
+    tell(landingWith({ a: at(1), b: { pushed: { at: null } } }, { pulls: true }));
+    expect(badges()).toEqual([["pull request open ok"], ["pushed ok"], ["ready ok"]]);
+    const left = "Pushes the 1 branch left and opens 2 pull requests in Azure DevOps, in this order.";
+    expect(words()).toBe(left);
+    tell(landingWith({ a: at(1), b: at(2), c: at(3) }, { pulls: true }));
+    const time = new Date(NINE).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const done = `Pushed 3 branches and opened 3 pull requests in Azure DevOps at ${time}, in this order.`;
+    expect(words()).toBe(done);
+    expect(pushButton().disabled).toBe(true);
+    // One that was completed since is not open, and it was still opened.
+    tell(landingWith({ a: { ...at(1), pull: { open: false, at: NINE + 1 } }, b: at(2), c: at(3) }, { pulls: true }));
+    expect(badges()[0]).toEqual(["pushed ok"]);
+    expect(words()).toBe(done);
+  });
+
+  it("goes on with a pull request that couldn't be opened, whose branch is pushed", () => {
+    const failed = "Azure DevOps refused the sign-in";
+    const there = { pushed: { at: NINE }, pull: { open: true, at: NINE } };
+    const { push } = show(
+      landingWith({ a: there, b: { pushed: { at: NINE }, failed }, c: there }, { pulls: true }),
+      three(),
+    );
+    expect(badges()[1]).toEqual(["no pull request danger"]);
+    expect(screen.getByRole("alert").textContent).toBe(`Couldn't open the pull request of Session b. ${failed}`);
+    expect(words()).toBe("Opens 1 pull request in Azure DevOps.");
+    fireEvent.click(pushButton());
+    expect(push).toHaveBeenCalledOnce();
+    return settled();
   });
 
   it("says why main refused it", async () => {

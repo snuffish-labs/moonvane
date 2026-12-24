@@ -624,7 +624,7 @@ describe("a coordinator's tabs", () => {
     const rows = [{ session: "a", branch: "lanes/a", tip: "a1", why: { is: "clean" as const, after: [] } }];
     const w = await open({
       sessions: [done, coordinator],
-      landing: { b: { onto: "main", to: "/srv/web.git", yours: false, rows } },
+      landing: { b: { onto: "main", to: "/srv/web.git", pulls: false, yours: false, rows } },
     });
     await act(async () => void fireEvent.click(row("Session b")));
     const turn = { startedAt: 1, endedAt: 2, end: "done" };

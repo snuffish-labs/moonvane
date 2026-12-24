@@ -58,7 +58,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
 
-- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/take-back.ts`, `src/main/coordinator/notes.ts` (`Notes`), `src/main/coordinator/landing.ts` (`Landings`), `src/main/coordinator/landing-order.ts`, `src/main/coordinator/landing-push.ts`, `src/main/coordinator/landed.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, take one back when you say so, work out the order they land in, and push them in it when you press its button. Keep the notes of a repository. [Sessions](#sessions)
+- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/take-back.ts`, `src/main/coordinator/notes.ts` (`Notes`), `src/main/coordinator/landing.ts` (`Landings`), `src/main/coordinator/landing-order.ts`, `src/main/coordinator/landing-push.ts`, `src/main/coordinator/landing-pulls.ts`, `src/main/coordinator/landed.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, take one back when you say so, work out the order they land in, and push them in it and open their pull requests when you press its button. Keep the notes of a repository. [Sessions](#sessions)
 
 - **Workspaces.** `src/shared/workspaces.ts`, `src/main/windows/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
 
@@ -335,6 +335,11 @@ The window reads every coordinator's decisions through `coordinator:decided`. `D
   window's `coordinator:push` calls it, with what stood on the page. It checks each session and works the order out again,
   refuses when anything differs, then has `pushBranch` (`landing-push.ts`) push one commit after the other. `landed.json`
   (`LandedFile`) keeps what went, where to and when. What `origin` has is read from its branches as last fetched.
+
+- `landing-pulls.ts` is its way to Azure DevOps. It tells whether `origin` is a repository there that your sign-in may reach,
+  which pull requests of yours are open, as the inbox has them, and opens a draft after the push. `briefIn` (`coordinator.ts`)
+  takes its description from the session's stored conversation. After each sync main calls `Landings.pullsChanged`, which asks
+  how those it opened ended, and notes on each session whether its pull request is open (`SessionInfo.pullOpen`).
 
 **Wakes.** `Wakes` (`src/main/coordinator/wakes.ts`) tells a coordinator what happened in the sessions it started
 ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and
@@ -841,9 +846,10 @@ environment variables or arguments.
 Azure DevOps lives in its own package and process ([decision 0007](decisions/0007-features-are-packages.md)). Its code
 is in `packages/azure-devops`: main imports the package (`@moonvane/azure-devops`), and the window imports only
 `@moonvane/azure-devops/protocol` (types and browser-safe read helpers). Main, through its `AzureDevOps`, is the only process that writes to
-Azure DevOps, and only through the package's `post.ts` and the push in its `pull-clones.ts`. Before
-each write to a pull request or a work item it asks Azure DevOps who the sign-in is, and sends nothing when that isn't
-the signed-in person it was read for: `az login` in a terminal changes that without MoonVane being told.
+Azure DevOps, and only through the package's `post.ts`, `merge.ts`, `write.ts`, `open-pull.ts` and the push in its
+`pull-clones.ts`. Before each write to a pull request or a work item it asks Azure DevOps who the sign-in is, and sends
+nothing when that isn't the signed-in person it was read for: `az login` in a terminal changes that without MoonVane being
+told. A draft pull request that `open-pull.ts` opens was read for nobody, so there it doesn't ask.
 
 Main holds one `AzureDevOps` (`azure-devops.ts`), which owns the sign-in, the sync process, the inbox, the
 operations on one pull request in it, Claude's reads of them and new comments on your own pull requests. Each
@@ -1044,6 +1050,11 @@ asks for a sync, so the inbox shows the new vote or head. A personal access toke
 **Merging.** `merge.ts` completes your own pull request ([decision 0061](decisions/0061-merge-from-the-list.md)). It
 reads the pull request first and sends nothing when the branch has a commit the window didn't show. It sends the merge
 once, then looks for up to ten seconds until Azure DevOps says how it went. The class asks for a sync afterwards.
+
+**Opening a pull request.** `open-pull.ts` opens a draft for a coordinator's session, only as you press Push in this order
+([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)). It first looks whether one is open from that branch into
+that target, and looks again when Azure DevOps gave no answer, so a second press never opens a second one. The class asks for a
+sync afterwards.
 
 **New comments on your pull requests.** After each good sync, the class reads the threads of your own pull requests
 and keeps the reviewers' comments you have seen in `pull-comments.json`; a pull request seen for the first time counts

@@ -1,5 +1,5 @@
 import type { SessionSnapshot } from "../session/session-views.js";
-import { folderName, shortPath } from "./sessions.js";
+import { counted, folderName, shortPath } from "./sessions.js";
 import type { SessionEntry } from "./Window.js";
 
 // Not in the overview's words, which load with a coordinator's view: the rows are in the window's first paint.
@@ -15,10 +15,16 @@ interface CoordinatorNow {
   /** How many sessions its proposal that waits would start, or null. */
   proposes: number | null;
   /**
-   * The sessions it started, wherever they stand in the sidebar, and whether a remote has each one's branch, if known.
+   * The sessions it started, wherever they stand in the sidebar, whether a remote has each one's branch, if known, and
+   * whether its pull request is open.
    * One that `stopped` has an error for a ring when it did by itself.
    */
-  its: readonly (Pick<SessionEntry, "ring"> & { pushed: boolean | undefined; toPush?: boolean; stopped?: boolean })[];
+  its: readonly (Pick<SessionEntry, "ring"> & {
+    pushed: boolean | undefined;
+    toPush?: boolean;
+    pullOpen?: boolean;
+    stopped?: boolean;
+  })[];
 }
 
 /**
@@ -43,11 +49,13 @@ export function coordinatorStatus({
   return itsStatus(its, own.ring === "working");
 }
 
-/** What of its sessions' work no remote has, once all are done. */
-function unpushedWords(its: CoordinatorNow["its"]): string | false {
+/** What of its sessions' work no remote has, once all are done, else how many of their pull requests are open. */
+function pushedWords(its: CoordinatorNow["its"]): string | false {
   if (its.every((s) => s.pushed === false)) return "nothing pushed";
   const left = its.filter((s) => s.toPush).length;
-  return left > 0 && `${left} not pushed`;
+  if (left > 0) return `${left} not pushed`;
+  const open = its.filter((s) => s.pullOpen).length;
+  return open > 0 && `${counted(open, "pull request")} open`;
 }
 
 /** How a coordinator's sessions do, and the ring for it; `turning` while the coordinator's own turn runs. */
@@ -63,7 +71,7 @@ function itsStatus(its: CoordinatorNow["its"], turning: boolean): Pick<SessionEn
     working > 0 && `${working} working`,
     done > 0 && `${done} done`,
     idle > 0 && `${idle} idle`,
-    allDone && unpushedWords(its),
+    allDone && pushedWords(its),
   ];
   const resting = allDone ? "done" : "idle";
   const going = working > 0 || turning ? "working" : resting;
@@ -121,6 +129,7 @@ export function coordinatorRows(
             {
               ring: ringIn(other, byId.get(id)?.info ?? started),
               ...{ stopped, pushed: started.branch?.pushed, toPush: Boolean(byId.get(id)?.info.workLeft?.commits) },
+              pullOpen: started.pullOpen === true,
             },
           ]
         : [];

@@ -353,6 +353,16 @@ describe("history.ts", () => {
     chmodSync(join(root, "-p-a"), 0o700);
   });
 
+  it("historyMessages gives the newest messages, and those before them when asked for more", async () => {
+    const said = (i: number) => ({
+      ...{ type: "user", uuid: `u${i}`, session_id: ID, parent_tool_use_id: null },
+      message: { role: "user", content: `message ${i}` },
+    });
+    const read = vi.fn(async () => Array.from({ length: 301 }, (_, i) => said(i)) as never);
+    expect((await historyMessages(ID, read))[0]?.id).toBe("u1");
+    expect((await historyMessages(ID, read, Number.POSITIVE_INFINITY))[0]?.id).toBe("u0");
+  });
+
   it("historyMessages refuses anything but a session id", async () => {
     const read = vi.fn(async () => []);
     await expect(historyMessages("../../etc/passwd", read)).rejects.toThrow("not a session id");

@@ -650,9 +650,10 @@ function signed(messages: UIMessage[]): UIMessage[] {
 export async function historyMessages(
   id: string,
   read: MessagesFn = async (i) => (await agentSdk()).getSessionMessages(i),
+  limit = MESSAGE_LIMIT,
 ): Promise<UIMessage[]> {
   if (!SESSION_ID.test(id)) throw new Error(`"${id}" is not a session id`);
-  return signed(toUIMessages(await read(id)));
+  return signed(toUIMessages(await read(id), limit));
 }
 
 /** A message's words for a preview: its text parts only, cut to PREVIEW_TEXT. */

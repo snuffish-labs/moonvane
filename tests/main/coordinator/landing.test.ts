@@ -14,9 +14,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import type { DraftPull } from "@moonvane/azure-devops";
+import type { Inbox, InboxPull } from "@moonvane/azure-devops/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Landings } from "../../../src/main/coordinator/landing.js";
 import { readWorks, standing } from "../../../src/main/coordinator/landing-order.js";
+import { landingPulls } from "../../../src/main/coordinator/landing-pulls.js";
 import { type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
 import { workLeftIn } from "../../../src/main/sessions/work-left.js";
 import { type Landing, shownIn } from "../../../src/shared/landing.js";
@@ -46,6 +49,7 @@ vi.setConfig({ testTimeout: 20_000 });
 
 let root: string;
 beforeEach(() => {
+  devOpened = 0;
   root = realpathSync(mkdtempSync(join(tmpdir(), "moonvane-landing-")));
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -72,6 +76,29 @@ const make = () =>
       ...{ branchOf: () => null, branchNews: async () => null },
     },
   );
+
+/** Azure DevOps, as MoonVane's side of it answers: nothing here goes over a network. */
+function azure() {
+  const listed: InboxPull[] = [];
+  const over = new Map<number, "completed" | "abandoned">();
+  const kept = { signedIn: false, at: 0 };
+  return {
+    ...{ listed, over, kept },
+    state: (): Inbox => ({
+      ...{ state: "synced", at: String(kept.at), failures: [], error: null },
+      pulls: listed.filter((p) => !over.has(p.id)),
+    }),
+    reaches: (organization: string) => kept.signedIn && organization === "shop",
+    openDraft: vi.fn(async ({ organization }: DraftPull) => {
+      const id = 31 + devOpened++;
+      return { organization, repositoryId: "r1", id };
+    }),
+    endOf: async ({ id }: { id: number }) => over.get(id) ?? ("left" as const),
+    // Asked now, so it knows before a sync does.
+    isOver: async ({ id }: { id: number }) => over.has(id),
+  };
+}
+let devOpened = 0;
 
 /** A coordinator in shop-web, whose `main` was fetched from `origin`, with a session per name in a worktree of its own. */
 async function setup(...names: string[]) {
@@ -100,9 +127,12 @@ async function setup(...names: string[]) {
   /** Sessions with a card that waits, by id. */
   const cards = new Set<string>();
   const pushed = vi.fn();
+  const devOps = azure();
   const open = () =>
     new Landings({
       ...{ sessions: () => sessions, file, landed: join(root, "landed.json"), failed, pushed },
+      ...{ pulls: landingPulls(() => devOps), brief: async (id) => `Do ${nameOf(id)}.` },
+      pullOpen: (id, is) => sessions.notePullOpen(id, is),
       ...{ nameOf: (id) => nameOf(id), cardWaits: (id) => cards.has(id) },
       changed: (_id, landing) => void told.push(landing),
     });
@@ -140,7 +170,7 @@ async function setup(...names: string[]) {
   };
   return {
     ...{ web, origin, file, at, ids, coordinator, start, order, says, names: standsAs, move, relaunch, told, failed },
-    ...{ cards, pushed },
+    ...{ cards, pushed, devOps },
     sessions: () => sessions,
     landings: () => landings,
   };
@@ -359,7 +389,7 @@ describe("the order a coordinator's sessions land in", () => {
 
   it("has none before a session started, and only for a coordinator", async () => {
     const s = await setup();
-    expect(await s.order()).toEqual({ onto: null, to: null, yours: false, rows: [] });
+    expect(await s.order()).toEqual({ onto: null, to: null, pulls: false, yours: false, rows: [] });
     await s.start("filter");
     await expect(s.landings().of(s.ids.filter ?? "")).rejects.toThrow("Only a coordinator has an order.");
   });
@@ -661,6 +691,169 @@ describe("a push in that order", () => {
     expect(remote(s.origin)).toHaveLength(1);
     git(s.web, "remote", "set-url", "--push", "origin", "https://ada:secret@git.example.com/shop-web.git");
     expect((await s.order()).to).toBe("https://git.example.com/shop-web.git");
+  });
+
+  describe("to Azure DevOps", () => {
+    const TO = "git@ssh.dev.azure.com:v3/shop/shop/shop-web";
+    /** The same, where `origin` is a repository in Azure DevOps and you are signed in: `ssh` is a script that pushes here. */
+    async function inAzure(...names: string[]) {
+      const s = await ready(...names);
+      const ssh = join(root, "ssh");
+      writeFileSync(ssh, `#!/bin/sh\nexec git-receive-pack ${s.origin}\n`, { mode: 0o755 });
+      git(s.web, "config", "core.sshCommand", ssh);
+      git(s.web, "remote", "set-url", "--push", "origin", TO);
+      s.devOps.kept.signedIn = true;
+      /** A sync has read your pull requests again. */
+      const synced = () => s.landings().pullsChanged(String(++s.devOps.kept.at));
+      const pullsOf = async () => (await s.order()).rows.map((row) => row.pull);
+      const openOn = (name: string) =>
+        s
+          .sessions()
+          .list()
+          .find((one) => one.id === s.ids[name])?.pullOpen;
+      return { ...s, synced, pullsOf, openOn };
+    }
+
+    it("opens a draft from each branch right after its push, with the session's name and brief", async () => {
+      const s = await inAzure("filter", "export");
+      expect((await s.order()).pulls).toBe(true);
+      const before = Date.now();
+      await s.push();
+      const repository = { organization: "shop", project: "shop", repository: "shop-web" };
+      expect(s.devOps.openDraft.mock.calls).toEqual(
+        ["filter", "export"].map((name) => [
+          { ...repository, source: name, target: "main", title: name, description: `Do ${name}.` },
+        ]),
+      );
+      expect(remote(s.origin)).toHaveLength(2);
+      const { rows } = await s.order();
+      for (const { pushed, pull, failed } of rows) {
+        expect([pull?.open, failed]).toEqual([true, undefined]);
+        expect(pushed?.at).toBeGreaterThanOrEqual(before);
+        expect(pull?.at).toBeGreaterThanOrEqual(pushed?.at ?? 0);
+      }
+      expect([s.openOn("filter"), s.openOn("export")]).toEqual([true, true]);
+      s.devOps.openDraft.mockClear();
+      await s.push();
+      expect(s.devOps.openDraft).not.toHaveBeenCalled();
+    });
+
+    it("only pushes while you are signed out or your sign-in doesn't reach it", async () => {
+      const s = await inAzure("filter");
+      s.devOps.kept.signedIn = false;
+      expect((await s.order()).pulls).toBe(false);
+      await s.push();
+      expect(remote(s.origin)).toHaveLength(1);
+      expect(s.devOps.openDraft).not.toHaveBeenCalled();
+      // Signed in since: the pull request is what is left.
+      s.devOps.kept.signedIn = true;
+      await s.synced();
+      expect(s.told.at(-1)?.pulls).toBe(true);
+      s.pushed.mockClear();
+      await s.push();
+      expect(s.devOps.openDraft).toHaveBeenCalledOnce();
+      expect(s.pushed).not.toHaveBeenCalled();
+    });
+
+    it("refuses when you signed in or out since you looked", async () => {
+      const s = await inAzure("filter");
+      const shown = await s.page();
+      s.devOps.kept.signedIn = false;
+      await expect(s.landings().push(s.coordinator, shown)).rejects.toThrow("Something moved since");
+      expect(remote(s.origin)).toEqual([]);
+    });
+
+    it("stops at the one Azure DevOps refuses with what it said, and the next press opens only what is left", async () => {
+      const s = await inAzure("filter", "export");
+      s.devOps.openDraft.mockRejectedValueOnce(new Error("Azure DevOps refused the sign-in"));
+      await s.push();
+      const [first, second] = (await s.order()).rows;
+      expect([first?.pushed?.at, first?.pull, first?.failed]).toEqual([
+        expect.any(Number),
+        undefined,
+        "Azure DevOps refused the sign-in",
+      ]);
+      expect(second?.pushed).toBeUndefined();
+      expect(remote(s.origin)).toHaveLength(1);
+      s.pushed.mockClear();
+      await s.push();
+      expect(s.pushed.mock.calls).toEqual([[s.ids.export]]);
+      expect((await s.pullsOf()).map((pull) => pull?.open)).toEqual([true, true]);
+    });
+
+    it("doesn't open a second one beside one you opened yourself", async () => {
+      const s = await inAzure("filter");
+      const pull = { organization: "shop", project: "Shop", repository: "shop-web", source: "filter", target: "main" };
+      s.devOps.listed.push({ ...pull, id: 7, group: "yours" } as InboxPull);
+      await s.synced();
+      await s.push();
+      expect(s.devOps.openDraft).not.toHaveBeenCalled();
+      expect(await s.pullsOf()).toEqual([{ open: true, at: null }]);
+      // Nor once it is over, for the commits it had.
+      await s.synced();
+      s.devOps.over.set(7, "completed");
+      await s.synced();
+      expect(await s.pullsOf()).toEqual([{ open: false, at: null }]);
+      await s.push();
+      expect(s.devOps.openDraft).not.toHaveBeenCalled();
+    });
+
+    it("asks whether one is over before new commits go to it, and has you look again when it is", async () => {
+      const s = await inAzure("filter");
+      await s.push();
+      change(s.at("filter"), { "src/more.ts": "more\n" });
+      const shown = await s.page();
+      s.devOps.over.set(31, "completed");
+      const before = remote(s.origin);
+      await expect(s.landings().push(s.coordinator, shown)).rejects.toThrow("Something moved since");
+      expect(remote(s.origin)).toEqual(before);
+      await s.push();
+      expect(s.devOps.openDraft).toHaveBeenCalledTimes(2);
+      expect(await s.pullsOf()).toEqual([{ open: true, at: expect.any(Number) }]);
+    });
+
+    it("forgets that one couldn't be opened once you opened it yourself", async () => {
+      const s = await inAzure("filter");
+      s.devOps.openDraft.mockRejectedValueOnce(new Error("Azure DevOps answered 403"));
+      await s.push();
+      expect((await s.order()).rows[0]?.failed).toBe("Azure DevOps answered 403");
+      const pull = { organization: "shop", project: "Shop", repository: "shop-web", source: "filter", target: "main" };
+      s.devOps.listed.push({ ...pull, id: 7, group: "yours" } as InboxPull);
+      await s.synced();
+      expect((await s.order()).rows[0]).not.toHaveProperty("failed");
+    });
+
+    it.each([
+      ["https://ada:secret@dev.azure.com/shop/shop/_git/shop-web", "https://dev.azure.com/shop/shop/_git/shop-web"],
+      ["ssh://git@ssh.dev.azure.com:22/v3/shop/shop/shop-web", "ssh://git@ssh.dev.azure.com:22/v3/shop/shop/shop-web"],
+    ])("knows %s as Azure DevOps, and shows no secret in it", async (address, to) => {
+      const s = await inAzure("filter");
+      git(s.web, "remote", "set-url", "--push", "origin", address);
+      expect(await s.order()).toMatchObject({ to, pulls: true });
+    });
+
+    it("knows when one is over, also after a quit, and opens another only for new commits", async () => {
+      const s = await inAzure("filter");
+      await s.push();
+      await s.synced();
+      expect(s.openOn("filter")).toBe(true);
+      // More commits go into the one that is open.
+      change(s.at("filter"), { "src/more.ts": "more\n" });
+      await s.push();
+      expect(s.devOps.openDraft).toHaveBeenCalledOnce();
+      s.devOps.over.set(31, "abandoned");
+      await s.synced();
+      expect(await s.pullsOf()).toEqual([{ open: false, at: expect.any(Number) }]);
+      expect(s.openOn("filter")).toBeUndefined();
+      await s.relaunch();
+      await s.push();
+      expect(await s.pullsOf()).toEqual([{ open: false, at: expect.any(Number) }]);
+      expect(s.devOps.openDraft).toHaveBeenCalledOnce();
+      change(s.at("filter"), { "src/again.ts": "again\n" });
+      expect(await s.pullsOf()).toEqual([undefined]);
+      await s.push();
+      expect(s.devOps.openDraft).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe("is refused, with nothing pushed,", () => {
