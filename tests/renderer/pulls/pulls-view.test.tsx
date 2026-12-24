@@ -4884,7 +4884,7 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
     await screen.findByRole("option", { name: /Line 1 of pay.ts/ });
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("article", { name: "src/pay.ts" })));
-    const row = screen.getByRole("treeitem", { name: /^src\/pay\.ts/ });
+    const row = screen.getByRole("treeitem", { name: /^pay\.ts/ });
     row.focus();
     done(["a", "b", "c"]);
     await waitFor(() => expect(codeLine(1)).toBeTruthy());
@@ -5322,7 +5322,7 @@ describe("peeking at a definition (RX18)", () => {
     const { name, pay } = await open(() => found(STEP));
     fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
     await peekOf("retry");
-    const row = screen.getByRole("treeitem", { name: /^src\/pay\.ts/ });
+    const row = screen.getByRole("treeitem", { name: /^pay\.ts/ });
     act(() => row.focus());
     fireEvent.keyDown(row, { key: "Enter" });
     expect(pay.contains(document.activeElement)).toBe(true);

@@ -103,9 +103,11 @@ describe("a file's row", () => {
     const moved = file("src/rooms/New.cs", { status: "renamed", oldPath: "src/Old.cs", added: 3, removed: 0 });
     const look = { comments: new Map([[moved.path, 2]]), why: new Map([[moved.path, "Start here."]]) };
     show(moved, { ...look, isChanged: () => true });
-    expect(screen.getAllByRole("treeitem").at(-1)?.getAttribute("aria-label")).toBe(
-      "src/rooms/New.cs, renamed from src/Old.cs, changed since you viewed it, 2 comments, 3 added, Start here.",
-    );
+    const row = screen.getByRole("treeitem", { name: /^New\.cs ?renamed from Old\.cs ?2 comments ?\+3 ?renamed$/ });
+    expect([row.getAttribute("aria-checked"), row.getAttribute("aria-description")]).toEqual([
+      "false",
+      "Changed since you viewed it. src/Old.cs → src/rooms/New.cs: Start here.",
+    ]);
   });
 });
 

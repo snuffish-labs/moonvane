@@ -480,16 +480,15 @@ describe("the keys in a file list", () => {
   it("are one stop between the filter and the list's foot, and go on from a click", async () => {
     const page = await open("session", "mocha");
     await page.getByRole("searchbox", { name: "Filter files" }).focus();
-    const at = () =>
-      page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent);
+    const at = () => page.evaluate(() => document.activeElement?.textContent);
     await page.keyboard.press("Tab");
     expect(await at()).toContain(FIRST.session);
     await page.keyboard.press("Tab");
     expect(await at()).toBe("Hide viewed");
-    await page.getByRole("treeitem", { name: /^docs\/, folder/ }).click();
+    await page.getByRole("treeitem", { name: "docs", exact: true }).click();
     expect((await keyed(page)).ring).toContain("none");
     await page.keyboard.press("ArrowDown");
-    expect(await at()).toMatch(/^server\/, folder/);
+    expect(await at()).toBe("server");
     expect((await keyed(page)).ring).toBe("2px solid -2px");
     await page.close();
   });

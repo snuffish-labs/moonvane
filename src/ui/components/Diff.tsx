@@ -68,6 +68,8 @@ export function DiffLine({ kind, oldNo, newNo, wholeFile, children }: DiffLinePr
 }
 
 interface FileRowProps {
+  /** The id of what the row says beside its ring, which names the row in a tree. */
+  id?: string;
   status: "added" | "deleted" | "modified" | "renamed";
   name: string;
   /** The places in the name of the letters the list's filter found. */
@@ -127,16 +129,10 @@ export function ViewedRing(props: {
   );
 }
 
-type Marks = { suggested: boolean; comments: number };
-/** What a row's marks say in words; empty when it has none. */
-export function marksSay({ suggested, comments }: Marks): string {
-  const talk = comments === 1 ? "1 comment" : `${comments} comments`;
-  return [suggested && "Claude suggests a comment", comments > 0 && talk].filter(Boolean).join(", ");
-}
-
 /** What is on a file or in a folder: Claude's Spark when it suggests a comment, and how many comments there are. */
-export function FileMarks({ suggested, comments }: Marks) {
-  const says = marksSay({ suggested, comments });
+export function FileMarks({ suggested, comments }: { suggested: boolean; comments: number }) {
+  const talk = comments === 1 ? "1 comment" : `${comments} comments`;
+  const says = [suggested && "Claude suggests a comment", comments > 0 && talk].filter(Boolean).join(", ");
   if (says === "") return null;
   return (
     <span className="kd-file-marks" title={says} role="img" aria-label={says}>
@@ -164,7 +160,7 @@ export const FileCounts = ({ adds, dels }: { adds: number; dels: number }) => (
 /** One file of a review's list: its viewed ring, its name, then in columns at the right what is on it and how it changed. */
 export function FileRow(props: FileRowProps) {
   const { status, name, found, oldName, path, title, adds, dels, viewed, changed, suggested = false, comments } = props;
-  const { onToggleViewed, onPick } = props;
+  const { id, onToggleViewed, onPick } = props;
   return (
     <div className="kd-file" data-status={status} data-viewed={viewed || undefined}>
       <ViewedRing
@@ -174,7 +170,7 @@ export function FileRow(props: FileRowProps) {
         size={12}
         onToggle={onToggleViewed}
       />
-      <button type="button" className="kd-file-go" tabIndex={-1} title={title} onClick={onPick}>
+      <button type="button" id={id} className="kd-file-go" tabIndex={-1} title={title} onClick={onPick}>
         <CutName
           name={name}
           cut={fileNameCut(name)}

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { rowsOf } from "../../../src/renderer/review/tree.js";
 import { rowOf } from "../../../src/renderer/review/tree-mark.js";
-import { list, open, pull, readTo } from "./open-review.js";
+import { open, pull, readTo, row, rows } from "./open-review.js";
 
 afterEach(() => {
   cleanup();
@@ -40,12 +40,11 @@ describe("rowOf", () => {
   });
 });
 
-const row = (name: string) => list().getByText(name).closest("button") as HTMLElement;
+/** The button in the row that shows `text` at its start. */
+const button = (text: string) => row(text).querySelector("button") as HTMLElement;
 /** What the list says is current, and that nothing else is. */
 const current = () => {
-  const [at, ...more] = list()
-    .getAllByRole("treeitem")
-    .filter((r) => r.hasAttribute("aria-current"));
+  const [at, ...more] = rows().filter((r) => r.hasAttribute("aria-current"));
   expect(more).toEqual([]);
   expect(at?.hasAttribute("data-here")).toBe(true);
   return at?.querySelector(".kd-cut-name, .kd-tree-name")?.textContent;
@@ -60,7 +59,7 @@ describe("the mark on the file in view", () => {
     expect(current()).toBe("CoolRoom.cs");
     readTo(first);
     expect(current()).toBe(first);
-    fireEvent.click(row("Harvest.cs"));
+    fireEvent.click(button("Harvest.cs"));
     expect(current()).toBe("Harvest.cs");
   });
 
@@ -69,15 +68,15 @@ describe("the mark on the file in view", () => {
     async (kind) => {
       await open(kind);
       readTo("CoolRoom.cs");
-      fireEvent.click(row("Rooms"));
+      fireEvent.click(button("Rooms"));
       expect(current()).toBe("Rooms");
-      fireEvent.click(row("Orchard.Domain"));
+      fireEvent.click(button("Orchard.Domain"));
       expect(current()).toBe("Orchard.Domain");
       // Reading on doesn't open what you folded.
       readTo("RoomFullException.cs");
       expect(current()).toBe("Orchard.Domain");
-      fireEvent.click(row("Orchard.Domain"));
-      fireEvent.click(row("Rooms"));
+      fireEvent.click(button("Orchard.Domain"));
+      fireEvent.click(button("Rooms"));
       expect(current()).toBe("RoomFullException.cs");
     },
   );
@@ -92,10 +91,9 @@ describe("the mark on the file in view", () => {
 });
 
 describe("the open chapter", () => {
-  const [ONE, TWO, THREE] = [/Rooms know their space/, /Harvests book a room/, /The room screens/];
-  const opened = () =>
-    [ONE, TWO, THREE].map((title) => list().getByRole("button", { name: title }).getAttribute("aria-expanded"));
-  const press = (title: RegExp) => fireEvent.click(list().getByRole("button", { name: title }));
+  const [ONE, TWO, THREE] = ["1 · Rooms know their space", "2 · Harvests book a room", "3 · The room screens"];
+  const opened = () => [ONE, TWO, THREE].map((title) => row(title).getAttribute("aria-expanded"));
+  const press = (title: string) => fireEvent.click(button(title));
 
   it("is the one of the file in view", async () => {
     await open("pull");
@@ -125,8 +123,8 @@ describe("the open chapter", () => {
     readTo("HarvestMapper.cs");
     fireEvent.click(screen.getByRole("button", { name: /^Chapters/ }));
     const lens = within(screen.getByRole("navigation", { name: "Chapters" }));
-    expect(lens.getByRole("button", { name: TWO }).getAttribute("aria-current")).toBe("true");
-    fireEvent.click(lens.getByRole("button", { name: THREE }));
+    expect(lens.getByRole("button", { name: /Harvests book a room/ }).getAttribute("aria-current")).toBe("true");
+    fireEvent.click(lens.getByRole("button", { name: /The room screens/ }));
     fireEvent.click(screen.getByRole("button", { name: "Files" }));
     expect(opened()).toEqual(["false", "false", "true"]);
     readTo("HarvestMapper.cs");
@@ -158,15 +156,13 @@ describe("the open chapter", () => {
     chapters?.[2]?.paths.push(...(chapters[1]?.paths.splice(0) ?? []));
     again(null);
     again(moved);
-    expect(list().getByRole("button", { name: THREE }).getAttribute("aria-expanded")).toBe("true");
+    expect(row(THREE).getAttribute("aria-expanded")).toBe("true");
     expect(current()).toBe("HarvestMapper.cs");
   });
 
   it("gives the review the focus of a row that goes as its chapter folds", async () => {
     await open("pull");
-    list()
-      .getByRole("checkbox", { name: /Clock\.cs$/ })
-      .focus();
+    row("Clock.cs").focus();
     readTo("HarvestMapper.cs");
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "Review !2104" }));
   });

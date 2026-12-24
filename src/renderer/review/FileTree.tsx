@@ -1,7 +1,7 @@
 import type { FileDiff } from "@moonvane/core";
-import { type CSSProperties, type ReactNode, useRef } from "react";
+import { type CSSProperties, type ReactNode, useId, useRef } from "react";
 import { CutName } from "../../ui/components/CutName.js";
-import { FileCounts, FileMarks, FileRow, marksSay, ViewedRing } from "../../ui/components/Diff.js";
+import { FileCounts, FileMarks, FileRow, ViewedRing } from "../../ui/components/Diff.js";
 import { Chevron } from "../list/ListGroup.js";
 import { foundInFolder, foundInName } from "./filter.js";
 import { branchOf, type Holder, type Row } from "./tree.js";
@@ -44,14 +44,6 @@ function headOf(row: Holder, query: string): { says: ReactNode; title?: string; 
 }
 
 const chapterName = ({ at, chapter }: Extract<Row, { kind: "chapter" }>) => `${at + 1} · ${chapter.title}`;
-
-const said = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(", ");
-
-/** The lines files add and take away, in words; a 0 isn't said. */
-function linesSay(files: FileDiff[]): string {
-  const [added, removed] = [sum(files, (f) => f.added), sum(files, (f) => f.removed)];
-  return said(added > 0 && `${added} added`, removed > 0 && `${removed} removed`);
-}
 
 type Props = {
   rows: Row[];
@@ -96,6 +88,7 @@ export function FileTree(props: Props) {
   const at = rowOf(rows, here);
   useKeptInSight(list, at, here);
   const places = placesOf(rows);
+  const named = useId();
   /** Marks all a row holds as viewed, or takes that back once all of it is. */
   const markAll = (row: Holder) => {
     const files = filesIn(row);
@@ -107,17 +100,21 @@ export function FileTree(props: Props) {
     // The generated files aren't counted, so they have no mark of their own.
     else if (row.kind !== "generated") markAll(row);
   });
-  const file = (f: FileDiff) => {
+  const titleOf = (f: FileDiff) => {
     const path = f.oldPath ? `${f.oldPath} → ${f.path}` : f.path;
     const because = why?.get(f.path);
+    return because ? `${path}: ${because}` : path;
+  };
+  const file = (f: FileDiff, id: string) => {
     const row = (
       <FileRow
+        id={id}
         status={f.status}
         name={nameOf(f.path)}
         found={foundInName(query, f.path) ?? undefined}
         oldName={f.oldPath && nameOf(f.oldPath)}
         path={f.path}
-        title={because ? `${path}: ${because}` : path}
+        title={titleOf(f)}
         adds={f.added}
         dels={f.removed}
         viewed={isViewed(f)}
@@ -159,12 +156,13 @@ export function FileTree(props: Props) {
       />
     );
   };
-  const holder = (row: Holder) => {
+  const holder = (row: Holder, id: string) => {
     const { says, title, end } = headOf(row, query);
     return (
       <>
         <button
           type="button"
+          id={id}
           className="kd-tree-head"
           tabIndex={-1}
           title={title}
@@ -180,20 +178,18 @@ export function FileTree(props: Props) {
       </>
     );
   };
-  /** A row in words: a screen reader in the tree reads this, and not what is in the row. */
-  const labelOf = (row: Row) => {
-    if (row.kind === "generated") return generatedLine(row.files);
+  /** What a row's ring says to a screen reader, which reads a tree's rows and not what is in them. */
+  const seenOf = (row: Row) => {
+    if (row.kind === "generated") return {};
     if (row.kind === "file") {
-      const { path, oldPath, status } = row.file;
-      const change = oldPath ? `${status} from ${oldPath}` : status;
-      const seen = isViewed(row.file) ? "viewed" : isChanged(row.file) && "changed since you viewed it";
-      return said(path, change, seen, marksSay(marksOf([row.file])), linesSay([row.file]), why?.get(path));
+      const viewed = isViewed(row.file);
+      const said = viewed ? "Viewed" : isChanged(row.file) ? "Changed since you viewed it" : "Not viewed";
+      return { "aria-checked": viewed, "aria-description": `${said}. ${titleOf(row.file)}` };
     }
     const files = filesIn(row);
-    const seen = `${files.filter(isViewed).length} of ${files.length} viewed`;
-    const marks = !row.open && marksSay(marksOf(files));
-    if (row.kind === "folder") return said(row.folder.path, "folder", seen, marks, !row.open && linesSay(files));
-    return said(chapterName(row), "chapter", headOf(row, query).end, seen, marks);
+    const seen = files.filter(isViewed).length;
+    const checked = seen === files.length ? true : seen > 0 && ("mixed" as const);
+    return { "aria-checked": checked, "aria-description": `${seen} of ${files.length} viewed` };
   };
   return (
     // The mark is the list's own, at its row's place, so it can glide from one row to the next.
@@ -214,7 +210,8 @@ export function FileTree(props: Props) {
           data-here={i === at || undefined}
           role="treeitem"
           tabIndex={i === stop ? 0 : -1}
-          aria-label={labelOf(row)}
+          aria-labelledby={`${named}-${i}`}
+          {...seenOf(row)}
           aria-level={row.depth + 1}
           aria-posinset={places[i]?.place}
           aria-setsize={places[i]?.of}
@@ -223,7 +220,7 @@ export function FileTree(props: Props) {
           data-branch={(branch && i >= branch.from && i <= branch.to) || undefined}
           style={{ "--depth": row.depth, "--branch": branch?.depth } as CSSProperties}
         >
-          {row.kind === "file" ? file(row.file) : holder(row)}
+          {row.kind === "file" ? file(row.file, `${named}-${i}`) : holder(row, `${named}-${i}`)}
         </div>
       ))}
     </div>

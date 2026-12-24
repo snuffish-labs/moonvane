@@ -134,8 +134,7 @@ describe("a session's filter", () => {
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(onPick.mock.calls).toEqual([[files[2]]]);
     fireEvent.keyDown(box(), { key: "ArrowDown" });
-    const at = () => document.activeElement?.getAttribute("aria-label");
-    expect(at()).toContain(`${files[2]?.path}, modified`);
+    expect(document.activeElement?.getAttribute("aria-description")).toContain(files[2]?.path);
     // Every row stays open here, so ← only goes out, and out again.
     const levels = () => Number(document.activeElement?.getAttribute("aria-level"));
     const deep = levels();
