@@ -3,7 +3,7 @@
 // phases turns the menu into the folder's plans with a phase left to do, and any other plan file (board PN-menu).
 
 import { Menu, MenuContent, MenuTrigger } from "@ui-sdk/react/menu";
-import { type KeyboardEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import { folderName } from "../window/sessions.js";
 import { KEYED_PLANS } from "./choices.js";
@@ -56,13 +56,17 @@ export function WhereMenu(props: {
   const plans = Array.isArray(shown) ? shown : null;
   const menu = useRef<HTMLDivElement>(null);
   // The plans take the place of the row that had the focus, and the menu's keys need it.
-  useEffect(() => {
+  // Before the paint, so no key falls between the two.
+  useLayoutEffect(() => {
     if (plans) menu.current?.focus();
   }, [plans]);
   const reading = useRef(0);
+  // The last key pressed while the plans are read, which is for the menu they come in. Null when nothing is read.
+  const early = useRef<{ key: string } | null>(null);
   const show = (next: typeof shown) => {
     // Plans still being read are for a menu that has changed since.
     reading.current += 1;
+    early.current = null;
     setShown(next);
   };
   const open = () => {
@@ -78,8 +82,14 @@ export function WhereMenu(props: {
   const phases = () => {
     if (folder === null) return;
     const mine = ++reading.current;
+    early.current = { key: "" };
     read(folder).then(
-      (found) => mine === reading.current && show(found),
+      (found) => {
+        if (mine !== reading.current) return;
+        const pressed = early.current?.key ?? "";
+        show(found);
+        actOf(pressed, found)?.();
+      },
       (err: unknown) => {
         if (mine !== reading.current) return;
         show(null);
@@ -96,12 +106,10 @@ export function WhereMenu(props: {
     show(null);
     onNew();
   };
-  const onKeyDown = (e: KeyboardEvent) => {
-    // The menu is over the window, whose own keys these would be too.
-    e.stopPropagation();
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const key = e.key.toLowerCase();
+  /** What a key does in the menu: the folder's plans, or with null where the message goes. */
+  const actOf = (key: string, plans: OpenPlan[] | null): (() => void) | undefined => {
     const at = plans?.slice(0, KEYED_PLANS)[Number(key) - 1];
+    if (at) return () => run(at.file);
     const keys: Record<string, () => void> = plans
       ? { n: startNew, o: () => run(null) }
       : {
@@ -111,7 +119,19 @@ export function WhereMenu(props: {
           ...(props.noCloud === undefined && { "4": () => pick("cloud") }),
           p: phases,
         };
-    const act = at ? () => run(at.file) : keys[key];
+    return keys[key];
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    // The menu is over the window, whose own keys these would be too.
+    e.stopPropagation();
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const key = e.key.toLowerCase();
+    if (early.current && /^[a-z1-9]$/.test(key)) {
+      early.current.key = key;
+      e.preventDefault();
+      return;
+    }
+    const act = actOf(key, plans);
     if (!act) return;
     e.preventDefault();
     act();
@@ -135,6 +155,8 @@ export function WhereMenu(props: {
         disabled={folder === null || props.disabled}
         aria-label={`Where it runs: ${LABELS[where]}`}
         title={titles[where]}
+        // The button has the focus until the open menu takes it.
+        onKeyDown={shown === null ? undefined : onKeyDown}
       >
         <span>{LABELS[where]}</span>
         <span aria-hidden="true">▾</span>
