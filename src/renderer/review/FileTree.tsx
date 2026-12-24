@@ -1,7 +1,7 @@
 import type { FileDiff } from "@moonvane/core";
 import { type CSSProperties, type ReactNode, useId, useRef } from "react";
 import { CutName } from "../../ui/components/CutName.js";
-import { FileCounts, FileMarks, FileRow, ViewedRing } from "../../ui/components/Diff.js";
+import { FileCounts, FileMarks, FileRow, marksInWords, ViewedRing } from "../../ui/components/Diff.js";
 import { Chevron } from "../list/ListGroup.js";
 import { foundInFolder, foundInName } from "./filter.js";
 import { ScrolledPath } from "./ScrolledPath.js";
@@ -43,6 +43,12 @@ function headOf(row: Holder, query: string): { says: ReactNode; title?: string; 
     end: minutes > 0 ? `${minutes} min` : "skim",
   };
 }
+
+/** What a row's ring and signs say to a screen reader, which reads a tree's rows and not what is in them. */
+const say = (checked: boolean | "mixed", ...words: string[]) => ({
+  "aria-checked": checked,
+  "aria-description": words.filter(Boolean).join(". "),
+});
 
 type Props = {
   rows: Row[];
@@ -126,15 +132,16 @@ export function FileTree(props: Props) {
     );
     return around ? around(f, row) : row;
   };
+  const marksOf = (files: FileDiff[]) => ({
+    suggested: files.some((f) => suggested?.has(f.path)),
+    comments: sum(files, (f) => comments.get(f.path) ?? 0),
+  });
   /** The sum of what a folded row holds. A chapter's lines aren't counted: its minutes say how long it is. */
   const held = (row: Holder) => {
     const files = filesIn(row);
     return (
       <>
-        <FileMarks
-          suggested={files.some((f) => suggested?.has(f.path))}
-          comments={sum(files, (f) => comments.get(f.path) ?? 0)}
-        />
+        <FileMarks {...marksOf(files)} />
         {row.kind === "folder" && <FileCounts adds={sum(files, (f) => f.added)} dels={sum(files, (f) => f.removed)} />}
       </>
     );
@@ -176,18 +183,19 @@ export function FileTree(props: Props) {
       </>
     );
   };
-  /** What a row's ring says to a screen reader, which reads a tree's rows and not what is in them. */
-  const seenOf = (row: Row) => {
+  const saidOf = (row: Row) => {
     if (row.kind === "generated") return {};
     if (row.kind === "file") {
+      const { status } = row.file;
       const viewed = isViewed(row.file);
-      const said = viewed ? "Viewed" : isChanged(row.file) ? "Changed since you viewed it" : "Not viewed";
-      return { "aria-checked": viewed, "aria-description": `${said}. ${titleOf(row.file)}` };
+      const seen = viewed ? "Viewed" : isChanged(row.file) ? "Changed since you viewed it" : "Not viewed";
+      const change = `${status.charAt(0).toUpperCase()}${status.slice(1)}`;
+      return say(viewed, marksInWords(marksOf([row.file])), change, seen, titleOf(row.file));
     }
     const files = filesIn(row);
     const seen = files.filter(isViewed).length;
-    const checked = seen === files.length ? true : seen > 0 && ("mixed" as const);
-    return { "aria-checked": checked, "aria-description": `${seen} of ${files.length} viewed` };
+    const checked = seen === files.length || (seen > 0 && "mixed");
+    return say(checked, row.open ? "" : marksInWords(marksOf(files)), `${seen} of ${files.length} viewed`);
   };
   return (
     <>
@@ -211,7 +219,7 @@ export function FileTree(props: Props) {
             role="treeitem"
             tabIndex={i === stop ? 0 : -1}
             aria-labelledby={`${named}-${i}`}
-            {...seenOf(row)}
+            {...saidOf(row)}
             aria-level={row.depth + 1}
             aria-posinset={places[i]?.place}
             aria-setsize={places[i]?.of}

@@ -88,26 +88,28 @@ describe("a file's row", () => {
     expect(row().querySelector(".kd-spark")).toBeNull();
   });
 
-  it("says all of it in words to a screen reader, with the name in one piece", () => {
+  it("is named by what it shows, with the name in one piece", () => {
     const path = "src/UpdateHarvestParametersEndpoint.cs";
     const { unmount } = show(file(path), { suggested: new Set([path]), comments: new Map([[path, 1]]) });
-    const said = /^UpdateHarvestParametersEndpoint\.cs ?Claude suggests a comment, 1 comment ?\+2 ?−1 ?modified$/;
-    expect(screen.getByRole("button", { name: said })).toBeTruthy();
+    expect(screen.getByRole("treeitem", { name: /^UpdateHarvestParametersEndpoint\.cs ?1 ?\+2 ?−1$/ })).toBeTruthy();
     unmount();
     show(file("src/rooms/New.cs", { status: "renamed", oldPath: "src/rooms/Old.cs", added: 0, removed: 0 }));
-    expect(screen.getByRole("button", { name: /^New\.cs ?renamed from Old\.cs/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "src/rooms" })).toBeTruthy();
+    expect(screen.getByRole("treeitem", { name: /^New\.cs ?← Old\.cs ?R$/ })).toBeTruthy();
   });
 
-  it("says as much from the row itself, which has the focus", () => {
-    const moved = file("src/rooms/New.cs", { status: "renamed", oldPath: "src/Old.cs", added: 3, removed: 0 });
+  it("says its signs in words to a screen reader, then its path", () => {
+    const moved = file("src/rooms/New.cs", { status: "renamed", oldPath: "src/Old.cs" });
     const look = { comments: new Map([[moved.path, 2]]), why: new Map([[moved.path, "Start here."]]) };
-    show(moved, { ...look, isChanged: () => true });
-    const row = screen.getByRole("treeitem", { name: /^New\.cs ?renamed from Old\.cs ?2 comments ?\+3 ?renamed$/ });
-    expect([row.getAttribute("aria-checked"), row.getAttribute("aria-description")]).toEqual([
+    const said = () =>
+      ["aria-checked", "aria-description"].map((a) => screen.getByRole("treeitem", { name: /ts|cs/ }).getAttribute(a));
+    const { unmount } = show(moved, { ...look, isChanged: () => true });
+    expect(said()).toEqual([
       "false",
-      "Changed since you viewed it. src/Old.cs → src/rooms/New.cs: Start here.",
+      "2 comments. Renamed. Changed since you viewed it. src/Old.cs → src/rooms/New.cs: Start here.",
     ]);
+    unmount();
+    show(file("a.ts"), { suggested: new Set(["a.ts"]), isViewed: () => true });
+    expect(said()).toEqual(["true", "Claude suggests a comment. Modified. Viewed. a.ts"]);
   });
 });
 
