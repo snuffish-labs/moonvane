@@ -134,7 +134,8 @@ const waitsForWord = (): TurnWords => ({ ring: "idle", title: "Waiting", detail:
 
 /** An ordinary session's chat. */
 export function SessionChat({ views, id, ...chat }: ChatColumnProps & { views: StoppableViews; id: string }) {
-  const newest = chat.messages.findLast((m) => infoOf(m) !== undefined);
+  // What you write while Claude is told so goes into that turn.
+  const newest = chat.messages.findLast((m) => m.role === "user");
   const takenBack = newest && saidBy(newest)?.takenBack !== undefined;
   return <ChatColumn {...useStopped(views, id, chat)} rest={takenBack ? waitsForWord : undefined} />;
 }

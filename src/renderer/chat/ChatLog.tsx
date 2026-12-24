@@ -241,6 +241,7 @@ export function ChatLog(props: ChatLogProps) {
     const isRunning = working && t === live;
     const result = turnResult(t) ?? proposalLine(t);
     const claudes = t.rest.filter((m) => !isYours(m));
+    const did = props.did?.(t, t === newest) ?? null;
     return (
       <div ref={refOf(t)} className="kd-turn" data-turn={idOf(t)}>
         <div className="kd-turn-mine" data-said={t.user && saidBy(t.user)?.who}>
@@ -271,10 +272,11 @@ export function ChatLog(props: ChatLogProps) {
               live={t === live}
               result={result?.key ?? null}
               info={t.info}
+              listed={did !== null}
             />
           )}
           {props.waiting?.proposal && t === live && <ProposedSessions card={props.waiting.proposal} />}
-          {props.did?.(t, t === newest)}
+          {did}
           {t === settled && props.under}
         </div>
       </div>

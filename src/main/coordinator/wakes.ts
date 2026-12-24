@@ -346,6 +346,9 @@ export class Wakes {
     this.#stopped.delete(id);
     const again = Date.now();
     if (this.#sessions()?.claudeSession(id) == null) return;
+    // It is told right now to do nothing more on a message you took back, and this would have it go on.
+    const link = this.#session(id)?.link;
+    if (this.#deps.words.tookBack((d) => d.session === link && d.back.told === "waits").length > 0) return;
     const text = `You were stopped at ${timeOf(stop.at, again)} and started again at ${timeOf(again, again)}. Check what was left uncommitted before you go on.`;
     const left = await stop.left;
     const how = { at: again, left, ...(stop.cut ? { cut: true as const } : {}) };

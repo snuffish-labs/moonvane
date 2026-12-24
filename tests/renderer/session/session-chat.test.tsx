@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { type Card, EMPTY_USAGE, SAID_FLAG, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import { type Card, EMPTY_USAGE, SAID_FLAG, STEERED_FLAG, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -154,6 +154,10 @@ describe("the chat of a session whose coordinator's message you took back", () =
 
   it("doesn't once you wrote to it", () => {
     chat({}, done, { messages: [told, claude, you("u", { [TURN_FLAG]: done }), { ...claude, id: "b" }], live: true });
+    expect(state()).toMatch(/^Done/);
+    cleanup();
+    // While Claude was told so: it goes into that turn, and starts none.
+    chat({}, done, { messages: [told, you("u", { [STEERED_FLAG]: true }), claude], live: true });
     expect(state()).toMatch(/^Done/);
   });
 });

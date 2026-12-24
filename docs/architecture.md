@@ -237,8 +237,14 @@ before anything is said, so a quit at any point leaves something to go on from.
   decides in one go: it drops a waiting one and answers `withdrawn`, or it queues the other text as any `say`. `told` goes
   from `waits` to `never` or `told` by its answer.
 
-- On a session's `ready` main sends each `unsay` that still `waits` again. A message Claude hadn't got by then went with
-  the earlier process, so it is `never`.
+- On a session's `ready` main sends each `unsay` that still `waits` again, in place of `Wakes`' message to a session you
+  started again, which would have it go on. A message Claude hadn't got by then went with the earlier process, so it is
+  `never`. Of a decision from before main kept `got`, that isn't known, so its session is told.
+
+- A host that is being stopped hands Claude nothing more (`SessionHub.sayNoMore`), so `said` never names a message that
+  only a closing Claude Code got.
+
+- When the coordinator is archived, what a session is still to be told stays until it is, or until the session closes.
 
 - `doneSince` (`src/main/coordinator/take-back.ts`) counts the commits on the session's branch from after `got`, by their
   commit time and along the first parent, and the files not committed. It runs when you press and again when the session

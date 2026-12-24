@@ -245,7 +245,7 @@ export class Coordinators {
     const list = this.#sessions().list();
     const session = list.find((s) => s.link === decision.session);
     // It waits in the process it was sent to, and went with that when the process ended.
-    const lost = !decision.got && !(session && runs(session) && session.startedAt <= decision.at);
+    const lost = decision.got === null && !(session && runs(session) && session.startedAt <= decision.at);
     words.takeBack(id, lost ? "never" : "waits");
     if (session && !lost) {
       this.#tellBack(session, (d) => d.id === id);
@@ -272,7 +272,11 @@ export class Coordinators {
     const { words, failed } = this.#deps;
     const of = () => words.decision(id)?.decision;
     const { got, back } = of() ?? {};
-    if (!got) return;
+    if (got === null) return;
+    if (!got) {
+      words.noteBack(id, { since: null });
+      return;
+    }
     const since = await doneSince(cwd, got.at).then(
       (done) => ({ turns: turns - got.turns, ...done }),
       (err: unknown) => {
@@ -294,7 +298,7 @@ export class Coordinators {
     if (msg.type === "ready") {
       const owed = (d: TookBack) => d.session === session.link && d.back.told === "waits";
       // What waited in an earlier process went with it.
-      for (const d of words.tookBack((one) => owed(one) && !one.got)) words.noteBack(d.id, { told: "never" });
+      for (const d of words.tookBack((one) => owed(one) && one.got === null)) words.noteBack(d.id, { told: "never" });
       this.#tellBack(session, owed);
     }
     if (msg.type === "withdrawn") words.noteBack(msg.id, { told: "never" });
@@ -325,7 +329,7 @@ export class Coordinators {
     const known = list.flatMap((s): [string, number][] =>
       s.coordinator && s.link !== undefined ? [[s.link, openOf(list, s.id).length]] : [],
     );
-    this.#deps.words.follow(new Map(known));
+    this.#deps.words.follow(new Map(known), new Set(list.flatMap((s) => s.link ?? [])));
   }
 
   /** Answers call `ask` of session `id`, with why when it can't. A proposal's waits for the user, with its card open. */

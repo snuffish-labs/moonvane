@@ -416,6 +416,7 @@ describe("a message to a session", () => {
         ...{ id: sent.decision, at: sent.at, session: sessions.linkOf(report), word },
         ...{ text: BUILD, summary: "Told #4215 to build on it." },
         // Its brief still runs, so Claude hasn't got it.
+        got: null,
       },
     ]);
     expect(statSync(file).mode & 0o777).toBe(0o600);
@@ -646,6 +647,8 @@ describe("taking back a message", () => {
     await sessions.restart(report);
     await vi.waitFor(() => expect(process(report).got.join()).toContain(GONE));
     expect(back()).toMatchObject({ told: "told" });
+    // Nothing tells it to go on after that.
+    expect(said(report)).toHaveLength(1);
     await sessions.restart(report);
     expect(takenBack(said(report))).toEqual([]);
   });
@@ -669,6 +672,28 @@ describe("taking back a message", () => {
     await sessions.restart(report);
     expect(back()).toMatchObject({ told: "never" });
     expect(said(report)).toEqual([]);
+  });
+
+  it("tells the session of a message from before MoonVane kept whether Claude got it", async () => {
+    const before = await sent();
+    const kept = readFileSync(file, "utf8").replace(/"got": \{[^}]*\}/, '"before": 1');
+    writeFileSync(file, kept);
+    const after = await relaunch(before.sessions.open());
+    const report = after.ids[2] ?? "";
+    after.coordinators.takeBack(before.decision);
+    await vi.waitFor(() => expect(back()).toMatchObject({ told: "told", since: null }));
+    expect(takenBack(after.said(report))).toHaveLength(1);
+  });
+
+  it("reaches a stopped session also when its coordinator is archived first, and is forgotten then", async () => {
+    const { by, report, coordinators, sessions, said, decision } = await sent();
+    await sessions.stop(report);
+    coordinators.takeBack(decision);
+    await sessions.archive(by);
+    expect(onDisk()).toMatchObject([{ typed: [], words: [], decisions: [{ id: decision }] }]);
+    await sessions.restart(report);
+    await vi.waitFor(() => expect(takenBack(said(report))).toHaveLength(1));
+    await vi.waitFor(() => expect(onDisk()).toEqual([]));
   });
 
   it("stands though the session is closed, which is told nothing", async () => {

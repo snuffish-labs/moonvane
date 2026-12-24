@@ -16,7 +16,7 @@ import {
   isLook,
   isMessage,
   isProposal,
-  isWord,
+  isUnderWord,
   shortName,
   type ToolCall,
   type ToolResults,
@@ -77,11 +77,11 @@ function newestText(messages: readonly UIMessage[], error: string | undefined): 
 /**
  * A question, and a proposal nobody refused, show in the open instead. A coordinator looks at its sessions before each
  * answer, which is about them and nothing else, so only a look that failed is a step. MoonVane shows
- * itself what `work_done` and a report say, and what a coordinator sent under your word.
+ * itself what `work_done` and a report say, and where it is `listed`, what a coordinator sent under your word.
  */
-const isNoStep = (call: ToolCall, results: ToolResults) =>
+const isNoStep = (call: ToolCall, results: ToolResults, listed: boolean) =>
   call.name === "AskUserQuestion" ||
-  ([isProposal, isLook, isMessage, isWord, tellsOutcome].some((is) => is(call.name)) &&
+  ((isProposal(call.name) || isLook(call.name) || tellsOutcome(call.name) || (listed && isUnderWord(call.name))) &&
     results.get(call.id) !== "error");
 
 /** The ids of what a coordinator decided without you in a turn: main gave each with its message's result. */
@@ -102,9 +102,10 @@ function stepOf(
   key: string,
   newest: string | null,
   results: ToolResults,
+  listed: boolean,
 ): Step | null {
   const part = parts[at];
-  if (part?.type === "tool-call") return isNoStep(part, results) ? null : { kind: "call", key, call: part };
+  if (part?.type === "tool-call") return isNoStep(part, results, listed) ? null : { kind: "call", key, call: part };
   if (part?.type === "thinking" && part.content.trim()) return { kind: "thinking", key, text: part.content.trim() };
   if (key !== newest && written(part) && isRemark(parts, at)) return { kind: "remark", key, text: written(part) };
   return null;
@@ -140,8 +141,13 @@ function inOpen(call: ToolCall, key: string, outputs: ReadonlyMap<string, string
  * newest text, and every other text, stays in the open. A question shows only what you answered, once you have, and a
  * coordinator's proposal how many sessions you started. A report ends the answer, wherever in it Claude made it.
  * `error`, what broke the turn, is in neither: Claude Code writes that as Claude's words too, and it has its own band.
+ * With `listed` what a coordinator decided without you stands under the turn, and is no step.
  */
-export function turnParts(messages: readonly UIMessage[], error?: string): { steps: Step[]; shown: Shown[] } {
+export function turnParts(
+  messages: readonly UIMessage[],
+  error?: string,
+  listed = false,
+): { steps: Step[]; shown: Shown[] } {
   const newest = newestText(messages, error);
   const outputs = toolOutputs(messages);
   const results = toolResults(messages);
@@ -154,7 +160,7 @@ export function turnParts(messages: readonly UIMessage[], error?: string): { ste
     }
     m.parts.forEach((part, at) => {
       const key = `${m.id}:${at}`;
-      const step = stepOf(m.parts, at, key, newest, results);
+      const step = stepOf(m.parts, at, key, newest, results, listed);
       if (step) steps.push(step);
       else if (part.type === "text" && written(part) && written(part) !== error)
         shown.push({ kind: "text", key, text: part.content, last: key === newest });

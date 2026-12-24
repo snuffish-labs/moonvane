@@ -41,8 +41,11 @@ type Decision = {
   summary: string;
   /** The id of the word it was sent under. */
   word: string;
-  /** When Claude got it, and how many turns the session had run by then; absent while it waits, and when it never got it. */
-  got?: { at: number; turns: number };
+  /**
+   * When Claude got it, and how many turns the session had run by then; null while it waits, and when it never got it.
+   * Absent for one from before MoonVane kept this, which Claude most likely got.
+   */
+  got?: { at: number; turns: number } | null;
   /** `heard`: the coordinator had a turn on that. */
   back?: TakenBack & { heard?: true };
 };
@@ -148,16 +151,23 @@ export class Words {
 
   /**
    * Which coordinators there are, by link, with how many sessions each has open. One whose last session closed starts
-   * over: its words end, and what the user typed before can't be quoted again. One that is gone is forgotten.
+   * over: its words end, and what the user typed before can't be quoted again. One that is gone is forgotten, but for
+   * what one of `sessions`, the links of all that are open, is still to be told no longer stands.
    */
-  follow(open: ReadonlyMap<string, number>): void {
+  follow(open: ReadonlyMap<string, number>, sessions: ReadonlySet<string>): void {
     const links = Object.keys(this.#kept);
-    this.#seen ||= links.some((link) => open.has(link));
+    const owed = (kept: Kept) => kept.decisions.filter((d) => d.back?.told === "waits" && sessions.has(d.session));
+    this.#seen ||= Object.entries(this.#kept).some(([link, kept]) => open.has(link) || owed(kept).length > 0);
     if (!this.#seen) return;
     const next = Object.fromEntries(
       Object.entries(this.#kept).flatMap(([link, kept]): [string, Kept][] => {
         const count = open.get(link);
-        if (count === undefined) return [];
+        if (count === undefined) {
+          const decisions = owed(kept);
+          if (decisions.length === 0) return [];
+          const others = kept.typed.length + kept.words.length + kept.decisions.length - decisions.length;
+          return [[link, others === 0 ? kept : { ...NOTHING, decisions }]];
+        }
         const working = count > 0;
         if (working === kept.working) return [[link, kept]];
         if (working) return [[link, { ...kept, working }]];
@@ -206,8 +216,8 @@ export class Words {
   }
 
   /** Logs what a coordinator is about to send. Throws when it can't be written, and then nothing may be sent. */
-  decide(coordinator: string, sending: Omit<Decision, "id" | "at">): Decision {
-    const decision = { id: newId(), at: Date.now(), ...sending };
+  decide(coordinator: string, sending: Pick<Decision, "session" | "text" | "summary" | "word">): Decision {
+    const decision = { id: newId(), at: Date.now(), ...sending, got: null };
     const kept = this.#of(coordinator);
     this.#save({ ...this.#kept, [coordinator]: { ...kept, decisions: [...kept.decisions, decision] } });
     return decision;
@@ -359,7 +369,7 @@ const isDecision = (v: unknown): v is Decision =>
   isObject(v) &&
   isTime(v.at) &&
   [v.id, v.session, v.text, v.summary, v.word].every(isText) &&
-  (v.got === undefined || isGot(v.got)) &&
+  (v.got == null || isGot(v.got)) &&
   (v.back === undefined || isBack(v.back));
 const listOf = <T>(v: unknown, is: (one: unknown) => one is T): v is T[] => Array.isArray(v) && v.every(is);
 

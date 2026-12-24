@@ -168,6 +168,8 @@ export class SessionHub {
   private backgroundTasks: BackgroundTask[] = [];
   private busy = false;
   private stopped = false;
+  /** The session is being stopped: its Claude Code ends before it could read anything more. */
+  private ending = false;
   /** The user messages whose turns haven't ended, oldest first: the agent runs them in this order. */
   private openTurns: string[] = [];
   /** How often the request was sent that breaks the turn now ending. */
@@ -473,6 +475,11 @@ export class SessionHub {
     this.unsaid = this.unsaid.filter(({ by }) => by.wake === undefined);
   }
 
+  /** The session is about to end. What MoonVane still has to say waits for the next process, which main tells. */
+  sayNoMore(): void {
+    this.ending = true;
+  }
+
   /** Claude Code ended: by itself, or `asked` to. */
   onAgentExit(error?: Error, asked = false): void {
     this.dropWakes();
@@ -748,7 +755,7 @@ export class SessionHub {
       }
       return;
     }
-    if (!this.agent || this.busy || this.openTurns.length > 0) return;
+    if (!this.agent || this.ending || this.busy || this.openTurns.length > 0) return;
     if (this.nextCommand) {
       this.runNextCommand();
       return;

@@ -465,6 +465,12 @@ describe("what a coordinator decided without you", () => {
     expect(screen.getByText(/^Last woken/)).toBeTruthy();
   });
 
+  it("leaves the messages as steps where MoonVane has no list of them any more", () => {
+    chat(deciding("a", "d1"), { decided: [] });
+    expect(document.querySelector("[data-decided]")).toBeNull();
+    expect(screen.getByRole("button", { name: /2 steps/ })).toBeTruthy();
+  });
+
   it("is taken back from its row, or the newest that still stands by U", () => {
     const { takeBack, decide } = chat(deciding("a", "d1", "d2"), { decided: [one, two] });
     fireEvent.click(within(lines()[0] as HTMLElement).getByRole("button", { name: /^Take back/ }));
