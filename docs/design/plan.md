@@ -1545,7 +1545,7 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **WH2.** Every read of code by Claude keeps the same rules
   ([#1491](https://github.com/snuffish-labs/moonvane/issues/1491)).
 
-- **WH3.** Comments you just saw don't come back as new
+- ✓ **WH3.** Comments you just saw don't come back as new
   ([#1492](https://github.com/snuffish-labs/moonvane/issues/1492)).
 
 - **WH4.** What was read for one person is one object, first with the opened work items
