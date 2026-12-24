@@ -7,6 +7,7 @@ import type { ItemsBridge } from "../../../shared/ipc.js";
 import { Button } from "../../../ui/components/Button.js";
 import { Spark } from "../../../ui/components/Spark.js";
 import { Avatar } from "../../pulls/Avatar.js";
+import { useGone } from "../../use-gone.js";
 import { errorText } from "../../window/actions.js";
 import { sprintOf } from "../groups.js";
 import { SendFrame } from "./SendFrame.js";
@@ -204,13 +205,7 @@ function useMaking(props: SheetProps) {
   const { item, items, found, onFound, onChanged, onLate, onClose } = props;
   const [failed, setFailed] = useState<{ answer: Answer; next: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const gone = useRef(false);
-  useEffect(() => {
-    gone.current = false;
-    return () => {
-      gone.current = true;
-    };
-  }, []);
+  const gone = useGone();
   const answered = (answer: Answer, chosen: Row[]) => {
     const next = chosen[answer.made.length]?.title.trim() ?? "";
     if (gone.current) {

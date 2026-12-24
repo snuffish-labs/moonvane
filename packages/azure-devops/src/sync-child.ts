@@ -198,8 +198,15 @@ export class DevOpsSync {
       // Stopped meanwhile (Sign out): its failure is no one's concern now.
       if (this.child !== child) return;
       const next = this.answered(what, true);
+      // It is asked for again already, as for someone else: that one says whether it can be read.
+      if (this.asking.has(what)) return;
       this.events.failed(err instanceof Error ? err.message : String(err), [what], next);
     }
+  }
+
+  /** The same for everything but `reading`. */
+  syncAll(reading: Asked | null): void {
+    for (const what of ALL) if (what !== reading) void this.sync(what);
   }
 
   /** Stops the process for good, as at Sign out or quit. */

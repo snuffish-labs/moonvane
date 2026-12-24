@@ -472,10 +472,10 @@ export function PullReview({
   const question = useQuestion();
   const narrow = useNarrowReview(root, askClaude, { asking: question.text !== "", replying: replyTo });
   const zen = useZen(key, narrow.small, active, () => refocus());
-  // Show in Files: in a narrow review, the thread comes forward in the sheet too.
+  // Show in Files, which throws why Files can't: in a narrow review, the thread comes forward in the sheet too.
   const showThread = (path: string, thread?: number) => {
+    onGo(path, null);
     narrow.setSheet(thread ?? null);
-    goTo.to({ path, line: null });
   };
   // Resolve and Won't fix (plan M3 TT2): kept like your drafts until Post sends them.
   const settling = useSettles(key, setDraftError);
