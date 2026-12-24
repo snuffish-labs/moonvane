@@ -3,8 +3,8 @@
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { onDisk, repositoryIn } from "../sessions/repository.js";
 import { isIn, keptBy, runningIn } from "./keeps.js";
@@ -79,6 +79,13 @@ export const folderOf = (repository: string) =>
  */
 const noteOf = (dir: string) => join(dirname(dir), `.${basename(dir)}.json`);
 
+/** Moves what is left in `dir` out of the way without deleting any of it, and says where. A move needs no right to the files in it. */
+function setAside(dir: string): string {
+  const aside = join(dirname(dir), `.${basename(dir)}.left-${Date.now()}`);
+  renameSync(dir, aside);
+  return aside;
+}
+
 /** The repository and branch of the worktree that was removed from `dir`; null when none was. */
 async function removedFrom(dir: string): Promise<{ repository: string; branch: string } | null> {
   const file = noteOf(dir);
@@ -117,36 +124,44 @@ export class Worktrees {
   /**
    * Removes the worktree `cwd` once its session is archived, and says what is left: its branch, which is never deleted,
    * or the folder and why. It stays with anything in it that isn't committed or pushed, or that only this folder has,
-   * and while a program or one of the sessions in `open()`, the folders of those that are left, is in it. Null for any
-   * folder MoonVane didn't make, which it leaves alone.
+   * and while a program or one of the sessions in `open()`, the folders of those that are left, is in it. `cwd` can be a
+   * folder in it too. Null for any folder MoonVane didn't make, which it leaves alone.
    */
   async remove(cwd: string, open: () => readonly string[]): Promise<WorktreeEnd | null> {
     try {
+      const dir = this.#treeAt(cwd);
       // Asked before its turn too, so no other session's archive waits for a start.
-      if (worktreeRepository(this.root, cwd) === null) return null;
-      return await this.#inTurn(() => this.#remove(cwd, open));
+      if (dir === null || worktreeRepository(this.root, dir) === null) return null;
+      return await this.#inTurn(() => this.#remove(dir, open));
     } catch (err) {
       return { stays: errorOf(err) };
     }
   }
 
   /**
-   * Puts the worktree that was removed from `cwd` back, on its branch as that is now. Nothing for a folder that is
-   * there, or that MoonVane removed no worktree from. Rejects with why when it can't come back.
+   * Puts the worktree that `cwd` is or was in back, on its branch as that is now. Nothing for one that is there, or that
+   * MoonVane never removed. Rejects with why when it can't come back.
    */
   async bringBack(cwd: string): Promise<void> {
-    if (this.#isPlace(cwd)) await this.#inTurn(() => this.#bringBack(cwd));
+    const dir = this.#treeAt(cwd);
+    if (dir !== null) await this.#inTurn(() => this.#bringBack(dir));
   }
 
   /** The repository of the worktree that was removed from `cwd`, for History to list its sessions under; else null. */
   async removedOf(cwd: string): Promise<string | null> {
-    if (!this.#isPlace(cwd) || existsSync(cwd)) return null;
-    return (await removedFrom(cwd))?.repository ?? null;
+    const dir = this.#treeAt(cwd);
+    if (dir === null || existsSync(dir)) return null;
+    return (await removedFrom(dir))?.repository ?? null;
   }
 
-  /** Whether `cwd` is where MoonVane puts a worktree, there or not. */
-  #isPlace(cwd: string): boolean {
-    return onDisk(dirname(dirname(cwd))) === onDisk(this.root);
+  /** The place for a worktree that `cwd` is, or is in, there or not; null anywhere else. */
+  #treeAt(cwd: string): string | null {
+    const root = onDisk(this.root);
+    for (const from of [this.root, root]) {
+      const [folder = "", tree] = relative(from, onDisk(cwd)).split(sep);
+      if (tree && folder !== "..") return join(root, folder, tree);
+    }
+    return null;
   }
 
   /** For quitting: stops a start that is under way, and resolves once what it had made is gone. */
@@ -171,10 +186,9 @@ export class Worktrees {
     return planned.map(({ name, dir, branch }) => ({ name, folder: dir, branch }));
   }
 
-  async #remove(cwd: string, open: () => readonly string[]): Promise<WorktreeEnd | null> {
-    const repository = worktreeRepository(this.root, cwd);
+  async #remove(dir: string, open: () => readonly string[]): Promise<WorktreeEnd | null> {
+    const repository = worktreeRepository(this.root, dir);
     if (repository === null) return null;
-    const dir = onDisk(cwd);
     const shared = () => open().some((folder) => isIn(dir, onDisk(folder)));
     const SHARED = { stays: "another session is in it" };
     if (shared()) return SHARED;
@@ -190,15 +204,25 @@ export class Worktrees {
       // Without --force, so git looks once more by itself, and refuses one that you locked or that has submodules.
       await git(repository, ["worktree", "remove", dir]);
     } catch (err) {
-      if (worktreeRepository(this.root, dir) !== null) rmSync(noteOf(dir));
+      if (await this.#isWhole(dir)) rmSync(noteOf(dir));
+      else if (existsSync(dir))
+        throw new Error(`only part of it could be deleted, and the rest is in ${setAside(dir)}: ${errorOf(err)}`);
       throw err;
     }
     return kept;
   }
 
-  async #bringBack(cwd: string): Promise<void> {
-    const removed = existsSync(cwd) ? null : await removedFrom(cwd);
+  /** Whether the worktree `dir` is all there: not after a removal or a checkout that stopped halfway. */
+  async #isWhole(dir: string): Promise<boolean> {
+    if (!existsSync(dir) || worktreeRepository(this.root, dir) === null) return false;
+    const [files, deleted] = [await git(dir, ["ls-files"]), await git(dir, ["ls-files", "--deleted"])];
+    return files !== "" && deleted === "";
+  }
+
+  async #bringBack(dir: string): Promise<void> {
+    const removed = await removedFrom(dir);
     if (!removed) return;
+    if (await this.#isWhole(dir)) return rmSync(noteOf(dir));
     const { repository, branch } = removed;
     if (!existsSync(repository))
       throw new Error(`Its worktree was removed when it was archived, and its repository ${repository} is gone since.`);
@@ -207,7 +231,10 @@ export class Worktrees {
     });
     const undo: (() => Promise<unknown>)[] = [];
     try {
-      await checkOut({ folder: repository, branch, dir: cwd }, undo, this.#quitting.signal);
+      if (existsSync(dir)) setAside(dir);
+      // Git still lists one whose removal stopped halfway. When it doesn't, it says so here, and there is nothing to do.
+      await git(repository, ["worktree", "remove", "--force", dir]).catch(() => undefined);
+      await checkOut({ folder: repository, branch, dir }, undo, this.#quitting.signal);
     } catch (err) {
       for (const step of undo) await step();
       throw new Error(`Its worktree was removed when it was archived, and can't come back: ${errorOf(err)}`);
@@ -254,13 +281,10 @@ async function plan(root: string, wanted: Wanted, before: readonly Planned[]): P
   const twin = before.find((p) => p.repository === repository && clash(p.branch, branch));
   if (twin) throw new Error(`Its branch ${branch} clashes with ${twin.branch}, the branch of ${twin.name}.`);
   const dir = join(root, folderOf(repository), branch.replaceAll("/", "-"));
-  // `a/b` and `a-b` are two branches and one folder, also while that folder is away.
-  const away = await removedFrom(dir);
-  if (
-    existsSync(dir) ||
-    (away && branches.includes(away.branch)) ||
-    before.some((p) => p.dir.toLowerCase() === dir.toLowerCase())
-  )
+  // An archived session's conversation goes on in the folder it had, so that is never another session's.
+  if (existsSync(noteOf(dir))) throw new Error(`The folder for its branch, ${dir}, was an archived session's.`);
+  // `a/b` and `a-b` are two branches and one folder.
+  if (existsSync(dir) || before.some((p) => p.dir.toLowerCase() === dir.toLowerCase()))
     throw new Error(`The folder for its branch, ${dir}, is taken.`);
   return { ...wanted, repository, dir };
 }
@@ -287,7 +311,7 @@ async function checkOut(
   // this takes long, so only this is stopped halfway: git may have finished a short command as it was stopped. Not
   // `reset --hard`, which also locks the branch: stopped just as it does, git leaves the lock and the branch can't go.
   await git(dir, ["read-tree", "--reset", "-u", "HEAD"], signal);
-  // What was removed from here is back, or its branch is gone.
+  // Only now, so one that was stopped halfway is still known not to be whole.
   rmSync(noteOf(dir), { force: true });
 }
 

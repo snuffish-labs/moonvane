@@ -748,6 +748,25 @@ describe("serveSessions History channels", () => {
     expect(h.sessions[method]).toHaveBeenCalledWith(h.repoB, PAST);
   });
 
+  it("puts a past session's worktree back for a new session, a template or a question in it", async () => {
+    const h = createHarness();
+    await h.invoke("history:list");
+    const away = () => {
+      rmSync(h.repoB, { recursive: true, force: true });
+      h.worktrees.bringBack.mockClear();
+      h.worktrees.bringBack.mockImplementationOnce(async (cwd) => void mkdirSync(cwd));
+    };
+    away();
+    await h.invoke("session:start", { cwd: h.repoB });
+    expect(h.sessions.start).toHaveBeenCalledOnce();
+    away();
+    await h.invoke("surface:save-template", h.repoB, 'surface "s" title="Cache" { text "Hi" }');
+    away();
+    await h.invoke("handoff:ask", PAST, "Why?");
+    expect(h.worktrees.bringBack).toHaveBeenCalledExactlyOnceWith(h.repoB);
+    expect(h.plans.askPhase).toHaveBeenCalledWith(PAST, "Why?");
+  });
+
   it("lists a session whose worktree is gone under its repository, and the rest when one can't be told", async () => {
     const h = createHarness();
     h.worktrees.removedOf.mockResolvedValueOnce("/code/shop-web").mockRejectedValueOnce(new Error("bad file"));
@@ -825,10 +844,10 @@ describe("serveSessions History channels", () => {
   it("saves a surface to the kit of a folder main handed out, and of no other", async () => {
     const h = createHarness();
     const dsl = 'surface "s" title="Cache" { text "Hi" }';
-    expect(() => h.invoke("surface:save-template", h.repoB, dsl)).toThrow(/isn't a folder you picked/);
+    await expect(h.invoke("surface:save-template", h.repoB, dsl)).rejects.toThrow(/isn't a folder you picked/);
     await h.invoke("history:list");
-    expect(() => h.invoke("surface:save-template", h.repoB, 7)).toThrow(/must be a string/);
-    expect(h.invoke("surface:save-template", h.repoB, dsl)).toBe(".moonvane/surfaces/cache.kdl");
+    await expect(h.invoke("surface:save-template", h.repoB, 7)).rejects.toThrow(/must be a string/);
+    expect(await h.invoke("surface:save-template", h.repoB, dsl)).toBe(".moonvane/surfaces/cache.kdl");
     expect(readFileSync(join(h.repoB, ".moonvane/surfaces/cache.kdl"), "utf8")).toBe(dsl);
   });
 

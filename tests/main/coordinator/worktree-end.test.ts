@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -47,7 +48,7 @@ beforeEach(async () => {
   web = join(top, "code", "shop-web");
   mkdirSync(web, { recursive: true });
   git(web, "init", "-q", "-b", "main");
-  commit(web, ".gitignore", "node_modules\n.env*\n*.log\n");
+  commit(web, ".gitignore", "node_modules\ndist\n.env*\n*.log\n");
   execFileSync("git", ["init", "-q", "--bare", join(top, "remote.git")]);
   git(web, "remote", "add", "origin", join(top, "remote.git"));
   git(web, "push", "-q", "origin", "main");
@@ -115,15 +116,31 @@ describe("removing an archived session's worktree", () => {
     writeFileSync(join(tree, ".env"), "PORT=3000\n");
     writeFileSync(join(web, ".env"), "PORT=8080\n");
     expect(await archive()).toEqual({
-      stays: "git ignores .env, and the repository's folder has no such copy",
+      stays: "only it has .env, which git ignores",
     });
     writeFileSync(join(tree, ".env.test"), "PORT=3001\n");
     expect(await archive()).toEqual({
-      stays: "git ignores .env and 1 more, and the repository's folder has no such copy",
+      stays: "only it has .env and 1 more, which git ignores",
     });
     rmSync(join(tree, ".env.test"));
     writeFileSync(join(web, ".env"), "PORT=3000\n");
     expect(await archive()).toEqual(REMOVED);
+  });
+
+  it("leaves one with an ignored folder no tool makes again, as the handoffs MoonVane writes there", async () => {
+    writeFileSync(join(web, ".git", "info", "exclude"), "/docs/handoffs/\n");
+    mkdirSync(join(tree, "docs", "handoffs", "dates"), { recursive: true });
+    writeFileSync(join(tree, "docs", "handoffs", "dates", "1-to-2.md"), "# Handoff");
+    expect(await archive()).toEqual({
+      stays: "only it has docs/handoffs/, which git ignores",
+    });
+  });
+
+  it.each(["--skip-worktree", "--assume-unchanged"])("leaves one with a file marked %s", async (mark) => {
+    git(tree, "update-index", mark, ".gitignore");
+    writeFileSync(join(tree, ".gitignore"), "mine");
+    expect(git(tree, "status", "--porcelain")).toBe("");
+    expect(await archive()).toEqual({ stays: "git was told not to look at changes to .gitignore" });
   });
 
   it("leaves one another session is in, whether it runs or not, and removes it with the last", async () => {
@@ -168,8 +185,7 @@ describe("removing an archived session's worktree", () => {
     const moved = join(root, "shop-web-00000000", "next");
     mkdirSync(dirname(moved));
     git(web, "worktree", "add", "-q", "-b", "next-2", moved);
-    mkdirSync(join(tree, "src"));
-    for (const folder of [web, yours, moved, dirname(tree), root, join(tree, "src"), join(top, "gone")])
+    for (const folder of [web, yours, moved, dirname(tree), root, dirname(root), join(top, "gone")])
       expect(await archive(folder)).toBeNull();
     for (const folder of [web, yours, moved, tree]) expect(existsSync(folder)).toBe(true);
   });
@@ -240,14 +256,57 @@ describe("bringing a worktree back", () => {
     expect(existsSync(join(top, "code", "shop-api"))).toBe(false);
   });
 
-  it("keeps its place from a branch that would get the same folder, until its own is gone", async () => {
+  it("keeps its place from another session, also once its branch is gone", async () => {
     await archive();
-    await expect(make("lanes-4211/date-filter")).rejects.toThrow(/is taken/);
+    await expect(make("lanes-4211/date-filter")).rejects.toThrow(/was an archived session's/);
     git(web, "branch", "-q", "-D", BRANCH);
-    expect(await make("lanes-4211/date-filter")).toBe(tree);
-    // The one before can't come back over it.
-    rmSync(tree, { recursive: true });
+    await expect(make(BRANCH)).rejects.toThrow(/was an archived session's/);
+  });
+
+  it("comes back whole after a removal that stopped halfway, and deletes nothing that was left", async () => {
+    commit(tree, "dates.ts");
+    git(tree, "push", "-q", "origin", BRANCH);
+    const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    const bin = join(top, "bin");
+    mkdirSync(bin);
+    // What git leaves when a file can't be deleted, such as one a container wrote as root.
+    const script = [
+      "#!/bin/sh",
+      'case "$*" in *"worktree remove /"*)',
+      `  rm "${tree}/.git" "${tree}/dates.ts"; echo "error: failed to delete: Permission denied" >&2; exit 255;;`,
+      "esac",
+      `exec "${real}" "$@"`,
+    ];
+    writeFileSync(join(bin, "git"), script.join("\n"), { mode: 0o755 });
+    mkdirSync(join(tree, "dist"));
+    writeFileSync(join(tree, "dist", "app.js"), "built");
+    vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+    expect(await archive()).toEqual({ stays: expect.stringMatching(/^only part of it could be deleted.*Permission/) });
+    vi.unstubAllEnvs();
+    const left = readdirSync(dirname(tree)).find((name) => name.includes(".left-")) ?? "";
+    expect(readFileSync(join(dirname(tree), left, "dist", "app.js"), "utf8")).toBe("built");
     await worktrees.bringBack(tree);
-    expect(existsSync(tree)).toBe(false);
+    expect(git(tree, "status", "--porcelain")).toBe("");
+    expect(existsSync(join(tree, "dates.ts"))).toBe(true);
+  });
+
+  it("puts right a folder that MoonVane was quit in the middle of", async () => {
+    await archive();
+    mkdirSync(tree);
+    writeFileSync(join(tree, "half.ts"), "");
+    await worktrees.bringBack(tree);
+    expect(git(tree, "status", "--porcelain")).toBe("");
+    expect(git(tree, "branch", "--show-current")).toBe(BRANCH);
+  });
+
+  it("goes and comes back with a session that ran in a folder of it", async () => {
+    const src = join(tree, "src");
+    mkdirSync(src);
+    commit(tree, "src/dates.ts");
+    git(tree, "push", "-q", "origin", BRANCH);
+    expect(await archive(src)).toEqual(REMOVED);
+    expect(await worktrees.removedOf(src)).toBe(web);
+    await worktrees.bringBack(src);
+    expect(existsSync(join(src, "dates.ts"))).toBe(true);
   });
 });

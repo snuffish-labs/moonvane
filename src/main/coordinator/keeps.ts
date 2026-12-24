@@ -2,7 +2,7 @@
 // (decision 0085). It only reads. No Electron import, so tests use real folders and processes.
 
 import { execFile } from "node:child_process";
-import { lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { git } from "@moonvane/core/diff";
 import { branchIn, workLeftIn } from "../sessions/work-left.js";
@@ -13,8 +13,18 @@ const LOOK_MS = 200;
 /** Room for every process of a busy computer. */
 const MAX_OUTPUT = 16 * 1024 * 1024;
 
-/** Ignored files that tools write again by themselves; any other could be the only copy of something typed by hand. */
-const WRITTEN_AGAIN = /(?:\.log|\.tsbuildinfo|\.eslintcache|\.DS_Store)$/;
+/**
+ * What tools make again by themselves, by name, of the files and folders git ignores. Anything else could be the only
+ * copy of something: a `.env` filled in by hand, a data folder, or the handoffs MoonVane writes to `docs/handoffs`.
+ */
+const MADE_AGAIN = new RegExp(
+  `(?:^|/)(?:${[
+    "node_modules|bower_components|\\.venv|venv|__pycache__",
+    "dist|build|out|target|bin|obj|\\.next|\\.nuxt|\\.svelte-kit|\\.gradle",
+    "coverage|\\.nyc_output|test-results|playwright-report",
+    "\\.[a-z]*_?cache|\\.turbo|\\.vite|\\.DS_Store|[^/]+\\.(?:log|tsbuildinfo|pyc)",
+  ].join("|")})/?$`,
+);
 
 const counted = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
@@ -32,15 +42,29 @@ export async function keptBy(dir: string, repository: string): Promise<{ branch:
     left.commits > 0 && `${counted(left.commits, "commit")} not pushed`,
   ].filter(Boolean);
   if (work.length > 0) return { stays: work.join(", ") };
+  const unwatched = await unwatchedIn(dir);
+  if (unwatched) return { stays: `git was told not to look at changes to ${unwatched}` };
   const [first, ...others] = await onlyHere(dir, repository);
   if (first === undefined) return { branch: branch.name };
   const more = others.length > 0 ? ` and ${others.length} more` : "";
-  return { stays: `git ignores ${first}${more}, and the repository's folder has no such copy` };
+  return { stays: `only it has ${first}${more}, which git ignores` };
 }
 
 /**
- * The files git ignores in `dir` that `repository` doesn't have just so in its own folder, such as a `.env` somebody
- * filled in. Not what is in a folder that is ignored as a whole, as `node_modules` and `dist` are: those get built again.
+ * A file in `dir` marked with `git update-index --skip-worktree` or `--assume-unchanged`; its changes are in no status,
+ * so `worktree remove` would delete them too. A sparse checkout marks the files it leaves out the same way.
+ */
+async function unwatchedIn(dir: string): Promise<string | undefined> {
+  const listed = (await git(dir, ["ls-files", "-v", "-z"])).split("\0");
+  return listed
+    .filter((entry) => /^[a-zS] /.test(entry))
+    .map((entry) => entry.slice(2))
+    .find((path) => existsSync(join(dir, path)));
+}
+
+/**
+ * What git ignores in `dir` that no tool makes again and that `repository` doesn't have just so in its own folder: files,
+ * and folders that are ignored as a whole, whose name ends in a slash.
  */
 async function onlyHere(dir: string, repository: string): Promise<string[]> {
   const listed = await git(
@@ -50,12 +74,13 @@ async function onlyHere(dir: string, repository: string): Promise<string[]> {
   );
   return listed
     .split("\0")
-    .filter((entry) => entry.startsWith("!! ") && !entry.endsWith("/"))
+    .filter((entry) => entry.startsWith("!! "))
     .map((entry) => entry.slice(3))
     .filter((path) => {
-      const file = lstatSync(join(dir, path));
-      // A link holds nothing itself, such as a `node_modules` that points to the repository's.
-      return file.isFile() && !WRITTEN_AGAIN.test(path) && !sameFile(join(dir, path), join(repository, path));
+      if (MADE_AGAIN.test(path)) return false;
+      if (path.endsWith("/")) return true;
+      // A link holds nothing itself.
+      return lstatSync(join(dir, path)).isFile() && !sameFile(join(dir, path), join(repository, path));
     });
 }
 
@@ -93,7 +118,9 @@ async function processes(): Promise<Process[]> {
 
 function lsof(): Promise<string> {
   return new Promise((done, fail) => {
-    const opts = { encoding: "utf8", maxBuffer: MAX_OUTPUT, timeout: 10_000 } as const;
+    // In the C locale, which a Mac app started from the Finder has, it writes the letters of `café` as codes.
+    const env = { ...process.env, LC_ALL: "en_US.UTF-8" };
+    const opts = { encoding: "utf8", maxBuffer: MAX_OUTPUT, timeout: 10_000, env } as const;
     execFile("lsof", ["-w", "-d", "cwd", "-F", "pcn"], opts, (err, out) => {
       // It exits with 1 when there is one process it may not read.
       if (err && err.code !== 1) fail(new Error(`lsof couldn't list what runs there: ${err.message}`));

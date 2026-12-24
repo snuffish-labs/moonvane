@@ -187,9 +187,9 @@ paragraph to the system prompt: a coordinator may write to the session, and isn'
 **An archived session's worktree.** `session:archive` ends the session, then `Worktrees.remove` removes the folder with
 `git worktree remove` if MoonVane made it and nothing keeps it
 ([decision 0085](decisions/0085-an-archived-sessions-worktree-goes.md)). `src/main/coordinator/keeps.ts` looks for what does:
-work that isn't committed or pushed, ignored files that are only there, and programs that run in it, from `/proc` or
+work that isn't committed or pushed, ignored files that are only there, files git was told not to look at, and programs that run in it, from `/proc` or
 `lsof`. The window says the answer in the status bar. A removed worktree leaves `.<branch>.json` beside it, which `Worktrees.bringBack` checks it out
-from again when History goes on with the session. Both wait their turn behind the worktrees that are being made.
+from again before anything in History goes on in it. Both wait their turn behind the worktrees that are being made.
 
 With that flag the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
 (`reportTool` in core's `coordinator.ts`); no other session has it. It runs without a card, as it only tells. A `done`

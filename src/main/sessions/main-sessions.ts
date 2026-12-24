@@ -451,10 +451,15 @@ export function serveSessions<
     return sessions.list();
   });
 
+  /** The folder `cwd` the page sent, checked, with its worktree put back if archiving a session removed that. */
+  const knownFolder = async (cwd: unknown): Promise<string> => {
+    if (typeof cwd === "string") await worktrees.bringBack(cwd);
+    return knownFolders.check(cwd, home);
+  };
   handle(SESSION_START, async (arg) => {
     const { cwd, mode, model, item = null, coordinate = false } = recordOf(arg);
     if (typeof coordinate !== "boolean") throw new Error("A start takes whether it goes to a coordinator");
-    const folder = knownFolders.check(cwd, home);
+    const folder = await knownFolder(cwd);
     const from = item === null ? null : sessionItemOf(item);
     // The coordinator runs in the repository's own folder, which doesn't say whose branch was asked from.
     if (coordinate && isTeammates(folder))
@@ -661,9 +666,9 @@ export function serveSessions<
 
   handle(HISTORY_BRING_BACK, async (id) => worktrees.bringBack((await pastSession(id)).cwd));
 
-  handle(SURFACE_SAVE_TEMPLATE, (cwd, dsl) => {
+  handle(SURFACE_SAVE_TEMPLATE, async (cwd, dsl) => {
     if (typeof dsl !== "string") throw new Error("A surface's source must be a string");
-    return saveTemplate(knownFolders.check(cwd, home), dsl);
+    return saveTemplate(await knownFolder(cwd), dsl);
   });
 
   // --- Review ---
@@ -721,7 +726,12 @@ export function serveSessions<
   handle(HANDOFF_SAVE, (file, outline) => plans.saveHandoff(file, outline));
   handle(HANDOFF_START, (file, mode, model) => plans.startHandoff(file, mode, model));
   handle(HANDOFF_READ, (file) => plans.readHandoff(file));
-  handle(HANDOFF_ASK, (from, question) => plans.askPhase(from, question));
+  handle(HANDOFF_ASK, async (from, question) => {
+    // It is asked in the folder it ran in.
+    const past = typeof from === "string" && SESSION_ID.test(from) ? await findPast(from) : null;
+    if (past) await worktrees.bringBack(past.cwd);
+    return plans.askPhase(from, question);
+  });
 
   return {
     /** The sessions you worked in at `since` or later, newest first, without those on a teammate's pull request. */
