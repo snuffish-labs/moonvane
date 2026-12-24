@@ -33,6 +33,7 @@ sending to the page, which listens with `on`.
 | `workspaces:changed` | push | `workspaces.on(fn)` | The workspaces again after each change. |
 | `workspace:move` | ask | `workspaces.move(session, to)` | Moves a session onto a pane's side or middle, into a workspace or along a whole side of it, or into a row of its own. |
 | `workspace:activate` | ask | `workspaces.activate(session)` | Shows a session in its pane and focuses it in its workspace. |
+| `workspace:pin` | ask | `workspaces.pin(session, on)` | Pins a session's workspace, or takes its pin off. |
 | `workspace:resize` | ask | `workspaces.resize(split, ratio)` | Sets a divider, kept between 15% and 85%. |
 | `workspace:even` | ask | `workspaces.even(row)` | Gives every split in a workspace an even share. |
 | `session:connect` | tell | `connect(id)` | Asks for a message port to a session's process. |
@@ -166,7 +167,7 @@ sending to the page, which listens with `on`.
 | `pulls:iterations` | ask | `pulls.iterations(pull)` | Its pushes, oldest first: who and when, the commits, how many files each changed, and the one your vote was on. |
 | `pulls:post` | ask | `pulls.post(pull, comments, settles, vote)` | Posts your comments, the threads you resolved or marked won't fix, and your vote; once all of it is out, the review's session is marked done. |
 | `pulls:viewed` | ask | `pulls.viewed(pull)` | The files you marked viewed in a pull request, each with the version you saw. |
-| `pulls:mark-viewed` | ask | `pulls.markViewed(pull, file, on)` | Marks a file of it viewed, or not any more; the inbox's count follows. Rejects when it couldn't be kept for the next launch. |
+| `pulls:mark-viewed` | ask | `pulls.markViewed(pull, files, on)` | Marks files of it viewed, or not any more; the inbox's count follows. Rejects when it couldn't be kept for the next launch. |
 | `pulls:open-file` | ask | `pulls.openFile(repoKey, path, line)` | Opens a file in a repository's local checkout in Antigravity, at a line; refused when no checkout is set or the path leads outside it. |
 | `pulls:repo-checkouts` | ask | `pulls.onRepoCheckouts(fn, onError)` | Configured local checkout folders for Azure DevOps repositories, once. |
 | `pulls:repo-checkouts-changed` | push | `pulls.onRepoCheckouts(fn, onError)` | Those checkouts again after Settings › Accounts changes one. |

@@ -1,4 +1,4 @@
-import type { Chapter, InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
+import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { type ReactNode, useEffect, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
@@ -6,13 +6,6 @@ import { useFileInView } from "../review/in-view.js";
 import { ageOf } from "../window/sessions.js";
 import { readChecks, writeChecks } from "./drafts.js";
 import { usedIn } from "./used-in.js";
-
-/** A chapter's note as items to tick: one per line or sentence, a leading "- " dropped. */
-const checksOf = (note: string) =>
-  note
-    .split(/\n+|(?<=[.!?])\s+/)
-    .map((s) => s.replace(/^[-*•]\s+/, "").trim())
-    .filter((s) => s.length > 0);
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
@@ -32,7 +25,6 @@ export function useRail(files: FileDiff[], room: { narrow: boolean; cramped: boo
     onRead: inView.onRead,
     onScroll: inView.onScroll,
     onShown: inView.onShown,
-    restart: inView.restart,
     onFocus: inView.onFocus,
   };
 }
@@ -69,8 +61,8 @@ type Props = {
   firstRead: InboxPull["firstRead"];
   threads: PullThread[];
   now: number;
-  ticked: string[];
-  onTick: (check: string) => void;
+  /** The chapter you are in, at the rail's head; it draws nothing where there is none. */
+  chapter: ReactNode;
   /** A use's `file:line`: go there in the diffs. */
   onGo: (path: string, line: number) => void;
   /** A thread's card: show the thread under its line. */
@@ -80,19 +72,18 @@ type Props = {
 };
 
 /**
- * The context rail beside the diffs (board V-PR, plan RX11): what Claude's first read says about the file in view, its
- * chapter's checks to tick, where its names are used in the rest of the pull request, and its threads.
+ * The context rail beside the diffs (board V-PR, plan RX11): the chapter you are in, then what Claude's first read
+ * says about the file in view, where its names are used in the rest of the pull request, and its threads.
  */
-export function ContextRail({ file, files, firstRead, threads, now, ticked, onTick, onGo, onThread, ask }: Props) {
+export function ContextRail({ file, files, firstRead, threads, now, chapter, onGo, onThread, ask }: Props) {
   if (!file) return null;
   const read = firstRead?.state === "read" ? firstRead.read : null;
-  const chapter: Chapter | undefined = read?.chapters?.find((c) => c.paths.includes(file.path));
-  const why = read?.order.find((o) => o.path === file.path)?.why || chapter?.story;
-  const checks = chapter ? checksOf(chapter.note).map((item) => ({ item, id: `${chapter.title}\n${item}` })) : [];
+  const why = read?.order.find((o) => o.path === file.path)?.why;
   const uses = usedIn(file, files);
   const onFile = threads.filter((t) => t.path === file.path && t.comments.length > 0);
   return (
     <aside className="kd-pull-rail" aria-label="Context">
+      {chapter}
       <p className="kd-pull-rail-file">{nameOf(file.path)}</p>
       {why && (
         <section aria-label="This file">
@@ -104,21 +95,6 @@ export function ContextRail({ file, files, firstRead, threads, now, ticked, onTi
         </section>
       )}
       {ask}
-      {checks.length > 0 && (
-        <section aria-label="What to check">
-          <h4 className="kd-pull-rail-head">What to check</h4>
-          <ul className="kd-pull-rail-list">
-            {checks.map(({ item, id }) => (
-              <li key={id}>
-                <label className="kd-pull-rail-check">
-                  <input type="checkbox" checked={ticked.includes(id)} onChange={() => onTick(id)} />
-                  <span>{item}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       {uses.length > 0 && (
         <section aria-label="Used in this PR">
           <h4 className="kd-pull-rail-head">Used in this PR</h4>
@@ -156,7 +132,7 @@ export function ContextRail({ file, files, firstRead, threads, now, ticked, onTi
           })}
         </section>
       )}
-      {!why && checks.length === 0 && uses.length === 0 && onFile.length === 0 && (
+      {!why && uses.length === 0 && onFile.length === 0 && (
         <p className="kd-pull-rail-text" data-quiet="">
           Nothing more on this file.
         </p>

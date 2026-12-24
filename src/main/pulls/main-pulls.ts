@@ -248,8 +248,8 @@ export function servePulls<HandleEvent>(deps: ServePullsDeps<HandleEvent>): void
   });
   handle(PULLS_VIEWED, (value) => devOps.viewedFiles(pullKeyOf(value)));
   handle(PULLS_MARK_VIEWED, (value) => {
-    const { key, file, on } = viewedMarkOf(value);
-    return devOps.markViewed(key, file, on);
+    const { key, files, on } = viewedMarkOf(value);
+    return devOps.markViewed(key, files, on);
   });
   handle(PULLS_POST, async (value) => {
     const key = pullKeyOf(value);
