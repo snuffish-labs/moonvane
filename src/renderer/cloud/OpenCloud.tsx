@@ -21,11 +21,16 @@ export function OpenCloud(props: {
   /** Opens claude.ai for the session. */
   onOpen: () => void;
   onRemove: () => void;
+  /** Brings the session home, and settles when it is there or the window has said why not. */
+  onHome: () => Promise<void>;
+  /** Shows the session it was brought home to; null while none is open. */
+  onShowLocal: (() => void) | null;
   onError: (message: string) => void;
 }) {
   const { session, onError } = props;
   const { id } = session;
   const [reviewing, setReviewing] = useState(false);
+  const [bringing, setBringing] = useState(false);
   // Review needs a pushed branch and the branch it started from to compare with.
   const reviewable = session.pushed !== null && session.from !== null;
   useEffect(() => {
@@ -56,6 +61,12 @@ export function OpenCloud(props: {
       onReview={reviewable ? () => setReviewing(true) : null}
       onOpen={props.onOpen}
       onRemove={props.onRemove}
+      onHome={() => {
+        setBringing(true);
+        void props.onHome().finally(() => setBringing(false));
+      }}
+      bringing={bringing}
+      onShowLocal={props.onShowLocal}
       readWork={cloudWork}
       onOpenPull={() =>
         void bridge()

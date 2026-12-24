@@ -76,6 +76,23 @@ In a folder that isn't a git repository, or whose `origin` isn't on GitHub, **Ru
 row in the menu says why.
 A `!` command and pasted images don't go to a cloud session; MoonVane says so and keeps what you wrote.
 
+### Bring it home
+
+A cloud session that is **Done** has **Bring home** beside Review. It takes the work to this computer, to go on with it
+in a session here:
+
+1. Press **Bring home**. MoonVane makes a [worktree](work-in-a-new-worktree.md) on the session's branch, as GitHub has
+   it, and starts a session in it with the cloud session's name.
+2. Read what the session answers. Its first message tells it the task, the commits, the pull request and what Claude
+   last said, and asks where the work stands. It changes nothing until you ask.
+
+The cloud session's row stays, and says **Brought home** and when. Its view has **Show the local session** in place of
+Bring home while that session is open. The branch in the worktree follows GitHub's, so `git pull` there gets what the
+cloud session pushes later, and a push from here goes to the same pull request.
+
+If you already have a branch of that name, MoonVane moves it forward to GitHub's. When yours has commits GitHub lacks
+and GitHub's has commits yours lacks, Bring home says so and makes nothing: merge or rename yours first.
+
 ## With the folder already picked
 
 - Right-click a session's row and press **New session in this folder** (⌥⌘N for the session shown).

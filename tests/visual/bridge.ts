@@ -334,6 +334,7 @@ export function installBridge(data: BridgeData): void {
       show: refused,
       remove: refused,
       check: refused,
+      home: refused,
       work: async (id) => data.cloudWork?.[id] ?? null,
       pull: refused,
       diff: async () => diffs,

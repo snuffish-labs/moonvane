@@ -649,12 +649,17 @@ function ShownCloud(props: {
   cloud: readonly CloudRow[];
   row: string | null;
   now: number;
+  /** The open sessions, one of which a cloud session may have been brought home to. */
+  sessions: readonly SessionSnapshot[];
   onRemove: (id: string) => void;
+  onHome: (id: string) => Promise<void>;
+  onShowSession: (id: string) => void;
   onError: (message: string) => void;
 }) {
   const session = props.cloud.find((c) => c.id === props.row);
   if (!session) return null;
-  const { id } = session;
+  const { id, home } = session;
+  const local = home && props.sessions.find((s) => s.info.cwd === home.cwd);
   return (
     <ErrorBoundary key={id} view="This cloud session">
       <Suspense fallback={null}>
@@ -663,6 +668,8 @@ function ShownCloud(props: {
           now={props.now}
           onOpen={() => openCloudWith(props.onError)(id)}
           onRemove={() => props.onRemove(id)}
+          onHome={() => props.onHome(id)}
+          onShowLocal={local ? () => props.onShowSession(local.info.id) : null}
           onError={props.onError}
         />
       </Suspense>
@@ -1794,6 +1801,14 @@ function App({ views }: { views: SessionViews }) {
     goToSession(id);
     sendFirst(id, firstMessage, images);
   };
+  // The session that is there already was briefed when it started.
+  const bringHome = (id: string) =>
+    bridge()
+      .cloud.home(id)
+      .then(
+        ({ session, brief }) => (brief === null ? goToSession(session) : started(session, brief)),
+        (err: unknown) => setNotice(`Couldn't bring the cloud session home: ${errorText(err)}`),
+      );
   // Another tab or item in DevOps is elsewhere too.
   const place = `${route.view} ${rowOf(route)} ${route.devops.tab} ${route.devops.open.at(-1)?.id}`;
   const latest = useRef({ place, notice });
@@ -2156,7 +2171,16 @@ function App({ views }: { views: SessionViews }) {
           </Suspense>
         </ErrorBoundary>
       )}
-      <ShownCloud cloud={cloud} row={rowOf(route)} now={now} onRemove={removeCloud} onError={setNotice} />
+      <ShownCloud
+        cloud={cloud}
+        row={rowOf(route)}
+        now={now}
+        sessions={sessions}
+        onRemove={removeCloud}
+        onHome={bringHome}
+        onShowSession={goToSession}
+        onError={setNotice}
+      />
       {route.view === "devops" && (
         <ErrorBoundary view="DevOps">
           <Suspense fallback={null}>

@@ -1396,7 +1396,7 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
   ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
   ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16), "CL-asks": clockAt(9, 20), "CL-done": clockAt(9, 35) },
-  ...{ "CL-review": clockAt(9, 35) },
+  ...{ "CL-review": clockAt(9, 35), "CL-home": clockAt(9, 42) },
   ...{ "CO-back": REOPENED_AT },
   ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
 };
@@ -1428,7 +1428,7 @@ function cloudRow(slug: string, name: string, openedAt: number, rest: Partial<Cl
     ...{ id: `cloud-${slug}`, name, repository: "acme/shop-web", folder: "/Users/me/code/shop-web" },
     task: slug === "csv" ? "Add a CSV export to the report list. Follow the PDF export and add tests." : `${name}.`,
     ...{ branch: `claude/${slug === "csv" ? "csv-export" : slug}`, from: "main", openedAt },
-    ...{ pushed: null, pull: null, readAt: clockAt(9, 2), failed: null, unread: null },
+    ...{ pushed: null, pull: null, home: null, readAt: clockAt(9, 2), failed: null, unread: null },
     ...rest,
   };
 }
@@ -1517,6 +1517,24 @@ const csvDone: BridgeData = {
     linterDone,
   ],
   cloudWork: { "cloud-csv": { files: CSV_FILES, commits: CSV_COMMITS } },
+};
+
+/** The worktree the CSV session was brought home to at 09:40 (board CL-home), and the session that goes on there. */
+const CSV_HOME = "/Users/me/Library/Application Support/MoonVane/worktrees/shop-web-1a2b3c4d/claude-csv-export";
+const csvHome: BridgeData = {
+  ...csvDone,
+  cloud: (csvDone.cloud ?? []).map((row) =>
+    row.id === "cloud-csv" ? { ...row, home: { cwd: CSV_HOME, at: clockAt(9, 40) } } : row,
+  ),
+  sessions: [
+    {
+      ...{ id: "2", title: "CSV export for reports", cwd: CSV_HOME, state: "running", startedAt: clockAt(9, 40) },
+      worktreeOf: { checkout: "/Users/me/code/shop-web", folder: "/Users/me/code/shop-web" },
+      branch: { name: "claude/csv-export", pushed: true },
+    },
+    ...(csvDone.sessions ?? []),
+  ],
+  said: { ...csvDone.said, "2": csvDone.said?.["1"] ?? [] },
 };
 
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
@@ -1646,6 +1664,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.mouse.move(0, 0);
     },
     data: csvDone,
+  },
+  {
+    board: "CL-home",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Show the local session" }).waitFor();
+      await p.getByRole("heading", { name: "Pushed 3 commits" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: csvHome,
   },
   {
     board: "CL-review",

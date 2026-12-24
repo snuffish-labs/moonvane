@@ -213,6 +213,48 @@ export class Worktrees {
   }
 
   /**
+   * Makes a worktree on `branch` as `folder`'s clone has it from origin, such as a cloud session's (decision 1546). The
+   * branch here follows origin's, so a push from the worktree goes on in the same pull request; one of yours by that
+   * name is only moved forward. A worktree that is there from before is used as it is. Resolves with the same place in
+   * the worktree as `folder` is in its checkout. Rejects with why, and then nothing is left of it.
+   */
+  makeOn(folder: string, branch: string): Promise<string> {
+    return this.#inTurn(async () => {
+      const repository = await this.#repositoryFor(folder);
+      const dir = join(this.root, folderOf(repository), treeOf(branch));
+      const checkout = checkoutOf(onDisk(folder));
+      const at = join(dir, relative(checkout, onDisk(folder)));
+      if (existsSync(noteOf(dir))) await this.#bringBack(dir);
+      if (await this.#isWhole(dir)) return at;
+      const [theirs, mine] = [`refs/remotes/origin/${branch}`, `refs/heads/${branch}`];
+      const has = (ref: string) => git(folder, ["rev-parse", "--verify", "--quiet", ref]).then(Boolean, () => false);
+      const holds = (all: string, part: string) =>
+        git(folder, ["merge-base", "--is-ancestor", part, all]).then(
+          () => true,
+          () => false,
+        );
+      if (!(await has(theirs))) throw new Error(`${folder} doesn't have GitHub's ${branch} yet.`);
+      await this.#orNothing(async (undo) => {
+        if (await has(mine)) {
+          // Yours from before is only ever moved forward, by a git that refuses where you have it checked out.
+          if (!(await holds(mine, theirs))) {
+            if (!(await holds(theirs, mine)))
+              throw new Error(`Your ${branch} in ${folder} and GitHub's each have commits the other lacks.`);
+            await git(folder, ["fetch", "--quiet", ".", `${theirs}:${mine}`]);
+          }
+        } else {
+          await git(folder, ["branch", "--quiet", "--track", branch, `origin/${branch}`]);
+          undo.push(() => git(folder, ["branch", "-D", branch]));
+        }
+        const copies = { from: checkout, files: await includedIn(checkout) };
+        const made = { folder, branch, dir, checkout: this.#checkoutFrom(folder), copies };
+        await checkOut(made, undo, this.#quitting.signal);
+      });
+      return at;
+    });
+  }
+
+  /**
    * What New session says of a worktree for a session in `folder` before there is one: what git ignores in its checkout
    * that the worktree gets a copy of, and what it wouldn't have; or why it can't have one, with folders by their name.
    */

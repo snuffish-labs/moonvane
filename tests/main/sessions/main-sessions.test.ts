@@ -33,6 +33,7 @@ import {
 import { Reviews } from "../../../src/main/sessions/review.js";
 import type { SessionInfo, SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
 import { FIND_MAX } from "../../../src/main/settings/main-settings.js";
+import type { CloudHome } from "../../../src/shared/ipc.js";
 
 type FakePort = { id: string; closed: boolean; close(): void };
 type FakeEvent = {
@@ -157,6 +158,9 @@ function createHarness(
     bringBack: vi.fn(async (_cwd: string) => false),
     removedOf: vi.fn(async (_cwd: string): Promise<string | null> => null),
     makeFor: vi.fn(async (folder: string, _words: string, _promised: () => readonly string[]) => folder),
+    makeOn: vi.fn(
+      async (folder: string, branch: string) => `/profile/worktrees/${branch.replaceAll("/", "-")}${folder}`,
+    ),
     startedIn: vi.fn(async (list: readonly StoredSession[]) => [...list]),
     offer: vi.fn(
       async (_folder: string): Promise<{ brings: string[]; misses: string[] } | { cant: string }> => ({
@@ -670,7 +674,7 @@ describe("serveSessions IPC handlers", () => {
       {
         ...{ ...row, repository: "acme/shop-web", folder: h.repoA },
         ...{ branch: "claude/add-a-csv-export-tests", from: null, openedAt: 1_000 },
-        ...{ pushed: null, pull: null, readAt: null, failed: null, unread: null },
+        ...{ pushed: null, pull: null, home: null, readAt: null, failed: null, unread: null },
       },
     ]);
     // GitHub is read from the first row on, and when the window asks.
@@ -727,6 +731,35 @@ describe("serveSessions IPC handlers", () => {
       "claude.ai clones only from GitHub, and its origin is dev.azure.com/contoso/shop/_git/shop-api.",
     );
     expect(h.openExternal).toHaveBeenCalledTimes(1);
+  });
+
+  it("brings a cloud session home to a worktree on its branch, and briefs the session there once", async () => {
+    const h = createHarness();
+    execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
+    execFileSync("git", ["-C", h.repoA, "remote", "add", "origin", "git@github.com:acme/shop-web.git"]);
+    await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export" });
+    const cwd = `/profile/worktrees/claude-add-a-csv-export${h.repoA}`;
+    const { session, brief } = (await h.invoke("cloud:home", "cloud-1")) as CloudHome;
+    expect(session).toBe("2");
+    expect(brief).toMatch(/^This worktree is on the branch claude\/add-a-csv-export[\s\S]*Add a CSV export/);
+    expect(h.worktrees.makeOn).toHaveBeenCalledExactlyOnceWith(h.repoA, "claude/add-a-csv-export");
+    expect(h.sessions.start).toHaveBeenCalledExactlyOnceWith(cwd, null, null, "Add a CSV export");
+    expect(await h.invoke("cloud:list")).toMatchObject([{ home: { cwd, at: 1_000 } }]);
+
+    // Asked again while that session is open: the same one, and nothing is said to it twice.
+    const open: { id: string; cwd: string }[] = [{ id: "2", cwd }];
+    h.sessions.list.mockReturnValue(open);
+    expect(await h.invoke("cloud:home", "cloud-1")).toEqual({ session: "2", brief: null });
+    expect(h.sessions.start).toHaveBeenCalledOnce();
+
+    // Without a worktree there is no session, and the row isn't said to be home.
+    h.sessions.list.mockReturnValue([]);
+    await h.invoke("cloud:open", { cwd: h.repoA, task: "Another task" });
+    h.worktrees.makeOn.mockRejectedValueOnce(new Error("shop-web doesn't have GitHub's claude/another-task yet."));
+    await expect(h.invoke("cloud:home", "cloud-2")).rejects.toThrow("doesn't have GitHub's claude/another-task yet");
+    expect(h.sessions.start).toHaveBeenCalledOnce();
+    expect(await h.invoke("cloud:list")).toMatchObject([{ id: "cloud-2", home: null }, { id: "cloud-1" }]);
+    await expect(h.invoke("cloud:home", "cloud-9")).rejects.toThrow("No cloud session cloud-9");
   });
 
   it("says where a listed session works", async () => {

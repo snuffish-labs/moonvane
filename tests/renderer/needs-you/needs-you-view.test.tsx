@@ -619,6 +619,7 @@ describe("a cloud session that asks you (plan CL7)", () => {
         ahead: { commits: 2, added: 111, removed: 9 },
       },
       pull: { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said },
+      home: null,
     },
   ]);
 

@@ -16,7 +16,7 @@ import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/dra
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { Decided, DecidedBy } from "../../src/shared/decided.js";
-import type { MoonVaneBridge, PastDecision } from "../../src/shared/ipc.js";
+import type { CloudHome, MoonVaneBridge, PastDecision } from "../../src/shared/ipc.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
 import { type BridgeData, installBridge, withEntries } from "../visual/bridge.js";
 import { TASK } from "./devops/work-item-details.js";
@@ -1984,7 +1984,8 @@ describe("a cloud session", () => {
   const csv: CloudRow = {
     ...{ id: "cloud-csv", name: "CSV export for reports", task: "Add a CSV export.\nFollow the PDF export." },
     ...{ repository: "acme/shop-web", folder: "/work/shop-web", branch: "claude/csv-export", from: "main" },
-    ...{ openedAt: Date.now() - 90_000, pushed: null, pull: null, readAt: null, failed: null, unread: null },
+    ...{ openedAt: Date.now() - 90_000, pushed: null, pull: null, home: null },
+    ...{ readAt: null, failed: null, unread: null },
   };
   /** Main's cloud sessions, which the test changes as main would. */
   function cloud(saved: CloudRow[], held: CloudWork | Error | null = null) {
@@ -2007,7 +2008,7 @@ describe("a cloud session", () => {
     });
     const pull = vi.fn(async () => undefined);
     const diff = vi.fn(async () => []);
-    return { on, start, show, remove, check, work, pull, diff };
+    return { on, start, show, remove, check, work, pull, diff, push: (list: CloudRow[]) => push(list) };
   }
 
   it("says so in its own place when its view can't be drawn, and the next one shows", async () => {
@@ -2185,6 +2186,93 @@ describe("a cloud session", () => {
     const band = await screen.findByRole("heading", { name: "MoonVane can’t read the pull request." });
     const lists = await screen.findByRole("heading", { name: /^Changed 9 files/ });
     expect(band.compareDocumentPosition(lists) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("is brought home to a session on this computer, which its view then shows the way to (plan CL9)", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: minutes(12), ahead: null };
+    const said = { what: "done" as const, text: "The list exports as CSV.", at: minutes(3) };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said };
+    const done = { ...csv, pushed, pull, readAt: minutes(1) };
+    const main = cloud([done, { ...done, id: "cloud-on", name: "Still at it", pull: { ...pull, said: null } }]);
+    const worktree = "/profile/worktrees/shop-web/claude-csv-export";
+    let arrive: (home: CloudHome) => void = () => undefined;
+    const home = vi.fn(() => new Promise<CloudHome>((resolve) => void (arrive = resolve)));
+    const w = await open({ sessions: two }, { cloud: { ...main, home } });
+    // Only work that is done comes home.
+    await act(async () => void fireEvent.click(row("Still at it")));
+    await screen.findByRole("region", { name: "Runs on" });
+    expect(screen.queryByRole("button", { name: "Bring home" })).toBeNull();
+
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    const caption = "Review compares claude/csv-export with main. ";
+    expect(
+      screen.getByText(`${caption}Bring home makes a worktree on that branch and starts a session on this computer.`),
+    ).toBeTruthy();
+    const actions = [...document.querySelectorAll(".kd-under-actions button")].map((b) => b.textContent);
+    expect(actions).toEqual(["ReviewCtrl⇧R", "Bring home", "Open pull request 482"]);
+    await click("Bring home");
+    // On its way: not asked for twice.
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Bringing home…" }).disabled).toBe(true);
+    expect(home).toHaveBeenCalledExactlyOnceWith("cloud-csv");
+    await w.list([...two, info("c", { cwd: worktree, title: "CSV export for reports" })]);
+    await act(async () => arrive({ session: "c", brief: "This worktree is on the branch claude/csv-export." }));
+    // The session there is in front, and was told what the cloud session did.
+    expect(sidebar().querySelector('[aria-current="true"]')?.textContent).toContain("Idle");
+    await waitFor(() =>
+      expect(w.heard).toContainEqual([
+        "c",
+        { type: "send", text: "This worktree is on the branch claude/csv-export." },
+      ]),
+    );
+
+    // Main says where it was brought home to: the row says when, and the view shows the way there.
+    const at = new Date().setHours(9, 40);
+    await act(async () => main.push([{ ...done, home: { cwd: worktree, at } }]));
+    const cloudRow = within(sidebar()).getAllByRole("button", { name: /^CSV export for reports/ })[0] as HTMLElement;
+    // The clock is the machine's own: 09:40, or 09:40 AM.
+    expect(cloudRow.textContent).toMatch(/Brought home · 09:40( AM)?cloud · shop-web @ csv-export$/);
+    await act(async () => void fireEvent.click(cloudRow));
+    expect(
+      await screen.findByText(
+        /^Review .* main\. Brought home at 09:40( AM)?: a worktree on that branch, with a session in it\.$/,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Bring home" })).toBeNull();
+    await click("Show the local session");
+    expect(sidebar().querySelector('[aria-current="true"]')?.textContent).toContain("Idle");
+    expect(home).toHaveBeenCalledOnce();
+
+    // Its session archived, it can come home again; a second press of a slow one opens the same session untold.
+    await w.list(two);
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    await click("Bring home");
+    await act(async () => arrive({ session: "b", brief: null }));
+    expect(front()).toBe("Session b");
+    expect(w.heard.filter(([, m]) => m.type === "send")).toHaveLength(1);
+  });
+
+  it("says why a cloud session couldn't be brought home, and can be asked again", async () => {
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: Date.now() - 60_000, ahead: null };
+    const said = { what: "done" as const, text: "The list exports as CSV.", at: Date.now() };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said };
+    const home = vi.fn(async () => {
+      throw new Error("Your claude/csv-export in /work/shop-web and GitHub's each have commits the other lacks.");
+    });
+    await open({ sessions: two }, { cloud: { ...cloud([{ ...csv, pushed, pull, from: null }]), home } });
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    // Without the branch it started from there is no Review, and the caption names the branch itself.
+    expect(
+      await screen.findByText(
+        "Bring home makes a worktree on claude/csv-export and starts a session on this computer.",
+      ),
+    ).toBeTruthy();
+    await click("Bring home");
+    await says(
+      "Couldn't bring the cloud session home: Your claude/csv-export in /work/shop-web and GitHub's each have commits the other lacks.",
+    );
+    expect(front()).toBe("CSV export for reports");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Bring home" }).disabled).toBe(false);
   });
 
   it("opens Review of its branch from its view or with ⇧⌘R, and goes back the same way (plan CL8)", async () => {

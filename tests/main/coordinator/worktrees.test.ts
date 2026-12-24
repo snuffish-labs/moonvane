@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Worktrees, worktreeOf, worktreeRepository } from "../../../src/main/coordinator/worktrees.js";
+import { folderOf, Worktrees, worktreeOf, worktreeRepository } from "../../../src/main/coordinator/worktrees.js";
 
 let top: string;
 let root: string;
@@ -585,5 +585,84 @@ describe("whose worktree a folder is", () => {
     expect(worktreeRepository(root, tree)).toBe(web);
     renameSync(web, `${web}-moved`);
     expect(worktreeRepository(root, tree)).toBeNull();
+  });
+});
+
+describe("a worktree on a branch that came from GitHub", () => {
+  const BRANCH = "claude/csv-export";
+  /** GitHub's copy of shop-web, and what a cloud session pushed there, as the folder fetched it. */
+  function pushed() {
+    const origin = join(top, "origin.git");
+    const cloud = join(top, "cloud");
+    git(top, "clone", "-q", "--bare", web, origin);
+    git(web, "remote", "add", "origin", origin);
+    git(top, "clone", "-q", origin, cloud);
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    const push = (file: string) => {
+      writeFileSync(join(cloud, file), "name,total\n");
+      git(cloud, "add", ".");
+      git(cloud, "commit", "-q", "-m", `Add ${file}`);
+      git(cloud, "push", "-q", "origin", BRANCH);
+      git(web, "fetch", "-q", "origin");
+    };
+    push("export.csv");
+    return { cloud, push };
+  }
+
+  it("has what was pushed, on a branch that follows GitHub's, and is the same one when asked again", async () => {
+    pushed();
+    const tree = await worktrees.makeOn(web, BRANCH);
+    expect(tree).toBe(join(root, folderOf(web), "claude-csv-export"));
+    expect(git(tree, "branch", "--show-current")).toBe(BRANCH);
+    expect(existsSync(join(tree, "export.csv"))).toBe(true);
+    expect(git(tree, "rev-parse", "--abbrev-ref", "@{upstream}")).toBe(`origin/${BRANCH}`);
+    expect(worktreeOf(root, tree)).toEqual({ checkout: web, folder: web });
+    // What you did there stays when you bring it home once more.
+    writeFileSync(join(tree, "notes.txt"), "mine\n");
+    expect(await worktrees.makeOn(web, BRANCH)).toBe(tree);
+    expect(existsSync(join(tree, "notes.txt"))).toBe(true);
+    expect(left()).toEqual({ branches: [BRANCH], worktrees: 1 });
+  });
+
+  it("comes back on what GitHub has now, once its session was archived", async () => {
+    const { push } = pushed();
+    const tree = await worktrees.makeOn(web, BRANCH);
+    expect(await worktrees.remove(tree, () => [])).toEqual({ branch: BRANCH });
+    push("export.test.csv");
+    expect(await worktrees.makeOn(web, BRANCH)).toBe(tree);
+    expect(existsSync(join(tree, "export.csv"))).toBe(true);
+  });
+
+  it("moves a branch of yours by that name forward, and leaves one that went its own way", async () => {
+    const { push } = pushed();
+    git(web, "branch", "--no-track", BRANCH, `origin/${BRANCH}`);
+    push("export.test.csv");
+    const tree = await worktrees.makeOn(web, BRANCH);
+    expect(existsSync(join(tree, "export.test.csv"))).toBe(true);
+    expect(await worktrees.remove(tree, () => [])).toEqual({ branch: BRANCH });
+    rmSync(join(dirname(tree), ".claude-csv-export.json"));
+
+    git(web, "checkout", "-q", BRANCH);
+    writeFileSync(join(web, "mine.txt"), "mine\n");
+    git(web, "add", ".");
+    git(web, "commit", "-q", "-m", "Mine");
+    const mine = git(web, "rev-parse", BRANCH);
+    git(web, "checkout", "-q", "main");
+    push("more.csv");
+    await expect(worktrees.makeOn(web, BRANCH)).rejects.toThrow(
+      `Your ${BRANCH} in ${web} and GitHub's each have commits the other lacks.`,
+    );
+    expect(git(web, "rev-parse", BRANCH)).toBe(mine);
+    expect(left()).toEqual({ branches: [BRANCH], worktrees: 0 });
+  });
+
+  it("says why when the folder doesn't have the branch yet, or has it checked out itself", async () => {
+    pushed();
+    await expect(worktrees.makeOn(web, "claude/error-texts")).rejects.toThrow(
+      `${web} doesn't have GitHub's claude/error-texts yet.`,
+    );
+    git(web, "checkout", "-q", "--track", `origin/${BRANCH}`);
+    await expect(worktrees.makeOn(web, BRANCH)).rejects.toThrow(/^git worktree failed in /);
+    expect(left()).toEqual({ branches: [BRANCH], worktrees: 0 });
   });
 });

@@ -50,7 +50,7 @@ describe("the saved cloud sessions", () => {
     const one = await first.sessions.add(start, ` ${TASK} `, []);
     expect(one).toEqual({
       ...{ id: "cloud-1", name: "Add a CSV export to the report list.", task: TASK },
-      ...{ ...start, branch: "claude/add-a-csv-export-to", openedAt: 1_001, pushed: null, pull: null },
+      ...{ ...start, branch: "claude/add-a-csv-export-to", openedAt: 1_001, pushed: null, pull: null, home: null },
     });
     // A long first line is cut to a title's length.
     const long = await first.sessions.add(
@@ -121,6 +121,26 @@ describe("the saved cloud sessions", () => {
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [] });
     await expect(sessions.remove(one.id)).rejects.toThrow("No cloud session cloud-1");
     expect(() => sessions.get("cloud-9")).toThrow("No cloud session cloud-9");
+  });
+
+  it("keeps the worktree a row was brought home to, and reads a row saved before rows could be", async () => {
+    const { sessions, onChange, file } = store();
+    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
+    await sessions.broughtHome(one.id, "/profile/worktrees/shop-web/claude-csv");
+    const home = { cwd: "/profile/worktrees/shop-web/claude-csv", at: 1_001 };
+    expect(onChange).toHaveBeenLastCalledWith([unread({ ...one, home })]);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [{ ...one, home }] });
+    await expect(sessions.broughtHome("cloud-9", "/tmp")).rejects.toThrow("No cloud session cloud-9");
+
+    const { home: _, ...before } = one;
+    writeFileSync(file, JSON.stringify({ sessions: [before] }));
+    const next = store();
+    await next.sessions.read();
+    expect(next.sessions.list()).toEqual([unread(one)]);
+    writeFileSync(file, JSON.stringify({ sessions: [{ ...one, home: { cwd: "/tmp" } }] }));
+    await expect(store().sessions.read()).rejects.toThrow(
+      "A cloud session that was brought home needs its worktree and when",
+    );
   });
 
   it("shows no row that couldn't be saved", async () => {

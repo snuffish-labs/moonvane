@@ -24,7 +24,7 @@ const session: CloudRow = {
   ...{ id: "cloud-csv", name: "CSV export for reports", task: "Add a CSV export.", openedAt: 1 },
   ...{ repository: "acme/shop-web", folder: "/work/shop-web", branch: "claude/csv-export", from: "main" },
   pushed: { sha: "9a40c57", subject: "Test the CSV export", at: 2, ahead: null },
-  ...{ pull: null, readAt: 3, failed: null, unread: null },
+  ...{ pull: null, home: null, readAt: 3, failed: null, unread: null },
 };
 
 const never = () => Promise.reject(new Error("Not part of this test"));
