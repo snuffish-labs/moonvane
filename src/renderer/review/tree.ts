@@ -47,6 +47,8 @@ export type Row = { id: string; depth: number } & (
 );
 export type Holder = Exclude<Row, { kind: "file" }>;
 
+export const chapterName = ({ at, chapter }: Extract<Row, { kind: "chapter" }>) => `${at + 1} · ${chapter.title}`;
+
 /** The files in a folder, however deep. */
 const inFolder = (folder: Folder): FileDiff[] =>
   folder.inside.flatMap((entry) => ("inside" in entry ? inFolder(entry) : [entry]));

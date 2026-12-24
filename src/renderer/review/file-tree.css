@@ -158,3 +158,50 @@
     transition: transform var(--motion-state) ease-out;
   }
 }
+
+/* The folders scrolled away (plan FT7), as the diffs' own sticky line shows the declarations around the top line. It
+   lies over the list's first row and takes no room, so no row moves as it comes and goes. */
+.kd-tree-over {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-raised);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  height: var(--diff-head);
+  margin-bottom: calc(var(--diff-head) * -1);
+  padding: 0 var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+  background: var(--surface);
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+}
+/* The last name stays whole while the others have room to give, or an ellipsis comes for part of a pixel: it is the
+   folder you are in. */
+.kd-tree-over > button {
+  flex: 0 10000 auto;
+  min-width: 2ch;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  cursor: pointer;
+}
+.kd-tree-over > button:last-of-type {
+  flex-shrink: 1;
+  color: var(--fg);
+}
+.kd-tree-over > button:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+/* A row the focus goes to comes to rest under that line, not behind it. */
+.kd-review-files-list {
+  scroll-padding-top: var(--diff-head);
+}

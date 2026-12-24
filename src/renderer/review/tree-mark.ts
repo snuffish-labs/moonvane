@@ -21,21 +21,28 @@ export function rowOf(rows: readonly Row[], path: string | undefined): number {
  * Scrolls the list just enough to show row `at`, with one more past it, each time the file in view becomes another one, or
  * its row comes back into a filtered list. A list you scroll or fold yourself stays where you put it. The rows needn't be drawn: they all have one height.
  */
-export function useKeptInSight(list: RefObject<HTMLUListElement | null>, at: number, path: string | undefined): void {
+export function useKeptInSight(
+  list: RefObject<HTMLUListElement | null>,
+  rows: readonly Row[],
+  at: number,
+  path: string | undefined,
+): void {
   const opened = useRef(false);
   const listed = at >= 0;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `at` also changes as you fold rows, which moves no list.
+  // The line over the list (`ScrolledPath`) covers a row at the top that others hold.
+  const held = (rows[at]?.depth ?? 0) > 0;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `at` and `held` also change as you fold rows, which moves no list.
   useLayoutEffect(() => {
     const glides = opened.current;
     opened.current = true;
-    const rows = list.current;
-    const box = rows?.parentElement;
-    const height = rows?.querySelector<HTMLElement>(".kd-tree-row")?.offsetHeight;
+    const ul = list.current;
+    const box = ul?.parentElement;
+    const height = ul?.querySelector<HTMLElement>(".kd-tree-row")?.offsetHeight;
     // A hidden list has no height.
-    if (!rows || !box || !height || !listed) return;
-    const pad = Number.parseFloat(getComputedStyle(rows).paddingTop);
-    const top = rows.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop + pad + at * height;
-    const over = top < box.scrollTop;
+    if (!ul || !box || !height || !listed) return;
+    const pad = Number.parseFloat(getComputedStyle(ul).paddingTop);
+    const top = ul.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop + pad + at * height;
+    const over = top < box.scrollTop + (held ? height : 0);
     if (!over && top + height <= box.scrollTop + box.clientHeight) {
       // The list may still be on its way to the last file, past this one: it stops here.
       box.scrollTo({ top: box.scrollTop });
