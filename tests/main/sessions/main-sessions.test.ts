@@ -469,7 +469,7 @@ describe("serveSessions IPC handlers", () => {
     await expect(h.invoke("session:start", { ...coordinate, cwd: teammates })).rejects.toThrow("no coordinator starts");
     expect(h.coordinators.start).not.toHaveBeenCalled();
     expect(await h.invoke("session:start", coordinate)).toBe("7");
-    expect(h.coordinators.start).toHaveBeenCalledWith(h.repoA, { mode: "auto", model: "opus" });
+    expect(h.coordinators.start).toHaveBeenCalledWith(h.repoA, { mode: "auto", model: "opus" }, item);
     expect(h.sessions.start).not.toHaveBeenCalled();
     expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoA);
 
@@ -489,6 +489,16 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("session:folder", "1")).toMatchObject({ branch: "main", uncommitted: 1 });
     h.sessions.list.mockReturnValue([Object.assign(session, { coordinator: { mode: null, model: null } })]);
     expect(await h.invoke("session:folder", "1")).toMatchObject({ branch: "main", uncommitted: 0, files: [] });
+  });
+
+  it("says where a listed session works", async () => {
+    const h = createHarness();
+    execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
+    const [session] = h.sessions.list();
+    if (!session) throw new Error("No session");
+    h.sessions.list.mockReturnValue([{ ...session, cwd: h.repoA }]);
+    expect(await h.invoke("session:works-in", "1")).toEqual({ branch: "main", remote: null });
+    await expect(h.invoke("session:works-in", "9")).rejects.toThrow("No session 9");
   });
 
   it("runs a plan for a work item, and remembers its folder only when it started", async () => {

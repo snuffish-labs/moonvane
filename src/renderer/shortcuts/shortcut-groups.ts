@@ -48,6 +48,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: mac ? "⌥⌘J" : "CtrlAltJ", name: "Go to the next card that waits, from any app" },
         { keys: modKey(mac, "Y"), name: "Show History" },
         { keys: modKey(mac, "1–9"), name: "Show workspace 1 to 9" },
+        { keys: modKey(mac, "B", true), name: "Fold the sidebar to a rail of icons, or unfold it" },
         { keys: modKey(mac, ","), name: "Open Settings" },
         { keys: "?", name: "Show keyboard shortcuts" },
         {
@@ -146,7 +147,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "↵", name: "Go to the file in the diffs, or open or fold the folder, in the file list" },
         { keys: "C", name: "Comment on the code selected in the diff, or on the cursor's line" },
         { keys: "↑ ↓ ← →", name: "Move the cursor in the diff's code; with ⇧, select" },
-        { keys: "⇧↑ / ⇧↓", name: "Pick more lines from a line's +, in Split" },
+        { keys: "⇥ / ⇧⇥", name: "Take the cursor to Split's new side, or back to its old one" },
         { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
         { keys: "W", name: "Wrap the file's diff lines, or unwrap them" },
         { keys: modKey(mac, "↵"), name: "Approve the changes" },
@@ -176,7 +177,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           name: "Comment on the code selected in the diff, on the cursor's line, or on Overview's step",
         },
         { keys: "↑ ↓ ← →", name: "Move the cursor in the diff's code; with ⇧, select" },
-        { keys: "⇧↑ / ⇧↓", name: "Pick more lines from a line's +, in Split" },
+        { keys: "⇥ / ⇧⇥", name: "Take the cursor to Split's new side, or back to its old one" },
         { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
         { keys: "↵", name: "Comment on the selection or the cursor's line" },
         {

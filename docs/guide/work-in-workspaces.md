@@ -41,6 +41,8 @@ you there.
 - Drag a divider between two panes to share the space differently, or focus it with Tab and move it with the arrow
   keys. A pane keeps between 15% and 85% of the space it shares. Double-click the divider to share it evenly.
 - Drag the sidebar's edge the same way to give long names more room. A double-click puts it back.
+- Drag it past its smallest width, or press ⇧⌘B, to fold the sidebar to a rail of icons on a small screen. ⇧⌘B again
+  brings it back as wide as it was. In a window under 960px it is always a rail.
 - **Maximize**, on a tab strip, lets that pane fill the workspace. **Restore**, or Esc, puts the panes back at the sizes
   they had. The hidden sessions go on meanwhile, and showing one of them restores the panes too.
 - The button at the end of a tab strip moves the shown session out to a row of its own.

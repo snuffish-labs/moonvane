@@ -1,0 +1,83 @@
+/* What a coordinator says about its sessions (DESIGN.md "Rows of a coordinator"): links that open them, on their rows. */
+.kd-session-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line-control);
+  text-underline-offset: var(--space-half);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.kd-session-link:hover {
+  text-decoration-color: currentColor;
+}
+.kd-session-link:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+/* The rows stand in Claude's text, whose own lists are looser, larger and have bullets. */
+.kd-read > .kd-md > .kd-lines {
+  padding: 0;
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-read > .kd-md > .kd-lines :is(li, p) {
+  margin: 0;
+}
+.kd-turn-claude:has(.kd-read > .kd-md > .kd-lines) {
+  gap: var(--space-4);
+}
+.kd-lines-bullet {
+  color: var(--fg-2);
+  text-align: center;
+}
+
+/* What woke a coordinator (DESIGN.md "Chat log"), and all it was told once that is open. */
+.kd-wake {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.kd-wake:hover > .kd-wake-words,
+.kd-wake-more {
+  text-decoration: underline;
+  text-underline-offset: var(--space-half);
+}
+.kd-wake-more {
+  font-weight: 600;
+}
+.kd-wake:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+/* On a line of its own, so the link after it starts one: a button doesn't break off inside a line. */
+.kd-wake-time {
+  display: block;
+  color: var(--fg-2);
+  font: 400 var(--text-xs) / var(--leading-sm) var(--font-mono);
+}
+.kd-wake-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

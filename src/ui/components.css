@@ -571,6 +571,7 @@ button.kd-session-clash:focus-visible {
   .kd-diff-mark,
   .kd-review-row:is(:hover, [data-cursor]) .kd-diff-line,
   .kd-peek-line[data-at],
+  [data-whole-file] [data-cursor],
   .kd-surf-code-line[data-commented="true"]
 ) {
   --code-keyword: var(--word-keyword);

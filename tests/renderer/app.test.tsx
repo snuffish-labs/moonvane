@@ -269,6 +269,48 @@ describe("starting a session", () => {
     expect(reviewShown()).toBe(true);
   });
 
+  it("says over a coordinator's view where it works, also why that can't be read", async () => {
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    const lanes = [info("c", { startedBy: "b" }), info("d", { startedBy: "b" })];
+    let read = async () => ({ branch: "main" as string | null, remote: "GitHub" as string | null });
+    const worksIn = vi.fn((_id: string) => read());
+    await open({ sessions: [info("a"), coordinator, ...lanes] }, { worksIn });
+    const strip = () => screen.queryByRole("region", { name: "Works in" });
+    await act(async () => void fireEvent.click(row("Session a")));
+    expect(strip()).toBeNull();
+    await act(async () => void fireEvent.click(row("Session b")));
+    expect(strip()?.textContent).toBe("Works inb/work/b · main · GitHub · 2 worktrees");
+    expect(within(strip() as HTMLElement).queryByRole("tablist")).toBeNull();
+    expect(worksIn).toHaveBeenLastCalledWith("b");
+    // Back in the window after a switch in a terminal, to a detached HEAD in a folder without a remote.
+    read = async () => ({ branch: null, remote: null });
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(strip()?.textContent).toBe("Works inb/work/b · 2 worktrees");
+    read = () => Promise.reject(new Error("fatal: not a git repository"));
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(strip()?.textContent).toBe("Works inb/work/b · couldn't read its branch · 2 worktrees");
+    expect(within(strip() as HTMLElement).getByTitle("fatal: not a git repository")).toBeTruthy();
+  });
+
+  it("shows a coordinator's overview where a session's stage stands, and opens a session from its row", async () => {
+    const coordinator = info("b", { coordinator: { mode: null, model: null } });
+    await open({ sessions: [coordinator, info("c", { startedBy: "b", turns: 2 })] });
+    await act(async () => void fireEvent.click(row("Session b")));
+    const overview = () => screen.queryByRole("region", { name: "Overview" });
+    await waitFor(() => expect(overview()).not.toBeNull());
+    expect(screen.getByRole("separator", { name: /surface stage/ })).toBeTruthy();
+    await click(/^Hide stage/);
+    expect(overview()).toBeNull();
+    await click("Show stage");
+    await click("Maximize");
+    const chat = () => document.querySelector<HTMLElement>(".kd-session-chat");
+    expect(chat()?.hidden).toBe(true);
+    await click(/^Restore/);
+    expect(chat()?.hidden).toBe(false);
+    await click(/^Session c/, overview() as HTMLElement);
+    expect(front()).toBe("Session c");
+  });
+
   it("offers to open a past surface in the session shown last, and not in a coordinator", async () => {
     const { surface } = parseAndValidateSurface('surface "pick" title="Pick one" slot=stage { text "Body" }');
     if (!surface) throw new Error("Invalid test DSL");
@@ -762,6 +804,27 @@ describe("what a session's chat asks of the window", () => {
     await open({ sessions: two, folder }, { review: { diff } });
     fireEvent.click(await screen.findByRole("button", { name: "Review the files not committed" }));
     await waitFor(() => expect(diff).toHaveBeenCalledWith("a", "uncommitted"));
+  });
+
+  it("goes back to the chat once a review is sent, while Claude works too, and says when main couldn't keep it", async () => {
+    const hunk = { oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, section: "", lines: [] };
+    const file = { path: "a.ts", status: "added" as const, binary: false, added: 1, removed: 0, blob: "1" };
+    const reviewed = vi.fn((_id: string) => Promise.resolve());
+    const w = await open({ sessions: two, diffs: [{ ...file, hunks: [hunk] }] }, { review: { reviewed } });
+    await w.say("a", { type: "agui", chunk: { type: "RUN_STARTED", threadId: "t", runId: "r" } });
+    const approve = async () => {
+      await press("R", { ctrlKey: true, shiftKey: true });
+      const button = await screen.findByRole<HTMLButtonElement>("button", { name: /^Approve/ });
+      await waitFor(() => expect(button.disabled).toBe(false));
+      await act(async () => void fireEvent.click(button));
+      expect(document.querySelector(".kd-window-review:not([hidden])")).toBeNull();
+      expect(await screen.findByRole("textbox", { name: /^Message/ })).toBeTruthy();
+    };
+    await approve();
+    expect(reviewed).toHaveBeenCalledExactlyOnceWith("a");
+    reviewed.mockRejectedValue(new Error("git failed"));
+    await approve();
+    await screen.findByText("Since my review didn't move: git failed");
   });
 
   it("opens the handoff it started from, to read", async () => {

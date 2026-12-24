@@ -58,7 +58,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
 
-- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`); core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, and wake it when something happens in them. [Sessions](#sessions)
+- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`); core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, and send them a message of its own only under a word of yours. [Sessions](#sessions)
 
 - **Workspaces.** `src/shared/workspaces.ts`, `src/main/windows/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
 
@@ -66,7 +66,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Page.** `src/renderer`, `src/main/windows/main-windows.ts` (`servePage`). Draw the window: chrome, chat, native DSL surfaces (`src/renderer/surface`, `src/renderer/session`), views and sheets. [The window](#the-window)
 
-- **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)).
+- **Panel sizes.** `src/renderer/panel-size.ts`, `src/ui/components/Divider.tsx`. The width of each panel you can resize, kept in the page's `localStorage` as `moonvane.size.<panel>` ([decision 0065](decisions/0065-panels-you-can-resize.md)). `src/renderer/window/sidebar.ts` adds whether you folded the sidebar to its rail, as `moonvane.sidebar.rail` ([decision 0081](decisions/0081-the-rail-at-any-width.md)).
 
 - **Window.** `src/main/windows/main-windows.ts` (`createWindow`), `src/preload/preload.cts`, `src/preload/preload-settings.cts`, `src/preload/preload-panel.cts`, `src/main/app/shell.ts`, `src/main/windows/context-menu.ts`. Isolation, per-window minimal preloads, navigation and permission rules for every window, tray and Answer panel, Settings window, app menu and the native right-click menu. [The window](#the-window)
 
@@ -150,7 +150,7 @@ Claude Code's tools ([decision 0071](decisions/0071-a-coordinator-is-a-session-w
 gives it no built-in tool, no settings, no memory, no `canUseTool` and only its own MCP server, `moonvane-coordinator`, with a system
 prompt of its own (core's `coordinator.ts`) in place of Claude Code's. It has no surfaces, `phase_done` or `work_done`,
 asks no folder trust, refuses `set-mode`, and starts on Sonnet at low effort unless `--model` names another model. A
-resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`, `start_sessions`) posts `coordinate` to main with an `ask` number and waits for the
+resumed one keeps its model. Each of its tools (`list_sessions`, `read_session`, `start_sessions`, `note_word`, `list_words`, `message_session`) posts `coordinate` to main with an `ask` number and waits for the
 `coordinated` message with the same number, for at most 10 s; `start_sessions` waits for a person, so it has no limit. An error in it reaches Claude as a tool error, so main decides what each
 call may do.
 
@@ -184,10 +184,47 @@ one whose host failed gets its brief when it is restarted, or on the next launch
 `read_session` say `startedByYou` from it, and each start passes `--started-by-coordinator`, with which the host adds a
 paragraph to the system prompt: a coordinator may write to the session, and isn't the person it works for.
 
+With that flag the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
+(`reportTool` in core's `coordinator.ts`); no other session has it. It runs without a card, as it only tells. A `done`
+that says nothing is refused, and so is a subagent's call. The host posts `report`, which main parses with `reportOf` and hands to `Wakes`. A report
+marks nothing: `work_done` stays the one way a session says it is done. Main keeps no copy. `read_session` finds the last
+report (`lastReport`) in the stored conversation, as it does the last answer: a rewind to before it drops it, and so can
+a compact. The chat draws it from the call (`turnParts` in `src/renderer/chat/turn-steps.ts`), at the end of the
+turn's answer.
+
+**A coordinator's view.** `src/renderer/coordinator/` draws the strip (`WorksIn.tsx`) and the overview (`Overview.tsx`,
+its words in `overview-words.ts`), and wraps the chat (`CoordinatorChat.tsx`). The strip asks main for the branch and the kind of `origin` (`worksIn` in
+`session-folder.ts`, over `session:works-in`). The overview reads only what `SessionViews` holds of every session, so it
+starts no turn: `SessionViews` hands it to `mountSessionView` as the stage's content, in place of `SurfaceStage`. For its counts
+`Sessions` adds up each session's `turn` messages (`turns`) and the tokens of its `spent` ones (`tokens`), and keeps when
+the coordinator started it (`begunAt`), all in `open-sessions.json`.
+
 `WorkspaceStore` puts a session that has a `startedBy` in its coordinator's workspace when it first sees it, as a tab that
 isn't shown, and leaves it where you move it. `WorkLeft` reads the branch in such a session's folder, and whether a
 remote has it, each time it reads what isn't pushed there (`Sessions.noteBranch`). The window makes the coordinator's
 words from its sessions' rows in one function, `coordinatorStatus` (`src/renderer/window/coordinator-rows.ts`).
+
+**A coordinator's words.** `message_session` makes another session work without a card, so main checks each call
+([decision 0078](decisions/0078-a-coordinator-acts-only-under-your-word.md)). `Words` (`src/main/coordinator/words.ts`)
+keeps in `coordinators.json`, by the coordinator's link, what you typed to it, the words it noted and what it sent.
+
+- What you typed comes from `sent` alone, which the hub posts for nothing but your own messages. `ownPart`
+  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps. `Coordinators.start` tells `Words` which item home
+  names in the message to come, so no quote reaches into its title.
+
+- `note_word` finds the quote in one of those messages and keeps it as you typed it. It refuses one that is shorter than
+  8 characters, has no letter, begins or ends inside a word or number (`10` of `10%` too), or stands in no message.
+
+- `message_session` goes on only for a session with this coordinator as its `startedBy` that isn't marked done, with a good
+  word of this coordinator, a text of at most `MESSAGE_CHARS` and a summary. It then writes the decision, and only then
+  calls `Sessions.say`. Nothing in between waits. When the session isn't running the decision is taken out again and the
+  tool gets an error.
+
+- `follow` hears each list of sessions. When none of a coordinator's is open any more, its words end and what you typed goes.
+  A coordinator that was archived is forgotten.
+
+- After a rewind the coordinator's host posts `rewound` with your messages that are still in the conversation, read from
+  the stored one, since the chat holds only its newest part. The others go, with the words from them.
 
 **Wakes.** `Wakes` (`src/main/coordinator/wakes.ts`) tells a coordinator what happened in the sessions it started
 ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and
@@ -199,6 +236,8 @@ Needs you, and each process that ended, and holds a fact for:
 - a turn in which Claude called `work_done`: also how the work was checked (`checkedIn`) and what isn't pushed or
   committed (`workLeftIn`);
 
+- a report: what is done, left and learned, each cut at 500 characters;
+
 - a card or a blocking screen that opened: its line from `summaryOf`, and for a question card the questions and options;
 
 - your answer to one, and for a question what you picked;
@@ -209,7 +248,7 @@ Needs you, and each process that ended, and holds a fact for:
 
 An approval's fact carries the tool's name and nothing of what it would run, and your answer to one only "allowed" or
 "denied". The facts go 60 s after the first, in one `say` by `moonvane`, one line per fact with the time first and the
-session as a `session:<id>` link. They wait longer while the coordinator isn't running, its turn runs, its last wake
+session as a `session:<link>` link. They wait longer while the coordinator isn't running, its turn runs, its last wake
 hasn't had its turn or a card of its own waits, so at most one wake is on its way. The host posts `said` when Claude gets
 it; when the process ends before that, the facts are held again. A wake lists at most 50 facts. Beyond that its last line
 counts the turn ends a later one of the same session replaced, then the oldest other facts. Facts live in memory, so a
@@ -217,18 +256,30 @@ quit drops those not told. A new kind of fact is one more
 call of `Wakes`' `#note`.
 
 The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, and how many more there are.
-`said.jsonl` keeps it, so the window reads when a coordinator was last woken, by what and how often from the conversation,
-also after a restart. The end of a turn on a wake doesn't turn the Dock icon to done, unless you wrote into that turn.
+`said.jsonl` keeps it, so the window reads when a coordinator was last woken, and by what, from the conversation, also
+after a restart. How often is `Sessions`' count of its `said` messages (`wakes`, in `open-sessions.json`), since the window
+has only the newest part of a long conversation. The end of a turn on a wake doesn't turn the Dock icon to done, unless you wrote into that turn.
 
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.
+
+**A coordinator's links.** Session ids start again at 1 each launch, so a coordinator never gets one. `Sessions.linkOf`
+gives a session eight random hex digits the first time a coordinator is told of it, and `open-sessions.json` keeps them.
+The tools, the wakes and the links in the coordinator's answers name a session by them, and the window finds it by
+`SessionInfo.link`. In a coordinator's chat `session-links.ts` (`src/renderer/chat/`) turns such a link into a button, and a
+list with lines that begin with one into rows with the sessions' rings. Any other chat drops the address.
+
+**A coordinator's chat between turns.** `CoordinatorChat.tsx` follows Needs you's queue for the cards of the coordinator's
+sessions and gives the chat two things: how its newest turn stands while none runs (`rest`), and what MoonVane draws under
+that turn (`under`). The latter is `UnderTurn.tsx`, the one place for anything of MoonVane's under a coordinator's turn. From
+the top: what the turn did, a notice, then the actions for what waits, or else the caption.
 
 **What MoonVane says.** `Sessions.say` posts a `say` with the text and who it is by, and `SessionHub.say` starts a turn on
 it as the user's own message would, but tells main of no `sent`
 ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). It waits until no turn or `! <cmd>` runs.
 Claude gets it under a line that names who wrote it, with `client_composed`, so nothing in it runs as a command or
 attaches a file. Core's `said.ts` keeps who wrote it by message id in `~/.moonvane/said.jsonl`, and `history.ts` reads
-that back when the session is opened again. Main sends two kinds: the briefs of a coordinator's sessions, and a coordinator's wakes.
+that back when the session is opened again. Main sends three kinds: the briefs of a coordinator's sessions, a coordinator's wakes, and what a coordinator writes to a session, whose `SaidBy` has your `word`.
 
 **Review sessions.** `pulls.review` asks for the read-only session of a teammate's pull request. `Sessions.review` gives
 the one it has, or lists a new one at once and starts it when `AzureDevOps.review`'s checkout has put the branch in the
@@ -485,8 +536,8 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 | Scope | Diffs from |
 | --- | --- |
 | This turn | The snapshot at the latest turn's start |
-| Since I looked | The tree the row's last count that found changes began at (*Since you looked*, above), or the first snapshot |
-| Since my review | The last Approve or Request changes |
+| Since I looked | The tree the row's last count that found changes began at (*Since you looked*, above), or your last review after it, or the first snapshot |
+| Since my review | The folder as Review last read it before your last Approve or Request changes, so what Claude changed while you read still shows |
 | Whole session | The session's first snapshot |
 | Branch vs main | The merge base with `origin/HEAD`, `main` or `master` |
 | Not committed | The last commit, or nothing before the first one; the whole repository, as `git status` counts |
@@ -925,7 +976,7 @@ packages load from their built `dist` (`npm run core:build`, part of `npm run bu
 
 A feature (`packages/core/src/feature.ts`) gives a session in-process MCP servers, SDK hooks, a prompt to append and a
 Claude Code plugin folder; the core's `Agent` merges it into the `query()` options. The session host combines the
-AG-UI surface feature (`packages/core/src/surfaces/feature.ts`) the `phase_done` and `work_done` tools and the `PreCompact` hooks.
+AG-UI surface feature (`packages/core/src/surfaces/feature.ts`) the `phase_done` and `work_done` tools (and `report`, for a coordinator's session) and the `PreCompact` hooks.
 
 A feature imports only core's public exports. Its main-side code is one class in its package, and main passes in
 everything that needs Electron ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)). For

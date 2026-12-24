@@ -147,13 +147,26 @@ body,
   font: var(--text-sm) / var(--leading-sm) var(--font-ui);
   white-space: nowrap;
 }
+/*
+ * The folder and its slash give way before the name, which the sidebar's rail doesn't show. The share is so large that
+ * the name loses no part of a pixel to it, which would end it in an ellipsis.
+ */
+.kd-crumb-path {
+  display: flex;
+  flex-shrink: 100000;
+  gap: var(--space-2);
+  overflow: hidden;
+}
+.kd-crumb-path > span[aria-hidden] {
+  flex: none;
+}
 .kd-crumb-place {
   overflow: hidden;
   font-family: var(--font-mono);
   text-overflow: ellipsis;
 }
 /* A view's name is short, so what is open in it gives way instead. */
-.kd-crumb-place[data-own] {
+.kd-crumb-path:has([data-own]) {
   flex: none;
 }
 .kd-crumb-title,
@@ -194,8 +207,13 @@ body,
   text-align: left;
   cursor: pointer;
 }
+/* Takes what is left, so the field is never narrower than its icon and key. */
 .kd-titlebar-search > span {
   flex: 1;
+  width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .kd-titlebar-search svg,
 .kd-titlebar-theme svg {
@@ -207,16 +225,20 @@ body,
 .kd-titlebar-end {
   justify-content: flex-end;
 }
-/* While a session is dragged (WS4): where it can go. */
+/* While a session is dragged (WS4): where it can go, in the room there is, so the search stands still. */
 .kd-titlebar-drag {
+  flex: 1;
+  width: 0;
   overflow: hidden;
   color: var(--accent);
   font: var(--text-sm) / var(--leading-sm) var(--font-ui);
+  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .kd-titlebar-waiting {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--space-1);
   height: var(--control-sm);
@@ -230,6 +252,7 @@ body,
 }
 .kd-titlebar-theme {
   display: grid;
+  flex: none;
   place-items: center;
   width: var(--control-md);
   height: var(--control-md);
@@ -249,6 +272,33 @@ body,
 .kd-titlebar button:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
+}
+/* In a narrower window the search leaves the middle and gives way, down to its icon and key, before the breadcrumb. */
+@media (max-width: 1199px) {
+  .kd-crumb {
+    flex-basis: auto;
+  }
+  .kd-titlebar-search {
+    flex-shrink: 100000;
+    min-width: min-content;
+  }
+  .kd-titlebar-end {
+    flex: 1 0 auto;
+  }
+  /* During a drag its hint counts for more than the search, and less than the breadcrumb. */
+  .kd-titlebar-end:has(.kd-titlebar-drag) {
+    flex-shrink: 1000;
+  }
+  .kd-titlebar-drag {
+    flex: 0 1 auto;
+    width: auto;
+  }
+}
+/* Then the app's own name goes, since the session's says more. */
+@media (max-width: 719px) {
+  .kd-titlebar-name {
+    display: none;
+  }
 }
 
 .kd-sidebar {
@@ -418,7 +468,7 @@ body,
   margin-top: var(--space-1);
 }
 /* Not on the rail, where nothing stands under a row: there the row keeps its rule, and its conflict lines as words. */
-@media (min-width: 960px) {
+.kd-window:not([data-rail="true"]) {
   .kd-workspace:has(> .kd-workspace-under) > .kd-session {
     border-bottom: 0;
   }
@@ -1165,22 +1215,15 @@ body,
   outline-offset: calc(-1 * var(--focus-width));
 }
 
-/* Below 960px the sidebar folds to a rail of status rings (docs/design/README.md, "Sidebar"). */
-@media (max-width: 959px) {
-  .kd-window {
-    grid-template-columns: var(--sidebar-rail) minmax(0, 1fr);
-  }
-  .kd-sidebar-divider {
-    display: none;
-  }
+/* The sidebar as a rail of status rings (docs/design/README.md, "Sidebar"): chosen at any width, always below 960px. */
+.kd-window[data-rail="true"] {
   .kd-titlebar-name {
     width: auto;
   }
   .kd-sidebar-caps:not(.kd-workspace-fly *),
   .kd-sidebar-empty,
   .kd-setup,
-  .kd-workspace-under,
-  .kd-window-hint {
+  .kd-workspace-under {
     display: none;
   }
   /* On the rail the usage stacks its two figures, without their names. */
@@ -1218,16 +1261,6 @@ body,
   .kd-workspace-led > :not(:last-child) > .kd-session {
     border-bottom-color: transparent;
   }
-  /* Split is off: the shown session takes the whole stage, and the panes beside it wait out of sight. */
-  .kd-workspace-panes,
-  .kd-window-stage[data-split] > [data-quiet] {
-    display: none;
-  }
-  .kd-window-stage[data-split] > .kd-window-stage {
-    position: static;
-    width: auto;
-    height: 100%;
-  }
   /* A group or split keeps its rings or pane map, the whole row is its button, and its members still slide out. */
   .kd-workspace-row {
     position: relative;
@@ -1237,6 +1270,20 @@ body,
   .kd-workspace-main {
     position: absolute;
     inset: 0;
+  }
+}
+
+/* Below 960px split is off: the shown session takes the whole stage, and the panes beside it wait out of sight. */
+@media (max-width: 959px) {
+  .kd-window-hint,
+  .kd-workspace-panes,
+  .kd-window-stage[data-split] > [data-quiet] {
+    display: none;
+  }
+  .kd-window-stage[data-split] > .kd-window-stage {
+    position: static;
+    width: auto;
+    height: 100%;
   }
 }
 

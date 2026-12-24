@@ -1,5 +1,6 @@
 // What a turn of Claude's did, for the receipt on top of its answer and the list of steps behind it. Pure.
 
+import { REPORT_TOOL, type Report, reportOf, tellsOutcome } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import {
   extractPartialDslArg,
@@ -12,6 +13,7 @@ import { answersOf } from "./Answered.js";
 import { allLines, type Lines, type Outcome } from "./outcome.js";
 import {
   AGENT_TOOLS,
+  isLook,
   isProposal,
   shortName,
   type ToolCall,
@@ -29,11 +31,15 @@ export type Step =
   | { kind: "thinking"; key: string; text: string }
   | { kind: "remark"; key: string; text: string };
 
-/** What stands in the open under the receipt: Claude's text, `last` for its newest, your answers and the session's notes. */
+/**
+ * What stands in the open under the receipt: Claude's text, `last` for its newest, your answers, the session's notes,
+ * and what it reported to its coordinator.
+ */
 export type Shown =
   | { kind: "text"; key: string; text: string; last: boolean }
   | { kind: "answers"; key: string; answers: string[] }
-  | { kind: "started"; key: string; sessions: number }
+  | { kind: "started"; key: string; sessions: number; at: number | null; failed: boolean }
+  | { kind: "report"; key: string; report: Report }
   | { kind: "note"; key: string; message: UIMessage };
 
 /** A longer text than this has something to say of its own, even on the way to a call. */
@@ -43,13 +49,17 @@ type Part = UIMessage["parts"][number];
 const written = (part: Part | undefined) => (part?.type === "text" ? part.content.trim() : "");
 
 /**
- * Whether a text is a passing remark ("I'll read the shell first"): one short line with a call right after it. A text
- * that ends its message closed a run Claude Code later went on from, and one before a question leads up to it.
+ * Whether a text is a passing remark ("I'll read the shell first"): one short line with a call right after it, other
+ * than Claude's word on how the work went, which no reader sees as a step. A text that ends its message closed a run Claude Code later went on from, and one before a question or a proposal leads up
+ * to it.
  */
 function isRemark(parts: readonly Part[], at: number): boolean {
   const text = written(parts[at]);
-  const next = parts.slice(at + 1).find((p) => p.type !== "text" || written(p));
-  const onItsWay = next?.type === "tool-call" && next.name !== "AskUserQuestion";
+  const next = parts
+    .slice(at + 1)
+    .filter((p) => p.type !== "tool-result" && !(p.type === "tool-call" && tellsOutcome(p.name)))
+    .find((p) => p.type !== "text" || written(p));
+  const onItsWay = next?.type === "tool-call" && next.name !== "AskUserQuestion" && !isProposal(next.name);
   return onItsWay && text.length <= MAX_REMARK && !text.includes("\n");
 }
 
@@ -62,9 +72,14 @@ function newestText(messages: readonly UIMessage[], error: string | undefined): 
   return null;
 }
 
-/** A question, and a proposal nobody refused, show in the open instead. */
-const inTheOpen = (call: ToolCall, results: ToolResults) =>
-  call.name === "AskUserQuestion" || (isProposal(call.name) && results.get(call.id) !== "error");
+/**
+ * A question, and a proposal nobody refused, show in the open instead. A coordinator looks at its sessions before each
+ * answer, which is about them and nothing else, so only a look that failed is a step. MoonVane shows
+ * itself what `work_done` and a report say.
+ */
+const isNoStep = (call: ToolCall, results: ToolResults) =>
+  call.name === "AskUserQuestion" ||
+  ((isProposal(call.name) || isLook(call.name) || tellsOutcome(call.name)) && results.get(call.id) !== "error");
 
 function stepOf(
   parts: readonly Part[],
@@ -74,18 +89,32 @@ function stepOf(
   results: ToolResults,
 ): Step | null {
   const part = parts[at];
-  if (part?.type === "tool-call") return inTheOpen(part, results) ? null : { kind: "call", key, call: part };
+  if (part?.type === "tool-call") return isNoStep(part, results) ? null : { kind: "call", key, call: part };
   if (part?.type === "thinking" && part.content.trim()) return { kind: "thinking", key, text: part.content.trim() };
   if (key !== newest && written(part) && isRemark(parts, at)) return { kind: "remark", key, text: written(part) };
   return null;
 }
 
-/** What you did to a question or a proposal, once you have. */
-function yoursOf(call: ToolCall, key: string, outputs: ReadonlyMap<string, string>, results: ToolResults): Shown[] {
+/**
+ * What main's result of a proposal says: when you started its sessions, null where that isn't there, and whether one of
+ * them didn't start.
+ */
+function startOf(output: string): { at: number | null; failed: boolean } {
+  // The result can be JSON in a JSON string, so its quotes can be escaped.
+  const at = /startedAt\\?":(\d+)/.exec(output)?.[1];
+  return { at: at === undefined ? null : Number(at), failed: /[{,]\\?"error\\?":/.test(output) };
+}
+
+/** What a call shows in the open: what you did to a question or a proposal, once you have, and a report once it went. */
+function inOpen(call: ToolCall, key: string, outputs: ReadonlyMap<string, string>, results: ToolResults): Shown[] {
   if (isProposal(call.name)) {
     const { sessions } = toolInput(call);
     if (results.get(call.id) !== "done" || !Array.isArray(sessions)) return [];
-    return [{ kind: "started", key, sessions: sessions.length }];
+    return [{ kind: "started", key, sessions: sessions.length, ...startOf(outputs.get(call.id) ?? "") }];
+  }
+  if (call.name === REPORT_TOOL) {
+    const report = results.get(call.id) === "done" ? reportOf(toolInput(call)) : null;
+    return report ? [{ kind: "report", key, report }] : [];
   }
   const answers = answersOf(call, outputs.get(call.id) ?? "");
   return answers.length > 0 ? [{ kind: "answers", key, answers }] : [];
@@ -94,8 +123,8 @@ function yoursOf(call: ToolCall, key: string, outputs: ReadonlyMap<string, strin
 /**
  * Splits a turn into its steps and what stands in the open. A passing remark is a step, where it happened; Claude's
  * newest text, and every other text, stays in the open. A question shows only what you answered, once you have, and a
- * coordinator's proposal how many sessions you started. `error`, what broke the turn, is in neither: Claude Code writes
- * that as Claude's words too, and it has its own band.
+ * coordinator's proposal how many sessions you started. A report ends the answer, wherever in it Claude made it.
+ * `error`, what broke the turn, is in neither: Claude Code writes that as Claude's words too, and it has its own band.
  */
 export function turnParts(messages: readonly UIMessage[], error?: string): { steps: Step[]; shown: Shown[] } {
   const newest = newestText(messages, error);
@@ -114,10 +143,11 @@ export function turnParts(messages: readonly UIMessage[], error?: string): { ste
       if (step) steps.push(step);
       else if (part.type === "text" && written(part) && written(part) !== error)
         shown.push({ kind: "text", key, text: part.content, last: key === newest });
-      else if (part.type === "tool-call") shown.push(...yoursOf(part, key, outputs, results));
+      else if (part.type === "tool-call") shown.push(...inOpen(part, key, outputs, results));
     });
   }
-  return { steps, shown };
+  const isReport = (s: Shown) => s.kind === "report";
+  return { steps, shown: [...shown.filter((s) => !isReport(s)), ...shown.filter(isReport)] };
 }
 
 export type GroupKind = "changed" | "ran" | "asked" | "read";

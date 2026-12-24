@@ -34,7 +34,7 @@ import type { WorkspaceStore } from "../windows/workspace-store.js";
 import type { Looked } from "./looked.js";
 import { repositoryOf } from "./repository.js";
 import type { ReviewScope, Reviews } from "./review.js";
-import { sessionFolder } from "./session-folder.js";
+import { sessionFolder, worksIn } from "./session-folder.js";
 import type { SessionItem, Sessions } from "./sessions.js";
 import { setupChecks } from "./setup-checks.js";
 
@@ -53,6 +53,7 @@ const SESSION_DONE = "session:done";
 const SESSION_SEE_PUSH = "session:see-push";
 const SESSION_LOOK = "session:look";
 const SESSION_FOLDER = "session:folder";
+const SESSION_WORKS_IN = "session:works-in";
 const GONE = "Pull request no longer in your inbox";
 /** The sidebar's workspaces (plan M8). */
 const WORKSPACES_LIST = "workspaces:list";
@@ -433,7 +434,7 @@ export function serveSessions<
       throw new Error(`${folder} holds a teammate's pull request, so no coordinator starts for it.`);
     // A coordinator outlives the item it is first asked about, so the item isn't its own.
     const id = coordinate
-      ? await coordinators.start(folder, { mode: modeOf(mode), model: modelOf(model) })
+      ? await coordinators.start(folder, { mode: modeOf(mode), model: modelOf(model) }, from)
       : await sessions.start(folder, modeOf(mode), null, null, modelOf(model), null, from);
     // Only once it runs: a folder no session can start in is no use to the next item.
     if (from) settings.rememberItemFolder(from, folder);
@@ -471,10 +472,15 @@ export function serveSessions<
       conversation: readPast,
     });
   };
-  handle(SESSION_FOLDER, async (id) => {
+  const listed = (id: unknown) => {
     const sessionId = idOf(id);
     const session = sessions.list().find((s) => s.id === sessionId);
     if (!session) throw new Error(`No session ${sessionId}`);
+    return session;
+  };
+  handle(SESSION_WORKS_IN, async (id) => worksIn(listed(id).cwd));
+  handle(SESSION_FOLDER, async (id) => {
+    const session = listed(id);
     const read = await readAt(session.cwd);
     // It has no Review to show them in, and none of them are its own.
     return session.coordinator ? { ...read, uncommitted: 0, files: [] } : read;
