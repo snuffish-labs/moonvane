@@ -47,6 +47,13 @@ export type Row = { id: string; depth: number } & (
 );
 export type Holder = Exclude<Row, { kind: "file" }>;
 
+export const chapterName = ({ at, chapter }: Extract<Row, { kind: "chapter" }>) => `${at + 1} · ${chapter.title}`;
+
+/** The files in a folder, however deep. */
+const inFolder = (folder: Folder): FileDiff[] =>
+  folder.inside.flatMap((entry) => ("inside" in entry ? inFolder(entry) : [entry]));
+const inRow = (row: Holder) => (row.kind === "folder" ? inFolder(row.folder) : row.files);
+
 const GENERATED = "generated files";
 
 /**
@@ -62,32 +69,57 @@ export function turn(turned: ReadonlySet<string>, id: string): ReadonlySet<strin
   return next;
 }
 
+/** `turned` with every folder of these files folded, or every one open. What else is in it stays: another order's rows. */
+export function turnAll(
+  turned: ReadonlySet<string>,
+  fold: boolean,
+  files: FileDiff[],
+  chapters: readonly ListChapter[] | null,
+): ReadonlySet<string> {
+  const next = new Set(turned);
+  for (const row of rowsOf(files, chapters, null)) {
+    if (row.kind !== "folder") continue;
+    if (fold) next.add(row.id);
+    else next.delete(row.id);
+  }
+  return next;
+}
+
 /**
  * The list's rows from its top: the folders and files, then the generated ones under a row of their own. In Claude's
  * suggested order (`chapters`, none when its read has none) its chapters come first, and the files are in the order
- * they are given. What a folded row holds is left out; without `folds` every row is open.
+ * they are given. What a folded row holds is left out; without `folds` every row is open. The files `hides` says yes to
+ * have no row, nor has what holds only those; the other rows stay as they are, so what you folded stays folded.
  */
-export function rowsOf(files: FileDiff[], chapters: readonly ListChapter[] | null, folds: Folds | null): Row[] {
+export function rowsOf(
+  files: FileDiff[],
+  chapters: readonly ListChapter[] | null,
+  folds: Folds | null,
+  hides: (f: FileDiff) => boolean = () => false,
+): Row[] {
   const rows: Row[] = [];
+  const someLeft = (held: FileDiff[]) => held.some((f) => !hides(f));
   const turned = (id: string) => folds?.turned.has(id) === true;
   const add = (folder: Folder, within: string, depth: number) => {
     for (const entry of folder.inside) {
       const id = `${within}${entry.path}`;
       if (!("inside" in entry)) {
-        rows.push({ kind: "file", id, depth, file: entry });
+        if (!hides(entry)) rows.push({ kind: "file", id, depth, file: entry });
         continue;
       }
+      if (!someLeft(inFolder(entry))) continue;
       const open = !turned(id);
       rows.push({ kind: "folder", id, depth, folder: entry, open });
       if (open) add(entry, within, depth + 1);
     }
   };
   const toRead = files.filter((f) => !isGenerated(f));
-  const holds = (chapters ?? []).flatMap((chapter, at) => {
+  const every = (chapters ?? []).flatMap((chapter, at) => {
     const paths = new Set(chapter.paths);
     const inside = toRead.filter((f) => paths.has(f.path));
     return inside.length === 0 ? [] : [{ at, chapter, files: inside }];
   });
+  const holds = every.filter((c) => someLeft(c.files));
   const current = folds?.at === null ? null : (holds.find((c) => c.at === folds?.at) ?? holds[0]);
   for (const c of holds) {
     const id = `chapter ${c.at}`;
@@ -95,16 +127,37 @@ export function rowsOf(files: FileDiff[], chapters: readonly ListChapter[] | nul
     rows.push({ kind: "chapter", id, depth: 0, ...c, open });
     if (open) add(folderTree(c.files, true), `${id}: `, 1);
   }
-  const inChapters = new Set(holds.flatMap((c) => c.files));
+  const inChapters = new Set(every.flatMap((c) => c.files));
   const loose = toRead.filter((f) => !inChapters.has(f));
   add(folderTree(loose, chapters !== null), "", 0);
   const generated = files.filter(isGenerated);
-  if (generated.length > 0) {
+  if (someLeft(generated)) {
     const open = folds === null || turned(GENERATED);
-    rows.push({ kind: "generated", id: GENERATED, depth: 0, files: generated, open });
+    rows.push({ kind: "generated", id: GENERATED, depth: 0, files: generated.filter((f) => !hides(f)), open });
     if (open) add(folderTree(generated, false), `${GENERATED}: `, 1);
   }
   return rows;
+}
+
+/** What each row holds of all the `files`, also of those a filter keeps out of the list. */
+export function filesUnder(files: FileDiff[], chapters: readonly ListChapter[] | null): (row: Holder) => FileDiff[] {
+  const held = new Map(
+    rowsOf(files, chapters, null).flatMap((row) => (row.kind === "file" ? [] : [[row.id, inRow(row)] as const])),
+  );
+  return (row) => held.get(row.id) ?? inRow(row);
+}
+
+/**
+ * The rows beside the file at `path` in the row that holds it, and what those hold: from its first to its last, and
+ * their depth. Null while the list doesn't show the file, or nothing holds it.
+ */
+export function branchOf(rows: readonly Row[], path: string | undefined) {
+  const at = rows.findIndex((row) => row.kind === "file" && row.file.path === path);
+  const depth = rows[at]?.depth ?? 0;
+  if (depth === 0) return null;
+  const from = rows.findLastIndex((row, i) => i < at && row.depth < depth) + 1;
+  const after = rows.findIndex((row, i) => i > at && row.depth < depth);
+  return { from, to: (after < 0 ? rows.length : after) - 1, depth };
 }
 
 /** The files from the top of the list to its foot, folded or not: the order of the diffs. */

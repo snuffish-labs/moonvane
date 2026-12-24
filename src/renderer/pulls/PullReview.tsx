@@ -21,19 +21,28 @@ import { Spark } from "../../ui/components/Spark.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
 import { isMac, modKey, typing } from "../keys.js";
 import { backToCode, goToTop, inCode, isSelecting, land, letGo, useCursor } from "../review/code-field.js";
-import { commentsByFile, lastLine, linesOf, placeKey, type Spot, suggestionOf } from "../review/comments.js";
+import {
+  commentsByFile,
+  type DraftComment,
+  lastLine,
+  linesOf,
+  placeKey,
+  type Spot,
+  suggestionOf,
+} from "../review/comments.js";
 import { useFileFilter } from "../review/FileFilter.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { ReviewBody } from "../review/panels.js";
 import {
   type FileComments,
   type FileDiffHandle,
-  FileDiffView,
   isChanged,
   isViewed,
   Quote,
+  ReviewedFile,
   SuggestedChange,
   selectionKeys,
+  useFileActs,
   type Viewed,
 } from "../review/ReviewView.js";
 import { WithRuler } from "../review/Ruler.js";
@@ -46,14 +55,14 @@ import { ageOf } from "../window/sessions.js";
 import { useAskLines } from "./AskLines.js";
 import { Avatar } from "./Avatar.js";
 import { type Asked, useAsked } from "./asked.js";
-import { Chapters, LensSwitch, useChapterInView, useChapters } from "./Chapters.js";
+import { ChapterBlock, useChapterInView, useChapters } from "./Chapters.js";
 import { ContextRail, useChecks, useRail } from "./ContextRail.js";
 import type { Reviewing } from "./count.js";
 import { draftsKey, type PullDraft, readDrafts, writeDrafts } from "./drafts.js";
 import { useFileOrder } from "./file-order.js";
-import { useFilterKey } from "./filter-key.js";
 import { type Place, useGoTo } from "./GoTo.js";
 import { IterationsTab } from "./Iterations.js";
+import { useListKeys } from "./list-keys.js";
 import { useMotions } from "./motions.js";
 import { AskSheet, NarrowBar, useNarrowReview, WalkSlot } from "./Narrow.js";
 import { OverviewTab } from "./Overview.js";
@@ -94,8 +103,11 @@ const notShown = (state: string, stale: boolean, range: PushRange | null) => {
 };
 
 /** The Files tab with no files to walk (none, or not read): Ask Claude shows on its own. */
-const askAlone = (box: ReactNode, tab: string, lens: string, files: number, state: string) =>
-  tab === "files" && lens === "files" && files === 0 && state !== "loading" ? box : null;
+const askAlone = (box: ReactNode, tab: string, files: number, state: string) =>
+  tab === "files" && files === 0 && state !== "loading" ? box : null;
+
+/** What a suggested change of yours says of where it goes. */
+const SUGGESTED_NOTE = "the author can apply it in Azure DevOps";
 
 /** Azure DevOps counts a removed line in the target branch's file, and between two pushes it is an earlier push's. */
 const isLost = (spot: Spot | null, range: PushRange | null) => spot?.removed === true && (range?.from ?? 0) > 0;
@@ -363,6 +375,12 @@ function useLoad<T>(load: () => Promise<T>, key: string): Loading<T> & { key: st
   return loaded;
 }
 
+/** What V marks: the file the focus is in, else the first not viewed. In the walkthrough it is the row's own key. */
+function fileForV(at: Element, files: FileDiff[], isSeen: (f: FileDiff) => boolean) {
+  const path = at.closest(".kd-review-file")?.getAttribute("aria-label");
+  return files.find((f) => f.path === path) ?? files.find((f) => !isSeen(f));
+}
+
 /**
  * A teammate's pull request in the review view (plan M3 R4b, T1, T2): its latest iteration's files and diff, read-only,
  * with teammates' threads, and your own draft comments on its lines that only you see until they are posted.
@@ -546,9 +564,11 @@ export function PullReview({
     [loaded, pull.firstRead],
   );
   const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
-  const lensOf = useChapters(chapters, files, () => focusReview());
-  const { lens } = lensOf;
-  const order = useFileOrder(root, lensOf.listed, suggestedOf(pull));
+  const reading = useChapters(chapters, files, (f) => isViewed(viewed, f), {
+    onNarrow: () => order.keepPlace(),
+    refocus: () => focusReview(),
+  });
+  const order = useFileOrder(root, reading.listed, suggestedOf(pull), reading.reading);
   const listed = order.files;
   const filter = useFileFilter(listed);
   const peek = usePeek({
@@ -563,27 +583,23 @@ export function PullReview({
     diffs: () => root.current?.querySelector(".kd-review-diffs") ?? null,
     diff: diffKey,
     onFiles: tab === "files",
-    lens,
     wrap,
-    onChapter: lensOf.step,
+    onChapter: (by) => reading.step(by, order.chapters === null, listKeys.toChapter),
     onDefinition: peek.lookUp,
     onLanded: setLanded,
   });
   // In a narrow review there is no room beside the diffs, and the rail isn't shown.
   const rail = useRail(listed, narrow);
-  useChapterInView({
-    ...{ chapters, lens, root, open: lensOf.setAt },
-    inView: { file: rail.current, restart: rail.restart },
-  });
+  useChapterInView({ chapters, file: rail.current, open: reading.setAt, root });
   const checks = useChecks(key, setDraftError);
   useEffect(() => {
-    if (tab !== "files" || lens !== "files" || jumping === null) return;
+    if (tab !== "files" || jumping === null) return;
     if (!goToDraft(root.current, jumping)) root.current?.focus({ preventScroll: true });
     setJumping(null);
-  }, [tab, lens, jumping]);
+  }, [tab, jumping]);
   const openPushes = (r: PushRange | null) => {
     setRange(r);
-    lensOf.showAll();
+    reading.narrow(null);
     setTab("files");
   };
   const pushed = pushedSince(readyOr(pushes, []), opened);
@@ -598,7 +614,6 @@ export function PullReview({
   });
   const [step, setStep] = useStep(pull, pushed);
   const jumpToDraft = (to: PostComment | PostSettle) => {
-    lensOf.setLens("files");
     setTab("files");
     setJumping(to);
   };
@@ -608,9 +623,8 @@ export function PullReview({
   const goTo = useGoTo({
     active,
     tab,
-    lens,
     show: ({ path, line }) => {
-      lensOf.show(path);
+      reading.show(path);
       if (line !== null) motions.unfold(path);
       setTab("files");
     },
@@ -694,16 +708,19 @@ export function PullReview({
     ...suggestions.placed.map((c) => ({ kind: "suggestion" as const, path: c.path, line: c.line, removed: false })),
     ...drafts.filter((d) => d.thread === undefined && d.head === head).map((d) => ({ ...d, kind: "draft" as const })),
   ];
-  const commentsOn = (path: string, on: PullDraft[]): FileComments => ({
-    drafts: on,
-    writing: writing?.path === path ? writing : null,
+  const commentActs = {
     onWrite: setWriting,
-    onAdd: (d) => {
+    onAdd: (d: DraftComment) => {
       setDrafts([...drafts, { ...d, head }]);
       setWriteSpot(null);
     },
-    onDiscard: (d) => setDrafts(drafts.filter((x) => x !== d)),
-    suggestedNote: "the author can apply it in Azure DevOps",
+    onDiscard: (d: DraftComment) => setDrafts(drafts.filter((x) => x !== d)),
+  };
+  const commentsOn = (path: string, on: PullDraft[]): FileComments => ({
+    drafts: on,
+    writing: writing?.path === path ? writing : null,
+    ...commentActs,
+    suggestedNote: SUGGESTED_NOTE,
   });
   const openMarkdownFile = openWithError(openInCheckout, setDraftError);
   const notesAt = (spot: Spot, linesAt: (from: number, to: number) => string[] | null) => (
@@ -725,11 +742,24 @@ export function PullReview({
       {askLines.under(spot, linesAt)}
     </>
   );
-  const toggle = (f: FileDiff) => {
-    mark(f, !isViewed(viewed, f));
+  /** Whether `notesAt` has something for a line of the file. */
+  const hasNotes = (path: string) =>
+    askLines.at?.path === path ||
+    suggestions.paths.has(path) ||
+    narrow.inline(all).some((t) => t.path === path && underOf(t) !== undefined);
+  const markAll = (marked: FileDiff[], on: boolean) => {
+    mark(marked, on);
     // Marked viewed where the palette went: it folds as any other does.
-    goTo.leave(f.path);
+    for (const f of marked) goTo.leave(f.path);
   };
+  const toggle = (f: FileDiff) => markAll([f], !isViewed(viewed, f));
+
+  const acts = useFileActs({
+    onToggle: toggle,
+    ...commentActs,
+    lines: (f) => lines(f.blob ?? ""),
+    onRead: rail.onRead,
+  });
 
   const asks = useAskPlaces({
     root,
@@ -737,16 +767,23 @@ export function PullReview({
     rail,
     narrow,
     onLines: askLines.open,
-    showFiles: () => {
+    showFiles: zen.leave,
+  });
+  const suggest = () => {
+    order.onFolders(false);
+    reading.setAt(reading.at);
+  };
+  const listKeys = useListKeys(
+    root,
+    tab === "files",
+    () => {
       zen.leave();
-      lensOf.setLens("files");
+      setTreeHidden(false);
+      narrow.setWalkOpen(narrow.narrow);
     },
-  });
-  const filterKey = useFilterKey(root, { tab, lens }, () => {
-    zen.leave();
-    setTreeHidden(false);
-    narrow.setWalkOpen(narrow.narrow);
-  });
+    suggestedOf(pull) && suggest,
+    reading.at,
+  );
   // V: as in a session's review, the file the focus is in, else the first one not viewed yet. Escape: the inbox.
   const withMod = [
     // Not from a text field, whose box would unmount with what was typed in it.
@@ -761,7 +798,7 @@ export function PullReview({
     { is: isPostKey, act: () => setPosting({ vote: null }) },
     { is: isRailKey, act: asks.toggleRail },
     ...asks.keys,
-    filterKey,
+    ...listKeys.keys,
   ];
   const onKeyDown = (e: KeyboardEvent) => {
     const act = withMod.find((k) => k.is(e))?.act;
@@ -770,7 +807,6 @@ export function PullReview({
       act();
       return;
     }
-    if (lensOf.onKey(e)) return;
     if (!isPlain(e)) return;
     if (e.key === "Escape") {
       e.preventDefault();
@@ -779,11 +815,7 @@ export function PullReview({
     }
     if (e.key.toLowerCase() !== "v") return;
     e.preventDefault();
-    // The file the focus is in, or the walkthrough's row it is on.
-    const at = e.target as Element;
-    const path =
-      at.closest(".kd-review-file")?.getAttribute("aria-label") ?? at.closest("[data-path]")?.getAttribute("data-path");
-    const file = listed.find((f) => f.path === path) ?? listed.find((f) => !isViewed(viewed, f));
+    const file = fileForV(e.target as Element, listed, (f) => isViewed(viewed, f));
     if (file) toggle(file);
   };
   // ⇥ and ⇧⇥ step the tabs, but from the code they go to the next control. The tab shown may unmount the element with
@@ -845,6 +877,21 @@ export function PullReview({
     </>
   );
   const onZenKey = zen.keys((e) => askLines.onKey(e) || commentOnSelection(e, root.current, setWriting) || onTabKey(e));
+  const chapterBlock = (
+    <ChapterBlock
+      {...{ chapters, files, reading: reading.reading, ticked: checks.ticked, onTick: checks.toggle }}
+      openAt={reading.openAt}
+      inList={order.chapters !== null}
+      file={rail.current}
+      isViewed={(f) => isViewed(viewed, f)}
+      onRead={(at) => {
+        reading.narrow(at);
+        if (!narrow.walkOpen) return;
+        narrow.setWalkOpen(false);
+        refocus();
+      }}
+    />
+  );
   const askBox = <AskBox claude={claude} stopped={stopped} question={question} changed={changed} onGo={onGo} />;
   const walk = (
     <Walkthrough
@@ -856,20 +903,26 @@ export function PullReview({
       onFolders={order.onFolders}
       turned={order.turned}
       onTurn={order.onTurn}
-      at={lensOf.openAt}
-      onAt={lensOf.setAt}
+      onFoldAll={order.onFoldAll}
+      hideViewed={reading.hideViewed}
+      onHideViewed={reading.onHideViewed}
+      at={reading.openAt}
+      onAt={reading.setAt}
       isViewed={(f) => isViewed(viewed, f)}
       isChanged={(f) => isChanged(viewed, f)}
       onToggle={toggle}
+      onMarkAll={markAll}
       suggested={suggestions.paths}
       comments={commentsByFile([...all.filter(isOpen), ...drafts])}
       split={split}
       onSplit={setSplit}
-      narrowed={narrowedBy(lensOf.chapter, range, pull.target, () => setRange(null))}
+      narrowed={narrowedBy(reading.chapter, range, pull.target, () => setRange(null))}
       onPick={(path) => {
         goToFile(root.current, path);
         narrow.setWalkOpen(false);
       }}
+      chapter={narrow.narrow && chapterBlock}
+      asked={listKeys.asked}
       ask={narrow.wide(asks.atFoot)}
     />
   );
@@ -904,7 +957,7 @@ export function PullReview({
         files={readyOr(loaded, null)}
         viewed={viewed}
         chapters={chapters}
-        at={lensOf.at}
+        at={reading.at}
         onLeave={zen.toggle}
       />
       {zen.outside(
@@ -919,7 +972,6 @@ export function PullReview({
               <Avatar name={pull.author.name} avatar={pull.author.avatar} />
               <span className="kd-pull-author-name">{pull.author.name}</span>
             </span>
-            <LensSwitch chapters={chapters !== null && tab === "files"} lens={lens} onLens={lensOf.setLens} />
             <HeadEnd
               onOverview={tab === "overview"}
               progress={<Progress loaded={loaded} narrowed={range !== null} chapters={chapters} viewed={viewed} />}
@@ -1002,21 +1054,9 @@ export function PullReview({
         onFiles={tab === "files"}
         above={aboveFiles}
       />
-      {tab === "files" && lens === "chapters" && files.length > 0 && (
-        <Chapters
-          chapters={chapters}
-          files={files}
-          why={whyOf(pull)}
-          isViewed={(path) => files.some((f) => f.path === path && isViewed(viewed, f))}
-          onToggle={(path) => files.filter((f) => f.path === path).forEach(toggle)}
-          at={lensOf.at}
-          onAt={lensOf.setAt}
-          onRead={lensOf.read}
-        />
-      )}
       {/* Without files there is no walkthrough to hold Ask Claude, so ⌘L would find nothing to focus. */}
-      {askAlone(askBox, tab, lens, files.length, loaded.state)}
-      {tab === "files" && lens === "files" && files.length > 0 && (
+      {askAlone(askBox, tab, files.length, loaded.state)}
+      {tab === "files" && files.length > 0 && (
         <>
           <ReviewBody
             files={
@@ -1044,8 +1084,7 @@ export function PullReview({
                 firstRead={pull.firstRead}
                 threads={all}
                 now={now}
-                ticked={checks.ticked}
-                onTick={checks.toggle}
+                chapter={chapterBlock}
                 onGo={(path, line) => goToLine(root.current, path, line)}
                 onThread={(id) => goToThread(root.current, id)}
               />,
@@ -1071,39 +1110,31 @@ export function PullReview({
                 onFocus={rail.onFocus}
               >
                 {aboveFiles}
-                {listed.map((f) => (
-                  <FileDiffView
-                    key={f.path}
-                    ref={(view) => {
-                      if (view) diffViews.current.set(f.path, view);
-                      else diffViews.current.delete(f.path);
-                    }}
-                    file={f}
-                    folded={isFolded(f)}
-                    shut={motions.shut.get(f.path)}
-                    lines={() => lines(f.blob ?? "")}
-                    onRead={(count) => rail.onRead(f, count)}
-                    notesAt={notesAt}
-                    markAt={suggestions.mark}
-                    keepDrawn={
-                      goTo.at === f.path ||
-                      askLines.at?.path === f.path ||
-                      suggestions.paths.has(f.path) ||
-                      narrow.inline(all).some((t) => t.path === f.path && underOf(t) !== undefined) ||
-                      drafts.some((d) => d.path === f.path && inlineDraft(d))
-                    }
-                    comments={{
-                      ...commentsOn(
-                        f.path,
-                        drafts.filter((d) => d.path === f.path && inlineDraft(d)),
-                      ),
-                      asked: askLines.at?.path === f.path ? askLines.at : null,
-                    }}
-                    {...(openInCheckout ? { onOpen: (line: number | null) => openInCheckout(f.path, line) } : {})}
-                    split={split}
-                    viewed={{ on: isViewed(viewed, f), changed: isChanged(viewed, f), onToggle: () => toggle(f) }}
-                  />
-                ))}
+                {listed.map((f) => {
+                  const noted = hasNotes(f.path);
+                  const inline = drafts.filter((d) => d.path === f.path && inlineDraft(d));
+                  return (
+                    <ReviewedFile
+                      key={f.path}
+                      file={f}
+                      views={diffViews}
+                      folded={isFolded(f)}
+                      viewed={isViewed(viewed, f)}
+                      changed={isChanged(viewed, f)}
+                      shut={motions.shut.get(f.path)}
+                      drafts={inline}
+                      writing={writing?.path === f.path ? writing : null}
+                      asked={askLines.at?.path === f.path ? askLines.at : null}
+                      suggestedNote={SUGGESTED_NOTE}
+                      acts={acts}
+                      onOpen={openInCheckout}
+                      keepDrawn={noted || goTo.at === f.path || inline.length > 0}
+                      split={split}
+                      // They are other ones at each draw, so only a file that has notes takes them.
+                      {...(noted && { notesAt, markAt: suggestions.mark })}
+                    />
+                  );
+                })}
                 <SelectionComment onWrite={setWriting} />
               </section>
             </WithRuler>
@@ -1152,7 +1183,6 @@ export function PullReview({
         keys={keysOf(
           tab,
           { chapters: chapters !== null, stepped: steppedIn(pull), ask: claude !== undefined },
-          lens,
           focusOn,
           mac,
           zen.on,
@@ -1276,12 +1306,11 @@ const ITERATION_KEYS: [string, string][] = [
 function keysOf(
   tab: ReviewTab,
   has: { chapters: boolean; stepped: Stepped; ask: boolean },
-  lens: "files" | "chapters",
   focus: FocusOn,
   mac: boolean,
   zen: boolean,
 ): [string, string][] {
-  const keys = keysIn(tab, has, lens, focus, mac);
+  const keys = keysIn(tab, has, focus, mac);
   // In zen mode Esc leaves zen before it leaves the review.
   return zen ? keys.map(([k, what]) => [k, k === "Esc" ? "leave zen" : what]) : keys;
 }
@@ -1289,13 +1318,12 @@ function keysOf(
 function keysIn(
   tab: ReviewTab,
   has: { chapters: boolean; stepped: Stepped; ask: boolean },
-  lens: "files" | "chapters",
   focus: FocusOn,
   mac: boolean,
 ): [string, string][] {
   if (tab === "overview") return overviewKeys(mac, has.stepped);
   if (tab === "threads") return threadKeys(mac);
-  return tab === "iterations" ? ITERATION_KEYS : keysFor(has, lens, focus, mac);
+  return tab === "iterations" ? ITERATION_KEYS : keysFor(has, focus, mac);
 }
 
 /** The keys the Threads tab answers to (board PRD-Threads). */
@@ -1538,7 +1566,7 @@ type FocusOn = "suggestion" | "line" | "selection" | "files" | "diffs";
 function focusOf(target: EventTarget): FocusOn {
   if (!(target instanceof Element) || typing(target)) return "diffs";
   if (target.closest("[data-suggestion]")) return "suggestion";
-  if (inCode(target) || target.closest(".kd-review-add")) return "line";
+  if (inCode(target)) return "line";
   return target.closest(".kd-pull-walk") ? "files" : "diffs";
 }
 
@@ -1555,13 +1583,7 @@ function useFocusOn(root: RefObject<HTMLElement | null>): [FocusOn, (on: FocusOn
 const ALL_KEYS: [string, string] = ["?", "all keys"];
 
 /** At most six keys for what has the focus on Files, ending with `?`, whose sheet lists them all. */
-function keysFor(
-  has: { chapters: boolean; ask: boolean },
-  lens: "files" | "chapters",
-  focus: FocusOn,
-  mac: boolean,
-): [string, string][] {
-  if (lens === "chapters") return [["[[ ]]", "chapter"], ["↵", "read chapter"], ["⇧C", "files"], ALL_KEYS];
+function keysFor(has: { chapters: boolean; ask: boolean }, focus: FocusOn, mac: boolean): [string, string][] {
   const ask: [string, string][] = has.ask ? [[modKey(mac, "L"), "ask Claude"]] : [];
   const keys: Record<FocusOn, [string, string][]> = {
     suggestion: [
@@ -1579,6 +1601,7 @@ function keysFor(
       ["V", "viewed"],
     ],
     files: [
+      ["↑ ↓", "move"],
       ["↵", "open"],
       ["V", "viewed"],
       [modKey(mac, "P"), "go to file"],
@@ -1594,10 +1617,6 @@ function keysFor(
   };
   return focus === "selection" ? keys.selection : [...keys[focus], ALL_KEYS];
 }
-
-/** Why Claude put each file where it is in its reading order, by path. */
-const whyOf = (pull: InboxPull) =>
-  new Map(pull.firstRead?.state === "read" ? pull.firstRead.read.order.map((o) => [o.path, o.why]) : []);
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 

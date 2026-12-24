@@ -1,5 +1,5 @@
 // The worktrees MoonVane makes for the sessions a coordinator starts (decision 0072): a new branch each, checked out in
-// the profile, until its session is archived (decision 0085). No Electron import, so tests use real git.
+// the profile, until its session is archived (decision 0091). No Electron import, so tests use real git.
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";

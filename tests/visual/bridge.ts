@@ -295,6 +295,7 @@ export function installBridge(data: BridgeData): void {
         if (data.moved) pushWorkspaces(data.moved);
       },
       activate: async () => {},
+      pin: refused,
       resize: refused,
       even: refused,
     },

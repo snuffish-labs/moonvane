@@ -67,6 +67,7 @@ import { type SessionUsage, UsageMeters } from "../../renderer/usage/UsageMeters
 import { useSessionDrag } from "../../renderer/window/drag.js";
 import { Panes } from "../../renderer/window/Panes.js";
 import { type RowActions, RowMenu } from "../../renderer/window/row-menu.js";
+import { useRowOrder } from "../../renderer/window/row-order.js";
 import { stageOf, workspaceRows } from "../../renderer/window/sessions.js";
 import { PULLS, type SessionEntry, Window } from "../../renderer/window/Window.js";
 import { DEFAULT_KEY_MAP } from "../../shared/key-map.js";
@@ -82,6 +83,7 @@ import { SessionRow } from "../components/SessionRow.js";
 import { Spark, type Spinner } from "../components/Spark.js";
 import { StatusPill } from "../components/StatusPill.js";
 import { StatusRing } from "../components/StatusRing.js";
+import { BELT, CRATE_YARD, ROUTE } from "./crate-yard.js";
 
 const reply = [
   "## The chat's text",
@@ -670,12 +672,13 @@ const noActions: RowActions = {
   runPlan: () => undefined,
   backToCli: () => undefined,
   archive: () => undefined,
+  pin: () => undefined,
 };
 
 function WindowSample() {
   const [selected, setSelected] = useState<string | null>("a");
   const drag = useSessionDrag(() => undefined);
-  const rows = windowRows();
+  const { rows, ...order } = useRowOrder(windowRows(), drag.session !== null);
   const stage = stageOf(rows, selected);
   return (
     <div className="gallery-window">
@@ -684,6 +687,7 @@ function WindowSample() {
         zen={null}
         mac
         rows={rows}
+        order={order}
         waiting={2}
         pulls={pullsCount(inboxSample)}
         work={0}
@@ -713,6 +717,7 @@ function WindowSample() {
         selected={selected}
         onSelect={setSelected}
         notice={null}
+        onNotice={() => undefined}
         messages={[]}
         setup={null}
         meters={
@@ -1886,6 +1891,34 @@ flowchart LR
   cart[Cart] -->|pay| paid{Paid?} --> done([Done])
 """
               }
+            }
+          `}
+        />
+        <SurfaceRenderer
+          data={{ crate: CRATE_YARD, broken: '<svg viewBox="0 0 9 9">\n<circle r="4" fill="tan"/></svg>' }}
+          dsl={`
+            surface "drawings" title="Drawings" slot=stage wait=false {
+              drawing value=$data.crate label="From a tap on the phone to a printed label" alt="An order goes from a phone to the API, into the orders database and onto a queue, then to a picker's handheld and a label printer."
+              drawing value=$data.broken label="A drawing that can't be drawn" alt="A dot"
+              card title="In a card" {
+                drawing label="A tight fit" alt="A crate, 38 cm wide" """
+<svg viewBox="0 0 160 90" fill="none">
+  <rect x="40" y="10" width="80" height="50" rx="3" fill="series-2" stroke="fg-3" stroke-width="2"/>
+  <path d="M40 26h80M40 44h80" stroke="fg-3" stroke-width="2"/>
+  <path d="M40 70h80M40 66v8M120 66v8" stroke="line-control"/>
+  <text x="80" y="86" text-anchor="middle" font-size="12" font-family="mono" fill="fg-2">38 cm</text>
+</svg>
+"""
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
+          data={{ belt: BELT, route: ROUTE }}
+          dsl={`
+            surface "moving" title="Moving drawings" slot=stage wait=false {
+              drawing value=$data.belt label="The belt at Crate Yard" alt="Crates ride a belt through a scanner, whose light comes on over each one."
+              drawing value=$data.route label="The way crate 4711 took" alt="From the dock to shelf 12, to packing and out to the van."
             }
           `}
         />

@@ -78,6 +78,7 @@ const devOpsFetch = (async (url: string | URL | Request, init?: RequestInit) => 
   if (String(url).includes("/profiles/me")) {
     return Response.json({ id: "me", displayName: "Sam", emailAddress: "sam@shop.example", publicAlias: "sam" });
   }
+  if (String(url).includes("/shop/_apis/connectionData")) return Response.json({ authenticatedUser: { id: "me" } });
   return Response.json({ value: [{ accountName: "shop" }] });
 }) as typeof fetch;
 
@@ -724,8 +725,8 @@ describe("operations on one pull request", () => {
     const first = await syncedWith([pull(1), pull(2)], changes);
     await first.d.diff(keyOf(1), null);
     expect(viewed(first.d)).toEqual([undefined, undefined]);
-    await first.d.markViewed(keyOf(1), { path: "a.ts", blob: blobOf("a\n") }, true);
-    await first.d.markViewed(keyOf(1), { path: "b.ts", blob: blobOf("b\n") }, true);
+    await first.d.markViewed(keyOf(1), [{ path: "a.ts", blob: blobOf("a\n") }], true);
+    await first.d.markViewed(keyOf(1), [{ path: "b.ts", blob: blobOf("b\n") }], true);
     expect(viewed(first.d)).toEqual([{ seen: 2, files: 2 }, undefined]);
     first.d.stop();
 
@@ -903,6 +904,42 @@ describe("operations on one pull request", () => {
     await expect(d.merge(keyOf(1), choice)).rejects.toThrow("!1 is being merged already");
     expect(await first).toBe("merged");
     expect(writes).toBe(1);
+  });
+
+  it("sends nothing as someone else than whose pull requests are shown, says so, and reads the inbox again", async () => {
+    let who = "me";
+    const sent: string[] = [];
+    const cli = (async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url);
+      if (at.includes("/shop/_apis/connectionData")) return Response.json({ authenticatedUser: { id: who } });
+      if (init?.method === "POST" || init?.method === "PATCH" || init?.method === "PUT") {
+        sent.push(`${who} ${init.method} ${new URL(at).pathname}`);
+        return Response.json({});
+      }
+      if (at.includes("/pullRequests/1?"))
+        return Response.json({ status: "active", lastMergeSourceCommit: { commitId: "a".repeat(40) } });
+      return devOpsFetch(url, init);
+    }) as typeof fetch;
+    const { dir, head: before } = origin();
+    const { d, child } = await syncedWith([yourPull(1)], cli, { readCode: true, neverRead: {} });
+    const tree = (await d.own(keyOf(1))?.checkout()) ?? "";
+    writeFileSync(join(tree, "a.txt"), "two\n");
+    git(tree, "commit", "--quiet", "-am", "fix");
+    const { post, reply, reReview, merge, push } = operations(d, keyOf(1));
+    // The Azure CLI was signed in as someone else in a terminal.
+    who = "kim";
+    let syncs = child.sent.length;
+    for (const [name, send] of Object.entries({ post, reply, reReview, merge, push })) {
+      await expect(send(), name).rejects.toThrow("signed in as someone else since your pull requests were read");
+      await vi.waitFor(() => expect(child.sent.length, name).toBeGreaterThan(syncs));
+      syncs = child.sent.length;
+      child.reply(synced([yourPull(1)]));
+    }
+    expect(sent).toEqual([]);
+    expect(git(dir, "rev-parse", "feature")).toBe(before);
+    who = "me";
+    await reply();
+    expect(sent).toEqual(["me POST /shop/p1/_apis/git/repositories/r1/pullRequests/1/threads/1/comments"]);
   });
 
   it("pushes a fix and syncs after it", async () => {

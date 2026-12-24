@@ -1,6 +1,6 @@
 // What a coordinator may act under while the user is away, and what it did (decision 0078). A word is a quote from a
 // message the user typed to that coordinator, found here and not taken from the model. A standing rule is one the user
-// typed in the window for a repository (decision 0079). Kept in the profile's `coordinators.json`, a word by the
+// typed in the window for a repository (decision 0092). Kept in the profile's `coordinators.json`, a word by the
 // coordinator's link (`Sessions.linkOf`) and a rule by the repository. No Electron import, so tests drive it directly.
 //
 // It writes at once rather than in a queue: a message to a session is checked, logged and sent in one go, so nothing
