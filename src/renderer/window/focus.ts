@@ -59,7 +59,9 @@ export function useViewFocus(main: RefObject<HTMLElement | null>, shown: string)
       clearTimeout(timer);
       window.removeEventListener("keydown", onEsc);
     };
-    late.observe(region, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    // A target can also come into sight, or a row already drawn become it.
+    const attributeFilter = ["hidden", "data-view-focus"];
+    late.observe(region, { childList: true, subtree: true, attributes: true, attributeFilter });
     window.addEventListener("keydown", onEsc);
     return stop;
   }, [main, shown]);
@@ -326,38 +328,6 @@ function panes(main: HTMLElement): HTMLElement[] {
   return [...(side ? [side] : []), ...(inner.length > 0 ? inner : [main])];
 }
 
-/**
- * Scrolls `session`, just shown, to what its coordinator decided last, and opens the turn that holds it when it is
- * folded. That may not be drawn yet, and the chat first goes to its own place in the frame it is shown in, so this comes
- * a frame later. Without such a turn it stays there.
- */
-export function scrollToDecided(main: HTMLElement, session: string): void {
-  const inLook = (what: string) => main.querySelector<HTMLElement>(`[data-session="${session}"] [data-look]${what}`);
-  const scroll = () => {
-    const list = inLook(" [data-decided]");
-    list?.scrollIntoView({ block: "center" });
-    // The browser tells the chat a frame later, and until then it follows its end when anything in it is drawn again.
-    list?.closest(".kd-chat")?.dispatchEvent(new Event("scroll"));
-  };
-  const go = () => {
-    if (!inLook("")) return false;
-    inLook('[aria-expanded="false"]')?.click();
-    requestAnimationFrame(() => requestAnimationFrame(scroll));
-    return true;
-  };
-  if (go()) return;
-  const late = new MutationObserver(() => {
-    if (go()) stop();
-  });
-  const timer = setTimeout(() => stop(), LATE_MS);
-  const stop = () => {
-    late.disconnect();
-    clearTimeout(timer);
-  };
-  // The turns can be drawn before what was decided is read.
-  late.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-look"] });
-}
-
 /** What takes focus in a pane: its picked row or focus target, else its first control, else the pane itself. */
 function focusIn(pane: HTMLElement): void {
   const marked = [...pane.querySelectorAll<HTMLElement>("[aria-current], [data-view-focus]")].find(drawn);
@@ -383,40 +353,9 @@ export function focusPane(main: HTMLElement, step: -1 | 1): void {
   if (pane) focusIn(pane);
 }
 
-function focusBox(box: HTMLTextAreaElement | undefined): void {
-  box?.focus();
-  box?.setSelectionRange(box.value.length, box.value.length);
-}
-
-const messageBoxes = (main: HTMLElement) =>
-  [...main.querySelectorAll<HTMLTextAreaElement>("textarea.kd-composer-box")].filter(drawn);
-
 /** m under Space: the shown session's message box, with the caret at the end as ⌘L puts it. */
 export function focusMessageBox(main: HTMLElement): void {
-  focusBox(messageBoxes(main)[0]);
-}
-
-/**
- * The same for `session`, just shown, whose box may not be drawn or take text yet. Esc or a focus the user moves
- * meanwhile wins, as in `useViewFocus`.
- */
-export function focusMessageBoxOf(main: HTMLElement, session: string): void {
-  const tryNow = () => {
-    const box = messageBoxes(main).find((b) => b.closest<HTMLElement>("[data-session]")?.dataset.session === session);
-    focusBox(box);
-    return box !== undefined && document.activeElement === box;
-  };
-  if (tryNow()) return;
-  const late = new MutationObserver(() => {
-    if (!idle(main) || tryNow()) stop();
-  });
-  const onEsc = (e: KeyboardEvent) => e.key === "Escape" && stop();
-  const timer = setTimeout(() => stop(), LATE_MS);
-  const stop = () => {
-    late.disconnect();
-    clearTimeout(timer);
-    window.removeEventListener("keydown", onEsc);
-  };
-  late.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "disabled"] });
-  window.addEventListener("keydown", onEsc);
+  const box = [...main.querySelectorAll<HTMLTextAreaElement>("textarea.kd-composer-box")].find(drawn);
+  box?.focus();
+  box?.setSelectionRange(box.value.length, box.value.length);
 }

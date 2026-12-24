@@ -2,6 +2,7 @@
 // when you come back; or wherever you have scrolled it.
 
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { uncoverChat } from "../window/maximize.js";
 import { mayMove } from "./motion.js";
 
 /** How close to the bottom, in pixels, still counts as reading the newest output. */
@@ -130,6 +131,26 @@ export function useLogPlace({ follows, holds, messages, cards, working, waits, n
     [onScroll],
   );
 
+  /**
+   * Goes to what `find` finds, then calls `then`. A turn that was opened for it isn't drawn yet, and the log goes to its
+   * own place in the frame it is shown in, so this comes a frame later. Returns what calls it off.
+   */
+  const goTo = useCallback(
+    (find: () => Element | null | undefined, then: () => void) => {
+      let frame = requestAnimationFrame(() => {
+        uncoverChat();
+        frame = requestAnimationFrame(() => {
+          find()?.scrollIntoView({ block: "center" });
+          // The browser tells of it a frame later, and until then the log follows its end when anything is drawn again.
+          onScroll();
+          then();
+        });
+      });
+      return () => cancelAnimationFrame(frame);
+    },
+    [onScroll],
+  );
+
   const landed = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: new output or cards move the bottom.
   useEffect(() => {
@@ -171,5 +192,5 @@ export function useLogPlace({ follows, holds, messages, cards, working, waits, n
     setMissed(news !== null && isBelow(newest.current, log.current));
   }, [news]);
 
-  return { log, end, newest, pinned: pinned as RefObject<boolean>, missed, onScroll, land };
+  return { log, end, newest, pinned: pinned as RefObject<boolean>, missed, onScroll, land, goTo };
 }

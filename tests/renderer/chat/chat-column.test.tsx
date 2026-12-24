@@ -5,10 +5,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { cloneElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
+import type { Land } from "../../../src/renderer/window/route.js";
 import "../../helpers/setup-ui-sdk.js";
 import type { HandoffLink } from "../../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../../src/main/plans/phase-checks.js";
-import { ChatColumn, type WatchWaits } from "../../../src/renderer/chat/ChatColumn.js";
+import { ChatColumn, type ChatColumnProps, type WatchWaits } from "../../../src/renderer/chat/ChatColumn.js";
 
 afterEach(cleanup);
 
@@ -50,6 +51,8 @@ function column(
   props: Partial<
     ChatSlotProps & {
       handoff: HandoffLink;
+      land: Land | null;
+      onLanded: () => void;
       askPhase: (question: string) => Promise<string>;
       onItsOwn: boolean;
       watchPhases: (fn: (done: PhaseDone | null) => void) => () => void;
@@ -93,6 +96,7 @@ function column(
       loaded={true}
       visible
       stopped={false}
+      starting={false}
       draft="next"
       rewind={undefined}
       commands={[]}
@@ -116,7 +120,7 @@ function column(
     />
   );
   const { rerender } = render(view);
-  return { ...handlers, again: (next: Partial<ChatSlotProps>) => rerender(cloneElement(view, next)) };
+  return { ...handlers, again: (next: Partial<ChatColumnProps>) => rerender(cloneElement(view, next)) };
 }
 const box = () => screen.getByLabelText("Message Claude") as HTMLTextAreaElement;
 
@@ -405,6 +409,39 @@ describe("ChatColumn", () => {
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   });
 
+  describe("when you come to write in it", () => {
+    const land = "message";
+    /** What was put off to after the draw. */
+    const drawn = () => act(async () => undefined);
+
+    it("has the caret at the end of its message box once Claude takes one", async () => {
+      const onLanded = vi.fn();
+      const { again } = column({ land, onLanded, live: false });
+      await drawn();
+      again({ live: true, starting: true });
+      await drawn();
+      expect([document.activeElement, onLanded.mock.calls]).toEqual([document.body, []]);
+      again({ live: true });
+      await drawn();
+      expect(document.activeElement).toBe(box());
+      expect(box().selectionStart).toBe("next".length);
+      expect(onLanded).toHaveBeenCalledOnce();
+    });
+
+    it.each<[string, () => boolean]>([
+      ["a key", () => fireEvent.keyDown(document.body, { key: "j" })],
+      ["a click", () => fireEvent.pointerDown(document.body)],
+    ])("leaves you where %s puts you before that", async (_what, press) => {
+      const onLanded = vi.fn();
+      const { again } = column({ land, onLanded, live: false });
+      press();
+      expect(onLanded).toHaveBeenCalledOnce();
+      again({ live: true, land: null });
+      await drawn();
+      expect(document.activeElement).toBe(document.body);
+    });
+  });
+
   it("shows no banner for a session that didn't start from a handoff", () => {
     column();
     expect(screen.queryByText(/Started from the phase/)).toBeNull();
@@ -435,6 +472,7 @@ describe("ChatColumn", () => {
             loaded={true}
             visible
             stopped={false}
+            starting={false}
             draft=""
             rewind={undefined}
             commands={[]}

@@ -1,7 +1,7 @@
-import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { OpenAt } from "../shared/settings.js";
 import { errorText } from "./error-text.js";
-import { HOME, NEEDS_YOU } from "./window/Window.js";
+import type { Go, Route, To } from "./window/route.js";
 
 /** Where the window keeps the folder of the session it showed last, for Open at launch's Last session. */
 export const LAST_SHOWN = "kladler.lastShown";
@@ -15,11 +15,14 @@ export function launchPick(
   openAt: OpenAt,
   sessions: readonly { id: string; cwd: string }[],
   lastCwd: string | null,
-): string | null {
-  if (openAt === "home") return HOME;
-  if (openAt === "needs-you") return NEEDS_YOU;
-  return (sessions.find((s) => s.cwd === lastCwd) ?? sessions[0])?.id ?? null;
+): To | null {
+  if (openAt !== "last") return { view: openAt };
+  const { id } = sessions.find((s) => s.cwd === lastCwd) ?? sessions[0] ?? {};
+  return id === undefined ? null : { view: "session", id };
 }
+
+/** Whether you haven't gone anywhere yet. */
+const isStart = ({ view, session }: Route) => view === "session" && session.id === null;
 
 /**
  * Opens the window on what Open at launch says, once, unless the user has picked something first; Last session waits
@@ -27,14 +30,14 @@ export function launchPick(
  */
 export function useLaunchView(p: {
   sessions: readonly { id: string; cwd: string }[];
-  unpicked: boolean;
-  pick: Dispatch<SetStateAction<string | null>>;
+  route: Route;
+  go: Go;
   /** The folder of the session shown now, or null. */
   shownCwd: string | null;
   readOpenAt: () => Promise<OpenAt>;
   onError: (message: string) => void;
 }): void {
-  const { sessions, unpicked, pick, shownCwd, readOpenAt, onError } = p;
+  const { sessions, route, go, shownCwd, readOpenAt, onError } = p;
   // Read before the first session shows, which writes over it.
   const [lastCwd] = useState(() => localStorage.getItem(LAST_SHOWN));
   const [openAt, setOpenAt] = useState<OpenAt | null>(null);
@@ -50,14 +53,14 @@ export function useLaunchView(p: {
   }, [shownCwd]);
   useEffect(() => {
     if (done.current || openAt === null) return;
-    if (!unpicked) {
+    if (!isStart(route)) {
       done.current = true;
       return;
     }
-    const id = launchPick(openAt, sessions, lastCwd);
-    if (id === null) return;
+    const to = launchPick(openAt, sessions, lastCwd);
+    if (to === null) return;
     done.current = true;
-    // A notification's click can pick one after the draw `unpicked` is from, before this runs.
-    pick((now) => now ?? id);
-  }, [openAt, sessions, unpicked, pick, lastCwd]);
+    // A notification's click can go elsewhere after the draw `route` is from, before this runs.
+    go((from) => (isStart(from) ? to : null));
+  }, [openAt, sessions, route, go, lastCwd]);
 }

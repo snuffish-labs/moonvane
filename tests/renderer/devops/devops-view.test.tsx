@@ -30,7 +30,6 @@ import {
   sessionsOf,
   workWords,
 } from "../../../src/renderer/devops/groups.js";
-import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
 import { keepFocus } from "../../../src/renderer/window/focus.js";
@@ -120,10 +119,9 @@ const OTHERS = {
 };
 
 /** The view as the window shows it, which keeps the open item. */
-function View(props: Omit<ComponentProps<typeof DevOpsView>, "open" | "onOpen" | "at" | "onAt">) {
-  const [open, setOpen] = useState<readonly OpenItem[]>([]);
+function View(props: Omit<ComponentProps<typeof DevOpsView>, "at" | "onAt">) {
   const [at, setAt] = useState(DEVOPS_START);
-  return <DevOpsView {...props} open={open} onOpen={setOpen} at={at} onAt={setAt} />;
+  return <DevOpsView {...props} at={at} onAt={setAt} />;
 }
 
 const ITEMS = {

@@ -13,6 +13,7 @@ import { TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
 import type { SessionState } from "../../../src/renderer/session/types.js";
 import { useSessionDrag, zoneAt } from "../../../src/renderer/window/drag.js";
 import { Drops, Panes } from "../../../src/renderer/window/Panes.js";
+import type { Route } from "../../../src/renderer/window/route.js";
 import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import {
   ageOf,
@@ -21,7 +22,6 @@ import {
   nameOf,
   oneRowEach,
   ownRow,
-  pick,
   placeOf,
   planRows,
   reviewRow,
@@ -33,16 +33,7 @@ import {
   workspaceRows,
 } from "../../../src/renderer/window/sessions.js";
 import { TOGGLE_SIDEBAR } from "../../../src/renderer/window/sidebar.js";
-import {
-  Window as Bare,
-  DEVOPS,
-  HISTORY,
-  HOME,
-  NEEDS_YOU,
-  PULLS,
-  type SessionEntry,
-  type WorkspaceEntry,
-} from "../../../src/renderer/window/Window.js";
+import { Window as Bare, type SessionEntry, type WorkspaceEntry } from "../../../src/renderer/window/Window.js";
 import { DEFAULT_KEY_MAP, type VimKeys } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
 import {
@@ -56,10 +47,16 @@ import {
   type Target,
   type Workspace,
 } from "../../../src/shared/workspaces.js";
+import { onSession, routeTo } from "../../helpers/routes.js";
 import { rowActions } from "../../helpers/row-actions.js";
 import "../../helpers/setup-ui-sdk.js";
 
 afterEach(cleanup);
+
+const HISTORY = routeTo({ view: "history" });
+const NEEDS_YOU = routeTo({ view: "needs-you" });
+const PULLS = routeTo({ view: "pulls" });
+const HOME = routeTo({ view: "home" });
 
 // The leader's panel at once, so tests can look at it after Space; the pause before it has tests of its own.
 const VIM: VimKeys = { ...vimOf(DEFAULT_SETTINGS), leaderPause: 0, keys: DEFAULT_KEY_MAP };
@@ -113,7 +110,7 @@ function win(
   mac: boolean,
   sessions: SessionEntry[],
   onNext = vi.fn(),
-  onReview = vi.fn(),
+  go = vi.fn(),
   onNew = vi.fn(),
   onShortcuts = vi.fn(),
   onPalette = vi.fn(),
@@ -121,7 +118,7 @@ function win(
   onArchive = vi.fn(),
   over: Partial<Parameters<typeof Window>[0]> = {},
 ) {
-  const onSelect = vi.fn();
+  const onPick = vi.fn();
   render(
     <Window
       pullsCrumb={null}
@@ -134,10 +131,7 @@ function win(
       workStatus=""
       workCrumb={null}
       pullsStatus={null}
-      review={false}
-      pullView={null}
-      onPullView={vi.fn()}
-      onReview={onReview}
+      go={go}
       onNext={onNext}
       onNew={onNew}
       onShortcuts={onShortcuts}
@@ -148,11 +142,11 @@ function win(
       onHandOff={vi.fn()}
       onPanes={vi.fn()}
       rowActions={rowActions()}
-      selected="a"
+      route={onSession("a")}
       meters={null}
       setup={null}
       banner={null}
-      onSelect={onSelect}
+      onPick={onPick}
       onTheme={vi.fn()}
       onSettings={vi.fn()}
       onFeedback={vi.fn()}
@@ -166,11 +160,11 @@ function win(
       <p>stage</p>
     </Window>,
   );
-  return onSelect;
+  return onPick;
 }
 
-/** The window showing `selected`, with `view` as its main region's content and `vim` as Settings › Vim. */
-function shown(selected: string, view: ReactNode, vim = VIM) {
+/** The window on `route`, with `view` as its main region's content and `vim` as Settings › Vim. */
+function shown(route: Route, view: ReactNode, vim = VIM) {
   return (
     <Window
       pullsCrumb={null}
@@ -183,10 +177,7 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
       workStatus=""
       workCrumb={null}
       pullsStatus={null}
-      review={null}
-      pullView={null}
-      onPullView={vi.fn()}
-      onReview={vi.fn()}
+      go={vi.fn()}
       onNext={vi.fn()}
       onNew={vi.fn()}
       onShortcuts={vi.fn()}
@@ -197,11 +188,11 @@ function shown(selected: string, view: ReactNode, vim = VIM) {
       onHandOff={vi.fn()}
       onPanes={vi.fn()}
       rowActions={rowActions()}
-      selected={selected}
+      route={route}
       meters={null}
       setup={null}
       banner={null}
-      onSelect={vi.fn()}
+      onPick={vi.fn()}
       onTheme={vi.fn()}
       onSettings={vi.fn()}
       onFeedback={vi.fn()}
@@ -238,12 +229,12 @@ describe("the window", () => {
   });
 
   it("selects a session with ⌘ and its number on a Mac", () => {
-    const onSelect = win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
+    const onPick = win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
     fireEvent.keyDown(window, { key: "2", metaKey: true });
-    expect(onSelect).toHaveBeenCalledWith("b");
+    expect(onPick).toHaveBeenCalledWith("b");
     fireEvent.keyDown(window, { key: "2", ctrlKey: true });
     fireEvent.keyDown(window, { key: "3", metaKey: true });
-    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onPick).toHaveBeenCalledTimes(1);
   });
 
   it("holds the rows still while hints label them", () => {
@@ -261,10 +252,10 @@ describe("the window", () => {
   });
 
   it("selects with Ctrl off a Mac", () => {
-    const onSelect = win(false, [entry("a", "kladler"), entry("b", "dotfiles")]);
+    const onPick = win(false, [entry("a", "kladler"), entry("b", "dotfiles")]);
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     fireEvent.keyDown(window, { key: "1", ctrlKey: true });
-    expect(onSelect.mock.calls).toEqual([["a"]]);
+    expect(onPick.mock.calls).toEqual([["a"]]);
     expect(within(screen.getByRole("navigation", { name: "Sessions" })).getAllByRole("button")[6]?.textContent).toBe(
       "dotfilesCtrl2Idle · now~/Projects/dotfiles",
     );
@@ -272,11 +263,12 @@ describe("the window", () => {
 
   it("opens Needs you with ⌘0 and its entry, and asks for the next card with ⌘J", () => {
     const onNext = vi.fn();
-    const onSelect = win(true, [entry("a", "kladler")], onNext);
+    const go = vi.fn();
+    win(true, [entry("a", "kladler")], onNext, go);
     fireEvent.keyDown(window, { key: "0", metaKey: true });
     fireEvent.click(screen.getByText("Needs you"));
     fireEvent.keyDown(window, { key: "j", metaKey: true });
-    expect(onSelect.mock.calls).toEqual([[NEEDS_YOU], [NEEDS_YOU]]);
+    expect(go.mock.calls).toEqual([[{ view: "needs-you" }], [{ view: "needs-you" }]]);
     expect(onNext).toHaveBeenCalledTimes(1);
   });
 
@@ -290,95 +282,92 @@ describe("the window", () => {
   });
 
   it("opens History with ⌘Y or its entry", () => {
-    const onSelect = win(true, [entry("a", "kladler")]);
+    const go = vi.fn();
+    win(true, [entry("a", "kladler")], vi.fn(), go);
     fireEvent.keyDown(window, { key: "y", metaKey: true });
     fireEvent.click(screen.getByRole("button", { name: /^History/ }));
-    expect(onSelect.mock.calls).toEqual([[HISTORY], [HISTORY]]);
+    expect(go.mock.calls).toEqual([[{ view: "history" }], [{ view: "history" }]]);
   });
 
   it("opens DevOps with ⇧⌘D or its entry", () => {
-    const onSelect = win(true, [entry("a", "kladler")]);
+    const go = vi.fn();
+    win(true, [entry("a", "kladler")], vi.fn(), go);
     fireEvent.keyDown(window, { key: "D", metaKey: true, shiftKey: true });
     fireEvent.click(screen.getByRole("button", { name: /^DevOps/ }));
-    expect(onSelect.mock.calls).toEqual([[DEVOPS], [DEVOPS]]);
+    expect(go.mock.calls).toEqual([[{ view: "devops" }], [{ view: "devops" }]]);
   });
 
   it("opens Pull requests with ⇧⌘P or its entry", () => {
-    const onSelect = win(true, [entry("a", "kladler")]);
+    const go = vi.fn();
+    win(true, [entry("a", "kladler")], vi.fn(), go);
     fireEvent.keyDown(window, { key: "P", metaKey: true, shiftKey: true });
     fireEvent.keyDown(window, { key: "p", metaKey: true });
     fireEvent.click(screen.getByRole("button", { name: /^Pull requests/ }));
-    expect(onSelect.mock.calls).toEqual([[PULLS], [PULLS]]);
+    expect(go.mock.calls).toEqual([[{ view: "pulls" }], [{ view: "pulls" }]]);
   });
 
-  it("asks for a new session with ⌘N or its entry", () => {
+  it("asks for a new session with ⌘N, ⇧⌘N or its entry", () => {
     const onNew = vi.fn();
     win(false, [entry("a", "kladler")], vi.fn(), vi.fn(), onNew);
     fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "N", ctrlKey: true, shiftKey: true });
     fireEvent.click(screen.getByRole("button", { name: /New session/ }));
-    expect(onNew).toHaveBeenCalledTimes(2);
+    expect(onNew).toHaveBeenCalledTimes(3);
     expect(screen.getByRole("button", { name: /New session/ }).textContent).toBe("New sessionCtrlN");
   });
 
-  it("opens home with ⇧⌘N, and ⌘N asks for a new session", () => {
-    const onNew = vi.fn();
-    const onSelect = win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), onNew);
-    fireEvent.keyDown(window, { key: "N", metaKey: true, shiftKey: true });
-    expect(onSelect.mock.calls).toEqual([[HOME]]);
-    expect(onNew).not.toHaveBeenCalled();
-    fireEvent.keyDown(window, { key: "n", metaKey: true });
-    expect(onNew).toHaveBeenCalledTimes(1);
-  });
-
-  it("opens the selected session's review with ⇧⌘R or the breadcrumb's Review, and its name goes back", () => {
-    const onReview = vi.fn();
-    win(true, [entry("a", "kladler")], vi.fn(), onReview);
+  it("opens the shown session's review with ⇧⌘R or the breadcrumb's Review, and its name goes back", () => {
+    const go = vi.fn();
+    win(true, [entry("a", "kladler")], vi.fn(), go);
     fireEvent.keyDown(window, { key: "R", metaKey: true, shiftKey: true });
     expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe(
       "~/Projects/kladler/kladlerReview⇧⌘R",
     );
     fireEvent.click(screen.getByRole("button", { name: /^Review/ }));
     cleanup();
-    win(true, [entry("a", "kladler")], vi.fn(), onReview, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
-      review: true,
+    win(true, [entry("a", "kladler")], vi.fn(), go, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      route: onSession("a", "review"),
     });
     const crumb = screen.getByRole("navigation", { name: "Where you are" });
     expect(crumb.textContent).toBe("~/Projects/kladler/kladler/Review");
     fireEvent.click(within(crumb).getByRole("button", { name: "kladler" }));
-    expect(onReview.mock.calls).toEqual([[true], [true], [false]]);
+    fireEvent.keyDown(window, { key: "R", metaKey: true, shiftKey: true });
+    const [review, chat] = [
+      { view: "session", id: "a", over: "review" },
+      { view: "session", id: "a", over: null },
+    ];
+    expect(go.mock.calls).toEqual([[review], [review], [chat], [chat]]);
   });
 
   it("opens your pull request from its session's breadcrumb, where ⇧⌘R is the pull request's own", () => {
-    const onReview = vi.fn();
-    const onPullView = vi.fn();
-    const own = [entry("a", "!1507 Retry status")];
-    win(true, own, vi.fn(), onReview, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { pullView: false, onPullView });
+    const go = vi.fn();
+    const own: SessionEntry[] = [{ ...entry("a", "!1507 Retry status"), own: true }];
+    win(true, own, vi.fn(), go);
     fireEvent.click(screen.getByRole("button", { name: "Pull request" }));
-    expect(onPullView).toHaveBeenCalledExactlyOnceWith(true);
+    expect(go).toHaveBeenCalledExactlyOnceWith({ view: "session", id: "a", over: "pull" });
     cleanup();
-    win(true, own, vi.fn(), onReview, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
-      pullView: true,
-      onPullView,
+    go.mockClear();
+    win(true, own, vi.fn(), go, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      route: onSession("a", "pull"),
       pullsStatus: "Reviewing !1507 · 2 comments drafted",
     });
     expect(screen.getByText("Reviewing !1507 · 2 comments drafted")).toBeTruthy();
     const crumb = screen.getByRole("navigation", { name: "Where you are" });
     expect(crumb.textContent).toBe("~/Projects/!1507 Retry status/!1507 Retry status/Pull request");
     fireEvent.keyDown(window, { key: "R", metaKey: true, shiftKey: true });
-    expect(onReview).not.toHaveBeenCalled();
+    expect(go).not.toHaveBeenCalled();
     fireEvent.click(within(crumb).getByRole("button", { name: "!1507 Retry status" }));
-    expect(onReview).toHaveBeenCalledExactlyOnceWith(false);
+    expect(go).toHaveBeenCalledExactlyOnceWith({ view: "session", id: "a", over: null });
   });
 
   it("names the window's own views across all projects in the breadcrumb, and home has none", () => {
     win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
-      selected: NEEDS_YOU,
-      review: null,
+      route: NEEDS_YOU,
     });
     expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("all projects/Needs you");
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMAL1 session");
     cleanup();
-    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: null, review: null });
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { route: HOME });
     expect(screen.queryByRole("navigation", { name: "Where you are" })).toBeNull();
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALNo sessions running");
   });
@@ -386,28 +375,18 @@ describe("the window", () => {
   it("searches with the title bar's field, jumps to Needs you from its pill, and switches light or dark", () => {
     const onPalette = vi.fn();
     const onTheme = vi.fn();
-    const onSelect = win(
-      true,
-      [entry("a", "kladler")],
-      vi.fn(),
-      vi.fn(),
-      vi.fn(),
-      vi.fn(),
-      onPalette,
-      vi.fn(),
-      vi.fn(),
-      {
-        onTheme,
-      },
-    );
+    const go = vi.fn();
+    win(true, [entry("a", "kladler")], vi.fn(), go, vi.fn(), vi.fn(), onPalette, vi.fn(), vi.fn(), {
+      onTheme,
+    });
     const search = screen.getByRole("button", { name: /^Search sessions, screens, commands/ });
     expect(search.textContent).toBe("Search sessions, screens, commands⌘K");
     fireEvent.click(search);
     fireEvent.click(screen.getByRole("button", { name: "waiting 2" }));
     fireEvent.click(screen.getByRole("button", { name: "Switch light or dark" }));
-    expect([onPalette.mock.calls.length, onSelect.mock.calls, onTheme.mock.calls.length]).toEqual([
+    expect([onPalette.mock.calls.length, go.mock.calls, onTheme.mock.calls.length]).toEqual([
       1,
-      [[NEEDS_YOU]],
+      [[{ view: "needs-you" }]],
       1,
     ]);
   });
@@ -425,7 +404,7 @@ describe("the window", () => {
   });
 
   it("names Azure DevOps in the breadcrumb on Pull requests, and says what the inbox holds in the status bar", () => {
-    const over = { selected: PULLS, review: null, pullsStatus: "5 to review, 3 of yours need you" };
+    const over = { route: PULLS, pullsStatus: "5 to review, 3 of yours need you" };
     win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), over);
     expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe("Azure DevOps/Pull requests");
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMAL5 to review, 3 of yours need you");
@@ -439,7 +418,7 @@ describe("the window", () => {
   });
 
   it("names the open work item in the breadcrumb on DevOps", () => {
-    const over = { selected: DEVOPS, review: null, workCrumb: "#9012 Retry declined cards" };
+    const over = { route: routeTo({ view: "devops" }), workCrumb: "#9012 Retry declined cards" };
     win(true, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), over);
     expect(screen.getByRole("navigation", { name: "Where you are" }).textContent).toBe(
       "DevOps/#9012 Retry declined cards",
@@ -472,7 +451,7 @@ describe("the window", () => {
     win(false, [entry("a", "kladler")], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onMarkDone });
     fireEvent.keyDown(window, { key: "d", ctrlKey: true });
     cleanup();
-    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onMarkDone, review: null });
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onMarkDone, route: HOME });
     fireEvent.keyDown(window, { key: "d", metaKey: true });
     expect(onMarkDone).toHaveBeenCalledTimes(2);
   });
@@ -518,14 +497,14 @@ describe("the window", () => {
   });
 
   it("selects a session by clicking its row", () => {
-    const onSelect = win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
+    const onPick = win(true, [entry("a", "kladler"), entry("b", "dotfiles")]);
     fireEvent.click(screen.getByText("dotfiles"));
-    expect(onSelect).toHaveBeenCalledWith("b");
+    expect(onPick).toHaveBeenCalledWith("b");
   });
 
   it("says there are no sessions yet, and starts one in a folder dropped there", () => {
     const onDropFolder = vi.fn();
-    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onDropFolder, selected: null });
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { onDropFolder, route: HOME });
     const empty = screen.getByRole("region", { name: "No sessions yet" });
     // One line under the title; the picture beside it is for the eye only.
     expect(empty.textContent).toBe("No sessions yetDrop a folder here to start one.");
@@ -569,17 +548,17 @@ describe("the window", () => {
 describe("a session row's right-click menu", () => {
   /** Two sessions with "a" shown; the menu opens on "b", the one that isn't. */
   function menuWin(over: Partial<Parameters<typeof Window>[0]> = {}, actions = rowActions()) {
-    const onSelect = vi.fn();
+    const onPick = vi.fn();
     const onPanes = vi.fn();
     const rows = oneRowEach([entry("a", "kladler"), { ...entry("b", "dotfiles"), done: true, stopped: true }]);
     win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
       rows,
-      onSelect,
+      onPick,
       onPanes,
       rowActions: actions,
       ...over,
     });
-    return { onSelect, onPanes, actions };
+    return { onPick, onPanes, actions };
   }
   const rowOf = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
   const open = (name: string) => fireEvent.contextMenu(rowOf(name), { button: 2, clientX: 30, clientY: 40 });
@@ -620,7 +599,7 @@ describe("a session row's right-click menu", () => {
   });
 
   it("acts on the right-clicked session, not the shown one, and doesn't show it", () => {
-    const { onSelect, actions } = menuWin();
+    const { onPick, actions } = menuWin();
     for (const [item, action] of [
       ["New session in this folder", actions.newIn],
       ["Rename", actions.rename],
@@ -633,7 +612,7 @@ describe("a session row's right-click menu", () => {
       choose(item);
       expect(action).toHaveBeenCalledExactlyOnceWith("b");
     }
-    expect(onSelect).not.toHaveBeenCalled();
+    expect(onPick).not.toHaveBeenCalled();
   });
 
   it("has Run as phases off on a read-only session", () => {
@@ -655,8 +634,13 @@ describe("a session row's right-click menu", () => {
 
   it("has what needs a folder or a start off on a queued session, which has no Review tab either", () => {
     const queued = { ...entry("a", "kladler"), queued: true, starting: true, stopped: true };
-    const { actions } = menuWin({ rows: oneRowEach([queued]) });
+    const go = vi.fn();
+    const onHandOff = vi.fn();
+    const { actions } = menuWin({ rows: oneRowEach([queued]), go, onHandOff });
     expect(screen.queryByRole("button", { name: /^Review/ })).toBeNull();
+    for (const key of ["R", "H"]) fireEvent.keyDown(window, { key, metaKey: true, shiftKey: true });
+    expect(go).not.toHaveBeenCalled();
+    expect(onHandOff).not.toHaveBeenCalled();
     open("kladler");
     for (const name of [/^Mark done/, /^Hand off/, /^Run as phases/, /^Back to CLI/])
       expect(screen.getByRole("menuitem", { name }).getAttribute("aria-disabled")).toBe("true");
@@ -709,7 +693,7 @@ describe("a session row's right-click menu", () => {
       { ...entry("b", "dotfiles"), since },
       entry("c", "notes"),
     ]);
-    const { actions, onSelect } = menuWin({ rows });
+    const { actions, onPick } = menuWin({ rows });
     // Only the shown row has the button; the others answer to D.
     const button = screen.getByRole("button", { name: /^Diff since I looked/ });
     expect(button.textContent).toBe("Diff since I lookedD");
@@ -721,7 +705,7 @@ describe("a session row's right-click menu", () => {
     fireEvent.keyDown(rowOf("dotfiles"), { key: "d", metaKey: true });
     fireEvent.keyDown(rowOf("notes"), { key: "d" });
     expect(actions.diffSince).toHaveBeenCalledTimes(2);
-    expect(onSelect).not.toHaveBeenCalled();
+    expect(onPick).not.toHaveBeenCalled();
   });
 
   it("opens Review on the file from a row's conflict line, shown or not, and keeps a group's lines as words", () => {
@@ -730,7 +714,7 @@ describe("a session row's right-click menu", () => {
       { ...entry("a", "kladler"), clashes: [clash("b", "dotfiles")] },
       { ...entry("b", "dotfiles"), clashes: [clash("a", "kladler")] },
     ]);
-    const { actions, onSelect } = menuWin({ rows });
+    const { actions, onPick } = menuWin({ rows });
     const line = screen.getByRole("button", { name: "Would conflict with kladler · needs-you.ts" });
     // Under its row, not in it: a button can't hold another. The row keeps the words for the rail, which has no room
     // under a row.
@@ -739,13 +723,13 @@ describe("a session row's right-click menu", () => {
     expect(rowOf("dotfiles").querySelector(".kd-session-clash")?.textContent).toBe(line.textContent);
     fireEvent.click(line);
     expect(actions.reviewFile).toHaveBeenCalledExactlyOnceWith("b", "src/needs-you.ts");
-    expect(onSelect).not.toHaveBeenCalled();
+    expect(onPick).not.toHaveBeenCalled();
   });
 
   it("keeps the button off a plan's row while an earlier phase is shown, since the count is the newest phase's", () => {
     const since = { added: 12, removed: 3, turns: 1, at: 0 };
     const rows = oneRowEach([{ ...entry("a", "kladler"), since, earlierPhases: [entry("a0", "kladler")] }]);
-    menuWin({ rows, selected: "a0" });
+    menuWin({ rows, route: onSession("a0") });
     expect(rowOf("kladler").getAttribute("aria-current")).toBe("true");
     expect(screen.queryByRole("button", { name: /^Diff since I looked/ })).toBeNull();
   });
@@ -786,7 +770,7 @@ describe("a session row's right-click menu", () => {
     fireEvent.keyDown(window, { key: "ń", code: "KeyN", ctrlKey: true, altKey: true, modifierAltGraph: true });
     expect(off.actions.newIn).toHaveBeenCalledExactlyOnceWith("a");
     cleanup();
-    const none = menuWin({ review: null });
+    const none = menuWin({ route: HOME });
     fireEvent.keyDown(window, { key: "˜", code: "KeyN", metaKey: true, altKey: true });
     expect(none.actions.newIn).not.toHaveBeenCalled();
   });
@@ -796,7 +780,7 @@ describe("the window's normal mode", () => {
   const mode = () => screen.getByTitle(/Keyboard mode/).textContent;
 
   it("puts focus in the view you pick: its target, else the view itself", () => {
-    const { rerender } = render(shown("a", <button type="button">elsewhere</button>));
+    const { rerender } = render(shown(onSession("a"), <button type="button">elsewhere</button>));
     expect(document.activeElement).toBe(screen.getByRole("main"));
     rerender(
       shown(
@@ -822,7 +806,7 @@ describe("the window's normal mode", () => {
         )}
       </>
     );
-    const { rerender } = render(shown("a", null));
+    const { rerender } = render(shown(onSession("a"), null));
     rerender(shown(HISTORY, late(false)));
     expect(document.activeElement).toBe(screen.getByRole("main"));
     rerender(shown(HISTORY, late(true)));
@@ -832,11 +816,11 @@ describe("the window's normal mode", () => {
 
   it("stays on the view when it draws a message box, at once or late", async () => {
     const box = <textarea data-view-focus aria-label="Message Claude" />;
-    const { rerender } = render(shown("a", box));
+    const { rerender } = render(shown(onSession("a"), box));
     const main = screen.getByRole("main");
     expect(document.activeElement).toBe(main);
-    rerender(shown("b", null));
-    rerender(shown("b", box));
+    rerender(shown(onSession("b"), null));
+    rerender(shown(onSession("b"), box));
     await act(() => Promise.resolve());
     expect(document.activeElement).toBe(main);
     expect(mode()).toBe("NORMAL");
@@ -844,15 +828,15 @@ describe("the window's normal mode", () => {
 
   it("leaves focus in a message box that already has it when its view is shown", () => {
     const box = <textarea data-view-focus aria-label="Message Claude" />;
-    const { rerender } = render(shown("a", box));
+    const { rerender } = render(shown(onSession("a"), box));
     const field = screen.getByRole("textbox", { name: "Message Claude" });
     act(() => field.focus());
-    rerender(shown("b", box));
+    rerender(shown(onSession("b"), box));
     expect(document.activeElement).toBe(field);
   });
 
   it("keeps focus on the view when Esc comes before the view draws its first row", async () => {
-    const { rerender } = render(shown("a", null));
+    const { rerender } = render(shown(onSession("a"), null));
     rerender(shown(HISTORY, null));
     const main = screen.getByRole("main");
     fireEvent.keyDown(main, { key: "Escape" });
@@ -869,10 +853,10 @@ describe("the window's normal mode", () => {
   });
 
   it("puts focus in the shown session's pane, not a quiet pane beside it", () => {
-    const { rerender } = render(shown("a", null));
+    const { rerender } = render(shown(onSession("a"), null));
     rerender(
       shown(
-        "b",
+        onSession("b"),
         <>
           <div data-quiet>
             <button type="button" data-view-focus>
@@ -915,7 +899,7 @@ describe("the window's normal mode", () => {
   it("leaves the message box for the view itself, but not when the field used Esc or sits in a sheet", () => {
     render(
       shown(
-        "a",
+        onSession("a"),
         <>
           <textarea data-view-focus aria-label="Message Claude" />
           <input aria-label="Comment" onKeyDown={(e) => e.key === "Escape" && e.preventDefault()} />
@@ -938,7 +922,7 @@ describe("the window's normal mode", () => {
   });
 
   it("walks the sidebar with j/k and the arrows, to its ends with gg and G", () => {
-    render(shown("a", null));
+    render(shown(onSession("a"), null));
     const nav = screen.getByRole("navigation", { name: "Sessions" });
     const row = (name: string) => within(nav).getByRole("button", { name: new RegExp(`^${name}`) });
     act(() => row("Needs you").focus());
@@ -1022,15 +1006,15 @@ describe("the window's normal mode", () => {
 });
 
 describe("the Space leader", () => {
-  /** The window on `selected` (a session, unless named), with `view` in its main region and `over` for its props. */
+  /** The window on session a, with `view` in its main region and `over` for its props. */
   function leaderWin(view: ReactNode, over: Partial<Parameters<typeof Window>[0]> = {}, vim = VIM) {
     const props = {
-      onSelect: vi.fn(),
+      go: vi.fn(),
+      onPick: vi.fn(),
       onShortcuts: vi.fn(),
       onSettings: vi.fn(),
       onFeedback: vi.fn(),
       onTheme: vi.fn(),
-      onReview: vi.fn(),
     };
     render(
       <Window
@@ -1044,9 +1028,6 @@ describe("the Space leader", () => {
         workStatus=""
         workCrumb={null}
         pullsStatus={null}
-        review={false}
-        pullView={null}
-        onPullView={vi.fn()}
         onNext={vi.fn()}
         onNew={vi.fn()}
         onPalette={vi.fn()}
@@ -1056,7 +1037,7 @@ describe("the Space leader", () => {
         onHandOff={vi.fn()}
         onPanes={vi.fn()}
         rowActions={rowActions()}
-        selected="a"
+        route={onSession("a")}
         meters={null}
         setup={null}
         banner={null}
@@ -1091,8 +1072,8 @@ describe("the Space leader", () => {
     ).toEqual(["Go to", "Session", "Window", "More"]);
     view.mockClear();
     press("n");
-    expect([props.onSelect.mock.calls, view.mock.calls.length, panel(), mode()]).toEqual([
-      [[NEEDS_YOU]],
+    expect([props.go.mock.calls, view.mock.calls.length, panel(), mode()]).toEqual([
+      [[{ view: "needs-you" }]],
       0,
       null,
       "NORMAL",
@@ -1107,7 +1088,7 @@ describe("the Space leader", () => {
     press(" ");
     press("f");
     window.removeEventListener("keydown", view);
-    expect(props.onSelect.mock.calls.at(-1)).toEqual(["b"]);
+    expect(props.onPick.mock.calls.at(-1)).toEqual(["b"]);
     expect([props.onShortcuts, props.onSettings, props.onFeedback].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
   });
 
@@ -1120,14 +1101,14 @@ describe("the Space leader", () => {
       act(() => vi.advanceTimersByTime(399));
       expect(panel()).toBeNull();
       press("n");
-      expect([props.onSelect.mock.calls, mode()]).toEqual([[[NEEDS_YOU]], "NORMAL"]);
+      expect([props.go.mock.calls, mode()]).toEqual([[[{ view: "needs-you" }]], "NORMAL"]);
       act(() => vi.advanceTimersByTime(400));
       expect(panel()).toBeNull();
       press(" ", screen.getByRole("main"));
       act(() => vi.advanceTimersByTime(400));
       expect(panel()).not.toBeNull();
       press("2");
-      expect([props.onSelect.mock.calls.at(-1), panel()]).toEqual([["b"], null]);
+      expect([props.onPick.mock.calls.at(-1), panel()]).toEqual([["b"], null]);
     } finally {
       vi.useRealTimers();
     }
@@ -1145,7 +1126,7 @@ describe("the Space leader", () => {
       close();
       expect(panel()).toBeNull();
     }
-    expect(props.onSelect).not.toHaveBeenCalled();
+    expect([props.go, props.onPick].map((f) => f.mock.calls.length)).toEqual([0, 0]);
   });
 
   it("stays open while Space is held, and takes a letter the same with Caps Lock on", () => {
@@ -1155,7 +1136,7 @@ describe("the Space leader", () => {
     fireEvent.keyDown(main, { key: " ", repeat: true });
     expect(panel()).not.toBeNull();
     press("N");
-    expect([props.onSelect.mock.calls, panel()]).toEqual([[[NEEDS_YOU]], null]);
+    expect([props.go.mock.calls, panel()]).toEqual([[[{ view: "needs-you" }]], null]);
   });
 
   it("leaves Space to a text field, a checkbox and a sheet", () => {
@@ -1194,7 +1175,7 @@ describe("the Space leader", () => {
     fireEvent.blur(window);
     expect(panel()).toBeNull();
     press("n");
-    expect(props.onSelect).not.toHaveBeenCalled();
+    expect([props.go, props.onPick].map((f) => f.mock.calls.length)).toEqual([0, 0]);
   });
 
   it("moves focus a pane left or right with h and l, and m goes to the message box", () => {
@@ -1238,7 +1219,7 @@ describe("the Space leader", () => {
     press("a");
     expect(opened).toHaveBeenCalledOnce();
     cleanup();
-    leaderWin(null, { selected: NEEDS_YOU, review: null });
+    leaderWin(null, { route: NEEDS_YOU });
     press(" ", screen.getByRole("main"));
     press("a");
     window.removeEventListener(OPEN_SUBAGENTS, opened);
@@ -1255,12 +1236,12 @@ describe("the Space leader", () => {
     const zen = vi.fn();
     window.addEventListener(TOGGLE_ZEN, zen);
     onTestFinished(() => window.removeEventListener(TOGGLE_ZEN, zen));
-    leaderWin(null, { selected: PULLS, review: null });
+    leaderWin(null, { route: PULLS });
     press(" ", screen.getByRole("main"));
     press("z");
     expect(zen).not.toHaveBeenCalled();
     cleanup();
-    leaderWin(null, { selected: PULLS, review: null, zen: false });
+    leaderWin(null, { route: PULLS, zen: false });
     expect(document.querySelector(".kd-window")?.getAttribute("data-zen")).toBe("false");
     press(" ", screen.getByRole("main"));
     expect(
@@ -1272,7 +1253,7 @@ describe("the Space leader", () => {
     press("z");
     expect(zen).toHaveBeenCalledOnce();
     cleanup();
-    leaderWin(null, { selected: PULLS, review: null, zen: true });
+    leaderWin(null, { route: PULLS, zen: true });
     expect(document.querySelector(".kd-window")?.getAttribute("data-zen")).toBe("true");
   });
 });
@@ -1285,7 +1266,7 @@ describe("hints", () => {
   afterEach(() => vi.restoreAllMocks());
 
   function hintWin(view: ReactNode) {
-    const onSelect = vi.fn();
+    const onPick = vi.fn();
     const onFeedback = vi.fn();
     render(
       <Window
@@ -1299,10 +1280,7 @@ describe("hints", () => {
         workStatus=""
         workCrumb={null}
         pullsStatus={null}
-        review={false}
-        pullView={null}
-        onPullView={vi.fn()}
-        onReview={vi.fn()}
+        go={vi.fn()}
         onNext={vi.fn()}
         onNew={vi.fn()}
         onShortcuts={vi.fn()}
@@ -1313,11 +1291,11 @@ describe("hints", () => {
         onHandOff={vi.fn()}
         onPanes={vi.fn()}
         rowActions={rowActions()}
-        selected="a"
+        route={onSession("a")}
         meters={null}
         setup={null}
         banner={null}
-        onSelect={onSelect}
+        onPick={onPick}
         onTheme={vi.fn()}
         onSettings={vi.fn()}
         onFeedback={onFeedback}
@@ -1330,7 +1308,7 @@ describe("hints", () => {
         {view}
       </Window>,
     );
-    return { onSelect, onFeedback };
+    return { onPick, onFeedback };
   }
   const press = (key: string, at: Element = document.activeElement ?? document.body) => fireEvent.keyDown(at, { key });
   const labels = () => [...document.querySelectorAll(".kd-hint")].map((h) => h.textContent);
@@ -1388,20 +1366,20 @@ describe("hints", () => {
   });
 
   it("labels the whole window without a sheet, and a session row's label picks it", () => {
-    const { onSelect } = hintWin(<p>stage</p>);
+    const { onPick } = hintWin(<p>stage</p>);
     press("f", screen.getByRole("main"));
     expect(labels().length).toBeGreaterThan(3);
     const row = screen.getByRole("button", { name: /kladler/ });
     const at = [...document.querySelectorAll<HTMLElement>("button, a[href]")].filter((b) => !b.closest("[hidden]"));
     press(labels()[at.indexOf(row)] ?? "");
-    expect(onSelect).toHaveBeenCalledWith("a");
+    expect(onPick).toHaveBeenCalledWith("a");
   });
 
   it("skips the non-Mac traffic-light controls so pressing f then a never closes the window", () => {
     const onWindowControl = vi.fn();
     const onPalette = vi.fn();
     win(false, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), onPalette, vi.fn(), vi.fn(), {
-      review: null,
+      route: HOME,
       onWindowControl,
     });
     press("f", screen.getByRole("main"));
@@ -1473,7 +1451,7 @@ describe("hints", () => {
 describe("the command line", () => {
   const SESSIONS = [entry("c", "kladler-old"), entry("a", "kladler"), entry("b", "dotfiles")];
   function lineWin(view: ReactNode = <button type="button">elsewhere</button>, vim = VIM) {
-    const props = { onSelect: vi.fn(), onSettings: vi.fn(), onTheme: vi.fn() };
+    const props = { onPick: vi.fn(), onSettings: vi.fn(), onTheme: vi.fn() };
     const win = (sessions: SessionEntry[]) => (
       <Window
         pullsCrumb={null}
@@ -1486,10 +1464,7 @@ describe("the command line", () => {
         workStatus=""
         workCrumb={null}
         pullsStatus={null}
-        review={null}
-        pullView={null}
-        onPullView={vi.fn()}
-        onReview={vi.fn()}
+        go={vi.fn()}
         onNext={vi.fn()}
         onNew={vi.fn()}
         onShortcuts={vi.fn()}
@@ -1500,7 +1475,7 @@ describe("the command line", () => {
         onHandOff={vi.fn()}
         onPanes={vi.fn()}
         rowActions={rowActions()}
-        selected="a"
+        route={onSession("a")}
         meters={null}
         setup={null}
         banner={null}
@@ -1603,12 +1578,12 @@ describe("the command line", () => {
     typeLine("session DOT");
     expect(rows()).toEqual([":session dotfiles"]);
     key("Enter");
-    expect(props.onSelect).toHaveBeenCalledWith("b");
+    expect(props.onPick).toHaveBeenCalledWith("b");
     // A whole name wins over an earlier session that only holds it.
     fireEvent.keyDown(screen.getByRole("main"), { key: ":" });
     typeLine("session kladler");
     key("Enter");
-    expect(props.onSelect).toHaveBeenLastCalledWith("a");
+    expect(props.onPick).toHaveBeenLastCalledWith("a");
   });
 
   it("matches commands and sessions fuzzily, by runs and word starts, as the palette does", () => {
@@ -1619,7 +1594,7 @@ describe("the command line", () => {
     typeLine("session ko");
     expect(rows()).toEqual([":session kladler-old"]);
     key("Enter");
-    expect(props.onSelect).toHaveBeenCalledWith("c");
+    expect(props.onPick).toHaveBeenCalledWith("c");
   });
 
   it("says why on ↵ when nothing runs, and Esc closes without running", () => {
@@ -1632,7 +1607,7 @@ describe("the command line", () => {
     key("Enter");
     expect(screen.getByRole("alert").textContent).toBe('No session named "nowhere"');
     key("Escape");
-    expect([line(), props.onSelect.mock.calls]).toEqual([null, []]);
+    expect([line(), props.onPick.mock.calls]).toEqual([null, []]);
   });
 
   it("opens on : from a view that keeps its keys from bubbling, and on a : a screen passes up to the window", () => {
@@ -1735,13 +1710,13 @@ describe("Settings › Vim in the window", () => {
         </div>
       </>
     );
-    const { rerender } = render(shown("a", view));
+    const { rerender } = render(shown(onSession("a"), view));
     const box = screen.getByRole("textbox", { name: "Message Claude" });
     const split = screen.getByRole("button", { name: "Split" });
     act(() => split.focus());
     press("h");
     expect(document.activeElement).toBe(split);
-    rerender(shown("a", view, { ...VIM, hlPanes: "always" }));
+    rerender(shown(onSession("a"), view, { ...VIM, hlPanes: "always" }));
     act(() => split.focus());
     press("h");
     expect(document.activeElement).toBe(box);
@@ -1758,7 +1733,7 @@ describe("Settings › Vim in the window", () => {
     press("l");
     document.removeEventListener("keydown", live);
     expect(document.activeElement).toBe(box);
-    rerender(shown("a", view, { ...VIM, hlPanes: "always", vimKeys: false }));
+    rerender(shown(onSession("a"), view, { ...VIM, hlPanes: "always", vimKeys: false }));
     act(() => split.focus());
     press("h");
     expect(document.activeElement).toBe(split);
@@ -1816,8 +1791,8 @@ describe("Settings › Vim in the window", () => {
   });
 
   it("keeps a Space typed while hints show from the leader after the hint letters change", () => {
-    const { rerender } = render(shown("a", null));
-    rerender(shown("a", null, { ...VIM, hintLetters: "alphabet" }));
+    const { rerender } = render(shown(onSession("a"), null));
+    rerender(shown(onSession("a"), null, { ...VIM, hintLetters: "alphabet" }));
     press("f", screen.getByRole("main"));
     expect(labels().slice(0, 2)).toEqual(["a", "b"]);
     press(" ");
@@ -1826,7 +1801,7 @@ describe("Settings › Vim in the window", () => {
 
   it("leaves a text field on jk typed quickly, taking the j back out, and types jk typed slowly", () => {
     const vim = { ...VIM, leaveField: "jk" as const };
-    const { rerender } = render(shown("a", <MessageBox />, vim));
+    const { rerender } = render(shown(onSession("a"), <MessageBox />, vim));
     const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message Claude" });
     act(() => box.focus());
     typeAt(box, "o", 0);
@@ -2109,15 +2084,17 @@ describe("one sidebar row per plan", () => {
         ["3", plan(3)],
       ]),
     );
-    const onSelect = win(true, rows, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: "1" });
+    const onPick = win(true, rows, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      route: onSession("1"),
+    });
     const row = screen.getByRole("button", { name: /Checkout rewrite/ });
     expect(row.getAttribute("aria-current")).toBe("true");
     expect(row.querySelector("svg.kd-session-plan")).toBeTruthy();
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALPhase 2/5 · Done · now");
     fireEvent.keyDown(window, { key: "1", metaKey: true });
-    expect(onSelect).toHaveBeenCalledWith("3");
+    expect(onPick).toHaveBeenCalledWith("3");
     cleanup();
-    win(true, rows, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { selected: null });
+    win(true, rows, vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { route: HOME });
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMAL2 sessions");
   });
 });
@@ -2323,16 +2300,16 @@ describe("the sidebar's workspaces", () => {
   });
 
   it("draws a group and a split as one row each, named for the focused session, with ⌘1–9 per row", () => {
-    const onSelect = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+    const onPick = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
       rows: workspaceRows(layouts(), sessions),
-      selected: "b",
+      route: onSession("b"),
     });
     const group = list().getByRole("button", { name: /dotfiles \+1/ });
     expect(group.textContent).toBe("dotfiles +1 group · 21 waits · 1 working~/Projects/dotfiles⌘1");
     expect(group.closest(".kd-workspace-row")?.getAttribute("aria-current")).toBe("true");
     expect(list().getByRole("button", { name: /shop \+1/ }).textContent).toContain("2 panes");
     fireEvent.keyDown(window, { key: "2", metaKey: true });
-    expect(onSelect).toHaveBeenLastCalledWith("d");
+    expect(onPick).toHaveBeenLastCalledWith("d");
   });
 
   it("puts a word of its session under each ring on the rail, for the eye only, and none beside the full sidebar's names", () => {
@@ -2374,16 +2351,16 @@ describe("the sidebar's workspaces", () => {
       const rows = join(sync([], ["c", "s1", "s2", "x"], newId), "s2", "c", newId);
       return activate(join(rows, "s1", "c", newId), "s1");
     }
-    const show = (selected: string, over: Partial<Parameters<typeof Window>[0]> = {}) =>
+    const show = (session: string, over: Partial<Parameters<typeof Window>[0]> = {}) =>
       win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
         rows: workspaceRows(joined(), led),
-        selected,
+        route: onSession(session),
         ...over,
       });
     const rowsShown = () => [...document.querySelectorAll(".kd-workspace .kd-session")].map((r) => r.textContent);
 
     it("always lists its sessions under it, in the order they started, with one ⌘ number for them all", () => {
-      const onSelect = show("s1");
+      const onPick = show("s1");
       expect(rowsShown()).toEqual([
         "Coordinator · shop-web⌘12 sessions · 2 working~/Projects/Coordinator · shop-web",
         "Date filterIdle · nowshop-web @ lanes/dates",
@@ -2396,11 +2373,11 @@ describe("the sidebar's workspaces", () => {
       const lit = list().getAllByRole("button", { current: true });
       expect(lit.map((b) => b.querySelector(".kd-session-name")?.textContent)).toEqual(["Date filter"]);
       fireEvent.click(within(group).getByRole("button", { name: /^Report export/ }));
-      expect(onSelect).toHaveBeenLastCalledWith("s2");
+      expect(onPick).toHaveBeenLastCalledWith("s2");
       fireEvent.keyDown(window, { key: "1", metaKey: true });
-      expect(onSelect).toHaveBeenLastCalledWith("c");
+      expect(onPick).toHaveBeenLastCalledWith("c");
       fireEvent.keyDown(window, { key: "2", metaKey: true });
-      expect(onSelect).toHaveBeenLastCalledWith("x");
+      expect(onPick).toHaveBeenLastCalledWith("x");
     });
 
     it("shows its pin once, and unpins from each of its rows", () => {
@@ -2461,15 +2438,15 @@ describe("the sidebar's workspaces", () => {
   });
 
   it("picks the session a pane shows from the split's map", () => {
-    const onSelect = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+    const onPick = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
       rows: workspaceRows(layouts(), sessions),
     });
     fireEvent.click(list().getByRole("button", { name: "Show notes" }));
-    expect(onSelect).toHaveBeenLastCalledWith("c");
+    expect(onPick).toHaveBeenLastCalledWith("c");
   });
 
   it("lists a row's members beside it, opens one on a click, and l steps into them while focus is on the row, h back", () => {
-    const onSelect = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+    const onPick = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
       rows: workspaceRows(layouts(), sessions),
     });
     const group = list().getByRole("button", { name: /dotfiles \+1/ });
@@ -2482,7 +2459,7 @@ describe("the sidebar's workspaces", () => {
       "dotfilesQuestion · now~/Projects/dotfiles",
     ]);
     fireEvent.click(members[0] as HTMLElement);
-    expect(onSelect).toHaveBeenLastCalledWith("a");
+    expect(onPick).toHaveBeenLastCalledWith("a");
     act(() => group.focus());
     expect(group.getAttribute("aria-expanded")).toBe("true");
     // l lands on the session the row focuses, the one dropped in last.
@@ -2510,9 +2487,9 @@ describe("the sidebar's workspaces", () => {
   describe("a slide-out member's right-click menu", () => {
     function groupWin() {
       const actions = rowActions();
-      const onSelect = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+      const onPick = win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
         rows: workspaceRows(layouts(), sessions),
-        selected: "b",
+        route: onSession("b"),
         rowActions: actions,
       });
       const group = list().getByRole("button", { name: /dotfiles \+1/ });
@@ -2521,17 +2498,17 @@ describe("the sidebar's workspaces", () => {
           selector: ".kd-session-name",
         })
         .closest("button") as HTMLElement;
-      return { actions, onSelect, group, member };
+      return { actions, onPick, group, member };
     }
 
     it("acts on that member's session, not the row's or the shown one, and shows nothing", () => {
-      const { actions, onSelect, member } = groupWin();
+      const { actions, onPick, member } = groupWin();
       fireEvent.contextMenu(member, { button: 2, clientX: 30, clientY: 40 });
       expect(screen.getByRole("menu", { name: "kladler" })).toBeTruthy();
       expect(member.hasAttribute("data-open")).toBe(true);
       fireEvent.click(screen.getByRole("menuitem", { name: /^Mark done/ }));
       expect(actions.markDone).toHaveBeenCalledExactlyOnceWith("a");
-      expect(onSelect).not.toHaveBeenCalled();
+      expect(onPick).not.toHaveBeenCalled();
     });
 
     it("marks the member open while its menu is, and Esc closes the menu and returns focus to the member", async () => {
@@ -2545,14 +2522,14 @@ describe("the sidebar's workspaces", () => {
     });
 
     it("opens the focused session's right-click menu on a multi-session workspace row without selecting it", () => {
-      const { actions, onSelect, group } = groupWin();
+      const { actions, onPick, group } = groupWin();
       const rowEl = group.closest(".kd-workspace-row") as HTMLElement;
       fireEvent.contextMenu(group, { button: 2, clientX: 20, clientY: 20 });
       expect(screen.getByRole("menu", { name: "dotfiles" })).toBeTruthy();
       expect(rowEl.hasAttribute("data-open")).toBe(true);
       fireEvent.click(screen.getByRole("menuitem", { name: /^Rename/ }));
       expect(actions.rename).toHaveBeenCalledExactlyOnceWith("b");
-      expect(onSelect).not.toHaveBeenCalled();
+      expect(onPick).not.toHaveBeenCalled();
 
       // Split rows also open RowMenu for their focused session.
       const splitBtn = list().getByRole("button", { name: /shop \+1/ });
@@ -2560,7 +2537,7 @@ describe("the sidebar's workspaces", () => {
       expect(screen.getByRole("menu", { name: "shop" })).toBeTruthy();
       fireEvent.click(screen.getByRole("menuitem", { name: /^Mark done/ }));
       expect(actions.markDone).toHaveBeenCalledExactlyOnceWith("d");
-      expect(onSelect).not.toHaveBeenCalled();
+      expect(onPick).not.toHaveBeenCalled();
     });
   });
 
@@ -2581,21 +2558,6 @@ describe("the sidebar's workspaces", () => {
     expect(document.activeElement).toBe(group);
   });
 
-  it("shows a picked session and tells main to show it in its workspace; the window's own views only show", async () => {
-    const shown: string[] = [];
-    const activate = vi.fn(async (_session: string) => {});
-    const onError = vi.fn();
-    const picking = { sessions: ["a", "b"], show: (id: string) => shown.push(id), activate, onError };
-    pick("b", picking);
-    pick(NEEDS_YOU, picking);
-    expect(shown).toEqual(["b", NEEDS_YOU]);
-    expect(activate.mock.calls).toEqual([["b"]]);
-    pick("a", { ...picking, activate: () => Promise.reject(new Error("No session a in a workspace")) });
-    await vi.waitFor(() =>
-      expect(onError).toHaveBeenCalledWith("Couldn't show the session in its workspace: No session a in a workspace"),
-    );
-  });
-
   it("lays out a picked session's workspace in panes when it holds more than that one session", () => {
     const rows = workspaceRows(layouts(), sessions);
     const shape = (session: string) =>
@@ -2605,7 +2567,7 @@ describe("the sidebar's workspaces", () => {
     expect(shape("d")).toEqual(["c>c", "d>d"]);
     expect(stageOf(rows, "d")?.dividers.map((d) => [d.dir, d.ratio, d.x, d.w])).toEqual([["row", 0.5, 0, 1]]);
     expect(stageOf(oneRowEach(sessions), "a")).toBeNull();
-    expect(stageOf(rows, NEEDS_YOU)).toBeNull();
+    expect(stageOf(rows, null)).toBeNull();
   });
 
   function stage(shown: string) {
@@ -2730,13 +2692,13 @@ describe("the sidebar's workspaces", () => {
   });
 
   describe("the pane keys", () => {
-    /** The window on `selected` in the layouts above, with e in a row of its own. */
-    function paneWin(selected: string, over: Partial<Parameters<typeof Window>[0]> = {}) {
+    /** The window on `session` in the layouts above, with e in a row of its own. */
+    function paneWin(session: string, over: Partial<Parameters<typeof Window>[0]> = {}) {
       const onPanes = vi.fn();
       const rows = [...workspaceRows(layouts(), sessions), ...oneRowEach([entry("e", "spike")])];
       win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
         rows,
-        selected,
+        route: onSession(session),
         onPanes,
         ...over,
       });
@@ -2782,7 +2744,7 @@ describe("the sidebar's workspaces", () => {
     });
 
     it("dims Space w and keeps it from acting behind the Review tab, where no panes show", () => {
-      const { onPanes } = paneWin("c", { review: true });
+      const { onPanes } = paneWin("c", { route: onSession("c", "review") });
       fireEvent.keyDown(screen.getByRole("main"), { key: " " });
       const w = within(screen.getByRole("dialog", { name: "Space: what comes next" }))
         .getAllByRole("listitem")
@@ -2886,7 +2848,11 @@ describe("the sidebar's workspaces", () => {
     it("drops a slide-out member on a row, and a plain row on 'Drop here for its own row'", () => {
       const onMove = vi.fn();
       const rows = [...workspaceRows(layouts(), sessions), ...oneRowEach([entry("e", "notes2")])];
-      win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows, selected: "d", onMove });
+      win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), {
+        rows,
+        route: onSession("d"),
+        onMove,
+      });
       const split = list()
         .getByRole("button", { name: /shop \+1/ })
         .closest(".kd-workspace") as HTMLElement;
@@ -2961,7 +2927,6 @@ describe("the sidebar's workspaces", () => {
 describe("window-wide folder drop", () => {
   function wrappedWindow(opts: {
     sessions: SessionEntry[];
-    selected: string | null;
     onDropFolder?: (folder: File) => void;
     disabled?: boolean;
     children?: ReactNode;
@@ -2980,10 +2945,7 @@ describe("window-wide folder drop", () => {
           workStatus=""
           workCrumb={null}
           pullsStatus={null}
-          review={opts.selected ? false : null}
-          pullView={null}
-          onPullView={vi.fn()}
-          onReview={vi.fn()}
+          go={vi.fn()}
           onNext={vi.fn()}
           onNew={vi.fn()}
           onShortcuts={vi.fn()}
@@ -2994,11 +2956,11 @@ describe("window-wide folder drop", () => {
           onHandOff={vi.fn()}
           onPanes={vi.fn()}
           rowActions={rowActions()}
-          selected={opts.selected}
+          route={opts.sessions[0] ? onSession(opts.sessions[0].id) : HOME}
           meters={null}
           setup={null}
           banner={null}
-          onSelect={vi.fn()}
+          onPick={vi.fn()}
           onTheme={vi.fn()}
           onSettings={vi.fn()}
           onFeedback={vi.fn()}
@@ -3018,7 +2980,6 @@ describe("window-wide folder drop", () => {
   it("shows the drop overlay and hands on the folder when one is dropped while a session is already active", () => {
     const onDropFolder = wrappedWindow({
       sessions: [entry("a", "kladler"), entry("b", "dotfiles")],
-      selected: "a",
     });
     const stage = screen.getByText("active session stage");
     const folder = new File([], "new-repo");
@@ -3037,7 +2998,6 @@ describe("window-wide folder drop", () => {
   it("hides the overlay on dragLeave and ignores image-only or disabled internal session drags", () => {
     const onDropFolder = wrappedWindow({
       sessions: [entry("a", "kladler")],
-      selected: "a",
     });
     const stage = screen.getByText("active session stage");
     const folder = new File([], "new-repo");
@@ -3059,7 +3019,6 @@ describe("window-wide folder drop", () => {
     cleanup();
     const disabledDrop = wrappedWindow({
       sessions: [entry("a", "kladler")],
-      selected: "a",
       disabled: true,
     });
     const stage2 = screen.getByText("active session stage");
@@ -3070,7 +3029,7 @@ describe("window-wide folder drop", () => {
   });
 
   it("does not duplicate handling when the empty sidebar target handles a drop", () => {
-    const onDropFolder = wrappedWindow({ sessions: [], selected: null });
+    const onDropFolder = wrappedWindow({ sessions: [] });
     const folder = new File([], "shop");
     const empty = screen.getByRole("region", { name: "No sessions yet" });
     fireEvent.drop(empty, { dataTransfer: { types: ["Files"], files: [folder] } });
@@ -3108,7 +3067,7 @@ describe("a review session's row", () => {
 
   it("takes Mark done and Archive, and no key that renames it or opens its folder in another session", () => {
     const acts = {
-      onReview: vi.fn(),
+      go: vi.fn(),
       onRename: vi.fn(),
       onHandOff: vi.fn(),
       onMarkDone: vi.fn(),
@@ -3126,7 +3085,7 @@ describe("a review session's row", () => {
     press("h", { shiftKey: true });
     press("e", { shiftKey: true });
     fireEvent.keyDown(document.body, { key: "n", code: "KeyN", metaKey: true, altKey: true });
-    for (const act of [acts.onRename, acts.onReview, acts.onHandOff, acts.rowActions.newIn, acts.rowActions.backToCli])
+    for (const act of [acts.onRename, acts.go, acts.onHandOff, acts.rowActions.newIn, acts.rowActions.backToCli])
       expect(act).not.toHaveBeenCalled();
     press("d");
     press("Backspace");

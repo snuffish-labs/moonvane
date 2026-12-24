@@ -1,9 +1,8 @@
-// Native mountSessionView: renders MoonVane's session view + Starting overlay for one SessionClient into a stage node.
+// One session's view: its chat, the stage beside it and its starting state over both, all of one SessionClient.
 
 import type { ImageInput, StartAnswer } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { createRoot } from "react-dom/client";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { bridge } from "../bridge.js";
@@ -21,7 +20,7 @@ import { InlineSurfaceList, StageTools, SurfaceStage } from "./SurfaceStage.js";
 import { bashCommand, type SessionClient } from "./session-client.js";
 import { useSourceReview } from "./source-review.js";
 import { dispatchSurfaceCommand, onSurfaceCommand, type SurfaceCommand } from "./surface-commands.js";
-import type { ChatSlot, SessionViewHandle, StageSlot, StartingSlot } from "./types.js";
+import type { ChatSlot, StageSlot, StartingSlot } from "./types.js";
 import "./surface-stage.css";
 
 function extractText(m: UIMessage): string {
@@ -88,7 +87,7 @@ function stageRange(width: number): PanelRange {
   return { usual: 46, min: Math.max(28, share(300)), max: Math.min(75, 100 - share(280 + 8)) };
 }
 
-function MountedSession({
+export function SessionView({
   sessionId,
   client,
   chat,
@@ -103,11 +102,14 @@ function MountedSession({
   client: SessionClient;
   chat: ChatSlot;
   starting: StartingSlot;
+  /** The window's keys act on this session: it isn't behind another view, nor in a quiet pane. */
   visible: boolean;
   onReview: (path?: string) => void;
-  cwd: string | undefined;
-  onReopenSurface: ((message: string) => Promise<void>) | undefined;
-  stage: StageSlot | undefined;
+  /** The session's folder as main lists it: the session's own word for it has symlinks resolved, and main refuses that. */
+  cwd?: string;
+  onReopenSurface?: (message: string) => Promise<void>;
+  /** What the stage shows instead of surfaces, for a session that has none. */
+  stage?: StageSlot | undefined;
 }) {
   const snap = useSyncExternalStore(client.subscribe, client.getSnapshot);
   const surfaceSnap = useSyncExternalStore(client.surfaces.subscribe, client.surfaces.getSnapshot);
@@ -296,6 +298,7 @@ function MountedSession({
                   loaded: snap.state.threadId !== "",
                   visible,
                   stopped: snap.state.stopped,
+                  starting: showStarting,
                   draft,
                   setDraft,
                   send: sendMessage,
@@ -411,52 +414,4 @@ function MountedSession({
       </SurfaceWorkersContext.Provider>
     </SourceReviewContext.Provider>
   );
-}
-
-/** Mounts MoonVane's native session view (ChatColumn + SurfaceStage + Starting overlay) into `el`. */
-export function mountSessionView(
-  el: HTMLElement,
-  client: SessionClient,
-  chat: ChatSlot,
-  starting: StartingSlot,
-  onReview: (path?: string) => void = () => undefined,
-  /** The session's folder as main lists it: the session's own word for it has symlinks resolved, and main refuses that. */
-  cwd?: string,
-  onReopenSurface?: (message: string) => Promise<void>,
-  /** What the stage shows instead of surfaces, for a session that has none. */
-  stage?: StageSlot,
-): SessionViewHandle {
-  const root = createRoot(el);
-  const sessionId = el.dataset.session ?? "";
-  let visible = true;
-
-  const render = () =>
-    root.render(
-      <StrictMode>
-        <MountedSession
-          sessionId={sessionId}
-          client={client}
-          chat={chat}
-          starting={starting}
-          visible={visible}
-          onReview={onReview}
-          cwd={cwd}
-          onReopenSurface={onReopenSurface}
-          stage={stage}
-        />
-      </StrictMode>,
-    );
-
-  render();
-
-  return {
-    show(next) {
-      if (next === visible) return;
-      visible = next;
-      render();
-    },
-    unmount() {
-      root.unmount();
-    },
-  };
 }

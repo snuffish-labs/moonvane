@@ -8,30 +8,24 @@ import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { copyText } from "../../ui/components/ReportButton.js";
 import { bridge } from "../bridge.js";
 import { cliCommand } from "../cli-command.js";
-import type { CoordinatorTab } from "../coordinator/coordinator-tab.js";
 import { errorText } from "../error-text.js";
 import { isMac, modKey, type ShortcutScope } from "../keys.js";
 import { endWords } from "../pulls/ended.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
+import type { Route, View } from "./route.js";
 import { nameOf } from "./sessions.js";
-import { DEVOPS, HISTORY, NEEDS_YOU, PULLS } from "./Window.js";
 
 /** What these need of the handoff sheet's state (main.tsx's useHandOff). */
 type HandOff = { open: object | null; start: (id: string) => unknown; edit: (file: string) => unknown };
 
 /** The `?` sheet's scope for the view behind it: its keys first. `pull`: it shows a pull request's review. */
-export function scopeOf(
-  selected: string | null,
-  session: string | null,
-  reviewing: boolean,
-  pull: boolean,
-): ShortcutScope {
-  if (selected === NEEDS_YOU) return "Needs you";
-  if (selected === DEVOPS) return "DevOps";
+export function scopeOf(route: Route, pull: boolean): ShortcutScope {
+  if (route.view === "needs-you") return "Needs you";
+  if (route.view === "devops") return "DevOps";
   if (pull) return "PR review";
-  if (selected === PULLS) return "PRs";
-  if (session === null) return "Everywhere";
-  return reviewing ? "Screen" : "Session";
+  if (route.view === "pulls") return "PRs";
+  if (route.view !== "session") return "Everywhere";
+  return route.session.over === "review" ? "Screen" : "Session";
 }
 
 /**
@@ -186,17 +180,23 @@ export function markDone(session: SessionInfo, notice: (text: string) => void): 
     .catch((err: unknown) => notice(`Couldn't mark ${nameOf(session)}: ${errorText(err)}`));
 }
 
-/** Where the window is, for feedback: the view's name, and the session's when one is shown. */
-export function viewName(
-  selected: string | null,
-  shown: SessionInfo | undefined,
-  tab: "Session" | "Review" | "Pull request",
-  page: CoordinatorTab,
-): string {
-  if (selected === null) return "Home";
-  if (selected === NEEDS_YOU) return "Needs you";
-  if (selected === PULLS) return "Pull requests";
-  if (selected === DEVOPS) return "DevOps";
-  if (selected === HISTORY) return "History";
-  return `${page === "Conversation" ? tab : page} · ${shown ? nameOf(shown) : selected}`;
+/** The window's views, by the name feedback knows them by. */
+const VIEW_NAMES: Record<View, string> = {
+  session: "Session",
+  home: "Home",
+  "needs-you": "Needs you",
+  pulls: "Pull requests",
+  devops: "DevOps",
+  history: "History",
+  cloud: "Cloud session",
+};
+
+/** What the route shows of a session: its chat, what stands over it, or a coordinator's page. */
+function partOf({ over, page }: Route["session"]): string {
+  if (over !== null) return over === "review" ? "Review" : "Pull request";
+  return page.tab === "Conversation" ? "Session" : page.tab;
 }
+
+/** Where the window is, for feedback: the view's name, or what shows of a session, and which. */
+export const viewName = (route: Route, shown: SessionInfo | undefined): string =>
+  shown ? `${partOf(route.session)} · ${nameOf(shown)}` : VIEW_NAMES[route.view];

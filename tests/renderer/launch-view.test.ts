@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LAST_SHOWN, launchPick, useLaunchView } from "../../src/renderer/launch-view.js";
-import { HOME, NEEDS_YOU } from "../../src/renderer/window/Window.js";
+import { START, type To, useRoute } from "../../src/renderer/window/route.js";
 
 const sessions = [
   { id: "1", cwd: "/work/a" },
@@ -12,14 +12,14 @@ const sessions = [
 
 describe("Open at launch", () => {
   it("opens on home or Needs you whatever sessions come back", () => {
-    expect(launchPick("home", sessions, "/work/b")).toBe(HOME);
-    expect(launchPick("needs-you", sessions, "/work/b")).toBe(NEEDS_YOU);
+    expect(launchPick("home", sessions, "/work/b")).toEqual({ view: "home" });
+    expect(launchPick("needs-you", sessions, "/work/b")).toEqual({ view: "needs-you" });
   });
 
   it("opens on the session shown last, found by its folder, else the first", () => {
-    expect(launchPick("last", sessions, "/work/b")).toBe("2");
-    expect(launchPick("last", sessions, "/work/gone")).toBe("1");
-    expect(launchPick("last", sessions, null)).toBe("1");
+    expect(launchPick("last", sessions, "/work/b")).toEqual({ view: "session", id: "2" });
+    expect(launchPick("last", sessions, "/work/gone")).toEqual({ view: "session", id: "1" });
+    expect(launchPick("last", sessions, null)).toEqual({ view: "session", id: "1" });
   });
 
   it("waits while Last session has nothing to show", () => {
@@ -30,20 +30,20 @@ describe("Open at launch", () => {
 describe("the window at launch", () => {
   afterEach(() => localStorage.clear());
 
-  /** Launches on `openAt`, with `first` picked already; `onDraw` runs as each draw reaches the page, before its effects. */
+  const second: To = { view: "session", id: "2" };
+  /** Launches on `openAt`; `onDraw` runs as each draw reaches the page, before its effects. */
   const launch = (
     openAt: "home" | "last" | "needs-you",
-    first: string | null = null,
-    onDraw: (draw: number, pick: (id: string) => void) => unknown = () => undefined,
+    onDraw: (draw: number, go: (to: To) => void) => unknown = () => undefined,
   ) => {
     const read = vi.fn(async () => openAt);
     // Sessions are back before the setting is: the first session shows and is remembered meanwhile.
     return renderHook(() => {
-      const [picked, pick] = useState(first);
+      const { route, go } = useRoute();
       useLaunchView({
         sessions,
-        unpicked: picked === null,
-        pick,
+        route,
+        go,
         shownCwd: "/work/a",
         readOpenAt: read,
         onError: vi.fn(),
@@ -51,9 +51,9 @@ describe("the window at launch", () => {
       const draw = useRef(0);
       useLayoutEffect(() => {
         draw.current += 1;
-        onDraw(draw.current, pick);
+        onDraw(draw.current, go);
       });
-      return picked;
+      return route.view === "session" ? route.session.id : route.view;
     });
   };
 
@@ -65,14 +65,14 @@ describe("the window at launch", () => {
   });
 
   it("leaves the window alone once the user has picked something", async () => {
-    const { result } = launch("home", "2");
+    const { result } = launch("home", (draw, go) => draw === 1 && go(second));
     await act(async () => undefined);
     expect(result.current).toBe("2");
   });
 
   it("leaves a session picked just as the setting is read, as by a notification's click", async () => {
     // The second draw is the one with the setting.
-    const { result } = launch("home", null, (draw, pick) => draw === 2 && pick("2"));
+    const { result } = launch("home", (draw, go) => draw === 2 && go(second));
     await act(async () => undefined);
     expect(result.current).toBe("2");
   });
@@ -82,8 +82,8 @@ describe("the window at launch", () => {
     renderHook(() =>
       useLaunchView({
         sessions,
-        unpicked: true,
-        pick: vi.fn(),
+        route: START,
+        go: vi.fn(),
         shownCwd: null,
         readOpenAt: () => Promise.reject(new Error("launch:open-at is only for MoonVane's page")),
         onError,

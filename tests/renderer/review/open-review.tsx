@@ -2,8 +2,8 @@
 
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { PullsView } from "../../../src/renderer/pulls/PullsView.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
+import { PullsView } from "../../helpers/pulls-view.js";
 import { orchard } from "../../visual/file-tree-data.js";
 
 const refused = () => Promise.reject(new Error("This isn't part of this test"));
@@ -35,8 +35,8 @@ export async function open(kind: "session" | "pull", { generated }: { generated?
         inbox={{ state: "synced", at: "2026-12-23T12:00:00Z", pulls: [one], failures: [], error: null }}
         now={Date.parse("2026-12-23T12:00:00Z")}
         {...{ merge: refused, startStep: () => undefined, starting: [], post: refused, pushRead: refused }}
-        {...{ onMergeFailed: () => undefined, onReviewing: () => undefined, onOpened: () => undefined }}
-        {...{ onSignIn: () => undefined, onSyncNow: () => undefined, open: null }}
+        {...{ onMergeFailed: () => undefined, onReviewing: () => undefined }}
+        {...{ onSignIn: () => undefined, onSyncNow: () => undefined }}
         {...{ iterations: nothing, lines: nothing, threads: nothing, diff: () => Promise.resolve(diffs) }}
         yours={{
           ...yours,

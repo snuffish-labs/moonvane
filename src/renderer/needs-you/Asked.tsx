@@ -57,7 +57,7 @@ export function Asked(props: {
   sessionName: (sessionId: string) => string;
   now: number;
   onOpen: (id: string) => void;
-  onAnswer: (sessionId: string) => void;
+  onAnswer: (entry: AskedEntry) => void;
   skip: (() => void) | null;
 }) {
   const { entries, open, sessionName, now, onOpen, onAnswer, skip } = props;
@@ -68,7 +68,7 @@ export function Asked(props: {
       {entries.map((entry) => {
         const { id } = entry.card;
         const session = sessionName(entry.asked.sessionId);
-        const answer = () => onAnswer(entry.asked.sessionId);
+        const answer = () => onAnswer(entry);
         const top = { kind: "none" as const, label: `Asked in the chat · ${session}` };
         if (id !== open)
           return (
