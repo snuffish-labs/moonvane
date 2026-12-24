@@ -1027,7 +1027,7 @@ export function allFourDone(): BridgeData {
     },
     landing: {
       "2": {
-        ...{ onto: "main", to: "https://dev.azure.com/shop/shop/_git/shop-web", yours: false },
+        ...{ onto: "main", to: "https://dev.azure.com/shop/shop/_git/shop-web", pulls: true, yours: false },
         rows: [
           row("5", "lanes/4220-upgrades", { is: "clean", after: [] }),
           row("3", "lanes/4211-date-filter", { is: "clean", after: ["5"] }),
@@ -1055,5 +1055,26 @@ export function allFourDone(): BridgeData {
         },
       ],
     },
+  };
+}
+
+/** The same once you pressed Push in this order at 09:14 (board CO-landed). */
+export function allFourLanded(): BridgeData {
+  const done = allFourDone();
+  const order = done.landing?.["2"];
+  if (!order) throw new Error("The four have no order");
+  const landed = (row: LandingRow, i: number): LandingRow => {
+    const at = clockAt(9, 14) + i;
+    return { ...row, pushed: { at }, pull: { open: true, at } };
+  };
+  const isPushed = (s: SessionInfo): SessionInfo => ({
+    ...s,
+    ...(s.branch && { branch: { ...s.branch, pushed: true } }),
+    ...{ workLeft: { commits: 0, files: 0 }, pullOpen: true },
+  });
+  return {
+    ...done,
+    landing: { "2": { ...order, rows: order.rows.map(landed) } },
+    sessions: done.sessions.map((s) => (s.startedBy === "2" ? isPushed(s) : s)),
   };
 }

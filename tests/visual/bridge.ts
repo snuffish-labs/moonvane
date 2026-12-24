@@ -265,7 +265,7 @@ export function installBridge(data: BridgeData): void {
     },
     landing: {
       on: (id, fn) => {
-        fn(data.landing?.[id] ?? { onto: null, to: null, yours: false, rows: [] });
+        fn(data.landing?.[id] ?? { onto: null, to: null, pulls: false, yours: false, rows: [] });
         return () => {};
       },
       move: refused,

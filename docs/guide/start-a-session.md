@@ -64,8 +64,10 @@ Its sessions commit their work and don't push it. Once all are done, press **Ope
 **Landing** at the top right at any time. It lists them in the order to push them in, with why each stands there and what
 would conflict. To change the order, move to a session with Tab and press **Move down** (J) or **Move up** (K).
 
-**Push in this order** (⌘↵) then pushes each branch to `origin`. Nothing else in MoonVane does, and the coordinator can't. The
-line above it says what it will send. When one fails, its row has git's words, and the next press goes on from there.
+**Push in this order** (⌘↵) then pushes each branch to `origin`. When that is in Azure DevOps and you are signed in, it also opens
+a draft pull request from each, with the session's name and what the coordinator told it to do. Nothing else in MoonVane does
+either, and the coordinator can't. The line above it says what it will send. When one fails, its row says why, and the next
+press goes on from there.
 
 To turn a proposal down, press **Esc** to stop the coordinator, or write what you want instead, which stops it too. When something is in the
 way, such as a branch that already exists, nothing starts and the card says why.

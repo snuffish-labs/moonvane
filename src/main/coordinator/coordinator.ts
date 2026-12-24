@@ -19,6 +19,7 @@ import {
   type Report,
   RULE_CHARS,
   reportOf,
+  SAID_FLAG,
   type SaidBy,
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
@@ -185,9 +186,22 @@ function lastReportOf(messages: readonly UIMessage[]): Report | null {
   return { done: cut(report.done), left: cut(report.left), learned: cut(report.learned) };
 }
 
+const YOU_OWN = "You own ";
+
 /** What a session is told first: its brief, the paths it should keep to, which nothing else holds it to, and to report. */
 const briefOf = ({ brief, owns }: ProposedSession) =>
-  `${brief.trim()}\n\nYou own ${owns.trim()}: change nothing else. Report when you are done or stuck.`;
+  `${brief.trim()}\n\n${YOU_OWN}${owns.trim()}: change nothing else. Report when you are done or stuck.`;
+
+/** The brief in a session's stored conversation, without what MoonVane put under it; empty when it is no longer there. */
+export function briefIn(messages: readonly UIMessage[]): string {
+  const first = messages.find((m) => {
+    const by = m.metadata?.[SAID_FLAG] as SaidBy | undefined;
+    return by?.who === "coordinator" && by.label === "brief";
+  });
+  const text = first?.parts.map((p) => (p.type === "text" ? p.content : "")).join("") ?? "";
+  const end = text.lastIndexOf(`\n\n${YOU_OWN}`);
+  return end < 0 ? text : text.slice(0, end);
+}
 
 /** Throws when `session` has something missing or too long to say. */
 function checkWhole(session: ProposedSession): void {

@@ -171,14 +171,14 @@ const isTextOrNull = (v: unknown): v is string | null => v === null || typeof v 
 
 /** What the Landing page had as the button was pressed. */
 function shownOf(arg: unknown): Shown {
-  const { onto, to, rows } = recordOf(arg);
+  const { onto, to, pulls, rows } = recordOf(arg);
   const isRow = (row: unknown): row is Shown["rows"][number] => {
-    const { session, branch, tip } = recordOf(row);
-    return typeof session === "string" && isTextOrNull(branch) && isTextOrNull(tip);
+    const { session, branch, tip, opens } = recordOf(row);
+    return typeof session === "string" && isTextOrNull(branch) && isTextOrNull(tip) && typeof opens === "boolean";
   };
-  if (!isTextOrNull(onto) || !isTextOrNull(to) || !Array.isArray(rows) || !rows.every(isRow))
-    throw new Error("A push takes the order the page had");
-  return { onto, to, rows: rows.map(({ session, branch, tip }) => ({ session, branch, tip })) };
+  const isWhere = isTextOrNull(onto) && isTextOrNull(to) && typeof pulls === "boolean";
+  if (!isWhere || !Array.isArray(rows) || !rows.every(isRow)) throw new Error("A push takes the order the page had");
+  return { onto, to, pulls, rows: rows.map(({ session, branch, tip, opens }) => ({ session, branch, tip, opens })) };
 }
 
 export function parseSettingsFind(find: unknown): string | undefined {

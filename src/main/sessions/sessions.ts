@@ -173,6 +173,8 @@ export type SessionInfo = {
   decided?: QuietCount;
   /** The branch in its folder, on a session a coordinator started; absent until it is read, and on a detached HEAD. */
   branch?: Branch;
+  /** Its branch has a pull request that is open in Azure DevOps, on a session a coordinator started. */
+  pullOpen?: true;
 };
 
 /** How a session's process starts: going on with `resume`, or from a copy of `from`, in `mode` (null: the default). */
@@ -902,6 +904,15 @@ export class Sessions {
       changed = true;
     }
     if (changed) this.changed();
+  }
+
+  /** Notes on a session whether the pull request of its branch is open; a gone session is left be. */
+  notePullOpen(id: string, open: boolean): void {
+    const entry = this.entries.get(id);
+    if (!entry || (entry.info.pullOpen === true) === open) return;
+    const { pullOpen: _, ...info } = entry.info;
+    entry.info = open ? { ...info, pullOpen: true } : info;
+    this.changed();
   }
 
   /** Notes on a session what changed in its folder since you looked at it, or nothing; a gone session is left be. */

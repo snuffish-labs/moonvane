@@ -12,10 +12,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { type CoordinateCall, hostMsgOf, type MainMsg, REPORT_TOOL } from "@moonvane/core/protocol";
+import { type CoordinateCall, hostMsgOf, type MainMsg, REPORT_TOOL, SAID_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
+import { briefIn, Coordinators } from "../../../src/main/coordinator/coordinator.js";
 import { Notes } from "../../../src/main/coordinator/notes.js";
 import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
@@ -298,6 +298,15 @@ describe("a proposal", () => {
         by,
       },
     ]);
+
+    // As its conversation has it later, for its pull request: without what MoonVane put under it.
+    const sent = c.forked.get("2")?.posted[0] as { text: string };
+    const told = (text: string, label: string): UIMessage => ({
+      ...{ id: label, role: "user", parts: [{ type: "text", content: text }] },
+      metadata: { [SAID_FLAG]: { who: "coordinator", label } },
+    });
+    expect(briefIn([told("Notes.", "notes"), told(sent.text, "brief")])).toBe("Fix the date filter. No test.");
+    expect(briefIn([told("Go on.", "Go on after a restart")])).toBe("");
 
     const other = await c.sessions.start(c.web, null, null, "Upgrade");
     expect(await c.ask(c.id, { tool: "list_sessions" })).toMatchObject({

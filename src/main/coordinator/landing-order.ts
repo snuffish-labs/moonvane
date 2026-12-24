@@ -69,8 +69,9 @@ async function checkouts(home: string): Promise<Map<string, { head: string; bran
   );
 }
 
-/** An address without the sign-in one can hold, for the page. */
-const bare = (address: string) => address.replace(/^(\w+:\/\/)[^/@]*@/, "$1");
+/** An address without the sign-in one can hold, for the page. Over ssh the name in it is part of the address. */
+const bare = (address: string) =>
+  address.replace(/^(https?:\/\/)[^/@]*@/i, "$1").replace(/^(\w+:\/\/[^/@:]*):[^/@]*@/, "$1@");
 
 /** Where a push to `origin` goes from `folder`; null without an `origin`. A worktree can have an address of its own. */
 export async function addressIn(folder: string): Promise<string | null> {

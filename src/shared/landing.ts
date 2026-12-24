@@ -32,7 +32,12 @@ export type LandingRow = {
   why: Why | null;
   /** `origin` has `tip` on the branch, as last fetched or pushed; `at` when MoonVane pushed it, else null. */
   pushed?: { at: number | null };
-  /** The last push stopped here, and what git said; with `pushed`, something after its push failed. */
+  /**
+   * Its pull request in Azure DevOps: `open`, or completed or abandoned with nothing new on the branch since. `at` when
+   * MoonVane opened it, else null.
+   */
+  pull?: { open: boolean; at: number | null };
+  /** The last push stopped here, and what git or Azure DevOps said; with `pushed`, something after its push failed. */
   failed?: string;
 };
 
@@ -43,6 +48,8 @@ export type Landing = {
   yours: boolean;
   /** The address `origin` pushes to, without a sign-in; null when there is none. */
   to: string | null;
+  /** That is in Azure DevOps and you are signed in, so a push opens a draft pull request for each too. */
+  pulls: boolean;
   /** In the order to push in. */
   rows: LandingRow[];
   /** The session whose branch is being pushed now. */
@@ -52,11 +59,23 @@ export type Landing = {
 };
 
 /** What stands on the page as you press Push in this order: main pushes nothing when any of it is no longer so. */
-export type Shown = Pick<Landing, "onto" | "to"> & { rows: Pick<LandingRow, "session" | "branch" | "tip">[] };
+export type Shown = Pick<Landing, "onto" | "to" | "pulls"> & {
+  /** `opens`: a pull request is opened for it. */
+  rows: (Pick<LandingRow, "session" | "branch" | "tip"> & { opens: boolean })[];
+};
 
-export const shownIn = ({ onto, to, rows }: Landing): Shown => ({
-  ...{ onto, to },
-  rows: rows.map(({ session, branch, tip }) => ({ session, branch, tip })),
+export const shownIn = ({ onto, to, pulls, rows }: Landing): Shown => ({
+  ...{ onto, to, pulls },
+  rows: rows.map((row) => ({
+    ...{ session: row.session, branch: row.branch, tip: row.tip },
+    opens: leftOf(row, { pulls }).open,
+  })),
+});
+
+/** What a press still sends of a row: its branch, and its pull request where `pulls` says that they are opened. */
+export const leftOf = ({ pushed, pull, why }: LandingRow, { pulls }: Pick<Landing, "pulls">) => ({
+  push: !pushed && why?.is !== "nothing",
+  open: pulls && !pull && why?.is !== "nothing",
 });
 
 /** The session that goes on with the work of `s` in its worktree: the one the newest handoff there started, else itself. */

@@ -37,9 +37,10 @@ function useLanding(source: MoonVaneBridge["landing"], id: string) {
   return { landing, unread };
 }
 
-function failedWords({ session, toPush }: LandingLine): string {
+function failedWords({ session, toPush, toOpen }: LandingLine): string {
   const name = nameOf(session.info);
-  return toPush ? `Couldn't push ${name}.` : `${name} was pushed, but then something failed.`;
+  if (toPush) return `Couldn't push ${name}.`;
+  return toOpen ? `Couldn't open the pull request of ${name}.` : `${name} was pushed, but then something failed.`;
 }
 
 /** A session's row, which opens it. A click on its number picks it for the buttons instead, as focus does. */
@@ -104,7 +105,7 @@ function Push(props: {
     landing.pushing === undefined &&
     lines.length === landing.rows.length &&
     lines.every((l) => !l.held) &&
-    lines.some((l) => l.toPush);
+    lines.some((l) => l.toPush || l.toOpen);
   const push = () => {
     setProblem(null);
     setPressed(true);
