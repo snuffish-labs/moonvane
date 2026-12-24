@@ -9,6 +9,7 @@ import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
+import type { Decided, DecidedBy } from "../../src/shared/decided.js";
 import type { MoonVaneBridge } from "../../src/shared/ipc.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
 import { type BridgeData, installBridge } from "../visual/bridge.js";
@@ -664,20 +665,86 @@ describe("a card in Needs you", () => {
     expect(screen.queryByRole("button", { name: /^waiting/ })).toBeNull();
     await click("Look at what Session b decided");
     expect(front()).toBe("Session b");
-    // The conversation comes later, with a list under each turn that decided something.
-    const view = await waitFor(() => {
-      const el = document.querySelector('[data-session="b"]');
-      if (!el) throw new Error("not drawn yet");
-      return el;
+  });
+
+  describe("on a coordinator's conversation with Look", () => {
+    const LINK = "c00d1a7e";
+    const made = (id: string, back?: true): Decided => ({
+      ...{ id, at: 1, session: "c81d07f2", summary: `Told #4220 ${id}.`, word: "do it" },
+      ...(back && { back: { at: 2, told: "never" as const } }),
     });
-    const lists = [document.createElement("ul"), document.createElement("ul")].map((list) => {
-      list.dataset.decided = "";
-      list.scrollIntoView = vi.fn();
-      return list;
+    /** A turn of its own that sent a message for each of `ids`. */
+    const turn = (n: number, ...ids: string[]) => [
+      { id: `u${n}`, role: "user", parts: [{ type: "text", content: `Turn ${n}` }] },
+      {
+        ...{ id: `a${n}`, role: "assistant" },
+        parts: ids.flatMap((id) => [
+          {
+            ...{
+              type: "tool-call",
+              id: `m-${id}`,
+              name: "mcp__moonvane-coordinator__message_session",
+              arguments: "{}",
+            },
+            state: "input-complete",
+          },
+          {
+            ...{ type: "tool-result", toolCallId: `m-${id}`, state: "complete" },
+            content: JSON.stringify({ decision: id, at: 1 }),
+          },
+        ]),
+      },
+    ];
+    /** Looks at what the coordinator decided in `messages`; resolves with the turns that then stand, and where it went. */
+    async function look(messages: object[], decided: Decided[]) {
+      const went: (string | undefined)[] = [];
+      const scrolls = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+        if (this.hasAttribute("data-decided")) went.push(this.closest<HTMLElement>("[data-turn]")?.dataset.turn);
+      });
+      let tell: (by: DecidedBy) => void = () => undefined;
+      const coordinator = { coordinator: { mode: null, model: null }, link: LINK, decided: { count: 1, at: 1 } };
+      const w = await open(
+        { sessions: [info("a"), info("b", coordinator)] },
+        {
+          decided: (fn) => {
+            tell = fn;
+            return () => undefined;
+          },
+        },
+      );
+      await act(async () => void fireEvent.click(row("Session a")));
+      await press("0", { ctrlKey: true });
+      await click("Look at what Session b decided");
+      await w.say("b", { ...hello, messages });
+      await waitFor(() => expect(document.querySelectorAll('[data-session="b"] .kd-fold')).toHaveLength(2));
+      // What it decided can be read after the conversation.
+      await act(async () => tell({ [LINK]: decided }));
+      await waitFor(() => expect(went).toHaveLength(1));
+      scrolls.mockRestore();
+      const stand = [...document.querySelectorAll<HTMLElement>('[data-session="b"] [data-turn]')];
+      return { went, stand: stand.map((t) => t.dataset.turn) };
+    }
+
+    it("opens the folded turn it decided in", async () => {
+      const { went, stand } = await look([...turn(1, "d1"), ...turn(2, "d2"), ...turn(3)], [made("d1"), made("d2")]);
+      expect(went).toEqual(["u2"]);
+      expect(stand).toEqual(["u2", "u3"]);
     });
-    view.append(...lists);
-    await waitFor(() => expect(lists[1]?.scrollIntoView).toHaveBeenCalledOnce());
-    expect(lists[0]?.scrollIntoView).not.toHaveBeenCalled();
+
+    it("stays in the newest turn when that decided something", async () => {
+      const { went, stand } = await look([...turn(1, "d1"), ...turn(2), ...turn(3, "d3")], [made("d1"), made("d3")]);
+      expect(went).toEqual(["u3"]);
+      expect(stand).toEqual(["u3"]);
+    });
+
+    it("passes by a turn whose decisions you took back", async () => {
+      const { went, stand } = await look(
+        [...turn(1, "d1"), ...turn(2, "d2"), ...turn(3, "d3")],
+        [made("d1"), made("d2", true), made("d3", true)],
+      );
+      expect(went).toEqual(["u1"]);
+      expect(stand).toEqual(["u1", "u3"]);
+    });
   });
 
   it("lands on the card, not on an open question from a chat, from another app", async () => {

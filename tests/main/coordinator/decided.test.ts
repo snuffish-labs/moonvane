@@ -6,10 +6,12 @@ import { join } from "node:path";
 import { type HostMsg, hostMsgOf, type MainMsg } from "@moonvane/core/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
+import { Wakes } from "../../../src/main/coordinator/wakes.js";
 import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { LOOKED_MS, Looked } from "../../../src/main/sessions/looked.js";
-import { type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
+import { type SessionInfo, type SessionProcess, Sessions } from "../../../src/main/sessions/sessions.js";
+import { workLeftIn } from "../../../src/main/sessions/work-left.js";
 import { WorkspaceStore } from "../../../src/main/windows/workspace-store.js";
 
 /** A session's host process, which is ready at once: what crosses the process boundary is faked, nothing else. */
@@ -36,11 +38,14 @@ class FakeProcess extends EventEmitter implements SessionProcess {
 const ORDER = "#4211 goes first if two collide";
 
 let root: string;
+/** Quits each app a test launched, so nothing writes to `root` once it is removed. */
+const quits: (() => Promise<void>)[] = [];
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "moonvane-decided-")));
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 24, 11, 0) });
 });
-afterEach(() => {
+afterEach(async () => {
+  for (const quit of quits.splice(0)) await quit();
   vi.useRealTimers();
   rmSync(root, { recursive: true, force: true });
 });
@@ -51,6 +56,8 @@ const wait = (ms: number) => vi.setSystemTime(Date.now() + ms);
 async function launch() {
   const processes = new Map<string, FakeProcess>();
   const failed = vi.fn();
+  /** Each list the window got, oldest first. */
+  const sent: SessionInfo[][] = [];
   const words = new Words(join(root, "coordinators.json"), failed, () => queueMicrotask(count));
   words.load();
   const store = new WorkspaceStore({
@@ -68,6 +75,7 @@ async function launch() {
       changed: (list) => {
         coordinators.follow(list);
         looked.track(list);
+        sent.push(list);
         store.syncSessions(sessions);
         count();
       },
@@ -75,6 +83,11 @@ async function launch() {
       message: (id, msg) => {
         if (msg.type === "coordinate") void coordinators.answer(id, msg.ask, msg.call).then(count);
         coordinators.heard(id, msg);
+        wakes.heard(id, msg);
+      },
+      exited: (id) => {
+        coordinators.drop(id);
+        wakes.exited(id);
       },
     },
     {
@@ -82,10 +95,16 @@ async function launch() {
       ...{ branchOf: () => null, branchNews: async () => null },
     },
   );
+  const reads = {
+    ...{ sessions: () => sessions, nameOf: (id: string) => id, cardWaits: () => false, conversation: async () => [] },
+    ...{ words, failed },
+  };
   const coordinators: Coordinators = new Coordinators({
-    ...{ sessions: () => sessions, nameOf: (id) => id, cardWaits: () => false, conversation: async () => [] },
-    ...{ worktrees: new Worktrees(join(root, "worktrees")), words },
+    ...reads,
+    worktrees: new Worktrees(join(root, "worktrees")),
+    tookBack: (id) => wakes.tookBack(id),
   });
+  const wakes: Wakes = new Wakes({ ...reads, checked: async () => null, workLeft: workLeftIn });
   const looked = new Looked({
     ...{ sessions: () => sessions.list(), onScreenWith: (id) => [id], keep: async () => undefined },
     ...{ count: async () => ({ added: 0, removed: 0 }), note: () => undefined, failed, now: Date.now },
@@ -109,18 +128,20 @@ async function launch() {
       return "error" in answer ? { error: answer.error } : answer.value;
     });
   };
+  /** Quits as main does: what is shown counts, and no save comes after that. */
+  const quit = async () => {
+    looked.quit();
+    store.freezeForQuit();
+    await Promise.all(sessions.list().map((s) => sessions.stop(s.id)));
+    await store.flushed();
+  };
+  quits.push(quit);
   return {
-    ...{ sessions, coordinators, looked, processes, call },
+    ...{ sessions, coordinators, looked, processes, call, sent },
     /** What the quiet row says of session `id`. */
     decided: (id: string) => sessions.list().find((s) => s.id === id)?.decided,
     look: (id: string | null) => looked.look(id),
-    /** Quits as main does: what is shown counts, and no save comes after that. */
-    quit: async () => {
-      looked.quit();
-      store.freezeForQuit();
-      await Promise.all(sessions.list().map((s) => sessions.stop(s.id)));
-      await store.flushed();
-    },
+    quit,
   };
 }
 
@@ -164,6 +185,21 @@ describe("what a coordinator decided since you looked at its conversation", () =
     expect(decided(by)).toBeUndefined();
   });
 
+  it("leaves out what you took back, and goes when that was the only one", async () => {
+    const { by, sessions, coordinators, decide, decided, sent } = await atWork();
+    const at = Date.now();
+    const first = await decide();
+    wait(5 * 60_000);
+    const second = await decide();
+    await vi.waitFor(() => expect(decided(by)?.count).toBe(2));
+    coordinators.takeBack(String(second.decision));
+    await vi.waitFor(() => expect(decided(by)).toEqual({ count: 1, at }));
+    coordinators.takeBack(String(first.decision));
+    await vi.waitFor(() => expect(decided(by)).toBeUndefined());
+    // The window goes by the last list it got.
+    expect(sent.at(-1)).toEqual(sessions.list());
+  });
+
   it("starts over once you have looked at the conversation, and not when you only passed it", async () => {
     const { by, report, decide, decided, look } = await atWork();
     await decide();
@@ -197,6 +233,18 @@ describe("what a coordinator decided since you looked at its conversation", () =
     const again = await launch();
     const [coordinator] = again.sessions.list();
     expect(coordinator?.decided).toEqual({ count: 1, at: last });
+  });
+
+  it("never gets the window an older list after a newer one, also when words end as the sessions come back", async () => {
+    const { report, sessions, decide, quit } = await atWork();
+    await decide();
+    await quit();
+    // MoonVane went down before it saved this: its words know that no session is open, and the saved sessions don't.
+    sessions.markDone(report, true);
+    const again = await launch();
+    const counts = again.sent.map(([coordinator]) => coordinator?.decided?.count);
+    expect(counts).toContain(1);
+    expect(counts.slice(counts.indexOf(1))).not.toContain(undefined);
   });
 
   it("has been seen when MoonVane quits on the conversation", async () => {

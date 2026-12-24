@@ -624,6 +624,19 @@ export function decidedQuietly(): BridgeData {
   };
 }
 
+/** The same with what it decided in its conversation: in its newest turn, or in an older one, which is folded. */
+export function decidedInTurn(turn: "newest" | "older"): BridgeData {
+  const before = decidedQuietly();
+  const own = "5e0a94b1";
+  const messages = conversation(turn === "newest" ? MORNING.slice(0, 3) : MORNING);
+  return {
+    ...before,
+    decided: { [own]: [...DECIDED] },
+    sessions: changed(before, { "2": { link: own } }),
+    said: { ...before.said, "2": [{ ...loginHello, ...coordinatorHello(44), messages }] },
+  };
+}
+
 /** `count` lines that no other text has, for an edit whose size is known. */
 const lines = (name: string, count: number) => Array.from({ length: count }, (_, i) => `${name} ${i}`).join("\n");
 

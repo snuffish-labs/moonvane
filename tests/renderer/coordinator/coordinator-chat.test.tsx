@@ -585,6 +585,20 @@ describe("what a coordinator decided without you", () => {
     expect(onOpen.mock.calls).toEqual([["1"], ["2"]]);
   });
 
+  it("marks for Look the newest turn with one you haven't seen, and none when that one isn't in the chat", () => {
+    const messages = [...deciding("a", "d1"), ...deciding("b", "d2"), ...deciding("c")];
+    const marked = () => [...document.querySelectorAll("[data-look]")].map((el) => folds().indexOf(el));
+    const self = { decided: { count: 1, at: NOW } };
+    const { decide } = chat(messages, { decided: [one, two], self });
+    expect(marked()).toEqual([1]);
+    // Its turn was rewound: the one before it has been seen.
+    decide([one, two, decision("gone", NOW)]);
+    expect(marked()).toEqual([]);
+    cleanup();
+    chat(messages, { decided: [one, two] });
+    expect(marked()).toEqual([]);
+  });
+
   it("folds to how often, and keeps its keys to the newest turn", () => {
     const { takeBack } = chat(
       [
