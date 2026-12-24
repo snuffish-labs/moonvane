@@ -85,7 +85,7 @@ async function open(kind: Kind, mode: "mocha" | "latte", options: Options = {}):
       .getByRole("checkbox", { name: new RegExp(`^Viewed .*/${name}$`) })
       .click();
   // Another scope and back reads the files again, now with the changed ones.
-  if (kind === "session")
+  if (kind === "session" && changed.length > 0)
     for (const name of ["Whole session", "Since my review"]) {
       await page.getByRole("button", { name }).click();
       await page.getByRole("navigation", { name: "Changed files" }).getByText("ColdChainImpact.cs").waitFor();
@@ -609,14 +609,14 @@ const keyed = (page: Page) =>
 const listed = (page: Page) =>
   page.locator(".kd-tree").evaluate((tree) => Number((tree as HTMLElement).style.getPropertyValue("--rows")));
 
-/** Scrolls the list down from its top until `row` is drawn. */
+/** Scrolls the list down from its top, by its own height at a time, until `row` is drawn. */
 async function scrollTo(page: Page, row: Locator) {
   const list = page.locator(".kd-review-files-list");
-  for (let top = 0; (await row.count()) === 0; top += 100) {
-    const end = await list.evaluate((el, y) => {
-      el.scrollTop = y;
-      return el.scrollTop < y;
-    }, top);
+  for (let screen = 0; (await row.count()) === 0; screen++) {
+    const end = await list.evaluate((el, n) => {
+      el.scrollTop = n * el.clientHeight;
+      return el.scrollTop < n * el.clientHeight;
+    }, screen);
     await page.waitForTimeout(20);
     if (end && (await row.count()) === 0) throw new Error("The list has no such row");
   }
@@ -777,8 +777,9 @@ describe("a file list of 1,000 files", () => {
     await page.keyboard.press("Home");
     await scrollTo(page, page.getByRole("treeitem", { name: "area-10" }));
     const read = await page.locator(".kd-review-files-list").evaluate((el) => el.scrollTop);
-    const before = await drawnAt(page, read + 400, "area-10");
-    expect(before.y).toBeGreaterThan(0);
+    const { y } = await drawnAt(page, null, "area-10");
+    const before = await drawnAt(page, read + (y ?? Number.NaN) - 300, "area-10");
+    expect(before.y).toBeCloseTo(300, 0);
     await page.keyboard.press("ArrowLeft");
     expect(await page.getByRole("treeitem", { name: "area-00" }).getAttribute("aria-expanded")).toBe("false");
     const after = await drawnAt(page, null, "area-10");
