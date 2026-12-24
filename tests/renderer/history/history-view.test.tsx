@@ -92,6 +92,7 @@ function fakeHistory(
     }),
     reopen: vi.fn(async () => "3"),
     continueFrom: vi.fn(async () => "4"),
+    bringBack: vi.fn(async () => undefined),
     archived: vi.fn(async () => archived),
     archive: vi.fn(async (id: string, on: boolean) => {
       archived = on ? [...archived, id] : archived.filter((a) => a !== id);
@@ -702,10 +703,11 @@ describe("History", () => {
   it("copies the command that goes on with the picked session in a terminal, quoting its folder", async () => {
     const writeText = vi.fn(async (_: string) => undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const history = fakeHistory();
     render(
       <HistoryView
         handoff={handoffFake()}
-        history={fakeHistory()}
+        history={history}
         mac
         now={NOW}
         project={null}
@@ -726,6 +728,13 @@ describe("History", () => {
     writeText.mockRejectedValueOnce(new Error("Not allowed"));
     fireEvent.click(screen.getByRole("button", { name: "Back to CLI" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Couldn't copy the command: Not allowed"));
+    // A command for a folder that can't come back would only fail in the terminal.
+    writeText.mockClear();
+    vi.mocked(history.bringBack).mockRejectedValueOnce(new Error("Its branch is gone"));
+    fireEvent.click(screen.getByRole("button", { name: "Back to CLI" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Its branch is gone/));
+    expect(history.bringBack).toHaveBeenCalledWith(sessions[0]?.sessionId);
+    expect(writeText).not.toHaveBeenCalled();
   });
 
   it("archives a session out of the list, shows it under Archived, and restores it", async () => {
@@ -1134,7 +1143,7 @@ describe("a row's menu", () => {
     show();
     rightClick((await rowOf("Tidy the dotfiles")) as Element);
     fireEvent.click(item("Back to CLI"));
-    expect(writeText).toHaveBeenCalledWith(cliCommand(sessions[1] as PastSession));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(cliCommand(sessions[1] as PastSession)));
     expect((await screen.findByRole("status")).textContent).toBe("Copied. Paste it in a terminal to go on there.");
     writeText.mockRejectedValueOnce(new Error("denied"));
     rightClick((await rowOf("Tidy the dotfiles")) as Element);

@@ -2,6 +2,7 @@
 // view shown is called. Here, not in the entry module, so tests can import them.
 
 import type { PullEnd } from "@moonvane/azure-devops/protocol";
+import type { WorktreeEnd } from "../../main/coordinator/worktrees.js";
 import type { PhaseNext } from "../../main/plans/handoffs.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { copyText } from "../../ui/components/ReportButton.js";
@@ -52,12 +53,23 @@ export function warnsOfWaiting(
   return true;
 }
 
-/** Archive (⌘⌫): main ends the session and drops it from the list; the status bar says where it went. */
+/** What became of an archived session's worktree, as a sentence after the first; "" for a session without one. */
+function worktreeWords(end: WorktreeEnd | null): string {
+  if (end === null) return "";
+  if ("stays" in end) return ` Its worktree stays: ${end.stays}.`;
+  return ` Its worktree is removed; its branch ${end.branch} stays.`;
+}
+
+/** Archive (⌘⌫): main ends the session and drops it from the list; the status bar says where it and its worktree went. */
 export function archive(session: SessionInfo, notice: (text: string) => void): void {
   bridge()
     .archive(session.id)
     .then(
-      () => notice(`Archived ${nameOf(session)}. History (${modKey(isMac(), "Y")}) can reopen it.`),
+      (worktree) => {
+        notice(
+          `Archived ${nameOf(session)}.${worktreeWords(worktree)} History (${modKey(isMac(), "Y")}) can reopen it.`,
+        );
+      },
       (err: unknown) => notice(`Couldn't archive ${nameOf(session)}: ${errorText(err)}`),
     );
 }
@@ -87,7 +99,7 @@ export async function backToCli(
     return;
   }
   try {
-    await bridge().archive(session.id);
+    await bridge().archive(session.id, true);
     notice(`${copied.text} ${name} is archived here; History (${modKey(isMac(), "Y")}) can reopen it.`);
   } catch (err) {
     notice(`Copied, but couldn't archive ${name}: ${errorText(err)}. Archive it before you go on in the terminal.`);

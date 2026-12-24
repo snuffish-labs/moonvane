@@ -27,6 +27,7 @@ import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Words } from "../coordinator/words.js";
+import type { Worktrees } from "../coordinator/worktrees.js";
 import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
@@ -90,6 +91,7 @@ const HISTORY_DECISIONS = "history:decisions";
 const HISTORY_SEARCH = "history:search";
 const HISTORY_REOPEN = "history:reopen";
 const HISTORY_CONTINUE = "history:continue";
+const HISTORY_BRING_BACK = "history:bring-back";
 const HISTORY_PREVIEW = "history:preview";
 const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
@@ -230,6 +232,7 @@ export interface MainSessionsDeps<
   coordinators: Pick<Coordinators, "of" | "start" | "takeBack" | "rules" | "addRule" | "removeRule"> &
     Pick<Coordinators, "notes" | "addNote" | "editNote" | "removeNote">;
   words: Pick<Words, "decided">;
+  worktrees: Pick<Worktrees, "remove" | "bringBack" | "removedOf">;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "resize" | "even">;
   knownFolders: Pick<KnownFolders, "check" | "hand">;
@@ -327,6 +330,7 @@ export function serveSessions<
     sessions,
     coordinators,
     words,
+    worktrees,
     first,
     workspaceStore,
     knownFolders,
@@ -401,11 +405,18 @@ export function serveSessions<
   const pastSessions = async (): Promise<PastSession[]> => {
     const past = await readHistory();
     const { counts } = readSurfaces();
-    return past.map((s) => {
-      const c = counts.get(s.sessionId);
-      const repository = repositoryOf(s.cwd);
-      return { ...s, ...reviewed(s), screens: c?.screens ?? 0, decisions: c?.decisions ?? 0, repository };
-    });
+    return Promise.all(
+      past.map(async (s) => {
+        const c = counts.get(s.sessionId);
+        const removed = await worktrees.removedOf(s.cwd).catch((err: unknown) => {
+          // One bad file in the profile can't take the whole list with it; Reopen says it too.
+          log.warn(`couldn't tell the repository of ${s.cwd}: ${err instanceof Error ? err.message : String(err)}`);
+          return null;
+        });
+        const repository = removed ?? repositoryOf(s.cwd);
+        return { ...s, ...reviewed(s), screens: c?.screens ?? 0, decisions: c?.decisions ?? 0, repository };
+      }),
+    );
   };
 
   const pastSession = async (id: unknown): Promise<StoredSession> => {
@@ -540,10 +551,13 @@ export function serveSessions<
     return coordinator ? { ...read, coordinator: basename(coordinator.cwd) } : read;
   });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
-  handle(SESSION_ARCHIVE, async (id) => {
+  handle(SESSION_ARCHIVE, async (id, goesOn) => {
     const sessionId = idOf(id);
     await flushNeedsYou(sessionId);
+    const folders = () => sessions.list().map((s) => s.cwd);
+    const cwd = sessions.list().find((s) => s.id === sessionId)?.cwd;
     await sessions.archive(sessionId);
+    return cwd === undefined || goesOn === true ? null : worktrees.remove(cwd, folders);
   });
 
   // --- Workspaces ---
@@ -628,17 +642,24 @@ export function serveSessions<
     if (typeof id !== "string") throw new Error("A past session's id must be a string");
     return previewPast(id);
   });
+  /** The folder a past session goes on in, with its worktree put back if archiving it removed that. */
+  const folderAgain = async (cwd: string) => {
+    await worktrees.bringBack(cwd);
+    return projectFolder(cwd, home);
+  };
   handle(HISTORY_REOPEN, async (id) => {
     const past = await pastSession(id);
     const review = reviewedIn(past.cwd);
     if (review) return reopenReview(review.key, past.sessionId);
-    return sessions.reopen(projectFolder(past.cwd, home), past.sessionId);
+    return sessions.reopen(await folderAgain(past.cwd), past.sessionId);
   });
   handle(HISTORY_CONTINUE, async (id) => {
     const past = await pastSession(id);
     if (reviewedIn(past.cwd)) throw new Error("A pull request has one review session. Reopen goes on with it.");
-    return sessions.continueFrom(projectFolder(past.cwd, home), past.sessionId);
+    return sessions.continueFrom(await folderAgain(past.cwd), past.sessionId);
   });
+
+  handle(HISTORY_BRING_BACK, async (id) => worktrees.bringBack((await pastSession(id)).cwd));
 
   handle(SURFACE_SAVE_TEMPLATE, (cwd, dsl) => {
     if (typeof dsl !== "string") throw new Error("A surface's source must be a string");

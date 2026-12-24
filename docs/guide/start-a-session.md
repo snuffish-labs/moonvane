@@ -57,6 +57,9 @@ words of yours it may act under now, and what is always yours to decide.
 **Notes**, beside it, has what its sessions learned about the repository, such as how long the tests take. The sessions it
 starts later can read them. Press **New note** (N) to write one yourself, or a note's words to change it.
 
+When you archive one of its sessions (⌘⌫), MoonVane removes its worktree and keeps the branch. The worktree stays when
+something in it isn't committed or pushed, or would be lost, and the status bar says what. Reopen in History brings a removed one back.
+
 To turn a proposal down, press **Esc** to stop the coordinator, or write what you want instead, which stops it too. When something is in the
 way, such as a branch that already exists, nothing starts and the card says why.
 

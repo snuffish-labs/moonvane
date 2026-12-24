@@ -1354,6 +1354,7 @@ app.whenReady().then(async () => {
       sessions,
       coordinators,
       words,
+      worktrees,
       first,
       workspaceStore,
       knownFolders,

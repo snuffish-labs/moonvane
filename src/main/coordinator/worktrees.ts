@@ -1,17 +1,22 @@
 // The worktrees MoonVane makes for the sessions a coordinator starts (decision 0072): a new branch each, checked out in
-// the profile. No Electron import, so tests use real git.
+// the profile, until its session is archived (decision 0085). No Electron import, so tests use real git.
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { onDisk, repositoryIn } from "../sessions/repository.js";
+import { isIn, keptBy, runningIn } from "./keeps.js";
 
 /** What a session needs its worktree for: its name, for errors, the folder to branch from, and the branch. */
 type Wanted = { name: string; folder: string; branch: string };
 
 /** A worktree about to be made: the repository it is of, and where it goes. */
 type Planned = Wanted & { repository: string; dir: string };
+
+/** What became of an archived session's worktree: removed, and the branch that is left, or why it stays. */
+export type WorktreeEnd = { branch: string } | { stays: string };
 
 /** Caps a git command that hangs, so one stalled checkout can't hold up every later start. */
 const GIT_TIMEOUT_MS = 120_000;
@@ -25,6 +30,8 @@ const SETTINGS = [
   ...["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"],
   // A new worktree has no submodules yet, and a checkout that goes into them fails.
   ...["-c", "submodule.recurse=false"],
+  // With these left out, `worktree remove` would delete files that were never committed without a word.
+  ...["-c", "status.showUntrackedFiles=all"],
 ];
 
 /** Runs git in `cwd`, until it ends or, stopped by `signal` or the timeout, has exited. */
@@ -66,13 +73,36 @@ const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(e
 export const folderOf = (repository: string) =>
   `${basename(repository)}-${createHash("sha256").update(repository).digest("hex").slice(0, 8)}`;
 
+/**
+ * Where a removed worktree's repository and branch are kept, to bring it back from. Beside it, under a name no worktree
+ * has: a branch can't start with a dot.
+ */
+const noteOf = (dir: string) => join(dirname(dir), `.${basename(dir)}.json`);
+
+/** The repository and branch of the worktree that was removed from `dir`; null when none was. */
+async function removedFrom(dir: string): Promise<{ repository: string; branch: string } | null> {
+  const file = noteOf(dir);
+  const note = await readJsonFile(file);
+  if (note === undefined) return null;
+  const { repository, branch } = isObject(note) ? note : {};
+  if (typeof repository !== "string" || typeof branch !== "string" || basename(dirname(dir)) !== folderOf(repository))
+    throw new Error(`${file} doesn't say which branch was in ${dir}.`);
+  return { repository, branch };
+}
+
 /** The worktrees MoonVane makes in one folder of the profile, `root`. */
 export class Worktrees {
-  /** The last start's work: each waits for the one before, so git never runs twice at once in a repository. */
+  /** The work before: each waits for it, so git never runs twice at once in a repository. */
   #last: Promise<unknown> = Promise.resolve();
   #quitting = new AbortController();
 
   constructor(private readonly root: string) {}
+
+  #inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const done = this.#last.then(work);
+    this.#last = done.catch(() => undefined);
+    return done;
+  }
 
   /**
    * Makes a worktree for each of `wanted`, on a new branch at its folder's HEAD, and gives each back with the worktree
@@ -81,9 +111,42 @@ export class Worktrees {
    * asked once all are made, throws.
    */
   make(wanted: readonly Wanted[], stillWanted: () => void): Promise<Wanted[]> {
-    const made = this.#last.then(() => this.#make(wanted, stillWanted));
-    this.#last = made.catch(() => undefined);
-    return made;
+    return this.#inTurn(() => this.#make(wanted, stillWanted));
+  }
+
+  /**
+   * Removes the worktree `cwd` once its session is archived, and says what is left: its branch, which is never deleted,
+   * or the folder and why. It stays with anything in it that isn't committed or pushed, or that only this folder has,
+   * and while a program or one of the sessions in `open()`, the folders of those that are left, is in it. Null for any
+   * folder MoonVane didn't make, which it leaves alone.
+   */
+  async remove(cwd: string, open: () => readonly string[]): Promise<WorktreeEnd | null> {
+    try {
+      // Asked before its turn too, so no other session's archive waits for a start.
+      if (worktreeRepository(this.root, cwd) === null) return null;
+      return await this.#inTurn(() => this.#remove(cwd, open));
+    } catch (err) {
+      return { stays: errorOf(err) };
+    }
+  }
+
+  /**
+   * Puts the worktree that was removed from `cwd` back, on its branch as that is now. Nothing for a folder that is
+   * there, or that MoonVane removed no worktree from. Rejects with why when it can't come back.
+   */
+  async bringBack(cwd: string): Promise<void> {
+    if (this.#isPlace(cwd)) await this.#inTurn(() => this.#bringBack(cwd));
+  }
+
+  /** The repository of the worktree that was removed from `cwd`, for History to list its sessions under; else null. */
+  async removedOf(cwd: string): Promise<string | null> {
+    if (!this.#isPlace(cwd) || existsSync(cwd)) return null;
+    return (await removedFrom(cwd))?.repository ?? null;
+  }
+
+  /** Whether `cwd` is where MoonVane puts a worktree, there or not. */
+  #isPlace(cwd: string): boolean {
+    return onDisk(dirname(dirname(cwd))) === onDisk(this.root);
   }
 
   /** For quitting: stops a start that is under way, and resolves once what it had made is gone. */
@@ -106,6 +169,49 @@ export class Worktrees {
       throw new Error(`${errorOf(err)}${also}`);
     }
     return planned.map(({ name, dir, branch }) => ({ name, folder: dir, branch }));
+  }
+
+  async #remove(cwd: string, open: () => readonly string[]): Promise<WorktreeEnd | null> {
+    const repository = worktreeRepository(this.root, cwd);
+    if (repository === null) return null;
+    const dir = onDisk(cwd);
+    const shared = () => open().some((folder) => isIn(dir, onDisk(folder)));
+    const SHARED = { stays: "another session is in it" };
+    if (shared()) return SHARED;
+    const running = await runningIn(dir);
+    if (running.length > 0) return { stays: `${running.join(", ")} still runs in it` };
+    const kept = await keptBy(dir, repository);
+    if ("stays" in kept) return kept;
+    // Once more, as one can have started while git was asked.
+    if (shared()) return SHARED;
+    // Before the folder goes, or a crash in between would leave nothing to bring it back from.
+    await writeJsonAtomic(noteOf(dir), { repository, branch: kept.branch });
+    try {
+      // Without --force, so git looks once more by itself, and refuses one that you locked or that has submodules.
+      await git(repository, ["worktree", "remove", dir]);
+    } catch (err) {
+      if (worktreeRepository(this.root, dir) !== null) rmSync(noteOf(dir));
+      throw err;
+    }
+    return kept;
+  }
+
+  async #bringBack(cwd: string): Promise<void> {
+    const removed = existsSync(cwd) ? null : await removedFrom(cwd);
+    if (!removed) return;
+    const { repository, branch } = removed;
+    if (!existsSync(repository))
+      throw new Error(`Its worktree was removed when it was archived, and its repository ${repository} is gone since.`);
+    await git(repository, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).catch(() => {
+      throw new Error(`Its worktree was removed when it was archived, and its branch ${branch} is gone since.`);
+    });
+    const undo: (() => Promise<unknown>)[] = [];
+    try {
+      await checkOut({ folder: repository, branch, dir: cwd }, undo, this.#quitting.signal);
+    } catch (err) {
+      for (const step of undo) await step();
+      throw new Error(`Its worktree was removed when it was archived, and can't come back: ${errorOf(err)}`);
+    }
   }
 }
 
@@ -148,25 +254,41 @@ async function plan(root: string, wanted: Wanted, before: readonly Planned[]): P
   const twin = before.find((p) => p.repository === repository && clash(p.branch, branch));
   if (twin) throw new Error(`Its branch ${branch} clashes with ${twin.branch}, the branch of ${twin.name}.`);
   const dir = join(root, folderOf(repository), branch.replaceAll("/", "-"));
-  // `a/b` and `a-b` are two branches and one folder.
-  if (existsSync(dir) || before.some((p) => p.dir.toLowerCase() === dir.toLowerCase()))
+  // `a/b` and `a-b` are two branches and one folder, also while that folder is away.
+  const away = await removedFrom(dir);
+  if (
+    existsSync(dir) ||
+    (away && branches.includes(away.branch)) ||
+    before.some((p) => p.dir.toLowerCase() === dir.toLowerCase())
+  )
     throw new Error(`The folder for its branch, ${dir}, is taken.`);
   return { ...wanted, repository, dir };
 }
 
 /** Makes one, noting in `undo` how to take back each thing it made. */
 async function makeOne(planned: Planned, undo: (() => Promise<unknown>)[], signal: AbortSignal): Promise<void> {
-  const { folder, branch, dir } = planned;
+  const { folder, branch } = planned;
   // The branch in a command of its own: when that fails the branch isn't MoonVane's, and taking it back would delete
   // yours. Without a branch to follow, whatever git's settings say, or a push could go to the one it started from.
   await git(folder, ["branch", "--no-track", branch, "HEAD"]);
   undo.push(() => git(folder, ["branch", "-D", branch]));
+  await checkOut(planned, undo, signal);
+}
+
+/** Makes the worktree `dir` on `branch`, which is there, of the repository `folder` is in. */
+async function checkOut(
+  { folder, branch, dir }: Pick<Planned, "folder" | "branch" | "dir">,
+  undo: (() => Promise<unknown>)[],
+  signal: AbortSignal,
+): Promise<void> {
   await git(folder, ["worktree", "add", "--quiet", "--no-checkout", dir, branch]);
   undo.push(() => git(folder, ["worktree", "remove", "--force", dir]));
   // The files last, by a git that writes them itself: one that `worktree add` starts would go on after a timeout. Only
   // this takes long, so only this is stopped halfway: git may have finished a short command as it was stopped. Not
   // `reset --hard`, which also locks the branch: stopped just as it does, git leaves the lock and the branch can't go.
   await git(dir, ["read-tree", "--reset", "-u", "HEAD"], signal);
+  // What was removed from here is back, or its branch is gone.
+  rmSync(noteOf(dir), { force: true });
 }
 
 /**
