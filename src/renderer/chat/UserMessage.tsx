@@ -9,7 +9,7 @@ import { extractPartialDslArg, extractStreamingHeader, isSurfaceOpenToolName } f
 import { splitFences } from "./fences.js";
 import { ImageView } from "./ImageView.js";
 import { CodeBlock } from "./Markdown.js";
-import { saidBy, signature, writerName } from "./said.js";
+import { againWords, saidBy, signature, writerName } from "./said.js";
 import { type ToolResults, toolResults } from "./turn.js";
 import { WakeWords } from "./WakeWords.js";
 
@@ -198,7 +198,7 @@ export const UserMessage = memo(function UserMessage({
       {by && <h3 className="kd-said-by">{signature(by)}</h3>}
       {by?.wake && <WakeWords wake={by.wake} text={text} />}
       {surfaceMsg && <SurfaceReply id={message.id} parsed={surfaceMsg} raw={text} />}
-      {!by?.wake && !surfaceMsg && <FoldedText text={text} />}
+      {!by?.wake && !surfaceMsg && <FoldedText text={by?.again ? `${againWords(by.again, Date.now())}.` : text} />}
       {images.length > 0 && (
         <div className="kd-thumbs">
           {images.map((src, i) => (

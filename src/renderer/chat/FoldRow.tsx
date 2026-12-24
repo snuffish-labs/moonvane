@@ -1,3 +1,4 @@
+import type { StartedAgain } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { memo } from "react";
 import { StatusRing } from "../../ui/components/StatusRing.js";
@@ -9,6 +10,8 @@ interface FoldRowProps {
   turn: Turn & { user: UIMessage };
   /** The title of the surface your words are a reply on. */
   surface: string | undefined;
+  /** Its session stopped after it, and you started it again. */
+  again: StartedAgain | undefined;
   /** The turn stands in full under the row, which then only folds it. */
   open: boolean;
   /** Today, so a row says `yesterday` once the day is over. */
@@ -21,6 +24,7 @@ const sameRow = (prev: FoldRowProps, next: FoldRowProps): boolean =>
   prev.open === next.open &&
   prev.today === next.today &&
   prev.surface === next.surface &&
+  prev.again === next.again &&
   prev.onToggle === next.onToggle &&
   prev.turn.user === next.turn.user &&
   prev.turn.rest.length === next.turn.rest.length &&
@@ -58,8 +62,8 @@ function Said({ row }: { row: FoldedTurn }) {
 }
 
 /** An older turn as one row, all of it a button that opens the turn under it, and folds it again. */
-export const FoldRow = memo(function FoldRow({ turn, surface, open, onToggle }: FoldRowProps) {
-  const row = open ? null : foldedTurn(turn, surface, Date.now());
+export const FoldRow = memo(function FoldRow({ turn, surface, again, open, onToggle }: FoldRowProps) {
+  const row = open ? null : foldedTurn(turn, surface, Date.now(), again);
   return (
     // The log reads out what is new, which a row isn't.
     <button

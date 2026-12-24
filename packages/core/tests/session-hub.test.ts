@@ -265,6 +265,20 @@ describe("SessionHub turns", () => {
     ]);
   });
 
+  it("keeps with what broke a turn how often its request was sent, when that was more than once", () => {
+    const { hub, tab, turns, at } = clocked();
+    for (const [i, tries] of [3, 1].entries()) {
+      hub.handle(tab, { type: "send", text: "go" });
+      hub.onFailed("API Error: 529", tries);
+      at(i + 1, { ...run("RUN_ERROR"), message: "API Error: 529" } as StreamChunk);
+    }
+    const broke = { end: "error", error: "API Error: 529" };
+    expect(turns()).toEqual([
+      { startedAt: 0, endedAt: MIN, ...broke, tries: 3 },
+      { startedAt: MIN, endedAt: 2 * MIN, ...broke },
+    ]);
+  });
+
   it("keeps in the turn what broke it, instead of a notice, but not a refused token", () => {
     const { hub, tab, sent, turns, at } = clocked();
     hub.handle(tab, { type: "send", text: "one" });
@@ -492,6 +506,48 @@ describe("what MoonVane says to a session", () => {
     hub.onAgentChunk(ended);
     hub.handle(tab, { type: "send", text: "Thanks" });
     expect(calls.sent.at(-1)).toBe("Thanks");
+  });
+
+  it("tells main when an error ended a turn, or Claude Code itself, but not when it was asked to end", () => {
+    const { hub, posted } = saying();
+    hub.attachAgent(fakeAgent().agent);
+    hub.onFailed("API Error: 529", 3);
+    hub.onAgentExit(new Error("claude exited with code 137"));
+    hub.onAgentExit(undefined, true);
+    expect(posted).toEqual([
+      { type: "failed", error: "API Error: 529", tries: 3, gone: false },
+      { type: "failed", error: "claude exited with code 137", tries: 1, gone: true },
+    ]);
+  });
+
+  it("tells main why Claude Code couldn't sign in, when that ended it", () => {
+    const { hub, posted } = saying();
+    hub.setAuth("failed", "An API key would pay for this session.");
+    hub.onAgentExit();
+    expect(posted).toMatchObject([{ type: "failed", error: "An API key would pay for this session.", gone: true }]);
+  });
+
+  it("drops a wake that waits when the turn before it fails, since main wakes the coordinator again later", () => {
+    const { hub, tab, say, sent } = saying();
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    hub.handle(tab, { type: "send", text: "First this" });
+    say("08:58 #4220 ended a turn.", { who: "moonvane", label: "wake", wake: { at: 1, headline: "#4220", more: 0 } });
+    say("Then this.");
+    hub.onFailed("API Error: 529", 1);
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    expect(calls.sent).toEqual(["First this", `${LINE}Then this.`]);
+    expect(notices(sent)).toEqual([]);
+  });
+
+  it("says what came first when both it and your message waited for Claude Code to start", () => {
+    const { hub, tab, say } = saying();
+    const { agent, calls } = fakeAgent();
+    hub.handle(tab, { type: "send", text: "Go on" });
+    say("You were stopped.");
+    hub.attachAgent(agent);
+    expect(calls.sent).toEqual([`${LINE}You were stopped.`, "Go on"]);
   });
 
   it("says in the chat that Claude didn't get what still waited when Claude Code stopped", () => {

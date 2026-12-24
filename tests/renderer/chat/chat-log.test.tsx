@@ -15,6 +15,7 @@ import { AgentsContext } from "../../../src/renderer/chat/agents.js";
 import { ChatLog, phaseOf } from "../../../src/renderer/chat/ChatLog.js";
 import { elapsed } from "../../../src/renderer/chat/turn.js";
 import * as receiptMod from "../../../src/renderer/chat/turn-steps.js";
+import { clockTime } from "../../../src/renderer/clock.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 
 beforeEach(() => vi.useFakeTimers({ toFake: ["setInterval", "Date"] }));
@@ -883,5 +884,58 @@ describe("older turns", () => {
     spy.mockClear();
     again({ messages: streaming("Part two") });
     expect(spy).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a turn after which you started its session again", () => {
+  const AT = new Date(2026, 11, 23, 13, 45).getTime();
+  const again = { at: AT + 120_000, left: "14 turns in · 3 files not committed" };
+  const restarted = (id: string, by: object): UIMessage => ({
+    ...you(id, "You were stopped."),
+    metadata: { [SAID_FLAG]: by },
+  });
+  const messages = (info: TurnInfo, by: object = { who: "moonvane", label: "restart", again }) => [
+    { ...you("u", "Rebase it"), metadata: { [TURN_FLAG]: info } },
+    claude("a", [said("On it.")]),
+    restarted("m", by),
+    claude("b", [said("Going on.")]),
+  ];
+  const done: TurnInfo = { startedAt: AT, endedAt: AT, end: "done", stored: true };
+  const broke: TurnInfo = { ...done, end: "error", error: "API Error: 529 overloaded_error" };
+  const when = clockTime(again.at, AT);
+  const fold = (at = 0) => document.querySelectorAll(".kd-fold")[at]?.textContent;
+
+  it("says that the process ended in it, and MoonVane's message that you started it again", () => {
+    vi.setSystemTime(AT + 180_000);
+    const by = { who: "moonvane", label: "restart", again: { ...again, cut: true } };
+    const view = log({ messages: messages(done, by) });
+    expect(fold()).toContain("The session's process ended. 14 turns in · 3 files not committed");
+    expect(screen.getByRole("heading", { name: "MoonVane" })).toBeTruthy();
+    expect(screen.getByText(`You started it again at ${when}.`)).toBeTruthy();
+    view.unmount();
+    log({ messages: [...messages(done, by), you("n", "Next")] });
+    expect(fold(1)).toContain(`MoonVane: You started it again at ${when}.`);
+  });
+
+  it("stays as it was when it had ended before", () => {
+    log({ messages: messages(broke) });
+    expect(fold()).toContain("Claude stopped halfway. The API was overloaded.");
+    cleanup();
+    log({ messages: messages(done) });
+    expect(fold()).not.toContain("process ended");
+  });
+
+  it("says why a coordinator stopped and when you started it, folded and opened", () => {
+    vi.setSystemTime(AT + 180_000);
+    const wake = { at: AT, headline: "#4220 ended a turn", more: 0 };
+    const stopped = { at: again.at, error: "API Error: 529 overloaded_error", tries: 3 };
+    log({ messages: messages(broke, { who: "moonvane", label: "wake", wake, again: stopped }) });
+    expect(fold()).toContain(
+      `The coordinator stopped. The request failed three times. You started it again at ${when}`,
+    );
+    openAll();
+    expect(document.querySelector(".kd-ended-title")?.textContent).toBe(
+      "The coordinator stopped. The request failed three times.",
+    );
   });
 });

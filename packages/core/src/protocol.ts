@@ -102,6 +102,11 @@ export type HostMsg =
   | { type: "sent"; text: string }
   /** What main had MoonVane say (`SayMsg`) went to Claude as a turn of its own, which starts now. */
   | { type: "said" }
+  /**
+   * An error ended the turn, which `idle` then says too, after `tries` requests. With `gone` it ended Claude Code
+   * itself: nothing runs in the session until it is started again.
+   */
+  | { type: "failed"; error: string; tries: number; gone: boolean }
   /** Claude called work_done: main marks the session done if its own checks agree. */
   | { type: "work-done" }
   /** What Claude asks at the end of the chat, whenever that changes; null once it no longer waits for an answer. */
@@ -186,13 +191,22 @@ export type SayMsg = { type: "say"; text: string; by: SaidBy };
 /**
  * Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so.
  * `wake` is for one that wakes a coordinator (decision 0077): its first fact, `#4220 ended a turn`, when that happened
- * (ms since the epoch), and how many more there are.
+ * (ms since the epoch), and how many more there are. `again` is for the first one after the session stopped and the
+ * user started it again.
  */
 export type SaidBy = {
   who: "coordinator" | "moonvane";
   label: string;
   wake?: { at: number; headline: string; more: number };
+  again?: StartedAgain;
 };
+
+/**
+ * When the user started a session again, and what had stopped it: the error that ended its turn after `tries` requests,
+ * or with none its process ended. `left`, for any session but a coordinator: how far it was, in the window's words.
+ * `cut`: a turn of it ran when it stopped.
+ */
+export type StartedAgain = { at: number; error?: string; tries?: number; left?: string; cut?: true };
 /** What a feed main reads shows now, for the session host's `ask`. */
 export type FeedMsg = { type: "feed"; ask: number; value: Record<string, unknown> };
 /** Main's answer to a coordinator's `ask`: what the tool returns, or why main refused it, which the model reads. */
@@ -236,6 +250,11 @@ function spentOf(usd: unknown, tokens: unknown): HostMsg | null {
 
 function sentOf(text: unknown): HostMsg | null {
   return typeof text === "string" ? { type: "sent", text } : null;
+}
+
+function failedOf({ error, tries, gone }: Record<string, unknown>): HostMsg | null {
+  const whole = typeof error === "string" && typeof tries === "number" && typeof gone === "boolean";
+  return whole ? { type: "failed", error, tries, gone } : null;
 }
 
 function namedOf(type: "session" | "told", id: unknown): HostMsg | null {
@@ -422,6 +441,7 @@ const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
 /** The messages of one type each, by that type. */
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
   ["sent", (m) => sentOf(m.text)],
+  ["failed", failedOf],
   ["spent", (m) => spentOf(m.usd, m.tokens)],
   ["trust", trustOf],
   ["asked", askedOf],
@@ -528,16 +548,37 @@ export function contextMsgOf(data: unknown): ContextMsg | null {
   return type === "context" && typeof id === "string" && typeof text === "string" ? { type, id, text } : null;
 }
 
+function wakeOf(data: unknown): Pick<SaidBy, "wake"> | null {
+  if (data === undefined) return {};
+  if (typeof data !== "object" || data === null) return null;
+  const { at, headline, more } = data as Record<string, unknown>;
+  const whole = typeof at === "number" && typeof headline === "string" && typeof more === "number";
+  return whole ? { wake: { at, headline, more } } : null;
+}
+
+function againOf(data: unknown): Pick<SaidBy, "again"> | null {
+  if (data === undefined) return {};
+  if (typeof data !== "object" || data === null) return null;
+  const { at, error, tries, left, cut } = data as Record<string, unknown>;
+  if (typeof at !== "number") return null;
+  return {
+    again: {
+      at,
+      ...(typeof error === "string" ? { error } : {}),
+      ...(typeof tries === "number" ? { tries } : {}),
+      ...(typeof left === "string" ? { left } : {}),
+      ...(cut === true ? { cut } : {}),
+    },
+  };
+}
+
 /** Who wrote a message, from main or from the file that keeps it; null for anything else. */
 export function saidByOf(data: unknown): SaidBy | null {
   if (typeof data !== "object" || data === null) return null;
-  const { who, label, wake } = data as Record<string, unknown>;
+  const { who, label, ...more } = data as Record<string, unknown>;
   if ((who !== "coordinator" && who !== "moonvane") || typeof label !== "string") return null;
-  if (wake === undefined) return { who, label };
-  if (typeof wake !== "object" || wake === null) return null;
-  const { at, headline, more } = wake as Record<string, unknown>;
-  const whole = typeof at === "number" && typeof headline === "string" && typeof more === "number";
-  return whole ? { who, label, wake: { at, headline, more } } : null;
+  const [wake, again] = [wakeOf(more.wake), againOf(more.again)];
+  return wake && again ? { who, label, ...wake, ...again } : null;
 }
 
 /** What main says to a session, checked where it enters the host; null for anything else. */
@@ -671,7 +712,8 @@ export const TURN_FLAG = "mvTurn";
  * A turn's times, in ms since the epoch. `endedAt` and `end` are missing while it runs. When Claude Code goes on by
  * itself after the end (a background task finished), `startedAt` moves, so the idle time between never counts.
  * `error` is the text of what broke the turn, which may be empty. It is missing when the session broke, not the turn:
- * Claude Code is gone, or the token was refused. `answered`: Claude finished an answer in it, whatever came after.
+ * Claude Code is gone, or the token was refused. `tries`: how often Claude Code sent the request that broke it, when
+ * that was more than once. `answered`: Claude finished an answer in it, whatever came after.
  * `stored`: it was read from a stored session, so what happened to the files since isn't known.
  */
 export type TurnInfo = {
@@ -679,6 +721,7 @@ export type TurnInfo = {
   endedAt?: number;
   end?: TurnEnd;
   error?: string;
+  tries?: number;
   answered?: true;
   stored?: true;
 };

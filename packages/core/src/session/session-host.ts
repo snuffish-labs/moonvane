@@ -380,6 +380,7 @@ function createSessionAgent(
       }),
       onChunk: whileCurrent((chunk) => hub.onAgentChunk(chunk)),
       onAnswered: whileCurrent(() => hub.onAnswered()),
+      onFailed: whileCurrent((error, tries) => hub.onFailed(error, tries)),
       onSessionId: whileCurrent(keepId),
       onAuthFailed: whileCurrent((err) => {
         hub.setAuth("failed", err.message);
@@ -559,7 +560,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
       agent.close();
       agent = null;
     }
-    hub.onAgentExit();
+    hub.onAgentExit(undefined, true);
     opts.onExit(exitCode);
     resolveDone();
   };

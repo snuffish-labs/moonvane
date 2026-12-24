@@ -208,6 +208,11 @@ export function ChatLog(props: ChatLogProps) {
 
   // The newest turn once none runs.
   const settled = busy ? undefined : newest;
+  /** The session stopped after an older turn, and you started it again before the next. */
+  const againAfter = (t: Turn) => {
+    const next = turns[turns.indexOf(t) + 1]?.user;
+    return next ? saidBy(next)?.again : undefined;
+  };
   /** How the turn goes, under your words. */
   const state = (t: Turn) => (
     <>
@@ -234,7 +239,13 @@ export function ChatLog(props: ChatLogProps) {
           {(isRunning || claudes.length > 0 || endedEarly(t)) && <h3 className="kd-sr-only">Claude</h3>}
           {isRunning && <Now messages={messages} results={results} />}
           {result && <ResultLine source={result.source} />}
-          <EndedEarly turn={t} results={results} newest={t === newest} onRewind={props.onRewind} />
+          <EndedEarly
+            turn={t}
+            results={results}
+            newest={t === newest}
+            again={againAfter(t)}
+            onRewind={props.onRewind}
+          />
           {claudes.length > 0 && (
             <ClaudeTurn
               messages={claudes}
@@ -271,6 +282,7 @@ export function ChatLog(props: ChatLogProps) {
                 <FoldRow
                   turn={t}
                   surface={surfaces.get(t.user.id)}
+                  again={againAfter(t)}
                   open={stands}
                   today={today}
                   onToggle={folding.toggle}

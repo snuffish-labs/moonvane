@@ -95,6 +95,14 @@ describe("protocol edge parsers", () => {
     }
   });
 
+  it("parses what broke a turn or Claude Code", () => {
+    const failed = { type: "failed", error: "API Error: 529", tries: 3, gone: false };
+    expect(hostMsgOf({ ...failed, extra: 1 })).toEqual(failed);
+    for (const bad of [{ error: null }, { tries: "3" }, { gone: undefined }]) {
+      expect(hostMsgOf({ ...failed, ...bad })).toBeNull();
+    }
+  });
+
   it("parses a coordinator's ask and main's answer to it", () => {
     const ask = { type: "coordinate", ask: 1, call: { tool: "read_session", id: "2" } };
     expect(hostMsgOf({ ...ask, extra: 1 })).toEqual(ask);
@@ -138,12 +146,20 @@ describe("protocol edge parsers", () => {
     const wake = { at: 1, headline: "#4220 ended a turn", more: 2 };
     const waking = { ...say, by: { who: "moonvane", label: "wake", wake } };
     expect(sayMsgOf(waking)).toEqual(waking);
+    const again = { at: 2, error: "API Error: 529", tries: 3, left: "14 turns in", cut: true };
+    for (const by of [
+      { ...waking.by, again },
+      { who: "moonvane", label: "restart", again: { at: 2 } },
+    ]) {
+      expect(sayMsgOf({ ...say, by })).toEqual({ ...say, by });
+    }
     for (const bad of [
       null,
       ...[null, "08:58", { ...wake, at: "08:58" }, { ...wake, more: undefined }].map((w) => ({
         ...waking,
         by: { ...waking.by, wake: w },
       })),
+      { ...say, by: { ...waking.by, again: { error: "API Error: 529" } } },
       { ...say, text: 1 },
       { type: "say", text: "Hi" },
       { ...say, by: { who: "you", label: "brief" } },
