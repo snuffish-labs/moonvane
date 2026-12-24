@@ -13,13 +13,22 @@ import {
   sourcesOf,
   validateSurface,
 } from "@moonvane/dsl";
-import { type KeyboardEvent, type ReactNode, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "../../ui/components/Button.js";
 import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
 import { QuestionCount } from "./Questions.js";
 import { Diagnostics, Loading } from "./States.js";
-import { CommentEditorBar, PinEditorBar, SurfaceFooter, SurfaceHeader } from "./SurfaceToolbar.js";
+import { SurfaceFooter, SurfaceTop } from "./SurfaceToolbar.js";
 import {
   buildSurfaceReply,
   type DiffSummary,
@@ -64,6 +73,8 @@ export type SurfaceRendererProps = {
   meta?: ReactNode;
   /** The stage's own buttons, last in the header. */
   tools?: ReactNode;
+  /** Stands at the surface's end, inside it, so a header that stays in view stays over it too. */
+  after?: ReactNode;
 };
 
 type ResolvedSurface = {
@@ -385,6 +396,7 @@ export function SurfaceRenderer({
   drafts,
   meta,
   tools,
+  after,
 }: SurfaceRendererProps) {
   const deferredDsl = useDeferredValue(dsl);
   const effectiveDsl = streaming ? deferredDsl : dsl;
@@ -493,9 +505,11 @@ export function SurfaceRenderer({
     [summary, readOnly, state, acceptRecommended],
   );
 
+  const afterRef = useRef<HTMLDivElement>(null);
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLElement>) => {
-      if (!summary || readOnly) return;
+      // What stands after the surface has its own keys: ⌘↵ in a template's name doesn't send the surface.
+      if (!summary || readOnly || afterRef.current?.contains(e.target as Node)) return;
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
         e.preventDefault();
         sendReply();
@@ -544,7 +558,7 @@ export function SurfaceRenderer({
       aria-label={summary.title}
       onKeyDown={handleKeyDown}
     >
-      <SurfaceHeader
+      <SurfaceTop
         summary={summary}
         state={state}
         hasFrames={flags.hasFrames}
@@ -552,6 +566,7 @@ export function SurfaceRenderer({
         hasPrevious={previousSurface !== null}
         streaming={streaming && resolved.incomplete}
         readOnly={readOnly}
+        takesNotes={!effectiveReadOnly}
         asks={<QuestionCount ctx={ctx} />}
         meta={meta}
         tools={tools}
@@ -568,13 +583,7 @@ export function SurfaceRenderer({
       {!streaming && resolved.diagnostics.length > 0 && (
         <Diagnostics title="This surface has mistakes." of={resolved.diagnostics} />
       )}
-      {!effectiveReadOnly && (
-        <>
-          <DetachedDrafts state={state} />
-          <CommentEditorBar state={state} />
-          <PinEditorBar state={state} />
-        </>
-      )}
+      {!effectiveReadOnly && <DetachedDrafts state={state} />}
       <div className="kd-surf-body">
         {shown.surface.children.map((child, idx) => (
           <NodeView key={child.id ?? `${child.kind}-${idx}`} node={child} ctx={ctx} />
@@ -588,6 +597,9 @@ export function SurfaceRenderer({
           onSend={() => sendReply()}
         />
       )}
+      <div ref={afterRef} className="kd-surf-after">
+        {after}
+      </div>
     </section>
   );
 }

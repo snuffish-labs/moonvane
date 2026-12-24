@@ -26,6 +26,7 @@ import { move } from "../pulls/motions.js";
 import { backToCode, goToTop, isSelecting, letGo, useCodeField, useCursor } from "./code-field.js";
 import { useMarked } from "./commented.js";
 import {
+  commentsByFile,
   type DraftComment,
   isBefore,
   isEnd,
@@ -43,7 +44,7 @@ import {
 } from "./comments.js";
 import { FileList } from "./FileList.js";
 import { type Gap, gapLines, gapsIn, gapsOf } from "./gaps.js";
-import { generatedLast, isGenerated } from "./generated.js";
+import { isGenerated } from "./generated.js";
 import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { useHoveredName } from "./hovered-name.js";
 import { BinaryDiff } from "./ImageDiff.js";
@@ -57,6 +58,7 @@ import { WithRuler } from "./Ruler.js";
 import { backToWriting, commentOnSelection, copyCode, selectFrom, selectionOn, usePickRange } from "./range.js";
 import { SelectionComment } from "./SelectionComment.js";
 import { splitRows } from "./split.js";
+import { inListOrder } from "./tree.js";
 import { marked, marksOf, runsOf } from "./word-diff.js";
 
 const SCOPES: { scope: ReviewScope; label: string }[] = [
@@ -147,7 +149,7 @@ type Loaded =
  * What Review was asked to show: This turn, what changed since you looked, what isn't committed, or one file among all
  * the session changed, or among all its `branch` changed since it left main.
  */
-export type ReviewAsk = "turn" | "looked" | "uncommitted" | { path: string; branch?: true };
+export type ReviewAsk = "turn" | "looked" | "uncommitted" | "branch" | { path: string; branch?: true };
 
 type ReviewProps = {
   sessionId: string;
@@ -213,6 +215,8 @@ export function ReviewView(props: ReviewProps) {
   // The next read was asked for: in the scope it shows, the view keeps its diffs meanwhile, and with them a comment
   // being written.
   const keepDiffs = useRef(false);
+  // The next read of the branch was asked for: work committed on main itself isn't in it, so then the session shows.
+  const orSession = useRef(false);
 
   // An ask switches the scope; drafts and viewed marks stay. But for This turn the diff reads again, since this view may
   // have stayed behind the session while Claude changed it.
@@ -223,6 +227,7 @@ export function ReviewView(props: ReviewProps) {
       setScope(typeof ask === "string" ? ask : ask.branch ? "branch" : "session");
       setRound((n) => n + 1);
       if (typeof ask !== "string") setGoTo(ask.path);
+      orSession.current = ask === "branch";
       keepDiffs.current = true;
     }
     onAskShown?.();
@@ -256,9 +261,15 @@ export function ReviewView(props: ReviewProps) {
     let current = true;
     const keep = keepDiffs.current;
     keepDiffs.current = false;
+    const elseSession = orSession.current && scope === "branch";
+    if (elseSession) orSession.current = false;
     setLoaded((was) => (keep && was.state === "ready" && was.scope === scope ? was : { state: "loading" }));
     diff(sessionId, scope).then(
-      (files) => current && setLoaded({ state: "ready", files, scope, round }),
+      (files) => {
+        if (!current) return;
+        if (elseSession && files.length === 0) setScope("session");
+        else setLoaded({ state: "ready", files, scope, round });
+      },
       (err: unknown) => current && setLoaded({ state: "error", message: errorText(err) }),
     );
     return () => {
@@ -293,8 +304,8 @@ export function ReviewView(props: ReviewProps) {
     );
   };
 
-  // In the file list's order: the generated files come last, so V and [ ] reach them after the rest.
-  const files = loaded.state === "ready" ? generatedLast(loaded.files) : [];
+  // In the file list's order, so V and [ ] go down it: folders before files, and the generated ones last.
+  const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
 
   const inView = useFileInView(files);
 
@@ -427,9 +438,11 @@ export function ReviewView(props: ReviewProps) {
           files={
             <FileList
               files={files}
+              here={inView.file?.path}
               isViewed={(f) => isViewed(viewed, f)}
               isChanged={(f) => isChanged(viewed, f)}
               onToggleViewed={toggle}
+              comments={commentsByFile(drafts)}
               onPick={pick}
               onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
               filter={filter}
@@ -440,7 +453,7 @@ export function ReviewView(props: ReviewProps) {
           rail={null}
           railShown={false}
         >
-          <div className="kd-review-main">
+          <div ref={inView.onShown} className="kd-review-main">
             <WithRuler file={inView.file} notes={drafts.map((d) => ({ ...d, kind: "draft" }))} whole={inView.whole}>
               <section
                 ref={diffs}

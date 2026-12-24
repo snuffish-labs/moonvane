@@ -174,6 +174,7 @@ const phasePlan = {
 const phaseDone = {
   phase: 2,
   name: "Payment service",
+  plan: null,
   file: "plan.md",
   ticked: true,
   tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },
@@ -310,6 +311,25 @@ const nextHello = {
     },
   ],
   usage: { ...phaseHello.usage, context: { tokens: 14_000, max: 1_000_000, percent: 1.4, autoCompact: 800_000 } },
+};
+
+/** The I-Plan board: phase 3 under way, the first two done and handed off, with the context a fifth full. */
+const underWay = {
+  ...phasePlan,
+  current: 3,
+  handoffs: [...phasePlan.handoffs, { number: 2, file: "/Users/me/work/shop-web/docs/2-to-3.md", tokens: 612_000 }],
+};
+const planHello = {
+  ...phaseHello,
+  messages: [
+    { id: "u1", role: "user", parts: [{ type: "text", content: "Do phase 3 of docs/plan.md: the checkout UI." }] },
+    {
+      id: "m1",
+      role: "assistant",
+      parts: [{ type: "text", content: "The address and payment steps are on one page. Next I add its tests." }],
+    },
+  ],
+  usage: { ...phaseHello.usage, context: { tokens: 197_000, max: 1_000_000, percent: 19.7, autoCompact: 800_000 } },
 };
 
 /** The I-Handoff board's handoff, as main writes it from phase 2. */
@@ -2004,6 +2024,20 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
+    board: "I-Plan",
+    keys: ["Meta+1"],
+    open: planShows,
+    data: {
+      past,
+      sessions: phaseSessions,
+      waiting: [],
+      inbox: { state: "signed-out" },
+      diffs: [],
+      said: { "1": [planHello] },
+      plans: { "1": underWay },
+    },
+  },
+  {
     board: "I-Handoff",
     keys: ["Meta+1", "Meta+Shift+h"],
     open: async (p) => {
@@ -2303,6 +2337,7 @@ const buildApproval: Card = {
 const receiptsDone: PhaseDone = {
   phase: 2,
   name: "Receipts",
+  plan: null,
   file: "docs/plan.md",
   ticked: true,
   tests: { command: "npm test", passed: true, count: 212, at: now - 60_000 },
@@ -2353,6 +2388,12 @@ describe("the chat's states beside their boards", () => {
       said: cartPhaseHello(now),
       phasesDone: { "1": receiptsDone },
       open: (p: Page) => p.getByRole("button", { name: /^Write the handoff/ }).waitFor(),
+    },
+    {
+      state: "plan-done",
+      said: cartPhaseHello(now),
+      phasesDone: { "1": { ...receiptsDone, plan: "Receipts by email" } },
+      open: (p: Page) => p.getByRole("button", { name: /^Review the changes/ }).waitFor(),
     },
     { state: "error", said: endedHello(now, "error"), open: (p: Page) => p.getByText("Ended with an error").waitFor() },
     { state: "stopped", said: endedHello(now, "stopped"), open: (p: Page) => p.getByText("You stopped it").waitFor() },
