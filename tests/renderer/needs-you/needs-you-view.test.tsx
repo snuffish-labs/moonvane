@@ -2,8 +2,9 @@
 
 import type { Discussion, ExplainedBuild, NewComment } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FeedbackView } from "../../../src/renderer/feedback/FeedbackView.js";
 import {
   type AskedInChat,
   type PastAsk,
@@ -383,7 +384,7 @@ describe("Needs you", () => {
   });
 
   // Issue 717: long titles wrapped inside fixed-height buttons, " (Recommended)" on the end, beside a second primary.
-  it("lists a surface's choices as rows, says which is recommended under its title, and picks on a click or 1–9", () => {
+  it("lists a surface's choices as rows, says which is recommended under its title, and picks on a click or 1–9, but not under a sheet", () => {
     const surface: Waiting = {
       sessionId: "5",
       since: NOW - 3 * 60_000,
@@ -414,6 +415,9 @@ describe("Needs you", () => {
       "Accept recommended⇧R",
     ]);
     fireEvent.click(pick);
+    const sheet = render(<div role="dialog" />);
+    fireEvent.keyDown(window, { key: "1" });
+    sheet.unmount();
     fireEvent.keyDown(window, { key: "2" });
     expect(answer.mock.calls).toEqual([
       [surface, { surfaceReply: quickSurfaceReply("pr", "b") }],
@@ -579,6 +583,64 @@ describe("the window's side of the outbox", () => {
   });
 });
 
+/** Opens Send feedback with something written in it, as `draw` puts it beside the view. */
+function feedbackOver(draw: (sheet: ReactElement) => void) {
+  // It stays open: the answer never comes.
+  const send = vi.fn(() => new Promise<never>(() => undefined));
+  const shot = "data:image/png;base64,c2hvdA==";
+  const more = { mac: true, view: "Needs you", folder: "~/feedback", repo: "snuffish-labs/moonvane" };
+  draw(<FeedbackView {...more} shot={shot} draw={() => shot} send={send} onSent={vi.fn()} onClose={vi.fn()} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "What happened?" }), { target: { value: "It is late" } });
+  /** The screenshot you draw on, where no key is text. */
+  const drawing = () => screen.getByRole("img", { name: /the window/i });
+  return { send, drawing };
+}
+
+it("leaves a question, and the queue around it, alone while Send feedback is open over them", () => {
+  const pages: Waiting = {
+    ...question,
+    card: {
+      id: "q",
+      kind: "question",
+      questions: [
+        {
+          question: "Which page first?",
+          header: "Page",
+          multiSelect: false,
+          options: [
+            { label: "Home", description: "" },
+            { label: "Cart", description: "" },
+          ],
+        },
+      ],
+    },
+  };
+  const answer = vi.fn();
+  const onOpen = vi.fn();
+  const rest = { sending: [], said: "", sessionName: name, undo: vi.fn(), open: "q", answer, onOpen };
+  const card = <NeedsYou {...rest} queue={[pages, { ...question, card: { ...question.card, id: "r" } }]} />;
+  const { rerender } = render(card);
+  fireEvent.keyDown(document.body, { key: "2" });
+  const { send, drawing } = feedbackOver((sheet) =>
+    rerender(
+      <>
+        {card}
+        {sheet}
+      </>,
+    ),
+  );
+  fireEvent.keyDown(drawing(), { key: "Enter", metaKey: true });
+  fireEvent.keyDown(drawing(), { key: "1" });
+  fireEvent.keyDown(drawing(), { key: "s" });
+  expect(send).toHaveBeenCalledOnce();
+  expect(answer).not.toHaveBeenCalled();
+  expect(onOpen).not.toHaveBeenCalled();
+  rerender(card);
+  fireEvent.keyDown(document.body, { key: "Enter", metaKey: true });
+  // Still Cart: 1 was the sheet's.
+  expect(answer).toHaveBeenCalledExactlyOnceWith(pages, { answers: { "Which page first?": "Cart" } });
+});
+
 /** The view, opening whichever card it is told to. */
 function Queue(props: {
   mentions?: Discussion[];
@@ -706,7 +768,12 @@ describe("failed builds on your branches (plan DO17)", () => {
   it("are fixed in a session with ⌘↵ or its button, but not from a log Claude may not read", () => {
     const onFix = vi.fn();
     const hidden = { ...build, id: 6 };
+    vi.setSystemTime(NOW);
     render(<Queue queue={[]} builds={[read, hidden]} onFix={onFix} />);
+    fireEvent.keyDown(window, { key: "Enter", metaKey: true });
+    // It just came: nobody has read it yet.
+    expect(onFix).not.toHaveBeenCalled();
+    vi.setSystemTime(NOW + 500);
     fireEvent.keyDown(window, { key: "Enter", metaKey: true });
     fireEvent.click(screen.getByRole("button", { name: /^Fix in a session/ }));
     expect(onFix.mock.calls).toEqual([
@@ -717,6 +784,31 @@ describe("failed builds on your branches (plan DO17)", () => {
     expect(screen.queryByRole("button", { name: /^Fix in a session/ })).toBeNull();
     fireEvent.keyDown(window, { key: "Enter", metaKey: true });
     expect(onFix).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it("leave the keys to Send feedback while it is open over them", () => {
+    vi.setSystemTime(NOW);
+    const onFix = vi.fn();
+    const card = <Queue queue={[]} builds={[read]} onFix={onFix} />;
+    const { rerender } = render(card);
+    const { send, drawing } = feedbackOver((sheet) =>
+      rerender(
+        <>
+          {card}
+          {sheet}
+        </>,
+      ),
+    );
+    vi.setSystemTime(NOW + 1000);
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "What happened?" }), { key: "Enter", metaKey: true });
+    fireEvent.keyDown(drawing(), { key: "Enter", metaKey: true });
+    expect(send).toHaveBeenCalled();
+    expect(onFix).not.toHaveBeenCalled();
+    rerender(card);
+    fireEvent.keyDown(window, { key: "Enter", metaKey: true });
+    expect(onFix).toHaveBeenCalledOnce();
+    vi.useRealTimers();
   });
 
   it.each<[string, Partial<ExplainedBuild>, RegExp]>([

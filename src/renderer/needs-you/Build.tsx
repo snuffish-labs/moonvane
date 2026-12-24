@@ -1,8 +1,8 @@
 import type { ExplainedBuild, FailedStep } from "@moonvane/azure-devops/protocol";
-import { useEffect } from "react";
 import { buildId } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { useAnswerKey } from "../chat/answer-key.js";
 import { modKey } from "../keys.js";
 import "./build.css";
 
@@ -78,16 +78,8 @@ export function BuildView(props: {
 }) {
   const { build, keys, mac, onFix, skip } = props;
   const step = fixable(build);
-  useEffect(() => {
-    if (!keys || !step) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || !(mac ? e.metaKey : e.ctrlKey) || e.defaultPrevented || e.repeat) return;
-      e.preventDefault();
-      onFix(build, step);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [build, step, keys, mac, onFix]);
+  const fix = () => step && onFix(build, step);
+  useAnswerKey(keys && step !== null, mac, fix);
   return (
     <>
       <h2 className="kd-needs-said-to-you">{buildWords(build)}</h2>
@@ -105,7 +97,7 @@ export function BuildView(props: {
             </Button>
           )}
           {step && (
-            <Button variant="primary" kbd={modKey(mac, "↵")} onClick={() => onFix(build, step)}>
+            <Button variant="primary" kbd={modKey(mac, "↵")} onClick={fix}>
               Fix in a session
             </Button>
           )}
