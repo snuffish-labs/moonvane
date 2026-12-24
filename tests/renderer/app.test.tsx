@@ -899,7 +899,7 @@ describe("a row's menu", () => {
   it("acts on its own session, not on the one shown", async () => {
     const start = vi.fn(async () => "a");
     const markDone = vi.fn(async () => undefined);
-    const archive = vi.fn(async () => undefined);
+    const archive = vi.fn(async () => null);
     await open({ sessions: two }, { start, markDone, archive });
     await pickFromRow("Session b", "Mark done");
     expect(markDone).toHaveBeenCalledWith("b", true);
@@ -912,7 +912,7 @@ describe("a row's menu", () => {
   });
 
   it("hands it to a terminal, and not one that has stopped", async () => {
-    const archive = vi.fn(async () => undefined);
+    const archive = vi.fn(async () => null);
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal("navigator", { userAgent: "Linux", clipboard: { writeText } });
     const w = await open({ sessions: two }, { archive });
@@ -923,7 +923,7 @@ describe("a row's menu", () => {
       "Copied. Paste it in a terminal to go on there. Session b is archived here; History (CtrlY) can reopen it.",
     );
     expect(writeText).toHaveBeenCalledWith(`cd '/work/b' && claude --resume ${sessionId}`);
-    expect(archive).toHaveBeenCalledExactlyOnceWith("b");
+    expect(archive).toHaveBeenCalledExactlyOnceWith("b", true);
     expect(front()).toBe("Session a");
     await w.list([info("a", { state: "stopped" }), info("b")]);
     await press("e", { ctrlKey: true, shiftKey: true });
@@ -931,7 +931,7 @@ describe("a row's menu", () => {
   });
 
   it("says when messages still wait, and archives it when asked again", async () => {
-    const archive = vi.fn(async () => undefined);
+    const archive = vi.fn(async () => null);
     const w = await open({ sessions: two }, { archive });
     await queueIn(w);
     await pickFromRow("Session a", "Archive");
@@ -942,7 +942,7 @@ describe("a row's menu", () => {
   });
 
   it("keeps the drafts on your ended pull request while its messages wait", async () => {
-    const archive = vi.fn(async () => undefined);
+    const archive = vi.fn(async () => null);
     const own = {
       organization: "contoso",
       repositoryId: "r",

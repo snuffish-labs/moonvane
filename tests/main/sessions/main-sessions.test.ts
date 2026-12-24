@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
@@ -126,6 +126,14 @@ function createHarness(
     },
   };
   const decided = { "0c0": [{ id: "d1", at: 1, session: "9f2c41d7", summary: "Told it.", word: "it is fine" }] };
+  const worktrees = {
+    remove: vi.fn(async (cwd: string, open: () => readonly string[]) => {
+      callOrder.push(`remove:${cwd}:${open().length}`);
+      return { branch: "lanes/4211" };
+    }),
+    bringBack: vi.fn(async (_cwd: string) => false),
+    removedOf: vi.fn(async (_cwd: string): Promise<string | null> => null),
+  };
   const workspaceStore = {
     list: vi.fn(() => []),
     move: vi.fn(),
@@ -247,6 +255,7 @@ function createHarness(
     sessions: sessions as unknown as Sessions,
     coordinators,
     words: { decided: () => decided },
+    worktrees,
     first: overrides.first === undefined ? "1" : overrides.first,
     workspaceStore,
     knownFolders,
@@ -329,6 +338,7 @@ function createHarness(
     searchHistory,
     historyPreview,
     surfaces,
+    worktrees,
     createdPorts,
     callOrder,
     invoke,
@@ -418,7 +428,23 @@ describe("serveSessions IPC handlers", () => {
     expect(() => h.invokeRaw("sessions:list", makeEvent("other"))).toThrow(/only for MoonVane's page/);
 
     await h.invoke("session:archive", "1");
-    expect(h.callOrder).toEqual(["flush:1", "archive:1"]);
+    expect(h.callOrder.slice(0, 2)).toEqual(["flush:1", "archive:1"]);
+  });
+
+  it("removes a session's worktree once it is archived, and leaves it to a conversation that goes on in a terminal", async () => {
+    const h = createHarness();
+    h.sessions.archive.mockImplementation(async (id) => {
+      h.callOrder.push(`archive:${id}`);
+      h.sessions.list.mockReturnValue([]);
+    });
+    const listed = h.sessions.list();
+    expect(await h.invoke("session:archive", "1", true)).toBeNull();
+    expect(h.worktrees.remove).not.toHaveBeenCalled();
+    h.sessions.list.mockReturnValue(listed);
+    h.callOrder.length = 0;
+    expect(await h.invoke("session:archive", "1")).toEqual({ branch: "lanes/4211" });
+    // Its own folder is off the list by then, so only another session's can keep it.
+    expect(h.callOrder).toEqual(["flush:1", "archive:1", `remove:${listed[0]?.cwd}:0`]);
   });
 
   it("enforces KnownFolders on session:start and hands picked/dropped/recent/history folders safely", async () => {
@@ -727,6 +753,61 @@ describe("serveSessions History channels", () => {
     expect(h.sessions[method]).toHaveBeenCalledWith(h.repoB, PAST);
   });
 
+  it("puts a past session's worktree back for a new session or a question in it, and a template in its repository", async () => {
+    const h = createHarness();
+    await h.invoke("history:list");
+    const away = () => {
+      rmSync(h.repoB, { recursive: true, force: true });
+      h.worktrees.bringBack.mockClear();
+      h.worktrees.bringBack.mockImplementationOnce(async (cwd) => {
+        mkdirSync(cwd);
+        return true;
+      });
+    };
+    away();
+    await h.invoke("session:start", { cwd: h.repoB });
+    expect(h.sessions.start).toHaveBeenCalledOnce();
+    expect(h.worktrees.remove).not.toHaveBeenCalled();
+    away();
+    // Once it is answered nobody is in there.
+    h.plans.askPhase.mockRejectedValueOnce(new Error("no answer"));
+    await expect(h.invoke("handoff:ask", PAST, "Why?")).rejects.toThrow("no answer");
+    expect(h.worktrees.remove).toHaveBeenCalledExactlyOnceWith(h.repoB, expect.any(Function));
+    expect(h.worktrees.bringBack).toHaveBeenCalledExactlyOnceWith(h.repoB);
+    expect(h.plans.askPhase).toHaveBeenCalledWith(PAST, "Why?");
+    await h.invoke("handoff:ask", PAST, "Why?");
+    expect(h.worktrees.remove).toHaveBeenCalledOnce();
+    h.worktrees.removedOf.mockResolvedValueOnce(h.repoA);
+    const saved = await h.invoke("surface:save-template", h.repoB, 'surface "s" title="Cache" { text "Hi" }');
+    expect(existsSync(join(h.repoA, String(saved)))).toBe(true);
+  });
+
+  it("lists a session whose worktree is gone under its repository, and the rest when one can't be told", async () => {
+    const h = createHarness();
+    h.worktrees.removedOf.mockResolvedValueOnce("/code/shop-web").mockRejectedValueOnce(new Error("bad file"));
+    expect(await h.invoke("history:list")).toMatchObject([{ repository: "/code/shop-web" }]);
+    expect(await h.invoke("history:list")).toMatchObject([{ repository: h.repoB }]);
+    await h.invoke("history:bring-back", PAST);
+    expect(h.worktrees.bringBack).toHaveBeenCalledWith(h.repoB);
+  });
+
+  it.each([
+    ["history:reopen", "reopen"],
+    ["history:continue", "continueFrom"],
+  ] as const)("%s puts back a worktree that archiving removed, or says why it can't", async (channel, method) => {
+    const h = createHarness();
+    rmSync(h.repoB, { recursive: true });
+    h.worktrees.bringBack.mockRejectedValueOnce(new Error("its branch lanes/4211 is gone since"));
+    await expect(h.invoke(channel, PAST)).rejects.toThrow(/its branch lanes\/4211 is gone since/);
+    expect(h.sessions[method]).not.toHaveBeenCalled();
+    h.worktrees.bringBack.mockImplementationOnce(async (cwd) => {
+      mkdirSync(cwd);
+      return true;
+    });
+    await h.invoke(channel, PAST);
+    expect(h.sessions[method]).toHaveBeenCalledWith(h.repoB, PAST);
+  });
+
   it.each([
     ["history:reopen", "reopen"],
     ["history:continue", "continueFrom"],
@@ -781,10 +862,10 @@ describe("serveSessions History channels", () => {
   it("saves a surface to the kit of a folder main handed out, and of no other", async () => {
     const h = createHarness();
     const dsl = 'surface "s" title="Cache" { text "Hi" }';
-    expect(() => h.invoke("surface:save-template", h.repoB, dsl)).toThrow(/isn't a folder you picked/);
+    await expect(h.invoke("surface:save-template", h.repoB, dsl)).rejects.toThrow(/isn't a folder you picked/);
     await h.invoke("history:list");
-    expect(() => h.invoke("surface:save-template", h.repoB, 7)).toThrow(/must be a string/);
-    expect(h.invoke("surface:save-template", h.repoB, dsl)).toBe(".moonvane/surfaces/cache.kdl");
+    await expect(h.invoke("surface:save-template", h.repoB, 7)).rejects.toThrow(/must be a string/);
+    expect(await h.invoke("surface:save-template", h.repoB, dsl)).toBe(".moonvane/surfaces/cache.kdl");
     expect(readFileSync(join(h.repoB, ".moonvane/surfaces/cache.kdl"), "utf8")).toBe(dsl);
   });
 

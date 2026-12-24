@@ -25,8 +25,8 @@ const session: SessionInfo = {
 const FILE = "/work/shop/docs/handoffs/rewrite/1-to-2.md";
 
 /** The part of the preload's bridge these call. */
-function fakeBridge(fails?: unknown) {
-  const call = () => vi.fn(async () => (fails === undefined ? undefined : Promise.reject(fails)));
+function fakeBridge(fails?: unknown, result: unknown = null) {
+  const call = () => vi.fn(async () => (fails === undefined ? result : Promise.reject(fails)));
   const bridge = { archive: call(), markDone: call(), plan: { stop: call() } };
   vi.stubGlobal("moonvane", bridge);
   return bridge;
@@ -186,6 +186,21 @@ describe("markDone and archive", () => {
     await vi.waitFor(() => expect(notice).toHaveBeenCalledWith("Archived Payments. History (CtrlY) can reopen it."));
   });
 
+  it.each([
+    [{ branch: "lanes/4211" }, "Its worktree is removed; its branch lanes/4211 stays."],
+    [
+      { stays: "2 files not committed, 1 commit not pushed" },
+      "Its worktree stays: 2 files not committed, 1 commit not pushed.",
+    ],
+  ])("says what became of an archived session's worktree: %o", async (end, words) => {
+    fakeBridge(undefined, end);
+    const notice = vi.fn();
+    archive(session, notice);
+    await vi.waitFor(() =>
+      expect(notice).toHaveBeenCalledWith(`Archived Payments. ${words} History (CtrlY) can reopen it.`),
+    );
+  });
+
   it("says which session couldn't be archived, and why, also when the reason isn't an Error", async () => {
     fakeBridge("busy");
     const notice = vi.fn();
@@ -225,7 +240,8 @@ describe("backToCli", () => {
     const notice = vi.fn();
     await backToCli(session, { conversation: CONVERSATION, queued: [] }, notice);
     expect(writeText).toHaveBeenCalledWith(`cd '/work/shop' && claude --resume ${CONVERSATION}`);
-    expect(archive).toHaveBeenCalledWith("1");
+    // The command goes to the session's folder, so that has to stay.
+    expect(archive).toHaveBeenCalledWith("1", true);
     expect(notice).toHaveBeenCalledExactlyOnceWith(
       "Copied. Paste it in a terminal to go on there. Payments is archived here; History (⌘Y) can reopen it.",
     );

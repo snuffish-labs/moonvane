@@ -184,6 +184,13 @@ one whose host failed gets its brief when it is restarted, or on the next launch
 `read_session` say `startedByYou` from it, and each start passes `--started-by-coordinator`, with which the host adds a
 paragraph to the system prompt: a coordinator may write to the session, and isn't the person it works for.
 
+**An archived session's worktree.** `session:archive` ends the session, then `Worktrees.remove` removes the folder with
+`git worktree remove` if MoonVane made it and nothing keeps it
+([decision 0091](decisions/0091-an-archived-sessions-worktree-goes.md)). `src/main/coordinator/keeps.ts` looks for what does:
+work that isn't committed or pushed, ignored files that are only there, files git was told not to look at, and programs that run in it, from `/proc` or
+`lsof`. The window says the answer in the status bar. A removed worktree leaves `.<branch>.json` beside it, which `Worktrees.bringBack` checks it out
+from again before anything in History goes on in it. Both wait their turn behind the worktrees that are being made.
+
 With that flag the host also gives the session a tool, `report({ done, left, learned })`, beside `work_done`
 (`reportTool` in core's `coordinator.ts`); no other session has it. It runs without a card, as it only tells. A `done`
 that says nothing is refused, and so is a subagent's call. The host posts `report`, which main parses with `reportOf` and hands to `Wakes`. A report
@@ -752,7 +759,8 @@ over the transcripts and what their surfaces show (core's `searchHistory`) once 
 as plain text, so the window never gets a whole conversation. Plans lists the runs in `plans.json` with each phase's
 session, context tokens and handoff.
 
-Reopen sends only a Claude Code session id. Main takes the folder from Claude Code's own history, checks it exists,
+Reopen sends only a Claude Code session id. Main takes the folder from Claude Code's own history, puts it back when it is a
+worktree that archiving removed, checks it exists,
 and resumes the session, or shows the one already resuming it. Continue in a new session starts a new one with
 `--fork <id>`, so the old conversation stays as it was. Archive hides a session in MoonVane (`archivedSessions` in
 `settings.json`) and leaves Claude Code's transcript alone. Sessions other tools ran in folders of their own, such as

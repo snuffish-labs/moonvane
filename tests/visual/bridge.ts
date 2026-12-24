@@ -240,7 +240,10 @@ export function installBridge(data: BridgeData): void {
     stop: refused,
     restart: refused,
     rename: refused,
-    archive: async (id) => void (window as unknown as { archived: string[] }).archived.push(id),
+    archive: async (id) => {
+      (window as unknown as { archived: string[] }).archived.push(id);
+      return null;
+    },
     markDone: refused,
     seePush: async (id) => void (window as unknown as { seen: string[] }).seen.push(id),
     look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
@@ -332,6 +335,7 @@ export function installBridge(data: BridgeData): void {
         data.preview ?? { first: "The export button does nothing on Safari. Can you look?", recent: [] },
       reopen: refused,
       continueFrom: refused,
+      bringBack: async () => undefined,
       plans: async () => data.pastPlans ?? [],
     },
     review: {
