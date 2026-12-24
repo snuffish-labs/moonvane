@@ -9,6 +9,7 @@ import {
   type AskedInChat,
   askedEntry,
   buildEntry,
+  cloudEntries,
   commentEntries,
   decidedEntry,
   type Entry,
@@ -78,6 +79,7 @@ function NeedsYou({
       onFix={() => undefined}
       onNotNow={() => undefined}
       onOpenComment={() => undefined}
+      onOpenCloud={() => undefined}
       earlier={[]}
       onReopen={() => undefined}
       {...props}
@@ -595,11 +597,73 @@ function Queue(props: {
   onNotNow?: (d: Discussion) => void;
   go?: Go;
   onOpenComment?: (c: NewComment) => void;
+  onOpenCloud?: (id: string) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const rest = { sending: [], said: "", sessionName: name, answer: vi.fn(), undo: vi.fn() };
   return <NeedsYou {...rest} {...props} open={open} onOpen={setOpen} />;
 }
+
+describe("a cloud session that asks you (plan CL7)", () => {
+  const said = {
+    what: "asks" as const,
+    text: "Should the export include archived reports?\n\nThey are 40% of the rows, and the PDF export leaves them out.",
+    at: NOW - 6 * 60_000,
+  };
+  const asks = cloudEntries([
+    {
+      ...{ id: "cloud-csv", name: "CSV export for reports", task: "Add a CSV export.", openedAt: NOW - 3_600_000 },
+      ...{ repository: "acme/shop-web", folder: "/work/shop-web", branch: "claude/csv-export", from: "main" },
+      pushed: {
+        ...{ sha: "3f9c2a1", subject: "Add the CSV writer", at: NOW - 600_000 },
+        ahead: { commits: 2, added: 111, removed: 9 },
+      },
+      pull: { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said },
+    },
+  ]);
+
+  it("is a card after the sessions' cards, with Claude's comment and where it comes from", async () => {
+    const onOpenCloud = vi.fn();
+    const go = vi.fn();
+    render(<Queue queue={[question, ...asks]} onOpenCloud={onOpenCloud} go={go} />);
+    expect(
+      screen.getByRole("button", { name: /Cloud.*Should the export include archived reports\?.*6m/ }),
+    ).toBeTruthy();
+    fireEvent.keyDown(window, { key: "j" });
+    expect(screen.getByText("Cloud · CSV export for reports")).toBeTruthy();
+    // The card's body loads when the first one opens.
+    expect(await screen.findByRole("heading", { name: "Should the export include archived reports?" })).toBeTruthy();
+    expect(screen.getByText("They are 40% of the rows, and the PDF export leaves them out.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Claude’s comment on draft pull request 482 · acme/shop-web @ claude/csv-export · 2 commits pushed",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("You answer on claude.ai.")).toBeTruthy();
+    expect(screen.getByText("open on claude.ai")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onOpenCloud).toHaveBeenCalledExactlyOnceWith("cloud-csv");
+    expect(go).not.toHaveBeenCalled();
+    // Skip goes on to the next card, here around to the question.
+    fireEvent.keyDown(window, { key: "s" });
+    expect(screen.queryByText("You answer on claude.ai.")).toBeNull();
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.click(await screen.findByRole("button", { name: /^Open on claude\.ai/ }));
+    expect(onOpenCloud).toHaveBeenCalledTimes(2);
+  });
+
+  it("is what the Cloud chip shows, and something that needs you with no card", async () => {
+    render(<Queue queue={[question, ...asks]} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Cloud 1" }));
+    expect(screen.queryByText("Which page first?")).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Should the export include archived reports?" })).toBeTruthy();
+    // Alone it has nothing to skip to.
+    expect(screen.queryByRole("button", { name: /^Skip/ })).toBeNull();
+    cleanup();
+    render(<Queue queue={asks} />);
+    expect(screen.queryByText(/Nothing needs you/)).toBeNull();
+  });
+});
 
 describe("mentions on work items (plan DO8)", () => {
   const mention = (id: number, text: string): Discussion => ({
@@ -797,7 +861,7 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     const row = within(pulls).getByRole("button", { name: /^Comment.*Jonas B\.: Chrome, at 1280px\./ });
     expect(row.textContent).toContain("!1507 AdminTable.tsx:48 · 5m");
     const counts = [...document.querySelectorAll(".kd-needs-chip .kd-needs-count")].map((c) => c.textContent);
-    expect(counts).toEqual(["2", "1", "0", "0", "1"]);
+    expect(counts).toEqual(["2", "1", "0", "0", "1", "0"]);
     fireEvent.keyDown(window, { key: "j" });
     within(pulls).getByText("Jonas B. on Retry status");
     fireEvent.keyDown(window, { key: "Enter" });
@@ -817,7 +881,7 @@ describe("new comments on your own pull requests (plan M6, YP8)", () => {
     expect(row?.textContent).toBe("Comments3 new from Jonas B. and Mira K.!1507 Retry status · 5m");
     expect(alone?.textContent).toContain("!1510 AdminTable.tsx:48 · 5m");
     const counts = [...document.querySelectorAll(".kd-needs-chip .kd-needs-count")].map((c) => c.textContent);
-    expect(counts).toEqual(["3", "1", "0", "0", "2"]);
+    expect(counts).toEqual(["3", "1", "0", "0", "2", "0"]);
     fireEvent.keyDown(window, { key: "j" });
     expect(pulls.querySelector(".kd-needs-card-head")?.textContent).toBe("Comments · !1507 Retry status5m");
     within(pulls).getByRole("heading", { name: "3 new comments from Jonas B. and Mira K." });
@@ -1061,7 +1125,7 @@ describe("what coordinators decided without you", () => {
     open([]);
     expect(screen.getByText("Nothing needs you.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^New session/ })).toBeNull();
-    expect([...document.querySelectorAll(".kd-needs-count")].map((n) => n.textContent)).toEqual(Array(5).fill("0"));
+    expect([...document.querySelectorAll(".kd-needs-count")].map((n) => n.textContent)).toEqual(Array(6).fill("0"));
   });
 
   it("stays under every chip, since it is of no chip's kind", () => {

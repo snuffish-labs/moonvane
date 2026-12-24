@@ -949,6 +949,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         onFix={() => undefined}
         onNotNow={() => undefined}
         onOpenComment={() => undefined}
+        onOpenCloud={() => undefined}
         earlier={[]}
         onReopen={() => undefined}
         queue={[

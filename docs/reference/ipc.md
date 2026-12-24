@@ -58,9 +58,15 @@ sending to the page, which listens with `on`.
 | `folders:read` | ask | `folderAt(cwd)` | What home shows of a folder before a session runs there, as `session:folder` answers, the folder its repository's coordinator works in when it has one, and what it says of a new worktree: `brings` (what git ignores there that `.worktreeinclude` names, so a copy goes along), `misses` (what git ignores there and the worktree wouldn't have) or `cant` (why there can't be one), `always` (the project's setting) and `beside` (the open sessions in the same checkout). It also says whether Run in cloud can start from it. Refuses a folder that wasn't picked, dropped or worked in. |
 | `cloud:open` | ask | `cloud.start(cwd, task)` | Run in cloud: saves a row for the task, then opens claude.ai in the browser with the task, its brief and the folder's repository on GitHub filled in. Answers with the row's id. Main reads the repository itself, and refuses a folder that wasn't picked, dropped or worked in, or whose origin isn't on GitHub; where the browser doesn't open, no row is left. |
 | `cloud:list` | ask | `cloud.on(fn)` | The saved cloud sessions, newest first, once, as `fn` subscribes ([decision 1546](../decisions/1546-cloud-sessions-show-their-state-from-github.md)). |
-| `cloud:changed` | push | `cloud.on(fn)` | The cloud sessions again after each change. |
-| `cloud:show` | ask | `cloud.show(id)` | Opens claude.ai with the session's task filled in again, for a task that was never sent. |
+| `cloud:changed` | push | `cloud.on(fn)` | The cloud sessions again after each change and each read of GitHub. |
+| `cloud:show` | ask | `cloud.show(id)` | Opens claude.ai: with the session's task filled in again while nothing is pushed, for a task that was never sent, and on its list of sessions after that. |
 | `cloud:remove` | ask | `cloud.remove(id)` | Takes a cloud session's row away. The session on claude.ai and its branch stay. |
+| `cloud:check` | ask | `cloud.check()` | Reads GitHub for every cloud session now: what its branch has, with git in the folder it was opened from. Answers when all are read; a read that fails is on its row. |
+| `cloud:work` | ask | `cloud.work(id)` | The files, with their lines, and the commits a cloud session's branch has over the branch it started from, read from the folder's clone as the last read of GitHub left it. Null before the first push and where the start branch isn't known. |
+| `cloud:pull` | ask | `cloud.pull(id)` | Opens the cloud session's pull request on GitHub in the browser. Refuses before it has one, and an address that isn't on `github.com`. |
+| `cloud:diff` | ask | `cloud.diff(id)` | What Review shows of a cloud session: its branch against where it left the branch it started from, read from the folder's clone. Refuses before the first push and where the start branch isn't known. |
+| `cloud:lines` | ask | `cloud.lines(id, blob)` | A file's lines in the cloud session's repository by blob id, for the unchanged lines between hunks. |
+| `cloud:image` | ask | `cloud.image(id, blob)` | A changed picture's bytes in base64, by its blob id now or before. |
 | `folders:recent` | ask | `recentFolders()` | Folders Claude Code worked in, newest first. |
 | `folders:dropped` | tell | `pathOf(file)` | The folder the user dropped, as the preload hands the page its path, so main knows it. |
 | `setup:checks` | ask | `onSetupChecks(fn, onError)` | Home's setup checks, once. |

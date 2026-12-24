@@ -88,6 +88,18 @@ again** (R), or write a message: both start it again in the same conversation.
 The Review tab and handoffs read the folder with git. Run `git init` in the folder, or start the session in the
 repository's root.
 
+## A cloud session's row says gh is missing
+
+MoonVane reads a cloud session's pull request with GitHub's CLI. Without it the row stops at **Pushed**, and can't say
+when Claude asks you something or is done.
+
+1. Open the row. The band at the top has the CLI's own words.
+2. For `gh is missing`, install the CLI from [cli.github.com](https://cli.github.com). For `gh isn't signed in`, run
+   `gh auth login` in a terminal.
+3. Press **Check again**.
+
+`gh failed` means the CLI ran and GitHub didn't answer it. The band says why, and MoonVane tries again every minute.
+
 ## A view couldn't be shown
 
 A fault in MoonVane stopped that view from being drawn. The sidebar, your sessions and the other views go on.

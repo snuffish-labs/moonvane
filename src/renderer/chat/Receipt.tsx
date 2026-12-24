@@ -38,7 +38,7 @@ function Word({ status, children }: { status?: ToolStatus; children: string }) {
   );
 }
 
-function LineCounts({ lines }: { lines: Lines }) {
+export function LineCounts({ lines }: { lines: Lines }) {
   return (
     <span className="kd-receipt-lines">
       {(lines.added > 0 || lines.removed === 0) && <span data-status="done">+{lines.added}</span>}

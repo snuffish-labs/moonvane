@@ -1681,16 +1681,16 @@ on it is one lane, in order.
 - ✓ **CL4.** The cloud row, saved before claude.ai opens, board `CL-rows`
   ([#1553](https://github.com/snuffish-labs/moonvane/issues/1553)).
 
-- **CL5.** The row follows its branch: Pushed, and since when
+- ✓ **CL5.** The row follows its branch: Pushed, and since when
   ([#1554](https://github.com/snuffish-labs/moonvane/issues/1554)).
 
-- **CL6.** Asks you and Done from the pull request, through `gh`, board `CL-no-gh`
+- ✓ **CL6.** Asks you and Done from the pull request, through `gh`, board `CL-no-gh`
   ([#1555](https://github.com/snuffish-labs/moonvane/issues/1555)).
 
-- **CL7.** A cloud session that asks you is a card in Needs you, board `CL-asks`
+- ✓ **CL7.** A cloud session that asks you is a card in Needs you, board `CL-asks`
   ([#1556](https://github.com/snuffish-labs/moonvane/issues/1556)).
 
-- **CL8.** The open cloud session, and Review of its branch, boards `CL-open` and `CL-done`
+- ✓ **CL8.** The open cloud session, and Review of its branch, boards `CL-open` and `CL-done`
   ([#1557](https://github.com/snuffish-labs/moonvane/issues/1557)).
 
 - **CL9.** Bring home: a worktree on the branch and a local session in it

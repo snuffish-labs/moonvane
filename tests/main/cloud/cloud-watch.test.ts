@@ -1,0 +1,309 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { CloudSession, Seen } from "../../../src/main/cloud/cloud-sessions.js";
+import {
+  CLOUD_WATCH_MS,
+  CloudWatch,
+  GITHUB_WAIT_MS,
+  readDiff,
+  readGitHub,
+  readPushed,
+  readWork,
+} from "../../../src/main/cloud/cloud-watch.js";
+
+let root: string;
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "moonvane-cloud-watch-")));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  rmSync(root, { recursive: true, force: true });
+});
+
+const BRANCH = "claude/csv-export";
+const identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"];
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-C", cwd, ...identity, ...args], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+
+/** A commit in `cwd` made at `at`, in seconds, which changes one file. */
+function commit(cwd: string, subject: string, at: number) {
+  writeFileSync(join(cwd, "a.txt"), `${subject}\n`);
+  git(cwd, "add", ".");
+  const date = `@${at} +0000`;
+  execFileSync("git", ["-C", cwd, ...identity, "commit", "-q", "-m", subject], {
+    env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+  });
+}
+
+/**
+ * A repository as GitHub has it, the folder on this computer that was cloned from it, and the clone claude.ai works
+ * in, which pushes.
+ */
+function repositories() {
+  const origin = join(root, "origin.git");
+  const work = join(root, "work");
+  const cloud = join(root, "cloud");
+  git(root, "init", "-q", "-b", "main", work);
+  commit(work, "First", 100);
+  git(root, "clone", "-q", "--bare", work, origin);
+  git(work, "remote", "add", "origin", origin);
+  git(work, "fetch", "-q", "origin");
+  git(root, "clone", "-q", origin, cloud);
+  const session = { folder: work, branch: BRANCH, from: "main", pushed: null };
+  return { origin, work, cloud, session };
+}
+
+describe("readPushed", () => {
+  it("has nothing before the first push", async () => {
+    expect(await readPushed(repositories().session)).toBeNull();
+  });
+
+  it("counts the commits GitHub's start branch lacks, and gives the newest one's first line and time", async () => {
+    const { cloud, work, session } = repositories();
+    // The start branch moved on GitHub since this folder fetched it, and the cloud started from there.
+    commit(cloud, "Someone else's work", 200);
+    git(cloud, "push", "-q", "origin", "main");
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "Add the CSV writer", 300);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    const first = await readPushed(session);
+    expect(first).toEqual({
+      sha: git(cloud, "rev-parse", "HEAD"),
+      subject: "Add the CSV writer",
+      at: 300_000,
+      // One line of a.txt replaced.
+      ahead: { commits: 1, added: 1, removed: 1 },
+    });
+    // The folder's own branch and files are as they were.
+    expect(git(work, "log", "-1", "--format=%s")).toBe("First");
+
+    commit(cloud, "Export the report list as CSV\n\nWith tests.", 400);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    const second = await readPushed({ ...session, pushed: first });
+    expect(second).toMatchObject({ subject: "Export the report list as CSV", at: 400_000, ahead: { commits: 2 } });
+    // Nothing new is the same news.
+    expect(await readPushed({ ...session, pushed: second })).toBe(second);
+  });
+
+  it("can't count where the folder didn't know the start branch", async () => {
+    const { cloud, session } = repositories();
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "Add the CSV writer", 300);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    expect(await readPushed({ ...session, from: null })).toMatchObject({
+      ahead: null,
+      subject: "Add the CSV writer",
+    });
+  });
+
+  it("keeps what the branch had once it is gone from GitHub", async () => {
+    const { cloud, session } = repositories();
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "Add the CSV writer", 300);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    const pushed = await readPushed(session);
+    git(cloud, "push", "-q", "origin", "--delete", BRANCH);
+    expect(await readPushed({ ...session, pushed })).toBe(pushed);
+  });
+
+  it("says why when GitHub can't be read", async () => {
+    const { origin, work, session } = repositories();
+    rmSync(origin, { recursive: true });
+    await expect(readPushed(session)).rejects.toThrow(`git ls-remote failed in ${work}: `);
+  });
+
+  it("still follows the branch once the one it started from is renamed on GitHub", async () => {
+    const { origin, cloud, session } = repositories();
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "Add the CSV writer", 300);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    git(origin, "branch", "-m", "main", "trunk");
+    // Counted against the start branch as the folder last had it.
+    expect(await readPushed(session)).toMatchObject({
+      subject: "Add the CSV writer",
+      ahead: { commits: 1, added: 1, removed: 1 },
+    });
+  });
+
+  it("gives up on a GitHub that doesn't answer, rather than hold every later read", async () => {
+    const { work, session } = repositories();
+    const sockets: Socket[] = [];
+    const silent = createServer((socket) => sockets.push(socket));
+    await new Promise<void>((listening) => silent.listen(0, "127.0.0.1", listening));
+    onTestFinished(() => {
+      for (const socket of sockets) socket.destroy();
+      silent.close();
+    });
+    const address = silent.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    git(work, "remote", "set-url", "origin", `git://127.0.0.1:${port}/shop-web.git`);
+    const asked = new Promise((connected) => silent.once("connection", connected));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const gaveUp = expect(readPushed(session)).rejects.toThrow("git ls-remote got no answer from GitHub in 30 seconds");
+    await asked;
+    vi.advanceTimersByTime(GITHUB_WAIT_MS);
+    await gaveUp;
+  });
+});
+
+describe("readWork", () => {
+  it("lists the files and commits the branch has that its start branch lacks, oldest commit first", async () => {
+    const { cloud, session } = repositories();
+    expect(await readWork(session)).toBeNull();
+    commit(cloud, "Someone else's work", 200);
+    git(cloud, "push", "-q", "origin", "main");
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "Add the CSV writer", 300);
+    writeFileSync(join(cloud, "csv export.ts"), "one\ntwo\n");
+    writeFileSync(join(cloud, "logo.png"), Buffer.from([137, 80, 78, 71, 0, 1, 2]));
+    commit(cloud, "Export the report list\tas CSV\n\nWith tests.", 400);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    const pushed = await readPushed(session);
+    expect(await readWork({ ...session, pushed })).toEqual({
+      files: [
+        // From where the two parted: the subject's three lines for the one line main had then.
+        { path: "a.txt", added: 3, removed: 1 },
+        { path: "csv export.ts", added: 2, removed: 0 },
+        { path: "logo.png", added: 0, removed: 0 },
+      ],
+      commits: [
+        { sha: git(cloud, "rev-parse", "--short", "HEAD~1"), subject: "Add the CSV writer" },
+        { sha: git(cloud, "rev-parse", "--short", "HEAD"), subject: "Export the report list\tas CSV" },
+      ],
+    });
+    // Without a start branch there is nothing to compare with.
+    expect(await readWork({ ...session, from: null, pushed })).toBeNull();
+  });
+});
+
+describe("readDiff", () => {
+  it("is the branch's changes since it left its start branch, without what the start branch got since", async () => {
+    const { cloud, work, session } = repositories();
+    await expect(readDiff(session)).rejects.toThrow("Nothing is pushed yet");
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    writeFileSync(join(cloud, "csv.ts"), "export const csv = 1;\n");
+    commit(cloud, "Add the CSV writer", 300);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    // Main moves on after the branch left it: that isn't the session's work.
+    git(cloud, "checkout", "-q", "main");
+    writeFileSync(join(cloud, "other.ts"), "someone else\n");
+    commit(cloud, "Someone else's work", 350);
+    git(cloud, "push", "-q", "origin", "main");
+    const pushed = await readPushed(session);
+    const files = await readDiff({ ...session, pushed });
+    expect(files.map((f) => [f.path, f.status, f.added, f.removed])).toEqual([
+      ["a.txt", "modified", 1, 1],
+      ["csv.ts", "added", 1, 0],
+    ]);
+    // The folder's own files are as they were: nothing was checked out.
+    expect(git(work, "status", "--porcelain")).toBe("");
+    await expect(readDiff({ ...session, from: null, pushed })).rejects.toThrow("nothing to compare with");
+  });
+});
+
+describe("readGitHub", () => {
+  it("asks gh for the pull request only once the branch is pushed", async () => {
+    const { cloud, session } = repositories();
+    const row = { ...session, id: "cloud-1", name: "CSV", task: "CSV", repository: "acme/shop-web", openedAt: 1 };
+    const pull = { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: null };
+    const readPull = vi.fn(async () => ({ pull }));
+    expect(await readGitHub({ ...row, pull: null }, readPull)).toEqual({ pushed: null, pull: { pull: null } });
+    expect(readPull).not.toHaveBeenCalled();
+
+    git(cloud, "checkout", "-q", "-b", BRANCH);
+    commit(cloud, "Add the CSV writer", 300);
+    git(cloud, "push", "-q", "origin", BRANCH);
+    expect(await readGitHub({ ...row, pull: null }, readPull)).toMatchObject({
+      pushed: { subject: "Add the CSV writer" },
+      pull: { pull },
+    });
+    expect(readPull).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ repository: "acme/shop-web" }));
+  });
+});
+
+describe("CloudWatch", () => {
+  const session = (id: string): CloudSession => ({
+    ...{ id, name: id, task: id, repository: "acme/shop-web", folder: "/work/shop-web" },
+    ...{ branch: `claude/${id}`, from: "main", openedAt: 1, pushed: null, pull: null },
+  });
+  const ahead = { commits: 2, added: 111, removed: 9 };
+  const news: Seen = {
+    pushed: { sha: "3f9c2a1", subject: "Add the CSV writer", at: 300_000, ahead },
+    pull: { pull: null },
+  };
+
+  function watching(rows: CloudSession[]) {
+    const read = vi.fn(async (_: CloudSession): Promise<Seen> => news);
+    const saw = vi.fn(async () => undefined);
+    const failed = vi.fn();
+    const watch = new CloudWatch({ sessions: () => rows, read, saw, failed });
+    return { watch, read, saw, failed };
+  }
+
+  it("reads GitHub for each row when asked, and again every minute for as long as there is a row", async () => {
+    vi.useFakeTimers();
+    const rows = [session("a"), session("b")];
+    const { watch, read, saw } = watching(rows);
+    await watch.look();
+    expect(saw.mock.calls).toEqual([
+      ["a", news],
+      ["b", news],
+    ]);
+    await vi.advanceTimersByTimeAsync(CLOUD_WATCH_MS - 1);
+    expect(read).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(read).toHaveBeenCalledTimes(4);
+    // Asked in between, as when the window comes to the front: the minute starts over.
+    await vi.advanceTimersByTimeAsync(CLOUD_WATCH_MS / 2);
+    await watch.look();
+    await vi.advanceTimersByTimeAsync(CLOUD_WATCH_MS - 1);
+    expect(read).toHaveBeenCalledTimes(6);
+
+    rows.length = 0;
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(CLOUD_WATCH_MS * 3);
+    expect(read).toHaveBeenCalledTimes(6);
+  });
+
+  it("puts a read that fails on its row, and reads the others", async () => {
+    const { watch, read, saw, failed } = watching([session("a"), session("b")]);
+    const offline = new Error("git ls-remote failed in /work/shop-web: Could not resolve host: github.com");
+    read.mockRejectedValueOnce(offline);
+    await watch.look();
+    expect(failed).toHaveBeenCalledExactlyOnceWith("a", offline);
+    expect(saw).toHaveBeenCalledExactlyOnceWith("b", news);
+  });
+
+  it("reads again after a look that couldn't even tell a row that its read failed", async () => {
+    vi.useFakeTimers();
+    const { watch, read, failed } = watching([session("a")]);
+    read.mockRejectedValueOnce(new Error("offline"));
+    failed.mockImplementationOnce(() => {
+      throw new Error("Object has been destroyed");
+    });
+    await expect(watch.look()).rejects.toThrow("Object has been destroyed");
+    await watch.look();
+    expect(read).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(CLOUD_WATCH_MS);
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it("reads once more after the read under way, however often it was asked meanwhile", async () => {
+    const { watch, read } = watching([session("a")]);
+    let answer: (seen: Seen) => void = () => undefined;
+    read.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const first = watch.look();
+    void watch.look();
+    void watch.look();
+    answer(news);
+    await first;
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+});

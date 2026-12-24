@@ -62,6 +62,15 @@ const push = pushEntry({
   name: "Refund review",
   push: { iteration: 3, answered: 1, threads: 1, by: null, at },
 });
+const said = { what: "asks" as const, text: "Include archived reports?", at: NOW };
+const cloud: Entry = {
+  ...{ card: { id: "cl", kind: "cloud" }, since: NOW },
+  cloud: {
+    ...{ id: "cloud-csv", name: "CSV export", repository: "acme/shop-web", branch: "claude/csv-export" },
+    ...{ commits: null, said },
+    pull: { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said },
+  },
+};
 const asked = askedEntry({ sessionId: "b", question: "Which column first?", at: NOW });
 const decided = decidedEntry({ sessionId: "b", count: 2, at: NOW });
 
@@ -71,7 +80,10 @@ const thread: To = {
   open: [{ organization: "shop", id: 9012, title: "Retry declined cards" }],
 };
 
-/** Where the open entry's key, or a quiet row's Look, takes you: a place, a page in the browser or a pull request. */
+/**
+ * Where the open entry's key, or a quiet row's Look, takes you: a place, a page in the browser, a pull request or a
+ * cloud session on claude.ai.
+ */
 function opens(entry: Entry): unknown {
   const [went, page] = [vi.fn(), vi.spyOn(window, "open").mockReturnValue(null)];
   const nothing = () => undefined;
@@ -81,7 +93,7 @@ function opens(entry: Entry): unknown {
       {...{ at: NEEDS_YOU_START, onAt: nothing, go: went, onOpenComment: went, mac: true, now: NOW }}
       {...{ sending: [], earlier: [], said: "", buildsTrouble: null, sessionName: (id) => id }}
       {...{ answer: nothing, undo: nothing, onHandOff: nothing, onNewSession: nothing }}
-      {...{ onFix: nothing, onNotNow: nothing, onReopen: nothing }}
+      {...{ onFix: nothing, onNotNow: nothing, onReopen: nothing, onOpenCloud: went }}
     />,
   );
   fireEvent.keyDown(document.body, { key: "build" in entry ? "o" : "Enter" });
@@ -108,6 +120,7 @@ describe("where each kind of entry takes you", () => {
       { card: { id: "c", kind: "comments" }, since: null, comments: [comment] },
       { row: comment, outside: "it", next: "it" },
     ],
+    ["a cloud session's question", cloud, { row: "cloud-csv", outside: "it", next: "it" }],
     ["a question in a chat", asked, { row: chatOf("b", "message"), outside: null, next: "it" }],
     ["what a coordinator decided", decided, { row: chatOf("b", "decided"), outside: null, next: null }],
   ])("%s", (_, entry, { row, outside, next }) => {

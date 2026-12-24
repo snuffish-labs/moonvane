@@ -1,0 +1,163 @@
+// What GitHub has of each cloud session's branch (decision 1546), read with git and the sign-in the folder's clone
+// has, on a timer while a cloud session has a row. No Electron import, so tests read a real remote in a temp folder.
+
+import { diffTrees, type FileDiff, git, withGenerated } from "@moonvane/core/diff";
+import { readPull } from "./cloud-pull.js";
+import type { CloudSession, Pushed, Seen } from "./cloud-sessions.js";
+
+/** How long after one look at GitHub the next starts. */
+export const CLOUD_WATCH_MS = 60_000;
+
+// A git that can't sign in fails, and the row says so: nobody sees a prompt in main.
+const QUIET = { GIT_TERMINAL_PROMPT: "0" };
+
+/** How long git may wait for GitHub. */
+export const GITHUB_WAIT_MS = 30_000;
+
+/** git that asks origin: given up after a while, since a connection that stalls would hold every row's read for good. */
+async function gitOnline(folder: string, args: string[]): Promise<string> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), GITHUB_WAIT_MS);
+  try {
+    return await git(folder, args, QUIET, undefined, "utf8", stop.signal);
+  } catch (err) {
+    if (!stop.signal.aborted) throw err;
+    throw new Error(`git ${args[0]} got no answer from GitHub in ${GITHUB_WAIT_MS / 1000} seconds`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** What origin has of a session's branch now; null before its first push. Rejects when git can't read origin. */
+export async function readPushed(
+  session: Pick<CloudSession, "folder" | "branch" | "from" | "pushed">,
+): Promise<Pushed | null> {
+  const { folder, branch, from, pushed } = session;
+  const refOf = (b: string) => `refs/heads/${b}`;
+  const asked = [branch, ...(from ? [from] : [])].map(refOf);
+  const listed = (await gitOnline(folder, ["ls-remote", "origin", ...asked])).split("\n").map((l) => l.split("\t"));
+  const sha = listed.find(([, name]) => name === refOf(branch))?.[0];
+  // A branch that is gone after its push, as when its pull request merged: what it had stays the row's last news.
+  if (!sha || sha === pushed?.sha) return pushed;
+  // The start branch too: the cloud started from GitHub's, which this clone may not have yet. Once it is renamed or
+  // gone there, a fetch that names it fails, and the clone's copy is what the session left.
+  const there = asked.filter((ref) => listed.some(([, name]) => name === ref));
+  const refs = there.map((ref) => `+${ref}:${ref.replace("refs/heads/", "refs/remotes/origin/")}`);
+  await gitOnline(folder, ["fetch", "--quiet", "--no-tags", "origin", ...refs]);
+  const [tip, ahead] = await Promise.all([
+    git(folder, ["log", "-1", "--format=%ct%n%s", sha]),
+    from ? aheadOf(folder, `origin/${from}`, sha) : null,
+  ]);
+  const [seconds = "", subject = ""] = tip.trim().split("\n");
+  return { sha, subject, at: Number(seconds) * 1000, ahead };
+}
+
+/** The commits of `sha` that `from` lacks, and the lines they add and remove since the two parted. */
+async function aheadOf(folder: string, from: string, sha: string): Promise<NonNullable<Pushed["ahead"]>> {
+  const [count, stat] = await Promise.all([
+    git(folder, ["rev-list", "--count", `${from}..${sha}`]),
+    git(folder, ["diff", "--shortstat", `${from}...${sha}`]),
+  ]);
+  const lines = (what: string) => Number(new RegExp(`(\\d+) ${what}`).exec(stat)?.[1] ?? 0);
+  return { commits: Number(count.trim()), added: lines("insertion"), removed: lines("deletion") };
+}
+
+/** What a session's branch holds that the branch it started from lacks: its files with their lines, and its commits. */
+export type CloudWork = {
+  files: { path: string; added: number; removed: number }[];
+  /** Oldest first, each with its short id and first line. */
+  commits: { sha: string; subject: string }[];
+};
+
+/**
+ * Reads that from the folder's clone as the last look at GitHub left it, so it asks the network nothing. Null before
+ * the first push, and where the clone didn't know the branch it started from.
+ */
+export async function readWork(session: Pick<CloudSession, "folder" | "from" | "pushed">): Promise<CloudWork | null> {
+  const { folder, from, pushed } = session;
+  if (!pushed || !from) return null;
+  const [stat, log] = await Promise.all([
+    // A rename is a file gone and a file new, so every row is one path.
+    git(folder, ["diff", "--numstat", "--no-renames", `origin/${from}...${pushed.sha}`]),
+    git(folder, ["log", "--reverse", "--format=%h%x09%s", `origin/${from}..${pushed.sha}`]),
+  ]);
+  const rows = (out: string) =>
+    out
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split("\t"));
+  return {
+    // A binary file has "-" for both counts.
+    files: rows(stat).map(([added, removed, ...path]) => ({
+      path: path.join("\t"),
+      added: Number(added) || 0,
+      removed: Number(removed) || 0,
+    })),
+    commits: rows(log).map(([sha = "", ...subject]) => ({ sha, subject: subject.join("\t") })),
+  };
+}
+
+/**
+ * What Review shows of a session: its branch against where it left the branch it started from, read from the folder's
+ * clone as `readWork` is. Rejects before the first push, and where the start branch isn't known.
+ */
+export async function readDiff(session: Pick<CloudSession, "folder" | "from" | "pushed">): Promise<FileDiff[]> {
+  const { folder, from, pushed } = session;
+  if (!pushed) throw new Error("Nothing is pushed yet, so there is nothing to review");
+  if (!from)
+    throw new Error("This clone didn't know the branch the session started from, so there is nothing to compare with");
+  const base = (await git(folder, ["merge-base", `origin/${from}`, pushed.sha])).trim();
+  return withGenerated(folder, await diffTrees(folder, base, pushed.sha));
+}
+
+/** Everything GitHub has of a session: its branch, and once that is pushed, its pull request. */
+export async function readGitHub(session: CloudSession, pull = readPull): Promise<Seen> {
+  const pushed = await readPushed(session);
+  return { pushed, pull: pushed ? await pull(session) : { pull: null } };
+}
+
+type CloudWatchDeps = {
+  sessions: () => readonly CloudSession[];
+  read: (session: CloudSession) => Promise<Seen>;
+  /** GitHub answered for `id`. */
+  saw: (id: string, seen: Seen) => Promise<void>;
+  failed: (id: string, err: unknown) => void;
+};
+
+/** Reads GitHub for every cloud session when asked, and again on a timer for as long as there is one. */
+export class CloudWatch {
+  private reading = false;
+  private again = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(private deps: CloudWatchDeps) {}
+
+  /** Reads now, or once more after the read under way. */
+  async look(): Promise<void> {
+    if (this.reading) {
+      this.again = true;
+      return;
+    }
+    clearTimeout(this.timer);
+    this.reading = true;
+    try {
+      do {
+        this.again = false;
+        // One at a time: two fetches in one clone would fight over the start branch's ref.
+        for (const session of this.deps.sessions()) await this.readOne(session);
+      } while (this.again);
+    } finally {
+      // Also when a row couldn't even be told that its read failed: the next look must still read.
+      this.reading = false;
+      if (this.deps.sessions().length > 0) this.timer = setTimeout(() => void this.look(), CLOUD_WATCH_MS);
+    }
+  }
+
+  private async readOne(session: CloudSession): Promise<void> {
+    try {
+      await this.deps.saw(session.id, await this.deps.read(session));
+    } catch (err) {
+      this.deps.failed(session.id, err);
+    }
+  }
+}

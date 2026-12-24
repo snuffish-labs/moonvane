@@ -1,8 +1,9 @@
 import type { NewComment, PullEnd, Unpushed } from "@moonvane/azure-devops/protocol";
-import type { CloudSession } from "../../main/cloud/cloud-sessions.js";
+import type { Pull } from "../../main/cloud/cloud-pull.js";
+import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { PlanView } from "../../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, WouldConflict } from "../../main/sessions/sessions.js";
-import { asksYou, pushWords } from "../../shared/cards.js";
+import { asksYou, cloudSaid, pushWords } from "../../shared/cards.js";
 import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
@@ -261,18 +262,44 @@ export function workspaceRows(workspaces: readonly Workspace[], entries: readonl
 /** Whether an id is a cloud session's: main makes them, and no session on this computer has one like it. */
 export const isCloud = (id: string | null): id is string => id?.startsWith("cloud-") === true;
 
+// After this long without a push the row gives the time of the last one: a session that waits without saying so
+// looks like one with no news (decision 1546).
+const NO_NEWS_MS = 60 * 60_000;
+
+/** "draft PR 479", as a row names a cloud session's pull request. */
+export const pullName = (pull: Pull) => `${pull.draft ? "draft PR" : "PR"} ${pull.number}`;
+
+/** Why a row stops at Pushed, in a few words. */
+export const UNREAD_WORDS = { missing: "gh is missing", "signed-out": "gh isn’t signed in", failed: "gh failed" };
+
+/** What a cloud session's row says GitHub shows, and for how long it has. */
+function cloudStatus(s: CloudRow, now: number): Pick<SessionEntry, "ring" | "status" | "age" | "pushed"> {
+  if (s.failed !== null) return { ring: "idle", status: "Can’t read GitHub" };
+  if (!s.pushed) return { ring: "idle", status: "Opened on claude.ai", age: ageOf(Math.max(0, now - s.openedAt)) };
+  const said = cloudSaid(s);
+  if (said?.what === "asks") return { ring: "waiting", status: "Asks you", age: ageOf(Math.max(0, now - said.at)) };
+  if (said && s.pull) {
+    const done = { ring: "done" as const, status: `Done · ${pullName(s.pull)}` };
+    return s.pushed.ahead ? { ...done, pushed: s.pushed.ahead } : done;
+  }
+  if (s.unread) return { ring: "idle", status: `Pushed · ${UNREAD_WORDS[s.unread.kind]}` };
+  const since = Math.max(0, now - s.pushed.at);
+  if (since > NO_NEWS_MS) return { ring: "idle", status: `Pushed · no news since ${clockTime(s.pushed.at, now)}` };
+  const commits = s.pushed.ahead ? ` · ${counted(s.pushed.ahead.commits, "commit")}` : "";
+  return { ring: "idle", status: `Pushed${commits}`, age: ageOf(since) };
+}
+
 /**
  * The cloud sessions as rows of their own, newest first (decision 1546): what GitHub shows of each and since when,
  * and the repository and branch in the path's place.
  */
-export function cloudRows(sessions: readonly CloudSession[], now: number): WorkspaceEntry[] {
+export function cloudRows(sessions: readonly CloudRow[], now: number): WorkspaceEntry[] {
   return sessions.map((s) => {
     const entry: SessionEntry = {
-      ...{ id: s.id, name: s.name, ring: "idle", status: "Opened on claude.ai" },
-      age: ageOf(Math.max(0, now - s.openedAt)),
+      ...{ id: s.id, name: s.name, ...cloudStatus(s, now) },
       path: `cloud · ${s.repository.replace(/^.*\//, "")} @ ${s.branch.replace(/^claude\//, "")}`,
       project: "claude.ai",
-      activeAt: s.openedAt,
+      activeAt: Math.max(s.pushed?.at ?? s.openedAt, s.pull?.said?.at ?? 0),
       cloud: true,
     };
     return { id: s.id, sessions: [entry], panes: [], dividers: [], focus: entry };
