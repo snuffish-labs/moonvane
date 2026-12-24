@@ -25,3 +25,6 @@ export const MODELS: { value: string | null; label: string }[] = [
   { value: "sonnet", label: "Sonnet" },
   { value: "haiku", label: "Haiku" },
 ];
+
+/** Plans that get a number key. */
+export const KEYED_PLANS = 4;

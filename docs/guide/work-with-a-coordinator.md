@@ -11,10 +11,10 @@ repository with at least one commit. There is one coordinator per repository.
 2. Type what you want done. Say what you already know the sessions will ask, such as "#4211 goes first if two collide"
    or "a new lockfile is fine". It may act on those words later without asking you.
 3. Pick the mode and model its sessions should start with.
-4. Press **Coordinate**, then **Send** (↵).
+4. Press **This folder**, choose **Coordinate** (2), then press **Send** (↵).
 
-![Home with a message about three work items, and Coordinate pressed under the folder, mode and model](images/coordinator-new.png#gh-dark-mode-only)
-![Home with a message about three work items, and Coordinate pressed under the folder, mode and model](images/coordinator-new-latte.png#gh-light-mode-only)
+![Home with a message about three work items, and Coordinate picked beside the folder, mode and model](images/coordinator-new.png#gh-dark-mode-only)
+![Home with a message about three work items, and Coordinate picked beside the folder, mode and model](images/coordinator-new-latte.png#gh-light-mode-only)
 
 `Coordinator · shop-web` opens with your message. It works from the repository's own folder, also when you picked a
 worktree, and runs on Sonnet at low effort, which you can change from the session menu. If the repository has a
@@ -179,4 +179,4 @@ one back.
 Archive the coordinator to end it, but push from Landing first, since that page goes with it. Its sessions go on as
 ordinary ones: from their next start they push as their mode says, and a card no longer comes first whatever the mode.
 Those still in the queue are dropped. The repository's rules and notes stay for the next coordinator. Start that one
-with **Coordinate**: a coordinator you reopen from History comes back as an ordinary session.
+with **Coordinate**, picked on New session: a coordinator you reopen from History comes back as an ordinary session.

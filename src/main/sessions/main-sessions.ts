@@ -40,9 +40,9 @@ import type { SavedPlans } from "../plans/saved-plans.js";
 import { FIND_MAX } from "../settings/main-settings.js";
 import type { WorkspaceStore } from "../windows/workspace-store.js";
 import type { Looked } from "./looked.js";
-import { repositoryIn, repositoryOf } from "./repository.js";
+import { checkoutOf, onDisk, repositoryIn, repositoryOf } from "./repository.js";
 import type { ReviewScope, Reviews } from "./review.js";
-import { sessionFolder, worksIn } from "./session-folder.js";
+import { NAMED_FILES, sessionFolder, type WorktreeOffer, worksIn } from "./session-folder.js";
 import type { SessionItem, Sessions } from "./sessions.js";
 import { setupChecks } from "./setup-checks.js";
 
@@ -285,7 +285,7 @@ export interface MainSessionsDeps<
   limits: Pick<CoordinatorLimits, "now" | "raise">;
   words: Pick<Words, "decided">;
   landings: Pick<Landings, "of" | "move" | "push">;
-  worktrees: Pick<Worktrees, "makeFor" | "remove" | "bringBack" | "removedOf" | "startedIn">;
+  worktrees: Pick<Worktrees, "makeFor" | "offer" | "isOne" | "remove" | "bringBack" | "removedOf" | "startedIn">;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
   cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove">;
@@ -335,6 +335,8 @@ export interface MainSessionsDeps<
     rememberItemFolder: (item: SessionItem, folder: string) => void;
     /** Settings' local checkout of a repository, by "organization/repository id". */
     checkoutOf: (repository: string) => string | null;
+    /** Settings › Projects' Always start in a new worktree, for the repository a folder is in. */
+    startsInWorktree: (folder: string) => boolean;
   };
   sessionHostPath: () => string;
   home: string;
@@ -561,6 +563,24 @@ export function serveSessions<
       conversation: readPast,
     });
   };
+  /** What New session says of a new worktree of `folder` (decision 1601). */
+  const worktreeFor = async (folder: string): Promise<WorktreeOffer> => {
+    const checkout = checkoutOf(onDisk(folder));
+    const beside = sessions
+      .list()
+      // A coordinator changes no file, and nor does a session that only reads.
+      .filter((s) => !s.coordinator && !s.readOnly && s.state !== "queued" && checkoutOf(onDisk(s.cwd)) === checkout)
+      .map((s) => s.id);
+    const offer = await worktrees.offer(folder);
+    // The next session in a worktree that is there, as New session in this folder starts it, means that very folder.
+    const always = settings.startsInWorktree(folder) && !worktrees.isOne(folder);
+    if ("cant" in offer) return { always, beside, ...offer };
+    const named = (paths: string[]) => ({
+      names: paths.slice(0, NAMED_FILES),
+      more: Math.max(0, paths.length - NAMED_FILES),
+    });
+    return { always, beside, brings: named(offer.brings), misses: named(offer.misses) };
+  };
   const listed = (id: unknown) => {
     const sessionId = idOf(id);
     const session = sessions.list().find((s) => s.id === sessionId);
@@ -629,7 +649,8 @@ export function serveSessions<
   });
   handle(FOLDERS_READ, async (cwd) => {
     const folder = knownFolders.check(cwd, home);
-    const read = await readAt(folder);
+    const [found, worktree] = await Promise.all([readAt(folder), worktreeFor(folder)]);
+    const read = { ...found, worktree };
     const coordinator = coordinators.of(folder);
     const cloud = await readCloudStart(folder);
     if (!coordinator) return { ...read, cloud };

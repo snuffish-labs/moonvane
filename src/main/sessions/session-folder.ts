@@ -19,6 +19,25 @@ export type LastSession = {
   end: TurnEnd | null;
 };
 
+/** The first few of some files by path, and how many more there are. */
+export type Named = { names: string[]; more: number };
+
+/** What New session says of a new worktree of a folder: what it wouldn't have, or why there can't be one. */
+export type WorktreeOffer = {
+  /** Settings › Projects' Always start in a new worktree, for the folder's repository. */
+  always: boolean;
+  /** The open sessions that work in the same checkout, by id. */
+  beside: string[];
+} & (
+  | {
+      /** What git ignores there and the worktree gets a copy of, as the repository's `.worktreeinclude` asks. */
+      brings: Named;
+      /** What git ignores there and the worktree wouldn't have. */
+      misses: Named;
+    }
+  | { cant: string }
+);
+
 export type SessionFolder = {
   /** Null outside git, and on a detached HEAD. */
   branch: string | null;
@@ -34,6 +53,8 @@ export type SessionFolder = {
   coordinator?: string;
   /** On New session, whether Run in cloud can start from the folder (decision 1546); absent in a session. */
   cloud?: CloudStart;
+  /** On New session, what it says of a worktree of its own for the session (decision 1601). */
+  worktree?: WorktreeOffer;
   /** Why the sessions, or the last one's conversation, couldn't be read; absent when they could. */
   sessionsError?: string;
 };
@@ -45,7 +66,7 @@ type ReadSessions = {
 };
 
 /** The uncommitted files an empty session names; the rest are counted. */
-const NAMED_FILES = 3;
+export const NAMED_FILES = 3;
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 

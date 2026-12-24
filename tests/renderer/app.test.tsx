@@ -191,7 +191,7 @@ describe("starting a session", () => {
     fireEvent.change(message, { target: { value: "Fix the login" } });
     expect(start).not.toHaveBeenCalled();
     await act(async () => void fireEvent.keyDown(message, { key: "Enter" }));
-    expect(start).toHaveBeenCalledWith("/work/a", undefined, undefined, undefined, false);
+    expect(start).toHaveBeenCalledWith("/work/a", undefined, undefined, undefined, false, undefined);
 
     await w.list([...two, info("c", { state: "starting" })]);
     expect(front()).toBe("Session c");
@@ -222,26 +222,27 @@ describe("starting a session", () => {
       undefined,
       { organization, id, project, title: name },
       false,
+      undefined,
     );
     await w.list([...two, info("c")]);
     await waitFor(() => expect(w.heard.at(-1)?.[1].text).toContain("Which language?"));
   });
 
-  it("gives the message to the coordinator the folder's repository has, and shows it, while Coordinate is on", async () => {
+  it("gives the message to the coordinator the folder's repository has, and shows it, while Coordinate is picked", async () => {
     const coordinator = info("b", { coordinator: { mode: null, model: null } });
     const start = vi.fn(async () => "b");
     const w = await open({ sessions: [info("a"), coordinator] }, { start });
     await press("n", { ctrlKey: true });
     fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Do #4211" } });
-    await click("Coordinate", await newSession());
+    await click(/^Where it runs/, await newSession());
+    await act(async () => void fireEvent.keyDown(await screen.findByRole("menu"), { key: "2" }));
     await click(/^Send/, await newSession());
-    expect(start).toHaveBeenCalledExactlyOnceWith("/work/a", undefined, undefined, undefined, true);
+    expect(start).toHaveBeenCalledExactlyOnceWith("/work/a", undefined, undefined, undefined, true, undefined);
     expect(front()).toBe("Session b");
     await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text: "Do #4211" }]));
     // The next message is an ordinary session's again.
     await press("n", { ctrlKey: true });
-    const next = within(await newSession()).getByRole("button", { name: "Coordinate" });
-    expect(next.getAttribute("aria-pressed")).toBe("false");
+    expect(within(await newSession()).getByRole("button", { name: "Where it runs: This folder" })).toBeTruthy();
   });
 
   it("tells a coordinator that works in several folders which one you picked, over your message but not a command", async () => {
@@ -257,17 +258,41 @@ describe("starting a session", () => {
     await act(async () => void fireEvent.click(row("Session c")));
     await press("n", { ctrlKey: true });
     fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Add a refund date" } });
-    await click("Coordinate", await newSession());
+    await click(/^Where it runs/, await newSession());
+    await act(async () => void fireEvent.keyDown(await screen.findByRole("menu"), { key: "2" }));
     await click(/^Send/, await newSession());
-    expect(start).toHaveBeenCalledExactlyOnceWith("/home/me/shop-api", undefined, undefined, undefined, true);
+    expect(start).toHaveBeenCalledExactlyOnceWith(
+      "/home/me/shop-api",
+      undefined,
+      undefined,
+      undefined,
+      true,
+      undefined,
+    );
     expect(front()).toBe("Session b");
     const text = "Picked on New session: /home/me/shop-api\n\nAdd a refund date";
     await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text }]));
     await press("n", { ctrlKey: true });
     fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "/compact" } });
-    await click("Coordinate", await newSession());
+    await click(/^Where it runs/, await newSession());
+    await act(async () => void fireEvent.keyDown(await screen.findByRole("menu"), { key: "2" }));
     await click(/^Send/, await newSession());
     await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text: "/compact" }]));
+  });
+
+  it("starts in a new worktree named after the message once that is picked, here for the session at work beside it", async () => {
+    const start = vi.fn(async () => "b");
+    const worktree = { always: false, beside: ["a"], brings: { names: [], more: 0 }, misses: { names: [], more: 0 } };
+    const folderAt = async () => ({ branch: "main", uncommitted: 0, files: [], earlier: 0, last: null, worktree });
+    const w = await open({ sessions: [info("a")] }, { start, folderAt });
+    await press("n", { ctrlKey: true });
+    fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Round once" } });
+    expect(screen.queryByText(/is working in a now/)).toBeNull();
+    await w.say("a", { type: "busy", busy: true });
+    await waitFor(() => expect(screen.getByText(/^Session a is working in a now/)).toBeTruthy());
+    await click(/^New worktree/, await newSession());
+    await click(/^Send/, await newSession());
+    expect(start).toHaveBeenCalledExactlyOnceWith("/work/a", undefined, undefined, undefined, false, "Round once");
   });
 
   it("says which worktree a session works in, also over Review, and starts the next in the repository's folder", async () => {
@@ -290,7 +315,14 @@ describe("starting a session", () => {
     await press("n", { ctrlKey: true });
     fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Add a refund date" } });
     await click(/^Send/, await newSession());
-    expect(start).toHaveBeenCalledExactlyOnceWith("/home/me/shop-web", undefined, undefined, undefined, false);
+    expect(start).toHaveBeenCalledExactlyOnceWith(
+      "/home/me/shop-web",
+      undefined,
+      undefined,
+      undefined,
+      false,
+      undefined,
+    );
   });
 
   it("starts the next session where the coordinator works, not in the worktree of one of its sessions", async () => {
@@ -302,7 +334,7 @@ describe("starting a session", () => {
     await press("n", { ctrlKey: true });
     fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Fix the footer" } });
     await click(/^Send/, await newSession());
-    expect(start).toHaveBeenCalledExactlyOnceWith("/work/b", undefined, undefined, undefined, false);
+    expect(start).toHaveBeenCalledExactlyOnceWith("/work/b", undefined, undefined, undefined, false, undefined);
   });
 
   it("has no Review and no Hand off on a coordinator, also when another session's Review tab was open", async () => {
@@ -505,7 +537,8 @@ describe("starting a session", () => {
   describe("with the New plan sheet", () => {
     const sheet = () => screen.findByRole("dialog", { name: "New plan" });
     async function openSheet() {
-      await click(/^Run as phases/, await newSession());
+      await click(/^Where it runs/, await newSession());
+      await act(async () => void fireEvent.keyDown(await screen.findByRole("menu"), { key: "p" }));
       const menu = await screen.findByRole("menu", { name: "Run as phases" });
       await act(async () => void fireEvent.keyDown(menu, { key: "n" }));
       return sheet();
@@ -1485,7 +1518,11 @@ describe("a cloud session", () => {
     await press("n", { ctrlKey: true });
     const home = await screen.findByRole("region", { name: "New session" });
     fireEvent.change(within(home).getByRole("textbox"), { target: { value: "Add a CSV export." } });
-    await click("Run in cloud", home);
+    await click(/^Where it runs/, home);
+    const menu = await screen.findByRole("menu");
+    // Its row is there once the folder is read.
+    await within(menu).findByText("Run in cloud");
+    await act(async () => void fireEvent.keyDown(menu, { key: "4" }));
     await click(/^Open on claude\.ai/, home);
     await waitFor(() => expect(main.start).toHaveBeenCalledExactlyOnceWith("/work/a", "Add a CSV export."));
     await waitFor(() => expect(front()).toBe("CSV export for reports"));

@@ -112,7 +112,7 @@ interface ComposerProps {
   tools?: ReactNode;
   /** What Send is called where it does something else, as home's Open on claude.ai. */
   send?: string | undefined;
-  /** Under the tools: what Send will do where that needs saying. */
+  /** Under the tools and Send: what home says of where the session goes. */
   note?: ReactNode;
   /** Something waits on the user over the box: it goes to one line, without its hints. */
   oneLine: boolean;
@@ -431,7 +431,7 @@ export function Composer(props: ComposerProps) {
             box.current?.focus();
           }}
         />
-        {props.note && <div className="kd-composer-note">{props.note}</div>}
+        {props.note}
       </div>
     </div>
   );

@@ -243,6 +243,13 @@ At each start `worktreeOf` says from git's files which of your checkouts a sessi
 for the row, the title bar and New session's folder, and nothing keeps it. `Worktrees.startedIn` puts that folder in
 place of the worktree in the recent folders, the Dock menu and Settings › Projects, also once the worktree is removed.
 
+Before that, `folders:read` answers New session with what it says of a worktree. `Worktrees.offer` makes the same checks
+as `makeFor` without making anything, and lists what `git status --ignored` finds that the worktree wouldn't have, less
+what a build makes again. It reads names, never a file's contents. `src/main/coordinator/includes.ts` finds the ignored files that the repository's
+`.worktreeinclude` names, and `makeFor` copies them, links left out. Archive notes which of them it dropped, for
+`bringBack` to copy again. The window counts which of the sessions beside it are in
+a turn or wait for you, as their states change after the read.
+
 **An archived session's worktree.** `session:archive` ends the session, then `Worktrees.remove` removes the folder with
 `git worktree remove` if MoonVane made it and nothing keeps it
 ([decision 0091](decisions/0091-an-archived-sessions-worktree-goes.md)). `src/main/coordinator/keeps.ts` looks for what does:
@@ -740,7 +747,7 @@ spelling dictionaries it downloads itself, and WebRTC sends no UDP. What MoonVan
 Node's `fetch`; never Electron's `net` or a page.
 `backgroundThrottling` is off, so the page's timers and ports keep full speed while hidden.
 
-**Run in cloud.** Home's switch sends work to a cloud session, one that claude.ai runs on a clone from GitHub
+**Run in cloud.** A pick in home's menu of where it runs sends work to a cloud session, one that claude.ai runs on a clone from GitHub
 ([decision 1546](decisions/1546-cloud-sessions-show-their-state-from-github.md)). `folders:read` answers with what
 `readCloudStart` in `src/main/cloud/cloud-start.ts` finds in the folder: the repository's `owner/name` when `origin` is
 on GitHub, the default branch as the clone last saw it and how many commits here that branch doesn't have, or the
@@ -905,7 +912,7 @@ checks when the tick lands so the card catches up, while next-step progression s
 
 **Writing a handoff.** Main forks core's `read-only-host` in the session's folder. It resumes the session's Claude Code
 conversation as a fork (`forkSession`, `persistSession: false`), so the session and History are untouched, with
-Read, Grep and Glob only, no settings, and a JSON schema for the outline. The child stops itself after 5 minutes, and
+Read, Grep and Glob only, no settings or memory, and a JSON schema for the outline. The child stops itself after 5 minutes, and
 `askHost` stops a wedged process 10 seconds past that limit. Main adds its
 own checks (branch, last commit, uncommitted paths, tokens, last test run, open pull request), and saves the handoff as
 Markdown in `<repo>/docs/handoffs/<session title>/<from>-to-<to>.md`, adding `/docs/handoffs/` once to the
@@ -1235,7 +1242,7 @@ for the hosts beside the sessions, for at most 3 seconds.
 ### Claude on pull requests
 
 Every Claude query on a pull request runs in core's read-only host (`read-only-host`, `runReadOnly` in core) forked in
-that pull request's worktree: Read, Grep and Glob, no persisted session, no settings, with a 10-minute child limit and
+that pull request's worktree: Read, Grep and Glob, no persisted session, no settings or memory, with a 10-minute child limit and
 `askHost`'s watchdog behind it. The `AzureDevOps` class runs them all: it checks the pull request out, lists its
 changed files, builds the `ReadOnlyRequest` (`first-read.ts`, `pull-ask.ts`), asks the host through core's `askHost`,
 and checks the structured output once. Main forks the read-only host in Electron's `utilityProcess`. Settings › Accounts

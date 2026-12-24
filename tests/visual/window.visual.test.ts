@@ -2200,6 +2200,66 @@ describe("home's folder menu", () => {
   }, 30_000);
 });
 
+describe("home's message box", () => {
+  it.each([1440, 720, 520])(
+    "keeps its buttons on one row, inside the box, at %ipx",
+    async (width) => {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      const long = { ...past[0], cwd: "/Users/me/Projects/the-shop-with-a-long-folder-name" } as PastSession;
+      const data: BridgeData = { past: [long], sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] };
+      await page.addInitScript(installBridge, data);
+      await page.goto(url);
+      await windowReady(page);
+      const home = page.getByRole("region", { name: "New session" });
+      const where = home.getByRole("button", { name: /^Where it runs/ });
+      await where.click();
+      const menu = page.getByRole("menu", { name: "Where it runs" });
+      await menu.waitFor();
+      await page.keyboard.press("2");
+      const at = async (control: Locator) => {
+        const box = await control.boundingBox();
+        if (!box) throw new Error("A control of home's message box isn't shown");
+        return { left: box.x, right: box.x + box.width, middle: Math.round(box.y + box.height / 2) };
+      };
+      const row = [
+        await at(home.getByRole("button", { name: /^the-shop/ })),
+        await at(home.getByRole("combobox", { name: "Mode", exact: true })),
+        await at(home.getByRole("combobox", { name: "Model" })),
+        await at(where),
+        await at(home.getByRole("button", { name: /^Send/ })),
+      ];
+      const frame = await at(home.locator(".kd-composer-frame"));
+      expect(new Set(row.map((c) => c.middle)).size).toBe(1);
+      // Each starts after the one before it ends, and the last ends inside the box.
+      const edges = [frame.left, ...row.flatMap((c) => [c.left, c.right]), frame.right];
+      expect(edges).toEqual(edges.toSorted((a, b) => a - b));
+      expect(await brokenLabels(page)).toEqual([]);
+      await page.screenshot({ path: resolve(shots, `home-row-${width}.png`) });
+      await page.close();
+    },
+    30_000,
+  );
+
+  it("goes from where it runs to New plan with the keyboard alone", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const data: BridgeData = { past, sessions: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] };
+    await page.addInitScript(installBridge, data);
+    await page.goto(url);
+    await windowReady(page);
+    await page.getByRole("button", { name: /^Where it runs/ }).focus();
+    await page.keyboard.press("Enter");
+    const phases = page.getByRole("menuitem", { name: /^Run as phases/ });
+    await phases.waitFor();
+    await page.keyboard.press("ArrowUp");
+    expect(await phases.getAttribute("data-highlighted")).not.toBeNull();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: /^New plan/ }).waitFor();
+    await page.keyboard.press("n");
+    await page.getByRole("dialog", { name: "New plan" }).waitFor();
+    await page.close();
+  }, 30_000);
+});
+
 describe("a past decision picked in the palette", () => {
   it("opens History on it, by click or ↵, and again while History is open", async () => {
     const page = await browser.newPage({

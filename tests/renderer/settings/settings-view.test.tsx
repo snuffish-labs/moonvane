@@ -621,6 +621,34 @@ describe("the Settings window", () => {
     expect(screen.getByText("Can't list your projects: history is unreadable")).toBeTruthy();
   });
 
+  it("turns on a new worktree for every session of a project, only for one in git", async () => {
+    const onSetProject = vi.fn(async (_path: string, _key: string, _value: string | null) => undefined);
+    const project = (name: string, more: Partial<Project>): Project => ({
+      ...{ path: `/home/me/${name}`, name, lastUsed: Date.now(), sessions: 1 },
+      overrides: { model: null, defaultMode: null },
+      ...more,
+    });
+    const projects = [
+      project("shop-api", { newWorktree: false }),
+      project("web", { newWorktree: true }),
+      project("notes", {}),
+    ];
+    view(undefined, snapshot, undefined, undefined, undefined, "", projects, onSetProject);
+    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+    expect(screen.getAllByText("Starts in a new worktree")).toHaveLength(1);
+    const toggle = () => screen.queryByRole("switch", { name: "Always start in a new worktree" });
+    const change = (name: string) => fireEvent.click(screen.getByRole("button", { name: `Change ${name}` }));
+    change("shop-api");
+    expect(toggle()?.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle() as HTMLElement);
+    await waitFor(() => expect(onSetProject).toHaveBeenLastCalledWith("/home/me/shop-api", "newWorktree", "on"));
+    change("web");
+    fireEvent.click(toggle() as HTMLElement);
+    await waitFor(() => expect(onSetProject).toHaveBeenLastCalledWith("/home/me/web", "newWorktree", null));
+    change("notes");
+    expect(toggle()).toBeNull();
+  });
+
   it("changes a project's own model and mode, and Not set removes one", async () => {
     const onSetProject = vi.fn(async (_path: string, _key: string, _value: string | null) => undefined);
     const projects: Project[] = [

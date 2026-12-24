@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { sheetOpen } from "../chat/answer-key.js";
+import { sheetOpen } from "../../ui/sheet-open.js";
 import { windowKey } from "../keys.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { useUncovered } from "../window/maximize.js";

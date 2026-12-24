@@ -38,10 +38,12 @@ twice the pixels: a sketch of the group alone, so the build beside it is the who
 
 The `CO-*` boards come from [the coordinator's clickable prototype](https://claude.ai/artifact/EjoJhRfiUJykw6NiobjYqj)
 ([#1333](https://github.com/snuffish-labs/moonvane/issues/1333)), at 1440×900 in both themes: one made-up day, a screen per
-state. `CO-new` is home with Coordinate on. `CO-session`, `CO-session-asked`, `CO-session-ended`,
-`CO-session-taken-back` and `CO-session-done` are a session the coordinator started, and `CO-needs-card`,
-`CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the coordinator's own view; `CO-two` is `CO-working`
-with a second folder in *Works in*.
+state. `CO-new` is home with Coordinate picked, and `CO-where` has the menu open. Both were drawn again from the build on
+2026-12-24, after direction *A · One picker for where it runs* that Snuffish picked; its row of buttons wins over the one
+on the older `New-session`, `New-session-folders`, `First-run`, `F-Empty-Start` and `PN-menu` boards.
+`CO-session`, `CO-session-asked`, `CO-session-ended`, `CO-session-taken-back` and `CO-session-done` are a session the
+coordinator started, and `CO-needs-card`, `CO-needs-asked` and `CO-needs-quiet` are Needs you. The others are the
+coordinator's own view; `CO-two` is `CO-working` with a second folder in *Works in*.
 
 The `SR-*` boards are the sidebar's rail with 3, 10 and 25 made-up sessions, the left 400px of a window 800px tall, at
 twice the pixels ([#1431](https://github.com/snuffish-labs/moonvane/issues/1431)). They were drawn over the build on
@@ -62,9 +64,14 @@ draw the chat alone, 627px wide, and `QT-sent` 1278px. They are for the notes; t
 The `CL-*` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
 ([#1551](https://github.com/snuffish-labs/moonvane/issues/1551)): a cloud session from New session to Bring home, with
 the states [decision 1546](../../decisions/1546-cloud-sessions-show-their-state-from-github.md) gives its row. The
-first drawings, on [*Cloud sessions from MoonVane*](https://claude.ai/artifact/QgUT3FX53bF2sggfaeguii), show states the
-record dropped; these win.
+first drawings, on [*Cloud sessions from MoonVane*](https://claude.ai/artifact/QgUT3FX53bF2sggfaeguii), show states
+the record dropped; these win. `CL-new` was drawn again from the build on 2026-12-24, on the menu of where a session
+runs that Snuffish picked (`CO-where`): Run in cloud is row 4 of it, and its lines stand under the buttons as a new
+worktree's do.
 
 The `WT-*` boards are drawn by hand over the built window on 2026-12-24, in both themes
 ([#1592](https://github.com/snuffish-labs/moonvane/issues/1592)): `WT-session` is a session in a worktree, at 1440×900,
 and `WT-setting` is Settings › Projects, at 1120×800. The first is for the row and the title bar; the chat is filler.
+Five are New session at 1440×900, over the picker of where a session runs that `CO-where` has: `WT-off` has its menu
+open, `WT-on` New worktree picked, `WT-suggests` a session at work in the folder, `WT-cant` a folder without a commit, and
+`WT-phases` Run as phases while New worktree is picked. Run in cloud is in their menus for its place only.

@@ -7,8 +7,8 @@ row under `WORKSPACES` in the sidebar once you send the first message.
 
 Press ⌘N, or **New session** in the sidebar. Home also shows when no session is open.
 
-![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, Run as phases, Coordinate, Run in cloud and Send, three starters, and rows to continue the last session or review files not committed](images/home.png#gh-dark-mode-only)
-![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, Run as phases, Coordinate, Run in cloud and Send, three starters, and rows to continue the last session or review files not committed](images/home-latte.png#gh-light-mode-only)
+![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, where it runs and Send, three starters, and rows to continue the last session or review files not committed](images/home.png#gh-dark-mode-only)
+![Home: "What's next in shop-web?" on a night sky, a message box with the folder, mode, model, where it runs and Send, three starters, and rows to continue the last session or review files not committed](images/home-latte.png#gh-light-mode-only)
 
 1. Check the folder in the message box. It is the one of the session you looked at last. To change it, press it (⌘O)
    and pick one from your Claude Code history (1–4 pick the first four), or press **Choose another folder…** (⌘O
@@ -24,11 +24,17 @@ committed in a new session. Each shows only when there is something to go on wit
 
 **Resume a CLI session…** (⇧⌘O) in the folder menu opens History, where you can reopen one you ran in a terminal.
 
+## Work beside another session
+
+Sessions in one folder share its files and its branch. To keep two apart, press ⌘T on home before you send: the session
+gets a folder and a branch of its own. [Work in a new worktree](work-in-a-new-worktree.md) says what comes along and how to
+get the work back.
+
 ## Hand the work to a coordinator
 
-For work that splits into several sessions, press **Coordinate** in the message box before **Send**. Your message then goes
-to the repository's coordinator, a Claude that proposes the sessions, starts them once you say so, and watches them.
-[Work with a coordinator](work-with-a-coordinator.md) says how.
+For work that splits into several sessions, press **This folder** in the message box and choose **Coordinate** (2) before
+you press **Send**. Your message then goes to the repository's coordinator, a Claude that proposes the sessions, starts
+them once you say so, and watches them. [Work with a coordinator](work-with-a-coordinator.md) says how.
 
 ## Run it in the cloud
 
@@ -36,8 +42,9 @@ A cloud session is one that claude.ai runs on a clone of the repository from Git
 closed. MoonVane fills in the task and the repository, and you send it on claude.ai.
 
 1. On home, pick a folder whose `origin` is on GitHub and type the task.
-2. Press **Run in cloud** in the message box. It stays marked while it is on. The line under the question now says the
-   repository and the branch the session starts from, and the mode and model are gone: claude.ai has its own.
+2. Press **This folder** in the message box and choose **Run in cloud** (4). The button now says **Run in cloud**, the
+   line under the question says the repository and the branch the session starts from, and the mode and model are
+   gone: claude.ai has its own.
 3. Read the lines under the buttons. A cloud session starts from the repository's default branch on GitHub, so
    commits and files that aren't there yet are counted in a second line. Push them first if the task needs them.
 4. Press **Open on claude.ai** (↵). Your browser opens claude.ai with the task and the repository filled in. After

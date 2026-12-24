@@ -1,0 +1,165 @@
+// Where home's message goes (boards CO-new, WT-off and CL-new): a session in the folder, its coordinator, a session in
+// a new worktree, a cloud session on claude.ai, or the phases of a plan. Run as
+// phases turns the menu into the folder's plans with a phase left to do, and any other plan file (board PN-menu).
+
+import { Menu, MenuContent, MenuTrigger } from "@ui-sdk/react/menu";
+import { type KeyboardEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
+import type { OpenPlan } from "../../main/plans/plans.js";
+import { folderName } from "../window/sessions.js";
+import { KEYED_PLANS } from "./choices.js";
+
+/** Where a first message goes: a session in the folder, the folder's coordinator, or a session in a new worktree. */
+export type Where = "folder" | "coordinate" | "worktree";
+
+/** Where it runs: on this computer as `Where` says, or on claude.ai (decision 1546). */
+export type Place = Where | "cloud";
+
+const LABELS: Record<Place, string> = {
+  folder: "This folder",
+  coordinate: "Coordinate",
+  worktree: "New worktree",
+  cloud: "Run in cloud",
+};
+
+const CLOUD_DOES = "claude.ai runs the session on a clone from GitHub, so it goes on with this computer closed.";
+
+// The window opens on home, so what the menu shows isn't in its first scripts.
+const WhereItems = lazy(async () => ({ default: (await import("./WhereItems.js")).WhereItems }));
+
+export function WhereMenu(props: {
+  folder: string | null;
+  disabled: boolean;
+  where: Place;
+  /** The folder of the repository's coordinator, when it has one. */
+  coordinator: string | undefined;
+  /** Why the folder can't have a new worktree; undefined when it can, and until that is read. */
+  noWorktree: string | undefined;
+  /** claude.ai can clone the folder's repository, so Run in cloud is a way to go. */
+  cloud: boolean;
+  onWhere: (where: Place) => void;
+  /** Home's message box has text, which the new plan starts from. */
+  written: boolean;
+  read: (cwd: string) => Promise<OpenPlan[]>;
+  onError: (message: string) => void;
+  /** Runs the next phase of a plan, or of one the user picks when `file` is null. */
+  onRun: (file: string | null) => void;
+  /** Opens the New plan sheet. */
+  onNew: () => void;
+}) {
+  const { folder, where, coordinator, noWorktree, onWhere, read, onError, onRun, onNew } = props;
+  const [shown, setShown] = useState<"where" | OpenPlan[] | null>(null);
+  // A pick goes on to the message or the sheet, so the closing menu leaves the focus alone; Esc goes back to the button.
+  const [went, setWent] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // The menu ends at Send's edge, not this button's, so it stays over the message box.
+  const [row, setRow] = useState<Element | null>(null);
+  const plans = Array.isArray(shown) ? shown : null;
+  const menu = useRef<HTMLDivElement>(null);
+  // The plans take the place of the row that had the focus, and the menu's keys need it.
+  useEffect(() => {
+    if (plans) menu.current?.focus();
+  }, [plans]);
+  const reading = useRef(0);
+  const show = (next: typeof shown) => {
+    // Plans still being read are for a menu that has changed since.
+    reading.current += 1;
+    setShown(next);
+  };
+  const open = () => {
+    setWent(false);
+    setRow(trigger.current?.closest(".kd-composer-foot") ?? null);
+    show("where");
+  };
+  const pick = (to: Place) => {
+    setWent(true);
+    show(null);
+    onWhere(to);
+  };
+  const phases = () => {
+    if (folder === null) return;
+    const mine = ++reading.current;
+    read(folder).then(
+      (found) => mine === reading.current && show(found),
+      (err: unknown) => {
+        if (mine !== reading.current) return;
+        show(null);
+        onError(`Couldn't read the folder's plans: ${err instanceof Error ? err.message : String(err)}`);
+      },
+    );
+  };
+  const run = (file: string | null) => {
+    show(null);
+    onRun(file);
+  };
+  const startNew = () => {
+    setWent(true);
+    show(null);
+    onNew();
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    // The menu is over the window, whose own keys these would be too.
+    e.stopPropagation();
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const key = e.key.toLowerCase();
+    const at = plans?.slice(0, KEYED_PLANS)[Number(key) - 1];
+    const keys: Record<string, () => void> = plans
+      ? { n: startNew, o: () => run(null) }
+      : {
+          "1": () => pick("folder"),
+          "2": () => pick("coordinate"),
+          ...(noWorktree === undefined && { "3": () => pick("worktree") }),
+          ...(props.cloud && { "4": () => pick("cloud") }),
+          p: phases,
+        };
+    const act = at ? () => run(at.file) : keys[key];
+    if (!act) return;
+    e.preventDefault();
+    act();
+  };
+  const coordinates = coordinator
+    ? `${folderName(coordinator)} already has a coordinator. Your message goes to it.`
+    : "Your message goes to a coordinator for this folder, and it answers with a proposal.";
+  const titles: Record<Place, string> = {
+    folder: "Your message starts a session in this folder.",
+    coordinate: coordinates,
+    worktree: "Your message starts a session in a new worktree, on a branch of its own.",
+    cloud: CLOUD_DOES,
+  };
+  return (
+    <Menu open={shown !== null} onOpenChange={(next) => (next ? open() : show(null))}>
+      <MenuTrigger
+        ref={trigger}
+        className="kd-button kd-home-where"
+        data-variant="secondary"
+        data-on={where !== "folder" || undefined}
+        disabled={folder === null || props.disabled}
+        aria-label={`Where it runs: ${LABELS[where]}`}
+        title={titles[where]}
+      >
+        <span>{LABELS[where]}</span>
+        <span aria-hidden="true">▾</span>
+      </MenuTrigger>
+      <MenuContent
+        ref={menu}
+        className="kd-ctx kd-home-folders"
+        aria-label={plans ? "Run as phases" : "Where it runs"}
+        anchor={row}
+        align="end"
+        sideOffset={4}
+        finalFocus={went ? "none" : "trigger"}
+        onKeyDown={onKeyDown}
+      >
+        <Suspense fallback={null}>
+          <WhereItems
+            {...{ folder, where, coordinator, coordinates, noWorktree, plans, written: props.written }}
+            cloud={props.cloud ? CLOUD_DOES : undefined}
+            onPick={pick}
+            onPhases={phases}
+            onRun={run}
+            onNew={startNew}
+          />
+        </Suspense>
+      </MenuContent>
+    </Menu>
+  );
+}

@@ -18,6 +18,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark, type Spinner } from "../../ui/components/Spark.js";
 import { fuzzyMatches } from "../fuzzy.js";
+import { modKey } from "../keys.js";
 import { findShortcuts, type ShortcutGroup, shortcutGroups } from "../shortcuts/shortcut-groups.js";
 import { ageOf, shortPath } from "../window/sessions.js";
 import { AccentSwatches } from "./AccentSwatches.js";
@@ -170,6 +171,8 @@ const matches = (row: Row, query: string, mac: boolean) =>
 
 type ProjectKey = "model" | "defaultMode";
 
+type SetProject<R> = (path: string, key: ProjectKey | "newWorktree", value: string | null) => R;
+
 /** The Sessions rows for a project: "not set" there leaves the choice to the shared file or your defaults. */
 const PROJECT_ROWS: (Row & { key: ProjectKey })[] = (["model", "defaultMode"] as const).map((key) => {
   const row = SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.rows)).find((r) => r.key === key);
@@ -205,7 +208,7 @@ type Props = {
   optOut: OptOut;
   projects: Projects;
   /** Sets or, with null, removes a project's own model or mode. */
-  onSetProject: (path: string, key: ProjectKey, value: string | null) => Promise<void>;
+  onSetProject: SetProject<Promise<void>>;
   /** Opens the system's About panel for MoonVane. */
   onAbout: () => Promise<void>;
   mac: boolean;
@@ -381,6 +384,7 @@ export function SettingsView({
             )}
             {s.projects && (
               <ProjectList
+                mac={mac}
                 projects={projectsFor(projects, q)}
                 onSet={(path, key, value) => shownError(onSetProject(path, key, value))}
               />
@@ -634,13 +638,7 @@ function usedText(ms: number): string {
   return age === "now" ? "used just now" : `used ${age} ago`;
 }
 
-function ProjectList({
-  projects,
-  onSet,
-}: {
-  projects: Projects;
-  onSet: (path: string, key: ProjectKey, value: string | null) => void;
-}) {
+function ProjectList({ mac, projects, onSet }: { mac: boolean; projects: Projects; onSet: SetProject<void> }) {
   const [open, setOpen] = useState<string | null>(null);
   const now = Date.now();
   if (projects === null) return <p className="kd-settings-note">Reading your projects…</p>;
@@ -673,6 +671,7 @@ function ProjectList({
               </div>
               <div className="kd-settings-overrides">
                 <Overrides overrides={p.overrides} />
+                {p.newWorktree && <span className="kd-settings-note">Starts in a new worktree</span>}
               </div>
               {!("error" in p.overrides) && (
                 <Button
@@ -686,7 +685,7 @@ function ProjectList({
               )}
             </div>
             {open === p.path && !("error" in p.overrides) && (
-              <ProjectRows project={p} overrides={p.overrides} onSet={onSet} />
+              <ProjectRows mac={mac} project={p} overrides={p.overrides} onSet={onSet} />
             )}
           </div>
         ))}
@@ -695,16 +694,22 @@ function ProjectList({
   );
 }
 
-/** A project's own model and mode, as its local file sets them; that file is the only one MoonVane writes. */
+/**
+ * A project's own model and mode, as its local file sets them, the only file in it that MoonVane writes; and whether its
+ * sessions start in a new worktree, which MoonVane keeps itself (board WT-setting).
+ */
 function ProjectRows({
+  mac,
   project,
   overrides,
   onSet,
 }: {
+  mac: boolean;
   project: Project;
   overrides: ProjectOverrides;
-  onSet: (path: string, key: ProjectKey, value: string | null) => void;
+  onSet: SetProject<void>;
 }) {
+  const worktreeId = `kd-project-${project.path}-newWorktree`;
   const local = (key: ProjectKey) => {
     const o = overrides[key];
     return o?.file === "settings.local.json" ? o.value : null;
@@ -720,10 +725,33 @@ function ProjectRows({
           onPick={(_, value) => onSet(project.path, row.key, value === NOT_SET ? null : value)}
         />
       ))}
+      {project.newWorktree !== undefined && (
+        <div className="kd-settings-row">
+          <div className="kd-settings-text">
+            <span className="kd-settings-label" id={worktreeId}>
+              Always start in a new worktree
+            </span>
+            <span className="kd-settings-note">
+              A new session in {project.name} gets a folder and a branch of its own. New worktree ({modKey(mac, "T")})
+              on New session turns it off for one.
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            className="kd-switch"
+            aria-labelledby={worktreeId}
+            aria-checked={project.newWorktree}
+            onClick={() => onSet(project.path, "newWorktree", project.newWorktree ? null : "on")}
+          />
+        </div>
+      )}
       <div className="kd-settings-row">
         <span className="kd-settings-note">
-          Saved to <code className="kd-settings-file">.claude/settings.local.json</code> in the project, which stays on
-          this computer. Not set leaves it to the project's shared settings, then your defaults.
+          Model and mode are saved to <code className="kd-settings-file">.claude/settings.local.json</code> in the
+          project, which stays on this computer. Not set leaves them to the project's shared settings, then your
+          defaults.
+          {project.newWorktree !== undefined && " MoonVane keeps the worktree choice itself, for the whole repository."}
         </span>
       </div>
     </>

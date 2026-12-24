@@ -22,6 +22,7 @@ const projects: Project[] = [
     lastUsed: 0,
     sessions: 1,
     overrides: { model: { value: "sonnet", file: "settings.local.json" }, defaultMode: null },
+    newWorktree: true,
   },
   {
     path: "/home/me/Projects/kladler",
@@ -29,6 +30,7 @@ const projects: Project[] = [
     lastUsed: 0,
     sessions: 1,
     overrides: { model: null, defaultMode: null },
+    newWorktree: false,
   },
 ];
 

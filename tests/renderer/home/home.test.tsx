@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import type { OpenPlan } from "../../../src/main/plans/plans.js";
-import type { SessionFolder } from "../../../src/main/sessions/session-folder.js";
+import type { SessionFolder, WorktreeOffer } from "../../../src/main/sessions/session-folder.js";
 import { Home, type HomeProps, useHomeDraft } from "../../../src/renderer/home/Home.js";
 import { SetupChecks } from "../../../src/renderer/home/SetupChecks.js";
 
@@ -30,6 +30,7 @@ async function home(changes: Partial<HomeProps> = {}) {
     ...{ mac: false, lastFolder: null, recent, now: NOW, defaultModel: "Opus 5.5 · high", covered: false },
     pickFolder: vi.fn(async (): Promise<string | null> => "/home/me/elsewhere"),
     readFolder: vi.fn(async (cwd: string) => folderWith(`Last in ${cwd}`)),
+    busy: [],
     onStart: vi.fn(async () => undefined),
     onOpenCloud: vi.fn(async () => undefined),
     openPlans: vi.fn(async (): Promise<OpenPlan[]> => []),
@@ -55,6 +56,18 @@ const press = (key: string, more: object = {}) =>
 async function folders() {
   await press("o", { ctrlKey: true });
   return screen.findByRole("menu", { name: "Folder" });
+}
+/** The menu of where the message goes. */
+async function where() {
+  fireEvent.click(button(/^Where it runs/));
+  await screen.findByRole("menuitem", { name: /^Coordinate/ });
+  return screen.getByRole("menu", { name: "Where it runs" });
+}
+/** Picks Run in cloud with its key, once the folder is read and its row is in the menu. */
+async function pickCloud() {
+  const menu = await where();
+  await within(menu).findByRole("menuitem", { name: /^Run in cloud/ });
+  await act(async () => void fireEvent.keyDown(menu, { key: "4" }));
 }
 const at = (cwd: string, mode: string | null = null, model: string | null = null) => ({ cwd, mode, model });
 
@@ -101,43 +114,168 @@ describe("home", () => {
       expect(onStart).toHaveBeenCalledWith(
         at(KLADLER, "plan", "sonnet"),
         { text: "Plan the release", images: [] },
-        false,
+        "folder",
       ),
     );
   });
 
-  it("sends to the folder's coordinator while Coordinate is on, and says when the repository has one", async () => {
+  it("sends to the folder's coordinator once Coordinate is picked, and says when the repository has one", async () => {
     const readFolder = async (cwd: string) => ({
       ...folderWith("Old work"),
       ...(cwd === DOTFILES ? { coordinator: DOTFILES } : {}),
     });
     const { onStart } = await home({ readFolder });
-    const coordinate = button("Coordinate");
-    expect([coordinate.getAttribute("aria-pressed"), coordinate.title]).toEqual([
-      "false",
-      "Your message goes to a coordinator for this folder, and it answers with a proposal.",
-    ]);
     write("Do #4211 and #4215");
-    fireEvent.click(coordinate);
-    expect(coordinate.getAttribute("aria-pressed")).toBe("true");
-    await act(async () => void fireEvent.keyDown(await folders(), { key: "2" }));
-    expect(button("Coordinate").title).toBe(
-      "dotfiles already has a coordinator. With this on, your message goes to it.",
+    const ways = within(await where()).getAllByRole("menuitem");
+    expect(ways.map((w) => [w.textContent, w.getAttribute("aria-current")])).toEqual([
+      ["This foldera session in ~/Projects/kladler1", "true"],
+      ["Coordinatea coordinator splits up the work2", null],
+      ["New worktreea folder and a branch of its own3", null],
+      ["Run as phases…one session per phase of a planP", null],
+    ]);
+    fireEvent.click(ways[1] as HTMLElement);
+    expect(button("Where it runs: Coordinate").title).toBe(
+      "Your message goes to a coordinator for this folder, and it answers with a proposal.",
     );
-    fireEvent.click(button("Coordinate"));
-    expect(button("Coordinate").getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(button("Coordinate"));
+    await act(async () => void fireEvent.keyDown(await folders(), { key: "2" }));
+    expect(button("Where it runs: Coordinate").title).toBe(
+      "dotfiles already has a coordinator. Your message goes to it.",
+    );
+    fireEvent.keyDown(await where(), { key: "1" });
+    expect(button("Where it runs: This folder")).toBeTruthy();
+    fireEvent.keyDown(await where(), { key: "2" });
     fireEvent.keyDown(box(), { key: "Enter" });
     const first = { text: "Do #4211 and #4215", images: [] };
-    await waitFor(() => expect(onStart).toHaveBeenCalledExactlyOnceWith(at(DOTFILES), first, true));
+    await waitFor(() => expect(onStart).toHaveBeenCalledExactlyOnceWith(at(DOTFILES), first, "coordinate"));
   });
 
-  it("keeps a ! line while Coordinate is on, and says how to run it", async () => {
+  describe("New worktree", () => {
+    const offer = {
+      always: false,
+      beside: [],
+      brings: { names: [], more: 0 },
+      misses: { names: [".env", "node_modules"], more: 0 },
+    };
+    const reads = (worktree: WorktreeOffer) => async () => ({ ...folderWith("Old work"), worktree });
+    const send = () => act(async () => void fireEvent.keyDown(box(), { key: "Enter" }));
+    const picked = () => button(/^Where it runs/).textContent;
+    const CANT = { ...offer, cant: "kladler has no commit to branch from yet." };
+    const first = { text: "Round the total", images: [] };
+
+    it("is picked with its key or in the menu, and says what the worktree won't have", async () => {
+      const { onStart } = await home({ readFolder: reads(offer) });
+      write("Round the total");
+      const regions = screen.getAllByRole("status");
+      await press("t", { ctrlKey: true });
+      expect(picked()).toBe("New worktree▾");
+      expect(screen.getByText(/^new worktree of/).textContent).toBe("new worktree of ~/Projects/kladler · from main");
+      const lacks = await screen.findByText(/^Not in the worktree/);
+      expect(lacks.textContent).toBe(
+        "Not in the worktree: 2 files not committed (a.ts and b.ts), .env and node_modules.",
+      );
+      // Said by a region that was there before, or a screen reader stays silent.
+      expect(regions.some((region) => region.contains(lacks))).toBe(true);
+      await press("t", { ctrlKey: true });
+      expect([picked(), screen.queryByText(/^Not in the worktree/)]).toEqual(["This folder▾", null]);
+      fireEvent.keyDown(await where(), { key: "3" });
+      await send();
+      expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER), first, "worktree");
+    });
+
+    it("says which ignored files come along, and how to bring another", async () => {
+      const brings = { names: [".env", "config/local.json", "data/seed.sql"], more: 2 };
+      const missing = { ...offer, brings, misses: { names: ["keys", "node_modules"], more: 0 } };
+      await home({ readFolder: reads(missing) });
+      await press("t", { ctrlKey: true });
+      expect(screen.getByText(/^Copied to it/).textContent).toBe(
+        "Copied to it, as .worktreeinclude asks: .env, config/local.json, data/seed.sql and 2 more.",
+      );
+      expect(screen.getByText(/^To bring keys along/)).toBeTruthy();
+      cleanup();
+      // A package folder takes an install, not a copy.
+      await home({ readFolder: reads({ ...offer, misses: { names: ["node_modules"], more: 0 } }) });
+      await press("t", { ctrlKey: true });
+      expect([screen.queryByText(/^Copied to it/), screen.queryByText(/^To bring/)]).toEqual([null, null]);
+    });
+
+    it("is off where it can't be made, and says why", async () => {
+      const { onStart } = await home({ readFolder: reads(CANT) });
+      const menu = await where();
+      const item = within(menu).getByRole("menuitem", { name: /^New worktree/ });
+      expect(item.getAttribute("aria-disabled")).toBe("true");
+      expect(item.textContent).toContain("not here: kladler has no commit to branch from yet");
+      fireEvent.keyDown(menu, { key: "3" });
+      expect(picked()).toBe("This folder▾");
+      fireEvent.keyDown(menu, { key: "1" });
+      await press("t", { ctrlKey: true });
+      expect(screen.getByRole("alert").textContent).toContain("No new worktree here: kladler has no commit");
+      // Said of the last place you tried, not of the one you pick next.
+      fireEvent.keyDown(await where(), { key: "2" });
+      expect(screen.queryByRole("alert")).toBeNull();
+      fireEvent.keyDown(await where(), { key: "1" });
+      write("Round the total");
+      await send();
+      expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER), first, "folder");
+    });
+
+    it("is what a project starts with that always wants one, unless you pick another place", async () => {
+      const always = { ...offer, always: true };
+      const { onStart } = await home({ readFolder: reads(always) });
+      expect(picked()).toBe("New worktree▾");
+      fireEvent.keyDown(await where(), { key: "1" });
+      expect(picked()).toBe("This folder▾");
+      write("Round the total");
+      await send();
+      expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER), first, "folder");
+      cleanup();
+      await home({ readFolder: reads({ ...CANT, always: true }) });
+      expect(picked()).toBe("This folder▾");
+      expect(screen.getByText(/^No new worktree here/).textContent).toBe(
+        "No new worktree here: kladler has no commit to branch from yet. The session works in kladler itself.",
+      );
+    });
+
+    it("is what a message sent before the folder was read starts in, when the project always wants one", async () => {
+      let answer: (folder: SessionFolder) => void = () => undefined;
+      const readFolder = () => new Promise<SessionFolder>((done) => (answer = done));
+      const { onStart } = await home({ readFolder });
+      write("Round the total");
+      await send();
+      expect(onStart).not.toHaveBeenCalled();
+      await act(async () => answer({ ...folderWith("Old work"), worktree: { ...offer, always: true } }));
+      expect(onStart).toHaveBeenCalledExactlyOnceWith(at(KLADLER), first, "worktree");
+    });
+
+    it("is suggested, not picked, while a session works in the folder", async () => {
+      const busy = [
+        { id: "1", name: "Search filters" },
+        { id: "2", name: "Elsewhere" },
+      ];
+      const { rerender } = await home({ readFolder: reads({ ...offer, beside: ["1", "3"] }), busy });
+      expect(picked()).toBe("This folder▾");
+      expect(screen.getByText(/^Search filters is working in kladler now/)).toBeTruthy();
+      await act(async () => rerender({ busy: [] }));
+      expect(screen.queryByText(/is working in kladler/)).toBeNull();
+      await act(async () => rerender({ busy }));
+      fireEvent.click(button(/^New worktree/));
+      expect(picked()).toBe("New worktree▾");
+      expect(screen.queryByText(/is working in kladler/)).toBeNull();
+    });
+
+    it("says that phases run in the folder itself", async () => {
+      await home({ readFolder: reads(offer) });
+      await press("t", { ctrlKey: true });
+      await act(async () => void fireEvent.keyDown(await where(), { key: "p" }));
+      expect(screen.getByText(/^Phases run in kladler itself/)).toBeTruthy();
+    });
+  });
+
+  it("keeps a ! line while Coordinate is picked, and says how to run it", async () => {
     const { onStart } = await home();
     write("! npm test");
-    fireEvent.click(button("Coordinate"));
+    fireEvent.keyDown(await where(), { key: "2" });
     fireEvent.keyDown(box(), { key: "Enter" });
-    expect(screen.getByRole("alert").textContent).toContain("Turn Coordinate off to run this in a session.");
+    expect(screen.getByRole("alert").textContent).toContain("Pick This folder to run this in a session.");
     expect(onStart).not.toHaveBeenCalled();
     expect((box() as HTMLTextAreaElement).value).toBe("! npm test");
   });
@@ -149,22 +287,24 @@ describe("home", () => {
     });
     const { onStart, onOpenCloud } = await home({ readFolder });
     const path = () => document.querySelector(".kd-sky-path")?.textContent;
-    const note = () => document.querySelector(".kd-composer-note")?.textContent;
+    const note = () => document.querySelector(".kd-home-note")?.textContent;
     expect([path(), note()]).toEqual(["~/Projects/kladler on main", undefined]);
     write("Add a CSV export");
-    button("Run in cloud").focus();
-    fireEvent.click(button("Run in cloud"));
-    expect(button("Run in cloud").getAttribute("aria-pressed")).toBe("true");
-    // Enter goes to the message, not to the switch again.
+    const menu = await where();
+    expect(within(menu).getByRole("menuitem", { name: /^Run in cloud/ }).textContent).toBe(
+      "Run in cloudon claude.ai, from GitHub4",
+    );
+    await act(async () => void fireEvent.keyDown(menu, { key: "4" }));
+    expect(button("Where it runs: Run in cloud").title).toContain("it goes on with this computer closed");
+    // Enter goes to the message, not to the menu again.
     await waitFor(() => expect(document.activeElement).toBe(box()));
     expect(path()).toBe("github.com/acme/shop-web at main · runs on claude.ai");
     expect(note()).toBe(
       "Opens claude.ai with this task filled in, and you press send there. It starts from main on GitHub." +
         "2 commits and 2 uncommitted files here aren’t in main on GitHub, so the cloud session won’t have them.",
     );
-    // claude.ai has its own mode and model, and a coordinator and a plan's phases run here.
+    // claude.ai has its own mode and model.
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Coordinate|Run as phases/ })).toBeNull();
     fireEvent.click(button(/^Open on claude\.ai/));
     fireEvent.keyDown(box(), { key: "Enter" });
     await waitFor(() => expect(onOpenCloud).toHaveBeenCalledExactlyOnceWith(KLADLER, "Add a CSV export"));
@@ -181,8 +321,8 @@ describe("home", () => {
           : { repository: "acme/shop-web", from: { branch: "trunk", ahead: 0 } },
     });
     await home({ readFolder });
-    fireEvent.click(button("Run in cloud"));
-    const note = () => [...document.querySelectorAll(".kd-composer-note p")].map((p) => p.textContent);
+    await pickCloud();
+    const note = () => [...document.querySelectorAll(".kd-home-note p")].map((p) => p.textContent);
     expect(note()).toEqual([
       "Opens claude.ai with this task filled in, and you press send there. It starts from trunk on GitHub.",
     ]);
@@ -194,7 +334,7 @@ describe("home", () => {
     ]);
   });
 
-  it("keeps Run in cloud off where claude.ai can't clone the folder, and says why", async () => {
+  it("starts in the folder itself once the folder is one claude.ai can't clone, and says why", async () => {
     const refused = "claude.ai clones only from GitHub, and its origin is dev.azure.com/contoso/shop/_git/shop-api.";
     const readFolder = async (cwd: string) => ({
       ...folderWith("Old work"),
@@ -202,14 +342,11 @@ describe("home", () => {
     });
     const { onStart, onOpenCloud } = await home({ readFolder });
     write("Fix the login redirect loop.");
-    fireEvent.click(button("Run in cloud"));
+    await pickCloud();
     await act(async () => void fireEvent.keyDown(await folders(), { key: "2" }));
-    // The switch was on for the folder before: it doesn't carry over to one that can't go.
-    expect([button("Run in cloud").disabled, button("Run in cloud").getAttribute("aria-pressed")]).toEqual([
-      true,
-      "false",
-    ]);
-    expect(document.querySelector(".kd-composer-note")?.textContent).toBe(
+    // It was picked for the folder before: the pick doesn't carry over to one that can't go.
+    expect(await screen.findByRole("button", { name: "Where it runs: This folder" })).toBeTruthy();
+    expect(document.querySelector(".kd-home-note")?.textContent).toBe(
       `Run in cloud isn’t for this folder: ${refused} It runs on this computer.`,
     );
     fireEvent.keyDown(box(), { key: "Enter" });
@@ -220,10 +357,10 @@ describe("home", () => {
   it("keeps a ! line and a pasted image out of the cloud, and says how to send them", async () => {
     const readFolder = async () => ({ ...folderWith("Old work"), cloud: { repository: "acme/shop-web", from: null } });
     const { onOpenCloud } = await home({ readFolder });
-    fireEvent.click(button("Run in cloud"));
+    await pickCloud();
     write("! npm test");
     fireEvent.keyDown(box(), { key: "Enter" });
-    expect(screen.getByRole("alert").textContent).toContain("Turn Run in cloud off to run this here.");
+    expect(screen.getByRole("alert").textContent).toContain("Pick This folder to run this here.");
     write("What is on this picture?");
     const png = new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" });
     await act(
@@ -231,7 +368,7 @@ describe("home", () => {
     );
     await screen.findByRole("img");
     fireEvent.keyDown(box(), { key: "Enter" });
-    expect(screen.getByRole("alert").textContent).toContain("Remove the images, or turn Run in cloud off.");
+    expect(screen.getByRole("alert").textContent).toContain("Remove the images, or pick This folder.");
     expect(onOpenCloud).not.toHaveBeenCalled();
   });
 
@@ -239,7 +376,7 @@ describe("home", () => {
     const readFolder = async () => ({ ...folderWith("Old work"), cloud: { repository: "acme/shop-web", from: null } });
     const onOpenCloud = vi.fn(async () => Promise.reject(new Error("No browser to open it in")));
     await home({ readFolder, onOpenCloud });
-    fireEvent.click(button("Run in cloud"));
+    await pickCloud();
     write("Add a CSV export");
     fireEvent.keyDown(box(), { key: "Enter" });
     expect((await screen.findByRole("alert")).textContent).toContain("No browser to open it in");
@@ -255,7 +392,7 @@ describe("home", () => {
     expect(button(/^Run(?! as| in)/).disabled).toBe(true);
     write("/code-review");
     await act(async () => void fireEvent.keyDown(box(), { key: "Enter" }));
-    expect(onStart).toHaveBeenCalledWith(at(KLADLER), { text: "/code-review", images: [] }, false);
+    expect(onStart).toHaveBeenCalledWith(at(KLADLER), { text: "/code-review", images: [] }, "folder");
   });
 
   it("names the model a session starts on without a pick, and offers every mode after the user's own", async () => {
@@ -274,14 +411,14 @@ describe("home", () => {
     expect(readFolder).not.toHaveBeenCalled();
     write("Fix the build");
     fireEvent.keyDown(box(), { key: "Enter" });
-    expect([button(/^Send/).disabled, button("Run as phases").disabled]).toEqual([true, true]);
+    expect([button(/^Send/).disabled, button(/^Where it runs/).disabled]).toEqual([true, true]);
     // With no folder to list, the key goes straight to the system's picker.
     await press("o", { ctrlKey: true });
     expect(pickFolder).toHaveBeenCalledOnce();
     expect(title()).toBe("What’s next in elsewhere?");
     fireEvent.click(button(/^Send/));
     await waitFor(() =>
-      expect(onStart).toHaveBeenCalledWith(at("/home/me/elsewhere"), { text: "Fix the build", images: [] }, false),
+      expect(onStart).toHaveBeenCalledWith(at("/home/me/elsewhere"), { text: "Fix the build", images: [] }, "folder"),
     );
   });
 
@@ -384,8 +521,9 @@ describe("home", () => {
     });
     const openPlans = vi.fn(async () => [plan("Checkout rewrite", 3), plan("Move to Node 26", 1)]);
     const menu = async () => {
-      fireEvent.click(button("Run as phases"));
-      return screen.findByRole("menu", { name: "Run as phases" });
+      fireEvent.keyDown(await where(), { key: "p" });
+      await screen.findByRole("menuitem", { name: /^New plan/ });
+      return screen.getByRole("menu", { name: "Run as phases" });
     };
 
     it("lists the folder's unfinished plans and runs the one picked, with the message", async () => {
@@ -439,7 +577,8 @@ describe("home", () => {
     it("opens no menu for a folder left before its plans were read", async () => {
       let read = (_plans: OpenPlan[]) => {};
       await home({ openPlans: vi.fn(() => new Promise<OpenPlan[]>((resolve) => (read = resolve))) });
-      fireEvent.click(button("Run as phases"));
+      fireEvent.click(within(await where()).getByRole("menuitem", { name: /^Run as phases/ }));
+      await press("Escape");
       fireEvent.click(await within(await folders()).findByRole("menuitem", { name: /^dotfiles/ }));
       expect(title()).toBe("What’s next in dotfiles?");
       await act(async () => read([plan("Checkout rewrite", 3)]));
@@ -448,7 +587,7 @@ describe("home", () => {
 
     it("says when the plans can't be read, and opens no menu", async () => {
       await home({ openPlans: vi.fn(async () => Promise.reject(new Error("EACCES"))) });
-      fireEvent.click(button("Run as phases"));
+      fireEvent.keyDown(await where(), { key: "p" });
       expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read the folder's plans: EACCES");
       expect(screen.queryByRole("menu")).toBeNull();
     });

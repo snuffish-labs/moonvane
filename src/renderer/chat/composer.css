@@ -169,6 +169,54 @@
   justify-content: space-between;
   gap: var(--space-3);
 }
+.kd-composer-hint {
+  display: none;
+}
+.kd-composer-row {
+  display: flex;
+  /* Down to the text's one line before the images lose any height. */
+  flex-shrink: 9999;
+  min-height: calc(var(--text-md) * var(--leading-base));
+  max-height: 100%;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.kd-composer-box {
+  flex: 1;
+  align-self: stretch;
+  box-sizing: border-box;
+  min-width: 0;
+  /* One line, growing with the text and the chat's width; ui-sdk gives a textarea five lines at rest. */
+  field-sizing: content;
+  min-height: 0;
+  max-height: var(--composer-h);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: 400 var(--text-md) / var(--leading-base) var(--font-ui);
+  resize: none;
+}
+.kd-composer-box::placeholder {
+  color: var(--fg-3);
+}
+.kd-composer-box:focus {
+  outline: none;
+}
+.kd-composer-frame[data-shell] .kd-composer-box {
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+}
+.kd-composer-row > .kd-kbd {
+  color: var(--fg-3);
+}
+.kd-composer-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
 .kd-composer-note {
   display: flex;
   flex-direction: column;

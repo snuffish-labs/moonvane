@@ -1208,11 +1208,32 @@ const planDraft = {
     },
   ],
 };
+/** Opens home's menu of where the message goes. */
+const whereMenu = async (p: Page) => {
+  await p.getByRole("button", { name: /^Where it runs/ }).click();
+  // The menu shows a moment before it takes the focus, and a key pressed in between is lost.
+  await p
+    .locator('[role="menu"]:focus-within')
+    .getByRole("menuitem", { name: /^Coordinate/ })
+    .waitFor();
+};
+/** Home on shop-web, with the CO boards' goal written and Coordinate picked. */
+const coordinateOnHome = async (p: Page) => {
+  // Home opens in the folder of the session shown last, shop-api.
+  await p.keyboard.press("Meta+o");
+  await p.getByRole("menuitem", { name: /^shop-web/ }).click();
+  await p.getByRole("textbox", { name: "Message Claude" }).fill(COORDINATE_GOAL);
+  await whereMenu(p);
+  await p.keyboard.press("2");
+  await p.getByRole("button", { name: "Where it runs: Coordinate" }).waitFor();
+  await p.mouse.move(0, 0);
+  await p.getByRole("button", { name: /^Continue / }).waitFor();
+};
 /** Opens Run as phases with the PN boards' goal written on home. */
 const planMenu = async (p: Page) => {
   await p.getByRole("textbox", { name: "Message Claude" }).fill(PLAN_GOAL);
-  await p.getByRole("button", { name: "Run as phases" }).click();
-  // The menu shows a moment before it takes the focus, and a key pressed in between is lost.
+  await whereMenu(p);
+  await p.keyboard.press("p");
   await p
     .locator('[role="menu"]:focus-within')
     .getByRole("menuitem", { name: /^New plan/ })
@@ -1411,15 +1432,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
   {
     board: "CO-new",
     keys: ["Meta+n"],
+    open: coordinateOnHome,
+    data: beforeCoordinator,
+  },
+  {
+    board: "CO-where",
+    keys: ["Meta+n"],
     open: async (p) => {
-      // Home opens in the folder of the session shown last, shop-api.
-      await p.keyboard.press("Meta+o");
-      await p.getByRole("menuitem", { name: /^shop-web/ }).click();
-      await p.getByRole("textbox", { name: "Message Claude" }).fill(COORDINATE_GOAL);
-      await p.getByRole("button", { name: "Coordinate" }).click();
-      await p.getByRole("button", { name: "Coordinate", pressed: true }).waitFor();
-      await p.mouse.move(0, 0);
-      await p.getByRole("button", { name: /^Continue / }).waitFor();
+      await coordinateOnHome(p);
+      await whereMenu(p);
+      await p.getByRole("menu", { name: "Where it runs" }).waitFor();
     },
     data: beforeCoordinator,
   },
@@ -1430,7 +1452,9 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.keyboard.press("Meta+o");
       await p.getByRole("menuitem", { name: /^shop-web/ }).click();
       await p.getByRole("textbox", { name: "Message Claude" }).fill("Add a CSV export to the report list.");
-      await p.getByRole("button", { name: "Run in cloud" }).click();
+      await p.getByRole("button", { name: /^Where it runs/ }).click();
+      await p.getByRole("menuitem", { name: /^Run in cloud/ }).waitFor();
+      await p.keyboard.press("4");
       await p.getByRole("button", { name: /^Open on claude\.ai/ }).waitFor();
       await p.mouse.move(0, 0);
       await p.getByRole("button", { name: /^Continue / }).waitFor();
@@ -1811,7 +1835,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PN-menu",
     keys: ["Meta+n"],
     open: async (p) => {
-      await p.getByRole("button", { name: "Run as phases" }).click();
+      await whereMenu(p);
+      await p.keyboard.press("p");
       await p.getByRole("menuitem", { name: /^Checkout rewrite/ }).waitFor();
     },
     data: { ...newSession, openPlans },
@@ -1844,7 +1869,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     board: "PN-own",
     keys: ["Meta+n"],
     open: async (p) => {
-      await p.getByRole("button", { name: "Run as phases" }).click();
+      await whereMenu(p);
+      await p.keyboard.press("p");
       await p.getByRole("menuitem", { name: /^New plan/ }).waitFor();
       await p.keyboard.press("n");
       await p.getByRole("button", { name: "Write it myself" }).click();

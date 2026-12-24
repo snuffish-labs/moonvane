@@ -1707,7 +1707,7 @@ does is in [decision 1601](../decisions/1601-a-session-can-start-in-a-worktree-o
 and WT3, then WT4 to WT6, then WT7 and WT8. WT4 waits for
 the picker that holds where a session runs, which Snuffish picked on 2026-12-24.
 
-- **WT1.** The decision, this plan and the boards `WT-*`. Left: New session's boards, on that picker
+- ✓ **WT1.** The decision, this plan and the boards `WT-*`
   ([#1592](https://github.com/snuffish-labs/moonvane/issues/1592)).
 
 - ✓ **WT2.** A worktree for any session: its branch's name, its base, a subfolder, and why one can't be made
@@ -1716,19 +1716,19 @@ the picker that holds where a session runs, which Snuffish picked on 2026-12-24.
 - ✓ **WT3.** The row, the title bar and Review say which worktree, board `WT-session`
   ([#1594](https://github.com/snuffish-labs/moonvane/issues/1594)).
 
-- **WT4.** New worktree on New session (⌘T), and what it says won't come along
+- ✓ **WT4.** New worktree on New session (⌘T), and what it says won't come along
   ([#1595](https://github.com/snuffish-labs/moonvane/issues/1595)).
 
-- **WT5.** Suggest a worktree when another session works in the folder
+- ✓ **WT5.** Suggest a worktree when another session works in the folder
   ([#1596](https://github.com/snuffish-labs/moonvane/issues/1596)).
 
-- **WT6.** Always start in a new worktree, per project, board `WT-setting`
+- ✓ **WT6.** Always start in a new worktree, per project, board `WT-setting`
   ([#1597](https://github.com/snuffish-labs/moonvane/issues/1597)).
 
-- **WT7.** Bring the ignored files the repository names in `.worktreeinclude`
+- ✓ **WT7.** Bring the ignored files the repository names in `.worktreeinclude`
   ([#1598](https://github.com/snuffish-labs/moonvane/issues/1598)).
 
-- **WT8.** The guide page, and two sessions on one file tested end to end
+- ✓ **WT8.** The guide page, and two sessions on one file tested end to end
   ([#1599](https://github.com/snuffish-labs/moonvane/issues/1599)).
 
 ## Docs

@@ -166,6 +166,139 @@ describe("a worktree for a session you start", () => {
     expect(worktreeOf(root, web)).toBeNull();
   });
 
+  it("says beforehand what git ignores that it won't have, and not what a build leaves", async () => {
+    expect(await worktrees.offer(web)).toEqual({ brings: [], misses: [] });
+    writeFileSync(join(web, ".gitignore"), ".env\nnode_modules\ndist\ndata/\n");
+    git(web, "add", ".");
+    git(web, "commit", "-q", "-m", "Ignore");
+    writeFileSync(join(web, ".env"), "KEY=1\n");
+    for (const dir of ["node_modules", "api/node_modules", "dist", "data"]) {
+      mkdirSync(join(web, dir), { recursive: true });
+      writeFileSync(join(web, dir, "a.js"), "");
+    }
+    expect(await worktrees.offer(web)).toEqual({ brings: [], misses: [".env", "data", "node_modules"] });
+    expect(left()).toEqual(NOTHING);
+  });
+
+  describe("with a .worktreeinclude", () => {
+    const put = (path: string, words: string, folder = web) => {
+      mkdirSync(dirname(join(folder, path)), { recursive: true });
+      writeFileSync(join(folder, path), words);
+    };
+    const has = (tree: string, ...paths: string[]) => paths.filter((path) => existsSync(join(tree, path)));
+
+    beforeEach(() => {
+      put(".gitignore", ".env*\ndata/\nnode_modules/\n");
+      put(".worktreeinclude", ".env\ndata/*\nnotes.md\nlink\n!data/big.bin\n");
+      git(web, "add", ".");
+      git(web, "commit", "-q", "-m", "Ignore");
+      put(".env", "KEY=1\n");
+      put(".env.other", "KEY=2\n");
+      put("api/.env", "KEY=3\n");
+      put("data/seed/a.sql", "select 1;\n");
+      put("node_modules/a.js", "");
+      // Named there but not ignored: that is a file you haven't committed.
+      put("notes.md", "Mine\n");
+    });
+    const COPIED = [".env", "api/.env", "data/seed/a.sql"];
+
+    it("has the ignored files it names, which New session says before, and no other", async () => {
+      expect(await worktrees.offer(web)).toEqual({ brings: COPIED, misses: [".env.other", "node_modules"] });
+      const tree = await worktrees.makeFor(web, "Date filter", none);
+      expect(has(tree, ...COPIED, ".env.other", "node_modules", "notes.md")).toEqual(COPIED);
+      expect(readFileSync(join(tree, "api/.env"), "utf8")).toBe("KEY=3\n");
+      put("data/big.bin", "big");
+      expect(await worktrees.offer(web)).toEqual({ brings: COPIED, misses: [".env.other", "data", "node_modules"] });
+    });
+
+    it("has nothing out of a folder tools make again, unless that is named", async () => {
+      put("node_modules/shop/.env", "KEY=theirs\n");
+      expect(await worktrees.offer(web)).toEqual({ brings: COPIED, misses: [".env.other", "node_modules"] });
+      put(".worktreeinclude", "node_modules/\n");
+      expect(await worktrees.offer(web)).toMatchObject({ brings: ["node_modules/a.js", "node_modules/shop/.env"] });
+    });
+
+    it("leaves nothing when MoonVane quits while they are copied", async () => {
+      for (let i = 0; i < 300; i++) put(`data/${i}.sql`, "select 1;\n");
+      const tree = join(dirname(await worktrees.makeFor(web, "Timeouts", none)), "date-filter");
+      const refused = expect(worktrees.makeFor(web, "Date filter", none)).rejects.toThrow("aborted");
+      while (!existsSync(join(tree, ".env"))) await new Promise((done) => setImmediate(done));
+      await worktrees.stop();
+      await refused;
+      expect(existsSync(tree)).toBe(false);
+      expect(git(web, "branch", "--list", "date-filter")).toBe("");
+    });
+
+    it("gets no link, nor a copy through one, as that could lead out of the repository", async () => {
+      const outside = join(top, "outside");
+      mkdirSync(outside);
+      rmSync(join(web, ".env"));
+      writeFileSync(join(outside, "secret"), "s");
+      symlinkSync(join(outside, "secret"), join(web, ".env"));
+      // A folder here, but still a link in the last commit.
+      symlinkSync(outside, join(web, "conf"));
+      git(web, "add", "conf");
+      git(web, "commit", "-q", "-m", "Link");
+      rmSync(join(web, "conf"));
+      put("conf/.env", "KEY=4\n");
+      const tree = await worktrees.makeFor(web, "Date filter", none);
+      expect(has(tree, ".env", "api/.env")).toEqual(["api/.env"]);
+      expect(readdirSync(outside)).toEqual(["secret"]);
+      expect(await worktrees.offer(web)).toMatchObject({ misses: expect.arrayContaining([".env"]) });
+    });
+
+    it("goes at Archive while its copies are the same as yours, and comes back with them", async () => {
+      rmSync(join(web, "data"), { recursive: true });
+      const tree = await worktrees.makeFor(web, "Date filter", none);
+      put(".env", "KEY=changed\n", tree);
+      expect(await worktrees.remove(tree, () => [])).toEqual({ stays: "git ignores .env, which would be lost" });
+      put(".env", "KEY=1\n", tree);
+      expect(await worktrees.remove(tree, () => [])).toEqual({ branch: "date-filter" });
+      await worktrees.bringBack(tree);
+      expect(has(tree, ".env", "api/.env", ".env.other")).toEqual([".env", "api/.env"]);
+    });
+
+    it("is held against the checkout it was made from, and comes back from the repository once that is gone", async () => {
+      const yours = join(top, "code", "shop-web-next");
+      git(web, "worktree", "add", "-q", "-b", "next", yours);
+      put(".env", "KEY=next\n", yours);
+      const tree = await worktrees.makeFor(yours, "Date filter", none);
+      expect(await worktrees.remove(tree, () => [])).toEqual({ branch: "date-filter" });
+      git(web, "worktree", "remove", "--force", yours);
+      await worktrees.bringBack(tree);
+      expect(readFileSync(join(tree, ".env"), "utf8")).toBe("KEY=1\n");
+    });
+
+    it("can still come back after its files couldn't be copied", async () => {
+      const tree = await worktrees.makeFor(web, "Date filter", none);
+      rmSync(join(web, "data"), { recursive: true });
+      rmSync(join(tree, "data"), { recursive: true });
+      await worktrees.remove(tree, () => []);
+      // On its branch since, a file stands where the copy's folder has to be.
+      git(web, "switch", "-q", "date-filter");
+      rmSync(join(web, "api"), { recursive: true });
+      put("api", "A file\n");
+      git(web, "add", "api");
+      git(web, "commit", "-q", "-m", "File");
+      git(web, "switch", "-q", "main");
+      put("api/.env", "KEY=3\n");
+      for (let again = 0; again < 2; again++)
+        await expect(worktrees.bringBack(tree)).rejects.toThrow("can't come back");
+      git(web, "rm", "-q", "-r", "--cached", "--ignore-unmatch", "api");
+      rmSync(join(web, "api"), { recursive: true });
+      expect(await worktrees.bringBack(tree)).toBe(true);
+    });
+
+    it("leaves a coordinator's session as it was, without them", async () => {
+      const [made] = await make([wanted("Date filter", "lanes/4211")]);
+      const tree = made?.folder ?? "";
+      expect(has(tree, ...COPIED)).toEqual([]);
+      await worktrees.remove(tree, () => []);
+      await worktrees.bringBack(tree);
+      expect(has(tree, ...COPIED)).toEqual([]);
+    });
+  });
+
   it("isn't made where it can't be, which says why and leaves nothing", async () => {
     const plain = join(top, "plain");
     mkdirSync(join(web, "new"));
@@ -178,10 +311,14 @@ describe("a worktree for a session you start", () => {
       [plain, /plain isn't in git\.$/],
       [empty, /empty has no commit to branch from yet/],
       [clone, /is in a clone MoonVane keeps for itself/],
-      [join(web, "new"), /^new isn't committed, so a worktree doesn't have it\.$/],
+      [join(web, "new"), /new isn't committed, so a worktree doesn't have it\.$/],
     ];
     for (const [folder, why] of cases) {
       await expect(worktrees.makeFor(folder, "Date filter", none)).rejects.toThrow(why);
+      // Known before you send too, there with the folder's name for its path.
+      const offer = await worktrees.offer(folder);
+      expect(offer).toEqual({ cant: expect.stringMatching(why) });
+      expect(JSON.stringify(offer)).not.toContain(top);
       expect(left()).toEqual(NOTHING);
     }
     // Also through a link to the profile, before its first worktree.

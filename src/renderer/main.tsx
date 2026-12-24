@@ -88,6 +88,7 @@ import type { Next } from "./handoff/StartsWith.js";
 import { FolderDrop } from "./home/FolderDrop.js";
 import { type FirstMessage, Home, type HomeProps, type StartIn, useHomeDraft } from "./home/Home.js";
 import { SetupChecks } from "./home/SetupChecks.js";
+import type { Where } from "./home/WhereMenu.js";
 import type { ShortcutScope } from "./keys.js";
 import { useLaunchView } from "./launch-view.js";
 import { type Entry, entriesOf, type Filter, fits, landingCard, NeedsYou, nextCard } from "./needs-you/NeedsYou.js";
@@ -417,9 +418,19 @@ function useSetupChecks(home: boolean, onError: (message: string) => void): Reac
   return home ? <SetupChecks checks={checks} onOpenSettings={(find) => void bridge().openSettings(find)} /> : null;
 }
 
-/** Starts a session where home says, in the mode and on the model picked there; the folder's coordinator with `coordinate`. */
-const startAt = ({ cwd, mode, model }: StartIn, item?: SessionItem, coordinate?: boolean) =>
-  bridge().start(cwd, mode ?? undefined, model ?? undefined, item, coordinate);
+/**
+ * Starts a session where home says, in the mode and on the model picked there: the folder's coordinator with `coordinate`,
+ * or one in a new worktree, whose branch is named after `text`.
+ */
+const startAt = ({ cwd, mode, model }: StartIn, item?: SessionItem, where: Where = "folder", text = "") =>
+  bridge().start(
+    cwd,
+    mode ?? undefined,
+    model ?? undefined,
+    item,
+    where === "coordinate",
+    where === "worktree" ? text : undefined,
+  );
 
 /** What home had when a plan was picked: its folder, picks, message and work item. */
 type PlanFrom = { at: StartIn; first: FirstMessage; item: SessionItem | undefined };
@@ -520,6 +531,9 @@ function HomeView(
   const { views, onStarted, onCloud, onReview, onError, covered, newPlan, ...home } = props;
   const recent = useRecentFolders(onError);
   const defaultModel = useDefaultModel(onError);
+  const busy = useSyncExternalStore(views.subscribe, views.getSnapshot)
+    .filter((s) => s.ring === "working" || s.ring === "waiting")
+    .map((s) => ({ id: s.info.id, name: nameOf(s.info) }));
   return (
     <Home
       {...home}
@@ -529,11 +543,12 @@ function HomeView(
       recent={recent}
       pickFolder={bridge().pickFolder}
       readFolder={bridge().folderAt}
-      onStart={async (at, { text, images }, coordinate) => {
-        const id = await startAt(at, home.draft.from?.item ?? undefined, coordinate);
+      busy={busy}
+      onStart={async (at, { text, images }, where) => {
+        const id = await startAt(at, home.draft.from?.item ?? undefined, where, text);
         const info = views.getSnapshot().find((s) => s.info.id === id)?.info;
         // One that works in several folders can't tell which you picked here. A worktree isn't one it knows.
-        const its = coordinate && info?.folders ? (await bridge().folderAt(at.cwd)).coordinator : undefined;
+        const its = where === "coordinate" && info?.folders ? (await bridge().folderAt(at.cwd)).coordinator : undefined;
         onStarted(id, its === undefined ? text : pickedFor(its, text), images);
         home.draft.clear();
       }}
@@ -1916,17 +1931,23 @@ function App({ views }: { views: SessionViews }) {
       homeDraft.focus();
     };
     // A fix has nothing left to fill in once its folder is known. What to do for an item is the user's to write.
-    if (draft.verb !== "Fix" || draft.folder === null) return inHome();
+    const { folder, words } = draft;
+    if (draft.verb !== "Fix" || folder === null) return inHome();
     // Starting can take a while, and whoever went elsewhere meanwhile stays there.
     const stays = () => latest.current.place === place;
     const starting = `Starting a session for ${draft.name}…`;
     setNotice(starting);
     homeDraft.setStarting(true);
-    startAt({ cwd: draft.folder, mode: null, model: null }, draft.item ?? undefined)
+    const start = async () => {
+      const { worktree } = await bridge().folderAt(folder);
+      const where = worktree?.always ? "worktree" : "folder";
+      return startAt({ cwd: folder, mode: null, model: null }, draft.item ?? undefined, where, words);
+    };
+    start()
       .then(
         (id) => {
           if (latest.current.notice === starting) setNotice(null);
-          (stays() ? started : sendFirst)(id, messageWith(draft.words, draft.parts));
+          (stays() ? started : sendFirst)(id, messageWith(words, draft.parts));
         },
         (err: unknown) => {
           if (!stays()) return setNotice(`The session for ${draft.name} didn't start: ${errorText(err)}`);

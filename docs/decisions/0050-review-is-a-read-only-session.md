@@ -19,7 +19,8 @@ The read becomes a lasting session. It still only reads, and still works in Moon
 
 - **A read-only session** has Read, Grep and Glob and nothing else. It loads no settings, `CLAUDE.md` or MCP server, has
   none of MoonVane's own tools (surfaces, `phase_done`), and refuses the rest without asking (`dontAsk`). The one-shot
-  queries take the same options from the same constant (`READ_ONLY_OPTIONS` in core's `read-only.ts`).
+  queries take the same options from the same constant (`READ_ONLY_OPTIONS` in core's `read-only.ts`). Neither gets the
+  folder's memory, which its sessions write and which Claude Code gives whatever settings it loads (#1513).
 - **It is read-only for good.** The session host refuses a change of mode and a `! <cmd>` run, which would go around
   Claude Code's permissions. It shows no trust card, and trust remembered for the folder doesn't count.
 - **Core remembers which sessions are read-only**, by Claude Code session id in `~/.moonvane/read-only/`. A resume or a
