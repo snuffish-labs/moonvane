@@ -1470,7 +1470,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - ✓ **CO7.** Rules: your words, standing rules and what is always yours, board `CO-rules`
   ([#1341](https://github.com/snuffish-labs/moonvane/issues/1341)).
 
-- **CO8.** A question no word covers is passed on to you, boards `CO-passes-on`, `CO-rule-draft`, `CO-needs-asked` and
+- ✓ **CO8.** A question no word covers is passed on to you, boards `CO-passes-on`, `CO-rule-draft`, `CO-needs-asked` and
   `CO-session-asked`
   ([#1342](https://github.com/snuffish-labs/moonvane/issues/1342)).
 

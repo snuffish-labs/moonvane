@@ -183,7 +183,7 @@ export const isUnderWord = (name: string) => isMessage(name) || name === "mcp__m
 export const isLook = (name: string) =>
   /^mcp__moonvane-coordinator__(list_sessions|read_session|list_words)$/.test(name);
 
-/** The tool a coordinator leaves a session's question to you with: Needs you shows that. */
+/** The tool a coordinator leaves a session's question to you with: Needs you and the actions under its turn show that. */
 export const isPassOn = (name: string) => name === "mcp__moonvane-coordinator__pass_on";
 
 /**

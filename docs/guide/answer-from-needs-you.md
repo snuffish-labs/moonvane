@@ -70,7 +70,8 @@ before you signed in to Azure DevOps are only in the **Threads** tab of [DevOps]
 Claude sometimes asks in plain text at the end of a reply instead of with a card. Those questions stand under the cards
 in **Asked in the chat**: the question, its session, when it was asked and how long it has waited. Press ↵ (**Answer**)
 to open the session with the message box focused. The row goes once you send that session a message or archive it, or
-when Claude goes on by itself. These rows are quiet: they aren't in the count, and they never notify you.
+when Claude goes on by itself. When a coordinator left the question to you, the row says so, and its conversation has the
+same question with **Reply to** and **Make it a rule**, which starts a rule for the next time. These rows are quiet: they aren't in the count, and they never notify you.
 
 ![Needs you: an approval, and under it two questions in the group Asked in the chat, the first one open with Answer](images/needs-you-asked.png#gh-dark-mode-only)
 ![Needs you: an approval, and under it two questions in the group Asked in the chat, the first one open with Answer](images/needs-you-asked-latte.png#gh-light-mode-only)
