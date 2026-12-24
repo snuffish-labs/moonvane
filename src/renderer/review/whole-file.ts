@@ -101,8 +101,11 @@ export function useWholeFile(box: RefObject<HTMLElement | null>): number {
     };
     // focusout comes before the next element has the focus.
     const left = () => queueMicrotask(mark);
-    const drawn = new MutationObserver(() => {
+    const drawn = new MutationObserver((changes) => {
       if (writing || !at.current || document.activeElement !== field) return;
+      // Lines drawn elsewhere leave the selection alone, which may be newer than the browser has said.
+      const { anchorNode, focusNode } = window.getSelection() ?? {};
+      if (!changes.some(({ target }) => [anchorNode, focusNode].some((end) => end && target.contains(end)))) return;
       const now = heldIn(field);
       if (JSON.stringify(now) !== JSON.stringify(at.current)) hold(field, at.current);
       mark();

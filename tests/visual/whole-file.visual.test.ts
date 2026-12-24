@@ -152,6 +152,17 @@ describe("the cursor in a definition's whole file", () => {
     await page.close();
   });
 
+  it("keeps what was just selected when other lines are drawn before the browser says so", async () => {
+    const { page } = await wholeFile();
+    await page.evaluate(() => {
+      window.getSelection()?.modify("extend", "forward", "lineboundary");
+      // Stands in for a block that comes near: the peek hears of the change before it hears of the selection.
+      document.querySelector(".kd-peek-block")?.append(document.createComment(""));
+    });
+    await expect.poll(() => cursorPlace(page)).toContain("selected");
+    await page.close();
+  });
+
   it("lets a selection go with Esc, then closes, and the review's cursor is where it was", async () => {
     const { page, peek } = await wholeFile();
     await page.keyboard.press("Shift+End");
