@@ -418,7 +418,7 @@ body,
   margin-top: var(--space-1);
 }
 /* Not on the rail, where nothing stands under a row: there the row keeps its rule, and its conflict lines as words. */
-@media (min-width: 960px) {
+.kd-window:not([data-rail="true"]) {
   .kd-workspace:has(> .kd-workspace-under) > .kd-session {
     border-bottom: 0;
   }
@@ -1165,22 +1165,15 @@ body,
   outline-offset: calc(-1 * var(--focus-width));
 }
 
-/* Below 960px the sidebar folds to a rail of status rings (docs/design/README.md, "Sidebar"). */
-@media (max-width: 959px) {
-  .kd-window {
-    grid-template-columns: var(--sidebar-rail) minmax(0, 1fr);
-  }
-  .kd-sidebar-divider {
-    display: none;
-  }
+/* The sidebar as a rail of status rings (docs/design/README.md, "Sidebar"): chosen at any width, always below 960px. */
+.kd-window[data-rail="true"] {
   .kd-titlebar-name {
     width: auto;
   }
   .kd-sidebar-caps:not(.kd-workspace-fly *),
   .kd-sidebar-empty,
   .kd-setup,
-  .kd-workspace-under,
-  .kd-window-hint {
+  .kd-workspace-under {
     display: none;
   }
   /* On the rail the usage stacks its two figures, without their names. */
@@ -1218,16 +1211,6 @@ body,
   .kd-workspace-led > :not(:last-child) > .kd-session {
     border-bottom-color: transparent;
   }
-  /* Split is off: the shown session takes the whole stage, and the panes beside it wait out of sight. */
-  .kd-workspace-panes,
-  .kd-window-stage[data-split] > [data-quiet] {
-    display: none;
-  }
-  .kd-window-stage[data-split] > .kd-window-stage {
-    position: static;
-    width: auto;
-    height: 100%;
-  }
   /* A group or split keeps its rings or pane map, the whole row is its button, and its members still slide out. */
   .kd-workspace-row {
     position: relative;
@@ -1237,6 +1220,20 @@ body,
   .kd-workspace-main {
     position: absolute;
     inset: 0;
+  }
+}
+
+/* Below 960px split is off: the shown session takes the whole stage, and the panes beside it wait out of sight. */
+@media (max-width: 959px) {
+  .kd-window-hint,
+  .kd-workspace-panes,
+  .kd-window-stage[data-split] > [data-quiet] {
+    display: none;
+  }
+  .kd-window-stage[data-split] > .kd-window-stage {
+    position: static;
+    width: auto;
+    height: 100%;
   }
 }
 

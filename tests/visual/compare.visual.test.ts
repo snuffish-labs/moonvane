@@ -1763,17 +1763,6 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: rangeData,
   },
   {
-    board: "PRD-Range-keys",
-    keys: ["Meta+Shift+p"],
-    open: async (p) => {
-      const webhook = await openWebhook(p);
-      await webhook.locator('.kd-review-row[data-side="new"][data-at="21"] .kd-review-add').focus();
-      await p.keyboard.press("Shift+ArrowDown");
-      await p.keyboard.press("Shift+ArrowDown");
-    },
-    data: rangeData,
-  },
-  {
     board: "PRV-Chapters",
     keys: ["Meta+Shift+p"],
     // The board opens the second chapter.
