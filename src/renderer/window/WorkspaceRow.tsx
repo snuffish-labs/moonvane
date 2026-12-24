@@ -1,7 +1,15 @@
 import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
-import { ClashLines, PathLine, PullIcon, SessionRow, SinceLine, StatusLine } from "../../ui/components/SessionRow.js";
+import {
+  ClashLines,
+  PathLine,
+  PinIcon,
+  PullIcon,
+  SessionRow,
+  SinceLine,
+  StatusLine,
+} from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import type { SessionDrag } from "./drag.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
@@ -111,12 +119,14 @@ interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd"> {
   kbd: string | undefined;
   /** It stands under its coordinator's row. */
   listed?: boolean;
+  /** Whether its workspace is pinned. */
+  pinned: boolean;
   /** What makes the row take a dropped session. */
   takes?: ReturnType<SessionDrag["target"]> & { "data-drop": boolean | undefined };
 }
 
 /** A session in a row of its own: alone in its workspace, or one of a coordinator's, which are always listed. */
-function PlainRow({ session, kbd, listed, takes, ...p }: PlainRowProps) {
+function PlainRow({ session, kbd, listed, pinned, takes, ...p }: PlainRowProps) {
   const { selected, vimKeys, mac, actions, onSelect, drag, onPlace } = p;
   const current = session.id === selected || session.earlierPhases?.some((e) => e.id === selected) === true;
   return (
@@ -125,6 +135,7 @@ function PlainRow({ session, kbd, listed, takes, ...p }: PlainRowProps) {
       session={session}
       mac={mac}
       vimKeys={vimKeys}
+      pinned={pinned}
       actions={actions}
       onPlace={onPlace}
       {...takes}
@@ -143,6 +154,8 @@ function PlainRow({ session, kbd, listed, takes, ...p }: PlainRowProps) {
         plan={session.earlierPhases !== undefined}
         pull={session.pull === true}
         own={session.own === true}
+        // The pin is the workspace's, so its first row says it for all of them.
+        pinned={pinned && !listed}
         selected={current}
         {...(kbd ? { kbd } : {})}
         onSelect={() => onSelect(session.id)}
@@ -159,6 +172,7 @@ function Words({ row, tag }: { row: WorkspaceEntry; tag: string }) {
   return (
     <span className="kd-workspace-words">
       <span className="kd-session-name">
+        {row.pinned !== undefined && <PinIcon />}
         {row.focus.pull && <PullIcon />}
         {row.focus.name} +{more} <span className="kd-workspace-tag">{tag}</span>
       </span>
@@ -211,6 +225,7 @@ export function WorkspaceRow({
   const [within, setWithin] = useState(false);
   const self = useRef<HTMLDivElement>(null);
   const current = row.sessions.some((s) => s.id === selected || s.earlierPhases?.some((e) => e.id === selected));
+  const pinned = row.pinned !== undefined;
   const only = row.sessions.length === 1 ? row.sessions[0] : undefined;
   // A session dropped on the row joins it, as a tab of its focused pane.
   const takes = {
@@ -220,7 +235,7 @@ export function WorkspaceRow({
       () => ({ row: row.id }),
     ),
   };
-  const plain = { selected, vimKeys, mac, actions, onSelect, drag, onPlace };
+  const plain = { selected, vimKeys, mac, actions, onSelect, drag, onPlace, pinned };
   if (only) return <PlainRow session={only} {...plain} kbd={kbd} takes={takes} />;
   if (isLed(row)) {
     return (
@@ -257,6 +272,7 @@ export function WorkspaceRow({
         session={row.focus}
         mac={mac}
         vimKeys={vimKeys}
+        pinned={pinned}
         actions={actions}
         onPlace={onPlace}
       >
@@ -299,6 +315,7 @@ export function WorkspaceRow({
             session={s}
             mac={mac}
             vimKeys={vimKeys}
+            pinned={pinned}
             actions={actions}
             onPlace={onPlace}
             // The member itself is the area, so the slide-out's list holds only its members.

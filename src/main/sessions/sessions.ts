@@ -67,6 +67,8 @@ export type OpenSession = {
   startedBy: number | null;
   /** What its coordinator has it do, while Claude Code may not have that yet; null once it has, and for any other session. */
   brief: string | null;
+  /** When a turn in it last started or ended, or you started or reopened it; null in a file written before that was kept. */
+  activeAt: number | null;
   /** When its coordinator started it; null for any other session. */
   begunAt: number | null;
   /** The turns it has run, a `! <cmd>` too. */
@@ -113,6 +115,11 @@ export type SessionInfo = {
   state: "starting" | "running" | "stopped";
   /** When its process last started, in ms since the epoch. */
   startedAt: number;
+  /**
+   * When a turn in it last started or ended, or you started or reopened it, kept across restarts and launches; absent
+   * until the next one for a session saved before that was kept.
+   */
+  activeAt?: number;
   /** How the process last ended; absent while it runs. */
   exitCode?: number;
   /** Why it stopped, when it was not asked to: the end of its stderr, or what ended Claude Code or a coordinator's turn. */
@@ -144,7 +151,7 @@ export type SessionInfo = {
   ended?: PullEnd;
   /** What its session never pushed, once your own pull request ended; null when that couldn't be read. */
   unpushed?: Unpushed | null;
-  /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent for nothing. */
+  /** What its folder holds that isn't committed or pushed; null when that couldn't be read, absent until it is read. */
   workLeft?: Unpushed | null;
   /** What changed in its folder since you last looked at it; absent for nothing. */
   sinceLooked?: SinceLooked;
@@ -273,6 +280,9 @@ type Entry = {
   passedOn: PassedOn | null;
 };
 
+/** A session's `activeAt`: none while none is known. */
+const activeSince = (activeAt: number | null) => (activeAt === null ? {} : { activeAt });
+
 /** A session's `title` field: none for a blank name, which leaves the folder's. */
 function titled(title: string | null): { title?: string } {
   const t = title?.trim();
@@ -307,6 +317,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   coordinator: null,
   startedBy: null,
   brief: null,
+  activeAt: null,
   begunAt: null,
   turns: 0,
   tokens: 0,
@@ -465,7 +476,7 @@ export class Sessions {
       return { id: open.info.id, ready: Promise.resolve() };
     }
     const { cwd, resume } = start;
-    const entry = open ?? this.register(start, null);
+    const entry = open ?? this.register({ ...start, activeAt: Date.now() }, null);
     const { exitCode: _code, error: _error, stoppedAt: _at, ...info } = entry.info;
     // The profile moved since: Claude Code keeps a conversation by its folder, so a new one starts there.
     if (info.cwd !== cwd) entry.resume = null;
@@ -540,6 +551,7 @@ export class Sessions {
       item,
       coordinator,
       brief,
+      activeAt,
       begunAt,
       turns,
       tokens,
@@ -555,6 +567,7 @@ export class Sessions {
         cwd,
         state: "starting",
         startedAt: 0,
+        ...activeSince(activeAt),
         ...titled(title),
         ...(handoff ? { handoff } : {}),
         ...marked(done),
@@ -599,7 +612,7 @@ export class Sessions {
   private async begin(start: OpenSession, from: string | null, startedBy: string | null = null): Promise<string> {
     // Refused before it is listed: a row for it would only fail again, at each launch too.
     this.refuse(start.cwd, isReadOnly(start, from));
-    const entry = this.register(start, from, startedBy);
+    const entry = this.register({ ...start, activeAt: Date.now() }, from, startedBy);
     await this.spawn(entry);
     return entry.info.id;
   }
@@ -724,6 +737,7 @@ export class Sessions {
       coordinator: e.info.coordinator ?? null,
       startedBy: placeOf(e.info.startedBy),
       brief: e.brief,
+      activeAt: e.info.activeAt ?? null,
       begunAt: e.info.begunAt ?? null,
       turns: e.info.turns ?? 0,
       tokens: e.info.tokens ?? 0,
@@ -830,7 +844,8 @@ export class Sessions {
     let changed = false;
     for (const entry of this.entries.values()) {
       const { id, state, done, workLeft } = entry.info;
-      if (!entry.claimed || entry.turning || state !== "running" || workLeft !== undefined || waits(id)) continue;
+      if (!entry.claimed || entry.turning || state !== "running" || waits(id)) continue;
+      if (workLeft === null || (workLeft && workLeft.commits + workLeft.files > 0)) continue;
       entry.claimed = false;
       if (done) continue;
       entry.info = { ...entry.info, done: true, doneByClaude: Date.now() };
@@ -866,12 +881,11 @@ export class Sessions {
 
   /** Notes on every session in `cwd` that can write what the folder holds that isn't committed or pushed. */
   noteWorkLeft(cwd: string, left: Unpushed | null): void {
-    const now = left && left.commits + left.files === 0 ? undefined : left;
     let changed = false;
     for (const entry of this.entries.values()) {
-      const { workLeft: before, ...info } = entry.info;
-      if (info.cwd !== cwd || !hasWork(info) || JSON.stringify(before) === JSON.stringify(now)) continue;
-      entry.info = now === undefined ? info : { ...info, workLeft: now };
+      const { info } = entry;
+      if (info.cwd !== cwd || !hasWork(info) || JSON.stringify(info.workLeft) === JSON.stringify(left)) continue;
+      entry.info = { ...info, workLeft: left };
       changed = true;
     }
     if (changed) this.changed();
@@ -1140,6 +1154,7 @@ export class Sessions {
         clearTimeout(timer);
         const wasReady = entry.info.state === "running";
         entry.child = null;
+        this.onTurn(entry, false);
         entry.info = { ...ended(entry.info), exitCode: code };
         if (!entry.stopping) entry.info.error = err.trim() || `The session ended unexpectedly (exit code ${code})`;
         this.changed();
@@ -1150,9 +1165,17 @@ export class Sessions {
     });
   }
 
+  /** A turn started or ended. A host also says it is idle when nothing ran, which is no activity. */
+  private onTurn(entry: Entry, turning: boolean): void {
+    if (entry.turning === turning) return;
+    entry.turning = turning;
+    entry.info = { ...entry.info, activeAt: Date.now() };
+    this.changed();
+  }
+
   /** How the session's work goes: its turns, what Claude said of them, and what it asks at their end. */
   private onProgress(entry: Entry, msg: HostMsg): void {
-    if (msg.type === "turn" || msg.type === "idle") entry.turning = msg.type === "turn";
+    if (msg.type === "turn" || msg.type === "idle") this.onTurn(entry, msg.type === "turn");
     // What it asks at this turn's end is another question, though it may read the same.
     if (msg.type === "turn") entry.lastAsked = null;
     if (msg.type === "turn") {
