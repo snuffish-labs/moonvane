@@ -63,7 +63,7 @@ do.
 | PR inbox | The Pull requests view (⇧⌘P): what to review next and why, your own pull requests, and all active ones. |
 | Question card | A card where Claude asks you to pick between options. No option is picked for you. |
 | Queued | How a session stands that you started for a coordinator and that waits for a free place, for the next day's dollars or for the 5-hour window to reset. It has a brief but no worktree, and MoonVane starts it at its turn ([decision 0087](decisions/0087-a-coordinators-limits-are-held-in-code.md)). |
-| Read-only session | A session whose Claude can only read: Read, Grep and Glob, a tool that suggests a comment, none of the folder's settings, and a mode that can't change. For a teammate's pull request ([decision 0050](decisions/0050-review-is-a-read-only-session.md)). |
+| Read-only session | A session whose Claude can only read: Read, Grep and Glob, a tool that suggests a comment, none of the folder's settings or memory, and a mode that can't change. For a teammate's pull request ([decision 0050](decisions/0050-review-is-a-read-only-session.md)). |
 | Receipt | What Claude did in a turn, in groups: Changed, Ran, Asked and Read, with results. |
 | Report | What a session a coordinator started tells it in one tool call: what it did, what is left and what it learned. It marks nothing done. |
 | Result line | The title of a finished turn: the first paragraph of Claude's last reply, when it is short. |

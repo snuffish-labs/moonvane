@@ -874,7 +874,7 @@ checks when the tick lands so the card catches up, while next-step progression s
 
 **Writing a handoff.** Main forks core's `read-only-host` in the session's folder. It resumes the session's Claude Code
 conversation as a fork (`forkSession`, `persistSession: false`), so the session and History are untouched, with
-Read, Grep and Glob only, no settings, and a JSON schema for the outline. The child stops itself after 5 minutes, and
+Read, Grep and Glob only, no settings or memory, and a JSON schema for the outline. The child stops itself after 5 minutes, and
 `askHost` stops a wedged process 10 seconds past that limit. Main adds its
 own checks (branch, last commit, uncommitted paths, tokens, last test run, open pull request), and saves the handoff as
 Markdown in `<repo>/docs/handoffs/<session title>/<from>-to-<to>.md`, adding `/docs/handoffs/` once to the
@@ -1204,7 +1204,7 @@ for the hosts beside the sessions, for at most 3 seconds.
 ### Claude on pull requests
 
 Every Claude query on a pull request runs in core's read-only host (`read-only-host`, `runReadOnly` in core) forked in
-that pull request's worktree: Read, Grep and Glob, no persisted session, no settings, with a 10-minute child limit and
+that pull request's worktree: Read, Grep and Glob, no persisted session, no settings or memory, with a 10-minute child limit and
 `askHost`'s watchdog behind it. The `AzureDevOps` class runs them all: it checks the pull request out, lists its
 changed files, builds the `ReadOnlyRequest` (`first-read.ts`, `pull-ask.ts`), asks the host through core's `askHost`,
 and checks the structured output once. Main forks the read-only host in Electron's `utilityProcess`. Settings › Accounts

@@ -51,12 +51,17 @@ export const READ_ONLY_OPTIONS = {
   // Anything not allowed above is refused, never asked.
   permissionMode: "dontAsk",
 } satisfies Options;
+/**
+ * `env` without the folder's memory: its sessions write that, and Claude Code gives it to every query there, whatever
+ * settings it loads.
+ */
+export const withoutMemory = (env: ReadOnlyConfig["env"]) => ({ ...env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" });
 const DEFAULT_MAX_TURNS = 20;
 
 function optionsFor(request: ReadOnlyRequest, cfg: ReadOnlyConfig, abortController: AbortController): Options {
   return {
     pathToClaudeCodeExecutable: cfg.claudePath,
-    env: cfg.env,
+    env: withoutMemory(cfg.env),
     cwd: request.cwd,
     ...(request.resume === undefined ? {} : { resume: request.resume }),
     ...(request.forkSession === undefined ? {} : { forkSession: request.forkSession }),
