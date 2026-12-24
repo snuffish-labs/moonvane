@@ -35,7 +35,7 @@ it("covers every channel used by the Settings and Answer Panel preloads", () => 
 
 // Without a display the smoke test can't run, so this is the check that a handler main adds has its row.
 it("lists every channel main answers, and main answers every channel the page has the preload invoke or send", () => {
-  const main = `${read("src/main/main.ts")}\n${read("src/main/sessions/main-sessions.ts")}\n${read("src/main/pulls/main-pulls.ts")}`;
+  const main = `${read("src/main/main.ts")}\n${read("src/main/sessions/main-sessions.ts")}\n${read("src/main/pulls/main-pulls.ts")}\n${read("src/main/phone/serve-phone.ts")}`;
   const named = new Map([...main.matchAll(/const ([A-Z_]+)\s*=\s*"([a-z-]+:[a-z-]+)"/g)].map(([, n, c]) => [n, c]));
   const answered = [
     ...main.matchAll(/(?:ipcMain\.(?:handle|on|once)|(?<![.\w])handle)\(\s*(?:"([a-z-]+:[a-z-]+)"|([A-Z_]+))/g),

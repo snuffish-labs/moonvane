@@ -170,6 +170,7 @@ describe("preload-settings.cts (Settings window minimal bridge)", () => {
         "onChange",
         "onFind",
         "openKeyMap",
+        "phone",
         "pickRepoCheckout",
         "projects",
         "readAgain",

@@ -86,6 +86,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Settings.** `src/main/settings/main-settings.ts`, `src/preload/preload-settings.cts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
 
+- **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
+
 - **Spend.** `src/main/sessions/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
 
 - **Azure DevOps.** `packages/azure-devops` (`AzureDevOps` in `azure-devops.ts`), `src/main/main.ts` (`devOps`), `src/main/pulls/main-pulls.ts` (`servePulls`). Sign-in, sync, the PR inbox, each pull request's diffs, threads, posting and fix branch, and Claude's reads of it, by pull key; new reviewer comments on your own pull requests (`comments.ts`). [Azure DevOps](#azure-devops)
@@ -1088,6 +1090,33 @@ Claude Code (`checkClaudeAccount` in `@moonvane/core/env`, calling `accountInfo(
 call) before saving it, refuses to write without a keychain, and never sends a saved token back to any renderer. Main
 passes the resolved token over IPC to each `SessionPool` spawn and each read-only host ask, never in process
 environment variables or arguments.
+
+## Phone
+
+With Settings › Phone on, main serves a page to phones you paired
+([decision 1651](decisions/1651-the-phone-page-comes-from-moonvane-over-tailscale.md)). It is off by default, and then
+there is no port and no address.
+
+**The way in.** `PhoneDoor` listens on `127.0.0.1:47831` only. `Tailscale` runs `tailscale serve` through its command
+line, so Tailscale carries `https://<computer>.<tailnet>.ts.net` to that port for your own devices, with its own
+certificate. MoonVane leaves an address that already goes somewhere else alone, and one that Tailscale Funnel opens to the
+internet counts as failed. `PhoneLink` holds the two together: it does one step at a time, looks again every 15 seconds until the address works and
+every minute after that, and sends Settings what is done and what is missing.
+
+**Never the address without the port.** Tailscale keeps an address after the program behind it is gone, and whatever then
+took the port would get the secrets phones send. So the port stays open for as long as the setting is on, and turning it
+off, or quitting, takes the address back; one that Tailscale doesn't give back is tried again. An address that a crash
+left behind is taken over or taken back at the next launch, and until then it still goes to the port.
+
+**What a request gets.** The page `phone.html` and its built assets are the same for everyone and go to any device on your
+tailnet. Everything else needs a paired phone's secret, in a cookie the page's own scripts can't read. A request for
+another host name is refused, and so is a write from another site's page. Tailscale's headers that name the user are never
+trusted, since any program on this computer, also a command a session runs, can reach the port and send them.
+
+**Pairing.** Only a press in the Settings window makes a code. It pairs one phone, within two minutes and five wrong tries.
+`phones.json` keeps the secret's hash, and a removed phone is refused at its next request. The scanned address has the
+code after its `#`, which a browser doesn't send, and the page uses it only when you press Pair: Safari and the Home Screen
+each keep their own cookies, so a code used in Safari may not pair the page on the Home Screen.
 
 ## Azure DevOps
 

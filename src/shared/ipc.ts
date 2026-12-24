@@ -97,6 +97,7 @@ import type { KeyMap, KeyRow, VimKeys } from "./key-map.js";
 import type { Landing, Shown } from "./landing.js";
 import type { Limits } from "./limits.js";
 import type { FolderNotes } from "./notes.js";
+import type { PhoneState } from "./phone.js";
 import type { Rules } from "./rules.js";
 import type { OpenAt, QueueOrder, Settings, SprintLook, WorkingSpinner } from "./settings.js";
 import type { Switch } from "./switches.js";
@@ -324,6 +325,23 @@ export type SettingsBridge = {
   setProject(path: string, key: "model" | "defaultMode" | "newWorktree", value: string | null): Promise<Project[]>;
   claude: ClaudeAccountBridge;
   devOps: DevOpsBridge;
+  phone: PhoneBridge;
+};
+
+/** Settings › Phone (decision 1651); main answers only the Settings window. */
+export type PhoneBridge = {
+  /** Calls `fn` with the steps, the code and the paired phones now, then after each change, until the returned function is called. */
+  onChange(fn: (state: PhoneState) => void): () => void;
+  /** Looks at Tailscale and the address again. */
+  look(): Promise<void>;
+  /** Shows a new code that pairs one phone; rejects while the address doesn't work. */
+  offer(): Promise<void>;
+  /** Ends the code that is shown. */
+  withdraw(): Promise<void>;
+  /** Forgets a phone, whose next request is refused. */
+  remove(id: string): Promise<void>;
+  /** Opens Tailscale's page for the step that is missing: its download, or turning on HTTPS for your devices. */
+  openTailscale(): Promise<void>;
 };
 
 /** Settings › Accounts' Claude subscription token; main answers only the Settings window and never returns the token. */
