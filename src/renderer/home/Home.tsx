@@ -4,6 +4,7 @@
 import type { ImageInput, PermissionMode, RecentFolder } from "@moonvane/core/protocol";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, lazy, type RefObject, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import type { CloudRepository, CloudStart } from "../../main/cloud/cloud-start.js";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import type { SessionFolder } from "../../main/sessions/session-folder.js";
 import { Kbd } from "../../ui/components/Kbd.js";
@@ -17,7 +18,7 @@ import { modKey } from "../keys.js";
 import { bashCommand } from "../session/session-client.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import { MODELS, MODES } from "./choices.js";
-import { type Where, WhereMenu } from "./WhereMenu.js";
+import { type Place, type Where, WhereMenu } from "./WhereMenu.js";
 import type { Busy } from "./WorktreeNote.js";
 
 /** Recent folders that get a number key (1–4) in the folder menu. */
@@ -35,6 +36,8 @@ const pressed = (
 
 // Only a session from a work item needs it.
 const ItemContext = lazy(async () => ({ default: (await import("../devops/start/ItemContext.js")).ItemContext }));
+// Only a message for claude.ai needs it.
+const CloudNote = lazy(async () => ({ default: (await import("./CloudNote.js")).CloudNote }));
 // Only a folder in git needs it, and the window opens on home.
 const WorktreeNote = lazy(async () => ({ default: (await import("./WorktreeNote.js")).WorktreeNote }));
 
@@ -45,7 +48,7 @@ export function useHomeDraft() {
   const [mode, setMode] = useState<PermissionMode | null>(null);
   const [model, setModel] = useState<string | null>(null);
   /** Where its message goes, once picked: until then the folder says, by its project's setting. */
-  const [where, setWhere] = useState<Where | null>(null);
+  const [where, setWhere] = useState<Place | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   /** The work item or failed build the session is for, with what Claude gets to read of it (plan DO10). */
@@ -133,6 +136,11 @@ export type HomeProps = {
   onRunPlan: (at: StartIn, first: FirstMessage, file: string | null) => Promise<void>;
   /** New plan: the sheet to make one in for this folder, from `goal`, the message; `first` goes with its phase 1. */
   onNewPlan: (at: StartIn, first: FirstMessage, goal: string) => void;
+  /**
+   * Run in cloud (decision 1546): opens claude.ai with `task` and the repository of `cwd` filled in
+   * (`moonvane.openCloud()`); a rejection is shown over the box, which keeps the message.
+   */
+  onOpenCloud: (cwd: string, task: string) => Promise<void>;
   /** The folder's plans with a phase left to do (`moonvane.plan.open()`). */
   openPlans: (cwd: string) => Promise<OpenPlan[]>;
   /** Review on the uncommitted files: a session of its own, opened on its Review tab. */
@@ -271,13 +279,76 @@ function Picks({ draft, defaultModel }: Pick<HomeProps, "draft" | "defaultModel"
   );
 }
 
-/** Where the message goes: what is `picked`, else what the folder's project says, in a folder that can have it. */
-function placeIn(picked: Where | null, folder: SessionFolder | null) {
+/** Where a cloud session runs, in place of the folder's path. */
+const cloudPlace = ({ repository, from }: CloudRepository) =>
+  `github.com/${repository}${from ? ` at ${from.branch}` : ""} · runs on claude.ai`;
+
+/** The folder as a place a cloud session can start from; null while it is read and where claude.ai can't clone it. */
+const cloudOf = (start: CloudStart | undefined) => (start && !("refused" in start) ? start : null);
+
+/** Why what is written can't go to a cloud session as it is; null when it can. */
+const cloudRefusal = (command: string | null, images: number) =>
+  command !== null
+    ? "A cloud session takes a task, not a command. Pick This folder to run this here."
+    : // The link to claude.ai carries text alone.
+      images > 0
+      ? "A cloud session starts from text alone. Remove the images, or pick This folder."
+      : null;
+
+/**
+ * Where the message goes: what is `picked`, else what the folder's project says, in a folder that can have it. `cloud`
+ * is there while Run in cloud is picked for a folder that can go to claude.ai.
+ */
+function placeIn(picked: Place | null, folder: SessionFolder | null) {
   const offer = folder?.worktree;
   const noWorktree = offer && "cant" in offer ? offer.cant : undefined;
-  const wanted = picked === "worktree" || (picked === null && offer?.always === true);
-  const where: Where = wanted ? (noWorktree === undefined ? "worktree" : "folder") : (picked ?? "folder");
-  return { where, wanted, noWorktree };
+  // A folder that can't go to the cloud starts as one where nothing was picked.
+  const here = picked === "cloud" ? null : picked;
+  const wanted = here === "worktree" || (here === null && offer?.always === true);
+  const where: Where = wanted ? (noWorktree === undefined ? "worktree" : "folder") : (here ?? "folder");
+  const start = picked === "cloud" ? cloudOf(folder?.cloud) : null;
+  // What home shows in place of the folder's own while the message goes to claude.ai.
+  const cloud = start && { runs: cloudPlace(start), send: "Open on claude.ai", shown: "cloud" as const };
+  const refused = folder?.cloud && "refused" in folder.cloud ? folder.cloud.refused : undefined;
+  return { where, wanted, noWorktree, cloud, noCloud: refused };
+}
+
+/** What home says under its buttons of where the session goes: of the cloud while that is picked, else of a worktree. */
+function Said(props: {
+  cloud: boolean;
+  folder: string;
+  state: SessionFolder | null;
+  place: ReturnType<typeof placeIn>;
+  busy: readonly Busy[];
+  mac: boolean;
+  onWorktree: () => void;
+}) {
+  const { state, place } = props;
+  return (
+    // There before its words are, so a screen reader hears them when they come.
+    <div className="kd-home-said" role="status">
+      {props.cloud ? (
+        <Suspense fallback={null}>
+          <CloudNote start={state?.cloud} uncommitted={state?.uncommitted ?? 0} />
+        </Suspense>
+      ) : (
+        state?.worktree && (
+          <Suspense fallback={null}>
+            <WorktreeNote
+              folder={props.folder}
+              offer={state.worktree}
+              where={place.where}
+              wanted={place.wanted}
+              changes={state}
+              busy={props.busy}
+              mac={props.mac}
+              onPick={props.onWorktree}
+            />
+          </Suspense>
+        )
+      )}
+    </div>
+  );
 }
 
 /** The one screen that starts a session. The window shows it whenever no session is, and on ⌘N. */
@@ -293,7 +364,7 @@ export function Home(props: HomeProps) {
   const { state, error } = useSessionFolder(read, folder !== null, true);
   const folderButton = useRef<HTMLButtonElement>(null);
   const place = placeIn(draft.where, state);
-  const pickWhere = (to: Where) => {
+  const pickWhere = (to: Place) => {
     draft.setWhere(to);
     setError(null);
     draft.focus();
@@ -337,9 +408,14 @@ export function Home(props: HomeProps) {
     if (place.where === "coordinate" && command !== null)
       return setError("A coordinator takes a message, not a command. Pick This folder to run this in a session.");
     void run(async (at) => {
-      // Sent before the folder was read: its project may always start in a new worktree.
-      const { where } = state || draft.where !== null ? place : placeIn(null, await read());
-      await props.onStart(at, first(), where);
+      // Sent before the folder was read: its project may always start in a new worktree, and Run in cloud waits to
+      // hear whether the folder can go there.
+      const unread = !state && (draft.where === null || draft.where === "cloud");
+      const { where, cloud } = unread ? placeIn(draft.where, await read()) : place;
+      if (!cloud) return props.onStart(at, first(), where);
+      const refusal = cloudRefusal(command, images.attachments.length);
+      if (refusal) throw new Error(refusal);
+      await props.onOpenCloud(at.cwd, first().text);
     });
   };
   const newPlan = (cwd: string) =>
@@ -381,6 +457,7 @@ export function Home(props: HomeProps) {
           loaded
           start={draft.from ? `${draft.from.verb} ${draft.from.name}` : undefined}
           inWorktree={place.where === "worktree"}
+          place={place.cloud?.runs}
         />
         <Composer
           oneLine={false}
@@ -404,25 +481,18 @@ export function Home(props: HomeProps) {
           onReplaceAttachment={(id, file) => void images.replace(id, file)}
           focusSignal={draft.focusSignal}
           mac={mac}
+          send={place.cloud?.send}
           note={
             folder !== null && (
-              // There before its words are, so a screen reader hears them when they come.
-              <div className="kd-home-said" role="status">
-                {state?.worktree && (
-                  <Suspense fallback={null}>
-                    <WorktreeNote
-                      folder={folder}
-                      offer={state.worktree}
-                      where={place.where}
-                      wanted={place.wanted}
-                      changes={state}
-                      busy={props.busy}
-                      mac={mac}
-                      onPick={() => pickWhere("worktree")}
-                    />
-                  </Suspense>
-                )}
-              </div>
+              <Said
+                cloud={draft.where === "cloud"}
+                folder={folder}
+                state={state}
+                place={place}
+                busy={props.busy}
+                mac={mac}
+                onWorktree={() => pickWhere("worktree")}
+              />
             )
           }
           tools={
@@ -437,13 +507,15 @@ export function Home(props: HomeProps) {
                 onBrowse={browse}
                 onResume={props.onResume}
               />
-              <Picks draft={draft} defaultModel={props.defaultModel} />
+              {/* claude.ai has its own mode and model. */}
+              {!place.cloud && <Picks draft={draft} defaultModel={props.defaultModel} />}
               <WhereMenu
                 folder={folder}
                 disabled={draft.starting}
-                where={place.where}
+                where={place.cloud?.shown ?? place.where}
                 coordinator={state?.coordinator}
                 noWorktree={place.noWorktree}
+                noCloud={place.noCloud}
                 onWhere={pickWhere}
                 read={props.openPlans}
                 onError={setError}

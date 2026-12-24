@@ -71,6 +71,9 @@ would be a second source for the same row, and GitHub stays the one it falls bac
 - On a public repository Claude's comments are public, so the brief tells it to keep private details out of them.
 - Only repositories on GitHub can go to the cloud. For one in Azure DevOps, Run in cloud is disabled and says why.
 - Commits you haven't pushed aren't in the cloud. The window has to say so before you start.
+- The link takes no branch, so a cloud session starts from the repository's default branch on GitHub, whatever branch
+  the folder is on. The window names that branch and counts the commits and files here that it lacks. MoonVane leaves
+  the link's environment out, so claude.ai shows its own pick, which you can change before you send.
 - Surfaces, `work_done`, folder trust and phases belong to local sessions. A cloud session gets them once its branch is
   home, in the local session that takes over.
 - Cloud sessions count against the same plan limits as local ones.

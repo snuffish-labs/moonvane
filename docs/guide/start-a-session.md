@@ -36,6 +36,32 @@ For work that splits into several sessions, press **This folder** in the message
 you press **Send**. Your message then goes to the repository's coordinator, a Claude that proposes the sessions, starts
 them once you say so, and watches them. [Work with a coordinator](work-with-a-coordinator.md) says how.
 
+## Run it in the cloud
+
+A cloud session is one that claude.ai runs on a clone of the repository from GitHub, so it goes on with this computer
+closed. MoonVane fills in the task and the repository, and you send it on claude.ai.
+
+1. On home, pick a folder whose `origin` is on GitHub and type the task.
+2. Press **This folder** in the message box and choose **Run in cloud** (4). The button now says **Run in cloud**, the
+   line under the question says the repository and the branch the session starts from, and the mode and model are
+   gone: claude.ai has its own.
+3. Read the lines under the buttons. A cloud session starts from the repository's default branch on GitHub, so
+   commits and files that aren't there yet are counted in a second line. Push them first if the task needs them.
+4. Press **Open on claude.ai** (↵). Your browser opens claude.ai with the task and the repository filled in. After
+   your words, the task asks Claude to work on a branch MoonVane named, to open a draft pull request with its first
+   push, and to comment there when it waits for you or is done.
+5. Press send there. The session runs on your claude.ai plan.
+
+MoonVane keeps a row for the session at the top of `WORKSPACES`, named after the task's first line. It says **Opened on
+claude.ai** and how long ago, and under it the repository and the branch Claude is asked to push to. Press the row to
+see where it runs and the task you gave it. **Open on claude.ai** there opens the task again, in case you never sent
+it. **Remove the row**, also in the row's right-click menu, takes the row away and leaves the session and its branch
+alone.
+
+In a folder that isn't a git repository, or whose `origin` isn't on GitHub, **Run in cloud** can't be picked, and its
+row in the menu says why.
+A `!` command and pasted images don't go to a cloud session; MoonVane says so and keeps what you wrote.
+
 ## With the folder already picked
 
 - Right-click a session's row and press **New session in this folder** (⌥⌘N for the session shown).

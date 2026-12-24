@@ -3,6 +3,7 @@
 // and surfaces over its process's port so that they reach the user as notifications while the window is hidden.
 
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir, release } from "node:os";
@@ -84,6 +85,7 @@ import {
   sessionHost,
   staysInWindow,
 } from "./app/shell.js";
+import { CloudSessions } from "./cloud/cloud-sessions.js";
 import { briefIn, Coordinators } from "./coordinator/coordinator.js";
 import { Landings } from "./coordinator/landing.js";
 import { landingPulls } from "./coordinator/landing-pulls.js";
@@ -218,6 +220,7 @@ const RULES_CHANGED = "coordinator:rules-changed";
 const LANDING_CHANGED = "coordinator:landing-changed";
 const NOTES_CHANGED = "coordinator:notes-changed";
 const WORKSPACES_CHANGED = "workspaces:changed";
+const CLOUD_CHANGED = "cloud:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const HANDOFF_AT_CHANGED = "handoff:at-changed";
 const DRAWING_ENDED = "drawing:ended";
@@ -366,6 +369,14 @@ async function refreshDockMenu(): Promise<void> {
     log.warn(`couldn't refresh the Dock menu: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
+
+/** The cloud sessions opened on claude.ai, whose rows take their state from GitHub (decision 1546). */
+const cloudSessions = new CloudSessions({
+  file: join(app.getPath("userData"), "cloud-sessions.json"),
+  newId: () => `cloud-${randomUUID()}`,
+  now: Date.now,
+  onChange: (next) => win?.webContents.send(CLOUD_CHANGED, next),
+});
 
 /** In the profile, beside the logs' folder: the sessions open when MoonVane last ran and their workspaces (plan M2, M8). */
 const workspaceStore = new WorkspaceStore({
@@ -1452,6 +1463,14 @@ app.whenReady().then(async () => {
     const pendingOpenFiles = openFiles.ready();
     const launchDir = projectDir(argv) ?? pendingOpenFiles.shift() ?? null;
     if (launchDir) knownFolders.hand([launchDir]);
+    // Their rows are no reason to keep the window from opening.
+    cloudSessions.read().catch((err: unknown) => {
+      const id = log.error("reading the cloud sessions", err);
+      reportError(
+        "MoonVane can't show its cloud sessions",
+        withErrorId(`Their rows are missing from the sidebar. ${err instanceof Error ? err.message : String(err)}`, id),
+      );
+    });
     const { first, failures, quitAt } = await workspaceStore.restore(all, {
       dir: launchDir,
       baseDir: process.env.INIT_CWD ?? process.cwd(),
@@ -1503,6 +1522,7 @@ app.whenReady().then(async () => {
       worktrees,
       first,
       workspaceStore,
+      cloudSessions,
       knownFolders,
       isTeammates: (cwd) => devOps.isTeammates(cwd),
       reviewedIn: (cwd) => devOps.reviewedIn(cwd),

@@ -110,6 +110,8 @@ interface ComposerProps {
   placeholder?: string | undefined;
   /** Stands in the hints' place, beside Send: home's folder, mode and model. */
   tools?: ReactNode;
+  /** What Send is called where it does something else, as home's Open on claude.ai. */
+  send?: string | undefined;
   /** Under the tools and Send: what home says of where the session goes. */
   note?: ReactNode;
   /** Something waits on the user over the box: it goes to one line, without its hints. */
@@ -422,7 +424,7 @@ export function Composer(props: ComposerProps) {
         <Foot
           tools={props.tools}
           hint={<Hint shell={shell} bare={bare} />}
-          send={shell ? "Run" : "Send"}
+          send={shell ? "Run" : (props.send ?? "Send")}
           disabled={!sendable}
           onSend={() => {
             send();

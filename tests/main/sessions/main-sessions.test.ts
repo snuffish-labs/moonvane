@@ -16,6 +16,7 @@ import type { StoredSession } from "@moonvane/core/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openLog } from "../../../src/main/app/log.js";
 import { KnownFolders } from "../../../src/main/app/shell.js";
+import { CloudSessions } from "../../../src/main/cloud/cloud-sessions.js";
 import {
   foldersOf,
   idOf,
@@ -173,6 +174,13 @@ function createHarness(
     even: vi.fn(),
     pin: vi.fn(),
   };
+  let cloudIds = 0;
+  const cloudSessions = new CloudSessions({
+    file: join(root, "cloud-sessions.json"),
+    newId: () => `cloud-${++cloudIds}`,
+    now: () => 1_000,
+    onChange: () => undefined,
+  });
   const knownFolders = new KnownFolders(() => [{ cwd: repoA }]);
   const reviews = {
     diff: vi.fn(async () => []),
@@ -292,6 +300,7 @@ function createHarness(
     worktrees,
     first: overrides.first === undefined ? "1" : overrides.first,
     workspaceStore,
+    cloudSessions,
     knownFolders,
     isTeammates: (cwd) => cwd.endsWith("-pr-7"),
     reviewedIn: (cwd) =>
@@ -346,6 +355,7 @@ function createHarness(
   };
 
   return {
+    root,
     api,
     inbox,
     reopenReview,
@@ -358,6 +368,7 @@ function createHarness(
     landings,
     limits,
     workspaceStore,
+    cloudSessions,
     knownFolders,
     reviews,
     looked,
@@ -639,6 +650,69 @@ describe("serveSessions IPC handlers", () => {
     expect(await h.invoke("session:folder", "1")).toMatchObject({ branch: "main", uncommitted: 0, files: [] });
   });
 
+  it("opens claude.ai with the task and the folder's own repository, and refuses a folder that can't go", async () => {
+    const h = createHarness();
+    execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
+    execFileSync("git", ["-C", h.repoA, "remote", "add", "origin", "git@github.com:acme/shop-web.git"]);
+    expect(await h.invoke("folders:read", h.repoA)).toMatchObject({
+      cloud: { repository: "acme/shop-web", from: null },
+    });
+    // The row is in the file by the time the browser opens.
+    h.openExternal.mockImplementationOnce(async () => {
+      expect(JSON.parse(readFileSync(join(h.root, "cloud-sessions.json"), "utf8")).sessions).toHaveLength(1);
+    });
+    expect(await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export & tests" })).toBe("cloud-1");
+    const row = { id: "cloud-1", name: "Add a CSV export & tests", task: "Add a CSV export & tests" };
+    expect(await h.invoke("cloud:list")).toEqual([
+      {
+        ...{ ...row, repository: "acme/shop-web", folder: h.repoA },
+        ...{ branch: "claude/add-a-csv-export-tests", from: null, openedAt: 1_000 },
+      },
+    ]);
+    const [[link]] = h.openExternal.mock.calls as unknown as [[string]];
+    const opened = new URL(link);
+    expect(`${opened.origin}${opened.pathname}`).toBe("https://claude.ai/code");
+    expect(opened.searchParams.get("repositories")).toBe("acme/shop-web");
+    expect(opened.searchParams.get("prompt")).toMatch(
+      /^Add a CSV export & tests\n\nHow to report\.[\s\S]*Work on the branch claude\/add-a-csv-export-tests\./,
+    );
+    // The task again, for one that was never sent.
+    await h.invoke("cloud:show", "cloud-1");
+    expect(h.openExternal).toHaveBeenLastCalledWith(link);
+    expect(() => h.invoke("cloud:show", "cloud-9")).toThrow("No cloud session cloud-9");
+
+    // Without a browser to open it in, no row is left.
+    h.openExternal.mockRejectedValueOnce(new Error("No browser"));
+    await expect(h.invoke("cloud:open", { cwd: h.repoA, task: "Another task" })).rejects.toThrow("No browser");
+    expect(await h.invoke("cloud:list")).toHaveLength(1);
+    await h.invoke("cloud:remove", "cloud-1");
+    expect(await h.invoke("cloud:list")).toEqual([]);
+    h.openExternal.mockClear();
+    // The removed row's session pushed its branch: the next one gets a name of its own.
+    const commit = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty"];
+    execFileSync("git", ["-C", h.repoA, ...commit, "-m", "First"]);
+    execFileSync("git", ["-C", h.repoA, "update-ref", "refs/remotes/origin/claude/add-a-csv-export-tests", "HEAD"]);
+    await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export & tests" });
+    expect(await h.invoke("cloud:list")).toMatchObject([{ branch: "claude/add-a-csv-export-tests-2" }]);
+
+    await expect(h.invoke("cloud:open", { cwd: h.repoA, task: "  " })).rejects.toThrow("A cloud session needs a task");
+    await expect(h.invoke("cloud:open", { cwd: tempDir("unknown-"), task: "Look" })).rejects.toThrow(
+      /isn't a folder you picked/,
+    );
+    execFileSync("git", [
+      "-C",
+      h.repoA,
+      "remote",
+      "set-url",
+      "origin",
+      "https://dev.azure.com/contoso/shop/_git/shop-api",
+    ]);
+    await expect(h.invoke("cloud:open", { cwd: h.repoA, task: "Look" })).rejects.toThrow(
+      "claude.ai clones only from GitHub, and its origin is dev.azure.com/contoso/shop/_git/shop-api.",
+    );
+    expect(h.openExternal).toHaveBeenCalledTimes(1);
+  });
+
   it("says where a listed session works", async () => {
     const h = createHarness();
     execFileSync("git", ["-C", h.repoA, "init", "-q", "-b", "main"]);
@@ -753,6 +827,7 @@ describe("serveSessions IPC handlers", () => {
     });
     expect(await h.invoke("folders:read", h.repoB)).toEqual({
       ...Object(await h.invoke("session:folder", "1")),
+      cloud: { refused: "claude.ai clones from GitHub, and this folder isn't a git repository." },
       worktree: { always: false, beside: [], brings: { names: [], more: 0 }, misses: { names: [], more: 0 } },
     });
     await expect(h.invoke("folders:read", tempDir("unknown-"))).rejects.toThrow(/isn't a folder you picked/);

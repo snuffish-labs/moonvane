@@ -172,6 +172,38 @@ function PlainRow({ session, kbd, listed, pinned, takes, ...p }: PlainRowProps) 
   );
 }
 
+/** A cloud session's row (board CL-rows): no pane takes it and it takes no session, so it is neither dragged nor dropped on. */
+function CloudRow(
+  p: Pick<WorkspaceRowProps, "selected" | "words" | "vimKeys" | "mac" | "actions" | "onSelect"> & {
+    session: SessionEntry;
+    kbd: string | undefined;
+  },
+) {
+  const { session, kbd } = p;
+  return (
+    <RowMenu
+      className="kd-workspace"
+      session={session}
+      mac={p.mac}
+      vimKeys={p.vimKeys}
+      actions={p.actions}
+      onPlace={() => undefined}
+    >
+      <SessionRow
+        name={session.name}
+        word={p.words?.get(session.id)?.word}
+        state={session.ring}
+        status={session.status}
+        age={session.age}
+        path={session.path}
+        selected={session.id === p.selected}
+        {...(kbd ? { kbd } : {})}
+        onSelect={() => p.onSelect(session.id)}
+      />
+    </RowMenu>
+  );
+}
+
 /** A row's two-line words beside its ring or map: the focused session's name, the row's tag, a summary and a path. */
 function Words({ row, tag }: { row: WorkspaceEntry; tag: string }) {
   const more = row.sessions.length - 1;
@@ -243,6 +275,7 @@ export function WorkspaceRow({
     ),
   };
   const plain = { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace, pinned };
+  if (only?.cloud) return <CloudRow session={only} {...{ selected, words, vimKeys, mac, actions, onSelect, kbd }} />;
   if (only) return <PlainRow session={only} {...plain} kbd={kbd} takes={takes} />;
   if (isLed(row)) {
     return (

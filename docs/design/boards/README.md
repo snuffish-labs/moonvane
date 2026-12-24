@@ -64,8 +64,11 @@ draw the chat alone, 627px wide, and `QT-sent` 1278px. They are for the notes; t
 The `CL-*` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
 ([#1551](https://github.com/snuffish-labs/moonvane/issues/1551)): a cloud session from New session to Bring home, with
 the states [decision 1546](../../decisions/1546-cloud-sessions-show-their-state-from-github.md) gives its row. The
-first drawings, on [*Cloud sessions from MoonVane*](https://claude.ai/artifact/QgUT3FX53bF2sggfaeguii), show states the
-record dropped; these win.
+first drawings, on [*Cloud sessions from MoonVane*](https://claude.ai/artifact/QgUT3FX53bF2sggfaeguii), show states
+the record dropped; these win. `CL-new` and `CL-cant` were drawn again from the build on 2026-12-24, on the menu of where a
+session runs that Snuffish picked (`CO-where`): Run in cloud is row 4 of it, and its lines stand under the buttons as a
+new worktree's do. `CL-cant` has the menu open on a folder claude.ai can't clone, with the reason in the row, which
+Snuffish picked from three drawings the same day ([#1552](https://github.com/snuffish-labs/moonvane/issues/1552)).
 
 The `WT-*` boards are drawn by hand over the built window on 2026-12-24, in both themes
 ([#1592](https://github.com/snuffish-labs/moonvane/issues/1592)): `WT-session` is a session in a worktree, at 1440×900,

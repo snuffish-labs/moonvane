@@ -6,7 +6,7 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { PlanIcon } from "../../ui/components/PlanIcon.js";
 import { folderName, shortPath } from "../window/sessions.js";
 import { KEYED_PLANS } from "./choices.js";
-import type { Where } from "./WhereMenu.js";
+import type { Place } from "./WhereMenu.js";
 
 /** A plan's row, `at` its place in the list: what it is called, the phase that comes next, and its number key. */
 export function PlanWords({ plan, at }: { plan: OpenPlan; at: number }) {
@@ -60,16 +60,20 @@ function PlanItems(props: {
 
 function WayItems(props: {
   folder: string | null;
-  where: Where;
+  where: Place;
   coordinator: string | undefined;
   /** What Coordinate does here, in a sentence. */
   coordinates: string;
   /** Why the folder can't have a new worktree; undefined when it can, and until that is read. */
   noWorktree: string | undefined;
-  onPick: (where: Where) => void;
+  /** What Run in cloud does, in a sentence. */
+  cloud: string;
+  /** Why claude.ai can't clone the folder's repository; undefined when it can, and until that is read. */
+  noCloud: string | undefined;
+  onPick: (where: Place) => void;
   onPhases: () => void;
 }) {
-  const { folder, where, coordinator, coordinates, noWorktree, onPick, onPhases } = props;
+  const { folder, where, coordinator, coordinates, noWorktree, cloud, noCloud, onPick, onPhases } = props;
   return (
     <>
       <MenuItem
@@ -112,6 +116,20 @@ function WayItems(props: {
           }
         />
         <Kbd keys="3" />
+      </MenuItem>
+      {/* Board CL-cant: its reason is a sentence, so the row takes the lines it needs. */}
+      <MenuItem
+        className="kd-ctx-item kd-home-way"
+        value="cloud"
+        label="Run in cloud"
+        title={noCloud ?? cloud}
+        disabled={noCloud !== undefined}
+        data-why={noCloud === undefined ? undefined : ""}
+        aria-current={where === "cloud" || undefined}
+        onSelect={() => onPick("cloud")}
+      >
+        <Way name="Run in cloud" says={noCloud ?? "on claude.ai, from GitHub"} />
+        <Kbd keys="4" />
       </MenuItem>
       <MenuSeparator className="kd-ctx-rule" />
       <MenuItem className="kd-ctx-item" value="phases" label="Run as phases" closeOnSelect={false} onSelect={onPhases}>
