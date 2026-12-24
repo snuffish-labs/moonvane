@@ -259,8 +259,12 @@ describe.each([
     await wrap.click();
     // Every kind of thing under a line: Jonas's thread, Claude's suggestion and a comment being written.
     await commentOn(wide, 16);
+    // Playwright scrolls between tries when a click doesn't land at once, as on a busy machine: back to the file's top.
+    await page.locator(".kd-review-diffs").evaluate((el) => {
+      el.scrollTop = 0;
+    });
     const inside = { diffsScroll: false, linesScroll: true, numbersAt: 1, rowWidths: 1, framed: 7, cut: [] };
-    expect(await layout(page)).toEqual(inside);
+    await expect.poll(() => layout(page)).toEqual(inside);
     await page.screenshot({ path: resolve(shots, `review-unwrapped-${mode}.png`) });
 
     // The cursor going to its line's end takes the lines with it.
