@@ -16,6 +16,8 @@ of its own at the end, and MoonVane keeps your workspaces across launches.
 - Hover over a group or split, or reach it with J and K, and its sessions slide out to the right. L steps into them,
   H or Esc back out, and ↵ or a click opens one.
 - ⌘1–9 opens the session a row focuses.
+- The button beside **WORKSPACES** sorts the rows: **Your order**, or **Recent activity**, the one where Claude last
+  started or ended a turn first. ⌘1–9 follow the order you see. Rows keep still while you point at the list.
 - Right-click a session row, or focus it and press ⇧F10, for its menu: New session in this folder (⌥⌘N), Rename,
   Mark done, Hand off…, Run as phases…, Back to CLI, Place in this workspace (beside, below or as a tab) and Archive.
   The same menu opens on a session in a group's slide-out and on a pane's tab. It acts on the one you opened it on, not
@@ -41,6 +43,8 @@ you there.
 - Drag a divider between two panes to share the space differently, or focus it with Tab and move it with the arrow
   keys. A pane keeps between 15% and 85% of the space it shares. Double-click the divider to share it evenly.
 - Drag the sidebar's edge the same way to give long names more room. A double-click puts it back.
+- Drag it past its smallest width, or press ⇧⌘B, to fold the sidebar to a rail of icons on a small screen. ⇧⌘B again
+  brings it back as wide as it was. In a window under 960px it is always a rail.
 - **Maximize**, on a tab strip, lets that pane fill the workspace. **Restore**, or Esc, puts the panes back at the sizes
   they had. The hidden sessions go on meanwhile, and showing one of them restores the panes too.
 - The button at the end of a tab strip moves the shown session out to a row of its own.

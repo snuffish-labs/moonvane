@@ -24,8 +24,6 @@ const SHOTS = {
   "pr-inbox-latte.png": "compare/build/PL-list-latte.png",
   "pr-review.png": "compare/build/PRD-Session-mocha.png",
   "pr-review-latte.png": "compare/build/PRD-Session-latte.png",
-  "pr-chapters.png": "compare/build/PRV-Chapters-mocha.png",
-  "pr-chapters-latte.png": "compare/build/PRV-Chapters-latte.png",
   "pr-threads.png": "compare/build/PRD-Threads-mocha.png",
   "pr-threads-latte.png": "compare/build/PRD-Threads-latte.png",
   "pr-iterations.png": "compare/build/PRD-Iterations-mocha.png",

@@ -48,6 +48,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: mac ? "⌥⌘J" : "CtrlAltJ", name: "Go to the next card that waits, from any app" },
         { keys: modKey(mac, "Y"), name: "Show History" },
         { keys: modKey(mac, "1–9"), name: "Show workspace 1 to 9" },
+        { keys: modKey(mac, "B", true), name: "Fold the sidebar to a rail of icons, or unfold it" },
         { keys: modKey(mac, ","), name: "Open Settings" },
         { keys: "?", name: "Show keyboard shortcuts" },
         {
@@ -139,10 +140,16 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       title: "Screen",
       rows: [
         ...of(SCREEN_GROUPS),
-        { keys: "V", name: "Mark the file viewed" },
+        { keys: "V", name: "Mark the file viewed; in the file list, also all in a folder" },
+        {
+          keys: "↑ ↓ ← →",
+          name: "Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in",
+        },
+        { keys: "Home / End", name: "Go to the file list's first or last row" },
+        { keys: "↵", name: "Go to the file in the diffs, or open or fold the folder, in the file list" },
         { keys: "C", name: "Comment on the code selected in the diff, or on the cursor's line" },
         { keys: "↑ ↓ ← →", name: "Move the cursor in the diff's code; with ⇧, select" },
-        { keys: "⇧↑ / ⇧↓", name: "Pick more lines from a line's +, in Split" },
+        { keys: "⇥ / ⇧⇥", name: "Take the cursor to Split's new side, or back to its old one" },
         { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
         { keys: "W", name: "Wrap the file's diff lines, or unwrap them" },
         { keys: modKey(mac, "↵"), name: "Approve the changes" },
@@ -153,7 +160,16 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       // A teammate's pull request (board V-PR): the foot lists the keys for what has the focus, this lists them all.
       title: "PR review",
       rows: [
-        { keys: "V", name: "Mark the file viewed: the one the focus is in, else the next not viewed" },
+        {
+          keys: "V",
+          name: "Mark the file viewed: the one the focus is in, else the next not viewed; in the file list, also all in a folder or chapter",
+        },
+        {
+          keys: "↑ ↓ ← →",
+          name: "Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in",
+        },
+        { keys: "Home / End", name: "Go to the file list's first or last row" },
+        { keys: "↵", name: "Go to the file in the diffs, or open or fold the folder or chapter, in the file list" },
         { keys: "N", name: "Go to Claude's next suggestion" },
         { keys: "A", name: "Add the suggestion to your review" },
         { keys: "E", name: "Edit the suggestion before you add it" },
@@ -163,9 +179,9 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           name: "Comment on the code selected in the diff, on the cursor's line, or on Overview's step",
         },
         { keys: "↑ ↓ ← →", name: "Move the cursor in the diff's code; with ⇧, select" },
-        { keys: "⇧↑ / ⇧↓", name: "Pick more lines from a line's +, in Split" },
+        { keys: "⇥ / ⇧⇥", name: "Take the cursor to Split's new side, or back to its old one" },
         { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
-        { keys: "↵", name: "Comment on the selection or the cursor's line; open the file, from the walkthrough" },
+        { keys: "↵", name: "Comment on the selection or the cursor's line" },
         {
           keys: modKey(mac, "P"),
           name: "Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:)",
@@ -183,8 +199,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           name: `Finish review: your drafts, your vote and Post (${modKey(mac, "↵")} too)`,
         },
         { keys: "Esc", name: "Back to the pull requests; in zen mode, out of it first" },
-        { keys: "⇧C", name: "Show the chapters, or the files" },
-        { keys: "]] / [[", name: "Next or previous chapter, in Chapters" },
+        { keys: "⇧C", name: "Go to the open chapter in the file tree, in Files" },
+        { keys: "]] / [[", name: "Open the next or previous chapter in the file tree" },
         { keys: "]c / [c", name: "Next or previous change, across the files" },
         { keys: "]t / [t", name: "Next or previous thread" },
         { keys: "]s / [s", name: "Next or previous suggestion of Claude's" },
@@ -195,7 +211,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "zc / zo", name: "Fold or open the change the focus is in" },
         { keys: "⇧Z", name: "Zen mode: hide the sidebar, the file tree and the context rail, or show them again" },
         { keys: "[ / ]", name: "Step through the filters, in Threads" },
-        { keys: "↵", name: "In Chapters, read the chapter; in Overview, open the step or the file in Files" },
+        { keys: "↵", name: "Open the step or the file in Files, in Overview" },
         {
           keys: "J / K",
           name: "Move through the threads, the pushes in Iterations, or the steps or files in Overview",

@@ -48,6 +48,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌥⌘J | Go to the next card that waits, from any app |
 | ⌘Y | Show History |
 | ⌘1–9 | Show workspace 1 to 9 |
+| ⇧⌘B | Fold the sidebar to a rail of icons, or unfold it |
 | ⌘, | Open Settings |
 | ? | Show keyboard shortcuts |
 | ⇥ / ⇧⇥ | Step through the tabs: the palette, the shortcuts sheet, DevOps, the pull requests and a pull request's review |
@@ -125,10 +126,13 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 
 | Keys | Does |
 | --- | --- |
-| V | Mark the file viewed |
+| V | Mark the file viewed; in the file list, also all in a folder |
+| ↑ ↓ ← → | Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in |
+| Home / End | Go to the file list's first or last row |
+| ↵ | Go to the file in the diffs, or open or fold the folder, in the file list |
 | C | Comment on the code selected in the diff, or on the cursor's line |
 | ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select |
-| ⇧↑ / ⇧↓ | Pick more lines from a line's +, in Split |
+| ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one |
 | ⌘G | Suggest a change to the new lines, in a comment box |
 | W | Wrap the file's diff lines, or unwrap them |
 | ⌘↵ | Approve the changes |
@@ -137,20 +141,23 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 ## PR review
 
 A teammate's pull request. Its foot lists up to six keys for what has the focus (a suggestion, the cursor's line, the
-walkthrough, the chapters), ending with `?`, which opens this list.
+walkthrough), ending with `?`, which opens this list.
 
 | Keys | Does |
 | --- | --- |
-| V | Mark the file viewed: the one the focus is in, else the next not viewed |
+| V | Mark the file viewed: the one the focus is in, else the next not viewed; in the file list, also all in a folder or chapter |
+| ↑ ↓ ← → | Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in |
+| Home / End | Go to the file list's first or last row |
+| ↵ | Go to the file in the diffs, or open or fold the folder or chapter, in the file list |
 | N | Go to Claude's next suggestion |
 | A | Add the suggestion to your review |
 | E | Edit the suggestion before you add it |
 | X | Discard the suggestion; in Threads, resolve the thread |
 | C | Comment on the code selected in the diff, on the cursor's line, or on Overview's step |
 | ↑ ↓ ← → | Move the cursor in the diff's code; with ⇧, select |
-| ⇧↑ / ⇧↓ | Pick more lines from a line's +, in Split |
+| ⇥ / ⇧⇥ | Take the cursor to Split's new side, or back to its old one |
 | ⌘G | Suggest a change to the new lines, in a comment box |
-| ↵ | Comment on the selection or the cursor's line; open the file, from the walkthrough |
+| ↵ | Comment on the selection or the cursor's line |
 | ⌘P | Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:) |
 | / | Filter the files, in Files; ↓ goes into the list, ↵ to the first match, Esc clears |
 | ⌘L | Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more |
@@ -159,8 +166,8 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | ⌘\ | Hide or show the context rail |
 | ⇧⌘↵ | Finish review: your drafts, your vote and Post (⌘↵ too) |
 | Esc | Back to the pull requests; in zen mode, out of it first |
-| ⇧C | Show the chapters, or the files |
-| ]] / [[ | Next or previous chapter, in Chapters |
+| ⇧C | Go to the open chapter in the file tree, in Files |
+| ]] / [[ | Open the next or previous chapter in the file tree |
 | ]c / [c | Next or previous change, across the files |
 | ]t / [t | Next or previous thread |
 | ]s / [s | Next or previous suggestion of Claude's |
@@ -171,7 +178,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | zc / zo | Fold or open the change the focus is in |
 | ⇧Z | Zen mode: hide the sidebar, the file tree and the context rail, or show them again |
 | [ / ] | Step through the filters, in Threads |
-| ↵ | In Chapters, read the chapter; in Overview, open the step or the file in Files |
+| ↵ | Open the step or the file in Files, in Overview |
 | J / K | Move through the threads, the pushes in Iterations, or the steps or files in Overview |
 | N | Show only what was pushed since you looked, in Overview |
 | S | Start with the riskiest file, or go on where you left off, in Overview |
@@ -233,6 +240,7 @@ walkthrough, the chapters), ending with `?`, which opens this list.
 | L | Focus the pane on the right |
 | W | Pane keys |
 | Z | Zen mode |
+| B | Fold or unfold the sidebar |
 | T | Light or dark |
 | , | Settings |
 | : | Command line |

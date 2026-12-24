@@ -157,7 +157,7 @@ const pull: InboxPull = {
       summary: "Books a cool room for each pallet.",
       order: listed
         .filter((f) => f.chapter !== "-")
-        .map((f) => ({ path: f.path, why: "Follows from the files above it." })),
+        .map((f) => ({ path: f.path, why: "Follows from the files above it in this chapter." })),
       comments: listed
         .filter((f) => COMMENTED.some((name) => f.path.endsWith(`/${name}`)))
         .map((f) => ({ path: f.path, line: 1, text: "Is this counted in crates or pallets?" })),
