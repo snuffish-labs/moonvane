@@ -38,7 +38,7 @@ function measure(list: HTMLElement | null) {
  * A press on one scrolls to its row and leaves the focus where it is: the line is the pointer's, as the keys can go to
  * the rows themselves. It reckons with the rows' height, so they needn't be drawn.
  */
-export function ScrolledPath({ rows, list }: { rows: readonly Row[]; list: RefObject<HTMLUListElement | null> }) {
+export function ScrolledPath({ rows, list }: { rows: readonly Row[]; list: RefObject<HTMLElement | null> }) {
   const [named, setNamed] = useState<{ rows: readonly Row[]; over: number[] }>({ rows, over: [] });
   // Not a layout effect: the list comes after this line, so its ref isn't there yet.
   useEffect(() => {

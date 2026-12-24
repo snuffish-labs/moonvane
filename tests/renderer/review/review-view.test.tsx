@@ -574,7 +574,7 @@ describe("ReviewView", () => {
     // As a tree: src holds a.ts, and b.ts, in no folder, comes after it.
     const rows = () =>
       within(files)
-        .getAllByRole("listitem")
+        .getAllByRole("treeitem")
         .map((li) => li.textContent);
     expect(rows()).toEqual(["src", "a.ts+1−1", "b.ts← old-b.tsR"]);
     fireEvent.click(within(files).getByRole("button", { name: "src", expanded: true }));
@@ -907,7 +907,7 @@ describe("ReviewView", () => {
     fireEvent.click(await listBox("src/a.ts"));
     now = { ...changed, blob: "b2" };
     fireEvent.click(screen.getByRole("button", { name: "Whole session" }));
-    const said = "Changed since you viewed it";
+    const said = "Changed since you viewed it · V";
     const ring = await screen.findByTitle(said);
     expect(ring.getAttribute("aria-label")).toBe("Viewed src/a.ts");
     expect(screen.getByRole("article", { name: "src/a.ts" }).textContent).toContain("new line");
@@ -1287,25 +1287,6 @@ describe("ReviewView", () => {
     } finally {
       delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
     }
-  });
-
-  it("leaves V alone on a row of the file list, whose Viewed box Space ticks for its own file", async () => {
-    render(
-      <ReviewView
-        lines={noLines}
-        revert={noRevert}
-        open={noOpen}
-        sessionId={sid}
-        reviewed={done}
-        send={noSend}
-        diff={() => Promise.resolve([changed, { ...changed, path: "src/c.ts" }])}
-      />,
-    );
-    const box = await listBox("src/c.ts");
-    fireEvent.keyDown(box, { key: "v" });
-    fireEvent.keyDown(screen.getByTitle("src/c.ts"), { key: "v" });
-    expect((await listBox("src/a.ts")).checked).toBe(false);
-    expect(box.checked).toBe(false);
   });
 
   it("goes to a file's top, focused, when its header's name is clicked", async () => {

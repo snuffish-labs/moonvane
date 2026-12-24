@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { FileDiff } from "@moonvane/core";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileTree } from "../../../src/renderer/review/FileTree.js";
 import { namedOver } from "../../../src/renderer/review/ScrolledPath.js";
@@ -94,8 +94,8 @@ describe("the line over the list", () => {
 
   it("goes to a folder's row, just under the line or at the top, and leaves the focus where it was", () => {
     const { container, scroll } = show(CHAPTERS);
-    const pay = screen.getByRole("button", { name: /^pay\.ts/ });
-    pay.focus();
+    const pay = screen.getByRole("treeitem", { name: /^pay\.ts/ });
+    act(() => pay.focus());
     const press = (name: string) => {
       const button = within(line() as HTMLElement).getByRole("button", { name });
       // A press that isn't stopped here takes the focus.

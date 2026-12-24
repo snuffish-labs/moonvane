@@ -69,8 +69,9 @@ function showsIt(files: readonly FileDiff[], at: Definition): boolean {
   return hunks.length > 0 && hunks.every((h) => h.lines.every(same));
 }
 
-/** What answers ↵ itself: a line of code, a button, a link, a field, a menu, or a sheet over the review. */
-const CONTROL = 'button, a, summary, select, [role="button"], [role^="menu"], [role="dialog"]:not(.kd-peek)';
+/** What answers ↵ itself: a line of code, a button, a link, a field, a row of the file tree, a menu, or a sheet over the review. */
+const CONTROL =
+  'button, a, summary, select, [role="button"], [role="treeitem"], [role^="menu"], [role="dialog"]:not(.kd-peek)';
 const answersEnter = (target: EventTarget) =>
   typing(target) || inCode(target) || (target instanceof Element && target.closest(CONTROL) !== null);
 
