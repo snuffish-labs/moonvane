@@ -75,9 +75,9 @@ describe("a row that holds others", () => {
     fireEvent.click(screen.getByRole("button", { name: "src" }));
     // Its three files: 3 comments, and Claude's mark for two of them.
     expect(texts()).toEqual(["docs", "a.md+3", "src3+17−7", "README.md+1"]);
-    expect(screen.getByTitle("Claude suggests a comment, 3 comments").closest("[role=treeitem]")?.textContent).toBe(
-      "src3+17−7",
-    );
+    const src = screen.getByTitle("Claude suggests a comment, 3 comments").closest("[role=treeitem]");
+    expect(src?.textContent).toBe("src3+17−7");
+    expect(src?.getAttribute("aria-description")).toBe("Claude suggests a comment, 3 comments. 0 of 3 viewed");
   });
 
   it("shows a folded chapter's marks beside its length, not its lines", () => {

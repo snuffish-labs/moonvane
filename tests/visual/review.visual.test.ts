@@ -15,9 +15,6 @@ import { commentOn, cursorOn, cursorPlace, highlighted } from "./diff-page.js";
  */
 const root = resolve(import.meta.dirname, "..", "..");
 const shots = resolve(root, "dist", "screenshots");
-// A row of the file tree says its marks in words ("1 comment", "modified") where it shows a number or a letter, and this
-// rule wants the shown text as it stands in the name.
-const AXE = `axe.run(document, ${JSON.stringify({ rules: { "label-content-name-mismatch": { enabled: false } } })})`;
 let server: Awaited<ReturnType<typeof preview>>;
 let browser: Browser;
 let url: string;
@@ -277,7 +274,7 @@ describe.each([
     await page.screenshot({ path: resolve(shots, `review-unwrapped-scrolled-${mode}.png`) });
     await page.addScriptTag({ content: axe.source });
     // A string script: tests typecheck without the DOM lib's window.axe.
-    const results = (await page.evaluate(AXE)) as axe.AxeResults;
+    const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
     const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(issues.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 
@@ -385,7 +382,7 @@ describe.each([
     expect(await at()).toBeCloseTo(before, 0);
     await walk.getByRole("button", { name: "Folders" }).click();
     await page.addScriptTag({ content: axe.source });
-    const results = (await page.evaluate(AXE)) as axe.AxeResults;
+    const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
     const issues = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(issues.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 
@@ -628,7 +625,7 @@ describe.each([
     await page.screenshot({ path: resolve(shots, `review-peek-candidates-${mode}.png`) });
     await page.addScriptTag({ content: axe.source });
     const issues = async () => {
-      const results = (await page.evaluate(AXE)) as axe.AxeResults;
+      const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
       const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
       return bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
     };
@@ -709,7 +706,7 @@ describe.each([
     await peek.getByRole("list", { name: "Uses of last in this PR" }).waitFor();
     await page.screenshot({ path: resolve(shots, `review-peek-uses-${mode}.png`) });
     await page.addScriptTag({ content: axe.source });
-    const results = (await page.evaluate(AXE)) as axe.AxeResults;
+    const results = (await page.evaluate("axe.run(document)")) as axe.AxeResults;
     const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(bad.map((v) => v.id)).toEqual([]);
     await peek.getByRole("button", { name: `${WIDE}:63` }).click();
