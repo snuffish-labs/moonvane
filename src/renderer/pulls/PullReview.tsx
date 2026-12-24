@@ -33,6 +33,7 @@ import {
 import { type FileComments, Quote, SuggestedChange } from "../review/Drafts.js";
 import { type FileDiffHandle, ReviewedFile, useFileActs } from "../review/FileDiffView.js";
 import { useFileFilter } from "../review/FileFilter.js";
+import { articleOf, pathAt } from "../review/file-at.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { ReviewBody } from "../review/panels.js";
 import { selectionKeys } from "../review/ReviewView.js";
@@ -369,7 +370,7 @@ function useLoad<T>(load: () => Promise<T>, key: string): Loading<T> & { key: st
 
 /** What V marks: the file the focus is in, else the first not viewed. In the walkthrough it is the row's own key. */
 function fileForV(at: Element, files: FileDiff[], isSeen: (f: FileDiff) => boolean) {
-  const path = at.closest(".kd-review-file")?.getAttribute("aria-label");
+  const path = pathAt(at);
   return files.find((f) => f.path === path) ?? files.find((f) => !isSeen(f));
 }
 
@@ -1467,14 +1468,14 @@ function ReviewTabs(props: {
 /** Brings a file of the diffs into view and gives it the focus, so V marks it. */
 /** The review `root`, not the page, is searched: other review sessions stay in the page, hidden or beside this one. */
 function goToFile(root: HTMLElement | null, path: string) {
-  const file = labelled(root, ".kd-review-file", path);
+  const file = articleOf(root, path);
   if (file) goToTop(file);
 }
 
 /** A use from the context rail: its line, when its file draws it (not viewed, near enough to be drawn), else the file. */
 function goToLine(root: HTMLElement | null, path: string, line: number) {
   goToFile(root, path);
-  const file = labelled(root, ".kd-review-file", path);
+  const file = articleOf(root, path);
   const row = lineIn(file, line);
   if (row) land(row);
 }
@@ -1497,7 +1498,7 @@ function goToPlace(
 ) {
   const { path, line } = going;
   jump.current = going;
-  const file = labelled(root, ".kd-review-file", path);
+  const file = articleOf(root, path);
   const arrive = (row: HTMLElement) => {
     if (keep) row.scrollIntoView?.({ block: "center" });
     else land(row);
@@ -1521,25 +1522,25 @@ function goToPlace(
 
 /** A thread's card in the context rail: the thread, under its line or above the files, wherever it is drawn. */
 function goToThread(root: HTMLElement | null, id: number) {
-  const thread = labelled(root, ".kd-pull-thread", `Thread ${id}`);
+  const thread = threadCard(root, id);
   thread?.scrollIntoView?.({ block: "center" });
   thread?.querySelector("button")?.focus({ preventScroll: true });
 }
 
-const labelled = (within: ParentNode | null | undefined, selector: string, label: string) =>
-  [...(within?.querySelectorAll<HTMLElement>(selector) ?? [])].find((el) => el.getAttribute("aria-label") === label);
+const threadCard = (root: HTMLElement | null, id: number) =>
+  root?.querySelector<HTMLElement>(`.kd-pull-thread[aria-label="Thread ${id}"]`);
 
 /**
  * Brings a draft from Finish review into view (Jump): a reply or a thread state at its thread, a comment at its line
  * with its file focused, so V marks it. One that waits above the files shows there. False when there is nothing to show.
  */
 function goToDraft(root: HTMLElement | null, to: PostComment | PostSettle): boolean {
-  const thread = to.thread === undefined ? undefined : labelled(root, ".kd-pull-thread", `Thread ${to.thread}`);
+  const thread = to.thread === undefined ? undefined : threadCard(root, to.thread);
   if (thread || !("path" in to)) {
     thread?.scrollIntoView?.({ block: "center" });
     return false;
   }
-  const file = labelled(root, ".kd-review-file", to.path);
+  const file = articleOf(root, to.path);
   const line = lineIn(file, lastLine(to), to.removed);
   // A comment whose line isn't drawn (its file viewed, or outside the chapter or pushes shown) waits in Your other
   // drafts; a thread not under a shown line is drawn above the files, so the lookup above finds it there.

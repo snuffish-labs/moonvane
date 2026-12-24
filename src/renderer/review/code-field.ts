@@ -3,6 +3,7 @@
 // page alone, as the ranges in range.ts are.
 
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { pathAt } from "./file-at.js";
 
 const FIELD = '.kd-review-lines[role="textbox"]';
 /** Any code as a read-only field: a file's lines in a review, or a whole file. */
@@ -68,7 +69,7 @@ function openSide(field: HTMLElement, wanted: Side): void {
   const rows = [...field.querySelectorAll<HTMLElement>(ROW)];
   // A deleted file has no lines on the new side.
   const side = rows.some((row) => sideOf(row) === wanted) ? wanted : wanted === "old" ? "new" : "old";
-  const path = field.closest(".kd-review-file")?.getAttribute("aria-label");
+  const path = pathAt(field);
   field.setAttribute("aria-label", `${split ? { old: "Old lines", new: "New lines" }[side] : "Lines"} of ${path}`);
   if (!split) return;
   field.dataset.side = side;

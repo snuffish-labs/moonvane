@@ -6,6 +6,7 @@ import { type ClipboardEvent, type KeyboardEvent, type MouseEvent, type RefObjec
 import { typing } from "../keys.js";
 import { cursorRow, inCode, OPEN_ROW, takesComment } from "./code-field.js";
 import { lastLine, type Part, type Spot, wholeLines } from "./comments.js";
+import { pathAt } from "./file-at.js";
 
 const ROW = ".kd-review-row[data-at]";
 /** What a press on a line's numbers or + is on: they are drawn on the row, whose code is an element of its own. */
@@ -13,7 +14,7 @@ const GUTTER = `${ROW}, ${ROW} > .kd-diff-line`;
 
 /** The line a row takes a comment on; null for a row that takes none, such as a split diff's old side of a kept line. */
 function spotOfRow(row: HTMLElement | null | undefined): Spot | null {
-  const path = row?.closest(".kd-review-file")?.getAttribute("aria-label");
+  const path = pathAt(row);
   if (!row?.dataset.at || !path) return null;
   return { path, line: Number(row.dataset.at), removed: row.dataset.side === "old" };
 }

@@ -1,6 +1,7 @@
 // Moves over a review's diffs: to the next file, change, thread or suggestion, a file's ends, and a hunk's fold.
 
 import { focusedAt, goToTop, land, lineOver, OPEN_ROW } from "./code-field.js";
+import { pathAt } from "./file-at.js";
 
 /** What a review moves to by key (plan RX13, decision 0040). */
 export type Kind = "change" | "thread" | "suggestion" | "file";
@@ -83,7 +84,7 @@ export function move(diffs: HTMLElement, kind: Kind, by: 1 | -1, wrap: boolean):
 export function end(diffs: HTMLElement, to: "top" | "bottom"): string | null {
   const file = cursorIn(diffs)?.closest<HTMLElement>(".kd-review-file") ?? diffs.querySelector(".kd-review-file");
   if (!file) return null;
-  const path = file.getAttribute("aria-label") ?? "";
+  const path = pathAt(file) ?? "";
   if (to === "top") {
     goToTop(file);
     return `Top of ${path}`;
@@ -105,7 +106,7 @@ export function fold(diffs: HTMLElement, open: boolean, onFold: (f: Fold) => voi
   if (!head || !file) return null;
   const heads = [...diffs.querySelectorAll(SELECTORS.change)];
   onFold({
-    path: file.getAttribute("aria-label") ?? "",
+    path: pathAt(file) ?? "",
     hunk: [...file.querySelectorAll(SELECTORS.change)].indexOf(head),
     open,
   });

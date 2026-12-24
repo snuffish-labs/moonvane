@@ -1566,7 +1566,7 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **DF1.** The file viewer gets a file of its own
   ([#1498](https://github.com/snuffish-labs/moonvane/issues/1498)).
 
-- **DF2.** A review's file is found in one place
+- ✓ **DF2.** A review's file is found in one place
   ([#1499](https://github.com/snuffish-labs/moonvane/issues/1499)).
 
 - **DF3.** Both reviews draw their diffs with one pane
