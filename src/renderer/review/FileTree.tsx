@@ -12,9 +12,11 @@ import "./file-tree.css";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
+const sum = (files: FileDiff[], of: (f: FileDiff) => number) => files.reduce((n, f) => n + of(f), 0);
+
 /** What the generated files' row says (decision 0037). */
 function generatedLine(files: FileDiff[]): string {
-  const lines = files.reduce((n, f) => n + f.added + f.removed, 0);
+  const lines = sum(files, (f) => f.added + f.removed);
   const plural = (n: number, one: string) => `${n.toLocaleString("en")} ${n === 1 ? one : `${one}s`}`;
   return `Generated · ${plural(files.length, "file")} · ${plural(lines, "line")}`;
 }
@@ -43,7 +45,13 @@ function headOf(row: Holder, query: string): { says: ReactNode; title?: string; 
 
 const chapterName = ({ at, chapter }: Extract<Row, { kind: "chapter" }>) => `${at + 1} · ${chapter.title}`;
 
-const said = (...parts: (string | false)[]) => parts.filter(Boolean).join(", ");
+const said = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(", ");
+
+/** The lines files add and take away, in words; a 0 isn't said. */
+function linesSay(files: FileDiff[]): string {
+  const [added, removed] = [sum(files, (f) => f.added), sum(files, (f) => f.removed)];
+  return said(added > 0 && `${added} added`, removed > 0 && `${removed} removed`);
+}
 
 type Props = {
   rows: Row[];
@@ -122,7 +130,6 @@ export function FileTree(props: Props) {
     );
     return around ? around(f, row) : row;
   };
-  const sum = (files: FileDiff[], of: (f: FileDiff) => number) => files.reduce((n, f) => n + of(f), 0);
   const marksOf = (files: FileDiff[]) => ({
     suggested: files.some((f) => suggested?.has(f.path)),
     comments: sum(files, (f) => comments.get(f.path) ?? 0),
@@ -177,14 +184,16 @@ export function FileTree(props: Props) {
   const labelOf = (row: Row) => {
     if (row.kind === "generated") return generatedLine(row.files);
     if (row.kind === "file") {
-      const { path, status } = row.file;
+      const { path, oldPath, status } = row.file;
+      const change = oldPath ? `${status} from ${oldPath}` : status;
       const seen = isViewed(row.file) ? "viewed" : isChanged(row.file) && "changed since you viewed it";
-      return said(path, status, seen, marksSay(marksOf([row.file])));
+      return said(path, change, seen, marksSay(marksOf([row.file])), linesSay([row.file]), why?.get(path));
     }
     const files = filesIn(row);
-    const name = row.kind === "folder" ? `${row.folder.path}, folder` : `${chapterName(row)}, chapter`;
     const seen = `${files.filter(isViewed).length} of ${files.length} viewed`;
-    return said(name, seen, !row.open && marksSay(marksOf(files)));
+    const marks = !row.open && marksSay(marksOf(files));
+    if (row.kind === "folder") return said(row.folder.path, "folder", seen, marks, !row.open && linesSay(files));
+    return said(chapterName(row), "chapter", headOf(row, query).end, seen, marks);
   };
   return (
     // The mark is the list's own, at its row's place, so it can glide from one row to the next.

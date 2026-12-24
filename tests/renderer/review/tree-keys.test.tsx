@@ -138,7 +138,7 @@ describe("the arrow keys in a file list", () => {
     await open("pull");
     focus(row(/^2 · /));
     press("v");
-    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/, chapter, (\d+) of \1 viewed/);
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/, chapter, .*(\d+) of \1 viewed/);
     press("Enter");
     expect([row(/^1 · /), row(/^2 · /)].map((r) => r.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
     expect(document.activeElement).toBe(row(/^2 · /));

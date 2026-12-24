@@ -5318,6 +5318,16 @@ describe("peeking at a definition (RX18)", () => {
     await waitFor(noPeek);
   });
 
+  it("leaves ↵ on a row of the file tree to the row", async () => {
+    const { name, pay } = await open(() => found(STEP));
+    fireEvent.mouseMove(name, { clientX: 5, clientY: 5 });
+    await peekOf("retry");
+    const row = screen.getByRole("treeitem", { name: /^src\/pay\.ts/ });
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: "Enter" });
+    expect(pay.contains(document.activeElement)).toBe(true);
+  });
+
   it("closes on Esc alone, and keeps the comment being written", async () => {
     const { review, name, pay } = await open(() => found(STEP));
     commentOnLine(3, { within: pay });

@@ -460,6 +460,23 @@ describe("the keys in a file list", () => {
       await page.close();
     }, 60_000);
 
+  it("keep a chapter in sight as it opens and the one over it folds", async () => {
+    const page = await open("pull", "mocha");
+    // Low enough for the list to scroll with one chapter open.
+    await page.setViewportSize({ width: 1440, height: 560 });
+    for (const [name, key] of [
+      [/^2 · /, "Enter"],
+      [/^3 · /, "ArrowRight"],
+    ] as const) {
+      const chapter = page.getByRole("treeitem", { name });
+      await chapter.focus();
+      await page.keyboard.press(key);
+      expect(await chapter.getAttribute("aria-expanded")).toBe("true");
+      expect(await keyed(page), key).toMatchObject({ row: "treeitem", inSight: true });
+    }
+    await page.close();
+  });
+
   it("are one stop between the filter and the list's foot, and go on from a click", async () => {
     const page = await open("session", "mocha");
     await page.getByRole("searchbox", { name: "Filter files" }).focus();

@@ -98,6 +98,15 @@ describe("a file's row", () => {
     expect(screen.getByRole("button", { name: /^New\.cs ?renamed from Old\.cs/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "src/rooms" })).toBeTruthy();
   });
+
+  it("says as much from the row itself, which has the focus", () => {
+    const moved = file("src/rooms/New.cs", { status: "renamed", oldPath: "src/Old.cs", added: 3, removed: 0 });
+    const look = { comments: new Map([[moved.path, 2]]), why: new Map([[moved.path, "Start here."]]) };
+    show(moved, { ...look, isChanged: () => true });
+    expect(screen.getAllByRole("treeitem").at(-1)?.getAttribute("aria-label")).toBe(
+      "src/rooms/New.cs, renamed from src/Old.cs, changed since you viewed it, 2 comments, 3 added, Start here.",
+    );
+  });
 });
 
 describe("a name's cut", () => {
