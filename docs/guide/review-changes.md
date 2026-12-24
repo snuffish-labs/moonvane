@@ -44,7 +44,8 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
 ## Read the files
 
 1. Go through the file list. Its files stand in their folders, and the diffs come in the same order. Click a file to go
-   to its diff, or a folder to fold it. The file you are reading is marked in the list, which scrolls along with you.
+   to its diff, or a folder to fold it. When you scroll down, a line at the list's top names the folders you are in; press
+   one to go back to it. The file you are reading is marked in the list, which scrolls along with you.
    The list counts how many you have viewed. Generated files, such as migrations
    and lock files, wait folded in the **Generated** row at its end and don't count
    ([decision 0037](../decisions/0037-generated-files.md)).
@@ -57,7 +58,9 @@ Untracked files count, and your own staging is left alone ([decision 0009](../de
    folds to its header, and the ring is ticked. The ring is an orange dot when Claude changes the file after that. In
    the list, a speech bubble counts your drafts on the file, and **A**, **D** or **R** at the end says it is new, deleted
    or renamed. A folded folder shows what its files add up to. Point at a folder and press the ring at its end to mark
-   everything in it viewed, and press it again to take that back. The header stays
+   everything in it viewed, and press it again to take that back. From the keyboard, Tab goes to the list and ↑ and ↓ move
+   in it without moving the diffs: → opens a folder or goes into it, ← folds it or goes to the one it is in, ↵ goes to
+   the file in the diffs, and V marks the file or everything in the folder. The header stays
    at the top of the diffs while you read the file, so its path is always in sight; press its name to go back to the
    file's top. Under it, a line names the class and method you are in; press one to go to where it starts.
 3. Switch between **Unified** and **Split** to read the diff one way or side by side. Long lines wrap at the pane's

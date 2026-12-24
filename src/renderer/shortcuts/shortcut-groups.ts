@@ -137,7 +137,13 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       title: "Screen",
       rows: [
         ...of(SCREEN_GROUPS),
-        { keys: "V", name: "Mark the file viewed" },
+        { keys: "V", name: "Mark the file viewed; in the file list, also all in a folder" },
+        {
+          keys: "↑ ↓ ← →",
+          name: "Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in",
+        },
+        { keys: "Home / End", name: "Go to the file list's first or last row" },
+        { keys: "↵", name: "Go to the file in the diffs, or open or fold the folder, in the file list" },
         { keys: "C", name: "Comment on the code selected in the diff, or on the cursor's line" },
         { keys: "↑ ↓ ← →", name: "Move the cursor in the diff's code; with ⇧, select" },
         { keys: "⇧↑ / ⇧↓", name: "Pick more lines from a line's +, in Split" },
@@ -151,7 +157,16 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
       // A teammate's pull request (board V-PR): the foot lists the keys for what has the focus, this lists them all.
       title: "PR review",
       rows: [
-        { keys: "V", name: "Mark the file viewed: the one the focus is in, else the next not viewed" },
+        {
+          keys: "V",
+          name: "Mark the file viewed: the one the focus is in, else the next not viewed; in the file list, also all in a folder or chapter",
+        },
+        {
+          keys: "↑ ↓ ← →",
+          name: "Move in the file list: → opens a folder or goes into it, ← folds it or goes to the one it is in",
+        },
+        { keys: "Home / End", name: "Go to the file list's first or last row" },
+        { keys: "↵", name: "Go to the file in the diffs, or open or fold the folder or chapter, in the file list" },
         { keys: "N", name: "Go to Claude's next suggestion" },
         { keys: "A", name: "Add the suggestion to your review" },
         { keys: "E", name: "Edit the suggestion before you add it" },
@@ -163,7 +178,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: "↑ ↓ ← →", name: "Move the cursor in the diff's code; with ⇧, select" },
         { keys: "⇧↑ / ⇧↓", name: "Pick more lines from a line's +, in Split" },
         { keys: modKey(mac, "G"), name: "Suggest a change to the new lines, in a comment box" },
-        { keys: "↵", name: "Comment on the selection or the cursor's line; open the file, from the walkthrough" },
+        { keys: "↵", name: "Comment on the selection or the cursor's line" },
         {
           keys: modKey(mac, "P"),
           name: "Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:)",

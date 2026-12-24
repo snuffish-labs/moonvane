@@ -68,6 +68,8 @@ export function DiffLine({ kind, oldNo, newNo, wholeFile, children }: DiffLinePr
 }
 
 interface FileRowProps {
+  /** The id of what the row says beside its ring, which names the row in a tree. */
+  id?: string;
   status: "added" | "deleted" | "modified" | "renamed";
   name: string;
   /** The places in the name of the letters the list's filter found. */
@@ -85,8 +87,6 @@ interface FileRowProps {
   changed: boolean;
   /** Claude suggests a comment on the file. */
   suggested?: boolean | undefined;
-  /** The file is the one in view in the diffs. */
-  current?: boolean | undefined;
   /** How many comments are on it: your drafts, and the threads still open. */
   comments: number;
   onToggleViewed: () => void;
@@ -99,7 +99,7 @@ const LETTER = { added: "A", deleted: "D", modified: "", renamed: "R" } as const
 
 /**
  * A viewed checkbox, seen as a status ring: a file's, or one for all the files in a folder or a chapter, which is
- * `partly` ticked while some of them are viewed.
+ * `partly` ticked while some of them are viewed. Tab passes it, as it does a file's name: V on the row ticks it.
  */
 export function ViewedRing(props: {
   label: string;
@@ -118,8 +118,9 @@ export function ViewedRing(props: {
           if (box) box.indeterminate = partly;
         }}
         type="checkbox"
+        tabIndex={-1}
         aria-label={label}
-        title={title}
+        title={`${title} · V`}
         checked={state === "done"}
         onChange={onToggle}
       />
@@ -159,7 +160,7 @@ export const FileCounts = ({ adds, dels }: { adds: number; dels: number }) => (
 /** One file of a review's list: its viewed ring, its name, then in columns at the right what is on it and how it changed. */
 export function FileRow(props: FileRowProps) {
   const { status, name, found, oldName, path, title, adds, dels, viewed, changed, suggested = false, comments } = props;
-  const { current, onToggleViewed, onPick } = props;
+  const { id, onToggleViewed, onPick } = props;
   return (
     <div className="kd-file" data-status={status} data-viewed={viewed || undefined}>
       <ViewedRing
@@ -169,7 +170,7 @@ export function FileRow(props: FileRowProps) {
         size={12}
         onToggle={onToggleViewed}
       />
-      <button type="button" className="kd-file-go" title={title} aria-current={current || undefined} onClick={onPick}>
+      <button type="button" id={id} className="kd-file-go" tabIndex={-1} title={title} onClick={onPick}>
         <CutName
           name={name}
           cut={fileNameCut(name)}

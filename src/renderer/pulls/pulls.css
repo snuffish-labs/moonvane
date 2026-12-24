@@ -569,9 +569,12 @@
   padding-bottom: var(--space-4);
   border-bottom: var(--rule) solid var(--line);
 }
-/* It scrolls on its own when it is long, so the tree under it keeps most of the room. */
+/* It scrolls on its own when it is long, and gives way in a short window, where the tree under it keeps five rows. */
+.kd-pull-walk > .kd-pull-rail-chapter + .kd-review-files-list {
+  min-height: calc(var(--diff-head) * 5);
+}
 .kd-pull-walk > .kd-pull-rail-chapter {
-  flex: none;
+  flex: 0 1 auto;
   max-height: 40%;
   margin: 0 var(--space-3) var(--space-1);
   overflow-y: auto;

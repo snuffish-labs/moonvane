@@ -49,7 +49,7 @@ describe("a file's row", () => {
     const f = file("a.ts");
     const { unmount } = show(f, { onToggleViewed });
     const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "Viewed a.ts" });
-    expect([ring(), box.checked, box.title]).toEqual(["idle", false, "Not viewed"]);
+    expect([ring(), box.checked, box.title]).toEqual(["idle", false, "Not viewed · V"]);
     fireEvent.click(box);
     expect(onToggleViewed).toHaveBeenCalledExactlyOnceWith(f);
     unmount();
@@ -61,7 +61,7 @@ describe("a file's row", () => {
     show(f, { isChanged: () => true });
     expect([ring(), screen.getByRole("checkbox", { name: /^Viewed / }).title]).toEqual([
       "waiting",
-      "Changed since you viewed it",
+      "Changed since you viewed it · V",
     ]);
   });
 
@@ -97,6 +97,17 @@ describe("a file's row", () => {
     show(file("src/rooms/New.cs", { status: "renamed", oldPath: "src/rooms/Old.cs", added: 0, removed: 0 }));
     expect(screen.getByRole("button", { name: /^New\.cs ?renamed from Old\.cs/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "src/rooms" })).toBeTruthy();
+  });
+
+  it("says as much from the row itself, which has the focus", () => {
+    const moved = file("src/rooms/New.cs", { status: "renamed", oldPath: "src/Old.cs", added: 3, removed: 0 });
+    const look = { comments: new Map([[moved.path, 2]]), why: new Map([[moved.path, "Start here."]]) };
+    show(moved, { ...look, isChanged: () => true });
+    const row = screen.getByRole("treeitem", { name: /^New\.cs ?renamed from Old\.cs ?2 comments ?\+3 ?renamed$/ });
+    expect([row.getAttribute("aria-checked"), row.getAttribute("aria-description")]).toEqual([
+      "false",
+      "Changed since you viewed it. src/Old.cs → src/rooms/New.cs: Start here.",
+    ]);
   });
 });
 
@@ -139,6 +150,6 @@ it("counts your drafts on a file's row in a session's review", async () => {
     />,
   );
   const list = await screen.findByRole("navigation", { name: "Changed files" });
-  const rows = within(list).getAllByRole("listitem");
+  const rows = within(list).getAllByRole("treeitem");
   expect(rows.map((li) => li.textContent)).toEqual(["a.ts2+2−1", "b.ts+2−1"]);
 });

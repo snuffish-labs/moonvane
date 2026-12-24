@@ -1,20 +1,11 @@
 import { type KeyboardEvent, type RefObject, useEffect, useState } from "react";
 import { typing } from "../keys.js";
 
-/** Where a key takes the list: to its filter, or to the open chapter, with the focus or only into sight. */
-type Goal = "filter" | "chapter" | "sight";
-
-function reach(review: HTMLElement | null, goal: Goal, open: number): void {
-  const filter = review?.querySelector<HTMLElement>(".kd-review-filter input");
-  if (goal === "filter") {
-    filter?.focus();
-    return;
-  }
-  const chapter = review?.querySelector<HTMLElement>(`.kd-tree-row[data-chapter="${open}"] button`);
-  if (goal === "sight") chapter?.scrollIntoView?.({ block: "nearest" });
-  // A read without chapters, or a filter that keeps none of this one's files, leaves the list's first row.
-  else (chapter ?? review?.querySelector<HTMLElement>(".kd-tree-row button") ?? filter)?.focus();
-}
+/**
+ * Where a key takes the list: to its filter, or to the open chapter, with the focus or, with `stays`, which has it, only
+ * once that is gone.
+ */
+type Goal = "filter" | "chapter" | { stays: Element };
 
 /**
  * The keys that go to the file list, in Files: `/` to its filter, and ⇧C to Claude's chapters with the focus on the
@@ -31,10 +22,11 @@ export function useListKeys(
   const [goal, setGoal] = useState<Goal | null>(null);
   useEffect(() => {
     if (goal === null) return;
-    // Once the list is drawn: another order can put another file in view, whose chapter opens.
-    reach(root.current, goal, open);
+    // The list goes to a chapter itself (`asked`), unless it is empty.
+    if (goal === "filter" || (goal === "chapter" && !root.current?.querySelector(".kd-tree-row")))
+      root.current?.querySelector<HTMLElement>(".kd-review-filter input")?.focus();
     setGoal(null);
-  }, [root, goal, open]);
+  }, [root, goal]);
   // With ⇧ or ⌥ as / is typed on some layouts; a sheet over the review keeps its keys.
   const here = (e: KeyboardEvent) =>
     onFiles &&
@@ -58,7 +50,9 @@ export function useListKeys(
         },
       },
     ],
-    /** After ]] or [[ opened another chapter: into sight, and with the focus when that is in the list. */
-    toChapter: () => setGoal(document.activeElement?.closest(".kd-tree") ? "chapter" : "sight"),
+    /** The chapter to go to, for the list; null while no key asks for one. */
+    asked: goal === null || goal === "filter" ? null : { chapter: open, stays: goal === "chapter" ? null : goal.stays },
+    /** After ]] or [[ opened another chapter: into sight. The focus goes along only from a row that goes. */
+    toChapter: () => setGoal({ stays: document.activeElement?.closest(".kd-tree-row") ?? document.body }),
   };
 }

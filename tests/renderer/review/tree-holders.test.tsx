@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Walkthrough } from "../../../src/renderer/pulls/Walkthrough.js";
@@ -64,7 +64,7 @@ function Tree(props: { chapters?: ListChapter[]; viewed?: string[]; here?: strin
     />
   );
 }
-const texts = () => screen.getAllByRole("listitem").map((li) => li.textContent);
+const texts = () => screen.getAllByRole("treeitem").map((li) => li.textContent);
 const ring = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name: `All viewed in ${name}` });
 const drawn = (name: string) => ring(name).parentElement?.querySelector(".kd-ring")?.getAttribute("data-state");
 
@@ -75,7 +75,9 @@ describe("a row that holds others", () => {
     fireEvent.click(screen.getByRole("button", { name: "src" }));
     // Its three files: 3 comments, and Claude's mark for two of them.
     expect(texts()).toEqual(["docs", "a.md+3", "src3+17−7", "README.md+1"]);
-    expect(screen.getByTitle("Claude suggests a comment, 3 comments").closest("li")?.textContent).toBe("src3+17−7");
+    expect(screen.getByTitle("Claude suggests a comment, 3 comments").closest("[role=treeitem]")?.textContent).toBe(
+      "src3+17−7",
+    );
   });
 
   it("shows a folded chapter's marks beside its length, not its lines", () => {
@@ -87,11 +89,11 @@ describe("a row that holds others", () => {
   it("marks everything in a folder viewed with its ring, and takes that back", () => {
     render(<Tree viewed={["src/api/pay.ts"]} />);
     expect([drawn("src/"), ring("src/").checked, ring("src/").indeterminate]).toEqual(["idle", false, true]);
-    expect(ring("src/").title).toBe("1 of 3 viewed. Mark them all as viewed");
+    expect(ring("src/").title).toBe("1 of 3 viewed. Mark them all as viewed · V");
     fireEvent.click(ring("src/"));
     expect([drawn("src/"), ring("src/").checked, ring("src/").indeterminate]).toEqual(["done", true, false]);
     expect([drawn("src/api/"), drawn("src/web/"), drawn("docs/")]).toEqual(["done", "done", "idle"]);
-    expect(ring("src/").title).toBe("3 of 3 viewed. Mark them as not viewed");
+    expect(ring("src/").title).toBe("3 of 3 viewed. Mark them as not viewed · V");
     fireEvent.click(ring("src/"));
     expect([drawn("src/"), ring("src/").indeterminate, drawn("src/api/")]).toEqual(["idle", false, "idle"]);
   });
@@ -109,7 +111,7 @@ describe("a row that holds others", () => {
 
   it("gives the folder of the file in view a stronger guide, beside all it holds and nothing else", () => {
     render(<Tree here="src/api/pay.ts" />);
-    const strong = screen.getAllByRole("listitem").filter((li) => li.dataset.branch !== undefined);
+    const strong = screen.getAllByRole("treeitem").filter((li) => li.dataset.branch !== undefined);
     expect(strong.map((li) => li.textContent)).toEqual(["pay.ts2+10−4", "refund.ts+5−1"]);
   });
 });
@@ -165,7 +167,7 @@ describe("the foot of the list", () => {
       />,
     );
     const list = within(await screen.findByRole("navigation", { name: "Changed files" }));
-    const rows = () => list.getAllByRole("listitem").map((li) => li.textContent);
+    const rows = () => list.getAllByRole("treeitem").map((li) => li.textContent);
     fireEvent.click(list.getByRole("button", { name: "Fold all" }));
     expect(rows()).toEqual(["docs+3", "src+17−7", "README.md+1"]);
     fireEvent.click(list.getByRole("button", { name: /^src/ }));
@@ -194,26 +196,22 @@ describe("the foot of the list", () => {
     );
     const list = within(await screen.findByRole("navigation", { name: "Changed files" }));
     const box = (name: string) => list.getByRole<HTMLInputElement>("checkbox", { name });
-    // As a press with Space does: the focus is on the ring.
+    // As a click does: the focus goes to the ring, which gives it to its row.
+    const rowOf = (name: string) => box(name).closest("[role=treeitem]");
     const press = (name: string) => {
-      box(name).focus();
+      act(() => box(name).focus());
       fireEvent.click(box(name));
     };
     fireEvent.click(list.getByRole("button", { name: "Hide viewed" }));
     press("Viewed src/api/pay.ts");
-    expect(box("All viewed in src/").title).toBe("1 of 3 viewed. Mark them all as viewed");
+    expect(box("All viewed in src/").title).toBe("1 of 3 viewed. Mark them all as viewed · V");
     expect(box("All viewed in src/").indeterminate).toBe(true);
-    expect(document.activeElement).toBe(box("Viewed src/api/refund.ts"));
-
-    // V on a folder's ring marks no other file.
-    box("All viewed in src/").focus();
-    fireEvent.keyDown(box("All viewed in src/"), { key: "v" });
-    expect(list.getByText("1 of 5 viewed")).toBeTruthy();
+    expect(document.activeElement).toBe(rowOf("Viewed src/api/refund.ts"));
 
     // The folder goes with the last file in it, and the focus is on the next file, not one past it.
     press("Viewed src/api/refund.ts");
     expect(list.queryByRole("button", { name: "api" })).toBeNull();
-    expect(document.activeElement).toBe(box("Viewed src/web/cart.ts"));
+    expect(document.activeElement).toBe(rowOf("Viewed src/web/cart.ts"));
 
     fireEvent.click(list.getByRole("button", { name: "src" }));
     expect(list.getByRole("button", { name: /^src/ }).textContent).toBe("src+17−7");
@@ -222,7 +220,7 @@ describe("the foot of the list", () => {
     fireEvent.click(list.getByRole("button", { name: "Hide viewed" }));
     expect(list.getByRole("button", { name: /^src/, expanded: false }).textContent).toBe("src+17−7");
     press("All viewed in src/");
-    expect(document.activeElement).toBe(box("Viewed README.md"));
+    expect(document.activeElement).toBe(rowOf("Viewed README.md"));
     press("Viewed README.md");
     press("All viewed in docs/");
     expect(list.getByText("5 of 5 viewed")).toBeTruthy();
@@ -247,8 +245,8 @@ describe("the foot of the list", () => {
     // Every row is open for the match, so there is nothing to fold.
     fireEvent.click(list.getByRole("button", { name: "Fold all" }));
     const ring = list.getByRole("checkbox", { name: "All viewed in src/api/" });
-    expect(ring.title).toBe("0 of 2 viewed. Mark them all as viewed");
-    ring.focus();
+    expect(ring.title).toBe("0 of 2 viewed. Mark them all as viewed · V");
+    act(() => ring.focus());
     fireEvent.click(ring);
     expect(list.getByText("2 of 5 viewed")).toBeTruthy();
     expect(list.getByText("Every match is viewed.")).toBeTruthy();
@@ -278,6 +276,7 @@ describe("the foot of the list", () => {
         narrowed={null}
         chapter={null}
         ask={null}
+        asked={null}
       />
     );
     const { rerender } = render(walk(["docs/a.md", "src/api/pay.ts"], false));

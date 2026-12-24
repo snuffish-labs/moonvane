@@ -363,12 +363,9 @@ function useLoad<T>(load: () => Promise<T>, key: string): Loading<T> & { key: st
   return loaded;
 }
 
-/** What V marks: the file the focus is in or whose row it is on, else the first not viewed. */
+/** What V marks: the file the focus is in, else the first not viewed. In the walkthrough it is the row's own key. */
 function fileForV(at: Element, files: FileDiff[], isSeen: (f: FileDiff) => boolean) {
-  const path =
-    at.closest(".kd-review-file")?.getAttribute("aria-label") ?? at.closest("[data-path]")?.getAttribute("data-path");
-  // The ring of a folder or a chapter, which Space ticks: V there would mark some other file.
-  if (path === undefined && at.closest(".kd-file-viewed")) return undefined;
+  const path = at.closest(".kd-review-file")?.getAttribute("aria-label");
   return files.find((f) => f.path === path) ?? files.find((f) => !isSeen(f));
 }
 
@@ -898,6 +895,7 @@ export function PullReview({
         narrow.setWalkOpen(false);
       }}
       chapter={narrow.narrow && chapterBlock}
+      asked={listKeys.asked}
       ask={narrow.wide(asks.atFoot)}
     />
   );
@@ -1584,6 +1582,7 @@ function keysFor(has: { chapters: boolean; ask: boolean }, focus: FocusOn, mac: 
       ["V", "viewed"],
     ],
     files: [
+      ["↑ ↓", "move"],
       ["↵", "open"],
       ["V", "viewed"],
       [modKey(mac, "P"), "go to file"],

@@ -81,8 +81,7 @@ async function open(chapters: Chapter[] | null = CHAPTERS) {
   return { review: screen.getByRole("region", { name: `Review !${id}` }), landed };
 }
 const press = (...keys: string[]) => {
-  for (const key of keys)
-    fireEvent.keyDown(document.activeElement as Element, { key, shiftKey: key !== key.toLowerCase() });
+  for (const key of keys) fireEvent.keyDown(document.activeElement as Element, { key, shiftKey: /^[A-Z]$/.test(key) });
 };
 const list = () => within(screen.getByRole("navigation", { name: "Changed files" }));
 const rail = () => within(screen.getByRole("complementary", { name: "Context" }));
@@ -92,9 +91,12 @@ const read = () => fireEvent.click(rail().getByRole("button", { name: "Read this
 const shown = () => screen.getAllByRole("article").map((a) => a.getAttribute("aria-label"));
 const folders = () => fireEvent.click(list().getByRole("button", { name: "Folders" }));
 const pick = (name: string) => fireEvent.click(list().getByText(name).closest("button") as HTMLElement);
+const row = (name: string) => list().getByText(name).closest('[role="treeitem"]') as HTMLElement;
+/** What the row the keys are on says; not of a button in it. */
+const focused = () => (document.activeElement?.role === "treeitem" ? document.activeElement.textContent : null);
 const opened = () =>
   list()
-    .getAllByRole("button", { expanded: true })
+    .queryAllByRole("button", { expanded: true })
     .map((b) => b.textContent)
     .filter((text) => /^\d/.test(text ?? ""));
 
@@ -118,10 +120,10 @@ describe("the chapter at the rail's head", () => {
 
   it("is the open one in Suggested, and the file in view's while that is folded and in Folders", async () => {
     await open();
-    const row = (name: RegExp) => list().getByRole("button", { name });
-    fireEvent.click(row(/Docs/));
+    const docs = () => fireEvent.click(list().getByRole("button", { name: /Docs/ }));
+    docs();
     expect(says()).toBe("Chapter 4 of 4skim");
-    fireEvent.click(row(/Docs/));
+    docs();
     expect(says()).toBe("Chapter 1 of 46 min");
     folders();
     pick("Harvest.cs");
@@ -153,6 +155,8 @@ describe("the chapter at the rail's head", () => {
     await open();
     fireEvent.click(screen.getByRole("button", { name: "Files" }));
     expect(list().getByRole("region", { name: "This chapter" })).toBe(block());
+    // Not in what scrolls with the rows: the list finds a row by how far it is scrolled.
+    expect(list().getByRole("tree").parentElement?.contains(block())).toBe(false);
     fireEvent.change(list().getByRole("searchbox"), { target: { value: "room" } });
     expect(block()).toBeNull();
     fireEvent.change(list().getByRole("searchbox"), { target: { value: "" } });
@@ -169,19 +173,18 @@ describe("the keys to the chapters", () => {
     fireEvent.keyDown(review, { key: "b", metaKey: true });
     press("C");
     expect(list().getByRole("button", { name: /^Suggested/, pressed: true })).toBeTruthy();
-    const row = list().getByRole("button", { name: /Rooms count/, expanded: true });
-    expect(document.activeElement).toBe(row);
-    fireEvent.click(row);
+    expect(focused()).toContain("Rooms count");
+    fireEvent.click(list().getByRole("button", { name: /Rooms count/, expanded: true }));
     expect(opened()).toEqual([]);
     press("C");
     expect(opened()).toEqual(["1 · Rooms count6 min"]);
-    expect(document.activeElement?.textContent).toContain("Rooms count");
+    expect(focused()).toContain("Rooms count");
   });
 
   it("goes with ⇧C to the list's first row without chapters, and is a letter in the filter", async () => {
     await open(null);
     press("C");
-    expect(document.activeElement?.closest("li")).toBe(list().getAllByRole("listitem")[0]);
+    expect(document.activeElement).toBe(list().getAllByRole("treeitem")[0]);
     const filter = list().getByRole("searchbox");
     filter.focus();
     press("C");
@@ -199,10 +202,45 @@ describe("the keys to the chapters", () => {
     press("]", "]");
     expect(opened()).toEqual(["4 · Docsskim"]);
     expect(landed).toHaveBeenLastCalledWith("No next chapter");
-    // From the diffs the focus stays there; from the list it goes along.
+    // From the diffs the focus stays there.
     expect(document.activeElement?.closest("nav")).toBeNull();
-    press("C", "[", "[");
-    expect(document.activeElement?.textContent).toContain("Harvests book");
+  });
+
+  it("leaves the focus on its row with ]] and [[, and takes it along only from a row that goes", async () => {
+    await open();
+    press("C", "]", "]");
+    expect(opened()).toEqual(["2 · Harvests book4 min"]);
+    expect(focused()).toContain("Rooms count");
+    row("Harvest.cs").focus();
+    press("[", "[");
+    expect(opened()).toEqual(["1 · Rooms count6 min"]);
+    expect(focused()).toContain("Rooms count");
+    // Each chapter read alone is a list of its own.
+    read();
+    row("RoomList.cs").focus();
+    press("]", "]");
+    expect(shown()).toEqual(["src/Harvest.cs", "package-lock.json"]);
+    expect(focused()).toContain("Harvests book");
+  });
+
+  it("marks all of the chapter with V on its row, and folds it with ↵, also while it is read alone", async () => {
+    await open();
+    read();
+    press("C", "v");
+    expect(block()?.textContent).toContain("2 of 2 files viewed");
+    expect(focused()).toContain("Rooms count");
+    press("Enter");
+    expect(opened()).toEqual([]);
+    expect(says()).toBe("Chapter 1 of 46 min");
+    press("Enter", "v");
+    expect(opened()).toEqual(["1 · Rooms count6 min"]);
+    expect(block()?.textContent).toContain("0 of 2 files viewed");
+    // With its files hidden the row goes, and the focus with it to the list's foot.
+    fireEvent.click(list().getByRole("button", { name: "Hide viewed" }));
+    press("C", "v");
+    expect(list().queryAllByRole("treeitem")).toEqual([]);
+    expect(document.activeElement?.textContent).toBe("Hide viewed");
+    expect(shown()).toEqual(["src/Room.cs", "src/RoomList.cs"]);
   });
 
   it("passes a chapter by that Hide viewed leaves out, as the list does", async () => {
@@ -223,16 +261,15 @@ describe("the keys to the chapters", () => {
     press("]", "]");
     fireEvent.change(list().getByRole("searchbox"), { target: { value: "s" } });
     press("C");
-    expect(document.activeElement?.textContent).toContain("Harvests book");
+    expect(focused()).toContain("Harvests book");
   });
 
   it("leaves the focus in the list alone when ]] opens nothing", async () => {
     await open();
     folders();
-    const row = list().getByText("RoomList.cs").closest("button") as HTMLElement;
-    row.focus();
+    row("RoomList.cs").focus();
     press("]", "]");
-    expect(document.activeElement).toBe(row);
+    expect(document.activeElement).toBe(row("RoomList.cs"));
   });
 
   it("reads the next chapter with ]] while one is read, and says where the chapters are in Folders", async () => {

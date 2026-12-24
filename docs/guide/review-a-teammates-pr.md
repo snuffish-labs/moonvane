@@ -139,7 +139,9 @@ as *change 3 of 9*. At the last one they stop, unless **Wrap at the ends** is on
    Spark marks a file Claude suggests a comment on. A number after a speech bubble counts your drafts and the open
    threads on the file. Press the ring before a file to mark it viewed; it turns into an orange dot when the file changes
    after that. A folded folder or chapter shows the Spark and the count of what is in it. Under the list, **Hide viewed**
-   leaves only what is left to view, and **Fold all** and **Unfold all** fold or open every folder. To browse the files as in a file explorer instead, press **Folders** over the list:
+   leaves only what is left to view, and **Fold all** and **Unfold all** fold or open every folder.
+   After a click in the tree, ↑ and ↓ move in it without moving the diffs, → and ← open and fold, ↵ goes to the file and
+   V marks the file, folder or chapter you are on. To browse the files as in a file explorer instead, press **Folders** over the list:
    every file by folder, with the diffs in the same order. MoonVane remembers which one you use.
    Press / to filter the tree: type a part of a file's name, the first letters of its words or a part of its folder. ↵ goes
    to the first match, ↓ into the tree, and Esc clears the box. ⌘B hides the tree, so the diffs take the whole width, and shows it again.
@@ -204,7 +206,7 @@ the open threads the push answers. Open the session: Ask Claude shows what chang
 Your drafts stay in MoonVane until you post them, even after a restart. Nobody else sees them.
 
 The foot of the review lists the keys for what has the focus, at most six: a suggestion's A, E, X and N, a line's
-↵ to comment, the walkthrough's ↵ and V. Press `?` for every key the review answers to.
+↵ to comment, the tree's ↑ ↓, ↵ and V. Press `?` for every key the review answers to.
 
 Drag the edge of the file tree or the context rail to give it more or less room, or focus the edge with Tab and use the
 arrow keys. A double-click puts it back. The lists on Threads and Iterations and the column on Overview work the same.

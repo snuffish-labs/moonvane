@@ -1423,13 +1423,13 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - ✓ **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
   ([#1394](https://github.com/snuffish-labs/moonvane/issues/1394)).
 
-- **FT5.** The arrow keys, board `FT-folded`
+- ✓ **FT5.** The arrow keys, board `FT-folded`
   ([#1395](https://github.com/snuffish-labs/moonvane/issues/1395)).
 
 - ✓ **FT6.** A filter by name in both reviews, boards `FT-filter` and `FT-no-match`
   ([#1396](https://github.com/snuffish-labs/moonvane/issues/1396)).
 
-- **FT7.** The line that names the folders scrolled away, board `FT-scrolled`
+- ✓ **FT7.** The line that names the folders scrolled away, board `FT-scrolled`
   ([#1397](https://github.com/snuffish-labs/moonvane/issues/1397)).
 
 - **FT8.** A thousand files as quick as fifty
@@ -1494,6 +1494,21 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 
 - **CO16.** The guide page and its pictures
   ([#1350](https://github.com/snuffish-labs/moonvane/issues/1350)).
+
+## WL · The workspaces list
+
+Asked for by Snuffish on 2026-12-24: sort the sidebar's workspaces by recent activity, and with it tell same-named ones
+apart, keep those that need you at the top and pin the ones you always want. Tracked in
+[#1425](https://github.com/snuffish-labs/moonvane/issues/1425).
+
+- ✓ **WL1.** A session that comes back with a conversation is named after it at once, not after its folder until the
+  next turn ([#1426](https://github.com/snuffish-labs/moonvane/issues/1426)).
+
+- **WL2.** Sort by recent activity, from the list's heading
+  ([#1427](https://github.com/snuffish-labs/moonvane/issues/1427)).
+
+- **WL3.** Workspaces that need you at the top, and pins
+  ([#1428](https://github.com/snuffish-labs/moonvane/issues/1428)).
 
 ## Docs
 

@@ -134,7 +134,14 @@ describe("a session's filter", () => {
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(onPick.mock.calls).toEqual([[files[2]]]);
     fireEvent.keyDown(box(), { key: "ArrowDown" });
-    expect(document.activeElement?.closest("li")?.dataset.path).toBe(files[2]?.path);
+    expect(document.activeElement?.getAttribute("aria-description")).toContain(files[2]?.path);
+    // Every row stays open here, so ← only goes out, and out again.
+    const levels = () => Number(document.activeElement?.getAttribute("aria-level"));
+    const deep = levels();
+    for (const less of [1, 2]) {
+      fireEvent.keyDown(document.activeElement as Element, { key: "ArrowLeft" });
+      expect(levels()).toBe(deep - less);
+    }
   });
 
   it("says so when nothing matches, and Clear filter brings the files and the focus back", () => {
