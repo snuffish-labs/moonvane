@@ -149,7 +149,7 @@ describe("WorkspaceStore", () => {
         turns: 0,
         tokens: 0,
         wakes: 0,
-        link: null,
+        link: "3a1b5c7d",
         lookedAt: null,
         passedOn: null,
         brief: null,
@@ -203,7 +203,7 @@ describe("WorkspaceStore", () => {
         turns: 0,
         tokens: 0,
         wakes: 3,
-        link: null,
+        link: "70e6d2b8",
         lookedAt: 1_781_500_100_000,
         passedOn: null,
         brief: null,
@@ -251,7 +251,7 @@ describe("WorkspaceStore", () => {
     expect(first).toBe("1");
     expect(draw(store.list())).toEqual(["[1*] @1"]);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
-      sessions: [{ ...A, activeAt: null }],
+      sessions: [{ ...A, activeAt: null, link: expect.any(String) }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
     });
     forked[0]?.proc.ready();
@@ -439,7 +439,7 @@ describe("WorkspaceStore", () => {
     expect(r2.first).toBe("1");
     expect(await r2.failures).toEqual([]);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
-      sessions: [{ ...A, cwd: project, activeAt: expect.any(Number) }],
+      sessions: [{ ...A, cwd: project, activeAt: expect.any(Number), link: expect.any(String) }],
       workspaces: [{ root: { tabs: [0], active: 0 }, focus: 0 }],
     });
   });
@@ -547,7 +547,7 @@ describe("WorkspaceStore", () => {
     await store.flushed();
 
     const beforeCrash = JSON.parse(readFileSync(file, "utf8"));
-    const any = { ...A, activeAt: expect.any(Number) };
+    const any = { ...A, activeAt: expect.any(Number), link: expect.any(String) };
     expect(beforeCrash).toEqual({
       sessions: [any, { ...any, cwd: "/work/b" }],
       workspaces: [

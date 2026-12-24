@@ -38,11 +38,10 @@ export const placeKey = (at: { line: number; end?: number; removed: boolean; par
   `${at.removed} ${linesOf(at)} ${at.part ? `${at.part.from}–${at.part.to}` : ""}`;
 
 /** Whether a stored draft's `end` is one: absent, or a line after its first. */
-export const isEnd = (end: unknown, line: number): boolean =>
-  end === undefined || (typeof end === "number" && end > line);
+const isEnd = (end: unknown, line: number): boolean => end === undefined || (typeof end === "number" && end > line);
 
 /** Whether a stored draft's `part` is one: absent, or its characters and text. */
-export function isPart(part: unknown): boolean {
+function isPart(part: unknown): boolean {
   if (part === undefined) return true;
   if (typeof part !== "object" || part === null) return false;
   const p = part as Record<string, unknown>;
@@ -50,8 +49,23 @@ export function isPart(part: unknown): boolean {
 }
 
 /** Whether a stored draft's `before` is one: absent, or the lines as text. */
-export const isBefore = (before: unknown): boolean =>
+const isBefore = (before: unknown): boolean =>
   before === undefined || (Array.isArray(before) && before.every((l) => typeof l === "string"));
+
+/** Whether what the page's storage held is a draft comment. */
+export function isDraftComment(v: unknown): v is DraftComment {
+  if (typeof v !== "object" || v === null) return false;
+  const d = v as Record<string, unknown>;
+  return (
+    typeof d.path === "string" &&
+    typeof d.line === "number" &&
+    isEnd(d.end, d.line) &&
+    typeof d.removed === "boolean" &&
+    typeof d.text === "string" &&
+    isPart(d.part) &&
+    isBefore(d.before)
+  );
+}
 
 /**
  * A suggested change, as Azure DevOps writes one from its light bulb and offers the author to apply: the lines that

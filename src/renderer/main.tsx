@@ -1710,6 +1710,7 @@ function App({ views }: { views: SessionViews }) {
       .openSettings(find)
       .catch((err: unknown) => setNotice(`Couldn't open Settings: ${errorText(err)}`));
   const session = ownView(selected) ? null : selected;
+  const link = shown?.info.link;
   const [openCard, setOpenCard] = useState<string | null>(null);
   const sessionName = (id: string) => nameIn(sessions, id);
   const outbox = useOutbox(
@@ -2275,12 +2276,13 @@ function App({ views }: { views: SessionViews }) {
           now={now}
         />
       )}
-      {session !== null && (reviewing || reviewOpened === session) && (
+      {session !== null && link !== undefined && (reviewing || reviewOpened === session) && (
         <div key={session} className="kd-window-review" hidden={!reviewing}>
           <Suspense fallback={null}>
             <ReadImage value={(blob) => reviewImage(session, blob)}>
               <ReviewView
                 sessionId={session}
+                link={link}
                 diff={reviewDiff}
                 reviewed={reviewSent}
                 send={(text) => views.send(session, text)}

@@ -78,7 +78,7 @@ export type OpenSession = {
   tokens: number;
   /** How often MoonVane woke it; 0 for any session but a coordinator. */
   wakes: number;
-  /** What a coordinator knows it by (`linkOf`); null while none was told of it. */
+  /** What it is known by across launches (`linkOf`); null in a file written before every session had one. */
   link: string | null;
   /** When you last looked at a coordinator's conversation; null before that, and for any other session. */
   lookedAt: number | null;
@@ -174,7 +174,7 @@ export type SessionInfo = {
   tokens?: number;
   /** How often MoonVane woke it, for a coordinator; absent for never. */
   wakes?: number;
-  /** What a coordinator knows it by (`linkOf`), kept across launches as `id` isn't; absent while none was told of it. */
+  /** What a coordinator and your review's drafts know it by, kept across launches as `id` isn't; `Sessions` gives each one. */
   link?: string;
   /** What a coordinator decided without you since you last looked at its conversation; absent for nothing. */
   decided?: QuietCount;
@@ -248,7 +248,7 @@ export type SessionEvents = {
  * permission mode it was started in, kept for restarts; null is the user's default.
  */
 type Entry = {
-  info: SessionInfo;
+  info: SessionInfo & { link: string };
   child: SessionProcess | null;
   stopping: boolean;
   resume: string | null;
@@ -300,7 +300,7 @@ function marked(done: boolean): { done?: true } {
 }
 
 /** A session whose process has ended, since when it stopped if Claude Code had ended before it. */
-function ended(info: SessionInfo): SessionInfo {
+function ended(info: Entry["info"]): Entry["info"] {
   return { ...info, state: "stopped", stoppedAt: info.stoppedAt ?? Date.now() };
 }
 
@@ -596,7 +596,7 @@ export class Sessions {
         ...(turns > 0 ? { turns } : {}),
         ...(tokens > 0 ? { tokens } : {}),
         ...(wakes > 0 ? { wakes } : {}),
-        ...(link !== null ? { link } : {}),
+        link: link ?? randomBytes(4).toString("hex"),
       },
       child: null,
       stopping: false,
@@ -755,7 +755,7 @@ export class Sessions {
       turns: e.info.turns ?? 0,
       tokens: e.info.tokens ?? 0,
       wakes: e.info.wakes ?? 0,
-      link: e.info.link ?? null,
+      link: e.info.link,
       lookedAt: e.lookedAt,
       passedOn: e.passedOn,
     }));
@@ -784,13 +784,7 @@ export class Sessions {
    * coordinator wrote stays in its conversation, so an old link holding an id could open another session.
    */
   linkOf(id: string): string {
-    const entry = this.entry(id);
-    const link = entry.info.link ?? randomBytes(4).toString("hex");
-    if (entry.info.link === undefined) {
-      entry.info = { ...entry.info, link };
-      this.changed();
-    }
-    return link;
+    return this.entry(id).info.link;
   }
 
   /** Whether Claude works in a session now: a turn of its runs. */
@@ -960,7 +954,7 @@ export class Sessions {
     let changed = false;
     for (const entry of this.entries.values()) {
       const { decided: before, ...info } = entry.info;
-      if (!info.coordinator || info.link === undefined) continue;
+      if (!info.coordinator) continue;
       const decided = decidedSince(info.link, entry.lookedAt ?? 0);
       if (JSON.stringify(before ?? null) === JSON.stringify(decided)) continue;
       entry.info = decided ? { ...info, decided } : info;

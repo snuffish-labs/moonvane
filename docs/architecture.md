@@ -403,9 +403,9 @@ In the window, `useStopped` (`src/renderer/session/SessionChat.tsx`) puts what m
 a coordinator's too: a turn that still ran is cut there, no card waits, and Start it again and the message box both call
 `SessionViews.startAgain`, which restarts the process and sends what you wrote.
 
-**A coordinator's links.** Session ids start again at 1 each launch, so a coordinator never gets one. `Sessions.linkOf`
-gives a session eight random hex digits the first time a coordinator is told of it, and `open-sessions.json` keeps them.
-The tools, the wakes and the links in the coordinator's answers name a session by them, and the window finds it by
+**A session's link.** Session ids start again at 1 each launch, so a coordinator never gets one. `Sessions` gives each
+session eight random hex digits as it is first listed, its link, and `open-sessions.json` keeps them. The tools,
+the wakes and the links in the coordinator's answers name a session by them, and the window finds it by
 `SessionInfo.link`. In a coordinator's chat `session-links.ts` (`src/renderer/chat/`) turns such a link into a button, and a
 list with lines that begin with one into rows with the sessions' rings. Any other chat drops the address.
 
@@ -717,6 +717,10 @@ Revert hunk runs `git apply --reverse` for that one hunk on the files, not the i
 longer matches. A folder outside git fails only the diff, with git's own message. The git calls are core's
 (`diff.ts`), so the Azure DevOps package can diff a pull request with them too, and they run in the main process
 ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)).
+
+Your drafts and the files you marked viewed stay in the page's `localStorage`, under the session's link
+(`src/renderer/review/session-kept.ts`): the drafts as `kladler.reviewDrafts`, and the marks of the 50 sessions you
+marked files in last as `moonvane.reviewViewed`, each file with the blob you saw.
 
 ## Plans and handoffs
 
