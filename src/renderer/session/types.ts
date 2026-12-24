@@ -30,7 +30,8 @@ export interface ChatSlotProps {
   stopped: boolean;
   draft: string;
   setDraft: (text: string) => void;
-  send: (text: string) => void;
+  /** `answered`: the oldest card has its answer from Needs you, held there while it can be undone. */
+  send: (text: string, answered?: boolean) => void;
   stop: () => void;
   rewind: ((message: UIMessage) => void) | undefined;
   commands: { name: string; description: string; argumentHint: string }[];

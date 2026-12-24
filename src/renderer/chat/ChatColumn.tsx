@@ -96,9 +96,11 @@ export function ChatColumn(props: ChatColumnProps) {
   const [stageSession, setStageSession] = useState<string | null>(null);
   // How many messages went straight in: one that waits in the queue goes in by itself, whatever you are reading then.
   const [sent, setSent] = useState(0);
+  const held = oldest !== undefined && waits.held.has(oldest.id);
   const send = (text: string) => {
     if (!busy) setSent((n) => n + 1);
-    props.send(text);
+    if (held) props.send(text, true);
+    else props.send(text);
   };
   const [missed, setMissed] = useState(false);
   const isEmpty = messages.length === 0 && !props.working;
@@ -175,7 +177,7 @@ export function ChatColumn(props: ChatColumnProps) {
         answer={props.answer}
         onReview={props.onReview}
         keys={props.visible}
-        held={oldest !== undefined && waits.held.has(oldest.id)}
+        held={held}
         childId={after}
         onHandOff={(id) => {
           props.answer(id, { compact: false });

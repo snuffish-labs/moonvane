@@ -1080,6 +1080,15 @@ describe("an answer to a question of the coordinator's own", () => {
     expect(await note(by, "#4211 goes first")).toHaveProperty("word");
   });
 
+  it("can't come back as a quote once they took it back", async () => {
+    const { by, report, word, tell, note, type, coordinators } = await answered();
+    type(by, `${FIRST}, as I said.`);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
+    const { decision } = await tell(by, report, word);
+    coordinators.takeBack(String(decision));
+    expect((await note(by, FIRST)).error).toMatch(/^The person took/);
+  });
+
   it("ends with the work, and is out of Rules then, also one they took back", async () => {
     const { by, filter, report, word, tell, coordinators, process, sessions } = await answered();
     const card = await process(by).asks("And the lockfile?", "Keep it", "Drop it").answers("Keep it");
@@ -1101,6 +1110,9 @@ describe("an answer to a question of the coordinator's own", () => {
       type(by, text);
     }
     rewind(GOAL, "The export may wait a day.");
+    expect(await tell(by, report, word)).toHaveProperty("decision");
+    // A picture alone has no words, so main keeps no message of it.
+    rewind(GOAL, "The export may wait a day.", "");
     expect(await tell(by, report, word)).toHaveProperty("decision");
     // Back to a wake, the answer could be from before it or after.
     rewind(GOAL);

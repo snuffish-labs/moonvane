@@ -169,7 +169,7 @@ export class Words {
     const typed = kept.typed.filter((t) => still.has(oneLine(t.text)));
     // No message holds an answer, and the chat goes back to a wake too. So only one from before the last message left
     // surely stands, or before the first that reads the same.
-    const last = [...still].at(-1);
+    const last = [...still].findLast((text) => typed.some((t) => oneLine(t.text) === text));
     const until = typed.find((t) => oneLine(t.text) === last)?.at ?? 0;
     const stands = (w: Word) =>
       w.question === undefined
@@ -460,8 +460,9 @@ function ending(words: readonly Word[], why: Ending["why"], over: (word: Word) =
  * A message without what the user took back since they sent it, so no other quote brings that back.
  */
 function standing(text: string, at: number, words: readonly Word[]): string {
-  // An answer is a quote from no message, and as short as "go", so it takes nothing out of one.
-  const back = words.filter((w) => w.question === undefined && w.ended?.why === "taken back" && w.ended.at >= at);
+  // An answer can be as short as "go", which would be found inside other words.
+  const long = words.filter((w) => [...w.quote].length >= SHORTEST);
+  const back = long.filter((w) => w.ended?.why === "taken back" && w.ended.at >= at);
   return without(
     back.map((w) => w.quote),
     text,

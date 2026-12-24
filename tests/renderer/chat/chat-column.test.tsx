@@ -297,6 +297,19 @@ describe("ChatColumn", () => {
     expect(screen.getByText("with a proposal", { exact: false }).closest(".kd-turn-mine")).not.toBeNull();
   });
 
+  it("says with what you send that Needs you holds your answer to the card", () => {
+    let hold: (held: ReadonlySet<string>) => void = () => {};
+    const watchWaits: WatchWaits = (fn) => {
+      hold = (held) => fn(new Map(), held);
+      return () => {};
+    };
+    const { send } = column({ cards: [approval], watchWaits });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    act(() => hold(new Set([approval.id])));
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(send.mock.calls).toEqual([["next"], ["next", true]]);
+  });
+
   it("answers a card with its id", () => {
     const { answer } = column();
     fireEvent.click(screen.getByRole("button", { name: /^Trust and load/ }));

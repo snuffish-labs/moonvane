@@ -179,7 +179,7 @@ function MountedSession({
   const working = snap.state.busy && snap.state.cards.length === 0 && surfaceSnap.waitingCount === 0;
 
   const sendMessage = useCallback(
-    (text: string) => {
+    (text: string, answered = false) => {
       setAttachError(null);
       const command = bashCommand(text);
       if (command !== null && attachments.attachments.length === 0) {
@@ -191,10 +191,12 @@ function MountedSession({
       }
       const images: ImageInput[] = attachments.take().map((a) => ({ mimeType: a.mimeType, data: a.data }));
       // A proposal has no Deny: what you write instead turns it down, and goes in once its turn has stopped. The same for
-      // a coordinator's own question, which holds its turn open.
+      // a coordinator's own question, which holds its turn open, unless your answer to it is on its way.
       const [card] = client.getSnapshot().state.cards;
       const instead =
-        card?.kind === "proposal" ? !card.starting : card?.kind === "question" && card.coordinator === true;
+        card?.kind === "proposal"
+          ? !card.starting
+          : card?.kind === "question" && card.coordinator === true && !answered;
       client.sendChat(text, images, instead);
       if (instead) client.send({ type: "interrupt" });
       setDraft("");

@@ -52,9 +52,11 @@ Ways the answer could have become a word:
 - An answer has no message in the conversation, and you can rewind to a wake as well as to your own message. After a rewind
   main keeps only the answers you gave before the last message of yours that is left, so it can end one that still stands.
 - A notification answers with a button only when it shows every option whole.
-- Your sessions in one folder conflict as one, and only one of them is named.
+- Your sessions in one folder conflict as one, and only one of them is named. One in a folder below the repository's top
+  counts apart.
 - A conflict that still stands is told once more after a relaunch, since what was told is in memory only.
 - A question that waits holds the coordinator's turn open, so it hears nothing new until you answer, stop it or write
-  to it. What you write stops the question and goes in then, as with a proposal.
+  to it. What you write stops the question and goes in then, as with a proposal, unless Needs
+  you still holds your answer for Undo.
 - Asking about each conflict costs a wake each time the files that conflict change. While two sessions edit the same
   files that can be often.

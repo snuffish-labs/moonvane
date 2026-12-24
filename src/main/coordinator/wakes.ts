@@ -181,15 +181,10 @@ function sumUp(held: Held): void {
     const replaced = facts.findIndex(
       (f, i) => f.turn === "ended" && facts.some((later, j) => j > i && later.turn && later.session === f.session),
     );
-    const at =
-      replaced >= 0
-        ? replaced
-        : Math.max(
-            0,
-            // A conflict is told once while it stands, so dropped it would never be told.
-            facts.findIndex((f) => !f.turn && f.clash === undefined),
-          );
-    const [out] = facts.splice(at, 1);
+    // A conflict is told once while it stands, so one that is dropped would never be told.
+    const other = facts.findIndex((f) => !f.turn && f.clash === undefined);
+    const any = facts.findIndex((f) => f.clash === undefined);
+    const [out] = facts.splice([replaced, other, any].find((at) => at >= 0) ?? 0, 1);
     if (out?.turn) held.turnEnds += 1;
     else held.others += 1;
   }
@@ -318,6 +313,8 @@ export class Wakes {
       const before = this.#clashes.get(id);
       this.#clashes.set(id, new Set(now.keys()));
       this.#dropGone(id);
+      // Of the person's sessions in one folder another may have to be named by now.
+      for (const fact of this.#held.get(id)?.facts ?? []) Object.assign(fact, now.get(fact.clash ?? ""));
       for (const [clash, { session, text }] of now)
         if (!before?.has(clash)) this.#hold(id, { at: Date.now(), headline: FOUND_CONFLICT, text, session, clash });
     }

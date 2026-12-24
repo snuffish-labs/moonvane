@@ -763,6 +763,12 @@ describe("waking a coordinator", () => {
       for (let i = 0; i < 60; i++) s.say(s.filter, { type: "sent", text: `Message ${i}` });
       await s.wait(WAKE_MS);
       expect(s.woken()[0]?.text).toContain("would conflict if both were merged now");
+      s.wakeTurn();
+      forecast(s, pair(s.filter, s.upgrade, "package.json", "lockfile.json"));
+      // The ends of turns that say a session is done, none of which another replaces.
+      for (let i = 0; i < 60; i++) s.turn(s.filter, { type: "work-done" });
+      await s.wait(WAKE_MS);
+      expect((await s.wokenTimes(2))[1]?.text).toContain("lockfile.json");
     });
 
     it("tells of one with the person's folder once, however many sessions they have in it", async () => {
@@ -778,6 +784,12 @@ describe("waking a coordinator", () => {
       forecast(s, { [s.filter]: [one, two, three].map((session) => ({ session, files })) });
       await s.wait(2 * WAKE_MS);
       expect(s.woken()).toHaveLength(1);
+      // One that closed meanwhile isn't named.
+      const now = ["login.ts", "list.ts"];
+      forecast(s, { [s.filter]: [{ session: three, files: now }] });
+      forecast(s, { [s.filter]: [{ session: one, files: now }] });
+      await s.wait(WAKE_MS);
+      expect((await s.wokenTimes(2))[1]?.text).toContain(link(s, one));
     });
 
     it("tells of one with a session of the person's as theirs, and wakes nobody for two of theirs", async () => {
