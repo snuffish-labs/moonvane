@@ -140,6 +140,8 @@ export interface ChatLogProps {
   lookAt?: ((turn: Turn) => boolean) | undefined;
   /** What MoonVane draws under the newest turn, on Claude's side, while none runs. */
   under?: ReactNode;
+  /** An older turn that ended with a question in the chat says so on its row. */
+  asks?: boolean;
   /** The session stopped; undefined while it can go on. */
   ended?: Stopped | undefined;
 }
@@ -308,6 +310,7 @@ export function ChatLog(props: ChatLogProps) {
                   turn={t}
                   surface={surfaces.get(t.user.id)}
                   again={againAfter(t)}
+                  asks={props.asks === true}
                   open={stands}
                   look={t === look}
                   today={today}

@@ -5,10 +5,10 @@ import { summaryOf } from "../../shared/cards.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { dayStart } from "../usage/usage.js";
-import { counted } from "../window/sessions.js";
+import { ASKED_YOU, counted } from "../window/sessions.js";
 
-/** The most of a session's task its line shows: a first prompt can be pages long. */
-const TASK_MAX = 80;
+/** The most of a session's task, or of what it asks in its chat, its line shows: a first prompt can be pages long. */
+const LINE_MAX = 80;
 
 /** The sessions the coordinator `id` started, in the order they started. */
 export const startedBy = (sessions: readonly SessionSnapshot[], id: string) =>
@@ -42,9 +42,9 @@ const byYou = ({ state, error }: SessionSnapshot["info"]) => state === "stopped"
 export const ringOf = ({ ring, status, info }: SessionSnapshot): RingState =>
   status === "Stopped" && !byYou(info) ? "error" : ring;
 
-function cut(task: string): string {
-  const line = task.replace(/\s+/g, " ").trim();
-  return line.length > TASK_MAX ? `${line.slice(0, TASK_MAX - 1).trimEnd()}…` : line;
+function cut(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > LINE_MAX ? `${line.slice(0, LINE_MAX - 1).trimEnd()}…` : line;
 }
 
 function checkedWords({ checked }: SessionSnapshot["info"]): string | null {
@@ -67,9 +67,11 @@ export function lineOf(session: SessionSnapshot): string {
   const changed = since && since.added + since.removed > 0 ? `+${since.added} −${since.removed}` : null;
   const turns = info.turns ? counted(info.turns, "turn") : null;
   const task = info.task && info.task !== info.title ? cut(info.task) : null;
+  const asks = status === ASKED_YOU && info.asked ? `Asks in its chat: ${cut(info.asked.question)}` : null;
   const parts = {
     "Needs you": () => [
-      card === null ? status : card.kind === "question" ? `Asks: ${summaryOf(card)}` : summaryOf(card),
+      card === null ? (asks ?? status) : card.kind === "question" ? `Asks: ${summaryOf(card)}` : summaryOf(card),
+      asks && changed,
       turns,
     ],
     Stopped: () => [stoppedWords(session), turns, left?.files ? `${counted(left.files, "file")} not committed` : null],

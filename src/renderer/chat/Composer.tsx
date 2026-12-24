@@ -269,7 +269,8 @@ export function Composer(props: ComposerProps) {
       // Browsers add no line break for ⌘/Ctrl+Enter, so put one at the caret.
       el.setRangeText("\n", el.selectionStart, el.selectionEnd, "end");
       onChange(el.value);
-    } else if (sendable) {
+    } else if (sendable && !e.repeat) {
+      // A held ↵ that opened this chat, as Answer and Reply do, isn't meant for what stands in the box.
       send();
     }
   };

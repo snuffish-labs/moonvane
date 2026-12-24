@@ -37,6 +37,7 @@ const A: OpenSession = {
   wakes: 0,
   link: null,
   lookedAt: null,
+  passedOn: null,
   brief: null,
 };
 
@@ -149,6 +150,7 @@ describe("WorkspaceStore", () => {
         wakes: 0,
         link: null,
         lookedAt: null,
+        passedOn: null,
         brief: null,
       },
       {
@@ -174,6 +176,7 @@ describe("WorkspaceStore", () => {
         wakes: 0,
         link: "9f2c41d7",
         lookedAt: null,
+        passedOn: null,
         brief: "Fix the dates.",
       },
       {
@@ -199,6 +202,7 @@ describe("WorkspaceStore", () => {
         wakes: 3,
         link: null,
         lookedAt: 1_781_500_100_000,
+        passedOn: null,
         brief: null,
       },
     ];
@@ -273,6 +277,7 @@ describe("WorkspaceStore", () => {
       ['[{"cwd":"/a","resume":null,"mode":null,"wakes":"many"}]', /wakes is not a number/],
       ['[{"cwd":"/a","resume":null,"mode":null,"link":2}]', /link is not text/],
       ['[{"cwd":"/a","resume":null,"mode":null,"lookedAt":"today"}]', /lookedAt is not a time/],
+      ['[{"cwd":"/a","resume":null,"mode":null,"passedOn":{"question":"Add it?"}}]', /passedOn is not a question/],
       ['[{"cwd":"/a","resume":null,"mode":null,"item":{"id":9108}}]', /named by its organization/],
     ];
     for (const [content, pattern] of cases) {

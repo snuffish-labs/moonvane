@@ -834,10 +834,10 @@ export function decidedAlone(decided: readonly Decided[] = DECIDED): BridgeData 
   };
 }
 
-/** What the coordinator may decide after that: under a word from your first message, the other taken back, and two rules (board CO-rules). */
-export function itsRules(): BridgeData {
+/** What the coordinator may decide after that: under a word from your first message, the other taken back, and two rules. */
+function mayDecide(): Rules {
   const saidAt = clockAt(8, 40);
-  const rules: Rules = {
+  return {
     words: [
       { ...{ id: "w1", quote: "#4211 goes first if two collide", saidAt }, used: 1, takenBack: false },
       { ...{ id: "w2", quote: "A new lockfile is fine", saidAt }, used: 1, takenBack: true },
@@ -847,7 +847,46 @@ export function itsRules(): BridgeData {
       usedAt: [],
     })),
   };
-  return { ...takenBack(), rules: { "2": rules } };
+}
+
+/** Its Rules then (board CO-rules). */
+export const itsRules = (): BridgeData => ({ ...takenBack(), rules: { "2": mayDecide() } });
+
+/** #4215 ended its turn at 12:40 with a question no word covers, and the coordinator left it to you (boards CO-passes-on, CO-rule-draft and CO-needs-asked). */
+export function passesOn(): BridgeData {
+  const before = briefedSessions();
+  const question = "The PDF library is not in the project. Should I add it?";
+  const why = "nothing you said covers a new dependency";
+  const at = clockAt(12, 40);
+  const wake = wakeAt(
+    at,
+    "#4215",
+    " ended a turn with a question",
+    `#4215 asks something I may not answer.
+
+- [#4215 Report export](session:3b60ae15) ended its turn with: “${question}”
+  A question in its chat · since 12:40 · ${why}`,
+  );
+  return {
+    ...before,
+    rules: { "2": mayDecide() },
+    sessions: changed(before, {
+      "2": { tokens: 44_000, wakes: 14, decided: { count: 2, at: clockAt(11, 5) } },
+      "3": { task: "Writing tests", turns: 6, sinceLooked: { added: 84, removed: 31, turns: 3, at: now } },
+      "4": {
+        ...{ turns: 8, sinceLooked: { added: 120, removed: 14, turns: 4, at: now } },
+        asked: { question, at, passedOn: { question, why, rule: "Add a dependency a session asks for" } },
+      },
+      "5": upgradeDone,
+    }),
+    said: {
+      ...before.said,
+      "1": [{ ...loginHello, usage: usedFiveHours(52) }],
+      "2": [{ ...loginHello, ...coordinatorHello(52), messages: conversation([...MORNING.slice(0, 3), wake]) }],
+      "4": [restingHello("4", 52)],
+      "5": [restingHello("5", 52)],
+    },
+  };
 }
 
 /** What two of its sessions learned (board CO-notes). */

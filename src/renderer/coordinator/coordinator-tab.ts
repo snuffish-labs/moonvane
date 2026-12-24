@@ -30,10 +30,8 @@ export function useCoordinatorTab(
   mac: boolean,
   onWrite: (id: string) => void,
 ) {
-  const [open, setOpen] = useState<{ id: string; tab: CoordinatorTab } | null>(null);
-  /** A rule you began to type, by the coordinator's session: it waits there while you look at something else. */
-  const [drafts, setDrafts] = useState<Readonly<Record<string, string | null>>>({});
-  /** The same of its notes. */
+  const [open, setOpen] = useState<{ id: string; tab: CoordinatorTab; draft?: string } | null>(null);
+  /** A note you began to type, by the coordinator's session: it waits there while you look at something else. */
   const [notes, setNotes] = useState<Readonly<Record<string, NoteDrafts>>>({});
   const id = shown?.info.id;
   // What a start asks of you, such as a folder's trust, is in the conversation.
@@ -55,10 +53,6 @@ export function useCoordinatorTab(
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onPage, id, mac]);
-  const setDraft = useCallback(
-    (text: string | null) => id !== undefined && setDrafts((all) => ({ ...all, [id]: text })),
-    [id],
-  );
   const draftNote = useCallback(
     (part: Partial<NoteDrafts>) =>
       id !== undefined && setNotes((all) => ({ ...all, [id]: { ...(all[id] ?? NO_NOTES), ...part } })),
@@ -70,8 +64,10 @@ export function useCoordinatorTab(
     /** Whether the conversation is behind something. */
     covered: covered || onPage,
     show: (next: CoordinatorTab) => setOpen(id === undefined ? null : { id, tab: next }),
-    draft: (id === undefined ? null : drafts[id]) ?? null,
-    setDraft,
+    /** Opens the Rules of `coordinator`, which is shown, at one of its drafts. */
+    showDraft: (coordinator: string, draft: string) => setOpen({ id: coordinator, tab: "Rules", draft }),
+    /** The key of the draft Rules opened at. */
+    draft: tab === "Rules" ? open?.draft : undefined,
     notes: (id === undefined ? undefined : notes[id]) ?? NO_NOTES,
     draftNote,
   };

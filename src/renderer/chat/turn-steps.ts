@@ -15,6 +15,7 @@ import {
   AGENT_TOOLS,
   isLook,
   isMessage,
+  isPassOn,
   isProposal,
   isUnderWord,
   shortName,
@@ -77,12 +78,13 @@ function newestText(messages: readonly UIMessage[], error: string | undefined): 
 /**
  * A question, and a proposal nobody refused, show in the open instead. A coordinator looks at its sessions before each
  * answer, which is about them and nothing else, so only a look that failed is a step. MoonVane shows
- * itself what `work_done` and a report say, and where it is `listed`, what a coordinator sent under your word.
+ * itself what `work_done` and a report say, which question a coordinator left to you, and where it is `listed`, what it
+ * sent under your word.
  */
-const isNoStep = (call: ToolCall, results: ToolResults, listed: boolean) =>
-  call.name === "AskUserQuestion" ||
-  ((isProposal(call.name) || isLook(call.name) || tellsOutcome(call.name) || (listed && isUnderWord(call.name))) &&
-    results.get(call.id) !== "error");
+const isNoStep = ({ id, name }: ToolCall, results: ToolResults, listed: boolean) =>
+  name === "AskUserQuestion" ||
+  (([isProposal, isLook, isPassOn, tellsOutcome].some((shown) => shown(name)) || (listed && isUnderWord(name))) &&
+    results.get(id) !== "error");
 
 /** The ids of what a coordinator decided without you in a turn: main gave each with its message's result. */
 export function decisionsIn(messages: readonly UIMessage[]): string[] {

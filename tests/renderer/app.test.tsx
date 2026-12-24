@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+
 import type { Work } from "@moonvane/azure-devops/protocol";
+import { TURN_FLAG } from "@moonvane/core/protocol";
 import "../helpers/setup-ui-sdk.js";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -611,6 +613,55 @@ describe("a coordinator's tabs", () => {
     await w.say("b", { type: "card", card: { id: "k", kind: "trust", cwd: "/work/b", settings } });
     await screen.findByRole("button", { name: /^Trust/ });
     expect(shownTab()).toBe("Conversation");
+  });
+
+  describe("with a session that asks in its chat", () => {
+    const asked = { question: "Should I add it?", at: Date.now() - 120_000 };
+    const passedOn = { question: asked.question, why: "nothing covers it", rule: "Add a dependency" };
+    const lane = info("a", { startedBy: "b", asked: { ...asked, passedOn } });
+    /** The coordinator's conversation, after a turn. */
+    async function onAsking(changes: Changes = {}) {
+      const w = await open({ sessions: [lane, coordinator] }, changes);
+      await act(async () => void fireEvent.click(row("Session b")));
+      const turn = { startedAt: 1, endedAt: 2, end: "done" };
+      const messages = [
+        { id: "u", role: "user", parts: [{ type: "text", content: "Do #4215" }], metadata: { [TURN_FLAG]: turn } },
+        { id: "c", role: "assistant", parts: [{ type: "text", content: "It asks something." }] },
+      ];
+      await w.say("b", { type: "agui", chunk: { type: "MESSAGES_SNAPSHOT", timestamp: 1, messages } });
+      await screen.findByRole("button", { name: /^Reply to Session a/ });
+      return w;
+    }
+
+    it("go to that session's message box with Reply", async () => {
+      await onAsking();
+      await press("Enter");
+      expect(front()).toBe("Session a");
+      const its = document.querySelector<HTMLTextAreaElement>('[data-session="a"] .kd-composer-box');
+      expect(its?.placeholder).toBe("Reply to Session a");
+      await waitFor(() => expect(document.activeElement).toBe(its));
+      // The Enter that is still down doesn't write.
+      expect(row("Session a").textContent).toContain("Asked you · 2m");
+      expect(row("Session b").textContent).toContain("1 needs you");
+    });
+
+    it("open Rules at the draft with Make it a rule, which stays as you left it over the tabs", async () => {
+      const add = vi.fn(async () => undefined);
+      await onAsking({ rules: { add } });
+      await press("R", { shiftKey: true });
+      const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Draft of a standing rule" });
+      await waitFor(() => expect(document.activeElement).toBe(field().closest("form")));
+      expect(shownTab()).toBe("Rules");
+      fireEvent.change(field(), { target: { value: "Add a small dependency" } });
+      await act(async () => void fireEvent.click(tab("Conversation")));
+      expect(screen.getByText("A draft rule is waiting in Rules.")).toBeTruthy();
+      await act(async () => void fireEvent.click(tab("Rules")));
+      await waitFor(() => expect(field().value).toBe("Add a small dependency"));
+      await click("Save rule");
+      expect(add).toHaveBeenCalledExactlyOnceWith("b", "Add a small dependency");
+      await act(async () => void fireEvent.click(tab("Conversation")));
+      expect(screen.getByText(/^Saved as a standing rule/)).toBeTruthy();
+    });
   });
 
   it("have Look in Needs you go to the conversation", async () => {
