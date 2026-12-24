@@ -149,6 +149,18 @@ describe("the arrow keys in a file list", () => {
     expect(document.activeElement).toBe(rows()[place + 1]);
   });
 
+  it("mark one file, not one after the other, while V is held", async () => {
+    await open("session");
+    fireEvent.click(list().getByRole("button", { name: "Hide viewed" }));
+    focus(row("RoomFullException.cs"));
+    const before = rows().length;
+    press("v");
+    const next = document.activeElement as HTMLElement;
+    fireEvent.keyDown(next, { key: "v", repeat: true });
+    expect(document.activeElement).toBe(next);
+    expect(rows()).toHaveLength(before - 1);
+  });
+
   it("go on from the row you clicked, whose controls hand it the focus", async () => {
     await open("session");
     const harvest = row("Harvest.cs");

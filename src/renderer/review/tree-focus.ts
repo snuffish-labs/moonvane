@@ -81,8 +81,9 @@ export function useTreeFocus(
         e.preventDefault();
         // The review has a V of its own, for the file in the diffs.
         e.stopPropagation();
-        if (typeof step === "string") act(step, row);
-        else go(step.to);
+        if (typeof step !== "string") go(step.to);
+        // A V held too long would mark file after file, as each one hidden hands the focus on.
+        else if (!e.repeat) act(step, row);
       },
       // ⇧F10 and the Menu key ask the row, which has the focus, for the menu of what is in it.
       onContextMenu: (e: MouseEvent) => {
