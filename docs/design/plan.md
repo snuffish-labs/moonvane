@@ -1560,7 +1560,7 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **FB1.** The window brings the focus back when what had it goes away
   ([#1496](https://github.com/snuffish-labs/moonvane/issues/1496)).
 
-- **FB2.** The pull requests' and the review's own repairs go
+- ✓ **FB2.** The pull requests' and the review's own repairs go
   ([#1497](https://github.com/snuffish-labs/moonvane/issues/1497)).
 
 - **DF1.** The file viewer gets a file of its own

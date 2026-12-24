@@ -11,11 +11,12 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { pullsCount, pullsStatus, pullsWords } from "../../../src/renderer/pulls/count.js";
 import { GoTo } from "../../../src/renderer/pulls/GoTo.js";
 import { PullsView, sourceOf } from "../../../src/renderer/pulls/PullsView.js";
 import { pointAt } from "../../../src/renderer/review/code-field.js";
+import { keepFocus } from "../../../src/renderer/window/focus.js";
 import {
   BOX,
   clickInLine,
@@ -26,6 +27,9 @@ import {
   selectLines,
 } from "../../helpers/code-lines.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
+
+// As the window does for every view.
+beforeAll(keepFocus);
 
 afterEach(() => {
   cleanup();
@@ -653,7 +657,7 @@ describe("the pull request inbox", () => {
     expect(screen.getByRole("button", { name: "Change 3" }).getAttribute("aria-current")).toBe("true");
   });
 
-  it("keeps the group of the picked pull request open when a sync makes the list long or moves it there", () => {
+  it("keeps the group of the picked pull request open when a sync makes the list long or moves it there", async () => {
     const at = (pulls: InboxPull[]) => <PullsView {...props()} inbox={synced(pulls)} />;
     const shown = render(at(long().slice(1)));
     act(() => screen.getByRole("button", { name: "Change 3" }).focus());
@@ -665,6 +669,7 @@ describe("the pull request inbox", () => {
     const voted = render(at(long()));
     act(() => screen.getByRole("button", { name: "Change 1" }).focus());
     voted.rerender(at([pull(1, "reviewed"), ...long().slice(1)]));
+    await Promise.resolve();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change 1" }));
   });
 
@@ -1238,7 +1243,7 @@ describe("the pull request inbox", () => {
     expect(policies()).toEqual(["Couldn't read the checks: 403"]);
   });
 
-  it("keeps the focus on the picked row when a sync moves it to another group", () => {
+  it("keeps the focus on the picked row when a sync moves it to another group", async () => {
     const at = (inbox: Inbox) => <PullsView {...props()} inbox={inbox} />;
     const mine = (toWorkThrough: number) =>
       pull(1, "yours", { toWorkThrough, reviewers: [{ id: "jonas", name: "Jonas B", vote: 10, required: false }] });
@@ -1246,6 +1251,7 @@ describe("the pull request inbox", () => {
     act(() => screen.getByRole("button", { name: /Change 1/ }).focus());
     shown.rerender(at(synced([mine(2)])));
     const group = within(screen.getByRole("region", { name: "Yours, needs you, 1" }));
+    await Promise.resolve();
     expect(group.getByRole("button", { name: "Change 1" })).toBe(document.activeElement);
   });
 
@@ -1507,6 +1513,7 @@ describe("the pull request inbox", () => {
     fireEvent.keyDown(review, { key: "Escape" });
     expect(screen.getByRole("region", { name: "Pull requests" })).toBeTruthy();
     // Back on the row it came from, so J/K move through the list again.
+    await Promise.resolve();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /Change 2/ }));
   });
 
@@ -4756,6 +4763,7 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
     press();
     press();
     expect(codeLine(2)).toBeNull();
+    await Promise.resolve();
     expect(document.activeElement).toBe(screen.getByRole("article", { name: "src/queue.ts" }));
   });
 

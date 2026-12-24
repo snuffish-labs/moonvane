@@ -84,13 +84,6 @@ function cursorMoved(at: ReturnType<typeof cursorAt>): boolean {
 /** Whether an answer is worth opening for a pointer that only rested on a name. */
 const says = (a: Answer) => a.state !== "found" || a.all.length > 0;
 
-/** What had the focus in the peek can go away when the answer comes: the peek takes it then, so its keys go on. */
-function useKeptFocus(root: RefObject<HTMLElement | null>, on: boolean) {
-  useEffect(() => {
-    if (on && document.activeElement === document.body) root.current?.querySelector<HTMLElement>(".kd-peek")?.focus();
-  });
-}
-
 /**
  * Peeking at a definition from the diff (plan RX18): resting the pointer on a function's or a type's name, or gd, which
  * also takes any other name on the line. `find` is main's search in the pull request's clone.
@@ -237,7 +230,6 @@ export function usePeek(props: {
   const used = peek ? withoutDeclared(uses, peek.answer) : [];
   // While the search runs the declaration counts as a use; when it was the only one, there is no list to go on showing.
   const view = peek?.view === "uses" && used.length === 0 ? "around" : peek?.view;
-  useKeptFocus(root, open && peek?.by === "keys");
   const goToDefinition = () => {
     if (!shown) return;
     if (showsIt(files, shown)) leaveFor({ path: shown.path, line: shown.line });
