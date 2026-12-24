@@ -26,7 +26,7 @@ const written: WrittenHandoff = {
     commit: "a41c9e2",
     uncommitted: 2,
     tokens: 612_000,
-    tests: { command: "npm test", passed: true, count: 212, at: Date.now() - 60_000 },
+    tests: { command: "npm test", result: "passed", count: 212, at: Date.now() - 60_000 },
     pull: { number: 48, url: "https://github.com/acme/shop/pull/48" },
   },
   file: "/work/shop-web/docs/handoffs/checkout-rewrite/2-to-3.md",
@@ -76,6 +76,13 @@ describe("HandoffSheet", () => {
       "Pull request48 · open",
       "Phase 2 used612k tokens",
     ]);
+  });
+
+  it("doesn't say tests passed when their output doesn't say how they went", async () => {
+    const tests = { command: "npm test | tail", result: "ran" as const, count: null, at: Date.now() - 60_000 };
+    sheet(Promise.resolve({ ...written, checks: { ...written.checks, tests } }));
+    const checks = await screen.findByRole("complementary", { name: "MoonVane checks and adds" });
+    expect(checks.textContent).toContain("Testsran, result unknown · 1m");
   });
 
   it("saves the edits, not what Claude wrote, with ⌘S, and starts nothing", async () => {
