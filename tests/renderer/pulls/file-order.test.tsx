@@ -25,7 +25,7 @@ function review(scrollTop: number, above = 0) {
   const articles = [...diffs.children];
   const listed = [file("src/b.ts"), file("src/a.ts"), file("docs/c.md")];
   const { result } = renderHook(() => {
-    const order = useFileOrder({ current: root }, listed, NO_CHAPTERS);
+    const order = useFileOrder({ current: root }, listed, NO_CHAPTERS, null);
     order.files.forEach((f, at) => {
       const el = articles[listed.indexOf(f)] as HTMLElement;
       el.getBoundingClientRect = () => new DOMRect(0, above + at * HEIGHT - diffs.scrollTop, 800, HEIGHT);

@@ -10,14 +10,7 @@ describe("responsive CSS breakpoints", () => {
       /@media\s*\(\s*max-width:\s*959px\s*\)\s*\{[\s\S]*?\.kd-history\b/,
     );
     const pulls = read("../../src/renderer/pulls/pulls.css");
-    for (const selector of [
-      ".kd-pulls",
-      ".kd-yours-body",
-      ".kd-yours-side",
-      ".kd-overview",
-      ".kd-threads",
-      ".kd-chapters",
-    ]) {
+    for (const selector of [".kd-pulls", ".kd-yours-body", ".kd-yours-side", ".kd-overview", ".kd-threads"]) {
       expect(pulls).toMatch(new RegExp(`@media\\s*\\(\\s*max-width:\\s*959px\\s*\\)\\s*\\{[\\s\\S]*?\\${selector}\\b`));
     }
     expect(read("../../src/renderer/review/review.css")).toMatch(

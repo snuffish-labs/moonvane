@@ -2,6 +2,7 @@ import type { InboxPull } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import type { ReactNode } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { Kbd } from "../../ui/components/Kbd.js";
 import { Spark } from "../../ui/components/Spark.js";
 import { FileFilter, type Filter, NoMatch } from "../review/FileFilter.js";
 import { FilesProgress } from "../review/FileList.js";
@@ -38,6 +39,8 @@ type Props = {
   narrowed: { label: string; onAll: () => void } | null;
   /** A click on a file: go to it in the diffs. */
   onPick: (path: string) => void;
+  /** The chapter you are in, where there is no context rail to hold it: in a narrow review. */
+  chapter: ReactNode;
   /** Ask Claude about this PR, at the column's foot; below 960px it is a sheet of its own. */
   ask: ReactNode;
 };
@@ -49,7 +52,7 @@ type Props = {
 export function Walkthrough(props: Props) {
   const { pull, files, filter, here, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } =
     props;
-  const { suggested, comments, split, onSplit, narrowed, onPick, ask } = props;
+  const { suggested, comments, split, onSplit, narrowed, onPick, chapter, ask } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
   // While it filters every row is open, so a match shows wherever it is.
   const rows = rowsOf(filter.matches, chapters, filter.query === "" ? { turned, at } : null);
@@ -69,6 +72,7 @@ export function Walkthrough(props: Props) {
             >
               <Spark size={12} />
               Suggested
+              <Kbd keys="⇧C" />
             </button>
             <button
               type="button"
@@ -92,9 +96,10 @@ export function Walkthrough(props: Props) {
         <FileFilter filter={filter} files={files} kbd="/" onEnter={() => first && onPick(first.file.path)} />
       </div>
       <div className="kd-review-files-list">
+        {filter.query === "" && chapter}
         <FileTree
-          // Another order is another list, so it opens on the file in view.
-          key={chapters ? "suggested" : "folders"}
+          // Another order or a chapter alone is another list, so it opens on the file in view.
+          key={`${chapters ? "suggested" : "folders"} ${narrowed?.label}`}
           rows={rows}
           query={filter.query}
           here={here}

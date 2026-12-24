@@ -517,13 +517,6 @@
   margin-bottom: var(--space-4);
   padding: 0 0 var(--space-4);
 }
-.kd-pull-walk-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  font: 700 var(--text-sm) / var(--leading-sm) var(--font-ui);
-}
 /* Claude's suggested order or the folders, over the files. */
 .kd-pull-walk-order {
   flex: none;
@@ -548,7 +541,8 @@
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
 }
-.kd-pull-rail section {
+.kd-pull-rail section,
+.kd-pull-rail-chapter {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -567,6 +561,27 @@
   font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
+}
+/* The chapter you are in, at the rail's head (board FT-suggested), or over the tree where there is no rail. */
+.kd-pull-rail-chapter {
+  padding-bottom: var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+}
+.kd-pull-walk .kd-pull-rail-chapter {
+  margin: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kd-pull-rail-title {
+  margin: 0;
+  color: var(--fg);
+  font: 600 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-pull-rail-size {
+  margin-left: auto;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
 }
 .kd-pull-rail-text {
   margin: 0;
@@ -656,11 +671,6 @@
 .kd-pull-rail-thread:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);
-}
-.kd-pull-walk-why {
-  color: var(--fg-2);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
 }
 /* A file's counts: what it adds and takes away. */
 .kd-pull-counts {
@@ -753,34 +763,8 @@
   overflow-wrap: anywhere;
 }
 
-/* Chapters (board PRV-Chapters): Claude's reading order beside the open chapter. */
-.kd-chapters {
-  display: grid;
-  flex: 1;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-6);
-  min-height: 0;
-  padding: var(--space-4) var(--space-6);
-  overflow-y: auto;
-}
-.kd-chapters-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.kd-chapters-list > ol {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.kd-chapters-sum {
-  color: var(--fg-3);
-  font: 400 var(--text-xs) / var(--leading-xs) var(--font-mono);
-}
-.kd-chapters-row {
+/* Iterations: the pushes, newest first. */
+.kd-pushes-row {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
@@ -794,15 +778,15 @@
   text-align: left;
   cursor: pointer;
 }
-.kd-chapters-row:hover,
-.kd-chapters-row[aria-current] {
+.kd-pushes-row:hover,
+.kd-pushes-row[aria-current] {
   background: var(--surface-high);
 }
-.kd-chapters-row:focus-visible {
+.kd-pushes-row:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(var(--focus-width) * -1);
 }
-.kd-chapters-n {
+.kd-pushes-n {
   display: grid;
   flex: none;
   place-items: center;
@@ -812,60 +796,26 @@
   border-radius: var(--radius-full);
   font: 600 var(--text-xs) / 1 var(--font-mono);
 }
-.kd-chapters-text {
+.kd-pushes-text {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
 }
-.kd-chapters-title {
+.kd-pushes-title {
   font: 700 var(--text-base) / var(--leading-base) var(--font-ui);
 }
-.kd-chapters-story {
+.kd-pushes-story {
   color: var(--fg-2);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
 }
-.kd-chapters-size {
-  flex: none;
-  color: var(--fg-2);
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-  text-align: right;
-}
-.kd-chapters-hint {
-  margin: 0;
-  color: var(--fg-2);
-  font-size: var(--text-sm);
-}
-.kd-chapter {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-}
-.kd-chapter-head {
-  display: flex;
-  align-items: center;
-  align-self: stretch;
-  gap: var(--space-2);
-}
-.kd-chapter-head > .kd-pulls-caps {
-  margin-right: auto;
-}
-.kd-chapter-title {
+.kd-pull-part-title {
   margin: 0;
   font: 700 var(--text-xl) / var(--leading-xl) var(--font-ui);
 }
-.kd-chapter-note {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-}
-.kd-chapter-files {
+.kd-pull-part-files {
   display: flex;
   flex-direction: column;
   align-self: stretch;
@@ -874,26 +824,26 @@
   border: var(--rule) solid var(--line);
   border-radius: var(--radius-2);
 }
-.kd-chapter-files > ul {
+.kd-pull-part-files > ul {
   display: flex;
   flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.kd-chapter-files li {
+.kd-pull-part-files li {
   display: flex;
   align-items: baseline;
   gap: var(--space-3);
   padding: var(--space-2) 0;
   border-top: var(--rule) solid var(--line);
 }
-.kd-chapter-file {
+.kd-pull-part-file {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-.kd-chapter-path {
+.kd-pull-part-path {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -2103,10 +2053,6 @@
     max-height: 45%;
     border-right: 0;
     border-bottom: var(--rule) solid var(--line);
-  }
-  .kd-chapters {
-    grid-template-columns: minmax(0, 1fr);
-    padding: var(--space-4);
   }
   .kd-finish-votes,
   .kd-pull-progress,

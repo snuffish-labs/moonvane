@@ -76,6 +76,12 @@ const synced = (pulls: InboxPull[], more: Partial<Extract<Inbox, { state: "synce
   ...more,
 });
 
+/** Read this chapter, in the context rail, which starts hidden here. */
+const readChapter = () => {
+  fireEvent.keyDown(screen.getByRole("region", { name: "Diffs" }), { key: "\\", metaKey: true });
+  fireEvent.click(screen.getByRole("button", { name: "Read this chapter" }));
+};
+
 const noDiff = () => Promise.resolve([]);
 const noLines = () => Promise.resolve([]);
 const noIterations = () => Promise.resolve([]);
@@ -1689,107 +1695,6 @@ describe("the pull request inbox", () => {
     expect(yours.textContent).toContain("1 of 2 files viewed");
   });
 
-  it("reads a pull request chapter by chapter: ⇧C, [[ ]] between chapters, ↵ narrows the files to one", async () => {
-    const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
-    const firstRead: InboxPull["firstRead"] = {
-      state: "read",
-      read: {
-        summary: "",
-        order: [
-          { path: "client.ts", why: "The new client." },
-          { path: "pay.ts", why: "Moves to it." },
-        ],
-        comments: [],
-        signals: null,
-        chapters: [
-          { title: "The new client", story: "Adds it.", note: "", paths: ["client.ts"], minutes: 5 },
-          {
-            title: "Payments move",
-            story: "Uses it.",
-            note: "Check the ack.",
-            paths: ["pay.ts", "lock.json"],
-            minutes: 0,
-          },
-        ],
-        walk: null,
-      },
-    };
-    render(
-      <PullsView
-        merge={noMerge}
-        onMergeFailed={() => undefined}
-        startStep={() => undefined}
-        starting={[]}
-        onReviewing={() => undefined}
-        inbox={synced([pull(1, "waiting", { firstRead })])}
-        now={NOW}
-        onSignIn={vi.fn()}
-        onSyncNow={vi.fn()}
-        diff={() => Promise.resolve([file("lock.json"), file("pay.ts"), file("client.ts")])}
-        iterations={noIterations}
-        yours={noYours}
-        open={null}
-        onOpened={() => undefined}
-        pushRead={() => Promise.reject(new Error("No read"))}
-        lines={noLines}
-        threads={noThreads}
-        post={noPost}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
-    const review = await screen.findByRole("region", { name: "Review !1" });
-    await screen.findByRole("article", { name: "client.ts" });
-    fireEvent.keyDown(review, { key: "C", shiftKey: true });
-    const list = screen.getByRole("navigation", { name: "Chapters" });
-    expect(
-      within(list)
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual(["1The new clientAdds it.1 file5 min", "2Payments moveUses it.2 filesskim"]);
-    expect(screen.getByRole("region", { name: "The new client" }).textContent).toContain("Chapter 1 of 2");
-    // ] alone only starts a motion (decision 0040): ]] is the next chapter, [[ the one before.
-    fireEvent.keyDown(review, { key: "]" });
-    expect(screen.getByRole("region", { name: "The new client" })).toBeTruthy();
-    fireEvent.keyDown(review, { key: "]" });
-    fireEvent.keyDown(review, { key: "[" });
-    fireEvent.keyDown(review, { key: "[" });
-    expect(screen.getByRole("region", { name: "The new client" })).toBeTruthy();
-    fireEvent.keyDown(review, { key: "]" });
-    fireEvent.keyDown(review, { key: "]" });
-    const open = screen.getByRole("region", { name: "Payments move" });
-    expect(open.textContent).toContain("Check the ack.");
-    expect(open.textContent).toContain("Files in this chapter · 0 of 2 viewed");
-    expect(within(open).getByText("Moves to it.")).toBeTruthy();
-    // Viewing every file of a chapter ticks it in the list.
-    fireEvent.click(within(open).getByRole("checkbox", { name: "Viewed pay.ts" }));
-    fireEvent.click(within(open).getByRole("checkbox", { name: "Viewed lock.json" }));
-    expect(within(list).getAllByRole("button")[1]?.querySelector(".kd-ring")?.getAttribute("data-state")).toBe("done");
-    fireEvent.keyDown(review, { key: "Enter" });
-    const walk = screen.getByRole("navigation", { name: "Changed files" });
-    expect(walk.textContent).toContain("Chapter 2: Payments move");
-    expect(screen.getAllByRole("article").map((a) => a.getAttribute("aria-label"))).toEqual(["pay.ts", "lock.json"]);
-    // Back on the first chapter in the lens, the tree still opens the chapter it lists.
-    fireEvent.keyDown(review, { key: "C", shiftKey: true });
-    fireEvent.keyDown(review, { key: "[" });
-    fireEvent.keyDown(review, { key: "C", shiftKey: true });
-    const narrowed = screen.getByRole("navigation", { name: "Changed files" });
-    expect(
-      within(narrowed)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual(["2 · Payments moveskim", "pay.ts+1−1", "lock.json+1−1"]);
-    // Folded in the list, it opens there again once it is read.
-    const chapterRow = () => within(narrowed).getByRole("button", { name: /Payments move/ });
-    fireEvent.click(chapterRow());
-    expect(within(narrowed).getAllByRole("listitem")).toHaveLength(1);
-    fireEvent.keyDown(review, { key: "C", shiftKey: true });
-    fireEvent.keyDown(review, { key: "Enter" });
-    expect(within(screen.getByRole("navigation", { name: "Changed files" })).getAllByRole("listitem")).toHaveLength(3);
-    const reread = screen.getByRole("navigation", { name: "Changed files" });
-    fireEvent.click(within(reread).getByRole("button", { name: "All files" }));
-    expect(screen.getAllByRole("article")).toHaveLength(3);
-  });
-
   it("shows in the header how many files are viewed and the minutes of the chapters not done", async () => {
     const file = (path: string): FileDiff => ({ ...changed, path, hunks: [] });
     const chapter = (title: string, paths: string[], minutes: number) => ({
@@ -2131,7 +2036,7 @@ describe("the pull request inbox", () => {
         .map((a) => a.getAttribute("aria-label"));
     const walk = await open({ state: "read", read });
     const pressed = () => walk.getAllByRole("button", { pressed: true }).map((b) => b.textContent);
-    expect(pressed()).toEqual(["Suggested", "Unified"]);
+    expect(pressed()).toEqual(["Suggested⇧C", "Unified"]);
     expect(diffs()).toEqual([
       "src/web/pay.ts",
       "src/api/pay.ts",
@@ -2170,7 +2075,7 @@ describe("the pull request inbox", () => {
     cleanup();
     const again = await open({ state: "read", read });
     expect(diffs()).toEqual(inFolders);
-    fireEvent.click(again.getByRole("button", { name: "Suggested" }));
+    fireEvent.click(again.getByRole("button", { name: /^Suggested/ }));
     expect(diffs()[0]).toBe("src/web/pay.ts");
 
     // Without a first read there is no order to suggest: the folders, and no switch.
@@ -2286,10 +2191,10 @@ describe("the pull request inbox", () => {
     fireEvent.click(within(rail).getByTitle("SensitiveAuditBackfill in src/Program.cs, line 41"));
     expect(focusedFile()).toBe("src/Program.cs");
     expect(shown.at(-1)).toBe(codeLine(41, { within: other }));
-    // Focus in the next file moves the rail to it: no why, so the chapter's story, and its thread.
+    // Focus in the next file moves the rail to it: no why, and its thread.
     const diffs = screen.getByRole("region", { name: "Diffs" });
     act(() => within(diffs).getByRole("article", { name: "src/Program.cs" }).focus());
-    expect(within(rail).getByRole("region", { name: "This file" }).textContent).toContain("A new CLI verb.");
+    expect(within(rail).queryByRole("region", { name: "This file" })).toBeNull();
     const threads = within(rail).getByRole("region", { name: "Threads on this file" });
     expect(threads.textContent).toContain("Register it by name?");
     expect(within(rail).queryByRole("region", { name: "Used in this PR" })).toBeNull();
@@ -2540,18 +2445,17 @@ describe("the pull request inbox", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const review = await screen.findByRole("region", { name: "Review !1" });
     await screen.findByRole("article", { name: "a.ts" });
-    fireEvent.keyDown(review, { key: "C", shiftKey: true });
     fireEvent.keyDown(review, { key: "]" });
     fireEvent.keyDown(review, { key: "]" });
-    fireEvent.keyDown(review, { key: "Enter" });
+    readChapter();
     // Narrowed to Second: V marks its file, not the first one not viewed in the whole pull request.
     fireEvent.keyDown(review, { key: "v" });
     const diffs = screen.getByRole("region", { name: "Diffs" });
     const box = (path: string) => within(diffs).getByRole<HTMLInputElement>("checkbox", { name: `Viewed ${path}` });
     expect(box("b.ts").checked).toBe(true);
-    fireEvent.keyDown(review, { key: "C", shiftKey: true });
     rerender(view(readWith([chapter("Only", ["a.ts", "b.ts"])])));
-    expect(screen.getByRole("region", { name: "Only" }).textContent).toContain("Chapter 1 of 1");
+    expect(screen.getByRole("region", { name: "This chapter" }).textContent).toContain("Chapter 1 of 1");
+    expect(screen.getAllByRole("article")).toHaveLength(2);
   });
 
   it("lists every thread in the Threads tab: filters, J/K, R replies, ↵ shows it in Files", async () => {
@@ -3226,10 +3130,9 @@ describe("the pull request inbox", () => {
     const diffs = screen.getByRole("region", { name: "Diffs" });
     fireEvent.click(within(diffs).getByRole("checkbox", { name: "Viewed src/pay.ts" }));
     // Narrow Files to Chapter 2 (0 viewed in Chapter 2 alone).
-    fireEvent.keyDown(review, { key: "C", shiftKey: true });
     fireEvent.keyDown(review, { key: "]" });
     fireEvent.keyDown(review, { key: "]" });
-    fireEvent.keyDown(review, { key: "Enter" });
+    readChapter();
     await screen.findByRole("article", { name: "src/other.ts" });
     expect(screen.getByText("0 of 1 viewed")).toBeTruthy();
     // Overview must still report 1 of 2 files viewed across the whole pull request.
@@ -4813,13 +4716,11 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
     fireEvent.change(screen.getByRole("combobox"), { target: { value } });
   };
 
-  it("opens a file of another chapter in Files from Chapters and closes; Ctrl↵ keeps the palette", async () => {
-    const review = await start();
-    // Narrowed to the first chapter, then in the Chapters lens: neither shows src/queue.ts.
-    fireEvent.keyDown(review, { key: "C", shiftKey: true });
-    fireEvent.keyDown(review, { key: "Enter" });
+  it("opens a file of another chapter than the one read and closes; Ctrl↵ keeps the palette", async () => {
+    await start();
+    readChapter();
+    // Only the first chapter's files show, and src/queue.ts isn't one.
     expect(screen.queryByRole("article", { name: "src/queue.ts" })).toBeNull();
-    fireEvent.keyDown(review, { key: "C", shiftKey: true });
     type("queue");
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter", ctrlKey: true });
     expect(await screen.findByRole("article", { name: "src/queue.ts", hidden: true })).toBeTruthy();

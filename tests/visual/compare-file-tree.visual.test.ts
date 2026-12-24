@@ -175,6 +175,7 @@ describe("the file tree beside its boards", () => {
       await compare(page, "pull", "FT-suggested", mode);
       const folders = await open("pull", mode);
       await folders.getByRole("button", { name: "Folders" }).click();
+      await folders.getByRole("button", { name: "Clock.cs", exact: true }).click();
       await compare(folders, "pull", "FT-folders", mode);
     }, 60_000);
 

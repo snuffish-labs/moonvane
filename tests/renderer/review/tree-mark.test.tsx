@@ -181,19 +181,6 @@ describe("the open chapter", () => {
     expect(opened()).toEqual(["false", "true", "false"]);
   });
 
-  it("is the one you picked in the Chapters lens when you come back from it", async () => {
-    await open("pull");
-    readTo("HarvestMapper.cs");
-    fireEvent.click(screen.getByRole("button", { name: /^Chapters/ }));
-    const lens = within(screen.getByRole("navigation", { name: "Chapters" }));
-    expect(lens.getByRole("button", { name: TWO }).getAttribute("aria-current")).toBe("true");
-    fireEvent.click(lens.getByRole("button", { name: THREE }));
-    fireEvent.click(screen.getByRole("button", { name: "Files" }));
-    expect(opened()).toEqual(["false", "false", "true"]);
-    readTo("HarvestMapper.cs");
-    expect(opened()).toEqual(["false", "true", "false"]);
-  });
-
   it("stays open while a generated file is in view, though a chapter names it", async () => {
     await open("pull", { generated: "The room screens" });
     readTo("HarvestMapper.cs");
