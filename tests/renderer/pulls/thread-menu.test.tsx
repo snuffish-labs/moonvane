@@ -33,6 +33,7 @@ function tab(over: Partial<ComponentProps<typeof ThreadsTab>> = {}) {
       threads={[thread(1), thread(2)]}
       drafts={[]}
       files={[]}
+      isLost={() => false}
       pushes={[]}
       pushRead={() => Promise.reject(new Error("no read"))}
       now={NOW}
