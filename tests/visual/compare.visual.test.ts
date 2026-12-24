@@ -34,6 +34,7 @@ import {
   decidedAlone,
   decidedQuietly,
   endDate,
+  itsRules,
   proposesSessions,
   sessionAsks,
   sessionReports,
@@ -1353,7 +1354,7 @@ async function askedByDateFilter(p: Page) {
 const OPENED_AT: Record<string, number> = {
   ...{ "CO-card": clockAt(9, 15), "CO-needs-card": clockAt(9, 15), "CO-stopped": clockAt(12, 56) },
   ...{ "CO-session-asked": clockAt(12, 35), "CO-session-done": clockAt(14, 0) },
-  ...{ "CO-needs-quiet": clockAt(12, 0) },
+  ...{ "CO-needs-quiet": clockAt(12, 0), "CO-rules": clockAt(12, 8) },
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
 };
@@ -1532,6 +1533,17 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("button", { name: "Open #4220" }).waitFor();
     },
     data: takenBack(),
+  },
+  {
+    board: "CO-rules",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await twoWork(p);
+      await p.getByRole("tab", { name: "Rules" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("heading", { name: "Rules" }).waitFor();
+    },
+    data: itsRules(),
   },
   {
     board: "CO-session-taken-back",

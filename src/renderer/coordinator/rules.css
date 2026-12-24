@@ -1,0 +1,30 @@
+/* A tab's page, in place of a coordinator's conversation and overview: one column of cards, as wide as the message box. */
+.kd-coordinator-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-4);
+  background: var(--surface);
+}
+.kd-coordinator-page:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.kd-coordinator-page > .kd-surf {
+  width: var(--composer);
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+}
+.kd-coordinator-page :is(h2, p) {
+  margin: 0;
+}
+.kd-coordinator-page > .kd-surf > header {
+  display: grid;
+  gap: var(--space-1);
+}
+/* Why a rule isn't saved, on a line of its own under the field and its buttons. */
+.kd-coordinator-page .kd-surf-row > .kd-sheet-error {
+  flex: 1 0 100%;
+}

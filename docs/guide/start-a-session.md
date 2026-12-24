@@ -49,6 +49,11 @@ You can leave it alone from here. When something happens in its sessions, MoonVa
 they all stand. Press what woke it, at the left, to read all it was told, and a session's name in its answer to open that
 session. When one of them has a card for you, press **Answer in Needs you** (⌘0) under its answer.
 
+When something you typed to it covers what a session needs, it writes to that session without asking you. For cases you want
+settled for good, press **Rules** at the top right, then **Add a rule** (A), type one line such as "Go on after a restart" and
+press **Save rule** (↵). It holds for all its work in the repository until you press **Remove**. The same page shows the
+words of yours it may act under now, and what is always yours to decide.
+
 To turn a proposal down, press **Esc** to stop the coordinator, or write what you want instead, which stops it too. When something is in the
 way, such as a branch that already exists, nothing starts and the card says why.
 

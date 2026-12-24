@@ -1,0 +1,190 @@
+// @vitest-environment jsdom
+import { EMPTY_USAGE } from "@moonvane/core/protocol";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { type ComponentProps, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
+import { clockTime } from "../../../src/renderer/clock.js";
+import { RulesPage } from "../../../src/renderer/coordinator/Rules.js";
+import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
+import type { Rules, StandingRule, WordOfYours } from "../../../src/shared/rules.js";
+import { installBridge } from "../../visual/bridge.js";
+import "../../helpers/setup-ui-sdk.js";
+
+const NOW = new Date(2026, 11, 23, 14).getTime();
+const EIGHT = new Date(2026, 11, 23, 8, 40).getTime();
+const YESTERDAY = EIGHT - 24 * 3_600_000;
+
+beforeEach(() => installBridge({ sessions: [], past: [], waiting: [], inbox: { state: "signed-out" }, diffs: [] }));
+afterEach(cleanup);
+
+const word = (id: string, more: Partial<WordOfYours> = {}): WordOfYours => ({
+  ...{ id, quote: `do ${id}`, saidAt: EIGHT, used: 0, takenBack: false },
+  ...more,
+});
+const rule = (text: string, usedAt: number[] = []): StandingRule => ({ id: `id of ${text}`, text, usedAt });
+
+/** The page, with the window keeping what you type. */
+function Page({ draft, ...props }: Omit<ComponentProps<typeof RulesPage>, "onDraft" | "now">) {
+  const [typed, setTyped] = useState(draft);
+  return <RulesPage {...props} draft={typed} onDraft={setTyped} now={NOW} />;
+}
+
+/** Draws the page of the coordinator in shop-web; `push` is main's next word on what it may do. */
+function show(first: Rules | Error, itself: Partial<SessionInfo["coordinator"]> = {}, draft: string | null = null) {
+  let push: (rules: Rules) => void = () => undefined;
+  const source = {
+    on: vi.fn((_id: string, fn: (rules: Rules) => void, onError: (err: unknown) => void) => {
+      push = fn;
+      if (first instanceof Error) onError(first);
+      else fn(first);
+      return () => undefined;
+    }),
+    add: vi.fn(async (_id: string, _text: string) => undefined),
+    remove: vi.fn(async (_id: string, _rule: string) => undefined),
+  };
+  const coordinator: SessionSnapshot = {
+    info: {
+      ...{ id: "co", cwd: "/work/shop-web", state: "running", startedAt: 1 },
+      coordinator: { mode: null, model: null, ...itself },
+    },
+    ...{ connected: true, unreachable: false, ring: "idle", status: "Idle", since: NOW, usage: EMPTY_USAGE },
+    ...{ approval: null, card: null, proposes: null, starting: false, reviewIn: null },
+    settings: { model: "opus", effort: "high", mode: "default", models: [], readOnly: false },
+  };
+  render(<Page {...{ coordinator, source, draft }} />);
+  return { ...source, push: (rules: Rules) => act(() => push(rules)) };
+}
+
+const card = (name: string) => screen.getByRole("region", { name });
+const rows = (name: string) => [...card(name).querySelectorAll(".kd-surf-row")].map((row) => row.textContent);
+const WORDS = "Your words for this work";
+const STANDING = "Standing rules for shop-web";
+const add = () => screen.getByRole("button", { name: /^Add a rule/ });
+const field = () => screen.queryByRole<HTMLInputElement>("textbox", { name: "New standing rule" });
+const type = (text: string) => fireEvent.change(field() as HTMLElement, { target: { value: text } });
+const click = (name: string | RegExp) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
+const none: Rules = { words: [], standing: [] };
+
+describe("a coordinator's Rules", () => {
+  it("lists your words with when you said them and how often each was used", () => {
+    show({
+      words: [
+        word("a"),
+        word("b", { used: 1 }),
+        word("c", { used: 3 }),
+        word("d", { used: 1, takenBack: true, saidAt: YESTERDAY }),
+      ],
+      standing: [],
+    });
+    expect(rows(WORDS)).toEqual([
+      `“do a”from your message at ${clockTime(EIGHT, NOW)}not used yet`,
+      `“do b”from your message at ${clockTime(EIGHT, NOW)}used once`,
+      `“do c”from your message at ${clockTime(EIGHT, NOW)}used 3 times`,
+      `“do d”from your message at ${clockTime(YESTERDAY, NOW)}taken back`,
+    ]);
+  });
+
+  it("counts a standing rule's uses today, and follows what main says next", () => {
+    const { push } = show({
+      words: [],
+      standing: [rule("Go on"), rule("Fix a build", [YESTERDAY]), rule("Rebase", [YESTERDAY, EIGHT, NOW])],
+    });
+    expect(rows(STANDING)).toEqual([
+      "Go onnot used todayRemove",
+      "Fix a buildnot used todayRemove",
+      "Rebaseused 2 timesRemove",
+    ]);
+    push({ words: [], standing: [rule("Go on", [NOW])] });
+    expect(rows(STANDING)).toEqual(["Go onused onceRemove"]);
+  });
+
+  it("says where words and rules come from while there are none, and what no rule can change", () => {
+    show(none);
+    expect(within(card(WORDS)).getByText(/^None yet\. A word you give/)).toBeTruthy();
+    expect(within(card(STANDING)).getByText(/^None yet\. A rule you add here/)).toBeTruthy();
+    expect(rows("Always yours")).toEqual([
+      "Every approval and question card",
+      "Trust for a folder, and a session's permission mode",
+      "Push, merge, and anything sent to Azure DevOps or GitHubThe coordinator can't. Its sessions ask you as their permission mode says.",
+    ]);
+  });
+
+  it("says what it runs on, where, how its sessions start and what it can use", () => {
+    show(none, { mode: "auto", model: "sonnet" });
+    expect(rows("Coordinator")).toEqual([
+      "Modelopus · high",
+      "Folders/work/shop-web",
+      "Its sessions start inAuto · Sonnet",
+      "Its toolssessions · no files, no shell",
+    ]);
+  });
+
+  it("says why your words and rules can't be read, and still what is always yours", () => {
+    show(new Error("coordinators.json is damaged"));
+    expect(screen.getByText("coordinators.json is damaged")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: STANDING })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add a rule/ })).toBeNull();
+    expect(card("Always yours")).toBeTruthy();
+  });
+});
+
+describe("a standing rule", () => {
+  it("is typed in a row A opens, saved with Enter, and leaves focus on Add a rule", async () => {
+    const page = show(none);
+    fireEvent.keyDown(window, { key: "a" });
+    expect(document.activeElement).toBe(field());
+    type("Go on after a restart");
+    // The field's Enter submits its form.
+    await act(async () => void fireEvent.submit(field() as HTMLElement));
+    expect(page.add).toHaveBeenCalledExactlyOnceWith("co", "Go on after a restart");
+    expect(field()).toBeNull();
+    expect(document.activeElement).toBe(add());
+    await click(/^Add a rule/);
+    expect(field()?.value).toBe("");
+  });
+
+  it("isn't sent twice while main saves it", async () => {
+    const page = show(none, {}, "Go on");
+    let saved: () => void = () => undefined;
+    page.add.mockReturnValueOnce(new Promise((resolve) => (saved = () => resolve(undefined))));
+    await click(/^Save rule/);
+    await click(/^Save rule/);
+    expect(page.add).toHaveBeenCalledOnce();
+    await act(async () => saved());
+    expect(field()).toBeNull();
+  });
+
+  it("keeps what you typed and says why when main refuses it, until you type on", async () => {
+    const page = show(none, {}, "...");
+    page.add.mockRejectedValueOnce(new Error("Say in words what it may do."));
+    await click(/^Save rule/);
+    expect(screen.getByRole("alert").textContent).toBe("Say in words what it may do.");
+    expect(field()?.value).toBe("...");
+    expect(field()?.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field());
+    type("Go on");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("goes with Discard, and comes back as you left it with Add a rule until then", async () => {
+    const page = show(none, {}, "Go on");
+    await click(/^Add a rule/);
+    expect(field()?.value).toBe("Go on");
+    await click("Discard");
+    expect(field()).toBeNull();
+    expect(page.add).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(add());
+  });
+
+  it("is removed from its row, with focus off the next row's Remove, and said when it wasn't", async () => {
+    const page = show({ words: [], standing: [rule("Go on"), rule("Rebase")] });
+    page.remove.mockRejectedValueOnce(new Error("main said no"));
+    await click("Remove “Go on”");
+    expect(page.remove).toHaveBeenCalledExactlyOnceWith("co", "id of Go on");
+    expect(document.activeElement).toBe(add());
+    expect(screen.getByText("“Go on” is still there: main said no")).toBeTruthy();
+    await click("Remove “Rebase”");
+    expect(screen.queryByText(/is still there/)).toBeNull();
+  });
+});

@@ -71,6 +71,7 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
+import { type CoordinatorTab, useCoordinatorTab } from "./coordinator/coordinator-tab.js";
 import { startedBy } from "./coordinator/overview-words.js";
 import { WorksIn } from "./coordinator/WorksIn.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
@@ -172,6 +173,7 @@ const PullsView = lazy(async () => ({ default: (await import("./pulls/PullsView.
 const ReviewSession = lazy(async () => ({ default: (await import("./pulls/ReviewSession.js")).ReviewSession }));
 const RenameSheet = lazy(async () => ({ default: (await import("./session-menu/RenameSheet.js")).RenameSheet }));
 const RunPhase = lazy(async () => ({ default: (await import("./session-menu/RunPhase.js")).RunPhase }));
+const RulesPage = lazy(async () => ({ default: (await import("./coordinator/Rules.js")).RulesPage }));
 const ReviewView = lazy(async () => ({ default: (await import("./review/ReviewView.js")).ReviewView }));
 const ShortcutsSheet = lazy(async () => ({ default: (await import("./shortcuts/ShortcutsSheet.js")).ShortcutsSheet }));
 
@@ -595,10 +597,18 @@ function useLastSession(selected: string | null, views: SessionViews, show: (id:
   return { folder: home ?? info.cwd, running: opens ? { name: nameOf(info), open } : undefined };
 }
 
-/** Tells main which session you look at: the one shown, while the window has the focus (plan AW3). */
-function useLooked(sessions: readonly SessionSnapshot[], selected: string | null, onError: (message: string) => void) {
+/**
+ * Tells main which session you look at: the one shown, while the window has the focus (plan AW3). `away`: a page
+ * stands in place of its conversation.
+ */
+function useLooked(
+  sessions: readonly SessionSnapshot[],
+  selected: string | null,
+  away: boolean,
+  onError: (message: string) => void,
+) {
   // Needs you, History and the other views of the window's own are no session.
-  const shown = sessions.some((s) => s.info.id === selected) ? selected : null;
+  const shown = !away && sessions.some((s) => s.info.id === selected) ? selected : null;
   useEffect(() => {
     const tell = () => {
       bridge()
@@ -834,19 +844,47 @@ function StageStrip({
   sessions,
   bare,
   split,
+  tab,
+  onTab,
   ...strip
 }: {
   shown: SessionSnapshot | undefined;
   sessions: readonly SessionSnapshot[];
   bare: boolean;
   split: boolean;
+  /** A coordinator's. */
+  tab: CoordinatorTab;
+  onTab: (tab: CoordinatorTab) => void;
 } & ComponentProps<typeof PlanStrip>) {
   if (shown?.info.coordinator) {
     const { id, cwd } = shown.info;
-    return <WorksIn id={id} cwd={cwd} worktrees={startedBy(sessions, id).length} starting={strip.starting} />;
+    const place = { id, cwd, worktrees: startedBy(sessions, id).length, starting: strip.starting };
+    return <WorksIn {...place} tab={tab} onTab={onTab} />;
   }
   if (!bare) return <PlanStrip {...strip} />;
   return split ? <div className="kd-plan-strip" /> : null;
+}
+
+/** The page of a coordinator's that its strip has in front; nothing while that is its conversation. */
+function CoordinatorPage(props: {
+  coordinator: SessionSnapshot | undefined;
+  pages: ReturnType<typeof useCoordinatorTab>;
+  now: number;
+}) {
+  const { coordinator, pages, now } = props;
+  if (!coordinator || pages.tab !== "Rules") return null;
+  return (
+    <Suspense fallback={null}>
+      <RulesPage
+        key={coordinator.info.id}
+        coordinator={coordinator}
+        source={bridge().rules}
+        draft={pages.draft}
+        onDraft={pages.setDraft}
+        now={now}
+      />
+    </Suspense>
+  );
 }
 
 /** The plan session `id` runs a phase of, kept up to date as its plan file changes; null when it runs none. */
@@ -1559,7 +1597,10 @@ function App({ views }: { views: SessionViews }) {
   // The pull request open in Pull requests' review, for the breadcrumb and the status bar.
   const [pullOpen, setPullOpen] = useState<Reviewing | null>(null);
   const pullState = usePullShown(sessions, selected, reviews, pullOpen, inbox, reviewTab, ownPull);
-  const { pullShown, bare, openReview, pullWords, reviewing, review, pullView, tab, covered } = pullState;
+  const { pullShown, bare, openReview, pullWords, reviewing, review, pullView, tab } = pullState;
+  const shown = sessions.find((s) => s.info.id === selected);
+  const pages = useCoordinatorTab(shown, pullState.covered, mac, (id) => answerInChat(id));
+  const { covered } = pages;
   // The row Esc goes back to in Pull requests, from a review session.
   const [pullRow, setPullRow] = useState<string | null>(null);
   // The session that asked for its Review tab, and at what, until that view has switched.
@@ -1772,9 +1813,8 @@ function App({ views }: { views: SessionViews }) {
     [setPicked, setNotice, pane.restore],
   );
   const drag = useSessionDrag(moveTo);
-  const shown = sessions.find((s) => s.info.id === selected);
   useSeenPush(shown?.info, setNotice);
-  useLooked(sessions, selected, setNotice);
+  useLooked(sessions, selected, pages.onPage, setNotice);
   useEndedReviews(sessions, setNotice);
   const toldOfWaiting = useRef(new Set<string>());
   const losesMessages = (info: SessionInfo) =>
@@ -1892,6 +1932,7 @@ function App({ views }: { views: SessionViews }) {
   };
   const showChat = (id: string) => {
     setReviewing(false);
+    pages.show("Conversation");
     setPicked(id);
   };
   const answerInChat = (id: string) => {
@@ -2228,7 +2269,7 @@ function App({ views }: { views: SessionViews }) {
         onClose={() => setPhaseFor(null)}
       />
       <HandOffSheet handOff={handOff} notice={setNotice} onStarted={started} />
-      <Feedback view={viewName(selected, shown?.info, tab)} onSaved={setNotice} />
+      <Feedback view={viewName(selected, shown?.info, tab, pages.tab)} onSaved={setNotice} />
       <Overlays
         open={overlay}
         keys={vim.keys}
@@ -2278,7 +2319,7 @@ function App({ views }: { views: SessionViews }) {
         }}
       />
       {/* The shown session's view mounts in the stage; its Review tab and Needs you hide it. */}
-      <div className="kd-window-session" hidden={session === null || covered}>
+      <div className="kd-window-session" hidden={session === null || pullState.covered}>
         <StageStrip
           shown={shown}
           sessions={sessions}
@@ -2292,8 +2333,11 @@ function App({ views }: { views: SessionViews }) {
           pane={planSide.open}
           onPane={planSide.toggle}
           starting={Boolean(shown?.starting)}
+          tab={pages.tab}
+          onTab={pages.show}
         />
-        <div className="kd-window-body">
+        <CoordinatorPage coordinator={shown} pages={pages} now={now} />
+        <div className="kd-window-body" hidden={pages.onPage}>
           <StageArea
             host={host}
             stage={stage}

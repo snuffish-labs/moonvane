@@ -199,6 +199,10 @@ starts no turn: `SessionViews` hands it to `mountSessionView` as the stage's con
 `Sessions` adds up each session's `turn` messages (`turns`) and the tokens of its `spent` ones (`tokens`), and keeps when
 the coordinator started it (`begunAt`), all in `open-sessions.json`.
 
+`useCoordinatorTab` (`coordinator-tab.ts`) holds which tab of the strip is open, and `RulesPage` (`Rules.tsx`) is the other
+tab's page. The conversation stays mounted under it, hidden and without its keys, and `look` tells main that nobody looks
+at it.
+
 `WorkspaceStore` puts a session that has a `startedBy` in its coordinator's workspace when it first sees it, as a tab that
 isn't shown, and leaves it where you move it. `WorkLeft` reads the branch in such a session's folder, and whether a
 remote has it, each time it reads what isn't pushed there (`Sessions.noteBranch`). The window makes the coordinator's

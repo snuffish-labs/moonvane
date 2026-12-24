@@ -28,7 +28,7 @@ const glyphOf = (tone: string, word: ReactNode): string | undefined =>
   tone === "warn" && typeof word === "string" && /^warn(ing)?$/i.test(word) ? "triangle-alert" : GLYPH[tone];
 
 /** A badge that says how something stands, with its tone's glyph. */
-export function Badge({ tone, children, ...rest }: { tone: string | undefined; children: ReactNode }) {
+export function Badge({ tone, children, ...rest }: { tone?: string | undefined; children: ReactNode }) {
   const shown = tone ?? (typeof children === "string" ? toneOfWord(children) : undefined);
   const glyph = shown === undefined ? undefined : glyphOf(shown, children);
   return (

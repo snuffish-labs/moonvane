@@ -37,7 +37,7 @@ export function ProposedSessions({ card }: { card: ProposalCard }) {
 }
 
 /** Your own model in words, asked for while `ask`; null until known, and in the menu-bar panel, which can't ask. */
-function useOwnModel(ask: boolean): string | null {
+export function useOwnModel(ask: boolean): string | null {
   const [words, setWords] = useState<string | null>(null);
   useEffect(() => {
     if (!ask || typeof bridge()?.claudeDefaultModel !== "function") return;

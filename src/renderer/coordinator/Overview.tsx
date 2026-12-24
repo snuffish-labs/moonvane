@@ -9,6 +9,7 @@ import { menuLabel } from "../session-menu/SessionMenu.js";
 import { ProgressBar, RowWords } from "../surface/primitives.js";
 import { planReading } from "../usage/usage.js";
 import { counted, nameOf } from "../window/sessions.js";
+import { Card } from "./Card.js";
 import { emptyWords, groupsOf, lineOf, ringOf, sinceWords, startedBy, tokensWords } from "./overview-words.js";
 import "./overview.css";
 
@@ -64,19 +65,6 @@ export function CoordinatorOverview({ views, id, tools, onOpen }: CoordinatorOve
           ))}
           <PieceOfWork coordinator={coordinator} members={members} all={sessions} now={now} />
         </div>
-      </div>
-    </section>
-  );
-}
-
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="kd-surf-card" aria-label={title}>
-      <header className="kd-surf-card-head">
-        <strong>{title}</strong>
-      </header>
-      <div className="kd-surf-card-body">
-        <div className="kd-surf-list">{children}</div>
       </div>
     </section>
   );

@@ -50,21 +50,26 @@ export function useEscRestores(on: boolean, fills: "workspace" | "session", rest
   }, [on, fills]);
 }
 
+/** While `on`, calls `restore` when the message box's keys ask for the chat back. */
+export function useUncovered(on: boolean, restore: () => void): void {
+  const latest = useRef(restore);
+  latest.current = restore;
+  useEffect(() => {
+    if (!on) return;
+    const show = () => latest.current();
+    window.addEventListener(UNCOVER_CHAT, show);
+    return () => window.removeEventListener(UNCOVER_CHAT, show);
+  }, [on]);
+}
+
 /**
  * For what covers the chat while `on`: Esc and the message box's keys restore it, and focus moves into `part` when it
  * was outside, then back to where it was.
  */
 export function useCoversChat(on: boolean, part: RefObject<HTMLElement | null>, restore: () => void): void {
   useEscRestores(on, "session", restore);
-  const latest = useRef(restore);
-  latest.current = restore;
-  useEffect(() => {
-    if (!on) return;
-    // At once, so the message box is back before the key that asked focuses it.
-    const show = () => flushSync(() => latest.current());
-    window.addEventListener(UNCOVER_CHAT, show);
-    return () => window.removeEventListener(UNCOVER_CHAT, show);
-  }, [on]);
+  // At once, so the message box is back before the key that asked focuses it.
+  useUncovered(on, () => flushSync(restore));
   const from = useRef<Element | null>(null);
   useLayoutEffect(() => {
     const at = document.activeElement;

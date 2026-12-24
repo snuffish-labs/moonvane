@@ -978,6 +978,10 @@ body,
   flex: 1;
   min-height: 0;
 }
+/* Behind a page of a coordinator's. */
+.kd-window-session > .kd-window-body[hidden] {
+  display: none;
+}
 /* The stage takes what the Plan pane leaves; a workspace's pane frames lie over it. */
 .kd-window-body > .kd-window-area {
   position: relative;

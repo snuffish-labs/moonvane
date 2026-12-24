@@ -290,6 +290,10 @@ describe("viewName", () => {
     ["1", session, "Pull request", "Pull request · Payments"],
     ["7", undefined, "Session", "Session · 7"],
   ])("names %s for feedback", (selected, shown, tab, name) => {
-    expect(viewName(selected, shown, tab)).toBe(name);
+    expect(viewName(selected, shown, tab, "Conversation")).toBe(name);
+  });
+
+  it("names a coordinator's page for feedback", () => {
+    expect(viewName("1", session, "Session", "Rules")).toBe("Rules · Payments");
   });
 });

@@ -279,16 +279,16 @@ describe("starting a session", () => {
     await act(async () => void fireEvent.click(row("Session a")));
     expect(strip()).toBeNull();
     await act(async () => void fireEvent.click(row("Session b")));
-    expect(strip()?.textContent).toBe("Works inb/work/b · main · GitHub · 2 worktrees");
-    expect(within(strip() as HTMLElement).queryByRole("tablist")).toBeNull();
+    const where = () => strip()?.querySelector(".kd-works-in-folder")?.textContent;
+    expect(where()).toBe("b/work/b · main · GitHub · 2 worktrees");
     expect(worksIn).toHaveBeenLastCalledWith("b");
     // Back in the window after a switch in a terminal, to a detached HEAD in a folder without a remote.
     read = async () => ({ branch: null, remote: null });
     await act(async () => void window.dispatchEvent(new Event("focus")));
-    expect(strip()?.textContent).toBe("Works inb/work/b · 2 worktrees");
+    expect(where()).toBe("b/work/b · 2 worktrees");
     read = () => Promise.reject(new Error("fatal: not a git repository"));
     await act(async () => void window.dispatchEvent(new Event("focus")));
-    expect(strip()?.textContent).toBe("Works inb/work/b · couldn't read its branch · 2 worktrees");
+    expect(where()).toBe("b/work/b · couldn't read its branch · 2 worktrees");
     expect(within(strip() as HTMLElement).getByTitle("fatal: not a git repository")).toBeTruthy();
   });
 
@@ -496,6 +496,114 @@ describe("starting a session", () => {
     expect(run).toHaveBeenCalledWith("/work/b", undefined, undefined, undefined, null);
     await w.list([...two, info("c", { state: "stopped" })]);
     await waitFor(() => expect(status()).toMatch(/^The first message wasn't sent: /));
+  });
+});
+
+describe("a coordinator's tabs", () => {
+  const coordinator = info("b", { coordinator: { mode: null, model: null } });
+  const tab = (name: string) => screen.getByRole("tab", { name });
+  const shownTab = () => screen.getByRole("tab", { selected: true }).textContent;
+  const rules = () => screen.queryByRole("tabpanel", { name: "Rules" });
+  /** The message box of the shown conversation; null while that is behind something. */
+  const box = () => {
+    const all = [...document.querySelectorAll<HTMLTextAreaElement>('[data-session="b"] .kd-composer-box')];
+    return all.find((el) => el.closest("[hidden]") === null) ?? null;
+  };
+  /** Opens the window on the coordinator's Rules. */
+  async function onRules(data: Partial<BridgeData> = {}, changes: Changes = {}) {
+    const w = await open({ sessions: [info("a"), coordinator], ...data }, changes);
+    await act(async () => void fireEvent.click(row("Session b")));
+    await waitFor(() => expect(box()).not.toBeNull());
+    await act(async () => void fireEvent.click(tab("Rules")));
+    await waitFor(() => expect(rules()).not.toBeNull());
+    return w;
+  }
+
+  it("go between its conversation and its Rules with a click or the arrows, and keep focus on the tab", async () => {
+    await onRules();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Conversation", "Rules"]);
+    expect(box()).toBeNull();
+    expect(screen.queryByRole("region", { name: "Overview" })?.closest("[hidden]")).not.toBeNull();
+    tab("Rules").focus();
+    await press("ArrowLeft");
+    expect(rules()).toBeNull();
+    expect(box()).not.toBeNull();
+    expect(document.activeElement).toBe(tab("Conversation"));
+    await press("End");
+    expect(rules()).not.toBeNull();
+    expect(document.activeElement).toBe(tab("Rules"));
+  });
+
+  it("keep what you typed in the message box, which Ctrl+L goes back to", async () => {
+    await onRules();
+    await press("Home");
+    await act(async () => void fireEvent.click(tab("Conversation")));
+    fireEvent.change(box() as HTMLElement, { target: { value: "And the footer" } });
+    await act(async () => void fireEvent.click(tab("Rules")));
+    await press("l", { ctrlKey: true });
+    expect(shownTab()).toBe("Conversation");
+    await waitFor(() => expect(document.activeElement).toBe(box()));
+    expect(box()?.value).toBe("And the footer");
+  });
+
+  it("land on the conversation again after another session, with the rule you were typing kept", async () => {
+    await onRules();
+    await press("a");
+    const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "New standing rule" });
+    fireEvent.change(field(), { target: { value: "Go on after" } });
+    await act(async () => void fireEvent.click(row("Session a")));
+    expect(screen.queryByRole("tab", { name: "Rules" })).toBeNull();
+    expect(rules()).toBeNull();
+    await act(async () => void fireEvent.click(row("Session b")));
+    expect(shownTab()).toBe("Conversation");
+    await act(async () => void fireEvent.click(tab("Rules")));
+    await waitFor(() => expect(field().value).toBe("Go on after"));
+  });
+
+  it("leave you on Rules when a card arrives, and don't answer it from there", async () => {
+    const answer = vi.fn(async () => true);
+    const w = await onRules({}, { needsYou: { answer } });
+    const lanes = [{ name: "#4211 Date filter", brief: "Add it.", owns: "", branch: "lanes/4211" }];
+    const card = { id: "k", kind: "proposal", folder: "/work/b", mode: null, model: null, sessions: lanes };
+    await w.say("b", { type: "card", card });
+    await waitFor(() => expect(row("Session b").textContent).toContain("Proposes 1 session"));
+    expect(rules()).not.toBeNull();
+    // Long enough for the card to count as read.
+    vi.setSystemTime(Date.now() + 1000);
+    await press("Enter", { ctrlKey: true });
+    expect(answer).not.toHaveBeenCalled();
+    await act(async () => void fireEvent.click(tab("Conversation")));
+    await press("Enter", { ctrlKey: true });
+    expect(answer).toHaveBeenCalledExactlyOnceWith("b", { type: "answer", id: "k", answer: { start: ["Add it."] } });
+    vi.useRealTimers();
+  });
+
+  it("don't count Rules as looking at the conversation", async () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    const look = vi.fn(async (_id: string | null) => undefined);
+    await onRules({}, { look });
+    expect(look).toHaveBeenLastCalledWith(null);
+    await act(async () => void fireEvent.click(tab("Conversation")));
+    expect(look).toHaveBeenLastCalledWith("b");
+  });
+
+  it("go back to the conversation when the coordinator starts again, for the trust its folder may need", async () => {
+    const w = await onRules();
+    await w.say("b", { ...hello, auth: "starting", threadId: "t2" });
+    await waitFor(() => expect(rules()).toBeNull());
+    const settings = { files: ["CLAUDE.md"], hooks: [], mcpServers: [], unreadable: [] };
+    await w.say("b", { type: "card", card: { id: "k", kind: "trust", cwd: "/work/b", settings } });
+    await screen.findByRole("button", { name: /^Trust/ });
+    expect(shownTab()).toBe("Conversation");
+  });
+
+  it("have Look in Needs you go to the conversation", async () => {
+    const decided = { count: 2, at: Date.now() };
+    await onRules({ sessions: [info("a"), { ...coordinator, decided }] });
+    await press("0", { ctrlKey: true });
+    await click("Look at what Session b decided");
+    expect(front()).toBe("Session b");
+    expect(rules()).toBeNull();
   });
 });
 

@@ -1,4 +1,4 @@
-/* One line at every width: the place gives way with an ellipsis, so a later step's tabs keep the right end. */
+/* One line at every width: the place gives way with an ellipsis, so the tabs keep the right end. */
 .kd-plan-strip.kd-works-in {
   flex-wrap: nowrap;
   justify-content: flex-start;
@@ -40,4 +40,12 @@
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
   text-overflow: ellipsis;
+}
+.kd-works-in > .kd-surf-tabs {
+  flex: none;
+  flex-wrap: nowrap;
+  margin-left: auto;
+}
+.kd-works-in .kd-surf-tab {
+  white-space: nowrap;
 }
