@@ -16,6 +16,7 @@ import { ChatLog, phaseOf } from "../../../src/renderer/chat/ChatLog.js";
 import { elapsed } from "../../../src/renderer/chat/turn.js";
 import * as receiptMod from "../../../src/renderer/chat/turn-steps.js";
 import { clockTime } from "../../../src/renderer/clock.js";
+import { NOTES } from "../../../src/shared/copied.js";
 import { windowOf } from "../../helpers/setup-ui-sdk.js";
 
 beforeEach(() => vi.useFakeTimers({ toFake: ["setInterval", "Date"] }));
@@ -671,11 +672,11 @@ describe("older turns", () => {
   it("say your own words and not what a note quotes, unless that is all you sent", () => {
     chat({
       messages: [
-        you("u1", "Two things.\n\n> The lines add up.\n\nShow me."),
+        you("u1", `Two things.\n\n${NOTES}\n\n> The lines add up.\n\nShow me.`),
         claude("a1", [said("Ok")]),
-        you("u2", "> The lines add up.\n\nShow me."),
+        you("u2", `${NOTES}\n\n> The lines add up.\n\nShow me.`),
         claude("a2", [said("Ok")]),
-        you("u3", "> The lines add up."),
+        you("u3", `${NOTES}\n\n> The lines add up.`),
         claude("a3", [said("Ok")]),
         you("next", "Next"),
       ],
