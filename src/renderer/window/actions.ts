@@ -7,6 +7,7 @@ import type { SessionInfo } from "../../main/sessions/sessions.js";
 import { copyText } from "../../ui/components/ReportButton.js";
 import { bridge } from "../bridge.js";
 import { cliCommand } from "../cli-command.js";
+import type { CoordinatorTab } from "../coordinator/coordinator-tab.js";
 import { isMac, modKey, type ShortcutScope } from "../keys.js";
 import { endWords } from "../pulls/ended.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
@@ -180,11 +181,12 @@ export function viewName(
   selected: string | null,
   shown: SessionInfo | undefined,
   tab: "Session" | "Review" | "Pull request",
+  page: CoordinatorTab,
 ): string {
   if (selected === null) return "Home";
   if (selected === NEEDS_YOU) return "Needs you";
   if (selected === PULLS) return "Pull requests";
   if (selected === DEVOPS) return "DevOps";
   if (selected === HISTORY) return "History";
-  return `${tab} · ${shown ? nameOf(shown) : selected}`;
+  return `${page === "Conversation" ? tab : page} · ${shown ? nameOf(shown) : selected}`;
 }

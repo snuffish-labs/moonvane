@@ -1,11 +1,13 @@
 // The strip over a coordinator's view (plan CO3), in the plan strip's place: the folder it works in, that folder's
-// branch and remote, and how many worktrees its sessions have.
+// branch and remote, how many worktrees its sessions have, and the view's tabs.
 
 import { useEffect, useState } from "react";
 import type { WorksIn as Place } from "../../main/sessions/session-folder.js";
 import { bridge } from "../bridge.js";
+import { TabList } from "../surface/TabList.js";
 import { errorText } from "../window/actions.js";
 import { counted, folderName, shortPath } from "../window/sessions.js";
+import { COORDINATOR_TABS, type CoordinatorTab } from "./coordinator-tab.js";
 import "./works-in.css";
 
 /** How often the folder is read again while the window is in front: a branch is switched in a terminal too. */
@@ -43,8 +45,10 @@ export function WorksIn(props: {
   worktrees: number;
   /** While the session starts, the strip lies under the starting state's scrim. */
   starting: boolean;
+  tab: CoordinatorTab;
+  onTab: (tab: CoordinatorTab) => void;
 }) {
-  const { id, cwd, worktrees, starting } = props;
+  const { id, cwd, worktrees, starting, tab, onTab } = props;
   const place = usePlace(id);
   const failed = place !== null && "error" in place ? place.error : null;
   const git = place === null || "error" in place ? [] : [place.branch, place.remote];
@@ -63,6 +67,7 @@ export function WorksIn(props: {
           {where}
         </span>
       </div>
+      <TabList label="Coordinator" items={COORDINATOR_TABS} shown={tab} onShow={onTab} />
     </section>
   );
 }

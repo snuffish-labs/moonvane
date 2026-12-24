@@ -137,6 +137,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           name: "Open the session that stopped, or whose message you took back, under a coordinator's turn",
         },
         { keys: "U", name: "Take back what a coordinator decided last without you" },
+        { keys: "A", name: "Add a standing rule, on a coordinator's Rules" },
         ...of(SESSION_GROUPS),
       ],
     },

@@ -10,6 +10,7 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { Decided } from "../../src/shared/decided.js";
+import type { Rules } from "../../src/shared/rules.js";
 import type { BridgeData } from "./bridge.js";
 import { edit, read } from "./cart.js";
 
@@ -831,6 +832,22 @@ export function decidedAlone(decided: readonly Decided[] = DECIDED): BridgeData 
       "5": [restingHello("5", 44)],
     },
   };
+}
+
+/** What the coordinator may decide after that: under a word from your first message, the other taken back, and two rules (board CO-rules). */
+export function itsRules(): BridgeData {
+  const saidAt = clockAt(8, 40);
+  const rules: Rules = {
+    words: [
+      { ...{ id: "w1", quote: "#4211 goes first if two collide", saidAt }, used: 1, takenBack: false },
+      { ...{ id: "w2", quote: "A new lockfile is fine", saidAt }, used: 1, takenBack: true },
+    ],
+    standing: ["Go on after a restart", "Fix a failed build on my branches"].map((text) => ({
+      ...{ id: text, text },
+      usedAt: [],
+    })),
+  };
+  return { ...takenBack(), rules: { "2": rules } };
 }
 
 /** You took back what #4220 was told, after it had made a commit on it (boards CO-taken-back and CO-session-taken-back). */

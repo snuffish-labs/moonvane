@@ -122,6 +122,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | R | Start a session that stopped again |
 | ↵ | Open the session that stopped, or whose message you took back, under a coordinator's turn |
 | U | Take back what a coordinator decided last without you |
+| A | Add a standing rule, on a coordinator's Rules |
 
 ## Screen
 
