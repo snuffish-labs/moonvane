@@ -187,7 +187,7 @@ describe("protocol edge parsers", () => {
       expect(hostMsgOf({ ...ask, call: { ...ask.call, sessions } })).toBeNull();
     }
 
-    const card = { id: "p1", kind: "proposal", folder: "/shop-web", mode: null, model: null, sessions: [] };
+    const card = { id: "p1", kind: "proposal", mode: null, model: null, sessions: [] };
     expect(proposedMsgOf({ type: "proposed", ask: 1, card, extra: 1 })).toEqual({ type: "proposed", ask: 1, card });
     for (const bad of [null, { ...card, kind: "approval" }, { ...card, id: 1 }]) {
       expect(proposedMsgOf({ type: "proposed", ask: 1, card: bad })).toBeNull();

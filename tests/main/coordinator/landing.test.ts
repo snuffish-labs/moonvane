@@ -100,25 +100,31 @@ function azure() {
 }
 let devOpened = 0;
 
+/** A repository `name` whose `main` was fetched from its `origin`, and that. */
+function repo(name: string, origin: string): string {
+  const cwd = join(root, name);
+  mkdirSync(cwd);
+  git(cwd, "init", "-q", "-b", "main");
+  change(cwd, { "reports/list.ts": LIST, "reports/filters/date.ts": LIST, "ci/build.yml": "build\n" });
+  git(root, "clone", "-q", "--bare", cwd, origin);
+  git(cwd, "remote", "add", "origin", origin);
+  git(cwd, "fetch", "-q");
+  return cwd;
+}
+
 /** A coordinator in shop-web, whose `main` was fetched from `origin`, with a session per name in a worktree of its own. */
 async function setup(...names: string[]) {
-  const web = join(root, "shop-web");
-  mkdirSync(web);
-  git(web, "init", "-q", "-b", "main");
-  change(web, { "reports/list.ts": LIST, "reports/filters/date.ts": LIST, "ci/build.yml": "build\n" });
   const origin = join(root, "origin.git");
-  git(root, "clone", "-q", "--bare", web, origin);
-  git(web, "remote", "add", "origin", origin);
-  git(web, "fetch", "-q");
+  const web = repo("shop-web", origin);
   let sessions = make();
   const coordinator = await sessions.start(web, null, null, "Coordinator · shop-web", null, null, null, {
     ...{ mode: null, model: null },
   });
   const ids: Record<string, string> = {};
   const at = (name: string) => join(root, name);
-  const start = async (name: string) => {
-    git(web, "worktree", "add", "-q", at(name), "-b", name, "main");
-    ids[name] = await sessions.startFor(coordinator, at(name), name, "Do it.");
+  const start = async (name: string, home = web) => {
+    git(home, "worktree", "add", "-q", at(name), "-b", name, "main");
+    ids[name] = await sessions.startFor(coordinator, at(name), name, "Do it.", home);
   };
   for (const name of names) await start(name);
   const failed = vi.fn();
@@ -134,18 +140,23 @@ async function setup(...names: string[]) {
       ...{ pulls: landingPulls(() => devOps), brief: async (id) => `Do ${nameOf(id)}.` },
       pullOpen: (id, is) => sessions.notePullOpen(id, is),
       ...{ nameOf: (id) => nameOf(id), cardWaits: (id) => cards.has(id) },
-      changed: (_id, landing) => void told.push(landing),
+      changed: (_id, landings) => void told.push(...landings),
     });
   let landings = open();
   const nameOf = (id: string) => sessions.list().find((s) => s.id === id)?.title ?? id;
-  /** The order as it is once the folders were read. */
-  const order = async (): Promise<Landing> => {
+  /** The order in each of its folders as it is once they were read. */
+  const orders = async (): Promise<Landing[]> => {
     for (const s of sessions.list().filter((one) => one.startedBy !== undefined)) {
       const left = await workLeftIn(s.cwd).catch(() => null);
       sessions.noteWorkLeft(s.cwd, left);
     }
     await landings.look();
     return landings.of(coordinator);
+  };
+  const order = async (): Promise<Landing> => {
+    const [landing] = await orders();
+    if (!landing) throw new Error("No order");
+    return landing;
   };
   /** Each row as its session's name and why it stands there, with names for ids. */
   const says = async () => {
@@ -159,8 +170,7 @@ async function setup(...names: string[]) {
   const standsAs = async () => (await order()).rows.map((row) => nameOf(row.session));
   const move = (name: string, by: 1 | -1) => landings.move(coordinator, ids[name] ?? "", by);
   /** MoonVane quits and opens again, with the sessions it had. */
-  const relaunch = async () => {
-    const saved = sessions.open();
+  const relaunch = async (saved = sessions.open()) => {
     sessions = make();
     await Promise.all(sessions.bringBack(saved).map((s) => s.ready));
     landings = open();
@@ -168,8 +178,33 @@ async function setup(...names: string[]) {
     landings.landed.load();
     for (const s of sessions.list()) if (s.title) ids[s.title] = s.id;
   };
+  /** Has the coordinator work in shop-api too, which has an `origin` of its own, with a session per name there. */
+  const addApi = async (...more: string[]) => {
+    const theirs = join(root, "api.git");
+    const api = repo("shop-api", theirs);
+    await relaunch(sessions.open().map((s) => (s.coordinator ? { ...s, folders: [api] } : s)));
+    for (const name of more) await start(name, api);
+    return { api, theirs };
+  };
   return {
-    ...{ web, origin, file, at, ids, coordinator, start, order, says, names: standsAs, move, relaunch, told, failed },
+    ...{
+      web,
+      origin,
+      file,
+      at,
+      ids,
+      coordinator,
+      start,
+      addApi,
+      orders,
+      order,
+      says,
+      names: standsAs,
+      move,
+      relaunch,
+      told,
+      failed,
+    },
     ...{ cards, pushed, devOps },
     sessions: () => sessions,
     landings: () => landings,
@@ -389,7 +424,7 @@ describe("the order a coordinator's sessions land in", () => {
 
   it("has none before a session started, and only for a coordinator", async () => {
     const s = await setup();
-    expect(await s.order()).toEqual({ onto: null, to: null, pulls: false, yours: false, rows: [] });
+    expect(await s.order()).toEqual({ folder: s.web, onto: null, to: null, pulls: false, yours: false, rows: [] });
     await s.start("filter");
     await expect(s.landings().of(s.ids.filter ?? "")).rejects.toThrow("Only a coordinator has an order.");
   });
@@ -497,6 +532,89 @@ describe("an order you set", () => {
     await s.move("filter", 1);
     expect(Object.values(JSON.parse(readFileSync(s.file, "utf8")))).toHaveLength(1);
     expect(existsSync(`${s.file}.tmp`)).toBe(false);
+  });
+});
+
+describe("the orders of a coordinator that works in two repositories", () => {
+  /** Two sessions in each, all of which merge in any order. */
+  async function both() {
+    const s = await setup("filter", "export");
+    const more = await s.addApi("rates", "totals");
+    for (const name of ["filter", "export", "rates", "totals"]) {
+      change(s.at(name), { [`src/${name}.ts`]: `${name}\n` });
+      s.sessions().markDone(s.ids[name] ?? "", true);
+    }
+    const names = async () => {
+      const name = (id: string) =>
+        s
+          .sessions()
+          .list()
+          .find((one) => one.id === id)?.title;
+      return (await s.orders()).map(({ folder, yours, rows }) => [
+        folder,
+        ...rows.map((row) => name(row.session)),
+        ...(yours ? ["yours"] : []),
+      ]);
+    };
+    return { ...s, ...more, names };
+  }
+
+  it("hold the sessions of one each, and what you move in one leaves the other's as it was, also after a quit", async () => {
+    const s = await both();
+    expect(await s.names()).toEqual([
+      [s.web, "filter", "export"],
+      [s.api, "rates", "totals"],
+    ]);
+    await s.move("rates", 1);
+    expect(await s.names()).toEqual([
+      [s.web, "filter", "export"],
+      [s.api, "totals", "rates", "yours"],
+    ]);
+    await s.move("export", -1);
+    await s.relaunch();
+    expect(await s.names()).toEqual([
+      [s.web, "export", "filter", "yours"],
+      [s.api, "totals", "rates", "yours"],
+    ]);
+    await s.move("totals", 1);
+    expect(await s.names()).toEqual([
+      [s.web, "export", "filter", "yours"],
+      [s.api, "rates", "totals"],
+    ]);
+  });
+
+  it("are pushed one by one: a press sends the branches of one repository, and the other's stay where they are", async () => {
+    const s = await both();
+    const branches = (origin: string) => git(origin, "for-each-ref", "--format=%(refname:short)").split("\n");
+    const [web, api] = await s.orders();
+    if (!web || !api) throw new Error("No orders");
+    await s.landings().push(s.coordinator, shownIn(api));
+    expect(branches(s.theirs)).toEqual(["main", "rates", "totals"]);
+    expect(branches(s.origin)).toEqual(["main"]);
+    const [webNow, apiNow] = await s.orders();
+    expect(apiNow?.rows.map((row) => row.pushed)).toEqual([{ at: expect.any(Number) }, { at: expect.any(Number) }]);
+    expect(webNow?.rows.map((row) => row.pushed)).toEqual([undefined, undefined]);
+    // A page that has one's sessions under the other's name pushes neither.
+    for (const shown of [
+      { ...shownIn(web), folder: s.api },
+      { ...shownIn(web), rows: [...shownIn(web).rows, ...shownIn(api).rows] },
+      { ...shownIn(web), folder: join(root, "elsewhere") },
+    ])
+      await expect(s.landings().push(s.coordinator, shown)).rejects.toThrow();
+    expect(branches(s.origin)).toEqual(["main"]);
+    await s.landings().push(s.coordinator, shownIn(web));
+    expect(branches(s.origin)).toEqual(["export", "filter", "main"]);
+    expect(branches(s.theirs)).toEqual(["main", "rates", "totals"]);
+  });
+
+  it("wait each for its own sessions: one that works in one repository holds up no push in the other", async () => {
+    const s = await both();
+    s.sessions().markDone(s.ids.filter ?? "", false);
+    const [web, api] = await s.orders();
+    if (!web || !api) throw new Error("No orders");
+    await expect(s.landings().push(s.coordinator, shownIn(web))).rejects.toThrow("filter");
+    await s.landings().push(s.coordinator, shownIn(api));
+    expect(git(s.theirs, "branch", "--list", "rates")).toContain("rates");
   });
 });
 
