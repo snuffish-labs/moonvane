@@ -537,6 +537,41 @@ describe("a card in Needs you", () => {
     expect(document.activeElement?.closest<HTMLElement>("[data-session]")?.dataset.session).toBe("a");
   });
 
+  it("goes to what a coordinator decided with Look, and counts it nowhere", async () => {
+    const jump = vi.fn<Parameters<MoonVaneBridge["needsYou"]["onJump"]>[0]>();
+    const onJump: MoonVaneBridge["needsYou"]["onJump"] = (fn) => {
+      jump.mockImplementation(fn);
+      return () => undefined;
+    };
+    const decided = { count: 2, at: Date.now() };
+    const coordinator = info("b", { coordinator: { mode: null, model: null }, decided });
+    await open({ sessions: [info("a"), coordinator] }, { needsYou: { onJump } });
+    await act(async () => void fireEvent.click(row("Session a")));
+    // Neither another app's key nor ⌘J comes here for it.
+    await act(async () => jump(null));
+    await press("j", { ctrlKey: true });
+    expect(front()).toBe("Session a");
+    await press("0", { ctrlKey: true });
+    expect(within(sidebar()).getByRole("button", { name: /^Needs you/ }).textContent).toContain("Needs you0");
+    expect(screen.queryByRole("button", { name: /^waiting/ })).toBeNull();
+    await click("Look at what Session b decided");
+    expect(front()).toBe("Session b");
+    // The conversation comes later, with a list under each turn that decided something.
+    const view = await waitFor(() => {
+      const el = document.querySelector('[data-session="b"]');
+      if (!el) throw new Error("not drawn yet");
+      return el;
+    });
+    const lists = [document.createElement("ul"), document.createElement("ul")].map((list) => {
+      list.dataset.decided = "";
+      list.scrollIntoView = vi.fn();
+      return list;
+    });
+    view.append(...lists);
+    await waitFor(() => expect(lists[1]?.scrollIntoView).toHaveBeenCalledOnce());
+    expect(lists[0]?.scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it("lands on the card, not on an open question from a chat, from another app", async () => {
     let jump: (id: string | null) => void = () => undefined;
     const onJump: MoonVaneBridge["needsYou"]["onJump"] = (fn) => {

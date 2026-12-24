@@ -27,6 +27,9 @@ needs a rule for when you looked. MoonVane can't see what you read, only what it
 - **Before your first look, the count is from when the session appeared in the window:** its start, or the launch that
   brought it back.
 - **The marks aren't saved.** After a restart every session counts from that launch.
+- **When you last looked at a coordinator is saved** (plan CO6), by this same rule. What it decided without you has to
+  wait for you over a quit, so Needs you counts its decisions from that time. Quitting while its conversation is shown is
+  looking at it until then.
 
 ## Consequences
 

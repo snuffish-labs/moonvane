@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isObject } from "@moonvane/core/json-file";
 import { itemNamed, ownPart } from "../../shared/copied.js";
+import type { Decided } from "../sessions/sessions.js";
 
 /** The fewest characters a quote may have. */
 const SHORTEST = 8;
@@ -207,6 +208,13 @@ export class Words {
     const kept = this.#of(coordinator);
     const decisions = kept.decisions.filter((d) => d.id !== id);
     this.#note({ ...this.#kept, [coordinator]: { ...kept, decisions } });
+  }
+
+  /** What a coordinator sent after `at`; null for nothing. */
+  decidedSince(coordinator: string, at: number): Decided | null {
+    const since = this.#of(coordinator).decisions.filter((d) => d.at > at);
+    const last = since.at(-1);
+    return last ? { count: since.length, at: last.at } : null;
   }
 
   #of(coordinator: string): Kept {

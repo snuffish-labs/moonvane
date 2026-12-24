@@ -232,6 +232,29 @@ function panes(main: HTMLElement): HTMLElement[] {
   return [...(side ? [side] : []), ...(inner.length > 0 ? inner : [main])];
 }
 
+/**
+ * Scrolls `session`, just shown, to the newest list of what its coordinator decided. That may not be drawn yet, and the
+ * chat first goes to its own place in the frame it is shown in, so this comes a frame later. Without a list it stays there.
+ */
+export function scrollToDecided(main: HTMLElement, session: string): void {
+  const newest = () => [...main.querySelectorAll(`[data-session="${session}"] [data-decided]`)].at(-1);
+  const go = () => {
+    if (!newest()) return false;
+    requestAnimationFrame(() => requestAnimationFrame(() => newest()?.scrollIntoView({ block: "center" })));
+    return true;
+  };
+  if (go()) return;
+  const late = new MutationObserver(() => {
+    if (go()) stop();
+  });
+  const timer = setTimeout(() => stop(), LATE_MS);
+  const stop = () => {
+    late.disconnect();
+    clearTimeout(timer);
+  };
+  late.observe(main, { childList: true, subtree: true });
+}
+
 /** What takes focus in a pane: its picked row or focus target, else its first control, else the pane itself. */
 function focusIn(pane: HTMLElement): void {
   const marked = [...pane.querySelectorAll<HTMLElement>("[aria-current], [data-view-focus]")].find(drawn);

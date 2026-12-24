@@ -70,7 +70,7 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | --- | --- |
 | ⌘↵ | Answer the open card: allow, trust and load, send, start a coordinator's sessions, or fix a failed build in a session |
 | ↵ | Deny, from the note |
-| J / K | Open the next or previous card |
+| J / K | Open the next or previous card, or move through the quiet rows when no card is open |
 | S | Skip to the next card |
 | O | Open the log of the open failed build |
 | E | Edit the briefs a coordinator proposes |

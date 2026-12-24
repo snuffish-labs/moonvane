@@ -18,6 +18,8 @@ type LookedOptions = {
   /** The lines added and removed in a session's folder since it was kept, or since it started. */
   count: (id: string) => Promise<{ added: number; removed: number }>;
   note: (id: string, since: SinceLooked | undefined) => void;
+  /** You looked at a session until `at`. */
+  saw: (id: string, at: number) => void;
   /** A session's folder couldn't be kept or counted; said once per session until it can be again. */
   failed: (id: string, err: unknown) => void;
   now: () => number;
@@ -76,6 +78,11 @@ export class Looked {
     }
   }
 
+  /** MoonVane quits: what the window still shows has been looked at. No folder is kept, since each count starts over at launch. */
+  quit(): void {
+    for (const id of this.looking.keys()) if (this.watched(id)) this.opts.saw(id, this.opts.now());
+  }
+
   /** Whether a session has been shown long enough to count as looked at. */
   private watched(id: string): boolean {
     const since = this.looking.get(id);
@@ -84,8 +91,10 @@ export class Looked {
 
   private lookedAway(id: string): void {
     if (!this.marks.has(id)) return;
-    this.marks.set(id, { turns: 0, at: this.opts.now() });
+    const at = this.opts.now();
+    this.marks.set(id, { turns: 0, at });
     this.opts.note(id, undefined);
+    this.opts.saw(id, at);
     if (!this.opts.sessions().some((s) => s.id === id && counted(s))) return;
     // Archived while an earlier read ran: there is no folder to keep any more.
     this.after(id, async () => void (this.marks.has(id) && (await this.opts.keep(id))));

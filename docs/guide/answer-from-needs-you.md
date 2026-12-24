@@ -75,6 +75,13 @@ when Claude goes on by itself. These rows are quiet: they aren't in the count, a
 ![Needs you: an approval, and under it two questions in the group Asked in the chat, the first one open with Answer](images/needs-you-asked.png#gh-dark-mode-only)
 ![Needs you: an approval, and under it two questions in the group Asked in the chat, the first one open with Answer](images/needs-you-asked-latte.png#gh-light-mode-only)
 
+## What a coordinator decided without you
+
+A coordinator may write to a session it started when something you typed to it covers the case. The last group in Needs
+you, **Quiet · not counted**, says how often it did since you last looked at its conversation, and when the last time was.
+Press **Look** to open the conversation there. The row goes once you have looked at the conversation for a few seconds.
+It isn't in the count, and it never notifies you.
+
 ## Failed builds on your branches
 
 When the latest build on one of your branches in Azure DevOps fails, it stands after the mentions. Claude reads the log of

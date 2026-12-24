@@ -10,6 +10,7 @@ import {
   type TrayEntry,
   type WindowState,
 } from "../../../src/main/needs-you/alerts.js";
+import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import type { Ask, Waiting } from "../../../src/shared/cards.js";
 
 const approval: Card = { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" };
@@ -524,6 +525,19 @@ describe("Alerts unified waiting count, single bounce, chime and quiet hours", (
     expect(h.chimes()).toBe(2);
     expect(h.bounces).toEqual(["informational", "informational"]);
   });
+});
+
+it("stays silent about what a coordinator decided without you, and counts it nowhere", () => {
+  const h = harness({ sound: "chime" });
+  const coordinator = { id: "2", state: "running" as const };
+  h.alerts.onSettingsChanged();
+  h.alerts.onSessionsChanged([coordinator]);
+  const shows = () => [h.badges.at(-1), h.trays.at(-1), h.dockIcons.at(-1)];
+  const before = shows();
+  const decided: SessionInfo = { ...coordinator, cwd: "/code/shop-web", startedAt: 0, decided: { count: 2, at: 1 } };
+  h.alerts.onSessionsChanged([decided]);
+  expect(shows()).toEqual(before);
+  expect([h.notices, h.bounces, h.chimes()]).toEqual([[], [], 0]);
 });
 
 describe("a push to a pull request you review", () => {

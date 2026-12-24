@@ -592,6 +592,24 @@ export function toldUnderWord(): BridgeData {
   };
 }
 
+/** The coordinator told two sessions something under your words, the last one at 11:05, and nothing needs you (board CO-needs-quiet). */
+export function decidedQuietly(): BridgeData {
+  const before = briefedSessions();
+  return {
+    ...before,
+    sessions: changed(before, {
+      "2": { decided: { count: 2, at: clockAt(11, 5) } },
+      "5": { done: true, checked: { tests: "passed", count: 318 } },
+    }),
+    said: {
+      ...before.said,
+      "1": [{ ...loginHello, usage: usedFiveHours(44) }],
+      ...Object.fromEntries(["3", "4", "5"].map((id) => [id, [restingHello(id, 44)]])),
+      "2": [{ ...loginHello, ...coordinatorHello(44), messages: conversation([WAKES.ended]) }],
+    },
+  };
+}
+
 /** `count` lines that no other text has, for an edit whose size is known. */
 const lines = (name: string, count: number) => Array.from({ length: count }, (_, i) => `${name} ${i}`).join("\n");
 

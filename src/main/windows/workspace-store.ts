@@ -283,6 +283,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     tokens = 0,
     wakes = 0,
     link = null,
+    lookedAt = null,
   } = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
   if (typeof cwd !== "string" || cwd === "") throw new Error(`${file}: a session has no folder`);
   if (resume !== null && !(typeof resume === "string" && SESSION_ID.test(resume))) {
@@ -315,6 +316,7 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     ...ranOf(begunAt, turns, tokens, wakes, file),
     // Files written before a coordinator's links kept across launches have none.
     link: textOf(link, "link is not text", file),
+    lookedAt: lookedAtOf(lookedAt, file),
   };
 }
 
@@ -331,6 +333,12 @@ function ranOf(
   if (typeof tokens !== "number") throw new Error(`${file}: a session's tokens is not a number`);
   if (typeof wakes !== "number") throw new Error(`${file}: a session's wakes is not a number`);
   return { begunAt, turns, tokens, wakes };
+}
+
+/** When you last looked at a coordinator's conversation; files written before that was kept have none. */
+function lookedAtOf(value: unknown, file: string): number | null {
+  if (value !== null && typeof value !== "number") throw new Error(`${file}: a session's lookedAt is not a time`);
+  return value;
 }
 
 /** What a coordinator's sessions start with; files written before coordinators, and every other session, have none. */

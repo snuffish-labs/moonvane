@@ -572,6 +572,7 @@ describe("Sessions", () => {
         tokens: 0,
         wakes: 0,
         link: null,
+        lookedAt: null,
         brief: null,
       },
     ]);
@@ -712,6 +713,7 @@ describe("Sessions", () => {
         tokens: 0,
         wakes: 0,
         link: null,
+        lookedAt: null,
         brief: null,
       },
     ]);
@@ -1021,6 +1023,7 @@ describe("Sessions", () => {
       tokens: 0,
       wakes: 0,
       link: null,
+      lookedAt: null,
       brief: null,
     }));
     const back = sessions.bringBack(saved);
@@ -1085,6 +1088,7 @@ describe("Sessions", () => {
       tokens: 0,
       wakes: 0,
       link: null,
+      lookedAt: null,
       brief: null,
     }));
     const back = sessions.bringBack(saved);
