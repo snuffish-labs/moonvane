@@ -1735,7 +1735,7 @@ the picker that holds where a session runs, which Snuffish picked on 2026-12-24.
 
 See your sessions, answer Needs you and write to a session from an iPhone, while everything keeps running on the
 computer. Snuffish picked a web app over Tailscale on 2026-12-24; why, and what guards the computer, is in
-[decision NNNN](../decisions/NNNN-the-phone-page-comes-from-moonvane-over-tailscale.md), and the tracking issue is
+[decision 1651](../decisions/1651-the-phone-page-comes-from-moonvane-over-tailscale.md), and the tracking issue is
 [#1643](https://github.com/snuffish-labs/moonvane/issues/1643). PH2 lands alone, then PH3 to PH5 as one pull request, then
 PH6 and PH7.
 

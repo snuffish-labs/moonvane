@@ -109,6 +109,7 @@ to write one is in the [style guide](../style.md#kinds-of-page).
 | [1611. Snuffish picks each design from three directions](1611-snuffish-picks-from-three-directions.md) | Accepted | 2026-12-24 |
 | [1601. A session can start in a worktree of its own, when you say so](1601-a-session-can-start-in-a-worktree-of-its-own.md) | Accepted | 2026-12-24 |
 | [1614. Any user picks the design, not only Snuffish](1614-any-user-picks-the-design.md) | Accepted | 2026-12-24 |
+| [1651. The phone page comes from MoonVane itself, over Tailscale](1651-the-phone-page-comes-from-moonvane-over-tailscale.md) | Accepted | 2026-12-24 |
 
 ## Adding a record
 
