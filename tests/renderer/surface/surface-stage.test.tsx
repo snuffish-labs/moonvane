@@ -367,6 +367,93 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
     });
   });
 
+  describe("what you picked, scored, mixed and set on a surface while another is in front", () => {
+    const OPTION_A = `option "a" title="Tabs" { part "top" { text "Tabs on top" } }`;
+    const nav = (optionA = OPTION_A, size = "m") =>
+      makeItem(
+        `surface "nav" title="Nav" slot=stage wait=true {
+          state { compact=false, size="${size}" }
+          toggle bind=$ui.compact label="Compact"
+          options multi=true mixable=true {
+            ${optionA}
+            option "b" title="Rail" { part "top" { text "Rail on top" } }
+          }
+          matrix criteria=["Clarity"] scale=5
+        }`,
+        {},
+        1,
+      );
+    const costs = () => makeItem(`surface "costs" title="Costs" slot=stage { text "Costs" }`, {}, 2);
+    /** The surface with both options picked and scored, the top from Tabs and Compact on. */
+    const answered = () => {
+      const store = new SurfaceStore();
+      const onReply = vi.fn();
+      const open = (value: ReturnType<typeof makeItem>) =>
+        act(() => store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value, timestamp: 1 }));
+      open(nav());
+      render(<SurfaceStage store={store} onReply={onReply} onAction={vi.fn()} />);
+      fireEvent.click(screen.getByRole("checkbox", { name: /Tabs/ }));
+      fireEvent.click(screen.getByRole("checkbox", { name: /Rail/ }));
+      fireEvent.change(screen.getByLabelText("Score Tabs on Clarity"), { target: { value: "2" } });
+      fireEvent.change(screen.getByLabelText("Score Rail on Clarity"), { target: { value: "4" } });
+      fireEvent.change(screen.getByLabelText("Option for top"), { target: { value: "a" } });
+      fireEvent.click(screen.getByRole("switch", { name: "Compact" }));
+      const awayAndBack = (behind?: () => void) => {
+        open(costs());
+        act(() => store.select("costs"));
+        if (behind) act(behind);
+        act(() => store.select("nav"));
+      };
+      const patch = ({ surface, summary }: ReturnType<typeof makeItem>) => {
+        const value = { id: "nav", rev: 2, surface, summary, data: {} };
+        store.applyChunk({ type: "CUSTOM", name: SURFACE_EVENTS.PATCH, value, timestamp: 2 });
+      };
+      const send = () => {
+        fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+        return onReply.mock.lastCall![1];
+      };
+      return { awayAndBack, patch, send };
+    };
+
+    it("is there when you go back, and goes with the reply", () => {
+      const { awayAndBack, send } = answered();
+      awayAndBack();
+      expect(send()).toEqual({
+        surfaceId: "nav",
+        pick: ["a", "b"],
+        scores: { a: { Clarity: 2 }, b: { Clarity: 4 } },
+        mix: { top: "a" },
+        ui: { compact: true },
+      });
+    });
+
+    it("leaves out an option a patch took away, behind another surface or in front", () => {
+      const left = { surfaceId: "nav", pick: ["b"], scores: { b: { Clarity: 4 } }, ui: { compact: true } };
+      const behind = answered();
+      behind.awayAndBack(() => behind.patch(nav("")));
+      expect(behind.send()).toEqual(left);
+
+      cleanup();
+      const inFront = answered();
+      act(() => inFront.patch(nav("")));
+      expect(inFront.send()).toEqual(left);
+    });
+
+    it("takes a new default from a patch for what you didn't set", () => {
+      const { awayAndBack, patch, send } = answered();
+      awayAndBack(() => patch(nav(OPTION_A, "l")));
+      expect(send().ui).toEqual({ compact: true });
+    });
+
+    it("doesn't come back once a reply took it, but what you changed after that does", () => {
+      const { awayAndBack, send } = answered();
+      send();
+      fireEvent.change(screen.getByLabelText("Score Rail on Clarity"), { target: { value: "5" } });
+      awayAndBack();
+      expect(send()).toEqual({ surfaceId: "nav", scores: { b: { Clarity: 5 } } });
+    });
+  });
+
   it("renders streaming previews and committed surfaces with reply and live actions", () => {
     const store = new SurfaceStore();
     const onReply = vi.fn();
