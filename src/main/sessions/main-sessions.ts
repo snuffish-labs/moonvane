@@ -434,7 +434,7 @@ export function serveSessions<
       throw new Error(`${folder} holds a teammate's pull request, so no coordinator starts for it.`);
     // A coordinator outlives the item it is first asked about, so the item isn't its own.
     const id = coordinate
-      ? await coordinators.start(folder, { mode: modeOf(mode), model: modelOf(model) })
+      ? await coordinators.start(folder, { mode: modeOf(mode), model: modelOf(model) }, from)
       : await sessions.start(folder, modeOf(mode), null, null, modelOf(model), null, from);
     // Only once it runs: a folder no session can start in is no use to the next item.
     if (from) settings.rememberItemFolder(from, folder);

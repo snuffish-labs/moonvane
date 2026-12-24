@@ -140,8 +140,8 @@ describe("a session host's stop", () => {
 
 /**
  * A Claude Code CLI that does what the message says: "auto" or "manual" is a compact of that kind and "compacted" its
- * end, each through the session's hooks, and "phase_done" or "work_done" calls that tool. What it was told back lands in the file
- * `told`, a line each, and then the turn ends.
+ * end, each through the session's hooks, and "phase_done", "work_done" or "report {…}" calls that tool. What it was told back lands in
+ * the file `told`, a line each, and then the turn ends.
  */
 const OBEDIENT_CLI = `import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -163,7 +163,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   } else if (m.type === "user") {
     say({ type: "system", subtype: "init", apiKeySource: "none", session_id: id, model: "opus" });
     const text = m.message.content;
-    if (text === "phase_done" || text === "work_done") ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: text, arguments: {} } } });
+    const [, name, input] = /^(phase_done|work_done|report) ?(.*)$/.exec(text) ?? [];
+    if (name) ask({ subtype: "mcp_message", server_name: "kladler-phase", message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: JSON.parse(input || "{}") } } });
     else if (text === "compacted") hook("PostCompact", { trigger: "auto", compact_summary: "" });
     else hook("PreCompact", { trigger: text, custom_instructions: null });
   }
@@ -171,7 +172,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 `;
 
 /** A session on `cli` (null: there is no such program), with main's end of its port and one tab. */
-function sessionOn(cli: string | null, files: Record<string, string> = {}) {
+function sessionOn(cli: string | null, files: Record<string, string> = {}, argv: string[] = []) {
   const dir = mkdtempSync(join(tmpdir(), "kladler-host-"));
   dirs.push(dir);
   const project = join(dir, "project");
@@ -185,7 +186,7 @@ function sessionOn(cli: string | null, files: Record<string, string> = {}) {
   const shown: string[] = [];
   const stopped = new AbortController();
   const done = runSession({
-    argv: [],
+    argv,
     cwd: project,
     pageOrigin: "app://kladler",
     liveKey: "",
@@ -284,6 +285,31 @@ describe("Claude's work_done tool", () => {
     const told = s.posted.map((m) => m.type);
     expect(told.indexOf("work-done")).toBeGreaterThan(-1);
     expect(told.indexOf("work-done")).toBeLessThan(told.lastIndexOf("idle"));
+    await s.stop();
+  }, 20_000);
+});
+
+describe("Claude's report tool", () => {
+  const report = { done: "The export and its tests", left: "Nothing", learned: "The library is pinned" };
+  const reports = (s: ReturnType<typeof sessionOn>) => s.posted.filter((m) => m.type === "report");
+
+  it("tells main what a session a coordinator started reports, and refuses one that says nothing was done", async () => {
+    const s = sessionOn(OBEDIENT_CLI, {}, ["--started-by-coordinator"]);
+    const refused = JSON.stringify(await s.turn(`report ${JSON.stringify({ ...report, done: " " })}`));
+    expect(refused).toContain('"isError":true');
+    expect(refused).toContain("say in `done` what you did");
+    expect(reports(s)).toEqual([]);
+    expect(JSON.stringify(await s.turn(`report ${JSON.stringify(report)}`))).not.toContain("isError");
+    expect(reports(s)).toEqual([{ type: "report", ...report }]);
+    // It marks nothing.
+    expect(s.posted).not.toContainEqual({ type: "work-done" });
+    await s.stop();
+  }, 20_000);
+
+  it("isn't there in any other session", async () => {
+    const s = sessionOn(OBEDIENT_CLI);
+    expect(JSON.stringify(await s.turn(`report ${JSON.stringify(report)}`))).toContain("report not found");
+    expect(reports(s)).toEqual([]);
     await s.stop();
   }, 20_000);
 });

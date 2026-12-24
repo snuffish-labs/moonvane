@@ -81,6 +81,7 @@ import {
 } from "./app/shell.js";
 import { Coordinators } from "./coordinator/coordinator.js";
 import { Wakes } from "./coordinator/wakes.js";
+import { Words } from "./coordinator/words.js";
 import { Worktrees, worktreeRepository } from "./coordinator/worktrees.js";
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
@@ -562,6 +563,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         fromHost(all, id, msg);
         if (msg.type === "coordinate") void coordinators.answer(id, msg.ask, msg.call);
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
+        coordinators.heard(id, msg);
         wakes.heard(id, msg);
         if (msg.type === "ready" || msg.type === "idle") void workLeft.look();
         if (msg.type === "idle") doneChecks.turnEnded(id);
@@ -584,6 +586,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         for (const id of describeGen.keys()) if (!activeIds.has(id)) describeGen.delete(id);
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
+        coordinators.follow(list);
         doneChecks.look();
         looked.track(list);
         forecasts.track(list);
@@ -920,6 +923,14 @@ const worktrees = new Worktrees(worktreesDir());
 const isWorktree = (cwd: string) => worktreeRepository(worktreesDir(), cwd) !== null;
 
 let sessions: Sessions | null = null;
+/** What each coordinator may act under without you, and what it sent (decision 0078). */
+const words = new Words(join(app.getPath("userData"), "coordinators.json"), (err) => {
+  const id = log.error("saving coordinators.json", err);
+  reportError(
+    "MoonVane can't keep what your coordinator may do",
+    withErrorId(err instanceof Error ? err.message : String(err), id),
+  );
+});
 /** What a coordinator is told of its repository's sessions (decision 0071). */
 const coordinators = new Coordinators({
   sessions: () => sessions,
@@ -927,6 +938,7 @@ const coordinators = new Coordinators({
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
   worktrees,
+  words,
 });
 /** What happened in a coordinator's sessions, and when it is told (decision 0077). */
 const wakes = new Wakes({
@@ -1249,6 +1261,16 @@ app.whenReady().then(async () => {
         );
       }),
     ]);
+    try {
+      words.load();
+    } catch (err) {
+      const id = log.error("reading coordinators.json", err);
+      const why = err instanceof Error ? err.message : String(err);
+      reportError(
+        "MoonVane can't read what your coordinators may do",
+        withErrorId(`${why}\n\nWhat you told them before counts as no word any more.`, id),
+      );
+    }
     void devOps.start();
     const all = sessionsFor(host, vcPassThrough(argv));
     sessions = all;

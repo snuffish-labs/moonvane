@@ -3,10 +3,11 @@ import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { hostMsgOf, type MainMsg } from "@moonvane/core/protocol";
+import { hostMsgOf, type MainMsg, REPORT_TOOL } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
+import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
 import { type SessionProcess, Sessions, type StartsWith } from "../../../src/main/sessions/sessions.js";
 
@@ -83,6 +84,9 @@ function setup() {
     cardWaits: (id) => cards.has(id),
     conversation,
     worktrees,
+    words: new Words(join(root, "coordinators.json"), (err) => {
+      throw err;
+    }),
   });
   const say = (id: string, msg: object) => forked.get(id)?.say(msg);
   /** What session `id` hears back when it calls a tool. */
@@ -260,10 +264,18 @@ describe("a proposal", () => {
     ]);
     const by = { who: "coordinator", label: "brief" };
     expect(c.forked.get("2")?.posted).toEqual([
-      { type: "say", text: "Fix the date filter. No test.\n\nYou own reports/filters: change nothing else.", by },
+      {
+        type: "say",
+        text: "Fix the date filter. No test.\n\nYou own reports/filters: change nothing else. Report when you are done or stuck.",
+        by,
+      },
     ]);
     expect(c.forked.get("3")?.posted).toEqual([
-      { type: "say", text: "Add a PDF export.\n\nYou own reports/export: change nothing else.", by },
+      {
+        type: "say",
+        text: "Add a PDF export.\n\nYou own reports/export: change nothing else. Report when you are done or stuck.",
+        by,
+      },
     ]);
 
     const other = await c.sessions.start(c.web, null, null, "Upgrade");
@@ -560,6 +572,26 @@ describe("a coordinator's tools", () => {
 
     conversation.mockRejectedValueOnce(new Error("The transcript is gone"));
     expect(await ask(id, read)).toEqual({ type: "coordinated", ask: 3, error: "The transcript is gone" });
+  });
+
+  it("reads a session's last report, cut when it is long, and none it was refused", async () => {
+    const { sessions, web, id, said, say, ask } = await working();
+    const other = await sessions.start(web, null, null, "Upgrade");
+    const read = { tool: "read_session", id: sessions.linkOf(other) } as const;
+    say(other, { type: "session", id: CLAUDE });
+    said.push(message("user", "Upgrade it"), message("assistant", "Done."));
+    expect(await ask(id, read)).toMatchObject({ value: { lastReport: null } });
+
+    const reported = (done: string): UIMessage => {
+      const input = { done, left: "The lockfile", learned: "" };
+      const call = { type: "tool-call", id: done, name: REPORT_TOOL, arguments: "", input } as const;
+      return { id: done, role: "assistant", parts: [{ ...call, state: "input-complete" }] };
+    };
+    said.push(reported("The manifest"), message("user", "Go on"), reported("b".repeat(5000)), reported(""));
+    said.push(message("user", "Thanks"), message("assistant", "Any time."));
+    expect(await ask(id, read)).toMatchObject({
+      value: { lastReport: { done: `${"b".repeat(3999)}…`, left: "The lockfile", learned: "" } },
+    });
   });
 
   it("refuses a session outside its repository as it does an unknown one or its id in this launch, and any asker but a coordinator", async () => {

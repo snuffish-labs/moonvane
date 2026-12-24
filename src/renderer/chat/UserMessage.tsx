@@ -1,4 +1,4 @@
-import { BASH_FLAG, type BashResult, NOTICE_FLAG } from "@moonvane/core/protocol";
+import { BASH_FLAG, type BashResult, NOTICE_FLAG, type SaidBy } from "@moonvane/core/protocol";
 import { parseReply } from "@moonvane/dsl";
 import type { UIMessage } from "@tanstack/ai";
 import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
@@ -9,7 +9,7 @@ import { extractPartialDslArg, extractStreamingHeader, isSurfaceOpenToolName } f
 import { splitFences } from "./fences.js";
 import { ImageView } from "./ImageView.js";
 import { CodeBlock } from "./Markdown.js";
-import { againWords, saidBy, signature, writerName } from "./said.js";
+import { againWords, saidBy, signature, wordLine, writerName } from "./said.js";
 import { type ToolResults, toolResults } from "./turn.js";
 import { WakeWords } from "./WakeWords.js";
 
@@ -161,10 +161,21 @@ function UserText({ text }: { text: string }) {
   );
 }
 
+/** A message's words: what a wake says, when you started the session again, or the text and your word it was sent under. */
+function Words({ by, text }: { by: SaidBy | undefined; text: string }) {
+  if (by?.wake) return <WakeWords wake={by.wake} text={text} />;
+  return (
+    <>
+      <FoldedText text={by?.again ? `${againWords(by.again, Date.now())}.` : text} />
+      {by?.word !== undefined && <p className="kd-said-word">{wordLine(by.word)}</p>}
+    </>
+  );
+}
+
 /**
  * The user's message: their text, then their pasted images. A `! <cmd>` message reads as a command. Rewind to here,
  * where there is one, and Copy show under it on hover or focus, and are its right-click menu (board B2) too. Copy says
- * "Copied" or why it couldn't. One that isn't yours is headed by who wrote it.
+ * "Copied" or why it couldn't. One that isn't yours is headed by who wrote it, and ends with your word it was sent under.
  */
 export const UserMessage = memo(function UserMessage({
   message,
@@ -196,9 +207,8 @@ export const UserMessage = memo(function UserMessage({
       data-said={by?.who}
     >
       {by && <h3 className="kd-said-by">{signature(by)}</h3>}
-      {by?.wake && <WakeWords wake={by.wake} text={text} />}
       {surfaceMsg && <SurfaceReply id={message.id} parsed={surfaceMsg} raw={text} />}
-      {!by?.wake && !surfaceMsg && <FoldedText text={by?.again ? `${againWords(by.again, Date.now())}.` : text} />}
+      {!surfaceMsg && <Words by={by} text={text} />}
       {images.length > 0 && (
         <div className="kd-thumbs">
           {images.map((src, i) => (

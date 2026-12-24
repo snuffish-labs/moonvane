@@ -34,7 +34,9 @@ import {
   endDate,
   proposesSessions,
   sessionAsks,
+  sessionReports,
   sessionStopped,
+  toldUnderWord,
 } from "./coordinator-data.js";
 import { brokenLabels } from "./labels.js";
 import { fourPulls, missingList, orderDiffs, pullList, readingList } from "./pull-list-data.js";
@@ -1327,6 +1329,7 @@ async function askedByDateFilter(p: Page) {
 /** When the window opened on the boards drawn a while after 08:41. */
 const OPENED_AT: Record<string, number> = {
   ...{ "CO-card": clockAt(9, 15), "CO-needs-card": clockAt(9, 15), "CO-stopped": clockAt(12, 56) },
+  ...{ "CO-session-asked": clockAt(12, 35), "CO-session-done": clockAt(14, 0) },
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
 };
 
@@ -1451,6 +1454,37 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("heading", { name: "The session's process ended." }).waitFor();
     },
     data: sessionStopped(),
+  },
+  {
+    board: "CO-session-asked",
+    keys: [],
+    open: async (p) => {
+      await p
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^#4215 Report export/ })
+        .click();
+      // What the board has in the message box.
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("Yes, add it. Pin the version.");
+      await p.keyboard.press("Escape");
+      await p.mouse.move(0, 0);
+      await p.getByText("Your word: “#4211 goes first if two collide”").waitFor();
+      await p.clock.fastForward("06:02");
+      await p.getByText("Working · 6m").first().waitFor();
+    },
+    data: toldUnderWord(),
+  },
+  {
+    board: "CO-session-done",
+    keys: [],
+    open: async (p) => {
+      await p
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^#4215 Report export/ })
+        .click();
+      await p.mouse.move(0, 0);
+      await p.getByText("Report to the coordinator.").waitFor();
+    },
+    data: sessionReports(),
   },
   {
     board: "PN-menu",

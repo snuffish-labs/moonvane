@@ -8,6 +8,7 @@ import type { HostPort, TabPort } from "../src/pool.js";
 import {
   type HostMsg,
   type ModelOption,
+  REPORT_TOOL,
   SAID_FLAG,
   STEERED_FLAG,
   type SubagentInfo,
@@ -900,6 +901,16 @@ describe("SessionHub control messages", () => {
       // Answered, but Claude hadn't replied yet.
       hub.reset(CONTEXT, [...history, said("user", "The first")]);
       expect(told).toEqual([which, none]);
+      // A stuck session reports to its coordinator, and still asks.
+      const report = {
+        type: "tool-call",
+        id: "r",
+        name: REPORT_TOOL,
+        arguments: "{}",
+        state: "input-complete",
+      } as const;
+      hub.reset(CONTEXT, [...history, { id: "r", role: "assistant", parts: [report] }]);
+      expect(told).toEqual([which, none, which]);
     });
   });
 
