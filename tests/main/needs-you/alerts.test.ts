@@ -1,6 +1,13 @@
-import type { Builds, Discussion, ExplainedBuild, NewComment, ReviewPush } from "@moonvane/azure-devops/protocol";
+import type {
+  Builds,
+  Discussion,
+  Discussions,
+  ExplainedBuild,
+  NewComment,
+  ReviewPush,
+} from "@moonvane/azure-devops/protocol";
 import type { Card, QuestionCard } from "@moonvane/core/protocol";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type AlertSettings,
   Alerts,
@@ -10,8 +17,19 @@ import {
   type TrayEntry,
   type WindowState,
 } from "../../../src/main/needs-you/alerts.js";
+import { Entries } from "../../../src/main/needs-you/entries.js";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
-import type { Ask, Waiting } from "../../../src/shared/cards.js";
+import {
+  type Ask,
+  askedEntry,
+  buildEntry,
+  counted,
+  decidedEntry,
+  type Entry,
+  mentionEntry,
+  pushEntry,
+  type Waiting,
+} from "../../../src/shared/cards.js";
 
 const approval: Card = { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: "Bash(npm test)" };
 
@@ -100,6 +118,18 @@ const mention = (id: number): Discussion => ({
   mention: "new",
 });
 
+const discussions = (...items: Discussion[]): Discussions => ({
+  ...{ state: "synced", at: "2026-12-20T10:00:00Z", items, failures: [] },
+  ...{ error: null, signInRefused: false, offline: false, next: null },
+});
+
+const builds = (...items: ExplainedBuild[]): Builds => ({
+  ...{ state: "synced", at: "2026-12-20T10:00:00Z", items, failures: [] },
+  ...{ error: null, signInRefused: false, offline: false, next: null },
+});
+
+const push: ReviewPush = { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: "2026-12-20T09:00:00Z" };
+
 const waiting = (sessionId: string, card: Ask, since = 0): Waiting => ({ sessionId, card, since });
 
 type RecordedNotice = { spec: NoticeSpec; closed: boolean };
@@ -128,8 +158,7 @@ function harness(initial: Partial<AlertSettings> = {}) {
   const bounces: ("informational" | "critical")[] = [];
   let chimes = 0;
   const trays: { count: number; entries: readonly TrayEntry[] }[] = [];
-  let windowShows = 0;
-  const jumps: (string | null)[] = [];
+  const jumps: string[] = [];
   const answers: [string, unknown][] = [];
 
   const host: AlertsHost = {
@@ -150,9 +179,6 @@ function harness(initial: Partial<AlertSettings> = {}) {
       chimes++;
     },
     updateTray: (count, entries) => trays.push({ count, entries }),
-    showWindow: () => {
-      windowShows++;
-    },
     jumpTo: (cardId) => jumps.push(cardId),
     windowState: () => winState,
     isAnyWindowFocused: () => anyFocused,
@@ -169,8 +195,10 @@ function harness(initial: Partial<AlertSettings> = {}) {
   };
 
   const alerts = new Alerts(host);
+  const entries = new Entries((change) => alerts.onEntriesChanged(change), host.sessionName);
   return {
     alerts,
+    entries,
     settings,
     notices,
     badges,
@@ -182,7 +210,6 @@ function harness(initial: Partial<AlertSettings> = {}) {
     names,
     openCards,
     chimes: () => chimes,
-    windowShows: () => windowShows,
     setWindow: (w: WindowState | null) => {
       winState = w;
     },
@@ -210,11 +237,11 @@ describe("Alerts notifications and card actions", () => {
     const item = waiting("1", approval);
 
     h.setWindow(null);
-    h.alerts.onCardOpened(item, true);
+    h.entries.onCards([item], [item], []);
     expect(h.notices).toHaveLength(0);
 
     h.setWindow({ visible: true, minimized: false, focused: true });
-    h.alerts.onCardOpened(item, true);
+    h.entries.onCards([item], [item], []);
     expect(h.notices).toHaveLength(0);
 
     for (const w of [
@@ -223,7 +250,7 @@ describe("Alerts notifications and card actions", () => {
       { visible: true, minimized: false, focused: false },
     ]) {
       h.setWindow(w);
-      h.alerts.onCardOpened(item, false);
+      h.entries.onCards([item], [item], []);
     }
     expect(h.notices).toHaveLength(3);
   });
@@ -236,20 +263,22 @@ describe("Alerts notifications and card actions", () => {
       cwd: "/repo",
       settings: { files: [], hooks: [], mcpServers: [], unreadable: [] },
     };
-    const screen: Ask = { kind: "screen", id: "sc", file: "pick.html", asker: "Main", confidence: null, openedAt: 0 };
     const many = Array.from({ length: 5 }, (_, i) => ({ label: `O${i}`, description: "" }));
 
-    h.alerts.onCardOpened(waiting("1", { ...approval, detail: "x".repeat(500) }), true);
-    h.alerts.onCardOpened(waiting("1", question()), false);
-    h.alerts.onCardOpened(waiting("1", question({ multiSelect: true })), false);
-    h.alerts.onCardOpened(waiting("1", question({}, 1)), false);
-    h.alerts.onCardOpened(waiting("1", question({ options: many })), false);
-    h.alerts.onCardOpened(waiting("1", trust), false);
-    h.alerts.onCardOpened(waiting("1", { id: "c1", kind: "compact" }), false);
-    h.alerts.onCardOpened(waiting("1", screen), false);
-    h.alerts.onCardOpened(waiting("1", proposal), false);
+    const cards: Card[] = [
+      { ...approval, detail: "x".repeat(500) },
+      question(),
+      question({ multiSelect: true }),
+      question({}, 1),
+      question({ options: many }),
+      trust,
+      { id: "c1", kind: "compact" },
+      proposal,
+    ];
+    const opened = cards.map((card) => waiting("1", card));
+    h.entries.onCards(opened, opened, []);
 
-    expect(h.notices[8]?.spec).toMatchObject({
+    expect(h.notices[7]?.spec).toMatchObject({
       title: "Start 2 sessions?",
       body: "#4211 Date filter, #4215 Report export",
       actions: [],
@@ -274,11 +303,6 @@ describe("Alerts notifications and card actions", () => {
       body: "Claude Code held its automatic compact.",
       actions: [],
     });
-    expect(h.notices[7]?.spec).toMatchObject({
-      title: "Claude shows a screen",
-      body: "pick.html · Main",
-      actions: [],
-    });
   });
 
   it("answers a coordinator's question from its notice only when the notice shows each answer whole", () => {
@@ -293,8 +317,8 @@ describe("Alerts notifications and card actions", () => {
       ],
     });
     const long = own("#4220 first, #4215 rebases, and every later conflict in the manifest goes the same way");
-    h.alerts.onCardOpened(waiting("1", own("#4220 first, #4215 rebases")), false);
-    h.alerts.onCardOpened(waiting("1", long), false);
+    const opened = [own("#4220 first, #4215 rebases"), long].map((card) => waiting("1", card));
+    h.entries.onCards(opened, opened, []);
     expect(h.notices.map((n) => n.spec.actions)).toEqual([["#4220 first, #4215 rebases", "Leave both"], []]);
     expect(answerFor(long, 0)).toBeNull();
   });
@@ -315,8 +339,8 @@ describe("Alerts notifications and card actions", () => {
     });
     const two = surface(["a", "b"], "high");
     h.openCards.set("1\0s1", two);
-    h.alerts.onCardOpened(waiting("1", two), true);
-    h.alerts.onCardOpened(waiting("1", surface(["a", "b", "c", "d", "e"], null)), false);
+    const opened = [waiting("1", two), waiting("1", surface(["a", "b", "c", "d", "e"], null))];
+    h.entries.onCards(opened, opened, []);
     expect(h.notices.map((n) => n.spec)).toMatchObject([
       { title: "Pick a layout", body: "Main · high confidence", actions: ["Layout a", "Layout b"] },
       { title: "Pick a layout", body: "Main", actions: [] },
@@ -326,7 +350,7 @@ describe("Alerts notifications and card actions", () => {
     expect(answerFor(two, 2)).toBeNull();
     // One press would leave out the other picks.
     const several = surface(["a", "b"], null, true);
-    h.alerts.onCardOpened(waiting("1", several), false);
+    h.entries.onCards([waiting("1", several)], [waiting("1", several)], []);
     expect(h.notices.at(-1)?.spec.actions).toEqual([]);
     expect(answerFor(several, 0)).toBeNull();
   });
@@ -337,18 +361,14 @@ describe("Alerts notifications and card actions", () => {
     expect(answerFor(approval, -1)).toBeNull();
   });
 
-  it("answers via notice actions, opens window on card click, and closes notices on card close or outbox hold", () => {
+  it("answers from a card's notification, and closes the ones of cards that no longer wait", () => {
     const h = harness();
     h.openCards.set("1\0a1", approval);
     h.openCards.set("1\0q1", question());
     const aItem = waiting("1", approval);
     const qItem = waiting("1", question());
 
-    h.alerts.onCardOpened(aItem, true);
-    h.alerts.onCardOpened(qItem, false);
-
-    h.notices[0]?.spec.onClick();
-    expect(h.windowShows()).toBe(1);
+    h.entries.onCards([aItem, qItem], [aItem, qItem], []);
 
     h.notices[0]?.spec.onAction?.(0);
     h.notices[1]?.spec.onAction?.(1);
@@ -357,14 +377,12 @@ describe("Alerts notifications and card actions", () => {
       ["1", { type: "answer", id: "q1", answer: { answers: { "Which layout?": "Rail right" } } }],
     ]);
 
-    // Putting q1 in the outbox closes its notice so no second answer can be sent from it.
-    h.alerts.onQueueChanged([aItem], [qItem]);
-    expect(h.notices[1]?.closed).toBe(true);
-    expect(h.notices[0]?.closed).toBe(false);
-
-    // Closing a1 closes its notice too.
-    h.alerts.onCardClosed(aItem);
-    expect(h.notices[0]?.closed).toBe(true);
+    // With q1 answered or in the outbox, no second answer can be sent from its notice.
+    h.entries.onCards([aItem], [], []);
+    expect(h.notices.map((n) => n.closed)).toEqual([false, true]);
+    // A card Undo brings back is no news.
+    h.entries.onCards([aItem, qItem], [], []);
+    expect(h.notices).toHaveLength(2);
   });
 
   it("falls back to jumpTo when an outside answer is invalid, gone, held, or refused", () => {
@@ -372,9 +390,6 @@ describe("Alerts notifications and card actions", () => {
     expect(answerFor(approval, 2)).toBeNull();
     expect(answerFor(question(), -1)).toBeNull();
     expect(answerFor(question({ multiSelect: true }), 0)).toBeNull();
-    expect(
-      answerFor({ kind: "screen", id: "sc", file: "a.html", asker: "M", confidence: null, openedAt: 0 }, 0),
-    ).toBeNull();
 
     // Missing or held card -> jumps to window.
     h.alerts.answerFromOutside("1", "a1", 0);
@@ -391,23 +406,33 @@ describe("Alerts notifications and card actions", () => {
     expect(h.jumps).toEqual(["a1", "a1", "a1"]);
   });
 
+  it("tells of a comment on a pull request that others wait on, in the place of what it told of those", () => {
+    const h = harness();
+    const [first, second] = [comment(1), comment(2, { author: "Sam" })];
+    const elsewhere = comment(3, { pull: 99 });
+    h.entries.onComments([first, elsewhere], [first, elsewhere]);
+    h.entries.onComments([first, second, elsewhere], [second]);
+    expect(h.notices.map((n) => [n.spec.title, n.closed])).toEqual([
+      ["Mina commented on !42", true],
+      ["Mina commented on !99", false],
+      ["2 new comments from Mina and Sam", false],
+    ]);
+    expect(h.badges.at(-1)).toBe(2);
+  });
+
   it("tracks PR-comment notices alongside card notices and closes them on seen, focus, and quit", () => {
     const h = harness();
     const c1 = comment(1);
     const c2 = comment(2, { pull: 99, author: "Sam", text: "Check null case" });
     const aItem = waiting("1", approval);
 
-    h.alerts.onCommentsChanged([c1, c2], [c1, c2]);
-    h.alerts.onCardOpened(aItem, false);
-    h.alerts.onQueueChanged([aItem], []);
+    h.entries.onComments([c1, c2], [c1, c2]);
+    h.entries.onCards([aItem], [aItem], []);
 
     expect(h.notices).toHaveLength(3);
     expect(h.notices[0]?.spec).toMatchObject({ title: "Mina commented on !42", body: "Comment 1" });
-    h.notices[0]?.spec.onClick();
-    expect(h.jumps).toEqual([null]);
-
     // Marking PR !42 seen removes c1 from active comments and closes only c1's notice.
-    h.alerts.onCommentsChanged([c2], []);
+    h.entries.onComments([c2], []);
     expect(h.notices[0]?.closed).toBe(true);
     expect(h.notices[1]?.closed).toBe(false);
     expect(h.notices[2]?.closed).toBe(false);
@@ -419,7 +444,7 @@ describe("Alerts notifications and card actions", () => {
 
     // New comment notice is also closed on quit (`clearAll`).
     const c3 = comment(3);
-    h.alerts.onCommentsChanged([c2, c3], [c3]);
+    h.entries.onComments([c2, c3], [c3]);
     expect(h.notices[3]?.closed).toBe(false);
     h.alerts.clearAll();
     expect(h.notices[3]?.closed).toBe(true);
@@ -427,107 +452,170 @@ describe("Alerts notifications and card actions", () => {
 });
 
 describe("Alerts unified waiting count, single bounce, chime and quiet hours", () => {
-  it("alerts for a mention a read just found, counts those that wait, and closes a notice once it is answered", () => {
+  const card = waiting("1", approval);
+  it.each([
+    {
+      kind: "a card",
+      wait: (e: Entries) => e.onCards([card], [card], []),
+      leave: (e: Entries) => e.onCards([], [], []),
+      id: "a1",
+      words: ["Claude wants to use Bash", "npm test"],
+      menu: "Retry payments · Bash: npm test",
+    },
+    {
+      kind: "a mention",
+      wait: (e: Entries) => e.onDiscussions(discussions(mention(9052)), [mention(9052)]),
+      leave: (e: Entries) => e.onDiscussions(discussions({ ...mention(9052), mention: "old" }), []),
+      id: "mention:shop/9052/1",
+      words: ["Anna L. mentioned you on #9052", "In which language?"],
+      menu: "#9052 · Anna L.: In which language?",
+    },
+    {
+      kind: "a failed build",
+      wait(e: Entries) {
+        e.onBuilds(builds());
+        e.onBuilds(builds({ ...build(6), finished: "2026-12-20T11:00:00Z" }));
+      },
+      leave: (e: Entries) => e.onBuilds(builds()),
+      id: "build:shop/Payments/6/2026-12-20T11:00:00Z",
+      words: ["The build on feature/9052-mask-logs failed", "web: npm test"],
+      menu: "feature/9052-mask-logs · web failed",
+    },
+    {
+      kind: "a push",
+      wait(e: Entries) {
+        e.onSessions([{ id: "1", state: "running" }]);
+        e.onSessions([{ id: "1", state: "running", push }]);
+      },
+      leave: (e: Entries) => e.onSessions([{ id: "1", state: "running" }]),
+      id: "push:1/3",
+      words: ["Push 3 to Retry payments", "push 3 answers 2 of 4 threads"],
+      menu: "Retry payments · push 3 answers 2 of 4 threads",
+    },
+    {
+      kind: "a comment",
+      wait: (e: Entries) => e.onComments([comment(1)], [comment(1)]),
+      leave: (e: Entries) => e.onComments([], []),
+      id: "comments:acme/repo-1/42",
+      words: ["Mina commented on !42", "Comment 1"],
+      menu: "!42 alerts.ts:12 · Mina: Comment 1",
+    },
+    {
+      kind: "a pull request's comments, as one,",
+      wait(e: Entries) {
+        const all = [comment(1), comment(2), comment(3, { author: "Sam" })];
+        e.onComments(all, all);
+      },
+      leave: (e: Entries) => e.onComments([], []),
+      id: "comments:acme/repo-1/42",
+      words: ["3 new comments from Mina and Sam", "!42 Add alerts"],
+      menu: "!42 Add alerts · 3 new comments from Mina and Sam",
+    },
+  ])("counts $kind, notifies of it, opens it on a click, and stops once it no longer waits", (kind) => {
     const h = harness();
-    h.alerts.onMentionsChanged([mention(9012), mention(9052)], [mention(9052)]);
-    expect(h.notices.map((n) => n.spec.title)).toEqual(["Anna L. mentioned you on #9052"]);
-    expect(h.notices[0]?.spec.body).toBe("In which language?");
-    expect(h.bounces).toHaveLength(1);
-    expect(h.badges.at(-1)).toBe(2);
-    expect(h.trays.at(-1)?.entries[0]).toEqual({
-      kind: "mention",
-      cardId: "mention:shop/9012/1",
-      label: "#9012 · Anna L.: In which language?",
-    });
+    h.names.set("1", "Retry payments");
+    kind.wait(h.entries);
+    expect([h.badges.at(-1), h.dockIcons.at(-1), h.bounces]).toEqual([1, "dock-waiting.png", ["informational"]]);
+    expect(h.trays.at(-1)).toMatchObject({ count: 1, entries: [{ id: kind.id, label: kind.menu }] });
+    expect(h.notices.map((n) => [n.spec.title, n.spec.body])).toEqual([kind.words]);
     h.notices[0]?.spec.onClick();
-    expect(h.jumps).toEqual(["mention:shop/9052/1"]);
-    // A mention that waits for days doesn't quiet the ones after it, but another mention finds the queue filled.
-    h.alerts.onCardOpened(waiting("1", approval), true);
-    h.alerts.onCommentsChanged([comment(1)], [comment(1)]);
-    expect(h.bounces).toHaveLength(3);
-    h.alerts.onCommentsChanged([], []);
-    h.alerts.onMentionsChanged([mention(9012), mention(9052), mention(9055)], [mention(9055)]);
-    expect(h.bounces).toHaveLength(3);
-    h.alerts.onMentionsChanged([mention(9012)], []);
+    expect(h.jumps).toEqual([kind.id]);
+    kind.leave(h.entries);
     expect(h.notices[0]?.closed).toBe(true);
-    expect(h.badges.at(-1)).toBe(1);
+    expect([h.badges.at(-1), h.trays.at(-1)]).toEqual([0, { count: 0, entries: [] }]);
   });
 
-  it("alerts for a build that failed since the first read, once, and stops once it passes", () => {
+  it("cuts a long title in the menu bar before what waits", () => {
     const h = harness();
-    const at = (id: number, finished: string) => ({ ...build(id), finished });
-    const read = (...items: ExplainedBuild[]): Builds => ({
-      ...{ state: "synced", at: "2026-12-20T10:00:00Z", items, failures: [] },
-      ...{ error: null, signInRefused: false, offline: false, next: null },
-    });
-    h.alerts.onBuildsChanged({ state: "syncing" });
-    h.alerts.onBuildsChanged(read(build(5)));
+    const title = "Show why a refund failed, for each of the providers we use today";
+    const both = [comment(1, { title }), comment(2, { title })];
+    h.entries.onComments(both, both);
+    expect(h.trays.at(-1)?.entries.map((e) => e.label)).toEqual([
+      "!42 Show why a refund failed, for each of the providers we … · 2 new comments from Mina",
+    ]);
+  });
+
+  it("names a renamed session in the menu bar at once", () => {
+    const h = harness();
+    h.names.set("1", "Retry payments");
+    h.entries.onCards([card], [card], []);
+    h.names.set("1", "Declined cards");
+    h.alerts.onSessionsChanged([{ id: "1", state: "running" }]);
+    expect(h.trays.at(-1)?.entries.map((e) => e.label)).toEqual(["Declined cards · Bash: npm test"]);
+  });
+
+  it("bounces for what comes after mentions and failed builds, as those can wait for days, but not after a card", () => {
+    const h = harness();
+    h.entries.onBuilds(builds(build(5)));
+    h.entries.onDiscussions(discussions(mention(9012), mention(9052)), [mention(9012), mention(9052)]);
+    expect(h.bounces).toHaveLength(1);
+    h.entries.onDiscussions(discussions(mention(9012), mention(9052), mention(9055)), [mention(9055)]);
+    expect(h.bounces).toHaveLength(2);
+    h.entries.onCards([card], [card], []);
+    expect(h.bounces).toHaveLength(3);
+    const later = { ...build(6), finished: "2026-12-20T11:00:00Z" };
+    h.entries.onBuilds(builds(build(5), later));
+    h.entries.onComments([comment(1)], [comment(1)]);
+    expect(h.notices).toHaveLength(6);
+    expect(h.bounces).toHaveLength(3);
+  });
+
+  it("alerts for a build that failed since the first read, once", () => {
+    const h = harness();
+    h.entries.onBuilds({ state: "syncing" });
+    h.entries.onBuilds(builds(build(5)));
     // One that the first read couldn't get failed before it all the same.
-    h.alerts.onBuildsChanged(read(build(5), build(4)));
+    h.entries.onBuilds(builds(build(5), build(4)));
     expect(h.notices).toEqual([]);
     expect(h.badges.at(-1)).toBe(2);
-    expect(h.trays.at(-1)?.entries[0]).toEqual({
-      kind: "build",
-      cardId: "build:shop/Payments/5/2026-12-20T09:00:00Z",
-      label: "feature/9052-mask-logs: web failed",
-    });
-    const later = at(6, "2026-12-20T11:00:00Z");
-    h.alerts.onBuildsChanged(read(later));
+    const later = { ...build(6), finished: "2026-12-20T11:00:00Z" };
+    h.entries.onBuilds(builds(later));
     // Its cause comes later, and is no news; nor is it when a read misses it.
-    h.alerts.onBuildsChanged(read({ ...later, cause: { state: "reading" } }));
-    expect(h.notices.map((n) => [n.spec.title, n.spec.body])).toEqual([
-      ["The build on feature/9052-mask-logs failed", "web: npm test"],
-    ]);
-    h.notices[0]?.spec.onClick();
-    expect(h.jumps).toEqual(["build:shop/Payments/6/2026-12-20T11:00:00Z"]);
-    h.alerts.onBuildsChanged(read());
-    expect(h.notices[0]?.closed).toBe(true);
-    expect(h.badges.at(-1)).toBe(0);
-    h.alerts.onBuildsChanged(read(later));
+    h.entries.onBuilds(builds({ ...later, cause: { state: "reading" } }));
+    h.entries.onBuilds(builds());
+    h.entries.onBuilds(builds(later));
     expect(h.notices).toHaveLength(1);
   });
 
   it("bounces once across cards and PR comments on a 0 -> >0 transition and respects dockBounce and chime", () => {
     const h = harness({ sound: "chime", dockBounce: "until-seen" });
     const c1 = comment(1);
-    const c2 = comment(2);
+    const c2 = comment(2, { pull: 99 });
     const aItem = waiting("1", approval);
 
-    // Two comments arrive into an empty queue: one critical bounce, two silent notices + chimes.
-    h.alerts.onCommentsChanged([c1, c2], [c1, c2]);
+    // Comments on two pull requests arrive into an empty queue: one critical bounce, two silent notices + chimes.
+    h.entries.onComments([c1, c2], [c1, c2]);
     expect(h.bounces).toEqual(["critical"]);
     expect(h.chimes()).toBe(2);
     expect(h.notices[0]?.spec.silent).toBe(true);
 
     // A card arrives while comments already wait: no second bounce!
-    h.alerts.onCardOpened(aItem, true);
-    h.alerts.onQueueChanged([aItem], []);
+    h.entries.onCards([aItem], [aItem], []);
     expect(h.bounces).toEqual(["critical"]);
-    expect(h.alerts.waitingCount).toBe(3);
     expect(h.badges.at(-1)).toBe(3);
 
     // Clear both comments and card; the next card into the empty queue bounces once.
-    h.alerts.onCommentsChanged([], []);
-    h.alerts.onQueueChanged([], []);
+    h.entries.onComments([], []);
+    h.entries.onCards([], [], []);
     h.settings.dockBounce = "once";
-    h.alerts.onCardOpened(aItem, true);
-    h.alerts.onQueueChanged([aItem], []);
+    h.entries.onCards([aItem], [aItem], []);
     expect(h.bounces).toEqual(["critical", "informational"]);
 
     // Setting dockBounce to never suppresses bounces; notifications: false still chimes.
-    h.alerts.onQueueChanged([], []);
+    h.entries.onCards([], [], []);
     h.settings.dockBounce = "never";
     h.settings.notifications = false;
-    h.alerts.onCardOpened(aItem, true);
+    h.entries.onCards([aItem], [aItem], []);
     expect(h.bounces).toEqual(["critical", "informational"]);
     expect(h.chimes()).toBe(5);
     expect(h.notices).toHaveLength(4);
 
     // Unsupported notifications still chime and bounce cleanly.
+    h.entries.onCards([], [], []);
     h.settings.notifications = true;
     h.settings.dockBounce = "once";
     h.setNoticesSupported(false);
-    h.alerts.onCardOpened(aItem, true);
+    h.entries.onCards([aItem], [aItem], []);
     expect(h.bounces).toEqual(["critical", "informational", "informational"]);
   });
 
@@ -541,21 +629,21 @@ describe("Alerts unified waiting count, single bounce, chime and quiet hours", (
       [7, 59],
     ] as const) {
       h.setNow(hour, min);
-      h.alerts.onCardOpened(aItem, true);
-      h.alerts.onQueueChanged([aItem], []);
+      h.entries.onCards([], [], []);
+      h.entries.onCards([aItem], [aItem], []);
     }
     expect(h.notices).toHaveLength(0);
     expect(h.chimes()).toBe(0);
     expect(h.bounces).toEqual([]);
     expect(h.badges.at(-1)).toBe(1);
 
-    h.alerts.onQueueChanged([], []);
     for (const [hour, min] of [
       [21, 59],
       [8, 0],
     ] as const) {
       h.setNow(hour, min);
-      h.alerts.onCardOpened(aItem, true);
+      h.entries.onCards([], [], []);
+      h.entries.onCards([aItem], [aItem], []);
     }
     expect(h.notices).toHaveLength(2);
     expect(h.chimes()).toBe(2);
@@ -563,71 +651,116 @@ describe("Alerts unified waiting count, single bounce, chime and quiet hours", (
   });
 });
 
-it("stays silent about what a coordinator decided without you, and counts it nowhere", () => {
-  const h = harness({ sound: "chime" });
-  const coordinator = { id: "2", state: "running" as const };
-  h.alerts.onSettingsChanged();
-  h.alerts.onSessionsChanged([coordinator]);
-  const shows = () => [h.badges.at(-1), h.trays.at(-1), h.dockIcons.at(-1)];
-  const before = shows();
-  const decided: SessionInfo = { ...coordinator, cwd: "/code/shop-web", startedAt: 0, decided: { count: 2, at: 1 } };
-  h.alerts.onSessionsChanged([decided]);
-  expect(shows()).toEqual(before);
-  expect([h.notices, h.bounces, h.chimes()]).toEqual([[], [], 0]);
+/** Every kind of entry: a new one doesn't compile until it stands here, as one that counts or one that is quiet. */
+const KINDS: Record<Entry["card"]["kind"], { entry: Entry; counts: boolean }> = {
+  question: { entry: waiting("1", question()), counts: true },
+  approval: { entry: waiting("1", approval), counts: true },
+  trust: {
+    entry: waiting("1", {
+      ...{ id: "t1", kind: "trust", cwd: "/r" },
+      settings: { files: [], hooks: [], mcpServers: [], unreadable: [] },
+    }),
+    counts: true,
+  },
+  compact: { entry: waiting("1", { id: "c1", kind: "compact" }), counts: true },
+  proposal: { entry: waiting("1", proposal), counts: true },
+  surface: {
+    entry: waiting("1", {
+      ...{ kind: "surface", id: "sc", title: "Pick a layout", slot: "stage", asker: "Main" },
+      ...{ confidence: null, recommended: null, choices: [], multi: false, openedAt: 0 },
+    }),
+    counts: true,
+  },
+  mention: { entry: mentionEntry(mention(9052)), counts: true },
+  build: { entry: buildEntry(build(6)), counts: true },
+  push: { entry: pushEntry({ sessionId: "1", name: "Retry payments", push }), counts: true },
+  comments: {
+    entry: { card: { id: "comments:acme/repo-1/42", kind: "comments" }, since: 1, comments: [comment(1)] },
+    counts: true,
+  },
+  asked: { entry: askedEntry({ sessionId: "1", question: "Which one?", at: 1 }), counts: false },
+  decided: { entry: decidedEntry({ sessionId: "1", count: 2, at: 1 }), counts: false },
+};
+
+describe("every kind of entry", () => {
+  it.each(Object.entries(KINDS))(
+    "counts and notifies for %s, or does neither when it is quiet",
+    (_, { entry, counts }) => {
+      const h = harness({ sound: "chime" });
+      h.alerts.onEntriesChanged({ entries: [entry], news: counted([entry]), gone: [] });
+      const once = counts ? 1 : 0;
+      expect([h.badges.at(-1), h.trays.at(-1)?.count, h.trays.at(-1)?.entries.length]).toEqual([once, once, once]);
+      expect([h.notices.length, h.bounces.length, h.chimes()]).toEqual([once, once, once]);
+      expect(h.dockIcons.at(-1)).toBe(counts ? "dock-waiting.png" : "dock-idle.png");
+    },
+  );
+
+  it("lists what Claude asked in a chat while its session runs and no card of it waits or is on its way", () => {
+    let list: readonly Entry[] = [];
+    const entries = new Entries(
+      (change) => {
+        list = change.entries;
+      },
+      (id) => id,
+    );
+    const ids = () => list.map((e) => e.card.id);
+    const asks = (id: string, at: number, state: SessionInfo["state"] = "running") => ({
+      ...{ id, state, asked: { question: "Which one?", at } },
+    });
+    entries.onSessions([asks("1", 3), asks("2", 2), asks("3", 1, "stopped")]);
+    // The one that waits longest comes first.
+    expect(ids()).toEqual(["asked:2/2", "asked:1/3"]);
+    const card = waiting("2", approval);
+    entries.onCards([card], [card], []);
+    expect(ids()).toEqual(["a1", "asked:1/3"]);
+    entries.onCards([], [], [card]);
+    expect(ids()).toEqual(["asked:1/3"]);
+    entries.onCards([], [], []);
+    expect(ids()).toEqual(["asked:2/2", "asked:1/3"]);
+  });
 });
 
 describe("a push to a pull request you review", () => {
-  const review = (push?: ReviewPush) => ({ id: "2", state: "running" as const, ...(push && { push }) });
-  const push: ReviewPush = { iteration: 3, answered: 2, threads: 4 };
-
-  it("counts and alerts once, and stops when you open the session", () => {
+  it("alerts once for each push, and for none that a session is brought back with at launch", () => {
     const h = harness();
-    h.names.set("2", "Retry payments");
-    h.alerts.onSessionsChanged([review()]);
-    h.alerts.onSessionsChanged([review(push)]);
-    expect(h.badges.at(-1)).toBe(1);
-    expect(h.dockIcons.at(-1)).toBe("dock-waiting.png");
-    expect(h.trays.at(-1)).toEqual({
-      count: 1,
-      entries: [{ kind: "push", sessionId: "2", label: "Retry payments: push 3 answers 2 of 4 threads" }],
-    });
-    expect(h.bounces).toEqual(["informational"]);
-    expect(h.notices.map((n) => n.spec.title)).toEqual(["Push 3 to Retry payments"]);
-
-    // The same push again is no news; a card beside it doesn't bounce a second time.
-    h.alerts.onSessionsChanged([review(push)]);
-    expect(h.notices).toHaveLength(1);
-    h.alerts.onCardOpened(waiting("1", approval), true);
-    expect(h.bounces).toHaveLength(1);
-
-    h.notices[0]?.spec.onClick();
-    expect(h.jumps).toEqual(["2"]);
-
-    h.alerts.onSessionsChanged([review({ ...push, iteration: 4 })]);
-    expect(h.notices[0]?.closed).toBe(true);
-    expect(h.notices.at(-1)?.spec.title).toBe("Push 4 to Retry payments");
-
-    h.alerts.onSessionsChanged([review()]);
-    expect(h.notices.at(-1)?.closed).toBe(true);
-    expect(h.badges.at(-1)).toBe(0);
-    expect(h.trays.at(-1)).toEqual({ count: 0, entries: [] });
-  });
-
-  it("bounces the Dock once for pushes to two reviews at the same time", () => {
-    const h = harness();
-    const both = (news?: ReviewPush) => [review(news), { ...review(news), id: "3" }];
-    h.alerts.onSessionsChanged(both());
-    h.alerts.onSessionsChanged(both(push));
-    expect(h.notices).toHaveLength(2);
-    expect(h.bounces).toEqual(["informational"]);
-  });
-
-  it("counts one brought back at launch without alerting for it again", () => {
-    const h = harness();
-    h.alerts.onSessionsChanged([review(push)]);
-    expect(h.badges.at(-1)).toBe(1);
+    h.entries.onSessions([{ id: "1", state: "running", push }]);
+    expect([h.badges.at(-1), h.notices, h.bounces]).toEqual([1, [], []]);
+    h.entries.onSessions([{ id: "1", state: "running", push }]);
     expect(h.notices).toEqual([]);
-    expect(h.bounces).toEqual([]);
+    h.entries.onSessions([{ id: "1", state: "running", push: { ...push, iteration: 4 } }]);
+    h.entries.onSessions([{ id: "1", state: "running", push: { ...push, iteration: 5 } }]);
+    expect(h.notices.map((n) => [n.spec.title, n.closed])).toEqual([
+      ["Push 4 to Session 1", true],
+      ["Push 5 to Session 1", false],
+    ]);
+  });
+
+  it("sends the list on for a new push or a new name, and not for each change in a session", () => {
+    const changed = vi.fn();
+    let name = "Retry payments";
+    const entries = new Entries(changed, () => name);
+    entries.onSessions([{ id: "1", state: "running", push }]);
+    entries.onSessions([{ id: "1", state: "running", push: { ...push } }]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    name = "Declined cards";
+    entries.onSessions([{ id: "1", state: "running", push }]);
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it("bounces the Dock once for pushes to two reviews at the same time, and not again for a card beside them", () => {
+    const h = harness();
+    h.entries.onSessions([
+      { id: "1", state: "running" },
+      { id: "2", state: "running" },
+    ]);
+    h.entries.onSessions([
+      { id: "1", state: "running", push },
+      { id: "2", state: "running", push },
+    ]);
+    expect(h.notices).toHaveLength(2);
+    h.entries.onCards([waiting("1", approval)], [waiting("1", approval)], []);
+    expect(h.notices).toHaveLength(3);
+    expect(h.bounces).toEqual(["informational"]);
   });
 });
 
@@ -648,11 +781,11 @@ describe("Alerts Dock state machine and Status ring entries", () => {
     expect(h.dockIcons).toEqual(["dock-idle.png", "dock-working.png", "dock-done.png"]);
 
     // Waiting beats done unseen and working.
-    h.alerts.onCommentsChanged([comment(1)], []);
+    h.entries.onComments([comment(1)], []);
     expect(h.dockIcons.at(-1)).toBe("dock-waiting.png");
 
     // Once comments clear, done unseen returns; focusing any window clears done unseen back to working.
-    h.alerts.onCommentsChanged([], []);
+    h.entries.onComments([], []);
     expect(h.dockIcons.at(-1)).toBe("dock-done.png");
     h.alerts.onAnyWindowFocused();
     expect(h.dockIcons.at(-1)).toBe("dock-working.png");
@@ -687,9 +820,11 @@ describe("Alerts Dock state machine and Status ring entries", () => {
     const h = harness();
     expect(h.alerts.busySessions).toBe(0);
     h.alerts.onTurn("1", true);
-    h.alerts.onQueueChanged([waiting("1", approval), waiting("2", approval)], []);
+    h.entries.onCards([waiting("1", approval), waiting("2", approval)], [], []);
     expect(h.alerts.busySessions).toBe(2);
-    h.alerts.onQueueChanged([], []);
+    // A mention or a failed build is no session's work: quitting stops nothing for it.
+    h.entries.onDiscussions(discussions(mention(9052)), []);
+    h.entries.onCards([], [], []);
     h.alerts.onTurn("1", false);
     expect(h.alerts.busySessions).toBe(0);
   });
@@ -732,43 +867,30 @@ describe("Alerts Dock state machine and Status ring entries", () => {
       cwd: "/r",
       settings: { files: [], hooks: [], mcpServers: [], unreadable: [] },
     };
-    const screen: Ask = { kind: "screen", id: "sc", file: "pick.html", asker: "Main", confidence: null, openedAt: 0 };
+    const surface: Ask = {
+      ...{ kind: "surface", id: "sc", title: "Pick a layout", slot: "stage", asker: "Main" },
+      ...{ confidence: null, recommended: null, choices: [], multi: false, openedAt: 0 },
+    };
 
-    h.alerts.onCommentsChanged([comment(1)], []);
-    h.alerts.onQueueChanged(
-      [waiting("1", multi), waiting("2", question()), waiting("1", trust), waiting("2", screen)],
+    h.entries.onComments([comment(1)], []);
+    h.entries.onCards(
+      [waiting("1", multi), waiting("2", question()), waiting("1", trust), waiting("2", surface)],
+      [],
       [],
     );
 
+    const card = (sessionId: string, ...answers: string[]) => ({ card: { sessionId, answers } });
     expect(h.trays.at(-1)).toEqual({
       count: 5,
       entries: [
-        {
-          kind: "card",
-          sessionId: "1",
-          cardId: "a1",
-          label: "Dark mode switch: Bash: npm test && rm -rf build",
-          answers: ["Allow", "Deny"],
-        },
-        {
-          kind: "card",
-          sessionId: "2",
-          cardId: "q1",
-          label: "dotfiles: Which layout?",
-          answers: ["Rail left", "Rail right"],
-        },
-        { kind: "card", sessionId: "1", cardId: "t1", label: "Dark mode switch: Trust this folder?", answers: [] },
-        { kind: "card", sessionId: "2", cardId: "sc", label: "dotfiles: pick.html", answers: [] },
-        { kind: "comment", label: "!42 · Mina: Comment 1" },
+        { id: "a1", label: "Dark mode switch · Bash: npm test && rm -rf build", ...card("1", "Allow", "Deny") },
+        { id: "q1", label: "dotfiles · Which layout?", ...card("2", "Rail left", "Rail right") },
+        { id: "t1", label: "Dark mode switch · Trust this folder?", ...card("1") },
+        { id: "sc", label: "dotfiles · Pick a layout", ...card("2") },
+        { id: "comments:acme/repo-1/42", label: "!42 alerts.ts:12 · Mina: Comment 1" },
       ],
     });
-
-    // When only PR comments wait, the tray still lists them so the menu never says "Nothing needs you" under a count.
-    h.alerts.onQueueChanged([], []);
-    expect(h.trays.at(-1)).toEqual({
-      count: 1,
-      entries: [{ kind: "comment", label: "!42 · Mina: Comment 1" }],
-    });
+    h.entries.onCards([], [], []);
 
     // Turning dockBadge off zeroes the badge while keeping tray count intact.
     h.settings.dockBadge = false;

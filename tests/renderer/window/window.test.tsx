@@ -2040,7 +2040,7 @@ describe("a row from main's process state", () => {
   it("works while Claude reads a push, then needs you until you open it, whatever the session does", () => {
     const running = { state: "running" as const };
     expect(rowStatus({ ...running, readingPush: true }, idle)).toEqual({ ring: "working", status: "Working" });
-    const push = { iteration: 3, answered: 2, threads: 4 };
+    const push = { iteration: 3, answered: 2, threads: 4, by: null, at: null };
     const says = (words: string) => ({ ring: "waiting", status: `Needs you · ${words}` });
     expect(rowStatus({ ...running, push }, { ...idle, busy: true })).toEqual(says("push 3 answers 2 of 4 threads"));
     expect(rowStatus({ state: "stopped", push }, idle)).toEqual(says("push 3 answers 2 of 4 threads"));

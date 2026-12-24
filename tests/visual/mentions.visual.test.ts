@@ -4,7 +4,7 @@ import axe from "axe-core";
 import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
 import { failedBuild } from "./devops-data.js";
 import { discussions, THREADS, work } from "./thread-data.js";
 
@@ -49,17 +49,20 @@ it.each([
       ...{ colorScheme, reducedMotion: "reduce", viewport: { width: 1440, height: 900 } },
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
     });
-    await window.addInitScript(installBridge, {
-      past: [],
-      decisions: "[]",
-      sessions: [],
-      waiting: [],
-      inbox: { state: "signed-out" },
-      work,
-      discussions: discussions(MENTIONS),
-      builds,
-      diffs: [],
-    } satisfies BridgeData);
+    await window.addInitScript(
+      installBridge,
+      withEntries({
+        past: [],
+        decisions: "[]",
+        sessions: [],
+        waiting: [],
+        inbox: { state: "signed-out" },
+        work,
+        discussions: discussions(MENTIONS),
+        builds,
+        diffs: [],
+      }),
+    );
     await window.goto(url);
     await windowReady(window);
     await window.keyboard.press("Meta+0");
@@ -102,21 +105,24 @@ describe("Fix in a session", () => {
   const session = { id: "fix", cwd, state: "running" as const, startedAt: now };
   const open = async (starts?: BridgeData["starts"], before = "") => {
     const window = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
-    await window.addInitScript(installBridge, {
-      ...{ past: [], decisions: "[]", sessions: [], waiting: [], diffs: [], inbox: { state: "signed-out" } },
-      ...{ work, discussions: discussions([]), builds },
-      ...(starts && {
-        starts,
-        said: {
-          [starts.id]: [
-            {
-              ...{ type: "hello", auth: "subscription", threadId: "fix", messages: [] },
-              context: { cwd, forkOf: null, sessionId: null },
-            },
-          ],
-        },
+    await window.addInitScript(
+      installBridge,
+      withEntries({
+        ...{ past: [], decisions: "[]", sessions: [], waiting: [], diffs: [], inbox: { state: "signed-out" } },
+        ...{ work, discussions: discussions([]), builds },
+        ...(starts && {
+          starts,
+          said: {
+            [starts.id]: [
+              {
+                ...{ type: "hello", auth: "subscription", threadId: "fix", messages: [] },
+                context: { cwd, forkOf: null, sessionId: null },
+              },
+            ],
+          },
+        }),
       }),
-    } satisfies BridgeData);
+    );
     await window.goto(url);
     await windowReady(window);
     await window.evaluate(before);

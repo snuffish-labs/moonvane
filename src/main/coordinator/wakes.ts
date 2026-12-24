@@ -47,7 +47,7 @@ type WakesDeps = {
   sessions: () => Pick<Sessions, "list" | "say" | "working" | "claudeSession" | "linkOf" | "wasCut"> | null;
   /** The name the window shows a session under. */
   nameOf: (id: string) => string;
-  /** Whether a card or screen in the session waits for the user. */
+  /** Whether a card or surface in the session waits for the user. */
   cardWaits: (id: string) => boolean;
   /** The messages of a Claude Code session, as stored on disk. */
   conversation: (claudeSession: string) => Promise<UIMessage[]>;
@@ -117,7 +117,7 @@ type Seen = {
   worked: boolean;
   /** Claude said in this turn that the work is finished. */
   done: boolean;
-  /** The cards and screens told of that are still open. */
+  /** The cards and surfaces told of that are still open. */
   open: Set<string>;
 };
 
@@ -127,7 +127,6 @@ const KINDS: Record<Ask["kind"], string> = {
   trust: "a folder trust card",
   compact: "a card",
   proposal: "a proposal",
-  screen: A_SCREEN,
   surface: A_SCREEN,
 };
 
@@ -139,7 +138,6 @@ const quote = (text: string) => `“${cut(oneLine(text), QUOTED).replace(/[“�
 
 function askOf(msg: HostMsg): Ask | null {
   if (msg.type === "card") return msg.card;
-  if (msg.type === "screen") return { ...msg.screen, kind: "screen" };
   return msg.type === "surface" ? { ...msg.surface, kind: "surface" } : null;
 }
 
@@ -180,7 +178,7 @@ function reportWords({ done, left, learned }: Report): string {
   return `done ${said(done)}; left ${said(left)}; learned ${said(learned)}`;
 }
 
-type Closed = Extract<HostMsg, { type: "card-closed" | "screen-closed" | "surface-closed" }>;
+type Closed = Extract<HostMsg, { type: "card-closed" | "surface-closed" }>;
 
 /** The user's answer to what closed; null when it left without one. */
 function answerIn(msg: Closed): string | null {
@@ -188,8 +186,7 @@ function answerIn(msg: Closed): string | null {
   if (!outcome || "cancelled" in outcome) return null;
   if ("answer" in outcome) return answerWords(outcome.answer);
   if (outcome.status !== "sent") return null;
-  const picks = "choices" in outcome ? outcome.choices : outcome.picks;
-  return quote(picks.join(", ") || ("action" in outcome && outcome.action) || "sent");
+  return quote(outcome.picks.join(", ") || outcome.action || "sent");
 }
 
 /**
@@ -709,7 +706,7 @@ export class Wakes {
       const put = `${PUT_UP} ${KINDS[ask.kind]}`;
       this.#note(session, by, put, `${put} for the person: ${askWords(ask)}`);
     }
-    if (msg.type !== "card-closed" && msg.type !== "screen-closed" && msg.type !== "surface-closed") return;
+    if (msg.type !== "card-closed" && msg.type !== "surface-closed") return;
     seen.open.delete(msg.id);
     const answer = answerIn(msg);
     if (answer !== null) this.#note(session, by, "got your answer", `${GOT_ANSWER}: ${answer}`);

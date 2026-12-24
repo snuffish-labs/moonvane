@@ -32,13 +32,14 @@ import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import type { SessionPreview } from "@moonvane/core/protocol";
 import type { Page } from "playwright-core";
+import { Entries } from "../../src/main/needs-you/entries.js";
 import type { WrittenHandoff } from "../../src/main/plans/handoffs.js";
 import type { PhaseDone } from "../../src/main/plans/phase-checks.js";
 import type { OpenPlan, PastPlan, PlanView } from "../../src/main/plans/plans.js";
 import type { ItemFollow } from "../../src/main/pulls/follows.js";
 import type { SessionFolder, WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
-import type { PastAsk, Waiting } from "../../src/shared/cards.js";
+import { cardsOf, type Entry, type PastAsk } from "../../src/shared/cards.js";
 import type { DecidedBy } from "../../src/shared/decided.js";
 import type { MoonVaneBridge, PastSession } from "../../src/shared/ipc.js";
 import type { Landing } from "../../src/shared/landing.js";
@@ -59,7 +60,8 @@ export type BridgeData = {
   sessions: SessionInfo[];
   /** The limits coordinators' sessions are held to; as at the first launch when left out. */
   limits?: Limits;
-  waiting: Waiting[];
+  /** All that waits on you, as main sends it; `withEntries` puts the rest of the data that waits in it. */
+  waiting: Entry[];
   inbox: Inbox;
   /** Your open work items; signed out when left out. */
   work?: Work;
@@ -177,6 +179,20 @@ export type BridgeData = {
   feedbackShot?: string;
 };
 
+/** `data` with all in it that waits on you as main sends it: put in one list by main's own `Entries`. */
+export function withEntries(data: BridgeData): BridgeData {
+  const entries = new Entries(
+    () => {},
+    (id) => data.sessions.find((s) => s.id === id)?.title ?? id,
+  );
+  entries.onCards(cardsOf(data.waiting), [], []);
+  entries.onDiscussions(data.discussions ?? { state: "signed-out" }, []);
+  entries.onBuilds(data.builds ?? { state: "signed-out" });
+  entries.onSessions(data.sessions);
+  entries.onComments(data.comments ?? [], []);
+  return { ...data, waiting: [...entries.list] };
+}
+
 /** Waits until the window, opened with `installBridge`, has its fonts and hears keys: one pressed before that is lost. */
 export async function windowReady(page: Page): Promise<void> {
   await page.evaluate("document.fonts.ready");
@@ -214,6 +230,7 @@ export function installBridge(data: BridgeData): void {
   let pushSessions: (list: SessionInfo[]) => void = () => {};
   let pushLooks: (looks: Settings["sprintLooks"]) => void = () => {};
   let pushDiscussions: (discussions: Discussions) => void = () => {};
+  let pushQueue: (waiting: Entry[]) => void = () => {};
   const ownRows = (): Workspace[] =>
     sessions.map((s) => ({
       id: `w${s.id}`,
@@ -337,7 +354,8 @@ export function installBridge(data: BridgeData): void {
     claudeDefaultModel: async () => "Opus 5.5 · high",
     needsYou: {
       onQueue: (fn) => {
-        fn(waiting, []);
+        pushQueue = (now) => fn(now, []);
+        pushQueue(waiting);
         return () => {};
       },
       answer: async () => false,
@@ -349,7 +367,6 @@ export function installBridge(data: BridgeData): void {
       },
       onChime: off,
       open: async () => {},
-      next: async () => null,
       onEarlier: (fn) => {
         fn(data.earlier ?? []);
         return () => {};
@@ -531,6 +548,7 @@ export function installBridge(data: BridgeData): void {
         if (all?.state !== "synced") return refused();
         const mention = aside ? "aside" : "new";
         pushDiscussions({ ...all, items: all.items.map((d) => (d.id === id ? { ...d, mention } : d)) });
+        pushQueue(waiting.filter((e) => !(aside && "mention" in e && e.mention.id === id)));
       },
     },
     items: {

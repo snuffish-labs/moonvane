@@ -21,7 +21,7 @@ import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { PastAsk, Waiting } from "../../src/shared/cards.js";
 import type { PastDecision, PastSession } from "../../src/shared/ipc.js";
 import { details } from "../renderer/devops/work-item-details.js";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
 import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
 import { clockAt, decidedInTurn, queuedSessions, windowFull } from "./coordinator-data.js";
 import { cursorOn } from "./diff-page.js";
@@ -1447,27 +1447,30 @@ describe("the session of your own pull request", () => {
         threadId: session,
         messages: [],
       });
-      await page.addInitScript(installBridge, {
-        past: [],
-        sessions: [
-          { ...base, id: "1", cwd: "/Users/me/Projects/shop" },
-          { ...base, id: "2", own: about },
-          { ...base, id: "3", own: over, ended: "completed", unpushed: { commits: 2, files: 0 } },
-        ],
-        own: { ...base, id: "2", own: about },
-        waiting: [],
-        inbox: { state: "synced", at: new Date(now).toISOString(), pulls: [yours], failures: [], error: null },
-        comments: [
-          {
-            ...{ organization, repositoryId, pull: id, title, thread: 2, comment: 1, author: "Jonas B." },
-            ...{ text: "Could support roles see this?", path: "src/admin/AdminTable.tsx", line: 12 },
-            published: new Date(now).toISOString(),
-          },
-        ],
-        diffs: [],
-        threads: [thread(1, 48, "Amount gets clipped at 1280px."), thread(2, 12, "Could support roles see this?")],
-        said: { "1": [hello("1")], "2": [hello("2")], "3": [hello("3")] },
-      } satisfies BridgeData);
+      await page.addInitScript(
+        installBridge,
+        withEntries({
+          past: [],
+          sessions: [
+            { ...base, id: "1", cwd: "/Users/me/Projects/shop" },
+            { ...base, id: "2", own: about },
+            { ...base, id: "3", own: over, ended: "completed", unpushed: { commits: 2, files: 0 } },
+          ],
+          own: { ...base, id: "2", own: about },
+          waiting: [],
+          inbox: { state: "synced", at: new Date(now).toISOString(), pulls: [yours], failures: [], error: null },
+          comments: [
+            {
+              ...{ organization, repositoryId, pull: id, title, thread: 2, comment: 1, author: "Jonas B." },
+              ...{ text: "Could support roles see this?", path: "src/admin/AdminTable.tsx", line: 12 },
+              published: new Date(now).toISOString(),
+            },
+          ],
+          diffs: [],
+          threads: [thread(1, 48, "Amount gets clipped at 1280px."), thread(2, 12, "Could support roles see this?")],
+          said: { "1": [hello("1")], "2": [hello("2")], "3": [hello("3")] },
+        }),
+      );
       await page.goto(url);
       const row = (name: string) => page.locator(".kd-sidebar .kd-session", { hasText: name });
       await row("!1507").getByText("Needs you · 1 new comment").waitFor();
@@ -1581,7 +1584,7 @@ describe("a review session", () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, userAgent: MAC });
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
-    await page.addInitScript(installBridge, { ...data, ...over });
+    await page.addInitScript(installBridge, withEntries({ ...data, ...over }));
     await page.goto(url);
     return { page, errors };
   };
@@ -1841,7 +1844,10 @@ describe("a review session", () => {
   );
 
   it.each(["dark", "light"] as const)("says in its row that a push needs you, until you open it (%s)", async (mode) => {
-    const review = { ...(data.review as SessionInfo), push: { iteration: 3, answered: 2, threads: 4 } };
+    const review = {
+      ...(data.review as SessionInfo),
+      push: { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: new Date(now - 12 * 60_000).toISOString() },
+    };
     const { page, errors } = await open({ sessions: [ordinary, review] });
     await page.emulateMedia({ colorScheme: mode });
     await row(page).getByText("Needs you · push 3 answers 2 of 4 threads").waitFor();
@@ -1852,42 +1858,31 @@ describe("a review session", () => {
       .getByRole("button", { name: /^Needs you/ })
       .first()
       .click();
-    const listed = page.getByRole("region", { name: "Your reviews" }).getByRole("button");
-    await listed.waitFor();
+    const card = page.getByRole("region", { name: "Your reviews" });
+    await card.getByText("Pushed by Anna L.").waitFor();
     await page.screenshot({ path: resolve(shots, `review-push-needs-you-${theme}.png`) });
     expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
-    await listed.click();
+    await page.keyboard.press("Enter");
     await page.waitForFunction(() => (window as unknown as { seen: string[] }).seen.includes("2"));
     await page.close();
     expect(errors).toEqual([]);
   });
 
-  it("opens the review a push's notification names, and leaves one already shown where it is", async () => {
-    const review = { ...(data.review as SessionInfo), push: { iteration: 3, answered: 2, threads: 4 } };
-    const approval: Waiting = {
-      sessionId: "1",
-      since: now,
-      card: { id: "a1", kind: "approval", tool: "Bash", detail: "npm test", rule: null },
+  it("leaves a review where it is when its own push brings you back to the window", async () => {
+    const review = {
+      ...(data.review as SessionInfo),
+      push: { iteration: 3, answered: 2, threads: 4, by: "Anna L.", at: null },
     };
-    const { page, errors } = await open({ sessions: [ordinary, review], waiting: [approval] });
-    const jump = (id: string | null) =>
-      page.evaluate((to) => (window as unknown as { jump: (id: string | null) => void }).jump(to), id);
-    const shown = page.getByRole("region", { name: "Review !1482", exact: true });
-    await page.waitForFunction("window.jump");
-    // A card waits too, and the push still opens its own review.
-    await jump("2");
-    await shown.waitFor();
-    await page.close();
     // The bridge keeps the push waiting, as main does until it hears that the review was seen.
-    const alone = await open({ sessions: [ordinary, review] });
-    await row(alone.page).click();
-    const review2 = alone.page.getByRole("region", { name: "Review !1482", exact: true });
-    await review2.waitFor();
-    await alone.page.evaluate(() => (window as unknown as { jump: (id: string | null) => void }).jump(null));
-    await drawn(alone.page);
-    expect(await review2.isVisible()).toBe(true);
-    await alone.page.close();
-    expect([...errors, ...alone.errors]).toEqual([]);
+    const { page, errors } = await open({ sessions: [ordinary, review] });
+    await row(page).click();
+    const shown = page.getByRole("region", { name: "Review !1482", exact: true });
+    await shown.waitFor();
+    await page.evaluate(() => (window as unknown as { jump: (id: string | null) => void }).jump(null));
+    await drawn(page);
+    expect(await shown.isVisible()).toBe(true);
+    await page.close();
+    expect(errors).toEqual([]);
   });
 
   it.each(["dark", "light"] as const)(
@@ -2757,7 +2752,7 @@ describe("Look at what a coordinator decided (CO6)", () => {
     });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.addInitScript(installBridge, decidedInTurn(turn));
+    await page.addInitScript(installBridge, withEntries(decidedInTurn(turn)));
     await page.goto(url);
     await windowReady(page);
     const log = page.locator(".kd-chat:visible");

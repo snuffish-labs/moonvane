@@ -1,7 +1,6 @@
 // The menu-bar answer panel's page (plan M2, N3b2): a third entry of MoonVane's renderer build, served as
 // app://kladler/panel.html.
 
-import type { Discussion, ExplainedBuild, NewComment } from "@moonvane/azure-devops/protocol";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../ui/fonts.js";
@@ -12,40 +11,19 @@ import "../chat/proposal.css";
 import "./panel-page.css";
 import "./panel.css";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
-import { newMentions, type Waiting, waitingBuilds } from "../../shared/cards.js";
+import { counted, type Entry } from "../../shared/cards.js";
 import { bridge } from "../bridge.js";
+
 import { ErrorBoundary } from "../ErrorBoundary.js";
-import { nameOf, shortPath, waitingPushes } from "../window/sessions.js";
+import { nameOf, shortPath } from "../window/sessions.js";
+
 import { Panel } from "./Panel.js";
 
 function App() {
-  const [waiting, setWaiting] = useState<readonly Waiting[]>([]);
-  const [comments, setComments] = useState<readonly NewComment[]>([]);
-  const [mentions, setMentions] = useState<readonly Discussion[]>([]);
-  const [builds, setBuilds] = useState<readonly ExplainedBuild[]>([]);
+  const [queue, setQueue] = useState<readonly Entry[]>([]);
   const [sessions, setSessions] = useState<readonly SessionInfo[]>([]);
   const [problem, setProblem] = useState("");
-  useEffect(() => bridge().needsYou.onQueue(setWaiting), []);
-  useEffect(
-    () => bridge().pulls.onComments(setComments, (err) => setProblem(`Couldn't read PR comments: ${err.message}`)),
-    [],
-  );
-  useEffect(
-    () =>
-      bridge().discussions.onChange(
-        (read) => setMentions(newMentions(read)),
-        (err) => setProblem(`Couldn't read your mentions: ${err.message}`),
-      ),
-    [],
-  );
-  useEffect(
-    () =>
-      bridge().builds.onChange(
-        (read) => setBuilds(waitingBuilds(read)),
-        (err) => setProblem(`Couldn't read your failed builds: ${err.message}`),
-      ),
-    [],
-  );
+  useEffect(() => bridge().needsYou.onQueue(setQueue), []);
   useEffect(() => bridge().sessions(setSessions), []);
   const sessionOf = (id: string) => {
     const info = sessions.find((s) => s.id === id);
@@ -53,11 +31,7 @@ function App() {
   };
   return (
     <Panel
-      waiting={waiting}
-      pushes={waitingPushes(sessions)}
-      mentions={mentions}
-      builds={builds}
-      comments={comments}
+      waiting={counted(queue)}
       sessionOf={sessionOf}
       // The window isn't there to undo in, so the answer leaves now, as a notification's does.
       answer={(item, answer) =>

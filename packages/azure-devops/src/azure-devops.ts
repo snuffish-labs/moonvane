@@ -1592,22 +1592,24 @@ export class AzureDevOps {
     const { pull, auth, person } = await this.signed(key);
     const { id, head } = pull;
     if (!head) return null;
-    const range = since === null ? null : await pushesSince(pull, since, head, auth, this.deps.fetch);
-    if (since !== null && !range) return null;
+    const pushed = since === null ? null : await pushesSince(pull, since, head, auth, this.deps.fetch);
+    if (since !== null && !pushed) return null;
     await checkoutPull(this.clones, pull, auth);
-    if (!range) return { head, text: reopenedContext(id), push: null };
+    if (!pushed) return { head, text: reopenedContext(id), push: null };
+    const { range, by, at } = pushed;
     const iteration = range.to;
     try {
       const { read, threads } = await this.pushRead(key, range);
       if (person.isOver) return null;
       const answered = read.threads.filter((t) => t.answered === "yes").length;
       const text = pushContext(id, iteration, read, threads);
-      return { head, text, push: { iteration, answered, threads: read.threads.length } };
+      return { head, text, push: { iteration, answered, threads: read.threads.length, by, at } };
     } catch (err) {
       // Another push came meanwhile, maybe before a sync said so: the next read is of both.
       if (person.isOver || err instanceof BranchMoved) return null;
       const why = this.deps.log.error(`Claude's read of push ${iteration} to pull request ${id}`, err);
-      return { head, text: unreadPushContext(id, iteration, why), push: { iteration, answered: null, threads: 0 } };
+      const text = unreadPushContext(id, iteration, why);
+      return { head, text, push: { iteration, answered: null, threads: 0, by, at } };
     }
   }
 

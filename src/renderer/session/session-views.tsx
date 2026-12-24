@@ -1,7 +1,7 @@
 import type { Card, ImageInput, UsageInfo } from "@moonvane/core/protocol";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
 import type { SessionInfo } from "../../main/sessions/sessions.js";
-import { asksYou, type Waiting } from "../../shared/cards.js";
+import { asksYou, cardsOf, type Waiting } from "../../shared/cards.js";
 import type { Limits } from "../../shared/limits.js";
 import { bridge } from "../bridge.js";
 import type { ChatColumnProps, WatchWaits } from "../chat/ChatColumn.js";
@@ -485,10 +485,13 @@ export class SessionViews {
     const watchWaits: WatchWaits = (fn) =>
       bridge().needsYou.onQueue((waiting, sending) => {
         const own = (cards: readonly Waiting[]) => cards.filter((w) => w.sessionId === id);
-        fn(new Map(own(waiting).map((w) => [w.card.id, w.since])), new Set(own(sending).map((w) => w.card.id)));
+        fn(
+          new Map(own(cardsOf(waiting)).map((w) => [w.card.id, w.since])),
+          new Set(own(sending).map((w) => w.card.id)),
+        );
       });
     const watchQueue = (fn: (waiting: readonly Waiting[]) => void) =>
-      bridge().needsYou.onQueue((waiting) => fn(waiting));
+      bridge().needsYou.onQueue((waiting) => fn(cardsOf(waiting)));
     const decided: Decisions = {
       watch: (fn, onError) => bridge().decided(fn, onError),
       takeBack: (decision) => bridge().takeBack(decision),

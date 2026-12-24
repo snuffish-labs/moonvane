@@ -114,6 +114,33 @@
 .kd-needs-why {
   margin: 0;
 }
+/* Board NY-comments: the new comments on one pull request, each on a line with where it is and who wrote it. */
+.kd-needs-comments {
+  display: grid;
+  grid-template-columns: fit-content(28%) fit-content(18%) minmax(0, 1fr);
+  column-gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.kd-needs-comments > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  padding-block: calc(var(--space-1) + var(--space-half));
+  border-top: var(--rule) solid var(--line);
+  font: var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-needs-comment-place {
+  color: var(--fg-2);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+}
+.kd-needs-comment-author {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
 .kd-needs-row {
   display: flex;
   align-items: center;
@@ -150,6 +177,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* A long name or title leaves the entry's own words half the row, and is cut before how long it has waited. */
+.kd-needs-row-about {
+  display: flex;
+  max-width: 50%;
+  white-space: pre;
+}
+.kd-needs-row-about > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .kd-needs-sent {
   cursor: default;
@@ -194,7 +231,7 @@
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
 
-/* Pushes to your reviews, and your own pull requests' new comments (plan M6, YP8): rows below the cards, outside the queue's count. */
+/* Pushes to your reviews, and your own pull requests' new comments (plan M6, YP8), below the cards. */
 .kd-needs-pulls {
   display: flex;
   flex-direction: column;

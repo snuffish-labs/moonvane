@@ -4,7 +4,7 @@ import type { Discussion, Discussions, Work, WorkItemDetails, WorkItemRow } from
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
 import { pullList } from "./pull-list-data.js";
 
 /**
@@ -148,7 +148,7 @@ it.each([
   });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.addInitScript(installBridge, data);
+  await page.addInitScript(installBridge, withEntries(data));
   await page.goto(url);
   await windowReady(page);
   await view.open(page);

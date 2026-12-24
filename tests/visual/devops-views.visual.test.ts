@@ -4,7 +4,7 @@ import axe from "axe-core";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
 import {
   failedBuild,
   foundWork,
@@ -141,7 +141,7 @@ describe.each([
       });
       window.setDefaultTimeout(10_000);
       window.on("pageerror", (e) => wrong.push(e.message));
-      await window.addInitScript(installBridge, data);
+      await window.addInitScript(installBridge, withEntries(data));
       await window.goto(url);
       await windowReady(window);
       await window.keyboard.press("Meta+Shift+d");

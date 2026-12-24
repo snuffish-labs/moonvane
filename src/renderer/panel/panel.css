@@ -28,19 +28,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.kd-panel-comments {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.kd-panel-caps {
-  margin: 0;
-  color: var(--fg-2);
-  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-}
-.kd-panel-comment {
+.kd-panel-entry {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -53,18 +41,18 @@
   text-align: left;
   cursor: pointer;
 }
-.kd-panel-comment:hover {
+.kd-panel-entry:hover {
   background: var(--surface-high);
 }
-.kd-panel-comment:focus-visible {
+.kd-panel-entry:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
-.kd-panel-comment-meta {
+.kd-panel-entry-about {
   color: var(--fg-2);
   font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-.kd-panel-comment-text {
+.kd-panel-entry-text {
   color: var(--fg);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);

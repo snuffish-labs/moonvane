@@ -5,7 +5,7 @@ import { type Browser, chromium } from "playwright-core";
 import { preview } from "vite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { details } from "../renderer/devops/work-item-details.js";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
 import { DRAFT, discussions, SUMMARY, THREADS, work } from "./thread-data.js";
 
 /**
@@ -62,7 +62,7 @@ it.each([
         userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
       });
       window.on("pageerror", (e) => wrong.push(e.message));
-      await window.addInitScript(installBridge, data);
+      await window.addInitScript(installBridge, withEntries(data));
       await window.goto(url);
       await windowReady(window);
       await window.keyboard.press("Meta+Shift+d");
@@ -95,16 +95,19 @@ it.each([
 
 it("shows the end of a long discussion, and pages through it with the focus in the list", async () => {
   const window = await browser.newPage({ viewport: { width: 1440, height: 560 } });
-  await window.addInitScript(installBridge, {
-    past: [],
-    decisions: "[]",
-    sessions: [],
-    waiting: [],
-    inbox: { state: "signed-out" },
-    work,
-    discussions: discussions(THREADS),
-    diffs: [],
-  } satisfies BridgeData);
+  await window.addInitScript(
+    installBridge,
+    withEntries({
+      past: [],
+      decisions: "[]",
+      sessions: [],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      work,
+      discussions: discussions(THREADS),
+      diffs: [],
+    }),
+  );
   await window.goto(url);
   await windowReady(window);
   await window.keyboard.press("Control+Shift+d");
@@ -135,19 +138,22 @@ it("shows a reply to the discussion that waits", async () => {
   const items = Object.fromEntries(THREADS.map(({ id, title, comments }) => [id, details(id, { title, comments })]));
   for (const colorScheme of ["dark", "light"] as const) {
     const window = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme });
-    await window.addInitScript(installBridge, {
-      past: [],
-      decisions: "[]",
-      sessions: [],
-      waiting: [],
-      inbox: { state: "signed-out" },
-      work,
-      discussions: discussions(THREADS),
-      items,
-      drafts: { 9012: DRAFT },
-      summaries: { 9040: SUMMARY },
-      diffs: [],
-    } satisfies BridgeData);
+    await window.addInitScript(
+      installBridge,
+      withEntries({
+        past: [],
+        decisions: "[]",
+        sessions: [],
+        waiting: [],
+        inbox: { state: "signed-out" },
+        work,
+        discussions: discussions(THREADS),
+        items,
+        drafts: { 9012: DRAFT },
+        summaries: { 9040: SUMMARY },
+        diffs: [],
+      }),
+    );
     await window.goto(url);
     await windowReady(window);
     await window.keyboard.press("Control+Shift+d");
@@ -177,16 +183,19 @@ it("shows a reply to the discussion that waits", async () => {
 
 it("keeps the focus on the last discussion that waits as X moves it among the quiet ones", async () => {
   const window = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await window.addInitScript(installBridge, {
-    past: [],
-    decisions: "[]",
-    sessions: [],
-    waiting: [],
-    inbox: { state: "signed-out" },
-    work,
-    discussions: discussions(THREADS.slice(2)),
-    diffs: [],
-  } satisfies BridgeData);
+  await window.addInitScript(
+    installBridge,
+    withEntries({
+      past: [],
+      decisions: "[]",
+      sessions: [],
+      waiting: [],
+      inbox: { state: "signed-out" },
+      work,
+      discussions: discussions(THREADS.slice(2)),
+      diffs: [],
+    }),
+  );
   await window.goto(url);
   await windowReady(window);
   await window.keyboard.press("Control+Shift+d");

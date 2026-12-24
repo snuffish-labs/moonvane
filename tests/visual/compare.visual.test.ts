@@ -15,7 +15,7 @@ import { byNext } from "../../src/renderer/pulls/next.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { PastSession } from "../../src/shared/ipc.js";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
 import {
   cartFolder,
   cartHello,
@@ -2575,7 +2575,7 @@ describe.each([
           localStorage.setItem("moonvane.size.stage", "34");
         });
       }
-      await page.addInitScript(installBridge, data);
+      await page.addInitScript(installBridge, withEntries(data));
       await page.goto(url);
       await windowReady(page);
       for (const key of keys) await page.keyboard.press(key);
@@ -3166,11 +3166,15 @@ const MOCHA_BOARDS: { board: string; keys: string[]; open: (page: Page) => Promi
           sessionId: "2",
           since: now - 4 * 60_000,
           card: {
-            kind: "screen",
+            kind: "surface",
             id: "s1",
-            file: "debug-retry-hypotheses.html",
+            title: "Why the retry fails",
+            slot: "stage",
             asker: "Subagent · Explore payments",
             confidence: "low",
+            recommended: null,
+            choices: [],
+            multi: false,
             openedAt: now - 4 * 60_000,
           },
         },
@@ -3178,11 +3182,15 @@ const MOCHA_BOARDS: { board: string; keys: string[]; open: (page: Page) => Promi
           sessionId: "3",
           since: now - 11 * 60_000,
           card: {
-            kind: "screen",
+            kind: "surface",
             id: "s2",
-            file: "account-header-v3.html",
+            title: "Account header",
+            slot: "stage",
             asker: "Main",
             confidence: "medium",
+            recommended: null,
+            choices: [],
+            multi: false,
             openedAt: now - 11 * 60_000,
           },
         },
@@ -3261,7 +3269,7 @@ describe("the mocha-only boards beside the build", () => {
       });
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      await page.addInitScript(installBridge, data);
+      await page.addInitScript(installBridge, withEntries(data));
       await page.goto(url);
       await windowReady(page);
       for (const key of keys) await page.keyboard.press(key);

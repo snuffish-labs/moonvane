@@ -77,3 +77,8 @@ open, `WT-on` New worktree picked, `WT-suggests` a session at work in the folder
 The `F-Failed` boards are drawn by hand over the built window on 2026-12-24, at 1440×900 in both themes
 ([#1563](https://github.com/snuffish-labs/moonvane/issues/1563)), after direction *B · Centred, like an empty view* that
 Snuffish picked: History in the state every view that couldn't be shown has. `F-Failed-open` has *What went wrong* open.
+
+The `NY-*` boards come from [*A push and a comment in Needs you*](https://claude.ai/artifact/HaqzBW6Vc8ZbaRoiK27KQA),
+direction 2 ([#1505](https://github.com/snuffish-labs/moonvane/issues/1505)), in both themes at twice the pixels. They draw
+Needs you's column alone, 760px wide, with a push open and with the comments on a pull request open. They are for those
+two cards and their rows; the title and the chips are filler, and the column is 648px wide in the app.

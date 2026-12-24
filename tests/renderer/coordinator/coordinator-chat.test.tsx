@@ -367,8 +367,11 @@ describe("a coordinator between two turns", () => {
   });
 
   it("says that a screen waits, not a card", () => {
-    const screenCard: Waiting["card"] = { ...{ id: "s", kind: "screen", screen: "s", title: "Dates" } } as never;
-    chat([woken(0), claude("a", text("Fine."))], { waiting: [{ ...asks("1"), card: screenCard }] });
+    const surface: Waiting["card"] = {
+      ...{ kind: "surface", id: "s", title: "Dates", slot: "stage", asker: "Main" },
+      ...{ confidence: null, recommended: null, choices: [], multi: false, openedAt: 0 },
+    };
+    chat([woken(0), claude("a", text("Fine."))], { waiting: [{ ...asks("1"), card: surface }] });
     expect(state()).toContain("on #4211's screen");
   });
 });

@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { draftOfFix } from "../../src/renderer/devops/start/item-draft.js";
 import { messageWith } from "../../src/renderer/devops/start/message.js";
 import { details } from "../renderer/devops/work-item-details.js";
-import { type BridgeData, installBridge, windowReady } from "./bridge.js";
+import { type BridgeData, installBridge, windowReady, withEntries } from "./bridge.js";
 import {
   failedBuild,
   foundWork,
@@ -579,7 +579,7 @@ describe.each(["mocha", "latte"] as const)("the DevOps boards beside the build i
     async ({ board, as, data, open }) => {
       const errors: string[] = [];
       const page = await newPage(errors);
-      await page.addInitScript(installBridge, data);
+      await page.addInitScript(installBridge, withEntries(data));
       await page.goto(url);
       await windowReady(page);
       await page.keyboard.press("Meta+Shift+d");
