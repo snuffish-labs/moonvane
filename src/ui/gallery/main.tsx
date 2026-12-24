@@ -1103,22 +1103,29 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
       <div className="gallery-cards">
         <div>
           <FileRow
-            status="M"
-            name="src/ui/tokens.css"
+            status="modified"
+            name="tokens.css"
+            path="src/ui/tokens.css"
+            title="src/ui/tokens.css"
             adds={12}
             dels={3}
             viewed={false}
             changed
+            suggested
+            comments={2}
             onToggleViewed={() => undefined}
             onPick={() => undefined}
           />
           <FileRow
-            status="A"
-            name="src/ui/components/Spark.tsx"
+            status="added"
+            name="Spark.tsx"
+            path="src/ui/components/Spark.tsx"
+            title="src/ui/components/Spark.tsx"
             adds={58}
             dels={0}
             viewed
             changed={false}
+            comments={0}
             onToggleViewed={() => undefined}
             onPick={() => undefined}
           />
@@ -1330,6 +1337,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           done={{
             phase: 2,
             name: "Receipts",
+            plan: null,
             file: "docs/plan.md",
             ticked: true,
             tests: { command: "npm test", passed: true, count: 212, at: Date.now() - 60_000 },
@@ -1339,6 +1347,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
           }}
           now={Date.now()}
           onWrite={() => undefined}
+          onReview={() => undefined}
           onKeep={() => undefined}
           onCompact={() => undefined}
         />
@@ -1772,6 +1781,21 @@ flowchart LR
   broker --> ui
   claude -->|retry| claude
 """
+            }
+          `}
+        />
+        <SurfaceRenderer
+          dsl={`
+            surface "diagram-pick" title="Pick a box" slot=stage wait=false {
+              state { step="check" }
+              diagram bind=$ui.step label="Where tests fail" """
+flowchart LR
+  pr([Pull request]) --> check{Checks pass?}
+  check -->|no| fix(Fix and push)
+  check -->|yes| queue[Merge queue]
+  queue --> log[(History)]
+"""
+              text $ui.step role=muted
             }
           `}
         />
@@ -2338,6 +2362,7 @@ function GalleryNativeSession() {
             follow={NO_FOLLOW}
             watchWaits={() => () => undefined}
             onWriteHandoff={() => undefined}
+            onReviewPlan={() => undefined}
             onItsOwn={false}
             onStop={() => undefined}
             onOpenFile={() => undefined}

@@ -33,6 +33,7 @@ const chat: ChatSlot = (props) => (
     follow={{ watch: () => () => undefined, link: vi.fn(), move: vi.fn(), answer: vi.fn() }}
     watchWaits={() => () => undefined}
     onWriteHandoff={() => undefined}
+    onReviewPlan={() => undefined}
     onItsOwn={false}
     onStop={() => undefined}
   />

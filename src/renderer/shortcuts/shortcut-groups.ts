@@ -174,6 +174,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           keys: modKey(mac, "P"),
           name: "Go to a file of the pull request, a symbol it adds or changes (@), or a line of the open file (:)",
         },
+        { keys: "/", name: "Filter the files, in Files; ↓ goes into the list, ↵ to the first match, Esc clears" },
         {
           keys: modKey(mac, "L"),
           name: "Ask Claude about the lines selected in the diff, in a box under them, or with none about the pull request; in that box, ask more",

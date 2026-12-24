@@ -11,6 +11,7 @@ const NOW = Date.parse("2026-12-16T10:01:00.000Z");
 const done: PhaseDone = {
   phase: 2,
   name: "Payment service",
+  plan: null,
   file: "plan.md",
   ticked: true,
   tests: { command: "npm test", passed: true, count: 212, at: NOW - 60_000 },
@@ -23,7 +24,9 @@ const lines = () => screen.getAllByRole("listitem").map((li) => li.textContent);
 
 describe("the Phase done card", () => {
   it("shows MoonVane's checks and the tokens the session holds", () => {
-    render(<PhaseDoneCard done={done} now={NOW} onWrite={vi.fn()} onKeep={vi.fn()} onCompact={vi.fn()} />);
+    render(
+      <PhaseDoneCard done={done} now={NOW} onWrite={vi.fn()} onReview={vi.fn()} onKeep={vi.fn()} onCompact={vi.fn()} />,
+    );
     expect(screen.getByRole("region", { name: "Phase 2 · Payment service is done" })).toBeTruthy();
     expect(lines()).toEqual([
       "✓Passed: plan.md ticks phase 2",
@@ -35,7 +38,16 @@ describe("the Phase done card", () => {
 
   it("says what isn't done, and leaves out a pull request nothing could tell", () => {
     const failing = { ...done, ticked: false, tests: null, uncommitted: 3, pull: null };
-    render(<PhaseDoneCard done={failing} now={NOW} onWrite={vi.fn()} onKeep={vi.fn()} onCompact={vi.fn()} />);
+    render(
+      <PhaseDoneCard
+        done={failing}
+        now={NOW}
+        onWrite={vi.fn()}
+        onReview={vi.fn()}
+        onKeep={vi.fn()}
+        onCompact={vi.fn()}
+      />,
+    );
     expect(lines()).toEqual([
       "✗Not passed: plan.md doesn't tick phase 2",
       "✗Not passed: No test run in this session",
@@ -49,6 +61,7 @@ describe("the Phase done card", () => {
         done={{ ...done, uncommitted: 1 }}
         now={NOW}
         onWrite={vi.fn()}
+        onReview={vi.fn()}
         onKeep={vi.fn()}
         onCompact={vi.fn()}
       />,
@@ -56,9 +69,44 @@ describe("the Phase done card", () => {
     expect(lines().slice(2)).toEqual(["✗Not passed: 1 path uncommitted", "✓Passed: PR 48 open"]);
   });
 
+  it("says the plan is done after its last phase, and leads to the review instead of a handoff", () => {
+    const [onWrite, onReview, onKeep] = [vi.fn(), vi.fn(), vi.fn()];
+    render(
+      <PhaseDoneCard
+        done={{ ...done, plan: "Checkout rewrite" }}
+        now={NOW}
+        mac={true}
+        onWrite={onWrite}
+        onReview={onReview}
+        onKeep={onKeep}
+        onCompact={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("region", { name: "Checkout rewrite is done" })).toBeTruthy();
+    expect(lines()[0]).toBe("✓Passed: plan.md ticks every phase");
+    expect(screen.queryByText(/^This session holds/)).toBeNull();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Review the changes⌘↵", "Close"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Review the changes/ }));
+    const close = screen.getByRole("button", { name: "Close" });
+    fireEvent.keyDown(close, { key: "Enter", metaKey: true });
+    expect([onReview.mock.calls.length, onWrite.mock.calls.length]).toEqual([2, 0]);
+    fireEvent.click(close);
+    expect(onKeep).toHaveBeenCalledOnce();
+  });
+
   it("writes the handoff from its button or ⌘↵ inside it", () => {
     const onWrite = vi.fn();
-    render(<PhaseDoneCard done={done} now={NOW} mac={true} onWrite={onWrite} onKeep={vi.fn()} onCompact={vi.fn()} />);
+    render(
+      <PhaseDoneCard
+        done={done}
+        now={NOW}
+        mac={true}
+        onWrite={onWrite}
+        onReview={vi.fn()}
+        onKeep={vi.fn()}
+        onCompact={vi.fn()}
+      />,
+    );
     const write = screen.getByRole("button", { name: /^Write the handoff/ });
     expect(write.textContent).toBe("Write the handoff⌘↵");
     fireEvent.click(write);
@@ -67,7 +115,17 @@ describe("the Phase done card", () => {
   });
 
   it("shows Ctrl↵ instead of ⌘↵ off macOS", () => {
-    render(<PhaseDoneCard done={done} now={NOW} mac={false} onWrite={vi.fn()} onKeep={vi.fn()} onCompact={vi.fn()} />);
+    render(
+      <PhaseDoneCard
+        done={done}
+        now={NOW}
+        mac={false}
+        onWrite={vi.fn()}
+        onReview={vi.fn()}
+        onKeep={vi.fn()}
+        onCompact={vi.fn()}
+      />,
+    );
     const write = screen.getByRole("button", { name: /^Write the handoff/ });
     expect(write.textContent).toBe("Write the handoffCtrl↵");
     expect(document.body.textContent).not.toContain("⌘");

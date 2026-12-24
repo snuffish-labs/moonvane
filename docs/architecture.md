@@ -390,7 +390,9 @@ side. Session ids start again at 1 each launch, so `open-sessions.json` names a 
 in the same file's list, written in the same rename; a launch maps each place to the id the session came back under.
 
 **Names.** A session's row is named after its task: main reads its Claude Code title, summary or first prompt
-(core's `sessionTitle`) once the host names the session, and again after each turn. A name the user gave wins.
+(core's `sessionTitle`) once the host names the session, and again after each turn. A session that goes on with a
+conversation is named when it is ready, since its host names it only at the next turn (`SessionNames`,
+`src/main/sessions/session-names.ts`). A name the user gave wins.
 
 **Work left.** `WorkLeft` (`src/main/sessions/work-left.ts`) reads the files not committed and the commits not pushed in
 each session's folder, once for sessions that share one, and `Sessions.noteWorkLeft` puts them on the list for the row.
@@ -595,6 +597,10 @@ restart, and a snapshot as each turn starts (the host posts `turn`):
 | Whole session | The session's first snapshot |
 | Branch vs main | The merge base with `origin/HEAD`, `main` or `master` |
 | Not committed | The last commit, or nothing before the first one; the whole repository, as `git status` counts |
+
+The first four, and the row's count, leave out what came in from the main line since that point, such as by a pull:
+core's `workSince` merges main's new commits into the snapshot in git's object store before it diffs, except the
+commits that hold work committed in this folder ([decision 0076](decisions/0076-review-leaves-out-main.md)).
 
 Revert hunk runs `git apply --reverse` for that one hunk on the files, not the index, and fails when the file no
 longer matches. A folder outside git fails only the diff, with git's own message. The git calls are core's
@@ -899,7 +905,8 @@ removes it. A file that is broken or from an older MoonVane, lacking a field the
 each blob it lacks into a git repository in the profile (`pull-blobs`), checked against the id Azure DevOps named, and
 diffs the trees the same way a session's review is diffed. Teammates' threads and each push (iteration) come the same
 way; the push your vote was on comes from `pull-reviews.json`. The class refuses a pull request the inbox doesn't hold,
-and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post.
+and every operation without a sign-in. Draft comments stay in the page's `localStorage` until Post. How Files
+lists the files stays there too, as `moonvane.pullFiles` (`src/renderer/pulls/file-order.ts`).
 
 **Comment counts.** Each sync counts a pull request's open threads and how many of yours were answered: resolved, or
 with someone else's word last (`comments` on `Pull`, the package's `comment-counts.ts`). That is one request for each
