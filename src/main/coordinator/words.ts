@@ -10,6 +10,7 @@ import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "
 import { isObject } from "@moonvane/core/json-file";
 import { itemNamed, ownPart } from "../../shared/copied.js";
 import type { DecidedBy, Since, TakenBack } from "../../shared/decided.js";
+import type { QuietCount } from "../sessions/sessions.js";
 
 /** The fewest characters a quote may have. */
 const SHORTEST = 8;
@@ -228,6 +229,13 @@ export class Words {
     const kept = this.#of(coordinator);
     const decisions = kept.decisions.filter((d) => d.id !== id);
     this.#note({ ...this.#kept, [coordinator]: { ...kept, decisions } });
+  }
+
+  /** What a coordinator sent after `at` and you didn't take back; null for nothing. */
+  decidedSince(coordinator: string, at: number): QuietCount | null {
+    const since = this.#of(coordinator).decisions.filter((d) => d.at > at && !d.back);
+    const last = since.at(-1);
+    return last ? { count: since.length, at: last.at } : null;
   }
 
   /** What every coordinator decided, for the window. */

@@ -78,6 +78,8 @@ export type OpenSession = {
   wakes: number;
   /** What a coordinator knows it by (`linkOf`); null while none was told of it. */
   link: string | null;
+  /** When you last looked at a coordinator's conversation; null before that, and for any other session. */
+  lookedAt: number | null;
 };
 
 /**
@@ -85,6 +87,9 @@ export type OpenSession = {
  * turns the session ended, and when the count began.
  */
 export type SinceLooked = { added: number; removed: number; turns: number; at: number };
+
+/** What a coordinator decided since you last looked at its conversation: how many messages it sent, and when the last one went. */
+export type QuietCount = { count: number; at: number };
 
 /**
  * What a session's folder would conflict with if the two were merged now (plan AW4), and the files it would conflict
@@ -167,6 +172,8 @@ export type SessionInfo = {
   wakes?: number;
   /** What a coordinator knows it by (`linkOf`), kept across launches as `id` isn't; absent while none was told of it. */
   link?: string;
+  /** What a coordinator decided without you since you last looked at its conversation; absent for nothing. */
+  decided?: QuietCount;
   /** The branch in its folder, on a session a coordinator started; absent until it is read, and on a detached HEAD. */
   branch?: Branch;
 };
@@ -262,6 +269,8 @@ type Entry = {
   failed: string | null;
   /** The first message a coordinator gave it, until Claude Code keeps the conversation it is in; null for none. */
   brief: string | null;
+  /** When you last looked at a coordinator's conversation; null before that, and for any other session. */
+  lookedAt: number | null;
 };
 
 /** A session's `activeAt`: none while none is known. */
@@ -307,6 +316,7 @@ const FRESH: Omit<OpenSession, "cwd"> = {
   tokens: 0,
   wakes: 0,
   link: null,
+  lookedAt: null,
 };
 
 /** Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file. */
@@ -539,6 +549,7 @@ export class Sessions {
       tokens,
       wakes,
       link,
+      lookedAt,
     } = start;
     const id = String(this.nextId++);
     const entry: Entry = {
@@ -581,6 +592,7 @@ export class Sessions {
       claimed: false,
       failed: null,
       brief,
+      lookedAt,
     };
     this.entries.set(id, entry);
     return entry;
@@ -720,6 +732,7 @@ export class Sessions {
       tokens: e.info.tokens ?? 0,
       wakes: e.info.wakes ?? 0,
       link: e.info.link ?? null,
+      lookedAt: e.lookedAt,
     }));
   }
 
@@ -886,6 +899,28 @@ export class Sessions {
     const { sinceLooked: _, ...info } = entry.info;
     entry.info = since ? { ...info, sinceLooked: since } : info;
     this.changed();
+  }
+
+  /** You looked at a session until `at`. Only a coordinator's is kept: what it decided since then is counted. */
+  noteLookedAt(id: string, at: number): void {
+    const entry = this.entries.get(id);
+    if (!entry?.info.coordinator) return;
+    entry.lookedAt = at;
+    this.changed();
+  }
+
+  /** Counts anew what each coordinator decided, by its link, since you last looked at its conversation. */
+  countDecided(decidedSince: (coordinator: string, at: number) => QuietCount | null): void {
+    let changed = false;
+    for (const entry of this.entries.values()) {
+      const { decided: before, ...info } = entry.info;
+      if (!info.coordinator || info.link === undefined) continue;
+      const decided = decidedSince(info.link, entry.lookedAt ?? 0);
+      if (JSON.stringify(before ?? null) === JSON.stringify(decided)) continue;
+      entry.info = decided ? { ...info, decided } : info;
+      changed = true;
+    }
+    if (changed) this.changed();
   }
 
   /** Notes on a session which sessions its work would conflict with, or none; a gone session is left be. */

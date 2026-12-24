@@ -1,0 +1,16 @@
+/* Quiet · not counted (board CO-needs-quiet): nothing here waits, so no --waiting. Role tokens only. */
+
+.kd-needs-quiet {
+  /* No button, so its edge would stand outside the menu area it fills. */
+  box-sizing: border-box;
+  cursor: default;
+}
+.kd-needs-quiet:hover {
+  background: var(--surface-raised);
+}
+.kd-needs-quiet > .kd-needs-kind {
+  color: var(--fg-2);
+}
+.kd-needs-quiet > .kd-button {
+  margin-left: auto;
+}

@@ -233,6 +233,13 @@ The quiet group in Needs you (board [*5A*](https://claude.ai/artifact/84C14fQi3m
 - A row has the queue's row edge and `--radius-1`, inset `--space-2` `--space-3`: a `--icon-sm` speech bubble in `--info` (`--stroke-3`), never a ring, since a ring counts. The question in quotes in `--text-md` weight 600, which wraps, and under it `session · asked 11:02 · waits 2h 10m` in `--text-base` `--fg-2`.
 - The open row is on `--pick-surface` with a `--pick` edge, and has a primary Answer (`↵`) under its words.
 
+### Quiet, not counted
+
+The last group in Needs you (board `CO-needs-quiet`), under the same caps heading, for what coordinators decided without you.
+
+- A row is the queue's folded row, but nothing on it is `--waiting`: the done ring at 12px, `Decided without you · 2` in the row's caps in `--fg-2`, then `Coordinator · shop-web · the last one at 11:05` in mono `--text-xs` `--fg-2`, which wraps, and a quiet Look at the right. Only Look is a button, so the row has no hover.
+- With no card, "Nothing needs you." in `--fg-2` stands over the group in place of the empty scene.
+
 ### Question card
 
 A card for an `AskUserQuestion` in Needs you and the menu-bar panel. In the chat the same question stands in the

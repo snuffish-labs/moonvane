@@ -422,6 +422,14 @@ turn's start. Each time a session ends a turn, `Reviews.sinceLooked` counts the 
 every session in that folder you aren't looking at, and `Sessions.noteSinceLooked` puts them on the list for the row with the turns ended and when the count began, which the sidebar's head reads
 ([decision 0066](decisions/0066-looked-at-a-session.md)). Nothing of it is saved.
 
+**What a coordinator decided since you looked.** `Looked` also tells `Sessions.noteLookedAt` when you looked at a
+session, or at MoonVane's quit at the one still shown. For a coordinator `open-sessions.json` keeps that time, and
+`Sessions.countDecided` counts the decisions `Words` has after it that you didn't take back (`Words.decidedSince`), when a tool call of a
+coordinator's is answered and on each change of the list or of the words. The count and the time of the last one are `decided` on the
+list, for Needs you's quiet row (`src/renderer/needs-you/Quiet.tsx`) and the coordinator's own chat: `Alerts` never reads it. Look shows the
+session, whose chat marks the newest turn that holds a decision it counts with `data-look`, on its folded row
+too. `scrollToDecided` in `src/renderer/window/focus.ts` presses that row when it is folded and scrolls to the turn's list.
+
 **Would conflict.** Each time a session ends a turn, and when one joins or leaves a repository, `Forecasts` (`src/main/sessions/forecast.ts`) keeps every checkout
 of its repository that has a writable session as a tree and asks git, pair by pair, whether they would merge
 (`mergeConflicts` in `packages/core/src/diff.ts`: `git merge-tree --write-tree` on two commits made of the trees, on

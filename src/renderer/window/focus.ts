@@ -232,6 +232,38 @@ function panes(main: HTMLElement): HTMLElement[] {
   return [...(side ? [side] : []), ...(inner.length > 0 ? inner : [main])];
 }
 
+/**
+ * Scrolls `session`, just shown, to what its coordinator decided last, and opens the turn that holds it when it is
+ * folded. That may not be drawn yet, and the chat first goes to its own place in the frame it is shown in, so this comes
+ * a frame later. Without such a turn it stays there.
+ */
+export function scrollToDecided(main: HTMLElement, session: string): void {
+  const inLook = (what: string) => main.querySelector<HTMLElement>(`[data-session="${session}"] [data-look]${what}`);
+  const scroll = () => {
+    const list = inLook(" [data-decided]");
+    list?.scrollIntoView({ block: "center" });
+    // The browser tells the chat a frame later, and until then it follows its end when anything in it is drawn again.
+    list?.closest(".kd-chat")?.dispatchEvent(new Event("scroll"));
+  };
+  const go = () => {
+    if (!inLook("")) return false;
+    inLook('[aria-expanded="false"]')?.click();
+    requestAnimationFrame(() => requestAnimationFrame(scroll));
+    return true;
+  };
+  if (go()) return;
+  const late = new MutationObserver(() => {
+    if (go()) stop();
+  });
+  const timer = setTimeout(() => stop(), LATE_MS);
+  const stop = () => {
+    late.disconnect();
+    clearTimeout(timer);
+  };
+  // The turns can be drawn before what was decided is read.
+  late.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-look"] });
+}
+
 /** What takes focus in a pane: its picked row or focus target, else its first control, else the pane itself. */
 function focusIn(pane: HTMLElement): void {
   const marked = [...pane.querySelectorAll<HTMLElement>("[aria-current], [data-view-focus]")].find(drawn);

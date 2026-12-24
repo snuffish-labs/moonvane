@@ -29,6 +29,7 @@ import { type BuildEntry, BuildView, buildEntry, buildWords, fixable, logUrl } f
 import { Earlier } from "./Earlier.js";
 import { type MentionEntry, MentionView, mentionEntry } from "./Mention.js";
 import type { QueueAnswer } from "./outbox.js";
+import { Quiet, type QuietDecisions } from "./Quiet.js";
 
 /** The order note beside "Needs you", matching Settings › Needs you & alerts › Order. */
 const ORDER_LABEL: Record<QueueOrder, string> = {
@@ -297,14 +298,15 @@ const legendOf = (mac: boolean): [string[], string][] => [
   [["S"], "skip"],
   [["↵"], "open session"],
   [["U"], "undo"],
-  [["⇧R"], "accept recommended"],
 ];
 
 function legendFor(item: Entry | undefined, mac: boolean): [string[], string][] {
   if (item && "build" in item) return buildLegend(item.build, mac);
   if (item && isAsked(item)) return ASKED_LEGEND;
   if (item?.card.kind === "proposal") return proposalLegend(mac);
-  return item && "mention" in item ? MENTION_LEGEND : legendOf(mac);
+  if (item && "mention" in item) return MENTION_LEGEND;
+  // With no card open there is nothing to accept (board CO-needs-quiet).
+  return item ? [...legendOf(mac), [["⇧R"], "accept recommended"]] : legendOf(mac);
 }
 
 /** Needs you's filter chips. Trust prompts count as approvals: both ask leave to go on. */
@@ -378,6 +380,10 @@ interface NeedsYouProps {
   asked: readonly AskedInChat[];
   /** Shows a session with its message box focused, to answer what Claude asked there. */
   onAnswerInChat: (sessionId: string) => void;
+  /** What coordinators decided without you, in a group of its own that counts nowhere (plan CO6). */
+  decided: readonly QuietDecisions[];
+  /** Shows a coordinator's conversation at what it decided. */
+  onLook: (sessionId: string) => void;
   /** Has home start a session that fixes a build, from its failed step. */
   onFix: (build: ExplainedBuild, step: FailedStep) => void;
   /** Why some of them may be missing, or null. */
@@ -464,6 +470,8 @@ export function NeedsYou(props: NeedsYouProps) {
     builds,
     asked,
     onAnswerInChat,
+    decided,
+    onLook,
     buildsTrouble,
     onFix,
     onOpenItem,
@@ -533,9 +541,15 @@ export function NeedsYou(props: NeedsYouProps) {
     const go = (to: Entry | undefined) => {
       if (to && to !== current) onOpen(to.card.id);
     };
+    // With no card open, the quiet rows are all there is to walk: J and K move the focus between their buttons.
+    const walk = (by: 1 | -1) => {
+      if (current) return go(step(shown, current, by, false));
+      const looks = [...(section.current?.querySelectorAll<HTMLElement>(".kd-needs-quiet > button") ?? [])];
+      looks[looks.findIndex((b) => b === document.activeElement) + by]?.focus();
+    };
     const keys: Record<string, () => void> = {
-      j: () => go(step(shown, current, 1, false)),
-      k: () => go(step(shown, current, -1, false)),
+      j: () => walk(1),
+      k: () => walk(-1),
       s: () => go(after),
       "/": () => section.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus(),
       // U undoes the newest answer still in the outbox.
@@ -545,6 +559,8 @@ export function NeedsYou(props: NeedsYouProps) {
     };
     // ↵ opens the open card's session, or a mention's item; on a button, a field or an option, Enter stays theirs.
     if (current) keys["build" in current ? "o" : "Enter"] = () => goTo(current);
+    const [quiet] = decided;
+    if (!current && quiet) keys.Enter = () => onLook(quiet.sessionId);
     if (current && "mention" in current) keys.x = () => setAside(current);
     const onKey = (e: KeyboardEvent) => {
       const act = keys[e.key];
@@ -571,7 +587,8 @@ export function NeedsYou(props: NeedsYouProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shown, current, after, newest, onOpen, undo, covered, goTo, setAside]);
+  }, [shown, current, after, newest, onOpen, undo, covered, goTo, setAside, decided, onLook]);
+  const nothing = entries.length + sending.length + pushes.length + comments.length === 0;
   return (
     <section ref={section} className="kd-needs" aria-labelledby="kd-needs-title">
       <header className="kd-needs-head">
@@ -627,7 +644,8 @@ export function NeedsYou(props: NeedsYouProps) {
           </div>
         </ContextMenu>
       ))}
-      {entries.length === 0 && sending.length === 0 && pushes.length + comments.length === 0 && (
+      {nothing && decided.length > 0 && <p className="kd-needs-empty">Nothing needs you.</p>}
+      {nothing && decided.length === 0 && (
         <EmptyState
           scene="calm"
           line="Nothing needs you. Questions, approvals and screens from your sessions land here."
@@ -744,7 +762,8 @@ export function NeedsYou(props: NeedsYouProps) {
           ))}
         </section>
       )}
-      {shown.length > 0 && (
+      <Quiet rows={decided} sessionName={sessionName} now={now} onLook={onLook} />
+      {shown.length + decided.length > 0 && (
         <p className="kd-needs-legend">
           {legendFor(current, mac).map(([keys, what]) => (
             <span key={what}>

@@ -77,7 +77,7 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
           name: "Answer the open card: allow, trust and load, send, start a coordinator's sessions, or fix a failed build in a session",
         },
         { keys: "↵", name: "Deny, from the note" },
-        { keys: "J / K", name: "Open the next or previous card" },
+        { keys: "J / K", name: "Open the next or previous card, or move through the quiet rows when no card is open" },
         { keys: "S", name: "Skip to the next card" },
         { keys: "O", name: "Open the log of the open failed build" },
         { keys: "E", name: "Edit the briefs a coordinator proposes" },

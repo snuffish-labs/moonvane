@@ -23,6 +23,7 @@ import type { PastDecision, PastSession } from "../../src/shared/ipc.js";
 import { details } from "../renderer/devops/work-item-details.js";
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello, printed, scrolledHello, yoursHello } from "./cart.js";
+import { decidedInTurn } from "./coordinator-data.js";
 import { cursorOn } from "./diff-page.js";
 import { brokenLabels } from "./labels.js";
 import { pullList } from "./pull-list-data.js";
@@ -2670,6 +2671,53 @@ describe("older turns (CT8)", () => {
       await page.close();
     },
   );
+});
+
+describe("Look at what a coordinator decided (CO6)", () => {
+  it.each(["newest", "older"] as const)("shows the list in the %s turn, each time", async (turn) => {
+    const page = await browser.newPage({
+      // So low that the list isn't in view by itself.
+      viewport: { width: 1440, height: 420 },
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript(installBridge, decidedInTurn(turn));
+    await page.goto(url);
+    await windowReady(page);
+    const log = page.locator(".kd-chat:visible");
+    const list = log.locator("[data-decided]");
+    /** How much of the list the log shows, from 0 to 1. */
+    const seen = () =>
+      list.evaluate((el) => {
+        const [l, box] = [el.getBoundingClientRect(), el.closest(".kd-chat")?.getBoundingClientRect()];
+        if (!box) return 0;
+        const height = Math.min(l.bottom, box.bottom) - Math.max(l.top, box.top);
+        return Math.max(0, height) / Math.min(l.height, box.height);
+      });
+    const look = async () => {
+      await page.keyboard.press("Meta+0");
+      await page.getByRole("button", { name: /^Look at what/ }).click();
+      await list.waitFor();
+      // It goes there two frames after the chat is shown, and stays.
+      await expect.poll(seen).toBeGreaterThan(0.99);
+      await page.waitForTimeout(200);
+      expect(await seen()).toBeGreaterThan(0.99);
+      expect(await log.locator('.kd-fold[aria-expanded="true"]').count()).toBe(turn === "older" ? 1 : 0);
+    };
+    // Before the conversation was ever shown, then with it drawn and the turn still open.
+    await look();
+    await log.evaluate((el) => el.scrollTo(0, 0));
+    await look();
+    if (turn === "older") {
+      await log.getByRole("button", { name: "Fold this turn" }).click();
+      await list.waitFor({ state: "detached" });
+      await look();
+    }
+    expect(errors).toEqual([]);
+    await page.close();
+  });
 });
 
 describe("a session started from a handoff (CT8)", () => {

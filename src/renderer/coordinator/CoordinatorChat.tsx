@@ -66,8 +66,11 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
     () => decided.watch(setDecisions, (err) => setProblem(`Couldn't read what it decided without you: ${err.message}`)),
     [decided],
   );
-  const link = sessions.find((s) => s.info.id === id)?.info.link;
+  const self = sessions.find((s) => s.info.id === id)?.info;
+  const link = self?.link;
   const own = (link !== undefined && decisions[link]) || [];
+  // What Needs you's row counts: the newest that still stand.
+  const unseen = self?.decided ? own.filter((d) => !d.back).slice(-self.decided.count) : [];
   const takeBack = (decision: string) => {
     setProblem(null);
     decided.takeBack(decision).catch((err: unknown) => setProblem(`Couldn't take it back: ${errorText(err)}`));
@@ -133,6 +136,7 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
         {...stopped}
         errors={[...stopped.errors, ...problems]}
         did={did}
+        lookAt={unseen.length > 0 ? (turn) => decidedIn(turn.rest, unseen).length > 0 : undefined}
         // Nothing wakes one that stopped, so its turn says how it ended, and starting it again comes first.
         rest={stopped.ended ? undefined : rest}
         under={

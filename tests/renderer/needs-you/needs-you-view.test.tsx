@@ -22,6 +22,7 @@ import {
   NeedsYou as View,
 } from "../../../src/renderer/needs-you/NeedsYou.js";
 import { useOutbox } from "../../../src/renderer/needs-you/outbox.js";
+import type { QuietDecisions } from "../../../src/renderer/needs-you/Quiet.js";
 
 afterEach(cleanup);
 
@@ -68,6 +69,8 @@ function NeedsYou(
     | "builds"
     | "asked"
     | "onAnswerInChat"
+    | "decided"
+    | "onLook"
     | "buildsTrouble"
     | "onFix"
     | "onOpenItem"
@@ -84,6 +87,8 @@ function NeedsYou(
     builds?: ExplainedBuild[];
     asked?: AskedInChat[];
     onAnswerInChat?: (sessionId: string) => void;
+    decided?: QuietDecisions[];
+    onLook?: (sessionId: string) => void;
     buildsTrouble?: string | null;
     onFix?: (b: ExplainedBuild) => void;
     onOpenItem?: (d: Discussion) => void;
@@ -108,6 +113,8 @@ function NeedsYou(
       builds={[]}
       asked={[]}
       onAnswerInChat={() => undefined}
+      decided={[]}
+      onLook={() => undefined}
       buildsTrouble={null}
       onFix={() => undefined}
       onOpenItem={() => undefined}
@@ -951,5 +958,84 @@ describe("Asked in the chat", () => {
     expect(screen.queryByRole("region", { name: "Asked in the chat" })).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: /Questions/ }));
     expect(answerButton()).not.toBeNull();
+  });
+});
+
+const decidedAt = new Date(NOW).setHours(11, 5, 0, 0);
+const decisions: QuietDecisions[] = [
+  { sessionId: "1", count: 2, at: decidedAt },
+  { sessionId: "2", count: 1, at: decidedAt },
+];
+
+describe("what coordinators decided without you", () => {
+  function open(queue: Waiting[], decided = decisions) {
+    const calls = { onOpen: vi.fn(), answer: vi.fn(), undo: vi.fn(), onLook: vi.fn() };
+    render(<NeedsYou queue={queue} sending={[]} said="" open={null} sessionName={name} decided={decided} {...calls} />);
+    return calls;
+  }
+  const group = () => screen.getByRole("region", { name: "Quiet, not counted" });
+  const looks = () => within(group()).getAllByRole("button");
+  const legend = () => document.querySelector(".kd-needs-legend")?.textContent;
+
+  it("stands last with a row each, and Look goes to that conversation", () => {
+    const { onLook } = open([approval]);
+    expect(within(group()).getByRole("heading").textContent).toBe("Quiet · not counted");
+    const time = new Date(decidedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    expect(group().textContent).toContain(`Decided without you · 2session 1 · the last one at ${time}Look`);
+    const card = document.getElementById("kd-needs-a") as HTMLElement;
+    expect(card.compareDocumentPosition(group()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(looks()[1] as HTMLElement);
+    expect(onLook).toHaveBeenCalledExactlyOnceWith("2");
+  });
+
+  it("leaves nothing waiting: the chips count none, and the view says that nothing needs you", () => {
+    open([]);
+    expect(screen.getByText("Nothing needs you.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^New session/ })).toBeNull();
+    expect([...document.querySelectorAll(".kd-needs-count")].map((n) => n.textContent)).toEqual(Array(5).fill("0"));
+  });
+
+  it("stays under every chip, since it is of no chip's kind", () => {
+    open([approval]);
+    expect(screen.getByRole("radio", { name: /All/ }).closest("label")?.textContent).toBe("All 1");
+    fireEvent.click(screen.getByRole("radio", { name: /Screens/ }));
+    expect(screen.getByText("Nothing here. 1 waiting under All.")).toBeTruthy();
+    expect(looks()).toHaveLength(2);
+  });
+
+  it("leaves J, K, S and ↵ to the cards while one is open", () => {
+    const { onOpen, onLook } = open([approval, question]);
+    fireEvent.keyDown(window, { key: "j" });
+    expect(onOpen).toHaveBeenLastCalledWith("q");
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onLook).not.toHaveBeenCalled();
+    expect(legend()).toContain("accept recommended");
+  });
+
+  it("is walked with J and K when no card is open, and ↵ looks at the first", () => {
+    const { onOpen, onLook } = open([]);
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onLook).toHaveBeenCalledExactlyOnceWith("1");
+    fireEvent.keyDown(window, { key: "j" });
+    expect(document.activeElement).toBe(looks()[0]);
+    fireEvent.keyDown(looks()[0] as HTMLElement, { key: "j" });
+    expect(document.activeElement).toBe(looks()[1]);
+    // On a button ↵ is the button's own.
+    fireEvent.keyDown(looks()[1] as HTMLElement, { key: "Enter" });
+    expect(onLook).toHaveBeenCalledOnce();
+    fireEvent.keyDown(looks()[1] as HTMLElement, { key: "k" });
+    expect(document.activeElement).toBe(looks()[0]);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(legend()).toContain("open session");
+    expect(legend()).not.toContain("accept recommended");
+  });
+
+  it("has Look in the row's menu", async () => {
+    const { onLook } = open([]);
+    fireEvent.contextMenu(looks()[0] as HTMLElement, { button: 2, clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu", { name: "Decided without you · session 1" });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Look" }));
+    expect(onLook).toHaveBeenCalledExactlyOnceWith("1");
   });
 });

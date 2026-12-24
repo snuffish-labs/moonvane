@@ -37,6 +37,7 @@ async function setup(folders: Record<string, string>, more: Partial<SessionInfo>
   const rows = new Map<string, SinceLooked>();
   const failed = vi.fn();
   const kept: string[] = [];
+  const saw: [id: string, at: number][] = [];
   let now = 0;
   const looked = new Looked({
     sessions: () => sessions,
@@ -44,6 +45,7 @@ async function setup(folders: Record<string, string>, more: Partial<SessionInfo>
     keep: (id) => reviews.lookedAway(id).then(() => void kept.push(id)),
     count: (id) => reviews.sinceLooked(id),
     note: (id, since) => void (since ? rows.set(id, since) : rows.delete(id)),
+    saw: (id, at) => void saw.push([id, at]),
     failed,
     now: () => now,
   });
@@ -58,7 +60,7 @@ async function setup(folders: Record<string, string>, more: Partial<SessionInfo>
   const began = () => Object.fromEntries([...rows].map(([id, since]) => [id, since.at]));
   /** Resolves once the folders of `ids` have been kept, in that order, since the start. */
   const keeps = (...ids: string[]) => vi.waitFor(() => expect(kept).toEqual(ids));
-  return { looked, sessions, failed, wait, said, began, keeps };
+  return { looked, sessions, failed, wait, said, began, keeps, saw };
 }
 
 describe("what changed since you looked", () => {
@@ -142,6 +144,23 @@ describe("what changed since you looked", () => {
     writeFileSync(join(cwd, "new.txt"), "1\n");
     looked.turnEnded("1");
     await said({ "1": { added: 0, removed: 1, turns: 1 }, "2": { added: 2, removed: 1, turns: 0 } });
+  });
+
+  it("says when you looked at a session, once you leave it or MoonVane quits, and not for one passed by", async () => {
+    const { looked, wait, saw } = await setup({ "1": repo("a"), "2": repo("b") });
+    looked.look("1");
+    wait(LOOKED_MS);
+    looked.look("2");
+    expect(saw).toEqual([["1", LOOKED_MS]]);
+    wait(LOOKED_MS - 1);
+    looked.quit();
+    expect(saw).toHaveLength(1);
+    wait(1);
+    looked.quit();
+    expect(saw).toEqual([
+      ["1", LOOKED_MS],
+      ["2", 2 * LOOKED_MS],
+    ]);
   });
 
   it("doesn't count a session passed on the way to another as looked at", async () => {

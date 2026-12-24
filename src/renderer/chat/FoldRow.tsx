@@ -14,6 +14,8 @@ interface FoldRowProps {
   again: StartedAgain | undefined;
   /** The turn stands in full under the row, which then only folds it. */
   open: boolean;
+  /** Needs you's Look goes to this turn, and opens it first. */
+  look: boolean;
   /** Today, so a row says `yesterday` once the day is over. */
   today: string;
   onToggle: (id: string) => void;
@@ -22,6 +24,7 @@ interface FoldRowProps {
 /** Turns are grouped anew on each piece of text that streams in, but an old one's messages stay the same. */
 const sameRow = (prev: FoldRowProps, next: FoldRowProps): boolean =>
   prev.open === next.open &&
+  prev.look === next.look &&
   prev.today === next.today &&
   prev.surface === next.surface &&
   prev.again === next.again &&
@@ -62,7 +65,7 @@ function Said({ row }: { row: FoldedTurn }) {
 }
 
 /** An older turn as one row, all of it a button that opens the turn under it, and folds it again. */
-export const FoldRow = memo(function FoldRow({ turn, surface, again, open, onToggle }: FoldRowProps) {
+export const FoldRow = memo(function FoldRow({ turn, surface, again, open, look, onToggle }: FoldRowProps) {
   const row = open ? null : foldedTurn(turn, surface, Date.now(), again);
   return (
     // The log reads out what is new, which a row isn't.
@@ -70,6 +73,7 @@ export const FoldRow = memo(function FoldRow({ turn, surface, again, open, onTog
       type="button"
       className="kd-fold"
       data-said={saidBy(turn.user)?.who}
+      data-look={look ? "" : undefined}
       aria-live="off"
       aria-expanded={open}
       onClick={() => onToggle(turn.user.id)}

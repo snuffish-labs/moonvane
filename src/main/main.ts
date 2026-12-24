@@ -555,7 +555,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       message(id, msg) {
         needsYou.onHostMessage(id, msg);
         fromHost(all, id, msg);
-        if (msg.type === "coordinate") void coordinators.answer(id, msg.ask, msg.call);
+        if (msg.type === "coordinate") void coordinators.answer(id, msg.ask, msg.call).then(countDecided);
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
@@ -590,6 +590,8 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         const claudeSessions = list.map((s) => ({ id: s.id, claude: all.claudeSession(s.id) }));
         void plans.sync(claudeSessions);
         void refreshDockMenu();
+        // Last: when it finds something new, the list is sent again.
+        countDecided();
       },
       pushFailed(info, err) {
         const id = log.error(`the push to !${info.pull?.id} under review in session ${info.id}`, err);
@@ -857,9 +859,13 @@ const looked = new Looked({
   keep: (id) => reviews.lookedAway(id),
   count: (id) => reviews.sinceLooked(id),
   note: (id, since) => sessions?.noteSinceLooked(id, since),
+  saw: (id, at) => sessions?.noteLookedAt(id, at),
   failed: (id, err) => log.error(`counting what changed in session ${id} since you looked`, err),
   now: Date.now,
 });
+
+/** What each coordinator decided since you last looked at its conversation, for Needs you's quiet row. */
+const countDecided = () => sessions?.countDecided((coordinator, at) => words.decidedSince(coordinator, at));
 
 /** How each done session's work was checked, for its row (plan AW1). */
 const doneChecks = new DoneChecks({
@@ -934,7 +940,11 @@ const words = new Words(
       withErrorId(err instanceof Error ? err.message : String(err), id),
     );
   },
-  () => win?.webContents.send(DECIDED_CHANGED, words.decided()),
+  () => {
+    win?.webContents.send(DECIDED_CHANGED, words.decided());
+    // Later, as this can run while the sessions tell of a change: counting now would have the older list sent last.
+    queueMicrotask(countDecided);
+  },
 );
 /** What a coordinator is told of its repository's sessions (decision 0071). */
 const coordinators = new Coordinators({
@@ -977,6 +987,7 @@ const quitSequence = new QuitSequence({
       .then(() => undefined),
   beginShutdown: () => {
     quitting = true;
+    looked.quit();
     workspaceStore.freezeForQuit();
     settingsStore.dispose();
     alerts.clearAll();

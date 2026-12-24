@@ -605,6 +605,37 @@ export function toldUnderWord(): BridgeData {
   };
 }
 
+/** The coordinator told two sessions something under your words, the last one at 11:05, and nothing needs you (board CO-needs-quiet). */
+export function decidedQuietly(): BridgeData {
+  const before = briefedSessions();
+  return {
+    ...before,
+    sessions: changed(before, {
+      "2": { decided: { count: 2, at: clockAt(11, 5) } },
+      "5": { done: true, checked: { tests: "passed", count: 318 } },
+    }),
+    said: {
+      ...before.said,
+      "1": [{ ...loginHello, usage: usedFiveHours(44) }],
+      ...Object.fromEntries(["3", "4", "5"].map((id) => [id, [restingHello(id, 44)]])),
+      "2": [{ ...loginHello, ...coordinatorHello(44), messages: conversation([WAKES.ended]) }],
+    },
+  };
+}
+
+/** The same with what it decided in its conversation: in its newest turn, or in an older one, which is folded. */
+export function decidedInTurn(turn: "newest" | "older"): BridgeData {
+  const before = decidedQuietly();
+  const own = "5e0a94b1";
+  const messages = conversation(turn === "newest" ? MORNING.slice(0, 3) : MORNING);
+  return {
+    ...before,
+    decided: { [own]: [...DECIDED] },
+    sessions: changed(before, { "2": { link: own } }),
+    said: { ...before.said, "2": [{ ...loginHello, ...coordinatorHello(44), messages }] },
+  };
+}
+
 /** `count` lines that no other text has, for an edit whose size is known. */
 const lines = (name: string, count: number) => Array.from({ length: count }, (_, i) => `${name} ${i}`).join("\n");
 

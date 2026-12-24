@@ -573,6 +573,7 @@ describe("Sessions", () => {
         tokens: 0,
         wakes: 0,
         link: null,
+        lookedAt: null,
         brief: null,
         activeAt: expect.any(Number),
       },
@@ -714,6 +715,7 @@ describe("Sessions", () => {
         tokens: 0,
         wakes: 0,
         link: null,
+        lookedAt: null,
         brief: null,
         activeAt: expect.any(Number),
       },
@@ -1062,6 +1064,7 @@ describe("Sessions", () => {
       tokens: 0,
       wakes: 0,
       link: null,
+      lookedAt: null,
       brief: null,
       activeAt: null,
     }));
@@ -1127,6 +1130,7 @@ describe("Sessions", () => {
       tokens: 0,
       wakes: 0,
       link: null,
+      lookedAt: null,
       brief: null,
       activeAt: null,
     }));

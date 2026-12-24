@@ -1481,7 +1481,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - ✓ **CO5.** A session reports to it, board `CO-session-done`
   ([#1339](https://github.com/snuffish-labs/moonvane/issues/1339)).
 
-- **CO6.** It writes to a session under your word, and you can take it back, boards `CO-decided`, `CO-taken-back`,
+- ✓ **CO6.** It writes to a session under your word, and you can take it back, boards `CO-decided`, `CO-taken-back`,
   `CO-session-asked`, `CO-session-taken-back` and `CO-needs-quiet`
   ([#1340](https://github.com/snuffish-labs/moonvane/issues/1340)).
 

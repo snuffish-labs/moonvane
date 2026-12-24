@@ -942,6 +942,8 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         builds={[]}
         asked={[]}
         onAnswerInChat={() => undefined}
+        decided={[]}
+        onLook={() => undefined}
         buildsTrouble={null}
         onFix={() => undefined}
         onOpenItem={() => undefined}

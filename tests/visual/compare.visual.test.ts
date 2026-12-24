@@ -32,6 +32,7 @@ import {
   clockAt,
   coordinatorStopped,
   decidedAlone,
+  decidedQuietly,
   endDate,
   proposesSessions,
   sessionAsks,
@@ -1352,6 +1353,7 @@ async function askedByDateFilter(p: Page) {
 const OPENED_AT: Record<string, number> = {
   ...{ "CO-card": clockAt(9, 15), "CO-needs-card": clockAt(9, 15), "CO-stopped": clockAt(12, 56) },
   ...{ "CO-session-asked": clockAt(12, 35), "CO-session-done": clockAt(14, 0) },
+  ...{ "CO-needs-quiet": clockAt(12, 0) },
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
 };
@@ -1476,6 +1478,29 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       });
     },
     data: sessionStopped(),
+  },
+  {
+    board: "CO-needs-quiet",
+    keys: [],
+    open: async (p) => {
+      const working = (id: string) =>
+        p.evaluate((session) => {
+          (window as unknown as { say: (msg: unknown, id: string) => void }).say({ type: "busy", busy: true }, session);
+        }, id);
+      await p.getByText("3 sessions · 1 done").first().waitFor();
+      await working("3");
+      await p.getByText("3 sessions · 1 working · 1 done").first().waitFor();
+      await p.clock.fastForward("04:00");
+      await working("4");
+      await p.getByText("3 sessions · 2 working · 1 done").first().waitFor();
+      await p.clock.fastForward("02:02");
+      await p.getByText("Working · 6m").first().waitFor();
+      // With the mouse, so nothing in the view has a focus ring.
+      await p.getByRole("button", { name: /^Needs you/ }).click();
+      await p.mouse.move(0, 0);
+      await p.getByText("the last one at 11:05").waitFor();
+    },
+    data: decidedQuietly(),
   },
   {
     board: "CO-session-ended",

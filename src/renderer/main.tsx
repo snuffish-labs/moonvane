@@ -123,7 +123,7 @@ import {
 import { coordinatorRows } from "./window/coordinator-rows.js";
 import { type SessionDrag, useSessionDrag } from "./window/drag.js";
 import { ErrorBanner } from "./window/ErrorBanner.js";
-import { focusMessageBoxOf } from "./window/focus.js";
+import { focusMessageBoxOf, scrollToDecided } from "./window/focus.js";
 import { stageShows, uncoverChat, useEscRestores } from "./window/maximize.js";
 import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
@@ -1914,6 +1914,12 @@ function App({ views }: { views: SessionViews }) {
     const main = document.querySelector("main");
     if (main) focusMessageBoxOf(main, id);
   };
+  const lookAtDecided = (id: string) => {
+    flushSync(() => showChat(id));
+    uncoverChat();
+    const main = document.querySelector("main");
+    if (main) scrollToDecided(main, id);
+  };
   // The review went to the session, so what it does with it is in the chat.
   const reviewSent = (id: string) => {
     answerInChat(id);
@@ -2135,6 +2141,8 @@ function App({ views }: { views: SessionViews }) {
           builds={builds}
           asked={asked}
           onAnswerInChat={answerInChat}
+          decided={sessions.flatMap(({ info }) => (info.decided ? [{ sessionId: info.id, ...info.decided }] : []))}
+          onLook={lookAtDecided}
           buildsTrouble={buildsTrouble(buildsRead)}
           onFix={(build, step) => startFix(build, step, null)}
           onNotNow={(d) => setAside(d, true)}
