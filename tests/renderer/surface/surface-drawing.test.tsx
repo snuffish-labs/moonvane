@@ -34,7 +34,7 @@ describe("a drawing on a surface", () => {
     expect(crate?.getAttribute("stroke-width")).toBe("2");
     expect(container.querySelector<SVGElement>("stop")?.style.stopColor).toBe("var(--accent)");
     expect(container.querySelector<SVGElement>("svg text")?.style.fontFamily).toBe("var(--font-mono)");
-    expect(container.querySelector("path[marker-end]")?.getAttribute("fill")).toBe("none");
+    expect(container.querySelector<SVGElement>("path[marker-end]")?.style.fill).toBe("none");
   });
 
   it("keeps its ids apart from another drawing's and the page's", () => {
@@ -46,7 +46,8 @@ describe("a drawing on a surface", () => {
       const own = (what: string) => figure.querySelector(what)?.id;
       expect(figure.querySelector("use")?.getAttribute("href")).toBe(`#${own("g")}`);
       expect(figure.querySelector("path[marker-end]")?.getAttribute("marker-end")).toBe(`url(#${own("marker")})`);
-      expect(figure.querySelector("rect[fill]")?.getAttribute("fill")).toBe(`url(#${own("linearGradient")})`);
+      const painted = figure.querySelector<SVGElement>('rect[width="9"]')?.style.fill.replaceAll('"', "");
+      expect(painted).toBe(`url(#${own("linearGradient")})`);
       expect(own("g")).toMatch(/^\w+-crate$/);
     }
   });

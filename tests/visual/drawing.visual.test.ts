@@ -79,4 +79,8 @@ describe("drawings", () => {
     expect(latte[0]).toBe(latte[1]);
     expect(mocha[0]).not.toBe(latte[0]);
   });
+  it("keep a fill of none that the whole picture has", async () => {
+    const picture = page.locator(drawingsIn("mocha")).getByRole("img", { name: "A crate, 38 cm wide" });
+    expect(await picture.evaluate((svg) => getComputedStyle(svg).fill)).toBe("none");
+  });
 });

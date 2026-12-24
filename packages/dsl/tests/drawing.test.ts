@@ -125,6 +125,24 @@ describe("parseDrawing", () => {
     expect(problemsOf(svg('<g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g>'))).toEqual([inside]);
   });
 
+  it("counts a gradient once, however much it paints", () => {
+    const fade = '<linearGradient id="fade"><stop offset="0"/><stop offset="1"/></linearGradient>';
+    expect(problemsOf(svg(fade + '<rect fill="url(#fade)" stroke="url(#fade)"/>'.repeat(1900)))).toEqual([]);
+  });
+
+  it("refuses a long chain of copies, in either order", () => {
+    const chain = Array.from({ length: 1900 }, (_, i) => `<use id="a${i}" href="#a${i + 1}"/>`);
+    const deep = ["1: copies of copies can be 200 deep at most"];
+    expect(problemsOf(svg(`${chain.join("")}<g id="a1900"/>`))).toEqual(deep);
+    expect(problemsOf(svg(`<g id="a1900"/>${chain.reverse().join("")}`))).toEqual(deep);
+  });
+
+  it("refuses to move the whole picture out of its tile", () => {
+    expect(problemsOf('<svg viewBox="0 0 9 9" transform="translate(0 -300)"/>')).toEqual([
+      "1: the <svg> can't have 'transform': put it on a <g> inside",
+    ]);
+  });
+
   it("refuses a drawing too deep or too long to draw", () => {
     expect(problemsOf(svg("<g>".repeat(5000) + "</g>".repeat(5000)))).toEqual(["1: elements can be 40 deep at most"]);
     expect(problemsOf(svg(" ".repeat(100_000))).join()).toContain("at most 100000 characters");
@@ -156,6 +174,10 @@ describe("a drawing on a surface", () => {
     expect(opened(`drawing alt="A crate" """\n<svg viewBox="0 0 1 1">\n<rect fill="tan"/>\n</svg>\n"""`)).toEqual([
       expect.stringMatching(/^2 invalid-drawing: Line 2 of this drawing: <rect> fill="tan" has to be a role token/),
     ]);
+  });
+
+  it("is refused without a picture", () => {
+    expect(opened('drawing alt="A crate"')).toEqual(["2 invalid-drawing: <drawing> needs its <svg>, or value=$data.*"]);
   });
 
   it("is refused without words for someone who can't see it", () => {

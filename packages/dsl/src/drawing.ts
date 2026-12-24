@@ -109,6 +109,8 @@ const INSTEAD: ReadonlyMap<string, string> = new Map([
 const MAX_LENGTH = 100_000;
 const MAX_ELEMENTS = 2000;
 const MAX_DEPTH = 40;
+/** How deep a drawing may be with each copy put in its place. */
+const MAX_DRAWN_DEPTH = 200;
 /** Enough for Claude to fix a drawing in one go, without filling its context. */
 const MAX_PROBLEMS = 8;
 
@@ -212,25 +214,37 @@ function everyElement(el: DrawingEl, visit: (el: DrawingEl) => void): void {
   for (const child of el.children) if (typeof child !== "string") everyElement(child, visit);
 }
 
-/** The ids an element names: what it copies, clips with, ends its line with or is painted by. */
-const idsNamedBy = (el: DrawingEl): string[] =>
-  Object.entries(el.attrs).flatMap(([name, value]) =>
-    name === "href" ? [value.slice(1)] : value.startsWith("url(#") ? [value.slice(5, -1)] : [],
-  );
+/** The ids an element names. It is drawn with a copy of what it names, except the gradient that paints it. */
+const idsNamedBy = (el: DrawingEl): { id: string; copied: boolean }[] =>
+  Object.entries(el.attrs).flatMap(([name, value]) => {
+    if (name === "href") return [{ id: value.slice(1), copied: true }];
+    if (!value.startsWith("url(#")) return [];
+    return [{ id: value.slice(5, -1), copied: name !== "fill" && name !== "stroke" }];
+  });
+
+type Drawn = { size: number; depth: number };
+const INSIDE_ITSELF: Drawn = { size: Number.POSITIVE_INFINITY, depth: 0 };
+const TOO_DEEP: Drawn = { size: 0, depth: Number.POSITIVE_INFINITY };
 
 /**
- * How many elements the browser draws for `el`, with everything it names counted out: a few `use` of each other can
- * copy themselves into millions. Infinity when one is drawn inside itself.
+ * How many elements the browser draws for `el` and how deep, with every copy counted: a few `use` of each other can
+ * copy themselves into millions. `above` stops a long chain of them before it fills the stack.
  */
-function drawnSize(el: DrawingEl, byId: ReadonlyMap<string, DrawingEl>, sizes: Map<DrawingEl, number>): number {
-  const known = sizes.get(el);
-  if (known !== undefined) return known;
-  sizes.set(el, Number.POSITIVE_INFINITY);
-  const named = idsNamedBy(el).flatMap((id) => byId.get(id) ?? []);
+function drawnBy(el: DrawingEl, byId: ReadonlyMap<string, DrawingEl>, known: Map<DrawingEl, Drawn>, above = 0): Drawn {
+  const before = known.get(el);
+  if (before) return before;
+  if (above === MAX_DRAWN_DEPTH) return TOO_DEEP;
+  known.set(el, INSIDE_ITSELF);
+  const named = idsNamedBy(el).flatMap(({ id, copied }) => (copied ? (byId.get(id) ?? []) : []));
   const held = el.children.filter((child) => typeof child !== "string");
-  const size = [...held, ...named].reduce((sum, part) => sum + drawnSize(part, byId, sizes), 1);
-  sizes.set(el, size);
-  return size;
+  const drawn = { size: 1, depth: 1 };
+  for (const part of [...held, ...named]) {
+    const { size, depth } = drawnBy(part, byId, known, above + 1);
+    drawn.size += size;
+    drawn.depth = Math.max(drawn.depth, depth + 1);
+  }
+  known.set(el, drawn);
+  return drawn;
 }
 
 function checkWhole(r: Reader, svg: DrawingEl): void {
@@ -241,12 +255,13 @@ function checkWhole(r: Reader, svg: DrawingEl): void {
     if (id) byId.set(id, el);
   });
   everyElement(svg, (el) => {
-    for (const id of idsNamedBy(el)) {
+    for (const { id } of idsNamedBy(el)) {
       if (!byId.has(id)) refuse(r, `<${el.tag}> names #${id}, which isn't in this drawing`, r.lines.get(el));
     }
   });
-  const size = drawnSize(svg, byId, new Map());
+  const { size, depth } = drawnBy(svg, byId, new Map());
   if (size === Number.POSITIVE_INFINITY) refuse(r, "something in this drawing is drawn inside itself", 1);
+  else if (depth > MAX_DRAWN_DEPTH) refuse(r, `copies of copies can be ${MAX_DRAWN_DEPTH} deep at most`, 1);
   else if (size > MAX_ELEMENTS) {
     refuse(r, `a drawing has at most ${MAX_ELEMENTS} elements, with each copy counted; this one has ${size}`, 1);
   }
@@ -280,6 +295,8 @@ export function parseDrawing(src: string): { drawing: Drawing } | { problems: Dr
     else if (second) refuse(r, "a drawing is one <svg>, and nothing beside it", r.lines.get(second));
   }
   const width = svg?.tag === "svg" ? widthOf(r, svg) : 0;
+  // On the outermost element the browser moves the whole picture, out of its tile and over what stands beside it.
+  if (svg?.attrs.transform) refuse(r, "the <svg> can't have 'transform': put it on a <g> inside", r.lines.get(svg));
   if (svg && r.problems.length === 0) checkWhole(r, svg);
   if (!svg || r.problems.length > 0) return { problems: r.problems.slice(0, MAX_PROBLEMS) };
   return { drawing: { svg, width } };

@@ -28,7 +28,8 @@ function propsOf(el: DrawingEl, own: string): { style: CSSProperties } & Record<
   for (const [name, value] of Object.entries(el.attrs)) {
     const colour = COLOURS.get(name);
     const plain = value === "none" || value === "currentColor" || value.startsWith("url(");
-    if (colour && !plain) style[colour] = `var(--${value})`;
+    // A style also for the plain ones: the tile's own fill would win over an attribute.
+    if (colour) style[colour] = plain ? ownValue(name, value, own) : `var(--${value})`;
     else if (name === "font-family") style.fontFamily = value === "mono" ? "var(--font-mono)" : "var(--font-ui)";
     else props[reactName(name)] = ownValue(name, value, own);
   }

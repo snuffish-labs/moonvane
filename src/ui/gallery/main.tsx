@@ -1902,7 +1902,7 @@ flowchart LR
               drawing value=$data.broken label="A drawing that can't be drawn" alt="A dot"
               card title="In a card" {
                 drawing label="A tight fit" alt="A crate, 38 cm wide" """
-<svg viewBox="0 0 160 90">
+<svg viewBox="0 0 160 90" fill="none">
   <rect x="40" y="10" width="80" height="50" rx="3" fill="series-2" stroke="fg-3" stroke-width="2"/>
   <path d="M40 26h80M40 44h80" stroke="fg-3" stroke-width="2"/>
   <path d="M40 70h80M40 66v8M120 66v8" stroke="line-control"/>

@@ -496,6 +496,7 @@ function validateDrawing(ctx: ValidateCtx, node: DslNode): void {
     addDiag(ctx, "missing-alt", '<drawing> needs alt="…": what it shows, for someone who can\'t see it', node);
   }
   const body = node.args[0] ?? node.props.value;
+  if (!body) addDiag(ctx, "invalid-drawing", "<drawing> needs its <svg>, or value=$data.*", node);
   if (body?.kind !== "string") return;
   const read = parseDrawing(body.value);
   if (!("problems" in read)) return;
