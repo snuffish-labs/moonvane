@@ -3,6 +3,7 @@ import type { PullThread } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PullDraft } from "../../../src/renderer/pulls/drafts.js";
 import { ThreadsTab } from "../../../src/renderer/pulls/Threads.js";
 import "../../helpers/setup-ui-sdk.js";
 
@@ -84,6 +85,37 @@ describe("a pull request thread's menu", () => {
     expect(onReply).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }));
     // Reply shows its box in the thread the pane shows, so the thread is picked.
     expect(screen.getByText("Thread 2 open")).toBeTruthy();
+  });
+
+  it("says why Files doesn't show the file, from the menu, ↵ and a draft's row, until it does", () => {
+    const onShow = vi.fn((path: string) => {
+      if (path !== "src/f1.ts") throw new Error("the changes haven't been read");
+    });
+    const draft: PullDraft = { path: "src/new.ts", line: 3, text: "Why?", removed: false, head: "a" };
+    tab({ onShow, drafts: [draft] });
+    const says = () => screen.queryByRole("alert")?.textContent;
+    rightClick(rowOf("f2.ts:7"));
+    fireEvent.click(item("Show in Files"));
+    expect(says()).toBe("Couldn't open src/f2.ts in Files: the changes haven't been read.");
+    fireEvent.click(screen.getByText("Why?"));
+    expect(says()).toBe("Couldn't open src/new.ts in Files: the changes haven't been read.");
+    const view = screen.getByRole("region", { name: "Threads tab" });
+    fireEvent.keyDown(view, { key: "Enter" });
+    expect(onShow).toHaveBeenLastCalledWith("src/f1.ts", 1);
+    expect(says()).toBeUndefined();
+    fireEvent.keyDown(view, { key: "j" });
+    fireEvent.keyDown(view, { key: "Enter" });
+    expect(says()).toBe("Couldn't open src/f2.ts in Files: the changes haven't been read.");
+  });
+
+  it("says it under the list too, when no thread is there to say it on", () => {
+    const onShow = () => {
+      throw new Error("the changes haven't been read");
+    };
+    const draft: PullDraft = { path: "src/new.ts", line: 3, text: "Why?", removed: false, head: "a" };
+    tab({ threads: [], drafts: [draft], onShow });
+    fireEvent.click(screen.getByText("Why?"));
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't open src/new.ts in Files");
   });
 
   it("offers no settling on a thread that is settled or waiting for Post, and no Files for the whole pull request", () => {

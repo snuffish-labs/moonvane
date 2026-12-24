@@ -125,6 +125,7 @@ export const switchWaits: Waiting[] = [
         { id: "appearance", title: "In Appearance" },
         { id: "titlebar", title: "In the title bar" },
       ],
+      multi: false,
       openedAt: now,
     },
   },

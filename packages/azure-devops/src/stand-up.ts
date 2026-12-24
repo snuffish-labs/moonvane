@@ -73,6 +73,12 @@ const missing = (what: string, failures: readonly SyncFailure[]) =>
 /** How the read of your pull requests went, without them. */
 type PullsRead = Exclude<Inbox, { state: "synced" }> | Omit<Extract<Inbox, { state: "synced" }>, "pulls">;
 
+function workGaps(work: Work): string[] {
+  if (work.state === "synced") return [];
+  const why = work.state === "failed" ? work.error : "they aren't read yet.";
+  return [`Your open work items are left out: ${why}`];
+}
+
 function pullGaps(inbox: PullsRead): string[] {
   if (inbox.state === "failed") return [`Your pull requests are left out: ${inbox.error}`];
   if (inbox.state !== "synced") return ["Your pull requests are left out: they aren't read yet."];
@@ -87,7 +93,7 @@ function pullGaps(inbox: PullsRead): string[] {
 export function gapsIn(changed: readonly SyncFailure[], work: Work, inbox: PullsRead): string[] {
   const now = new Set(changed.map((f) => f.organization));
   const before = work.state === "synced" ? work.failures.filter((f) => !now.has(f.organization)) : [];
-  return [...missing("items", [...changed, ...before]), ...pullGaps(inbox)];
+  return [...workGaps(work), ...missing("items", [...changed, ...before]), ...pullGaps(inbox)];
 }
 
 /** Whether there is anything to write about: without it Claude isn't asked. */

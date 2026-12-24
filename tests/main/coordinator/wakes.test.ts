@@ -326,7 +326,15 @@ describe("waking a coordinator", () => {
   it("tells of a screen once however often it changes, and of what the person picked, but of nothing cancelled", async () => {
     const s = await setup();
     const surface: WaitingSurface = {
-      ...{ id: "s1", title: "Export button", asker: "Main", confidence: null, recommended: null, choices: [] },
+      ...{
+        id: "s1",
+        title: "Export button",
+        asker: "Main",
+        confidence: null,
+        recommended: null,
+        choices: [],
+        multi: false,
+      },
       ...{ slot: "stage", openedAt: 0 },
     };
     s.say(s.filter, { type: "surface", surface }, { type: "surface", surface: { ...surface, title: "Changed" } });

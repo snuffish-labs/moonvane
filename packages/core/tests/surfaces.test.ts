@@ -77,6 +77,7 @@ describe("SurfaceBroker", () => {
         { id: "a", title: "Separate WS" },
         { id: "b", title: "AG-UI over MessagePort" },
       ],
+      multi: false,
       openedAt: 1_700_000_000_000,
     });
     expect(chunks).toHaveLength(1);
@@ -579,6 +580,7 @@ describe("SurfaceController & SurfaceFeature", () => {
       confidence: "medium",
       recommended: "b",
       choices: [{ id: "b", title: "B" }],
+      multi: true,
       openedAt: 10,
     };
     expect(hostMsgOf({ type: "surface", surface: waiting })).toEqual({ type: "surface", surface: waiting });

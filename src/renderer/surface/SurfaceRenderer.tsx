@@ -25,6 +25,7 @@ import {
   useState,
 } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { typing } from "../keys.js";
 import { onSurfaceCommand, type SurfaceCommand } from "../session/surface-commands.js";
 import { type HostActionVerb, NodeView, type RenderCtx } from "./primitives.js";
 import { QuestionCount } from "./Questions.js";
@@ -116,12 +117,6 @@ function scanSurfaceFlags(root: DslNode): { hasFrames: boolean; hasEditable: boo
   };
   visit(root);
   return { hasFrames, hasEditable };
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 
 function RevisionBanner({
@@ -332,7 +327,7 @@ function useSurfaceCommandTarget(opts: SurfaceCommandTargetOpts) {
 }
 
 function isPlainSurfaceKey(e: KeyboardEvent<HTMLElement>): boolean {
-  return !isTypingTarget(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey;
+  return !typing(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey;
 }
 
 /** The option a number key stands for. */
@@ -501,8 +496,9 @@ export function SurfaceRenderer({
         if (!e.repeat) state.togglePick(choice.id, choice.multi);
         return;
       }
-      // Enter on a button or link is that control's own, and so it is on a button in a drawing.
-      const onControl = e.target instanceof Element && e.target.closest("button, a, [role='button']") !== null;
+      // Enter on a button or link is that control's own, and so it is on a button in a drawing. On the option you just
+      // clicked it would send the recommended one in its place.
+      const onControl = e.target instanceof Element && e.target.closest("button, a, input, [role='button']") !== null;
       if (e.key === "Enter" && summary.recommended && !onControl) {
         e.preventDefault();
         acceptRecommended();
