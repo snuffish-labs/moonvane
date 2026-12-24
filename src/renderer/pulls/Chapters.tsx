@@ -110,12 +110,15 @@ export function useChapterInView(props: {
 
 /**
  * The chapter at the head of the context rail (board FT-suggested, plan FT9): its story, what to check in it to tick, how
- * far through it you are, and Read this chapter. It is the one being read, else the one open in the list (`openAt`,
- * null when the list goes by folder), else the one of the file in view.
+ * far through it you are, and Read this chapter. It is the one being read, else the one open in the list, else the one
+ * of the file in view.
  */
 export function ChapterBlock(props: {
   chapters: Chapter[] | null;
+  /** The open one, by index; null while it is folded. */
   openAt: number | null;
+  /** Whether the list has the chapters, rather than the folders alone. */
+  inList: boolean;
   /** The chapter Files is narrowed to, by index. */
   reading: number | null;
   file: FileDiff | undefined;
@@ -126,8 +129,9 @@ export function ChapterBlock(props: {
   onTick: (check: string) => void;
   onRead: (at: number | null) => void;
 }) {
-  const { chapters, openAt, reading, file, files, isViewed, ticked, onTick, onRead } = props;
-  const at = reading ?? openAt ?? chapters?.findIndex((c) => file && c.paths.includes(file.path)) ?? -1;
+  const { chapters, openAt, inList, reading, file, files, isViewed, ticked, onTick, onRead } = props;
+  const at =
+    reading ?? (inList ? openAt : null) ?? chapters?.findIndex((c) => file && c.paths.includes(file.path)) ?? -1;
   const chapter = chapters?.[at];
   if (!chapter) return null;
   const toRead = inChapter(chapter, files);

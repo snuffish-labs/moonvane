@@ -1417,7 +1417,7 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - ✓ **FT3.** The file in view is marked and followed, board `FT-session`
   ([#1393](https://github.com/snuffish-labs/moonvane/issues/1393)).
 
-- **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
+- ✓ **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
   ([#1394](https://github.com/snuffish-labs/moonvane/issues/1394)).
 
 - **FT5.** The arrow keys, board `FT-folded`
@@ -1432,7 +1432,7 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - **FT8.** A thousand files as quick as fifty
   ([#1398](https://github.com/snuffish-labs/moonvane/issues/1398)).
 
-- **FT9.** The Chapters lens is retired, and a chapter's story and checks stand in the context rail, board `FT-suggested`
+- ✓ **FT9.** The Chapters lens is retired, and a chapter's story and checks stand in the context rail, board `FT-suggested`
   ([#1399](https://github.com/snuffish-labs/moonvane/issues/1399)).
 
 ## CO · Coordinator

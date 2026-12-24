@@ -13,7 +13,7 @@ do.
 | Brief | The first message of a session a coordinator starts: what to do and which paths to keep to. The chat shows it as the coordinator's, not yours ([decision 0073](decisions/0073-moonvane-can-say-something-to-a-session.md)). |
 | Chapter | A part of a teammate's pull request that Claude groups for reading, with what it does, what to check and about how long it takes. |
 | Code view | The one frame every code block, snippet and file is shown in: a header with its name, line count, Copy, Wrap and Open, then the coloured code ([decision 0024](decisions/0024-shiki-code-view.md)). |
-| Context rail | The column right of a teammate's pull request's diffs (⌘\\): for the file in view, why Claude put it there, its chapter's checks to tick, where its names are used in the pull request and its threads. |
+| Context rail | The column right of a teammate's pull request's diffs (⌘\\): the chapter you are in with its checks to tick, then for the file in view why Claude put it there, where its names are used in the pull request and its threads. |
 | Command line | The line `:` opens in the status bar. It runs a command from a few of its letters. |
 | Coordinator | A session without file tools that plans and watches a repository's sessions for you. One per repository ([decision 0071](decisions/0071-a-coordinator-is-a-session-without-file-tools.md)). |
 | Divider | The edge between two things you can resize, such as the sidebar and the view or two of a workspace's panes: drag it, move it with the arrow keys while it has focus, or double-click it to get the usual size back. |
@@ -70,6 +70,7 @@ do.
 | Surface kit | A project's own surface tokens, macros and templates, in its `.moonvane/surfaces/` ([DSL surfaces](reference/dsl-surfaces.md)). |
 | Tile | One group of content in a surface, on its own tone and without an edge. A tile never holds a tile ([decision 0057](decisions/0057-surfaces-in-tiles.md)). |
 | Turn | One message of yours and everything Claude does until the next one, with how it ended: done, stopped or an error. |
+| Wake | A message MoonVane sends a coordinator by itself, with what happened in the sessions it started. Besides a message of yours it is the only thing that gives a coordinator a turn ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). |
 | Workspace | One row of the sidebar: a layout of panes, side by side or one above the other, each a stack of session tabs. One session alone is a workspace too. Kept across launches ([decision 0026](decisions/0026-workspaces.md)). |
 | Your PR | The author view of a pull request you opened: the reviewers' threads, each with a next step, and the reviewers' votes. |
 | Your side | The part of the chat on your colour: your words with how the turn went under them, and the message box. The rest is Claude's side. |

@@ -1640,7 +1640,7 @@ describe("the pull request inbox", () => {
     const diffs = screen.getByRole("region", { name: "Diffs" });
     for (const where of [walk, diffs]) {
       const viewed = within(where)
-        .getAllByRole("checkbox")
+        .getAllByRole("checkbox", { name: /^Viewed / })
         .map((c) => c.getAttribute("aria-label"));
       expect(viewed).toEqual(["Viewed src/c.ts", "Viewed a.ts", "Viewed b.ts"]);
     }
@@ -1678,7 +1678,7 @@ describe("the pull request inbox", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
     const walk = await screen.findByRole("navigation", { name: "Changed files" });
-    const boxes = () => within(walk).getAllByRole("checkbox");
+    const boxes = () => within(walk).getAllByRole("checkbox", { name: /^Viewed / });
     expect(boxes().map((c) => c.getAttribute("aria-label"))).toEqual(["Viewed src/pay.ts", "Viewed b.ts"]);
     fireEvent.click(within(walk).getByRole("button", { name: "Generated · 1 file · 2 lines", expanded: false }));
     expect(boxes().at(-1)?.closest("li")?.textContent).toBe("package-lock.json+1−1");
@@ -1806,10 +1806,10 @@ describe("the pull request inbox", () => {
         fireEvent.click(screen.getAllByRole("checkbox", { name: `Viewed ${path}` })[0] as HTMLElement);
       viewedBox("b.ts");
       const key = { organization: "contoso", repositoryId: "r-web-shop", id: 43 };
-      expect(markViewed).toHaveBeenLastCalledWith(key, { path: "b.ts", blob: "b2" }, true);
+      expect(markViewed).toHaveBeenLastCalledWith(key, [expect.objectContaining({ path: "b.ts", blob: "b2" })], true);
       markViewed.mockRejectedValueOnce(new Error("disk full"));
       viewedBox("a.ts");
-      expect(markViewed).toHaveBeenLastCalledWith(key, { path: "a.ts", blob: "a1" }, false);
+      expect(markViewed).toHaveBeenLastCalledWith(key, [expect.objectContaining({ path: "a.ts", blob: "a1" })], false);
       expect(await screen.findByText("Couldn't keep which files you viewed: disk full")).toBeTruthy();
       expect(walk.getByText("1 of 2 viewed")).toBeTruthy();
       // Another pull request with the same files, opened from the palette over this one.
@@ -1965,13 +1965,20 @@ describe("the pull request inbox", () => {
     expect(marked.closest("li")?.textContent).toContain("Backfill.cs");
     const ring = () =>
       within(walk)
-        .getByRole("button", { name: /The backfill command/ })
-        .querySelector(".kd-ring");
+        .getByRole("checkbox", { name: "All viewed in 2 · The backfill command" })
+        .parentElement?.querySelector(".kd-ring");
     expect(ring()?.getAttribute("data-state")).toBe("idle");
     fireEvent.click(within(walk).getByRole("checkbox", { name: "Viewed src/Cli/Commands/Backfill.cs" }));
     expect(ring()?.getAttribute("data-state")).toBe("idle");
     fireEvent.click(within(walk).getByRole("checkbox", { name: "Viewed src/Core/Scanning/Scanner.cs" }));
     expect(ring()?.getAttribute("data-state")).toBe("done");
+    // V on a chapter's ring marks no other file.
+    const seen = () => within(walk).getByText(/^\d+ of \d+ viewed$/).textContent;
+    const before = seen();
+    fireEvent.keyDown(within(walk).getByRole("checkbox", { name: "All viewed in 2 · The backfill command" }), {
+      key: "v",
+    });
+    expect(seen()).toBe(before);
     // V on a row's viewed box marks that file, not the first one not viewed.
     const backfillBox = within(walk).getByRole<HTMLInputElement>("checkbox", {
       name: "Viewed src/Cli/Commands/Backfill.cs",
@@ -2052,7 +2059,7 @@ describe("the pull request inbox", () => {
     fireEvent.click(walk.getByRole("button", { name: /^Generated/ }));
     const inFolders = ["src/api/pay.ts", "src/web/cart.ts", "src/web/pay.ts", "README.md", "src/web/package-lock.json"];
     expect(diffs()).toEqual(inFolders);
-    expect(walk.getAllByRole("checkbox").map((c) => c.getAttribute("aria-label"))).toEqual(
+    expect(walk.getAllByRole("checkbox", { name: /^Viewed / }).map((c) => c.getAttribute("aria-label"))).toEqual(
       inFolders.map((path) => `Viewed ${path}`),
     );
     // V goes down the list as it stands: the first file not viewed.
@@ -2068,7 +2075,7 @@ describe("the pull request inbox", () => {
     const review = screen.getByRole("region", { name: "Review !7" });
     fireEvent.keyDown(review, { key: "b", metaKey: true });
     fireEvent.keyDown(review, { key: "b", metaKey: true });
-    fireEvent.click(screen.getByRole("button", { name: "web", expanded: false }));
+    fireEvent.click(screen.getByRole("button", { name: /^web/, expanded: false }));
     expect(screen.getByRole("button", { name: "web", expanded: true })).toBeTruthy();
 
     // Another review opens the same way, until you pick Claude's order again.

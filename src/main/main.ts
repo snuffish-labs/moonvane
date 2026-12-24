@@ -80,6 +80,7 @@ import {
   staysInWindow,
 } from "./app/shell.js";
 import { Coordinators } from "./coordinator/coordinator.js";
+import { Wakes } from "./coordinator/wakes.js";
 import { Worktrees, worktreeRepository } from "./coordinator/worktrees.js";
 import { redact } from "./feedback/feedback.js";
 import { FEEDBACK_REPO } from "./feedback/feedback-issue.js";
@@ -103,7 +104,7 @@ import {
   yourPulls as yourPullsOf,
 } from "./pulls/main-pulls.js";
 import { pullChecks } from "./pulls/pull-checks.js";
-import { DoneChecks } from "./sessions/done-checks.js";
+import { checkedIn, DoneChecks } from "./sessions/done-checks.js";
 import { Forecasts } from "./sessions/forecast.js";
 import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
@@ -464,7 +465,7 @@ async function answerPullChecks(all: Sessions, id: string, ask: number): Promise
  */
 /** What the Dock icon and closing the window need to know of a session: whether it works. */
 function tellAlerts(id: string, msg: HostMsg): void {
-  if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn");
+  if (msg.type === "turn" || msg.type === "idle") alerts.onTurn(id, msg.type === "turn", wakes.onWake(id));
   if (msg.type === "background") alerts.onBackground(id, msg.running);
 }
 
@@ -561,6 +562,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         fromHost(all, id, msg);
         if (msg.type === "coordinate") void coordinators.answer(id, msg.ask, msg.call);
         if (msg.type === "card-closed") coordinators.drop(id, msg.id);
+        wakes.heard(id, msg);
         if (msg.type === "ready" || msg.type === "idle") void workLeft.look();
         if (msg.type === "idle") doneChecks.turnEnded(id);
         if (msg.type === "idle") looked.turnEnded(id);
@@ -572,6 +574,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       exited(id) {
         needsYou.onSessionEnded(id);
         coordinators.drop(id);
+        wakes.exited(id);
       },
       changed(list) {
         const activeIds = new Set(list.map((s) => s.id));
@@ -921,6 +924,16 @@ const coordinators = new Coordinators({
   cardWaits: (id) => needsYou.waitsIn(id),
   conversation: (claude) => historyMessages(claude),
   worktrees,
+});
+/** What happened in a coordinator's sessions, and when it is told (decision 0077). */
+const wakes = new Wakes({
+  sessions: () => sessions,
+  nameOf: (id) => sessionMeta(id).sessionName,
+  cardWaits: (id) => needsYou.waitsIn(id),
+  conversation: (claude) => historyMessages(claude),
+  checked: (claude, cwd) => checkedIn(claude, cwd, PROJECTS_ROOT),
+  workLeft: workLeftIn,
+  failed: (id, err) => log.error(`reading what session ${id} did, for its coordinator`, err),
 });
 let sessionPool: SessionPool | null = null;
 

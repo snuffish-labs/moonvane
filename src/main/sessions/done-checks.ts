@@ -18,6 +18,11 @@ type DoneChecksOptions = {
   failed: (id: string, err: unknown) => void;
 };
 
+/** How the work of a Claude Code session in `cwd` was checked; null when it edited nothing. Rejects without its transcript. */
+export async function checkedIn(claude: string, cwd: string, projects: string): Promise<Checked | null> {
+  return checkedOf(await readFile(findTranscript(claude, projects), "utf8"), cwd);
+}
+
 /** Reads the transcripts one at a time, in the order asked, so the answer that stays is the last one asked for. */
 export class DoneChecks {
   private waiting = new Set<string>();
@@ -51,14 +56,10 @@ export class DoneChecks {
     const checked =
       claude === null
         ? null
-        : await this.checkedIn(claude, session.cwd).catch((err: unknown) => {
+        : await checkedIn(claude, session.cwd, this.opts.projects).catch((err: unknown) => {
             this.opts.failed(id, err);
             return null;
           });
     this.opts.note(id, checked);
-  }
-
-  private async checkedIn(claude: string, cwd: string): Promise<Checked | null> {
-    return checkedOf(await readFile(findTranscript(claude, this.opts.projects), "utf8"), cwd);
   }
 }

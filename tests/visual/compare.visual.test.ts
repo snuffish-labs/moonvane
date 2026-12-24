@@ -612,7 +612,7 @@ const reviewedPull: InboxPull = pull({
     },
   },
 });
-/** The PRV-Chapters board's pull request: V-PR's, with Claude's chapters. */
+/** V-PR's pull request with Claude's chapters. */
 const chapteredPull: InboxPull = {
   ...reviewedPull,
   comments: { open: 0, yours: { answered: 0, all: 0 } },
@@ -1695,34 +1695,6 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.keyboard.press("Shift+ArrowDown");
     },
     data: rangeData,
-  },
-  {
-    board: "PRV-Chapters",
-    keys: ["Meta+Shift+p"],
-    // The board opens the second chapter.
-    open: async (p) => {
-      await startReview(p);
-      await p.getByRole("article", { name: "src/payments/PaymentRetryWorker.ts" }).waitFor();
-      await p.keyboard.press("Shift+C");
-      await p.keyboard.press("]");
-      await p.keyboard.press("]");
-      await p.getByText("Chapter 2 of 3").waitFor();
-    },
-    data: {
-      review: reviewSession,
-      past,
-      sessions,
-      waiting: [],
-      inbox: {
-        state: "synced",
-        at: new Date(now - 60_000).toISOString(),
-        pulls: [chapteredPull, ...pulls.slice(1)],
-        failures: [],
-        error: null,
-      },
-      diffs: [],
-      pullDiffs,
-    },
   },
   {
     board: "PRD-Threads",

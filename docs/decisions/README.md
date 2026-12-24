@@ -83,6 +83,8 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0076. Review leaves out what came in from main](0076-review-leaves-out-main.md) | Accepted | 2026-12-23 |
 | [0072. A coordinator's sessions work in worktrees in the profile, which inherit their repository's trust](0072-worktrees-for-a-coordinators-sessions.md) | Accepted | 2026-12-23 |
 | [0073. MoonVane can say something to a session, and the chat shows who spoke](0073-moonvane-can-say-something-to-a-session.md) | Accepted | 2026-12-23 |
+| [0077. MoonVane wakes a coordinator with facts, and an approval's command isn't one](0077-moonvane-wakes-a-coordinator-with-facts.md) | Accepted | 2026-12-23 |
+| [0078. A pull request's chapters stand beside its file tree, not in a view of their own](0078-chapters-stand-beside-the-tree.md) | Accepted | 2026-12-24 |
 
 ## Adding a record
 

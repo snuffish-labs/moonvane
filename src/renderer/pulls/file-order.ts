@@ -3,7 +3,7 @@
 import type { FileDiff } from "@moonvane/core";
 import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { IN_VIEW_AT } from "../review/in-view.js";
-import { inListOrder, type ListChapter, turn } from "../review/tree.js";
+import { inListOrder, type ListChapter, turn, turnAll } from "../review/tree.js";
 
 /** Kept on this computer, so the next review and the next start list files the same way. */
 const STORE = "moonvane.pullFiles";
@@ -26,7 +26,8 @@ function placeIn(diffs: Element | null | undefined): { file: Element; top: numbe
 /**
  * The order of the files `listed` in Files, which every open review shares. `suggested` is the chapters of Claude's first
  * read, none when it has none; without a read there is no order to suggest, and the files go by folder. `narrowed` is the
- * chapter `listed` is narrowed to; call `keepPlace` before it changes. The rows you folded or opened are kept while the review is open.
+ * chapter `listed` is narrowed to; call `keepPlace` before it changes. The rows you folded or opened, and Hide viewed,
+ * are kept while the review is open.
  */
 export function useFileOrder(
   root: RefObject<HTMLElement | null>,
@@ -54,6 +55,7 @@ export function useFileOrder(
   const folders = chapters === null;
   const files = useMemo(() => inListOrder(listed, chapters), [listed, chapters]);
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
+  const [hideViewed, setHideViewed] = useState(false);
   // The diffs change with the list: the file being read goes back to where it was on the screen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `folders` and `narrowed` are what moved the files.
   useLayoutEffect(() => {
@@ -77,5 +79,8 @@ export function useFileOrder(
     },
     turned,
     onTurn: (id: string) => setTurned(turn(turned, id)),
+    onFoldAll: (fold: boolean) => setTurned(turnAll(turned, fold, listed, chapters)),
+    hideViewed,
+    onHideViewed: () => setHideViewed(!hideViewed),
   };
 }

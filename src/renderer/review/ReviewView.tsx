@@ -268,13 +268,16 @@ export function ReviewView(props: ReviewProps) {
     };
   }, [diff, sessionId, scope, round]);
 
-  const toggle = (f: FileDiff) => {
+  const mark = (marked: FileDiff[], on: boolean) => {
     const next = new Map(viewed);
-    if (isViewed(viewed, f)) next.delete(f.path);
-    else next.set(f.path, f.blob);
+    for (const f of marked) {
+      if (on) next.set(f.path, f.blob);
+      else next.delete(f.path);
+    }
     viewedBySession.set(sessionId, next);
     setViewedNow(next);
   };
+  const toggle = (f: FileDiff) => mark([f], !isViewed(viewed, f));
 
   const finish = (verdict: Verdict) => {
     if (verdict === "changes" && drafts.length === 0) return;
@@ -303,8 +306,8 @@ export function ReviewView(props: ReviewProps) {
   // V: the file the focus is in, else the first one not viewed yet, so pressing it again walks down the list.
   const markWithKey = (target: Element) => {
     const inFile = target.closest(".kd-review-file");
-    // A row in the file list has its own Viewed box, which Space ticks: V there would mark some other file.
-    if (target.closest(".kd-file")) return;
+    // A row in the file list has its own viewed box, which Space ticks: V there would mark some other file.
+    if (target.closest(".kd-file, .kd-file-viewed")) return;
     const path = inFile?.getAttribute("aria-label");
     const file = files.find((f) => f.path === path) ?? files.find((f) => !isViewed(viewed, f));
     if (file) toggle(file);
@@ -433,6 +436,7 @@ export function ReviewView(props: ReviewProps) {
               isViewed={(f) => isViewed(viewed, f)}
               isChanged={(f) => isChanged(viewed, f)}
               onToggleViewed={toggle}
+              onMarkAll={mark}
               comments={commentsByFile(drafts)}
               onPick={pick}
               onOpen={(f) => open(sessionId, f.path, f.hunks[0]?.newStart ?? null)}
