@@ -173,6 +173,7 @@ const PullsView = lazy(async () => ({ default: (await import("./pulls/PullsView.
 const ReviewSession = lazy(async () => ({ default: (await import("./pulls/ReviewSession.js")).ReviewSession }));
 const RenameSheet = lazy(async () => ({ default: (await import("./session-menu/RenameSheet.js")).RenameSheet }));
 const RunPhase = lazy(async () => ({ default: (await import("./session-menu/RunPhase.js")).RunPhase }));
+const LandingPage = lazy(async () => ({ default: (await import("./coordinator/Landing.js")).LandingPage }));
 const RulesPage = lazy(async () => ({ default: (await import("./coordinator/Rules.js")).RulesPage }));
 const ReviewView = lazy(async () => ({ default: (await import("./review/ReviewView.js")).ReviewView }));
 const ShortcutsSheet = lazy(async () => ({ default: (await import("./shortcuts/ShortcutsSheet.js")).ShortcutsSheet }));
@@ -868,15 +869,24 @@ function StageStrip({
 /** The page of a coordinator's that its strip has in front; nothing while that is its conversation. */
 function CoordinatorPage(props: {
   coordinator: SessionSnapshot | undefined;
+  sessions: readonly SessionSnapshot[];
   pages: ReturnType<typeof useCoordinatorTab>;
   now: number;
+  onOpen: (session: string) => void;
 }) {
-  const { coordinator, pages, now } = props;
-  if (!coordinator || pages.tab !== "Rules") return null;
+  const { coordinator, sessions, pages, now, onOpen } = props;
+  if (!coordinator || !pages.onPage) return null;
+  const { id } = coordinator.info;
+  if (pages.tab === "Landing")
+    return (
+      <Suspense fallback={null}>
+        <LandingPage key={id} id={id} sessions={sessions} source={bridge().landing} onOpen={onOpen} />
+      </Suspense>
+    );
   return (
     <Suspense fallback={null}>
       <RulesPage
-        key={coordinator.info.id}
+        key={id}
         coordinator={coordinator}
         source={bridge().rules}
         draft={pages.draft}
@@ -1616,6 +1626,15 @@ function App({ views }: { views: SessionViews }) {
     [views, setPicked, setReviewing],
   );
   useEffect(() => views.onOpenSession(setPicked), [views, setPicked]);
+  const { showOf } = pages;
+  useEffect(
+    () =>
+      views.onOpenLanding((id) => {
+        setPicked(id);
+        showOf(id, "Landing");
+      }),
+    [views, setPicked, showOf],
+  );
   // The session whose Review tab was last open: it stays mounted behind Session for scope and scroll; drafts persist in storage.
   const [reviewOpened, setReviewOpened] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -2336,7 +2355,7 @@ function App({ views }: { views: SessionViews }) {
           tab={pages.tab}
           onTab={pages.show}
         />
-        <CoordinatorPage coordinator={shown} pages={pages} now={now} />
+        <CoordinatorPage coordinator={shown} sessions={sessions} pages={pages} now={now} onOpen={setPicked} />
         <div className="kd-window-body" hidden={pages.onPage}>
           <StageArea
             host={host}

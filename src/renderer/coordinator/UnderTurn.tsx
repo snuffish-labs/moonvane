@@ -5,7 +5,7 @@
 import type { UIMessage } from "@tanstack/ai";
 import type { Waiting } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
-import { useSingleKey } from "../chat/answer-key.js";
+import { useAnswerKey, useSingleKey } from "../chat/answer-key.js";
 import { saidBy } from "../chat/said.js";
 import { clockTime } from "../clock.js";
 import { isMac, modKey } from "../keys.js";
@@ -36,6 +36,18 @@ function StoppedActions({ one, first, keys }: { one: StoppedOne; first: boolean;
   );
 }
 
+/** Open Landing, once all its sessions are done and some of that waits to be pushed. */
+function ToLanding({ keys, onLanding }: { keys: boolean; onLanding: () => void }) {
+  useAnswerKey(keys, isMac(), onLanding);
+  return (
+    <div className="kd-under-actions">
+      <Button variant="primary" kbd={modKey(isMac(), "↵")} onClick={onLanding}>
+        Open Landing
+      </Button>
+    </div>
+  );
+}
+
 export function UnderTurn(props: {
   /** What of its sessions waits for you in Needs you. */
   waits: readonly Waiting[];
@@ -45,11 +57,13 @@ export function UnderTurn(props: {
   messages: readonly UIMessage[];
   /** What the turn decided without you stands over this, and says enough of when. */
   decided: boolean;
-  /** The view is the shown one, so R and ↵ act on it. */
+  /** The view is the shown one, so R, ↵ and ⌘↵ act on it. */
   keys: boolean;
   onNeedsYou: () => void;
+  /** Shows its Landing; undefined while there is nothing to land. */
+  onLanding: (() => void) | undefined;
 }) {
-  const { waits, stopped, messages, decided, keys, onNeedsYou } = props;
+  const { waits, stopped, messages, decided, keys, onNeedsYou, onLanding } = props;
   if (waits.length > 0 || stopped)
     return (
       <div className="kd-under-actions">
@@ -61,6 +75,7 @@ export function UnderTurn(props: {
         {stopped && <StoppedActions one={stopped} first={waits.length === 0} keys={keys} />}
       </div>
     );
+  if (onLanding) return <ToLanding keys={keys} onLanding={onLanding} />;
   const woken = decided ? null : wokenWords(messages, Date.now());
   return woken && <p className="kd-under-caption">{woken}</p>;
 }

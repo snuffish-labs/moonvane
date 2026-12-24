@@ -83,7 +83,7 @@ function chat(
   let sessions: readonly SessionSnapshot[] = [self, ...(more.sessions ?? [filter(), upgrade])];
   const changed = new Set<() => void>();
   let queue: (waiting: readonly Waiting[]) => void = () => undefined;
-  const on = { onOpen: vi.fn(), onNeedsYou: vi.fn() };
+  const on = { onOpen: vi.fn(), onNeedsYou: vi.fn(), onLanding: vi.fn() };
   const takeBack = vi.fn<(decision: string) => Promise<void>>(async () => undefined);
   let decide: (decided: Decided[]) => void = () => undefined;
   const slot: ChatSlotProps = {
@@ -271,6 +271,69 @@ describe("a coordinator between two turns", () => {
     const screenCard: Waiting["card"] = { ...{ id: "s", kind: "screen", screen: "s", title: "Dates" } } as never;
     chat([woken(0), claude("a", text("Fine."))], { waiting: [{ ...asks("1"), card: screenCard }] });
     expect(state()).toContain("on #4211's screen");
+  });
+});
+
+describe("a coordinator whose sessions are all done", () => {
+  const ready = { ring: "done", status: "Done" } as const;
+  const done = (id: string, pushed: boolean, commits: number, more: Partial<SessionInfo> = {}) =>
+    snap(
+      id,
+      {
+        startedBy: "co",
+        title: `#42${id}`,
+        branch: { name: `b${id}`, pushed },
+        workLeft: { commits, files: 0 },
+        ...more,
+      },
+      ready,
+    );
+  const messages = [woken(0), claude("a", text("All are done."))];
+  const open = () => screen.queryByRole("button", { name: /^Open Landing/ });
+
+  it("is done, and opens Landing by its button and ⌘↵ while commits wait to be pushed", () => {
+    const { onLanding } = chat(messages, { sessions: [done("1", false, 3), done("2", false, 1)] });
+    expect(state()).toBe("Donenothing is pushed");
+    expect(open()?.getAttribute("data-variant")).toBe("primary");
+    expect(screen.queryByText(/^Last woken/)).toBeNull();
+    fireEvent.click(open() as HTMLElement);
+    vi.setSystemTime(NOW + 1000);
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    expect(onLanding).toHaveBeenCalledTimes(2);
+  });
+
+  it("says how much is pushed, and offers nothing once all of it is", () => {
+    const { move } = chat(messages, { sessions: [done("1", true, 0), done("2", false, 1)] });
+    expect(state()).toBe("Donenot all of it is pushed");
+    expect(open()).toBeTruthy();
+    move([done("1", true, 0)]);
+    expect(state()).toBe("Doneall of it is pushed");
+    expect(open()).toBeNull();
+    expect(screen.getByText(/^Last woken/)).toBeTruthy();
+  });
+
+  it("isn't while one works, stopped, has files that aren't committed or a folder that can't be read", () => {
+    const { move } = chat(messages, { sessions: [] });
+    const rest = [
+      filter(),
+      snap("1", { startedBy: "co", state: "stopped", stoppedAt: NOW }, { ring: "done", status: "Stopped" }),
+      done("1", false, 1, { workLeft: { commits: 1, files: 2 } }),
+      done("1", false, 1, { workLeft: null }),
+    ];
+    for (const one of rest) {
+      move([done("2", false, 1), one]);
+      expect(state()).toContain("Asleep");
+      expect(open()).toBeNull();
+    }
+  });
+
+  it("offers a card that waits first, and starting itself again once it stopped", () => {
+    const sessions = [done("1", false, 1)];
+    chat(messages, { sessions, waiting: [asks("1")] });
+    expect(open()).toBeNull();
+    cleanup();
+    chat(messages, { sessions, self: { state: "stopped", stoppedAt: NOW, exitCode: 137, error: "Killed" } });
+    expect(open()).toBeNull();
   });
 });
 

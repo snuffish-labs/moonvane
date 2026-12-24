@@ -2,6 +2,7 @@
 // a line for each, and the figures of the whole piece of work. No turn is spent on any of it.
 
 import { summaryOf } from "../../shared/cards.js";
+import { goesOnIn, isCommitted } from "../../shared/landing.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import type { SessionSnapshot } from "../session/session-views.js";
 import { dayStart } from "../usage/usage.js";
@@ -13,6 +14,15 @@ const TASK_MAX = 80;
 /** The sessions the coordinator `id` started, in the order they started. */
 export const startedBy = (sessions: readonly SessionSnapshot[], id: string) =>
   sessions.filter((s) => s.info.startedBy === id);
+
+/** The session that goes on with the work of `session`, such as with the next phase of its plan; else itself. */
+export function nowIn(session: SessionSnapshot, sessions: readonly SessionSnapshot[]): SessionSnapshot {
+  const last = goesOnIn(
+    session.info,
+    sessions.map((s) => s.info),
+  );
+  return sessions.find((s) => s.info === last) ?? session;
+}
 
 export type Group = { title: string; members: SessionSnapshot[] };
 
@@ -42,7 +52,21 @@ const byYou = ({ state, error }: SessionSnapshot["info"]) => state === "stopped"
 export const ringOf = ({ ring, status, info }: SessionSnapshot): RingState =>
   status === "Stopped" && !byYou(info) ? "error" : ring;
 
-function cut(task: string): string {
+/** Whether a session is done and nothing of its is only in its folder. */
+const isDone = ({ ring, status, info }: SessionSnapshot) =>
+  ring === "done" && status !== "Stopped" && isCommitted(info);
+
+/** Once all of a coordinator's sessions are done: how much of that is pushed, and whether some still can be; else null. */
+export function allDone(its: readonly SessionSnapshot[]): { words: string; toPush: boolean } | null {
+  if (its.length === 0 || !its.every(isDone)) return null;
+  const toPush = its.some(({ info }) => (info.workLeft?.commits ?? 0) > 0);
+  if (its.every(({ info }) => info.branch?.pushed === false)) return { words: "nothing is pushed", toPush };
+  return { words: toPush ? "not all of it is pushed" : "all of it is pushed", toPush };
+}
+
+/** What a session does, in a line; null without words of its own beside its name. */
+export function taskOf({ task, title }: SessionSnapshot["info"]): string | null {
+  if (!task || task === title) return null;
   const line = task.replace(/\s+/g, " ").trim();
   return line.length > TASK_MAX ? `${line.slice(0, TASK_MAX - 1).trimEnd()}…` : line;
 }
@@ -66,7 +90,7 @@ export function lineOf(session: SessionSnapshot): string {
   const { sinceLooked: since, workLeft: left } = info;
   const changed = since && since.added + since.removed > 0 ? `+${since.added} −${since.removed}` : null;
   const turns = info.turns ? counted(info.turns, "turn") : null;
-  const task = info.task && info.task !== info.title ? cut(info.task) : null;
+  const task = taskOf(info);
   const parts = {
     "Needs you": () => [
       card === null ? status : card.kind === "question" ? `Asks: ${summaryOf(card)}` : summaryOf(card),

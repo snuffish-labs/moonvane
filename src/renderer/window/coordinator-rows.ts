@@ -13,7 +13,7 @@ interface CoordinatorNow {
    * The sessions it started, wherever they stand in the sidebar, and whether a remote has each one's branch, if known.
    * One that `stopped` has an error for a ring when it did by itself.
    */
-  its: readonly (Pick<SessionEntry, "ring"> & { pushed: boolean | undefined; stopped?: boolean })[];
+  its: readonly (Pick<SessionEntry, "ring"> & { pushed: boolean | undefined; toPush?: boolean; stopped?: boolean })[];
 }
 
 /**
@@ -38,13 +38,19 @@ export function coordinatorStatus({
   return itsStatus(its, own.ring === "working");
 }
 
+/** What of its sessions' work no remote has, once all are done. */
+function unpushedWords(its: CoordinatorNow["its"]): string | false {
+  if (its.every((s) => s.pushed === false)) return "nothing pushed";
+  const left = its.filter((s) => s.toPush).length;
+  return left > 0 && `${left} not pushed`;
+}
+
 /** How a coordinator's sessions do, and the ring for it; `turning` while the coordinator's own turn runs. */
 function itsStatus(its: CoordinatorNow["its"], turning: boolean): Pick<SessionEntry, "ring" | "status"> {
   const stopped = its.filter((s) => s.stopped).length;
   const count = (ring: SessionEntry["ring"]) => its.filter((s) => s.ring === ring && !s.stopped).length;
   const [asks, working, done, idle] = [count("waiting"), count("working"), count("done"), count("idle")];
   const allDone = done === its.length;
-  const unpushed = allDone && its.every((s) => s.pushed === false);
   const asking = asks > 0 && `${asks} ${asks === 1 ? "needs" : "need"} you`;
   const parts = [
     asking || (!allDone && stopped === 0 && sessionCount(its.length)),
@@ -52,7 +58,7 @@ function itsStatus(its: CoordinatorNow["its"], turning: boolean): Pick<SessionEn
     working > 0 && `${working} working`,
     done > 0 && `${done} done`,
     idle > 0 && `${idle} idle`,
-    unpushed && "nothing pushed",
+    allDone && unpushedWords(its),
   ];
   const resting = allDone ? "done" : "idle";
   const going = working > 0 || turning ? "working" : resting;
@@ -106,7 +112,12 @@ export function coordinatorRows(
       const started = phases.find((s) => s?.startedBy === row.id);
       const stopped = status === "Stopped";
       return started
-        ? [{ ring: ringIn(other, byId.get(id)?.info ?? started), stopped, pushed: started.branch?.pushed }]
+        ? [
+            {
+              ring: ringIn(other, byId.get(id)?.info ?? started),
+              ...{ stopped, pushed: started.branch?.pushed, toPush: Boolean(byId.get(id)?.info.workLeft?.commits) },
+            },
+          ]
         : [];
     });
     const { age: _, ...rest } = row;

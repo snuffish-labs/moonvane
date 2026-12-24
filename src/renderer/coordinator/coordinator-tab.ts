@@ -9,7 +9,7 @@ import type { SessionSnapshot } from "../session/session-views.js";
 import { useUncovered } from "../window/maximize.js";
 
 /** In the order they stand in. */
-export const COORDINATOR_TABS = ["Conversation", "Rules"] as const;
+export const COORDINATOR_TABS = ["Conversation", "Landing", "Rules"] as const;
 export type CoordinatorTab = (typeof COORDINATOR_TABS)[number];
 
 /**
@@ -46,6 +46,7 @@ export function useCoordinatorTab(
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onPage, id, mac]);
+  const showOf = useCallback((of: string, next: CoordinatorTab) => setOpen({ id: of, tab: next }), []);
   const setDraft = useCallback(
     (text: string | null) => id !== undefined && setDrafts((all) => ({ ...all, [id]: text })),
     [id],
@@ -55,7 +56,9 @@ export function useCoordinatorTab(
     onPage,
     /** Whether the conversation is behind something. */
     covered: covered || onPage,
-    show: (next: CoordinatorTab) => setOpen(id === undefined ? null : { id, tab: next }),
+    show: (next: CoordinatorTab) => id !== undefined && showOf(id, next),
+    /** The same of a coordinator that is only now to be shown. */
+    showOf,
     draft: (id === undefined ? null : drafts[id]) ?? null,
     setDraft,
   };

@@ -281,13 +281,14 @@ What MoonVane adds under the newest turn while none runs (boards `CO-working` an
 - The caption, mono `--text-xs` `--fg-2`: "Last woken 08:58, when #4220 ended a turn." A turn that [decided something](#decided-without-you) has none.
 - While a card of its sessions waits, a row of buttons in place of the caption, `--space-2` apart: Answer in Needs you (primary, `⌘0`).
 - While a session of it has stopped by itself, the same row has Start it again (primary, `R`) and Open #4215 (secondary, `↵`), after Answer in Needs you when a card waits too, which is then the only primary one (board `CO-session-stopped`).
+- Once all its sessions are done, nothing waits and commits are left to push, Open Landing (primary, `⌘↵`) stands there instead (board `CO-done`). The turn's state then has the done ring, "Done" and "nothing is pushed".
 
 ### A coordinator's strip and overview
 
 A coordinator's view (board `CO-working`): the strip over it, and the overview where a session's [stage](#surfaces) stands.
 
 - The strip is the [plan strip](#plan-strip)'s bar with everything at its left: "WORKS IN" in mono `--text-xs` weight 600 caps, `--fg-2`, `--space-4` in from the bar's padding; a 14px folder in `--fg-2`; the folder's name in weight 600 `--text-base`; then `~/code/shop-web · main · Azure DevOps · 3 worktrees` in mono `--text-xs` `--fg-2`, `--space-2` apart. It stays on one line at every width: the last part is cut with an ellipsis and has the whole text on hover.
-- The view's tabs, Conversation and Rules, are the surfaces' tab list (`src/renderer/surface/TabList.tsx`), 28px high at the strip's right end, in line with the bar's padding.
+- The view's tabs, Conversation, Landing and Rules, are the surfaces' tab list (`src/renderer/surface/TabList.tsx`), 28px high at the strip's right end, in line with the bar's padding.
 - The overview is built from the surface parts: a title with what it is under it, then a tile per group, each a card with a list. Hide stage and Maximize stand beside the title and the line under it keeps the full width.
 - A row's 28px icon tile holds a 16px status ring. A session whose process ended by itself has the error ring.
 - "Sessions running" is a bar in three steps that stays `--primary` when full: three at work is no finished work.
@@ -299,6 +300,15 @@ The page in place of the conversation and the overview (board `CO-rules`), on `-
 - One centred column as wide as the message box (`--composer`), `--space-6` from the top: "Rules" in `--text-md` weight 600, what it is about in `--text-sm` `--fg-2` `--space-1` under it, then the overview's cards. A card's note stands beside its title in `--text-sm` `--fg-2`.
 - A row is a surface list's row: what it says in weight 600, when under it in `--text-sm` `--fg-2`, and a plain badge at the right for how often it was used. Only "taken back" has a colour, the `warn` badge. A standing rule has Remove (quiet) after its badge.
 - Add a rule (secondary, `A`) stands under the card on its left edge. It opens a last row in the card: a field, Discard (quiet) and Save rule (primary, `↵`), with why a rule can't be saved on a line of its own under them.
+
+### A coordinator's Landing
+
+The page in place of the conversation and the overview (board `CO-landing`), laid out as [Rules](#a-coordinators-rules).
+
+- One card, "Order", with a surface list's row per session, all of it a button. The 28px icon tile holds its number, mono `--text-sm` weight 600 `--fg-2`. Beside it the name in weight 600 over why it stands there in `--text-sm` `--fg-2`.
+- Badges at the row's right: `ready` in `ok`, `not done`, `not committed` and `couldn't be read` in `warn`, `stopped`, `would conflict with 2`, `no branch` and `no worktree` in `danger`, `nothing to push` plain. A row has two when both hold.
+- The picked row, the one focused or moved last, has its tile on `--pick-surface` and its number in `--pick`. A click on a number picks its row.
+- Move down (`J`) and Move up (`K`), both secondary and `--space-2` apart, stand under the card on its left edge, with a line in `--text-sm` `--fg-2` under them.
 
 ### Status pill
 

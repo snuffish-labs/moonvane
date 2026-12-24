@@ -26,6 +26,7 @@ import {
   yoursHello,
 } from "./cart.js";
 import {
+  allFourDone,
   beforeCoordinator,
   briefedSessions,
   COORDINATE_GOAL,
@@ -1357,6 +1358,7 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-needs-quiet": clockAt(12, 0), "CO-rules": clockAt(12, 8) },
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
+  ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11) },
 };
 
 /** #4211 works for 6 minutes and #4215 for 2, on the boards that show what the coordinator decided. */
@@ -1544,6 +1546,24 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("heading", { name: "Rules" }).waitFor();
     },
     data: itsRules(),
+  },
+  {
+    board: "CO-done",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Open Landing" }).waitFor();
+    },
+    data: allFourDone(),
+  },
+  {
+    board: "CO-landing",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: "Open Landing" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByText("built on 2, so it goes after it").waitFor();
+    },
+    data: allFourDone(),
   },
   {
     board: "CO-session-taken-back",

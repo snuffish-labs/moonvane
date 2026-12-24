@@ -10,6 +10,7 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { Decided } from "../../src/shared/decided.js";
+import type { LandingRow, Why } from "../../src/shared/landing.js";
 import type { Rules } from "../../src/shared/rules.js";
 import type { BridgeData } from "./bridge.js";
 import { edit, read } from "./cart.js";
@@ -877,4 +878,124 @@ export function takenBack(): BridgeData {
     }),
   ];
   return { ...before, said: { ...before.said, "5": [restingHello("5", 44, messages)] } };
+}
+
+/** What each of the coordinator's sessions did once all are done, in the order they started. */
+const FINISHED: Record<string, Partial<SessionInfo>> = {
+  "3": finished(321, [96, 31], 3, 9),
+  "4": finished(326, [212, 20], 5, 24),
+  "5": finished(318, [12, 9], 2, 5),
+  "6": finished(326, [9, 2], 1, 7),
+};
+
+function finished(count: number, [added, removed]: [number, number], commits: number, turns: number) {
+  return {
+    ...{ done: true as const, checked: { tests: "passed" as const, count }, workLeft: { commits, files: 0 }, turns },
+    ...{ begunAt: clockAt(8, 41) - DAY, sinceLooked: { added, removed, turns, at: now } },
+  };
+}
+
+/** The end of the conversation: what it told you the day before, a fourth session, and the wake at 09:10 that found all done. */
+function untilAllDone(): UIMessage[] {
+  const yesterday = (hours: number, minutes: number) => clockAt(hours, minutes) - DAY;
+  const at = clockAt(8, 5);
+  const opened: Wake = {
+    ...{ at, headline: "MoonVane opened. It was closed for 15 hours", more: 0, decided: ["go-on"] },
+    text: "08:05 MoonVane opened. It was closed for 15 hours.",
+    answer: "Two sessions were cut mid-turn, and I sent both on.",
+  };
+  const last = wakeAt(
+    clockAt(9, 10),
+    "#4215",
+    " reported that it is done",
+    `All four are done and checked. Nothing is pushed.
+
+- [#4220 Dependency upgrade](session:c81d07f2). Tests ran after the last edit, 318 passed.
+  ↑ 2 commits
+- [#4211 Date filter](session:9f2c41d7) includes the end date. Tests ran after the last edit, 321 passed.
+  ↑ 3 commits
+- [#4215 Report export](session:3b60ae15) adds the PDF export, built on #4211. Tests ran after the last edit, 326 passed.
+  ↑ 5 commits
+- [Fix build 1223.4](session:e41b7a60). Tests ran after the last edit, 326 passed.
+  ↑ 1 commit`,
+  );
+  const stopped = wakeAt(yesterday(13, 45), "#4215", "'s process ended", "#4215 stopped with an error.");
+  const startedAt = yesterday(14, 11);
+  return [
+    ...conversation([stopped]),
+    asked("build", "Also fix build 1223.4 on main.", {
+      ...{ startedAt: yesterday(14, 7), endedAt: yesterday(14, 8), end: "done" },
+    }),
+    {
+      ...{ id: "build-answer", role: "assistant" },
+      parts: [
+        { type: "text", content: "Fix build 1223.4 started when you raised the limit." },
+        ...did(
+          ...(["start-build", "mcp__moonvane-coordinator__start_sessions"] as const),
+          { sessions: [{ name: "Fix build 1223.4", folder: WEB }] },
+          JSON.stringify({ startedAt, sessions: [{ id: "e41b7a60", name: "Fix build 1223.4" }] }),
+        ),
+      ],
+    },
+    ...conversation([opened, last]).slice(2),
+  ];
+}
+
+/** All four sessions are done, with nothing pushed, and the order they land in (boards CO-done and CO-landing). */
+export function allFourDone(): BridgeData {
+  const before = briefedSessions();
+  const [first] = before.sessions;
+  const startedAt = clockAt(14, 11) - DAY;
+  const build: SessionInfo = {
+    ...{ id: "6", title: "Fix build 1223.4", cwd: WEB, state: "running", startedAt, startedBy: "2", link: "e41b7a60" },
+    branch: { name: "lanes/build-1223.4", pushed: false },
+  };
+  const all = [...before.sessions.filter((s) => s.startedBy === "2"), build];
+  const own = "5e0a94b1";
+  const used = usedFiveHours(11);
+  const [five, week] = used.rateLimits;
+  const usage = { ...used, rateLimits: [five, { ...week, utilization: 38 }] };
+  const context = { cwd: WEB, forkOf: null, sessionId: null };
+  const row = (session: string, branch: string, why: Why): LandingRow => ({ session, branch, why });
+  return {
+    ...before,
+    decided: {
+      [own]: [
+        {
+          ...{ id: "go-on", at: clockAt(8, 5), session: "3b60ae15", word: "Go on after a restart" },
+          summary: "Told #4215 to go on with what it was doing.",
+        },
+      ],
+    },
+    landing: {
+      "2": {
+        ...{ onto: "main", yours: false },
+        rows: [
+          row("5", "lanes/4220-upgrades", { is: "clean", after: [] }),
+          row("3", "lanes/4211-date-filter", { is: "clean", after: ["5"] }),
+          row("4", "lanes/4215-report-export", { is: "built-on", on: ["3"] }),
+          row("6", "lanes/build-1223.4", { is: "anywhere", only: "ci" }),
+        ],
+      },
+    },
+    sessions: [
+      ...(first ? [{ ...first, link: own, tokens: 71_000, wakes: 26 }] : []),
+      ...all.map((s) => ({ ...s, ...FINISHED[s.id] })),
+      login,
+    ],
+    workspaces: [
+      { id: "w1", root: { kind: "pane", id: "p1", tabs: ["2", "3", "4", "5", "6"], active: "2" }, focus: "2" },
+      { id: "w2", root: { kind: "pane", id: "p2", tabs: ["1"], active: "1" }, focus: "1" },
+    ],
+    said: {
+      ...{ "1": [{ ...loginHello, usage }] },
+      ...Object.fromEntries(all.map(({ id }) => [id, [{ ...loginHello, threadId: id, context, usage }]])),
+      "2": [
+        {
+          ...{ ...loginHello, ...coordinatorHello(11), messages: untilAllDone() },
+          usage: { ...usage, model: "claude-sonnet-5-5" },
+        },
+      ],
+    },
+  };
 }
