@@ -1710,10 +1710,10 @@ the picker that holds where a session runs, which Snuffish picked on 2026-12-24.
 - **WT1.** The decision, this plan and the boards `WT-*`. Left: New session's boards, on that picker
   ([#1592](https://github.com/snuffish-labs/moonvane/issues/1592)).
 
-- **WT2.** A worktree for any session: its branch's name, its base, a subfolder, and why one can't be made
+- ✓ **WT2.** A worktree for any session: its branch's name, its base, a subfolder, and why one can't be made
   ([#1593](https://github.com/snuffish-labs/moonvane/issues/1593)).
 
-- **WT3.** The row, the title bar and Review say which worktree, board `WT-session`
+- ✓ **WT3.** The row, the title bar and Review say which worktree, board `WT-session`
   ([#1594](https://github.com/snuffish-labs/moonvane/issues/1594)).
 
 - **WT4.** New worktree on New session (⌘T), and what it says won't come along

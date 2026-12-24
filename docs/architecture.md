@@ -233,6 +233,14 @@ and each session it starts for one of those has it as `startedIn`
 - `PerFolder` (`src/renderer/coordinator/PerFolder.tsx`) draws the Rules, Notes and Landing pages' parts once per folder, and
   gives the pages' single keys to the one that had the focus last.
 
+**A session you start in a worktree.** `session:start` with `worktree`, the first message, has `Worktrees.makeFor` make
+one worktree the same way ([decision 1601](decisions/1601-a-session-can-start-in-a-worktree-of-its-own.md)). It names the
+branch from that message's first line, with a number after it when the name is taken here or on a remote, and gives the picked subfolder's
+place in the worktree. `Sessions` then starts an ordinary session there. When the worktree can't be made, nothing starts.
+At each start `worktreeOf` says from git's files which of your checkouts a session's worktree is of, and which folder in it. `SessionInfo.worktreeOf` has it
+for the row, the title bar and New session's folder, and nothing keeps it. `Worktrees.startedIn` puts that folder in
+place of the worktree in the recent folders, the Dock menu and Settings › Projects, also once the worktree is removed.
+
 **An archived session's worktree.** `session:archive` ends the session, then `Worktrees.remove` removes the folder with
 `git worktree remove` if MoonVane made it and nothing keeps it
 ([decision 0091](decisions/0091-an-archived-sessions-worktree-goes.md)). `src/main/coordinator/keeps.ts` looks for what does:

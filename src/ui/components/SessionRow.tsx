@@ -19,6 +19,8 @@ interface SessionRowProps {
   /** Absent where the status says all there is. */
   age?: string | undefined;
   path: string;
+  /** The whole path, on hover, where `path` is not one. */
+  folder?: string | undefined;
   /** How a done session's work was checked: said after the status, in place of the age. */
   checked?: Checked | undefined;
   /** What changed since you looked at the session: a line of its own under the status; absent for nothing. */
@@ -132,12 +134,21 @@ export function ClashLines({ clashes, onPick }: ClashLinesProps) {
   });
 }
 
+interface PathLineProps {
+  path: string;
+  /** The whole path, on hover. */
+  folder?: string | undefined;
+  workLeft: WorkLeft | undefined;
+}
+
 /** A row's last line: where the session works, then the files not committed and the commits not pushed there. */
-export function PathLine({ path, workLeft }: { path: string; workLeft: WorkLeft | undefined }) {
+export function PathLine({ path, folder, workLeft }: PathLineProps) {
   const { files, commits } = workLeft ?? { files: 0, commits: 0 };
   return (
     <span className="kd-session-path">
-      <span className="kd-session-where">{path}</span>
+      <span className="kd-session-where" title={folder}>
+        {path}
+      </span>
       {workLeft === null && <LeftMark icon={PENCIL} count="?" words="Couldn't read what isn't committed or pushed" />}
       {files > 0 && <LeftMark icon={PENCIL} count={files} words={`${counted(files, "file")} not committed`} />}
       {commits > 0 && <LeftMark icon={ARROW_UP} count={commits} words={`${counted(commits, "commit")} not pushed`} />}
@@ -227,7 +238,7 @@ export function SessionRow(props: SessionRowProps) {
         <StatusLine status={status} age={age} pull={pull} own={own} checked={checked} />
         <SinceLine since={since} />
         <ClashLines clashes={clashes} />
-        <PathLine path={path} workLeft={workLeft} />
+        <PathLine path={path} folder={props.folder} workLeft={workLeft} />
       </span>
     </button>
   );

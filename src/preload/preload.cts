@@ -77,13 +77,14 @@ function subscribe(
 const bridge: MoonVaneBridge = {
   connect: (id) => ipcRenderer.send("session:connect", id),
   sessions: (fn) => subscribe("sessions:changed", "sessions:list", fn),
-  start: (cwd, mode, model, item, coordinate) =>
+  start: (cwd, mode, model, item, coordinate, worktree) =>
     ipcRenderer.invoke("session:start", {
       cwd,
       mode: mode ?? null,
       model: model ?? null,
       item: item ?? null,
       coordinate: coordinate ?? false,
+      worktree: worktree ?? null,
     }),
   pathOf: (file) => {
     const path = webUtils.getPathForFile(file);

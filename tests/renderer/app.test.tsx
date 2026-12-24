@@ -269,6 +269,29 @@ describe("starting a session", () => {
     await waitFor(() => expect(w.heard).toContainEqual(["b", { type: "send", text: "/compact" }]));
   });
 
+  it("says which worktree a session works in, also over Review, and starts the next in the repository's folder", async () => {
+    const cwd = "/home/me/profile/worktrees/shop-web-1a2b3c4d/round-once";
+    const tree = info("a", {
+      cwd,
+      worktreeOf: { checkout: "/home/me/shop-web", folder: "/home/me/shop-web" },
+      branch: { name: "round-once", pushed: false },
+    });
+    const start = vi.fn(async () => "a");
+    await open({ sessions: [tree] }, { start });
+    await act(async () => void fireEvent.click(row("Session a")));
+    const crumb = () =>
+      within(screen.getByRole("navigation", { name: "Where you are" })).getByText("shop-web @ round-once");
+    const whole = "~/profile/worktrees/shop-web-1a2b3c4d/round-once";
+    expect(crumb().title).toBe(whole);
+    expect(within(row("Session a")).getByText("shop-web @ round-once").title).toBe(whole);
+    await press("r", { ctrlKey: true, shiftKey: true });
+    expect(crumb().title).toBe(whole);
+    await press("n", { ctrlKey: true });
+    fireEvent.change(within(await newSession()).getByRole("textbox"), { target: { value: "Add a refund date" } });
+    await click(/^Send/, await newSession());
+    expect(start).toHaveBeenCalledExactlyOnceWith("/home/me/shop-web", undefined, undefined, undefined, false);
+  });
+
   it("starts the next session where the coordinator works, not in the worktree of one of its sessions", async () => {
     const coordinator = info("b", { coordinator: { mode: null, model: null } });
     const lane = info("c", { startedBy: "b" });
