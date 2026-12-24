@@ -3,14 +3,14 @@
 import { BASH_FLAG, type BashResult } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import type { RingState } from "../../ui/components/StatusRing.js";
-import { clock } from "../clock.js";
+import { clock, clockTime } from "../clock.js";
 import { endedTitle } from "./EndedEarly.js";
 import { splitFences } from "./fences.js";
 import type { News } from "./Missed.js";
 import { openingText } from "./markdown-profiles.js";
-import { saidBy, signature } from "./said.js";
+import { moreWords, saidBy, signature, wakeWords } from "./said.js";
 import { lasted, stoppedBeforeAnswer, type Turn, toolResults } from "./turn.js";
-import { filesChanged, turnParts } from "./turn-steps.js";
+import { filesChanged, type Shown, turnParts } from "./turn-steps.js";
 import { commandProblem, surfaceReplyOf, textOf } from "./UserMessage.js";
 
 /** The row shows two lines, so what it is read out as needn't be longer than this. */
@@ -38,9 +38,10 @@ const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
  * The turn's message in a line or two: its first paragraph, after who wrote it when that isn't you, what you did on a
  * surface, or how many images it is.
  */
-function wordsOf(message: UIMessage, surface: string | undefined): string {
+function wordsOf(message: UIMessage, surface: string | undefined, now: number): string {
   const text = textOf(message).trim();
   const by = saidBy(message);
+  if (by?.wake) return [`${signature(by)}: ${wakeWords(by.wake, now)}`, moreWords(by.wake)].filter(Boolean).join(" ");
   const reply = surfaceReplyOf(message);
   if (reply) return `Your ${reply.kind} on ${surface ?? reply.surfaceId}: ${reply.words.replaceAll("\n", ", ")}`;
   const [lead] = splitFences(text);
@@ -58,6 +59,22 @@ function outcomeTitle(turn: Turn, reply: string): string {
   return cut(openingText(reply)) || (end === "done" ? "Done" : "No answer");
 }
 
+/**
+ * What came of a coordinator's turn whose sessions you started: what it proposed, in the sentence it opened with, and
+ * when you did. Null for a turn without one, and where a session didn't start: the reply says which.
+ */
+function startedOutcome(shown: readonly Shown[], now: number): Pick<FoldedTurn, "title" | "facts"> | null {
+  const at = shown.findIndex((s) => s.kind === "started");
+  const started = shown[at];
+  const before = shown[at - 1];
+  if (started?.kind !== "started" || started.failed) return null;
+  const lead = before?.kind === "text" ? openingText(before.text) : "";
+  return {
+    title: cut(/^.*?[.!?](?=\s|$)/.exec(lead)?.[0] ?? lead) || count(started.sessions, "session"),
+    facts: `You started ${started.sessions === 1 ? "it" : "them"}${started.at === null ? "" : ` at ${clockTime(started.at, now)}`}`,
+  };
+}
+
 /** What came of a `! <cmd>` that Claude had no part in. */
 function commandOutcome(rest: readonly UIMessage[]): Pick<FoldedTurn, "ring" | "title" | "facts"> {
   const ran = rest.find((m) => m.metadata?.[BASH_FLAG])?.metadata?.[BASH_FLAG] as BashResult | undefined;
@@ -71,7 +88,7 @@ function commandOutcome(rest: readonly UIMessage[]): Pick<FoldedTurn, "ring" | "
 /** The row of a turn: your words, what came of it, its facts and when. `surface` is the title of what you replied on. */
 export function foldedTurn(turn: Turn & { user: UIMessage }, surface: string | undefined, now: number): FoldedTurn {
   const { user, rest, info } = turn;
-  const words = wordsOf(user, surface);
+  const words = wordsOf(user, surface, now);
   const command = !saidBy(user) && textOf(user).startsWith("! ");
   // Claude can go on by itself after a command, in the command's turn, which is then told as one of Claude's.
   if (command && !info && !rest.some((m) => m.role === "assistant")) {
@@ -82,6 +99,7 @@ export function foldedTurn(turn: Turn & { user: UIMessage }, surface: string | u
   const calls = steps.flatMap((s) => (s.kind === "call" ? [s.call] : []));
   const files = filesChanged(calls, toolResults(rest));
   const ended = info?.end !== undefined && info.endedAt !== undefined ? info.endedAt : null;
+  const started = info?.end === "done" ? startedOutcome(shown, now) : null;
   const facts = [
     steps.length > 0 && count(steps.length, "step"),
     info && ended !== null && lasted(ended - info.startedAt),
@@ -93,6 +111,7 @@ export function foldedTurn(turn: Turn & { user: UIMessage }, surface: string | u
     ring: info?.end === "stopped" ? "idle" : (info?.end ?? null),
     title: outcomeTitle(turn, reply),
     facts: facts.filter(Boolean).join(", "),
+    ...started,
     when: ended === null ? null : clock(ended, now),
   };
 }

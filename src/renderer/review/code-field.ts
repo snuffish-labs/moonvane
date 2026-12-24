@@ -5,6 +5,8 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const FIELD = '.kd-review-lines[role="textbox"]';
+/** Any code as a read-only field: a file's lines in a review, or a whole file. */
+const READ_ONLY = '[role="textbox"][aria-readonly="true"]';
 const ROW = ".kd-review-row";
 const CODE = ".kd-diff-code";
 /** A line the cursor and a selection can go in: any in the unified view, one of the open side's in Split. */
@@ -194,8 +196,11 @@ export function backToCode(review: Element | null): boolean {
   return was !== null && putCursor(was.row, was.column);
 }
 
-/** Whether code is selected, with the cursor at the selection's end. */
-export const isSelecting = () => cursorRow() !== null && window.getSelection()?.isCollapsed === false;
+/** Whether code is selected, in a review's lines or in a whole file. */
+export const isSelecting = () =>
+  document.activeElement?.matches(READ_ONLY) === true &&
+  document.activeElement.contains(window.getSelection()?.focusNode ?? null) &&
+  window.getSelection()?.isCollapsed === false;
 
 /** Esc lets a selection go and leaves the cursor at its end. False when there is none, so Esc goes on as it would. */
 export function letGo(e: { key: string; preventDefault: () => void }): boolean {
@@ -317,11 +322,40 @@ const DROPS = ["drop", "dragstart"];
 
 const fromBox = (e: Event) => e.target instanceof Element && e.target.closest("textarea, input") !== null;
 
-/** Whether something typed would go in `file`'s code: the cursor stays there while the review around it has the focus. */
-const holdsCursor = (file: HTMLElement) => {
+/** Whether something typed would go in `file`'s code: the cursor stays there while what is around it has the focus. */
+export const holdsCursor = (file: HTMLElement) => {
   const node = window.getSelection()?.focusNode ?? null;
-  return file.contains(node) && !!(node instanceof Element ? node : node?.parentElement)?.closest(FIELD);
+  return file.contains(node) && !!(node instanceof Element ? node : node?.parentElement)?.closest(READ_ONLY);
 };
+
+/**
+ * Refuses what writes in `file`'s code. An input method or a dead key writes before it can be refused: `begin` hears
+ * that it starts and `end` that it is done. Returns what stops all this.
+ */
+export function refuseWrites(file: HTMLElement, on: { begin: () => void; end: () => void }): () => void {
+  const refuse = (e: Event) => {
+    if (!fromBox(e) && holdsCursor(file)) e.preventDefault();
+  };
+  const refuseDrop = (e: Event) => {
+    if (!fromBox(e) && (e.target as Element).closest?.(READ_ONLY)) e.preventDefault();
+  };
+  const begin = (e: Event) => {
+    if (!fromBox(e) && holdsCursor(file)) on.begin();
+  };
+  const end = (e: Event) => {
+    if (!fromBox(e)) on.end();
+  };
+  for (const type of WRITES) document.addEventListener(type, refuse);
+  for (const type of DROPS) file.addEventListener(type, refuseDrop);
+  document.addEventListener("compositionstart", begin);
+  document.addEventListener("compositionend", end);
+  return () => {
+    for (const type of WRITES) document.removeEventListener(type, refuse);
+    for (const type of DROPS) file.removeEventListener(type, refuseDrop);
+    document.removeEventListener("compositionstart", begin);
+    document.removeEventListener("compositionend", end);
+  };
+}
 
 /**
  * Keeps `article`'s field read-only and its cursor in place: marks the cursor's line (`data-cursor`), refuses what
@@ -369,17 +403,11 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
       if (field.contains(window.getSelection()?.focusNode ?? null)) window.getSelection()?.removeAllRanges();
       openSide(field, side);
     };
-    const refuse = (e: Event) => {
-      if (!fromBox(e) && holdsCursor(file)) e.preventDefault();
-    };
-    const refuseDrop = (e: Event) => {
-      if (!fromBox(e) && (e.target as Element).closest?.(FIELD)) e.preventDefault();
-    };
-    // An input method or a dead key writes before it can be refused. It replaces what is selected, so nothing is, and
-    // what it wrote in the cursor's line goes as the line is drawn afresh.
-    const begin = (e: Event) => {
+    // It replaces what is selected, so nothing is, and what it wrote in the cursor's line goes as the line is drawn
+    // afresh.
+    const begin = () => {
       const selection = window.getSelection();
-      if (fromBox(e) || !selection?.focusNode || !holdsCursor(file)) return;
+      if (!selection?.focusNode) return;
       // With everything selected the cursor can be on no line.
       const held = rowOf(selection.focusNode);
       const row = held ?? firstRow(file);
@@ -388,30 +416,24 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
       selection.collapse(...pointAt(row, column));
       wrote.current = { row: [...file.querySelectorAll(ROW)].indexOf(row), column };
     };
-    const end = (e: Event) => {
-      if (!fromBox(e) && wrote.current) setWrites((n) => n + 1);
+    const end = () => {
+      if (wrote.current) setWrites((n) => n + 1);
     };
+    const allow = refuseWrites(file, { begin, end });
     document.addEventListener("selectionchange", follow);
     file.addEventListener("mousedown", press);
     file.addEventListener("mousemove", drag);
     file.addEventListener("focusin", follow);
     file.addEventListener("focusout", left);
-    for (const type of WRITES) document.addEventListener(type, refuse);
-    for (const type of DROPS) file.addEventListener(type, refuseDrop);
     file.addEventListener("keydown", leaveCode);
-    document.addEventListener("compositionstart", begin);
-    document.addEventListener("compositionend", end);
     return () => {
       document.removeEventListener("selectionchange", follow);
       file.removeEventListener("mousedown", press);
       file.removeEventListener("mousemove", drag);
       file.removeEventListener("focusin", follow);
       file.removeEventListener("focusout", left);
-      for (const type of WRITES) document.removeEventListener(type, refuse);
-      for (const type of DROPS) file.removeEventListener(type, refuseDrop);
       file.removeEventListener("keydown", leaveCode);
-      document.removeEventListener("compositionstart", begin);
-      document.removeEventListener("compositionend", end);
+      allow();
     };
   }, [article]);
 

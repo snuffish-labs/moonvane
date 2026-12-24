@@ -86,6 +86,8 @@ export type HostMsg =
   | { type: "told"; id: string }
   /** The Claude Code session a restart goes on with; null after a rewind to before the first message. */
   | { type: "session"; id: string | null }
+  /** The user rewound a coordinator: the messages of theirs that are still in its conversation. */
+  | { type: "rewound"; left: string[] }
   | { type: "turn" }
   /** The turn ended: the session waits for the user's next message. */
   | { type: "idle" }
@@ -104,6 +106,8 @@ export type HostMsg =
   | { type: "said" }
   /** Claude called work_done: main marks the session done if its own checks agree. */
   | { type: "work-done" }
+  /** A coordinator's session called report. It marks nothing: the coordinator hears of it in its next wake. */
+  | ({ type: "report" } & Report)
   /** What Claude asks at the end of the chat, whenever that changes; null once it no longer waits for an answer. */
   | { type: "asked"; asked: ChatQuestion | null }
   /** The screens waiting for the user's pick, the whole set (on connect), then one opening or closing at a time. */
@@ -119,11 +123,27 @@ export type HostMsg =
   /** A coordinator called one of its tools; main answers with a `CoordinatedMsg` that has the same `ask`. */
   | { type: "coordinate"; ask: number; call: CoordinateCall };
 
+/** What a session tells the coordinator that started it; only `done` always says something. */
+export type Report = { done: string; left: string; learned: string };
+
+/** The tool a coordinator's session reports with. */
+export const REPORT_TOOL = "mcp__kladler-phase__report";
+
+/** The tool Claude says with that the session's work is finished. */
+export const WORK_DONE_TOOL = "mcp__kladler-phase__work_done";
+
+/** Whether a call only tells how the work went, so that what Claude wrote before it is still its last word. */
+export const tellsOutcome = (tool: string): boolean => tool === REPORT_TOOL || tool === WORK_DONE_TOOL;
+
 /** What a coordinator's tools ask main (decision 0071), by the tool's name. */
 export type CoordinateCall =
   | { tool: "list_sessions" }
   | { tool: "read_session"; id: string }
-  | { tool: "start_sessions"; sessions: (ProposedSession & { folder: string })[] };
+  | { tool: "start_sessions"; sessions: (ProposedSession & { folder: string })[] }
+  | { tool: "note_word"; quote: string }
+  | { tool: "list_words" }
+  /** `word` is the id of something the user typed to it (decision 0078); `summary` tells them of the message in a sentence. */
+  | { tool: "message_session"; session: string; text: string; word: string; summary: string };
 
 /** A question Claude wrote as plain text at the end of a turn: the sentence, and when that turn ended (ms since the epoch). */
 export type ChatQuestion = { question: string; at: number };
@@ -186,11 +206,13 @@ export type SayMsg = { type: "say"; text: string; by: SaidBy };
 /**
  * Who wrote a message that isn't the user's, and what it is in a word or two, such as `brief`: the chat labels it so.
  * `wake` is for one that wakes a coordinator (decision 0077): its first fact, `#4220 ended a turn`, when that happened
- * (ms since the epoch), and how many more there are.
+ * (ms since the epoch), and how many more there are. `word` is for one a coordinator sent under the user's word
+ * (decision 0078): what they typed, as they typed it.
  */
 export type SaidBy = {
   who: "coordinator" | "moonvane";
   label: string;
+  word?: string;
   wake?: { at: number; headline: string; more: number };
 };
 /** What a feed main reads shows now, for the session host's `ask`. */
@@ -243,6 +265,10 @@ function namedOf(type: "session" | "told", id: unknown): HostMsg | null {
   return type === "session" && id === null ? { type, id } : null;
 }
 
+function rewoundOf(left: unknown): HostMsg | null {
+  return Array.isArray(left) && left.every(isText) ? { type: "rewound", left } : null;
+}
+
 function askedOf(m: Record<string, unknown>): HostMsg | null {
   if (m.asked === null) return { type: "asked", asked: null };
   if (typeof m.asked !== "object") return null;
@@ -264,15 +290,31 @@ function wantedSessionOf(v: unknown): (ProposedSession & { folder: string }) | n
   return ok ? { name, brief, folder, branch, owns } : null;
 }
 
+type Tool = CoordinateCall["tool"];
+
+/** Each tool's call as the host posted it, or null when it isn't whole. */
+const CALLS: { [T in Tool]: (call: Record<string, unknown>) => Extract<CoordinateCall, { tool: T }> | null } = {
+  list_sessions: () => ({ tool: "list_sessions" }),
+  read_session: ({ id }) => (isText(id) ? { tool: "read_session", id } : null),
+  start_sessions: ({ sessions }) => {
+    if (!Array.isArray(sessions)) return null;
+    const wanted = sessions.map(wantedSessionOf).filter((s) => s !== null);
+    return wanted.length === sessions.length ? { tool: "start_sessions", sessions: wanted } : null;
+  },
+  note_word: ({ quote }) => (isText(quote) ? { tool: "note_word", quote } : null),
+  list_words: () => ({ tool: "list_words" }),
+  message_session: ({ session, text, word, summary }) =>
+    isText(session) && isText(text) && isText(word) && isText(summary)
+      ? { tool: "message_session", session, text, word, summary }
+      : null,
+};
+
+const isTool = (tool: unknown): tool is Tool => isText(tool) && Object.hasOwn(CALLS, tool);
+
 function coordinateCallOf(call: unknown): CoordinateCall | null {
   if (typeof call !== "object" || call === null) return null;
-  const { tool, id, sessions } = call as Record<string, unknown>;
-  if (tool === "list_sessions") return { tool };
-  if (tool === "start_sessions" && Array.isArray(sessions)) {
-    const wanted = sessions.map(wantedSessionOf).filter((s) => s !== null);
-    return wanted.length === sessions.length ? { tool, sessions: wanted } : null;
-  }
-  return tool === "read_session" && typeof id === "string" ? { tool, id } : null;
+  const c = call as Record<string, unknown>;
+  return isTool(c.tool) ? CALLS[c.tool](c) : null;
 }
 
 function coordinateOf(m: Record<string, unknown>): HostMsg | null {
@@ -405,6 +447,19 @@ function cardMsgOf(m: Record<string, unknown>): HostMsg | null {
   return outcome ? { type: "card-closed", id: m.id, outcome } : { type: "card-closed", id: m.id };
 }
 
+/** What a report says, from the tool's input or the host; null when a text is missing, or `done` says nothing. */
+export function reportOf(data: unknown): Report | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { done, left, learned } = data as Record<string, unknown>;
+  if (!isText(done) || !isText(left) || !isText(learned) || !done.trim()) return null;
+  return { done, left, learned };
+}
+
+function reportMsgOf(m: Record<string, unknown>): HostMsg | null {
+  const report = reportOf(m);
+  return report && { type: "report", ...report };
+}
+
 const backgroundOf = (running: unknown): HostMsg | null =>
   typeof running === "boolean" ? { type: "background", running } : null;
 
@@ -422,12 +477,14 @@ const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
 /** The messages of one type each, by that type. */
 const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg | null> = new Map([
   ["sent", (m) => sentOf(m.text)],
+  ["rewound", (m) => rewoundOf(m.left)],
   ["spent", (m) => spentOf(m.usd, m.tokens)],
   ["trust", trustOf],
   ["asked", askedOf],
   ["background", (m) => backgroundOf(m.running)],
   ["feed", feedAskOf],
   ["coordinate", coordinateOf],
+  ["report", reportMsgOf],
 ]);
 
 /** A message from the session host, checked where it enters; null for anything else. */
@@ -531,8 +588,9 @@ export function contextMsgOf(data: unknown): ContextMsg | null {
 /** Who wrote a message, from main or from the file that keeps it; null for anything else. */
 export function saidByOf(data: unknown): SaidBy | null {
   if (typeof data !== "object" || data === null) return null;
-  const { who, label, wake } = data as Record<string, unknown>;
+  const { who, label, word, wake } = data as Record<string, unknown>;
   if ((who !== "coordinator" && who !== "moonvane") || typeof label !== "string") return null;
+  if (word !== undefined) return isText(word) ? { who, label, word } : null;
   if (wake === undefined) return { who, label };
   if (typeof wake !== "object" || wake === null) return null;
   const { at, headline, more } = wake as Record<string, unknown>;

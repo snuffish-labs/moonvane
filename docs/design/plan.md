@@ -1348,7 +1348,7 @@ its name under its ring. Snuffish asked for it on 2026-12-24 and picked the draw
 - ✓ **SR1.** Fold the sidebar to the rail and back by its edge, a button, ⇧⌘B and ⌘K, and remember it
   ([#1432](https://github.com/snuffish-labs/moonvane/issues/1432)).
 
-- **SR2.** The session's name stays in the title bar of a narrow window
+- ✓ **SR2.** The session's name stays in the title bar of a narrow window
   ([#1433](https://github.com/snuffish-labs/moonvane/issues/1433)).
 
 - **SR3.** A word for each session on the rail, and the Needs you count
@@ -1418,7 +1418,7 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 - ✓ **DX7.** Other uses of the name at the cursor
   ([#1361](https://github.com/snuffish-labs/moonvane/issues/1361)).
 
-- **DX8.** The cursor in the split view and in whole files
+- ✓ **DX8.** The cursor in the split view and in whole files
   ([#1362](https://github.com/snuffish-labs/moonvane/issues/1362)).
 
 ## FT · One file tree for reviews
@@ -1475,10 +1475,10 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - ✓ **CO3.** Its view: its sessions in the sidebar, where it works and the overview, board `CO-working`
   ([#1337](https://github.com/snuffish-labs/moonvane/issues/1337)).
 
-- **CO4.** MoonVane wakes it with facts, boards `CO-working`, `CO-card` and `CO-needs-card`
+- ✓ **CO4.** MoonVane wakes it with facts, boards `CO-working`, `CO-card` and `CO-needs-card`
   ([#1338](https://github.com/snuffish-labs/moonvane/issues/1338)).
 
-- **CO5.** A session reports to it, board `CO-session-done`
+- ✓ **CO5.** A session reports to it, board `CO-session-done`
   ([#1339](https://github.com/snuffish-labs/moonvane/issues/1339)).
 
 - **CO6.** It writes to a session under your word, and you can take it back, boards `CO-decided`, `CO-taken-back`,
@@ -1525,7 +1525,7 @@ apart, keep those that need you at the top and pin the ones you always want. Tra
 - ✓ **WL1.** A session that comes back with a conversation is named after it at once, not after its folder until the
   next turn ([#1426](https://github.com/snuffish-labs/moonvane/issues/1426)).
 
-- **WL2.** Sort by recent activity, from the list's heading
+- ✓ **WL2.** Sort by recent activity, from the list's heading
   ([#1427](https://github.com/snuffish-labs/moonvane/issues/1427)).
 
 - **WL3.** Workspaces that need you at the top, and pins

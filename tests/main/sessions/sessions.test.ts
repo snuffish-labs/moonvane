@@ -412,7 +412,14 @@ describe("Sessions", () => {
     await sessions.stop("1");
     expect(last().killed).toBe(true);
     expect(sessions.list()).toEqual([
-      { id: "1", cwd: "/work/a", state: "stopped", startedAt: expect.any(Number), exitCode: 0 },
+      {
+        id: "1",
+        cwd: "/work/a",
+        state: "stopped",
+        startedAt: expect.any(Number),
+        activeAt: expect.any(Number),
+        exitCode: 0,
+      },
     ]);
     expect(sessions.send("1", { type: "plan" })).toBe(false);
     expect(sessions.connectTab("1", "port")).toBe(false);
@@ -542,7 +549,10 @@ describe("Sessions", () => {
         begunAt: null,
         turns: 0,
         tokens: 0,
+        wakes: 0,
+        link: null,
         brief: null,
+        activeAt: expect.any(Number),
       },
     ]);
   });
@@ -680,12 +690,53 @@ describe("Sessions", () => {
         begunAt: null,
         turns: 0,
         tokens: 0,
+        wakes: 0,
+        link: null,
         brief: null,
+        activeAt: expect.any(Number),
       },
     ]);
     sessions.rename("1", " ");
     expect(sessions.list()[0]).not.toHaveProperty("title");
     expect(sessions.open()).toMatchObject([{ title: null }]);
+  });
+
+  it("keeps when a session was last active, a turn that starts or ends in it, across restarts and launches", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(1000);
+    const { sessions, last } = setup();
+    const started = sessions.start("/work/a", null);
+    last().ready();
+    await started;
+    const at = () => sessions.list()[0]?.activeAt;
+    expect(at()).toBe(1000);
+    vi.setSystemTime(2000);
+    // A host that connects says it is idle, though nothing ran.
+    last().emit("message", { type: "idle" });
+    expect(at()).toBe(1000);
+    last().emit("message", { type: "turn" });
+    expect(at()).toBe(2000);
+    vi.setSystemTime(3000);
+    last().emit("message", { type: "idle" });
+    expect(at()).toBe(3000);
+    vi.setSystemTime(4000);
+    const restarted = sessions.restart("1");
+    await new Promise((r) => setImmediate(r));
+    last().ready();
+    await restarted;
+    expect(at()).toBe(3000);
+    // A process that dies in a turn ends it.
+    last().emit("message", { type: "turn" });
+    vi.setSystemTime(5000);
+    last().emit("exit", 1);
+    expect(at()).toBe(5000);
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    expect(next.sessions.list()).toMatchObject([{ activeAt: 5000 }]);
+    // One saved before it was kept has none until its next turn.
+    const older = setup();
+    older.sessions.bringBack(sessions.open().map((s) => ({ ...s, activeAt: null })));
+    expect(older.sessions.list()[0]).not.toHaveProperty("activeAt");
   });
 
   it("marks a session done and not done, keeping the mark across restarts and launches", async () => {
@@ -713,6 +764,46 @@ describe("Sessions", () => {
     expect(next.sessions.list()[0]).not.toHaveProperty("done");
     expect(next.sessions.open()).toMatchObject([{ done: false }]);
     expect(() => sessions.markDone("9", true)).toThrow("No session 9");
+  });
+
+  it("gives a coordinator a name for a session that no other session gets, also in the next launch", async () => {
+    const { sessions, last } = setup();
+    for (const cwd of ["/work/a", "/work/b"]) {
+      const started = sessions.start(cwd, null);
+      last().ready();
+      await started;
+    }
+    expect(sessions.list()[0]).not.toHaveProperty("link");
+    const [a, b] = [sessions.linkOf("1"), sessions.linkOf("2")];
+    expect(b).not.toBe(a);
+    expect(sessions.linkOf("1")).toBe(a);
+    expect(sessions.list()).toMatchObject([{ link: a }, { link: b }]);
+    // Archived, the first one's id goes to the second at the next launch, and its name to none.
+    await sessions.archive("1");
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    expect(next.sessions.list()).toMatchObject([{ id: "1", cwd: "/work/b", link: b }]);
+    expect(next.sessions.linkOf("1")).toBe(b);
+  });
+
+  it("counts how often a coordinator was woken, also across launches, and not the brief of its session", async () => {
+    const { sessions, last } = setup();
+    const picks = { mode: null, model: null };
+    const started = sessions.start("/work/a", null, null, null, null, null, null, picks);
+    last().ready();
+    await started;
+    expect(sessions.list()[0]).not.toHaveProperty("wakes");
+    last().emit("message", { type: "said" });
+    last().emit("message", { type: "said" });
+    const lane = sessions.startFor("1", "/work/b", "#4211", "Fix it.");
+    last().ready();
+    await lane;
+    last().emit("message", { type: "said" });
+    expect(sessions.list()).toMatchObject([{ wakes: 2 }, { id: "2" }]);
+    expect(sessions.list()[1]).not.toHaveProperty("wakes");
+    const next = setup();
+    next.sessions.bringBack(sessions.open());
+    expect(next.sessions.list()).toMatchObject([{ wakes: 2 }, { id: "2" }]);
   });
 
   it("keeps what Claude asks in the chat until it is answered, or a new process says it again", async () => {
@@ -947,7 +1038,10 @@ describe("Sessions", () => {
       begunAt: null,
       turns: 0,
       tokens: 0,
+      wakes: 0,
+      link: null,
       brief: null,
+      activeAt: null,
     }));
     const back = sessions.bringBack(saved);
     // One batched changed event for all N restored sessions, not N separate notifications.
@@ -1009,7 +1103,10 @@ describe("Sessions", () => {
       begunAt: null,
       turns: 0,
       tokens: 0,
+      wakes: 0,
+      link: null,
       brief: null,
+      activeAt: null,
     }));
     const back = sessions.bringBack(saved);
     expect(lists).toHaveLength(1);
