@@ -1,7 +1,7 @@
 import { SAID_FLAG } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { describe, expect, it } from "vitest";
-import { thenYou } from "../../../src/renderer/chat/then.js";
+import { thenStarted, thenYou } from "../../../src/renderer/chat/then.js";
 import type { Turn } from "../../../src/renderer/chat/turn.js";
 import { textOf } from "../../../src/renderer/chat/UserMessage.js";
 import { clockTime } from "../../../src/renderer/clock.js";
@@ -120,5 +120,43 @@ describe("what you did about what a coordinator was woken for", () => {
     const next = wake(at(9, 36), `${answer}: allowed`);
     const typed: Turn = { ...next, user: { id: "u", role: "user", parts: next.user?.parts ?? [] } };
     expect(thenYou(card, [typed], NOW)).toBeUndefined();
+  });
+});
+
+describe("when the session you started in a turn left the queue", () => {
+  /** You start `sessions` in a turn that ended at 14:08, and one of them has to wait. */
+  function starting(...sessions: string[]): Turn {
+    const said = sessions.map((name) => ({ name, id: "9f2c41d7", queued: "It starts once …" }));
+    const call = { id: "s", name: "mcp__moonvane-coordinator__start_sessions", arguments: "", input: { sessions } };
+    return {
+      user: { id: "u", role: "user", parts: [{ type: "text", content: "Fix the build." }] },
+      rest: [
+        {
+          ...{ id: "a", role: "assistant" },
+          parts: [
+            { type: "tool-call", state: "input-complete", ...call },
+            { type: "tool-result", toolCallId: "s", state: "complete", content: JSON.stringify({ sessions: said }) },
+          ],
+        },
+      ],
+      info: { startedAt: at(14, 7), endedAt: at(14, 8), end: "done" },
+    };
+  }
+  const left = `${FILTER} started: it was its turn in the queue.`;
+  const next = at(8, 5, 24);
+
+  it("says only the time where that was on the turn's own day, which its row has", () => {
+    const later = [wake(at(14, 9), `14:09 ${FILTER} ended a turn.`), wake(next, `2026-12-23 14:11 ${left}`)];
+    expect(thenStarted(starting("a"), later, next)).toBe(`started at ${clockTime(at(14, 11), at(14, 11))}`);
+  });
+
+  it("says the day where it was another", () => {
+    const now = at(9, 0, 25);
+    expect(thenStarted(starting("a"), [wake(next, `08:05 ${left}`)], now)).toBe(`started at ${clockTime(next, now)}`);
+  });
+
+  it("says nothing while it waits, and nothing of more than one", () => {
+    expect(thenStarted(starting("a"), [wake(next, `08:05 ${REPORT} started: it was its turn`)], next)).toBeUndefined();
+    expect(thenStarted(starting("a", "b"), [wake(next, `08:05 ${left}`)], next)).toBeUndefined();
   });
 });

@@ -101,7 +101,7 @@ async function launch() {
   const about = {
     ...{ sessions: () => sessions, cardWaits: () => false, conversation: async () => [], words, failed },
     nameOf: (id: string) => sessions.list().find((s) => s.id === id)?.title ?? "untitled",
-    limits: () => ({ sessions: 3, share: 80, raisedAt: null, window: null }),
+    limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
   };
   const coordinators: Coordinators = new Coordinators({
     ...{ ...about, worktrees: new Worktrees(join(root, "worktrees")) },

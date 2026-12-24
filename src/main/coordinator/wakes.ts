@@ -21,12 +21,13 @@ import {
   GOT_ANSWER,
   GOT_MESSAGE,
   IS_DONE,
+  LEFT_QUEUE,
   PUT_UP,
   STOPPED,
 } from "../../shared/facts.js";
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
 import { goesOnIn, isCommitted } from "../../shared/landing.js";
-import { type Limits, pausedBy } from "../../shared/limits.js";
+import { atItsLimit, type Limits, pausedBy, spentUpBy } from "../../shared/limits.js";
 import { shortName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { SessionInfo, Sessions, WouldConflict } from "../sessions/sessions.js";
@@ -80,6 +81,8 @@ type Fact = {
   allDone?: true;
   /** The 5-hour window lets no new session start. It is told only while that is so. */
   paused?: true;
+  /** Its session ran as many turns as the coordinator may write to it in. It is told only while that is so. */
+  ranOut?: true;
   /** What would conflict, by its key in `#clashes`. It is told only while that is so. */
   clash?: string;
   /** MoonVane opened again, after it was quit at `closedAt`, or ended without a quit. */
@@ -95,6 +98,8 @@ type Stop = { at: number; error?: string; tries?: number; again: number | null }
 type Held = {
   /** How often it stopped itself since it last heard anything. */
   stops: Stop[];
+  /** It had spent the day's dollars, `usd` with its sessions. That alone never wakes it: it would cost a turn. */
+  spent?: { at: number; usd: number };
   facts: Fact[];
   /** How many older ones left `facts` for newer ones. */
   turnEnds: number;
@@ -230,13 +235,18 @@ function againOf(stop: Stop | undefined): Pick<SaidBy, "again"> {
   return { again: { at: again, ...why } };
 }
 
-function wakeText({ stops, facts, turnEnds, others }: Held, now: number): string {
+/** Why nothing woke it for a while. */
+const spentWords = ({ at, usd }: NonNullable<Held["spent"]>, now: number) =>
+  `${timeOf(at, now)} You and your sessions had spent $${usd}, as much as the person let you in a day. No new session started and nothing woke you until the day ended or the person raised that.`;
+
+function wakeText({ stops, spent, facts, turnEnds, others }: Held, now: number): string {
   const earlier = [
     ...(turnEnds > 0 ? [counted(turnEnds, "earlier turn end")] : []),
     ...(others > 0 ? [counted(others, "other earlier fact")] : []),
   ];
   return [
     ...stops.map((stop) => stopWords(stop, now)),
+    ...(spent ? [spentWords(spent, now)] : []),
     ...facts.map((f) => `${timeOf(f.at, now)} ${f.text}`),
     ...(earlier.length > 0 ? [`and ${earlier.join(" and ")}`] : []),
   ].join("\n");
@@ -258,6 +268,8 @@ export class Wakes {
   #unfinished = new Set<string>();
   /** What the last merge forecast found for each coordinator, by what conflicts and in which files. */
   #clashes = new Map<string, ReadonlySet<string>>();
+  /** The sessions whose coordinator heard, or knew at the launch, that they ran as many turns as it may write to them in. */
+  #ranOut = new Set<string>();
   /** The sessions of coordinators that stopped: when, and how far each was, in the window's words. */
   #stopped = new Map<string, { at: number; left: Promise<string>; cut: boolean }>();
 
@@ -436,8 +448,7 @@ export class Wakes {
   leftQueue(id: string, error?: string): void {
     const session = this.#session(id);
     if (session?.startedBy === undefined) return;
-    if (error === undefined)
-      this.#note(session, session.startedBy, "started", "started: it was its turn in the queue.");
+    if (error === undefined) this.#note(session, session.startedBy, "started", `${LEFT_QUEUE}.`);
     else
       this.#note(
         session,
@@ -447,8 +458,34 @@ export class Wakes {
       );
   }
 
+  /** What coordinators are held to changed: they are told of a limit that is reached, and woken where one no longer is. */
+  limitsChanged(now: Limits, before: Limits): void {
+    const paused = pausedBy(now);
+    if (paused && !pausedBy(before)) this.#windowReached(paused);
+    const list = this.#sessions()?.list() ?? [];
+    for (const s of list) if (s.startedBy !== undefined) this.#countTurns(s, s.startedBy);
+    for (const { id } of list.filter((s) => s.coordinator)) {
+      const usd = spentUpBy(list, id, now);
+      if (usd !== null && spentUpBy(list, id, before) === null) this.#heldFor(id).spent = { at: Date.now(), usd };
+      this.#wake(id);
+    }
+  }
+
+  /** Tells coordinator `by`, once, that `session` ran as many turns as it may write to it in. */
+  #countTurns(session: SessionInfo, by: string): void {
+    const { id, turns = 0, done } = session;
+    const limits = this.#deps.limits();
+    if (!atItsLimit(session, limits)) this.#ranOut.delete(id);
+    // Of one that hasn't run since the launch it may have heard so before that.
+    else if (!done && this.#seen.has(id) && !this.#ranOut.has(id)) {
+      this.#ranOut.add(id);
+      const text = `has run ${counted(turns, "turn")}: the person lets you write to a session only until it has run ${limits.turns}, so nothing more of yours goes to it. They still can.`;
+      this.#note(session, by, `reached ${turns} turns`, text, { ranOut: true });
+    }
+  }
+
   /** The plan's 5-hour window lets no new session start: each coordinator whose work isn't done hears so. */
-  windowReached({ used, resetsAt }: { used: number; resetsAt: number }): void {
+  #windowReached({ used, resetsAt }: { used: number; resetsAt: number }): void {
     const now = Date.now();
     for (const { id, coordinator } of this.#sessions()?.list() ?? [])
       if (coordinator && this.#its(id).some((s) => !s.done))
@@ -607,7 +644,12 @@ export class Wakes {
       this.#onWake.add(id);
     } else if (msg.type === "idle" || msg.type === "sent") this.#onWake.delete(id);
     if (msg.type === "idle") this.#hadWake(id);
-    if (msg.type === "ready") this.tookBack(id);
+    if (msg.type === "ready") {
+      this.tookBack(id);
+      // Nothing woke it since, so what it was to be told of that before a quit it never heard.
+      const usd = spentUpBy(this.#sessions()?.list() ?? [], id, this.#deps.limits());
+      if (usd !== null) this.#heldFor(id).spent ??= { at: Date.now(), usd };
+    }
     // What may have been in the way of a wake is gone.
     if (["ready", "session", "idle", "card-closed"].includes(msg.type)) this.#wake(id);
   }
@@ -625,6 +667,9 @@ export class Wakes {
       void this.#startedAgain(session.id);
     }
     if (msg.type === "failed" && msg.gone) void this.#sessionStopped(session, by);
+    // What was so at the last launch is no news.
+    if (msg.type === "ready" && atItsLimit(session, this.#deps.limits())) this.#ranOut.add(session.id);
+    if (msg.type === "turn") this.#countTurns(session, by);
     const seen = this.#seen.get(session.id);
     if (!seen) return;
     if (msg.type === "work") {
@@ -656,13 +701,14 @@ export class Wakes {
   }
 
   /** A fact about `session` for coordinator `by`: `what` as the window says it, `text` as the coordinator reads it. */
-  #note(session: SessionInfo, by: string, what: string, text: string): void {
+  #note(session: SessionInfo, by: string, what: string, text: string, more: Pick<Fact, "ranOut"> = {}): void {
     const name = this.#deps.nameOf(session.id);
     this.#hold(by, {
       at: Date.now(),
       headline: `${shortName(name)} ${what}`,
       text: `${this.#linkTo(session.id, name)} ${text}`,
       session: session.id,
+      ...more,
     });
   }
 
@@ -746,6 +792,7 @@ export class Wakes {
     if (!back) return;
     const since = this.#heldFor(id);
     since.stops.unshift(...back.stops);
+    if (back.spent) since.spent ??= back.spent;
     since.facts.unshift(...back.facts);
     since.turnEnds += back.turnEnds;
     since.others += back.others;
@@ -766,6 +813,8 @@ export class Wakes {
     if (!pausedBy(this.#deps.limits())) held.facts = held.facts.filter((f) => !f.paused);
     // You sent it on or started it again yourself, or closed it.
     held.facts = held.facts.filter((f) => f.found?.() ?? true);
+    // The user lets it write to that session for longer.
+    held.facts = held.facts.filter((f) => !f.ranOut || this.#ranOut.has(f.session ?? ""));
     if (held.facts.length === 0) held.due = false;
   }
 
@@ -780,6 +829,8 @@ export class Wakes {
     const session = this.#session(id);
     if (session?.state !== "running" || session.stoppedAt !== undefined || sessions?.working(id) !== false) return;
     if (this.#sent.has(id) || this.#deps.cardWaits(id)) return;
+    // Until the day ends or the user raises that. What they write to it isn't held back.
+    if (spentUpBy(sessions.list(), id, this.#deps.limits()) !== null) return;
     const opened = held.facts.find((f) => f.opened);
     // How it found a session is part of what that says.
     const told = held.facts.filter((f) => !opened || !f.found).length;

@@ -16,6 +16,8 @@ interface FoldRowProps {
   asks: boolean;
   /** What you did about what the turn was woken for, as a later wake says it. */
   then: string | undefined;
+  /** When the session you started in it did, where that waited in the queue. */
+  began: string | undefined;
   /** The turn stands in full under the row, which then only folds it. */
   open: boolean;
   /** Needs you's Look goes to this turn, and opens it first. */
@@ -34,6 +36,7 @@ const sameRow = (prev: FoldRowProps, next: FoldRowProps): boolean =>
   prev.again === next.again &&
   prev.asks === next.asks &&
   prev.then === next.then &&
+  prev.began === next.began &&
   prev.onToggle === next.onToggle &&
   prev.turn.user === next.turn.user &&
   prev.turn.rest.length === next.turn.rest.length &&
@@ -71,8 +74,18 @@ function Said({ row }: { row: FoldedTurn }) {
 }
 
 /** An older turn as one row, all of it a button that opens the turn under it, and folds it again. */
-export const FoldRow = memo(function FoldRow({ turn, surface, again, asks, then, open, look, onToggle }: FoldRowProps) {
-  const row = open ? null : foldedTurn(turn, surface, Date.now(), { again, asks, then });
+export const FoldRow = memo(function FoldRow({
+  turn,
+  surface,
+  again,
+  asks,
+  then,
+  began,
+  open,
+  look,
+  onToggle,
+}: FoldRowProps) {
+  const row = open ? null : foldedTurn(turn, surface, Date.now(), { again, asks, then, began });
   return (
     // The log reads out what is new, which a row isn't.
     <button

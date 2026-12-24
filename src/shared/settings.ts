@@ -79,6 +79,12 @@ export type HlPanes = (typeof HL_PANES)[number];
 /** Settings › Sessions' Sessions at a time, of those a coordinator started. */
 export const COORDINATOR_SESSIONS = [1, 2, 3, 4, 5, 6] as const;
 export type CoordinatorSessions = (typeof COORDINATOR_SESSIONS)[number];
+/** Settings › Sessions' Turns per session: after how many a coordinator can't write to one of those any more. */
+export const COORDINATOR_TURNS = [20, 40, 60, 80, 100] as const;
+export type CoordinatorTurns = (typeof COORDINATOR_TURNS)[number];
+/** Settings › Sessions' Dollars per day, at API prices, of a coordinator with its sessions. */
+export const COORDINATOR_DOLLARS = [10, 20, 30, 50, 100] as const;
+export type CoordinatorDollars = (typeof COORDINATOR_DOLLARS)[number];
 /** Settings › Sessions' share of the 5-hour window, in percent, past which none of those starts. */
 export const COORDINATOR_SHARES = [50, 60, 70, 80, 90] as const;
 export type CoordinatorShare = (typeof COORDINATOR_SHARES)[number];
@@ -140,6 +146,10 @@ export type Settings = {
   handoffAt: HandoffAt;
   /** Settings › Sessions' Sessions at a time (decision 0087): how many of a coordinator's sessions run at once. */
   coordinatorSessions: CoordinatorSessions;
+  /** Settings › Sessions' Turns per session (decision 0087). */
+  coordinatorTurns: CoordinatorTurns;
+  /** Settings › Sessions' Dollars per day (decision 0087). */
+  coordinatorDollars: CoordinatorDollars;
   /** Settings › Sessions' No new sessions past this share of the 5-hour window (decision 0087), in percent. */
   coordinatorShare: CoordinatorShare;
   /**
@@ -233,6 +243,8 @@ export const DEFAULT_SETTINGS: Settings = {
   phaseEnd: "auto",
   handoffAt: 60,
   coordinatorSessions: 3,
+  coordinatorTurns: 40,
+  coordinatorDollars: 30,
   coordinatorShare: 80,
   archivedSessions: [],
   hintLetters: "home-row",
@@ -273,6 +285,8 @@ export async function readSettings(file: string): Promise<Settings> {
     phaseEnd = DEFAULT_SETTINGS.phaseEnd,
     handoffAt = DEFAULT_SETTINGS.handoffAt,
     coordinatorSessions = DEFAULT_SETTINGS.coordinatorSessions,
+    coordinatorTurns = DEFAULT_SETTINGS.coordinatorTurns,
+    coordinatorDollars = DEFAULT_SETTINGS.coordinatorDollars,
     coordinatorShare = DEFAULT_SETTINGS.coordinatorShare,
     archivedSessions = [],
     hintLetters = DEFAULT_SETTINGS.hintLetters,
@@ -313,6 +327,8 @@ export async function readSettings(file: string): Promise<Settings> {
     phaseEnd: phaseEndOf(phaseEnd),
     handoffAt: handoffAtOf(handoffAt),
     coordinatorSessions: coordinatorSessionsOf(coordinatorSessions),
+    coordinatorTurns: coordinatorTurnsOf(coordinatorTurns),
+    coordinatorDollars: coordinatorDollarsOf(coordinatorDollars),
     coordinatorShare: coordinatorShareOf(coordinatorShare),
     archivedSessions: archivedOf(archivedSessions, file),
     hintLetters: hintLettersOf(hintLetters),
@@ -403,6 +419,8 @@ function numberOf(key: unknown, value: unknown): Partial<Settings> | null {
   if (key === "undoWindow") return { undoWindow: undoWindowOf(value === "off" ? 0 : Number(value)) };
   if (key === "handoffAt") return { handoffAt: handoffAtOf(Number(value)) };
   if (key === "coordinatorSessions") return { coordinatorSessions: coordinatorSessionsOf(Number(value)) };
+  if (key === "coordinatorTurns") return { coordinatorTurns: coordinatorTurnsOf(Number(value)) };
+  if (key === "coordinatorDollars") return { coordinatorDollars: coordinatorDollarsOf(Number(value)) };
   if (key === "coordinatorShare") return { coordinatorShare: coordinatorShareOf(Number(value)) };
   if (key === "leaderPause") return { leaderPause: leaderPauseOf(value === "off" ? 0 : Number(value)) };
   return null;
@@ -605,6 +623,18 @@ function handoffAtOf(value: unknown): HandoffAt {
 function coordinatorSessionsOf(value: unknown): CoordinatorSessions {
   const known = COORDINATOR_SESSIONS.find((n) => n === value);
   if (known === undefined) throw new Error(`Sessions at a time must be one of ${COORDINATOR_SESSIONS.join(", ")}`);
+  return known;
+}
+
+function coordinatorTurnsOf(value: unknown): CoordinatorTurns {
+  const known = COORDINATOR_TURNS.find((n) => n === value);
+  if (known === undefined) throw new Error(`Turns per session must be one of ${COORDINATOR_TURNS.join(", ")}`);
+  return known;
+}
+
+function coordinatorDollarsOf(value: unknown): CoordinatorDollars {
+  const known = COORDINATOR_DOLLARS.find((n) => n === value);
+  if (known === undefined) throw new Error(`Dollars per day must be one of ${COORDINATOR_DOLLARS.join(", ")}`);
   return known;
 }
 

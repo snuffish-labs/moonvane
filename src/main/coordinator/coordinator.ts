@@ -23,7 +23,17 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { waitsForReply } from "../../shared/cards.js";
-import { hasPlace, type Limits, openOf, pausedBy, queueOf, shareNow } from "../../shared/limits.js";
+import {
+  atItsLimit,
+  type Limits,
+  openOf,
+  pausedBy,
+  queueOf,
+  shareNow,
+  spentUpBy,
+  type Wait,
+  waitsFor,
+} from "../../shared/limits.js";
 import type { RepositoryNotes } from "../../shared/notes.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Checked } from "../../shared/test-runs.js";
@@ -214,6 +224,16 @@ function lastReportOf(messages: readonly UIMessage[]): Report | null {
     .at(-1);
   if (!report) return null;
   return { done: cut(report.done), left: cut(report.left), learned: cut(report.learned) };
+}
+
+/** After "It starts once": what a queued session waits for, and by which of the person's numbers. */
+function waitText(wait: Wait, limits: Limits): string {
+  if (wait.for === "place")
+    return `one of your sessions is done: the person has ${counted(limits.sessions, "session")} run at a time`;
+  if (wait.for === "day")
+    return `the day ends: you and your sessions spent $${wait.spent} today, and the person lets no new session start at $${limits.dollars} a day or more`;
+  const { used, resetsAt } = wait.window;
+  return `the 5-hour window resets at ${timeOf(resetsAt, Date.now())}: that is at ${used}%, and the person lets no new session start at ${shareNow(limits)}% or more`;
 }
 
 const YOU_OWN = "You own ";
@@ -498,16 +518,22 @@ export class Coordinators {
   #refresh(id: string): void {
     const proposal = this.#proposals.get(id);
     if (!proposal || proposal.card.starting) return;
-    const { atATime, waitsUntil, ...card } = proposal.card;
+    const { atATime, spentToday, waitsUntil, ...card } = proposal.card;
     const words = this.#waitWords(id, card.sessions.length);
-    if (words.atATime === atATime && words.waitsUntil === waitsUntil) return;
+    if (words.atATime === atATime && words.spentToday === spentToday && words.waitsUntil === waitsUntil) return;
     proposal.card = { ...card, ...words };
     this.#show(id, proposal);
   }
 
   /** How many more sessions of coordinator `id` may start now. */
   #freeOf(id: string): number {
-    if (pausedBy(this.#deps.limits())) return 0;
+    const limits = this.#deps.limits();
+    const held = pausedBy(limits) !== null || spentUpBy(this.#sessions().list(), id, limits) !== null;
+    return held ? 0 : this.#roomOf(id);
+  }
+
+  /** How many more of them may run at a time. */
+  #roomOf(id: string): number {
     const taken = openOf(this.#sessions().list(), id).length + (this.#making.get(id) ?? 0);
     return Math.max(0, this.#deps.limits().sessions - taken);
   }
@@ -589,12 +615,17 @@ export class Coordinators {
     this.#show(id, proposal);
   }
 
-  /** What a card says when not all `count` of its sessions start on Start. */
-  #waitWords(id: string, count: number): Pick<ProposalCard, "atATime" | "waitsUntil"> {
+  /** What a card says when not all `count` of its sessions start on Start: all they wait for, as `waitsFor` has it. */
+  #waitWords(id: string, count: number): Pick<ProposalCard, "atATime" | "spentToday" | "waitsUntil"> {
     const limits = this.#deps.limits();
+    const list = this.#sessions().list();
+    const spent = spentUpBy(list, id, limits);
     const paused = pausedBy(limits);
-    if (paused) return { waitsUntil: paused.resetsAt };
-    return count > this.#placesFor(id) ? { atATime: limits.sessions } : {};
+    return {
+      ...(count > this.#roomOf(id) - queueOf(list, id).length ? { atATime: limits.sessions } : {}),
+      ...(spent === null ? {} : { spentToday: spent }),
+      ...(paused ? { waitsUntil: paused.resetsAt } : {}),
+    };
   }
 
   #show(id: string, { ask, card }: Proposal): void {
@@ -675,17 +706,7 @@ export class Coordinators {
     const { name, branch } = session;
     const queued = this.#sessions().queue(id, branch, name, briefOf(session));
     const limits = this.#deps.limits();
-    const paused = pausedBy(limits);
-    const waits = [
-      ...(hasPlace(this.#sessions().list(), id, queued, limits)
-        ? []
-        : [`one of your sessions is done: the person has ${counted(limits.sessions, "session")} run at a time`]),
-      ...(paused
-        ? [
-            `the 5-hour window resets at ${timeOf(paused.resetsAt, Date.now())}: that is at ${paused.used}%, and the person lets no new session start at ${shareNow(limits)}% or more`,
-          ]
-        : []),
-    ];
+    const waits = waitsFor(this.#sessions().list(), id, queued, limits).map((wait) => waitText(wait, limits));
     return {
       ...{ name, branch, id: this.#sessions().linkOf(queued) },
       queued: `It starts once ${waits.join("; and once ")}.`,
@@ -829,6 +850,11 @@ export class Coordinators {
     const name = this.#deps.nameOf(session.id);
     if (session.startedBy !== id) throw new Error(`You didn't start ${name}, so only the person writes to it.`);
     if (isOver(session)) throw new Error(`${name} is marked done, so nothing more goes to it.`);
+    const limits = this.#deps.limits();
+    if (atItsLimit(session, limits))
+      throw new Error(
+        `${name} has run ${counted(session.turns ?? 0, "turn")}, and the person lets you write to a session only until it has run ${limits.turns}. Only they write to it now.`,
+      );
     if (!call.word.trim())
       throw new Error(
         "Every message needs a word: note_word makes one from what the person typed to you, ask_user from what they answer, or a standing rule's id from list_words.",

@@ -95,6 +95,19 @@ describe("a coordinator's proposal", () => {
     ).toBeTruthy();
   });
 
+  it("says that they wait for a new day once its dollars are spent, and all they wait for in one order", () => {
+    const terms = () => document.querySelector(".kd-proposal-terms")?.textContent;
+    chat(proposal({ spentToday: 30 }));
+    expect(terms()).toMatch(
+      /No new session starts until the day ends, as \$30 is spent today, so they wait in a queue\.$/,
+    );
+    cleanup();
+    chat(proposal({ atATime: 3, spentToday: 30, waitsUntil: new Date().setHours(15, 0, 0, 0) }));
+    expect(terms()).toMatch(
+      /3 sessions run at a time\. .+ until the day ends, as \$30 is spent today, and the 5-hour window resets at .+, so they wait in a queue\.$/,
+    );
+  });
+
   it("starts with ⌘↵ from anywhere, once, and only in the shown session", () => {
     const card = proposal();
     const { answer } = chat(card);

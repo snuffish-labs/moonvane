@@ -54,6 +54,8 @@ export type ProposalCard = {
   sessions: ProposedSession[];
   /** How many of a coordinator's sessions run at a time, when more are proposed than there are places free. */
   atATime?: number;
+  /** The dollars the coordinator and its sessions spent today, while that lets none of them start before midnight. */
+  spentToday?: number;
   /** When the plan's 5-hour window resets, while it lets none of them start before that. */
   waitsUntil?: number;
   /** Start was pressed, and main is making the worktrees. */

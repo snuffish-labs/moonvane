@@ -20,7 +20,7 @@ import { errorText } from "../window/actions.js";
 import { stoppedAlone } from "../window/coordinator-rows.js";
 import { nameOf } from "../window/sessions.js";
 import { Decided, decidedIn } from "./Decided.js";
-import { limitNotice } from "./limit-words.js";
+import { limitNotice, wakesAt } from "./limit-words.js";
 import { allDone, nowIn, ringOf, startedBy } from "./overview-words.js";
 import { draftKey, type RuleDrafts } from "./rule-drafts.js";
 import { UnderTurn } from "./UnderTurn.js";
@@ -143,7 +143,11 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
       ? { ring: "waiting", title: "Waiting for you", detail: "no rule lets me restart a session" }
       : landed
         ? { ring: "done", title: "Done", detail: landed.words }
-        : { ring: "idle", title: "Asleep", detail: `since ${clockTime(endedAt, Date.now())}, until something happens` };
+        : {
+            ring: "idle",
+            title: "Asleep",
+            detail: `since ${clockTime(endedAt, Date.now())}, until ${wakesAt(views.limits, id, sessions)}`,
+          };
   const rest = (endedAt: number): TurnWords =>
     waiting.length > 0
       ? {

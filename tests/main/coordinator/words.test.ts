@@ -203,7 +203,7 @@ function launch() {
     nameOf: (id: string) => sessions.list().find((s) => s.id === id)?.title ?? "untitled",
     cardWaits: () => false,
     conversation: async () => [],
-    limits: () => ({ sessions: 3, share: 80, raisedAt: null, window: null }),
+    limits: () => ({ sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null }),
   };
   const coordinators: Coordinators = new Coordinators({
     ...about,

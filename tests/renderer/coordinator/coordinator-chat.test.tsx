@@ -18,6 +18,7 @@ import type { SessionSnapshot } from "../../../src/renderer/session/session-view
 import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
 import type { Waiting } from "../../../src/shared/cards.js";
 import type { Decided, TakenBack } from "../../../src/shared/decided.js";
+import { LEFT_QUEUE } from "../../../src/shared/facts.js";
 import { FOUND_CONFLICT } from "../../../src/shared/forecast.js";
 import type { Limits } from "../../../src/shared/limits.js";
 import "../../helpers/setup-ui-sdk.js";
@@ -670,7 +671,15 @@ describe("a coordinator whose session asks in its chat", () => {
 
 describe("a coordinator whose sessions the 5-hour window holds back", () => {
   const RESETS = NOW + 51 * MINUTE;
-  const paused: Limits = { sessions: 3, share: 80, raisedAt: null, window: { used: 80, resetsAt: RESETS } };
+  const paused: Limits = {
+    sessions: 3,
+    turns: 40,
+    dollars: 30,
+    spentUp: {},
+    share: 80,
+    raisedAt: null,
+    window: { used: 80, resetsAt: RESETS },
+  };
   const fix = (info: Partial<SessionInfo>) => snap("3", { startedBy: "co", title: "Fix build 1223.4", ...info });
   const queued = fix({ state: "queued" });
   const messages = [woken(0), claude("a", text("The brief is written."))];
@@ -724,6 +733,21 @@ describe("a coordinator whose sessions the 5-hour window holds back", () => {
     expect(notice()).toMatch(/Fix build 1223\.4 started at .+, and 1 more since\.$/);
   });
 
+  it("says once the day's dollars are spent that it sleeps until midnight or you write, with no raise", () => {
+    const spent = { ...paused, spentUp: { c00d1a7e: 31 } };
+    const rests = [woken(0), { ...claude("a", text("Two run.")) }];
+    chat(rests, { sessions: [filter()], limits: spent });
+    expect(notice()).toBe(
+      "Paused. The coordinator and its sessions spent $31 today. No new sessions, and nothing wakes it, until midnight. The running ones go on, and it answers what you write. To go on today, raise Dollars per day in Settings.",
+    );
+    expect(raiseButton()).toBeNull();
+    expect(screen.getByText(/, until midnight, or you write$/)).toBeTruthy();
+    cleanup();
+    chat(rests, { sessions: [filter()], limits: { ...paused, spentUp: { "0therc00": 31 } } });
+    expect(notice()).toBeNull();
+    expect(screen.getByText(/, until something happens$/)).toBeTruthy();
+  });
+
   it("says nothing of it while the one that waits has no free place either", () => {
     chat(messages, { sessions: [filter(), queued], limits: { ...paused, sessions: 1 } });
     expect(notice()).toBeNull();
@@ -764,6 +788,27 @@ describe("the turn whose sessions you started", () => {
     chat([you("u", "Do both", turn(NOW)), claude("a", ...start([{}, {}], output)), you("n", "Next")]);
     expect(fold().getByText("They run.")).toBeTruthy();
     expect(fold().queryByText(/^You started/)).toBeNull();
+  });
+
+  it("folds to when the one that waited in the queue started, once a wake says so", () => {
+    const LINK = "5f0e9a64";
+    const output = JSON.stringify({
+      startedAt: WOKEN,
+      sessions: [{ name: "Fix", id: LINK, queued: "It starts once …" }],
+    });
+    const asked = [you("u", "Do it", turn(NOW)), claude("a", ...start([{}], output))];
+    const wake = (of: string): UIMessage => ({
+      ...{ id: "w", role: "user", parts: [{ type: "text", content: `09:31 [Fix](session:${of}) ${LEFT_QUEUE}.` }] },
+      metadata: {
+        ...{ [TURN_FLAG]: turn(NOW) },
+        [SAID_FLAG]: { who: "moonvane", label: "wake", wake: { at: NOW, headline: "x", more: 0, sent: NOW } },
+      },
+    });
+    chat([...asked, wake("9f2c41d7"), claude("b", text("Fine."))]);
+    expect(fold().getByText(`You started it at ${time(WOKEN)}`)).toBeTruthy();
+    cleanup();
+    chat([...asked, wake(LINK), claude("b", text("Fine."))]);
+    expect(fold().getByText(`started at ${time(new Date(NOW).setHours(9, 31, 0, 0))}`)).toBeTruthy();
   });
 
   it("leaves the time out where a stored conversation doesn't have it, and says it of one session", () => {
