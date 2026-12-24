@@ -174,6 +174,15 @@ describe("parseAndValidateSurface", () => {
     expect(PRIMITIVE_NAMES).toContain("chart");
     expect(PRIMITIVE_NAMES).toContain("diagram");
   });
+
+  it("takes a diagram's bind, the $ui key a pressed box writes its id to", () => {
+    const codesOf = (props: string) =>
+      parseAndValidateSurface(`surface "s" title="S" { diagram ${props} value=$data.flow }`).diagnostics.map(
+        (d) => d.code,
+      );
+    expect(codesOf("bind=$ui.x")).toEqual([]);
+    expect(codesOf('bind="x"')).toEqual(["invalid-prop-type"]);
+  });
 });
 
 describe("links", () => {

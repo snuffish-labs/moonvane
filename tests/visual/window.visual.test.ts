@@ -1802,6 +1802,35 @@ describe("a review session", () => {
     expect(await tree.count()).toBe(0);
     await review.getByRole("button", { name: "Files", exact: true }).last().click();
     await tree.waitFor();
+    // Over the diffs it takes their whole height, at its own width.
+    const over = await tree.evaluate((nav) => {
+      const beside = nav.parentElement?.parentElement?.getBoundingClientRect().height ?? 0;
+      return { left: beside - nav.getBoundingClientRect().height, width: nav.getBoundingClientRect().width };
+    });
+    expect(over).toEqual({ left: 0, width: 300 });
+    // The heads of the files under it, which stick to the top of the diffs, stay under it.
+    const onTop = await tree.evaluate((nav) => {
+      const { right } = nav.getBoundingClientRect();
+      const heads = [...(nav.closest(".kd-pull-review")?.querySelectorAll(".kd-review-file-head") ?? [])];
+      return heads.map((head) => {
+        const { left, top, height } = head.getBoundingClientRect();
+        return nav.contains(document.elementFromPoint((left + right) / 2, top + height / 2));
+      });
+    });
+    expect(onTop).toEqual([true, true]);
+    // The leader's panel opens over it.
+    await page.keyboard.press("Space");
+    const leader = page.locator(".kd-leader");
+    await leader.waitFor();
+    const leaderOnTop = await leader.evaluate((panel) => {
+      const nav = document.querySelector(".kd-pull-walk-over")?.getBoundingClientRect();
+      const { top } = panel.getBoundingClientRect();
+      if (!nav || nav.bottom <= top) throw new Error("The leader's panel isn't over the files");
+      return panel.contains(document.elementFromPoint((nav.left + nav.right) / 2, (top + nav.bottom) / 2));
+    });
+    expect(leaderOnTop).toBe(true);
+    await page.keyboard.press("Escape");
+    await leader.waitFor({ state: "detached" });
     // Half of a wider window: the tree fits beside the diffs, the rail doesn't.
     await page.setViewportSize({ width: 1920, height: 900 });
     await review.and(page.locator(":not([data-narrow])")).waitFor();
@@ -3191,6 +3220,7 @@ describe("what waits on you, over the message box (CT7)", () => {
   const phaseDone: PhaseDone = {
     phase: 2,
     name: "Receipts",
+    plan: null,
     file: "docs/plan.md",
     ticked: true,
     tests: { command: "npm test", passed: false, count: 212, at: now - 60_000 },

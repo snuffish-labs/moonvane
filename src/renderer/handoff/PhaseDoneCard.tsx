@@ -1,5 +1,6 @@
 // Phase done, in the band over a plan session's message box (HO2c and CT7, board CT-state-phase): the phase the plan file now
-// ticks, MoonVane's own checks of it, and the way on: Write the handoff (⌘↵), Keep going here, or Compact instead.
+// ticks, MoonVane's own checks of it, and the way on: Write the handoff (⌘↵), Keep going here, or Compact instead. After
+// the last phase nothing is left to hand off to, so it says the plan is done (PN8, board CT-state-plan-done).
 
 import { useEffect, useRef, useState } from "react";
 import type { PhaseDone } from "../../main/plans/phase-checks.js";
@@ -36,8 +37,11 @@ function gitLines(uncommitted: number, pull: PhaseDone["pull"]): Line[] {
 
 /** Each check as a line: whether it passed, and what MoonVane found. A check that couldn't run has no line. */
 function checksOf(done: PhaseDone, now: number): Line[] {
+  const ticks = done.ticked
+    ? `ticks ${done.plan ? "every phase" : `phase ${done.phase}`}`
+    : `doesn't tick phase ${done.phase}`;
   return [
-    { ok: done.ticked, text: `${done.file} ${done.ticked ? "ticks" : "doesn't tick"} phase ${done.phase}` },
+    { ok: done.ticked, text: `${done.file} ${ticks}` },
     testsLine(done.tests, now),
     ...gitLines(done.uncommitted, done.pull),
   ];
@@ -47,11 +51,14 @@ export function PhaseDoneCard(props: {
   done: PhaseDone;
   now: number;
   onWrite: () => void;
+  /** Once the plan is done, the main way on: the branch in the Review tab. */
+  onReview: () => void;
   onKeep: () => void;
   onCompact: () => void;
   mac?: boolean;
 }) {
-  const { done, now, onWrite, mac = isMac() } = props;
+  const { done, now, mac = isMac() } = props;
+  const main = done.plan ? props.onReview : props.onWrite;
   const box = useRef<HTMLElement>(null);
   // ⌘↵ only while focus is in the card: in the message box it adds a line.
   useEffect(() => {
@@ -59,12 +66,12 @@ export function PhaseDoneCard(props: {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
       e.preventDefault();
-      onWrite();
+      main();
     };
     el?.addEventListener("keydown", onKey);
     return () => el?.removeEventListener("keydown", onKey);
-  }, [onWrite]);
-  const title = `Phase ${done.phase} · ${done.name} is done`;
+  }, [main]);
+  const title = done.plan ? `${done.plan} is done` : `Phase ${done.phase} · ${done.name} is done`;
   return (
     <section ref={box} className="kd-band kd-phase-done" aria-label={title}>
       <BandHead ring="done" label={title} meta="checked by MoonVane" more={0} />
@@ -77,17 +84,21 @@ export function PhaseDoneCard(props: {
           </li>
         ))}
       </ul>
-      {done.tokens !== null && <p className="kd-card-note">This session holds {thousands(done.tokens)} tokens.</p>}
+      {!done.plan && done.tokens !== null && (
+        <p className="kd-card-note">This session holds {thousands(done.tokens)} tokens.</p>
+      )}
       <footer className="kd-phase-done-actions">
-        <Button variant="primary" kbd={modKey(mac, "↵")} onClick={onWrite}>
-          Write the handoff
+        <Button variant="primary" kbd={modKey(mac, "↵")} onClick={main}>
+          {done.plan ? "Review the changes" : "Write the handoff"}
         </Button>
         <Button variant="secondary" onClick={props.onKeep}>
-          Keep going here
+          {done.plan ? "Close" : "Keep going here"}
         </Button>
-        <Button variant="quiet" onClick={props.onCompact}>
-          Compact instead
-        </Button>
+        {!done.plan && (
+          <Button variant="quiet" onClick={props.onCompact}>
+            Compact instead
+          </Button>
+        )}
       </footer>
     </section>
   );
@@ -95,11 +106,12 @@ export function PhaseDoneCard(props: {
 
 /**
  * The last phase the session ended, until the user picks a way on; null before a phase ends. Put away, it stays away
- * until the next phase brings its own, or the session starts on another phase, which can have the same number.
+ * until the next phase brings its own, the plan is done or gets another phase, or the session starts on another phase,
+ * which can have the same number.
  */
 export function usePhaseDone(watch: (fn: (done: PhaseDone | null) => void) => () => void) {
   const [done, setDone] = useState<PhaseDone | null>(null);
-  const [away, setAway] = useState<number | null>(null);
+  const [away, setAway] = useState<string | null>(null);
   useEffect(
     () =>
       watch((now) => {
@@ -108,5 +120,6 @@ export function usePhaseDone(watch: (fn: (done: PhaseDone | null) => void) => ()
       }),
     [watch],
   );
-  return { phase: done?.phase === away ? null : done, putAway: () => setAway(done?.phase ?? null) };
+  const card = done && `${done.phase} ${done.plan ?? ""}`;
+  return { phase: card === away ? null : done, putAway: () => setAway(card) };
 }

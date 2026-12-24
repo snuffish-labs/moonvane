@@ -248,6 +248,36 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
     await surf.screenshot({ path: resolve(shots, `surface-diagrams-${mode}.png`) });
   });
 
+  it.each(["mocha", "latte"] as const)("draws a picked diagram box like a picked option in %s", async (mode) => {
+    const { locator: surf, selector } = surfaceIn(mode, "Pick a box");
+    await surf.scrollIntoViewIfNeeded();
+    const fill = (name: string) =>
+      surf.getByRole("button", { name, exact: true }).evaluate((el) => getComputedStyle(el).backgroundColor);
+    const queue = surf.getByRole("button", { name: "Merge queue", exact: true });
+    expect(await fill("Merge queue")).not.toBe(await fill("Pull request"));
+    await queue.click();
+    expect(await queue.getAttribute("aria-pressed")).toBe("true");
+    // A start is drawn on --pick-surface, the ground a picked box takes.
+    expect(await fill("Merge queue")).toBe(await fill("Pull request"));
+    expect(await surf.getByRole("alert").count()).toBe(0);
+    await expectNoSeriousAxe(selector);
+    await surf.screenshot({ path: resolve(shots, `surface-diagram-pick-${mode}.png`) });
+    // A diamond's clip hides an outline and a shadow, so its focus ring and picked edge are layers of its own.
+    const diamond = surf.getByRole("button", { name: "Checks pass?", exact: true });
+    const inner = () => diamond.evaluate((el) => getComputedStyle(el, "::before").backgroundColor);
+    const plain = await fill("Checks pass?");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    expect(await fill("Checks pass?")).not.toBe(plain);
+    expect(await inner()).toBe(plain);
+    // Enter, as Space is the window's leader key on a button.
+    await page.keyboard.press("Enter");
+    expect(await diamond.getAttribute("aria-pressed")).toBe("true");
+    await diamond.blur();
+    expect(await inner()).toBe(await fill("Pull request"));
+    await surf.screenshot({ path: resolve(shots, `surface-diagram-pick-diamond-${mode}.png`) });
+  });
+
   it.each(["mocha", "latte"] as const)("drops, moves and keeps numbered pins on a mockup in %s", async (mode) => {
     const { locator: surf, selector } = surfaceIn(mode, "Sidebar Header");
     await surf.scrollIntoViewIfNeeded();
@@ -481,7 +511,7 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       const before = await session.getAttribute("style");
       const roomUnderStage = () =>
         stage.evaluate((pane: HTMLElement) => {
-          pane.scrollTop = pane.scrollHeight;
+          for (const part of [pane, pane.querySelector(".kd-stage-primary")]) part?.scrollTo(0, part.scrollHeight);
           const last = pane.querySelector(".kd-stage")?.getBoundingClientRect().bottom ?? Number.NaN;
           const spill = Math.max(...[...pane.querySelectorAll("button")].map((b) => b.getBoundingClientRect().bottom));
           return pane.getBoundingClientRect().bottom - Math.max(last, spill);
@@ -504,6 +534,73 @@ describe("v1.1 DSL surfaces (interactive visual and axe)", () => {
       });
       expect(await pin.innerText()).toBe("Pin");
       await session.evaluate((el: HTMLElement, style) => el.setAttribute("style", style ?? ""), before);
+    },
+    30_000,
+  );
+
+  it.each(["mocha", "latte"] as const)(
+    "keeps the stage's header and an open note in view to the end of what scrolls in %s",
+    async (mode) => {
+      // Its own page: the pinned surface another test unpinned is back.
+      const fresh = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+      await fresh.goto(page.url());
+      const session = fresh.locator(`[data-theme="${mode}"] .kd-session-view`);
+      const stage = session.locator(".kd-session-stage-pane");
+      const dock = session.getByRole("region", { name: "Pinned surface" });
+      const tall = (height: number) =>
+        session.evaluate((el: HTMLElement, h) => {
+          Object.assign(el.style, { position: "fixed", inset: "0 auto auto 0", zIndex: "1", width: "1000px" });
+          el.style.height = `${h}px`;
+        }, height);
+      const pin = stage.getByRole("button", { name: "Pin", exact: true });
+      /** Scrolls the stage to its end, and says what a click on the middle of `part` would then hit. */
+      const atEnd = async (part: Locator) => {
+        const scrolled = await stage.evaluate((pane) => {
+          const parts = [pane, pane.querySelector(".kd-stage-primary")];
+          for (const each of parts) each?.scrollTo(0, each.scrollHeight);
+          return Math.max(...parts.map((each) => each?.scrollTop ?? 0));
+        });
+        expect(scrolled).toBeGreaterThan(40);
+        return part.evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        });
+      };
+      // Split with the expanded dock, over the collapsed one, and alone: each scrolls another way.
+      await tall(640);
+      expect(await atEnd(pin)).toBe(true);
+      await dock.getByRole("button", { name: "Collapse" }).click();
+      await tall(400);
+      expect(await atEnd(pin)).toBe(true);
+      await dock.getByRole("button", { name: "Unpin" }).click();
+      await stage.getByRole("tab", { name: /^Deployment Strategy/ }).click();
+      expect(await atEnd(pin)).toBe(true);
+      await session.screenshot({ path: resolve(shots, `stage-scrolled-${mode}.png`) });
+
+      await stage.getByRole("button", { name: "Comment", exact: true }).click();
+      await stage.locator(".kd-surf-pin").first().click();
+      const note = stage.getByRole("textbox", { name: /^Comment note for/ });
+      expect(await atEnd(note)).toBe(true);
+      expect(await atEnd(pin)).toBe(true);
+      await session.screenshot({ path: resolve(shots, `stage-scrolled-note-${mode}.png`) });
+
+      await stage.getByRole("button", { name: "Done" }).click();
+      // Back up with the keyboard, focus never ends behind the header.
+      await stage.getByRole("button", { name: "Copy DSL" }).focus();
+      for (let stop = 0; stop < 8; stop++) {
+        await fresh.keyboard.press("Shift+Tab");
+        const behind = await stage.evaluate((pane) => {
+          const at = document.activeElement;
+          const head = pane.querySelector(".kd-surf-top");
+          if (!at || !head || head.contains(at) || !head.parentElement?.contains(at)) return false;
+          return at.getBoundingClientRect().bottom <= head.getBoundingClientRect().bottom;
+        });
+        expect(behind).toBe(false);
+      }
+      // Too low for both, the surface gets the room.
+      await tall(200);
+      expect(await atEnd(pin)).toBe(false);
+      await fresh.close();
     },
     30_000,
   );
