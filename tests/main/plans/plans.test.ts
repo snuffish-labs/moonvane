@@ -679,6 +679,120 @@ describe("Plans", () => {
       await h.cleanup();
     });
 
+    it("gives the phase's record back with it, so the handoff at its end starts the next phase", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const midway = await h.plans.writeHandoff("1");
+      await h.plans.startHandoff(midway.file, null, null);
+      await h.learn("2", OTHER);
+      expect(await saved(h)).toEqual([[[2, OTHER]]]);
+      await h.sessions.archive("2");
+      expect(await saved(h)).toEqual([[[2, CLAUDE]]]);
+      expect(h.plans.view("1")?.handoffs).toMatchObject([{ number: 2, file: midway.file }]);
+
+      h.plans.calledDone("1");
+      const { file } = await h.plans.writeHandoff("1");
+      const next = await h.plans.startHandoff(file, null, null);
+      expect(next.message).toContain("Do phase 3");
+      expect(h.plans.view(next.id)).toMatchObject({ current: 3, handoffs: [{ number: 2, file }] });
+      await h.cleanup();
+    });
+
+    it("leaves the record with a session that handed the phase on before it closed", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      await h.plans.startHandoff((await h.plans.writeHandoff("1")).file, null, null);
+      await h.learn("2", OTHER);
+      const { file } = await h.plans.writeHandoff("2");
+      await h.sessions.archive("2");
+      const next = await h.plans.startHandoff(file, null, null);
+      expect(h.plans.view(next.id)).toMatchObject({ current: 2, handoffs: [{ number: 2, file }] });
+      await h.cleanup();
+    });
+
+    it("leaves the record with the session that ended the phase when that one closes", async () => {
+      const h = makeHarness();
+      await h.plans.run({ cwd: h.cwd });
+      await h.learn("1", CLAUDE);
+      const { file } = await h.plans.writeHandoff("1");
+      await h.plans.startHandoff(file, null, null);
+      await h.learn("2", OTHER);
+      h.plans.calledDone("2");
+      await h.sessions.archive("2");
+      expect(await saved(h)).toEqual([[[2, OTHER]]]);
+      await h.cleanup();
+    });
+
+    it("starts the next phase once, whether from the handoff or as a run of the plan", async () => {
+      const refused = "A session for phase 3 is starting already.";
+      const ended = async () => {
+        const h = makeHarness();
+        await h.plans.run({ cwd: h.cwd });
+        await h.learn("1", CLAUDE);
+        writeFileSync(h.plan, TICKED);
+        h.plans.calledDone("1");
+        const { file } = await h.plans.writeHandoff("1");
+        const start = h.sessions.start;
+        let go = () => {};
+        const held = new Promise<void>((resolve) => (go = resolve));
+        const starting = new Promise<void>((resolve) => {
+          h.sessions.start = async (...args) => {
+            resolve();
+            await held;
+            return start(...args);
+          };
+        });
+        return { h, file, go: () => go(), starting };
+      };
+      const one = await ended();
+      const handoff = one.h.plans.startHandoff(one.file, null, null);
+      await one.starting;
+      await expect(one.h.plans.run({ cwd: one.h.cwd })).rejects.toThrow(refused);
+      one.go();
+      expect((await handoff).id).toBe("2");
+      expect(one.h.started).toHaveLength(2);
+      await one.h.cleanup();
+
+      const other = await ended();
+      const run = other.h.plans.run({ cwd: other.h.cwd });
+      await other.starting;
+      await expect(other.h.plans.startHandoff(other.file, null, null)).rejects.toThrow(refused);
+      other.go();
+      expect((await run)?.id).toBe("2");
+      expect(other.h.started).toHaveLength(2);
+      await other.h.cleanup();
+    });
+
+    it("starts no next phase on its own while a run of the plan starts it", async () => {
+      let answer = () => {};
+      const asking = new Promise<void>((resolve) => (answer = resolve));
+      const h = await ranPhase2({
+        phaseEnd: "auto",
+        ask: async () => {
+          await asking;
+          return { type: "done", result: "", structuredOutput: OUTLINE };
+        },
+      });
+      const start = h.sessions.start;
+      let go = () => {};
+      const held = new Promise<void>((resolve) => (go = resolve));
+      h.sessions.start = async (...args) => {
+        await held;
+        return start(...args);
+      };
+      const run = h.plans.run({ cwd: h.cwd, file: h.plan });
+      await vi.waitFor(() => expect(h.plans.run({ cwd: h.cwd, file: h.plan })).rejects.toThrow("starting already"));
+      answer();
+      await h.untilPhaseNexts(1);
+      expect(h.phaseNexts).toMatchObject([{ step: "failed", error: "A session for phase 3 is starting already." }]);
+      go();
+      expect((await run)?.id).toBe("2");
+      expect(h.started).toHaveLength(2);
+      await h.cleanup();
+    });
+
     it("leaves a phase to the later session when the first one's first turn comes after it", async () => {
       const h = makeHarness();
       await h.plans.run({ cwd: h.cwd });

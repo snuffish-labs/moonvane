@@ -127,6 +127,8 @@ async function launch(broken = new Set<string>()) {
   });
   quits.push(async () => {
     await worktrees.stop();
+    // A start that stops here still changes the list a moment later, and that save would go on while `root` is deleted.
+    store.freezeForQuit();
     await store.flushed();
   });
   const workLeft = async () => ({ commits: 0, files: 0 });

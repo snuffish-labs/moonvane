@@ -241,6 +241,9 @@ const sessionName = (info: SessionInfo) => info.title ?? info.item?.title ?? inf
 const phaseMessage = (phase: { number: number; name: string }, file: string) =>
   `Do phase ${phase.number} of ${file}: ${phase.name}. Tick its checkboxes in the file as you finish them, then call phase_done.`;
 
+/** The phase a session is to run after a handoff: its plan file, the run's folder, its number and first message. */
+type NextPhase = { file: string; cwd: string; phase: number; message: string };
+
 /** A plan file as last read, and the watcher on its folder: editors often save by replacing the file. */
 type Followed = { plan: Plan | null; error: string | null; watcher: FSWatcher | null };
 
@@ -426,18 +429,26 @@ export class Plans {
       if (running) learned = this.#learn(running, claude) || learned;
       else await this.#find(id, claude);
     }
-    for (const id of this.#running.keys()) {
-      if (sessions.some((s) => s.id === id)) continue;
-      this.#running.delete(id);
-      this.#done.delete(id);
-      this.#checkGen.delete(id);
-    }
+    const givenBack = this.#dropClosed(sessions);
     for (const [file, followed] of this.#followed) {
       if ([...this.#running.values()].some((r) => r.run.file === file)) continue;
       followed.watcher?.close();
       this.#followed.delete(file);
     }
-    if (learned) await this.#save();
+    if (learned || givenBack.length > 0) await this.#save();
+    for (const file of givenBack) this.#push(file);
+  }
+
+  /** Forgets the sessions that aren't among the open ones; gives the plan files in which one gave a phase back. */
+  #dropClosed(open: readonly { id: string }[]): string[] {
+    const closed = [...this.#running].filter(([id]) => !open.some((s) => s.id === id));
+    for (const [id] of closed) {
+      this.#running.delete(id);
+      this.#done.delete(id);
+      this.#checkGen.delete(id);
+    }
+    // Once all of them are gone, so none gets a phase back that closed too.
+    return closed.flatMap(([, running]) => (this.#giveBack(running) ? [running.run.file] : []));
   }
 
   /** A host started again (a restart) hears again that its session runs a plan, so it holds the first auto-compact. */
@@ -571,10 +582,25 @@ export class Plans {
     }
     // Read before the start: a plan file that can't be read leaves the new session outside the run, not unstarted.
     const next = await this.#nextAfter(file, source.from);
-    const started = await startFromHandoff(sessions, file, source, modeOf(mode), modelOf(model));
-    if (!next) return started;
-    await this.#link(started.id, next.file, next.cwd, next.phase);
-    return { id: started.id, message: `${started.message}\n\n${next.message}` };
+    return this.#startOn(next, () => startFromHandoff(sessions, file, source, modeOf(mode), modelOf(model)));
+  }
+
+  /** Has the session `start` starts run the phase `next`, with its message after its own; null for no phase. */
+  async #startOn(
+    next: NextPhase | null,
+    start: () => Promise<{ id: string; message: string }>,
+  ): Promise<{ id: string; message: string }> {
+    if (!next) return start();
+    this.#refuseStarting(next.file, next.phase);
+    const key = `${next.file}#${next.phase}`;
+    this.#starting.add(key);
+    try {
+      const { id, message } = await start();
+      await this.#link(id, next.file, next.cwd, next.phase);
+      return { id, message: `${message}\n\n${next.message}` };
+    } finally {
+      this.#starting.delete(key);
+    }
   }
 
   /** Reads a handoff back (`handoff:read`): only one main wrote, a plan ran, or a session started from. */
@@ -660,10 +686,7 @@ export class Plans {
   }
 
   /** The phase a session started from handoff `file`, written by Claude Code session `from`, runs; null for none. */
-  async #after(
-    file: string,
-    from: string,
-  ): Promise<{ file: string; cwd: string; phase: number; message: string } | null> {
+  async #after(file: string, from: string): Promise<NextPhase | null> {
     // The session can have run another phase, or another plan's, since it wrote this one.
     const last = this.#wrote(file) ?? this.#lastRan(from);
     if (!last) return null;
@@ -809,12 +832,22 @@ export class Plans {
 
   /** Throws when a session other than `id` (null for one about to start) still does `phase`. */
   #refuseTaken(id: string | null, file: string, phase: number): void {
-    if (this.#starting.has(`${file}#${phase}`)) throw new Error(`A session for phase ${phase} is starting already.`);
+    this.#refuseStarting(file, phase);
     const taken = this.#takenBy(id, file, phase);
     if (taken !== null)
       throw new Error(
         `Phase ${phase} already runs in the session "${taken}". Run it there, or archive that one first.`,
       );
+  }
+
+  #refuseStarting(file: string, phase: number): void {
+    if (this.#starting.has(`${file}#${phase}`)) throw new Error(`A session for phase ${phase} is starting already.`);
+  }
+
+  /** The session other than `from` that has the phase after its own, by name; throws while one is starting on it. */
+  #hasNext(from: string, { file, phase }: NextPhase): string | null {
+    this.#refuseStarting(file, phase);
+    return this.#takenBy(from, file, phase);
   }
 
   /** The session other than `id` that still does `phase`, by name: a second Claude would do it in one folder. */
@@ -888,6 +921,23 @@ export class Plans {
     running.claude = claude;
     const ended = this.#phases.get(`${run.file}#${phase}`)?.ended ? { ended: true as const } : {};
     this.#record(run, { phase, session: claude, ...ended });
+    return true;
+  }
+
+  /**
+   * A closed session that had taken a phase over and didn't end it gives the phase's record back to the open session
+   * that has it now; true when it did. One that wrote a handoff keeps it: a session started from that goes on in the plan.
+   */
+  #giveBack(closed: Running): boolean {
+    const { run, phase, claude, replaced } = closed;
+    const own = this.#ranOf(closed);
+    if (claude === undefined || own?.session !== claude || own.handoff !== undefined || this.#hasEnded(closed))
+      return false;
+    const now = [...this.#running.values()]
+      .filter((r) => r.run === run && r.phase === phase)
+      .reduce<Running | null>((last, one) => (last && last.order > one.order ? last : one), null);
+    if (now?.claude === undefined || now.claude === claude) return false;
+    this.#record(run, replaced?.session === now.claude ? replaced : { phase, session: now.claude });
     return true;
   }
 
@@ -1087,7 +1137,7 @@ export class Plans {
       if (now && now !== running) return;
       const source = this.#files.get(file);
       const next = source ? await this.#nextAfter(file, source.from) : null;
-      const session = next && this.#takenBy(from, next.file, next.phase);
+      const session = next && this.#hasNext(from, next);
       if (next && session !== null) {
         this.#deps.onPhaseNext({ from, step: "taken", phase: next.phase, session });
         return;
