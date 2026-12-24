@@ -569,8 +569,12 @@
   padding-bottom: var(--space-4);
   border-bottom: var(--rule) solid var(--line);
 }
-.kd-pull-walk .kd-pull-rail-chapter {
-  margin: var(--space-2) var(--space-3);
+/* It scrolls on its own when it is long, so the tree under it keeps most of the room. */
+.kd-pull-walk > .kd-pull-rail-chapter {
+  flex: none;
+  max-height: 40%;
+  margin: 0 var(--space-3) var(--space-1);
+  overflow-y: auto;
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
 }

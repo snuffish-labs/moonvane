@@ -102,8 +102,9 @@ export function Walkthrough(props: Props) {
         <FilesProgress files={files} isViewed={isViewed} />
         <FileFilter filter={filter} files={files} kbd="/" onEnter={() => first && onPick(first.file.path)} />
       </div>
+      {/* Not in the list, whose scroll is reckoned from its first row. */}
+      {filter.query === "" && chapter}
       <div className="kd-review-files-list">
-        {filter.query === "" && chapter}
         <FileTree
           // Another order or a chapter alone is another list, so it opens on the file in view.
           key={`${chapters ? "suggested" : "folders"} ${narrowed?.label}`}
