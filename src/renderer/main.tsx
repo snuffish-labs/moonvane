@@ -63,6 +63,8 @@ import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import { buildsTrouble, newMentions, type PastAsk, type Waiting, waitingBuilds } from "../shared/cards.js";
+import { pickedFor } from "../shared/copied.js";
+import { foldersOf, startedInOf } from "../shared/folders.js";
 import type { PastDecision } from "../shared/ipc.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
 import type { Limits } from "../shared/limits.js";
@@ -74,7 +76,6 @@ import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { type CoordinatorTab, useCoordinatorTab } from "./coordinator/coordinator-tab.js";
 import type { RuleDrafts } from "./coordinator/rule-drafts.js";
-import { WorksIn } from "./coordinator/WorksIn.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import { useOpenItems } from "./devops/open-items.js";
@@ -178,6 +179,7 @@ const RenameSheet = lazy(async () => ({ default: (await import("./session-menu/R
 const RunPhase = lazy(async () => ({ default: (await import("./session-menu/RunPhase.js")).RunPhase }));
 const LandingPage = lazy(async () => ({ default: (await import("./coordinator/Landing.js")).LandingPage }));
 const NotesPage = lazy(async () => ({ default: (await import("./coordinator/Notes.js")).NotesPage }));
+const WorksIn = lazy(async () => ({ default: (await import("./coordinator/WorksIn.js")).WorksIn }));
 const RulesPage = lazy(async () => ({ default: (await import("./coordinator/Rules.js")).RulesPage }));
 const ReviewView = lazy(async () => ({ default: (await import("./review/ReviewView.js")).ReviewView }));
 const ShortcutsSheet = lazy(async () => ({ default: (await import("./shortcuts/ShortcutsSheet.js")).ShortcutsSheet }));
@@ -502,12 +504,13 @@ function PlanSheet(
 function HomeView(
   props: Pick<HomeProps, "draft" | "lastFolder" | "now" | "covered" | "onContinue" | "onResume" | "onNewPlan"> & {
     newPlan: NewPlanFrom | null;
+    views: SessionViews;
     onStarted: (id: string, message: string, images?: ImageInput[]) => void;
     onReview: (id: string) => void;
     onError: (m: string) => void;
   },
 ) {
-  const { onStarted, onReview, onError, covered, newPlan, ...home } = props;
+  const { views, onStarted, onReview, onError, covered, newPlan, ...home } = props;
   const recent = useRecentFolders(onError);
   const defaultModel = useDefaultModel(onError);
   return (
@@ -520,7 +523,11 @@ function HomeView(
       pickFolder={bridge().pickFolder}
       readFolder={bridge().folderAt}
       onStart={async (at, { text, images }, coordinate) => {
-        onStarted(await startAt(at, home.draft.from?.item ?? undefined, coordinate), text, images);
+        const id = await startAt(at, home.draft.from?.item ?? undefined, coordinate);
+        const info = views.getSnapshot().find((s) => s.info.id === id)?.info;
+        // One that works in several folders can't tell which you picked here. A worktree isn't one it knows.
+        const its = coordinate && info?.folders ? (await bridge().folderAt(at.cwd)).coordinator : undefined;
+        onStarted(id, its === undefined ? text : pickedFor(its, text), images);
         home.draft.clear();
       }}
       openPlans={bridge().plan.open}
@@ -610,8 +617,8 @@ function useLastSession(selected: string | null, views: SessionViews, show: (id:
   // A coordinator has no tool to show a past surface with.
   const opens = info.state === "running" && !info.coordinator;
   // A coordinator's session has its worktree to itself; its project is where the coordinator works.
-  const home = views.getSnapshot().find((s) => s.info.id === info.startedBy)?.info.cwd;
-  return { folder: home ?? info.cwd, running: opens ? { name: nameOf(info), open } : undefined };
+  const by = views.getSnapshot().find((s) => s.info.id === info.startedBy)?.info;
+  return { folder: by ? startedInOf(info, by) : info.cwd, running: opens ? { name: nameOf(info), open } : undefined };
 }
 
 /**
@@ -878,10 +885,17 @@ function StageStrip({
   onTab: (tab: CoordinatorTab) => void;
 } & ComponentProps<typeof PlanStrip>) {
   if (shown?.info.coordinator) {
-    const { id, cwd } = shown.info;
-    const worktrees = sessions.filter(({ info }) => info.startedBy === id && info.state !== "queued").length;
-    const place = { id, cwd, worktrees, starting: strip.starting };
-    return <WorksIn {...place} tab={tab} onTab={onTab} />;
+    const { id } = shown.info;
+    const its = sessions.filter(({ info }) => info.startedBy === id && info.state !== "queued");
+    const folders = foldersOf(shown.info).map((folder) => ({
+      folder,
+      worktrees: its.filter(({ info }) => startedInOf(info, shown.info) === folder).length,
+    }));
+    return (
+      <Suspense fallback={<div className="kd-plan-strip" />}>
+        <WorksIn key={id} {...{ id, folders, tab, onTab }} starting={strip.starting} />
+      </Suspense>
+    );
   }
   if (!bare) return <PlanStrip {...strip} />;
   return split ? <div className="kd-plan-strip" /> : null;
@@ -899,29 +913,31 @@ function CoordinatorPage(props: {
 }) {
   const { coordinator, sessions, pages, drafts, limits, now, onOpen } = props;
   if (!coordinator || !pages.onPage) return null;
-  const { id, cwd } = coordinator.info;
+  const { id } = coordinator.info;
+  // A folder that is added brings rules and notes of its own, which the page then asks for.
+  const key = [id, ...foldersOf(coordinator.info)].join("\n");
   if (pages.tab === "Landing")
     return (
       <Suspense fallback={null}>
-        <LandingPage key={id} id={id} sessions={sessions} source={bridge().landing} onOpen={onOpen} />
+        <LandingPage
+          key={key}
+          coordinator={coordinator.info}
+          sessions={sessions}
+          source={bridge().landing}
+          onOpen={onOpen}
+        />
       </Suspense>
     );
   if (pages.tab === "Notes")
     return (
       <Suspense fallback={null}>
-        <NotesPage
-          key={id}
-          {...{ id, cwd, now }}
-          source={bridge().notes}
-          drafts={pages.notes}
-          onDraft={pages.draftNote}
-        />
+        <NotesPage key={key} {...{ id, now }} source={bridge().notes} drafts={pages.notes} onDraft={pages.draftNote} />
       </Suspense>
     );
   return (
     <Suspense fallback={null}>
       <RulesPage
-        key={id}
+        key={key}
         coordinator={coordinator}
         source={bridge().rules}
         drafts={drafts}
@@ -2340,6 +2356,7 @@ function App({ views }: { views: SessionViews }) {
           newPlan={newPlan}
           onNewPlan={(at, first, goal) => setNewPlan({ at, first, goal, item: homeDraft.from?.item ?? undefined })}
           now={now}
+          views={views}
           onStarted={started}
           onReview={(id) => {
             setPicked(id);

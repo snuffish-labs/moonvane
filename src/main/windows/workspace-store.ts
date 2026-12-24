@@ -306,7 +306,9 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     push = null,
     item: from = null,
     coordinator = null,
+    folders = [],
     startedBy = null,
+    startedIn = null,
     brief = null,
     activeAt = null,
     begunAt = null,
@@ -346,7 +348,10 @@ function openSessionOf(item: unknown, file: string): OpenSession {
     push: pushOf(push, file),
     item: fromItemOf(from),
     coordinator: startsWithOf(coordinator, file),
+    // Files written before a coordinator could work in several repositories have neither.
+    folders: foldersIn(folders, file),
     startedBy: placeOf(startedBy, file),
+    startedIn: textOf(startedIn, "startedIn is not a folder", file),
     // Files written before a coordinator could start sessions have no brief.
     brief: textOf(brief, "brief is not text", file),
     activeAt,
@@ -396,6 +401,12 @@ function startsWithOf(value: unknown, file: string): StartsWith | null {
   if (value === null) return null;
   if (!isObject(value)) throw new Error(`${file}: a session's coordinator is not one`);
   return { mode: modeOf(value.mode), model: modelOf(value.model) };
+}
+
+function foldersIn(value: unknown, file: string): string[] {
+  if (!Array.isArray(value) || !value.every((folder) => typeof folder === "string"))
+    throw new Error(`${file}: a session's folders are not a list of folders`);
+  return value;
 }
 
 /** The place in the list of the coordinator that started a session; files written before that was kept have none. */

@@ -577,6 +577,8 @@ type SummaryAcc = {
   recommended: string | null;
   hasApproval: boolean;
   choices: SurfaceSummary["choices"];
+  /** The options that stand in `options multi=true`. */
+  multi: Set<DslNode>;
   parts: Set<string>;
 };
 
@@ -591,12 +593,14 @@ function collectOption(acc: SummaryAcc, n: DslNode): void {
   const optTitle = asTextValue(n.props.title) ?? optId;
   const isRec = n.props.recommended?.kind === "boolean" && n.props.recommended.value;
   if (isRec && !acc.recommended) acc.recommended = optId;
-  acc.choices.push({ id: optId, title: optTitle, recommended: isRec });
+  acc.choices.push({ id: optId, title: optTitle, recommended: isRec, multi: acc.multi.has(n) });
 }
 
 function collectSummaryNode(acc: SummaryAcc, n: DslNode): void {
   if (n.kind === "recommend") {
     collectRecommend(acc, n);
+  } else if (n.kind === "options") {
+    if (n.props.multi?.kind === "boolean" && n.props.multi.value) for (const c of n.children) acc.multi.add(c);
   } else if (n.kind === "option") {
     collectOption(acc, n);
   } else if (n.kind === "part") {
@@ -615,7 +619,14 @@ export function extractSurfaceSummary(surface: DslNode): SurfaceSummary {
   const slot: SurfaceSlot = rawSlot === "inline" || rawSlot === "pane" ? rawSlot : "stage";
   const replaces = asTextValue(surface.props.replaces) ?? undefined;
 
-  const acc: SummaryAcc = { confidence: null, recommended: null, hasApproval: false, choices: [], parts: new Set() };
+  const acc: SummaryAcc = {
+    confidence: null,
+    recommended: null,
+    hasApproval: false,
+    choices: [],
+    multi: new Set(),
+    parts: new Set(),
+  };
   walkTree(surface, (n) => collectSummaryNode(acc, n));
 
   // Explicit `wait=` always wins; otherwise high-confidence recommendations default non-blocking.

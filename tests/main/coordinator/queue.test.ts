@@ -3,7 +3,7 @@
 
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { HostMsg, MainMsg, RateLimit } from "@moonvane/core/protocol";
@@ -229,6 +229,31 @@ it("starts a queued one, the oldest first, when one is done or archived, in a wo
   await c.settles(["a done", "c running", "d running", "e running"]);
 });
 
+it("queues and starts one for another of its folders there, also after a relaunch", async () => {
+  const c = await launch();
+  const api = join(root, "shop-api");
+  execFileSync("git", ["clone", "-q", web, api]);
+  await c.start("a", "b", "c");
+  const saved = c.sessions.open().map((s) => (s.coordinator ? { ...s, folders: [api] } : s));
+  await c.store.flushed();
+  const file = join(root, "open-sessions.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), sessions: saved }));
+  const both = await launch();
+  void both.call({ ...{ tool: "start_sessions", sessions: [{ ...wanted("d"), folder: api }] } });
+  await vi.waitFor(() => expect(both.card()).toBeDefined());
+  both.coordinators.startProposal(both.id, both.card()?.id ?? "", ["Do d."]);
+  await both.settles(["a running", "b running", "c running", "d queued"]);
+  expect(both.named("d")).toMatchObject({ cwd: api, startedIn: api });
+  await both.store.flushed();
+  const again = await launch();
+  expect(again.sessions.list().find((s) => s.id === again.id)?.folders).toEqual([api]);
+  again.sessions.markDone(again.named("a").id, true);
+  await again.settles(["a done", "b running", "c running", "d running"]);
+  const lanes = (cwd: string) => String(execFileSync("git", ["-C", cwd, "branch", "--list", "lanes/d"])).trim();
+  expect([lanes(api), lanes(web)]).toEqual([expect.stringContaining("lanes/d"), ""]);
+  expect(again.named("d").startedIn).toBe(api);
+});
+
 it("starts as many more as Settings lets run once that number goes up, and stops none when it goes down", async () => {
   const c = await launch();
   await c.start("a", "b", "c", "d", "e");
@@ -366,7 +391,9 @@ it("has nothing to mark done, write to or show in Landing before it starts", asy
     ...{ changed: () => undefined, failed: c.failed, pushed: () => undefined, pullOpen: () => undefined },
     ...{ nameOf: (id) => id, cardWaits: () => false, pulls: landingPulls(devOps), brief: async () => "" },
   });
-  expect((await landings.of(c.id)).rows.map((r) => r.session)).toEqual(["a", "b", "c"].map((name) => c.named(name).id));
+  expect((await landings.of(c.id))[0]?.rows.map((r) => r.session)).toEqual(
+    ["a", "b", "c"].map((name) => c.named(name).id),
+  );
   expect(c.failed).not.toHaveBeenCalled();
 });
 

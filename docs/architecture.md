@@ -167,7 +167,7 @@ main asks git about a session, `hasWork` in `sessions.ts` leaves a coordinator o
 Review, work-left count or merge forecast, and `DoneChecks` skips it too.
 
 **A coordinator's proposal.** `start_sessions` starts nothing. `Coordinators` checks the call (one proposal at a
-time, each session whole and in the coordinator's folder), makes a proposal card and sends it to the session's host as
+time, each session whole and in one of the coordinator's folders), makes a proposal card and sends it to the session's host as
 `proposed`, which shows it in the chat and reports it to Needs you as any card. Only the user's own Start goes on, from the
 chat or from Needs you: the window sends it to `needsYou.answer`, and main hands an answer with `start` to
 `Coordinators.startProposal`, never to a session. A host has no message that starts one. The answer holds a brief per
@@ -176,7 +176,7 @@ again with the problem. When it worked, `started` closes the card and the tool r
 `card-closed` drops the proposal in main, and the worktrees already made are taken back.
 
 **A coordinator's sessions.** `Coordinators.startProposal` starts sessions for a coordinator, each in a new worktree of
-the coordinator's folder ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). `Worktrees.make` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then
+the folder its proposal names ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). `Worktrees.make` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then
 makes the branches and worktrees in the profile's `worktrees` folder, one git command at a time. When one fails,
 the coordinator is archived or MoonVane quits meanwhile, it takes back those it made, and no session starts. `Sessions.startFor` then starts each in the mode and on the model kept with the
 coordinator. One whose process fails keeps its row, and the others go on. Each session keeps its brief, also in
@@ -186,7 +186,7 @@ one whose host failed gets its brief when it is restarted, or on the next launch
 **A coordinator's limits.** `coordinatorSessions` in `settings.json` says how many of a coordinator's sessions run at a time
 ([decision 0087](decisions/0087-a-coordinators-limits-are-held-in-code.md)). `src/shared/limits.ts` has the shape main gives the
 window over `coordinator:limits`. When there are more to start than free places, `Coordinators` puts the rest in the list with `Sessions.queue`: state
-`queued`, with the brief and the branch's name, no process, and the coordinator's own folder until it has a worktree. `startWaiting`
+`queued`, with the brief and the branch's name, no process, and the coordinator's folder it is for until it has a worktree. `startWaiting`
 runs on every change of the sessions and of the setting. It starts the oldest queued ones there is a place for, each in a worktree
 made then (`Sessions.startQueued`). A place counts as taken from before its worktree is made. A session that can't have
 its worktree keeps its row with the error, and `Sessions.restart` puts it back in the queue. `Wakes.leftQueue` tells the
@@ -213,6 +213,26 @@ queued session waits for, in the one order that main and the window say it in.
 `read_session` say `startedByYou` from it, and each start passes `--started-by-coordinator`, with which the host adds a
 paragraph to the system prompt: a coordinator may write to the session, and isn't the person it works for.
 
+**A coordinator in several repositories.** Beside its own folder a coordinator's session has `folders`, one per repository,
+and each session it starts for one of those has it as `startedIn`
+([decision 0093](decisions/0093-a-coordinator-works-in-several-repositories.md)). `src/shared/folders.ts` reads both for main and the window.
+
+- `Coordinators.addFolder` runs only for the window's `coordinator:add-folder`, for which main opens the folder picker itself.
+  It takes the repository's own folder, as `start` does, and refuses one outside git, one the coordinator works in and one
+  that has a coordinator. `Coordinators.of` then finds this coordinator from any of its folders, and `KnownFolders` knows them all.
+
+- `list_sessions` gives the folders, and `start_sessions` takes any of them for each session.
+
+- Standing rules, notes and landing orders go to the window with the `folder` they are for, and what the window asks to
+  change names it. `Coordinators` and `Landings` refuse a folder the coordinator doesn't work in.
+
+- `Landings` keeps an order per folder and pushes the sessions of the one that `shown.folder` names.
+
+- Words, limits and the day's dollars stay the coordinator's.
+
+- `PerFolder` (`src/renderer/coordinator/PerFolder.tsx`) draws the Rules, Notes and Landing pages' parts once per folder, and
+  gives the pages' single keys to the one that had the focus last.
+
 **An archived session's worktree.** `session:archive` ends the session, then `Worktrees.remove` removes the folder with
 `git worktree remove` if MoonVane made it and nothing keeps it
 ([decision 0091](decisions/0091-an-archived-sessions-worktree-goes.md)). `src/main/coordinator/keeps.ts` looks for what does:
@@ -228,8 +248,14 @@ report (`lastReport`) in the stored conversation, as it does the last answer: a 
 a compact. The chat draws it from the call (`turnParts` in `src/renderer/chat/turn-steps.ts`), at the end of the
 turn's answer.
 
+The same flag gives the session the hooks of core's `sends.ts`
+([decision 0090](decisions/0090-a-coordinators-session-asks-before-it-sends.md)). Before each tool call `PreToolUse` reads whether it
+pushes, merges, or sends something to Azure DevOps or GitHub; `shell-commands.ts` takes a command line apart for it. If so,
+`CardBroker.askFirst` opens an approval card without a rule to remember, and the call waits, whatever the permission mode. After an Allow the
+hook answers "ask", and `canUseTool` lets that one call through. `PreSkillShellCommand` refuses such a command while a skill loads.
+
 **A coordinator's view.** `src/renderer/coordinator/` draws the strip (`WorksIn.tsx`) and the overview (`Overview.tsx`,
-its words in `overview-words.ts`), and wraps the chat (`CoordinatorChat.tsx`). The strip asks main for the branch and the kind of `origin` (`worksIn` in
+its words in `overview-words.ts`), and wraps the chat (`CoordinatorChat.tsx`). The strip asks main for the branch and the kind of `origin` of each folder (`worksIn` in
 `session-folder.ts`, over `session:works-in`). The overview reads only what `SessionViews` holds of every session, so it
 starts no turn: `SessionViews` hands it to `mountSessionView` as the stage's content, in place of `SurfaceStage`. For its counts
 `Sessions` adds up each session's `turn` messages (`turns`) and the tokens of its `spent` ones (`tokens`), and keeps when
@@ -250,9 +276,9 @@ words from its sessions' rows in one function, `coordinatorStatus` (`src/rendere
 keeps in `coordinators.json`, by the coordinator's link, what you typed to it, the words it noted and what it sent.
 
 - What you typed comes from `sent` alone, which the hub posts for nothing but your own messages. `ownPart`
-  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps, and what the message quotes in lines that
-  start with `>`, as the user's notes do (`src/renderer/chat/notes.ts`). `Coordinators.start` tells
-  `Words` which item home names in the message to come, so no quote reaches into its title.
+  (`src/shared/copied.ts`) cuts off what home copied from Azure DevOps, the line that names the folder you picked, and what the
+  message quotes in lines that start with `>`, as the user's notes do (`src/renderer/chat/notes.ts`).
+  `Coordinators.start` tells `Words` which item home names in the message to come, so no quote reaches into its title.
 
 - `note_word` finds the quote in one of those messages and keeps it as you typed it. It refuses one that is shorter than
   8 characters, has no letter, begins or ends inside a word or number (`10` of `10%` too), or stands in no message.
@@ -288,7 +314,8 @@ page ([decision 0092](decisions/0092-standing-rules-are-yours-alone.md)). `Coord
 window's `coordinator:add-rule` and `coordinator:remove-rule`: `CoordinateCall` has no such call.
 
 - `list_words` returns them as `standingRules`. `message_session` takes a rule's id as its `word`, and every other check
-  stays. `Words.good` looks the id up among the rules of the coordinator's own repository.
+  stays. `Words.good` looks the id up among the rules of the repository the session works in, and says so when it is a
+  rule of another one the coordinator works in.
 
 - The decision keeps the rule's text (`rule`), and the message's `SaidBy` has it as `word` with `rule: true`, so both
   read the same once the rule is removed.
@@ -608,6 +635,8 @@ when it is marked and again after each turn it ends while done, and `Sessions.no
 for the row. `checkedOf` (`src/main/plans/phase-checks.ts`) says whether a test run started after the last edit that went
 through, and how it ended; only the session's own edit tools and Bash calls count, not a subagent's. The answer isn't
 saved: a launch reads each done session again. A transcript that can't be read is logged, and the row says only Done.
+The Phase done card and a handoff tell how the last test run ended by the same rule (`lastTestRun`): it failed when its
+own count has failures, whatever its exit code, and passed only when that count says so.
 
 **Folders main accepts.** Main starts a session, runs a plan or reads a folder's settings only in a folder it handed
 the page itself (`KnownFolders` in `src/main/app/shell.ts`): one from the folder picker, a dropped folder, a recent folder,
@@ -812,7 +841,8 @@ refuses a read-only or stopped one, and the window sends the message there, wher
 works. The session host tells main each message that goes to Claude (`sent`); a `phase_done` before the phase's own is
 about earlier work, so it doesn't end the phase. If you delete that message from the queue (`plan:unqueued`), the session keeps the phase and
 your next message counts as its own.
-Main refuses a phase that another open session still works on, naming it. A session can run
+Main refuses a phase that another session still works on, naming it, also when a new session would run it; one that
+stopped doesn't count. Of two sessions on one phase, the last to start on it has it, and only that one can end it. A session can run
 several phases; its last one is what it comes back to and what a handoff goes on from.
 `Plans` keeps which session runs which phase in `plans.json`, so a resumed session finds its run after a launch. It
 watches each active plan file's folder, since editors often save by replacing the file, and pushes the phases to the

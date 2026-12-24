@@ -29,7 +29,7 @@ export type SessionFolder = {
   /** How many sessions Claude Code has kept in this folder, without the archived ones and those open now. */
   earlier: number;
   last: LastSession | null;
-  /** On New session, the name of the folder's repository once that has a coordinator (decision 0071); absent before. */
+  /** On New session, the folder in which the repository's coordinator works (decision 0071); absent without one. */
   coordinator?: string;
   /** Why the sessions, or the last one's conversation, couldn't be read; absent when they could. */
   sessionsError?: string;
@@ -61,12 +61,15 @@ export function lastResult(messages: readonly UIMessage[]): Pick<LastSession, "r
   return { result: words?.split(/\n\s*\n/)[0] ?? null, end: info?.end ?? null };
 }
 
-/** Where a coordinator works: its folder's branch, and what kind of place `origin` is. */
+/** Where a coordinator works, for one of its folders: the branch there, and what kind of place `origin` is. */
 export type WorksIn = {
+  folder: string;
   /** Null outside git, and on a detached HEAD. */
   branch: string | null;
   /** "Azure DevOps", "GitHub", else the host's own name; null with no `origin`, or with one on this computer. */
   remote: string | null;
+  /** Why git couldn't be read. */
+  error?: string;
 };
 
 /** The host of a git address, as `https://host/…`, `ssh://git@host:22/…` or `git@host:…`; null for a path. */
@@ -83,12 +86,17 @@ export function remoteKind(address: string): string | null {
   return /(?:^|\.)github\.com$/.test(host) ? "GitHub" : host;
 }
 
-/** Reads where a coordinator in `cwd` works; rejects when git can't be read. */
-export async function worksIn(cwd: string): Promise<WorksIn> {
-  if (!inGit(cwd)) return { branch: null, remote: null };
-  const [branch, remotes] = await Promise.all([git(cwd, ["branch", "--show-current"]), git(cwd, ["remote"])]);
-  const origin = remotes.split("\n").includes("origin") ? await git(cwd, ["remote", "get-url", "origin"]) : "";
-  return { branch: branch.trim() || null, remote: remoteKind(origin.trim()) };
+/** Reads where a coordinator works in `folder`. */
+export async function worksIn(folder: string): Promise<WorksIn> {
+  const none = { folder, branch: null, remote: null };
+  if (!inGit(folder)) return none;
+  try {
+    const [branch, remotes] = await Promise.all([git(folder, ["branch", "--show-current"]), git(folder, ["remote"])]);
+    const origin = remotes.split("\n").includes("origin") ? await git(folder, ["remote", "get-url", "origin"]) : "";
+    return { folder, branch: branch.trim() || null, remote: remoteKind(origin.trim()) };
+  } catch (err) {
+    return { ...none, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 async function readGit(dir: string): Promise<Pick<SessionFolder, "branch" | "uncommitted" | "files">> {

@@ -607,7 +607,7 @@ describe("a coordinator whose session asks in its chat", () => {
     act(() => drafts.end("co", drafts.of("co").drafts[0]?.key ?? "", "discarded"));
     expect(caption()).toMatch(/^Last woken/);
     // Nor does it say it of one you began on the page yourself.
-    act(() => void drafts.begin("co", null, "Go on"));
+    act(() => void drafts.begin("co", "/work/shop-web", null, "Go on"));
     expect(caption()).toMatch(/^Last woken/);
   });
 

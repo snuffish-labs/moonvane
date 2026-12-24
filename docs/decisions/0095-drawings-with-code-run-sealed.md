@@ -33,7 +33,9 @@ A surface gets a `sandbox` primitive whose body is a page Claude wrote. It holds
    Only Chromium's own download of spelling dictionaries, from Google's `gvt1.com`, still gets through.
 3. **No way to MoonVane.** No access to the page around it, the preload bridge or Node, no web permission
    ([decision 0020](0020-screens-get-no-web-permissions.md)) and no link that opens on its own. It can say one thing: a
-   named message, which the window checks before it does anything.
+   named action with at most 2,000 characters, which the window checks and passes to Claude only when you have just
+   pressed something there. Its mistakes go to you, and to Claude when you press Ask Claude to fix it: a drawing that
+   could start Claude's turns would be a way in for whatever Claude read.
 4. **No focus you didn't give.** The keyboard goes to a drawing when you press it or move into it with Tab, and Esc takes
    it back. Chromium holds it to that, but for five seconds after a press: a drawing can take the keyboard again then.
 5. **An end.** Main stops a drawing that takes too much memory or keeps a core busy, and the tile says so.

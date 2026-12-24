@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -111,13 +112,21 @@ function setup() {
     leftQueue: () => undefined,
     failed: () => undefined,
   });
+  /** Has coordinator `id` work in `folder` too, as it does once MoonVane opened again; gives the id it has then. */
+  const alsoIn = async (id: string, folder: string) => {
+    const saved = sessions.open()[sessions.list().findIndex((s) => s.id === id)];
+    if (!saved) throw new Error(`No session ${id}`);
+    await sessions.archive(id);
+    const [back] = sessions.bringBack([{ ...saved, folders: [folder] }]);
+    return (await back?.ready) ?? "";
+  };
   const say = (id: string, msg: object) => forked.get(id)?.say(msg);
   /** What session `id` hears back when it calls a tool. */
   const ask = async (id: string, call: Parameters<Coordinators["answer"]>[2]) => {
     await coordinators.answer(id, 3, call);
     return forked.get(id)?.posted.at(-1);
   };
-  return { sessions, coordinators, notes, worktrees, forked, said, cards, broken, conversation, say, ask };
+  return { sessions, coordinators, alsoIn, notes, worktrees, forked, said, cards, broken, conversation, say, ask };
 }
 
 const message = (role: "user" | "assistant", ...texts: string[]): UIMessage => ({
@@ -245,8 +254,8 @@ describe("a proposal", () => {
     expect(c.heard().at(-1)).toMatchObject({ error: "You already have a proposal that waits for the person." });
     expect(c.cards()).toEqual([
       {
-        ...{ id: expect.any(String), kind: "proposal", folder: c.web, mode: "auto", model: "opus" },
-        sessions: [FILTER, EXPORT],
+        ...{ id: expect.any(String), kind: "proposal", mode: "auto", model: "opus" },
+        sessions: [FILTER, EXPORT].map((s) => ({ ...s, folder: c.web })),
       },
     ]);
     expect(c.sessions.list()).toHaveLength(1);
@@ -343,7 +352,10 @@ describe("a proposal", () => {
     await vi.waitFor(() => expect(c.cards()).toHaveLength(3));
     expect(c.cards().at(-1)).toEqual({
       ...c.cards()[0],
-      sessions: [{ ...FILTER, brief: "Edited." }, EXPORT],
+      sessions: [
+        { folder: c.web, ...FILTER, brief: "Edited." },
+        { folder: c.web, ...EXPORT },
+      ],
       problem: `${EXPORT.name}: There is already a branch ${EXPORT.branch}.`,
     });
     expect(c.sessions.list()).toHaveLength(1);
@@ -530,19 +542,23 @@ describe("a coordinator's notes", () => {
 
   it("are the window's to add to, reword and remove from, for a coordinator's own repository", async () => {
     const s = await noting();
-    s.coordinators.addNote(s.id, "Reports", "It takes 4 minutes.");
-    const [reports] = s.coordinators.notes(s.id).subjects;
+    s.coordinators.addNote(s.id, s.web, "Reports", "It takes 4 minutes.");
+    const its = () => s.coordinators.notes(s.id)[0]?.subjects ?? [];
+    const [reports] = its();
     expect(reports).toMatchObject({ name: "Reports", notes: [{ text: "It takes 4 minutes.", from: null }] });
-    s.coordinators.editNote(s.id, reports?.notes[0]?.id ?? "", "It takes 5 minutes.");
-    const other = await s.coordinators.start(repo("shop-api"), PICKS);
-    expect(s.coordinators.notes(other).subjects).toEqual([]);
-    const id = s.coordinators.notes(s.id).subjects[0]?.notes[0]?.id ?? "";
-    expect(() => s.coordinators.removeNote(other, id)).toThrow("That note isn't there any more");
+    s.coordinators.editNote(s.id, s.web, reports?.notes[0]?.id ?? "", "It takes 5 minutes.");
+    const api = repo("shop-api");
+    const other = await s.coordinators.start(api, PICKS);
+    expect(s.coordinators.notes(other)).toEqual([{ folder: api, subjects: [], unread: [] }]);
+    const id = its()[0]?.notes[0]?.id ?? "";
+    expect(() => s.coordinators.removeNote(other, api, id)).toThrow("That note isn't there any more");
     // Nor has a session a page of notes.
-    expect(() => s.coordinators.addNote(s.own, "Reports", "More.")).toThrow("Only a coordinator has these tools.");
+    expect(() => s.coordinators.addNote(s.own, s.web, "Reports", "More.")).toThrow(
+      "Only a coordinator has these tools.",
+    );
     expect(s.notes.of(s.web).subjects).toMatchObject([{ notes: [{ text: "It takes 5 minutes." }] }]);
-    s.coordinators.removeNote(s.id, id);
-    expect(s.coordinators.notes(s.id)).toEqual({ subjects: [], unread: [] });
+    s.coordinators.removeNote(s.id, s.web, id);
+    expect(s.coordinators.notes(s.id)).toEqual([{ folder: s.web, subjects: [], unread: [] }]);
   });
 
   it("say which of their files can't be read", async () => {
@@ -557,6 +573,160 @@ describe("a coordinator's notes", () => {
     expect(await s.read(s.own, "Old")).toMatchObject({
       error: expect.stringMatching(/^There are no notes on “Old”\. .* These files can't be read: .*old\.md/),
     });
+  });
+});
+
+describe("a coordinator that works in two repositories", () => {
+  const RATES = { name: "Rates", brief: "Fix the rates.", branch: "lanes/rates", owns: "rates" };
+  const EXPORT = { name: "#4215 Report export", brief: "Export.", branch: "lanes/4215", owns: "reports" };
+
+  async function inBoth() {
+    const web = repo("shop-web");
+    const api = repo("shop-api");
+    const s = setup();
+    const id = await s.alsoIn(await s.coordinators.start(web, PICKS), api);
+    const cards = () => (s.forked.get(id)?.posted ?? []).flatMap((m) => (m.type === "proposed" ? [m.card] : []));
+    /** Proposes both and presses Start; the sessions, once they are there. */
+    const start = async () => {
+      void s.coordinators.answer(id, 3, {
+        ...{
+          tool: "start_sessions",
+          sessions: [
+            { ...EXPORT, folder: web },
+            { ...RATES, folder: api },
+          ],
+        },
+      });
+      const card = await vi.waitFor(() => cards()[0] ?? expect.fail("no card yet"));
+      s.coordinators.startProposal(id, card.id, [EXPORT.brief, RATES.brief]);
+      await vi.waitFor(() => expect(s.sessions.list().filter((one) => one.startedBy === id)).toHaveLength(2));
+      const its = s.sessions.list().filter((one) => one.startedBy === id);
+      const of = (name: string) => its.find((one) => one.title === name) ?? expect.fail(`no ${name}`);
+      return { card, own: of(EXPORT.name), theirs: of(RATES.name) };
+    };
+    return { ...s, web, api, id, cards, start };
+  }
+
+  it("starts a session in a worktree of the folder its proposal names, on a branch of that repository alone", async () => {
+    const s = await inBoth();
+    const { card, own, theirs } = await s.start();
+    expect(card.sessions.map((one) => one.folder)).toEqual([s.web, s.api]);
+    const readme = ({ cwd }: { cwd: string }) => readFileSync(join(cwd, "README.md"), "utf8");
+    expect([readme(own), readme(theirs)]).toEqual(["# shop-web\n", "# shop-api\n"]);
+    const lanes = (cwd: string) => String(git(cwd, "branch", "--list", "--format=%(refname:short)", "lanes/*")).trim();
+    expect([lanes(s.web), lanes(s.api)]).toEqual([EXPORT.branch, RATES.branch]);
+    expect(own).not.toHaveProperty("startedIn");
+    expect(theirs.startedIn).toBe(s.api);
+    expect(await s.ask(s.id, { tool: "list_sessions" })).toMatchObject({
+      value: { folders: [s.web, s.api], sessions: [{ name: EXPORT.name }, { name: RATES.name }] },
+    });
+  });
+
+  it("gets its second repository's own folder when you add one, also by a worktree of it, and keeps it over a quit", async () => {
+    const web = repo("shop-web");
+    const api = repo("shop-api");
+    const tree = join(root, "shop-api-4215");
+    git(api, "worktree", "add", "-q", "-b", "4215", tree);
+    const { sessions, coordinators, ask } = setup();
+    const id = await coordinators.start(web, PICKS);
+    await coordinators.addFolder(id, tree);
+    expect(sessions.list()).toMatchObject([{ id, cwd: web, title: "Coordinator · shop-web", folders: [api] }]);
+    expect(await ask(id, { tool: "list_sessions" })).toMatchObject({ value: { folders: [web, api] } });
+    expect(coordinators.of(tree)?.id).toBe(id);
+    expect(sessions.open()).toMatchObject([{ cwd: web, folders: [api] }]);
+  });
+
+  it("is added no folder of a repository it has, or that has a coordinator, or outside git, and says why", async () => {
+    const s = await inBoth();
+    const tree = join(root, "shop-web-4211");
+    git(s.web, "worktree", "add", "-q", "-b", "4211", tree);
+    const docs = repo("shop-docs");
+    const other = await s.coordinators.start(docs, PICKS);
+    mkdirSync(join(root, "plain"));
+    git(s.web, "-c", "protocol.file.allow=always", "submodule", "add", "-q", repo("shop-kit"), "kit");
+    const refusals = [
+      [s.web, "This coordinator works in shop-web already."],
+      [tree, "This coordinator works in shop-web already."],
+      [s.api, "This coordinator works in shop-api already."],
+      [docs, "shop-docs has a coordinator of its own."],
+      [join(root, "plain"), "plain isn't in a git checkout"],
+      [join(s.web, "kit"), "kit keeps its git folder elsewhere, as a submodule does"],
+    ] as const;
+    for (const [folder, why] of refusals) await expect(s.coordinators.addFolder(s.id, folder)).rejects.toThrow(why);
+    // Nor does the other get one of this one's, and a session has no folders.
+    await expect(s.coordinators.addFolder(other, s.api)).rejects.toThrow("shop-api has a coordinator of its own.");
+    const own = await s.sessions.startFor(s.id, s.web, "#4211", "Fix it.");
+    await expect(s.coordinators.addFolder(own, repo("shop-more"))).rejects.toThrow(
+      "Only a coordinator has these tools.",
+    );
+    expect(s.sessions.list().map((one) => one.folders)).toEqual([[s.api], undefined, undefined]);
+  });
+
+  it("is the coordinator of both, so neither gets a second", async () => {
+    const s = await inBoth();
+    expect(s.coordinators.of(s.api)?.id).toBe(s.id);
+    expect(await s.coordinators.start(s.api, PICKS)).toBe(s.id);
+    expect(s.sessions.list()).toHaveLength(1);
+  });
+
+  it("is refused a folder it doesn't work in, and may take a branch name that only its other repository has", async () => {
+    const s = await inBoth();
+    const docs = repo("shop-docs");
+    const propose = (...sessions: object[]) => s.ask(s.id, { tool: "start_sessions", sessions: sessions as never });
+    expect(await propose({ ...RATES, folder: docs })).toMatchObject({
+      error: `Rates: ${docs} isn't one of yours: ${s.web}, ${s.api}.`,
+    });
+    git(s.api, "branch", EXPORT.branch);
+    void s.coordinators.answer(s.id, 3, {
+      ...{
+        tool: "start_sessions",
+        sessions: [
+          { ...EXPORT, folder: s.web },
+          { ...RATES, folder: s.api },
+        ],
+      },
+    });
+    const card = await vi.waitFor(() => s.cards()[0] ?? expect.fail("no card yet"));
+    s.coordinators.startProposal(s.id, card.id, [EXPORT.brief, RATES.brief]);
+    await vi.waitFor(() => expect(s.sessions.list()).toHaveLength(3));
+  });
+
+  it("has notes on each, of which a session reads those on its own", async () => {
+    const s = await inBoth();
+    const { own, theirs } = await s.start();
+    const note = (line: string, session: string) =>
+      s.ask(s.id, { tool: "write_note", subject: "Tests", line, session: s.sessions.linkOf(session) });
+    await note("The run takes 4 minutes.", own.id);
+    await note("The run needs a database.", theirs.id);
+    s.coordinators.addNote(s.id, s.api, "Rates", "They are in cents.");
+    const texts = (cwd: string) => s.notes.of(cwd).subjects.flatMap((one) => one.notes.map(({ text }) => text));
+    expect(texts(s.web)).toEqual(["The run takes 4 minutes."]);
+    expect(texts(s.api)).toEqual(["They are in cents.", "The run needs a database."]);
+    expect(
+      s.coordinators.notes(s.id).map(({ folder, subjects }) => [folder, ...subjects.map((one) => one.name)]),
+    ).toEqual([
+      [s.web, "Tests"],
+      [s.api, "Rates", "Tests"],
+    ]);
+    const read = (by: string, subject?: string) => s.ask(by, { tool: "read_notes", ...(subject ? { subject } : {}) });
+    expect(await read(s.id)).toMatchObject({
+      value: { subjects: [{ folder: s.web }, { folder: s.api }, { folder: s.api }] },
+    });
+    expect(await read(own.id, "Rates")).toHaveProperty("error");
+    expect(await read(theirs.id, "Tests")).toMatchObject({
+      value: { notes: [{ note: "The run needs a database." }] },
+    });
+    expect(() => s.coordinators.addNote(s.id, repo("shop-docs"), "Tests", "No.")).toThrow("doesn't work in");
+
+    // A file where the folder of one should be takes nothing from the other's.
+    const profile = join(root, "coordinator-notes");
+    const [apis = ""] = readdirSync(profile).filter((name) => name.startsWith("shop-api"));
+    rmSync(join(profile, apis), { recursive: true });
+    writeFileSync(join(profile, apis), "");
+    expect(s.coordinators.notes(s.id)).toMatchObject([
+      { subjects: [{ name: "Tests" }], unread: [] },
+      { folder: s.api, subjects: [], unread: [expect.stringContaining("ENOTDIR")] },
+    ]);
   });
 });
 
@@ -580,6 +750,7 @@ describe("a coordinator's tools", () => {
       type: "coordinated",
       ask: 3,
       value: {
+        folders: [web],
         sessions: [
           {
             ...{

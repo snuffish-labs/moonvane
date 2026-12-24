@@ -1,7 +1,7 @@
 // The sessions a coordinator proposes: the list under its words, and the card that waits for Start (board CO-proposes).
 
 import type { ProposalCard, StartAnswer } from "@moonvane/core/protocol";
-import { type KeyboardEvent as ReactKeyboardEvent, type Ref, useEffect, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type Ref, useEffect, useRef, useState } from "react";
 import { startWords } from "../../shared/cards.js";
 import { Button } from "../../ui/components/Button.js";
 import { type Band, Card } from "../../ui/components/Card.js";
@@ -14,9 +14,13 @@ import { shortPath } from "../window/sessions.js";
 import { sheetOpen, useAnswerKey, useSingleKey } from "./answer-key.js";
 import { useBriefs } from "./briefs.js";
 
+/** The folders its sessions go to, each once. */
+const foldersIn = ({ sessions }: ProposalCard) => [...new Set(sessions.map((s) => s.folder))];
+
 /** The proposed sessions, each with its brief as you left it, and where it works. */
 export function ProposedSessions({ card }: { card: ProposalCard }) {
   const [briefs] = useBriefs(card);
+  const folders = foldersIn(card);
   return (
     <ul className="kd-lines" aria-label="Proposed sessions">
       {card.sessions.map((s, i) => (
@@ -29,6 +33,7 @@ export function ProposedSessions({ card }: { card: ProposalCard }) {
             </p>
             <p className="kd-lines-meta">
               owns {s.owns} · branch {s.branch}
+              {folders.length > 1 && ` · in ${shortPath(s.folder)}`}
             </p>
           </div>
         </li>
@@ -62,8 +67,13 @@ function Terms({ card }: { card: ProposalCard }) {
   return (
     <p className="kd-card-note kd-proposal-terms">
       {card.sessions.length === 1 ? "It gets" : "Each gets"} a worktree of its own under{" "}
-      <code className="kd-card-rule">{shortPath(card.folder)}</code>, in {mode} mode on {model ?? "your default model"},
-      as you picked.
+      {foldersIn(card).map((folder, i) => (
+        <Fragment key={folder}>
+          {i > 0 && " or "}
+          <code className="kd-card-rule">{shortPath(folder)}</code>
+        </Fragment>
+      ))}
+      , in {mode} mode on {model ?? "your default model"}, as you picked.
       {card.atATime !== undefined &&
         ` ${card.atATime === 1 ? "One session runs" : `${card.atATime} sessions run`} at a time. One without a free place waits in a queue.`}
       {held.length > 0 &&

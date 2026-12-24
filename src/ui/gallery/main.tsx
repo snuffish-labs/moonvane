@@ -1348,7 +1348,7 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
             plan: null,
             file: "docs/plan.md",
             ticked: true,
-            tests: { command: "npm test", passed: true, count: 212, at: Date.now() - 60_000 },
+            tests: { command: "npm test", result: "passed", count: 212, at: Date.now() - 60_000 },
             uncommitted: 0,
             pull: { number: 48, url: "https://github.com/acme/shop/pull/48" },
             tokens: 612_000,

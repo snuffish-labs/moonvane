@@ -24,10 +24,22 @@ const historyFile = () => join(mkdtempSync(join(tmpdir(), "kladler-needs-you-"))
 
 const card = (id: string): Card => ({ id, kind: "approval", tool: "Bash", detail: "ls", rule: null });
 const proposal = (change: Partial<ProposalCard> = {}): ProposalCard => ({
-  ...{ id: "p1", kind: "proposal", folder: "/code/shop-web", mode: null, model: null },
+  ...{ id: "p1", kind: "proposal", mode: null, model: null },
   sessions: [
-    { name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports/filters" },
-    { name: "#4215 Report export", brief: "Add it.", branch: "lanes/4215", owns: "reports/export" },
+    {
+      folder: "/code/shop-web",
+      name: "#4211 Date filter",
+      brief: "Fix it.",
+      branch: "lanes/4211",
+      owns: "reports/filters",
+    },
+    {
+      folder: "/code/shop-web",
+      name: "#4215 Report export",
+      brief: "Add it.",
+      branch: "lanes/4215",
+      owns: "reports/export",
+    },
   ],
   ...change,
 });

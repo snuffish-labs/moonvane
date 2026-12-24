@@ -80,7 +80,7 @@ describe("handoffChecks", () => {
       .map((r) => JSON.stringify(r))
       .join("\n");
     expect(await handoffChecks(cwd, test, [])).toMatchObject({
-      tests: { command: "npm test", passed: true, count: 212, at: Date.parse(at) },
+      tests: { command: "npm test", result: "passed", count: 212, at: Date.parse(at) },
       pull: "none",
     });
   });
