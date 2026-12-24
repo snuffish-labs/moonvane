@@ -133,7 +133,7 @@ function runAction(action: DslValue | undefined, ctx: RenderCtx): void {
   if (action?.kind !== "call") return;
   const scope = scopeOf(ctx);
   if (action.name === "set" || action.name === "toggle") {
-    ctx.state.runUiCall(action);
+    ctx.state.runUiCall(action, scope);
     return;
   }
   if (action.name === "emit") {
