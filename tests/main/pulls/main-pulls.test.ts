@@ -798,9 +798,7 @@ describe("serveSettings IPC handlers", () => {
       expect(fn).toBeDefined();
       for (const role of ["panel", "other"] as const) {
         if (ch === "settings:pick-repo-checkout") {
-          await expect(fn?.(makeEvent(role), "contoso/repo-1")).rejects.toThrow(
-            `${ch} is only for MoonVane's page`,
-          );
+          await expect(fn?.(makeEvent(role), "contoso/repo-1")).rejects.toThrow(`${ch} is only for MoonVane's page`);
         } else {
           expect(() => fn?.(makeEvent(role), "k", "v")).toThrow(`${ch} is only for MoonVane's page`);
         }
@@ -845,9 +843,7 @@ describe("serveSettings IPC handlers", () => {
 
     // Valid repo key checks, picks, and persists.
     callOrder.length = 0;
-    expect(await handlers.get("settings:pick-repo-checkout")?.(makeEvent("page"), "contoso/repo-1")).toBe(
-      "/work/web",
-    );
+    expect(await handlers.get("settings:pick-repo-checkout")?.(makeEvent("page"), "contoso/repo-1")).toBe("/work/web");
     expect(callOrder).toEqual(["check:contoso/repo-1", "pick", "set:contoso/repo-1:/work/web"]);
 
     // Cancelling the dialog skips persistence.

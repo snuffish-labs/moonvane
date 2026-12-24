@@ -1,4 +1,4 @@
-# NNNN. The main window changes the settings, and only its own page can
+# 1666. The main window changes the settings, and only its own page can
 
 - **Status:** Accepted
 - **Date:** 2026-12-24

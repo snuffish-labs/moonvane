@@ -111,3 +111,6 @@ The `SE-*` boards are drawn by hand over the built window on 2026-12-24, at 1440
 ([#1661](https://github.com/snuffish-labs/moonvane/issues/1661)), after direction *2 · Settings takes the sidebar's place*
 that Snuffish picked. `SE-settings` is Settings › Appearance. `SE-entry` is for the Settings entry at the sidebar's foot;
 the session beside it is filler. They win over the older Settings boards on where the sections and rows stand.
+`SE-code` is the section Code and diffs, direction 2 of [*Settings for the code and diff
+view*](https://claude.ai/artifact/Gwzg3V9PCibWUxvCxNVUQp), picked on 2026-12-25. Its preview has no line with tabs yet; the
+build's has one.

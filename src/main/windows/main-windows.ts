@@ -13,9 +13,9 @@ import {
   onWindowClose,
   opensExternally,
   PAGE_CSP,
+  PAGE_URL,
   PANEL_URL,
   pageFile,
-  PAGE_URL,
   SETTINGS_URL,
   staysInSubframe,
   staysInWindow,
@@ -861,7 +861,7 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
 
   /**
    * Who may read and change the settings, sign-ins and paired phones: the top frame of the main window on MoonVane's
-   * page or of the Settings window on its own, by exact address, so no frame in them and no other page can (decision NNNN).
+   * page or of the Settings window on its own, by exact address, so no frame in them and no other page can (decision 1666).
    */
   fromSettings(e: IpcSenderEvent): boolean {
     const isPageOf = (w: Win | null, url: string) =>

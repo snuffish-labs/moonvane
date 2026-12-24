@@ -1786,7 +1786,7 @@ PH6 and PH7.
 Settings stops being a window of its own: its sections take the sidebar's place, under a button back to your sessions,
 and the sidebar gets a Settings entry. Snuffish picked it from three drawn directions on 2026-12-24, with four settings a
 sweep of the app found missing and settings for how code shows in reviews. Why the main window may change them is in
-[decision NNNN](../decisions/NNNN-the-main-window-changes-the-settings.md), and the tracking issue is
+[decision 1666](../decisions/1666-the-main-window-changes-the-settings.md), and the tracking issue is
 [#1661](https://github.com/snuffish-labs/moonvane/issues/1661). In order; SE1 lands alone.
 
 - ✓ **SE1.** The decision, this plan, the boards `SE-*`, and the settings channels answer the main window's page
@@ -1798,7 +1798,7 @@ sweep of the app found missing and settings for how code shows in reviews. Why t
 - **SE3.** Default effort, what from Azure DevOps reaches Needs you, and an alert when a session finishes
   ([#1664](https://github.com/snuffish-labs/moonvane/issues/1664)).
 
-- **SE4.** Settings for the code and diff view, once Snuffish has picked where they go
+- **SE4.** Code and diffs, a section with a preview and settings for how code shows in reviews, board `SE-code`
   ([#1665](https://github.com/snuffish-labs/moonvane/issues/1665)).
 
 ## Docs
