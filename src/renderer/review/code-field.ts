@@ -368,7 +368,6 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
   // Where an input method wrote, by the line's place in the file: the row itself is drawn afresh.
   const wrote = useRef<{ row: number; column: number } | null>(null);
   const had = useRef(false);
-  const inside = useRef(false);
 
   useEffect(() => {
     const file = article.current;
@@ -382,7 +381,6 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
         mine?.setAttribute("data-cursor", "");
         marked = mine;
       }
-      inside.current = inCode(document.activeElement) && file.contains(document.activeElement);
       if (inCode(document.activeElement)) at.current = selectionIn(file);
       if (mine && at.current) last = at.current.focus;
     };
@@ -459,8 +457,6 @@ export function useCodeField(article: RefObject<HTMLElement | null>): number {
     const [came, went] = [!had.current, !first && had.current];
     had.current = first !== null;
     if (first && came && document.activeElement === file) putCursor(first);
-    // The lines went with the cursor in them, as V folds the file it is in: the file has the focus for the next key.
-    if (went && inside.current && document.activeElement === document.body) file.focus({ preventScroll: true });
     if (went) at.current = null;
     if (at.current && inCode(document.activeElement) && file.contains(document.activeElement)) putBack(at.current);
   });
