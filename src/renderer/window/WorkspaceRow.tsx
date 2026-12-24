@@ -6,12 +6,14 @@ import {
   PathLine,
   PinIcon,
   PullIcon,
+  RailWord,
   SessionRow,
   SinceLine,
   StatusLine,
 } from "../../ui/components/SessionRow.js";
 import { type RingState, StatusRing } from "../../ui/components/StatusRing.js";
 import type { SessionDrag } from "./drag.js";
+import type { Words as RailWords } from "./rail-words.js";
 import { type RowActions, RowMenu } from "./row-menu.js";
 import { isLed } from "./sessions.js";
 import type { SessionEntry, WorkspaceEntry } from "./Window.js";
@@ -38,6 +40,8 @@ export function summaryOf(sessions: readonly SessionEntry[]): string {
 interface WorkspaceRowProps {
   row: WorkspaceEntry;
   selected: string | null;
+  /** On the rail, the word under each session's ring; null beside a full sidebar's names. */
+  words: RailWords | null;
   kbd?: string;
   /** Settings › Vim's Vim keys: with them on, l and h step in and out as → and ← always do. */
   vimKeys: boolean;
@@ -127,7 +131,7 @@ interface PlainRowProps extends Omit<WorkspaceRowProps, "row" | "kbd"> {
 
 /** A session in a row of its own: alone in its workspace, or one of a coordinator's, which are always listed. */
 function PlainRow({ session, kbd, listed, pinned, takes, ...p }: PlainRowProps) {
-  const { selected, vimKeys, mac, actions, onSelect, drag, onPlace } = p;
+  const { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace } = p;
   const current = session.id === selected || session.earlierPhases?.some((e) => e.id === selected) === true;
   return (
     <RowMenu
@@ -143,6 +147,7 @@ function PlainRow({ session, kbd, listed, pinned, takes, ...p }: PlainRowProps) 
     >
       <SessionRow
         name={session.name}
+        word={words?.get(session.id)?.word}
         state={session.ring}
         status={session.status}
         age={session.age}
@@ -214,6 +219,7 @@ function PaneMap({ row, onSelect }: { row: WorkspaceEntry; onSelect: (id: string
 export function WorkspaceRow({
   row,
   selected,
+  words,
   kbd,
   vimKeys,
   mac,
@@ -235,7 +241,7 @@ export function WorkspaceRow({
       () => ({ row: row.id }),
     ),
   };
-  const plain = { selected, vimKeys, mac, actions, onSelect, drag, onPlace, pinned };
+  const plain = { selected, words, vimKeys, mac, actions, onSelect, drag, onPlace, pinned };
   if (only) return <PlainRow session={only} {...plain} kbd={kbd} takes={takes} />;
   if (isLed(row)) {
     return (
@@ -284,6 +290,7 @@ export function WorkspaceRow({
             <StatusRing state={leadOf(row.sessions)?.ring ?? "idle"} size={14} />
           </span>
         )}
+        <RailWord word={words?.get(row.focus.id)?.word} />
         <button
           type="button"
           className="kd-workspace-main"

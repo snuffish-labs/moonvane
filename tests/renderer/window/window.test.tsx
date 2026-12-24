@@ -2235,6 +2235,8 @@ describe("the sidebar's width", () => {
 });
 
 describe("the sidebar's workspaces", () => {
+  afterEach(() => localStorage.clear());
+
   const sessions = [
     { ...entry("a", "kladler"), ring: "working" as const, status: "Working" },
     { ...entry("b", "dotfiles"), ring: "waiting" as const, status: "Question" },
@@ -2290,6 +2292,17 @@ describe("the sidebar's workspaces", () => {
     expect(list().getByRole("button", { name: /shop \+1/ }).textContent).toContain("2 panes");
     fireEvent.keyDown(window, { key: "2", metaKey: true });
     expect(onSelect).toHaveBeenLastCalledWith("d");
+  });
+
+  it("puts a word of its session under each ring on the rail, for the eye only, and none beside the full sidebar's names", () => {
+    const rows = workspaceRows(layouts(), sessions);
+    win(true, [], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { rows });
+    const words = () => [...document.querySelectorAll(".kd-rail-word")].map((w) => w.textContent);
+    expect(words()).toEqual([]);
+    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    expect(words()).toEqual(rows.map((r) => r.focus.name.replace(/^./, (c) => c.toUpperCase())));
+    expect(document.querySelector('.kd-rail-word:not([aria-hidden="true"])')).toBeNull();
+    expect(list().getByRole("button", { name: /^shop \+1 2 panes/ })).toBeTruthy();
   });
 
   describe("a coordinator's row", () => {

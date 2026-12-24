@@ -827,11 +827,11 @@ describe("sessions whose work would conflict", () => {
     } satisfies BridgeData);
     await page.goto(url);
     await windowReady(page);
-    const row = (name: string) => page.locator(".kd-sidebar .kd-session", { hasText: new RegExp(`^${name}`) });
-    const workspace = (name: string) =>
-      page.locator(".kd-sidebar .kd-workspace", {
-        has: page.locator(".kd-session", { hasText: new RegExp(`^${name}`) }),
-      });
+    const named = (name: string) => ({
+      has: page.locator(".kd-session-name", { hasText: new RegExp(`^${name}`) }),
+    });
+    const row = (name: string) => page.locator(".kd-sidebar .kd-session", named(name));
+    const workspace = (name: string) => page.locator(".kd-sidebar .kd-workspace", named(name));
     const line = (name: string) => workspace(name).locator(".kd-workspace-under .kd-session-clash");
     const words = (name: string) => row(name).locator(".kd-session-clash");
     await row("Sidebar counts").click();
