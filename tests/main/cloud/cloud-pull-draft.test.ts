@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReadOnlyRequest } from "@moonvane/core/read-only";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { DESCRIPTION_MAX, draftPull, TITLE_MAX } from "../../../src/main/cloud/cloud-pull-draft.js";
+import { draftPull } from "../../../src/main/cloud/cloud-pull-draft.js";
+import { DESCRIPTION_MAX, TITLE_MAX } from "../../../src/shared/cloud-pull-text.js";
 
 let folder: string;
 beforeEach(() => {
@@ -47,7 +48,10 @@ function claude(output: unknown) {
 
 it("gives Claude the task, the messages and the changed lines, and no tool", async () => {
   const { ask, asked } = claude({ title: "Export the list\nas CSV", description: "It exports.\n" });
-  expect(await draftPull(session(), ask)).toEqual({ title: "Export the list as CSV", description: "It exports." });
+  expect(await draftPull(session(), ask, null)).toEqual({
+    title: "Export the list as CSV",
+    description: "It exports.",
+  });
   const [request] = asked;
   expect(request?.noTools).toBe(true);
   for (const text of ["Add a CSV export.", "The list exports as CSV.", "csv.ts", "+a,b"])
@@ -59,9 +63,17 @@ it("gives Claude the task, the messages and the changed lines, and no tool", asy
   expect(existsSync(request?.cwd ?? "")).toBe(false);
 });
 
+it("changes what is written as you ask, with the rest of it left", async () => {
+  const { ask, asked } = claude({ title: "Export the list", description: "It exports, with tests." });
+  const now = { title: "Export the list", description: "It exports." };
+  await draftPull(session(), ask, { now, asked: "Mention the tests" });
+  for (const text of ["<asked>\nMention the tests", "<description>\nIt exports.", "+a,b"])
+    expect(asked[0]?.prompt).toContain(text);
+});
+
 it("says that a large change is cut", async () => {
   const { ask, asked } = claude({ title: "Add data", description: "" });
-  await draftPull(session("0123456789\n".repeat(20_000)), ask);
+  await draftPull(session("0123456789\n".repeat(20_000)), ask, null);
   expect(asked[0]?.prompt).toContain("(the rest is cut)");
   expect(asked[0]?.prompt.length).toBeLessThan(100_000);
 });
@@ -69,15 +81,15 @@ it("says that a large change is cut", async () => {
 it("keeps to what Azure DevOps takes, and refuses an answer without a title", async () => {
   const its = session();
   const long = claude({ title: "t".repeat(500), description: "d".repeat(5000) });
-  const draft = await draftPull(its, long.ask);
+  const draft = await draftPull(its, long.ask, null);
   expect([draft.title.length, draft.description.length]).toEqual([TITLE_MAX, DESCRIPTION_MAX]);
-  await expect(draftPull(its, claude({ title: " ", description: "x" }).ask)).rejects.toThrow("without a title");
+  await expect(draftPull(its, claude({ title: " ", description: "x" }).ask, null)).rejects.toThrow("without a title");
 });
 
 it("asks nothing before the first push, or where the start branch isn't known", async () => {
   const { ask, asked } = claude({});
   const its = session();
-  await expect(draftPull({ ...its, pushed: null }, ask)).rejects.toThrow("Nothing is pushed yet");
-  await expect(draftPull({ ...its, from: null }, ask)).rejects.toThrow("didn't know the branch");
+  await expect(draftPull({ ...its, pushed: null }, ask, null)).rejects.toThrow("Nothing is pushed yet");
+  await expect(draftPull({ ...its, from: null }, ask, null)).rejects.toThrow("didn't know the branch");
   expect(asked).toEqual([]);
 });

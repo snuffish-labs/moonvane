@@ -8,6 +8,7 @@ import { errorText } from "../error-text.js";
 import { lazyView } from "../lazy-view.js";
 import { ReadImage } from "../review/read-image.js";
 import { CloudView } from "./CloudView.js";
+import { OpenPullSheet } from "./OpenPullSheet.js";
 
 const CloudReview = lazyView(async () => (await import("./CloudReview.js")).CloudReview);
 
@@ -31,6 +32,8 @@ export function OpenCloud(props: {
   const { session, onError } = props;
   const { id } = session;
   const [reviewing, setReviewing] = useState(false);
+  // The newest commit as Open a pull request… was pressed; null while its sheet is closed.
+  const [pullOf, setPullOf] = useState<string | null>(null);
   const [bringing, setBringing] = useState(false);
   // Review needs a pushed branch and the branch it started from to compare with.
   const reviewable = session.pushed !== null && session.from !== null;
@@ -55,7 +58,7 @@ export function OpenCloud(props: {
         </Suspense>
       </div>
     );
-  return (
+  const view = (
     <CloudView
       session={session}
       now={props.now}
@@ -74,11 +77,18 @@ export function OpenCloud(props: {
           .cloud.pull(id)
           .catch((err: unknown) => onError(`Couldn't open the pull request: ${errorText(err)}`))
       }
+      onNewPull={() => setPullOf(session.pushed?.sha ?? null)}
       onCheck={() =>
         void bridge()
           .cloud.check()
           .catch((err: unknown) => onError(errorText(err)))
       }
     />
+  );
+  return (
+    <>
+      {view}
+      {pullOf !== null && <OpenPullSheet session={session} sha={pullOf} onClose={() => setPullOf(null)} />}
+    </>
   );
 }

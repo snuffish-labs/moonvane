@@ -1562,6 +1562,16 @@ const csvOnAzure: BridgeData = {
   },
 };
 
+/** What Claude drafts for its pull request, on board CL-azure-open. */
+const csvOpensPull: BridgeData = {
+  ...csvOnAzure,
+  cloudPull: {
+    title: "Export the report list as CSV",
+    description:
+      "The report list can be exported as CSV, the way it is exported as PDF today.\n\n- A CSV button beside the PDF one, with the same filters\n- Commas and quotes in names are escaped\n- Tests for the writer and the button",
+  },
+};
+
 /** The same once Claude opened the pull request it was asked for, on board CL-azure-pull. */
 const csvPullOnAzure: BridgeData = {
   ...csvOnAzure,
@@ -1734,6 +1744,17 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.mouse.move(0, 0);
     },
     data: csvOnAzure,
+  },
+  {
+    board: "CL-azure-open",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Pushed 3 commits" }).waitFor();
+      await p.getByRole("button", { name: "Open a pull request…" }).click();
+      await p.getByText("Claude’s draft, from the 3 commits").waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: csvOpensPull,
   },
   {
     board: "CL-azure-pull",

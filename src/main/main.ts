@@ -86,6 +86,8 @@ import {
   staysInWindow,
 } from "./app/shell.js";
 import { readAzurePull } from "./cloud/cloud-azure.js";
+import { draftPull } from "./cloud/cloud-pull-draft.js";
+import { openAzurePull } from "./cloud/cloud-pull-open.js";
 import { CloudSessions } from "./cloud/cloud-sessions.js";
 import { CloudWatch, readOrigin } from "./cloud/cloud-watch.js";
 import { briefIn, Coordinators } from "./coordinator/coordinator.js";
@@ -1545,6 +1547,11 @@ app.whenReady().then(async () => {
       workspaceStore,
       cloudSessions,
       cloudWatch,
+      cloudPulls: {
+        draft: (its, change) =>
+          draftPull(its, (request, parse) => askHost(planHostOf("Claude's pull request"), request, parse), change),
+        open: (its, text) => openAzurePull(devOps, its, text),
+      },
       knownFolders,
       isTeammates: (cwd) => devOps.isTeammates(cwd),
       reviewedIn: (cwd) => devOps.reviewedIn(cwd),

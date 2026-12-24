@@ -657,7 +657,7 @@ export class AzureDevOps {
     return reached === null || reached.some((one) => one.toLowerCase() === its);
   }
 
-  /** Opens a draft pull request, as you: only your press of Push in this order may ask for it (decision 0088). */
+  /** Opens a draft pull request, as you: only your press may ask for it, on Landing or a cloud session (decision 0088). */
   async openDraft(ask: DraftPull): Promise<PullKey> {
     const opened = await openDraft(ask, await this.auth(), this.deps.fetch);
     this.deps.log.info(`azure devops: opened draft pull request ${opened.id} from ${ask.source}`);

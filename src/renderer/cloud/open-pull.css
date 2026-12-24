@@ -1,0 +1,26 @@
+/* The sheet that opens a cloud session's pull request (board CL-azure-open). */
+.kd-open-pull-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: stretch;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.kd-open-pull {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+/* The words beside a field stand on its first line. */
+.kd-open-pull > dt:has(+ dd > .kd-edit-field) {
+  padding-top: var(--space-2);
+}
+.kd-open-pull .kd-edit-field {
+  display: block;
+  max-width: none;
+}
+.kd-open-pull textarea.kd-edit-field {
+  max-height: calc(14lh + 2 * var(--space-2));
+}
+.kd-open-pull-ask {
+  grid-column: 2;
+}

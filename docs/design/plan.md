@@ -1713,7 +1713,7 @@ Run in cloud for a repository on Azure DevOps, with a token in the claude.ai env
 - ✓ **CA3.** Follow the session's pull request on Azure DevOps, board `CL-azure-pull`
   ([#1633](https://github.com/snuffish-labs/moonvane/issues/1633)).
 
-- **CA4.** Open the pull request of a session's branch from MoonVane
+- ✓ **CA4.** Open the pull request of a session's branch from MoonVane, board `CL-azure-open`
   ([#1634](https://github.com/snuffish-labs/moonvane/issues/1634)).
 
 - ✓ **CA5.** What the cloud environment needs, and the guide

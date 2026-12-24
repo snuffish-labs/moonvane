@@ -1,5 +1,5 @@
 // Opening a draft pull request from a branch that was just pushed (plan CO14, decision 0088). Nothing calls it but your
-// press of Push in this order on a coordinator's Landing. No Electron import: main passes `fetch` in.
+// press of Push in this order on a coordinator's Landing, or of Open pull request on a cloud session (plan CA4). No Electron import: main passes `fetch` in.
 
 import { isObject } from "@moonvane/core/json-file";
 import { getJson, postJson, repoUrl } from "./get.js";

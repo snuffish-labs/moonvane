@@ -98,7 +98,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Feedback.** `src/main/feedback/feedback.ts`, `src/main/feedback/feedback-issue.ts`, `src/renderer/feedback`. Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback)
 
-- **Cloud sessions.** `src/main/cloud/cloud-start.ts`, `src/main/cloud/cloud-sessions.ts`, `src/main/cloud/cloud-watch.ts`, `src/main/cloud/cloud-pull.ts`, `src/main/cloud/cloud-home.ts`. What Run in cloud needs of a folder, the link that opens claude.ai with a task, the rows of the sessions opened there, and what GitHub has of their branches and pull requests. [The window](#the-window)
+- **Cloud sessions.** `src/main/cloud/cloud-start.ts`, `src/main/cloud/cloud-sessions.ts`, `src/main/cloud/cloud-watch.ts`, `src/main/cloud/cloud-pull.ts`, `src/main/cloud/cloud-home.ts`, `src/main/cloud/cloud-pull-draft.ts`, `src/main/cloud/cloud-pull-open.ts`. What Run in cloud needs of a folder, the link that opens claude.ai with a task, the rows of the sessions opened there, and what GitHub has of their branches and pull requests. [The window](#the-window)
 
 - **App IPC.** `src/main/pulls/main-pulls.ts` (`servePulls`, `serveDevOps`, `serveClaudeAccount`, `serveUsage`, `serveErrors`, `serveFeedback`, `serveNeedsYou`, `serveSettings`). Main-process IPC handlers and edge payload checks for pull requests, Azure DevOps and Claude accounts, usage, error banners, feedback, Needs you and Settings. [Azure DevOps](#azure-devops)
 
@@ -828,6 +828,15 @@ newer than the newest commit first, and else what that commit says. `readAzurePu
 asks for the branch's pull request, the open one before a completed or abandoned one and none from before the session, with MoonVane's own sign-in (`pullFrom`
 in `packages/azure-devops/src/branch-pull.ts`). It reads no comments, since the commits have Claude's word.
 
+**Opening its pull request.** On Azure DevOps, `src/renderer/cloud/OpenPullSheet.tsx` opens the pull request of a
+session's branch. As it opens it asks `cloud:pull-draft`: `draftPull` in `src/main/cloud/cloud-pull-draft.ts` reads the
+branch's commit messages, files and changed lines from the folder's clone, cuts the long ones, and has the read-only
+Claude write a title and a description. Claude gets no tool and an empty folder, since those lines are others' words
+too. The page keeps the draft and your edits until the pull request is open or MoonVane quits. Only the sheet's button
+asks `cloud:pull-open`: `openAzurePull` in `src/main/cloud/cloud-pull-open.ts` checks that the branch has no pull
+request yet, sends the title and the description as the sheet had them with `openDraft`, and the row has the new one
+before the next read.
+
 **What a cloud session's branch holds.** The open session lists the files and commits its branch has over the one it
 started from. `readWork` in `src/main/cloud/cloud-watch.ts` reads them for `cloud:work` from the folder's clone, as
 the last look at GitHub left it, so opening a row asks the network nothing; the view asks again when the row has a new
@@ -1308,7 +1317,7 @@ reads the pull request first and sends nothing when the branch has a commit the 
 once, then looks for up to ten seconds until Azure DevOps says how it went. The class asks for a sync afterwards.
 
 **Opening a pull request.** `open-pull.ts` opens a draft for a coordinator's session, only as you press Push in this order
-([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)). It first looks whether one is open from that branch into
+([decision 0088](decisions/0088-moonvane-pushes-on-your-press.md)), and for a cloud session, only as you press Open pull request. It first looks whether one is open from that branch into
 that target, and looks again when Azure DevOps gave no answer, so a second press never opens a second one. The class asks for a
 sync afterwards.
 
