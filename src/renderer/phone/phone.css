@@ -43,9 +43,74 @@ body {
   margin: 0;
   line-height: var(--leading-read);
 }
-.kp .kp-note {
+.kp h2 {
+  margin: var(--space-2) 0 0;
   color: var(--fg-2);
   font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: var(--leading-sm);
+}
+.kp .kp-note,
+.kp-line,
+.kp-at {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.kp .kp-lost {
+  padding: var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--error-surface);
+  font-size: var(--text-sm);
+  line-height: var(--leading-base);
+}
+.kp-lost b {
+  color: var(--error);
+  font-weight: 600;
+}
+.kp .kp-rows {
+  flex: none;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+  list-style: none;
+}
+.kp .kp-none {
+  padding: var(--space-4) var(--space-3);
+  color: var(--fg-2);
+  line-height: var(--leading-base);
+}
+.kp-row {
+  display: flex;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: var(--space-3);
+}
+.kp-row + .kp-row {
+  border-top: var(--rule) solid var(--line);
+}
+/* On the middle of the name's line. */
+.kp-row > :first-child {
+  flex: none;
+  margin-top: 4px;
+}
+.kp-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.kp-name {
+  font-weight: 600;
+}
+.kp-row .kp-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .kp .kp-problem {
   color: var(--error);

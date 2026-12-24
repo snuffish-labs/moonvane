@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import "../../ui/fonts.js";
 import "../../ui/tokens.css";
 import "../../ui/components.css";
+import "../../ui/spark.css";
 import "./phone.css";
 import { errorText } from "../error-text.js";
 import { PhonePage } from "./PhonePage.js";

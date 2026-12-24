@@ -24,5 +24,21 @@ export type PhoneState = {
   phones: Phone[];
 };
 
+/** One row of the phone's list; `at` is since when it waits or works, else when something last happened in it. */
+export type PhoneRow = {
+  id: string;
+  name: string;
+  line: string;
+  ring: "idle" | "waiting" | "working" | "done";
+  at: number | null;
+};
+
+/** What a paired phone shows first: what needs you, in Needs you's order, then the other sessions, the latest first. */
+export type PhoneList = { computer: string; waiting: PhoneRow[]; sessions: PhoneRow[] };
+
+/** Where the page follows its list: one JSON `PhoneList` an event, whenever it changes and at least every `BEAT_MS`. */
+export const PHONE_LIST = "/api/list";
+export const BEAT_MS = 15_000;
+
 /** A computer's name out of its address on Tailscale. */
 export const computerOf = (host: string): string => host.split(".")[0] ?? host;

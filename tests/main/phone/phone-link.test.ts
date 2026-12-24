@@ -41,6 +41,7 @@ beforeEach(async () => {
     tailscale: { state: () => look.then(() => runs), serve: async () => served, stop },
     webDist: dir,
     port,
+    list: () => ({ waiting: [], sessions: [] }),
     onChange: (state) => shown.push(state),
     onError,
   });

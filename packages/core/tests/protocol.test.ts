@@ -23,6 +23,9 @@ describe("protocol edge parsers", () => {
     expect(hostMsgOf({ type: "turn" })).toEqual({ type: "turn" });
     expect(hostMsgOf({ type: "idle" })).toEqual({ type: "idle" });
     expect(hostMsgOf({ type: "background", running: true })).toEqual({ type: "background", running: true });
+    expect(hostMsgOf({ type: "doing", call: null })).toEqual({ type: "doing", call: null });
+    const call = { name: "Bash", description: "Run the tests" };
+    expect(hostMsgOf({ type: "doing", call })).toEqual({ type: "doing", call });
     expect(hostMsgOf({ type: "phase-done" })).toEqual({ type: "phase-done" });
     expect(hostMsgOf({ type: "work" })).toEqual({ type: "work" });
     expect(hostMsgOf({ type: "sent", text: "Do phase 2" })).toEqual({ type: "sent", text: "Do phase 2" });
@@ -62,6 +65,8 @@ describe("protocol edge parsers", () => {
       { type: "sent" },
       { type: "asked" },
       { type: "background" },
+      { type: "doing" },
+      { type: "doing", call: { description: "No tool" } },
       { type: "asked", asked: { question: "Which?" } },
       { type: "spent", usd: 0, tokens: 1 },
       { type: "spent", usd: Number.NaN, tokens: 1 },

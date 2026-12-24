@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PhoneDoor } from "../../../src/main/phone/phone-door.js";
 import { Phones } from "../../../src/main/phone/phones.js";
+import type { PhoneList } from "../../../src/shared/phone.js";
 
 const ORIGIN = "https://studio-mac.example.ts.net";
 let dir: string;
@@ -12,6 +13,7 @@ let file: string;
 let phones: Phones;
 let door: PhoneDoor;
 let port: number;
+let list: Omit<PhoneList, "computer">;
 const errors: unknown[] = [];
 
 type Reply = { status: number; body: string; cookie: string | undefined };
@@ -44,6 +46,7 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "moonvane-phone-"));
   file = join(dir, "phones.json");
   errors.length = 0;
+  list = { waiting: [], sessions: [] };
   mkdirSync(join(dir, "web", "assets"), { recursive: true });
   writeFileSync(join(dir, "web", "phone.html"), "the page");
   writeFileSync(join(dir, "web", "index.html"), "the window's page");
@@ -52,6 +55,7 @@ beforeEach(async () => {
   door = new PhoneDoor(phones, {
     host: () => "studio-mac.example.ts.net",
     webDist: join(dir, "web"),
+    list: () => list,
     onError: (err) => errors.push(err),
   });
   port = await door.open(0);
@@ -179,4 +183,48 @@ it("refuses a pairing request that is too long or isn't one", async () => {
 it("names a file of phones that can't be read", async () => {
   writeFileSync(file, '[{"id":1}]');
   await expect(new Phones(file, () => undefined).load()).rejects.toThrow(`${file} is not a list of paired phones`);
+});
+
+/** Follows the list as the page does; `got` is each list that came, and `ended` when the door cut it off. */
+function follow(headers: Record<string, string>) {
+  const got: PhoneList[] = [];
+  const ended = new Promise<void>((resolve, reject) => {
+    const all = { Host: "studio-mac.example.ts.net", ...headers };
+    request({ host: "127.0.0.1", port, path: "/api/list", headers: all, agent: false }, (res) => {
+      res.on("data", (chunk) => {
+        for (const event of String(chunk).split("\n\n").filter(Boolean)) got.push(JSON.parse(event.slice(6)));
+      });
+      res.on("end", resolve);
+    })
+      .on("error", reject)
+      .end();
+  });
+  return { got, ended };
+}
+
+it("sends the list to a paired phone alone: at first, when it changes, and nothing once it is removed", async () => {
+  expect((await ask("/api/list")).status).toBe(401);
+  const { got, ended } = follow(await paired());
+  await vi.waitFor(() => expect(got).toEqual([{ computer: "studio-mac", waiting: [], sessions: [] }]));
+  door.tell();
+  const row = { id: "1", name: "Cart rounding", line: "Idle", ring: "idle", at: 1 } as const;
+  list = { waiting: [], sessions: [row] };
+  door.tell();
+  await vi.waitFor(() => expect(got).toHaveLength(2));
+  expect(got[1]?.sessions).toEqual([row]);
+  const removed = phones.remove(phones.list()[0]?.id ?? "");
+  list = { waiting: [], sessions: [] };
+  door.tell();
+  await Promise.all([ended, removed]);
+  expect(got).toHaveLength(2);
+});
+
+it("says the list again while nothing changes, so the phone knows the computer is there", async () => {
+  await door.close();
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  port = await door.open(0);
+  const { got } = follow(await paired());
+  await vi.waitFor(() => expect(got).toHaveLength(1));
+  vi.advanceTimersByTime(15_000);
+  await vi.waitFor(() => expect(got).toHaveLength(2));
 });

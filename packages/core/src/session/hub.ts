@@ -14,6 +14,7 @@ import {
   type Card,
   type CardOutcome,
   type ChatQuestion,
+  type Doing,
   type HostMsg,
   type ImageInput,
   type ProposedMsg,
@@ -135,6 +136,14 @@ function capChunk(chunk: StreamChunk): StreamChunk {
   return { ...chunk, content: capResult(content, SESSION_CAPS.value) } as StreamChunk;
 }
 
+/** A call as main hears of it. Only these tools' description says what the call does; another's can be a whole text. */
+function doingOf({ toolCallName, input }: { toolCallName?: string; input?: unknown }): Doing {
+  const name = toolCallName ?? "";
+  const { description } = (input ?? {}) as { description?: unknown };
+  const says = ["Bash", "Agent", "Task"].includes(name) && typeof description === "string" && description !== "";
+  return { name, ...(says && { description: description.slice(0, 120) }) };
+}
+
 function endOf(chunk: StreamChunk): TurnEnd {
   if (chunk.type === EventType.RUN_FINISHED) return "done";
   return (chunk as { code?: string }).code === STOPPED_CODE ? "stopped" : "error";
@@ -181,6 +190,8 @@ export class SessionHub {
   private steered: string[] = [];
   /** The tool calls of Claude's step that have no result yet. */
   private openCalls = new Set<string>();
+  /** The calls under way whose input is whole, oldest first, as main hears of the last one. */
+  private doing = new Map<string, Doing>();
   /** The question main was last told Claude asks in the chat. */
   private asked: ChatQuestion | null = null;
   private bashRun: AbortController | null = null;
@@ -414,6 +425,7 @@ export class SessionHub {
     const capped = capChunk(chunk);
     this.transcript.addChunk(capped);
     this.trackSteered(capped);
+    this.trackDoing(capped);
     const kept = this.trackTurn(capped);
     this.broadcast({ type: "agui", chunk: capped });
     if (capped.type === EventType.RUN_ERROR) this.handleRunError(capped, kept);
@@ -429,6 +441,16 @@ export class SessionHub {
     else return;
     for (const id of this.steered) this.surfaces.broker.checkpoint(id);
     if (this.openCalls.size === 0) this.steered = [];
+  }
+
+  /** Tells main which call is under way: a phone's list shows it without the conversation. */
+  private trackDoing(chunk: StreamChunk): void {
+    const before = [...this.doing.values()].at(-1);
+    if (chunk.type === EventType.TOOL_CALL_END) this.doing.set(chunk.toolCallId, doingOf(chunk));
+    if (chunk.type === EventType.TOOL_CALL_RESULT) this.doing.delete(chunk.toolCallId);
+    if (chunk.type === EventType.RUN_FINISHED || chunk.type === EventType.RUN_ERROR) this.doing.clear();
+    const now = [...this.doing.values()].at(-1);
+    if (now !== before) this.opts.onHostMsg?.({ type: "doing", call: now ?? null });
   }
 
   /** Keeps when each turn ran and how it ended. Tabs hear of an end before the chunk that ends it, which sends a tab's next queued message. True when the chat has the turn that ended. */
@@ -522,6 +544,7 @@ export class SessionHub {
     this.openTurns = [];
     this.steered = [];
     this.openCalls.clear();
+    this.doing.clear();
     this.setBackgroundTasks([]);
     this.status = new AgentStatus((m) => this.broadcast(m));
     this.stopped = false;

@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join } from "node:path";
 import { isObject } from "@moonvane/core/json-file";
-import { computerOf } from "../../shared/phone.js";
+import { BEAT_MS, computerOf, PHONE_LIST, type PhoneList } from "../../shared/phone.js";
 import type { Phones } from "./phones.js";
 
 const COOKIE = "__Host-moonvane-phone";
@@ -71,6 +71,9 @@ async function pairingOf(req: IncomingMessage): Promise<{ code: string; name: st
 
 export class PhoneDoor {
   private server: Server | null = null;
+  /** The phones that follow the list, each with the secret it came with and what it was last sent. */
+  private following = new Map<ServerResponse, { secret: string; sent: string }>();
+  private beat: NodeJS.Timeout | null = null;
 
   constructor(
     private phones: Phones,
@@ -79,6 +82,8 @@ export class PhoneDoor {
       host: () => string | null;
       /** The folder of the built pages. */
       webDist: string;
+      /** What needs you and your sessions, now. */
+      list: () => Omit<PhoneList, "computer">;
       onError: (err: unknown) => void;
     },
   ) {}
@@ -93,6 +98,7 @@ export class PhoneDoor {
       });
     });
     this.server = server;
+    this.beat = setInterval(() => this.tell(true), BEAT_MS);
     return new Promise((resolve, reject) => {
       server.once("error", reject);
       server.listen(port, "127.0.0.1", () => {
@@ -109,11 +115,30 @@ export class PhoneDoor {
   close(): Promise<void> {
     const server = this.server;
     this.server = null;
+    if (this.beat) clearInterval(this.beat);
     if (!server) return Promise.resolve();
     return new Promise((resolve) => {
       server.close(() => resolve());
       server.closeAllConnections();
     });
+  }
+
+  /** Sends the list to every phone that follows it and has another one, or `all`; a phone removed meanwhile is cut off. */
+  tell(all = false): void {
+    const host = this.deps.host();
+    const list: PhoneList | null = host === null ? null : { computer: computerOf(host), ...this.deps.list() };
+    const data = `data: ${JSON.stringify(list)}\n\n`;
+    for (const [res, to] of this.following) {
+      const phone = this.phones.holding(to.secret);
+      if (!phone || list === null) {
+        this.following.delete(res);
+        res.end();
+      } else if (all || to.sent !== data) {
+        to.sent = data;
+        res.write(data);
+        this.phones.seen(phone.id).catch(this.deps.onError);
+      }
+    }
   }
 
   private async take(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -131,9 +156,17 @@ export class PhoneDoor {
     const phone = secret ? this.phones.holding(secret) : null;
     if (!phone) return refuse(res, 401, "This phone isn't paired.");
     this.phones.seen(phone.id).catch(this.deps.onError);
+    if (path === PHONE_LIST && secret) return this.follow(res, secret);
     if (path !== "/api/computer") return refuse(res, 404, "MoonVane has nothing there.");
     res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
     res.end(JSON.stringify({ computer: computerOf(host) }));
+  }
+
+  private follow(res: ServerResponse, secret: string): void {
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+    this.following.set(res, { secret, sent: "" });
+    res.on("close", () => this.following.delete(res));
+    this.tell();
   }
 
   private async send(res: ServerResponse, file: { path: string; type: string }): Promise<void> {

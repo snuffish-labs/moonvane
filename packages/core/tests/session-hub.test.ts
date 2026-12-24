@@ -911,6 +911,26 @@ describe("SessionHub control messages", () => {
     expect(sent).toEqual(["first", "also this", "next"]);
   });
 
+  it("tells main which call is under way, in Claude's words for a command", () => {
+    const told: unknown[] = [];
+    const { hub } = setup({ onHostMsg: (m) => void (m.type === "doing" && told.push(m.call)) });
+    const chunk = (type: string, more: object = {}) => hub.onAgentChunk({ type, ...more } as unknown as StreamChunk);
+    const input = { command: "npm test", description: "Run the tests" };
+    chunk(EventType.TOOL_CALL_START, { toolCallId: "a", toolCallName: "Bash" });
+    expect(told).toEqual([]);
+    chunk(EventType.TOOL_CALL_END, { toolCallId: "a", toolCallName: "Bash", input });
+    chunk(EventType.TOOL_CALL_END, {
+      toolCallId: "b",
+      toolCallName: "mcp__x__file",
+      input: { description: "An issue" },
+    });
+    chunk(EventType.TOOL_CALL_RESULT, { toolCallId: "b", content: "" });
+    chunk(EventType.RUN_FINISHED);
+    chunk(EventType.RUN_FINISHED);
+    const bash = { name: "Bash", description: "Run the tests" };
+    expect(told).toEqual([bash, { name: "mcp__x__file" }, bash, null]);
+  });
+
   it("tells main when background work starts, and when the last of it ends", () => {
     const told: HostMsg[] = [];
     const { hub } = setup({ onHostMsg: (m) => void (m.type === "background" && told.push(m)) });

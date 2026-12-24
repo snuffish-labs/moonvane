@@ -1,7 +1,7 @@
 // Holds the phone's way in open while the setting is on (decision 1651): the port, the address Tailscale gives it, and
 // what Settings › Phone shows of both. No Electron import.
 
-import type { PhoneAddress, PhoneState } from "../../shared/phone.js";
+import type { PhoneAddress, PhoneList, PhoneState } from "../../shared/phone.js";
 import { PhoneDoor } from "./phone-door.js";
 import type { Phones } from "./phones.js";
 import type { Tailscale } from "./tailscale.js";
@@ -12,6 +12,8 @@ export const PHONE_PORT = 47831;
 const AGAIN_MS = 15_000;
 /** How often an address that works is looked at, since you can rename the computer or open it to the internet. */
 const STILL_MS = 60_000;
+/** How long changes to the list gather before phones get them: a turn can change it many times a second. */
+const GATHER_MS = 250;
 
 type Deps = {
   phones: Phones;
@@ -19,6 +21,8 @@ type Deps = {
   /** The folder of the built pages. */
   webDist: string;
   port: number;
+  /** What a phone lists. */
+  list: () => Omit<PhoneList, "computer">;
   onChange: (state: PhoneState) => void;
   onError: (what: string, err: unknown) => void;
 };
@@ -32,6 +36,7 @@ export class PhoneLink {
   private host: string | null = null;
   private again: NodeJS.Timeout | null = null;
   private expiry: NodeJS.Timeout | null = null;
+  private gathering: NodeJS.Timeout | null = null;
   // One step at a time: turning off while an address is asked for would otherwise leave it open.
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -91,9 +96,19 @@ export class PhoneLink {
     this.tell();
   }
 
-  /** Forgets a phone: every request asks for its secret, so the next one is refused. */
+  /** Something a phone lists may have changed. */
+  listChanged(): void {
+    if (!this.door || this.gathering) return;
+    this.gathering = setTimeout(() => {
+      this.gathering = null;
+      this.door?.tell();
+    }, GATHER_MS);
+  }
+
+  /** Forgets a phone: every request asks for its secret, so the next one is refused, and what it follows ends now. */
   async remove(id: string): Promise<void> {
     const removed = this.deps.phones.remove(id);
+    this.door?.tell();
     this.tell();
     await removed;
   }
@@ -111,7 +126,7 @@ export class PhoneLink {
   }
 
   private async reach(): Promise<void> {
-    const { phones, tailscale, port, webDist, onError } = this.deps;
+    const { phones, tailscale, port, webDist, list, onError } = this.deps;
     if (this.tailscale === "off") {
       this.tailscale = "looking";
       this.tell();
@@ -124,6 +139,7 @@ export class PhoneLink {
       const door = new PhoneDoor(phones, {
         host: () => this.host,
         webDist,
+        list,
         onError: (err) => onError("answering a phone", err),
       });
       try {

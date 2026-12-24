@@ -1,38 +1,33 @@
 import { useCallback, useEffect, useState } from "react";
+import type { PhoneList } from "../../shared/phone.js";
 import { Button } from "../../ui/components/Button.js";
 import { errorText } from "../error-text.js";
+import { followList } from "./follow.js";
+import { ListPage } from "./ListPage.js";
 
-type Shown = { view: "pair" } | { view: "paired"; computer: string } | { view: "lost"; why: string };
-
-/** Whether this phone is paired, asked of MoonVane. */
-async function ask(): Promise<Shown> {
-  try {
-    const reply = await fetch("/api/computer");
-    if (reply.status === 401) return { view: "pair" };
-    if (!reply.ok) return { view: "lost", why: await reply.text() };
-    const { computer }: { computer: unknown } = await reply.json();
-    return { view: "paired", computer: String(computer) };
-  } catch (err) {
-    return { view: "lost", why: errorText(err) };
-  }
-}
+type Shown =
+  | { view: "pair" }
+  | { view: "list"; list: PhoneList; heardAt: number; lost: boolean }
+  /** Never heard from since the page opened, so there is no list to show. */
+  | { view: "lost"; why: string };
 
 export function PhonePage() {
   const [shown, setShown] = useState<Shown | null>(null);
-  const look = useCallback(() => void ask().then(setShown), []);
-  useEffect(look, [look]);
+  const [round, setRound] = useState(0);
+  const again = useCallback(() => setRound((n) => n + 1), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another round follows the list anew.
+  useEffect(
+    () =>
+      followList({
+        onList: (list) => setShown({ view: "list", list, heardAt: Date.now(), lost: false }),
+        onLost: (why) => setShown((was) => (was?.view === "list" ? { ...was, lost: true } : { view: "lost", why })),
+        onUnpaired: () => setShown({ view: "pair" }),
+      }),
+    [round],
+  );
   if (!shown) return null;
-  if (shown.view === "pair") return <Pair onPaired={look} />;
-  if (shown.view === "paired") {
-    return (
-      <main className="kp">
-        <div className="kp-body">
-          <h1>Paired with {shown.computer}</h1>
-          <p>Remove this phone in Settings › Phone on the computer when it shouldn't reach MoonVane any more.</p>
-        </div>
-      </main>
-    );
-  }
+  if (shown.view === "pair") return <Pair onPaired={again} />;
+  if (shown.view === "list") return <ListPage {...shown} />;
   return (
     <main className="kp">
       <div className="kp-body">
@@ -41,7 +36,7 @@ export function PhonePage() {
         <p className="kp-note">{shown.why}</p>
       </div>
       <footer className="kp-foot">
-        <Button variant="primary" onClick={look}>
+        <Button variant="primary" onClick={again}>
           Try again
         </Button>
       </footer>

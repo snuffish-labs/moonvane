@@ -86,7 +86,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Settings.** `src/main/settings/main-settings.ts`, `src/preload/preload-settings.cts`, `src/shared/settings.ts`, `src/main/settings/claude-settings.ts`, `src/main/settings/claude-token.ts`, `src/main/settings/key-map.ts`, `src/shared/key-map.ts`, `src/renderer/settings`. MoonVane's settings, Claude Code's settings, the encrypted Claude subscription token, the key map and per-window look. [Settings](#settings)
 
-- **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
+- **Phone.** `src/main/phone` (`PhoneLink` in `phone-link.ts`, `PhoneDoor` in `phone-door.ts`, `phone-list.ts`, `phones.ts`, `tailscale.ts`), `src/shared/phone.ts`, `src/renderer/phone`, `src/renderer/settings/Phone.tsx`. The way in for phones you paired, over Tailscale. [Phone](#phone)
 
 - **Spend.** `src/main/sessions/spend.ts`. Dollars spent per day, for the usage popover. [Settings](#settings)
 
@@ -1112,6 +1112,14 @@ left behind is taken over or taken back at the next launch, and until then it st
 tailnet. Everything else needs a paired phone's secret, in a cookie the page's own scripts can't read. A request for
 another host name is refused, and so is a write from another site's page. Tailscale's headers that name the user are never
 trusted, since any program on this computer, also a command a session runs, can reach the port and send them.
+
+**The list.** The page follows `/api/list`, an event stream. `phoneListOf` in `phone-list.ts` makes its rows in main, so a
+phone gets the words it shows and not the cards or the sessions behind them: what counts in Needs you, in its order, then
+the other sessions. The host tells main which tool call is under way (`doing`), for the line of a session that works.
+Main sends the list when it changed, at most four times a second, and again every 15 seconds, so the page knows that the
+computer is there. After 37 seconds without one, or when the stream ends, the page says since when it can't reach the
+computer, keeps the rows, and asks again every 3 seconds and when you come back to it. Every send checks the phone's
+secret again, so a removed phone's stream ends.
 
 **Pairing.** Only a press in the Settings window makes a code. It pairs one phone, within two minutes and five wrong tries.
 `phones.json` keeps the secret's hash, and a removed phone is refused at its next request. The scanned address has the

@@ -1766,7 +1766,7 @@ PH6 and PH7.
 - ✓ **PH2.** A paired phone reaches MoonVane, and nothing else does
   ([#1645](https://github.com/snuffish-labs/moonvane/issues/1645)).
 
-- **PH3.** Sessions and Needs you on the phone, read only
+- ✓ **PH3.** Sessions and Needs you on the phone, read only
   ([#1646](https://github.com/snuffish-labs/moonvane/issues/1646)).
 
 - **PH4.** Answer from the phone

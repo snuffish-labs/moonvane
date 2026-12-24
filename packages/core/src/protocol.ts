@@ -106,6 +106,8 @@ export type HostMsg =
   | { type: "spent"; usd: number; tokens: number }
   /** The latest reading of each of the account's plan windows, once one is new. */
   | { type: "rate-limits"; rateLimits: RateLimit[] }
+  /** The tool call under way that Claude began last, whenever that changes; null while none is. */
+  | { type: "doing"; call: Doing | null }
   /** Claude called phase_done: main checks the phase the session runs, if it runs a plan's. */
   | { type: "phase-done" }
   /** Claude itself got something to do: a turn of its own or a message in one, where `turn` is also a `! <cmd>`. */
@@ -135,6 +137,9 @@ export type HostMsg =
   | { type: "feed"; ask: number; name: MainFeed }
   /** A coordinator called one of its tools; main answers with a `CoordinatedMsg` that has the same `ask`. */
   | { type: "coordinate"; ask: number; call: CoordinateCall };
+
+/** A tool call as a phone's list says it: its tool, and for a command or a subagent what Claude said it does. */
+export type Doing = { name: string; description?: string };
 
 /** What a session tells the coordinator that started it; only `done` always says something. */
 export type Report = { done: string; left: string; learned: string };
@@ -502,6 +507,14 @@ function reportMsgOf(m: Record<string, unknown>): HostMsg | null {
 const backgroundOf = (running: unknown): HostMsg | null =>
   typeof running === "boolean" ? { type: "background", running } : null;
 
+function doingOf(call: unknown): HostMsg | null {
+  if (call === null) return { type: "doing", call };
+  if (typeof call !== "object") return null;
+  const { name, description } = call as Record<string, unknown>;
+  if (!isText(name)) return null;
+  return { type: "doing", call: { name, ...(isText(description) && { description }) } };
+}
+
 type SimpleHostType = "ready" | "turn" | "idle" | "phase-done" | "work" | "work-done";
 const SIMPLE_HOST_TYPES: ReadonlySet<unknown> = new Set([
   "ready",
@@ -524,6 +537,7 @@ const HOST_PARSERS: ReadonlyMap<string, (m: Record<string, unknown>) => HostMsg 
   ["trust", trustOf],
   ["asked", askedOf],
   ["background", (m) => backgroundOf(m.running)],
+  ["doing", (m) => doingOf(m.call)],
   ["feed", feedAskOf],
   ["coordinate", coordinateOf],
   ["report", reportMsgOf],
