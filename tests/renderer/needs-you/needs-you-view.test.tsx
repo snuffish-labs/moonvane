@@ -684,7 +684,7 @@ describe("a cloud session that asks you (plan CL7)", () => {
     },
   ]);
 
-  it("is a card after the sessions' cards, with Claude's comment and where it comes from", () => {
+  it("is a card after the sessions' cards, with Claude's comment and where it comes from", async () => {
     const onOpenCloud = vi.fn();
     const onShowSession = vi.fn();
     render(<Queue queue={[question, ...asks]} onOpenCloud={onOpenCloud} onShowSession={onShowSession} />);
@@ -693,7 +693,8 @@ describe("a cloud session that asks you (plan CL7)", () => {
     ).toBeTruthy();
     fireEvent.keyDown(window, { key: "j" });
     expect(screen.getByText("Cloud · CSV export for reports")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Should the export include archived reports?" })).toBeTruthy();
+    // The card's body loads when the first one opens.
+    expect(await screen.findByRole("heading", { name: "Should the export include archived reports?" })).toBeTruthy();
     expect(screen.getByText("They are 40% of the rows, and the PDF export leaves them out.")).toBeTruthy();
     expect(
       screen.getByText(
@@ -709,15 +710,15 @@ describe("a cloud session that asks you (plan CL7)", () => {
     fireEvent.keyDown(window, { key: "s" });
     expect(screen.queryByText("You answer on claude.ai.")).toBeNull();
     fireEvent.keyDown(window, { key: "j" });
-    fireEvent.click(screen.getByRole("button", { name: /^Open on claude\.ai/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open on claude\.ai/ }));
     expect(onOpenCloud).toHaveBeenCalledTimes(2);
   });
 
-  it("is what the Cloud chip shows, and something that needs you with no card", () => {
+  it("is what the Cloud chip shows, and something that needs you with no card", async () => {
     render(<Queue queue={[question, ...asks]} />);
     fireEvent.click(screen.getByRole("radio", { name: "Cloud 1" }));
     expect(screen.queryByText("Which page first?")).toBeNull();
-    expect(screen.getByRole("heading", { name: "Should the export include archived reports?" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Should the export include archived reports?" })).toBeTruthy();
     // Alone it has nothing to skip to.
     expect(screen.queryByRole("button", { name: /^Skip/ })).toBeNull();
     cleanup();

@@ -1,6 +1,6 @@
 import type { Discussion, ExplainedBuild, FailedStep, NewComment } from "@moonvane/azure-devops/protocol";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   type AskedEntry,
   aboutOf,
@@ -31,11 +31,13 @@ import { modKey, typing } from "../keys.js";
 import { ageOf } from "../window/sessions.js";
 import { Asked } from "./Asked.js";
 import { BuildView, fixable, logUrl } from "./Build.js";
-import { CloudAskView } from "./Cloud.js";
 import { Earlier } from "./Earlier.js";
 import type { QueueAnswer } from "./outbox.js";
 import { Quiet } from "./Quiet.js";
 import { CommentList, SaidView } from "./Said.js";
+
+// Few have a cloud session that asks, so its card stays out of the window's first paint.
+const CloudAskView = lazy(async () => ({ default: (await import("./Cloud.js")).CloudAskView }));
 
 /** The order note beside "Needs you", matching Settings › Needs you & alerts › Order. */
 const ORDER_LABEL: Record<QueueOrder, string> = {
@@ -213,7 +215,12 @@ function OpenBody(props: {
       <BuildView key={item.card.id} build={item.build} keys={!rest.covered} mac={rest.mac} onFix={onFix} skip={skip} />
     );
   if ("sessionId" in item) return <OpenAskBody item={item} skip={skip} {...rest} />;
-  if ("cloud" in item) return <CloudAskView ask={item.cloud} onOpen={() => goTo(item)} skip={skip} />;
+  if ("cloud" in item)
+    return (
+      <Suspense fallback={null}>
+        <CloudAskView ask={item.cloud} onOpen={() => goTo(item)} skip={skip} />
+      </Suspense>
+    );
   const said = { way: wayOf(item).label, onOpen: () => goTo(item), skip };
   if ("mention" in item) {
     const { title, comment } = item.mention;
