@@ -1557,7 +1557,7 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - **WH6.** Your work, discussions and builds move into it, and the hand checks go
   ([#1495](https://github.com/snuffish-labs/moonvane/issues/1495)).
 
-- **FB1.** The window brings the focus back when what had it goes away
+- ✓ **FB1.** The window brings the focus back when what had it goes away
   ([#1496](https://github.com/snuffish-labs/moonvane/issues/1496)).
 
 - **FB2.** The pull requests' and the review's own repairs go
