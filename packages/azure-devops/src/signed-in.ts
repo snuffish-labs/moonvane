@@ -3,11 +3,18 @@
 // asked for, so what it brings lands where nobody looks.
 
 import type { CriteriaCheck } from "./criteria.js";
+import type { GroupedPull } from "./inbox.js";
 import type { KnownToItems, WorkItemDetails, WorkItemKey } from "./item.js";
 import type { Summary } from "./item-words.js";
 import type { KnownItem } from "./known-items.js";
 import type { TypeStates } from "./moves.js";
+import type { Inbox, NewComment } from "./protocol.js";
+import type { ViewedFile } from "./viewed.js";
 import type { WorkCopy } from "./work-copy.js";
+
+/** The inbox with its pull requests before each gets its first read's state. */
+export type Held =
+  Exclude<Inbox, { state: "synced" }> | (Omit<Extract<Inbox, { state: "synced" }>, "pulls"> & { pulls: GroupedPull[] });
 
 /** What an opened item is kept by. */
 export const itemAt = ({ organization, id }: WorkItemKey) => `${organization}/${id}`;
@@ -31,6 +38,14 @@ export class SignedIn {
   readonly summaries = new Map<string, { of: string; summary: Summary }>();
   /** What Claude is asked about their items now, by what each was asked. */
   private readonly asking = new Map<string, Promise<unknown>>();
+  /** What Claude said of their pull requests, by what it was asked. */
+  private readonly answers = new Map<string, Promise<unknown>>();
+  /** New reviewer comments on their own pull requests (plan M6, YP8), as of the last sync; Needs you lists them. */
+  fresh: NewComment[] = [];
+  /** The threads to work through on each of their own pull requests, by `commentsKey`, as of the last sync's read. */
+  workThrough: ReadonlyMap<string, number> = new Map();
+  /** The files to read in a pull request at a head, by `viewedKey`, as its last whole diff had them. */
+  readonly toRead = new Map<string, { head: string | null; files: ViewedFile[] }>();
   /** The items they may only read, by `itemAt`, and the organizations, since Azure DevOps refused a change. */
   readonly readOnly = new Set<string>();
   /** What each teammate is assigned a task by, of those the window was last given. */
@@ -48,7 +63,10 @@ export class SignedIn {
   private dropped = false;
 
   /** `id` is their account's; null until Azure DevOps has said whose the sign-in is. */
-  constructor(public id: string | null) {}
+  constructor(
+    public id: string | null,
+    public inbox: Held,
+  ) {}
 
   /** Whether someone else is signed in by now, or they are anew. */
   get isOver(): boolean {
@@ -80,6 +98,17 @@ export class SignedIn {
     if (running !== undefined) return running;
     const answer = ask().finally(() => this.asking.delete(at));
     this.asking.set(at, answer);
+    return answer;
+  }
+
+  /** The same, but the answer stays for who asks later, as each costs a read of code. One that failed is asked again. */
+  askForGood<T>(what: readonly unknown[], ask: () => Promise<T>): Promise<T> {
+    const at = JSON.stringify(what);
+    const known = this.answers.get(at) as Promise<T> | undefined;
+    if (known !== undefined) return known;
+    const answer = ask();
+    this.answers.set(at, answer);
+    answer.catch(() => this.answers.delete(at));
     return answer;
   }
 

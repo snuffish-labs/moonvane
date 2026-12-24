@@ -1551,7 +1551,7 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **WH4.** What was read for one person is one object, first with the opened work items
   ([#1493](https://github.com/snuffish-labs/moonvane/issues/1493)).
 
-- **WH5.** Your pull requests move into it
+- ✓ **WH5.** Your pull requests move into it
   ([#1494](https://github.com/snuffish-labs/moonvane/issues/1494)).
 
 - **WH6.** Your work, discussions and builds move into it, and the hand checks go
