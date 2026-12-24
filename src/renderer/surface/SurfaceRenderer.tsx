@@ -495,8 +495,8 @@ export function SurfaceRenderer({
         state.togglePick(choice.id, false);
         return;
       }
-      // Enter on a button or link is that control's own.
-      const onControl = e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement;
+      // Enter on a button or link is that control's own, and so it is on a button in a drawing.
+      const onControl = e.target instanceof Element && e.target.closest("button, a, [role='button']") !== null;
       if (e.key === "Enter" && summary.recommended && !onControl) {
         e.preventDefault();
         acceptRecommended();

@@ -182,11 +182,6 @@ function Items(props: At & { sprint: Sprint; items: SprintItem[]; outlook: Outlo
   const setPicked = (to: string) => onPlace(() => ({ picked: to }));
   const list = useRef<HTMLDivElement>(null);
   const { lead, note, groups, folded: done, still } = outlook;
-  // Show everyone's took itself away as it brought these rows.
-  useEffect(() => {
-    if (document.activeElement === document.body)
-      list.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
-  }, []);
   // Once its sheet is gone the item has the focus again; until then nothing under it takes it.
   const split = useRef(false);
   useEffect(() => {

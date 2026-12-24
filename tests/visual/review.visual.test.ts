@@ -259,8 +259,12 @@ describe.each([
     await wrap.click();
     // Every kind of thing under a line: Jonas's thread, Claude's suggestion and a comment being written.
     await commentOn(wide, 16);
+    // Playwright scrolls between tries when a click doesn't land at once, as on a busy machine: back to the file's top.
+    await page.locator(".kd-review-diffs").evaluate((el) => {
+      el.scrollTop = 0;
+    });
     const inside = { diffsScroll: false, linesScroll: true, numbersAt: 1, rowWidths: 1, framed: 7, cut: [] };
-    expect(await layout(page)).toEqual(inside);
+    await expect.poll(() => layout(page)).toEqual(inside);
     await page.screenshot({ path: resolve(shots, `review-unwrapped-${mode}.png`) });
 
     // The cursor going to its line's end takes the lines with it.
@@ -495,6 +499,42 @@ describe.each([
   }, 60_000);
 });
 
+it("labels no button for the hints that is behind a file's header or the declarations under it", async () => {
+  const page = await openReview("dark", []);
+  const article = page.getByRole("article", { name: WIDE });
+  await page.locator(".kd-review-diffs").evaluate((el) => el.scrollBy(0, 40));
+  await article.locator(".kd-review-sticky-scroll").waitFor();
+  // A gap's button with its top `under` pixels over the declarations' lower edge: where it is labelled, down from there.
+  const labelled = async (under: number) => {
+    const height = await article.evaluate((file, y) => {
+      const gap = file.querySelectorAll(".kd-review-gap")[1]?.getBoundingClientRect();
+      const line = file.querySelector(".kd-review-sticky-scroll")?.getBoundingClientRect();
+      if (!gap || !line) throw new Error("The gap or the line isn't there");
+      file.closest(".kd-review-diffs")?.scrollBy(0, gap.top - (line.bottom - y));
+      return gap.height;
+    }, under);
+    await page.keyboard.press("f");
+    await page.locator(".kd-hint").first().waitFor();
+    const places = await article.evaluate((file) => {
+      const gap = file.querySelectorAll(".kd-review-gap")[1]?.getBoundingClientRect();
+      const end = file.querySelector(".kd-review-sticky-scroll")?.getBoundingClientRect().bottom ?? 0;
+      return [...document.querySelectorAll<HTMLElement>(".kd-hint")]
+        .map((label) => ({ x: Number.parseFloat(label.style.left), y: Number.parseFloat(label.style.top) }))
+        .filter(({ x, y }) => gap && Math.abs(x - gap.left) < 1 && y >= gap.top - 1 && y < gap.bottom)
+        .map(({ y }) => Math.round(y - end));
+    });
+    await page.keyboard.press("Escape");
+    return { height, places };
+  };
+  const { height, places } = await labelled(0);
+  expect(places).toEqual([0]);
+  expect((await labelled(height / 2)).places).toEqual([0]);
+  // Behind the declarations, and higher, behind the header.
+  expect((await labelled(height)).places).toEqual([]);
+  expect((await labelled(height * 2)).places).toEqual([]);
+  await page.close();
+}, 60_000);
+
 describe.each([
   ["mocha", "dark"],
   ["latte", "light"],
@@ -695,7 +735,8 @@ describe.each([
     await page.waitForTimeout(300);
     expect(await inSight()).toBe(true);
     expect(await scrolled()).toBe(before);
-    expect(await focused()).toBe("Definition of step30");
+    expect(await focused()).toBe("Lines of src/steps/long.ts");
+    expect(await cursorPlace(page)).toBe("Ln 9000, Col 1");
     await page.screenshot({ path: resolve(shots, `review-peek-whole-${mode}.png`) });
     await page.keyboard.press("Escape");
     await peek.waitFor({ state: "detached" });

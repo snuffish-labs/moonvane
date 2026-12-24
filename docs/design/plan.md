@@ -1339,6 +1339,24 @@ side.
 - ✓ **RZ4.** History, the pull request list and DevOps
   ([#1287](https://github.com/snuffish-labs/moonvane/issues/1287)).
 
+## SR · The sidebar's rail
+
+The sidebar folds to its rail at any window width, and the rail is something to work from: each session has a word of
+its name under its ring. Snuffish asked for it on 2026-12-24 and picked the drawing with words the same day; tracking issue
+[#1431](https://github.com/snuffish-labs/moonvane/issues/1431).
+
+- ✓ **SR1.** Fold the sidebar to the rail and back by its edge, a button, ⇧⌘B and ⌘K, and remember it
+  ([#1432](https://github.com/snuffish-labs/moonvane/issues/1432)).
+
+- ✓ **SR2.** The session's name stays in the title bar of a narrow window
+  ([#1433](https://github.com/snuffish-labs/moonvane/issues/1433)).
+
+- ✓ **SR3.** A word for each session on the rail, and the Needs you count
+  ([#1434](https://github.com/snuffish-labs/moonvane/issues/1434)).
+
+- ✓ **SR4.** The name, status, folder and key of what you point at or focus on the rail
+  ([#1435](https://github.com/snuffish-labs/moonvane/issues/1435)).
+
 ## PN · New plans
 
 [Run as phases](../guide/run-a-plan-as-phases.md) needs a plan file someone already wrote. These steps go from a goal
@@ -1400,7 +1418,7 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 - ✓ **DX7.** Other uses of the name at the cursor
   ([#1361](https://github.com/snuffish-labs/moonvane/issues/1361)).
 
-- **DX8.** The cursor in the split view and in whole files
+- ✓ **DX8.** The cursor in the split view and in whole files
   ([#1362](https://github.com/snuffish-labs/moonvane/issues/1362)).
 
 ## FT · One file tree for reviews
@@ -1423,22 +1441,22 @@ FT1, three lanes: FT2 and FT4 (how it looks), FT3, FT5, FT7 and FT8 (how it move
 - ✓ **FT3.** The file in view is marked and followed, board `FT-session`
   ([#1393](https://github.com/snuffish-labs/moonvane/issues/1393)).
 
-- **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
+- ✓ **FT4.** What a folder and a chapter hold, and their rings, boards `FT-folded` and `FT-suggested`
   ([#1394](https://github.com/snuffish-labs/moonvane/issues/1394)).
 
-- **FT5.** The arrow keys, board `FT-folded`
+- ✓ **FT5.** The arrow keys, board `FT-folded`
   ([#1395](https://github.com/snuffish-labs/moonvane/issues/1395)).
 
 - ✓ **FT6.** A filter by name in both reviews, boards `FT-filter` and `FT-no-match`
   ([#1396](https://github.com/snuffish-labs/moonvane/issues/1396)).
 
-- **FT7.** The line that names the folders scrolled away, board `FT-scrolled`
+- ✓ **FT7.** The line that names the folders scrolled away, board `FT-scrolled`
   ([#1397](https://github.com/snuffish-labs/moonvane/issues/1397)).
 
-- **FT8.** A thousand files as quick as fifty
+- ✓ **FT8.** A thousand files as quick as fifty
   ([#1398](https://github.com/snuffish-labs/moonvane/issues/1398)).
 
-- **FT9.** The Chapters lens is retired, and a chapter's story and checks stand in the context rail, board `FT-suggested`
+- ✓ **FT9.** The Chapters lens is retired, and a chapter's story and checks stand in the context rail, board `FT-suggested`
   ([#1399](https://github.com/snuffish-labs/moonvane/issues/1399)).
 
 ## CO · Coordinator
@@ -1507,11 +1525,127 @@ apart, keep those that need you at the top and pin the ones you always want. Tra
 - ✓ **WL1.** A session that comes back with a conversation is named after it at once, not after its folder until the
   next turn ([#1426](https://github.com/snuffish-labs/moonvane/issues/1426)).
 
-- **WL2.** Sort by recent activity, from the list's heading
+- ✓ **WL2.** Sort by recent activity, from the list's heading
   ([#1427](https://github.com/snuffish-labs/moonvane/issues/1427)).
 
-- **WL3.** Workspaces that need you at the top, and pins
+- ✓ **WL3.** Workspaces that need you at the top, and pins
   ([#1428](https://github.com/snuffish-labs/moonvane/issues/1428)).
+
+## AR · After the architecture review
+
+A review on 2026-12-24 of what was built since 2026-12-20 looked for what parallel lanes did twice or left half-joined.
+Five parts are put right here: who Azure DevOps is read as (WH), a lost focus (FB), the diffs both reviews share (DF),
+what waits on you (NL) and what the window shows (RO). The choices, the lanes and what was left out are in the tracking
+issue, [#1489](https://github.com/snuffish-labs/moonvane/issues/1489). WH and FB can start at once, DF after FB, NL
+once the coordinator's open PRs are on `main`, and RO after NL.
+
+- ✓ **WH1.** A review goes out only as the person whose pull requests are shown
+  ([#1490](https://github.com/snuffish-labs/moonvane/issues/1490)).
+
+- ✓ **WH2.** Every read of code by Claude keeps the same rules
+  ([#1491](https://github.com/snuffish-labs/moonvane/issues/1491)).
+
+- ✓ **WH3.** Comments you just saw don't come back as new
+  ([#1492](https://github.com/snuffish-labs/moonvane/issues/1492)).
+
+- **WH4.** What was read for one person is one object, first with the opened work items
+  ([#1493](https://github.com/snuffish-labs/moonvane/issues/1493)).
+
+- **WH5.** Your pull requests move into it
+  ([#1494](https://github.com/snuffish-labs/moonvane/issues/1494)).
+
+- **WH6.** Your work, discussions and builds move into it, and the hand checks go
+  ([#1495](https://github.com/snuffish-labs/moonvane/issues/1495)).
+
+- ✓ **FB1.** The window brings the focus back when what had it goes away
+  ([#1496](https://github.com/snuffish-labs/moonvane/issues/1496)).
+
+- **FB2.** The pull requests' and the review's own repairs go
+  ([#1497](https://github.com/snuffish-labs/moonvane/issues/1497)).
+
+- **DF1.** The file viewer gets a file of its own
+  ([#1498](https://github.com/snuffish-labs/moonvane/issues/1498)).
+
+- **DF2.** A review's file is found in one place
+  ([#1499](https://github.com/snuffish-labs/moonvane/issues/1499)).
+
+- **DF3.** Both reviews draw their diffs with one pane
+  ([#1500](https://github.com/snuffish-labs/moonvane/issues/1500)).
+
+- **DF4.** A session's review keeps its drafts and viewed files as a pull request's does
+  ([#1501](https://github.com/snuffish-labs/moonvane/issues/1501)).
+
+- **NL1.** The screen cards nothing sends any more go
+  ([#1502](https://github.com/snuffish-labs/moonvane/issues/1502)).
+
+- **NL2.** Main keeps mentions and failed builds in the one list
+  ([#1504](https://github.com/snuffish-labs/moonvane/issues/1504)).
+
+- **NL3.** Pushes and comments count, open and step like everything else that waits, board *Answer from the queue*
+  ([#1505](https://github.com/snuffish-labs/moonvane/issues/1505)).
+
+- **NL4.** The window, the answer panel and the menu bar read the one list
+  ([#1506](https://github.com/snuffish-labs/moonvane/issues/1506)).
+
+- **NL5.** The quiet rows join it, marked as not counted
+  ([#1507](https://github.com/snuffish-labs/moonvane/issues/1507)).
+
+- **RO1.** The session views are drawn in the window's own tree
+  ([#1508](https://github.com/snuffish-labs/moonvane/issues/1508)).
+
+- **RO2.** They get what they can ask the window to do in one go
+  ([#1509](https://github.com/snuffish-labs/moonvane/issues/1509)).
+
+- **RO3.** DevOps, Pull requests and History take their place from one module
+  ([#1510](https://github.com/snuffish-labs/moonvane/issues/1510)).
+
+- **RO4.** Sessions, their reviews and where the focus lands join it
+  ([#1511](https://github.com/snuffish-labs/moonvane/issues/1511)).
+
+- **RO5.** Needs you, notifications, ⌘J and ⌘K go through it
+  ([#1512](https://github.com/snuffish-labs/moonvane/issues/1512)).
+
+## DR · Drawings Claude makes
+
+A surface gets a free picture: an illustration, a custom diagram, an animation. Claude writes a checked part of SVG and
+MoonVane draws it ([decision 0094](../decisions/0094-drawings-are-checked-svg.md)). Direction 1 of
+[*Free drawing in MoonVane*](https://claude.ai/artifact/WqsfMDtpqKmrmuu5kgrZZF), picked by Snuffish on 2026-12-24;
+tracking issue [#1477](https://github.com/snuffish-labs/moonvane/issues/1477). One lane, in order.
+
+- ✓ **DR1.** A still drawing: the checker, the renderer and the tile, board `DR-still`
+  ([#1478](https://github.com/snuffish-labs/moonvane/issues/1478)).
+
+- ✓ **DR2.** Drawings that move, follow the surface's state and can be pressed, boards `DR-moves` and `DR-pressed`
+  ([#1479](https://github.com/snuffish-labs/moonvane/issues/1479)).
+
+- ✓ **DR3.** Teach Claude to draw, and check it with real sessions
+  ([#1480](https://github.com/snuffish-labs/moonvane/issues/1480)).
+
+## SB · Drawings with code
+
+A drawing that computes: Claude's HTML, SVG and script in a frame of its own, with no network and no way to MoonVane.
+Direction 2 of the same page, picked the same day as the phase after DR; tracking issue
+[#1481](https://github.com/snuffish-labs/moonvane/issues/1481). It reopens part of
+[decision 0033](../decisions/0033-agui-dsl-surfaces.md); [decision 0095](../decisions/0095-drawings-with-code-run-sealed.md)
+says how far. In order, after DR3.
+
+- ✓ **SB1.** Decide on drawings with code
+  ([#1482](https://github.com/snuffish-labs/moonvane/issues/1482)).
+
+- **SB2.** Give the window no network
+  ([#1483](https://github.com/snuffish-labs/moonvane/issues/1483)).
+
+- **SB3.** Draw Claude's page in a frame of its own, behind a setting that is off
+  ([#1484](https://github.com/snuffish-labs/moonvane/issues/1484)).
+
+- **SB4.** Run the break-out suite in CI
+  ([#1485](https://github.com/snuffish-labs/moonvane/issues/1485)).
+
+- **SB5.** Keep focus with the user, and end a drawing that runs away
+  ([#1486](https://github.com/snuffish-labs/moonvane/issues/1486)).
+
+- **SB6.** Let a drawing with code talk back, and teach Claude to use it
+  ([#1487](https://github.com/snuffish-labs/moonvane/issues/1487)).
 
 ## Docs
 

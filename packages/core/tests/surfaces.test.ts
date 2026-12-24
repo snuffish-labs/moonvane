@@ -605,7 +605,7 @@ describe("SurfaceController & SurfaceFeature", () => {
     const { parseAndValidateSurface, parsePatch } = await import("@moonvane/dsl");
     const { SURFACE_PROMPT_EXAMPLES } = await import("../src/surfaces/prompt.js");
 
-    for (const key of ["answer", "decision", "dashboard", "mockup"] as const) {
+    for (const key of ["answer", "decision", "dashboard", "drawing", "mockup"] as const) {
       const res = parseAndValidateSurface(SURFACE_PROMPT_EXAMPLES[key]);
       expect(res.diagnostics, `example ${key}`).toEqual([]);
       expect(res.surface, `example ${key}`).not.toBeNull();

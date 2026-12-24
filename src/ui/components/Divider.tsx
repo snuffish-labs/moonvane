@@ -9,6 +9,8 @@ interface DividerProps {
   value: number;
   min: number;
   max: number;
+  /** A size under `min` it goes to once it is dragged more than halfway there, or moved on from `min` with an arrow key. */
+  snap?: number;
   /** How far an arrow key moves it, in `value`'s unit. */
   step: number;
   /** The side the panel it sizes is on: `before` is left or above, `after` is right or below. */
@@ -26,16 +28,35 @@ interface DividerProps {
 
 /** The divider beside anything you can resize (DESIGN.md › Workspace panes): dragged, moved with the arrow keys, or reset with a double-click. */
 export function Divider(props: DividerProps) {
-  const { what, dir, value, min, max, step, side = "before", unit, onResize, onReset, className, style } = props;
+  const {
+    what,
+    dir,
+    value,
+    min,
+    max,
+    snap = min,
+    step,
+    side = "before",
+    unit,
+    onResize,
+    onReset,
+    className,
+    style,
+  } = props;
   const grows = side === "before" ? 1 : -1;
-  const kept = (v: number) => Math.max(min, Math.min(max, v));
+  const kept = (v: number) => (v < (snap + min) / 2 ? snap : Math.max(min, Math.min(max, v)));
+  // A step is shorter than the way between `snap` and `min`, so a key goes all of it.
+  const stepped = (by: number) => {
+    if (value < min) return by > 0 ? min : snap;
+    return value === min && by < 0 ? snap : Math.max(min, Math.min(max, value + by));
+  };
   // Where the drag took hold, and where it last drew the panel: null until it moves, so a click changes nothing.
   const drag = useRef<{ from: number; value: number; last: number | null } | null>(null);
   const key = (e: KeyboardEvent) => {
     const [back, on] = dir === "row" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
     if (e.key !== back && e.key !== on) return;
     e.preventDefault();
-    onResize(kept(value + (e.key === on ? step : -step) * grows), true);
+    onResize(stepped((e.key === on ? step : -step) * grows), true);
   };
   // Also a drag the browser cancels (no pointerup) ends where it was last drawn.
   const end = () => {
@@ -53,7 +74,7 @@ export function Divider(props: DividerProps) {
       aria-orientation={dir === "row" ? "vertical" : "horizontal"}
       aria-label={`Resize ${what}. Arrow keys move it, a double-click resets it.`}
       aria-valuenow={Math.round(value)}
-      aria-valuemin={Math.round(min)}
+      aria-valuemin={Math.round(snap)}
       aria-valuemax={Math.round(max)}
       style={style}
       onKeyDown={key}

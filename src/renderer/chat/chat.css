@@ -261,6 +261,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* Each line a row of its own, for the band where the cursor is. */
+.kd-preview-src > [data-no] {
+  display: block;
+}
 .kd-preview .kd-preview-front {
   margin-bottom: var(--space-3);
   padding: var(--space-2) var(--space-3);

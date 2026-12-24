@@ -155,6 +155,9 @@ CI builds the component gallery (`npm run gallery`) and runs `npm run test:visua
 - **The review's layout.** At 1440×900, a teammate's pull request with a line too long for its file
   (`tests/visual/review.visual.test.ts`): with Wrap off it scrolls inside the file and nothing else moves, in Mocha
   and Latte, and axe over it. The overview ruler's marks stay inside it, and a press or a drag on it scrolls.
+- **A review's file list.** At 1440×900, the file tree beside its boards, its keys and its mark
+  (`tests/visual/compare-file-tree.visual.test.ts`). A list ten times as tall as its box draws fewer than 100 rows
+  wherever it is scrolled, and no frame shows a gap. The check counts rows, since times differ from machine to machine.
 - **Labels on one line.** In every view the main window, Settings and Compare shoot, `brokenLabels`
   (`tests/visual/labels.ts`) fails on a tab, button or key chip whose label takes a second line or spills out. It sees
   only what is drawn, so give the example data every tab a view can have. The palette has a test of its own, in a wide
@@ -219,9 +222,13 @@ Last, it starts the isolated packaged app itself with an empty profile (`--user-
 prints its output, `main.log` and, on macOS, the newest crash report, whose stack says where it died
 ([issue 566](https://github.com/snuffish-labs/moonvane/issues/566)).
 
-Its macOS job sometimes ends as cancelled after about 15 minutes with no step run, and the annotation "The job was not
-acquired by Runner of type hosted even after multiple attempts": GitHub had no macOS arm64 runner free. Nothing in the
-job causes it; re-run the failed job.
+GitHub often has no macOS arm64 runner free. It then gives the job up after about 15 minutes, before its first step,
+with "The job was not acquired by Runner of type hosted even after multiple attempts". Nothing in the change causes it,
+so `macos-first` and `macos-second`, which is a second try, can't fail the run themselves. The `macos` job after them
+decides: it fails when one of them started and didn't finish, and only warns when neither got a runner. The change is
+then not packaged for macOS until the next push to `main`, or until you run the workflow by hand.
+
+The steps both systems share are in `.github/actions/package-app/action.yml`.
 
 ## Make the pictures again
 
