@@ -573,7 +573,8 @@ describe.each(["mocha", "latte"] as const)("the DevOps boards beside the build i
     await page.close();
   };
 
-  it.each(BOARDS.map((b) => ({ as: b.board, ...b })))(
+  // Side by side, as in compare.visual.test.ts: each board has its own page.
+  it.concurrent.each(BOARDS.map((b) => ({ as: b.board, ...b })))(
     "writes $as beside its board",
     async ({ board, as, data, open }) => {
       const errors: string[] = [];
@@ -589,7 +590,7 @@ describe.each(["mocha", "latte"] as const)("the DevOps boards beside the build i
     60_000,
   );
 
-  it.each(CONNECT)(
+  it.concurrent.each(CONNECT)(
     "writes $board beside its board",
     async ({ board, account, follows, ready }) => {
       const errors: string[] = [];

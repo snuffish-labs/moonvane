@@ -2431,7 +2431,8 @@ describe.each([
   ["mocha", "dark"],
   ["latte", "light"],
 ] as const)("the boards beside the build in %s", (mode, colorScheme) => {
-  it.each(BOARDS)(
+  // Side by side: each board has its own page, and one at a time they take over 6 minutes.
+  it.concurrent.each(BOARDS)(
     "writes $board beside its board",
     async ({ board, keys, open, data }) => {
       const page = await browser.newPage({
