@@ -139,6 +139,9 @@ export const REPORT_TOOL = "mcp__kladler-phase__report";
 /** The tool a coordinator's session reads the coordinator's notes with. */
 export const READ_NOTES_TOOL = "mcp__kladler-phase__read_notes";
 
+/** How the list of notes starts that a session is given before its brief. It is never what a session is about. */
+export const NOTES_LEAD = "Notes the coordinator keeps on this repository, from what earlier sessions reported.";
+
 /** The tool Claude says with that the session's work is finished. */
 export const WORK_DONE_TOOL = "mcp__kladler-phase__work_done";
 

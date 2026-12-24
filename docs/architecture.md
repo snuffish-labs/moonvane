@@ -258,8 +258,11 @@ don't cross.
   own folder.
 
 - `Sessions` asks `beforeBrief` for the list of subjects each time it is about to say a brief, and posts it before that as
-  a `context` message with a `SaidBy`. Claude Code sends a `result` of its own for such a message, which `Agent` takes for
-  no turn's end.
+  a `context` message with a `SaidBy`. Claude Code answers such a message with an `init` and a `result` of its own. `Agent`
+  ends no turn on that result, and holds the session's id back until the brief's turn, since main drops the brief once
+  it hears the id. That text starts with `NOTES_LEAD`, by which `history.ts` never names a session after it.
+
+- A file that can't be read is in `unread`, which `read_notes` and that list of subjects name.
 
 **Taking back a message.** `Coordinators.takeBack` runs only for the window's `coordinator:take-back`. `CoordinateCall` has
 no such call, so no coordinator reaches it. It ends the decision's word and writes that you took it back (`back`)

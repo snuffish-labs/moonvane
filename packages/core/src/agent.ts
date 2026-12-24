@@ -268,6 +268,8 @@ export class Agent {
   private steered: string[] = [];
   /** The ids of appended messages that no result has said Claude Code has. */
   private appended: string[] = [];
+  /** The session id Claude Code gave for appended messages alone, while a turn waits: it has nothing of the turn yet. */
+  private early: string | null = null;
   /** How often Claude Code sent its newest request again. */
   private retries = 0;
   /** Turns translate one after another so their chunks never interleave. */
@@ -411,7 +413,7 @@ export class Agent {
         return false;
       }
       this.sessionId = msg.session_id;
-      this.events.onSessionId(msg.session_id);
+      this.nameSession(msg.session_id, this.appended.length > 0 && this.turns.length > 0);
     }
     if (msg.type === "system" && msg.subtype === "api_retry") this.retries = msg.attempt;
     // An answer comes in: that request went through.
@@ -423,10 +425,26 @@ export class Agent {
     return true;
   }
 
-  /** Whether a result is only for messages that ask for no answer: Claude Code sends them one too, and no turn ends. */
+  /** Whoever hears the id takes it that the conversation holds what was sent, such as a session's brief. */
+  private nameSession(id: string, early: boolean): void {
+    this.early = early ? id : null;
+    if (!early) this.events.onSessionId(id);
+  }
+
+  /** A message of the turn itself: Claude Code has what was sent. */
+  private hasTurn(msg: SDKMessage): void {
+    if (this.early !== null && ["assistant", "stream_event", "result"].includes(msg.type))
+      this.nameSession(this.early, false);
+  }
+
+  /**
+   * Whether a result is only for messages that ask for no answer: Claude Code sends them one too, and no turn ends. One
+   * that a turn of Claude's own took in is in that turn's result, which counts what the turn did.
+   */
   private endsNoTurn(msg: SDKMessage): boolean {
-    const read = msg.type === "result" ? (msg.user_message_uuids ?? []) : [];
-    const only = read.length > 0 && read.every((id) => this.appended.includes(id));
+    if (msg.type !== "result") return false;
+    const read = msg.user_message_uuids ?? [];
+    const only = msg.num_turns === 0 && read.length > 0 && read.every((id) => this.appended.includes(id));
     this.appended = this.appended.filter((id) => !read.includes(id));
     return only;
   }
@@ -439,6 +457,7 @@ export class Agent {
     const opens = (msg.type === "assistant" || msg.type === "stream_event") && !isSubagentMessage(msg);
     const head = this.turns[0] ?? (opens ? this.openTurn() : undefined);
     if (!head) return;
+    this.hasTurn(msg);
     if (msg.type !== "result") {
       head.chan.push(toAgentSdk(msg));
       return;

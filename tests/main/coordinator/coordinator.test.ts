@@ -553,6 +553,9 @@ describe("a coordinator's notes", () => {
     expect(await s.read(s.own)).toMatchObject({
       value: { subjects: [{ subject: "Reports" }], unread: [expect.stringContaining("old.md")] },
     });
+    expect(await s.read(s.own, "Old")).toMatchObject({
+      error: expect.stringMatching(/^There are no notes on “Old”\. .* These files can't be read: .*old\.md/),
+    });
   });
 });
 

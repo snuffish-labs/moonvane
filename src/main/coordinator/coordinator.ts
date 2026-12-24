@@ -480,12 +480,15 @@ export class Coordinators {
         subjects: subjects.map(({ name, notes }) => ({ subject: name, notes: notes.length })),
         ...(unread.length > 0 ? { unread } : {}),
       };
-    const wanted = subject.trim().toLowerCase();
+    const wanted = subject.normalize("NFC").trim().toLowerCase();
     const found = subjects.find((s) => s.name.toLowerCase() === wanted);
     if (!found) {
       const names = subjects.map((s) => s.name).join(", ");
       throw new Error(
-        `There are no notes on “${subject}”. ${names ? `The subjects are: ${names}.` : "There are none yet."}`,
+        [
+          `There are no notes on “${subject}”. ${names ? `The subjects are: ${names}.` : "There are none yet."}`,
+          ...(unread.length > 0 ? [`These files can't be read: ${unread.join("; ")}.`] : []),
+        ].join(" "),
       );
     }
     return { subject: found.name, notes: found.notes.map(({ text, from, at }) => ({ note: text, session: from, at })) };
