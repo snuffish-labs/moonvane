@@ -3,6 +3,7 @@ import { Button } from "../ui/components/Button.js";
 import { EmptyPicture } from "../ui/components/EmptyState.js";
 import { bridge } from "./bridge.js";
 import { errorText } from "./error-text.js";
+import { forgetFailedLoads } from "./lazy-view.js";
 
 interface Props {
   /** What it holds, as its title and the log name it: "History". */
@@ -50,6 +51,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   private readonly again = (): void => {
+    forgetFailedLoads();
     this.props.onFailed?.(false);
     this.setState({ failed: null });
   };

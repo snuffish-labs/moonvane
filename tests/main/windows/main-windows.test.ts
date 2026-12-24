@@ -342,6 +342,7 @@ function createHarness(
   let registerShortcutReturns = true;
 
   const onError = vi.fn();
+  const onWindowLost = vi.fn();
   const focusApp = vi.fn();
   const quitFromTray = vi.fn();
   const setInDock = vi.fn();
@@ -380,6 +381,7 @@ function createHarness(
     systemJumpEnabled: () => systemJump,
     log,
     onError,
+    onWindowLost,
     focusApp,
     openExternal,
     writeClipboard,
@@ -464,6 +466,7 @@ function createHarness(
     getAppMenu: () => appMenu,
     getAppProtocolHandler: () => appProtocolHandler,
     onError,
+    onWindowLost,
     focusApp,
     openExternal,
     writeClipboard,
@@ -691,6 +694,7 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
       systemJumpEnabled: () => false,
       log: closing.log,
       onError: closing.onError,
+      onWindowLost: vi.fn(),
       focusApp: vi.fn(),
       openExternal: vi.fn(async () => {}),
       writeClipboard: vi.fn(),
@@ -718,6 +722,44 @@ describe("main window creation, show/hide/close, jumpTo, and load errors", () =>
     await Promise.resolve();
     await Promise.resolve();
     expect(closing.onError).not.toHaveBeenCalled();
+  });
+
+  it("draws a page that ended again and says so, but not one that ends again right away", () => {
+    vi.useFakeTimers();
+    try {
+      const h = createHarness();
+      const w = h.windows.createWindow(PAGE_URL);
+      h.windows.pageEnded(PAGE_URL, "a1b2c3");
+      expect(w.loadedUrls).toEqual([PAGE_URL, PAGE_URL]);
+      expect(h.onError).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining("drawn again"),
+        expect.stringContaining("a1b2c3"),
+      );
+
+      vi.advanceTimersByTime(5_000);
+      h.windows.pageEnded(PAGE_URL, "d4e5f6");
+      expect(w.loadedUrls).toHaveLength(2);
+      expect(h.onError).toHaveBeenCalledTimes(1);
+      expect(h.onWindowLost).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining("stopped again"),
+        expect.stringContaining("d4e5f6"),
+      );
+
+      vi.advanceTimersByTime(3_600_000);
+      h.windows.pageEnded(PAGE_URL, "a7b8c9");
+      expect(w.loadedUrls).toHaveLength(3);
+      expect(h.onWindowLost).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves a page that ended as it is while MoonVane quits", () => {
+    const h = createHarness({ quitting: true });
+    const w = h.windows.createWindow(PAGE_URL);
+    h.windows.pageEnded(PAGE_URL, "a1b2c3");
+    expect(w.loadedUrls).toEqual([PAGE_URL]);
+    expect(h.onError).not.toHaveBeenCalled();
   });
 });
 

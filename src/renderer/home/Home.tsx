@@ -3,7 +3,7 @@
 
 import type { ImageInput, PermissionMode, RecentFolder } from "@moonvane/core/protocol";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
-import { type KeyboardEvent, lazy, type RefObject, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { CloudRepository, CloudStart } from "../../main/cloud/cloud-start.js";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import type { SessionFolder } from "../../main/sessions/session-folder.js";
@@ -15,6 +15,7 @@ import type { ItemDraft } from "../devops/start/item-draft.js";
 import { messageWith } from "../devops/start/message.js";
 import { errorText } from "../error-text.js";
 import { modKey } from "../keys.js";
+import { lazyView } from "../lazy-view.js";
 import { bashCommand } from "../session/session-client.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import { MODELS, MODES } from "./choices.js";
@@ -35,11 +36,11 @@ const pressed = (
 ) => (e.altKey ? "" : `${e.shiftKey ? "⇧" : ""}${(mac ? e.metaKey : e.ctrlKey) ? "⌘" : ""}${e.key.toLowerCase()}`);
 
 // Only a session from a work item needs it.
-const ItemContext = lazy(async () => ({ default: (await import("../devops/start/ItemContext.js")).ItemContext }));
+const ItemContext = lazyView(async () => (await import("../devops/start/ItemContext.js")).ItemContext);
 // Only a message for claude.ai needs it.
-const CloudNote = lazy(async () => ({ default: (await import("./CloudNote.js")).CloudNote }));
+const CloudNote = lazyView(async () => (await import("./CloudNote.js")).CloudNote);
 // Only a folder in git needs it, and the window opens on home.
-const WorktreeNote = lazy(async () => ({ default: (await import("./WorktreeNote.js")).WorktreeNote }));
+const WorktreeNote = lazyView(async () => (await import("./WorktreeNote.js")).WorktreeNote);
 
 /** What is written and picked on home, kept by the window so it is still there after a look at another session. */
 export function useHomeDraft() {

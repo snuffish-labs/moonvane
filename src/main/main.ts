@@ -209,7 +209,9 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
 
 // A page that died can't say so itself. "clean-exit" is a window that closed.
 app.on("render-process-gone", (_e, contents, { reason, exitCode }) => {
-  if (reason !== "clean-exit") log.error(`the page of ${contents.getURL()} ended`, `${reason} (${exitCode})`);
+  if (reason === "clean-exit") return;
+  const id = log.error(`the page of ${contents.getURL()} ended`, `${reason} (${exitCode})`);
+  if (contents === win?.webContents) windows.pageEnded(PAGE_URL, id);
 });
 
 /** Push channels main sends to the window and panel; invoke/on channels live in src/main/sessions/main-sessions.ts and src/main/pulls/main-pulls.ts. */
@@ -747,6 +749,7 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   systemJumpEnabled: () => settingsStore.current.systemJump,
   log,
   onError: (title, detail) => reportError(title, detail),
+  onWindowLost: (title, detail) => dialog.showErrorBox(title, detail),
   focusApp: () => app.focus({ steal: true }),
   openExternal: (target) => shell.openExternal(target),
   writeClipboard: (text) => clipboard.writeText(text),

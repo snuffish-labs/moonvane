@@ -3,9 +3,10 @@
 
 import type { RateLimit, UsageInfo } from "@moonvane/core/protocol";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import type { DaySpend } from "../../main/sessions/spend.js";
 import { planReading } from "../../shared/plan-window.js";
+import { lazyView } from "../lazy-view.js";
 import { meterStatus, PLAN_WINDOWS, percent } from "./usage.js";
 
 /** One session's usage, named as its sidebar row is. */
@@ -18,7 +19,7 @@ export type WindowMeter = (typeof PLAN_WINDOWS)[number] & {
 };
 
 // Its use is what the foot shows; the rest loads as the popover first opens.
-const UsageDetails = lazy(async () => ({ default: (await import("./UsageDetails.js")).UsageDetails }));
+const UsageDetails = lazyView(async () => (await import("./UsageDetails.js")).UsageDetails);
 
 type UsageMetersProps = {
   sessions: readonly SessionUsage[];

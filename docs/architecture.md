@@ -1314,14 +1314,15 @@ writes them, so no two processes rotate one file. Each rotates before 1 MB and k
 ([decision 0005](decisions/0005-own-log-files.md)). An error the user sees is logged with its stack under a
 six-character id and shown in a dismissible inline banner under the title bar (`ErrorBannerQueue` in
 `src/main/app/error-banner.ts`, buffered until the window mounts); a native error box is used only for a fatal startup failure
-before a window can open. Help › Copy diagnostics puts the versions, the OS, each session's state and the end of
+before a window can open, and for a window that can't be drawn again. Help › Copy diagnostics puts the versions, the OS, each session's state and the end of
 `main.log` on the clipboard.
 
 **A view that can't be drawn.** An error that a component throws would have React take down the whole window. So each
 view stands in an `ErrorBoundary`: the pages beside the sidebar, each session, each review and the Plan pane. Another
 one round the whole window, Settings and the answer panel catches the rest. It says so in the view's place, with
 the error under *What went wrong*, and sends it to `main.log` (`view:failed`). **Show it again** draws the view anew. Main logs a page whose process ended
-by itself (`render-process-gone`).
+by itself (`render-process-gone`). It loads the main window's again and says so in a banner (`pageEnded` in
+`src/main/windows/main-windows.ts`); one that ends again within a minute stays as it is, and a dialog says so.
 
 **Feedback.** Help › Send feedback… (⇧⌘F) captures the main window and opens it in a full-window editor where the user
 marks it and writes what happened. Main checks the report, adds the version, commit and diagnostics, saves it under

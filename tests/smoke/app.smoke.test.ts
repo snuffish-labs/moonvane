@@ -1056,4 +1056,27 @@ describe("the built app, launched again", () => {
     await expect.poll(() => JSON.parse(readFileSync(file, "utf8")).trustedFolders).toEqual({});
     await settings.close();
   }, 30_000);
+
+  // Last: Playwright's own page doesn't come back from a crash, so nothing after this could use it.
+  it("draws the window again, with its sessions, when its page's process is killed", async () => {
+    const inWindow = (script: string) =>
+      app.evaluate(
+        ({ BrowserWindow }, js) =>
+          BrowserWindow.getAllWindows()
+            .find((w) => w.webContents.getURL() === "app://kladler/")
+            ?.webContents.executeJavaScript(js),
+        script,
+      );
+    await inWindow("window.before = true");
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((w) => w.webContents.getURL() === "app://kladler/")
+        ?.webContents.forcefullyCrashRenderer(),
+    );
+    await expect
+      .poll(() => inWindow("[!!window.before, document.body.innerText]").catch(() => null), { timeout: 30_000 })
+      .toEqual([false, expect.stringContaining("MoonVane's window stopped and was drawn again")]);
+    const list = "new Promise((r) => { const off = moonvane.sessions((l) => { off(); r(l); }); })";
+    expect(await inWindow(list)).toMatchObject([{ id: "1", state: "running", title: "Fix the login" }]);
+  }, 60_000);
 });

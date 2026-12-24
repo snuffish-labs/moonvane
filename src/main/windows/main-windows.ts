@@ -182,6 +182,8 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
   systemJumpEnabled: () => boolean;
   log: Log;
   onError: (title: string, detail: string) => void;
+  /** Says it outside the window, which can't show a banner. */
+  onWindowLost: (title: string, detail: string) => void;
   focusApp: () => void;
   openExternal: (target: string) => Promise<void>;
   writeClipboard: (text: string) => void;
@@ -424,6 +426,9 @@ export function appMenuTemplate(options: {
   ];
 }
 
+/** A page that ends within this of being drawn again isn't loaded once more. */
+const ENDS_AGAIN_MS = 60_000;
+
 /**
  * Owns MoonVane's main window, answer panel, Settings window, menu-bar status ring tray, `app://` page serving,
  * context menus, link/navigation guards, system jump shortcut, and application menu.
@@ -437,6 +442,8 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
   private trayMenu: MenuHandle | null = null;
   /** The main window was closed on macOS, so it is hidden until something opens it. */
   private closed = false;
+  /** When the main window's page was last drawn again after it ended by itself. */
+  private drawnAgainAt = Number.NEGATIVE_INFINITY;
 
   constructor(deps: MainWindowsDeps<Win, MenuHandle>) {
     this.deps = deps;
@@ -468,6 +475,28 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
       if (w.isDestroyed()) this.deps.log.error(context, err);
       else this.showFailure(title, context)(err);
     });
+  }
+
+  /**
+   * Draws the main window again after its page ended by itself. `id` is the log's. One that ends again soon after is
+   * left as it is, so a page that can't run isn't loaded over and over.
+   */
+  pageEnded(url: string, id: string): void {
+    const w = this.main;
+    if (!w || w.isDestroyed() || this.deps.isQuitting()) return;
+    if (Date.now() - this.drawnAgainAt < ENDS_AGAIN_MS) {
+      this.deps.onWindowLost(
+        "MoonVane's window stopped again",
+        withErrorId("Your sessions still run. Quit MoonVane and start it again to get the window back.", id),
+      );
+      return;
+    }
+    this.drawnAgainAt = Date.now();
+    this.loadWindow(w, url, "MoonVane's window didn't load", "loading the window's page again");
+    this.deps.onError(
+      "MoonVane's window stopped and was drawn again",
+      withErrorId("Your sessions went on. Text you hadn't sent may be gone.", id),
+    );
   }
 
   /** vc's built page, from `webDist`, with the policy vc's own server would send. */
