@@ -114,8 +114,11 @@ type Words = {
 /** `s`, or its first `n` characters with an ellipsis for the rest. */
 export const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-/** `s` as one short line, for a menu: a command of several lines reads as one. */
-const line = (s: string) => cut(s.replace(/\s+/g, " "), 60);
+/** `s` on one line: a command of several lines reads as one. */
+export const oneLine = (s: string) => s.replace(/\s+/g, " ");
+
+/** `s` as one short line, for a menu. */
+const line = (s: string) => cut(oneLine(s), 60);
 
 /** What each kind's words are made from. */
 type Subject = { [K in Ask["kind"]]: Extract<Ask, { kind: K }> } & {

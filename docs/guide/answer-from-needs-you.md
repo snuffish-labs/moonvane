@@ -116,5 +116,6 @@ What to do then is in [work through comments on your pull request](work-through-
 ## When the window is hidden
 
 A card, a mention, a failed build, a push or a comment that arrives while you are elsewhere still reaches you: the Dock badge counts them, the Dock bounces
-when the queue fills, and the menu-bar status ring shows that something waits. A click on its notification, or on its row in the menu-bar menu or the answer panel, opens it in Needs you. Settings › Needs you & alerts turns
+when the queue fills, and the menu-bar status ring shows that something waits. A click on its notification, or on its row in the menu-bar menu or the answer panel, opens it in Needs you. **Allow** and **Deny** are on a notification or in the menu-bar menu only when
+the whole command shows there; open a longer one to read it to its end. Settings › Needs you & alerts turns
 each of these on and off, and sets whether the bounce happens once or until you look.
