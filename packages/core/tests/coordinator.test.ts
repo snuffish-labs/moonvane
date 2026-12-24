@@ -13,7 +13,8 @@ const claudeBefore = process.env.MOONVANE_CLAUDE;
 afterEach(() => {
   if (claudeBefore === undefined) delete process.env.MOONVANE_CLAUDE;
   else process.env.MOONVANE_CLAUDE = claudeBefore;
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  // The fake Claude Code can still be writing what it heard as it ends, just after its host has.
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
 });
 
 /** A Claude Code CLI that makes each call it is sent as a message, on MoonVane's own server, and logs all it hears. */
