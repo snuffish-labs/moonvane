@@ -272,8 +272,8 @@ export class Words {
     this.#note(this.#kept, left.length === 0 ? others : { ...others, [repository]: left });
   }
 
-  /** What a coordinator of `repository` may decide without the user, for the window. */
-  rules(coordinator: string, repository: string): Rules {
+  /** What a coordinator of `folders`, each with its repository, may decide without the user, for the window. */
+  rules(coordinator: string, folders: readonly { folder: string; repository: string }[]): Rules {
     const { typed, words, decisions } = this.#of(coordinator);
     const all = Object.values(this.#kept).flatMap((kept) => kept.decisions);
     return {
@@ -288,18 +288,25 @@ export class Words {
           ...{ id, quote, saidAt, takenBack: ended !== null, ...(question === undefined ? {} : { answer: true }) },
           used: decisions.filter((d) => d.word === id).length,
         })),
-      standing: this.standing(repository).map(({ id, text }) => ({
-        ...{ id, text },
-        usedAt: all.flatMap((d) => (d.word === id ? [d.at] : [])).toSorted((a, b) => a - b),
-      })),
+      standing: folders.flatMap(({ folder, repository }) =>
+        this.standing(repository).map(({ id, text }) => ({
+          ...{ id, folder, text },
+          usedAt: all.flatMap((d) => (d.word === id ? [d.at] : [])).toSorted((a, b) => a - b),
+        })),
+      ),
     };
   }
 
   /**
-   * What a coordinator of `repository` may write to `session` under: its word `id`, or the repository's standing rule
-   * with that id. Throws why it may not.
+   * What a coordinator may write to `session`, which works in `repository`, under: its word `id`, or that repository's
+   * standing rule with that id. Throws why it may not, also for a rule of one of the `others` it works in.
    */
-  good(coordinator: string, repository: string, session: string, id: string): Allowed {
+  good(
+    coordinator: string,
+    { repository, others }: { repository: string; others: readonly string[] },
+    session: string,
+    id: string,
+  ): Allowed {
     const { words, decisions } = this.#of(coordinator);
     const rule = this.standing(repository).find((r) => r.id === id);
     if (rule) {
@@ -310,6 +317,10 @@ export class Words {
         );
       return { ...rule, rule: true };
     }
+    if (others.some((other) => this.standing(other).some((r) => r.id === id)))
+      throw new Error(
+        `The standing rule ${id} isn't for the repository that session works in, so it covers nothing there.`,
+      );
     const word = words.find((w) => w.id === id);
     if (!word)
       throw new Error(

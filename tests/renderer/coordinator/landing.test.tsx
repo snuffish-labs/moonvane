@@ -27,29 +27,32 @@ const session = (
 const works = (id: string, info: Partial<SessionInfo> = {}) =>
   session(id, info, { ring: "working", status: "Working" });
 
+const WEB = "/work/shop-web";
 /** An order of the sessions in `whys`, by id; each is on its branch. */
 const order = (whys: Record<string, Why | null>, more: Partial<Landing> = {}): Landing => ({
-  ...{ onto: "main", to: "/srv/shop-web.git", pulls: false, yours: false },
+  ...{ folder: WEB, onto: "main", to: "/srv/shop-web.git", pulls: false, yours: false },
   rows: Object.entries(whys).map(([id, why]) => ({ session: id, branch: `lanes/${id}`, tip: `tip-${id}`, why })),
   ...more,
 });
 const clean = (...after: string[]): Why => ({ is: "clean", after });
 
-function show(first: Landing | Error | null, sessions: SessionSnapshot[]) {
-  let tell: (landing: Landing) => void = () => undefined;
+/** The page of a coordinator in shop-web, and in `folders` beside it. */
+function show(first: Landing | Landing[] | Error | null, sessions: SessionSnapshot[], folders: string[] = []) {
+  let tell: (landings: Landing[]) => void = () => undefined;
   const source = {
-    on: vi.fn((_id: string, fn: (landing: Landing) => void, onError: (err: Error) => void) => {
+    on: vi.fn((_id: string, fn: (landings: Landing[]) => void, onError: (err: Error) => void) => {
       tell = fn;
       if (first instanceof Error) onError(first);
-      else if (first) fn(first);
+      else if (first) fn([first].flat());
       return () => undefined;
     }),
     move: vi.fn<(id: string, session: string, by: 1 | -1) => Promise<void>>(async () => undefined),
     push: vi.fn<(id: string, shown: Shown) => Promise<void>>(async () => undefined),
   };
   const onOpen = vi.fn();
-  render(<LandingPage {...{ id: "co", sessions, source, onOpen }} />);
-  return { ...source, onOpen, tell: (landing: Landing) => act(() => tell(landing)) };
+  const coordinator: SessionInfo = { id: "co", cwd: WEB, state: "running", startedAt: 1, folders };
+  render(<LandingPage {...{ coordinator, sessions, source, onOpen }} />);
+  return { ...source, onOpen, tell: (...landings: Landing[]) => act(() => tell(landings)) };
 }
 
 const rows = () => [...document.querySelectorAll(".kd-surf-row")].map((r) => r.textContent);
@@ -62,6 +65,53 @@ const button = (name: RegExp) => screen.getByRole<HTMLButtonElement>("button", {
 const row = (name: string) => screen.getByRole("button", { name: new RegExp(`Session ${name}`) });
 const press = (key: string) => fireEvent.keyDown(document.activeElement ?? window, { key });
 const settled = () => act(async () => undefined);
+
+describe("the orders of two repositories", () => {
+  const API = "/work/shop-api";
+  const its = (id: string) => session(id, { startedIn: API });
+  const web = () => order({ a: clean(), b: clean("a") });
+  const api = (more: Partial<Landing> = {}) => order({ x: clean(), y: clean("x") }, { folder: API, ...more });
+  const showBoth = (...landings: Landing[]) => show(landings, [session("a"), its("x"), session("b"), its("y")], [API]);
+  const card = (name: string) => screen.getByRole("region", { name });
+  const pushes = () => screen.getAllByRole("button", { name: /^Push in this order/ });
+
+  it("stand on a card each, by the repository's name, and say whose order each is", () => {
+    showBoth(web(), api({ yours: true }));
+    expect(card("Order for shop-web").textContent).toContain("from the merge forecast1Session a");
+    expect(card("Order for shop-api").textContent).toContain("your order1Session x");
+    expect(screen.getByText("One order per repository, each pushed by itself")).toBeTruthy();
+  });
+
+  it("have a button each, which sends its own order alone", async () => {
+    const { push } = showBoth(web(), api());
+    fireEvent.click(pushes()[1] as HTMLElement);
+    expect(push).toHaveBeenCalledOnce();
+    expect(push.mock.lastCall).toMatchObject(["co", { folder: API, rows: [{ session: "x" }, { session: "y" }] }]);
+    await settled();
+  });
+
+  it("take the keys for the one you were in last, whose buttons alone show them", async () => {
+    const { push, move } = showBoth(web(), api());
+    const chips = () => pushes().map((b) => b.querySelector("kbd") !== null);
+    expect(chips()).toEqual([true, false]);
+    act(() => row("x").focus());
+    expect(chips()).toEqual([false, true]);
+    press("j");
+    expect(move).toHaveBeenCalledExactlyOnceWith("co", "x", 1);
+    await settled();
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1000);
+    fireEvent.keyDown(document.activeElement ?? window, { key: "Enter", ctrlKey: true });
+    now.mockRestore();
+    expect(push.mock.calls.map(([, shown]) => shown.folder)).toEqual([API]);
+    await settled();
+  });
+
+  it("leave out a repository in which no session started", () => {
+    show([web(), order({}, { folder: API })], [session("a"), session("b")], [API]);
+    expect(card("Order for shop-web")).toBeTruthy();
+    expect(screen.queryByText(/shop-api/)).toBeNull();
+  });
+});
 
 describe("a coordinator's Landing", () => {
   it("numbers the sessions in the order to push them in, and says why each stands there", () => {
@@ -291,7 +341,7 @@ describe("Push in this order", () => {
     expect(screen.getByText(/the only thing here that sends anything, and it is yours to press/)).toBeTruthy();
     fireEvent.click(pushButton());
     const shown = {
-      ...{ onto: "main", to: "/srv/shop-web.git", pulls: false },
+      ...{ folder: WEB, onto: "main", to: "/srv/shop-web.git", pulls: false },
       rows: ["a", "b", "c"].map((id) => ({ session: id, branch: `lanes/${id}`, tip: `tip-${id}`, opens: false })),
     };
     expect(push).toHaveBeenLastCalledWith("co", shown);

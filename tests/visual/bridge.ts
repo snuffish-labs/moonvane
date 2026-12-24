@@ -43,7 +43,7 @@ import type { DecidedBy } from "../../src/shared/decided.js";
 import type { MoonVaneBridge, PastSession } from "../../src/shared/ipc.js";
 import type { Landing } from "../../src/shared/landing.js";
 import type { Limits } from "../../src/shared/limits.js";
-import type { RepositoryNotes } from "../../src/shared/notes.js";
+import type { FolderNotes } from "../../src/shared/notes.js";
 import type { Rules } from "../../src/shared/rules.js";
 import type { Settings } from "../../src/shared/settings.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
@@ -122,9 +122,9 @@ export type BridgeData = {
   /** What each coordinator may decide without you, by its session's id; nothing without it. */
   rules?: Record<string, Rules>;
   /** The order each coordinator's sessions land in, by its session's id; an empty one without it. */
-  landing?: Record<string, Landing>;
+  landing?: Record<string, Landing[]>;
   /** The notes each coordinator sees, by its session's id; none without it. */
-  notes?: Record<string, RepositoryNotes>;
+  notes?: Record<string, FolderNotes[]>;
   /** What an empty session shows of its folder; without, no git and no earlier session. */
   folder?: SessionFolder;
   /** The handoff main writes for any session; without one, Hand off is refused. */
@@ -216,6 +216,7 @@ export function installBridge(data: BridgeData): void {
       root: { kind: "pane", id: `p${s.id}`, tabs: [s.id], active: s.id },
       focus: s.id,
     }));
+  const folderOf = (id: string) => sessions.find((s) => s.id === id)?.cwd ?? "";
   // Asked again, main shows the session there is.
   const pullSession = (info: SessionInfo | undefined): string | null => {
     if (!info) return null;
@@ -273,7 +274,7 @@ export function installBridge(data: BridgeData): void {
     },
     landing: {
       on: (id, fn) => {
-        fn(data.landing?.[id] ?? { onto: null, to: null, pulls: false, yours: false, rows: [] });
+        fn(data.landing?.[id] ?? []);
         return () => {};
       },
       move: refused,
@@ -281,7 +282,7 @@ export function installBridge(data: BridgeData): void {
     },
     notes: {
       on: (id, fn) => {
-        fn(data.notes?.[id] ?? { subjects: [], unread: [] });
+        fn(data.notes?.[id] ?? [{ folder: folderOf(id), subjects: [], unread: [] }]);
         return () => {};
       },
       add: refused,

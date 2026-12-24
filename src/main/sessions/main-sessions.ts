@@ -173,16 +173,25 @@ export function parseResizeArg(arg: unknown): { split: string; ratio: number } {
 
 const isTextOrNull = (v: unknown): v is string | null => v === null || typeof v === "string";
 
+/** The folder of a coordinator's that the page acts on; whether it is one of its is main's to look up. */
+function itsFolderOf(folder: unknown): string {
+  if (typeof folder !== "string") throw new Error("A coordinator's folder must be a string");
+  return folder;
+}
+
 /** What the Landing page had as the button was pressed. */
 function shownOf(arg: unknown): Shown {
-  const { onto, to, pulls, rows } = recordOf(arg);
+  const { folder, onto, to, pulls, rows } = recordOf(arg);
   const isRow = (row: unknown): row is Shown["rows"][number] => {
     const { session, branch, tip, opens } = recordOf(row);
     return typeof session === "string" && isTextOrNull(branch) && isTextOrNull(tip) && typeof opens === "boolean";
   };
   const isWhere = isTextOrNull(onto) && isTextOrNull(to) && typeof pulls === "boolean";
   if (!isWhere || !Array.isArray(rows) || !rows.every(isRow)) throw new Error("A push takes the order the page had");
-  return { onto, to, pulls, rows: rows.map(({ session, branch, tip, opens }) => ({ session, branch, tip, opens })) };
+  return {
+    ...{ folder: itsFolderOf(folder), onto, to, pulls },
+    rows: rows.map(({ session, branch, tip, opens }) => ({ session, branch, tip, opens })),
+  };
 }
 
 export function parseSettingsFind(find: unknown): string | undefined {
@@ -547,30 +556,30 @@ export function serveSessions<
   });
   handle(COORDINATOR_RULES, (id) => coordinators.rules(idOf(id)));
   handle(COORDINATOR_ADD_RULE, (arg) => {
-    const { id, text } = recordOf(arg);
+    const { id, folder, text } = recordOf(arg);
     if (typeof text !== "string") throw new Error("A rule must be a string");
-    coordinators.addRule(idOf(id), text);
+    coordinators.addRule(idOf(id), itsFolderOf(folder), text);
   });
   handle(COORDINATOR_REMOVE_RULE, (arg) => {
-    const { id, rule } = recordOf(arg);
+    const { id, folder, rule } = recordOf(arg);
     if (typeof rule !== "string") throw new Error("A rule's id must be a string");
-    coordinators.removeRule(idOf(id), rule);
+    coordinators.removeRule(idOf(id), itsFolderOf(folder), rule);
   });
   handle(COORDINATOR_NOTES, (id) => coordinators.notes(idOf(id)));
   handle(COORDINATOR_ADD_NOTE, (arg) => {
-    const { id, subject, text } = recordOf(arg);
+    const { id, folder, subject, text } = recordOf(arg);
     if (typeof subject !== "string" || typeof text !== "string") throw new Error("A note must be a string");
-    coordinators.addNote(idOf(id), subject, text);
+    coordinators.addNote(idOf(id), itsFolderOf(folder), subject, text);
   });
   handle(COORDINATOR_EDIT_NOTE, (arg) => {
-    const { id, note, text } = recordOf(arg);
+    const { id, folder, note, text } = recordOf(arg);
     if (typeof note !== "string" || typeof text !== "string") throw new Error("A note must be a string");
-    return coordinators.editNote(idOf(id), note, text);
+    return coordinators.editNote(idOf(id), itsFolderOf(folder), note, text);
   });
   handle(COORDINATOR_REMOVE_NOTE, (arg) => {
-    const { id, note } = recordOf(arg);
+    const { id, folder, note } = recordOf(arg);
     if (typeof note !== "string") throw new Error("A note's id must be a string");
-    coordinators.removeNote(idOf(id), note);
+    coordinators.removeNote(idOf(id), itsFolderOf(folder), note);
   });
   handle(COORDINATOR_LANDING, (id) => landings.of(idOf(id)));
   handle(COORDINATOR_MOVE, (arg) => {

@@ -63,6 +63,7 @@ import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
 import type { SetupCheck } from "../main/sessions/setup-checks.js";
 import { buildsTrouble, newMentions, type PastAsk, type Waiting, waitingBuilds } from "../shared/cards.js";
+import { startedInOf } from "../shared/folders.js";
 import type { PastDecision } from "../shared/ipc.js";
 import { DEFAULT_KEY_MAP, type KeyMap, type VimKeys } from "../shared/key-map.js";
 import type { Limits } from "../shared/limits.js";
@@ -609,8 +610,8 @@ function useLastSession(selected: string | null, views: SessionViews, show: (id:
   // A coordinator has no tool to show a past surface with.
   const opens = info.state === "running" && !info.coordinator;
   // A coordinator's session has its worktree to itself; its project is where the coordinator works.
-  const home = views.getSnapshot().find((s) => s.info.id === info.startedBy)?.info.cwd;
-  return { folder: home ?? info.cwd, running: opens ? { name: nameOf(info), open } : undefined };
+  const by = views.getSnapshot().find((s) => s.info.id === info.startedBy)?.info;
+  return { folder: by ? startedInOf(info, by) : info.cwd, running: opens ? { name: nameOf(info), open } : undefined };
 }
 
 /**
@@ -896,23 +897,23 @@ function CoordinatorPage(props: {
 }) {
   const { coordinator, sessions, pages, drafts, limits, now, onOpen } = props;
   if (!coordinator || !pages.onPage) return null;
-  const { id, cwd } = coordinator.info;
+  const { id } = coordinator.info;
   if (pages.tab === "Landing")
     return (
       <Suspense fallback={null}>
-        <LandingPage key={id} id={id} sessions={sessions} source={bridge().landing} onOpen={onOpen} />
+        <LandingPage
+          key={id}
+          coordinator={coordinator.info}
+          sessions={sessions}
+          source={bridge().landing}
+          onOpen={onOpen}
+        />
       </Suspense>
     );
   if (pages.tab === "Notes")
     return (
       <Suspense fallback={null}>
-        <NotesPage
-          key={id}
-          {...{ id, cwd, now }}
-          source={bridge().notes}
-          drafts={pages.notes}
-          onDraft={pages.draftNote}
-        />
+        <NotesPage key={id} {...{ id, now }} source={bridge().notes} drafts={pages.notes} onDraft={pages.draftNote} />
       </Suspense>
     );
   return (

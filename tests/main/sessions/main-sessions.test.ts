@@ -119,7 +119,7 @@ function createHarness(
     ...{ of: vi.fn((): SessionInfo | null => null), start: vi.fn(async () => "7"), takeBack: vi.fn() },
     ...{ rules: vi.fn(() => ({ words: [], standing: [] })), addRule: vi.fn(), removeRule: vi.fn() },
     ...{
-      notes: vi.fn(() => ({ subjects: [], unread: [] })),
+      notes: vi.fn(() => [{ folder: "/work/web", subjects: [], unread: [] }]),
       addNote: vi.fn(),
       editNote: vi.fn(() => "n2"),
       removeNote: vi.fn(),
@@ -130,7 +130,9 @@ function createHarness(
     raise: vi.fn(),
   };
   const landings = {
-    of: vi.fn(async () => ({ onto: "main", to: "/srv/shop-web.git", pulls: false, yours: false, rows: [] })),
+    of: vi.fn(async () => [
+      { folder: "/work/web", onto: "main", to: "/srv/shop-web.git", pulls: false, yours: false, rows: [] },
+    ]),
     move: vi.fn(async () => undefined),
     push: vi.fn(async () => undefined),
   };
@@ -708,17 +710,19 @@ describe("what coordinators decided", () => {
   it("gives the window a coordinator's rules, and adds and removes one", async () => {
     const h = createHarness();
     expect(await h.invoke("coordinator:rules", "1")).toEqual({ words: [], standing: [] });
-    await h.invoke("coordinator:add-rule", { id: "1", text: "Go on after a restart" });
-    expect(h.coordinators.addRule).toHaveBeenCalledExactlyOnceWith("1", "Go on after a restart");
-    await h.invoke("coordinator:remove-rule", { id: "1", rule: "r1" });
-    expect(h.coordinators.removeRule).toHaveBeenCalledExactlyOnceWith("1", "r1");
+    await h.invoke("coordinator:add-rule", { id: "1", folder: "/work/web", text: "Go on after a restart" });
+    expect(h.coordinators.addRule).toHaveBeenCalledExactlyOnceWith("1", "/work/web", "Go on after a restart");
+    await h.invoke("coordinator:remove-rule", { id: "1", folder: "/work/web", rule: "r1" });
+    expect(h.coordinators.removeRule).toHaveBeenCalledExactlyOnceWith("1", "/work/web", "r1");
     expect(() => h.invoke("coordinator:add-rule", { id: "1", text: ["x"] })).toThrow("must be a string");
     expect(() => h.invoke("coordinator:remove-rule", { id: "1", rule: 1 })).toThrow("must be a string");
+    expect(() => h.invoke("coordinator:add-rule", { id: "1", text: "x" })).toThrow("folder must be a string");
+    expect(() => h.invoke("coordinator:remove-rule", { id: "1", rule: "r1" })).toThrow("folder must be a string");
   });
 
   it("gives the window the order its sessions land in, and moves one by one place", async () => {
     const h = createHarness();
-    expect(await h.invoke("coordinator:landing", "1")).toMatchObject({ onto: "main" });
+    expect(await h.invoke("coordinator:landing", "1")).toMatchObject([{ folder: "/work/web", onto: "main" }]);
     await h.invoke("coordinator:move", { id: "1", session: "2", by: -1 });
     expect(h.landings.move).toHaveBeenCalledExactlyOnceWith("1", "2", -1);
     expect(() => h.invoke("coordinator:move", { id: "1", session: "2", by: 2 })).toThrow("by 1 or -1");
@@ -727,7 +731,7 @@ describe("what coordinators decided", () => {
   it("pushes the order the page had, as the page's button asks", async () => {
     const h = createHarness();
     const shown = {
-      ...{ onto: "main", to: "/srv/shop-web.git", pulls: false },
+      ...{ folder: "/work/web", onto: "main", to: "/srv/shop-web.git", pulls: false },
       rows: [{ session: "2", branch: "lanes/a", tip: "c0ffee", opens: false }],
     };
     await h.invoke("coordinator:push", { id: "1", shown });
@@ -739,27 +743,37 @@ describe("what coordinators decided", () => {
       { ...shown, rows: [{ session: "2", branch: "lanes/a" }] },
     ])
       expect(() => h.invoke("coordinator:push", { id: "1", shown: not })).toThrow("takes the order the page had");
+    expect(() => h.invoke("coordinator:push", { id: "1", shown: { ...shown, folder: null } })).toThrow(
+      "folder must be a string",
+    );
   });
 });
 
 describe("serveSessions notes channels", () => {
   it("give the window a coordinator's notes, and add, reword and remove one", async () => {
     const h = createHarness();
-    expect(await h.invoke("coordinator:notes", "1")).toEqual({ subjects: [], unread: [] });
-    await h.invoke("coordinator:add-note", { id: "1", subject: "Reports", text: "In UTC." });
-    expect(h.coordinators.addNote).toHaveBeenCalledExactlyOnceWith("1", "Reports", "In UTC.");
-    expect(await h.invoke("coordinator:edit-note", { id: "1", note: "n1", text: "In UTC+1." })).toBe("n2");
-    expect(h.coordinators.editNote).toHaveBeenCalledExactlyOnceWith("1", "n1", "In UTC+1.");
-    await h.invoke("coordinator:remove-note", { id: "1", note: "n1" });
-    expect(h.coordinators.removeNote).toHaveBeenCalledExactlyOnceWith("1", "n1");
+    expect(await h.invoke("coordinator:notes", "1")).toEqual([{ folder: "/work/web", subjects: [], unread: [] }]);
+    await h.invoke("coordinator:add-note", { id: "1", folder: "/work/web", subject: "Reports", text: "In UTC." });
+    expect(h.coordinators.addNote).toHaveBeenCalledExactlyOnceWith("1", "/work/web", "Reports", "In UTC.");
+    expect(
+      await h.invoke("coordinator:edit-note", { id: "1", folder: "/work/web", note: "n1", text: "In UTC+1." }),
+    ).toBe("n2");
+    expect(h.coordinators.editNote).toHaveBeenCalledExactlyOnceWith("1", "/work/web", "n1", "In UTC+1.");
+    await h.invoke("coordinator:remove-note", { id: "1", folder: "/work/web", note: "n1" });
+    expect(h.coordinators.removeNote).toHaveBeenCalledExactlyOnceWith("1", "/work/web", "n1");
     for (const [channel, arg] of [
       ["add-note", { subject: null, text: "a" }],
       ["add-note", { subject: "a", text: ["b"] }],
       ["edit-note", { note: "n1", text: 1 }],
       ["edit-note", { text: "a" }],
       ["remove-note", { note: 1 }],
+      ["add-note", { subject: "a", text: "b", folder: 1 }],
+      ["edit-note", { note: "n1", text: "a", folder: 1 }],
+      ["remove-note", { note: "n1", folder: 1 }],
     ] as const)
-      expect(() => h.invoke(`coordinator:${channel}`, { id: "1", ...arg })).toThrow("must be a string");
+      expect(() => h.invoke(`coordinator:${channel}`, { id: "1", folder: "/work/web", ...arg })).toThrow(
+        "must be a string",
+      );
   });
 });
 

@@ -163,7 +163,7 @@ main asks git about a session, `hasWork` in `sessions.ts` leaves a coordinator o
 Review, work-left count or merge forecast, and `DoneChecks` skips it too.
 
 **A coordinator's proposal.** `start_sessions` starts nothing. `Coordinators` checks the call (one proposal at a
-time, each session whole and in the coordinator's folder), makes a proposal card and sends it to the session's host as
+time, each session whole and in one of the coordinator's folders), makes a proposal card and sends it to the session's host as
 `proposed`, which shows it in the chat and reports it to Needs you as any card. Only the user's own Start goes on, from the
 chat or from Needs you: the window sends it to `needsYou.answer`, and main hands an answer with `start` to
 `Coordinators.startProposal`, never to a session. A host has no message that starts one. The answer holds a brief per
@@ -172,7 +172,7 @@ again with the problem. When it worked, `started` closes the card and the tool r
 `card-closed` drops the proposal in main, and the worktrees already made are taken back.
 
 **A coordinator's sessions.** `Coordinators.startProposal` starts sessions for a coordinator, each in a new worktree of
-the coordinator's folder ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). `Worktrees.make` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then
+the folder its proposal names ([decision 0072](decisions/0072-worktrees-for-a-coordinators-sessions.md)). `Worktrees.make` (`src/main/coordinator/worktrees.ts`) checks every session's folder and branch first, then
 makes the branches and worktrees in the profile's `worktrees` folder, one git command at a time. When one fails,
 the coordinator is archived or MoonVane quits meanwhile, it takes back those it made, and no session starts. `Sessions.startFor` then starts each in the mode and on the model kept with the
 coordinator. One whose process fails keeps its row, and the others go on. Each session keeps its brief, also in
@@ -182,7 +182,7 @@ one whose host failed gets its brief when it is restarted, or on the next launch
 **A coordinator's limits.** `coordinatorSessions` in `settings.json` says how many of a coordinator's sessions run at a time
 ([decision 0087](decisions/0087-a-coordinators-limits-are-held-in-code.md)). `src/shared/limits.ts` has the shape main gives the
 window over `coordinator:limits`. When there are more to start than free places, `Coordinators` puts the rest in the list with `Sessions.queue`: state
-`queued`, with the brief and the branch's name, no process, and the coordinator's own folder until it has a worktree. `startWaiting`
+`queued`, with the brief and the branch's name, no process, and the coordinator's folder it is for until it has a worktree. `startWaiting`
 runs on every change of the sessions and of the setting. It starts the oldest queued ones there is a place for, each in a worktree
 made then (`Sessions.startQueued`). A place counts as taken from before its worktree is made. A session that can't have
 its worktree keeps its row with the error, and `Sessions.restart` puts it back in the queue. `Wakes.leftQueue` tells the
@@ -208,6 +208,22 @@ queued session waits for, in the one order that main and the window say it in.
 `open-sessions.json` names it by its place in the list, since ids start again at 1 each launch. `list_sessions` and
 `read_session` say `startedByYou` from it, and each start passes `--started-by-coordinator`, with which the host adds a
 paragraph to the system prompt: a coordinator may write to the session, and isn't the person it works for.
+
+**A coordinator in several repositories.** Beside its own folder a coordinator's session has `folders`, one per repository,
+and each session it starts for one of those has it as `startedIn`
+([decision 0093](decisions/0093-a-coordinator-works-in-several-repositories.md)). `src/shared/folders.ts` reads both for main and the window.
+
+- `list_sessions` gives the folders, and `start_sessions` takes any of them for each session.
+
+- Standing rules, notes and landing orders go to the window with the `folder` they are for, and what the window asks to
+  change names it. `Coordinators` and `Landings` refuse a folder the coordinator doesn't work in.
+
+- `Landings` keeps an order per folder and pushes the sessions of the one that `shown.folder` names.
+
+- Words, limits and the day's dollars stay the coordinator's.
+
+- `PerFolder` (`src/renderer/coordinator/PerFolder.tsx`) draws the Rules, Notes and Landing pages' parts once per folder, and
+  gives the pages' single keys to the one that had the focus last.
 
 **An archived session's worktree.** `session:archive` ends the session, then `Worktrees.remove` removes the folder with
 `git worktree remove` if MoonVane made it and nothing keeps it
@@ -289,7 +305,8 @@ page ([decision 0079](decisions/0079-standing-rules-are-yours-alone.md)). `Coord
 window's `coordinator:add-rule` and `coordinator:remove-rule`: `CoordinateCall` has no such call.
 
 - `list_words` returns them as `standingRules`. `message_session` takes a rule's id as its `word`, and every other check
-  stays. `Words.good` looks the id up among the rules of the coordinator's own repository.
+  stays. `Words.good` looks the id up among the rules of the repository the session works in, and says so when it is a
+  rule of another one the coordinator works in.
 
 - The decision keeps the rule's text (`rule`), and the message's `SaidBy` has it as `word` with `rule: true`, so both
   read the same once the rule is removed.

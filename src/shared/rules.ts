@@ -15,9 +15,11 @@ export type WordOfYours = {
   answer?: true;
 };
 
-/** A rule you typed on the page, for every coordinator of the repository until you remove it. */
+/** A rule you typed on the page, for whichever coordinator works in the repository, until you remove it. */
 export type StandingRule = {
   id: string;
+  /** The coordinator's folder in the repository it is for. */
+  folder: string;
   text: string;
   /** When each message under it was sent, oldest first. */
   usedAt: number[];

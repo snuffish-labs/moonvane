@@ -1,7 +1,7 @@
-// The coordinators (decision 0071): one session per repository that plans and watches the repository's other sessions.
-// Starts them, answers what their tools ask from what main already holds, starts the sessions they propose once the
-// user presses Start, and sends those a message only under a word or a standing rule of the user's. No Electron import,
-// so tests drive it directly.
+// The coordinators (decision 0071): a session that plans and watches the other sessions of a repository, or of several
+// (decision 0093), and no two of them of one. Starts them, answers what their tools ask from what main already holds,
+// starts the sessions they propose once the user presses Start, and sends those a message only under a word or a
+// standing rule of the user's. No Electron import, so tests drive it directly.
 
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
@@ -23,6 +23,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { waitsForReply } from "../../shared/cards.js";
+import { foldersOf } from "../../shared/folders.js";
 import {
   atItsLimit,
   type Limits,
@@ -34,7 +35,7 @@ import {
   type Wait,
   waitsFor,
 } from "../../shared/limits.js";
-import type { RepositoryNotes } from "../../shared/notes.js";
+import type { FolderNotes } from "../../shared/notes.js";
 import type { Rules } from "../../shared/rules.js";
 import type { Checked } from "../../shared/test-runs.js";
 import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
@@ -284,7 +285,7 @@ export class Coordinators {
     return (
       this.#sessions()
         .list()
-        .find((s) => s.coordinator && repositoryIn(s.cwd) === repository) ?? null
+        .find((s) => s.coordinator && foldersOf(s).some((f) => repositoryIn(f) === repository)) ?? null
     );
   }
 
@@ -348,21 +349,30 @@ export class Coordinators {
 
   /** What coordinator `id` may decide without the user, for its Rules page. */
   rules(id: string): Rules {
-    const { cwd, link } = this.#coordinator(id);
+    const { link, folders } = this.#coordinator(id);
     // Nothing is kept of one without a link: no message to it has come through yet.
-    return this.#deps.words.rules(link ?? "", repositoryIn(cwd));
+    return this.#deps.words.rules(
+      link ?? "",
+      folders.map((folder) => ({ folder, repository: repositoryIn(folder) })),
+    );
   }
 
   /**
-   * The user adds a standing rule for the repository of coordinator `id`, or removes one. Only the window asks for
-   * these: no tool of a coordinator's reaches them.
+   * The user adds a standing rule for the repository of `folder`, one of coordinator `id`'s, or removes one from there.
+   * Only the window asks for these: no tool of a coordinator's reaches them.
    */
-  addRule(id: string, text: string): void {
-    this.#deps.words.addRule(repositoryIn(this.#coordinator(id).cwd), text);
+  addRule(id: string, folder: string, text: string): void {
+    this.#deps.words.addRule(this.#repositoryOf(id, folder), text);
   }
 
-  removeRule(id: string, rule: string): void {
-    this.#deps.words.removeRule(repositoryIn(this.#coordinator(id).cwd), rule);
+  removeRule(id: string, folder: string, rule: string): void {
+    this.#deps.words.removeRule(this.#repositoryOf(id, folder), rule);
+  }
+
+  /** The repository of `folder`, which has to be one of coordinator `id`'s. */
+  #repositoryOf(id: string, folder: string): string {
+    if (!this.#coordinator(id).folders.includes(folder)) throw new Error(`This coordinator doesn't work in ${folder}.`);
+    return repositoryIn(folder);
   }
 
   /**
@@ -596,18 +606,20 @@ export class Coordinators {
     return this.#ended.get(id) ?? 0;
   }
 
-  #propose(id: string, asked: Omit<Proposal, "card">, wanted: readonly (ProposedSession & { folder: string })[]): void {
-    const { cwd, coordinator } = this.#coordinator(id);
+  #propose(id: string, asked: Omit<Proposal, "card">, wanted: readonly ProposedSession[]): void {
+    const { folders, coordinator } = this.#coordinator(id);
     if (this.#proposals.has(id)) throw new Error("You already have a proposal that waits for the person.");
     if (wanted.length === 0) throw new Error("A proposal needs a session.");
-    for (const w of wanted) {
+    const sessions = wanted.map((w) => {
       checkWhole(w);
-      if (onDisk(w.folder) !== onDisk(cwd))
-        throw new Error(`${w.name}: ${w.folder} isn't your folder, which is ${cwd}.`);
-    }
-    const sessions = wanted.map(({ folder: _, ...session }) => session);
+      const folder = folders.find((one) => onDisk(one) === onDisk(w.folder));
+      if (folder !== undefined) return { ...w, folder };
+      const yours =
+        folders.length === 1 ? `your folder, which is ${folders[0]}` : `one of yours: ${folders.join(", ")}`;
+      throw new Error(`${w.name}: ${w.folder} isn't ${yours}.`);
+    });
     const card: ProposalCard = {
-      ...{ id: randomUUID(), kind: "proposal", folder: cwd, ...coordinator, sessions },
+      ...{ id: randomUUID(), kind: "proposal", ...coordinator, sessions },
       ...this.#waitWords(id, wanted.length),
     };
     const proposal = { ...asked, card };
@@ -638,15 +650,17 @@ export class Coordinators {
   }
 
   /**
-   * Throws when one of `wanted`, for the repository of `folder`, can't have its branch beside that of a session queued
-   * there: git doesn't know of that one yet.
+   * Throws when one of `wanted` can't have its branch beside that of a session queued in its repository: git doesn't
+   * know of that one yet.
    */
-  #checkBranches(folder: string, wanted: readonly ProposedSession[]): void {
+  #checkBranches(wanted: readonly ProposedSession[]): void {
     const queued = this.#sessions()
       .list()
-      .filter((s) => s.state === "queued" && repositoryIn(s.cwd) === repositoryIn(folder));
-    for (const { name, branch } of wanted) {
-      const other = queued.find((s) => s.branch && inTheWay(s.branch.name, branch));
+      .filter((s) => s.state === "queued")
+      .map((s) => ({ ...s, repository: repositoryIn(s.cwd) }));
+    for (const { name, branch, folder } of wanted) {
+      const there = queued.filter((s) => s.repository === repositoryIn(folder));
+      const other = there.find((s) => s.branch && inTheWay(s.branch.name, branch));
       if (!other) continue;
       const but = other.branch?.name === branch ? "" : `, which clashes with ${branch}`;
       throw new Error(
@@ -670,8 +684,8 @@ export class Coordinators {
     let made: { folder: string }[];
     try {
       for (const s of card.sessions) checkWhole(s);
-      this.#checkBranches(card.folder, card.sessions);
-      const wanted = card.sessions.map(({ name, branch }) => ({ name, branch, folder: card.folder }));
+      this.#checkBranches(card.sessions);
+      const wanted = card.sessions.map(({ name, branch, folder }) => ({ name, branch, folder }));
       const stillWanted = () => {
         if (dropped()) throw new Error(NOTHING_STARTED);
       };
@@ -704,7 +718,7 @@ export class Coordinators {
 
   #queue(id: string, session: ProposedSession): StartedSession {
     const { name, branch } = session;
-    const queued = this.#sessions().queue(id, branch, name, briefOf(session));
+    const queued = this.#sessions().queue(id, branch, name, briefOf(session), session.folder);
     const limits = this.#deps.limits();
     const waits = waitsFor(this.#sessions().list(), id, queued, limits).map((wait) => waitText(wait, limits));
     return {
@@ -716,32 +730,32 @@ export class Coordinators {
   async #startIn(id: string, folder: string, session: ProposedSession): Promise<StartedSession> {
     const { name, branch } = session;
     try {
-      const started = await this.#sessions().startFor(id, folder, name, briefOf(session));
+      const started = await this.#sessions().startFor(id, folder, name, briefOf(session), session.folder);
       return { name, folder, branch, id: this.#sessions().linkOf(started) };
     } catch (err) {
       return { name, folder, branch, error: errorOf(err) };
     }
   }
 
-  /** The notes of coordinator `id`'s repository, for its Notes page. */
-  notes(id: string): RepositoryNotes {
-    return this.#deps.notes.of(repositoryIn(this.#coordinator(id).cwd));
+  /** The notes of coordinator `id` on each of its repositories, for its Notes page. */
+  notes(id: string): FolderNotes[] {
+    return this.#coordinator(id).folders.map((folder) => ({ folder, ...this.#deps.notes.of(repositoryIn(folder)) }));
   }
 
   /**
-   * The user writes a note for the repository of coordinator `id`, rewords one or removes one. Only the window asks for
-   * these: a coordinator adds with `write_note`, and no tool of its changes or removes.
+   * The user writes a note on the repository of `folder`, one of coordinator `id`'s, rewords one or removes one there.
+   * Only the window asks for these: a coordinator adds with `write_note`, and no tool of its changes or removes.
    */
-  addNote(id: string, subject: string, text: string): void {
-    this.#deps.notes.add(repositoryIn(this.#coordinator(id).cwd), { subject, text, from: null });
+  addNote(id: string, folder: string, subject: string, text: string): void {
+    this.#deps.notes.add(this.#repositoryOf(id, folder), { subject, text, from: null });
   }
 
-  editNote(id: string, note: string, text: string): string {
-    return this.#deps.notes.edit(repositoryIn(this.#coordinator(id).cwd), note, text);
+  editNote(id: string, folder: string, note: string, text: string): string {
+    return this.#deps.notes.edit(this.#repositoryOf(id, folder), note, text);
   }
 
-  removeNote(id: string, note: string): void {
-    this.#deps.notes.remove(repositoryIn(this.#coordinator(id).cwd), note);
+  removeNote(id: string, folder: string, note: string): void {
+    this.#deps.notes.remove(this.#repositoryOf(id, folder), note);
   }
 
   /** What session `id` is told of its repository's notes before its brief; null when a coordinator didn't start it, or there are none. */
@@ -753,8 +767,8 @@ export class Coordinators {
   }
 
   /**
-   * The notes of session `id`'s own repository, for a coordinator and for a session one started. No call says which
-   * repository, so none reads another's.
+   * The notes a coordinator has on each of its repositories, with the folder, and those on its own repository for a
+   * session one started. No call says which repository, so none reads another's.
    */
   #readNotes(id: string, subject: string | undefined): Record<string, unknown> {
     const session = this.#sessions()
@@ -762,16 +776,21 @@ export class Coordinators {
       .find((s) => s.id === id);
     if (!session || (!session.coordinator && session.startedBy === undefined))
       throw new Error("Only a coordinator and the sessions it started read its notes.");
-    const { subjects, unread } = this.#deps.notes.of(repositoryIn(session.cwd));
+    const read = session.coordinator
+      ? this.notes(id).map(({ folder, ...notes }) => ({ where: { folder }, ...notes }))
+      : [{ where: {}, ...this.#deps.notes.of(repositoryIn(session.cwd)) }];
+    const subjects = read.flatMap((one) => one.subjects.map((s) => ({ ...s, where: one.where })));
+    const unread = read.flatMap((one) => one.unread);
     if (subject === undefined)
       return {
-        subjects: subjects.map(({ name, notes }) => ({ subject: name, notes: notes.length })),
+        subjects: subjects.map(({ name, notes, where }) => ({ subject: name, notes: notes.length, ...where })),
         ...(unread.length > 0 ? { unread } : {}),
       };
     const wanted = subject.normalize("NFC").trim().toLowerCase();
-    const found = subjects.find((s) => s.name.toLowerCase() === wanted);
-    if (!found) {
-      const names = subjects.map((s) => s.name).join(", ");
+    const found = subjects.filter((s) => s.name.toLowerCase() === wanted);
+    const [first] = found;
+    if (!first) {
+      const names = [...new Set(subjects.map((s) => s.name))].join(", ");
       throw new Error(
         [
           `There are no notes on “${subject}”. ${names ? `The subjects are: ${names}.` : "There are none yet."}`,
@@ -779,25 +798,32 @@ export class Coordinators {
         ].join(" "),
       );
     }
-    return { subject: found.name, notes: found.notes.map(({ text, from, at }) => ({ note: text, session: from, at })) };
+    const lines = found.flatMap(({ notes, where }) =>
+      notes.map(({ text, from, at }) => ({ note: text, session: from, at, ...where })),
+    );
+    return { subject: first.name, notes: lines };
   }
 
   async #call(id: string, call: Exclude<CoordinateCall, Call<"start_sessions">>): Promise<Record<string, unknown>> {
     if (call.tool === "read_notes") return this.#readNotes(id, call.subject);
-    const repository = repositoryIn(this.#coordinator(id).cwd);
+    const { folders } = this.#coordinator(id);
+    const repositories = folders.map(repositoryIn);
     const others = this.#sessions()
       .list()
-      .filter((s) => s.id !== id && repositoryIn(s.cwd) === repository);
+      .filter((s) => s.id !== id && repositories.includes(repositoryIn(s.cwd)));
     const other = (link: string): SessionInfo => {
       const session = others.find((s) => s.link === link);
       // The same words for one that is elsewhere: another repository's sessions are none of its business.
-      if (!session) throw new Error(`No open session ${link} in this repository.`);
+      if (!session)
+        throw new Error(
+          `No open session ${link} in ${folders.length === 1 ? "this repository" : "these repositories"}.`,
+        );
       return session;
     };
     const { words } = this.#deps;
     switch (call.tool) {
       case "list_sessions":
-        return { sessions: await Promise.all(others.map((s) => this.#now(s, id))) };
+        return { folders, sessions: await Promise.all(others.map((s) => this.#now(s, id))) };
       case "read_session": {
         const session = other(call.id);
         const claude = this.#sessions().claudeSession(session.id);
@@ -819,15 +845,16 @@ export class Coordinators {
             ...(question === undefined ? {} : { answers: question }),
             ...(ended ? { ended: ended.why } : {}),
           })),
-          standingRules: words.standing(repository).map(({ id: word, text: rule }) => ({ word, rule })),
+          standingRules: this.rules(id).standing.map(({ id: word, folder, text: rule }) => ({ word, rule, folder })),
         };
       case "write_note": {
-        const { subject, line: text, session } = call;
-        this.#deps.notes.add(repository, { subject, text, from: this.#deps.nameOf(other(session).id) });
+        const { subject, line: text } = call;
+        const session = other(call.session);
+        this.#deps.notes.add(repositoryIn(session.cwd), { subject, text, from: this.#deps.nameOf(session.id) });
         return this.#readNotes(id, undefined);
       }
       case "message_session":
-        return this.#message(id, repository, other(call.session), call);
+        return this.#message(id, other(call.session), call);
       case "pass_on":
         return this.#passOn(id, other(call.session), call);
       case "ask_user":
@@ -837,16 +864,11 @@ export class Coordinators {
 
   /**
    * Sends `session` a message of coordinator `id`'s, which no card asks the user about. So all that lets it is checked
-   * here: the session is one it started and still open, the word is a good one of its own or a standing rule of its
-   * repository, and the log has the message before the session does. Nothing here waits, so what was checked still holds
-   * when it is sent.
+   * here: the session is one it started and still open, the word is a good one of its own or a standing rule of the
+   * repository that session works in, and the log has the message before the session does. Nothing here waits, so what
+   * was checked still holds when it is sent.
    */
-  #message(
-    id: string,
-    repository: string,
-    session: SessionInfo,
-    call: Call<"message_session">,
-  ): { decision: string; at: number } {
+  #message(id: string, session: SessionInfo, call: Call<"message_session">): { decision: string; at: number } {
     const name = this.#deps.nameOf(session.id);
     if (session.startedBy !== id) throw new Error(`You didn't start ${name}, so only the person writes to it.`);
     if (isOver(session)) throw new Error(`${name} is marked done, so nothing more goes to it.`);
@@ -867,7 +889,11 @@ export class Coordinators {
     if (!summary) throw new Error("The message has no summary, which tells the person what you sent and why.");
     const { words } = this.#deps;
     const own = this.#sessions().linkOf(id);
-    const { id: word, text: under, rule, answered } = words.good(own, repository, call.session, call.word.trim());
+    const where = {
+      repository: repositoryIn(session.cwd),
+      others: this.#coordinator(id).folders.map(repositoryIn),
+    };
+    const { id: word, text: under, rule, answered } = words.good(own, where, call.session, call.word.trim());
     const sending = { session: call.session, text, summary, word, ...(rule ? { rule: under } : {}) };
     const { id: decision, at } = words.decide(own, sending);
     const by: SaidBy =
@@ -906,13 +932,12 @@ export class Coordinators {
   }
 
   /** Session `id`, when it is a coordinator: no other may use its tools. */
-  #coordinator(id: string): { cwd: string; link: string | undefined; coordinator: StartsWith } {
-    const { cwd, link, coordinator } =
-      this.#sessions()
-        .list()
-        .find((s) => s.id === id) ?? {};
-    if (cwd === undefined || !coordinator) throw new Error("Only a coordinator has these tools.");
-    return { cwd, link, coordinator };
+  #coordinator(id: string): { folders: string[]; link: string | undefined; coordinator: StartsWith } {
+    const session = this.#sessions()
+      .list()
+      .find((s) => s.id === id);
+    if (!session?.coordinator) throw new Error("Only a coordinator has these tools.");
+    return { folders: foldersOf(session), link: session.link, coordinator: session.coordinator };
   }
 
   async #now(s: SessionInfo, asker: string): Promise<SessionNow> {

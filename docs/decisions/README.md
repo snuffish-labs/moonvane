@@ -95,6 +95,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0087. A coordinator's limits are held in code, and only you change them](0087-a-coordinators-limits-are-held-in-code.md) | Accepted | 2026-12-24 |
 | [0079. Standing rules are the user's alone to write](0079-standing-rules-are-yours-alone.md) | Accepted | 2026-12-24 |
 | [0090. A coordinator's session asks you before it pushes, merges or sends, whatever its mode](0090-a-coordinators-session-asks-before-it-sends.md) | Accepted | 2026-12-24 |
+| [0093. A coordinator can work in several repositories, and what belongs to one stays apart from the other's](0093-a-coordinator-works-in-several-repositories.md) | Accepted | 2026-12-24 |
 
 ## Adding a record
 

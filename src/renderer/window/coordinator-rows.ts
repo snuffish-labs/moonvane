@@ -1,3 +1,4 @@
+import { startedInOf } from "../../shared/folders.js";
 import { goesOnIn } from "../../shared/landing.js";
 import { heldByWindow, type Limits, spentUpBy, waitsFor } from "../../shared/limits.js";
 import { clockTime } from "../clock.js";
@@ -123,9 +124,9 @@ function itsStatus(
 const sessionCount = (n: number) => (n === 1 ? "1 session" : `${n} sessions`);
 
 /**
- * The row of a session the coordinator in `home` started: the repository and its branch in place of its worktree's
- * path, a passed check in few words, since the row is narrower, and why it stopped, since its coordinator can't start it.
- * A queued one `waits` for something.
+ * The row of a session a coordinator started in `home`, one of its folders: the repository and its branch in place of
+ * its worktree's path, a passed check in few words, since the row is narrower, and why it stopped, since its coordinator
+ * can't start it. A queued one `waits` for something.
  */
 function startedRow(row: SessionEntry, home: string, info: SessionSnapshot["info"], waits: string): SessionEntry {
   const repository = folderName(home);
@@ -169,8 +170,8 @@ export function coordinatorRows(
   };
   return rows.map((row) => {
     const { info, proposes = null, card } = byId.get(row.id) ?? {};
-    const home = info?.startedBy === undefined ? undefined : byId.get(info.startedBy)?.info.cwd;
-    if (info && home !== undefined) return startedRow(row, home, info, waitsOf(info));
+    const by = info?.startedBy === undefined ? undefined : byId.get(info.startedBy)?.info;
+    if (info && by) return startedRow(row, startedInOf(info, by), info, waitsOf(info));
     if (!info || !row.coordinator) return row;
     const its = rows.flatMap((other) => {
       const { id, status, earlierPhases = [] } = other;

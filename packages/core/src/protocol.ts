@@ -39,16 +39,18 @@ export type FolderSettings = {
 export type TrustCard = { id: string; kind: "trust"; cwd: string; settings: FolderSettings };
 /** A plan session's first automatic compact, held (plan HO4d): hand off, or let the compact go on. */
 export type CompactCard = { id: string; kind: "compact" };
-/** A session a coordinator proposes. `owns` says in a line which paths it should keep to: nothing enforces it. */
-export type ProposedSession = { name: string; brief: string; branch: string; owns: string };
 /**
- * The sessions a coordinator asks to start (decision 0071), each in a worktree of its own of `folder`, in `mode` and on
- * `model` (null: the user's own). Main makes the card and changes it. No session takes its answer: main does.
+ * A session a coordinator proposes, for the repository of `folder`, one of the coordinator's. `owns` says in a line which
+ * paths it should keep to: nothing enforces it.
+ */
+export type ProposedSession = { name: string; brief: string; folder: string; branch: string; owns: string };
+/**
+ * The sessions a coordinator asks to start (decision 0071), each in a worktree of its own, in `mode` and on `model`
+ * (null: the user's own). Main makes the card and changes it. No session takes its answer: main does.
  */
 export type ProposalCard = {
   id: string;
   kind: "proposal";
-  folder: string;
   mode: PermissionMode | null;
   model: string | null;
   sessions: ProposedSession[];
@@ -162,7 +164,7 @@ export const tellsOutcome = (tool: string): boolean => tool === REPORT_TOOL || t
 export type CoordinateCall =
   | { tool: "list_sessions" }
   | { tool: "read_session"; id: string }
-  | { tool: "start_sessions"; sessions: (ProposedSession & { folder: string })[] }
+  | { tool: "start_sessions"; sessions: ProposedSession[] }
   | { tool: "note_word"; quote: string }
   | { tool: "list_words" }
   /** `word` is the id of something the user typed to it (decision 0078); `summary` tells them of the message in a sentence. */
@@ -365,7 +367,7 @@ function feedAskOf(m: Record<string, unknown>): HostMsg | null {
 
 const isText = (v: unknown): v is string => typeof v === "string";
 
-function wantedSessionOf(v: unknown): (ProposedSession & { folder: string }) | null {
+function wantedSessionOf(v: unknown): ProposedSession | null {
   if (typeof v !== "object" || v === null) return null;
   const { name, brief, folder, branch, owns } = v as Record<string, unknown>;
   const ok = isText(name) && isText(brief) && isText(folder) && isText(branch) && isText(owns);

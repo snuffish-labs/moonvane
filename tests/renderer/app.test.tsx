@@ -584,8 +584,8 @@ describe("a coordinator's tabs", () => {
   it("leave you on Rules when a card arrives, and don't answer it from there", async () => {
     const answer = vi.fn(async () => true);
     const w = await onRules({}, { needsYou: { answer } });
-    const lanes = [{ name: "#4211 Date filter", brief: "Add it.", owns: "", branch: "lanes/4211" }];
-    const card = { id: "k", kind: "proposal", folder: "/work/b", mode: null, model: null, sessions: lanes };
+    const lanes = [{ folder: "/work/b", name: "#4211 Date filter", brief: "Add it.", owns: "", branch: "lanes/4211" }];
+    const card = { id: "k", kind: "proposal", mode: null, model: null, sessions: lanes };
     await w.say("b", { type: "card", card });
     await waitFor(() => expect(row("Session b").textContent).toContain("Proposes 1 session"));
     expect(rules()).not.toBeNull();
@@ -624,7 +624,7 @@ describe("a coordinator's tabs", () => {
     const rows = [{ session: "a", branch: "lanes/a", tip: "a1", why: { is: "clean" as const, after: [] } }];
     const w = await open({
       sessions: [done, coordinator],
-      landing: { b: { onto: "main", to: "/srv/web.git", pulls: false, yours: false, rows } },
+      landing: { b: [{ folder: "/work/b", onto: "main", to: "/srv/web.git", pulls: false, yours: false, rows }] },
     });
     await act(async () => void fireEvent.click(row("Session b")));
     const turn = { startedAt: 1, endedAt: 2, end: "done" };
@@ -682,7 +682,7 @@ describe("a coordinator's tabs", () => {
       await act(async () => void fireEvent.click(tab("Rules")));
       await waitFor(() => expect(field().value).toBe("Add a small dependency"));
       await click("Save rule");
-      expect(add).toHaveBeenCalledExactlyOnceWith("b", "Add a small dependency");
+      expect(add).toHaveBeenCalledExactlyOnceWith("b", "/work/b", "Add a small dependency");
       await act(async () => void fireEvent.click(tab("Conversation")));
       expect(screen.getByText(/^Saved as a standing rule/)).toBeTruthy();
     });
