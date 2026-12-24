@@ -5,6 +5,7 @@
 import { Menu, MenuContent, MenuTrigger } from "@ui-sdk/react/menu";
 import { type KeyboardEvent, lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import type { OpenPlan } from "../../main/plans/plans.js";
+import { errorText } from "../error-text.js";
 import { folderName } from "../window/sessions.js";
 import { KEYED_PLANS } from "./choices.js";
 
@@ -85,7 +86,7 @@ export function WhereMenu(props: {
       (err: unknown) => {
         if (mine !== reading.current) return;
         show(null);
-        onError(`Couldn't read the folder's plans: ${err instanceof Error ? err.message : String(err)}`);
+        onError(`Couldn't read the folder's plans: ${errorText(err)}`);
       },
     );
   };

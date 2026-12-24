@@ -13,6 +13,7 @@ import {
 } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Code } from "../../ui/components/Diff.js";
+import { errorText } from "../error-text.js";
 import { typing } from "../keys.js";
 import { cursorAt, inCode, letGo } from "../review/code-field.js";
 import type { Place } from "../review/Diffs.js";
@@ -157,7 +158,7 @@ export function usePeek(props: {
       if (found.state === "no-clone") return found;
       return { state: "found", all: await definitionsOf(place, found.files), more: found.more };
     } catch (err) {
-      return { state: "error", message: err instanceof Error ? err.message : String(err) };
+      return { state: "error", message: errorText(err) };
     }
   };
   /** Whether the pointer that rested on `place` still is there, and `answer` is news to someone who didn't ask. */

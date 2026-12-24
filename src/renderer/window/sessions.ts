@@ -6,6 +6,7 @@ import { boxes, dividers, type Workspace } from "../../shared/workspaces.js";
 import type { Clash } from "../../ui/components/SessionRow.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { clockTime } from "../clock.js";
+import { errorText } from "../error-text.js";
 import type { Reviewing } from "../pulls/count.js";
 import { samePull } from "../pulls/same-pull.js";
 import type { SessionState } from "../session/types.js";
@@ -307,9 +308,7 @@ export interface Picking {
 export function pick(id: string, p: Picking): void {
   p.show(id);
   if (!p.sessions.includes(id)) return;
-  p.activate(id).catch((err: unknown) =>
-    p.onError(`Couldn't show the session in its workspace: ${err instanceof Error ? err.message : String(err)}`),
-  );
+  p.activate(id).catch((err: unknown) => p.onError(`Couldn't show the session in its workspace: ${errorText(err)}`));
 }
 
 /**

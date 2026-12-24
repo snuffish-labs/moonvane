@@ -13,6 +13,7 @@ import { saidBy } from "../chat/said.js";
 import { type SurfaceLinks, SurfaceLinksContext } from "../chat/surface-links.js";
 import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
 import { ErrorBoundary } from "../ErrorBoundary.js";
+import { errorText } from "../error-text.js";
 import { type PanelRange, shareOfParent, usePanelSize, useWidth } from "../panel-size.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
@@ -243,7 +244,7 @@ function MountedSession({
       .needsYou.answer(sessionId, { type: "answer", id, answer })
       .then(
         (took) => !took && setAttachError("Nothing started from here: the proposal was already started or closed."),
-        (err: unknown) => setAttachError(`Nothing started: ${err instanceof Error ? err.message : String(err)}`),
+        (err: unknown) => setAttachError(`Nothing started: ${errorText(err)}`),
       );
   };
 

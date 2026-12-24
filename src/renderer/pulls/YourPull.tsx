@@ -12,6 +12,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { CommentMarkdown, type OpenFileHandler } from "../chat/Markdown.js";
+import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import { FileDiffView } from "../review/FileDiffView.js";
 import { REVIEWERS, WithSidePanel } from "../review/panels.js";
@@ -99,8 +100,6 @@ type Fix = { state: "starting" } | { state: "started"; session: string } | { sta
 // Kept while the page lives, by pull request and thread, so going back to the inbox and opening the PR again keeps them.
 const fixesByThread = new Map<string, Fix>();
 const fixKey = (pull: InboxPull, t: PullThread) => `${pull.organization}/${pull.repositoryId}/${pull.id}/${t.id}`;
-
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /**
  * The author view of your own pull request (board F-Author, plan M6): the reviewers' threads to work through as cards,

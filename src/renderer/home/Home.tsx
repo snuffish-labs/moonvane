@@ -12,9 +12,9 @@ import { EmptyMore, EmptySky, FolderErrors, Ground, useSessionFolder } from "../
 import { useAttachments } from "../chat/images.js";
 import type { ItemDraft } from "../devops/start/item-draft.js";
 import { messageWith } from "../devops/start/message.js";
+import { errorText } from "../error-text.js";
 import { modKey } from "../keys.js";
 import { bashCommand } from "../session/session-client.js";
-import { errorText } from "../window/actions.js";
 import { ageOf, folderName, shortPath } from "../window/sessions.js";
 import { MODELS, MODES } from "./choices.js";
 import { type Where, WhereMenu } from "./WhereMenu.js";

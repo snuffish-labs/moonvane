@@ -4,7 +4,7 @@ import type { PlanDraft } from "@moonvane/core/plan";
 import type { PlanChange } from "@moonvane/core/plan-draft";
 import { useRef, useState } from "react";
 import { type PlanMark, planMarks } from "../../shared/plan-marks.js";
-import { errorText } from "../window/actions.js";
+import { errorText } from "../error-text.js";
 import { useClaude } from "./claude.js";
 import type { PlanEditing } from "./PlanEditor.js";
 

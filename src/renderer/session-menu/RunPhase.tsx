@@ -7,10 +7,10 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { OpenPlan } from "../../main/plans/plans.js";
 import { Button } from "../../ui/components/Button.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { errorText } from "../error-text.js";
 import { KEYED_PLANS } from "../home/choices.js";
 import { PlanWords } from "../home/WhereItems.js";
 import { isMac, modKey } from "../keys.js";
-import { errorText } from "../window/actions.js";
 import { RunIn, type RunPlace } from "./RunIn.js";
 
 /** Mounted while open. A failure stays in the dialog, so another plan can be picked. */

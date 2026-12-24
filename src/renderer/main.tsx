@@ -19,6 +19,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { errorText } from "./error-text.js";
 import type { ReviewAsk } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
 import { type SettingMsg, sessionShortcuts } from "./session/types.js";
@@ -127,7 +128,6 @@ import {
   archive,
   archiveEnded,
   backToCli,
-  errorText,
   markDone,
   scopeOf,
   stopOwn,

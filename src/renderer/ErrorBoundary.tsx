@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button } from "../ui/components/Button.js";
 import { EmptyPicture } from "../ui/components/EmptyState.js";
 import { bridge } from "./bridge.js";
+import { errorText } from "./error-text.js";
 
 interface Props {
   /** What it holds, as its title and the log name it: "History". */
@@ -22,8 +23,6 @@ interface State {
   open: boolean;
 }
 
-const textOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
-
 /**
  * Keeps an error that a view throws while it draws to that view: without one, React takes down everything in the
  * window. In the view's place it says so, and draws it again on a press. A class, since only one can catch.
@@ -42,7 +41,7 @@ export class ErrorBoundary extends Component<Props, State> {
       .viewFailed(this.props.view, `${stack}${componentStack ?? ""}`)
       .then(
         (id) => this.setState({ logged: `It is in MoonVane's log as ${id}.` }),
-        (err: unknown) => this.setState({ logged: `It couldn't be written to MoonVane's log: ${textOf(err)}` }),
+        (err: unknown) => this.setState({ logged: `It couldn't be written to MoonVane's log: ${errorText(err)}` }),
       );
   }
 
@@ -77,7 +76,7 @@ export class ErrorBoundary extends Component<Props, State> {
           </button>
           {open && (
             <>
-              <p className="kd-failed-text">{textOf(failed.error)}</p>
+              <p className="kd-failed-text">{errorText(failed.error)}</p>
               {logged && <p className="kd-failed-log">{logged}</p>}
             </>
           )}

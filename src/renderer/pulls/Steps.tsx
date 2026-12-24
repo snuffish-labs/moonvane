@@ -4,6 +4,7 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { errorText } from "../error-text.js";
 import { Drafts, type FileComments } from "../review/Drafts.js";
 import { hangOf } from "../review/FileDiffView.js";
 import { gapLines, gapsOf } from "../review/gaps.js";
@@ -285,7 +286,7 @@ function StepCode(
     let live = true;
     lines(file.blob).then(
       (read) => live && setWhole(read),
-      (err: unknown) => live && setError(err instanceof Error ? err.message : String(err)),
+      (err: unknown) => live && setError(errorText(err)),
     );
     return () => {
       live = false;

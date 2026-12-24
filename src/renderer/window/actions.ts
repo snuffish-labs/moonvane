@@ -9,6 +9,7 @@ import { copyText } from "../../ui/components/ReportButton.js";
 import { bridge } from "../bridge.js";
 import { cliCommand } from "../cli-command.js";
 import type { CoordinatorTab } from "../coordinator/coordinator-tab.js";
+import { errorText } from "../error-text.js";
 import { isMac, modKey, type ShortcutScope } from "../keys.js";
 import { endWords } from "../pulls/ended.js";
 import type { SessionSnapshot, SessionViews } from "../session/session-views.js";
@@ -17,9 +18,6 @@ import { DEVOPS, HISTORY, NEEDS_YOU, PULLS } from "./Window.js";
 
 /** What these need of the handoff sheet's state (main.tsx's useHandOff). */
 type HandOff = { open: object | null; start: (id: string) => unknown; edit: (file: string) => unknown };
-
-export const errorText = (err: unknown) =>
-  (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 
 /** The `?` sheet's scope for the view behind it: its keys first. `pull`: it shows a pull request's review. */
 export function scopeOf(

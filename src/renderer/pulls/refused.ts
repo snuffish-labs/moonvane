@@ -2,8 +2,8 @@
 
 import type { Inbox, InboxPull, PostOutcome } from "@moonvane/azure-devops/protocol";
 import { useEffect, useRef } from "react";
+import { errorText } from "../error-text.js";
 import { useGone } from "../use-gone.js";
-import { errorText } from "../window/actions.js";
 import { keyOf } from "./next.js";
 import type { YoursActions } from "./YourPull.js";
 

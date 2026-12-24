@@ -1,6 +1,7 @@
 import type { InboxPull, ViewedFile } from "@moonvane/azure-devops/protocol";
 import { useEffect, useState } from "react";
 import { bridge } from "../bridge.js";
+import { errorText } from "../error-text.js";
 import type { Viewed } from "../review/viewed.js";
 
 const NONE: Viewed = new Map();
@@ -30,7 +31,7 @@ export function useViewed(
             const made = now.pull === pull ? now.viewed : NONE;
             return { pull, viewed: new Map([...files.map((f) => [f.path, f.blob] as const), ...made]) };
           }),
-        (err: unknown) => current && onError(`Couldn't read which files you viewed: ${messageOf(err)}`),
+        (err: unknown) => current && onError(`Couldn't read which files you viewed: ${errorText(err)}`),
       );
     return () => {
       current = false;
@@ -45,9 +46,7 @@ export function useViewed(
     setMarks({ pull, viewed: next });
     bridge()
       ?.pulls.markViewed({ organization, repositoryId, id }, files, on)
-      .catch((err: unknown) => onError(`Couldn't keep which files you viewed: ${messageOf(err)}`));
+      .catch((err: unknown) => onError(`Couldn't keep which files you viewed: ${errorText(err)}`));
   };
   return { viewed, mark };
 }
-
-const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));

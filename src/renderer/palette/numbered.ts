@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ItemsBridge } from "../../shared/ipc.js";
-import { errorText } from "../window/actions.js";
+import { errorText } from "../error-text.js";
 import { numberIn, type PaletteContext, type PaletteItem, workItem } from "./items.js";
 
 /** How long typing rests before Azure DevOps is asked. */

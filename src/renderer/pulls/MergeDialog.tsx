@@ -7,6 +7,7 @@ import { Check } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
+import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import { useGone } from "../use-gone.js";
 import "./merge-dialog.css";
@@ -28,10 +29,6 @@ export type MergePull = Pick<
 > & { head: string };
 
 const listed = (names: string[]) => new Intl.ListFormat("en").format(names);
-
-/** Why a merge failed, without the words Electron puts before an error from main. */
-const whyOf = (err: unknown) =>
-  (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 
 /**
  * Mounted while open. It keeps the pull request as it was when it opened: a push that arrives meanwhile is one you
@@ -69,9 +66,9 @@ export function MergeDialog(props: {
         else setSent("merging");
       },
       (err: unknown) => {
-        if (gone.current) return onLate(whyOf(err));
+        if (gone.current) return onLate(errorText(err));
         setSent("no");
-        setError(whyOf(err));
+        setError(errorText(err));
       },
     );
   };

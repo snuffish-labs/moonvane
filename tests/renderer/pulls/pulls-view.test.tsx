@@ -4388,6 +4388,17 @@ describe("posting a review", () => {
     ]);
   });
 
+  it("says why main refused a post without the words Electron puts before it", async () => {
+    saved([{ line: 3, text: "First", head: "abc" }]);
+    const refusal = new Error("Error invoking remote method 'pulls:post': Error: The pull request was completed");
+    const sheet = await open(() => Promise.reject(refusal));
+    fireEvent.click(within(sheet).getByRole("radio", { name: /^Wait for author/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Post 1 comment and vote/ }));
+    expect((await within(sheet).findByRole("alert")).textContent).toBe(
+      "Nothing was posted: The pull request was completed",
+    );
+  });
+
   it("keeps the comments that didn't go out, says why, and sends only those again", async () => {
     saved([
       { line: 3, text: "First", head: "abc" },

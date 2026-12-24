@@ -1,7 +1,7 @@
 import type { DslNode, JsonObject } from "@moonvane/dsl";
 import { MessageSquarePlus } from "lucide-react";
 import { type Report, ReportButton } from "../../ui/components/ReportButton.js";
-import { errorText } from "../window/actions.js";
+import { errorText } from "../error-text.js";
 import { reopenMessage } from "./reopen-message.js";
 
 /** Shows a surface again in another session: `open` takes the message that asks Claude for it there. */

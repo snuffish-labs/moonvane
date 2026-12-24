@@ -5,6 +5,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { ReplyMarkdown } from "../chat/Markdown.js";
+import { errorText } from "../error-text.js";
 import { HandoffIcon } from "./HandoffBanner.js";
 
 type Step =
@@ -33,8 +34,7 @@ export function AskPhase(props: {
     setState({ step: "waiting", question: q });
     ask(q).then(
       (answer) => setState({ step: "answered", question: q, answer }),
-      (err: unknown) =>
-        setState({ step: "failed", question: q, error: err instanceof Error ? err.message : String(err) }),
+      (err: unknown) => setState({ step: "failed", question: q, error: errorText(err) }),
     );
   };
 

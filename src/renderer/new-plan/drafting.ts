@@ -2,7 +2,7 @@
 
 import type { PlanDraft } from "@moonvane/core/plan";
 import { type RefObject, useRef, useState } from "react";
-import { errorText } from "../window/actions.js";
+import { errorText } from "../error-text.js";
 import { useClaude } from "./claude.js";
 import type { PlanEditing } from "./PlanEditor.js";
 import type { Line } from "./plan-draft.js";

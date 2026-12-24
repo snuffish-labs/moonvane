@@ -3,6 +3,7 @@
 import type { Team, TeamChoice, TeamChoices } from "@moonvane/azure-devops/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { errorText } from "../error-text.js";
 
 const nameOf = (team: Team) => `${team.project} / ${team.name}`;
 
@@ -67,7 +68,7 @@ function Teams({ read, onFollow }: { read: () => Promise<TeamChoices>; onFollow:
 
   const ask = useCallback(() => {
     setChoices(null);
-    read().then(setChoices, (err: unknown) => setChoices({ error: err instanceof Error ? err.message : String(err) }));
+    read().then(setChoices, (err: unknown) => setChoices({ error: errorText(err) }));
   }, [read]);
   useEffect(ask, [ask]);
 
@@ -96,9 +97,7 @@ function Teams({ read, onFollow }: { read: () => Promise<TeamChoices>; onFollow:
   const shown = everyone || yours.length === 0 ? teams : yours;
   const follow = ({ organization, projectId, project, id, name }: TeamChoice) => {
     setError(null);
-    onFollow({ organization, projectId, project, id, name }).catch((err: unknown) =>
-      setError(err instanceof Error ? err.message : String(err)),
-    );
+    onFollow({ organization, projectId, project, id, name }).catch((err: unknown) => setError(errorText(err)));
   };
   return (
     <>

@@ -1,7 +1,7 @@
 import type { FoundWork, Work, WorkSearch } from "@moonvane/azure-devops/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SearchBridge } from "../../../shared/ipc.js";
-import { errorText } from "../../window/actions.js";
+import { errorText } from "../../error-text.js";
 
 /** How long typing rests before Azure DevOps is asked. */
 const REST = 250;

@@ -8,6 +8,7 @@ import { ContextMenu, type MenuAction, type MenuTop } from "../../ui/components/
 import { Spark } from "../../ui/components/Spark.js";
 import { bridge } from "../bridge.js";
 import { commentPreview } from "../chat/markdown-profiles.js";
+import { errorText } from "../error-text.js";
 import { linesOf } from "../review/comments.js";
 import { useColours } from "../review/highlight.js";
 import { LIST, useSidePanel } from "../review/panels.js";
@@ -56,9 +57,7 @@ export function openWithError(
   if (!openFile) return undefined;
   return (path, line) => {
     onError(null);
-    openFile(path, line).catch((err: unknown) =>
-      onError(`Couldn't open ${path} in Antigravity: ${err instanceof Error ? err.message : String(err)}`),
-    );
+    openFile(path, line).catch((err: unknown) => onError(`Couldn't open ${path} in Antigravity: ${errorText(err)}`));
   };
 }
 
@@ -279,7 +278,7 @@ export function ThreadsTab(props: {
     try {
       onShow(path, thread);
     } catch (err) {
-      setOpenError(`Couldn't open ${path} in Files: ${err instanceof Error ? err.message : String(err)}.`);
+      setOpenError(`Couldn't open ${path} in Files: ${errorText(err)}.`);
     }
   };
 
@@ -547,14 +546,14 @@ export function useSettles(key: string, onError: (message: string) => void) {
     try {
       setNow(readSettles(key));
     } catch (err) {
-      onError(`Couldn't read your thread states: ${err instanceof Error ? err.message : String(err)}`);
+      onError(`Couldn't read your thread states: ${errorText(err)}`);
     }
   }, [key]);
   const set = (next: PostSettle[]) => {
     try {
       writeSettles(key, next);
     } catch (err) {
-      onError(`Couldn't keep your thread states: ${err instanceof Error ? err.message : String(err)}`);
+      onError(`Couldn't keep your thread states: ${errorText(err)}`);
     }
     setNow(next);
   };

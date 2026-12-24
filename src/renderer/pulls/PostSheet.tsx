@@ -7,11 +7,10 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
+import { errorText } from "../error-text.js";
 import { isMac, modKey } from "../keys.js";
 import { linesOf, type Part, placeKey } from "../review/comments.js";
 import { useLate } from "./refused.js";
-
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** The votes, in Azure DevOps' words, from the kindest. */
 const VOTES: { vote: PostVote; label: string; note: string }[] = [

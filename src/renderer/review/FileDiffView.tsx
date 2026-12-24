@@ -19,6 +19,7 @@ import {
 import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import { errorText } from "../error-text.js";
 import { isMac, typing } from "../keys.js";
 import { goToTop, useCodeField } from "./code-field.js";
 import { useMarked } from "./commented.js";
@@ -30,7 +31,7 @@ import { type EnclosingLine, languageOf, useColours } from "./highlight.js";
 import { useHoveredName } from "./hovered-name.js";
 import { BinaryDiff } from "./ImageDiff.js";
 import { guidesOf, indentOf } from "./indent.js";
-import { errorText, LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
+import { LinesMenu, opener, useLineTarget, useNote } from "./menus.js";
 import { useNameUses } from "./name-uses.js";
 import { useNear } from "./near.js";
 import { copyCode, selectFrom, usePickRange } from "./range.js";

@@ -13,6 +13,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { ClaudeAccountState } from "../../main/settings/claude-token.js";
 import type { ClaudeAccountBridge, DevOpsBridge, SettingsBridge } from "../../shared/ipc.js";
 import { Button } from "../../ui/components/Button.js";
+import { errorText } from "../error-text.js";
 import { TeamList, TeamRow } from "./TeamPicker.js";
 
 const VIA = { token: "a personal access token", cli: "the Azure CLI" } as const;
@@ -86,11 +87,7 @@ function ClaudeAccountSection({ claude }: { claude: ClaudeAccountBridge }) {
 
   const ask = useCallback(() => {
     setState(null);
-    claude
-      .account()
-      .then(setState, (err: unknown) =>
-        setState({ state: "error", via: null, error: err instanceof Error ? err.message : String(err) }),
-      );
+    claude.account().then(setState, (err: unknown) => setState({ state: "error", via: null, error: errorText(err) }));
   }, [claude]);
   useEffect(ask, [ask]);
 
@@ -103,7 +100,7 @@ function ClaudeAccountSection({ claude }: { claude: ClaudeAccountBridge }) {
         setToken("");
         setEditing(false);
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+      .catch((err: unknown) => setError(errorText(err)))
       .finally(() => setBusy(false));
   };
 
@@ -369,7 +366,7 @@ export function Accounts({
         (err: unknown): DevOpsState => ({
           state: "error",
           via: null,
-          error: err instanceof Error ? err.message : String(err),
+          error: errorText(err),
         }),
       ),
     [devOps],
@@ -401,7 +398,7 @@ export function Accounts({
     setError(null);
     work()
       .then(setState)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+      .catch((err: unknown) => setError(errorText(err)))
       .finally(() => setBusy(false));
   };
   const followed = followedWith(state, team);
