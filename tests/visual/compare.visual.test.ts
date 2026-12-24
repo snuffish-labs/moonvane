@@ -54,13 +54,14 @@ import {
 } from "./coordinator-data.js";
 import { brokenLabels } from "./labels.js";
 import { fourPulls, missingList, orderDiffs, pullList, readingList } from "./pull-list-data.js";
-import { settingsStub } from "./settings-bridge.js";
+import { railData } from "./rail-data.js";
+import { showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 
 /**
  * `npm run compare` (plan MM7, decision 0013): opens the built main window with each board's example data, shoots it
  * at 1440×900 in Mocha and Latte, and writes it beside the board's render (docs/design/boards) to
- * dist/screenshots/compare, which CI uploads with each PR. The Settings boards open the Settings page the same way. It checks only that the views open without a page error:
+ * dist/screenshots/compare, which CI uploads with each PR. The Settings boards open Settings the same way. It checks only that the views open without a page error:
  * how close they come to the board is for the PR's author and reviewer to judge.
  */
 const root = resolve(import.meta.dirname, "..", "..");
@@ -2904,6 +2905,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
 
 /** The Settings boards, each in the modes the canvas draws it: each opens its section of the Settings page. */
 const SETTINGS_BOARDS = [
+  { board: "SE-settings", section: "Appearance", mode: "mocha" },
+  { board: "SE-settings", section: "Appearance", mode: "latte" },
   { board: "F-Set-General", section: "General", mode: "mocha" },
   { board: "Settings", section: "Appearance", mode: "mocha" },
   { board: "Settings", section: "Appearance", mode: "latte" },
@@ -3490,11 +3493,7 @@ describe("the Settings boards beside the build", () => {
       });
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      await page.addInitScript(settingsStub);
-      await page.goto(new URL("settings.html", url).href);
-      await page.evaluate("document.fonts.ready");
-      await page.getByRole("button", { name: section, exact: true }).click();
-      await page.getByRole("heading", { level: 1, name: section }).waitFor();
+      await showSettings(page, url, section);
       expect(await brokenLabels(page)).toEqual([]);
       const build = await page.screenshot();
       const render = readFileSync(resolve(boards, `${board}-${mode}.png`));
@@ -3504,6 +3503,26 @@ describe("the Settings boards beside the build", () => {
     },
     60_000,
   );
+});
+
+describe("the sidebar's Settings entry beside its board", () => {
+  it.each(["mocha", "latte"] as const)("writes SE-entry in %s", async (mode) => {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      colorScheme: mode === "mocha" ? "dark" : "light",
+      reducedMotion: "reduce",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    await page.addInitScript(installBridge, railData(10));
+    await page.goto(url);
+    await windowReady(page);
+    await page.keyboard.press("Meta+3");
+    await page.locator('.kd-session[aria-current="true"]').waitFor();
+    const build = await page.screenshot();
+    const render = readFileSync(resolve(boards, `SE-entry-${mode}.png`));
+    await sideBySide(page, `SE-entry · ${mode}`, render, build, resolve(out, `SE-entry-${mode}.png`));
+    await page.close();
+  });
 });
 
 const MOCHA_BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [

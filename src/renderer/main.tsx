@@ -20,6 +20,7 @@ import { lazyView } from "./lazy-view.js";
 import type { ReviewAsk } from "./review/ReviewView.js";
 import { ReadImage } from "./review/read-image.js";
 import { type SettingMsg, sessionShortcuts } from "./session/types.js";
+import { settingsAt } from "./settings/place.js";
 import "@ui-sdk/core/web.css";
 import "../ui/fonts.js";
 import "../ui/tokens.css";
@@ -144,6 +145,7 @@ import { useStatusMessages } from "./window/messages.js";
 import { Drops, Panes } from "./window/Panes.js";
 import { type Maximize, type PaneIntent, placeKey } from "./window/pane-keys.js";
 import {
+  backFromSettings,
   chatOf,
   type Go,
   overOf,
@@ -196,6 +198,7 @@ const LandingPage = lazyView(async () => (await import("./coordinator/Landing.js
 const NotesPage = lazyView(async () => (await import("./coordinator/Notes.js")).NotesPage);
 const WorksIn = lazyView(async () => (await import("./coordinator/WorksIn.js")).WorksIn);
 const RulesPage = lazyView(async () => (await import("./coordinator/Rules.js")).RulesPage);
+const SettingsPage = lazyView(async () => (await import("./settings/SettingsPage.js")).SettingsPage);
 const ReviewView = lazyView(async () => (await import("./review/ReviewView.js")).ReviewView);
 const ShortcutsSheet = lazyView(async () => (await import("./shortcuts/ShortcutsSheet.js")).ShortcutsSheet);
 
@@ -420,13 +423,17 @@ function useDefaultModel(onError: (message: string) => void): string | null {
 }
 
 /** Home's setup checks, read when home shows and updated live if sign-in or alert settings change. */
-function useSetupChecks(home: boolean, onError: (message: string) => void): ReactNode {
+function useSetupChecks(
+  home: boolean,
+  onError: (message: string) => void,
+  onOpenSettings: (find: string) => void,
+): ReactNode {
   const [checks, setChecks] = useState<SetupCheck[]>([]);
   useEffect(() => {
     if (!home) return;
     return bridge().onSetupChecks(setChecks, (err) => onError(`Couldn't check the setup: ${errorText(err)}`));
   }, [home, onError]);
-  return home ? <SetupChecks checks={checks} onOpenSettings={(find) => void bridge().openSettings(find)} /> : null;
+  return home ? <SetupChecks checks={checks} onOpenSettings={onOpenSettings} /> : null;
 }
 
 /**
@@ -684,8 +691,8 @@ function useWhere(
   rows: readonly SessionEntry[],
   cloud: readonly CloudRow[],
   onError: (message: string) => void,
-): ReturnType<typeof useRoute> {
-  const { route, go: move, change, landed } = useRoute();
+): ReturnType<typeof useRoute> & { behind: Route } {
+  const { route, go: move, change, settings, landed } = useRoute();
   const infos = sessions.map((s) => s.info);
   // Read as you go, so going stays one function while the sessions change.
   const now = useRef({ infos, session: sessionOf(route) });
@@ -706,6 +713,7 @@ function useWhere(
     [move, onError],
   );
   const shown = shownOf(route, infos, rows[0]?.id, cloud);
+  const behind = shownOf(backFromSettings(route), infos, rows[0]?.id, cloud);
   useLaunchView({
     sessions: infos,
     route,
@@ -714,7 +722,7 @@ function useWhere(
     readOpenAt: bridge().openAt,
     onError,
   });
-  return { route: shown, go, change, landed };
+  return { route: shown, behind, go, change, settings, landed };
 }
 
 /**
@@ -1678,6 +1686,18 @@ function OwnPullOver({
   );
 }
 
+/** Settings, while the window shows it. */
+function SettingsPlace({ route, change, back }: { route: Route } & ReturnType<typeof useRoute>["settings"]) {
+  if (route.view !== "settings") return null;
+  return (
+    <ErrorBoundary view="Settings">
+      <Suspense fallback={null}>
+        <SettingsPage at={route.settings} onAt={change} onBack={back} mac={mac} />
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
+
 function App({ views }: { views: SessionViews }) {
   const sessions = useSyncExternalStore(views.subscribe, views.getSnapshot);
   // An error from outside any one view (home's folders, a first message), until the next ⌘N.
@@ -1690,7 +1710,7 @@ function App({ views }: { views: SessionViews }) {
   const { resizeTo } = local;
   const { cloud, remove: removeCloud } = useCloudSessions(setNotice);
   const rows = [...cloudRows(cloud, now), ...local.rows];
-  const { route, go, change, landed } = useWhere(sessions, entries, cloud, setNotice);
+  const { route, behind, go, change, settings, landed } = useWhere(sessions, entries, cloud, setNotice);
   const session = sessionOf(route);
   const over = overOf(route);
   const goToSession = useCallback((id: string) => go({ view: "session", id }), [go]);
@@ -1742,11 +1762,9 @@ function App({ views }: { views: SessionViews }) {
     onNotice: setNotice,
   });
   const calls = { ...pullCalls, post: together.post };
-  const setup = useSetupChecks(route.view === "home", setNotice);
-  const openSettings = (find?: string) =>
-    bridge()
-      .openSettings(find)
-      .catch((err: unknown) => setNotice(`Couldn't open Settings: ${errorText(err)}`));
+  const openSettings = useCallback((find?: string) => go({ view: "settings", ...settingsAt(find) }), [go]);
+  useEffect(() => bridge().settings.onOpen(() => openSettings()), [openSettings]);
+  const setup = useSetupChecks(route.view === "home", setNotice, openSettings);
   const link = shown?.info.link;
   const sessionName = (id: string) => nameIn(sessions, id);
   const outbox = useOutbox(
@@ -2074,7 +2092,7 @@ function App({ views }: { views: SessionViews }) {
       pullsStatus={pullWords.status}
       pullsCrumb={pullWords.crumb}
       zen={pullWords.zen}
-      {...{ route, go }}
+      {...{ route, behind, go }}
       onPick={pickRow}
       onNext={() => next()}
       onNew={() => openHome()}
@@ -2084,7 +2102,7 @@ function App({ views }: { views: SessionViews }) {
       onPalette={() => setOverlay("palette")}
       onTheme={() => switchTheme(setNotice)}
       onWindowControl={(action) => controlWindow(action, setNotice)}
-      onSettings={() => void openSettings()}
+      onSettings={() => openSettings()}
       vim={vim}
       onFeedback={() => bridge().feedback.ask()}
       onRename={onRename}
@@ -2231,6 +2249,7 @@ function App({ views }: { views: SessionViews }) {
           </Suspense>
         </ErrorBoundary>
       )}
+      <SettingsPlace route={route} {...settings} />
       {route.view === "needs-you" && (
         <ErrorBoundary view="Needs you">
           <NeedsYou

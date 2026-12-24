@@ -582,34 +582,15 @@ describe("preload session:port forwarding", () => {
   });
 });
 
-describe("preload settings.onFind and errors.dismiss", () => {
-  it("takes pending finds, catches settings:take-find rejections, and stays silent after unsubscribe", async () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const received: string[] = [];
-    const stop = env.bridge.settings.onFind((text) => received.push(text));
-
-    // Initial take receives a pending search; null is ignored.
-    env.nextInvoke("settings:take-find").resolve("Keyboard");
-    await flush();
-    expect(received).toEqual(["Keyboard"]);
-
-    // Nudge triggers a second take; a rejection is logged rather than escaping unhandled.
-    const boom = new Error("window closed");
-    env.emit("settings:find");
-    env.nextInvoke("settings:take-find").reject(boom);
-    await flush();
-    expect(errorSpy).toHaveBeenCalledTimes(1);
-    expect(errorSpy).toHaveBeenCalledWith("IPC settings:take-find failed:", boom);
-
-    // Unsubscribing suppresses in-flight replies/errors and detaches settings:find.
-    env.emit("settings:find");
-    const late = env.nextInvoke("settings:take-find");
+describe("preload settings.onOpen and errors.dismiss", () => {
+  it("says when the application menu asks for Settings, until unsubscribed", () => {
+    const opened = vi.fn();
+    const stop = env.bridge.settings.onOpen(opened);
+    env.emit("settings:open");
+    expect(opened).toHaveBeenCalledExactlyOnceWith();
     stop();
-    late.reject(new Error("late failure"));
-    env.emit("settings:find");
-    await flush();
-    expect(received).toEqual(["Keyboard"]);
-    expect(errorSpy).toHaveBeenCalledTimes(1);
+    env.emit("settings:open");
+    expect(opened).toHaveBeenCalledTimes(1);
   });
 
   it("invokes errors:dismiss with the error id", () => {

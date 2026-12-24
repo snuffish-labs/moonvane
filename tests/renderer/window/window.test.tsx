@@ -11,9 +11,10 @@ import { OPEN_SUBAGENTS } from "../../../src/renderer/chat/open-subagents.js";
 import { FolderDrop } from "../../../src/renderer/home/FolderDrop.js";
 import { TOGGLE_ZEN } from "../../../src/renderer/pulls/count.js";
 import type { SessionState } from "../../../src/renderer/session/types.js";
+import type { SettingsAt } from "../../../src/renderer/settings/place.js";
 import { useSessionDrag, zoneAt } from "../../../src/renderer/window/drag.js";
 import { Drops, Panes } from "../../../src/renderer/window/Panes.js";
-import type { Route } from "../../../src/renderer/window/route.js";
+import { moved, type Route } from "../../../src/renderer/window/route.js";
 import { useRowOrder } from "../../../src/renderer/window/row-order.js";
 import {
   ageOf,
@@ -143,6 +144,7 @@ function win(
       onPanes={vi.fn()}
       rowActions={rowActions()}
       route={onSession("a")}
+      behind={onSession("a")}
       meters={null}
       setup={null}
       banner={null}
@@ -162,6 +164,9 @@ function win(
   );
   return onPick;
 }
+
+/** `win`'s own listeners, for a test that only gives its last argument. */
+const USUAL = [undefined, undefined, undefined, undefined, undefined, undefined, undefined] as const;
 
 /** The window on `route`, with `view` as its main region's content and `vim` as Settings › Vim. */
 function shown(route: Route, view: ReactNode, vim = VIM) {
@@ -189,6 +194,7 @@ function shown(route: Route, view: ReactNode, vim = VIM) {
       onPanes={vi.fn()}
       rowActions={rowActions()}
       route={route}
+      behind={route}
       meters={null}
       setup={null}
       banner={null}
@@ -221,11 +227,49 @@ describe("the window", () => {
       "kladler⌘1Idle · now~/Projects/kladler",
       "dotfiles⌘2Idle · now~/Projects/dotfiles",
       "History⌘Y",
+      "Settings⌘,",
       "Fold sidebar⇧⌘B",
     ]);
     expect(rows[5]?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("stage")).toBeTruthy();
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALIdle · now");
+  });
+
+  it("opens Settings from the sidebar, which says where you are in it and where Esc goes back to", () => {
+    const onSettings = vi.fn();
+    const sessions = [entry("a", "kladler"), entry("b", "dotfiles")];
+    win(true, sessions, ...USUAL, { onSettings });
+    fireEvent.click(screen.getByRole("button", { name: /^Settings/ }));
+    expect(onSettings).toHaveBeenCalledOnce();
+    cleanup();
+
+    const over = (behind: Route, at: Partial<SettingsAt>) => {
+      win(true, sessions, ...USUAL, { behind, route: moved(behind, { view: "settings", ...at }) });
+      const said = [screen.getByRole("banner").textContent, screen.getByRole("contentinfo").textContent];
+      cleanup();
+      return said;
+    };
+    const [title, status] = over(onSession("b"), { section: "vim" });
+    expect(title).toContain("Settings/Vim");
+    expect(status).toContain("Esc goes back to dotfiles");
+    const [searching, history] = over(HISTORY, { query: "theme" });
+    expect(searching).toContain("Settings/Search");
+    expect(history).toContain("Esc goes back to History");
+  });
+
+  it("gives Settings the sidebar's full width where the rail was, and keeps the rail for afterwards", () => {
+    localStorage.setItem("moonvane.sidebar.rail", "true");
+    onTestFinished(() => localStorage.removeItem("moonvane.sidebar.rail"));
+    const onNotice = vi.fn();
+    const width = () => document.querySelector<HTMLElement>(".kd-window")?.style.getPropertyValue("--sidebar-width");
+    win(true, [entry("a", "kladler")], ...USUAL, { onNotice });
+    const rail = width();
+    cleanup();
+    win(true, [entry("a", "kladler")], ...USUAL, { onNotice, route: moved(onSession("a"), { view: "settings" }) });
+    expect([rail, width()]).toEqual(["52px", "240px"]);
+    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    expect(onNotice).toHaveBeenCalledWith("The sidebar is back when you leave Settings.");
+    expect(localStorage.getItem("moonvane.sidebar.rail")).toBe("true");
   });
 
   it("selects a session with ⌘ and its number on a Mac", () => {
@@ -939,7 +983,7 @@ describe("the window's normal mode", () => {
     press("ArrowUp");
     expect(at()).toBe("New session");
     press("G");
-    expect(at()).toBe("History");
+    expect(at()).toBe("Settings");
     press("g");
     press("g");
     expect(at()).toBe("Needs you0");
@@ -1038,6 +1082,7 @@ describe("the Space leader", () => {
         onPanes={vi.fn()}
         rowActions={rowActions()}
         route={onSession("a")}
+        behind={onSession("a")}
         meters={null}
         setup={null}
         banner={null}
@@ -1292,6 +1337,7 @@ describe("hints", () => {
         onPanes={vi.fn()}
         rowActions={rowActions()}
         route={onSession("a")}
+        behind={onSession("a")}
         meters={null}
         setup={null}
         banner={null}
@@ -1476,6 +1522,7 @@ describe("the command line", () => {
         onPanes={vi.fn()}
         rowActions={rowActions()}
         route={onSession("a")}
+        behind={onSession("a")}
         meters={null}
         setup={null}
         banner={null}
@@ -1859,7 +1906,7 @@ describe("Settings › Vim in the window", () => {
     withVim({ listWrap: true });
     act(() => rows()[0]?.focus());
     press("k");
-    expect(document.activeElement?.textContent).toMatch(/^History/);
+    expect(document.activeElement?.textContent).toMatch(/^Settings/);
     press("ArrowDown");
     expect(document.activeElement).toBe(rows()[0]);
   });
@@ -2957,6 +3004,7 @@ describe("window-wide folder drop", () => {
           onPanes={vi.fn()}
           rowActions={rowActions()}
           route={opts.sessions[0] ? onSession(opts.sessions[0].id) : HOME}
+          behind={opts.sessions[0] ? onSession(opts.sessions[0].id) : HOME}
           meters={null}
           setup={null}
           banner={null}

@@ -1792,7 +1792,7 @@ sweep of the app found missing and settings for how code shows in reviews. Why t
 - ✓ **SE1.** The decision, this plan, the boards `SE-*`, and the settings channels answer the main window's page
   ([#1662](https://github.com/snuffish-labs/moonvane/issues/1662)).
 
-- **SE2.** Settings takes the sidebar's place, and its window goes, boards `SE-settings` and `SE-entry`
+- ✓ **SE2.** Settings takes the sidebar's place, and its window goes, boards `SE-settings` and `SE-entry`
   ([#1663](https://github.com/snuffish-labs/moonvane/issues/1663)).
 
 - **SE3.** Default effort, what from Azure DevOps reaches Needs you, and an alert when a session finishes

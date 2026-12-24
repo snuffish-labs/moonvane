@@ -115,7 +115,7 @@ describe("a drawing with code that tries to get out", () => {
     const ways = {
       address: `location.href = "${outside}/address?what=the-drawing-knows"`,
       refresh: `document.head.innerHTML = '<meta http-equiv="refresh" content="0;url=${outside}/refresh">'`,
-      app: 'location.href = "app://kladler/settings.html"',
+      app: 'location.href = "app://kladler/panel.html"',
       drawing: 'location.href = "drawing://other/?page=another"',
       data: `location.href = "data:text/html," + encodeURIComponent(${next})`,
       blob: `location.href = URL.createObjectURL(new Blob([${next}], { type: "text/html" }))`,

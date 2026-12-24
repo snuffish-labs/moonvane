@@ -1,38 +1,44 @@
-// The Settings window's page (plan M2): a second entry of MoonVane's renderer build, served as app://kladler/settings.html.
+// Settings in the main window (plan SE2): what SettingsView shows and changes, asked of main.
 
-import { StrictMode, useEffect, useState } from "react";
-import { createRoot } from "react-dom/client";
-import { errorText } from "../error-text.js";
-import "../../ui/fonts.js";
-import "../../ui/tokens.css";
-import "../../ui/components.css";
-import "../../ui/spark.css";
-import "./settings.css";
+import { useEffect, useState } from "react";
 import type { Project, SettingsSnapshot } from "../../shared/ipc.js";
 import { bridge } from "../bridge.js";
-import { ErrorBoundary } from "../ErrorBoundary.js";
+import { errorText } from "../error-text.js";
 import { Accounts } from "./Accounts.js";
+import type { SettingsAt } from "./place.js";
 import { SettingsView } from "./SettingsView.js";
 
-const mac = navigator.userAgent.includes("Macintosh");
-
-function App() {
+export function SettingsPage(props: {
+  at: SettingsAt;
+  onAt: (change: (was: SettingsAt) => SettingsAt) => void;
+  onBack: () => void;
+  mac: boolean;
+}) {
   const [settings, setSettings] = useState<SettingsSnapshot | null>(null);
-  // Each find from the palette starts the view afresh on its search.
-  const [find, setFind] = useState({ text: "", n: 0 });
   const [projects, setProjects] = useState<Project[] | { error: string } | null>(null);
-  useEffect(() => bridge().settings.onChange(setSettings), []);
+  useEffect(() => {
+    const listen = () => bridge().settings.onChange(setSettings);
+    let stop = listen();
+    // Claude Code's file may have changed in the CLI meanwhile.
+    const again = () => {
+      stop();
+      stop = listen();
+    };
+    window.addEventListener("focus", again);
+    return () => {
+      window.removeEventListener("focus", again);
+      stop();
+    };
+  }, []);
   useEffect(() => {
     bridge()
       .settings.projects()
       .then(setProjects, (err: unknown) => setProjects({ error: errorText(err) }));
   }, []);
-  useEffect(() => bridge().settings.onFind((text) => setFind((f) => ({ text, n: f.n + 1 }))), []);
   if (!settings) return null;
   return (
     <SettingsView
-      key={find.n}
-      find={find.text}
+      {...props}
       settings={settings}
       onChange={(key, value) => bridge().settings.set(key, value)}
       onRemoveRule={(list, rule) => bridge().settings.removeRule(list, rule)}
@@ -51,17 +57,6 @@ function App() {
       projects={projects}
       onSetProject={(path, key, value) => bridge().settings.setProject(path, key, value).then(setProjects)}
       onAbout={() => bridge().settings.about()}
-      mac={mac}
     />
   );
 }
-
-const root = document.getElementById("root");
-if (!root) throw new Error("The Settings page has no #root");
-createRoot(root).render(
-  <StrictMode>
-    <ErrorBoundary view="Settings">
-      <App />
-    </ErrorBoundary>
-  </StrictMode>,
-);

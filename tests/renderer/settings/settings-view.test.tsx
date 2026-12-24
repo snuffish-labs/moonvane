@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import "../../helpers/setup-ui-sdk.js";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OptOut } from "../../../src/renderer/settings/Accounts.js";
+import { SETTINGS_START, settingsAt } from "../../../src/renderer/settings/place.js";
 import { SettingsView } from "../../../src/renderer/settings/SettingsView.js";
 import type { PhoneBridge, Project, SettingsSnapshot } from "../../../src/shared/ipc.js";
 import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
@@ -37,6 +39,16 @@ const noPhone: PhoneBridge = {
   openTailscale: async () => undefined,
 };
 
+/** Settings opened at `find`, keeping its own place as the window does. */
+function View({
+  find,
+  onBack = vi.fn(),
+  ...props
+}: Omit<Parameters<typeof SettingsView>[0], "at" | "onAt" | "onBack"> & { find: string; onBack?: () => void }) {
+  const [at, setAt] = useState({ ...SETTINGS_START, ...settingsAt(find) });
+  return <SettingsView {...props} at={at} onAt={setAt} onBack={onBack} />;
+}
+
 function view(
   onChange = vi.fn(async () => undefined),
   settings = snapshot,
@@ -48,9 +60,10 @@ function view(
   onSetProject = vi.fn(async (_path: string, _key: string, _value: string | null) => undefined),
   onAbout = vi.fn(async () => undefined),
   optOut: OptOut = noOptOut,
+  onBack = vi.fn(),
 ) {
   render(
-    <SettingsView
+    <View
       settings={settings}
       onChange={onChange}
       onRemoveRule={onRemoveRule}
@@ -64,6 +77,7 @@ function view(
       onAbout={onAbout}
       mac
       find={find}
+      onBack={onBack}
     />,
   );
   return onChange;
@@ -73,11 +87,32 @@ const on = (name: string) => screen.getByRole("switch", { name }).getAttribute("
 const checked = (name: string) =>
   screen.getAllByRole("radio", { name }).map((r) => r.getAttribute("aria-checked") === "true");
 
-describe("the Settings window", () => {
+describe("Settings", () => {
+  it("goes back with its button and with Esc, but not while Esc is for a field, a dialog or another listener", () => {
+    const onBack = vi.fn();
+    view(undefined, undefined, undefined, undefined, undefined, "", [], undefined, undefined, noOptOut, onBack);
+    fireEvent.click(screen.getByRole("button", { name: /^Back to your sessions/ }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onBack).toHaveBeenCalledTimes(2);
+
+    fireEvent.keyDown(screen.getByRole("searchbox", { name: "Search settings" }), { key: "Escape" });
+    fireEvent.keyDown(document.body, { key: "Escape", repeat: true });
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    dialog.remove();
+    const taken = (e: Event) => e.preventDefault();
+    document.body.addEventListener("keydown", taken);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    document.body.removeEventListener("keydown", taken);
+    expect(onBack).toHaveBeenCalledTimes(2);
+  });
+
   it("lists the sections in the boards' order, says where a change is saved, and opens About", async () => {
     const onAbout = vi.fn(async () => undefined);
     render(
-      <SettingsView
+      <View
         settings={snapshot}
         onChange={vi.fn(async () => undefined)}
         onRemoveRule={vi.fn(async () => undefined)}
@@ -99,6 +134,7 @@ describe("the Settings window", () => {
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual([
+      "Back to your sessionsEsc",
       "General",
       "Appearance",
       "Sessions",
@@ -697,7 +733,7 @@ describe("the Settings window", () => {
 
   it("shows Ctrl instead of ⌘ in Settings off macOS", () => {
     render(
-      <SettingsView
+      <View
         settings={snapshot}
         onChange={vi.fn(async () => undefined)}
         onRemoveRule={vi.fn(async () => undefined)}

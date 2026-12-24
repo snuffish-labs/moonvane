@@ -8,7 +8,7 @@ import type { SessionFolder, WorktreeOffer } from "../../src/main/sessions/sessi
 import { type BridgeData, installBridge, windowReady } from "./bridge.js";
 import { cartFolder, cartHello } from "./cart.js";
 import { brokenLabels } from "./labels.js";
-import { settingsStub } from "./settings-bridge.js";
+import { showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 
 /** The worktree part of `npm run compare`: a session in a worktree of its own, from New session on, beside the WT boards. */
@@ -188,9 +188,7 @@ describe.each(["mocha", "latte"] as const)("a worktree of its own beside its boa
 
   it("writes WT-setting", async () => {
     const page = await browser.newPage({ viewport: { width: 1120, height: 800 }, ...looks(mode) });
-    await page.addInitScript(settingsStub);
-    await page.goto(new URL("settings.html", base).href);
-    await page.getByRole("button", { name: "Projects", exact: true }).click();
+    await showSettings(page, base, "Projects");
     await page.getByRole("button", { name: "Change shop-api" }).click();
     await check(page, "WT-setting", mode, 1120, 800);
   });

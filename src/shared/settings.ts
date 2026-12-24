@@ -357,7 +357,7 @@ export async function writeSettings(file: string, settings: Settings): Promise<v
 }
 
 /**
- * One change from the Settings window, checked where it enters main against the settings now. The window can forget
+ * One change from Settings, checked where it enters main against the settings now. The window can forget
  * a trusted folder but never add one.
  */
 export function changeOf(key: unknown, value: unknown, now: Settings): Partial<Settings> {
@@ -670,7 +670,7 @@ function themeOf(value: unknown): Theme {
   return known;
 }
 
-/** A named size, or a whole percent: a number from settings.json, or its digits from the Settings window. */
+/** A named size, or a whole percent: a number from settings.json, or its digits from Settings. */
 function textSizeOf(value: unknown): TextSize {
   const known = TEXT_SIZES.find((t) => t === value);
   if (known) return known;

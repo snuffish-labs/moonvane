@@ -6,11 +6,11 @@ import { preview } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SECTIONS } from "../../src/renderer/settings/sections.js";
 import { brokenLabels } from "./labels.js";
-import { settingsStub as stub } from "./settings-bridge.js";
+import { showSettings } from "./settings-bridge.js";
 
 /**
- * Opens the built Settings page (`npm run build`'s dist/renderer) in Chromium at its window's 1120×800, with a stub of
- * main's bridge, and screenshots each section in Mocha and Latte to dist/screenshots, then runs axe over each.
+ * Opens Settings in the built window (`npm run build`'s dist/renderer) in Chromium at 1120×800, with a stub of main's
+ * bridge, and screenshots each section in Mocha and Latte to dist/screenshots, then runs axe over each.
  */
 const root = resolve(import.meta.dirname, "..", "..");
 const shots = resolve(root, "dist", "screenshots");
@@ -25,7 +25,7 @@ beforeAll(async () => {
   });
   const local = server.resolvedUrls?.local[0];
   if (!local) throw new Error("vite preview printed no local URL");
-  url = new URL("settings.html", local).href;
+  url = local;
   browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   mkdirSync(shots, { recursive: true });
 }, 60_000);
@@ -38,7 +38,7 @@ afterAll(async () => {
 describe.each([
   ["mocha", "dark"],
   ["latte", "light"],
-] as const)("the Settings window in %s", (mode, colorScheme) => {
+] as const)("Settings in %s", (mode, colorScheme) => {
   it("has a screenshot of each section and no serious or critical axe issues", async () => {
     // Reduced motion holds anything moving still, so screenshots and contrast are the same on every run.
     const page = await browser.newPage({
@@ -48,15 +48,13 @@ describe.each([
       // A Mac's keys (⌘F) in the shots, as the guide that shows them names them.
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
     });
-    await page.addInitScript(stub);
-    await page.goto(url);
-    await page.evaluate("document.fonts.ready");
+    await showSettings(page, url, "General");
     await page.addScriptTag({ content: axe.source });
     const issues: string[] = [];
     for (const section of SECTIONS) {
       await page.getByRole("button", { name: section.title, exact: true }).click();
       await page.getByRole("heading", { level: 1, name: section.title }).waitFor();
-      for (const width of [560, 1120]) {
+      for (const width of [720, 1120]) {
         await page.setViewportSize({ width, height: 800 });
         expect(await brokenLabels(page), `${section.id} at ${width}px`).toEqual([]);
       }

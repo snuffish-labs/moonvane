@@ -189,6 +189,7 @@ const VIEW_NAMES: Record<View, string> = {
   devops: "DevOps",
   history: "History",
   cloud: "Cloud session",
+  settings: "Settings",
 };
 
 /** What the route shows of a session: its chat, what stands over it, or a coordinator's page. */

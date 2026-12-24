@@ -26,6 +26,7 @@ import {
 import { TOGGLE_ZEN } from "../pulls/count.js";
 import { CursorPlace } from "../review/CursorPlace.js";
 import { dispatchSurfaceCommand } from "../session/surface-commands.js";
+import { partOfSettings } from "../settings/place.js";
 import { CommandLine, type LineCommand, useCommandLine } from "./command-line.js";
 import type { SessionDrag } from "./drag.js";
 import { focusMessageBox, focusPane, keepFocus, normalKey, useKeyMode, useViewFocus } from "./focus.js";
@@ -160,6 +161,8 @@ interface WindowProps {
   zen: boolean | null;
   /** Where the window is, which its sidebar and title bar mark, and what takes it to another view. */
   route: Route;
+  /** What Settings goes back to; the same as `route` in every other view. */
+  behind: Route;
   go: Go;
   /** Shows a session: a click on its row, ⌘1–9 or its name on the command line. */
   onPick: (session: string) => void;
@@ -348,9 +351,17 @@ function sessionsIn(rows: readonly WorkspaceEntry[], route: Route) {
   return { sessions, all, shown, pull, coordinator, ordinary, reviewable: ordinary && !coordinator };
 }
 
-/** The status bar's words for what shows from Azure DevOps: the item home starts from, your work, the inbox, or the open review. */
-const devOpsWordsOf = (p: WindowProps, shown: SessionEntry | undefined) => {
+/** What Settings' Esc goes back to: the session by its name, or the view. */
+function nameOfBack(p: WindowProps, all: readonly SessionEntry[]): string {
+  const { behind } = p;
+  const session = all.find((s) => s.id === rowOf(behind));
+  return session?.name ?? ownView(behind.view, p.pullsCrumb, p.workCrumb) ?? "New session";
+}
+
+/** The status bar's words for a view that says its own: Settings, the item home starts from, your work, the inbox, or the open review. */
+const viewWordsOf = (p: WindowProps, shown: SessionEntry | undefined, all: readonly SessionEntry[]) => {
   const { view } = p.route;
+  if (view === "settings") return `Esc goes back to ${nameOfBack(p, all)}`;
   if (view === "home") return p.homeStatus ?? null;
   if (view === "devops") return p.workStatus;
   return view === "pulls" || shown?.pull || overOf(p.route) === "pull" ? p.pullsStatus : null;
@@ -665,12 +676,13 @@ function ownView(view: View, pull: string | null, item: string | null): string |
     devops: item ?? "My work",
     history: "History",
   };
-  return view === "session" || view === "home" || view === "cloud" ? null : names[view];
+  return view === "session" || view === "home" || view === "cloud" || view === "settings" ? null : names[view];
 }
 
 /** Where the breadcrumb says the shown session or view is. */
 function placeOf(view: View, shown: SessionEntry | undefined): string {
   if (view === "devops") return "DevOps";
+  if (view === "settings") return "Settings";
   return shown?.pull || view === "pulls" ? "Azure DevOps" : (shown?.project ?? shown?.path ?? "all projects");
 }
 
@@ -716,10 +728,12 @@ function Breadcrumb(
     pull: string | null;
     /** The work item open in DevOps, named in its place. */
     item: string | null;
+    /** The part of Settings that shows. */
+    settings: string;
   },
 ) {
   const { mac, view, shown, waiting, over, onOver } = props;
-  const own = ownView(view, props.pull, props.item);
+  const own = view === "settings" ? props.settings : ownView(view, props.pull, props.item);
   if (!shown && own === null) return <div className="kd-crumb" />;
   return (
     <nav className="kd-crumb" aria-label="Where you are">
@@ -901,7 +915,7 @@ export function Window(props: WindowProps) {
     [session, go],
   );
   const { sessions, all, shown, pull, coordinator, ordinary, reviewable } = sessionsIn(rows, route);
-  const sidebar = useSidebar(props.onNotice);
+  const sidebar = useSidebar(props.onNotice, view === "settings");
   const onSidebar = sidebar.toggle;
   const words = useRailWords(sidebar.rail, sessions);
   const acts: LeaderProps = {
@@ -1018,7 +1032,12 @@ export function Window(props: WindowProps) {
       <header className="kd-titlebar" data-inset={mac || undefined}>
         <TrafficLights mac={mac} onControl={props.onWindowControl} />
         <span className="kd-titlebar-name">MoonVane</span>
-        <Breadcrumb {...{ mac, view, shown, waiting, over, onOver }} pull={props.pullsCrumb} item={props.workCrumb} />
+        <Breadcrumb
+          {...{ mac, view, shown, waiting, over, onOver }}
+          pull={props.pullsCrumb}
+          item={props.workCrumb}
+          settings={partOfSettings(route.settings)}
+        />
         <button type="button" className="kd-titlebar-search" onClick={onPalette}>
           <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
             <circle cx="7" cy="7" r="4.5" />
@@ -1099,6 +1118,14 @@ export function Window(props: WindowProps) {
           </svg>
           <EntryWords name="History" keys={modKey(mac, "Y")} />
         </button>
+        <button type="button" className="kd-sidebar-entry kd-sidebar-settings" onClick={onSettings}>
+          {/* Settings' own mark, in the same 14px box as Needs you's ring. */}
+          <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" className="kd-sidebar-plus">
+            <circle cx="8" cy="8" r="2.5" fill="none" />
+            <circle cx="8" cy="8" r="5.5" fill="none" strokeDasharray="2 1.5" />
+          </svg>
+          <EntryWords name="Settings" keys={modKey(mac, ",")} />
+        </button>
         <SidebarSwitch sidebar={sidebar} mac={mac} />
         {setup}
         <div className="kd-sidebar-foot">{meters}</div>
@@ -1130,7 +1157,7 @@ export function Window(props: WindowProps) {
           <StatusWords
             shown={shown}
             count={all.length}
-            pulls={devOpsWordsOf(props, shown)}
+            pulls={viewWordsOf(props, shown, all)}
             notice={notice}
             sessionMenu={props.sessionMenu}
             hint={<PaneHint vim={vim} rows={rows} shown={paneSession} />}

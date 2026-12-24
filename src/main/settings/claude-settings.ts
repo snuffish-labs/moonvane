@@ -91,7 +91,7 @@ export async function writeClaudeDefault(link: string, change: ClaudeChange): Pr
   await writeJsonAtomic(file, data, mode);
 }
 
-/** One change from the Settings window, checked where it enters main; null asks for Claude Code's own default. */
+/** One change from Settings, checked where it enters main; null asks for Claude Code's own default. */
 export function claudeChangeOf(key: unknown, value: unknown): ClaudeChange | null {
   if (key === "model") {
     if (value === null) return { model: null };

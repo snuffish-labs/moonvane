@@ -1,30 +1,32 @@
-/* The Settings window (DESIGN.md: 1120×800, a 232px section list, rows in raised groups). */
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
+/* Settings (board SE-settings): a section list in the sidebar's place, down to the window's foot, and rows in raised
+   groups in the rest. The sidebar is only out of sight, so it is back as it was, and it stays while Settings loads or
+   couldn't be drawn. */
+.kd-window:has(> .kd-window-main > .kd-settings) > :is(.kd-sidebar, .kd-sidebar-divider) {
+  display: none;
 }
-body {
-  background: var(--surface);
-  color: var(--fg);
-  font-family: var(--font-ui);
-  font-size: var(--text-base);
-  line-height: var(--leading-base);
+.kd-window-main:has(> .kd-settings) {
+  display: grid;
+  grid-area: side / side / foot / main;
+  grid-template: subgrid / subgrid;
 }
 .kd-settings {
-  display: flex;
-  height: 100%;
+  display: contents;
 }
 .kd-settings-nav {
   display: flex;
-  flex: none;
+  grid-row: 1 / -1;
   flex-direction: column;
   gap: var(--space-half);
-  width: var(--settings-nav);
-  padding: var(--space-3);
+  min-height: 0;
+  padding: var(--space-6) var(--space-3) var(--space-3);
+  overflow-y: auto;
   border-right: var(--rule) solid var(--line);
   box-sizing: border-box;
+}
+.kd-settings-nav > .kd-button {
+  flex: none;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
 }
 .kd-settings-search {
   display: flex;
@@ -143,8 +145,8 @@ body {
   outline-offset: calc(-1 * var(--focus-width));
 }
 .kd-settings-main {
-  flex: 1;
   min-width: 0;
+  min-height: 0;
   padding: var(--space-6) var(--space-8);
   overflow: auto;
 }

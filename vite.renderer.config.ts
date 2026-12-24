@@ -10,15 +10,14 @@ export default defineConfig({
   build: {
     outDir: "../../dist/renderer",
     emptyOutDir: true,
-    // The main window's page, the Settings window's and the menu-bar panel's (plan M2), and the phone's, sharing chunks.
+    // The main window's page and the menu-bar panel's (plan M2), and the phone's, sharing chunks.
     rollupOptions: {
       input: {
         index: resolve(import.meta.dirname, "src/renderer/index.html"),
-        settings: resolve(import.meta.dirname, "src/renderer/settings.html"),
         panel: resolve(import.meta.dirname, "src/renderer/panel.html"),
         phone: resolve(import.meta.dirname, "src/renderer/phone.html"),
       },
-      // React has its own chunk so Settings and the Answer panel can share it with the main window cleanly.
+      // React has its own chunk so the answer panel can share it with the main window cleanly.
       output: {
         // Shiki and its grammars load only when code is first coloured (decisions 0024, 0032): their own folder, so the
         // bundle budget counts them apart from what the window loads.

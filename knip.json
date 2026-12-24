@@ -5,7 +5,6 @@
       "entry": [
         "src/main/main.ts",
         "src/preload/preload.cts",
-        "src/preload/preload-settings.cts",
         "src/preload/preload-panel.cts",
         "src/ui/gallery/main.tsx",
         "src/renderer/main.tsx",

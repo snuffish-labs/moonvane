@@ -32,6 +32,6 @@ lets a session run commands, so the settings add to what is at stake but don't o
 
 - One wall fewer: a hole in the main page now reaches the settings too. What draws others' text there has to stay strict
   about it, and a new way to draw HTML in the page is a decision of its own.
-- The Settings window is still answered until Settings has moved. Then its page, its preload and its part of the check go.
+- The Settings window is gone, with its page and its preload. The answer panel keeps the one narrow preload.
 - We turned down a separate view laid over the main window, which would keep the old wall. It would be a second page to
   load and theme, with focus and keys to pass between the two.

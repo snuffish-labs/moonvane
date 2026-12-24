@@ -27,12 +27,10 @@ import {
   parseResizeArg,
   parseReviewOpenArg,
   parseReviewScope,
-  parseSettingsFind,
   serveSessions,
 } from "../../../src/main/sessions/main-sessions.js";
 import { Reviews } from "../../../src/main/sessions/review.js";
 import type { SessionInfo, SessionItem, Sessions } from "../../../src/main/sessions/sessions.js";
-import { FIND_MAX } from "../../../src/main/settings/main-settings.js";
 import type { CloudHome } from "../../../src/shared/ipc.js";
 
 type FakePort = { id: string; closed: boolean; close(): void };
@@ -233,7 +231,6 @@ function createHarness(
   const flushNeedsYou = vi.fn(async (id: string) => {
     callOrder.push(`flush:${id}`);
   });
-  const openSettings = vi.fn();
   const controlWindow = vi.fn();
   const openExternal = vi.fn(async () => {});
   const settings = {
@@ -327,7 +324,6 @@ function createHarness(
     drafts,
     flushNeedsYou,
     pickFolder: async () => (overrides.pickedFolder === undefined ? repoB : overrides.pickedFolder),
-    openSettings,
     controlWindow,
     openExternal,
     settings,
@@ -392,7 +388,6 @@ function createHarness(
     savedPlans,
     drafts,
     flushNeedsYou,
-    openSettings,
     controlWindow,
     openExternal,
     settings,
@@ -410,7 +405,7 @@ function createHarness(
 }
 
 describe("main-sessions pure validation helpers", () => {
-  it("validates session ids, rename/done/resize payloads, settings search, history args, and review args", () => {
+  it("validates session ids, rename/done/resize payloads, history args, and review args", () => {
     expect(idOf("1")).toBe("1");
     expect(() => idOf(123)).toThrow(/session id/);
 
@@ -423,11 +418,6 @@ describe("main-sessions pure validation helpers", () => {
 
     expect(parseResizeArg({ split: "s1", ratio: 0.4 })).toEqual({ split: "s1", ratio: 0.4 });
     expect(() => parseResizeArg({ split: "s1", ratio: "0.4" })).toThrow(/split and place/);
-
-    expect(parseSettingsFind(undefined)).toBeUndefined();
-    expect(parseSettingsFind("Vim")).toBe("Vim");
-    expect(() => parseSettingsFind("x".repeat(FIND_MAX + 1))).toThrow(/short string/);
-    expect(() => parseSettingsFind(42)).toThrow(/short string/);
 
     expect(parseHistorySearchArg({ query: "fix", ids: ["a", "b"] })).toEqual({ query: "fix", ids: ["a", "b"] });
     expect(() => parseHistorySearchArg({ query: "fix", ids: [1] })).toThrow(/history search/);
@@ -968,7 +958,6 @@ describe("what the page asks of main", () => {
     ["workspace:pin", [{ session: "1", on: true }], (h) => h.workspaceStore.pin, ["1", true, expect.any(Function)]],
     ["workspace:resize", [{ split: "s1", ratio: 0.4 }], (h) => h.workspaceStore.resize, ["s1", 0.4]],
     ["workspace:even", ["w1"], (h) => h.workspaceStore.even, ["w1"]],
-    ["settings:open", ["mode"], (h) => h.openSettings, ["mode"]],
     ["review:done", ["1"], (h) => h.reviews.reviewed, ["1"]],
     ["history:preview", [PAST], (h) => h.historyPreview, [PAST]],
     ["history:archive", [{ id: PAST, archived: true }], (h) => h.settings.archivePastSession, [PAST, true]],

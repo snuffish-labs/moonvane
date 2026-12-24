@@ -178,15 +178,11 @@ export function modeOf(mode: unknown): PermissionMode | null {
 /** MoonVane serves vc's page itself on this origin (plan 0d4a); `app` is registered as a standard, secure scheme. */
 export const PAGE_ORIGIN = "app://kladler";
 export const PAGE_URL = `${PAGE_ORIGIN}/`;
-const SETTINGS_PATH = "/settings.html";
-/** The Settings window's page (plan M2), a second entry of the same build. */
-export const SETTINGS_URL = `${PAGE_ORIGIN}${SETTINGS_PATH}`;
 const PANEL_PATH = "/panel.html";
-/** The menu-bar answer panel's page (plan M2, N3b2), a third entry. */
+/** The menu-bar answer panel's page (plan M2, N3b2), a second entry of the same build. */
 export const PANEL_URL = `${PAGE_ORIGIN}${PANEL_PATH}`;
 const PAGES: Record<string, string> = {
   "/": "index.html",
-  [SETTINGS_PATH]: "settings.html",
   [PANEL_PATH]: "panel.html",
 };
 

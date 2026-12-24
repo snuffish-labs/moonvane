@@ -739,7 +739,7 @@ describe("serveNeedsYou IPC handlers", () => {
 });
 
 describe("serveSettings IPC handlers", () => {
-  it("allows only MoonVane's page across all 11 channels and validates repo keys before picking", async () => {
+  it("allows only MoonVane's page across all 10 channels and validates repo keys before picking", async () => {
     const handlers = new Map<string, (e: FakeEvent, ...args: unknown[]) => unknown>();
     const callOrder: string[] = [];
     let nextPick: string | null = "/work/web";
@@ -749,7 +749,6 @@ describe("serveSettings IPC handlers", () => {
       setProject: vi.fn(async () => []),
       openKeyMap: vi.fn(async () => {}),
       snapshot: vi.fn(async () => ({ settings: {} })),
-      takePendingFind: vi.fn(() => "Vim"),
       set: vi.fn(async () => {}),
       checkRepoKey: vi.fn((key: unknown) => {
         callOrder.push(`check:${String(key)}`);
@@ -788,7 +787,6 @@ describe("serveSettings IPC handlers", () => {
       "settings:set-project",
       "settings:open-keys",
       "settings:get",
-      "settings:take-find",
       "settings:repos",
       "settings:set",
       "settings:pick-repo-checkout",
@@ -825,8 +823,6 @@ describe("serveSettings IPC handlers", () => {
 
     await handlers.get("settings:get")?.(makeEvent("page"));
     expect(settingsStore.snapshot).toHaveBeenCalledTimes(1);
-
-    expect(handlers.get("settings:take-find")?.(makeEvent("page"))).toBe("Vim");
 
     expect(handlers.get("settings:repos")?.(makeEvent("page"))).toEqual([
       { key: "contoso/repo-1", name: "contoso / proj / web" },

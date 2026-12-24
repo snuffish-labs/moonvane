@@ -17,7 +17,7 @@ import { phoneSends } from "../../src/main/phone/phone-sends.js";
 import { Phones } from "../../src/main/phone/phones.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { PhoneCard, PhoneList, PhoneSession, PhoneState } from "../../src/shared/phone.js";
-import { settingsStubWith } from "./settings-bridge.js";
+import { settingsStubWith, showSettings } from "./settings-bridge.js";
 import { sideBySide } from "./side-by-side.js";
 
 /** The phone's part of `npm run compare`: Settings › Phone and the page a phone gets, beside the PH boards. */
@@ -181,10 +181,7 @@ describe.each(["mocha", "latte"] as const)("the phone boards in %s", (mode) => {
     });
     const state = states[name];
     if (!state) throw new Error(`No state ${name}`);
-    await page.addInitScript(settingsStubWith(state, name !== "off"));
-    await page.goto(new URL("settings.html", base).href);
-    await page.getByRole("button", { name: "Phone", exact: true }).click();
-    await page.evaluate("document.fonts.ready");
+    await showSettings(page, base, "Phone", [settingsStubWith(state, name !== "off")]);
     const build = resolve(out, "build", `PH-${name}-${mode}.png`);
     await page.screenshot({ path: build });
     await check(page);

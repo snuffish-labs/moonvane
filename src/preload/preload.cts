@@ -197,7 +197,6 @@ const bridge: MoonVaneBridge = {
     },
     onEarlier: (fn) => subscribe("needs-you:earlier", "needs-you:earlier-get", fn),
   },
-  openSettings: (find) => ipcRenderer.invoke("settings:open", find),
   toggleTheme: () => ipcRenderer.invoke("theme:toggle"),
   controlWindow: (action) => ipcRenderer.invoke("window:control", action),
   history: {
@@ -391,24 +390,10 @@ const bridge: MoonVaneBridge = {
   viewFailed: (view, text) => ipcRenderer.invoke("view:failed", view, text),
   settings: {
     onChange: (fn) => subscribe("settings:changed", "settings:get", fn),
-    onFind(fn) {
-      let active = true;
-      // Main only nudges; the page takes the find itself, so one asked before the page listens isn't lost.
-      const take = () =>
-        void ipcRenderer.invoke("settings:take-find").then(
-          (text: string | null) => {
-            if (active && text !== null) fn(text);
-          },
-          (err: unknown) => {
-            if (active) console.error("IPC settings:take-find failed:", err);
-          },
-        );
-      ipcRenderer.on("settings:find", take);
-      take();
-      return () => {
-        active = false;
-        ipcRenderer.off("settings:find", take);
-      };
+    onOpen(fn) {
+      const listener = () => fn();
+      ipcRenderer.on("settings:open", listener);
+      return () => ipcRenderer.off("settings:open", listener);
     },
     set: (key, value) => ipcRenderer.invoke("settings:set", key, value),
     removeRule: (list, rule) => ipcRenderer.invoke("settings:set", "removeRule", { list, rule }),

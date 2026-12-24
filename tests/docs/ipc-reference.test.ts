@@ -20,17 +20,15 @@ it("lists every IPC channel the preload uses, and no other", () => {
   expect([...page].sort()).toEqual([...used].sort());
 });
 
-// Narrow per-window preloads must only use channels documented in docs/reference/ipc.md.
-it("covers every channel used by the Settings and Answer Panel preloads", () => {
-  for (const file of ["src/preload/preload-settings.cts", "src/preload/preload-panel.cts"]) {
-    const src = read(file);
-    const sub = [...src.matchAll(/(?<![.\w])subscribe\(\s*"([a-z-]+:[a-z-]+)"\s*,\s*"([a-z-]+:[a-z-]+)"/g)].flatMap(
-      ([, push = "", get = ""]) => [push, get],
-    );
-    const used = new Set([...channels(src, /\.(?:invoke|send|on)\(\s*"([a-z-]+:[a-z-]+)"/g), ...sub]);
-    expect(used.size).toBeGreaterThan(0);
-    for (const ch of used) expect(page.has(ch), `${file} uses undocumented channel ${ch}`).toBe(true);
-  }
+// The answer panel's narrow preload must only use channels documented in docs/reference/ipc.md.
+it("covers every channel used by the Answer Panel preload", () => {
+  const src = read("src/preload/preload-panel.cts");
+  const sub = [...src.matchAll(/(?<![.\w])subscribe\(\s*"([a-z-]+:[a-z-]+)"\s*,\s*"([a-z-]+:[a-z-]+)"/g)].flatMap(
+    ([, push = "", get = ""]) => [push, get],
+  );
+  const used = new Set([...channels(src, /\.(?:invoke|send|on)\(\s*"([a-z-]+:[a-z-]+)"/g), ...sub]);
+  expect(used.size).toBeGreaterThan(0);
+  for (const ch of used) expect(page.has(ch), `the panel uses undocumented channel ${ch}`).toBe(true);
 });
 
 // Without a display the smoke test can't run, so this is the check that a handler main adds has its row.
