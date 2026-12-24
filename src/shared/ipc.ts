@@ -640,6 +640,8 @@ export type MoonVaneBridge = {
   /** Calls `fn` with Settings › Vim's settings now and after each change; returns an unsubscribe. */
   onVimKeys(fn: (vim: VimKeys) => void, onError: (err: Error) => void): () => void;
   errors: ErrorsBridge;
+  /** Puts a view that couldn't be drawn in main's log, with its error's text; resolves with the id it has there. */
+  viewFailed(view: string, text: string): Promise<string>;
   settings: SettingsBridge;
   pulls: PullsBridge;
   sprint: SprintBridge;

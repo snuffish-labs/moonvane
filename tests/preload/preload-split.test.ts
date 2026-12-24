@@ -145,10 +145,10 @@ afterEach(() => {
 describe("preload-settings.cts (Settings window minimal bridge)", () => {
   type SettingsWindowBridge = Pick<MoonVaneBridge, "settings">;
 
-  it("exposes ONLY window.moonvane.settings and zero privileged main-window methods", () => {
+  it("exposes ONLY window.moonvane.settings and viewFailed, and zero privileged main-window methods", () => {
     const env = loadPreloadFile<Record<string, unknown>>("src/preload/preload-settings.cts");
     expect(env.exposedName).toBe("moonvane");
-    expect(Object.keys(env.bridge)).toEqual(["settings"]);
+    expect(Object.keys(env.bridge)).toEqual(["settings", "viewFailed"]);
     // Must never attach session:port forwarding or any other top-level listener on load.
     expect(env.listeners.size).toBe(0);
 
@@ -289,10 +289,10 @@ describe("preload-panel.cts (Answer Panel minimal bridge)", () => {
     needsYou: Pick<NeedsYouBridge, "onQueue" | "answer" | "open">;
   };
 
-  it("exposes ONLY sessions and needsYou.{onQueue,answer,open}", () => {
+  it("exposes ONLY sessions, needsYou.{onQueue,answer,open} and viewFailed", () => {
     const env = loadPreloadFile<Record<string, unknown>>("src/preload/preload-panel.cts");
     expect(env.exposedName).toBe("moonvane");
-    expect(Object.keys(env.bridge).sort()).toEqual(["needsYou", "sessions"]);
+    expect(Object.keys(env.bridge).sort()).toEqual(["needsYou", "sessions", "viewFailed"]);
     expect(env.listeners.size).toBe(0);
 
     for (const forbidden of [...PRIVILEGED_TOP_KEYS, "settings", "pulls", "discussions", "builds"]) {

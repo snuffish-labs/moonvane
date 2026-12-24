@@ -87,6 +87,7 @@ import { allSessions, type TabWords, workCount, workWords } from "./devops/group
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
 import { messageWith } from "./devops/start/message.js";
+import { ErrorBoundary } from "./ErrorBoundary.js";
 import { drawMarks } from "./feedback/draw.js";
 import type { Next } from "./handoff/StartsWith.js";
 import { atDecision } from "./history/place.js";
@@ -655,16 +656,17 @@ function ShownCloud(props: {
   if (!session) return null;
   const { id } = session;
   return (
-    <Suspense fallback={null}>
-      <OpenCloud
-        key={id}
-        session={session}
-        now={props.now}
-        onOpen={() => openCloudWith(props.onError)(id)}
-        onRemove={() => props.onRemove(id)}
-        onError={props.onError}
-      />
-    </Suspense>
+    <ErrorBoundary key={id} view="This cloud session">
+      <Suspense fallback={null}>
+        <OpenCloud
+          session={session}
+          now={props.now}
+          onOpen={() => openCloudWith(props.onError)(id)}
+          onRemove={() => props.onRemove(id)}
+          onError={props.onError}
+        />
+      </Suspense>
+    </ErrorBoundary>
   );
 }
 
@@ -952,13 +954,19 @@ function PlanSide(props: {
   context: { tokens: number } | null | undefined;
   maximized: boolean;
   onMaximize: () => void;
+  onFailed: (failed: boolean) => void;
   onHide: () => void;
   onOpenHandoff: (file: string) => void;
   split: boolean;
   starting: boolean;
 }) {
-  const { plan, open, context, ...rest } = props;
-  return plan && open ? <PlanPane plan={plan} tokens={context?.tokens ?? null} {...rest} /> : null;
+  const { plan, open, context, onFailed, ...rest } = props;
+  if (!plan || !open) return null;
+  return (
+    <ErrorBoundary key={plan.path} view="The plan" onFailed={onFailed}>
+      <PlanPane plan={plan} tokens={context?.tokens ?? null} {...rest} />
+    </ErrorBoundary>
+  );
 }
 
 /**
@@ -1268,10 +1276,14 @@ function usePlanSide(hasPlan: boolean, session: string | null, covered: boolean)
   const [open, setOpen] = useState(true);
   // The session it covers, so another session's chat isn't covered with it.
   const [over, setOver] = useState<string | null>(null);
-  const maximized = hasPlan && open && over !== null && over === session && !covered;
+  // One that couldn't be drawn isn't maximized: its Restore, which brings the chat back, isn't there either.
+  const [failed, setFailed] = useState(false);
+  const stands = hasPlan && open && !failed;
+  const maximized = stands && over !== null && over === session && !covered;
   return {
     open,
     maximized,
+    setFailed,
     maximize: () => setOver(maximized ? null : session),
     close: () => {
       setOver(null);
@@ -1285,7 +1297,7 @@ function usePlanSide(hasPlan: boolean, session: string | null, covered: boolean)
       setOpen(behind || !open);
     },
     /** Whether Space w f means the plan: while it covers the chat, or stands beside it with no stage there. */
-    isBeside: (id: string) => maximized || (hasPlan && open && !stageShows(id)),
+    isBeside: (id: string) => maximized || (stands && !stageShows(id)),
   };
 }
 
@@ -1588,7 +1600,9 @@ function ReviewTab({ shown, children }: { shown: boolean; children: ReactNode })
   if (!opened) return null;
   return (
     <div className="kd-window-review" hidden={!shown}>
-      <Suspense fallback={null}>{children}</Suspense>
+      <ErrorBoundary view="Review">
+        <Suspense fallback={null}>{children}</Suspense>
+      </ErrorBoundary>
     </div>
   );
 }
@@ -1638,21 +1652,23 @@ function OwnPullOver({
   };
   return (
     <div key={info.id} ref={box} className="kd-window-review" hidden={!shown}>
-      <Suspense fallback={null}>
-        <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
-          <OwnPull
-            {...rest}
-            {...{ asReviewer, thread, times, shown }}
-            id={info.id}
-            pull={info.own}
-            claude={views.client(info.id)}
-            stopped={info.state === "stopped" ? (info.error ?? "") : null}
-            ended={info.ended}
-            unpushed={info.unpushed ?? null}
-            onStart={start}
-          />
-        </ReadAvatar>
-      </Suspense>
+      <ErrorBoundary view="Your pull request">
+        <Suspense fallback={null}>
+          <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
+            <OwnPull
+              {...rest}
+              {...{ asReviewer, thread, times, shown }}
+              id={info.id}
+              pull={info.own}
+              claude={views.client(info.id)}
+              stopped={info.state === "stopped" ? (info.error ?? "") : null}
+              ended={info.ended}
+              unpushed={info.unpushed ?? null}
+              onStart={start}
+            />
+          </ReadAvatar>
+        </Suspense>
+      </ErrorBoundary>
     </div>
   );
 }
@@ -2116,106 +2132,113 @@ function App({ views }: { views: SessionViews }) {
       }
     >
       {route.view === "pulls" && (
-        <Suspense fallback={null}>
-          <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
-            <PullsView
-              inbox={inbox}
-              now={now}
-              onSignIn={openSettings}
-              onSyncNow={syncPulls}
-              {...calls}
-              merge={merge}
-              onMergeFailed={setNotice}
-              at={route.pulls}
-              onAt={change.pulls}
-              onOpen={openPull}
-              {...steps}
-              onReviewing={setPullOpen}
-              onTogether={together.start}
-              wrap={vim.listWrap}
-              yours={yours}
-            />
-          </ReadAvatar>
-        </Suspense>
+        <ErrorBoundary view="Pull requests">
+          <Suspense fallback={null}>
+            <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
+              <PullsView
+                inbox={inbox}
+                now={now}
+                onSignIn={openSettings}
+                onSyncNow={syncPulls}
+                {...calls}
+                merge={merge}
+                onMergeFailed={setNotice}
+                at={route.pulls}
+                onAt={change.pulls}
+                onOpen={openPull}
+                {...steps}
+                onReviewing={setPullOpen}
+                onTogether={together.start}
+                wrap={vim.listWrap}
+                yours={yours}
+              />
+            </ReadAvatar>
+          </Suspense>
+        </ErrorBoundary>
       )}
       <ShownCloud cloud={cloud} row={rowOf(route)} now={now} onRemove={removeCloud} onError={setNotice} />
       {route.view === "devops" && (
-        <Suspense fallback={null}>
-          <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
-            <DevOpsView
-              work={work}
-              discussions={discussions}
-              onSetAside={setAside}
-              now={now}
-              onStandUp={bridge().work.standUp}
-              keeping={bridge().work}
-              builds={builds}
-              onFix={startFix}
-              sprint={bridge().sprint}
-              search={bridge().search}
-              outbox={bridge().outbox}
-              onWords={setTabWords}
-              onError={setNotice}
-              items={bridge().items}
-              claude={{ sessions: allSessions(entries), onStart: startItem, onSession: goToSession }}
-              at={route.devops}
-              onAt={change.devops}
-              onSignIn={openSettings}
-              onReadNow={() =>
-                void (route.devops.tab === "threads" ? bridge().discussions : bridge().work)
-                  .readNow()
-                  .catch((err: unknown) => setNotice(`Couldn't read from Azure DevOps: ${errorText(err)}`))
-              }
-            />
-          </ReadAvatar>
-        </Suspense>
+        <ErrorBoundary view="DevOps">
+          <Suspense fallback={null}>
+            <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
+              <DevOpsView
+                work={work}
+                discussions={discussions}
+                onSetAside={setAside}
+                now={now}
+                onStandUp={bridge().work.standUp}
+                keeping={bridge().work}
+                builds={builds}
+                onFix={startFix}
+                sprint={bridge().sprint}
+                search={bridge().search}
+                outbox={bridge().outbox}
+                onWords={setTabWords}
+                onError={setNotice}
+                items={bridge().items}
+                claude={{ sessions: allSessions(entries), onStart: startItem, onSession: goToSession }}
+                at={route.devops}
+                onAt={change.devops}
+                onSignIn={openSettings}
+                onReadNow={() =>
+                  void (route.devops.tab === "threads" ? bridge().discussions : bridge().work)
+                    .readNow()
+                    .catch((err: unknown) => setNotice(`Couldn't read from Azure DevOps: ${errorText(err)}`))
+                }
+              />
+            </ReadAvatar>
+          </Suspense>
+        </ErrorBoundary>
       )}
       {route.view === "history" && (
-        <Suspense fallback={null}>
-          <HistoryView
-            key={route.history.asked}
-            at={route.history}
-            onAt={change.history}
-            history={bridge().history}
-            handoff={bridge().handoff}
-            mac={mac}
-            now={now}
-            project={last.project}
-            synced={inbox.state === "synced" && !inbox.kept}
-            last={last.running}
-            start={(cwd) => bridge().start(cwd)}
-            onReopened={(id, message) => (message ? started(id, message) : goToSession(id))}
-          />
-        </Suspense>
+        <ErrorBoundary key={route.history.asked} view="History">
+          <Suspense fallback={null}>
+            <HistoryView
+              at={route.history}
+              onAt={change.history}
+              history={bridge().history}
+              handoff={bridge().handoff}
+              mac={mac}
+              now={now}
+              project={last.project}
+              synced={inbox.state === "synced" && !inbox.kept}
+              last={last.running}
+              start={(cwd) => bridge().start(cwd)}
+              onReopened={(id, message) => (message ? started(id, message) : goToSession(id))}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
       {route.view === "needs-you" && (
-        <NeedsYou
-          go={go}
-          buildsTrouble={buildsTrouble(buildsRead)}
-          onFix={(build, step) => startFix(build, step, null)}
-          onNotNow={(d) => setAside(d, true)}
-          onOpenComment={(c) => openPullOf(`${c.organization}/${c.pull}`, c.thread)}
-          onOpenCloud={openCloudWith(setNotice)}
-          earlier={earlier}
-          onReopen={reopen}
-          queue={queue.waiting}
-          sending={queue.sending}
-          order={queue.order}
-          said={outbox.said}
-          at={route["needs-you"]}
-          onAt={change.needsYou}
-          answer={outbox.put}
-          undo={(id) => {
-            const item = queue.sending.find((w) => w.card.id === id);
-            void outbox.undo(id).then((back) => back && item && change.needsYou((was) => opening(item.card, was)));
-          }}
-          covered={overlay !== null}
-          sessionName={sessionName}
-          onHandOff={(id) => handOff.start(id)}
-          onNewSession={() => openHome()}
-          mac={mac}
-          now={now}
-        />
+        <ErrorBoundary view="Needs you">
+          <NeedsYou
+            go={go}
+            buildsTrouble={buildsTrouble(buildsRead)}
+            onFix={(build, step) => startFix(build, step, null)}
+            onNotNow={(d) => setAside(d, true)}
+            onOpenComment={(c) => openPullOf(`${c.organization}/${c.pull}`, c.thread)}
+            onOpenCloud={openCloudWith(setNotice)}
+            earlier={earlier}
+            onReopen={reopen}
+            queue={queue.waiting}
+            sending={queue.sending}
+            order={queue.order}
+            said={outbox.said}
+            at={route["needs-you"]}
+            onAt={change.needsYou}
+            answer={outbox.put}
+            undo={(id) => {
+              const item = queue.sending.find((w) => w.card.id === id);
+              void outbox.undo(id).then((back) => back && item && change.needsYou((was) => opening(item.card, was)));
+            }}
+            covered={overlay !== null}
+            sessionName={sessionName}
+            onHandOff={(id) => handOff.start(id)}
+            onNewSession={() => openHome()}
+            mac={mac}
+            now={now}
+          />
+        </ErrorBoundary>
       )}
       {session !== null && link !== undefined && (
         <ReviewTab key={session} shown={over === "review"}>
@@ -2256,21 +2279,23 @@ function App({ views }: { views: SessionViews }) {
         wrap={vim.listWrap}
       />
       {route.view === "home" && (
-        <HomeView
-          draft={homeDraft}
-          lastFolder={last.folder}
-          covered={overlay !== null}
-          newPlan={newPlan}
-          onNewPlan={(at, first, goal) => setNewPlan({ at, first, goal, item: homeDraft.from?.item ?? undefined })}
-          now={now}
-          views={views}
-          onStarted={started}
-          onCloud={(id) => go({ view: "cloud", id })}
-          onReview={(id) => go(reviewOf(id, "uncommitted"))}
-          onContinue={continuePast}
-          onResume={() => go({ view: "history" })}
-          onError={setNotice}
-        />
+        <ErrorBoundary view="Home">
+          <HomeView
+            draft={homeDraft}
+            lastFolder={last.folder}
+            covered={overlay !== null}
+            newPlan={newPlan}
+            onNewPlan={(at, first, goal) => setNewPlan({ at, first, goal, item: homeDraft.from?.item ?? undefined })}
+            now={now}
+            views={views}
+            onStarted={started}
+            onCloud={(id) => go({ view: "cloud", id })}
+            onReview={(id) => go(reviewOf(id, "uncommitted"))}
+            onContinue={continuePast}
+            onResume={() => go({ view: "history" })}
+            onError={setNotice}
+          />
+        </ErrorBoundary>
       )}
       <NewPlan
         from={newPlan}
@@ -2346,13 +2371,15 @@ function App({ views }: { views: SessionViews }) {
           tab={pages.tab}
           onTab={pages.show}
         />
-        <CoordinatorPage
-          coordinator={shown}
-          drafts={views.ruleDrafts}
-          limits={views.limits}
-          {...{ sessions, pages, now }}
-          onOpen={goToSession}
-        />
+        <ErrorBoundary view={pages.tab} key={`${session} ${pages.tab}`}>
+          <CoordinatorPage
+            coordinator={shown}
+            drafts={views.ruleDrafts}
+            limits={views.limits}
+            {...{ sessions, pages, now }}
+            onOpen={goToSession}
+          />
+        </ErrorBoundary>
         <div className="kd-window-body" hidden={pages.onPage}>
           <StageArea
             stage={stage}
@@ -2383,7 +2410,6 @@ function App({ views }: { views: SessionViews }) {
               stage={stage}
               acts={acts}
               land={route.session.land}
-              onNotice={setNotice}
               review={(info, pull) => (
                 <ReviewOf
                   {...calls}
@@ -2409,6 +2435,7 @@ function App({ views }: { views: SessionViews }) {
             split={stage !== null}
             maximized={planSide.maximized}
             onMaximize={planSide.maximize}
+            onFailed={planSide.setFailed}
             context={shown?.usage.context}
             onHide={planSide.close}
             onOpenHandoff={handOff.view}
@@ -2432,8 +2459,10 @@ bridge().sessions((list) => views.sync(list));
 createRoot(root).render(
   <StrictMode>
     {/* Every pull request's diff reads its pictures from the blobs kept for pull requests; a session's review sets its own. */}
-    <ReadImage value={bridge().pulls.image}>
-      <App views={views} />
-    </ReadImage>
+    <ErrorBoundary view="MoonVane" line="Your sessions still run.">
+      <ReadImage value={bridge().pulls.image}>
+        <App views={views} />
+      </ReadImage>
+    </ErrorBoundary>
   </StrictMode>,
 );

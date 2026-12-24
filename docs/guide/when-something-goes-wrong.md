@@ -100,9 +100,21 @@ when Claude asks you something or is done.
 
 `gh failed` means the CLI ran and GitHub didn't answer it. The band says why, and MoonVane tries again every minute.
 
+## A view couldn't be shown
+
+A fault in MoonVane stopped that view from being drawn. The sidebar, your sessions and the other views go on.
+
+1. Press **Show it again**.
+2. If it fails again, open another view, or start MoonVane again.
+3. Open **What went wrong** for the error's own text and its id in the [logs](#find-the-logs), and
+   [send feedback](#send-feedback) with that id.
+
+When it says **MoonVane couldn't be shown**, the fault was outside any one view and took the whole window. Your
+sessions still run, and **Show it again** brings the window back.
+
 ## Find the logs
 
-An error dialog shows a six-character id. The same id is in the logs, with the error's full stack.
+An error MoonVane shows has a six-character id. The same id is in the logs, with the error's full stack.
 
 1. Choose Help › Reveal logs, or Settings › Advanced › **Reveal logs**.
 2. Open `main.log` for MoonVane itself, or `session-<id>.log` for one session's output.

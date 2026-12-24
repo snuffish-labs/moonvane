@@ -103,6 +103,18 @@ const decisions: PastDecision[] = [
 /** Each view, opened from the home screen with its keys, and what shows once it is open. */
 const VIEWS: { name: string; keys: string[]; open: (page: Page) => Promise<void> }[] = [
   { name: "home", keys: [], open: (p) => p.locator(".kd-home h2").waitFor() },
+  {
+    name: "couldnt-be-shown",
+    keys: [],
+    open: async (p) => {
+      await p.evaluate(`moonvane.history.list = () => {
+        throw new TypeError("Cannot read properties of undefined (reading 'lastModified')");
+      }`);
+      await p.keyboard.press("Meta+y");
+      await p.getByRole("button", { name: "What went wrong" }).click();
+      await p.getByText(/It is in MoonVane's log/).waitFor();
+    },
+  },
   { name: "needs-you", keys: ["Meta+0"], open: (p) => p.getByRole("heading", { name: "Needs you" }).waitFor() },
   {
     name: "pull-requests",

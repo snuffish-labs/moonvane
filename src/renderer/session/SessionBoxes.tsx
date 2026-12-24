@@ -1,11 +1,10 @@
 // The sessions' views in the window's main area, each in a box of its own that never moves to another place in the
 // page: moved, it would lose its scroll and its focus, and a frame in it would load again.
 
-import { Component, type CSSProperties, type ReactNode, type RefObject, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useEffect, useState } from "react";
 import type { ReviewPull, SessionInfo } from "../../main/sessions/sessions.js";
-import { errorText } from "../error-text.js";
+import { ErrorBoundary } from "../ErrorBoundary.js";
 import type { Land } from "../window/route.js";
-import { nameOf } from "../window/sessions.js";
 import type { WorkspaceEntry } from "../window/Window.js";
 import type { SessionSnapshot, SessionViews } from "./session-views.js";
 import type { SessionActs, WindowSession } from "./WindowSession.js";
@@ -31,23 +30,6 @@ function useWindowSession(wanted: boolean): typeof WindowSession | null {
   return view;
 }
 
-/** Keeps a view that fails to draw from taking the window with it. Shown again, it is tried again. */
-class Contained extends Component<{ shown: boolean; onError: (err: unknown) => void; children: ReactNode }> {
-  override state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  override componentDidCatch(err: unknown) {
-    this.props.onError(err);
-  }
-  override componentDidUpdate(was: { shown: boolean }) {
-    if (this.state.failed && this.props.shown && !was.shown) this.setState({ failed: false });
-  }
-  override render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
-
 /**
  * Every session's view, from the first time it is shown until the session leaves the list, hidden behind the shown one:
  * switching keeps its scroll, its surfaces and a half-written message. In a workspace laid out in panes (WS3) every
@@ -66,9 +48,8 @@ export function SessionBoxes(props: {
   land: Land | null;
   /** A review session's view, which is the review of its pull request (RS2). */
   review: (info: SessionInfo, pull: ReviewPull) => ReactNode;
-  onNotice: (text: string) => void;
 }) {
-  const { views, sessions, shown, covered, stage, acts, land, review, onNotice } = props;
+  const { views, sessions, shown, covered, stage, acts, land, review } = props;
   const places = new Map(stage?.panes.map((p) => [p.active.id, p]));
   const opened = useOpened(shown === null || covered ? [] : [...places.keys(), shown], sessions);
   const View = useWindowSession(opened.some((info) => !info.pull));
@@ -87,12 +68,7 @@ export function SessionBoxes(props: {
             data-quiet={(!front && at !== undefined) || undefined}
             style={at && ({ "--pane-x": at.x, "--pane-y": at.y, "--pane-w": at.w, "--pane-h": at.h } as CSSProperties)}
           >
-            <Contained
-              shown={front}
-              onError={(err) =>
-                onNotice(`${nameOf(info)} couldn't be drawn: ${errorText(err)}. Show it again to try once more.`)
-              }
-            >
+            <ErrorBoundary view={info.pull ? `Review of !${info.pull.id}` : "This session"}>
               {info.pull
                 ? review(info, info.pull)
                 : View && (
@@ -104,7 +80,7 @@ export function SessionBoxes(props: {
                       land={front && !covered ? land : null}
                     />
                   )}
-            </Contained>
+            </ErrorBoundary>
           </div>
         );
       })}

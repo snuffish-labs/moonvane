@@ -208,6 +208,11 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
   });
 }
 
+// A page that died can't say so itself. "clean-exit" is a window that closed.
+app.on("render-process-gone", (_e, contents, { reason, exitCode }) => {
+  if (reason !== "clean-exit") log.error(`the page of ${contents.getURL()} ended`, `${reason} (${exitCode})`);
+});
+
 /** Push channels main sends to the window and panel; invoke/on channels live in src/main/sessions/main-sessions.ts and src/main/pulls/main-pulls.ts. */
 const SESSIONS_CHANGED = "sessions:changed";
 const LIMITS_CHANGED = "coordinator:limits-changed";
@@ -1618,6 +1623,9 @@ app.whenReady().then(async () => {
     serveErrors({
       handle,
       errorBanners,
+      ipcMain: ipc,
+      fromOurs: (e) => isPage(e) || fromPanel(e) || fromSettings(e),
+      log,
     });
     serveFeedback({
       ipcMain: ipc,

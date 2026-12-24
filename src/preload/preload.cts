@@ -385,6 +385,7 @@ const bridge: MoonVaneBridge = {
     onChange: (fn) => subscribe("errors:changed", "errors:get", fn),
     dismiss: (id) => ipcRenderer.invoke("errors:dismiss", id),
   },
+  viewFailed: (view, text) => ipcRenderer.invoke("view:failed", view, text),
   settings: {
     onChange: (fn) => subscribe("settings:changed", "settings:get", fn),
     onFind(fn) {

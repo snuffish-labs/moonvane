@@ -1082,7 +1082,7 @@ body,
 }
 
 /* A maximized stage (TL14) fills the session, so the Plan pane beside it steps aside until Restore. */
-.kd-window-body:has(.kd-window-stage > :not([hidden], [data-quiet]) [data-maximized]) > .kd-plan-pane {
+.kd-window-body:has(.kd-window-stage > :not([hidden], [data-quiet]) [data-maximized]) > :is(.kd-plan-pane, .kd-failed) {
   display: none;
 }
 
