@@ -54,3 +54,7 @@ for the file list and, in `FT-suggested` and `FT-folders`, the header and the ch
 the context rail; the diffs beside them are filler. `FT-states` holds a file in every state, and `FT-folded` has the keys
 on a row. The filter's `/` chip is ⌘P in a session, and on the page a name that is cut leaves a gap before its ending
 that the build doesn't keep.
+
+The `QT-*` boards come from [*Quote text in a session*](https://claude.ai/artifact/WYf52v3f4bzGxpB4kLvyj9), section *A note
+over the text* ([#1534](https://github.com/snuffish-labs/moonvane/issues/1534)), in both themes at twice the pixels. They
+draw the chat alone, 627px wide, and `QT-sent` 1278px. They are for the notes; the turn around them is filler.

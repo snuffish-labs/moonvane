@@ -60,6 +60,7 @@ function column(
   const handlers = {
     setDraft: vi.fn(),
     send: vi.fn(),
+    sendBeside: vi.fn(),
     stop: vi.fn(),
     attach: vi.fn(),
     removeAttachment: vi.fn(),
@@ -445,6 +446,7 @@ describe("ChatColumn", () => {
             handoff={undefined}
             setDraft={vi.fn()}
             send={vi.fn()}
+            sendBeside={vi.fn()}
             stop={vi.fn()}
             attach={vi.fn()}
             removeAttachment={vi.fn()}

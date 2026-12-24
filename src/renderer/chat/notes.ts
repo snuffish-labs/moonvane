@@ -2,7 +2,8 @@
 // own words and a line that says what they are: what is quoted in `> ` lines, then what you wrote about it. Pure.
 
 import { NOTES } from "../../shared/copied.js";
-import { openAfterEach } from "./fences.js";
+import { insideOpenFence, openAfterEach } from "./fences.js";
+import type { Place } from "./quoting.js";
 
 export interface Note {
   /** What you selected in the conversation. */
@@ -11,8 +12,47 @@ export interface Note {
   text: string;
 }
 
+/** A note that waits in the message box, and where its quote stands. */
+export interface AttachedNote extends Note {
+  id: string;
+  place: Place;
+}
+
 /** A quoted line, as `withNotes` writes it. */
 const QUOTED = /^ {0,3}>(?: (.*))?$/;
+
+/** What you wrote, with a ``` block you left open closed, so what comes after it isn't code. */
+function closed(text: string): string {
+  if (!insideOpenFence(text)) return text;
+  const longest = Math.max(...[...text.matchAll(/`+/g)].map(([ticks]) => ticks.length));
+  return `${text}\n${"`".repeat(longest)}`;
+}
+
+/** What you wrote in a note, where a line you quote yourself doesn't start the next note. */
+function noteText(text: string): string {
+  const lines = closed(text).split("\n");
+  const inFence = openAfterEach(lines);
+  return lines.map((line, i) => (inFence[i] ? line : line.replace(/^( {0,3})(\\*>)/, "$1\\$2"))).join("\n");
+}
+
+/** What a message says first: its own words, or those of its first note. */
+export function gistOf(message: string): string {
+  const { words, notes } = splitNotes(message);
+  return words || notes[0]?.text || notes[0]?.quote || "";
+}
+
+/** The message Claude gets: your words, then the notes. `splitNotes` reads it back. */
+export function withNotes(words: string, notes: readonly Note[]): string {
+  if (notes.length === 0) return words;
+  const parts = notes.flatMap(({ quote, text }) => [
+    quote
+      .split("\n")
+      .map((line) => `> ${line}`.trimEnd())
+      .join("\n"),
+    noteText(text),
+  ]);
+  return [closed(words), NOTES, ...parts].filter((part) => part.trim()).join("\n\n");
+}
 
 /** A sent message's own words, and the notes attached to them. A quote you typed yourself is among your words. */
 export function splitNotes(message: string): { words: string; notes: Note[] } {
@@ -29,7 +69,7 @@ export function splitNotes(message: string): { words: string; notes: Note[] } {
     if (quoted && !quoting) found.push({ quote: [], text: [] });
     quoting = quoted !== null;
     if (quoted) found.at(-1)?.quote.push(quoted[1] ?? "");
-    else found.at(-1)?.text.push(line);
+    else found.at(-1)?.text.push(inFence[i] ? line : line.replace(/^( {0,3})\\(\\*>)/, "$1$2"));
   });
   const whole = (part: string[]) => part.join("\n").trim();
   return { words: whole(all.slice(0, at)), notes: found.map((n) => ({ quote: whole(n.quote), text: whole(n.text) })) };

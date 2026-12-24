@@ -128,6 +128,10 @@ export function useStopped(views: StoppableViews, id: string, chat: ChatColumnPr
           else for (const a of attachments) removeAttachment(a.id);
         });
       },
+      sendBeside: (text: string) =>
+        void start(id, { text, images: [] }).then((went) => {
+          if (!went) chat.setDraft([chat.draft, text].filter(Boolean).join("\n\n"));
+        }),
     }),
   };
 }

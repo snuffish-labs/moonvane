@@ -11,8 +11,8 @@ export const itemNamed = ({ id, title }: { id: number; title: string }): string 
 /** Stands over the notes a message carries (`renderer/chat/notes.ts`), which run to its end: a quote, then its note. */
 export const NOTES = "My notes on parts of this conversation:";
 
-/** The quoted lines of a message, one after another. */
-const QUOTES = /^(?: {0,3}>(?: [^\n]*)?(?:\n|$))+/gm;
+/** The quoted lines of a message, one after another; `\\>` is one you typed in a note. */
+const QUOTES = /^(?: {0,3}\\*>(?: [^\n]*)?(?:\n|$))+/gm;
 
 /**
  * The user's own part of a message they sent, still with the item it names. A bare mark stands for each quote, so what

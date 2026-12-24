@@ -30,25 +30,17 @@ import {
   type Spot,
   suggestionOf,
 } from "../review/comments.js";
+import { type FileComments, Quote, SuggestedChange } from "../review/Drafts.js";
+import { type FileDiffHandle, ReviewedFile, useFileActs } from "../review/FileDiffView.js";
 import { useFileFilter } from "../review/FileFilter.js";
 import { generatedLast, isGenerated } from "../review/generated.js";
 import { ReviewBody } from "../review/panels.js";
-import {
-  type FileComments,
-  type FileDiffHandle,
-  isChanged,
-  isViewed,
-  Quote,
-  ReviewedFile,
-  SuggestedChange,
-  selectionKeys,
-  useFileActs,
-  type Viewed,
-} from "../review/ReviewView.js";
+import { selectionKeys } from "../review/ReviewView.js";
 import { WithRuler } from "../review/Ruler.js";
 import { backToWriting, commentOnSelection } from "../review/range.js";
 import type { RulerNote } from "../review/ruler-marks.js";
 import { SelectionComment } from "../review/SelectionComment.js";
+import { isChanged, isViewed, type Viewed } from "../review/viewed.js";
 import type { SessionClient } from "../session/session-client.js";
 import { stepTabs } from "../tabs.js";
 import { ageOf } from "../window/sessions.js";

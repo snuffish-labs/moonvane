@@ -1563,7 +1563,7 @@ once the coordinator's open PRs are on `main`, and RO after NL.
 - ✓ **FB2.** The pull requests' and the review's own repairs go
   ([#1497](https://github.com/snuffish-labs/moonvane/issues/1497)).
 
-- **DF1.** The file viewer gets a file of its own
+- ✓ **DF1.** The file viewer gets a file of its own
   ([#1498](https://github.com/snuffish-labs/moonvane/issues/1498)).
 
 - **DF2.** A review's file is found in one place
@@ -1657,7 +1657,7 @@ issue [#1534](https://github.com/snuffish-labs/moonvane/issues/1534). In order.
 - ✓ **QT1.** Show notes attached to a sent message, and never take what they quote for the user's words
   ([#1535](https://github.com/snuffish-labs/moonvane/issues/1535)).
 
-- **QT2.** Write a note on a selection in the chat, and attach it to the message
+- ✓ **QT2.** Write a note on a selection in the chat, and attach it to the message
   ([#1536](https://github.com/snuffish-labs/moonvane/issues/1536)).
 
 ## Docs
