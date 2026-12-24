@@ -157,6 +157,7 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
   },
   diagram: { props: { value: { type: "any" }, label: { type: "string" }, bind: { type: "var" } }, leaf: true },
   drawing: { props: { value: { type: "any" }, label: { type: "string" }, alt: { type: "string" } }, leaf: true },
+  sandbox: { props: { value: { type: "any" }, label: { type: "string" } }, leaf: true },
   chart: {
     props: {
       kind: { type: "string", enum: ["bar", "line", "area"] },
@@ -508,6 +509,23 @@ function validateDrawing(ctx: ValidateCtx, node: DslNode): void {
   }
 }
 
+/** What a page of Claude's can hold, which is far more than one writes: it travels to its frame in an address. */
+const MAX_SANDBOX = 100_000;
+
+function validateSandbox(ctx: ValidateCtx, node: DslNode): void {
+  if (node.kind !== "sandbox") return;
+  if (!node.props.label || asTextValue(node.props.label)?.trim() === "") {
+    addDiag(ctx, "missing-label", '<sandbox> needs label="…": its title, which also names it aloud', node);
+  }
+  const body = node.args[0] ?? node.props.value;
+  if (body?.kind !== "string") {
+    // Only Claude writes code: `$data` can hold what others wrote.
+    addDiag(ctx, "invalid-sandbox", '<sandbox> needs its page written out: sandbox label="…" """…"""', node);
+  } else if (body.value.length > MAX_SANDBOX) {
+    addDiag(ctx, "invalid-sandbox", `A page in a <sandbox> has at most ${MAX_SANDBOX} characters`, node);
+  }
+}
+
 function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: number): DslNode {
   const spec = PRIMITIVE_SPECS[node.kind];
   if (!spec) {
@@ -536,6 +554,7 @@ function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: 
   }
 
   validateDrawing(ctx, node);
+  validateSandbox(ctx, node);
 
   if (node.kind === "tokens") {
     for (const entry of node.children) validateToken(ctx, entry);

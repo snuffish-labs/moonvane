@@ -51,6 +51,7 @@ Every primitive accepts the universal modifiers `id`, `gap` (`none`, `xs`, `sm`,
 | `disclosure` | `title`, `open` | Collapsible `<details>` section. |
 | `diagram` | `value`, `label`, `bind` | Leaf. Flowchart in Mermaid's syntax ([decision 0042](../decisions/0042-own-flowchart.md)), from the positional string or `value=$data.*`: node shapes `[]`, `()`, `([])`, `(())`, `{}` and `[()]`; links `-->`, `---`, `-.->` and `==>`, with labels; chains and `&`. An `LR` or `RL` one that doesn't fit runs down instead when that is narrower. `subgraph`, styling and other Mermaid diagrams aren't supported: a static one fails validation, and a bound one shows the reason and its text. With `bind=$ui.*` each box is a button: pressing one writes its node id to that key and shows it picked, and pressing it again empties the key. |
 | `drawing` | `value`, `label`, `alt` | Leaf. A picture as SVG, from the positional string or `value=$data.*` (see [Drawings](#drawings)). `label` is its title. `alt` says what it shows, for someone who can't see it; without it the surface is refused (`missing-alt`). |
+| `sandbox` | `value`, `label` | Leaf. A page with its own script, as the positional string, never from `$data`, sealed off in a frame (see [Drawings with code](#drawings-with-code)). `label` is its title and is required (`missing-label`). |
 | `chart` | `kind` (`bar`, `line`, `area`), `from`, `x`, `y`, `series`, `label` | Leaf. Chart over a `$data.*` array of objects (capped at 500 rows). `x` names the column under the axis; `y` names one column to plot, `series` up to three, all on one scale. Bars and areas start at zero, and a value that isn't a number leaves a gap. Pointing at a row reads out its numbers; *Show data* lists them all in a table. |
 | `sparkline` | `values`, `label`, `min`, `max`, `kind` (`line`, `bar`) | Leaf. Compact SVG trend line or bar chart over numeric arrays, with the latest value and the range beside its label. |
 
@@ -107,6 +108,24 @@ plays from its start, or stands still too after *Pause*.
 
 `SURFACE_PROMPT` has a section on drawings: when to draw rather than use a `diagram` or `chart`, how large, and the
 tokens by what they are for. Claude draws 480 to 560 wide, because the stage beside the chat is about that wide.
+
+## Drawings with code
+
+A `sandbox` holds a page of HTML, CSS and script that Claude wrote, for a drawing that has to compute. It runs in a
+frame that is sealed off from the window ([decision 0095](../decisions/0095-drawings-with-code-run-sealed.md)), and only
+while *Drawings with code* is on in [Settings](settings.md#sessions). While it is off, a surface with a `sandbox` is
+refused (`sandbox-off`), and one from an earlier session says that they are off. Claude isn't told about it yet.
+
+- **What it can reach:** nothing but itself. It has no network, no links that open, no storage, no clipboard and no access
+  to the window. A script or picture from elsewhere doesn't load; `data:` pictures do.
+- **Its look:** MoonVane gives it the role tokens a [drawing](#drawings) has, as CSS variables with the colours showing now,
+  and `--font-ui` and `--font-mono`. The page starts with no margin, on the tile's own ground, in 13px `--font-ui` and
+  `--fg`. When the theme changes, the variables do, and the page gets a `moonvane-look` event, for a canvas to draw again.
+- **Motion:** `moonvane.reducedMotion` is true when the user asked for less motion.
+- **Size:** as wide as its tile and as tall as its content, from 80 to 900 pixels; a taller page scrolls.
+- **Limits:** 100,000 characters (`invalid-sandbox`).
+
+A page starts over when its text changes, and not when anything else in the surface does.
 
 ## Actions and expressions
 

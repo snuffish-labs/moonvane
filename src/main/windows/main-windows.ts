@@ -7,6 +7,9 @@ import { join } from "node:path";
 import type { WindowControlAction } from "../../shared/ipc.js";
 import { type Log, shownWith, withErrorId } from "../app/log.js";
 import {
+  DRAWING_CSP,
+  drawingFile,
+  isDrawing,
   onWindowClose,
   opensExternally,
   PAGE_CSP,
@@ -185,6 +188,9 @@ export interface MainWindowsDeps<Win extends WindowHandle, MenuHandle> {
   copyDiagnostics: () => void;
   openFeedback: () => void;
   registerAppProtocol: (handler: (request: { readonly url: string }) => Promise<Response>) => void;
+  registerDrawingProtocol: (handler: (request: { readonly url: string }) => Promise<Response>) => void;
+  /** Settings › Sessions › Drawings with code. */
+  codeDrawings: () => boolean;
   createBrowserWindow: (options: WindowCreationOptions) => Win;
   createTray: (icon: TrayIconSpec) => TrayHandle<MenuHandle>;
   menu: {
@@ -243,6 +249,39 @@ export async function servePageRequest(
         status: 500,
       },
     );
+  }
+}
+
+const DRAWINGS_OFF =
+  '<!doctype html><meta charset="utf-8"><style>:root{color-scheme:light dark;font:13px/1.5 system-ui}body{margin:0}</style>' +
+  "Drawings with code are off. Turn them on in Settings › Sessions.";
+
+/** Serves one drawing with code, or a font for one, under the drawing's own policy; a line that says so while they are off. */
+export async function serveDrawingRequest(
+  webDist: string,
+  url: string,
+  on: boolean,
+  log: Log,
+  read: (path: string) => Promise<Buffer> = readFile,
+): Promise<Response> {
+  const file = drawingFile(webDist, url);
+  if (!file) return new Response("Not found", { status: 404 });
+  if ("page" in file) {
+    return new Response(on ? file.page : DRAWINGS_OFF, {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": DRAWING_CSP,
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+  try {
+    const font = new Uint8Array(await read(file.font));
+    // The frame's origin is opaque, so a font is a request from elsewhere to it.
+    return new Response(font, { headers: { "Content-Type": "font/woff2", "Access-Control-Allow-Origin": "*" } });
+  } catch (err) {
+    log.error(`serving ${file.font}`, err);
+    return new Response("Not found", { status: 404 });
   }
 }
 
@@ -431,6 +470,9 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
   servePage(webDist: string): void {
     const read = this.deps.readPageFile ?? readFile;
     this.deps.registerAppProtocol((req) => servePageRequest(webDist, req.url, this.deps.log, read));
+    this.deps.registerDrawingProtocol((req) =>
+      serveDrawingRequest(webDist, req.url, this.deps.codeDrawings(), this.deps.log, read),
+    );
   }
 
   /** Hands a web or Claude app link to its app, when `asked` says the user wanted it: the one path every link takes. */
@@ -527,6 +569,8 @@ export class MainWindows<Win extends WindowHandle = WindowHandle, MenuHandle = u
       )
         return;
       e.preventDefault();
+      // Not even on a press: an address can hold what the drawing shows.
+      if (isDrawing(current)) return;
       // Only a loaded frame navigating itself can be a user clicking a link; a blank nested iframe never opens a tab.
       if (current !== "" && current !== "about:blank" && current !== "about:srcdoc") open(e.url);
     });

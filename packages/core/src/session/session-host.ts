@@ -46,6 +46,7 @@ type ParsedArgs = {
   readOnly: boolean;
   coordinator: boolean;
   startedByCoordinator: boolean;
+  codeDrawings: boolean;
   /** The repository whose worktree MoonVane made the folder as; null for any other folder. */
   worktreeOf: string | null;
 };
@@ -90,6 +91,7 @@ function parseHostArgs(argv: readonly string[]): ParsedArgs {
     readOnly: hasFlag(argv, "--read-only"),
     coordinator: hasFlag(argv, "--coordinator"),
     startedByCoordinator: hasFlag(argv, "--started-by-coordinator"),
+    codeDrawings: hasFlag(argv, "--code-drawings"),
     worktreeOf: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -619,6 +621,7 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   const kit = trusted ? readSurfaceKit(cwd) : null;
   for (const problem of kit?.problems ?? []) hub.notice(`Claude won't see a surface file of this folder. ${problem}`);
   if (kit) hub.surfaces.broker.useMacros(kit.macros);
+  if (args.codeDrawings) hub.surfaces.broker.allowCode();
   // One for each agent: an MCP server serves one connection.
   const featureFor = (): Feature =>
     args.coordinator

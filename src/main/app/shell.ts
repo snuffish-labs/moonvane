@@ -176,9 +176,9 @@ const PAGES: Record<string, string> = {
   [PANEL_PATH]: "panel.html",
 };
 
-/** The page's strict Content Security Policy: native rendering only, no loopback HTTP iframes. */
+/** The page's strict Content Security Policy: native rendering only, and drawings with code in frames of their own. */
 export const PAGE_CSP =
-  "default-src 'self'; frame-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
+  "default-src 'self'; frame-src 'self' drawing:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
   "script-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 /**
@@ -233,6 +233,29 @@ export function staysInWindow(target: string, pageUrl: string): boolean {
   }
 }
 
+/** A drawing with code (decision 0095): each has a host of its own, so each gets an origin and a process of its own. */
+export const DRAWING_SCHEME = "drawing";
+
+export const isDrawing = (url: string): boolean => url.startsWith(`${DRAWING_SCHEME}://`);
+
+/** What a drawing may do: run what is written in it, and nothing that reaches past its frame. */
+export const DRAWING_CSP =
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; " +
+  "font-src drawing:; media-src data: blob:; form-action 'none'; base-uri 'none'; sandbox allow-scripts";
+
+/**
+ * Answers a drawing's request: `?page=` holds the page itself, and `/font/<name>` is one of MoonVane's bundled fonts.
+ * Null for anything else.
+ */
+export function drawingFile(webDist: string, url: string): { page: string } | { font: string } | null {
+  if (!isDrawing(url)) return null;
+  const { pathname, searchParams } = new URL(url);
+  const [, name] = /^\/font\/(\w[\w.-]*\.woff2)$/.exec(pathname) ?? [];
+  if (name) return { font: join(webDist, "assets", name) };
+  const page = pathname === "/" ? searchParams.get("page") : null;
+  return page === null ? null : { page };
+}
+
 const BLANK_URLS = new Set(["", "about:blank", "about:srcdoc"]);
 
 function isLoopbackHttp(url: string): boolean {
@@ -250,6 +273,7 @@ function isLoopbackHttp(url: string): boolean {
  * - Same-origin navigation within an already loaded subframe
  * - A direct child frame of the main window loaded by MoonVane's own page onto a loopback port (screens and Live)
  * - Initial load of a nested iframe staying on its parent frame's origin
+ * - A drawing with code that the page puts in a frame of its own; the drawing itself can't go anywhere from there
  * Off-origin external URLs, `file:`, and unauthorized `127.0.0.1:*` ports are refused.
  */
 export function staysInSubframe(nav: {
@@ -260,9 +284,10 @@ export function staysInSubframe(nav: {
   isDirectChild: boolean;
   staysIn: (url: string) => boolean;
 }): boolean {
-  if (BLANK_URLS.has(nav.target) || nav.staysIn(nav.target)) return true;
   const pageInitiated = nav.initiatorUrl !== null && nav.staysIn(nav.initiatorUrl);
-  if (nav.isDirectChild && isLoopbackHttp(nav.target)) {
+  if (isDrawing(nav.current) && !pageInitiated) return false;
+  if (BLANK_URLS.has(nav.target) || nav.staysIn(nav.target)) return true;
+  if (nav.isDirectChild && (isLoopbackHttp(nav.target) || isDrawing(nav.target))) {
     // The page itself may load or switch its screen/Live iframes; on initial mount Chromium may omit `initiator`.
     if (pageInitiated || (BLANK_URLS.has(nav.current) && nav.initiatorUrl === null)) return true;
   }

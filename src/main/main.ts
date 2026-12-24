@@ -67,6 +67,7 @@ import { HostRegistry, QuitSequence, quitFromTray } from "./app/quit.js";
 import {
   allowsPermission,
   appLogsDir,
+  DRAWING_SCHEME,
   devOpsSyncPath,
   hasUserDataDirSwitch,
   KnownFolders,
@@ -274,6 +275,8 @@ const QUIT_FLUSH_MS = 3000;
 // Before ready: the page's scheme acts like https (its own origin, fetch, module scripts, storage).
 protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+  // A drawing with code (decision 0095): an origin of its own, so the page may frame it and it gets nothing of the page's.
+  { scheme: DRAWING_SCHEME, privileges: { standard: true, secure: true, corsEnabled: true } },
 ]);
 
 let win: BrowserWindow | null = null;
@@ -543,7 +546,10 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       pool.spawn(
         id,
         cwd,
-        sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd)),
+        [
+          ...sessionArgs(extra, start, worktreeRepository(worktreesDir(), cwd)),
+          ...(settingsStore.current.codeDrawings ? ["--code-drawings"] : []),
+        ],
         JSON.stringify(settingsStore.current.trustedFolders),
         claudeAccount.token(),
       ),
@@ -689,6 +695,8 @@ const windows = new MainWindows<BrowserWindow, Menu>({
   copyDiagnostics: () => void copyDiagnostics(),
   openFeedback: () => void openFeedback(),
   registerAppProtocol: (handler) => protocol.handle("app", handler),
+  registerDrawingProtocol: (handler) => protocol.handle(DRAWING_SCHEME, handler),
+  codeDrawings: () => settingsStore.current.codeDrawings,
   createBrowserWindow: (options) => new BrowserWindow(options),
   createTray: ({ path, resizeHeight }) => {
     const icon = nativeImage.createFromPath(path);

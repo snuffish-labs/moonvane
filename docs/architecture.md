@@ -574,8 +574,8 @@ page reload never ends the user's open cards or blocking surfaces.
 ## The window
 
 **The page.** The window loads `app://kladler/`, a standard, secure scheme that main serves from the renderer build
-(`dist/renderer`): `index.html` and `/assets/<name>` only, under `PAGE_CSP` (`frame-src 'self'`, with no loopback
-iframe exemptions). MoonVane's renderer draws the chrome (title bar, sidebar, status bar), the chat, native DSL
+(`dist/renderer`): `index.html` and `/assets/<name>` only, under `PAGE_CSP` (`frame-src 'self' drawing:`, with no
+loopback iframe exemptions). MoonVane's renderer draws the chrome (title bar, sidebar, status bar), the chat, native DSL
 surfaces (`SurfaceRenderer`, `SurfaceStage` and `ChatLog`-anchored inline surfaces), Needs you, Review, the PR views,
 History, the palette and the sheets. Inside each session `mountSessionView`
 (`src/renderer/session/mount-session-view.tsx`) draws the session view, with `ChatColumn` and `SurfaceStage`.
@@ -608,6 +608,8 @@ links and images (`src/main/windows/context-menu.ts` decides its items; main sho
 suggestions, Open link, Copy link and Copy image. Open link takes the same path as a link the page opens, but a menu
 click is the ask, so it needs no earlier press. Send feedback cancels `contextmenu` on its screenshot, so a right-click
 doesn't interrupt marking. Every web permission is denied except copying text from MoonVane's own pages.
+A drawing with code runs in a frame on the `drawing:` scheme, which main answers (`serveDrawingRequest`) with the page its
+address holds, under a policy of its own. Each drawing has its own host, and so its own origin and process.
 Nothing in a window reaches the network, by any way a page has (`NO_NETWORK` in `src/main/app/shell.ts`,
 [decision 0095](decisions/0095-drawings-with-code-run-sealed.md)): Chromium resolves no name or address, but for the
 spelling dictionaries it downloads itself, and WebRTC sends no UDP. What MoonVane asks of the internet, main asks with
