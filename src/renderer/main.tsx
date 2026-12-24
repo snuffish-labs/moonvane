@@ -73,7 +73,6 @@ import { bridge } from "./bridge.js";
 import { PlanPane } from "./chat/PlanPane.js";
 import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
-import { CloudView } from "./cloud/CloudView.js";
 import { type CoordinatorTab, useCoordinatorTab } from "./coordinator/coordinator-tab.js";
 import type { RuleDrafts } from "./coordinator/rule-drafts.js";
 import { WorksIn } from "./coordinator/WorksIn.js";
@@ -167,6 +166,7 @@ import {
 } from "./window/Window.js";
 
 // Views and sheets the window doesn't show at first paint load on first use, so its main chunk stays small (PB5).
+const CloudView = lazy(async () => ({ default: (await import("./cloud/CloudView.js")).CloudView }));
 const FeedbackView = lazy(async () => ({ default: (await import("./feedback/FeedbackView.js")).FeedbackView }));
 const HandoffSheet = lazy(async () => ({ default: (await import("./handoff/HandoffSheet.js")).HandoffSheet }));
 const NewPlanSheet = lazy(async () => ({ default: (await import("./new-plan/NewPlanSheet.js")).NewPlanSheet }));
@@ -617,16 +617,18 @@ function ShownCloud(props: {
   const session = props.cloud.find((c) => c.id === props.selected);
   if (!session) return null;
   return (
-    <CloudView
-      session={session}
-      now={props.now}
-      onOpen={() =>
-        void bridge()
-          .cloud.show(session.id)
-          .catch((err: unknown) => props.onError(`Couldn't open claude.ai: ${errorText(err)}`))
-      }
-      onRemove={() => props.onRemove(session.id)}
-    />
+    <Suspense fallback={null}>
+      <CloudView
+        session={session}
+        now={props.now}
+        onOpen={() =>
+          void bridge()
+            .cloud.show(session.id)
+            .catch((err: unknown) => props.onError(`Couldn't open claude.ai: ${errorText(err)}`))
+        }
+        onRemove={() => props.onRemove(session.id)}
+      />
+    </Suspense>
   );
 }
 

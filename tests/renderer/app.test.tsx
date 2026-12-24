@@ -1343,7 +1343,7 @@ describe("a cloud session", () => {
 
     await press("1", { ctrlKey: true });
     expect(front()).toBe("CSV export for reports");
-    const strip = screen.getByRole("region", { name: "Runs on" });
+    const strip = await screen.findByRole("region", { name: "Runs on" });
     expect(strip.textContent).toContain("claude.aiacme/shop-web · claude/csv-export · from main");
     expect(screen.getByRole("heading", { name: "Nothing on GitHub yet." })).toBeTruthy();
     expect(screen.getByText(/^Add a CSV export\.\s+Follow the PDF export\.$/)).toBeTruthy();
