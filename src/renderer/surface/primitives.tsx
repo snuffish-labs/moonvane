@@ -21,11 +21,13 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import { Badge } from "./Badge.js";
 import { ChartNode } from "./ChartNode.js";
 import { DiagramNode } from "./DiagramNode.js";
+import { DrawingNode } from "./DrawingNode.js";
 import { CodeNode, SparklineNode, TableNode } from "./data-primitives.js";
 import { FramePins, pinHandlers } from "./FramePins.js";
 import { Icon } from "./Icon.js";
 import { Prose } from "./Prose.js";
 import { QuestionList } from "./Questions.js";
+import { SandboxNode } from "./SandboxNode.js";
 import { Level, Score } from "./Score.js";
 import { SectionWorker } from "./SectionWorker.js";
 import { Empty } from "./States.js";
@@ -303,7 +305,8 @@ function InlineCopyField({
   );
 }
 
-function useTransientPending(ms = 450): [boolean, () => void] {
+/** For a moment after a press that tells Claude, so a double click tells it once. */
+export function useTransientPending(ms = 450): [boolean, () => void] {
   const [pending, setPending] = useState(false);
   useEffect(() => {
     if (!pending) return;
@@ -1193,6 +1196,25 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
       />
     );
   },
+  drawing: ({ node, ctx }) => (
+    <DrawingNode
+      node={node}
+      scope={scopeOf(ctx)}
+      attrs={nodeAttrs(node, ctx)}
+      streaming={ctx.streaming ?? false}
+      pin={<CommentPin nodeId={node.id} ctx={ctx} />}
+      onPress={(action) => runAction(action, ctx)}
+    />
+  ),
+  sandbox: ({ node, ctx }) => (
+    <SandboxNode
+      node={node}
+      scope={scopeOf(ctx)}
+      attrs={nodeAttrs(node, ctx)}
+      streaming={ctx.streaming ?? false}
+      pin={<CommentPin nodeId={node.id} ctx={ctx} />}
+    />
+  ),
   chart: ({ node, ctx }) => <ChartNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
   sparkline: ({ node, ctx }) => <SparklineNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
   disclosure: DisclosureNode,

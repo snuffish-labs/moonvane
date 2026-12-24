@@ -350,8 +350,8 @@ describe("Overview's states", () => {
     const pushes = [pushed(1, [], { reviewed: true }), pushed(2, ["docs/pay.md"])];
     await open({ pushes });
     fireEvent.click(screen.getByRole("tab", { name: "Files · 2" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Chapters/ }));
-    // Chapter 1 holds only src/pay.ts.
+    // The rail starts hidden here. Chapter 1 holds only src/pay.ts.
+    fireEvent.keyDown(screen.getByRole("region", { name: "Diffs" }), { key: "\\", metaKey: true });
     fireEvent.click(await screen.findByRole("button", { name: /^Read this chapter/ }));
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Show only what's new/ }));

@@ -1,9 +1,9 @@
 # Decisions
 
-One record per engineering choice someone could reasonably question, numbered in the order they were made. A record
-is never edited to say something else; a new one supersedes it and says so. Design choices for views are logged at
-the end of the [design base](../design/README.md#decisions-log) instead. How to write one is in the
-[style guide](../style.md#kinds-of-page).
+One record per engineering choice someone could reasonably question, numbered after the pull request that adds it (below
+1529, in the order they were made). A record is never edited to say something else; a new one supersedes it and says
+so. Design choices for views are logged at the end of the [design base](../design/README.md#decisions-log) instead. How
+to write one is in the [style guide](../style.md#kinds-of-page).
 
 | Record | Status | Date |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0040. Review motions start with a bracket, so chapters move with a double one](0040-review-motions.md) | Accepted | 2026-12-21 |
 | [0041. Shiki colours every line in full, and leaves only very long lines plain](0041-shiki-no-time-limit.md) | Accepted | 2026-12-21 |
 | [0042. Surfaces draw Mermaid flowcharts with our own small parser and layout](0042-own-flowchart.md) | Accepted | 2026-12-21 |
-| [0043. The pages every PR edits are shaped so parallel PRs merge cleanly](0043-merge-friendly-docs.md) | Accepted | 2026-12-21 |
+| [0043. The pages every PR edits are shaped so parallel PRs merge cleanly](0043-merge-friendly-docs.md) | Accepted; its way of numbering records superseded by 1529 | 2026-12-21 |
 | [0044. A past decision is copied as a record, not written to the repository](0044-copy-decision-records.md) | Accepted | 2026-12-21 |
 | [0045. Surfaces show live data from a fixed list of feeds](0045-surface-feeds.md) | Accepted | 2026-12-21 |
 | [0046. The chat has two sides, yours and Claude's](0046-chat-in-two-sides.md) | Accepted | 2026-12-21 |
@@ -82,20 +82,28 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0075. A review's code is a read-only text field, not an editor engine](0075-a-read-only-field-for-code.md) | Accepted | 2026-12-23 |
 | [0076. Review leaves out what came in from main](0076-review-leaves-out-main.md) | Accepted | 2026-12-23 |
 | [0072. A coordinator's sessions work in worktrees in the profile, which inherit their repository's trust](0072-worktrees-for-a-coordinators-sessions.md) | Accepted | 2026-12-23 |
+| [0079. Split is one field that opens one side at a time](0079-split-opens-one-side.md) | Accepted | 2026-12-23 |
 | [0080. The plan strip says where you are, and the Plan pane lists the phases](0080-the-strip-says-where-the-pane-lists.md) | Accepted | 2026-12-23 |
 | [0084. The order to land a coordinator's sessions in comes from git, and a push doesn't hold their done mark](0084-the-order-to-land-in-comes-from-git.md) | Accepted | 2026-12-24 |
 | [0083. What a session learned is kept as a note, which orders nothing](0083-what-a-session-learned-is-a-note.md) | Accepted | 2026-12-24 |
-| [0085. An archived session's worktree goes when nothing in it would be lost, and comes back with the session](0085-an-archived-sessions-worktree-goes.md) | Accepted | 2026-12-24 |
+| [0091. An archived session's worktree goes when nothing in it would be lost, and comes back with the session](0091-an-archived-sessions-worktree-goes.md) | Accepted | 2026-12-24 |
 | [0086. A coordinator hears of a conflict, asks you which gives way, and your answer is a word](0086-a-coordinator-asks-and-your-answer-is-a-word.md) | Accepted | 2026-12-24 |
 | [0088. MoonVane pushes a coordinator's sessions and opens their pull requests on your press, and on nothing else](0088-moonvane-pushes-on-your-press.md) | Accepted | 2026-12-24 |
 | [0073. MoonVane can say something to a session, and the chat shows who spoke](0073-moonvane-can-say-something-to-a-session.md) | Accepted | 2026-12-23 |
 | [0077. MoonVane wakes a coordinator with facts, and an approval's command isn't one](0077-moonvane-wakes-a-coordinator-with-facts.md) | Accepted | 2026-12-23 |
 | [0078. A coordinator acts without you only under a word of yours](0078-a-coordinator-acts-only-under-your-word.md) | Accepted | 2026-12-23 |
-| [0079. Standing rules are the user's alone to write](0079-standing-rules-are-yours-alone.md) | Accepted | 2026-12-24 |
+| [0081. The sidebar's rail is a choice at any window width](0081-the-rail-at-any-width.md) | Accepted | 2026-12-24 |
+| [0082. A pull request's chapters stand beside its file tree, not in a view of their own](0082-chapters-stand-beside-the-tree.md) | Accepted | 2026-12-24 |
+| [0085. The window sorts the workspaces, main keeps your order, and rows hold still while you reach for one](0085-the-order-of-workspaces.md) | Accepted | 2026-12-24 |
+| [0092. Standing rules are the user's alone to write](0092-standing-rules-are-yours-alone.md) | Accepted | 2026-12-24 |
+| [0094. A drawing is a checked part of SVG that MoonVane draws itself](0094-drawings-are-checked-svg.md) | Accepted | 2026-12-24 |
+| [0095. A drawing with code runs sealed off, behind a setting](0095-drawings-with-code-run-sealed.md) | Accepted | 2026-12-24 |
+| [1529. A decision record takes its pull request's number](1529-records-take-the-pull-requests-number.md) | Accepted | 2026-12-24 |
 
 ## Adding a record
 
-Take the next number, copy the shape of the latest record (Status, Date, then Context, Decision and Consequences),
-add a row here, and link the record from the pages it changes. `npm run lint:docs` fails if a record is missing
-from this table, if two records share a number, or if a record is listed twice. When `main` already took your number,
-take the next free one ([0043](0043-merge-friendly-docs.md)).
+Open the draft pull request first and give the record its number, in four digits. Copy the shape of the latest record
+(Status, Date, then Context, Decision and Consequences), add a row here, and link the record from the pages it changes.
+A pull request adds one record at most: a second decision goes in its own. `npm run lint:docs` fails if a record
+is missing from this table, if two records share a number, or if a record is listed twice. Why the number isn't the
+next free one is in [1529](1529-records-take-the-pull-requests-number.md).

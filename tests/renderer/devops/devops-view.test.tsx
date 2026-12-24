@@ -19,7 +19,7 @@ import {
 } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { DevOpsView, MyWork } from "../../../src/renderer/devops/DevOpsView.js";
 import {
@@ -33,10 +33,14 @@ import {
 import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { Claude } from "../../../src/renderer/devops/with-claude.js";
+import { keepFocus } from "../../../src/renderer/window/focus.js";
 import type { SessionEntry } from "../../../src/renderer/window/Window.js";
 import type { SearchBridge } from "../../../src/shared/ipc.js";
 import { NOTHING_WAITS } from "./no-outbox.js";
 import { details } from "./work-item-details.js";
+
+// As the window does for every view.
+beforeAll(keepFocus);
 
 /** A window at least 2000px wide, or a narrower one. */
 const wide = (is: boolean) =>
@@ -384,6 +388,18 @@ it("says each state of its own: reading, nothing yours, no sign-in", () => {
   expect(onReadNow).not.toHaveBeenCalled();
 });
 
+it("gives the picked row the focus as the rows come, when an item that closed left it on the window", () => {
+  const view = (work: Work) => (
+    <main tabIndex={-1}>
+      <View {...OTHERS} onReadNow={() => {}} onSignIn={() => {}} work={work} now={NOW} items={ITEMS} />
+    </main>
+  );
+  const { rerender } = render(view({ state: "syncing" }));
+  screen.getByRole("main").focus();
+  rerender(view(read([item(4, 1)])));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 4" }));
+});
+
 it("says that nobody waits for you once your discussions say so, and goes to the sprint", () => {
   const actions = { onReadNow: () => {}, onSignIn: () => {} };
   const view = (discussions: Work) => (
@@ -536,7 +552,7 @@ it("goes to the newest of a plan's earlier phases that is still open", () => {
   expect(sessionFor({ organization: "shop", id: 2 }, all)?.id).toBe("2");
 });
 
-it("keeps the focus on a row that moves to another group as its session starts", () => {
+it("keeps the focus on a row that moves to another group as its session starts", async () => {
   const view = (sessions: readonly SessionEntry[]) => (
     <Claude value={{ sessions, onStart: vi.fn(), onSession: vi.fn() }}>
       <MyWork
@@ -560,6 +576,7 @@ it("keeps the focus on a row that moves to another group as its session starts",
   const { rerender } = render(view([]));
   screen.getByRole("button", { name: "Item 2" }).focus();
   rerender(view([session("a")]));
+  await Promise.resolve();
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Item 2" }));
 });
 
@@ -618,6 +635,7 @@ it("asks whether an old item is still yours, and keeps it until it changes", asy
   act(() => push({ "shop/4": old.changed }));
   expect(screen.getByRole("heading", { name: "In progress, 2" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: /^Untouched/ })).toBeNull();
+  await Promise.resolve();
   expect(document.activeElement).toBe(row());
   expect(screen.queryByText("open, close here")).toBeNull();
   // It changed, and then stood for over a month again.
@@ -874,7 +892,7 @@ it("lists a build for two of your items once, and not while a session is open fo
   expect(screen.queryByRole("region", { name: /^Needs you/ })).toBeNull();
 });
 
-it("keeps an open row when H is pressed on another, and the focus when a build failed again", () => {
+it("keeps an open row when H is pressed on another, and the focus when a build failed again", async () => {
   const alone = failed({ id: 6, items: [] });
   const work = read([item(2, 2)]);
   const view = (builds: ExplainedBuild[]) => (
@@ -887,6 +905,7 @@ it("keeps an open row when H is pressed on another, and the focus when a build f
   expect(screen.getByText("The error path logs them.")).toBeTruthy();
   other.focus();
   rerender(view([failed(), { ...alone, finished: new Date(NOW).toISOString() }]));
+  await Promise.resolve();
   expect(document.activeElement?.className).toBe("kd-list-title");
 });
 

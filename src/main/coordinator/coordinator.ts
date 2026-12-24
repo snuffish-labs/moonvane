@@ -171,10 +171,11 @@ const openOf = (list: readonly SessionInfo[], id: string) => list.filter((s) => 
 
 /**
  * Whether nothing more goes to a session. One done by its own word with commits that aren't pushed can still be written
- * to, such as to rebase on another, and your words for the work last as long (decision 0084).
+ * to, such as to rebase on another, and your words for the work last as long (decision 0084). Until its folder is read,
+ * as after a launch, it may have some.
  */
 const isOver = (s: SessionInfo): boolean =>
-  s.done === true && (s.doneByClaude === undefined || s.workLeft === undefined);
+  s.done === true && (s.doneByClaude === undefined || (s.workLeft?.files === 0 && s.workLeft.commits === 0));
 
 /** What the session last told its coordinator, in a stored conversation; null when that holds no report. */
 function lastReportOf(messages: readonly UIMessage[]): Report | null {

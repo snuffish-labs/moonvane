@@ -41,10 +41,6 @@ export const groupsOf = (members: readonly SessionSnapshot[]): Group[] =>
     (g) => g.members.length > 0,
   );
 
-/** Whether a session stopped by itself, so that you have to start it again: its process ended, or Claude Code in it. */
-export const stoppedAlone = ({ stoppedAt, error }: SessionSnapshot["info"]) =>
-  stoppedAt !== undefined && error !== undefined;
-
 /** Whether a stopped session was stopped by you. Main lists one whose Claude Code ended by itself as running still. */
 const byYou = ({ state, error }: SessionSnapshot["info"]) => state === "stopped" && error === undefined;
 

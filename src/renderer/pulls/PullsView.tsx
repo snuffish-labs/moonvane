@@ -269,7 +269,6 @@ type ReadAgain = (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">)
 function InboxList(props: {
   inbox: Inbox;
   now: number;
-  list: RefObject<HTMLDivElement | null>;
   lines: PullLines;
   onSignIn: () => void;
   onSyncNow: () => void;
@@ -287,7 +286,6 @@ function InboxList(props: {
   const {
     inbox,
     now,
-    list,
     lines,
     onSignIn,
     onSyncNow,
@@ -308,12 +306,6 @@ function InboxList(props: {
   const chips = <LeftOut view={viewing.view} onView={viewing.bringBack} />;
   const left = all.filter((a) => !lines.ordered.some((e) => e.pull === a.pull));
   const isPicked = (p: InboxPull) => keyOf(p) === at?.key;
-  // A sync can move the focused row to another group, which draws it anew: put the focus back on the picked row.
-  const focused = useRef<Element | null>(null);
-  const onPick = (key: string) => {
-    focused.current = document.activeElement;
-    lines.pick(key);
-  };
   const [merging, setMerging] = useState<MergePull | null>(null);
   // Azure DevOps has these: the list shows them until a sync drops them.
   const [sent, setSent] = useState<readonly string[]>([]);
@@ -325,7 +317,7 @@ function InboxList(props: {
     const key = keyOf(e.pull);
     if (starting.includes(key)) return "Starting Claude…";
     const run = () => {
-      onPick(key);
+      lines.pick(key);
       startStep(e.pull, step);
     };
     return { ...STEPS[step], kbd: "S", run };
@@ -335,7 +327,7 @@ function InboxList(props: {
     if (ready === null) return claudeStep(e);
     if (typeof ready === "string") return ready;
     const run = () => {
-      onPick(keyOf(e.pull));
+      lines.pick(keyOf(e.pull));
       setMerging(ready);
     };
     return { label: "Merge…", kbd: "M", note: "Asks before it merges.", run };
@@ -347,11 +339,6 @@ function InboxList(props: {
     onReadAgain: readAgain && (() => readAgain(e.pull)),
     readKey: isWhole(inbox),
     step: nextStep(e),
-  });
-  useEffect(() => {
-    if (!focused.current || focused.current.isConnected || document.activeElement !== document.body) return;
-    focused.current = null;
-    list.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus({ preventScroll: true });
   });
   const width = usePanelSize("pull-list", LIST);
   const beside = listed.find((e) => e.pull === (at?.pull ?? listed[0]?.pull));
@@ -375,7 +362,7 @@ function InboxList(props: {
       }}
     >
       <Head inbox={inbox} now={now} lines={lines} />
-      <div ref={list} className="kd-pulls-main">
+      <div className="kd-pulls-main">
         <SyncState inbox={inbox} now={now} onSignIn={onSignIn} onSyncNow={onSyncNow} />
         {all.length > 0 && listed.length === 0 && (
           <>
@@ -391,13 +378,13 @@ function InboxList(props: {
             words={find.words}
             now={now}
             picked={at?.key ?? null}
-            onPick={onPick}
+            onPick={lines.pick}
             folds={lines.folds}
             onFold={lines.fold}
             room={lines.room}
             opened={wide ? undefined : opened}
             onOpen={(key) => {
-              onPick(key);
+              lines.pick(key);
               lines.toggle(key);
             }}
             onTogether={onTogether}
@@ -582,16 +569,6 @@ export function PullsView({
   useEffect(() => {
     if (reviewing !== null && !reviewed) setReviewing(null);
   }, [reviewing, reviewed]);
-  // Leaving a review unmounts what had focus, and the window refocuses only when the view changes: put focus back on
-  // the picked row, so J/K work again, unless the user already moved it somewhere.
-  const list = useRef<HTMLDivElement>(null);
-  const wasReviewing = useRef(false);
-  useEffect(() => {
-    const back = wasReviewing.current && reviewing === null;
-    wasReviewing.current = reviewing !== null;
-    const idle = document.activeElement === null || document.activeElement === document.body;
-    if (back && idle) list.current?.querySelector<HTMLElement>("[data-view-focus]")?.focus();
-  }, [reviewing]);
   if (reviewed?.group === "yours" && !asReviewer)
     return (
       <YourPull
@@ -633,7 +610,6 @@ export function PullsView({
     <InboxList
       inbox={inbox}
       now={now}
-      list={list}
       lines={inList}
       onSignIn={onSignIn}
       onSyncNow={onSyncNow}

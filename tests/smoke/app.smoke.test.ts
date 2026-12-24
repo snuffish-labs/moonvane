@@ -1,7 +1,11 @@
 import { execFileSync } from "node:child_process";
+import { createSocket } from "node:dgram";
+import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { parseAndValidateSurface } from "@moonvane/dsl";
 import { type ElectronApplication, _electron as electron } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DISABLE_FEEDBACK_ISSUE_ENV } from "../../src/main/feedback/feedback-issue.js";
@@ -24,7 +28,8 @@ const {
   ...outside
 } = process.env;
 const env = {
-  ...outside,
+  // A proxy named in the environment would catch what the window sends, and hide a leak.
+  ...Object.fromEntries(Object.entries(outside).filter(([name]) => !/_proxy$/i.test(name))),
   HOME: home,
   // macOS finds the home folder without HOME, so Electron would open the user's real profile.
   CFFIXED_USER_HOME: home,
@@ -116,6 +121,112 @@ describe("the built app", () => {
       "undefined",
     ]);
   });
+
+  it("lets nothing in the window reach the network, by the ways no content policy covers", async () => {
+    const page = await app.firstWindow();
+    const heard: string[] = [];
+    const udp = createSocket("udp4").on("message", () => heard.push("STUN over UDP"));
+    udp.bind(0, "127.0.0.1");
+    const tcp = createServer((socket) => {
+      heard.push("TURN over TCP");
+      socket.destroy();
+    }).listen(0, "127.0.0.1");
+    await Promise.all([once(udp, "listening"), once(tcp, "listening")]);
+    const { port } = tcp.address() as AddressInfo;
+    const netLog = join(home, "net-log.json");
+    await app.evaluate(({ session }, path) => session.defaultSession.netLog.startLogging(path), netLog);
+
+    // A string script: tests typecheck without the DOM lib.
+    await page.evaluate(`(async () => {
+      const link = document.createElement("link");
+      document.head.append(Object.assign(link, { rel: "dns-prefetch", href: "https://prefetched.way-out.test" }));
+      const secret = { username: "u", credential: "c" };
+      const servers = [
+        { urls: "stun:127.0.0.1:${udp.address().port}" },
+        { urls: "stun:stun.way-out.test:3478" },
+        { urls: "turn:127.0.0.1:${port}?transport=tcp", ...secret },
+        { urls: "turn:turn.way-out.test:3478?transport=tcp", ...secret },
+      ];
+      for (const server of servers) {
+        const peer = new RTCPeerConnection({ iceServers: [server], iceTransportPolicy: server.credential ? "relay" : "all" });
+        peer.createDataChannel("x");
+        await peer.setLocalDescription(await peer.createOffer());
+      }
+      await new Promise((r) => setTimeout(r, 3000));
+    })()`);
+
+    // The spelling dictionaries still come from here; whether the name resolves is up to the machine.
+    await app.evaluate(({ session }) => session.defaultSession.resolveHost("spelling.gvt1.com").catch(() => null));
+    await app.evaluate(({ session }) => session.defaultSession.netLog.stopLogging());
+    udp.close();
+    tcp.close();
+    const net = readFileSync(netLog, "utf8");
+    expect(net).toContain("spelling.gvt1.com");
+    const asked = [...net.matchAll(/"(?:host|qname)":"([^"]*way-out\.test[^"]*)"/g)];
+    expect(asked.map(([, name]) => name)).toEqual([]);
+    expect(heard).toEqual([]);
+  });
+
+  it("runs a drawing with code in a sealed frame of its own process, and only while the setting is on", async () => {
+    const page = await app.firstWindow();
+    // Keeps the session's port, so the test can say what the session would when Claude opens a surface.
+    await page.addInitScript(`addEventListener("message", (e) => {
+      if (e.data?.type === "moonvane:session-port" && e.data.port) window.smokePort = e.data.port;
+    })`);
+    await page.reload();
+    await expect.poll(() => page.evaluate("!!window.smokePort"), { timeout: 15_000 }).toBe(true);
+    const show = async (id: string) => {
+      const { surface, summary, diagnostics } =
+        parseAndValidateSurface(`surface "${id}" title="Code" slot=stage wait=false {
+sandbox label="Sim ${id}" """
+<p id="said"></p>
+<svg viewBox="0 0 100 60" style="display:block;width:100%"></svg>
+<script>said.textContent = [typeof require, origin, moonvane.reducedMotion, "needsYou" in moonvane].join(" ")</script>
+"""
+sandbox label="Another" "<p>Beside it</p>"
+}`);
+      expect(diagnostics).toEqual([]);
+      const value = { id, rev: 1, surface, summary, data: {}, asker: { kind: "main" }, openedAt: Date.now() };
+      const chunk = { type: "CUSTOM", name: "moonvane.surface.open", value, timestamp: value.openedAt };
+      const data = JSON.stringify(JSON.stringify({ type: "chunk", chunk }));
+      await page.evaluate(`smokePort.dispatchEvent(new MessageEvent("message", { data: ${data} }))`);
+      return page.frameLocator(`iframe[title="Sim ${id}"]`);
+    };
+    await (await show("off")).getByText("Drawings with code are off").waitFor();
+
+    const file = join(profileDir, "settings.json");
+    const opened = app.waitForEvent("window", (w) => w.url() === SETTINGS_URL);
+    await app.evaluate(({ Menu }) => {
+      const items = Menu.getApplicationMenu()?.items.flatMap((item) => item.submenu?.items ?? []) ?? [];
+      items.find((i) => i.label === "Settings…")?.click();
+    });
+    const settings = await opened;
+    const flip = async () => {
+      await settings.getByRole("button", { name: "Sessions" }).click();
+      await settings.getByRole("switch", { name: "Drawings with code" }).click();
+    };
+    await flip();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"codeDrawings": true');
+
+    const drawing = await show("on");
+    await drawing.getByText("undefined null false false").waitFor();
+    // As tall as a picture that is as wide as the frame, with no scrollbar beside it.
+    const root = "document.documentElement";
+    const fits = `innerHeight > 200 && ${root}.clientWidth === innerWidth && ${root}.scrollHeight === innerHeight`;
+    await expect.poll(() => drawing.locator("html").evaluate(fits)).toBe(true);
+    const processes = await app.evaluate(({ BrowserWindow }) => {
+      const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === "app://kladler/");
+      const frames = main?.webContents.mainFrame.framesInSubtree ?? [];
+      return frames.map((f) => f.osProcessId);
+    });
+    // The window's own, and one for each of the surface's two drawings.
+    expect(new Set(processes).size).toBe(3);
+    await flip();
+    await expect.poll(() => readFileSync(file, "utf8")).toContain('"codeDrawings": false');
+    await closeSettings();
+    // Neither a surface nor its frames were ever the session's, so they leave with the page.
+    await page.reload();
+  }, 60_000);
 
   it("gives the renderer page its session over a port from main, not a WebSocket, also after a reload", async () => {
     const page = await app.firstWindow();

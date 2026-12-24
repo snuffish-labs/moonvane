@@ -16,9 +16,10 @@ import { useWaited } from "../chat/WaitingBand.js";
 import { clockTime } from "../clock.js";
 import { type StoppableViews, useStartAgain, useStopped } from "../session/SessionChat.js";
 import { errorText } from "../window/actions.js";
+import { stoppedAlone } from "../window/coordinator-rows.js";
 import { nameOf } from "../window/sessions.js";
 import { Decided, decidedIn } from "./Decided.js";
-import { allDone, nowIn, ringOf, startedBy, stoppedAlone } from "./overview-words.js";
+import { allDone, nowIn, ringOf, startedBy } from "./overview-words.js";
 import { draftKey, type RuleDrafts } from "./rule-drafts.js";
 import { UnderTurn } from "./UnderTurn.js";
 

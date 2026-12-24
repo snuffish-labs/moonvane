@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
 import type { SessionMatch, StoredSession } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PastPlan } from "../../../src/main/plans/plans.js";
 import type { HistoryBridge, PastDecision, PastScreen, PastSession } from "../../../src/shared/ipc.js";
 import "../../helpers/setup-ui-sdk.js";
 import { cliCommand } from "../../../src/renderer/cli-command.js";
 import { HistoryView, historyRows } from "../../../src/renderer/history/HistoryView.js";
 import { plainText } from "../../../src/renderer/history/plain-text.js";
+import { keepFocus } from "../../../src/renderer/window/focus.js";
+
+// As the window does for every view.
+beforeAll(keepFocus);
 
 afterEach(() => {
   cleanup();

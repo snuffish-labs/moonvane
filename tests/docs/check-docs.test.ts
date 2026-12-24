@@ -103,7 +103,7 @@ describe("docProblems", () => {
       "docs/decisions/0002-c.md",
     ];
     expect(docProblems(root, files, ["package.json"])).toEqual([
-      "docs/decisions: 0002-b.md and 0002-c.md share 0002; renumber the newer one",
+      "docs/decisions: 0002-b.md and 0002-c.md share 0002; give the newer one its pull request's number",
       "docs/decisions/README.md: lists 0001-a.md more than once",
     ]);
   });
