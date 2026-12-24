@@ -101,16 +101,24 @@ export type CloudSessionsDeps = {
 export class CloudSessions {
   private sessions: CloudSession[] = [];
   private last: Promise<unknown> = Promise.resolve();
+  /** Why the file couldn't be read: nothing is saved over rows that aren't shown. */
+  private unread: string | null = null;
 
   constructor(private readonly deps: CloudSessionsDeps) {}
 
   /** Brings back the rows of the last launch; rejects on a file that isn't theirs, naming it. */
   async read(): Promise<void> {
-    const saved = await readJsonFile(this.deps.file);
-    if (saved === undefined) return;
-    if (!isObject(saved) || !Array.isArray(saved.sessions))
-      throw new Error(`${this.deps.file}: expected { "sessions": [...] }`);
-    this.sessions = saved.sessions.map(sessionOf);
+    this.unread = null;
+    try {
+      const saved = await readJsonFile(this.deps.file);
+      if (saved === undefined) return;
+      if (!isObject(saved) || !Array.isArray(saved.sessions))
+        throw new Error(`${this.deps.file}: expected { "sessions": [...] }`);
+      this.sessions = saved.sessions.map(sessionOf);
+    } catch (err) {
+      this.unread = err instanceof Error ? err.message : String(err);
+      throw err;
+    }
     this.deps.onChange(this.list());
   }
 
@@ -125,11 +133,18 @@ export class CloudSessions {
     return session;
   }
 
-  /** Saves a row for `task` on `repository`, on a branch of its own, and resolves once it is in the file. */
-  add(start: Pick<CloudSession, "repository" | "folder" | "from">, task: string): Promise<CloudSession> {
+  /**
+   * Saves a row for `task` on `repository`, on a branch that no row has and that isn't among `pushed`, the branches
+   * already on GitHub. Resolves once it is in the file.
+   */
+  add(
+    start: Pick<CloudSession, "repository" | "folder" | "from">,
+    task: string,
+    pushed: readonly string[],
+  ): Promise<CloudSession> {
     return this.change(async () => {
-      const taken = this.sessions.filter((s) => s.repository === start.repository).map((s) => s.branch);
-      const branch = cloudBranch(task, taken);
+      const rows = this.sessions.filter((s) => s.repository === start.repository).map((s) => s.branch);
+      const branch = cloudBranch(task, [...rows, ...pushed]);
       const session = {
         ...{ id: this.deps.newId(), name: cloudName(task), task: task.trim() },
         ...{ ...start, branch, openedAt: this.deps.now() },
@@ -150,7 +165,13 @@ export class CloudSessions {
   /** One change at a time, so each starts from the rows the one before left. */
   private change<T>(how: () => Promise<T>): Promise<T> {
     // A change that failed was told to whoever asked for it.
-    const next = this.last.catch(() => undefined).then(how);
+    const next = this.last
+      .catch(() => undefined)
+      .then(() => {
+        if (this.unread !== null)
+          throw new Error(`The saved cloud sessions couldn't be read, so nothing is saved over them: ${this.unread}`);
+        return how();
+      });
     this.last = next;
     return next;
   }

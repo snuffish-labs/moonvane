@@ -367,13 +367,31 @@ describe("home", () => {
     expect(onOpenCloud).not.toHaveBeenCalled();
   });
 
+  it("waits for the folder to be read before a message for the cloud goes anywhere", async () => {
+    let answer = (_: object) => {};
+    const readFolder = (cwd: string) =>
+      cwd === DOTFILES
+        ? new Promise<ReturnType<typeof folderWith>>((done) => {
+            answer = (cloud) => done({ ...folderWith("Old work"), ...cloud });
+          })
+        : Promise.resolve({ ...folderWith("Old work"), cloud: { repository: "acme/shop-web", from: null } });
+    const { onStart, onOpenCloud } = await home({ readFolder });
+    write("Add a CSV export");
+    await pickCloud();
+    await act(async () => void fireEvent.keyDown(await folders(), { key: "2" }));
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await act(async () => answer({ cloud: { repository: "me/dotfiles", from: null } }));
+    await waitFor(() => expect(onOpenCloud).toHaveBeenCalledExactlyOnceWith(DOTFILES, "Add a CSV export"));
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
   it("keeps a ! line and a pasted image out of the cloud, and says how to send them", async () => {
     const readFolder = async () => ({ ...folderWith("Old work"), cloud: { repository: "acme/shop-web", from: null } });
     const { onOpenCloud } = await home({ readFolder });
     await pickCloud();
     write("! npm test");
     fireEvent.keyDown(box(), { key: "Enter" });
-    expect(screen.getByRole("alert").textContent).toContain("Pick This folder to run this here.");
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Pick This folder to run this here."));
     write("What is on this picture?");
     const png = new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" });
     await act(
@@ -381,7 +399,9 @@ describe("home", () => {
     );
     await screen.findByRole("img");
     fireEvent.keyDown(box(), { key: "Enter" });
-    expect(screen.getByRole("alert").textContent).toContain("Remove the images, or pick This folder.");
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain("Remove the images, or pick This folder."),
+    );
     expect(onOpenCloud).not.toHaveBeenCalled();
   });
 

@@ -28,7 +28,7 @@ import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
 import { type CloudSessions, cloudSessionLink } from "../cloud/cloud-sessions.js";
-import { readCloudStart } from "../cloud/cloud-start.js";
+import { claudeBranches, readCloudStart } from "../cloud/cloud-start.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
 import type { CoordinatorLimits } from "../coordinator/limits.js";
@@ -649,10 +649,9 @@ export function serveSessions<
   });
   handle(FOLDERS_READ, async (cwd) => {
     const folder = knownFolders.check(cwd, home);
-    const [found, worktree] = await Promise.all([readAt(folder), worktreeFor(folder)]);
+    const [found, worktree, cloud] = await Promise.all([readAt(folder), worktreeFor(folder), readCloudStart(folder)]);
     const read = { ...found, worktree };
     const coordinator = coordinators.of(folder);
-    const cloud = await readCloudStart(folder);
     if (!coordinator) return { ...read, cloud };
     const its = itsFolders(coordinator).find((one) => repositoryIn(one) === repositoryIn(folder));
     return { ...read, cloud, coordinator: its ?? coordinator.cwd };
@@ -666,7 +665,7 @@ export function serveSessions<
     if ("refused" in cloud) throw new Error(cloud.refused);
     // The row first: once the browser has the task, nothing tells MoonVane whether it was sent.
     const start = { repository: cloud.repository, folder, from: cloud.from?.branch ?? null };
-    const session = await cloudSessions.add(start, task);
+    const session = await cloudSessions.add(start, task, await claudeBranches(folder));
     try {
       await openExternal(cloudSessionLink(session));
     } catch (err) {

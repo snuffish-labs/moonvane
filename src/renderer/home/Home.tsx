@@ -403,20 +403,19 @@ export function Home(props: HomeProps) {
     text: messageWith(draft.message.trim(), command === null ? parts : []),
     images: pictures(),
   });
-  const openCloud = () => {
-    const refusal = cloudRefusal(command, images.attachments.length);
-    if (refusal) return setError(refusal);
-    void run((at) => props.onOpenCloud(at.cwd, first().text));
-  };
   const send = () => {
-    if (place.cloud) return openCloud();
     // It may be in the middle of an answer, when the shell takes no line.
     if (place.where === "coordinate" && command !== null)
       return setError("A coordinator takes a message, not a command. Pick This folder to run this in a session.");
     void run(async (at) => {
-      // Sent before the folder was read: its project may always start in a new worktree.
-      const { where } = state || draft.where !== null ? place : placeIn(null, await read());
-      await props.onStart(at, first(), where);
+      // Sent before the folder was read: its project may always start in a new worktree, and Run in cloud waits to
+      // hear whether the folder can go there.
+      const unread = !state && (draft.where === null || draft.where === "cloud");
+      const { where, cloud } = unread ? placeIn(draft.where, await read()) : place;
+      if (!cloud) return props.onStart(at, first(), where);
+      const refusal = cloudRefusal(command, images.attachments.length);
+      if (refusal) throw new Error(refusal);
+      await props.onOpenCloud(at.cwd, first().text);
     });
   };
   const newPlan = (cwd: string) =>

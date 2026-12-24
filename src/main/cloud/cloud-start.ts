@@ -28,9 +28,23 @@ function placeOf(address: string): { host: string; path: string } | null {
   return { host: host.toLowerCase(), path: path.replace(/^\/+|\/+$/g, "").replace(/\.git$/, "") };
 }
 
-/** Reads `cwd` for Run in cloud; rejects when git can't be read. */
+/**
+ * Reads `cwd` for Run in cloud. Where git fails, its error is the reason, so the rest of what home reads of the folder
+ * still shows.
+ */
 export async function readCloudStart(cwd: string): Promise<CloudStart> {
   if (!inGit(cwd)) return { refused: "claude.ai clones from GitHub, and this folder isn't a git repository." };
+  try {
+    return await startOf(cwd);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    // git's own sentence, where it gave one: lines of usage can follow it.
+    const said = /fatal: .*/.exec(message)?.[0] ?? message.trim().split("\n").at(-1);
+    return { refused: `git couldn't read this folder's repository: ${said}` };
+  }
+}
+
+async function startOf(cwd: string): Promise<CloudStart> {
   const remotes = (await git(cwd, ["remote"])).split("\n");
   if (!remotes.includes("origin")) return { refused: "claude.ai clones from GitHub, and this folder has no origin." };
   const address = (await git(cwd, ["remote", "get-url", "origin"])).trim();
@@ -44,6 +58,12 @@ export async function readCloudStart(cwd: string): Promise<CloudStart> {
   if (!head) return { repository: place.path, from: null };
   const ahead = Number((await git(cwd, ["rev-list", "--count", `${head}..HEAD`])).trim());
   return { repository: place.path, from: { branch: head.replace(/^origin\//, ""), ahead } };
+}
+
+/** The branches under `claude/` that the clone knows on GitHub, as of its last fetch. */
+export async function claudeBranches(cwd: string): Promise<string[]> {
+  const refs = await git(cwd, ["for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/origin/claude"]);
+  return refs.split("\n").filter((name) => name !== "");
 }
 
 // claude.ai's page on the link names no limit; servers commonly refuse an address over 8 KB, and by then the task is

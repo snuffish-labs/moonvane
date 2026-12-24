@@ -688,7 +688,12 @@ describe("serveSessions IPC handlers", () => {
     await h.invoke("cloud:remove", "cloud-1");
     expect(await h.invoke("cloud:list")).toEqual([]);
     h.openExternal.mockClear();
+    // The removed row's session pushed its branch: the next one gets a name of its own.
+    const commit = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty"];
+    execFileSync("git", ["-C", h.repoA, ...commit, "-m", "First"]);
+    execFileSync("git", ["-C", h.repoA, "update-ref", "refs/remotes/origin/claude/add-a-csv-export-tests", "HEAD"]);
     await h.invoke("cloud:open", { cwd: h.repoA, task: "Add a CSV export & tests" });
+    expect(await h.invoke("cloud:list")).toMatchObject([{ branch: "claude/add-a-csv-export-tests-2" }]);
 
     await expect(h.invoke("cloud:open", { cwd: h.repoA, task: "  " })).rejects.toThrow("A cloud session needs a task");
     await expect(h.invoke("cloud:open", { cwd: tempDir("unknown-"), task: "Look" })).rejects.toThrow(

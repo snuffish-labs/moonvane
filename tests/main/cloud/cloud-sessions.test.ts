@@ -42,7 +42,7 @@ describe("the saved cloud sessions", () => {
   it("saves a row with its branch before it answers, newest first, and brings them back at the next launch", async () => {
     const first = store();
     const start = { repository: "acme/shop-web", folder: "/work/shop-web", from: "main" };
-    const one = await first.sessions.add(start, ` ${TASK} `);
+    const one = await first.sessions.add(start, ` ${TASK} `, []);
     expect(one).toEqual({
       ...{ id: "cloud-1", name: "Add a CSV export to the report list.", task: TASK },
       ...{ ...start, branch: "claude/add-a-csv-export-to", openedAt: 1_001 },
@@ -51,14 +51,15 @@ describe("the saved cloud sessions", () => {
     const long = await first.sessions.add(
       { repository: "acme/docs", folder: "/work/docs", from: null },
       "word ".repeat(30),
+      [],
     );
     expect(long.name).toBe(`${"word ".repeat(13)}word…`);
     await first.sessions.remove(long.id);
     // In the file by the time the caller opens the browser.
     expect(JSON.parse(readFileSync(first.file, "utf8"))).toEqual({ sessions: [one] });
     const [two, other] = await Promise.all([
-      first.sessions.add(start, TASK),
-      first.sessions.add({ repository: "acme/shop-api", folder: "/work/shop-api", from: null }, TASK),
+      first.sessions.add(start, TASK, []),
+      first.sessions.add({ repository: "acme/shop-api", folder: "/work/shop-api", from: null }, TASK, []),
     ]);
     expect([two.branch, other.branch]).toEqual(["claude/add-a-csv-export-to-2", "claude/add-a-csv-export-to"]);
     expect(first.onChange).toHaveBeenLastCalledWith([other, two, one]);
@@ -71,7 +72,7 @@ describe("the saved cloud sessions", () => {
 
   it("removes a row, and says when there is none to remove", async () => {
     const { sessions, file } = store();
-    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK);
+    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
     await sessions.remove(one.id);
     expect(sessions.list()).toEqual([]);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [] });
@@ -82,7 +83,7 @@ describe("the saved cloud sessions", () => {
   it("shows no row that couldn't be saved", async () => {
     const { sessions, onChange } = store(join(dir, "missing", "cloud-sessions.json"));
     await expect(
-      sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK),
+      sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []),
     ).rejects.toThrow(/ENOENT/);
     expect(sessions.list()).toEqual([]);
     expect(onChange).not.toHaveBeenCalled();
@@ -99,12 +100,32 @@ describe("the saved cloud sessions", () => {
     writeFileSync(file, "[]");
     await expect(sessions.read()).rejects.toThrow(`${file}: expected { "sessions": [...] }`);
   });
+
+  it("gives out no branch that is on GitHub already, as a removed row's can be", async () => {
+    const { sessions } = store();
+    const start = { repository: "acme/shop-web", folder: "/work/shop-web", from: "main" };
+    const pushed = ["claude/add-a-csv-export-to", "claude/eslint-10"];
+    expect((await sessions.add(start, TASK, pushed)).branch).toBe("claude/add-a-csv-export-to-2");
+  });
+
+  it("saves nothing over rows it couldn't read", async () => {
+    const { sessions, file } = store();
+    const kept = JSON.stringify({ sessions: [{ id: "cloud-1", task: TASK }] });
+    writeFileSync(file, kept);
+    await expect(sessions.read()).rejects.toThrow("A cloud session needs an id");
+    await expect(
+      sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []),
+    ).rejects.toThrow(
+      "The saved cloud sessions couldn't be read, so nothing is saved over them: A cloud session needs",
+    );
+    expect(readFileSync(file, "utf8")).toBe(kept);
+  });
 });
 
 describe("the link of a saved cloud session", () => {
   it("carries the task, then the brief with its branch and its pull request's title", async () => {
     const { sessions } = store();
-    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK);
+    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK, []);
     const link = new URL(cloudSessionLink(one));
     expect(link.searchParams.get("repositories")).toBe("acme/shop-web");
     const prompt = link.searchParams.get("prompt") ?? "";
