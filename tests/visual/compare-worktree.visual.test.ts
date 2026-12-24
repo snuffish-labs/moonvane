@@ -117,7 +117,10 @@ const WINDOW: { board: string; data: BridgeData; open: (page: Page) => Promise<v
     board: "WT-cant",
     data: {
       ...data,
-      folder: { ...clean, earlier: 0, last: null, worktree: { ...offer, cant: "notes-app has no commit yet." } },
+      folder: {
+        ...{ ...clean, earlier: 0, last: null, worktree: { ...offer, cant: "notes-app has no commit yet." } },
+        cloud: { refused: "claude.ai clones from GitHub, and this folder has no origin." },
+      },
     },
     open: async (page) => {
       await newIn(page, "notes-app", "Set up the project with a test runner.");

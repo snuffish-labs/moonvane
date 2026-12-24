@@ -383,6 +383,7 @@ function GalleryHome() {
       readFolder={readGalleryFolder}
       busy={[]}
       onStart={async () => undefined}
+      onOpenCloud={async () => undefined}
       openPlans={async () => []}
       onRunPlan={async () => undefined}
       onNewPlan={() => undefined}

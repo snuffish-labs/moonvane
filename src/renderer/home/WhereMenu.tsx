@@ -1,5 +1,5 @@
-// Where home's message goes (boards CO-new and WT-off): a session in the folder, its coordinator, a session in a new
-// worktree, or the phases of a plan. Run as
+// Where home's message goes (boards CO-new, WT-off and CL-new): a session in the folder, its coordinator, a session in
+// a new worktree, a cloud session on claude.ai, or the phases of a plan. Run as
 // phases turns the menu into the folder's plans with a phase left to do, and any other plan file (board PN-menu).
 
 import { Menu, MenuContent, MenuTrigger } from "@ui-sdk/react/menu";
@@ -12,11 +12,17 @@ import { KEYED_PLANS } from "./choices.js";
 /** Where a first message goes: a session in the folder, the folder's coordinator, or a session in a new worktree. */
 export type Where = "folder" | "coordinate" | "worktree";
 
-const LABELS: Record<Where, string> = {
+/** Where it runs: on this computer as `Where` says, or on claude.ai (decision 1546). */
+export type Place = Where | "cloud";
+
+const LABELS: Record<Place, string> = {
   folder: "This folder",
   coordinate: "Coordinate",
   worktree: "New worktree",
+  cloud: "Run in cloud",
 };
+
+const CLOUD_DOES = "claude.ai runs the session on a clone from GitHub, so it goes on with this computer closed.";
 
 // The window opens on home, so what the menu shows isn't in its first scripts.
 const WhereItems = lazy(async () => ({ default: (await import("./WhereItems.js")).WhereItems }));
@@ -24,12 +30,14 @@ const WhereItems = lazy(async () => ({ default: (await import("./WhereItems.js")
 export function WhereMenu(props: {
   folder: string | null;
   disabled: boolean;
-  where: Where;
+  where: Place;
   /** The folder of the repository's coordinator, when it has one. */
   coordinator: string | undefined;
   /** Why the folder can't have a new worktree; undefined when it can, and until that is read. */
   noWorktree: string | undefined;
-  onWhere: (where: Where) => void;
+  /** Why claude.ai can't clone the folder's repository; undefined when it can, and until that is read. */
+  noCloud: string | undefined;
+  onWhere: (where: Place) => void;
   /** Home's message box has text, which the new plan starts from. */
   written: boolean;
   read: (cwd: string) => Promise<OpenPlan[]>;
@@ -67,7 +75,7 @@ export function WhereMenu(props: {
     setRow(trigger.current?.closest(".kd-composer-foot") ?? null);
     show("where");
   };
-  const pick = (to: Where) => {
+  const pick = (to: Place) => {
     setWent(true);
     show(null);
     onWhere(to);
@@ -109,6 +117,7 @@ export function WhereMenu(props: {
           "1": () => pick("folder"),
           "2": () => pick("coordinate"),
           ...(noWorktree === undefined && { "3": () => pick("worktree") }),
+          ...(props.noCloud === undefined && { "4": () => pick("cloud") }),
           p: phases,
         };
     return keys[key];
@@ -131,10 +140,11 @@ export function WhereMenu(props: {
   const coordinates = coordinator
     ? `${folderName(coordinator)} already has a coordinator. Your message goes to it.`
     : "Your message goes to a coordinator for this folder, and it answers with a proposal.";
-  const titles: Record<Where, string> = {
+  const titles: Record<Place, string> = {
     folder: "Your message starts a session in this folder.",
     coordinate: coordinates,
     worktree: "Your message starts a session in a new worktree, on a branch of its own.",
+    cloud: CLOUD_DOES,
   };
   return (
     <Menu open={shown !== null} onOpenChange={(next) => (next ? open() : show(null))}>
@@ -165,6 +175,8 @@ export function WhereMenu(props: {
         <Suspense fallback={null}>
           <WhereItems
             {...{ folder, where, coordinator, coordinates, noWorktree, plans, written: props.written }}
+            cloud={CLOUD_DOES}
+            noCloud={props.noCloud}
             onPick={pick}
             onPhases={phases}
             onRun={run}

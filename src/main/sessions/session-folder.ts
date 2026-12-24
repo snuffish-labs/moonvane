@@ -7,6 +7,7 @@ import { git } from "@moonvane/core/diff";
 import { gitStatus } from "@moonvane/core/git-feeds";
 import { STEERED_FLAG, type StoredSession, TURN_FLAG, type TurnEnd, type TurnInfo } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
+import type { CloudStart } from "../cloud/cloud-start.js";
 
 /** The folder's newest earlier session: the first paragraph of Claude's last answer, and how its last turn ended. */
 export type LastSession = {
@@ -50,6 +51,8 @@ export type SessionFolder = {
   last: LastSession | null;
   /** On New session, the folder in which the repository's coordinator works (decision 0071); absent without one. */
   coordinator?: string;
+  /** On New session, whether Run in cloud can start from the folder (decision 1546); absent in a session. */
+  cloud?: CloudStart;
   /** On New session, what it says of a worktree of its own for the session (decision 1601). */
   worktree?: WorktreeOffer;
   /** Why the sessions, or the last one's conversation, couldn't be read; absent when they could. */

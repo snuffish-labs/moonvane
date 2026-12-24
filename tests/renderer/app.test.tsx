@@ -7,6 +7,7 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CloudSession } from "../../src/main/cloud/cloud-sessions.js";
 import type { WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
@@ -1572,5 +1573,95 @@ describe("panes side by side", () => {
     await waitFor(() => expect(document.querySelector('[data-session="a"] textarea')).not.toBeNull());
     await leader("w", "f");
     await says("Nothing stands beside this chat to maximize");
+  });
+});
+
+describe("a cloud session", () => {
+  const csv: CloudSession = {
+    ...{ id: "cloud-csv", name: "CSV export for reports", task: "Add a CSV export.\nFollow the PDF export." },
+    ...{ repository: "acme/shop-web", folder: "/work/shop-web", branch: "claude/csv-export", from: "main" },
+    openedAt: Date.now() - 90_000,
+  };
+  /** Main's cloud sessions, which the test changes as main would. */
+  function cloud(saved: CloudSession[]) {
+    let push: (list: CloudSession[]) => void = () => undefined;
+    const show = vi.fn(async () => undefined);
+    const remove = vi.fn(async (id: string) => act(async () => push(saved.filter((s) => s.id !== id))));
+    const start = vi.fn(async () => {
+      await act(async () => push([csv, ...saved]));
+      return csv.id;
+    });
+    const on = (fn: (list: CloudSession[]) => void) => {
+      push = fn;
+      fn(saved);
+      return () => undefined;
+    };
+    return { on, start, show, remove };
+  }
+
+  it("has a row of its own, which shows where it runs, the task and what GitHub has of it", async () => {
+    const main = cloud([csv]);
+    await open({ sessions: two }, { cloud: main });
+    // Newest first, before the sessions on this computer; the first row still opens at launch.
+    expect([...sidebar().querySelectorAll(".kd-session-name")].map((n) => n.textContent)).toEqual([
+      "CSV export for reports",
+      "Session a",
+      "Session b",
+    ]);
+    expect(front()).toBe("Session a");
+    // A minute or two: the row was made when this file was read, and a slow run gets here later.
+    expect(row("CSV export for reports").textContent).toMatch(/Opened on claude\.ai · [12]m/);
+    expect(row("CSV export for reports").textContent).toContain("cloud · shop-web @ csv-export");
+
+    await press("1", { ctrlKey: true });
+    expect(front()).toBe("CSV export for reports");
+    const strip = await screen.findByRole("region", { name: "Runs on" });
+    expect(strip.textContent).toContain("claude.aiacme/shop-web · claude/csv-export · from main");
+    expect(screen.getByRole("heading", { name: "Nothing on GitHub yet." })).toBeTruthy();
+    expect(screen.getByText(/^Add a CSV export\.\s+Follow the PDF export\.$/)).toBeTruthy();
+    // Its chat is on claude.ai.
+    expect(screen.queryByRole("textbox", { name: /^Message/ })).toBeNull();
+    await click("Open on claude.ai", strip);
+    expect(main.show).toHaveBeenCalledExactlyOnceWith("cloud-csv");
+  });
+
+  it("goes when its row is removed, from the view or the row's menu, and the first session shows again", async () => {
+    const main = cloud([csv, { ...csv, id: "cloud-old", name: "Upgrade the linter" }]);
+    await open({ sessions: two }, { cloud: main });
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    // The view is loaded when a cloud row is first picked.
+    await screen.findByRole("region", { name: "Runs on" });
+    await click("Remove the row");
+    expect(main.remove).toHaveBeenCalledExactlyOnceWith("cloud-csv");
+    expect(front()).toBe("Session a");
+    expect(screen.queryByRole("region", { name: "Runs on" })).toBeNull();
+    // Its row offers nothing a session on this computer has.
+    fireEvent.contextMenu(row("Upgrade the linter"), { button: 2, clientX: 30, clientY: 40 });
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual(["Remove the row"]);
+    await act(async () => void fireEvent.click(items[0] as HTMLElement));
+    expect(main.remove).toHaveBeenLastCalledWith("cloud-old");
+    expect(within(sidebar()).queryByText("Upgrade the linter")).toBeNull();
+  });
+
+  it("shows its row once home opened claude.ai with the task", async () => {
+    const main = cloud([]);
+    const folderAt = async () => ({
+      ...{ branch: "main", uncommitted: 0, files: [], earlier: 0, last: null },
+      cloud: { repository: "acme/shop-web", from: { branch: "main", ahead: 0 } },
+    });
+    await open({ sessions: two }, { cloud: main, folderAt });
+    await press("n", { ctrlKey: true });
+    const home = await screen.findByRole("region", { name: "New session" });
+    fireEvent.change(within(home).getByRole("textbox"), { target: { value: "Add a CSV export." } });
+    await click(/^Where it runs/, home);
+    const menu = await screen.findByRole("menu");
+    // Its row is there once the folder is read.
+    await within(menu).findByText("Run in cloud");
+    await act(async () => void fireEvent.keyDown(menu, { key: "4" }));
+    await click(/^Open on claude\.ai/, home);
+    await waitFor(() => expect(main.start).toHaveBeenCalledExactlyOnceWith("/work/a", "Add a CSV export."));
+    await waitFor(() => expect(front()).toBe("CSV export for reports"));
+    expect(await screen.findByRole("heading", { name: "Nothing on GitHub yet." })).toBeTruthy();
   });
 });

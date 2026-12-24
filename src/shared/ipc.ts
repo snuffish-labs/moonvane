@@ -75,6 +75,7 @@ import type {
 import type { DslNode, JsonObject } from "@moonvane/dsl";
 import type { DrawingEnd } from "../main/app/drawing-guard.js";
 import type { AppError } from "../main/app/error-banner.js";
+import type { CloudSession } from "../main/cloud/cloud-sessions.js";
 import type { WorktreeEnd } from "../main/coordinator/worktrees.js";
 import type { FeedbackReport, FeedbackSent } from "../main/feedback/feedback.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
@@ -420,6 +421,25 @@ export type PlanBridge = {
   unqueued(id: string, text: string): Promise<void>;
 };
 
+/** The cloud sessions MoonVane opened on claude.ai (decision 1546). */
+interface CloudBridge {
+  /**
+   * Calls `fn` with the saved cloud sessions now, newest first, then after each change, until the returned function is
+   * called; `onError` hears when the first read fails.
+   */
+  on(fn: (sessions: CloudSession[]) => void, onError?: (err: Error) => void): () => void;
+  /**
+   * Run in cloud: saves a row for `task` on the repository of `cwd`, then opens claude.ai in the browser with the task,
+   * its brief and the repository filled in, for the user to send there. Resolves to the row's id; rejects with why the
+   * folder or the task can't go to the cloud, and then no row is left.
+   */
+  start(cwd: string, task: string): Promise<string>;
+  /** Opens claude.ai with the session's task filled in again, for a task that was never sent. */
+  show(id: string): Promise<void>;
+  /** Takes the row away; the session on claude.ai and its branch stay. */
+  remove(id: string): Promise<void>;
+}
+
 /** The sidebar's workspaces: each row a layout of panes and tabs (plan M8, decision 0026). */
 export type WorkspacesBridge = {
   /**
@@ -540,6 +560,8 @@ export type MoonVaneBridge = {
   folderOf(id: string): Promise<SessionFolder>;
   /** The same of `cwd`, a folder main handed out, for home before there is a session in it. */
   folderAt(cwd: string): Promise<SessionFolder>;
+  /** The cloud sessions opened on claude.ai (decision 1546), whose rows main keeps across launches. */
+  cloud: CloudBridge;
   /** The sidebar's workspaces (plan M8), kept by main across launches. */
   workspaces: WorkspacesBridge;
   /** The system's folder picker; the chosen folder, or null when the user cancels (plan step 5). */

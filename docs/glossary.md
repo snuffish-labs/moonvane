@@ -72,7 +72,7 @@ do.
 | Review | Reading what Claude changed, in the Review tab, or a teammate's pull request, in the PR inbox. |
 | Run as phases | Running a plan file one phase per session: MoonVane reads the phases from its headings and checkboxes and starts a session on the first not done. On home it is in the menu of where a session runs, and lists the folder's unfinished plans; from a session it opens *Run a phase*, which can run the phase in that session. |
 | Rail | The sidebar folded to a 52px strip of icons and status rings: with ⇧⌘B or its edge, and always in a window under 960px ([decision 0081](decisions/0081-the-rail-at-any-width.md)). The *context rail* is another thing. |
-| Run in cloud | New session's switch that opens claude.ai with the task filled in, in place of starting a session on this computer. Only for a folder whose origin is on GitHub. |
+| Run in cloud | The row in New session's menu of where it runs that opens claude.ai with the task filled in, in place of starting a session on this computer. Only for a folder whose origin is on GitHub. |
 | Screen | Legacy term for a view Claude opens beside the chat; now rendered natively as a Surface ([decision 0033](decisions/0033-agui-dsl-surfaces.md)). |
 | Session | Claude Code working in one folder. Sessions run in a shared host process apart from the window ([decision 0030](decisions/0030-shared-session-host.md)). |
 | Signed-in person | Who MoonVane reads Azure DevOps as: the kept sign-in's account, which `az login` can change without a new sign-in. What was read for one is never shown to, or sent as, another. |

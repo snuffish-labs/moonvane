@@ -155,6 +155,8 @@ export function EmptySky(props: {
   loaded: boolean;
   /** What the session is started for, in place of "What's next". */
   start?: string | undefined;
+  /** Where the work will run when that isn't the folder, in place of its path and branch. */
+  place?: string | undefined;
   /** On home, with New worktree picked: the session gets a worktree of `cwd`. */
   inWorktree?: boolean;
 }) {
@@ -183,12 +185,16 @@ export function EmptySky(props: {
         )}
       </h2>
       <p className="kd-sky-path">
-        {cwd === null
-          ? start
-            ? "Choose a folder to start it in."
-            : "Choose a folder and describe a task."
-          : `${inWorktree ? "new worktree of " : ""}${shortPath(cwd)}`}
-        {folder?.branch && `${inWorktree ? " · from" : " on"} ${folder.branch}`}
+        {props.place ?? (
+          <>
+            {cwd === null
+              ? start
+                ? "Choose a folder to start it in."
+                : "Choose a folder and describe a task."
+              : `${inWorktree ? "new worktree of " : ""}${shortPath(cwd)}`}
+            {folder?.branch && `${inWorktree ? " · from" : " on"} ${folder.branch}`}
+          </>
+        )}
       </p>
     </div>
   );

@@ -1172,7 +1172,7 @@ const newSession: BridgeData = (() => {
     waiting: [],
     inbox: { state: "signed-out" },
     diffs: [],
-    folder: cartFolder(at),
+    folder: { ...cartFolder(at), cloud: { repository: "acme/shop-web", from: { branch: "main", ahead: 0 } } },
   };
 })();
 
@@ -1393,7 +1393,7 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
   ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
-  ...{ "CO-conflict": clockAt(13, 15) },
+  ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
   ...{ "CO-back": REOPENED_AT },
   ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
 };
@@ -1418,6 +1418,9 @@ async function askedYou(p: Page): Promise<void> {
   await p.getByText("Asked you · 1m").first().waitFor();
 }
 
+/** The folder home reads on the CL boards, before what it says of the cloud. */
+const cloudFolder = beforeCoordinator.folder ?? { branch: "main", uncommitted: 0, files: [], earlier: 0, last: null };
+
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
   {
@@ -1441,6 +1444,69 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("menu", { name: "Where it runs" }).waitFor();
     },
     data: beforeCoordinator,
+  },
+  {
+    board: "CL-new",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.keyboard.press("Meta+o");
+      await p.getByRole("menuitem", { name: /^shop-web/ }).click();
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("Add a CSV export to the report list.");
+      await p.getByRole("button", { name: /^Where it runs/ }).click();
+      await p.getByRole("menuitem", { name: /^Run in cloud/ }).waitFor();
+      await p.keyboard.press("4");
+      await p.getByRole("button", { name: /^Open on claude\.ai/ }).waitFor();
+      await p.getByText(/^Opens claude\.ai with this task filled in/).waitFor();
+      await p.mouse.move(0, 0);
+      await p.getByRole("button", { name: /^Continue / }).waitFor();
+    },
+    data: {
+      ...beforeCoordinator,
+      folder: {
+        ...cloudFolder,
+        cloud: { repository: "acme/shop-web", from: { branch: "main", ahead: 2 } },
+      },
+    },
+  },
+  {
+    board: "CL-cant",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("Fix the login redirect loop.");
+      await p.getByRole("button", { name: /^Continue / }).waitFor();
+      await p.getByRole("button", { name: /^Where it runs/ }).click();
+      await p.getByRole("menuitem", { name: /^Run in cloud/, disabled: true }).waitFor();
+      await p.mouse.move(0, 0);
+      await p.getByRole("button", { name: /^Continue / }).waitFor();
+    },
+    data: {
+      ...beforeCoordinator,
+      folder: {
+        ...cloudFolder,
+        cloud: {
+          refused: "claude.ai clones only from GitHub, and its origin is dev.azure.com/contoso/shop/_git/shop-api.",
+        },
+      },
+    },
+  },
+  {
+    board: "CL-rows",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Nothing on GitHub yet." }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: {
+      ...beforeCoordinator,
+      cloud: [
+        {
+          ...{ id: "cloud-csv", name: "CSV export for reports", repository: "acme/shop-web" },
+          folder: "/Users/me/code/shop-web",
+          task: "Add a CSV export to the report list. Follow the PDF export and add tests.",
+          ...{ branch: "claude/csv-export", from: "main", openedAt: clockAt(9, 2) },
+        },
+      ],
+    },
   },
   {
     board: "CO-proposes",
@@ -2537,12 +2603,13 @@ describe.each([
         reducedMotion: "reduce",
         userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
         // Their boards tell the time in 24 hours.
-        ...(board.startsWith("CO-") ? { locale: "en-GB" } : {}),
+        ...(/^C[OL]-/.test(board) ? { locale: "en-GB" } : {}),
       });
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      // The CO boards were drawn with a wider sidebar than the usual one, and some of them a while after the window opened.
-      if (board.startsWith("CO-")) {
+      // The CO and CL boards were drawn with a wider sidebar than the usual one, and some of them a while after the
+      // window opened.
+      if (/^C[OL]-/.test(board)) {
         await page.clock.install({ time: OPENED_AT[board] ?? clockAt(8, 41) });
         await page.addInitScript(() => {
           localStorage.setItem("moonvane.size.sidebar", "256");
