@@ -352,6 +352,24 @@ it("says on the card when a queued one could never have its branch, and then sta
   expect(c.its()).toEqual(["a running", "b running", "c running", "e queued"]);
 });
 
+it("lets another repository have a branch of the name that a queued one waits for", async () => {
+  const c = await launch();
+  await c.start("a", "b", "c", "d");
+  const api = join(root, "shop-api");
+  execFileSync("git", ["clone", "-q", web, api]);
+  const other = await c.coordinators.start(api, { mode: "auto", model: "opus" });
+  await c.coordinators.answer(other, 1, { tool: "start_sessions", sessions: [{ ...wanted("d"), folder: api }] });
+  const card = c.processes.get(other)?.posted.flatMap((m) => (m.type === "proposed" ? [m.card] : []))[0];
+  c.coordinators.startProposal(
+    other,
+    card?.id ?? "",
+    card?.sessions.map((s) => s.brief),
+  );
+  const started = () => c.sessions.list().filter((s) => s.startedBy === other);
+  await vi.waitFor(() => expect(started()).toMatchObject([{ title: "d", state: "running" }]), SLOW);
+  expect(c.named("d").state).toBe("queued");
+});
+
 it("keeps a place taken while a session it was handed to goes on in its worktree", async () => {
   const c = await launch();
   c.limits.sessions = 1;
