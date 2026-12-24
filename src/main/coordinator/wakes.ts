@@ -14,10 +14,11 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { type Ask, summaryOf } from "../../shared/cards.js";
+import { goesOnIn, isCommitted } from "../../shared/landing.js";
 import { shortName } from "../../shared/session-name.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { SessionInfo, Sessions } from "../sessions/sessions.js";
-import { checkedWords, lastAnswerOf } from "./coordinator.js";
+import { checkedWords, counted, lastAnswerOf, leftWords } from "./coordinator.js";
 import type { Words } from "./words.js";
 
 /** How long the first fact of a wake waits for others to go with it. */
@@ -53,12 +54,14 @@ type Fact = {
   headline: string;
   /** What the coordinator reads, on one line; null while part of it is being read. */
   text: string | null;
-  /** The session it is about. */
-  session: string;
+  /** The session it is about; absent when it is about all of them. */
+  session?: string;
   /** A turn of that session ended, with `done` when Claude said the work is finished. */
   turn?: "ended" | "done";
   /** The decision the user took back. */
   tookBack?: string;
+  /** All of the coordinator's sessions are done. It is told only while that is so. */
+  allDone?: true;
 };
 
 /** A coordinator stopped: what it reads of it once the user started it `again`, null until then. */
@@ -101,7 +104,6 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const cut = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
 /** With its own quotation marks made plain, so that it can't end here and go on as MoonVane's words. */
 const quote = (text: string) => `“${cut(oneLine(text), QUOTED).replace(/[“”]/g, '"')}”`;
-const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** `08:58`, with the day when that isn't `now`'s. */
 function timeOf(at: number, now: number): string {
@@ -166,14 +168,6 @@ function turnAnswerOf(messages: readonly UIMessage[], at: number): string | null
   return ended ? lastAnswerOf(ended.said) : null;
 }
 
-function leftWords({ commits, files }: Unpushed): string {
-  const left = [
-    ...(commits > 0 ? [`${counted(commits, "commit")} not pushed`] : []),
-    ...(files > 0 ? [`${counted(files, "file")} not committed`] : []),
-  ];
-  return left.join(", ") || "nothing left to commit or push";
-}
-
 /**
  * Keeps the `MOST` facts that say most and counts the rest: first the turn ends a later one of the same session
  * replaces, oldest first, then what isn't a turn's end.
@@ -234,6 +228,8 @@ export class Wakes {
   #onWake = new Set<string>();
   /** The running sessions of coordinators. */
   #seen = new Map<string, Seen>();
+  /** The coordinators with a session that worked, or wasn't done, since they were last told that all are. */
+  #unfinished = new Set<string>();
   /** The sessions of coordinators that stopped: when, and how far each was, in the window's words. */
   #stopped = new Map<string, { at: number; left: Promise<string>; cut: boolean }>();
 
@@ -251,6 +247,13 @@ export class Wakes {
     const session = this.#session(id);
     if (session?.coordinator) this.#heardCoordinator(id, msg);
     else if (session?.startedBy !== undefined) this.#heardSession(session, session.startedBy, msg);
+    else if (session && msg.type === "work") {
+      // It can go on with the work of a coordinator's session, in that one's worktree.
+      const by = this.#sessions()
+        ?.list()
+        .find((s) => s.cwd === session.cwd && s.startedBy !== undefined)?.startedBy;
+      if (by !== undefined) this.#unfinished.add(by);
+    }
   }
 
   /**
@@ -283,6 +286,54 @@ export class Wakes {
         tookBack: decision,
       });
     }
+  }
+
+  /**
+   * What the sessions' folders hold was just read, and those that are finished are marked done: tells each coordinator
+   * whose sessions all are, once until one of them works again.
+   */
+  settled(): void {
+    const list = this.#sessions()?.list() ?? [];
+    for (const s of list) if (s.startedBy !== undefined && !goesOnIn(s, list).done) this.#unfinished.add(s.startedBy);
+    for (const id of this.#unfinished) {
+      if (!list.some((s) => s.id === id)) this.#unfinished.delete(id);
+      else if (this.#allDone(id)) this.#tellAllDone(id);
+    }
+  }
+
+  /** Whether coordinator `id` has sessions, and each is done and at rest with all its work committed. */
+  #allDone(id: string): boolean {
+    const its = this.#its(id);
+    const rests = (s: SessionInfo) =>
+      s.state === "running" && s.stoppedAt === undefined && this.#sessions()?.working(s.id) === false;
+    return its.length > 0 && its.every((s) => s.done && isCommitted(s) && rests(s) && !this.#deps.cardWaits(s.id));
+  }
+
+  /** The sessions its own go on in. */
+  #its(id: string): SessionInfo[] {
+    const list = this.#sessions()?.list() ?? [];
+    return list.filter((s) => s.startedBy === id).map((s) => goesOnIn(s, list));
+  }
+
+  #tellAllDone(id: string): void {
+    this.#unfinished.delete(id);
+    // One that is still held was so before a session worked again.
+    const held = this.#held.get(id);
+    if (held) held.facts = held.facts.filter((f) => !f.allDone);
+    this.#hold(id, {
+      ...{ at: Date.now(), headline: "all its sessions are done", allDone: true },
+      text: this.#allDoneWords(id),
+    });
+  }
+
+  /** Branches, since the same commit can be on more than one. */
+  #allDoneWords(id: string): string {
+    const branches = this.#its(id).filter((s) => s.workLeft?.commits).length;
+    const waits =
+      branches === 0
+        ? "Nothing waits"
+        : `${counted(branches, "branch", "branches")} ${branches === 1 ? "waits" : "wait"}`;
+    return `Every session you started is done, with all of its work committed. ${waits} to be pushed, which only the person does.`;
   }
 
   /** A session's process ended. */
@@ -389,6 +440,7 @@ export class Wakes {
     const seen = this.#seen.get(session.id);
     if (!seen) return;
     if (msg.type === "work") {
+      this.#unfinished.add(by);
       seen.worked = true;
       seen.done = false;
     } else if (msg.type === "work-done") seen.done = true;
@@ -513,6 +565,14 @@ export class Wakes {
   /** Says what is held for a coordinator, once it is due and read, and the coordinator could take it at once. */
   #wake(id: string): void {
     const held = this.#held.get(id);
+    const allDone = held?.facts.find((f) => f.allDone);
+    if (allDone && this.#allDone(id)) allDone.text = this.#allDoneWords(id);
+    // One works, stopped or changed a file since: that all are done is told once it is so again.
+    else if (held && allDone) {
+      held.facts = held.facts.filter((f) => f !== allDone);
+      this.#unfinished.add(id);
+      if (held.facts.length === 0) held.due = false;
+    }
     const [first] = held?.facts ?? [];
     if (!held?.due || !first || held.facts.some((f) => f.text === null)) return;
     const sessions = this.#sessions();

@@ -58,7 +58,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Sessions.** `src/main/sessions/sessions.ts`, `src/main/sessions/session-pool.ts`, `src/main/windows/workspace-store.ts`, `src/main/app/shell.ts`. Start, stop, restart and bring back session hosts in a shared `utilityProcess`. [Sessions](#sessions)
 
-- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/take-back.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, and take one back when you say so. [Sessions](#sessions)
+- **Coordinator.** `src/main/coordinator/coordinator.ts` (`Coordinators`), `src/main/coordinator/worktrees.ts`, `src/main/coordinator/wakes.ts` (`Wakes`), `src/main/coordinator/words.ts` (`Words`), `src/main/coordinator/take-back.ts`, `src/main/coordinator/landing.ts` (`Landings`), `src/main/coordinator/landing-order.ts`; core's `coordinator.ts`. One session per repository that watches the others: start it, answer what its tools ask from what main holds, start its sessions in worktrees, wake it when something happens in them, send them a message of its own only under a word of yours, take one back when you say so, and work out the order they land in. [Sessions](#sessions)
 
 - **Workspaces.** `src/shared/workspaces.ts`, `src/main/windows/workspace-store.ts`. The sidebar's rows: each a layout of panes and tabs, kept across launches. [Sessions](#sessions)
 
@@ -219,12 +219,12 @@ keeps in `coordinators.json`, by the coordinator's link, what you typed to it, t
 - `note_word` finds the quote in one of those messages and keeps it as you typed it. It refuses one that is shorter than
   8 characters, has no letter, begins or ends inside a word or number (`10` of `10%` too), or stands in no message.
 
-- `message_session` goes on only for a session with this coordinator as its `startedBy` that isn't marked done, with a good
-  word of this coordinator, a text of at most `MESSAGE_CHARS` and a summary. It then writes the decision, and only then
+- `message_session` goes on only for a session with this coordinator as its `startedBy` that isn't over: marked done by you,
+  or by Claude's word with nothing left to push. It needs a good word of this coordinator, a text of at most `MESSAGE_CHARS` and a summary. It then writes the decision, and only then
   calls `Sessions.say`. Nothing in between waits. When the session isn't running the decision is taken out again and the
   tool gets an error.
 
-- `follow` hears each list of sessions. When none of a coordinator's is open any more, its words end and what you typed goes.
+- `follow` hears each list of sessions. When all of a coordinator's are over, its words end and what you typed goes.
   A coordinator that was archived is forgotten.
 
 - After a rewind the coordinator's host posts `rewound` with your messages that are still in the conversation, read from
@@ -275,6 +275,19 @@ before anything is said, so a quit at any point leaves something to go on from.
 The window reads every coordinator's decisions through `coordinator:decided`. `Decided.tsx` draws those whose id a turn's
 `message_session` results name, so a turn you rewound takes its list with it.
 
+**Landing.** `Landings` (`src/main/coordinator/landing.ts`) keeps the order each coordinator's sessions land in
+([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)) and pushes nothing.
+
+- `WorkLeft` calls `look` each time it has read the folders. A few quick commands say where every branch, the branch they
+  land on and what isn't committed stand. Only when one of those moved, or a turn ended, does git work out the order again: one
+  order at a time in all of MoonVane, stopped after 60 seconds.
+
+- `landing-order.ts` does that with core's `mergeTree` and `onBase` (`packages/core/src/diff.ts`), in the object store alone.
+  What git answered about two commits is kept for the next order, so one that moved a single branch asks little.
+
+- `landing.json` holds the order you set, as the sessions' links by the coordinator's link. The window reads the order over
+  `coordinator:landing` and moves a session over `coordinator:move`.
+
 **Wakes.** `Wakes` (`src/main/coordinator/wakes.ts`) tells a coordinator what happened in the sessions it started
 ([decision 0077](decisions/0077-moonvane-wakes-a-coordinator-with-facts.md)). It hears each `HostMsg` after `Sessions` and
 Needs you, and each process that ended, and holds a fact for:
@@ -294,7 +307,10 @@ Needs you, and each process that ended, and holds a fact for:
 - a message you sent the session;
 
 - its process that ended, or Claude Code in it: the error, how many turns it had run, its branch and how many files aren't
-  committed.
+  committed;
+
+- all its sessions being done, with everything committed and nothing running or waiting: how many branches aren't pushed. It is
+  held once, after a session had work, and dropped when it no longer holds as the wake goes.
 
 An approval's fact carries the tool's name and nothing of what it would run, and your answer to one only "allowed" or
 "denied". The facts go 60 s after the first, in one `say` by `moonvane`, one line per fact with the time first and the
@@ -424,7 +440,8 @@ and a folder git can't read is logged once and shown as `?`.
 `work-done`. `Sessions` keeps that word until the host posts `work`: Claude itself got something to do, which a `! <cmd>`
 isn't. Each time `WorkLeft` has read the folders,
 `Sessions.markFinished` marks a session done when its turn is over, no card of it waits, and its folder has nothing left
-to commit or push, so a push you make later still marks it. The mark carries its time as `doneByClaude`, and the next
+to commit or push, so a push you make later still marks it. For a session a coordinator started, commits that aren't pushed
+don't count, nor for one that goes on in its worktree ([decision 0084](decisions/0084-the-order-to-land-in-comes-from-git.md)). The mark carries its time as `doneByClaude`, and the next
 `work` takes it off ([decision 0063](decisions/0063-a-session-marks-itself-done.md)).
 
 **Since you looked.** The page tells main which session it shows while it has the focus (`session:look`), and `Looked`

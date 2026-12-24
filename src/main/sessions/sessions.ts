@@ -14,6 +14,7 @@ import {
   type SaidBy,
 } from "@moonvane/core/protocol";
 import { isMarkedReadOnly } from "@moonvane/core/read-only";
+import { isCommitted } from "../../shared/landing.js";
 import type { Checked } from "../../shared/test-runs.js";
 import type { HandoffLink } from "../plans/handoffs.js";
 
@@ -310,6 +311,14 @@ const FRESH: Omit<OpenSession, "cwd"> = {
 
 /** Whether a session can have work of its own in its folder: neither a read-only one nor a coordinator changes a file. */
 export const hasWork = (s: SessionInfo): boolean => !s.readOnly && !s.coordinator;
+
+/**
+ * Whether nothing in a session's folder holds its done mark back. The push of a session a coordinator started is the
+ * user's, once all of that one's sessions are done, so commits that wait for it don't (decision 0084). `theirs` are the
+ * folders such sessions started in, where another can go on with the work.
+ */
+const isPutAway = (s: SessionInfo, theirs: ReadonlySet<string>): boolean =>
+  theirs.has(s.cwd) ? isCommitted(s) : s.workLeft === undefined;
 
 type PullId = Pick<ReviewPull, "organization" | "repositoryId" | "id">;
 const samePull = (a: PullId | undefined, b: PullId) =>
@@ -812,13 +821,16 @@ export class Sessions {
 
   /**
    * Marks done each session whose work Claude said is finished, once its turn is over, nothing in it `waits` for you and
-   * its folder has nothing left to commit or push. The others keep Claude's word until Claude has work again.
+   * its folder has nothing left to commit or push (`isPutAway`). The others keep Claude's word until Claude has work
+   * again.
    */
   markFinished(waits: (id: string) => boolean): void {
     let changed = false;
+    const theirs = new Set(this.list().flatMap((s) => (s.startedBy === undefined ? [] : [s.cwd])));
     for (const entry of this.entries.values()) {
-      const { id, state, done, workLeft } = entry.info;
-      if (!entry.claimed || entry.turning || state !== "running" || workLeft !== undefined || waits(id)) continue;
+      const { id, state, done } = entry.info;
+      if (!entry.claimed || entry.turning || state !== "running" || !isPutAway(entry.info, theirs) || waits(id))
+        continue;
       entry.claimed = false;
       if (done) continue;
       entry.info = { ...entry.info, done: true, doneByClaude: Date.now() };

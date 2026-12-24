@@ -80,6 +80,7 @@ import {
   staysInWindow,
 } from "./app/shell.js";
 import { Coordinators } from "./coordinator/coordinator.js";
+import { Landings } from "./coordinator/landing.js";
 import { Wakes } from "./coordinator/wakes.js";
 import { Words } from "./coordinator/words.js";
 import { Worktrees, worktreeRepository } from "./coordinator/worktrees.js";
@@ -197,6 +198,7 @@ for (const event of ["uncaughtException", "unhandledRejection"] as const) {
 const SESSIONS_CHANGED = "sessions:changed";
 const DECIDED_CHANGED = "coordinator:decided-changed";
 const RULES_CHANGED = "coordinator:rules-changed";
+const LANDING_CHANGED = "coordinator:landing-changed";
 const WORKSPACES_CHANGED = "workspaces:changed";
 const USAGE_WARNING_CHANGED = "usage:warning-changed";
 const HANDOFF_AT_CHANGED = "handoff:at-changed";
@@ -560,6 +562,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         coordinators.heard(id, msg);
         wakes.heard(id, msg);
         if (msg.type === "ready" || msg.type === "idle") void workLeft.look();
+        if (msg.type === "idle") landings.turnEnded(id);
         if (msg.type === "idle") doneChecks.turnEnded(id);
         if (msg.type === "idle") looked.turnEnded(id);
         if (msg.type === "idle") forecasts.turnEnded(id);
@@ -841,7 +844,11 @@ const workLeft = new WorkLeft({
   readBranch: branchIn,
   noteBranch: (cwd, branch) => sessions?.noteBranch(cwd, branch),
   failed: (cwd, err) => log.error(`reading the branch and what isn't committed or pushed in ${cwd}`, err),
-  settled: () => sessions?.markFinished((id) => needsYou.waiting.some((w) => w.sessionId === id)),
+  settled: () => {
+    sessions?.markFinished((id) => needsYou.waiting.some((w) => w.sessionId === id));
+    wakes.settled();
+    void landings.look();
+  },
   inFront: () => !quitting && win?.isFocused() === true,
 });
 
@@ -971,6 +978,37 @@ const wakes = new Wakes({
   words,
   failed: (id, err) => log.error(`reading what session ${id} did, for its coordinator`, err),
 });
+/** The order each coordinator's sessions land in (decision 0084). */
+const landings = new Landings({
+  sessions: () => sessions,
+  file: join(app.getPath("userData"), "landing.json"),
+  changed: (id, landing) => win?.webContents.send(LANDING_CHANGED, id, landing),
+  failed: (id, err) => log.error(`working out the order the sessions of coordinator ${id} land in`, err),
+});
+/** What you told coordinators and the orders you set, each from its file; one that can't be read starts empty. */
+function loadCoordinators(): void {
+  const load = (what: { load: () => void }, file: string, title: string, instead: string) => {
+    try {
+      what.load();
+    } catch (err) {
+      const id = log.error(`reading ${file}`, err);
+      const why = err instanceof Error ? err.message : String(err);
+      reportError(title, withErrorId(`${why}\n\n${instead}`, id));
+    }
+  };
+  load(
+    words,
+    "coordinators.json",
+    "MoonVane can't read what your coordinators may do",
+    "What you told them before counts as no word any more.",
+  );
+  load(
+    landings,
+    "landing.json",
+    "MoonVane can't read the order you set in Landing",
+    "It goes by its own order until you set one again.",
+  );
+}
 let sessionPool: SessionPool | null = null;
 
 /** How long quitting waits for sessions and read-only hosts to exit cleanly before killing the shared pool process. */
@@ -1273,16 +1311,7 @@ app.whenReady().then(async () => {
         );
       }),
     ]);
-    try {
-      words.load();
-    } catch (err) {
-      const id = log.error("reading coordinators.json", err);
-      const why = err instanceof Error ? err.message : String(err);
-      reportError(
-        "MoonVane can't read what your coordinators may do",
-        withErrorId(`${why}\n\nWhat you told them before counts as no word any more.`, id),
-      );
-    }
+    loadCoordinators();
     void devOps.start();
     const all = sessionsFor(host, vcPassThrough(argv));
     sessions = all;
@@ -1333,6 +1362,7 @@ app.whenReady().then(async () => {
       makeChannel: () => new MessageChannelMain(),
       sessions,
       coordinators,
+      landings,
       words,
       first,
       workspaceStore,

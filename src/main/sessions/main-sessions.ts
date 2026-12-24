@@ -26,6 +26,7 @@ import { targetOf } from "../../shared/workspaces.js";
 import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
+import type { Landings } from "../coordinator/landing.js";
 import type { Words } from "../coordinator/words.js";
 import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
@@ -62,6 +63,9 @@ const COORDINATOR_TAKE_BACK = "coordinator:take-back";
 const COORDINATOR_RULES = "coordinator:rules";
 const COORDINATOR_ADD_RULE = "coordinator:add-rule";
 const COORDINATOR_REMOVE_RULE = "coordinator:remove-rule";
+/** The order a coordinator's sessions land in, and moving one in it (main.ts pushes the changes). */
+const COORDINATOR_LANDING = "coordinator:landing";
+const COORDINATOR_MOVE = "coordinator:move";
 const GONE = "Pull request no longer in your inbox";
 /** The sidebar's workspaces (plan M8). */
 const WORKSPACES_LIST = "workspaces:list";
@@ -224,6 +228,7 @@ export interface MainSessionsDeps<
   sessions: Sessions;
   coordinators: Pick<Coordinators, "of" | "start" | "takeBack" | "rules" | "addRule" | "removeRule">;
   words: Pick<Words, "decided">;
+  landings: Pick<Landings, "of" | "move">;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "resize" | "even">;
   knownFolders: Pick<KnownFolders, "check" | "hand">;
@@ -321,6 +326,7 @@ export function serveSessions<
     sessions,
     coordinators,
     words,
+    landings,
     first,
     workspaceStore,
     knownFolders,
@@ -504,6 +510,12 @@ export function serveSessions<
     const { id, rule } = recordOf(arg);
     if (typeof rule !== "string") throw new Error("A rule's id must be a string");
     coordinators.removeRule(idOf(id), rule);
+  });
+  handle(COORDINATOR_LANDING, (id) => landings.of(idOf(id)));
+  handle(COORDINATOR_MOVE, (arg) => {
+    const { id, session, by } = recordOf(arg);
+    if (by !== 1 && by !== -1) throw new Error("A session moves one place, by 1 or -1");
+    return landings.move(idOf(id), idOf(session), by);
   });
   handle(SESSION_FOLDER, async (id) => {
     const session = listed(id);

@@ -842,6 +842,34 @@ describe("Sessions", () => {
       expect(marks()).toEqual(yes);
     });
 
+    it("doesn't wait for the push of a session a coordinator started, which is yours, but for all to be committed", async () => {
+      const { sessions, last, forked } = setup();
+      const both = (left: Parameters<typeof sessions.noteWorkLeft>[1]) => {
+        for (const cwd of ["/work/a", "/work/b"]) sessions.noteWorkLeft(cwd, left);
+        sessions.markFinished(none);
+      };
+      const co = sessions.start("/work", null, null, null, null, null, null, { mode: null, model: null });
+      last().ready();
+      const coordinator = await co;
+      const started = sessions.startFor(coordinator, "/work/a", "#4211 Date filter", "Fix it.");
+      last().ready();
+      const id = await started;
+      const own = sessions.start("/work/b", null);
+      last().ready();
+      await own;
+      for (const child of forked.slice(1))
+        for (const type of ["work", "turn", "work-done", "idle"]) child.emit("message", { type });
+      const done = () => sessions.list().filter((s) => s.done);
+      both({ files: 1, commits: 2 });
+      expect(done()).toEqual([]);
+      both(null);
+      expect(done()).toEqual([]);
+      both({ files: 0, commits: 2 });
+      expect(done()).toMatchObject([{ id }]);
+      // The row goes on saying what isn't pushed.
+      expect(sessions.list()[1]).toMatchObject({ workLeft: { files: 0, commits: 2 } });
+    });
+
     it("leaves a session alone when Claude said nothing, or went on working since", async () => {
       const { sessions, say, marks } = await finished();
       // Sent into the turn after Claude's word.

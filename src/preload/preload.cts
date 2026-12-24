@@ -4,6 +4,7 @@
 import electron = require("electron");
 
 import type { MoonVaneBridge } from "../shared/ipc.js";
+import type { Landing } from "../shared/landing.js";
 import type { Rules } from "../shared/rules.js";
 
 const { ipcRenderer, webUtils } = electron;
@@ -109,6 +110,17 @@ const bridge: MoonVaneBridge = {
       }),
     add: (id, text) => ipcRenderer.invoke("coordinator:add-rule", { id, text }),
     remove: (id, rule) => ipcRenderer.invoke("coordinator:remove-rule", { id, rule }),
+  },
+  landing: {
+    on: (id, fn, onError) =>
+      subscribe("coordinator:landing-changed", "coordinator:landing", {
+        args: [id],
+        onPush: (_of: string, landing: Landing) => fn(landing),
+        onInitial: fn,
+        filter: (of) => of === id,
+        onError,
+      }),
+    move: (id, session, by) => ipcRenderer.invoke("coordinator:move", { id, session, by }),
   },
   folderOf: (id) => ipcRenderer.invoke("session:folder", id),
   folderAt: (cwd) => ipcRenderer.invoke("folders:read", cwd),
