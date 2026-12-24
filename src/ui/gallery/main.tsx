@@ -83,6 +83,7 @@ import { SessionRow } from "../components/SessionRow.js";
 import { Spark, type Spinner } from "../components/Spark.js";
 import { StatusPill } from "../components/StatusPill.js";
 import { StatusRing } from "../components/StatusRing.js";
+import { CRATE_YARD } from "./crate-yard.js";
 
 const reply = [
   "## The chat's text",
@@ -1888,6 +1889,25 @@ flowchart LR
                 diagram label="A flow in a mockup" """
 flowchart LR
   cart[Cart] -->|pay| paid{Paid?} --> done([Done])
+"""
+              }
+            }
+          `}
+        />
+        <SurfaceRenderer
+          data={{ crate: CRATE_YARD, broken: '<svg viewBox="0 0 9 9">\n<circle r="4" fill="tan"/></svg>' }}
+          dsl={`
+            surface "drawings" title="Drawings" slot=stage wait=false {
+              drawing value=$data.crate label="From a tap on the phone to a printed label" alt="An order goes from a phone to the API, into the orders database and onto a queue, then to a picker's handheld and a label printer."
+              drawing value=$data.broken label="A drawing that can't be drawn" alt="A dot"
+              card title="In a card" {
+                drawing label="A tight fit" alt="A crate, 38 cm wide" """
+<svg viewBox="0 0 160 90">
+  <rect x="40" y="10" width="80" height="50" rx="3" fill="series-2" stroke="fg-3" stroke-width="2"/>
+  <path d="M40 26h80M40 44h80" stroke="fg-3" stroke-width="2"/>
+  <path d="M40 70h80M40 66v8M120 66v8" stroke="line-control"/>
+  <text x="80" y="86" text-anchor="middle" font-size="12" font-family="mono" fill="fg-2">38 cm</text>
+</svg>
 """
               }
             }

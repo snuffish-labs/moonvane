@@ -1,6 +1,7 @@
 // MoonVane DSL schema: v1 primitive catalog, AST validator, deterministic ID assignment, and surface summary.
 
 import type { Confidence, Diagnostic, DslNode, DslValue, SurfaceSlot, SurfaceSummary } from "./ast.js";
+import { parseDrawing } from "./drawing.js";
 import { parseFlowchart } from "./flowchart.js";
 import { iconNamed } from "./icons.js";
 
@@ -155,6 +156,7 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
     },
   },
   diagram: { props: { value: { type: "any" }, label: { type: "string" }, bind: { type: "var" } }, leaf: true },
+  drawing: { props: { value: { type: "any" }, label: { type: "string" }, alt: { type: "string" } }, leaf: true },
   chart: {
     props: {
       kind: { type: "string", enum: ["bar", "line", "area"] },
@@ -487,6 +489,21 @@ function validateCondition(ctx: ValidateCtx, node: DslNode): void {
   addDiag(ctx, "missing-expr", "<when> requires a condition expression", node);
 }
 
+/** A drawing written into the surface is checked when it opens. One from `$data` is checked when it is drawn. */
+function validateDrawing(ctx: ValidateCtx, node: DslNode): void {
+  if (node.kind !== "drawing") return;
+  if (!node.props.alt || asTextValue(node.props.alt)?.trim() === "") {
+    addDiag(ctx, "missing-alt", '<drawing> needs alt="…": what it shows, for someone who can\'t see it', node);
+  }
+  const body = node.args[0] ?? node.props.value;
+  if (body?.kind !== "string") return;
+  const read = parseDrawing(body.value);
+  if (!("problems" in read)) return;
+  for (const { line, message } of read.problems) {
+    addDiag(ctx, "invalid-drawing", `Line ${line} of this drawing: ${message}`, node);
+  }
+}
+
 function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: number): DslNode {
   const spec = PRIMITIVE_SPECS[node.kind];
   if (!spec) {
@@ -513,6 +530,8 @@ function validateNode(ctx: ValidateCtx, node: DslNode, parentId: string, index: 
     const parsed = parseFlowchart(diagram.value);
     if ("error" in parsed) addDiag(ctx, "invalid-diagram", `Can't draw this diagram: ${parsed.error}`, node);
   }
+
+  validateDrawing(ctx, node);
 
   if (node.kind === "tokens") {
     for (const entry of node.children) validateToken(ctx, entry);

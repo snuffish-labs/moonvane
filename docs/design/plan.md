@@ -1531,6 +1531,47 @@ apart, keep those that need you at the top and pin the ones you always want. Tra
 - ✓ **WL3.** Workspaces that need you at the top, and pins
   ([#1428](https://github.com/snuffish-labs/moonvane/issues/1428)).
 
+## DR · Drawings Claude makes
+
+A surface gets a free picture: an illustration, a custom diagram, an animation. Claude writes a checked part of SVG and
+MoonVane draws it ([decision 0094](../decisions/0094-drawings-are-checked-svg.md)). Direction 1 of
+[*Free drawing in MoonVane*](https://claude.ai/artifact/WqsfMDtpqKmrmuu5kgrZZF), picked by Snuffish on 2026-12-24;
+tracking issue [#1477](https://github.com/snuffish-labs/moonvane/issues/1477). One lane, in order.
+
+- ✓ **DR1.** A still drawing: the checker, the renderer and the tile, board `DR-still`
+  ([#1478](https://github.com/snuffish-labs/moonvane/issues/1478)).
+
+- **DR2.** Drawings that move, follow the surface's state and can be pressed
+  ([#1479](https://github.com/snuffish-labs/moonvane/issues/1479)).
+
+- **DR3.** Teach Claude to draw, and check it with real sessions
+  ([#1480](https://github.com/snuffish-labs/moonvane/issues/1480)).
+
+## SB · Drawings with code
+
+A drawing that computes: Claude's HTML, SVG and script in a frame of its own, with no network and no way to MoonVane.
+Direction 2 of the same page, picked the same day as the phase after DR; tracking issue
+[#1481](https://github.com/snuffish-labs/moonvane/issues/1481). It reopens part of
+[decision 0033](../decisions/0033-agui-dsl-surfaces.md), so SB1 writes a record first. In order, after DR3.
+
+- **SB1.** Decide on drawings with code, behind a setting
+  ([#1482](https://github.com/snuffish-labs/moonvane/issues/1482)).
+
+- **SB2.** Give the window no network
+  ([#1483](https://github.com/snuffish-labs/moonvane/issues/1483)).
+
+- **SB3.** Draw Claude's page in a frame of its own
+  ([#1484](https://github.com/snuffish-labs/moonvane/issues/1484)).
+
+- **SB4.** Run the break-out suite in CI
+  ([#1485](https://github.com/snuffish-labs/moonvane/issues/1485)).
+
+- **SB5.** Keep focus with the user, and end a drawing that runs away
+  ([#1486](https://github.com/snuffish-labs/moonvane/issues/1486)).
+
+- **SB6.** Let a drawing with code talk back, and teach Claude to use it
+  ([#1487](https://github.com/snuffish-labs/moonvane/issues/1487)).
+
 ## Docs
 
 From [decision 0015](../decisions/0015-docs-structure-and-checks.md). A track beside the milestones, asked for by

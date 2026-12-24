@@ -91,6 +91,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0082. A pull request's chapters stand beside its file tree, not in a view of their own](0082-chapters-stand-beside-the-tree.md) | Accepted | 2026-12-24 |
 | [0085. The window sorts the workspaces, main keeps your order, and rows hold still while you reach for one](0085-the-order-of-workspaces.md) | Accepted | 2026-12-24 |
 | [0092. Standing rules are the user's alone to write](0092-standing-rules-are-yours-alone.md) | Accepted | 2026-12-24 |
+| [0094. A drawing is a checked part of SVG that MoonVane draws itself](0094-drawings-are-checked-svg.md) | Accepted | 2026-12-24 |
 
 ## Adding a record
 
