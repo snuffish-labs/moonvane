@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+
 import type { Work } from "@moonvane/azure-devops/protocol";
-import "../helpers/setup-ui-sdk.js";
 import { TURN_FLAG } from "@moonvane/core/protocol";
+import "../helpers/setup-ui-sdk.js";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Root } from "react-dom/client";
@@ -523,13 +524,17 @@ describe("a coordinator's tabs", () => {
 
   it("go between its conversation and its pages with a click or the arrows, and keep focus on the tab", async () => {
     await onRules();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Conversation", "Landing", "Rules"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Conversation", "Landing", "Notes", "Rules"]);
     expect(box()).toBeNull();
     expect(screen.queryByRole("region", { name: "Overview" })?.closest("[hidden]")).not.toBeNull();
     tab("Rules").focus();
     await press("ArrowLeft");
     expect(rules()).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("tabpanel", { name: "Notes" })).not.toBeNull());
+    expect(box()).toBeNull();
+    await press("ArrowLeft");
     expect(document.activeElement).toBe(tab("Landing"));
+    expect(box()).toBeNull();
     await press("ArrowLeft");
     expect(box()).not.toBeNull();
     expect(document.activeElement).toBe(tab("Conversation"));
@@ -562,6 +567,18 @@ describe("a coordinator's tabs", () => {
     expect(shownTab()).toBe("Conversation");
     await act(async () => void fireEvent.click(tab("Rules")));
     await waitFor(() => expect(field().value).toBe("Go on after"));
+  });
+
+  it("keep the note you were typing while you look at another tab", async () => {
+    await onRules();
+    await act(async () => void fireEvent.click(tab("Notes")));
+    const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Note" });
+    await waitFor(() => expect(screen.queryByRole("tabpanel", { name: "Notes" })).not.toBeNull());
+    await press("n");
+    fireEvent.change(field(), { target: { value: "It takes 4" } });
+    await act(async () => void fireEvent.click(tab("Rules")));
+    await act(async () => void fireEvent.click(tab("Notes")));
+    await waitFor(() => expect(field().value).toBe("It takes 4"));
   });
 
   it("leave you on Rules when a card arrives, and don't answer it from there", async () => {
@@ -617,6 +634,55 @@ describe("a coordinator's tabs", () => {
       async () => void fireEvent.click(await screen.findByRole("button", { name: /merges cleanly on the main/ })),
     );
     expect(front()).toBe("Session a");
+  });
+
+  describe("with a session that asks in its chat", () => {
+    const asked = { question: "Should I add it?", at: Date.now() - 120_000 };
+    const passedOn = { question: asked.question, why: "nothing covers it", rule: "Add a dependency" };
+    const lane = info("a", { startedBy: "b", asked: { ...asked, passedOn } });
+    /** The coordinator's conversation, after a turn. */
+    async function onAsking(changes: Changes = {}) {
+      const w = await open({ sessions: [lane, coordinator] }, changes);
+      await act(async () => void fireEvent.click(row("Session b")));
+      const turn = { startedAt: 1, endedAt: 2, end: "done" };
+      const messages = [
+        { id: "u", role: "user", parts: [{ type: "text", content: "Do #4215" }], metadata: { [TURN_FLAG]: turn } },
+        { id: "c", role: "assistant", parts: [{ type: "text", content: "It asks something." }] },
+      ];
+      await w.say("b", { type: "agui", chunk: { type: "MESSAGES_SNAPSHOT", timestamp: 1, messages } });
+      await screen.findByRole("button", { name: /^Reply to Session a/ });
+      return w;
+    }
+
+    it("go to that session's message box with Reply", async () => {
+      await onAsking();
+      await press("Enter");
+      expect(front()).toBe("Session a");
+      const its = document.querySelector<HTMLTextAreaElement>('[data-session="a"] .kd-composer-box');
+      expect(its?.placeholder).toBe("Reply to Session a");
+      await waitFor(() => expect(document.activeElement).toBe(its));
+      // The Enter that is still down doesn't write.
+      expect(row("Session a").textContent).toContain("Asked you · 2m");
+      expect(row("Session b").textContent).toContain("1 needs you");
+    });
+
+    it("open Rules at the draft with Make it a rule, which stays as you left it over the tabs", async () => {
+      const add = vi.fn(async () => undefined);
+      await onAsking({ rules: { add } });
+      await press("R", { shiftKey: true });
+      const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Draft of a standing rule" });
+      await waitFor(() => expect(document.activeElement).toBe(field().closest("form")));
+      expect(shownTab()).toBe("Rules");
+      fireEvent.change(field(), { target: { value: "Add a small dependency" } });
+      await act(async () => void fireEvent.click(tab("Conversation")));
+      expect(screen.getByText("A draft rule is waiting in Rules.")).toBeTruthy();
+      await act(async () => void fireEvent.click(tab("Rules")));
+      await waitFor(() => expect(field().value).toBe("Add a small dependency"));
+      await click("Save rule");
+      expect(add).toHaveBeenCalledExactlyOnceWith("b", "Add a small dependency");
+      await act(async () => void fireEvent.click(tab("Conversation")));
+      expect(screen.getByText(/^Saved as a standing rule/)).toBeTruthy();
+    });
   });
 
   it("have Look in Needs you go to the conversation", async () => {
@@ -854,7 +920,7 @@ describe("a row's menu", () => {
   it("acts on its own session, not on the one shown", async () => {
     const start = vi.fn(async () => "a");
     const markDone = vi.fn(async () => undefined);
-    const archive = vi.fn(async () => undefined);
+    const archive = vi.fn(async () => null);
     await open({ sessions: two }, { start, markDone, archive });
     await pickFromRow("Session b", "Mark done");
     expect(markDone).toHaveBeenCalledWith("b", true);
@@ -867,7 +933,7 @@ describe("a row's menu", () => {
   });
 
   it("hands it to a terminal, and not one that has stopped", async () => {
-    const archive = vi.fn(async () => undefined);
+    const archive = vi.fn(async () => null);
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal("navigator", { userAgent: "Linux", clipboard: { writeText } });
     const w = await open({ sessions: two }, { archive });
@@ -878,7 +944,7 @@ describe("a row's menu", () => {
       "Copied. Paste it in a terminal to go on there. Session b is archived here; History (CtrlY) can reopen it.",
     );
     expect(writeText).toHaveBeenCalledWith(`cd '/work/b' && claude --resume ${sessionId}`);
-    expect(archive).toHaveBeenCalledExactlyOnceWith("b");
+    expect(archive).toHaveBeenCalledExactlyOnceWith("b", true);
     expect(front()).toBe("Session a");
     await w.list([info("a", { state: "stopped" }), info("b")]);
     await press("e", { ctrlKey: true, shiftKey: true });
@@ -886,7 +952,7 @@ describe("a row's menu", () => {
   });
 
   it("says when messages still wait, and archives it when asked again", async () => {
-    const archive = vi.fn(async () => undefined);
+    const archive = vi.fn(async () => null);
     const w = await open({ sessions: two }, { archive });
     await queueIn(w);
     await pickFromRow("Session a", "Archive");
@@ -897,7 +963,7 @@ describe("a row's menu", () => {
   });
 
   it("keeps the drafts on your ended pull request while its messages wait", async () => {
-    const archive = vi.fn(async () => undefined);
+    const archive = vi.fn(async () => null);
     const own = {
       organization: "contoso",
       repositoryId: "r",

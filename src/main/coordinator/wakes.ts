@@ -498,9 +498,12 @@ export class Wakes {
       done ? read("How its work stands", this.#workWords(claude, cwd)) : null,
       read("Its last answer", this.#answerWords(claude, at)),
     ]);
-    const task = this.#session(id)?.task;
+    const { task, asked } = this.#session(id) ?? {};
+    // Its host says what it asks beside the turn's end, so only now is that known.
+    const asks = !done && asked !== undefined;
+    if (asks) fact.headline += " with a question";
     fact.text = [
-      `${link} ${what}.`,
+      asks ? `${link} ${what} with a question in its chat: ${quote(asked.question)}.` : `${link} ${what}.`,
       ...(work === null ? [] : [work]),
       ...(task === undefined ? [] : [`Its task: ${quote(task)}.`]),
       answer,

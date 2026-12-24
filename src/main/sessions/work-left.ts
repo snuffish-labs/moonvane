@@ -2,7 +2,7 @@
 // a coordinator's session is on. No Electron import, so tests read real folders.
 
 import type { Unpushed } from "@moonvane/azure-devops/protocol";
-import { git } from "@moonvane/core/diff";
+import { git, hasLanded } from "@moonvane/core/diff";
 import { gitStatus } from "@moonvane/core/git-feeds";
 import { inGit } from "./session-folder.js";
 import { type Branch, hasWork, type SessionInfo } from "./sessions.js";
@@ -13,7 +13,10 @@ export const WORK_LEFT_MS = 10_000;
 /** Where MoonVane's own clones, which have no remote, keep the pull requests' branches and targets as fetched. */
 const FETCHED = "refs/kladler";
 
-/** The commits of what is checked out that no remote has, as of the last fetch or push; 0 with nowhere to push to. */
+/**
+ * The commits of what is checked out that no remote has, as of the last fetch or push; 0 with nowhere to push to, and
+ * once origin's main line holds what they changed: a branch squashed into it and then deleted there is on no remote.
+ */
 async function commitsLeft(cwd: string): Promise<number> {
   const [remotes, fetched, head] = await Promise.all([
     git(cwd, ["remote"]),
@@ -22,7 +25,9 @@ async function commitsLeft(cwd: string): Promise<number> {
     git(cwd, ["rev-parse", "--verify", "-q", "HEAD"]).catch(() => ""),
   ]);
   if (!head || (!remotes && !fetched)) return 0;
-  return Number(await git(cwd, ["rev-list", "--count", "HEAD", "--not", "--remotes", `--glob=${FETCHED}/*`]));
+  const left = Number(await git(cwd, ["rev-list", "--count", "HEAD", "--not", "--remotes", `--glob=${FETCHED}/*`]));
+  // A git before 2.38 can't tell what has landed. Then they count, as any other commit does.
+  return left > 0 && (await hasLanded(cwd).catch(() => false)) ? 0 : left;
 }
 
 /** The files not committed and the commits not pushed in `cwd`; none outside git. Rejects when git can't be read. */

@@ -54,6 +54,12 @@ settled for good, press **Rules** at the top right, then **Add a rule** (A), typ
 press **Save rule** (↵). It holds for all its work in the repository until you press **Remove**. The same page shows the
 words of yours it may act under now, and what is always yours to decide.
 
+**Notes**, beside it, has what its sessions learned about the repository, such as how long the tests take. The sessions it
+starts later can read them. Press **New note** (N) to write one yourself, or a note's words to change it.
+
+When you archive one of its sessions (⌘⌫), MoonVane removes its worktree and keeps the branch. The worktree stays when
+something in it isn't committed or pushed, or would be lost, and the status bar says what. Reopen in History brings a removed one back.
+
 Its sessions commit their work and don't push it. Once all are done, press **Open Landing** (⌘↵) under its answer, or
 **Landing** at the top right at any time. It lists them in the order to push them in, with why each stands there and what
 would conflict. To change the order, move to a session with Tab and press **Move down** (J) or **Move up** (K). Then push

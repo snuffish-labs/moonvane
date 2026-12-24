@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { clockTime } from "../../../src/renderer/clock.js";
 import { CoordinatorChat } from "../../../src/renderer/coordinator/CoordinatorChat.js";
+import { RuleDrafts } from "../../../src/renderer/coordinator/rule-drafts.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
 import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
 import type { Waiting } from "../../../src/shared/cards.js";
@@ -83,7 +84,8 @@ function chat(
   let sessions: readonly SessionSnapshot[] = [self, ...(more.sessions ?? [filter(), upgrade])];
   const changed = new Set<() => void>();
   let queue: (waiting: readonly Waiting[]) => void = () => undefined;
-  const on = { onOpen: vi.fn(), onNeedsYou: vi.fn(), onLanding: vi.fn() };
+  const on = { onOpen: vi.fn(), onNeedsYou: vi.fn(), onReply: vi.fn(), onDraft: vi.fn(), onLanding: vi.fn() };
+  const drafts = new RuleDrafts();
   const takeBack = vi.fn<(decision: string) => Promise<void>>(async () => undefined);
   let decide: (decided: Decided[]) => void = () => undefined;
   const slot: ChatSlotProps = {
@@ -99,6 +101,7 @@ function chat(
     <CoordinatorChat
       {...slot}
       {...on}
+      drafts={drafts}
       views={{
         subscribe: (fn) => {
           changed.add(fn);
@@ -137,6 +140,7 @@ function chat(
   );
   return {
     ...on,
+    drafts,
     startAgain,
     move: (next: SessionSnapshot[]) =>
       act(() => {
@@ -440,6 +444,142 @@ describe("a coordinator whose session stopped", () => {
   });
 });
 
+describe("a coordinator whose session asks in its chat", () => {
+  const AT = NOW - 2 * MINUTE;
+  const RULE = "Add a dependency a session asks for";
+  const question = "Should I add it?";
+  const passedOn = { question, why: "nothing you said covers a new dependency", rule: RULE };
+  const report = (info: Partial<SessionInfo> = {}, id = "3") =>
+    snap(id, { startedBy: "co", title: "#4215 Report export", asked: { question, at: AT }, ...info });
+  const said = [woken(0), claude("a", text("#4215 asks something I may not answer."))];
+  const button = (name: RegExp) => screen.queryByRole("button", { name });
+  const press = (key: string, more: object = {}) => fireEvent.keyDown(window, { key, ...more });
+  const caption = () => document.querySelector(".kd-under-caption")?.textContent;
+
+  it("waits for you with a reply by its button and ↵, also when it passed nothing on, until that is answered", () => {
+    const { onReply, move } = chat(said, { sessions: [filter(), report()] });
+    expect(state()).toBe("Waiting for you2 min, on #4215's question");
+    const reply = button(/^Reply to #4215/) as HTMLElement;
+    expect(reply.getAttribute("data-variant")).toBe("primary");
+    fireEvent.click(reply);
+    press("Enter");
+    expect(onReply.mock.calls).toEqual([["3"], ["3"]]);
+    expect(button(/^Make it a rule/)).toBeTruthy();
+    expect(caption()).toBeUndefined();
+    move([filter(), snap("3", { startedBy: "co", title: "#4215 Report export" }, { ring: "working" })]);
+    expect(state()).toContain("Asleep");
+    expect(button(/^Reply to/)).toBeNull();
+    expect(button(/^Make it a rule/)).toBeNull();
+    press("Enter");
+    press("R", { shiftKey: true });
+    expect(onReply).toHaveBeenCalledTimes(2);
+  });
+
+  it("makes a draft of the rule it suggests by its button and ⇧R, which its next word and a second press leave alone", () => {
+    const { onDraft, drafts, startAgain, move } = chat(said, {
+      sessions: [report({ asked: { question, at: AT, passedOn } })],
+    });
+    press("R");
+    expect(startAgain).not.toHaveBeenCalled();
+    expect(onDraft).not.toHaveBeenCalled();
+    press("R", { shiftKey: true });
+    const [draft] = drafts.of("co").drafts;
+    expect(draft).toMatchObject({ text: RULE, from: { session: "3", name: "#4215", at: AT } });
+    expect(onDraft).toHaveBeenCalledExactlyOnceWith(draft?.key);
+    expect(caption()).toBe("A draft rule is waiting in Rules.");
+
+    act(() => drafts.write("co", draft?.key ?? "", "Add a small dependency"));
+    move([report({ asked: { question, at: AT, passedOn: { ...passedOn, rule: "Add anything" } } })]);
+    fireEvent.click(button(/^Make it a rule/) as HTMLElement);
+    move([report()]);
+    fireEvent.click(button(/^Make it a rule/) as HTMLElement);
+    expect(onDraft).toHaveBeenCalledTimes(3);
+    expect(drafts.of("co").drafts.map((d) => d.text)).toEqual(["Add a small dependency"]);
+  });
+
+  it("begins that draft empty where it suggested nothing", () => {
+    const { drafts } = chat(said, { sessions: [report()] });
+    press("R", { shiftKey: true });
+    expect(drafts.of("co").drafts).toMatchObject([{ text: "" }]);
+  });
+
+  it("says that the draft waits also once the question is answered, and nothing more once you discard it", () => {
+    const { drafts, move } = chat(said, { sessions: [report()] });
+    press("R", { shiftKey: true });
+    move([filter()]);
+    expect(caption()).toBe("A draft rule is waiting in Rules.");
+    act(() => drafts.end("co", drafts.of("co").drafts[0]?.key ?? "", "discarded"));
+    expect(caption()).toMatch(/^Last woken/);
+    // Nor does it say it of one you began on the page yourself.
+    act(() => void drafts.begin("co", null, "Go on"));
+    expect(caption()).toMatch(/^Last woken/);
+  });
+
+  it("leaves the question to answer once you saved the rule, which covers the next one", () => {
+    const { drafts, move } = chat(said, { sessions: [report()] });
+    press("R", { shiftKey: true });
+    act(() => drafts.end("co", drafts.of("co").drafts[0]?.key ?? "", "saved"));
+    expect(caption()).toBe("Saved as a standing rule. It covers the next time, not this one.");
+    expect(button(/^Reply to #4215/)).toBeTruthy();
+    expect(button(/^Make it a rule/)).toBeNull();
+    move([report({ asked: { question, at: NOW } })]);
+    expect(caption()).toBeUndefined();
+    expect(button(/^Make it a rule/)).toBeTruthy();
+  });
+
+  it("answers the one that has waited longest first, after a card and before a session that stopped", () => {
+    const later = report({ title: "#4230 Slow search", asked: { question, at: NOW } }, "4");
+    const stopped = snap(
+      "5",
+      { startedBy: "co", title: "#4231 Menu", stoppedAt: NOW, error: "Killed" },
+      { status: "Stopped" },
+    );
+    const { onReply, onOpen, wait } = chat(said, { sessions: [later, report(), stopped, filter()] });
+    expect(state()).toContain("on #4215's question and 1 more");
+    press("Enter");
+    expect(onReply).toHaveBeenCalledExactlyOnceWith("3");
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(button(/^Open #4231/)?.textContent).toBe("Open #4231");
+    wait([asks("1", NOW)]);
+    expect(state()).toBe("Waiting for youon #4211's card and 2 more");
+    const names = [/^Answer in/, /^Reply to/, /^Make it/, /^Start it/];
+    expect(names.map((name) => button(name)?.getAttribute("data-variant"))).toEqual([
+      "primary",
+      ...["secondary", "secondary", "secondary"],
+    ]);
+  });
+
+  it("leads to the card of a session that has both, and doesn't count it twice", () => {
+    chat(said, { sessions: [report()], waiting: [asks("3")] });
+    expect(state()).toBe("Waiting for you2 min, on #4215's card");
+    expect(button(/^Reply to/)).toBeNull();
+  });
+
+  it.each<[string, Partial<SessionInfo>]>([
+    ["another coordinator's session", { startedBy: "other" }],
+    ["one you marked done", { done: true }],
+    ["one that stopped", { stoppedAt: NOW }],
+  ])("doesn't wait for you on %s", (_what, info) => {
+    chat(said, { sessions: [report(info)] });
+    expect(state()).toContain("Asleep");
+    expect(button(/^Reply to/)).toBeNull();
+  });
+
+  it("doesn't show as a step that it passed the question on or read your words, unless that failed", () => {
+    const call = (name: string, id: string, result: string, more: object = {}): MessagePart[] =>
+      [
+        { type: "tool-call", id, name: `mcp__moonvane-coordinator__${name}`, arguments: "{}", state: "input-complete" },
+        { type: "tool-result", toolCallId: id, content: result, state: "complete", ...more },
+      ] as never;
+    const steps = () => document.querySelector(".kd-turn-claude")?.textContent;
+    chat([woken(0), claude("a", ...call("list_words", "l", "{}"), ...call("pass_on", "p", "{}"), text("#4215 asks."))]);
+    expect(steps()).not.toMatch(/tool/);
+    cleanup();
+    chat([woken(0), claude("a", ...call("pass_on", "p", "No", { state: "error", error: "No" }), text("#4215 asks."))]);
+    expect(steps()).toMatch(/pass_onfailed/);
+  });
+});
+
 describe("the turn whose sessions you started", () => {
   const start = (sessions: object[], output: string): MessagePart[] => [
     text("Three sessions, each in a worktree of its own. Nothing has started."),
@@ -474,10 +614,10 @@ describe("the turn whose sessions you started", () => {
   });
 });
 
-it("doesn't show the looks at its sessions as steps, but one that failed", () => {
+it.each(["list_sessions", "read_notes"])("doesn't show a %s as a step, but one that failed", (tool) => {
   const look = (id: string, state: "complete" | "error"): MessagePart[] => [
     {
-      ...{ type: "tool-call", id, name: "mcp__moonvane-coordinator__list_sessions", arguments: "{}" },
+      ...{ type: "tool-call", id, name: `mcp__moonvane-coordinator__${tool}`, arguments: "{}" },
       state: "input-complete",
     },
     { type: "tool-result", toolCallId: id, content: "[]", state },

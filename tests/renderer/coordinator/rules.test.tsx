@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { EMPTY_USAGE } from "@moonvane/core/protocol";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
 import { clockTime } from "../../../src/renderer/clock.js";
 import { RulesPage } from "../../../src/renderer/coordinator/Rules.js";
+import { RuleDrafts } from "../../../src/renderer/coordinator/rule-drafts.js";
 import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
 import type { Rules, StandingRule, WordOfYours } from "../../../src/shared/rules.js";
 import { installBridge } from "../../visual/bridge.js";
@@ -24,14 +24,18 @@ const word = (id: string, more: Partial<WordOfYours> = {}): WordOfYours => ({
 });
 const rule = (text: string, usedAt: number[] = []): StandingRule => ({ id: `id of ${text}`, text, usedAt });
 
-/** The page, with the window keeping what you type. */
-function Page({ draft, ...props }: Omit<ComponentProps<typeof RulesPage>, "onDraft" | "now">) {
-  const [typed, setTyped] = useState(draft);
-  return <RulesPage {...props} draft={typed} onDraft={setTyped} now={NOW} />;
-}
-
-/** Draws the page of the coordinator in shop-web; `push` is main's next word on what it may do. */
-function show(first: Rules | Error, itself: Partial<SessionInfo["coordinator"]> = {}, draft: string | null = null) {
+/**
+ * Draws the page of the coordinator in shop-web, with a rule you began to type as `draft`, or `drafts` opened `at` one;
+ * `push` is main's next word on what it may do.
+ */
+function show(
+  first: Rules | Error,
+  itself: Partial<SessionInfo["coordinator"]> = {},
+  draft: string | null = null,
+  drafts = new RuleDrafts(),
+  at?: string,
+) {
+  if (draft !== null) drafts.begin("co", null, draft);
   let push: (rules: Rules) => void = () => undefined;
   const source = {
     on: vi.fn((_id: string, fn: (rules: Rules) => void, onError: (err: unknown) => void) => {
@@ -52,7 +56,7 @@ function show(first: Rules | Error, itself: Partial<SessionInfo["coordinator"]> 
     ...{ approval: null, card: null, proposes: null, starting: false, reviewIn: null },
     settings: { model: "opus", effort: "high", mode: "default", models: [], readOnly: false },
   };
-  render(<Page {...{ coordinator, source, draft }} />);
+  render(<RulesPage {...{ coordinator, source, drafts, at }} now={NOW} />);
   return { ...source, push: (rules: Rules) => act(() => push(rules)) };
 }
 
@@ -116,7 +120,7 @@ describe("a coordinator's Rules", () => {
       "Modelopus · high",
       "Folders/work/shop-web",
       "Its sessions start inAuto · Sonnet",
-      "Its toolssessions · no files, no shell",
+      "Its toolssessions and notes · no files, no shell",
     ]);
   });
 
@@ -186,5 +190,73 @@ describe("a standing rule", () => {
     expect(screen.getByText("“Go on” is still there: main said no")).toBeTruthy();
     await click("Remove “Rebase”");
     expect(screen.queryByText(/is still there/)).toBeNull();
+  });
+});
+
+describe("a draft from a session's question", () => {
+  const RULE = "Add a dependency a session asks for";
+  const at = new Date(2026, 11, 23, 12, 40).getTime();
+  const draftIn = (text = RULE) => {
+    const drafts = new RuleDrafts();
+    return { drafts, key: drafts.begin("co", { session: "3", name: "#4215", at }, text) };
+  };
+  const text = () => screen.queryByRole<HTMLTextAreaElement>("textbox", { name: "Draft of a standing rule" });
+  const GO_ON = { words: [], standing: [rule("Go on after a restart")] };
+
+  it("stands under the rules as the one it would be, says where it is from, and has the focus as the page opens", () => {
+    const { drafts, key } = draftIn();
+    show(GO_ON, {}, "Go on", drafts, key);
+    expect(rows(STANDING)[1]).toBe(`${RULE}draft, from #4215's question at ${clockTime(at, NOW)}DiscardSave rule`);
+    expect(rows(STANDING)).toHaveLength(3);
+    expect(document.activeElement).toBe(text()?.closest("form"));
+  });
+
+  it("has the focus in its text where nothing was suggested, and none when you go to the page yourself", () => {
+    const { drafts, key } = draftIn("");
+    show(none, {}, null, drafts, key);
+    expect(document.activeElement).toBe(text());
+    cleanup();
+    show(none, {}, null, drafts);
+    expect(text()).not.toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("is saved with the words you changed it to by Save rule, not by Enter in its text", async () => {
+    const { drafts, key } = draftIn();
+    const page = show(GO_ON, {}, null, drafts, key);
+    fireEvent.change(text() as HTMLElement, { target: { value: "Add a small dependency" } });
+    expect(fireEvent.keyDown(text() as HTMLElement, { key: "Enter" })).toBe(false);
+    expect(page.add).not.toHaveBeenCalled();
+    const save = screen.getByRole("button", { name: "Save rule" });
+    expect(document.activeElement).toBe(save);
+    // Nor by that Enter held down, which presses the button from here on.
+    expect(fireEvent.keyDown(save, { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(save, { key: "Enter" })).toBe(true);
+    await click("Save rule");
+    expect(page.add).toHaveBeenCalledExactlyOnceWith("co", "Add a small dependency");
+    expect(text()).toBeNull();
+    expect(drafts.of("co")).toEqual({ drafts: [], saved: [key] });
+    expect(document.activeElement).toBe(add());
+  });
+
+  it("stays and says why when main refuses it", async () => {
+    const { drafts, key } = draftIn("...");
+    const page = show(none, {}, null, drafts, key);
+    page.add.mockRejectedValueOnce(new Error("A rule needs words."));
+    await click("Save rule");
+    expect(screen.getByRole("alert").textContent).toBe("A rule needs words.");
+    expect(document.activeElement).toBe(text());
+    expect(drafts.of("co").saved).toEqual([]);
+  });
+
+  it("goes with Discard and saves nothing, and leaves the others", async () => {
+    const { drafts, key } = draftIn();
+    drafts.begin("co", { session: "4", name: "#4230", at }, "Rebase on main");
+    const page = show(none, {}, null, drafts, key);
+    fireEvent.click(screen.getAllByRole("button", { name: "Discard" })[0] as HTMLElement);
+    expect(text()?.value).toBe("Rebase on main");
+    expect(page.add).not.toHaveBeenCalled();
+    expect(drafts.of("co").saved).toEqual([]);
+    expect(document.activeElement).toBe(add());
   });
 });

@@ -35,7 +35,9 @@ import {
   decidedAlone,
   decidedQuietly,
   endDate,
+  itsNotes,
   itsRules,
+  passesOn,
   proposesSessions,
   sessionAsks,
   sessionReports,
@@ -1355,7 +1357,8 @@ async function askedByDateFilter(p: Page) {
 const OPENED_AT: Record<string, number> = {
   ...{ "CO-card": clockAt(9, 15), "CO-needs-card": clockAt(9, 15), "CO-stopped": clockAt(12, 56) },
   ...{ "CO-session-asked": clockAt(12, 35), "CO-session-done": clockAt(14, 0) },
-  ...{ "CO-needs-quiet": clockAt(12, 0), "CO-rules": clockAt(12, 8) },
+  ...{ "CO-passes-on": clockAt(12, 35), "CO-rule-draft": clockAt(12, 35), "CO-needs-asked": clockAt(12, 35) },
+  ...{ "CO-needs-quiet": clockAt(12, 0), "CO-rules": clockAt(12, 8), "CO-notes": clockAt(12, 8) },
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
   ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11) },
@@ -1371,6 +1374,14 @@ async function twoWork(p: Page): Promise<void> {
   await p.getByText("Working · now").first().waitFor();
   await p.clock.fastForward("02:00");
   await p.getByText("Working · 6m").first().waitFor();
+}
+
+/** A minute after #4215 asked in its chat, with #4211 at work for 6. */
+async function askedYou(p: Page): Promise<void> {
+  await p.getByText("1 needs you · 1 working · 1 done").first().waitFor();
+  await p.clock.fastForward("06:02");
+  await p.getByText("Working · 6m").first().waitFor();
+  await p.getByText("Asked you · 1m").first().waitFor();
 }
 
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
@@ -1566,6 +1577,48 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: allFourDone(),
   },
   {
+    board: "CO-notes",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await twoWork(p);
+      await p.getByRole("tab", { name: "Notes" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("heading", { name: "Notes", exact: true }).waitFor();
+    },
+    data: itsNotes(),
+  },
+  {
+    board: "CO-passes-on",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await askedYou(p);
+      await p.getByText("1 min, on #4215's question").waitFor();
+    },
+    data: passesOn(),
+  },
+  {
+    board: "CO-rule-draft",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await askedYou(p);
+      await p.getByRole("button", { name: "Make it a rule" }).click();
+      await p.mouse.move(0, 0);
+      await p.getByText("draft, from #4215's question at 12:40").waitFor();
+    },
+    data: passesOn(),
+  },
+  {
+    board: "CO-needs-asked",
+    keys: [],
+    open: async (p) => {
+      await askedYou(p);
+      await p.getByRole("button", { name: /^Needs you/ }).click();
+      await p.mouse.move(0, 0);
+      await p.getByText("passed on by the coordinator").waitFor();
+    },
+    data: passesOn(),
+  },
+  {
     board: "CO-session-taken-back",
     keys: [],
     open: async (p) => {
@@ -1592,8 +1645,8 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.keyboard.press("Escape");
       await p.mouse.move(0, 0);
       await p.getByText("Your word: “#4211 goes first if two collide”").waitFor();
-      await p.clock.fastForward("06:02");
-      await p.getByText("Working · 6m").first().waitFor();
+      await askedYou(p);
+      await p.getByText("1 min ago, in the chat").waitFor();
     },
     data: toldUnderWord(),
   },

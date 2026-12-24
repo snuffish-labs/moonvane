@@ -73,6 +73,7 @@ import { PlanStrip } from "./chat/PlanStrip.js";
 import { chime } from "./chime.js";
 import { type CoordinatorTab, useCoordinatorTab } from "./coordinator/coordinator-tab.js";
 import { startedBy } from "./coordinator/overview-words.js";
+import type { RuleDrafts } from "./coordinator/rule-drafts.js";
 import { WorksIn } from "./coordinator/WorksIn.js";
 import { allSessions, type TabWords, workCount, workWords } from "./devops/groups.js";
 import type { OpenItem } from "./devops/item/WorkItemPage.js";
@@ -145,6 +146,7 @@ import {
   reviewRow,
   stageOf,
   waitingPushes,
+  waitsAloud,
   withClashes,
   workspaceRows,
 } from "./window/sessions.js";
@@ -174,6 +176,7 @@ const ReviewSession = lazy(async () => ({ default: (await import("./pulls/Review
 const RenameSheet = lazy(async () => ({ default: (await import("./session-menu/RenameSheet.js")).RenameSheet }));
 const RunPhase = lazy(async () => ({ default: (await import("./session-menu/RunPhase.js")).RunPhase }));
 const LandingPage = lazy(async () => ({ default: (await import("./coordinator/Landing.js")).LandingPage }));
+const NotesPage = lazy(async () => ({ default: (await import("./coordinator/Notes.js")).NotesPage }));
 const RulesPage = lazy(async () => ({ default: (await import("./coordinator/Rules.js")).RulesPage }));
 const ReviewView = lazy(async () => ({ default: (await import("./review/ReviewView.js")).ReviewView }));
 const ShortcutsSheet = lazy(async () => ({ default: (await import("./shortcuts/ShortcutsSheet.js")).ShortcutsSheet }));
@@ -871,16 +874,29 @@ function CoordinatorPage(props: {
   coordinator: SessionSnapshot | undefined;
   sessions: readonly SessionSnapshot[];
   pages: ReturnType<typeof useCoordinatorTab>;
+  drafts: RuleDrafts;
   now: number;
   onOpen: (session: string) => void;
 }) {
-  const { coordinator, sessions, pages, now, onOpen } = props;
+  const { coordinator, sessions, pages, drafts, now, onOpen } = props;
   if (!coordinator || !pages.onPage) return null;
-  const { id } = coordinator.info;
+  const { id, cwd } = coordinator.info;
   if (pages.tab === "Landing")
     return (
       <Suspense fallback={null}>
         <LandingPage key={id} id={id} sessions={sessions} source={bridge().landing} onOpen={onOpen} />
+      </Suspense>
+    );
+  if (pages.tab === "Notes")
+    return (
+      <Suspense fallback={null}>
+        <NotesPage
+          key={id}
+          {...{ id, cwd, now }}
+          source={bridge().notes}
+          drafts={pages.notes}
+          onDraft={pages.draftNote}
+        />
       </Suspense>
     );
   return (
@@ -889,8 +905,8 @@ function CoordinatorPage(props: {
         key={id}
         coordinator={coordinator}
         source={bridge().rules}
-        draft={pages.draft}
-        onDraft={pages.setDraft}
+        drafts={drafts}
+        at={pages.draft}
         now={now}
       />
     </Suspense>
@@ -1341,7 +1357,7 @@ function useOwnPull(selected: string | null) {
 /** The thread of the first new comment session `id`'s row says it needs you for; null for any other row. */
 function commentedThread(sessions: readonly SessionSnapshot[], id: string, comments: readonly NewComment[]) {
   const s = sessions.find((one) => one.info.id === id);
-  if (!s?.info.own || s.ring === "waiting") return null;
+  if (!s?.info.own || waitsAloud(s)) return null;
   return commentsOn(s.info.own, comments)[0]?.thread ?? null;
 }
 
@@ -1625,7 +1641,15 @@ function App({ views }: { views: SessionViews }) {
       }),
     [views, setPicked, setReviewing],
   );
-  useEffect(() => views.onOpenSession(setPicked), [views, setPicked]);
+  // What a coordinator's conversation asks for, which is made anew on each render.
+  const asksFor = useRef<{ reply: (session: string) => void; rules: (coordinator: string, draft: string) => void }>(
+    null,
+  );
+  useEffect(
+    () => views.onOpenSession((id, reply) => (reply ? asksFor.current?.reply(id) : setPicked(id))),
+    [views, setPicked],
+  );
+  useEffect(() => views.onOpenRules((id, draft) => asksFor.current?.rules(id, draft)), [views]);
   const { showOf } = pages;
   useEffect(
     () =>
@@ -1960,6 +1984,13 @@ function App({ views }: { views: SessionViews }) {
     uncoverChat();
     const main = document.querySelector("main");
     if (main) focusMessageBoxOf(main, id);
+  };
+  asksFor.current = {
+    reply: answerInChat,
+    rules: (id, draft) => {
+      setPicked(id);
+      pages.showDraft(id, draft);
+    },
   };
   const lookAtDecided = (id: string) => {
     flushSync(() => showChat(id));
@@ -2355,7 +2386,12 @@ function App({ views }: { views: SessionViews }) {
           tab={pages.tab}
           onTab={pages.show}
         />
-        <CoordinatorPage coordinator={shown} sessions={sessions} pages={pages} now={now} onOpen={setPicked} />
+        <CoordinatorPage
+          coordinator={shown}
+          drafts={views.ruleDrafts}
+          {...{ sessions, pages, now }}
+          onOpen={setPicked}
+        />
         <div className="kd-window-body" hidden={pages.onPage}>
           <StageArea
             host={host}

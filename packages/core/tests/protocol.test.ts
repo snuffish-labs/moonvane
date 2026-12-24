@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   answerMsgOf,
+  contextMsgOf,
   coordinatedMsgOf,
   feedMsgOf,
   hostMsgOf,
@@ -136,17 +137,40 @@ describe("protocol edge parsers", () => {
       word: "0a1b2c3d",
       summary: "Told it.",
     };
-    for (const call of [{ tool: "note_word", quote: "#4211 goes first" }, { tool: "list_words" }, message])
+    const passed = { tool: "pass_on", session: "3b60ae15", question: "Add it?", why: "nothing covers it", rule: "" };
+    for (const call of [{ tool: "note_word", quote: "#4211 goes first" }, { tool: "list_words" }, message, passed])
       expect(hostMsgOf({ ...ask, call: { ...call, extra: 1 } })).toEqual({ ...ask, call });
     for (const call of [
       { tool: "note_word" },
       { tool: "toString" },
       ...["session", "text", "word", "summary"].map((part) => ({ ...message, [part]: undefined })),
+      ...["session", "question", "why", "rule"].map((part) => ({ ...passed, [part]: undefined })),
     ])
       expect(hostMsgOf({ ...ask, call })).toBeNull();
     const rewound = { type: "rewound", left: ["Do #4211."] };
     expect(hostMsgOf({ ...rewound, extra: 1 })).toEqual(rewound);
     for (const left of [undefined, "Do #4211.", [1]]) expect(hostMsgOf({ ...rewound, left })).toBeNull();
+  });
+
+  it("parses what is asked of the notes", () => {
+    const ask = { type: "coordinate", ask: 1 };
+    const note = { tool: "write_note", subject: "Reports", line: "The tests take 4 minutes.", session: "3b60ae15" };
+    for (const call of [note, { tool: "read_notes" }, { tool: "read_notes", subject: "Reports" }])
+      expect(hostMsgOf({ ...ask, call: { ...call, extra: 1 } })).toEqual({ ...ask, call });
+    for (const call of [
+      { tool: "read_notes", subject: null },
+      ...["subject", "line", "session"].map((part) => ({ ...note, [part]: undefined })),
+    ])
+      expect(hostMsgOf({ ...ask, call })).toBeNull();
+  });
+
+  it("parses what a session should know, and refuses one whose writer it can't read", () => {
+    const context = { type: "context", id: "first-read", text: "Push 2 came" };
+    expect(contextMsgOf({ ...context, extra: 1 })).toEqual(context);
+    const signed = { ...context, by: { who: "moonvane", label: "notes" } };
+    expect(contextMsgOf(signed)).toEqual(signed);
+    for (const bad of [{ id: 1 }, { text: null }, { by: null }, { by: { who: "you", label: "notes" } }])
+      expect(contextMsgOf({ ...context, ...bad })).toBeNull();
   });
 
   it("parses a proposal's ask, its card and its start, and refuses a session that isn't whole", () => {

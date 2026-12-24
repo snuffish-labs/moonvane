@@ -14,7 +14,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { UIMessage } from "@tanstack/ai";
 import { Agent, type AgentConfig } from "../agent.js";
-import { coordinatorFeature, reportTool, STARTED_PROMPT } from "../coordinator.js";
+import { coordinatorFeature, STARTED_PROMPT, startedTools } from "../coordinator.js";
 import { sessionCwd } from "../cwd.js";
 import { buildSdkEnv, loadToken } from "../env.js";
 import type { Feature } from "../feature.js";
@@ -154,8 +154,8 @@ function buildCombinedFeature(
   onPhaseDone: () => void,
   onWorkDone: () => void,
   compact: ReturnType<typeof createCompactHold>,
-  /** Null for a session no coordinator started, which has nobody to report to. */
-  report: ReturnType<typeof reportTool> | null,
+  /** Null for a session no coordinator started: it has nobody to report to, and no notes. */
+  started: ReturnType<typeof startedTools> | null,
 ): Feature {
   const phaseServer = createSdkMcpServer({
     name: "kladler-phase",
@@ -179,7 +179,7 @@ function buildCombinedFeature(
           return { content: [{ type: "text", text: "Noted by MoonVane. Nothing more is needed for it." }] };
         },
       ),
-      ...(report ? [report] : []),
+      ...(started ?? []),
     ],
   });
 
@@ -207,7 +207,7 @@ function buildCombinedFeature(
   };
 
   return {
-    prompt: [surfaceFeature.prompt, WORK_DONE_PROMPT, ...(report ? [STARTED_PROMPT] : [])].join("\n\n"),
+    prompt: [surfaceFeature.prompt, WORK_DONE_PROMPT, ...(started ? [STARTED_PROMPT] : [])].join("\n\n"),
     mcpServers: {
       ...surfaceFeature.mcpServers,
       "kladler-phase": phaseServer,
@@ -588,8 +588,8 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
   // Handed to a Claude Code that is still starting; null once it runs.
   let unsure: string[] | null = [];
   const told = (id: string) => opts.host.postMessage({ type: "told", id });
-  const tell = (to: Agent, { id, text }: ContextMsg) => {
-    hub.addContext(to, text);
+  const tell = (to: Agent, { id, text, by }: ContextMsg) => {
+    hub.addContext(to, text, by);
     if (unsure) unsure.push(id);
     else told(id);
   };
@@ -632,7 +632,8 @@ async function runSessionInner(opts: SessionRunOpts, errOut: (s: string) => void
           () => opts.host.postMessage({ type: "work-done" }),
           compact,
           args.startedByCoordinator
-            ? reportTool(
+            ? startedTools(
+                hub.coordinatorCalls,
                 (report) => opts.host.postMessage({ type: "report", ...report }),
                 (toolUseId) => hub.askerFor(toolUseId),
               )

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { type HostMsg, hostMsgOf, type MainMsg } from "@moonvane/core/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Coordinators } from "../../../src/main/coordinator/coordinator.js";
+import { Notes } from "../../../src/main/coordinator/notes.js";
 import { Wakes } from "../../../src/main/coordinator/wakes.js";
 import { Words } from "../../../src/main/coordinator/words.js";
 import { Worktrees } from "../../../src/main/coordinator/worktrees.js";
@@ -98,6 +99,7 @@ async function launch() {
   const reads = {
     ...{ sessions: () => sessions, nameOf: (id: string) => id, cardWaits: () => false, conversation: async () => [] },
     ...{ words, failed },
+    notes: new Notes(join(root, "coordinator-notes"), () => undefined),
   };
   const coordinators: Coordinators = new Coordinators({
     ...reads,

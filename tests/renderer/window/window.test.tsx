@@ -394,6 +394,9 @@ describe("the window", () => {
     win(true, [waiting]);
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALWaiting on you · Question · 11m");
     cleanup();
+    win(true, [{ ...waiting, status: "Asked you", age: "1m" }]);
+    expect(screen.getByRole("contentinfo").textContent).toBe("NORMALAsked you · 1m");
+    cleanup();
     win(true, [waiting], vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), vi.fn(), { notice: "Connecting…" });
     expect(screen.getByRole("contentinfo").textContent).toBe("NORMALConnecting…");
   });
@@ -1896,6 +1899,16 @@ describe("a row from main's process state", () => {
     expect(rowStatus({ ...done, state: "stopped" }, idle)).toEqual({ ring: "idle", status: "Stopped" });
   });
 
+  it("says that a coordinator's session asked you, while it only waits for your reply", () => {
+    const asks = { state: "running", startedBy: "1", asked: { question: "Should I add it?", at: 1 } } as const;
+    expect(rowStatus(asks, idle)).toEqual({ ring: "waiting", status: "Asked you" });
+    expect(rowStatus(asks, { ...idle, busy: true })).toEqual({ ring: "working", status: "Working" });
+    expect(rowStatus({ ...asks, done: true }, idle)).toEqual({ ring: "done", status: "Done" });
+    expect(rowStatus({ ...asks, stoppedAt: 1 }, idle)).toEqual({ ring: "idle", status: "Stopped" });
+    const { startedBy: _, ...yours } = asks;
+    expect(rowStatus(yours, idle)).toEqual({ ring: "idle", status: "Idle" });
+  });
+
   it("says how a review's pull request ended, unless Claude is still answering", () => {
     const over = { state: "running" as const, done: true as const, ended: "completed" as const };
     expect(rowStatus(over, idle)).toEqual({ ring: "idle", status: "Completed · drafts not sent" });
@@ -1928,6 +1941,8 @@ describe("a row from main's process state", () => {
     expect(ownRow(row, own, [comment(7), comment(7)]).status).toBe("Needs you · 2 new comments");
     const asks = { ...row, ring: "waiting" as const, status: "Approval" };
     expect(ownRow(asks, own, [comment(7)]).status).toBe("Approval");
+    const asked = { ...asks, status: "Asked you" };
+    expect(ownRow(asked, own, [comment(7)]).status).toBe("Needs you · 1 new comment");
   });
 
   it("works while Claude reads a push, then needs you until you open it, whatever the session does", () => {

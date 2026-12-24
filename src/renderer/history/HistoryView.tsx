@@ -122,9 +122,12 @@ function usePreview(history: HistoryBridge, id: string | null): Preview | null {
   return id === null ? null : (read.current.get(id) ?? null);
 }
 
-/** Copies the command that resumes the session in a terminal, and says whether it worked. */
-const copyCliCommand = (session: StoredSession): Promise<Report> =>
-  copyText(cliCommand(session), "Copied. Paste it in a terminal to go on there.", "the command");
+/** Copies the command that resumes the session in a terminal, once its folder is there, and says whether it worked. */
+const copyCliCommand = (history: HistoryBridge, session: StoredSession): Promise<Report> =>
+  history.bringBack(session.sessionId).then(
+    () => copyText(cliCommand(session), "Copied. Paste it in a terminal to go on there.", "the command"),
+    (err: unknown) => ({ text: `Couldn't copy the command: ${errorText(err)}`, failed: true }),
+  );
 
 /** Copies a past decision as a Markdown decision record, and says whether it worked. */
 const copyRecord = (decision: PastDecision, session: StoredSession): Promise<Report> =>
@@ -261,7 +264,7 @@ function PreviewPane(props: {
   preview: Preview | null;
   now: number;
   surfaces: SurfaceSessions;
-  act: PreviewActions;
+  act: PreviewActions & { toCli: () => Promise<Report> };
 }) {
   const { row, preview, now, act } = props;
   const { session, snippet } = row;
@@ -287,12 +290,7 @@ function PreviewPane(props: {
             >
               Continue in a new session
             </Button>
-            <ReportButton
-              key={session.sessionId}
-              label="Back to CLI"
-              variant="quiet"
-              run={() => copyCliCommand(session)}
-            />
+            <ReportButton key={session.sessionId} label="Back to CLI" variant="quiet" run={act.toCli} />
           </>
         )}
         <span className="kd-history-actions-gap" />
@@ -892,7 +890,7 @@ export function HistoryView({
                       review: row.session.review !== undefined,
                       open: (how) => void open(row.session.sessionId, how),
                       archive: () => archive(row.session.sessionId, scope !== "archived"),
-                      copy: () => void copyCliCommand(row.session).then(setCopied),
+                      copy: () => void copyCliCommand(history, row.session).then(setCopied),
                     })}
                   >
                     {button}
@@ -926,6 +924,7 @@ export function HistoryView({
             busy: reopening !== null,
             archived: scope === "archived",
             open: (how) => void open(shown.session.sessionId, how),
+            toCli: () => copyCliCommand(history, shown.session),
             archive: () => archive(shown.session.sessionId, scope !== "archived"),
           }}
         />

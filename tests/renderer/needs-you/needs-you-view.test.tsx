@@ -914,7 +914,7 @@ const firstAsked: AskedInChat = {
 const secondAsked: AskedInChat = { sessionId: "2", question: "A setting or a constant?", at: NOW - 34 * MINUTE };
 
 /** Needs you with the open card held as the window holds it. */
-function Held(props: { queue: Waiting[]; onAnswerInChat: (sessionId: string) => void }) {
+function Held(props: { queue: Waiting[]; asked?: AskedInChat[]; onAnswerInChat: (sessionId: string) => void }) {
   const [card, setCard] = useState<string | null>(null);
   const calls = { answer: vi.fn(), undo: vi.fn(), sessionName: name, onOpen: setCard };
   return <NeedsYou asked={[firstAsked, secondAsked]} sending={[]} said="" open={card} {...calls} {...props} />;
@@ -939,6 +939,16 @@ describe("Asked in the chat", () => {
     expect(group().textContent).toMatch(/session 2 · asked .+ · waits 34m/);
     // The approval is the open card, so no question is open.
     expect(answerButton()).toBeNull();
+  });
+
+  it("says of one that a coordinator left to you that it did, and why", () => {
+    const passedOn = { question: firstAsked.question, why: "nothing you said names one", rule: null };
+    render(<Held queue={[]} asked={[{ ...firstAsked, passedOn }, secondAsked]} onAnswerInChat={vi.fn()} />);
+    expect(group().textContent).toMatch(
+      /session 1 · passed on by the coordinator: nothing you said names one · asked .+ · waits 2h 10m/,
+    );
+    expect(screen.getByTitle("nothing you said names one")).toBeTruthy();
+    expect(group().textContent).toMatch(/session 2 · asked/);
   });
 
   it("is walked with J, and ↵ or Answer goes to that session's chat", () => {

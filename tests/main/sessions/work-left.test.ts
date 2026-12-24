@@ -59,6 +59,30 @@ describe("workLeftIn", () => {
     expect(await workLeftIn(cwd)).toEqual({ files: 0, commits: 0 });
   });
 
+  it("has nothing to push once main holds a branch that was squashed into it and deleted there", async () => {
+    const cwd = repo();
+    commit(cwd, "a");
+    git(root, "init", "-q", "--bare", "remote.git");
+    git(cwd, "remote", "add", "origin", join(root, "remote.git"));
+    git(cwd, "push", "-q", "origin", "main");
+    git(cwd, "checkout", "-q", "-b", "next");
+    commit(cwd, "b");
+    commit(cwd, "c");
+    git(cwd, "push", "-q", "origin", "next");
+    // What a squash merge with "delete the source branch" leaves, and somebody else's commit after it.
+    git(cwd, "checkout", "-q", "main");
+    git(cwd, "merge", "-q", "--squash", "next");
+    git(cwd, "commit", "-qm", "Next");
+    commit(cwd, "d");
+    git(cwd, "push", "-q", "origin", "main", ":next");
+    git(cwd, "checkout", "-q", "next");
+    expect(git(cwd, "branch", "-r").trim()).toBe("origin/main");
+    expect(await workLeftIn(cwd)).toEqual({ files: 0, commits: 0 });
+    // One more commit has landed nowhere, and nothing tells that the two before it have.
+    commit(cwd, "e");
+    expect(await workLeftIn(cwd)).toEqual({ files: 0, commits: 3 });
+  });
+
   it("leaves out what MoonVane's clone fetched, which has no remote, also once the target is merged in", async () => {
     const cwd = repo();
     commit(cwd, "a");

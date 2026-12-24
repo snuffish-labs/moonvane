@@ -28,6 +28,7 @@ import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from
 import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
 import type { Words } from "../coordinator/words.js";
+import type { Worktrees } from "../coordinator/worktrees.js";
 import type { PlanDrafts } from "../plans/drafts.js";
 import type { Plans } from "../plans/plans.js";
 import type { SavedPlans } from "../plans/saved-plans.js";
@@ -66,6 +67,11 @@ const COORDINATOR_REMOVE_RULE = "coordinator:remove-rule";
 /** The order a coordinator's sessions land in, and moving one in it (main.ts pushes the changes). */
 const COORDINATOR_LANDING = "coordinator:landing";
 const COORDINATOR_MOVE = "coordinator:move";
+/** The notes of a coordinator's repository, and what the user writes, rewords and removes there (main.ts pushes the changes). */
+const COORDINATOR_NOTES = "coordinator:notes";
+const COORDINATOR_ADD_NOTE = "coordinator:add-note";
+const COORDINATOR_EDIT_NOTE = "coordinator:edit-note";
+const COORDINATOR_REMOVE_NOTE = "coordinator:remove-note";
 const GONE = "Pull request no longer in your inbox";
 /** The sidebar's workspaces (plan M8). */
 const WORKSPACES_LIST = "workspaces:list";
@@ -89,6 +95,7 @@ const HISTORY_DECISIONS = "history:decisions";
 const HISTORY_SEARCH = "history:search";
 const HISTORY_REOPEN = "history:reopen";
 const HISTORY_CONTINUE = "history:continue";
+const HISTORY_BRING_BACK = "history:bring-back";
 const HISTORY_PREVIEW = "history:preview";
 const HISTORY_ARCHIVED = "history:archived";
 const HISTORY_ARCHIVE = "history:archive";
@@ -226,9 +233,11 @@ export interface MainSessionsDeps<
   fromPanel: (e: HandleEvent) => boolean;
   makeChannel: () => { port1: Port; port2: Port };
   sessions: Sessions;
-  coordinators: Pick<Coordinators, "of" | "start" | "takeBack" | "rules" | "addRule" | "removeRule">;
+  coordinators: Pick<Coordinators, "of" | "start" | "takeBack" | "rules" | "addRule" | "removeRule"> &
+    Pick<Coordinators, "notes" | "addNote" | "editNote" | "removeNote">;
   words: Pick<Words, "decided">;
   landings: Pick<Landings, "of" | "move">;
+  worktrees: Pick<Worktrees, "remove" | "bringBack" | "removedOf">;
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "resize" | "even">;
   knownFolders: Pick<KnownFolders, "check" | "hand">;
@@ -327,6 +336,7 @@ export function serveSessions<
     coordinators,
     words,
     landings,
+    worktrees,
     first,
     workspaceStore,
     knownFolders,
@@ -401,11 +411,18 @@ export function serveSessions<
   const pastSessions = async (): Promise<PastSession[]> => {
     const past = await readHistory();
     const { counts } = readSurfaces();
-    return past.map((s) => {
-      const c = counts.get(s.sessionId);
-      const repository = repositoryOf(s.cwd);
-      return { ...s, ...reviewed(s), screens: c?.screens ?? 0, decisions: c?.decisions ?? 0, repository };
-    });
+    return Promise.all(
+      past.map(async (s) => {
+        const c = counts.get(s.sessionId);
+        const removed = await worktrees.removedOf(s.cwd).catch((err: unknown) => {
+          // One bad file in the profile can't take the whole list with it; Reopen says it too.
+          log.warn(`couldn't tell the repository of ${s.cwd}: ${err instanceof Error ? err.message : String(err)}`);
+          return null;
+        });
+        const repository = removed ?? repositoryOf(s.cwd);
+        return { ...s, ...reviewed(s), screens: c?.screens ?? 0, decisions: c?.decisions ?? 0, repository };
+      }),
+    );
   };
 
   const pastSession = async (id: unknown): Promise<StoredSession> => {
@@ -414,6 +431,8 @@ export function serveSessions<
     if (!stored) throw new Error("That session is no longer in Claude Code's history");
     return stored;
   };
+
+  const openFolders = () => sessions.list().map((s) => s.cwd);
 
   // --- Sessions & session port ---
   ipcMain.on(SESSION_CONNECT, (e, id: unknown) => {
@@ -443,6 +462,8 @@ export function serveSessions<
   handle(SESSION_START, async (arg) => {
     const { cwd, mode, model, item = null, coordinate = false } = recordOf(arg);
     if (typeof coordinate !== "boolean") throw new Error("A start takes whether it goes to a coordinator");
+    // A past session's, whose worktree went when that was archived.
+    if (typeof cwd === "string") await worktrees.bringBack(cwd);
     const folder = knownFolders.check(cwd, home);
     const from = item === null ? null : sessionItemOf(item);
     // The coordinator runs in the repository's own folder, which doesn't say whose branch was asked from.
@@ -511,6 +532,22 @@ export function serveSessions<
     if (typeof rule !== "string") throw new Error("A rule's id must be a string");
     coordinators.removeRule(idOf(id), rule);
   });
+  handle(COORDINATOR_NOTES, (id) => coordinators.notes(idOf(id)));
+  handle(COORDINATOR_ADD_NOTE, (arg) => {
+    const { id, subject, text } = recordOf(arg);
+    if (typeof subject !== "string" || typeof text !== "string") throw new Error("A note must be a string");
+    coordinators.addNote(idOf(id), subject, text);
+  });
+  handle(COORDINATOR_EDIT_NOTE, (arg) => {
+    const { id, note, text } = recordOf(arg);
+    if (typeof note !== "string" || typeof text !== "string") throw new Error("A note must be a string");
+    return coordinators.editNote(idOf(id), note, text);
+  });
+  handle(COORDINATOR_REMOVE_NOTE, (arg) => {
+    const { id, note } = recordOf(arg);
+    if (typeof note !== "string") throw new Error("A note's id must be a string");
+    coordinators.removeNote(idOf(id), note);
+  });
   handle(COORDINATOR_LANDING, (id) => landings.of(idOf(id)));
   handle(COORDINATOR_MOVE, (arg) => {
     const { id, session, by } = recordOf(arg);
@@ -530,10 +567,12 @@ export function serveSessions<
     return coordinator ? { ...read, coordinator: basename(coordinator.cwd) } : read;
   });
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
-  handle(SESSION_ARCHIVE, async (id) => {
+  handle(SESSION_ARCHIVE, async (id, goesOn) => {
     const sessionId = idOf(id);
     await flushNeedsYou(sessionId);
+    const cwd = sessions.list().find((s) => s.id === sessionId)?.cwd;
     await sessions.archive(sessionId);
+    return cwd === undefined || goesOn === true ? null : worktrees.remove(cwd, openFolders);
   });
 
   // --- Workspaces ---
@@ -618,21 +657,30 @@ export function serveSessions<
     if (typeof id !== "string") throw new Error("A past session's id must be a string");
     return previewPast(id);
   });
+  /** The folder a past session goes on in, with its worktree put back if archiving it removed that. */
+  const folderAgain = async (cwd: string) => {
+    await worktrees.bringBack(cwd);
+    return projectFolder(cwd, home);
+  };
   handle(HISTORY_REOPEN, async (id) => {
     const past = await pastSession(id);
     const review = reviewedIn(past.cwd);
     if (review) return reopenReview(review.key, past.sessionId);
-    return sessions.reopen(projectFolder(past.cwd, home), past.sessionId);
+    return sessions.reopen(await folderAgain(past.cwd), past.sessionId);
   });
   handle(HISTORY_CONTINUE, async (id) => {
     const past = await pastSession(id);
     if (reviewedIn(past.cwd)) throw new Error("A pull request has one review session. Reopen goes on with it.");
-    return sessions.continueFrom(projectFolder(past.cwd, home), past.sessionId);
+    return sessions.continueFrom(await folderAgain(past.cwd), past.sessionId);
   });
 
-  handle(SURFACE_SAVE_TEMPLATE, (cwd, dsl) => {
+  handle(HISTORY_BRING_BACK, async (id) => worktrees.bringBack((await pastSession(id)).cwd));
+
+  handle(SURFACE_SAVE_TEMPLATE, async (cwd, dsl) => {
     if (typeof dsl !== "string") throw new Error("A surface's source must be a string");
-    return saveTemplate(knownFolders.check(cwd, home), dsl);
+    // With the worktree gone, its repository is where a new session finds the template.
+    const repository = typeof cwd === "string" ? await worktrees.removedOf(cwd) : null;
+    return saveTemplate(repository ?? knownFolders.check(cwd, home), dsl);
   });
 
   // --- Review ---
@@ -690,7 +738,16 @@ export function serveSessions<
   handle(HANDOFF_SAVE, (file, outline) => plans.saveHandoff(file, outline));
   handle(HANDOFF_START, (file, mode, model) => plans.startHandoff(file, mode, model));
   handle(HANDOFF_READ, (file) => plans.readHandoff(file));
-  handle(HANDOFF_ASK, (from, question) => plans.askPhase(from, question));
+  handle(HANDOFF_ASK, async (from, question) => {
+    // It is asked in the folder it ran in, which no session keeps after that.
+    const past = typeof from === "string" && SESSION_ID.test(from) ? await findPast(from) : null;
+    const back = past !== null && (await worktrees.bringBack(past.cwd));
+    try {
+      return await plans.askPhase(from, question);
+    } finally {
+      if (back) void worktrees.remove(past.cwd, openFolders);
+    }
+  });
 
   return {
     /** The sessions you worked in at `since` or later, newest first, without those on a teammate's pull request. */
