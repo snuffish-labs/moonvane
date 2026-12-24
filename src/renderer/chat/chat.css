@@ -57,13 +57,6 @@
   color: var(--fg-2);
   font: 400 var(--text-sm) / var(--leading-base) var(--font-mono);
 }
-/* The Plan pane's note, kept above the more specific .kd-md pre code so Biome's specificity order holds.
-   Plain mono, as the board writes the file: not the chat's code chip vc styles every <code> as. */
-.kd-plan-pane-note code {
-  padding: 0;
-  background: none;
-  font-family: var(--font-mono);
-}
 .kd-md pre code {
   padding: 0;
   background: none;
@@ -574,25 +567,69 @@
   height: var(--space-12);
   padding: 0 var(--space-4);
   border-bottom: var(--rule) solid var(--line);
+  container: kd-plan-strip / inline-size;
 }
-.kd-plan-file {
+/* Where the session is in its plan (board I-Plan): one button, on --surface-high while the pane it shows is there. */
+.kd-plan-where {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
-  gap: var(--space-1);
-  padding: 0;
+  gap: var(--space-2);
+  min-width: 0;
+  height: var(--space-8);
+  /* Its icon stands on the strip's edge, as the chat's words under it do. */
+  margin-left: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-1);
   background: none;
   color: var(--fg-2);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-ui);
   cursor: pointer;
 }
-.kd-plan-file:hover {
-  color: var(--fg);
+.kd-plan-where:hover,
+.kd-plan-where[aria-pressed="true"] {
+  background: var(--surface-high);
 }
-.kd-plan-file:focus-visible {
+.kd-plan-where:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
+}
+.kd-plan-name,
+.kd-plan-at {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-plan-name {
+  color: var(--fg);
+  font-weight: 600;
+}
+.kd-plan-rings {
+  display: flex;
+  flex: none;
+  gap: var(--space-half);
+}
+/* All of them or none: some of them would leave this session's phase out. */
+@container kd-plan-strip (max-width: 799px) {
+  .kd-plan-rings {
+    display: none;
+  }
+}
+.kd-plan-ring {
+  display: flex;
+  flex: none;
+  padding: var(--space-half);
+  border: var(--rule) solid transparent;
+  border-radius: var(--radius-full);
+}
+.kd-plan-ring[data-current] {
+  background: var(--pick-surface);
+  border-color: var(--pick);
+}
+.kd-plan-gap {
+  flex: 1;
 }
 .kd-plan-icon {
   flex: none;
@@ -600,60 +637,19 @@
   stroke: currentColor;
   stroke-width: var(--stroke-2);
 }
-.kd-plan-caps {
-  color: var(--fg-3);
-  font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-}
-.kd-plan-path {
-  font: var(--text-sm) / var(--leading-sm) var(--font-mono);
-}
 .kd-plan-error {
+  /* Cut before where the session is, which stays as last read, but never out of sight. */
+  flex: 0 999 auto;
+  min-width: 20ch;
   overflow: hidden;
   color: var(--error);
   font-size: var(--text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.kd-plan-phases {
-  display: flex;
-  flex: 1;
-  gap: var(--space-2);
-  min-width: 0;
-  margin: 0;
-  /* Room for the current phase's outline, which overflow would clip. */
-  padding: var(--space-half);
-  overflow: hidden;
-  list-style: none;
-}
-.kd-plan-phase {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-1);
-  height: var(--space-6);
-  padding: 0 var(--space-2);
-  border: var(--rule) solid var(--line);
-  border-radius: var(--radius-full);
-  color: var(--fg-2);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.kd-plan-phase[data-done] {
-  border-color: var(--done-surface);
-  background: var(--done-surface);
-  color: var(--done);
-}
-.kd-plan-phase[aria-current="step"] {
-  outline: var(--rule) solid var(--pick);
-  outline-offset: var(--rule);
-}
-.kd-plan-phase-number {
-  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
-}
 .kd-context {
   display: grid;
+  flex: none;
   grid-template-columns: 1fr auto;
   gap: var(--space-1) var(--space-2);
   width: var(--context-meter);
@@ -749,11 +745,11 @@
   padding: var(--space-4);
   overflow-y: auto;
 }
-.kd-plan-pane-note {
+.kd-plan-pane-file {
   margin: 0 0 var(--space-3);
   color: var(--fg-2);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+  font: var(--text-xs) / var(--leading-xs) var(--font-mono);
+  overflow-wrap: anywhere;
 }
 .kd-plan-rows {
   margin: 0;
@@ -780,8 +776,11 @@
 .kd-plan-row[aria-current="step"] {
   background: var(--pick-surface);
 }
+/* Sized here too: ui-sdk's web.css makes a menu's own icons 16px, on the rows that have a menu. */
 .kd-plan-menu > .kd-ring {
   flex: none;
+  width: var(--ring-md);
+  height: var(--ring-md);
   margin-top: var(--space-half);
 }
 .kd-plan-row-text {
@@ -799,21 +798,20 @@
   font-family: var(--font-mono);
 }
 .kd-plan-row-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
   color: var(--fg-2);
   font: var(--text-xs) / var(--leading-xs) var(--font-mono);
 }
-.kd-plan-row-note {
-  color: var(--fg-2);
-  font-size: var(--text-sm);
-}
 /* A link in the row's words, not a button's box: the board draws it as accent text. */
 .kd-plan-row-handoff {
-  align-self: flex-start;
   padding: 0;
   border: none;
   background: none;
   color: var(--accent);
-  font: 600 var(--text-sm) / var(--leading-sm) var(--font-ui);
+  font: 600 var(--text-xs) / var(--leading-xs) var(--font-ui);
   cursor: pointer;
 }
 .kd-plan-row-handoff:hover {

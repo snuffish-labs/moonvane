@@ -50,8 +50,11 @@ function Links({ layout, sideways }: { layout: FlowLayout; sideways: boolean }) 
   );
 }
 
+/** A diagram with `bind` has boxes to press: one picks itself, and pressed again it lets go. */
+type DiagramPick = { picked: string | undefined; onPick: (id: string) => void };
+
 /** The drawing, turned to run down where it doesn't fit sideways, and its links in words. */
-function Drawing({ chart, label }: { chart: Flowchart; label: string }) {
+function Drawing({ chart, label, pick }: { chart: Flowchart; label: string; pick: DiagramPick | undefined }) {
   const scroll = useRef<HTMLElement>(null);
   const [room, setRoom] = useState(0);
   // Measured before the first paint, so a diagram that turns is never seen sideways first.
@@ -72,16 +75,30 @@ function Drawing({ chart, label }: { chart: Flowchart; label: string }) {
       <section ref={scroll} className="kd-surf-flow-scroll" aria-label={`${label}, drawing`} tabIndex={0}>
         <div className="kd-surf-flow-canvas" style={{ width: layout.width, height: layout.height }}>
           <Links layout={layout} sideways={sideways} />
-          {layout.nodes.map((n) => (
-            <div
-              key={n.id}
-              className="kd-surf-flow-node"
-              data-shape={n.shape}
-              style={{ left: n.x, top: n.y, width: n.width, height: n.height }}
-            >
-              <span>{n.label}</span>
-            </div>
-          ))}
+          {layout.nodes.map((n) => {
+            const style = { left: n.x, top: n.y, width: n.width, height: n.height };
+            if (!pick) {
+              return (
+                <div key={n.id} className="kd-surf-flow-node" data-shape={n.shape} style={style}>
+                  <span>{n.label}</span>
+                </div>
+              );
+            }
+            const picked = pick.picked === n.id;
+            return (
+              <button
+                key={n.id}
+                type="button"
+                className="kd-surf-flow-node"
+                data-shape={n.shape}
+                aria-pressed={picked}
+                style={style}
+                onClick={() => pick.onPick(picked ? "" : n.id)}
+              >
+                <span>{n.label}</span>
+              </button>
+            );
+          })}
           {layout.edges.map((edge) =>
             edge.label ? (
               <span
@@ -115,12 +132,14 @@ export function DiagramNode({
   attrs,
   streaming,
   pin,
+  pick,
 }: {
   node: DslNode;
   scope: EvalScope;
   attrs: Record<string, string | undefined>;
   streaming: boolean;
   pin: ReactNode;
+  pick: DiagramPick | undefined;
 }) {
   const label = strOf(node.props.label, scope);
   const written = bodyOf(node, scope);
@@ -145,7 +164,7 @@ export function DiagramNode({
         {label && <span className="kd-surf-flow-title">{label}</span>}
         {pin}
       </figcaption>
-      <Drawing chart={drawn.chart} label={label ?? "Diagram"} />
+      <Drawing chart={drawn.chart} label={label ?? "Diagram"} pick={pick} />
     </figure>
   );
 }

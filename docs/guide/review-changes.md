@@ -34,15 +34,28 @@ flowchart LR
 | Branch vs main | The branch left `main` (or `origin/HEAD`, or `master`) |
 | Not committed | Your last commit; an empty session's **Review** opens this one |
 
+The first four leave out what came in from `main` in the meantime, such as by a pull or a merge, and keep the
+session's own work once its pull request is merged and pulled back. They show what changed in the folder, so
+sessions that share a folder show each other's changes, and yours
+([decision 0076](../decisions/0076-review-leaves-out-main.md)).
+
 Untracked files count, and your own staging is left alone ([decision 0009](../decisions/0009-diff-snapshots.md)).
 
 ## Read the files
 
-1. Go through the file list. Click a file to go to its diff. The list counts how many you have viewed. Generated files,
-   such as migrations and lock files, wait folded in the **Generated** group at its end and don't count
+1. Go through the file list. Its files stand in their folders, and the diffs come in the same order. Click a file to go
+   to its diff, or a folder to fold it. The file you are reading is marked in the list, which scrolls along with you.
+   The list counts how many you have viewed. Generated files, such as migrations
+   and lock files, wait folded in the **Generated** row at its end and don't count
    ([decision 0037](../decisions/0037-generated-files.md)).
+   To find a file, press ⌘P and type a part of its name, the first letters of its words (`uhp` finds
+   `UpdateHarvestParameters`) or a part of its folder. The letters found are underlined, and the box says how many files
+   match. ↵ goes to the first one, ↓ into the list, and Esc clears the box.
    Drag the list's edge to make it wider or narrower; a double-click puts it back.
-2. Press V, or tick **Viewed** in a file's header, to mark the file viewed. It folds to its header. The header stays
+2. Press V, tick **Viewed** in a file's header or press the ring before its name in the list to mark the file viewed. It
+   folds to its header, and the ring is ticked. The ring is an orange dot when Claude changes the file after that. In
+   the list, a speech bubble counts your drafts on the file, and **A**, **D** or **R** at the end says it is new, deleted
+   or renamed. The header stays
    at the top of the diffs while you read the file, so its path is always in sight; press its name to go back to the
    file's top. Under it, a line names the class and method you are in; press one to go to where it starts.
 3. Switch between **Unified** and **Split** to read the diff one way or side by side. Long lines wrap at the pane's

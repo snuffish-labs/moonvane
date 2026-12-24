@@ -459,6 +459,7 @@ export class SessionViews {
           <ChatColumn
             {...props}
             onReview={() => review("turn")}
+            onReviewPlan={() => review("branch")}
             empty={empty}
             placeholder={view.snap.info.coordinator && "Write to the coordinator"}
             handoff={view.snap.info.handoff}
