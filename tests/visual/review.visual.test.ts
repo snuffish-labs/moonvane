@@ -695,7 +695,8 @@ describe.each([
     await page.waitForTimeout(300);
     expect(await inSight()).toBe(true);
     expect(await scrolled()).toBe(before);
-    expect(await focused()).toBe("Definition of step30");
+    expect(await focused()).toBe("Lines of src/steps/long.ts");
+    expect(await cursorPlace(page)).toBe("Ln 9000, Col 1");
     await page.screenshot({ path: resolve(shots, `review-peek-whole-${mode}.png`) });
     await page.keyboard.press("Escape");
     await peek.waitFor({ state: "detached" });
