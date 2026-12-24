@@ -28,8 +28,9 @@ The coordinator proposes sessions, each with a name, a brief, the paths it owns 
 ![A coordinator's proposal: three sessions with their briefs, paths and branches, over a card that asks Start 3 sessions? with Edit a brief and Start 3 sessions](images/coordinator-proposal-latte.png#gh-light-mode-only)
 
 1. Read the briefs. To change them, press **Edit a brief** (E), and **Done editing** (Esc) when you are done.
-2. Commit what the sessions should have. Each gets a worktree of its own on a new branch, from the commit your folder is
-   on, so work you haven't committed isn't in it. MoonVane doesn't fetch first.
+2. Commit what the sessions should have in the folder the card names. Each gets a worktree of its own on a new branch,
+   from the commit that folder is on. Work you haven't committed there isn't in it, nor is what you committed on another
+   branch in a worktree. MoonVane doesn't fetch first.
 3. Press **Start 3 sessions** (⌘↵), here or in Needs you.
 
 To turn a proposal down, press Esc to stop the coordinator, or write what you want instead. When something is in the
@@ -175,6 +176,7 @@ Archive a session (⌘⌫) once you don't need it. MoonVane removes its worktree
 when something in it would be lost, and the status bar says what. Reopening the session from History brings a removed
 one back.
 
-Archive the coordinator to end it. Its sessions go on as ordinary ones, and those still in the queue are dropped. The
-repository's rules and notes stay for the next coordinator. Start that one with **Coordinate**: a coordinator you reopen
-from History comes back as an ordinary session.
+Archive the coordinator to end it, but push from Landing first, since that page goes with it. Its sessions go on as
+ordinary ones: from their next start they push as their mode says, and a card no longer comes first whatever the mode.
+Those still in the queue are dropped. The repository's rules and notes stay for the next coordinator. Start that one
+with **Coordinate**: a coordinator you reopen from History comes back as an ordinary session.
