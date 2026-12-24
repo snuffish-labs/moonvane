@@ -1698,6 +1698,27 @@ on it is one lane, in order.
 
 - **CL10.** Picture cloud sessions in the guide ([#1559](https://github.com/snuffish-labs/moonvane/issues/1559)).
 
+## CA · Cloud sessions on Azure DevOps
+
+Run in cloud for a repository on Azure DevOps, with a token in the claude.ai environment
+([decision 1639](../decisions/1639-a-cloud-session-on-azure-devops-reports-in-its-commits.md)). Asked for by Snuffish on
+2026-12-24; tracking issue [#1629](https://github.com/snuffish-labs/moonvane/issues/1629). One lane, in order.
+
+- ✓ **CA1.** Run in cloud starts for a folder on Azure DevOps, board `CL-azure`
+  ([#1631](https://github.com/snuffish-labs/moonvane/issues/1631)).
+
+- ✓ **CA2.** The row reads Asks you and Done from the branch's commits, board `CL-azure-done`
+  ([#1632](https://github.com/snuffish-labs/moonvane/issues/1632)).
+
+- **CA3.** Follow the session's pull request on Azure DevOps
+  ([#1633](https://github.com/snuffish-labs/moonvane/issues/1633)).
+
+- **CA4.** Open the pull request of a session's branch from MoonVane
+  ([#1634](https://github.com/snuffish-labs/moonvane/issues/1634)).
+
+- **CA5.** What the cloud environment needs, and the guide
+  ([#1635](https://github.com/snuffish-labs/moonvane/issues/1635)).
+
 ## WT · Sessions in their own worktree
 
 Several sessions in one repository without sharing files and a branch: New worktree on New session, a setting per
