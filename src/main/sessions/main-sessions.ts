@@ -426,6 +426,8 @@ export function serveSessions<
     return stored;
   };
 
+  const openFolders = () => sessions.list().map((s) => s.cwd);
+
   // --- Sessions & session port ---
   ipcMain.on(SESSION_CONNECT, (e, id: unknown) => {
     const target = id === undefined ? first : typeof id === "string" ? id : null;
@@ -451,15 +453,12 @@ export function serveSessions<
     return sessions.list();
   });
 
-  /** The folder `cwd` the page sent, checked, with its worktree put back if archiving a session removed that. */
-  const knownFolder = async (cwd: unknown): Promise<string> => {
-    if (typeof cwd === "string") await worktrees.bringBack(cwd);
-    return knownFolders.check(cwd, home);
-  };
   handle(SESSION_START, async (arg) => {
     const { cwd, mode, model, item = null, coordinate = false } = recordOf(arg);
     if (typeof coordinate !== "boolean") throw new Error("A start takes whether it goes to a coordinator");
-    const folder = await knownFolder(cwd);
+    // A past session's, whose worktree went when that was archived.
+    if (typeof cwd === "string") await worktrees.bringBack(cwd);
+    const folder = knownFolders.check(cwd, home);
     const from = item === null ? null : sessionItemOf(item);
     // The coordinator runs in the repository's own folder, which doesn't say whose branch was asked from.
     if (coordinate && isTeammates(folder))
@@ -559,10 +558,9 @@ export function serveSessions<
   handle(SESSION_ARCHIVE, async (id, goesOn) => {
     const sessionId = idOf(id);
     await flushNeedsYou(sessionId);
-    const folders = () => sessions.list().map((s) => s.cwd);
     const cwd = sessions.list().find((s) => s.id === sessionId)?.cwd;
     await sessions.archive(sessionId);
-    return cwd === undefined || goesOn === true ? null : worktrees.remove(cwd, folders);
+    return cwd === undefined || goesOn === true ? null : worktrees.remove(cwd, openFolders);
   });
 
   // --- Workspaces ---
@@ -668,7 +666,9 @@ export function serveSessions<
 
   handle(SURFACE_SAVE_TEMPLATE, async (cwd, dsl) => {
     if (typeof dsl !== "string") throw new Error("A surface's source must be a string");
-    return saveTemplate(await knownFolder(cwd), dsl);
+    // With the worktree gone, its repository is where a new session finds the template.
+    const repository = typeof cwd === "string" ? await worktrees.removedOf(cwd) : null;
+    return saveTemplate(repository ?? knownFolders.check(cwd, home), dsl);
   });
 
   // --- Review ---
@@ -727,10 +727,14 @@ export function serveSessions<
   handle(HANDOFF_START, (file, mode, model) => plans.startHandoff(file, mode, model));
   handle(HANDOFF_READ, (file) => plans.readHandoff(file));
   handle(HANDOFF_ASK, async (from, question) => {
-    // It is asked in the folder it ran in.
+    // It is asked in the folder it ran in, which no session keeps after that.
     const past = typeof from === "string" && SESSION_ID.test(from) ? await findPast(from) : null;
-    if (past) await worktrees.bringBack(past.cwd);
-    return plans.askPhase(from, question);
+    const back = past !== null && (await worktrees.bringBack(past.cwd));
+    try {
+      return await plans.askPhase(from, question);
+    } finally {
+      if (back) void worktrees.remove(past.cwd, openFolders);
+    }
   });
 
   return {

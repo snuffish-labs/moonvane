@@ -47,7 +47,7 @@ export async function keptBy(dir: string, repository: string): Promise<{ branch:
   const [first, ...others] = await onlyHere(dir, repository);
   if (first === undefined) return { branch: branch.name };
   const more = others.length > 0 ? ` and ${others.length} more` : "";
-  return { stays: `only it has ${first}${more}, which git ignores` };
+  return { stays: `git ignores ${first}${more}, which would be lost` };
 }
 
 /**
@@ -78,11 +78,16 @@ async function onlyHere(dir: string, repository: string): Promise<string[]> {
     .map((entry) => entry.slice(3))
     .filter((path) => {
       if (MADE_AGAIN.test(path)) return false;
-      if (path.endsWith("/")) return true;
+      if (path.endsWith("/")) return holdsFiles(join(dir, path));
       // A link holds nothing itself.
       return lstatSync(join(dir, path)).isFile() && !sameFile(join(dir, path), join(repository, path));
     });
 }
+
+const holdsFiles = (folder: string): boolean =>
+  readdirSync(folder, { withFileTypes: true }).some(
+    (entry) => !entry.isDirectory() || holdsFiles(join(folder, entry.name)),
+  );
 
 function sameFile(a: string, b: string): boolean {
   const other = statSync(b, { throwIfNoEntry: false });

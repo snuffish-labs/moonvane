@@ -31,8 +31,9 @@ session, which goes on in the folder it had.
 - **Reopen, Continue in a new session and Back to CLI in History bring it back**, at the same place on the same branch,
   as that branch is by then. The alternative was to only say that the folder is gone, but Claude Code finds a
   conversation by its folder, so the conversation could then only be read. A file beside the worktrees says which
-  repository and branch it was. When the branch is gone or checked out somewhere else, History says so. So does a new
-  session, a saved template or a question to a phase that starts from there.
+  repository and branch it was. When the branch is gone or checked out somewhere else, History says so. A new
+  session from a decision or a screen brings it back too. So does a question to a phase, after which it goes again. A
+  template is saved in the repository's own folder then.
 - **Its folder is never given to another session**, also once the branch is gone. An old conversation would go on in
   somebody else's files.
 - **A removal or a checkout that stopped halfway is put right** on the way back: what is left in the folder is moved
@@ -46,6 +47,7 @@ session, which goes on in the folder it had.
 ## Consequences
 
 - Something of yours in a folder with a name on the list, such as `build`, goes without a word.
+- One that came back for Back to CLI stays until you reopen the session and archive it again.
 - A session that wrote a handoff keeps its worktree, since git ignores handoffs.
 - A coordinator can't use a branch name again after you deleted that branch, unless you also delete the
   `.<branch>.json` file beside the worktrees.

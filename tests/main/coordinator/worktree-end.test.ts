@@ -116,11 +116,11 @@ describe("removing an archived session's worktree", () => {
     writeFileSync(join(tree, ".env"), "PORT=3000\n");
     writeFileSync(join(web, ".env"), "PORT=8080\n");
     expect(await archive()).toEqual({
-      stays: "only it has .env, which git ignores",
+      stays: "git ignores .env, which would be lost",
     });
     writeFileSync(join(tree, ".env.test"), "PORT=3001\n");
     expect(await archive()).toEqual({
-      stays: "only it has .env and 1 more, which git ignores",
+      stays: "git ignores .env and 1 more, which would be lost",
     });
     rmSync(join(tree, ".env.test"));
     writeFileSync(join(web, ".env"), "PORT=3000\n");
@@ -128,11 +128,13 @@ describe("removing an archived session's worktree", () => {
   });
 
   it("leaves one with an ignored folder no tool makes again, as the handoffs MoonVane writes there", async () => {
-    writeFileSync(join(web, ".git", "info", "exclude"), "/docs/handoffs/\n");
+    writeFileSync(join(web, ".git", "info", "exclude"), "/docs/handoffs/\n/tmp/\n");
+    // An empty one has nothing to lose.
+    mkdirSync(join(tree, "tmp", "cache"), { recursive: true });
     mkdirSync(join(tree, "docs", "handoffs", "dates"), { recursive: true });
     writeFileSync(join(tree, "docs", "handoffs", "dates", "1-to-2.md"), "# Handoff");
     expect(await archive()).toEqual({
-      stays: "only it has docs/handoffs/, which git ignores",
+      stays: "git ignores docs/handoffs/, which would be lost",
     });
   });
 
@@ -285,6 +287,9 @@ describe("bringing a worktree back", () => {
     vi.unstubAllEnvs();
     const left = readdirSync(dirname(tree)).find((name) => name.includes(".left-")) ?? "";
     expect(readFileSync(join(dirname(tree), left, "dist", "app.js"), "utf8")).toBe("built");
+    // The branch is free again, as git no longer lists the folder.
+    git(web, "checkout", "-q", BRANCH);
+    git(web, "checkout", "-q", "main");
     await worktrees.bringBack(tree);
     expect(git(tree, "status", "--porcelain")).toBe("");
     expect(existsSync(join(tree, "dates.ts"))).toBe(true);
@@ -294,7 +299,11 @@ describe("bringing a worktree back", () => {
     await archive();
     mkdirSync(tree);
     writeFileSync(join(tree, "half.ts"), "");
-    await worktrees.bringBack(tree);
+    git(web, "checkout", "-q", BRANCH);
+    await expect(worktrees.bringBack(tree)).rejects.toThrow(/What was left in its folder is in .*\.left-\d+\.$/);
+    git(web, "checkout", "-q", "main");
+    expect(await worktrees.bringBack(tree)).toBe(true);
+    expect(await worktrees.bringBack(tree)).toBe(false);
     expect(git(tree, "status", "--porcelain")).toBe("");
     expect(git(tree, "branch", "--show-current")).toBe(BRANCH);
   });

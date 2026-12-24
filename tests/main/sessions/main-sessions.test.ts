@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { InboxPull } from "@moonvane/azure-devops/protocol";
@@ -131,7 +131,7 @@ function createHarness(
       callOrder.push(`remove:${cwd}:${open().length}`);
       return { branch: "lanes/4211" };
     }),
-    bringBack: vi.fn(async (_cwd: string) => undefined),
+    bringBack: vi.fn(async (_cwd: string) => false),
     removedOf: vi.fn(async (_cwd: string): Promise<string | null> => null),
   };
   const workspaceStore = {
@@ -748,23 +748,33 @@ describe("serveSessions History channels", () => {
     expect(h.sessions[method]).toHaveBeenCalledWith(h.repoB, PAST);
   });
 
-  it("puts a past session's worktree back for a new session, a template or a question in it", async () => {
+  it("puts a past session's worktree back for a new session or a question in it, and a template in its repository", async () => {
     const h = createHarness();
     await h.invoke("history:list");
     const away = () => {
       rmSync(h.repoB, { recursive: true, force: true });
       h.worktrees.bringBack.mockClear();
-      h.worktrees.bringBack.mockImplementationOnce(async (cwd) => void mkdirSync(cwd));
+      h.worktrees.bringBack.mockImplementationOnce(async (cwd) => {
+        mkdirSync(cwd);
+        return true;
+      });
     };
     away();
     await h.invoke("session:start", { cwd: h.repoB });
     expect(h.sessions.start).toHaveBeenCalledOnce();
+    expect(h.worktrees.remove).not.toHaveBeenCalled();
     away();
-    await h.invoke("surface:save-template", h.repoB, 'surface "s" title="Cache" { text "Hi" }');
-    away();
-    await h.invoke("handoff:ask", PAST, "Why?");
+    // Once it is answered nobody is in there.
+    h.plans.askPhase.mockRejectedValueOnce(new Error("no answer"));
+    await expect(h.invoke("handoff:ask", PAST, "Why?")).rejects.toThrow("no answer");
+    expect(h.worktrees.remove).toHaveBeenCalledExactlyOnceWith(h.repoB, expect.any(Function));
     expect(h.worktrees.bringBack).toHaveBeenCalledExactlyOnceWith(h.repoB);
     expect(h.plans.askPhase).toHaveBeenCalledWith(PAST, "Why?");
+    await h.invoke("handoff:ask", PAST, "Why?");
+    expect(h.worktrees.remove).toHaveBeenCalledOnce();
+    h.worktrees.removedOf.mockResolvedValueOnce(h.repoA);
+    const saved = await h.invoke("surface:save-template", h.repoB, 'surface "s" title="Cache" { text "Hi" }');
+    expect(existsSync(join(h.repoA, String(saved)))).toBe(true);
   });
 
   it("lists a session whose worktree is gone under its repository, and the rest when one can't be told", async () => {
@@ -785,7 +795,10 @@ describe("serveSessions History channels", () => {
     h.worktrees.bringBack.mockRejectedValueOnce(new Error("its branch lanes/4211 is gone since"));
     await expect(h.invoke(channel, PAST)).rejects.toThrow(/its branch lanes\/4211 is gone since/);
     expect(h.sessions[method]).not.toHaveBeenCalled();
-    h.worktrees.bringBack.mockImplementationOnce(async (cwd) => void mkdirSync(cwd));
+    h.worktrees.bringBack.mockImplementationOnce(async (cwd) => {
+      mkdirSync(cwd);
+      return true;
+    });
     await h.invoke(channel, PAST);
     expect(h.sessions[method]).toHaveBeenCalledWith(h.repoB, PAST);
   });

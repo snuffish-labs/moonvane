@@ -79,10 +79,20 @@ export const folderOf = (repository: string) =>
  */
 const noteOf = (dir: string) => join(dirname(dir), `.${basename(dir)}.json`);
 
-/** Moves what is left in `dir` out of the way without deleting any of it, and says where. A move needs no right to the files in it. */
-function setAside(dir: string): string {
-  const aside = join(dirname(dir), `.${basename(dir)}.left-${Date.now()}`);
-  renameSync(dir, aside);
+/**
+ * Moves what a removal or a checkout that stopped halfway left in `dir` out of the way, deleting none of your files, and
+ * takes `dir` off its repository's list. Says where it went; null when nothing was there.
+ */
+async function setAside(dir: string, repository: string): Promise<string | null> {
+  const aside = existsSync(dir) ? join(dirname(dir), `.${basename(dir)}.left-${Date.now()}`) : null;
+  if (aside !== null) {
+    // A move needs no right to the files in it, such as those a container wrote as root.
+    renameSync(dir, aside);
+    // Without its link to the repository, or a git command in there would work on the worktree that takes its place.
+    rmSync(join(aside, ".git"), { force: true });
+  }
+  // When git doesn't list it any more it says so here, and there is nothing to do.
+  await git(repository, ["worktree", "remove", "--force", dir]).catch(() => undefined);
   return aside;
 }
 
@@ -140,11 +150,11 @@ export class Worktrees {
 
   /**
    * Puts the worktree that `cwd` is or was in back, on its branch as that is now. Nothing for one that is there, or that
-   * MoonVane never removed. Rejects with why when it can't come back.
+   * MoonVane never removed. Resolves with whether it did, and rejects with why when it can't come back.
    */
-  async bringBack(cwd: string): Promise<void> {
+  async bringBack(cwd: string): Promise<boolean> {
     const dir = this.#treeAt(cwd);
-    if (dir !== null) await this.#inTurn(() => this.#bringBack(dir));
+    return dir !== null && (await this.#inTurn(() => this.#bringBack(dir)));
   }
 
   /** The repository of the worktree that was removed from `cwd`, for History to list its sessions under; else null. */
@@ -205,8 +215,10 @@ export class Worktrees {
       await git(repository, ["worktree", "remove", dir]);
     } catch (err) {
       if (await this.#isWhole(dir)) rmSync(noteOf(dir));
-      else if (existsSync(dir))
-        throw new Error(`only part of it could be deleted, and the rest is in ${setAside(dir)}: ${errorOf(err)}`);
+      else {
+        const aside = await setAside(dir, repository);
+        if (aside) throw new Error(`only part of it could be deleted, and the rest is in ${aside}: ${errorOf(err)}`);
+      }
       throw err;
     }
     return kept;
@@ -219,26 +231,29 @@ export class Worktrees {
     return files !== "" && deleted === "";
   }
 
-  async #bringBack(dir: string): Promise<void> {
+  async #bringBack(dir: string): Promise<boolean> {
     const removed = await removedFrom(dir);
-    if (!removed) return;
-    if (await this.#isWhole(dir)) return rmSync(noteOf(dir));
+    if (!removed) return false;
+    if (await this.#isWhole(dir)) {
+      rmSync(noteOf(dir));
+      return false;
+    }
     const { repository, branch } = removed;
     if (!existsSync(repository))
       throw new Error(`Its worktree was removed when it was archived, and its repository ${repository} is gone since.`);
     await git(repository, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).catch(() => {
       throw new Error(`Its worktree was removed when it was archived, and its branch ${branch} is gone since.`);
     });
+    const aside = await setAside(dir, repository);
     const undo: (() => Promise<unknown>)[] = [];
     try {
-      if (existsSync(dir)) setAside(dir);
-      // Git still lists one whose removal stopped halfway. When it doesn't, it says so here, and there is nothing to do.
-      await git(repository, ["worktree", "remove", "--force", dir]).catch(() => undefined);
       await checkOut({ folder: repository, branch, dir }, undo, this.#quitting.signal);
     } catch (err) {
       for (const step of undo) await step();
-      throw new Error(`Its worktree was removed when it was archived, and can't come back: ${errorOf(err)}`);
+      const left = aside ? ` What was left in its folder is in ${aside}.` : "";
+      throw new Error(`Its worktree was removed when it was archived, and can't come back: ${errorOf(err)}${left}`);
     }
+    return true;
   }
 }
 
