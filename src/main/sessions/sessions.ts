@@ -222,6 +222,8 @@ export type SessionEvents = {
   exited?(id: string): void;
   /** The list after every change of any session, also when one learns its Claude Code session (see `open`). */
   changed(list: SessionInfo[]): void;
+  /** What a session gets to know right before its brief; null for nothing. */
+  beforeBrief?(id: string): string | null;
   /** A push to a session's pull request couldn't be fetched; the next sync tries again. */
   pushFailed?(info: SessionInfo, err: unknown): void;
   /** A running session's process ended without being asked to. One that ends while starting fails `start` instead. */
@@ -1107,7 +1109,12 @@ export class Sessions {
           // Before the first read begins the conversation: until then there is no push to tell of.
           this.tellPushes();
           this.tellFirstReads();
-          if (entry.brief !== null) this.say(id, entry.brief, { who: "coordinator", label: "brief" });
+          if (entry.brief !== null) {
+            const text = this.events.beforeBrief?.(id) ?? null;
+            const by: SaidBy = { who: "moonvane", label: "notes" };
+            if (text !== null) this.send(id, { type: "context", id: "notes", text, by });
+            this.say(id, entry.brief, { who: "coordinator", label: "brief" });
+          }
           resolve();
         }),
       );

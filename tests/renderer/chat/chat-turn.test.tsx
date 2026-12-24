@@ -335,6 +335,12 @@ describe("nowDoing", () => {
     expect(nowDoing(call("r", REPORT_TOOL, {}))).toBe("Reporting to the coordinator");
   });
 
+  it("says that a coordinator or its session reads the notes", () => {
+    for (const server of ["moonvane-coordinator", "kladler-phase"])
+      expect(nowDoing(call("r", `mcp__${server}__read_notes`, {}))).toBe("Reading the notes");
+    expect(nowDoing(call("r", "mcp__tracker__read_notes", {}))).toBe("Running read_notes");
+  });
+
   const called = (name: string, description: string): ToolCall => ({
     type: "tool-call",
     id: "c",

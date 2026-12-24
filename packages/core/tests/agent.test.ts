@@ -355,6 +355,22 @@ describe("agent.ts turns (AG-UI runs)", () => {
     await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toEqual(["run-a", "run-b", "run-c"]));
   });
 
+  it("goes on with the turn when Claude Code answers for a message appended before it", async () => {
+    // As Claude Code 2.1.357 does: a message that asks for no answer gets an empty result of its own.
+    const forContext = { ...result, result: "", user_message_uuids: ["context"] } as unknown as SDKMessage;
+    const q = scriptedQuery([[init("none"), forContext], textTurn("m1", "one")]);
+    const ev = events();
+    const agent = new Agent(config(), ev, q.fn);
+    await agent.start();
+    agent.append("Notes", "context");
+    agent.send("The brief", "run-brief", [], "brief");
+    await vi.waitFor(() => expect(runIds(ev.chunks, "RUN_FINISHED")).toEqual(["run-brief"]));
+    // The answer is in the brief's own run, not in one after it.
+    expect(ev.chunks.filter((c) => c.type !== "CUSTOM").map((c) => c.type)).toEqual([
+      ...["RUN_STARTED", "TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END", "RUN_FINISHED"],
+    ]);
+  });
+
   it("only a message the user didn't write goes as composed, so no command or @file in it runs or is read", async () => {
     const q = scriptedQuery([[init("none"), ...textTurn("m1", "one")], textTurn("m2", "two")]);
     const ev = events();

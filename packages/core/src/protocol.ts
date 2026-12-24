@@ -136,6 +136,9 @@ export type Report = { done: string; left: string; learned: string };
 /** The tool a coordinator's session reports with. */
 export const REPORT_TOOL = "mcp__kladler-phase__report";
 
+/** The tool a coordinator's session reads the coordinator's notes with. */
+export const READ_NOTES_TOOL = "mcp__kladler-phase__read_notes";
+
 /** The tool Claude says with that the session's work is finished. */
 export const WORK_DONE_TOOL = "mcp__kladler-phase__work_done";
 
@@ -150,7 +153,11 @@ export type CoordinateCall =
   | { tool: "note_word"; quote: string }
   | { tool: "list_words" }
   /** `word` is the id of something the user typed to it (decision 0078); `summary` tells them of the message in a sentence. */
-  | { tool: "message_session"; session: string; text: string; word: string; summary: string };
+  | { tool: "message_session"; session: string; text: string; word: string; summary: string }
+  /** `session` is the one it learned that from. */
+  | { tool: "write_note"; subject: string; line: string; session: string }
+  /** The one call that a session a coordinator started makes too. Without a `subject` it asks which there are. */
+  | { tool: "read_notes"; subject?: string };
 
 /** A question Claude wrote as plain text at the end of a turn: the sentence, and when that turn ended (ms since the epoch). */
 export type ChatQuestion = { question: string; at: number };
@@ -207,8 +214,11 @@ export type MainMsg =
   | UnsayMsg
   | { type: "tab" }
   | { type: "plan" };
-/** What Claude should know before its first turn: it joins the conversation, and Claude isn't asked to answer it. */
-export type ContextMsg = { type: "context"; id: string; text: string };
+/**
+ * What Claude should know before its first turn: it joins the conversation, and Claude isn't asked to answer it. With
+ * `by` the chat and Claude read who wrote it, as with a `SayMsg`.
+ */
+export type ContextMsg = { type: "context"; id: string; text: string; by?: SaidBy };
 /** What MoonVane says to a session in the user's place (decision 0073): it starts a turn, after the one that runs. */
 export type SayMsg = { type: "say"; text: string; by: SaidBy; id?: string };
 /**
@@ -341,6 +351,12 @@ const CALLS: { [T in Tool]: (call: Record<string, unknown>) => Extract<Coordinat
     isText(session) && isText(text) && isText(word) && isText(summary)
       ? { tool: "message_session", session, text, word, summary }
       : null,
+  write_note: ({ subject, line, session }) =>
+    isText(subject) && isText(line) && isText(session) ? { tool: "write_note", subject, line, session } : null,
+  read_notes: ({ subject }) => {
+    if (subject === undefined) return { tool: "read_notes" };
+    return isText(subject) ? { tool: "read_notes", subject } : null;
+  },
 };
 
 const isTool = (tool: unknown): tool is Tool => isText(tool) && Object.hasOwn(CALLS, tool);
@@ -617,8 +633,12 @@ export function startedMsgOf(data: unknown): StartedMsg | null {
 /** What main has a session know, checked where it enters the host; null for anything else. */
 export function contextMsgOf(data: unknown): ContextMsg | null {
   if (typeof data !== "object" || data === null) return null;
-  const { type, id, text } = data as Record<string, unknown>;
-  return type === "context" && typeof id === "string" && typeof text === "string" ? { type, id, text } : null;
+  const { type, id, text, by } = data as Record<string, unknown>;
+  if (type !== "context" || typeof id !== "string" || typeof text !== "string") return null;
+  if (by === undefined) return { type, id, text };
+  // Without who wrote it, it would stand in the chat as the user's.
+  const said = saidByOf(by);
+  return said && { type, id, text, by: said };
 }
 
 function wakeOf(data: unknown): Pick<SaidBy, "wake"> | null {

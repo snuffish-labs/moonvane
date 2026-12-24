@@ -83,6 +83,7 @@ the end of the [design base](../design/README.md#decisions-log) instead. How to 
 | [0076. Review leaves out what came in from main](0076-review-leaves-out-main.md) | Accepted | 2026-12-23 |
 | [0072. A coordinator's sessions work in worktrees in the profile, which inherit their repository's trust](0072-worktrees-for-a-coordinators-sessions.md) | Accepted | 2026-12-23 |
 | [0080. The plan strip says where you are, and the Plan pane lists the phases](0080-the-strip-says-where-the-pane-lists.md) | Accepted | 2026-12-23 |
+| [0083. What a session learned is kept as a note, which orders nothing](0083-what-a-session-learned-is-a-note.md) | Accepted | 2026-12-24 |
 | [0073. MoonVane can say something to a session, and the chat shows who spoke](0073-moonvane-can-say-something-to-a-session.md) | Accepted | 2026-12-23 |
 | [0077. MoonVane wakes a coordinator with facts, and an approval's command isn't one](0077-moonvane-wakes-a-coordinator-with-facts.md) | Accepted | 2026-12-23 |
 | [0078. A coordinator acts without you only under a word of yours](0078-a-coordinator-acts-only-under-your-word.md) | Accepted | 2026-12-23 |

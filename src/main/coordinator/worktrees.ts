@@ -63,7 +63,7 @@ function git(cwd: string, args: string[], signal?: AbortSignal): Promise<string>
 const errorOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** `<repository folder name>-<8 hex of its path's hash>`: two repositories of one name keep their worktrees apart. */
-const folderOf = (repository: string) =>
+export const folderOf = (repository: string) =>
   `${basename(repository)}-${createHash("sha256").update(repository).digest("hex").slice(0, 8)}`;
 
 /** The worktrees MoonVane makes in one folder of the profile, `root`. */

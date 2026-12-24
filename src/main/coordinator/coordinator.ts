@@ -25,6 +25,7 @@ import type { Checked } from "../../shared/test-runs.js";
 import { onDisk, repositoryIn, repositoryOf } from "../sessions/repository.js";
 import { inGit } from "../sessions/session-folder.js";
 import type { SessionInfo, SessionItem, Sessions, StartsWith } from "../sessions/sessions.js";
+import { indexFor, type Notes } from "./notes.js";
 import { doneSince, noLongerStands } from "./take-back.js";
 import type { TookBack, Words } from "./words.js";
 import type { Worktrees } from "./worktrees.js";
@@ -48,6 +49,8 @@ type CoordinatorsDeps = {
   worktrees: Pick<Worktrees, "make">;
   /** What the user typed to each, the words from it, their standing rules and what was sent under either. */
   words: Words;
+  /** What the sessions of each repository learned, as its coordinator noted it. */
+  notes: Notes;
   /** The user took back something a coordinator decided, which it hasn't heard yet. */
   tookBack: (coordinator: string) => void;
   /** What session `id` did since it got a message couldn't be read; the window says so too. */
@@ -453,7 +456,43 @@ export class Coordinators {
     }
   }
 
+  /** What session `id` is told of its repository's notes before its brief; null when a coordinator didn't start it, or there are none. */
+  notesFor(id: string): string | null {
+    const session = this.#sessions()
+      .list()
+      .find((s) => s.id === id);
+    return session?.startedBy === undefined ? null : indexFor(this.#deps.notes.of(repositoryIn(session.cwd)));
+  }
+
+  /**
+   * The notes of session `id`'s own repository, for a coordinator and for a session one started. No call says which
+   * repository, so none reads another's.
+   */
+  #readNotes(id: string, subject: string | undefined): Record<string, unknown> {
+    const session = this.#sessions()
+      .list()
+      .find((s) => s.id === id);
+    if (!session || (!session.coordinator && session.startedBy === undefined))
+      throw new Error("Only a coordinator and the sessions it started read its notes.");
+    const { subjects, unread } = this.#deps.notes.of(repositoryIn(session.cwd));
+    if (subject === undefined)
+      return {
+        subjects: subjects.map(({ name, notes }) => ({ subject: name, notes: notes.length })),
+        ...(unread.length > 0 ? { unread } : {}),
+      };
+    const wanted = subject.trim().toLowerCase();
+    const found = subjects.find((s) => s.name.toLowerCase() === wanted);
+    if (!found) {
+      const names = subjects.map((s) => s.name).join(", ");
+      throw new Error(
+        `There are no notes on “${subject}”. ${names ? `The subjects are: ${names}.` : "There are none yet."}`,
+      );
+    }
+    return { subject: found.name, notes: found.notes.map(({ text, from, at }) => ({ note: text, session: from, at })) };
+  }
+
   async #call(id: string, call: Exclude<CoordinateCall, Call<"start_sessions">>): Promise<Record<string, unknown>> {
+    if (call.tool === "read_notes") return this.#readNotes(id, call.subject);
     const repository = repositoryIn(this.#coordinator(id).cwd);
     const others = this.#sessions()
       .list()
@@ -490,6 +529,11 @@ export class Coordinators {
           })),
           standingRules: words.standing(repository).map(({ id: word, text: rule }) => ({ word, rule })),
         };
+      case "write_note": {
+        const { subject, line: text, session } = call;
+        this.#deps.notes.add(repository, { subject, text, from: this.#deps.nameOf(other(session).id) });
+        return this.#readNotes(id, undefined);
+      }
       case "message_session":
         return this.#message(id, repository, other(call.session), call);
     }

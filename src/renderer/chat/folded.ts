@@ -54,10 +54,12 @@ function wordsOf(message: UIMessage, surface: string | undefined, now: number): 
 }
 
 /** What came of a turn of Claude's, in one line. */
-function outcomeTitle(turn: Turn, reply: string): string {
+function outcomeTitle(turn: Turn & { user: UIMessage }, reply: string): string {
   const end = turn.info?.end;
   if (end === "error") return turn.info?.error === undefined ? "Ended with an error" : endedTitle(turn);
   if (end === "stopped") return stoppedBeforeAnswer(turn) ? "Stopped before an answer" : "You stopped it";
+  // The coordinator's notes, which Claude gets before its brief.
+  if (!turn.info && saidBy(turn.user)?.label === "notes") return "For Claude to know, not to answer";
   return cut(openingText(reply)) || (end === "done" ? "Done" : "No answer");
 }
 

@@ -266,6 +266,8 @@ export class Agent {
   private turns: Turn[] = [];
   /** The ids of steered messages that no result has said Claude Code read. */
   private steered: string[] = [];
+  /** The ids of appended messages that no result has said Claude Code has. */
+  private appended: string[] = [];
   /** How often Claude Code sent its newest request again. */
   private retries = 0;
   /** Turns translate one after another so their chunks never interleave. */
@@ -421,7 +423,16 @@ export class Agent {
     return true;
   }
 
+  /** Whether a result is only for messages that ask for no answer: Claude Code sends them one too, and no turn ends. */
+  private endsNoTurn(msg: SDKMessage): boolean {
+    const read = msg.type === "result" ? (msg.user_message_uuids ?? []) : [];
+    const only = read.length > 0 && read.every((id) => this.appended.includes(id));
+    this.appended = this.appended.filter((id) => !read.includes(id));
+    return only;
+  }
+
   private routeToTurn(msg: SDKMessage): void {
+    if (this.endsNoTurn(msg)) return;
     // A turn the CLI started on its own (a finished background task, a notice a fork carried over),
     // or output after a stray result closed the waiting turn: give it a run, so it shows and counts as busy.
     // A background subagent's output is not a turn: it has no result to end one.
@@ -526,6 +537,7 @@ export class Agent {
   /** Adds a user message to the conversation without starting a turn: Claude reads it with the next prompt. */
   append(text: string, uuid?: string): void {
     if (this.closed) throw new Error("the agent has stopped");
+    if (uuid) this.appended.push(uuid);
     this.queue.push({
       type: "user",
       message: { role: "user", content: text },

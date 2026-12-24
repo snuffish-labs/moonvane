@@ -970,6 +970,21 @@ describe("SessionHub control messages", () => {
     expect(calls.sent).toEqual(["Why?"]);
   });
 
+  it("says who wrote what Claude was given to know, when that isn't the user", () => {
+    const onSaid = vi.fn();
+    const { hub, sent } = setup({ onSaid });
+    const append = vi.fn();
+    const by = { who: "moonvane", label: "notes" } as const;
+    hub.addContext({ append }, "- Reports: 1 line", by);
+    const [text, id] = append.mock.calls[0] ?? [];
+    expect(text).toBe("Message from MoonVane, not from the person you work for:\n\n- Reports: 1 line");
+    // Kept for after a restart, when it would stand as the user's own.
+    expect(onSaid).toHaveBeenCalledExactlyOnceWith(id, by);
+    const snap = sent.findLast((m) => m.type === "agui" && m.chunk.type === EventType.MESSAGES_SNAPSHOT);
+    const { messages } = (snap as unknown as { chunk: { messages: UIMessage[] } }).chunk;
+    expect(messages).toMatchObject([{ id, parts: [{ content: "- Reports: 1 line" }], metadata: { [SAID_FLAG]: by } }]);
+  });
+
   describe("the surfaces a rewind brings back", () => {
     const PLAN = 'surface "plan" wait=false { text "x" }';
     /** A running turn, and the messages sent since with the ids the agent got for them. */
