@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { typing, windowKey } from "../keys.js";
+import { pressed, typing, windowKey } from "../keys.js";
 
 /** A card this new hasn't been read: a click or ⌘↵ on it was meant for the one it took the place of. */
 export const UNREAD_MS = 500;
@@ -7,6 +7,25 @@ export const UNREAD_MS = 500;
 /** Whether a sheet or panel stands over the view, wherever it is drawn. */
 export const sheetOpen = () =>
   [...document.querySelectorAll('[role="dialog"]')].some((d) => d.closest("[hidden]") === null);
+
+/** On these ↵ is theirs: it presses, picks or types. */
+const TAKES_ENTER = "button, a, input, label, summary";
+
+/** A single key, such as R or ↵, anywhere in the window but in a text field or under a sheet, while `on`. */
+export function useSingleKey(on: boolean, key: string, onPress: () => void) {
+  useEffect(() => {
+    if (!on) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!pressed(e, key) || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.defaultPrevented || e.repeat || typing(e.target) || sheetOpen()) return;
+      if (key === "Enter" && e.target instanceof Element && e.target.closest(TAKES_ENTER)) return;
+      e.preventDefault();
+      onPress();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [on, key, onPress]);
+}
 
 /**
  * ⌘↵ gives the open card's main answer from anywhere in the window while `on`. It never answers a card under a sheet,

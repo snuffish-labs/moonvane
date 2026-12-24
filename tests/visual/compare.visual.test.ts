@@ -30,10 +30,12 @@ import {
   briefedSessions,
   COORDINATE_GOAL,
   clockAt,
+  coordinatorStopped,
   endDate,
   proposesSessions,
   sessionAsks,
   sessionReports,
+  sessionStopped,
   toldUnderWord,
 } from "./coordinator-data.js";
 import { brokenLabels } from "./labels.js";
@@ -1344,12 +1346,12 @@ async function askedByDateFilter(p: Page) {
   await p.clock.fastForward("02:00");
 }
 
-/** When the window opened, on the clock of a CO board. */
-function openedAt(board: string): number {
-  if (board === "CO-session-done") return clockAt(14, 0);
-  if (board === "CO-session-asked") return clockAt(12, 35);
-  return board.endsWith("-card") ? clockAt(9, 15) : clockAt(8, 41);
-}
+/** When the window opened on the boards drawn a while after 08:41. */
+const OPENED_AT: Record<string, number> = {
+  ...{ "CO-card": clockAt(9, 15), "CO-needs-card": clockAt(9, 15), "CO-stopped": clockAt(12, 56) },
+  ...{ "CO-session-asked": clockAt(12, 35), "CO-session-done": clockAt(14, 0) },
+  ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
+};
 
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
@@ -1432,6 +1434,48 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     data: briefedSessions(),
   },
   {
+    board: "CO-stopped",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("Stopped · 3 sessions keep running").first().waitFor();
+      await p.clock.fastForward("02:00");
+      await p.evaluate(() => {
+        (window as unknown as { say: (msg: unknown, id: string) => void }).say({ type: "busy", busy: true }, "4");
+      });
+      await p.getByText("Working · now").first().waitFor();
+      await p.clock.fastForward("04:00");
+      await p.getByText("Working · 6m").first().waitFor();
+    },
+    data: coordinatorStopped(),
+  },
+  {
+    board: "CO-session-stopped",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByText("no rule lets me restart a session").waitFor();
+      await p.getByText("1 stopped · 2 done").first().waitFor();
+      // A turn shorter than the chat stands whole at the log's end, with its buttons.
+      await p.waitForFunction(() => {
+        const log = document.querySelector(".kd-chat");
+        return log && log.scrollTop > 0 && log.scrollTop + log.clientHeight > log.scrollHeight - 1;
+      });
+    },
+    data: sessionStopped(),
+  },
+  {
+    board: "CO-session-ended",
+    keys: [],
+    open: async (p) => {
+      await p
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^#4215 Report export/ })
+        .click();
+      await p.mouse.move(0, 0);
+      await p.getByRole("heading", { name: "The session's process ended." }).waitFor();
+    },
+    data: sessionStopped(),
+  },
+  {
     board: "CO-session-asked",
     keys: [],
     open: async (p) => {
@@ -1448,6 +1492,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByText("Working · 6m").first().waitFor();
     },
     data: toldUnderWord(),
+  },
+  {
+    board: "CO-session-done",
+    keys: [],
+    open: async (p) => {
+      await p
+        .locator(".kd-sidebar")
+        .getByRole("button", { name: /^#4215 Report export/ })
+        .click();
+      await p.mouse.move(0, 0);
+      await p.getByText("Report to the coordinator.").waitFor();
+    },
+    data: sessionReports(),
   },
   {
     board: "PN-menu",
@@ -2172,19 +2229,6 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       },
     },
   },
-  {
-    board: "CO-session-done",
-    keys: [],
-    open: async (p) => {
-      await p
-        .locator(".kd-sidebar")
-        .getByRole("button", { name: /^#4215 Report export/ })
-        .click();
-      await p.mouse.move(0, 0);
-      await p.getByText("Report to the coordinator.").waitFor();
-    },
-    data: sessionReports(),
-  },
 ];
 
 /** The Settings boards, each in the modes the canvas draws it: each opens its section of the Settings page. */
@@ -2234,7 +2278,7 @@ describe.each([
       page.on("pageerror", (e) => errors.push(e.message));
       // The CO boards were drawn with a wider sidebar than the usual one, and some of them a while after the window opened.
       if (board.startsWith("CO-")) {
-        await page.clock.install({ time: openedAt(board) });
+        await page.clock.install({ time: OPENED_AT[board] ?? clockAt(8, 41) });
         await page.addInitScript(() => {
           localStorage.setItem("moonvane.size.sidebar", "256");
           // The overview's share of the session on the boards.

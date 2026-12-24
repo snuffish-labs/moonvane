@@ -120,7 +120,9 @@ export function useLogPlace({ follows, messages, cards, working, waits, news }: 
         return;
       }
       newest.current.scrollIntoView({ block: "start" });
-      log.current.scrollTop -= rowsOver(newest.current, log.current);
+      // A short turn stops lower, at the log's end, with those rows or more over it already.
+      const over = newest.current.getBoundingClientRect().top - log.current.getBoundingClientRect().top;
+      log.current.scrollTop -= Math.max(0, rowsOver(newest.current, log.current) - over);
       onScroll();
     },
     [onScroll],

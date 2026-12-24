@@ -101,8 +101,6 @@ interface ComposerProps {
   placeholder?: string | undefined;
   /** Stands in the hints' place, beside Send: home's folder, mode and model. */
   tools?: ReactNode;
-  /** The session has ended: the box says so. */
-  stopped: boolean;
   /** Something waits on the user over the box: it goes to one line, without its hints. */
   oneLine: boolean;
   /** Why an image or a request didn't go through, over the box. */
@@ -290,8 +288,6 @@ export function Composer(props: ComposerProps) {
     onAttach(files);
   };
 
-  const stopped = "This session has stopped. Resume it to write.";
-
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: dropping images is a pointer shortcut; pasting does the same from the keyboard.
     <div className="kd-composer" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
@@ -315,56 +311,51 @@ export function Composer(props: ComposerProps) {
         ref={setFrame}
         className="kd-composer-frame"
         data-shell={shell || undefined}
-        data-stopped={props.stopped}
         // Shell mode says in words what will happen, and images need their row.
-        data-line={(props.oneLine && !shell && !props.stopped && imageless) || undefined}
+        data-line={(props.oneLine && !shell && imageless) || undefined}
       >
-        {props.stopped && !value ? (
-          <p className="kd-composer-stopped">{stopped}</p>
-        ) : (
-          <TriggerMenu
-            triggers={triggersFor(commands)}
-            onSelect={onSelect}
-            onOpenChange={(open) => (menuOpen.current = open)}
-          >
-            <div className="kd-composer-row">
-              <TriggerMenuInput
-                ref={box}
-                data-view-focus
-                rows={1}
-                className="kd-composer-box"
-                aria-label="Message Claude"
-                placeholder={placeholder}
-                value={value}
-                disabled={disabled}
-                onChange={(e) => {
-                  // Typing makes the recalled text the new draft.
-                  recall.forget();
-                  onChange(e.target.value);
-                }}
-                onKeyDown={onKey}
-                onPaste={onPaste}
-              />
-              {!value && <Kbd keys={modKey(mac, "L")} />}
-            </div>
-            <div className="kd-sr-only">
-              <TriggerMenuStatus />
-            </div>
-            <TriggerMenuContent className="kd-menu" anchor={frame} side="top" align="start" sideOffset={8}>
-              <TriggerMenuList aria-label="Slash commands">
-                {(state) =>
-                  matchCommands(`/${state.query}`, commands).map((c) => (
-                    <TriggerMenuItem key={c.name} value={c.name} label={c.name} className="kd-menu-item">
-                      <span className="kd-menu-name">/{c.name}</span>
-                      {c.argumentHint && <span className="kd-menu-hint">{c.argumentHint}</span>}
-                      {c.description && <span className="kd-menu-desc">{c.description}</span>}
-                    </TriggerMenuItem>
-                  ))
-                }
-              </TriggerMenuList>
-            </TriggerMenuContent>
-          </TriggerMenu>
-        )}
+        <TriggerMenu
+          triggers={triggersFor(commands)}
+          onSelect={onSelect}
+          onOpenChange={(open) => (menuOpen.current = open)}
+        >
+          <div className="kd-composer-row">
+            <TriggerMenuInput
+              ref={box}
+              data-view-focus
+              rows={1}
+              className="kd-composer-box"
+              aria-label="Message Claude"
+              placeholder={placeholder}
+              value={value}
+              disabled={disabled}
+              onChange={(e) => {
+                // Typing makes the recalled text the new draft.
+                recall.forget();
+                onChange(e.target.value);
+              }}
+              onKeyDown={onKey}
+              onPaste={onPaste}
+            />
+            {!value && <Kbd keys={modKey(mac, "L")} />}
+          </div>
+          <div className="kd-sr-only">
+            <TriggerMenuStatus />
+          </div>
+          <TriggerMenuContent className="kd-menu" anchor={frame} side="top" align="start" sideOffset={8}>
+            <TriggerMenuList aria-label="Slash commands">
+              {(state) =>
+                matchCommands(`/${state.query}`, commands).map((c) => (
+                  <TriggerMenuItem key={c.name} value={c.name} label={c.name} className="kd-menu-item">
+                    <span className="kd-menu-name">/{c.name}</span>
+                    {c.argumentHint && <span className="kd-menu-hint">{c.argumentHint}</span>}
+                    {c.description && <span className="kd-menu-desc">{c.description}</span>}
+                  </TriggerMenuItem>
+                ))
+              }
+            </TriggerMenuList>
+          </TriggerMenuContent>
+        </TriggerMenu>
         {attachments.length > 0 && (
           <div className="kd-attachments">
             {attachments.map((a, i) => (
@@ -385,20 +376,16 @@ export function Composer(props: ComposerProps) {
             ))}
           </div>
         )}
-        {props.stopped ? (
-          value && <p className="kd-composer-stopped">{stopped}</p>
-        ) : (
-          <Foot
-            tools={props.tools}
-            hint={<Hint shell={shell} imageless={imageless} />}
-            send={shell ? "Run" : "Send"}
-            disabled={!sendable}
-            onSend={() => {
-              send();
-              box.current?.focus();
-            }}
-          />
-        )}
+        <Foot
+          tools={props.tools}
+          hint={<Hint shell={shell} imageless={imageless} />}
+          send={shell ? "Run" : "Send"}
+          disabled={!sendable}
+          onSend={() => {
+            send();
+            box.current?.focus();
+          }}
+        />
       </div>
     </div>
   );

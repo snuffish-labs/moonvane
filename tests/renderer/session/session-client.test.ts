@@ -206,6 +206,25 @@ describe("SessionClient outbound queue and reconnect", () => {
     expect(client.getSnapshot().state.error).toMatch(/session changed/i);
   });
 
+  it("sends what you write once a session that stopped is started again, on its new thread", () => {
+    const sockets: FakeSocket[] = [];
+    const client = new SessionClient(() => {
+      const s = makeSocket(0);
+      sockets.push(s);
+      return s;
+    });
+    client.open();
+    sockets[0]?.openNow();
+    sockets[0]?.receive(hello("thread-a"));
+    client.close();
+    client.open();
+    client.sendChat("Go on");
+    sockets[1]?.openNow();
+    sockets[1]?.receive(hello("thread-b"));
+    expect(sockets[1]?.sent.map((m) => JSON.parse(m))).toEqual([{ type: "send", text: "Go on" }]);
+    expect(client.getSnapshot().state.error).toBeNull();
+  });
+
   it("surfaces an error instead of dropping silently when the offline outbox is full", () => {
     const sock = makeSocket(0);
     const client = new SessionClient(() => sock);

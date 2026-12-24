@@ -131,6 +131,8 @@ export function shortcutGroups(mac: boolean, session: readonly SessionKey[], key
         { keys: modKey(mac, "."), name: "Stop Claude" },
         { keys: "E", name: "Edit the briefs a coordinator proposes" },
         { keys: modKey(mac, "↵"), name: "Start the sessions a coordinator proposes" },
+        { keys: "R", name: "Start a session that stopped again" },
+        { keys: "↵", name: "Open the session that stopped, under a coordinator's turn" },
         ...of(SESSION_GROUPS),
       ],
     },

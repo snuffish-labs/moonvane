@@ -5,20 +5,21 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Waiting } from "../../shared/cards.js";
 import { shortName } from "../../shared/session-name.js";
 import { ChatColumn, type ChatColumnProps } from "../chat/ChatColumn.js";
+import { inWords } from "../chat/Stopped.js";
 import { SessionLinksContext } from "../chat/session-links.js";
 import type { TurnWords } from "../chat/TurnState.js";
 import { useWaited } from "../chat/WaitingBand.js";
 import { clockTime } from "../clock.js";
-import type { SessionViews } from "../session/session-views.js";
+import { type StoppableViews, useStartAgain, useStopped } from "../session/SessionChat.js";
 import { nameOf } from "../window/sessions.js";
-import { ringOf, startedBy } from "./overview-words.js";
+import { ringOf, startedBy, stoppedAlone } from "./overview-words.js";
 import { UnderTurn } from "./UnderTurn.js";
 
 /** Tells what waits in Needs you, now and on each change; returns an unsubscribe. */
 type WatchQueue = (fn: (waiting: readonly Waiting[]) => void) => () => void;
 
 interface CoordinatorChatProps extends ChatColumnProps {
-  views: Pick<SessionViews, "subscribe" | "getSnapshot">;
+  views: StoppableViews;
   /** The coordinator's session. */
   id: string;
   watchQueue: WatchQueue;
@@ -33,6 +34,13 @@ function onWhat(waits: readonly Waiting[], nameIn: (session: string) => string):
   if (!first) return "";
   const what = first.card.kind === "screen" || first.card.kind === "surface" ? "screen" : "card";
   return `on ${shortName(nameIn(first.sessionId))}'s ${what}${more.length > 0 ? ` and ${more.length} more` : ""}`;
+}
+
+/** What goes on without a coordinator that stopped, and that nothing is decided. `n` of its sessions haven't stopped. */
+function withoutIt(n: number): string {
+  const sessions = n === 1 ? "session keeps" : `${inWords(n)} sessions keep`;
+  const on = `Your ${sessions} running, and nothing is watching ${n === 1 ? "it" : "them"}.`;
+  return `${n === 0 ? "" : `${on} Cards still reach Needs you. `}Nothing is decided without you while it is stopped.`;
 }
 
 export function CoordinatorChat(props: CoordinatorChatProps) {
@@ -52,6 +60,21 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
     [sessions, onOpen],
   );
   const nameIn = (session: string) => its.flatMap((s) => (s.info.id === session ? [nameOf(s.info)] : []))[0] ?? "";
+  const running = its.filter((s) => s.status !== "Stopped").length;
+  const stopped = useStopped(views, id, chat, withoutIt(running));
+  const { failed, start } = useStartAgain(views);
+  const [oldest] = its
+    .filter((s) => stoppedAlone(s.info))
+    .toSorted((a, b) => (a.info.stoppedAt ?? 0) - (b.info.stoppedAt ?? 0));
+  const again = oldest && {
+    name: shortName(nameOf(oldest.info)),
+    onStart: () => void start(oldest.info.id),
+    onOpen: () => onOpen(oldest.info.id),
+  };
+  const asleep = (endedAt: number): TurnWords =>
+    again
+      ? { ring: "waiting", title: "Waiting for you", detail: "no rule lets me restart a session" }
+      : { ring: "idle", title: "Asleep", detail: `since ${clockTime(endedAt, Date.now())}, until something happens` };
   const rest = (endedAt: number): TurnWords =>
     waits.length > 0
       ? {
@@ -59,14 +82,23 @@ export function CoordinatorChat(props: CoordinatorChatProps) {
           title: "Waiting for you",
           detail: [waited, onWhat(waits, nameIn)].filter(Boolean).join(", "),
         }
-      : { ring: "idle", title: "Asleep", detail: `since ${clockTime(endedAt, Date.now())}, until something happens` };
+      : asleep(endedAt);
   return (
     <SessionLinksContext.Provider value={find}>
       <ChatColumn
-        {...chat}
-        // Nothing wakes one that stopped, so its turn says how it ended.
-        rest={chat.stopped ? undefined : rest}
-        under={<UnderTurn waits={waits} messages={chat.messages} onNeedsYou={onNeedsYou} />}
+        {...stopped}
+        errors={failed === null ? stopped.errors : [...stopped.errors, `Couldn't start it again: ${failed}`]}
+        // Nothing wakes one that stopped, so its turn says how it ended, and starting it again comes first.
+        rest={stopped.ended ? undefined : rest}
+        under={
+          <UnderTurn
+            waits={waits}
+            stopped={stopped.ended ? undefined : again}
+            messages={stopped.ended ? [] : chat.messages}
+            keys={chat.visible}
+            onNeedsYou={onNeedsYou}
+          />
+        }
       />
     </SessionLinksContext.Provider>
   );

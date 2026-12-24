@@ -362,7 +362,6 @@ export function Home(props: HomeProps) {
           disabled={draft.starting}
           placeholder={folder === null ? "Describe a task" : undefined}
           held={folder === null || nothing}
-          stopped={false}
           errors={draft.error ? [draft.error] : []}
           queued={[]}
           onSendNow={() => undefined}

@@ -8,9 +8,9 @@ import { type Band, Card } from "../../ui/components/Card.js";
 import { StatusRing } from "../../ui/components/StatusRing.js";
 import { bridge } from "../bridge.js";
 import { MODELS, MODES } from "../home/choices.js";
-import { isMac, modKey, typing, windowKey } from "../keys.js";
+import { isMac, modKey, windowKey } from "../keys.js";
 import { shortPath } from "../window/sessions.js";
-import { sheetOpen, useAnswerKey } from "./answer-key.js";
+import { sheetOpen, useAnswerKey, useSingleKey } from "./answer-key.js";
 import { useBriefs } from "./briefs.js";
 
 /** The proposed sessions, each with its brief as you left it, and where it works. */
@@ -114,21 +114,6 @@ function useDoneKey(on: boolean, onDone: () => void) {
   }, [on, onDone]);
 }
 
-/** E, wherever keys act, while `on`. */
-function useEditKey(on: boolean, onEdit: () => void) {
-  useEffect(() => {
-    if (!on) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "e" || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.defaultPrevented || e.repeat || typing(e.target) || sheetOpen()) return;
-      e.preventDefault();
-      onEdit();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [on, onEdit]);
-}
-
 /** Edit a brief at the left and Start last, with Needs you's own between them. */
 function Answers(props: {
   card: ProposalCard;
@@ -203,7 +188,7 @@ export function Proposal(props: {
     edit.current?.focus();
   };
   useAnswerKey(keys && ready, mac, start);
-  useEditKey(keys && !going && !editing, () => setEditing(true));
+  useSingleKey(keys && !going && !editing, "e", () => setEditing(true));
   useDoneKey(keys && editing, done);
   return (
     <Card label={`${startWords(card)}?`} ring="waiting" band={band && { ...band, who: "The coordinator" }}>

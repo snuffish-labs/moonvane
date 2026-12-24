@@ -551,6 +551,21 @@ describe("what MoonVane says to a session", () => {
     expect(calls.sent).toEqual([`${LINE}You were stopped.`, "Go on"]);
   });
 
+  it("runs the command you sent while its turn ran after that turn, before it says more", () => {
+    const { hub, tab, say, sent, chat } = saying({ shell: hangingShell().shell });
+    const { agent, calls } = fakeAgent();
+    hub.attachAgent(agent);
+    say("You were stopped.");
+    hub.handle(tab, { type: "bash", command: "git status" });
+    say("Then this.");
+    expect(chat().map(([text]) => text)).toEqual(["You were stopped."]);
+    hub.setBusy(false);
+    hub.onAgentChunk(ended);
+    expect(chat().map(([text]) => text)).toEqual(["You were stopped.", "! git status"]);
+    expect(calls.sent).toHaveLength(1);
+    expect(sent.filter((m) => m.type === "error")).toEqual([]);
+  });
+
   it("says in the chat that Claude didn't get what still waited when Claude Code stopped", () => {
     const { hub, tab, say, sent, chat } = saying();
     const { agent, calls } = fakeAgent();
