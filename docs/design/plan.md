@@ -1418,7 +1418,7 @@ DX2, DX3 and DX7, and DX4, DX5, DX6 and DX8. DX7 waits for DX5.
 - ✓ **DX7.** Other uses of the name at the cursor
   ([#1361](https://github.com/snuffish-labs/moonvane/issues/1361)).
 
-- **DX8.** The cursor in the split view and in whole files
+- ✓ **DX8.** The cursor in the split view and in whole files
   ([#1362](https://github.com/snuffish-labs/moonvane/issues/1362)).
 
 ## FT · One file tree for reviews
