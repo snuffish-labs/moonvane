@@ -105,6 +105,24 @@ describe("Reviews", () => {
     expect(paths(await reviews.diff("1", "review"))).toEqual(["after.txt"]);
   });
 
+  it("shows Since I looked from your review until the row counts again", async () => {
+    const cwd = repo();
+    const reviews = new Reviews();
+    await reviews.track("1", cwd);
+    writeFileSync(join(cwd, "reviewed.txt"), "1\n");
+    await reviews.sinceLooked("1");
+    expect(paths(await reviews.diff("1", "looked"))).toEqual(["reviewed.txt"]);
+    await reviews.reviewed("1");
+    // Committing what was reviewed doesn't bring it back.
+    git(cwd, "add", "--all");
+    git(cwd, "commit", "-q", "-m", "reviewed");
+    expect(await reviews.diff("1", "looked")).toEqual([]);
+    await reviews.lookedAway("1");
+    writeFileSync(join(cwd, "after.txt"), "2\n");
+    await reviews.sinceLooked("1");
+    expect(paths(await reviews.diff("1", "looked"))).toEqual(["after.txt"]);
+  });
+
   it("shows Since I looked from where the row's last count began, and from the start before one", async () => {
     const cwd = repo();
     const reviews = new Reviews();

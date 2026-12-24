@@ -23,7 +23,7 @@ import { lastCommit } from "@moonvane/core/git-feeds";
 import { sessionEditorLink } from "../settings/editor.js";
 import { hasWork, type SessionInfo } from "./sessions.js";
 
-/** This turn, Since I looked (what the row last counted), Since my review, Whole session, Branch vs main, or Not committed. */
+/** This turn, Since I looked (what the row last counted, or your review after it), Since my review, Whole session, Branch vs main, or Not committed. */
 export type ReviewScope = "turn" | "looked" | "review" | "session" | "branch" | "uncommitted";
 
 /** A file the session changed: its full path, and the path its diff goes by, which starts at the repository's root. */
@@ -82,11 +82,15 @@ export class Reviews {
     await session.turn;
   }
 
-  /** Keeps the folder as it is when the user sends a review, for Since my review. Resolves once it is kept. */
+  /**
+   * Keeps the folder as it is when the user sends a review, for Since my review, and for Since I looked until the row
+   * counts again. Resolves once it is kept.
+   */
   async reviewed(id: string): Promise<void> {
     const session = this.sessions.get(id);
     if (!session) throw new Error(`No session ${id} to review`);
     session.review = pointOf(session.cwd);
+    session.counted = session.review;
     await session.review;
   }
 

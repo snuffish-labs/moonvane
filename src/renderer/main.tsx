@@ -1869,6 +1869,14 @@ function App({ views }: { views: SessionViews }) {
       if (info && !losesMessages(info)) archive(info, setNotice);
     },
   };
+  // The review went to the session, so what it does with it is in the chat.
+  const reviewSent = (id: string) => {
+    setReviewing(false);
+    return reviewed(id).catch((err: unknown) => {
+      setNotice(`Since my review didn't move: ${errorText(err)}`);
+      throw err;
+    });
+  };
   const showChat = (id: string) => {
     setReviewing(false);
     setPicked(id);
@@ -2135,14 +2143,16 @@ function App({ views }: { views: SessionViews }) {
               <ReviewView
                 sessionId={session}
                 diff={reviewDiff}
-                reviewed={reviewed}
+                reviewed={reviewSent}
                 send={(text) => views.send(session, text)}
                 lines={reviewLines}
                 revert={reviewRevert}
                 open={reviewOpen}
                 ask={askOf(askReview, session)}
                 onAskShown={askShown}
-                approvalWaiting={sessions.find((s) => s.info.id === session)?.approval ?? null}
+                approvalWaiting={shown?.approval ?? null}
+                shown={reviewing}
+                workLeft={shown?.info.workLeft}
               />
             </ReadImage>
           </Suspense>

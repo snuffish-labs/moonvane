@@ -21,6 +21,7 @@ import { Button } from "../../ui/components/Button.js";
 import { Code, DiffLine, numbersTo } from "../../ui/components/Diff.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
 import { Kbd } from "../../ui/components/Kbd.js";
+import type { WorkLeft } from "../../ui/components/SessionRow.js";
 import { isMac, modKey, typing, windowKey } from "../keys.js";
 import { move } from "../pulls/motions.js";
 import { backToCode, goToTop, isSelecting, letGo, useCodeField, useCursor } from "./code-field.js";
@@ -154,7 +155,7 @@ type ReviewProps = {
   sessionId: string;
   /** The bridge's `moonvane.review.diff`. */
   diff: (sessionId: string, scope: ReviewScope) => Promise<FileDiff[]>;
-  /** The bridge's `moonvane.review.reviewed`: Since my review starts again from now. */
+  /** Told once a review is sent: the window closes Review, and main starts Since my review again from now. */
   reviewed: (sessionId: string) => Promise<void>;
   /** Sends a message to the session, as the message box does. */
   send: (text: string) => void;
@@ -169,6 +170,10 @@ type ReviewProps = {
   onAskShown?: () => void;
   /** The tool an approval card in the chat waits on: the review's verdict is a message and doesn't answer it. */
   approvalWaiting?: string | null;
+  /** Whether the view shows, not kept behind the session's chat: shown again, it reads the diff again. */
+  shown?: boolean;
+  /** What the session's folder has left to commit and push: with nothing left, the review says so. */
+  workLeft?: WorkLeft | undefined;
   /** macOS: shortcuts show ⌘; elsewhere Ctrl. Defaults to the current platform. */
   mac?: boolean;
 };
@@ -196,6 +201,8 @@ export function ReviewView(props: ReviewProps) {
     ask,
     onAskShown,
     approvalWaiting,
+    shown = true,
+    workLeft,
     mac = isMac(),
   } = props;
   const [scope, setScope] = useState<ReviewScope>("review");
@@ -228,6 +235,16 @@ export function ReviewView(props: ReviewProps) {
     }
     onAskShown?.();
   }, [ask, onAskShown]);
+
+  // Claude may have changed the files while the view was behind the chat.
+  const wasShown = useRef(shown);
+  useEffect(() => {
+    if (shown && !wasShown.current) {
+      setRound((n) => n + 1);
+      keepDiffs.current = true;
+    }
+    wasShown.current = shown;
+  }, [shown]);
 
   // What was viewed and drafted belongs to one session's review; another session can change a file of the same name.
   useEffect(() => {
@@ -275,8 +292,12 @@ export function ReviewView(props: ReviewProps) {
     setViewedNow(next);
   };
 
+  // In the file list's order, so V and [ ] go down it: folders before files, and the generated ones last.
+  const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
+  const nothingToSend = { approve: files.length === 0 && drafts.length === 0, changes: drafts.length === 0 };
+
   const finish = (verdict: Verdict) => {
-    if (verdict === "changes" && drafts.length === 0) return;
+    if (nothingToSend[verdict]) return;
     const label = SCOPES.find((s) => s.scope === scope)?.label ?? scope;
     try {
       send(reviewMessage(verdict, label, drafts));
@@ -289,13 +310,14 @@ export function ReviewView(props: ReviewProps) {
     setWriting(null);
     setSendError(null);
     reviewed(sessionId).then(
-      () => setRound((n) => n + 1),
+      () => {
+        // What was just reviewed is settled: the next look is at what came after it.
+        setScope("review");
+        setRound((n) => n + 1);
+      },
       (err: unknown) => setSendError(`The review was sent, but Since my review didn't move: ${errorText(err)}`),
     );
   };
-
-  // In the file list's order, so V and [ ] go down it: folders before files, and the generated ones last.
-  const files = useMemo(() => (loaded.state === "ready" ? inListOrder(loaded.files, null) : []), [loaded]);
 
   const inView = useFileInView(files);
 
@@ -334,6 +356,8 @@ export function ReviewView(props: ReviewProps) {
   };
   // The box, or a draft's Discard, goes with the focus in it.
   const refocus = () => backToCode(diffs.current) || diffs.current?.focus({ preventScroll: true });
+  // Held down after ⌘↵ kept a comment, it would send the review too.
+  const finishWithKey = (e: KeyboardEvent, verdict: Verdict) => e.repeat || finish(verdict);
   const onKeyDown = (e: KeyboardEvent) => {
     if (letGo(e) || commentOnSelection(e, diffs.current, write)) return;
     const key = keyOf(e);
@@ -341,7 +365,7 @@ export function ReviewView(props: ReviewProps) {
     e.preventDefault();
     if (key === "viewed") markWithKey(e.target as Element);
     else if (key === "filter") filter.current?.focus();
-    else if (key === "approve" || key === "changes") finish(key);
+    else if (key === "approve" || key === "changes") finishWithKey(e, key);
     else if (diffs.current) move(diffs.current, key.to, key.step, false);
   };
 
@@ -381,12 +405,17 @@ export function ReviewView(props: ReviewProps) {
           <Button
             variant="secondary"
             kbd={modKey(mac, "↵", true)}
-            disabled={drafts.length === 0}
+            disabled={nothingToSend.changes}
             onClick={() => finish("changes")}
           >
             {drafts.length > 0 ? `Request changes · ${drafts.length}` : "Request changes"}
           </Button>
-          <Button variant="primary" kbd={modKey(mac, "↵")} onClick={() => finish("approve")}>
+          <Button
+            variant="primary"
+            kbd={modKey(mac, "↵")}
+            disabled={nothingToSend.approve}
+            onClick={() => finish("approve")}
+          >
             Approve
           </Button>
         </span>
@@ -405,6 +434,11 @@ export function ReviewView(props: ReviewProps) {
         <p className="kd-review-note" role="status">
           Approve {approvalWaiting}? is still waiting in the chat. This review's verdict goes to Claude as a message and
           doesn't answer it.
+        </p>
+      )}
+      {workLeft?.files === 0 && workLeft.commits === 0 && scope !== "uncommitted" && files.length > 0 && (
+        <p className="kd-review-note" role="status">
+          All of this is committed already, with nothing left to push.
         </p>
       )}
       {loaded.state === "loading" && <p className="kd-review-note">Reading the changes…</p>}
