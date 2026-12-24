@@ -1,11 +1,17 @@
 /* A review's file tree (boards FT-session and FT-folders): rows of one height, each one step in for every row it is in. */
 .kd-tree {
+  height: calc(var(--rows) * var(--diff-head));
   padding: var(--space-1) 0;
   container: kd-files / inline-size;
 }
 .kd-tree-row {
   --inset: var(--space-2);
   --step: var(--space-3);
+  /* At its own place, since the rows over it needn't be drawn (plan FT8). */
+  position: absolute;
+  top: calc(var(--space-1) + var(--at) * var(--diff-head));
+  right: 0;
+  left: 0;
   display: flex;
   box-sizing: border-box;
   height: var(--diff-head);
@@ -128,9 +134,6 @@
 .kd-tree {
   position: relative;
 }
-.kd-tree-row {
-  position: relative;
-}
 .kd-tree[data-marked]::before {
   position: absolute;
   top: var(--space-1);
@@ -203,4 +206,6 @@
 /* A row the focus goes to comes to rest under that line, not behind it. */
 .kd-review-files-list {
   scroll-padding-top: var(--diff-head);
+  /* The list keeps its own rows in place (tree-drawn.ts). */
+  overflow-anchor: none;
 }
