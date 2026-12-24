@@ -1,9 +1,22 @@
 // The `drawing` primitive's body: a checked part of SVG with role tokens for colours (decision 0094).
 
+import type { DslValue } from "./ast.js";
+import { evalBoolExpr } from "./expr.js";
+import { parseDsl } from "./parser.js";
+
 /** One element of a checked drawing. Strings among its children are the words of a `text`, `tspan`, `title` or `desc`. */
-export type DrawingEl = { tag: string; attrs: Record<string, string>; children: (DrawingEl | string)[] };
+export type DrawingEl = {
+  tag: string;
+  attrs: Record<string, string>;
+  children: (DrawingEl | string)[];
+  line: number;
+  /** Drawn only while this holds. */
+  show?: string;
+  /** A button, and what a press on it does. */
+  press?: { action: DslValue; label: string };
+};
 /** A checked drawing, how wide it was drawn in its own units, and for how many seconds it moves, if it does. */
-export type Drawing = { svg: DrawingEl; width: number; moves: number | null };
+export type Drawing = { svg: DrawingEl; width: number; moves: number | null; presses: DslValue[] };
 export type DrawingProblem = { line: number; message: string };
 
 /** The colours a drawing may use: role tokens, so it follows Mocha and Latte by itself. */
@@ -73,8 +86,11 @@ const ASPECT: Rule = {
 
 const named = (rule: Rule, ...names: string[]) => names.map((name) => [name, rule] as const);
 
+/** Read by MoonVane, and never an attribute of the element: a condition, an action and the words for a button. */
+const OWN: Rule = { ok: /\S/, is: "written out" };
+
 /** Every attribute a drawing takes. A map, so a name such as `constructor` finds nothing. */
-const ATTRIBUTES: ReadonlyMap<string, Rule> = new Map([
+export const ATTRIBUTES: ReadonlyMap<string, Rule> = new Map([
   ...named(NUMBER, "x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "x1", "y1", "x2", "y2", "dx", "dy"),
   ...named(NUMBER, "fx", "fy", "offset", "markerWidth", "markerHeight", "refX", "refY", "font-size", "letter-spacing"),
   ...named(NUMBER, "opacity", "fill-opacity", "stroke-opacity", "stop-opacity", "stroke-width", "stroke-dashoffset"),
@@ -96,11 +112,20 @@ const ATTRIBUTES: ReadonlyMap<string, Rule> = new Map([
   ...named(oneOf("400", "500", "600", "700", "normal", "bold"), "font-weight"),
   ...named(oneOf("normal", "italic"), "font-style"),
   ...named(oneOf("visible", "hidden"), "visibility"),
+  ...named(OWN, "show", "on-click", "label"),
   ...named(oneOf("sans", "mono"), "font-family"),
   ...named(oneOf("userSpaceOnUse", "objectBoundingBox"), "gradientUnits", "clipPathUnits"),
   ...named(oneOf("userSpaceOnUse", "strokeWidth"), "markerUnits"),
   ...named(oneOf("pad", "reflect", "repeat"), "spreadMethod"),
 ]);
+
+/** A whole value from the surface's state, put in and checked as the drawing is drawn (`bindDrawing`). */
+export const BOUND = /^\{(\$(?:data|ui|item|index)(?:\.[\w-]+)*)\}$/;
+/** What a drawing is checked by when it opens, so it can't change afterwards. */
+const FIXED = ["id", "href", "viewBox", "clip-path", "marker-start", "marker-end", "show", "on-click", "label"];
+const takesState = (name: string): boolean => ATTRIBUTES.has(name) && !FIXED.includes(name);
+
+const PRESSED = ["g", "use", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text"];
 
 const COUNT = String.raw`\d+(?:\.\d*)?`;
 const TIME = `${COUNT}(?:ms|s)`;
@@ -128,6 +153,7 @@ const MOTION_ATTRIBUTES: ReadonlyMap<string, Rule> = new Map([
     "attributeName",
   ),
   ...named(VALUES, "values", "from", "to", "by"),
+  ...named(OWN, "show"),
   ...named(SHARES, "keyTimes", "keyPoints"),
   ...named(
     { ok: steps(`${SHARE}(?:[\\s,]+${SHARE}){3}`), is: 'four numbers from 0 to 1 for each, as in "0.4 0 0.2 1"' },
@@ -198,8 +224,8 @@ type Reader = {
   line: number;
   open: DrawingEl[];
   roots: DrawingEl[];
-  /** The line of each element, for what is only known once the whole drawing is read. */
-  lines: Map<DrawingEl, number>;
+  /** Each button and all it stands in. */
+  pressed: Set<DrawingEl>;
 };
 
 function refuse(r: Reader, message: string, line = r.line): void {
@@ -207,7 +233,7 @@ function refuse(r: Reader, message: string, line = r.line): void {
 }
 
 function insteadOf(name: string): string {
-  if (name.startsWith("on")) return ": a drawing runs no scripts";
+  if (name.startsWith("on")) return ": a drawing runs no scripts. What a press does is on-click";
   return INSTEAD.has(name) ? `: ${INSTEAD.get(name)}` : "";
 }
 
@@ -218,7 +244,8 @@ function readAttributes(r: Reader, tag: string, written: string): Record<string,
     if (name === "xmlns" || name.startsWith("xmlns:")) continue;
     const value = unescaped(double ?? single ?? "");
     const rule = rules.get(name);
-    if (rule?.ok.test(value)) attrs[name] = value;
+    const bound = rules === ATTRIBUTES && takesState(name) && BOUND.test(value);
+    if (bound || rule?.ok.test(value)) attrs[name] = value;
     else if (rule) refuse(r, `<${tag}> ${name}="${value.slice(0, 40)}" has to be ${rule.is}`);
     else refuse(r, `<${tag}> can't have '${name}'${insteadOf(name)}`);
   }
@@ -275,6 +302,41 @@ function checkTimes(r: Reader, tag: string, attrs: Record<string, string>): void
   if (first) refuse(r, `<${tag}> ${first[1]}`);
 }
 
+/** The one action a press runs, in the words a `button` has for it. */
+function actionOf(written: string): DslValue | null {
+  const { nodes, diagnostics } = parseDsl(`button on-click=${written}`);
+  const [button, more] = nodes;
+  const action = button?.props["on-click"];
+  const alone = !more && button?.args.length === 0 && Object.keys(button.props).length === 1;
+  return alone && diagnostics.length === 0 && action?.kind === "call" ? action : null;
+}
+
+/** Takes MoonVane's own attributes off an element, and says what they do with it. */
+function readOwn(r: Reader, el: DrawingEl): void {
+  const { show, "on-click": click, label, ...attrs } = el.attrs;
+  el.attrs = attrs;
+  if ((show || click) && el.tag === "svg")
+    refuse(r, "the <svg> can't have 'show' or 'on-click': put it on a <g> inside");
+  if (show) {
+    const { error } = evalBoolExpr(show, { data: {}, ui: {} });
+    if (error) refuse(r, `<${el.tag}> show="${show.slice(0, 40)}" can't be read: ${error}`);
+    el.show = show;
+  }
+  if (click) readPress(r, el, click, label);
+  else if (label) refuse(r, `<${el.tag}> has a label and no on-click: a label is what a button is called`);
+}
+
+function readPress(r: Reader, el: DrawingEl, click: string, label: string | undefined): void {
+  const action = actionOf(click);
+  if (!PRESSED.includes(el.tag)) refuse(r, `<${el.tag}> can't have 'on-click': put it on a <g> or a shape`);
+  if (r.open.some((outer) => outer.press)) refuse(r, `<${el.tag}> is a button inside another one`);
+  if (!action) refuse(r, `<${el.tag}> on-click="${click.slice(0, 40)}" has to be an action, as in set($ui.step, 2)`);
+  if (!label) refuse(r, `<${el.tag}> needs label="…" with its on-click: what the button is called`);
+  if (!action || !label) return;
+  el.press = { action, label };
+  for (const holder of [...r.open, el]) r.pressed.add(holder);
+}
+
 function openElement(r: Reader, tag: string, written: string, empty: boolean): void {
   if (!ELEMENTS.includes(tag)) refuse(r, `<${tag}> can't be drawn. A drawing has ${ELEMENTS.join(", ")}`);
   const parent = r.open.at(-1);
@@ -284,9 +346,14 @@ function openElement(r: Reader, tag: string, written: string, empty: boolean): v
     refuse(r, `<${tag}> can't move the whole <svg>: put it in the <g> or shape that moves`);
   }
   const problems = r.problems.length;
-  const el: DrawingEl = { tag, attrs: ELEMENTS.includes(tag) ? readAttributes(r, tag, written) : {}, children: [] };
+  const el: DrawingEl = {
+    tag,
+    attrs: ELEMENTS.includes(tag) ? readAttributes(r, tag, written) : {},
+    children: [],
+    line: r.line,
+  };
+  readOwn(r, el);
   if (DRAWING_MOTION.includes(tag) && r.problems.length === problems) checkMotion(r, tag, el.attrs);
-  r.lines.set(el, r.line);
   (parent ? parent.children : r.roots).push(el);
   if (!empty) r.open.push(el);
   if (r.open.length === MAX_DEPTH + 1) refuse(r, `elements can be ${MAX_DEPTH} deep at most`);
@@ -326,10 +393,10 @@ function readElements(r: Reader, src: string): void {
     if (!readPiece(r, piece)) return;
     r.line += piece[0].split("\n").length - 1;
   }
-  if (!r.partial) for (const el of r.open) refuse(r, `<${el.tag}> is never closed`, r.lines.get(el));
+  if (!r.partial) for (const el of r.open) refuse(r, `<${el.tag}> is never closed`, el.line);
 }
 
-function everyElement(el: DrawingEl, visit: (el: DrawingEl) => void): void {
+function everyElement(el: DrawingEl, visit: (el: DrawingEl) => unknown): void {
   visit(el);
   for (const child of el.children) if (typeof child !== "string") everyElement(child, visit);
 }
@@ -371,13 +438,16 @@ function checkWhole(r: Reader, svg: DrawingEl): void {
   const byId = new Map<string, DrawingEl>();
   everyElement(svg, (el) => {
     const { id } = el.attrs;
-    if (id && byId.has(id)) refuse(r, `two elements have the id "${id}"`, r.lines.get(el));
+    if (id && byId.has(id)) refuse(r, `two elements have the id "${id}"`, el.line);
     if (id) byId.set(id, el);
   });
   everyElement(svg, (el) => {
-    for (const { id } of idsNamedBy(el)) {
-      if (!byId.has(id) && !r.partial)
-        refuse(r, `<${el.tag}> names #${id}, which isn't in this drawing`, r.lines.get(el));
+    for (const { id, copied } of idsNamedBy(el)) {
+      const target = byId.get(id);
+      if (copied && target && r.pressed.has(target)) {
+        refuse(r, `<${el.tag}> copies a button, and a copy can't be pressed: put on-click on the <use>`, el.line);
+      }
+      if (!target && !r.partial) refuse(r, `<${el.tag}> names #${id}, which isn't in this drawing`, el.line);
     }
   });
   const { size, depth } = drawnBy(svg, byId, new Map());
@@ -391,7 +461,7 @@ function checkWhole(r: Reader, svg: DrawingEl): void {
 const secondsOf = (time: string): number => Number.parseFloat(time) / (time.endsWith("ms") ? 1000 : 1);
 
 /** How long the last animation goes on: Infinity for one that goes round for as long as the drawing is there. */
-function movesFor(svg: DrawingEl): number | null {
+export function movesFor(svg: DrawingEl): number | null {
   let seconds: number | null = null;
   everyElement(svg, ({ tag, attrs: { begin = "0s", dur = "0s", repeatCount = "1" } }) => {
     if (!DRAWING_MOTION.includes(tag)) return;
@@ -407,7 +477,7 @@ function widthOf(r: Reader, svg: DrawingEl): number {
     .split(/[\s,]+/)
     .map(Number);
   if (width > 0 && height > 0 && more.length === 0) return width;
-  refuse(r, 'the <svg> needs viewBox="0 0 width height"', r.lines.get(svg));
+  refuse(r, 'the <svg> needs viewBox="0 0 width height"', svg.line);
   return 0;
 }
 
@@ -422,17 +492,19 @@ export function parseDrawing(src: string, partial = false): { drawing: Drawing }
       problems: [{ line: 1, message: `a drawing is at most ${MAX_LENGTH} characters; this has ${src.length}` }],
     };
   }
-  const r: Reader = { partial, problems: [], line: 1, open: [], roots: [], lines: new Map() };
+  const r: Reader = { partial, problems: [], line: 1, open: [], roots: [], pressed: new Set() };
   readElements(r, src);
   const [svg, second] = r.roots;
   if (r.problems.length === 0) {
     if (svg?.tag !== "svg") refuse(r, 'a drawing starts with <svg viewBox="0 0 width height">', 1);
-    else if (second) refuse(r, "a drawing is one <svg>, and nothing beside it", r.lines.get(second));
+    else if (second) refuse(r, "a drawing is one <svg>, and nothing beside it", second.line);
   }
   const width = svg?.tag === "svg" ? widthOf(r, svg) : 0;
   // On the outermost element the browser moves the whole picture, out of its tile and over what stands beside it.
-  if (svg?.attrs.transform) refuse(r, "the <svg> can't have 'transform': put it on a <g> inside", r.lines.get(svg));
+  if (svg?.attrs.transform) refuse(r, "the <svg> can't have 'transform': put it on a <g> inside", svg.line);
   if (svg && r.problems.length === 0) checkWhole(r, svg);
   if (!svg || r.problems.length > 0) return { problems: r.problems.slice(0, MAX_PROBLEMS) };
-  return { drawing: { svg, width, moves: movesFor(svg) } };
+  const presses: DslValue[] = [];
+  everyElement(svg, ({ press }) => press && presses.push(press.action));
+  return { drawing: { svg, width, moves: movesFor(svg), presses } };
 }

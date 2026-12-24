@@ -88,14 +88,22 @@ own width, where it starts to scroll sideways, up to half again.
 - **Motion:** `animate`, `animateTransform`, `animateMotion` and `set` stand inside the shape or `g` they move, never
   straight in the `<svg>`. They change numbers, `d`, `points`, `stroke-dasharray`, `visibility` and transforms, not
   colours. `begin` and `end` are times, such as `1.5s`.
+- **State:** `show="$ui.step >= 2"` draws an element only while the condition holds. An attribute can be a whole value
+  from the state, as in `r="{$ui.size}"`, and words can hold one, as in `<text>{$ui.size} cm</text>`; ids, what names
+  one, `viewBox` and animations can't. A value is checked each time it is drawn. One that fails is left out, and the
+  reason stands under the drawing.
+- **Buttons:** `on-click='set($ui.step, 2)'` on a `g`, a shape or a `text` takes the actions a `button` takes, with a
+  `label` for what it is called. It is reached with Tab and pressed with Enter or Space too. A drawing from `$data` has
+  no buttons, since `$data` can hold what others wrote.
 - **Limits:** 100,000 characters, 40 elements deep, and 2,000 elements with each copy a `use` makes counted.
 
 What isn't on the list is an `invalid-drawing` error with its line in the drawing, up to eight at a time. In a drawing
 from `$data`, the reason stands where the drawing would.
 
-A drawing that moves has a button beside its title: *Pause* while it plays, *Play* when it stands still and *Play again*
+While what a drawing shows can move, it has a button beside its title: *Pause* while it plays, *Play* when it stands still and *Play again*
 once every animation has ended. With reduced motion, and while Claude writes it, it stands still, as it is without its
-animations; *Play* starts it all the same.
+animations; *Play* starts it all the same. When a `show` brings another part into view, that part plays from its start,
+or stands still too after *Pause*.
 
 ## Actions and expressions
 

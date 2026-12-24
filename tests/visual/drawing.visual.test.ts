@@ -102,4 +102,56 @@ describe("drawings", () => {
     await page.waitForTimeout(200);
     expect(await at()).toBe(paused);
   });
+  it("play again from the start when a press shows another part", async () => {
+    // The browser's own timeline, which jsdom doesn't have: what is shown late still starts at its beginning.
+    const time = await page.evaluate(async () => {
+      const svg = document.querySelector<SVGSVGElement>(
+        '[data-theme="mocha"] figure[aria-label="The way crate 4711 took"] svg[role]',
+      );
+      const line = svg?.querySelector<SVGPathElement>("path");
+      if (!svg || !line) return null;
+      const animation = document.createElementNS("http://www.w3.org/2000/svg", "animate");
+      for (const [name, value] of Object.entries({
+        attributeName: "stroke-dashoffset",
+        values: "500;0",
+        dur: "1s",
+        fill: "freeze",
+      })) {
+        animation.setAttribute(name, value);
+      }
+      svg.setCurrentTime(5);
+      line.append(animation);
+      const offset = () => Number.parseFloat(getComputedStyle(line).strokeDashoffset);
+      const frame = () => new Promise(requestAnimationFrame);
+      await frame();
+      await frame();
+      const ended = offset();
+      svg.setCurrentTime(0);
+      await frame();
+      const again = offset();
+      animation.remove();
+      return { ended, again };
+    });
+    expect(time?.ended).toBe(0);
+    expect(time?.again).toBeGreaterThan(400);
+  });
+
+  it("take a press in the middle of a button that is only an outline", async () => {
+    const shelves = page.locator('[data-theme="mocha"]').getByRole("figure", { name: "Where crate 4711 stands" });
+    const shelf = shelves.getByRole("button", { name: "Shelf 11" });
+    await shelf.locator("rect").evaluateAll((all) => {
+      for (const rect of all) (rect as SVGElement).style.fill = "none";
+    });
+    await shelf.scrollIntoViewIfNeeded();
+    const box = await shelf.boundingBox();
+    if (!box) throw new Error("the shelf isn't drawn");
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 4);
+    await expect.poll(() => shelves.locator("svg").textContent()).toContain("Crate 4711 is on shelf 11");
+  });
+
+  it("take a press by key inside the picture", async () => {
+    const shelves = page.locator('[data-theme="latte"]').getByRole("figure", { name: "Where crate 4711 stands" });
+    await shelves.getByRole("button", { name: "Shelf 13" }).press("Enter");
+    await expect.poll(() => shelves.locator("svg").textContent()).toContain("Crate 4711 is on shelf 13");
+  });
 });

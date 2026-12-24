@@ -304,7 +304,8 @@ function InlineCopyField({
   );
 }
 
-function useTransientPending(ms = 450): [boolean, () => void] {
+/** For a moment after a press that tells Claude, so a double click tells it once. */
+export function useTransientPending(ms = 450): [boolean, () => void] {
   const [pending, setPending] = useState(false);
   useEffect(() => {
     if (!pending) return;
@@ -1201,6 +1202,7 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
       attrs={nodeAttrs(node, ctx)}
       streaming={ctx.streaming ?? false}
       pin={<CommentPin nodeId={node.id} ctx={ctx} />}
+      onPress={(action) => runAction(action, ctx)}
     />
   ),
   chart: ({ node, ctx }) => <ChartNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
