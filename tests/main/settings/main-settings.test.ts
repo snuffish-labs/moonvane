@@ -87,6 +87,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
   let settingsOpen = true;
 
   const followPulls = vi.fn();
+  const phone = vi.fn();
   const limits = vi.fn();
   const onSettingsChanged = vi.fn();
   const onQueueSettingsChanged = vi.fn();
@@ -123,6 +124,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
       keptItems: (k) => keptItems.push(k),
       repoCheckouts: (c) => repoCheckouts.push(c),
       followPulls,
+      phone,
       limits,
     },
     onSettingsChanged,
@@ -161,6 +163,7 @@ function harness(overrides: Partial<MainSettingsDeps> = {}) {
     sprintLooks,
     keptItems,
     followPulls,
+    phone,
     limits,
     repoCheckouts,
     onSettingsChanged,

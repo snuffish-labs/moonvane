@@ -10,12 +10,13 @@ export default defineConfig({
   build: {
     outDir: "../../dist/renderer",
     emptyOutDir: true,
-    // The main window's page, the Settings window's and the menu-bar panel's (plan M2), sharing chunks.
+    // The main window's page, the Settings window's and the menu-bar panel's (plan M2), and the phone's, sharing chunks.
     rollupOptions: {
       input: {
         index: resolve(import.meta.dirname, "src/renderer/index.html"),
         settings: resolve(import.meta.dirname, "src/renderer/settings.html"),
         panel: resolve(import.meta.dirname, "src/renderer/panel.html"),
+        phone: resolve(import.meta.dirname, "src/renderer/phone.html"),
       },
       // React has its own chunk so Settings and the Answer panel can share it with the main window cleanly.
       output: {

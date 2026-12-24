@@ -280,3 +280,10 @@ sending to the page, which listens with `on`.
 | `devops:sign-in` | ask | `settings.devOps.signIn(signIn)` | Signs in with a token and its organization, or the Azure CLI. |
 | `devops:sign-out` | ask | `settings.devOps.signOut(drops)` | Signs out. While changes you approved still wait to go out it only says how many, unless `drops` is that many. |
 | `devops:teams` | ask | `settings.devOps.teams()` | The teams whose sprint you can follow, yours first with their sprint and size. Settings window only. |
+| `phone:get` | ask | `settings.phone.onChange(fn)` | Settings › Phone's steps, the code that is shown and the paired phones, once. Settings window only, as are all `phone:` channels. |
+| `phone:changed` | push | `settings.phone.onChange(fn)` | The same again after each change. |
+| `phone:look` | ask | `settings.phone.look()` | Looks at Tailscale and the address again. |
+| `phone:offer` | ask | `settings.phone.offer()` | Shows a new code that pairs one phone within two minutes; rejects while the address doesn't work. |
+| `phone:withdraw` | ask | `settings.phone.withdraw()` | Ends the code that is shown. |
+| `phone:remove` | ask | `settings.phone.remove(id)` | Forgets a paired phone; its next request is refused. |
+| `phone:open-tailscale` | ask | `settings.phone.openTailscale()` | Opens Tailscale's download page, or the one that turns on HTTPS for your devices, in the browser. |

@@ -1,0 +1,157 @@
+// The one way in from a phone (decision 1651): an HTTP server on 127.0.0.1 that Tailscale Serve carries to your own
+// devices. It lets a request through only with a paired phone's secret. No Electron import.
+
+import { readFile } from "node:fs/promises";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { extname, join } from "node:path";
+import { isObject } from "@moonvane/core/json-file";
+import { computerOf } from "../../shared/phone.js";
+import type { Phones } from "./phones.js";
+
+const COOKIE = "__Host-moonvane-phone";
+const YEAR_S = 365 * 86_400;
+/** A pairing request is a code and a name. */
+const MAX_PAIR_BYTES = 1024;
+
+/** The page alone, which any of your devices may load: it holds nothing of yours until its phone is paired. */
+const FILES: Record<string, string> = {
+  "/": "phone.html",
+  "/phone.webmanifest": "phone.webmanifest",
+  "/phone-icon.png": "phone-icon.png",
+};
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".webmanifest": "application/manifest+json",
+  ".png": "image/png",
+};
+const PAGE_CSP =
+  "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; " +
+  "form-action 'none'; frame-ancestors 'none'";
+
+/** The built file a path names, or null, so nothing outside the build is ever served. */
+function fileAt(webDist: string, path: string): { path: string; type: string } | null {
+  const [, asset] = /^\/assets\/(\w[\w.-]*)$/.exec(path) ?? [];
+  const name = Object.hasOwn(FILES, path) ? FILES[path] : asset && join("assets", asset);
+  const type = name ? TYPES[extname(name)] : undefined;
+  return name && type ? { path: join(webDist, name), type } : null;
+}
+
+const secretOf = (req: IncomingMessage): string | null => {
+  for (const part of (req.headers.cookie ?? "").split(";")) {
+    const [name, value] = part.trim().split("=");
+    if (name === COOKIE && value) return value;
+  }
+  return null;
+};
+
+function refuse(res: ServerResponse, status: number, why: string): void {
+  res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }).end(why);
+}
+
+async function pairingOf(req: IncomingMessage): Promise<{ code: string; name: string } | null> {
+  let body = "";
+  for await (const chunk of req) {
+    body += String(chunk);
+    if (body.length > MAX_PAIR_BYTES) return null;
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  return isObject(data) && typeof data.code === "string" && typeof data.name === "string"
+    ? { code: data.code, name: data.name }
+    : null;
+}
+
+export class PhoneDoor {
+  private server: Server | null = null;
+
+  constructor(
+    private phones: Phones,
+    private deps: {
+      /** The host Tailscale Serve carries to the port, such as `studio-mac.example.ts.net`; null while there is none. */
+      host: () => string | null;
+      /** The folder of the built pages. */
+      webDist: string;
+      onError: (err: unknown) => void;
+    },
+  ) {}
+
+  /** Starts to listen, on this computer only, and resolves with the port. */
+  open(port: number): Promise<number> {
+    const server = createServer((req, res) => {
+      this.take(req, res).catch((err: unknown) => {
+        this.deps.onError(err);
+        if (res.headersSent) res.destroy();
+        else refuse(res, 500, "MoonVane couldn't answer. Its log says why.");
+      });
+    });
+    this.server = server;
+    return new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(port, "127.0.0.1", () => {
+        server.off("error", reject);
+        server.on("error", this.deps.onError);
+        const address = server.address();
+        if (address && typeof address === "object") resolve(address.port);
+        else reject(new Error("The phone's port has no number"));
+      });
+    });
+  }
+
+  /** Stops listening and ends every open connection. */
+  close(): Promise<void> {
+    const server = this.server;
+    this.server = null;
+    if (!server) return Promise.resolve();
+    return new Promise((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
+  }
+
+  private async take(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const host = this.deps.host();
+    // Another site can point its own name at 127.0.0.1, and its page would then count as ours.
+    if (host === null || req.headers.host !== host) return refuse(res, 421, "Not MoonVane's address.");
+    const reads = req.method === "GET" || req.method === "HEAD";
+    if (!reads && req.headers.origin !== `https://${host}`) return refuse(res, 403, "Not from MoonVane's page.");
+    if (req.method === "POST" && req.url === "/pair") return this.pair(req, res);
+    const path = new URL(req.url ?? "/", `https://${host}`).pathname;
+    const file = reads ? fileAt(this.deps.webDist, path) : null;
+    if (file) return this.send(res, file);
+    // Never by Tailscale's headers: anything on this computer can ask the port directly and send them.
+    const secret = secretOf(req);
+    const phone = secret ? this.phones.holding(secret) : null;
+    if (!phone) return refuse(res, 401, "This phone isn't paired.");
+    this.phones.seen(phone.id).catch(this.deps.onError);
+    if (path !== "/api/computer") return refuse(res, 404, "MoonVane has nothing there.");
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ computer: computerOf(host) }));
+  }
+
+  private async send(res: ServerResponse, file: { path: string; type: string }): Promise<void> {
+    const body = await readFile(file.path).catch((err: unknown) => {
+      if (isObject(err) && err.code === "ENOENT") return null;
+      throw err;
+    });
+    if (!body) return refuse(res, 404, "MoonVane has nothing there.");
+    const headers = { "Content-Type": file.type, "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff" };
+    res.writeHead(200, { ...headers, "Content-Security-Policy": PAGE_CSP, "Referrer-Policy": "no-referrer" }).end(body);
+  }
+
+  private async pair(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const asked = await pairingOf(req);
+    if (!asked) return refuse(res, 400, "Not a pairing request.");
+    const paired = await this.phones.pair(asked.code, asked.name);
+    if (!paired) return refuse(res, 403, "That code doesn't work. Make a new one in MoonVane.");
+    const cookie = `${COOKIE}=${paired.secret}; Path=/; Max-Age=${YEAR_S}; HttpOnly; Secure; SameSite=Strict`;
+    res.writeHead(204, { "Set-Cookie": cookie, "Cache-Control": "no-store" }).end();
+  }
+}

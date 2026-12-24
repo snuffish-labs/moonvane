@@ -78,6 +78,14 @@ const bridge: Pick<MoonVaneBridge, "settings" | "viewFailed"> = {
       signOut: (drops) => ipcRenderer.invoke("devops:sign-out", drops),
       teams: () => ipcRenderer.invoke("devops:teams"),
     },
+    phone: {
+      onChange: (fn) => subscribe("phone:changed", "phone:get", fn),
+      look: () => ipcRenderer.invoke("phone:look"),
+      offer: () => ipcRenderer.invoke("phone:offer"),
+      withdraw: () => ipcRenderer.invoke("phone:withdraw"),
+      remove: (id) => ipcRenderer.invoke("phone:remove", id),
+      openTailscale: () => ipcRenderer.invoke("phone:open-tailscale"),
+    },
   },
   viewFailed: (view, text) => ipcRenderer.invoke("view:failed", view, text),
 };

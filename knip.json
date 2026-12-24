@@ -27,5 +27,6 @@
       "project": ["src/**/*.ts", "tests/**/*.ts"]
     }
   },
+  "ignoreBinaries": ["openssl"],
   "ignoreExportsUsedInFile": true
 }

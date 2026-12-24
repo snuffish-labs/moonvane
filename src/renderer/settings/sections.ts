@@ -24,7 +24,7 @@ export type Row = {
 /**
  * `claude`: the section's rows live in Claude Code's own settings file, not MoonVane's. `rules`: lists Claude Code's
  * permission rules. `keys`: lists the window's shortcuts. `advanced`: shows troubleshooting actions. `accounts`: Azure
- * DevOps sign-in. `projects`: folders Claude Code worked in. `keyMap`: Your key map's Open and Reset to defaults.
+ * DevOps sign-in. `phone`: the steps that pair a phone. `projects`: folders Claude Code worked in. `keyMap`: Your key map's Open and Reset to defaults.
  */
 export type Section = {
   id: string;
@@ -34,6 +34,7 @@ export type Section = {
   keys?: boolean;
   advanced?: boolean;
   accounts?: boolean;
+  phone?: boolean;
   projects?: boolean;
   keyMap?: boolean;
   groups: { title: string; rows: Row[] }[];
@@ -385,6 +386,24 @@ export const SECTIONS: Section[] = [
     ],
   },
   { id: "permissions", title: "Permissions", claude: true, rules: true, groups: [] },
+  {
+    id: "phone",
+    title: "Phone",
+    phone: true,
+    groups: [
+      {
+        title: "Your phone",
+        rows: [
+          {
+            key: "phone",
+            label: "Let your phone in",
+            note: "Only phones you paired, over Tailscale. While it is off, no phone can reach MoonVane.",
+            options: ON_OFF,
+          },
+        ],
+      },
+    ],
+  },
   {
     id: "accounts",
     title: "Accounts",
