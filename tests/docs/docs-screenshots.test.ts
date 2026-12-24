@@ -29,6 +29,7 @@ const PICTURES = [
   ["shortcuts", "compare/build/V-Keys"],
   ["workspace", "compare/build/Workspace"],
   ["pane-keys", "compare/build/Workspace-keys"],
+  ["rail", "compare/build/SR-rail-10"],
   ["settings-appearance", "settings-appearance"],
   ["settings-alerts", "settings-needs-you"],
 ] as const;

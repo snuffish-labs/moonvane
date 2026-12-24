@@ -1351,7 +1351,7 @@ its name under its ring. Snuffish asked for it on 2026-12-24 and picked the draw
 - ✓ **SR2.** The session's name stays in the title bar of a narrow window
   ([#1433](https://github.com/snuffish-labs/moonvane/issues/1433)).
 
-- **SR3.** A word for each session on the rail, and the Needs you count
+- ✓ **SR3.** A word for each session on the rail, and the Needs you count
   ([#1434](https://github.com/snuffish-labs/moonvane/issues/1434)).
 
 - **SR4.** The name, status, folder and key of what you point at or focus on the rail

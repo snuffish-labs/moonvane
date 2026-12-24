@@ -47,9 +47,13 @@ you there.
 - Drag the sidebar's edge the same way to give long names more room. A double-click puts it back.
 - Drag it past its smallest width, or press ⇧⌘B, to fold the sidebar to a rail of icons on a small screen. ⇧⌘B again
   brings it back as wide as it was. In a window under 960px it is always a rail.
+  Under each ring is a word of the session's name.
 - **Maximize**, on a tab strip, lets that pane fill the workspace. **Restore**, or Esc, puts the panes back at the sizes
   they had. The hidden sessions go on meanwhile, and showing one of them restores the panes too.
 - The button at the end of a tab strip moves the shown session out to a row of its own.
+
+![The sidebar folded to a rail: icons, then a ring or a map of panes for each workspace with a word of its session's name under it](images/rail.png#gh-dark-mode-only)
+![The sidebar folded to a rail: icons, then a ring or a map of panes for each workspace with a word of its session's name under it](images/rail-latte.png#gh-light-mode-only)
 
 Below 960px wide the window shows only the session you picked.
 

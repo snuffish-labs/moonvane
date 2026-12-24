@@ -1281,12 +1281,43 @@ body,
     display: none;
   }
   .kd-sidebar-entry {
+    position: relative;
     justify-content: center;
     margin: 0 0 var(--space-2);
   }
+  /* How many wait stands beside the ring, which keeps its place over the others. */
+  .kd-sidebar-count[data-waiting] {
+    position: absolute;
+    left: calc(50% + var(--space-3));
+    color: var(--waiting);
+    font: 600 var(--text-xs) / var(--leading-xs) var(--font-mono);
+  }
+  .kd-sidebar-count[data-waiting="0"] {
+    display: none;
+  }
+  /* --waiting is under 4.5:1 on --surface-high in Latte: the ring keeps the colour. */
+  .kd-sidebar-entry:is(:hover, [aria-current="true"]) > .kd-sidebar-count[data-waiting] {
+    color: var(--fg);
+  }
+  /* A classic scrollbar would take a third of the rail. A row cut at the list's end says there is more. */
+  .kd-sidebar-list {
+    scrollbar-width: none;
+  }
+  .kd-rail-word {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--fg-2);
+    font: 600 var(--text-xs) / var(--leading-xs) var(--font-ui);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .kd-session:is(:hover, [aria-current="true"]) > .kd-rail-word,
+  .kd-workspace-row:is(:hover, [aria-current="true"]) > .kd-rail-word {
+    color: var(--fg);
+  }
   /* Hidden from sight only: the row keeps its name and status for a screen reader. */
-  .kd-sidebar-entry > :not(.kd-ring, .kd-sidebar-plus),
-  .kd-sidebar .kd-session > :not(.kd-ring, .kd-spark),
+  .kd-sidebar-entry > :not(.kd-ring, .kd-sidebar-plus, .kd-sidebar-count[data-waiting]),
+  .kd-sidebar .kd-session > :not(.kd-ring, .kd-spark, .kd-rail-word),
   .kd-workspace-main > * {
     position: absolute;
     width: 1px;
@@ -1296,8 +1327,14 @@ body,
     white-space: nowrap;
   }
   .kd-sidebar .kd-session {
-    grid-template-columns: var(--ring-md);
-    justify-content: center;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    row-gap: var(--space-half);
+    padding: calc(var(--space-1) + var(--space-half)) var(--rule) var(--space-1);
+  }
+  /* A line down its left says that a coordinator and its sessions are one group. */
+  .kd-workspace-led {
+    box-shadow: inset var(--space-half) 0 0 var(--line-frame);
   }
   /* With no room to indent them, a coordinator and its sessions are told from the next row by having no rule between. */
   .kd-workspace-led > :not(:last-child) > .kd-session {
@@ -1306,8 +1343,10 @@ body,
   /* A group or split keeps its rings or pane map, the whole row is its button, and its members still slide out. */
   .kd-workspace-row {
     position: relative;
-    justify-content: center;
-    padding: var(--space-2) var(--space-1);
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-half);
+    padding: calc(var(--space-1) + var(--space-half)) var(--rule) var(--space-1);
   }
   .kd-workspace-main {
     position: absolute;

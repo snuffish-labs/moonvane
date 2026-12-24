@@ -56,6 +56,8 @@ const SHOTS = {
   "workspace-latte.png": "compare/build/Workspace-latte.png",
   "pane-keys.png": "compare/build/Workspace-keys-mocha.png",
   "pane-keys-latte.png": "compare/build/Workspace-keys-latte.png",
+  "rail.png": "compare/build/SR-rail-10-mocha.png",
+  "rail-latte.png": "compare/build/SR-rail-10-latte.png",
   "settings-appearance.png": "settings-appearance-mocha.png",
   "settings-appearance-latte.png": "settings-appearance-latte.png",
   "settings-alerts.png": "settings-needs-you-mocha.png",

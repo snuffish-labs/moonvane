@@ -11,6 +11,8 @@ export type WorkLeft = { files: number; commits: number } | null;
 
 interface SessionRowProps {
   name: string;
+  /** On the sidebar's rail, the word under the ring that tells the session apart. */
+  word?: string | undefined;
   state: RingState;
   /** "Question", "Working", "Done"… shown with the age as "Question · 2m". */
   status: string;
@@ -183,6 +185,17 @@ export function StatusLine({ status, age, pull, own, checked }: StatusLineProps)
   );
 }
 
+/** The word under a ring on the sidebar's rail. Only for the eye: the row keeps its whole name for a screen reader. */
+export function RailWord({ word }: { word: string | undefined }) {
+  return (
+    word && (
+      <span className="kd-rail-word" aria-hidden="true">
+        {word}
+      </span>
+    )
+  );
+}
+
 /** Three lines in the sidebar: name, status and age, project path. */
 export function SessionRow(props: SessionRowProps) {
   const { name, state, status, age, path, checked, since, clashes, workLeft, plan, pull, own, pinned, selected, kbd } =
@@ -196,6 +209,7 @@ export function SessionRow(props: SessionRowProps) {
       onKeyDown={props.onKeyDown}
     >
       <StatusRing state={state} size={14} />
+      <RailWord word={props.word} />
       <span className="kd-session-name">
         {pinned && <PinIcon />}
         {plan && (

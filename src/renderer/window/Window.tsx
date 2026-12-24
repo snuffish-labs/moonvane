@@ -34,6 +34,7 @@ import { LeaderPanel, useLeader } from "./leader.js";
 import { uncoverChat } from "./maximize.js";
 import { MessagesList, type StatusMessage, useMessagesList } from "./messages.js";
 import { type PaneIntent, paneKeys, placeKey } from "./pane-keys.js";
+import { useRailWords } from "./rail-words.js";
 import type { RowActions } from "./row-menu.js";
 import type { RowOrder } from "./row-order.js";
 import { SortMenu } from "./SortMenu.js";
@@ -885,6 +886,7 @@ export function Window(props: WindowProps) {
   const { sessions, all, shown, pull, coordinator, ordinary, reviewable } = sessionsIn(rows, selected, review);
   const sidebar = useSidebar(props.onNotice);
   const onSidebar = sidebar.toggle;
+  const words = useRailWords(sidebar.rail, sessions);
   const acts: LeaderProps = {
     pull,
     coordinator,
@@ -1053,7 +1055,9 @@ export function Window(props: WindowProps) {
         >
           <StatusRing state={waiting > 0 ? "waiting" : "idle"} size={14} />
           <span className="kd-sidebar-entry-name">Needs you</span>
-          <span className="kd-sidebar-count">{waiting}</span>
+          <span className="kd-sidebar-count" data-waiting={waiting}>
+            {waiting}
+          </span>
           <Kbd keys={modKey(mac, "0")} />
         </button>
         <NewSessionEntry shown={selected === null} mac={mac} onNew={onNew} />
@@ -1083,6 +1087,7 @@ export function Window(props: WindowProps) {
               key={row.id}
               row={row}
               selected={selected}
+              words={words}
               {...(i < 9 ? { kbd: modKey(mac, String(i + 1)) } : {})}
               vimKeys={vim.vimKeys}
               mac={mac}
