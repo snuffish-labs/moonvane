@@ -1,6 +1,6 @@
 # 1546. A cloud session is a row that takes its state from GitHub, and its chat stays on claude.ai
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 
 ## Context
