@@ -65,6 +65,9 @@ sending to the page, which listens with `on`.
 | `cloud:check` | ask | `cloud.check()` | Reads GitHub for every cloud session now: what its branch has, with git in the folder it was opened from. Answers when all are read; a read that fails is on its row. |
 | `cloud:work` | ask | `cloud.work(id)` | The files, with their lines, and the commits a cloud session's branch has over the branch it started from, read from the folder's clone as the last read of GitHub left it. Null before the first push and where the start branch isn't known. |
 | `cloud:pull` | ask | `cloud.pull(id)` | Opens the cloud session's pull request on GitHub in the browser. Refuses before it has one, and an address that isn't on `github.com`. |
+| `cloud:diff` | ask | `cloud.diff(id)` | What Review shows of a cloud session: its branch against where it left the branch it started from, read from the folder's clone. Refuses before the first push and where the start branch isn't known. |
+| `cloud:lines` | ask | `cloud.lines(id, blob)` | A file's lines in the cloud session's repository by blob id, for the unchanged lines between hunks. |
+| `cloud:image` | ask | `cloud.image(id, blob)` | A changed picture's bytes in base64, by its blob id now or before. |
 | `folders:recent` | ask | `recentFolders()` | Folders Claude Code worked in, newest first. |
 | `folders:dropped` | tell | `pathOf(file)` | The folder the user dropped, as the preload hands the page its path, so main knows it. |
 | `setup:checks` | ask | `onSetupChecks(fn, onError)` | Home's setup checks, once. |

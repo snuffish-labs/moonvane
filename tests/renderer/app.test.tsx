@@ -1603,7 +1603,8 @@ describe("a cloud session", () => {
       return held;
     });
     const pull = vi.fn(async () => undefined);
-    return { on, start, show, remove, check, work, pull };
+    const diff = vi.fn(async () => []);
+    return { on, start, show, remove, check, work, pull, diff };
   }
 
   it("has a row of its own, which shows where it runs, the task and what GitHub has of it", async () => {
@@ -1760,6 +1761,37 @@ describe("a cloud session", () => {
     expect(await screen.findByRole("heading", { name: "Test the CSV export" })).toBeTruthy();
     expect(screen.getByText(/^Its newest commit, pushed at \d/)).toBeTruthy();
     expect(screen.getByText(/^Read from GitHub at \d.*MoonVane can’t see whether it is working now\.$/)).toBeTruthy();
+  });
+
+  it("opens Review of its branch from its view or with ⇧⌘R, and goes back the same way (plan CL8)", async () => {
+    const pushed = { sha: "9a40c57", subject: "Test the CSV export", at: Date.now() - 60_000, ahead: null };
+    const main = cloud(
+      [
+        { ...csv, pushed },
+        { ...csv, id: "cloud-new", name: "Error texts" },
+      ],
+      { files: [], commits: [] },
+    );
+    await open({ sessions: two }, { cloud: main });
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    const review = () => screen.queryByRole("region", { name: "Review the branch" });
+    await click(/^Review/);
+    await waitFor(() => expect(review()).not.toBeNull());
+    expect(await screen.findByText("claude/csv-export has the same files as main.")).toBeTruthy();
+    expect(main.diff).toHaveBeenCalledWith("cloud-csv");
+    await press("r", { ctrlKey: true, shiftKey: true });
+    expect(review()).toBeNull();
+    await press("r", { ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(review()).not.toBeNull());
+    await click(/^Back to the session/);
+    expect(review()).toBeNull();
+
+    // With nothing pushed there is nothing to review.
+    await act(async () => void fireEvent.click(row("Error texts")));
+    await screen.findByRole("heading", { name: "Nothing on GitHub yet." });
+    expect(screen.queryByRole("button", { name: /^Review/ })).toBeNull();
+    await press("r", { ctrlKey: true, shiftKey: true });
+    expect(review()).toBeNull();
   });
 
   it("says why when what the branch holds can't be listed", async () => {

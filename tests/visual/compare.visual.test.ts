@@ -1396,6 +1396,7 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
   ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
   ...{ "CL-open": clockAt(9, 16), "CL-no-gh": clockAt(9, 16), "CL-asks": clockAt(9, 20), "CL-done": clockAt(9, 35) },
+  ...{ "CL-review": clockAt(9, 35) },
   ...{ "CO-back": REOPENED_AT },
   ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
 };
@@ -1453,6 +1454,43 @@ const CSV_FILES = [
   { path: "csv.test.ts", added: 52, removed: 0 },
   { path: "strings.ts", added: 12, removed: 0 },
 ];
+/** What Review shows of the CSV session's branch: `CSV_FILES` in the list's order, with the lines of three of them. */
+const CSV_DIFFS: FileDiff[] = [
+  file("csv.test.ts", "added", 52, 0, [
+    line("add", 'import { expect, it } from "vitest";', undefined, 1),
+    line("add", 'import { writeCsv } from "./csv";', undefined, 2),
+    line("add", "", undefined, 3),
+    line("add", 'it("quotes a field with a comma", () => {', undefined, 4),
+    line("add", '  expect(writeCsv(["Name"], [["Berg, Ida"]])).toBe(\'Name\\r\\n"Berg, Ida"\');', undefined, 5),
+    line("add", "});", undefined, 6),
+  ]),
+  file("csv.ts", "added", 41, 0, [
+    line(
+      "add",
+      "/** Rows as CSV. A field with a comma, a quote or a line break is quoted (RFC 4180). */",
+      undefined,
+      1,
+    ),
+    line("add", "export function writeCsv(columns: string[], rows: string[][]): string {", undefined, 2),
+    line("add", '  return [columns, ...rows].map((row) => row.map(field).join(",")).join("\\r\\n");', undefined, 3),
+    line("add", "}", undefined, 4),
+  ]),
+  file("export.ts", "modified", 58, 4, [
+    line("context", 'import { writePdf } from "./pdf";', 1, 1),
+    line("add", 'import { writeCsv } from "./csv";', undefined, 2),
+    line("context", "", 2, 3),
+    line("del", "export function exportReports(reports: Report[]) {", 3),
+    line("del", "  return writePdf(reports);", 4),
+    line("add", "export function exportReports(reports: Report[], format: Format) {", undefined, 4),
+    line("add", "  const rows = reports.map(toRow);", undefined, 5),
+    line("add", '  if (format === "csv") return writeCsv(COLUMNS, rows);', undefined, 6),
+    line("add", "  return writePdf(rows);", undefined, 7),
+    line("context", "}", 5, 8),
+  ]),
+  file("list.tsx", "modified", 9, 3),
+  file("strings.ts", "modified", 12, 0),
+  file("toolbar.tsx", "modified", 12, 5),
+];
 const CSV_COMMITS = [
   { sha: "3f9c2a1", subject: "Add the CSV writer" },
   { sha: "b71e04d", subject: "Export the report list as CSV" },
@@ -1460,6 +1498,26 @@ const CSV_COMMITS = [
 ];
 
 const cloudFolder = beforeCoordinator.folder ?? { branch: "main", uncommitted: 0, files: [], earlier: 0, last: null };
+
+/** The CSV session when it is done, on the boards CL-done and CL-review. */
+const csvDone: BridgeData = {
+  ...beforeCoordinator,
+  cloud: [
+    cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
+      pushed: {
+        ...pushedAt(clockAt(9, 31), 3, { added: 184, removed: 12 }),
+        ...{ sha: "9a40c57", subject: "Test the CSV export" },
+      },
+      pull: {
+        ...cloudPull(482),
+        said: { what: "done", text: "The report list has a CSV export, with tests.", at: clockAt(9, 33) },
+      },
+      readAt: clockAt(9, 34),
+    }),
+    linterDone,
+  ],
+  cloudWork: { "cloud-csv": { files: CSV_FILES, commits: CSV_COMMITS } },
+};
 
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<void>; data: BridgeData }[] = [
@@ -1578,24 +1636,19 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.getByRole("heading", { name: "Pushed 3 commits" }).waitFor();
       await p.mouse.move(0, 0);
     },
-    data: {
-      ...beforeCoordinator,
-      cloud: [
-        cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
-          pushed: {
-            ...pushedAt(clockAt(9, 31), 3, { added: 184, removed: 12 }),
-            ...{ sha: "9a40c57", subject: "Test the CSV export" },
-          },
-          pull: {
-            ...cloudPull(482),
-            said: { what: "done", text: "The report list has a CSV export, with tests.", at: clockAt(9, 33) },
-          },
-          readAt: clockAt(9, 34),
-        }),
-        linterDone,
-      ],
-      cloudWork: { "cloud-csv": { files: CSV_FILES, commits: CSV_COMMITS } },
+    data: csvDone,
+  },
+  {
+    board: "CL-review",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("button", { name: /^Review/ }).click();
+      await p.getByRole("heading", { name: "Review" }).waitFor();
+      // The colours come from a worker, after the lines.
+      await p.getByRole("article", { name: "export.ts" }).locator(".kd-code").first().waitFor();
+      await p.mouse.move(0, 0);
     },
+    data: { ...csvDone, diffs: CSV_DIFFS },
   },
   {
     board: "CL-no-gh",

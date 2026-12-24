@@ -110,3 +110,14 @@ committed and pushed, a line over the files says so.
 
 **Revert hunk** takes one hunk back out of the file, after you confirm with **Revert**. It changes the file, not
 git's index, and fails if the file no longer matches the hunk.
+
+## Review a cloud session
+
+A [cloud session](start-a-session.md#run-it-in-the-cloud) that has pushed has **Review** in its view, and ⇧⌘R opens it
+too. It shows what the session's branch changed since it left the branch it started from, as GitHub had it when
+MoonVane last read it. The file list, the viewed marks, **Unified** and **Split**, and J, K, [, ], V and ⌘P work as
+above.
+
+This review only reads. It takes no comments, because you write to a cloud session on claude.ai, and it has no
+**Revert hunk** and no **Open in editor**, because the files aren't in a folder on this computer. Press ⇧⌘R again, or
+**Back to the session**, to go back.

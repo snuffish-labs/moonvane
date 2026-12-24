@@ -799,6 +799,13 @@ the last look at GitHub left it, so opening a row asks the network nothing; the 
 commit. `cloud:pull` opens the pull request in the browser, and only at an address on `github.com`
 (`cloudPullLink`), since the address was read from `gh` and kept in a file.
 
+**Review of a cloud session.** `src/renderer/cloud/CloudReview.tsx` shows the branch's diff with the pieces of a
+session's review (`useDiffs`, `Diffs`, `FileList`, `ReviewBody`), and hands them nothing that writes: no comments, no
+revert, no editor. `readDiff` in `src/main/cloud/cloud-watch.ts` answers `cloud:diff` with the trees of the branch's
+newest commit and of where it left the branch it started from, read from the folder's clone. `cloud:lines` and
+`cloud:image` read a blob there by its id, for the unchanged lines between hunks and for a changed picture. The viewed
+marks are kept under the row's id, which the row keeps across launches.
+
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
 `VC_CLAUDE`, `~/.local/bin/claude`, then `PATH`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.
 Clicking a "not signed in" check opens Settings › Accounts, and Home refreshes the checks whenever sign-in or alert

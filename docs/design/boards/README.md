@@ -71,6 +71,9 @@ new worktree's do. `CL-cant` has the menu open on a folder claude.ai can't clone
 Snuffish picked from three drawings the same day ([#1552](https://github.com/snuffish-labs/moonvane/issues/1552)).
 `CL-asks` was drawn again from the build on 2026-12-24: the first drawing had Skip on the only card and counted what
 waits in the status bar, which no card in Needs you does.
+`CL-review` is Review of a cloud session as Snuffish picked it from three drawings on 2026-12-24
+([#1557](https://github.com/snuffish-labs/moonvane/issues/1557)): the branch read here, with no comments. It is taken
+from the build.
 
 The `WT-*` boards are drawn by hand over the built window on 2026-12-24, in both themes
 ([#1592](https://github.com/snuffish-labs/moonvane/issues/1592)): `WT-session` is a session in a worktree, at 1440×900,

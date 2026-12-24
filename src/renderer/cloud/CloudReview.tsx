@@ -118,7 +118,7 @@ export function CloudReview(props: {
     <section className="kd-review" aria-label="Review the branch" onKeyDown={onKeyDown}>
       <header className="kd-review-bar">
         <h2 className="kd-review-title">Review</h2>
-        <span className="kd-cloud-review-of">
+        <span>
           {session.branch} against {session.from}
         </span>
         <fieldset className="kd-review-scopes">

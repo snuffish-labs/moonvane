@@ -59,7 +59,8 @@ it. **Remove the row**, also in the row's right-click menu, takes the row away a
 alone.
 
 Once Claude has pushed, the row says **Pushed**, how many commits and how long ago, and its view names the newest
-commit. MoonVane reads this from GitHub every minute, with git in the folder you started from, so it can't see whether
+commit, lists the files and commits on the branch, and has **Review** (⇧⌘R) to
+[read what changed](review-changes.md#review-a-cloud-session). MoonVane reads this from GitHub every minute, with git in the folder you started from, so it can't see whether
 the session is working now. After an hour without a push the row says when the last one was. A row that says **Can't
 read GitHub** has git's reason in its view, with **Check again**.
 
