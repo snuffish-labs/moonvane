@@ -149,6 +149,7 @@ const bridge: MoonVaneBridge = {
     start: (cwd, task) => ipcRenderer.invoke("cloud:open", { cwd, task }),
     show: (id) => ipcRenderer.invoke("cloud:show", id),
     remove: (id) => ipcRenderer.invoke("cloud:remove", id),
+    check: () => ipcRenderer.invoke("cloud:check"),
   },
   workspaces: {
     on: (fn, onError) => subscribe("workspaces:changed", "workspaces:list", fn, onError),

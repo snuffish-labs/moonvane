@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  type CloudRow,
   type CloudSession,
   CloudSessions,
   cloudBranch,
@@ -19,10 +20,13 @@ const TASK = "Add a CSV export to the report list.\nFollow the PDF export and ad
 
 function store(file = join(dir, "cloud-sessions.json")) {
   let n = 0;
-  const onChange = vi.fn<(sessions: CloudSession[]) => void>();
+  const onChange = vi.fn<(rows: CloudRow[]) => void>();
   const sessions = new CloudSessions({ file, newId: () => `cloud-${++n}`, now: () => 1_000 + n, onChange });
   return { sessions, onChange, file };
 }
+
+/** A saved session as its row before GitHub was read this launch. */
+const unread = (s: CloudSession): CloudRow => ({ ...s, readAt: null, failed: null });
 
 describe("a cloud session's branch", () => {
   it("makes a branch under claude/ from the task's first words, which no other row has", () => {
@@ -45,7 +49,7 @@ describe("the saved cloud sessions", () => {
     const one = await first.sessions.add(start, ` ${TASK} `, []);
     expect(one).toEqual({
       ...{ id: "cloud-1", name: "Add a CSV export to the report list.", task: TASK },
-      ...{ ...start, branch: "claude/add-a-csv-export-to", openedAt: 1_001 },
+      ...{ ...start, branch: "claude/add-a-csv-export-to", openedAt: 1_001, pushed: null },
     });
     // A long first line is cut to a title's length.
     const long = await first.sessions.add(
@@ -62,12 +66,39 @@ describe("the saved cloud sessions", () => {
       first.sessions.add({ repository: "acme/shop-api", folder: "/work/shop-api", from: null }, TASK, []),
     ]);
     expect([two.branch, other.branch]).toEqual(["claude/add-a-csv-export-to-2", "claude/add-a-csv-export-to"]);
-    expect(first.onChange).toHaveBeenLastCalledWith([other, two, one]);
+    expect(first.onChange).toHaveBeenLastCalledWith([other, two, one].map(unread));
 
     const next = store();
     await next.sessions.read();
-    expect(next.sessions.list()).toEqual([other, two, one]);
-    expect(next.onChange).toHaveBeenCalledExactlyOnceWith([other, two, one]);
+    expect(next.sessions.list()).toEqual([other, two, one].map(unread));
+    expect(next.onChange).toHaveBeenCalledExactlyOnceWith([other, two, one].map(unread));
+  });
+
+  it("keeps what GitHub had of a row's branch across a launch, and how this launch's reads went", async () => {
+    const { sessions, onChange, file } = store();
+    const one = await sessions.add({ repository: "acme/shop-web", folder: "/work/shop-web", from: "main" }, TASK);
+    await sessions.saw(one.id, null);
+    expect(sessions.list()).toEqual([{ ...one, readAt: 1_001, failed: null }]);
+
+    const pushed = { sha: "3f9c2a1", commits: 2, subject: "Add the CSV writer", at: 900 };
+    await sessions.saw(one.id, pushed);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [{ ...one, pushed }] });
+    sessions.failed(one.id, "git ls-remote failed");
+    expect(onChange).toHaveBeenLastCalledWith([{ ...one, pushed, readAt: 1_001, failed: "git ls-remote failed" }]);
+    // A read that succeeds takes the failure off, also when it has nothing new.
+    await sessions.saw(one.id, pushed);
+    expect(onChange).toHaveBeenLastCalledWith([{ ...one, pushed, readAt: 1_001, failed: null }]);
+
+    const next = store();
+    await next.sessions.read();
+    expect(next.sessions.list()).toEqual([unread({ ...one, pushed })]);
+
+    // A row removed while GitHub was read gets nothing.
+    await sessions.remove(one.id);
+    await sessions.saw(one.id, pushed);
+    sessions.failed(one.id, "git ls-remote failed");
+    expect(sessions.list()).toEqual([]);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [] });
   });
 
   it("removes a row, and says when there is none to remove", async () => {
@@ -97,6 +128,10 @@ describe("the saved cloud sessions", () => {
     await expect(sessions.read()).rejects.toThrow(
       "A cloud session needs an id, a name, a task, a repository, a folder",
     );
+    const whole = { id: "cloud-1", name: "A", task: TASK, repository: "acme/shop-web", folder: "/work/shop-web" };
+    const saved = { ...whole, branch: "claude/a", from: null, openedAt: 1, pushed: { sha: "3f9c2a1" } };
+    writeFileSync(file, JSON.stringify({ sessions: [saved] }));
+    await expect(sessions.read()).rejects.toThrow("What a cloud session pushed needs a commit");
     writeFileSync(file, "[]");
     await expect(sessions.read()).rejects.toThrow(`${file}: expected { "sessions": [...] }`);
   });

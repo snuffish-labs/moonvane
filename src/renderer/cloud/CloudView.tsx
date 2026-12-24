@@ -1,13 +1,15 @@
 // The open cloud session (decision 1546, board CL-rows): where it runs, your task, and what GitHub shows of it. Its
 // conversation is on claude.ai, so the chat's column holds no message box.
 
-import type { CloudSession } from "../../main/cloud/cloud-sessions.js";
+import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import { Button } from "../../ui/components/Button.js";
 import { TurnState } from "../chat/TurnState.js";
 import { clockTime } from "../clock.js";
+import "../chat/ended.css";
 import "../coordinator/under-turn.css";
 import "../coordinator/works-in.css";
 import "../session/surface-stage.css";
+import { counted } from "../window/sessions.js";
 import "./cloud.css";
 
 const MINUTE = 60_000;
@@ -26,14 +28,92 @@ function openedWords(at: number, now: number): string {
   return `${clockTime(at, now)}, ${ago}`;
 }
 
-export function CloudView(props: {
-  session: CloudSession;
+type CloudViewProps = {
+  session: CloudRow;
   now: number;
   /** Opens claude.ai with the task filled in again. */
   onOpen: () => void;
   onRemove: () => void;
-}) {
-  const { session, now, onOpen, onRemove } = props;
+  /** Reads GitHub again now. */
+  onCheck: () => void;
+};
+
+/** Why GitHub couldn't be read, in the band an error of a turn has. */
+function NotRead({ why, onCheck }: { why: string; onCheck: () => void }) {
+  return (
+    <div className="kd-ended-error">
+      <h4 className="kd-ended-title">MoonVane can’t read the branch.</h4>
+      <p className="kd-ended-text">{why}</p>
+      <p>So this row shows what GitHub had when MoonVane last read it.</p>
+      <Button variant="secondary" onClick={onCheck}>
+        Check again
+      </Button>
+    </div>
+  );
+}
+
+/** Claude's side of the turn: what GitHub has of the branch. */
+function OnGitHub({ session, now, onOpen, onRemove, onCheck }: CloudViewProps) {
+  const { pushed, failed, readAt } = session;
+  const band = failed !== null && <NotRead why={failed} onCheck={onCheck} />;
+  if (pushed)
+    return (
+      <div className="kd-turn-claude">
+        <h3 className="kd-sr-only">GitHub</h3>
+        <div className="kd-result">
+          <h4>{pushed.subject}</h4>
+        </div>
+        <p className="kd-under-caption">Its newest commit, pushed at {clockTime(pushed.at, now)}.</p>
+        {band}
+        {readAt !== null && (
+          <p className="kd-under-caption">
+            Read from GitHub at {clockTime(readAt, now)}. MoonVane can’t see whether it is working now.
+          </p>
+        )}
+      </div>
+    );
+  return (
+    <div className="kd-turn-claude">
+      <h3 className="kd-sr-only">GitHub</h3>
+      <div className="kd-result">
+        <h4>Nothing on GitHub yet.</h4>
+      </div>
+      <div className="kd-reply">
+        <div className="kd-msg kd-read">
+          <div className="kd-md">
+            <p>
+              MoonVane opened claude.ai with your task. This row follows the branch <code>{session.branch}</code> from
+              Claude’s first push. If you didn’t press send there, open it again.
+            </p>
+          </div>
+        </div>
+      </div>
+      {band}
+      <div className="kd-under-actions">
+        <Button variant="primary" onClick={onOpen}>
+          Open on claude.ai
+        </Button>
+        <Button variant="quiet" onClick={onRemove}>
+          Remove the row
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** The state under your task: what GitHub last showed, and when. */
+function stateOf(session: CloudRow, now: number): { title: string; detail: string } {
+  const { pushed } = session;
+  if (!pushed) return { title: "Opened on claude.ai", detail: openedWords(session.openedAt, now) };
+  const newest = `the newest at ${clockTime(pushed.at, now)}`;
+  return {
+    title: "Pushed",
+    detail: pushed.commits === null ? `Its commits, ${newest}` : `${counted(pushed.commits, "commit")}, ${newest}`,
+  };
+}
+
+export function CloudView(props: CloudViewProps) {
+  const { session, now, onOpen } = props;
   const where = [session.repository, session.branch, session.from && `from ${session.from}`]
     .filter(Boolean)
     .join(" · ");
@@ -74,38 +154,10 @@ export function CloudView(props: {
                               </div>
                             </div>
                           </div>
-                          <TurnState
-                            ring="idle"
-                            title="Opened on claude.ai"
-                            detail={openedWords(session.openedAt, now)}
-                          />
+                          <TurnState ring="idle" {...stateOf(session, now)} />
                         </div>
                       </div>
-                      <div className="kd-turn-claude">
-                        <h3 className="kd-sr-only">GitHub</h3>
-                        <div className="kd-result">
-                          <h4>Nothing on GitHub yet.</h4>
-                        </div>
-                        <div className="kd-reply">
-                          <div className="kd-msg kd-read">
-                            <div className="kd-md">
-                              <p>
-                                MoonVane opened claude.ai with your task. This row follows the branch{" "}
-                                <code>{session.branch}</code> from Claude’s first push. If you didn’t press send there,
-                                open it again.
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="kd-under-actions">
-                          <Button variant="primary" onClick={onOpen}>
-                            Open on claude.ai
-                          </Button>
-                          <Button variant="quiet" onClick={onRemove}>
-                            Remove the row
-                          </Button>
-                        </div>
-                      </div>
+                      <OnGitHub {...props} />
                     </div>
                     {/* As under a chat's last turn: your side's column runs on to the foot. */}
                     <div className="kd-turn kd-turn-tail">

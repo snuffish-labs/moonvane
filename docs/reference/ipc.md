@@ -59,9 +59,10 @@ sending to the page, which listens with `on`.
 | `folders:read` | ask | `folderAt(cwd)` | What home shows of a folder before a session runs there, as `session:folder` answers, the folder its repository's coordinator works in when it has one, and what it says of a new worktree: `brings` (what git ignores there that `.worktreeinclude` names, so a copy goes along), `misses` (what git ignores there and the worktree wouldn't have) or `cant` (why there can't be one), `always` (the project's setting) and `beside` (the open sessions in the same checkout). It also says whether Run in cloud can start from it. Refuses a folder that wasn't picked, dropped or worked in. |
 | `cloud:open` | ask | `cloud.start(cwd, task)` | Run in cloud: saves a row for the task, then opens claude.ai in the browser with the task, its brief and the folder's repository on GitHub filled in. Answers with the row's id. Main reads the repository itself, and refuses a folder that wasn't picked, dropped or worked in, or whose origin isn't on GitHub; where the browser doesn't open, no row is left. |
 | `cloud:list` | ask | `cloud.on(fn)` | The saved cloud sessions, newest first, once, as `fn` subscribes ([decision 1546](../decisions/1546-cloud-sessions-show-their-state-from-github.md)). |
-| `cloud:changed` | push | `cloud.on(fn)` | The cloud sessions again after each change. |
+| `cloud:changed` | push | `cloud.on(fn)` | The cloud sessions again after each change and each read of GitHub. |
 | `cloud:show` | ask | `cloud.show(id)` | Opens claude.ai with the session's task filled in again, for a task that was never sent. |
 | `cloud:remove` | ask | `cloud.remove(id)` | Takes a cloud session's row away. The session on claude.ai and its branch stay. |
+| `cloud:check` | ask | `cloud.check()` | Reads GitHub for every cloud session now: what its branch has, with git in the folder it was opened from. Answers when all are read; a read that fails is on its row. |
 | `folders:recent` | ask | `recentFolders()` | Folders Claude Code worked in, newest first. |
 | `folders:dropped` | tell | `pathOf(file)` | The folder the user dropped, as the preload hands the page its path, so main knows it. |
 | `setup:checks` | ask | `onSetupChecks(fn, onError)` | Home's setup checks, once. |

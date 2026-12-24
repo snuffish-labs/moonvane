@@ -75,7 +75,7 @@ import type {
 import type { DslNode, JsonObject } from "@moonvane/dsl";
 import type { DrawingEnd } from "../main/app/drawing-guard.js";
 import type { AppError } from "../main/app/error-banner.js";
-import type { CloudSession } from "../main/cloud/cloud-sessions.js";
+import type { CloudRow } from "../main/cloud/cloud-sessions.js";
 import type { WorktreeEnd } from "../main/coordinator/worktrees.js";
 import type { FeedbackReport, FeedbackSent } from "../main/feedback/feedback.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
@@ -424,10 +424,10 @@ export type PlanBridge = {
 /** The cloud sessions MoonVane opened on claude.ai (decision 1546). */
 interface CloudBridge {
   /**
-   * Calls `fn` with the saved cloud sessions now, newest first, then after each change, until the returned function is
-   * called; `onError` hears when the first read fails.
+   * Calls `fn` with the cloud sessions' rows now, newest first, then after each change and each read of GitHub, until
+   * the returned function is called; `onError` hears when the first read fails.
    */
-  on(fn: (sessions: CloudSession[]) => void, onError?: (err: Error) => void): () => void;
+  on(fn: (rows: CloudRow[]) => void, onError?: (err: Error) => void): () => void;
   /**
    * Run in cloud: saves a row for `task` on the repository of `cwd`, then opens claude.ai in the browser with the task,
    * its brief and the repository filled in, for the user to send there. Resolves to the row's id; rejects with why the
@@ -438,6 +438,8 @@ interface CloudBridge {
   show(id: string): Promise<void>;
   /** Takes the row away; the session on claude.ai and its branch stay. */
   remove(id: string): Promise<void>;
+  /** Reads GitHub for every row now, and resolves when it has; a read that fails is on its row. */
+  check(): Promise<void>;
 }
 
 /** The sidebar's workspaces: each row a layout of panes and tabs (plan M8, decision 0026). */

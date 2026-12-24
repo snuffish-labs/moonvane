@@ -181,6 +181,7 @@ function createHarness(
     now: () => 1_000,
     onChange: () => undefined,
   });
+  const cloudWatch = { look: vi.fn(async () => undefined) };
   const knownFolders = new KnownFolders(() => [{ cwd: repoA }]);
   const reviews = {
     diff: vi.fn(async () => []),
@@ -301,6 +302,7 @@ function createHarness(
     first: overrides.first === undefined ? "1" : overrides.first,
     workspaceStore,
     cloudSessions,
+    cloudWatch,
     knownFolders,
     isTeammates: (cwd) => cwd.endsWith("-pr-7"),
     reviewedIn: (cwd) =>
@@ -369,6 +371,7 @@ function createHarness(
     limits,
     workspaceStore,
     cloudSessions,
+    cloudWatch,
     knownFolders,
     reviews,
     looked,
@@ -667,8 +670,13 @@ describe("serveSessions IPC handlers", () => {
       {
         ...{ ...row, repository: "acme/shop-web", folder: h.repoA },
         ...{ branch: "claude/add-a-csv-export-tests", from: null, openedAt: 1_000 },
+        ...{ pushed: null, readAt: null, failed: null },
       },
     ]);
+    // GitHub is read from the first row on, and when the window asks.
+    expect(h.cloudWatch.look).toHaveBeenCalledOnce();
+    await h.invoke("cloud:check");
+    expect(h.cloudWatch.look).toHaveBeenCalledTimes(2);
     const [[link]] = h.openExternal.mock.calls as unknown as [[string]];
     const opened = new URL(link);
     expect(`${opened.origin}${opened.pathname}`).toBe("https://claude.ai/code");
@@ -685,6 +693,7 @@ describe("serveSessions IPC handlers", () => {
     h.openExternal.mockRejectedValueOnce(new Error("No browser"));
     await expect(h.invoke("cloud:open", { cwd: h.repoA, task: "Another task" })).rejects.toThrow("No browser");
     expect(await h.invoke("cloud:list")).toHaveLength(1);
+    expect(h.cloudWatch.look).toHaveBeenCalledTimes(2);
     await h.invoke("cloud:remove", "cloud-1");
     expect(await h.invoke("cloud:list")).toEqual([]);
     h.openExternal.mockClear();

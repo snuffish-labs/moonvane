@@ -1393,7 +1393,7 @@ const OPENED_AT: Record<string, number> = {
   ...{ "CO-session-stopped": clockAt(13, 46), "CO-session-ended": clockAt(13, 46) },
   ...{ "CO-decided": clockAt(12, 8), "CO-taken-back": clockAt(12, 8), "CO-session-taken-back": clockAt(12, 8) },
   ...{ "CO-limit": clockAt(13, 49), "CO-limit-raised": clockAt(13, 51) },
-  ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3) },
+  ...{ "CO-conflict": clockAt(13, 15), "CL-rows": clockAt(9, 3), "CL-open": clockAt(9, 16) },
   ...{ "CO-back": REOPENED_AT },
   ...{ "CO-done": clockAt(9, 11), "CO-landing": clockAt(9, 11), "CO-landed": clockAt(9, 15) },
 };
@@ -1504,6 +1504,42 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
           folder: "/Users/me/code/shop-web",
           task: "Add a CSV export to the report list. Follow the PDF export and add tests.",
           ...{ branch: "claude/csv-export", from: "main", openedAt: clockAt(9, 2) },
+          ...{ pushed: null, readAt: clockAt(9, 2), failed: null },
+        },
+        {
+          ...{ id: "cloud-texts", name: "Translate the error texts", repository: "acme/shop-web" },
+          ...{ folder: "/Users/me/code/shop-web", task: "Translate the error texts." },
+          ...{ branch: "claude/error-texts", from: "main", openedAt: clockAt(8, 30) },
+          pushed: { sha: "3f9c2a1", commits: 2, subject: "Translate the checkout errors", at: clockAt(8, 51) },
+          ...{ readAt: clockAt(9, 2), failed: null },
+        },
+        {
+          ...{ id: "cloud-index", name: "Rebuild the search index", repository: "acme/shop-web" },
+          ...{ folder: "/Users/me/code/shop-web", task: "Rebuild the search index." },
+          ...{ branch: "claude/search-index", from: "main", openedAt: clockAt(6, 10) },
+          pushed: { sha: "b71e04d", commits: 5, subject: "Index the archive", at: clockAt(6, 40) },
+          ...{ readAt: clockAt(9, 2), failed: null },
+        },
+      ],
+    },
+  },
+  {
+    board: "CL-open",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "Export the report list as CSV" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: {
+      ...beforeCoordinator,
+      cloud: [
+        {
+          ...{ id: "cloud-csv", name: "CSV export for reports", repository: "acme/shop-web" },
+          folder: "/Users/me/code/shop-web",
+          task: "Add a CSV export to the report list. Follow the PDF export and add tests.",
+          ...{ branch: "claude/csv-export", from: "main", openedAt: clockAt(9, 2) },
+          pushed: { sha: "b71e04d", commits: 2, subject: "Export the report list as CSV", at: clockAt(9, 14) },
+          ...{ readAt: clockAt(9, 16), failed: null },
         },
       ],
     },

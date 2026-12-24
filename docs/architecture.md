@@ -98,7 +98,7 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Feedback.** `src/main/feedback/feedback.ts`, `src/main/feedback/feedback-issue.ts`, `src/renderer/feedback`. Marked-up screenshots saved and filed as issues. [Logs and feedback](#logs-and-feedback)
 
-- **Cloud sessions.** `src/main/cloud/cloud-start.ts`, `src/main/cloud/cloud-sessions.ts`. What Run in cloud needs of a folder, the link that opens claude.ai with a task, and the rows of the sessions opened there. [The window](#the-window)
+- **Cloud sessions.** `src/main/cloud/cloud-start.ts`, `src/main/cloud/cloud-sessions.ts`, `src/main/cloud/cloud-watch.ts`. What Run in cloud needs of a folder, the link that opens claude.ai with a task, the rows of the sessions opened there, and what GitHub has of their branches. [The window](#the-window)
 
 - **App IPC.** `src/main/pulls/main-pulls.ts` (`servePulls`, `serveDevOps`, `serveClaudeAccount`, `serveUsage`, `serveErrors`, `serveFeedback`, `serveNeedsYou`, `serveSettings`). Main-process IPC handlers and edge payload checks for pull requests, Azure DevOps and Claude accounts, usage, error banners, feedback, Needs you and Settings. [Azure DevOps](#azure-devops)
 
@@ -761,6 +761,18 @@ fails. The window hears of the rows over `cloud:changed` and lists them before t
 `src/renderer/window/sessions.ts`). A cloud session is in no workspace and no pane: picking its row shows
 `src/renderer/cloud/CloudView.tsx` in the stage's place, as the window's own views are shown. MoonVane reads no
 claude.ai login and calls no claude.ai address itself.
+
+**What a cloud session pushed.** `CloudWatch` in `src/main/cloud/cloud-watch.ts` reads GitHub for every row: at
+launch, when a row is added, when a window comes to the front, when the view's Check again asks (`cloud:check`), and
+a minute after each read for as long as there is a row. `readPushed` runs git in the folder the session was opened
+from, with the sign-in that clone has and no prompt. `git ls-remote origin` says whether the branch is there and at
+which commit. Only when that commit is new does it fetch the branch and the start branch into the clone's
+`refs/remotes/origin/`, since the cloud started from GitHub's start branch and not from the clone's copy, and count
+the commits the start branch lacks. It touches no branch of yours and no file. `CloudSessions` saves what the branch
+had in the row, so the next launch shows it before GitHub answers, and keeps beside it, in memory only, when GitHub
+last answered and why the last read failed. A branch that is gone from GitHub keeps what it had. The row says
+**Pushed** with its commits and how long ago, after an hour the time of the last push instead, and **Can't read
+GitHub** while a read fails; the view then has git's own words.
 
 **Setup checks and defaults.** Home's three checks come from `src/main/sessions/setup-checks.ts`: Claude Code found (`MOONVANE_CLAUDE`,
 `VC_CLAUDE`, `~/.local/bin/claude`, then `PATH`) and signed in, `@moonvane/core`'s host built, and how alerts arrive.

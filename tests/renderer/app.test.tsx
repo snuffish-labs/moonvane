@@ -7,7 +7,7 @@ import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CloudSession } from "../../src/main/cloud/cloud-sessions.js";
+import type { CloudRow } from "../../src/main/cloud/cloud-sessions.js";
 import type { WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
@@ -1577,26 +1577,27 @@ describe("panes side by side", () => {
 });
 
 describe("a cloud session", () => {
-  const csv: CloudSession = {
+  const csv: CloudRow = {
     ...{ id: "cloud-csv", name: "CSV export for reports", task: "Add a CSV export.\nFollow the PDF export." },
     ...{ repository: "acme/shop-web", folder: "/work/shop-web", branch: "claude/csv-export", from: "main" },
-    openedAt: Date.now() - 90_000,
+    ...{ openedAt: Date.now() - 90_000, pushed: null, readAt: null, failed: null },
   };
   /** Main's cloud sessions, which the test changes as main would. */
-  function cloud(saved: CloudSession[]) {
-    let push: (list: CloudSession[]) => void = () => undefined;
+  function cloud(saved: CloudRow[]) {
+    let push: (list: CloudRow[]) => void = () => undefined;
     const show = vi.fn(async () => undefined);
     const remove = vi.fn(async (id: string) => act(async () => push(saved.filter((s) => s.id !== id))));
     const start = vi.fn(async () => {
       await act(async () => push([csv, ...saved]));
       return csv.id;
     });
-    const on = (fn: (list: CloudSession[]) => void) => {
+    const on = (fn: (list: CloudRow[]) => void) => {
       push = fn;
       fn(saved);
       return () => undefined;
     };
-    return { on, start, show, remove };
+    const check = vi.fn(async () => undefined);
+    return { on, start, show, remove, check };
   }
 
   it("has a row of its own, which shows where it runs, the task and what GitHub has of it", async () => {
@@ -1642,6 +1643,39 @@ describe("a cloud session", () => {
     await act(async () => void fireEvent.click(items[0] as HTMLElement));
     expect(main.remove).toHaveBeenLastCalledWith("cloud-old");
     expect(within(sidebar()).queryByText("Upgrade the linter")).toBeNull();
+  });
+
+  it("says what its branch has on GitHub, and since when once that is a while ago", async () => {
+    const minutes = (n: number) => Date.now() - n * 60_000;
+    const pushed = { sha: "3f9c2a1", commits: 2, subject: "Export the report list as CSV", at: minutes(12) };
+    const quiet = { ...csv, id: "cloud-old", name: "Rebuild the search index" };
+    const main = cloud([
+      { ...csv, pushed, readAt: minutes(1) },
+      { ...quiet, pushed: { ...pushed, commits: 1, at: minutes(150) } },
+    ]);
+    await open({ sessions: two }, { cloud: main });
+    expect(row("CSV export for reports").textContent).toContain("Pushed · 2 commits · 12m");
+    expect(row("Rebuild the search index").textContent).toMatch(/Pushed · no news since \d/);
+
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(screen.getByRole("heading", { name: "Export the report list as CSV" })).toBeTruthy();
+    expect(screen.getByText(/^2 commits, the newest at \d/)).toBeTruthy();
+    expect(
+      screen.getByText(/^Read from GitHub at \d.*\. MoonVane can’t see whether it is working now\.$/),
+    ).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Nothing on GitHub yet." })).toBeNull();
+  });
+
+  it("says on the row and in the view when GitHub couldn't be read, and reads it again when asked", async () => {
+    const why = "git ls-remote failed in /work/shop-web: Could not resolve host: github.com";
+    const main = cloud([{ ...csv, failed: why }]);
+    await open({ sessions: two }, { cloud: main });
+    expect(row("CSV export for reports").textContent).toContain("Can’t read GitHub");
+    await act(async () => void fireEvent.click(row("CSV export for reports")));
+    expect(screen.getByRole("heading", { name: "MoonVane can’t read the branch." })).toBeTruthy();
+    expect(screen.getByText(why)).toBeTruthy();
+    await click("Check again");
+    expect(main.check).toHaveBeenCalledOnce();
   });
 
   it("shows its row once home opened claude.ai with the task", async () => {

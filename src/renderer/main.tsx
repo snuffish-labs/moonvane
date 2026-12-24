@@ -59,7 +59,7 @@ import type {
   WorkItemKey,
   WorkItemRow,
 } from "@moonvane/azure-devops/protocol";
-import type { CloudSession } from "../main/cloud/cloud-sessions.js";
+import type { CloudRow } from "../main/cloud/cloud-sessions.js";
 import type { PhaseNext, WrittenHandoff } from "../main/plans/handoffs.js";
 import type { PlanView } from "../main/plans/plans.js";
 import type { ReviewPull, SessionInfo, SessionItem } from "../main/sessions/sessions.js";
@@ -615,7 +615,7 @@ const ownView = (id: string | null) =>
 
 /** The cloud sessions main keeps, newest first (decision 1546), and how the window removes one's row. */
 function useCloudSessions(onError: (message: string) => void) {
-  const [cloud, setCloud] = useState<readonly CloudSession[]>([]);
+  const [cloud, setCloud] = useState<readonly CloudRow[]>([]);
   useEffect(
     () => bridge().cloud.on(setCloud, (err) => onError(`Couldn't read the cloud sessions: ${errorText(err)}`)),
     [onError],
@@ -638,7 +638,7 @@ const withCloudRows = (actions: RowActions, remove: (id: string) => void): RowAc
 
 /** The cloud session picked in the sidebar, in the stage's place; nothing while another row or view shows. */
 function ShownCloud(props: {
-  cloud: readonly CloudSession[];
+  cloud: readonly CloudRow[];
   selected: string | null;
   now: number;
   onRemove: (id: string) => void;
@@ -657,6 +657,11 @@ function ShownCloud(props: {
             .catch((err: unknown) => props.onError(`Couldn't open claude.ai: ${errorText(err)}`))
         }
         onRemove={() => props.onRemove(session.id)}
+        onCheck={() =>
+          void bridge()
+            .cloud.check()
+            .catch((err: unknown) => props.onError(errorText(err)))
+        }
       />
     </Suspense>
   );
@@ -666,7 +671,7 @@ function ShownCloud(props: {
 function useSelected(
   sessions: readonly SessionSnapshot[],
   rows: readonly SessionEntry[],
-  cloud: readonly CloudSession[],
+  cloud: readonly CloudRow[],
   onError: (message: string) => void,
 ): [string | null, (id: string) => void] {
   const [picked, setPicked] = useState<string | null>(null);

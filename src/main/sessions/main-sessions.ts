@@ -29,6 +29,7 @@ import type { Log } from "../app/log.js";
 import { droppedFolder, type KnownFolders, modelOf, modeOf, projectFolder } from "../app/shell.js";
 import { type CloudSessions, cloudSessionLink } from "../cloud/cloud-sessions.js";
 import { claudeBranches, readCloudStart } from "../cloud/cloud-start.js";
+import type { CloudWatch } from "../cloud/cloud-watch.js";
 import type { Coordinators } from "../coordinator/coordinator.js";
 import type { Landings } from "../coordinator/landing.js";
 import type { CoordinatorLimits } from "../coordinator/limits.js";
@@ -99,6 +100,7 @@ const CLOUD_OPEN = "cloud:open";
 const CLOUD_LIST = "cloud:list";
 const CLOUD_SHOW = "cloud:show";
 const CLOUD_REMOVE = "cloud:remove";
+const CLOUD_CHECK = "cloud:check";
 const SETUP_CHECKS = "setup:checks";
 const LAUNCH_OPEN_AT = "launch:open-at";
 const CLAUDE_MODE = "claude:default-mode";
@@ -289,6 +291,8 @@ export interface MainSessionsDeps<
   first: string | null;
   workspaceStore: Pick<WorkspaceStore, "list" | "move" | "activate" | "pin" | "resize" | "even">;
   cloudSessions: Pick<CloudSessions, "list" | "get" | "add" | "remove">;
+  /** Reads GitHub for the cloud sessions' rows. */
+  cloudWatch: Pick<CloudWatch, "look">;
   knownFolders: Pick<KnownFolders, "check" | "hand">;
   /** Whether a folder holds a teammate's pull request, which isn't one to start a session in. */
   isTeammates: (cwd: string) => boolean;
@@ -392,6 +396,7 @@ export function serveSessions<
     first,
     workspaceStore,
     cloudSessions,
+    cloudWatch,
     knownFolders,
     isTeammates,
     reviewedIn,
@@ -672,11 +677,14 @@ export function serveSessions<
       await cloudSessions.remove(session.id);
       throw err;
     }
+    // The first row starts the timer.
+    void cloudWatch.look();
     return session.id;
   });
   handle(CLOUD_LIST, () => cloudSessions.list());
   handle(CLOUD_SHOW, (id) => openExternal(cloudSessionLink(cloudSessions.get(idOf(id)))));
   handle(CLOUD_REMOVE, (id) => cloudSessions.remove(idOf(id)));
+  handle(CLOUD_CHECK, () => cloudWatch.look());
   // Answers still in the outbox were meant, as on quitting: they reach the session before it stops.
   handle(SESSION_ARCHIVE, async (id, goesOn) => {
     const sessionId = idOf(id);

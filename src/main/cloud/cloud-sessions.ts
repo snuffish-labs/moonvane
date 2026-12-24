@@ -5,7 +5,17 @@
 import { isObject, readJsonFile, writeJsonAtomic } from "@moonvane/core/json-file";
 import { cloudLink } from "./cloud-start.js";
 
-/** One cloud session's row: what MoonVane filled in on claude.ai, and where its work will show on GitHub. */
+/** What GitHub has of a session's branch: its newest commit, and how many the start branch doesn't have. */
+export type Pushed = {
+  sha: string;
+  /** Null where the clone didn't know the branch it started from. */
+  commits: number | null;
+  /** The newest commit's first line, and when it was made. */
+  subject: string;
+  at: number;
+};
+
+/** One cloud session's row: what MoonVane filled in on claude.ai, and where its work shows on GitHub. */
 export type CloudSession = {
   id: string;
   /** The task's first line, which names its row and its pull request. */
@@ -21,6 +31,16 @@ export type CloudSession = {
   /** The branch it starts from, GitHub's default; null where the clone didn't know it. */
   from: string | null;
   openedAt: number;
+  /** What its branch had when GitHub was last read; null before Claude's first push. */
+  pushed: Pushed | null;
+};
+
+/** A row as the window gets it: the saved session, and how reading GitHub went since launch. */
+export type CloudRow = CloudSession & {
+  /** When GitHub last answered; null before it has. */
+  readAt: number | null;
+  /** Why the last read failed, in git's words; null when it didn't. */
+  failed: string | null;
 };
 
 const NAME_MAX = 70;
@@ -71,8 +91,22 @@ function cloudTask(session: Pick<CloudSession, "name" | "task" | "branch">): str
 /** The link that opens claude.ai with a saved session's task and brief filled in; throws on a task too long for it. */
 export const cloudSessionLink = (session: CloudSession) => cloudLink(session.repository, cloudTask(session));
 
+function pushedOf(v: unknown): Pushed | null {
+  // A row saved before its first push, or by a MoonVane that didn't read the branch yet.
+  if (v === undefined || v === null) return null;
+  const { sha, commits, subject, at } = isObject(v) ? v : {};
+  if (
+    typeof sha !== "string" ||
+    (commits !== null && typeof commits !== "number") ||
+    typeof subject !== "string" ||
+    typeof at !== "number"
+  )
+    throw new Error("What a cloud session pushed needs a commit, how many, its first line and when");
+  return { sha, commits, subject, at };
+}
+
 function sessionOf(v: unknown): CloudSession {
-  const { id, name, task, repository, folder, branch, from, openedAt } = isObject(v) ? v : {};
+  const { id, name, task, repository, folder, branch, from, openedAt, pushed } = isObject(v) ? v : {};
   if (
     typeof id !== "string" ||
     typeof name !== "string" ||
@@ -86,7 +120,7 @@ function sessionOf(v: unknown): CloudSession {
     throw new Error(
       "A cloud session needs an id, a name, a task, a repository, a folder, a branch, where it started and when",
     );
-  return { id, name, task, repository, folder, branch, from, openedAt };
+  return { id, name, task, repository, folder, branch, from, openedAt, pushed: pushedOf(pushed) };
 }
 
 export type CloudSessionsDeps = {
@@ -94,12 +128,14 @@ export type CloudSessionsDeps = {
   /** A fresh id for a row. */
   newId: () => string;
   now: () => number;
-  onChange: (sessions: CloudSession[]) => void;
+  onChange: (rows: CloudRow[]) => void;
 };
 
 /** Owns the rows and their file. `read()` once at launch, before anything is added. */
 export class CloudSessions {
   private sessions: CloudSession[] = [];
+  // Not saved: a read is of this launch.
+  private reads = new Map<string, Pick<CloudRow, "readAt" | "failed">>();
   private last: Promise<unknown> = Promise.resolve();
   /** Why the file couldn't be read: nothing is saved over rows that aren't shown. */
   private unread: string | null = null;
@@ -123,8 +159,8 @@ export class CloudSessions {
   }
 
   /** Newest first. */
-  list(): CloudSession[] {
-    return [...this.sessions];
+  list(): CloudRow[] {
+    return this.sessions.map((s) => ({ ...s, ...(this.reads.get(s.id) ?? { readAt: null, failed: null }) }));
   }
 
   get(id: string): CloudSession {
@@ -147,11 +183,29 @@ export class CloudSessions {
       const branch = cloudBranch(task, [...rows, ...pushed]);
       const session = {
         ...{ id: this.deps.newId(), name: cloudName(task), task: task.trim() },
-        ...{ ...start, branch, openedAt: this.deps.now() },
+        ...{ ...start, branch, openedAt: this.deps.now(), pushed: null },
       };
       await this.save([session, ...this.sessions]);
       return session;
     });
+  }
+
+  /** GitHub was read for a row, and its branch has `pushed`. Saved when that is news; a row removed meanwhile is left. */
+  saw(id: string, pushed: Pushed | null): Promise<void> {
+    return this.change(async () => {
+      const session = this.sessions.find((s) => s.id === id);
+      if (!session) return;
+      if (pushed?.sha !== session.pushed?.sha)
+        await this.save(this.sessions.map((s) => (s.id === id ? { ...s, pushed } : s)));
+      this.reads.set(id, { readAt: this.deps.now(), failed: null });
+    });
+  }
+
+  /** GitHub couldn't be read for a row, which says so until a read succeeds. */
+  failed(id: string, why: string): void {
+    if (!this.sessions.some((s) => s.id === id)) return;
+    this.reads.set(id, { readAt: this.reads.get(id)?.readAt ?? null, failed: why });
+    this.deps.onChange(this.list());
   }
 
   /** Takes a row away. The session on claude.ai and its branch stay as they are. */
@@ -159,6 +213,7 @@ export class CloudSessions {
     return this.change(async () => {
       this.get(id);
       await this.save(this.sessions.filter((s) => s.id !== id));
+      this.reads.delete(id);
     });
   }
 
@@ -171,6 +226,10 @@ export class CloudSessions {
         if (this.unread !== null)
           throw new Error(`The saved cloud sessions couldn't be read, so nothing is saved over them: ${this.unread}`);
         return how();
+      })
+      .then((done) => {
+        this.deps.onChange(this.list());
+        return done;
       });
     this.last = next;
     return next;
@@ -180,6 +239,5 @@ export class CloudSessions {
   private async save(next: CloudSession[]): Promise<void> {
     await writeJsonAtomic(this.deps.file, { sessions: next });
     this.sessions = next;
-    this.deps.onChange(this.list());
   }
 }
