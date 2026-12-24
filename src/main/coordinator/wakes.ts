@@ -6,6 +6,7 @@ import type { Unpushed } from "@moonvane/azure-devops/protocol";
 import {
   type CardAnswer,
   type HostMsg,
+  type Report,
   type SaidBy,
   STEERED_FLAG,
   TURN_FLAG,
@@ -127,6 +128,11 @@ function answerWords(answer: CardAnswer): string {
   return Object.entries(answer.answers)
     .map(([question, picked]) => `${quote(question)} ${quote(picked)}`)
     .join(", ");
+}
+
+function reportWords({ done, left, learned }: Report): string {
+  const said = (text: string) => (text.trim() ? quote(text) : "nothing");
+  return `done ${said(done)}; left ${said(left)}; learned ${said(learned)}`;
 }
 
 type Closed = Extract<HostMsg, { type: "card-closed" | "screen-closed" | "surface-closed" }>;
@@ -343,7 +349,8 @@ export class Wakes {
       void this.#turnEnded(session, by, seen.done);
     } else if (msg.type === "sent") {
       this.#note(session, by, "took up your reply", `got a message from the person: ${quote(msg.text)}`);
-    } else this.#heardAsk(session, by, seen, msg);
+    } else if (msg.type === "report") this.#note(session, by, "reported", `reported: ${reportWords(msg)}`);
+    else this.#heardAsk(session, by, seen, msg);
   }
 
   #heardAsk(session: SessionInfo, by: string, seen: Seen, msg: HostMsg): void {

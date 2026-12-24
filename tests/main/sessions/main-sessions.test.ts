@@ -469,7 +469,7 @@ describe("serveSessions IPC handlers", () => {
     await expect(h.invoke("session:start", { ...coordinate, cwd: teammates })).rejects.toThrow("no coordinator starts");
     expect(h.coordinators.start).not.toHaveBeenCalled();
     expect(await h.invoke("session:start", coordinate)).toBe("7");
-    expect(h.coordinators.start).toHaveBeenCalledWith(h.repoA, { mode: "auto", model: "opus" });
+    expect(h.coordinators.start).toHaveBeenCalledWith(h.repoA, { mode: "auto", model: "opus" }, item);
     expect(h.sessions.start).not.toHaveBeenCalled();
     expect(h.settings.rememberItemFolder).toHaveBeenCalledWith(item, h.repoA);
 

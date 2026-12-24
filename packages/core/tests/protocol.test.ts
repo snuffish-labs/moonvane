@@ -26,6 +26,10 @@ describe("protocol edge parsers", () => {
     expect(hostMsgOf({ type: "work" })).toEqual({ type: "work" });
     expect(hostMsgOf({ type: "sent", text: "Do phase 2" })).toEqual({ type: "sent", text: "Do phase 2" });
     expect(hostMsgOf({ type: "work-done" })).toEqual({ type: "work-done" });
+    const report = { type: "report", done: "The export", left: "", learned: "" };
+    expect(hostMsgOf({ ...report, more: 1 })).toEqual(report);
+    expect(hostMsgOf({ ...report, done: " " })).toBeNull();
+    expect(hostMsgOf({ ...report, left: undefined })).toBeNull();
     const asked = { question: "Which?", at: 5 };
     expect(hostMsgOf({ type: "asked", asked })).toEqual({ type: "asked", asked });
     expect(hostMsgOf({ type: "asked", asked: null })).toEqual({ type: "asked", asked: null });
@@ -122,6 +126,28 @@ describe("protocol edge parsers", () => {
     }
   });
 
+  it("parses what a coordinator asks of words, and what is left of one that was rewound", () => {
+    const ask = { type: "coordinate", ask: 1 };
+    const message = {
+      tool: "message_session",
+      session: "3b60ae15",
+      text: "Go on.",
+      word: "0a1b2c3d",
+      summary: "Told it.",
+    };
+    for (const call of [{ tool: "note_word", quote: "#4211 goes first" }, { tool: "list_words" }, message])
+      expect(hostMsgOf({ ...ask, call: { ...call, extra: 1 } })).toEqual({ ...ask, call });
+    for (const call of [
+      { tool: "note_word" },
+      { tool: "toString" },
+      ...["session", "text", "word", "summary"].map((part) => ({ ...message, [part]: undefined })),
+    ])
+      expect(hostMsgOf({ ...ask, call })).toBeNull();
+    const rewound = { type: "rewound", left: ["Do #4211."] };
+    expect(hostMsgOf({ ...rewound, extra: 1 })).toEqual(rewound);
+    for (const left of [undefined, "Do #4211.", [1]]) expect(hostMsgOf({ ...rewound, left })).toBeNull();
+  });
+
   it("parses a proposal's ask, its card and its start, and refuses a session that isn't whole", () => {
     const session = { name: "#4211 Date filter", brief: "Fix it.", folder: "/shop-web", branch: "4211", owns: "a" };
     const ask = { type: "coordinate", ask: 1, call: { tool: "start_sessions", sessions: [session] } };
@@ -153,6 +179,8 @@ describe("protocol edge parsers", () => {
     ]) {
       expect(sayMsgOf({ ...say, by })).toEqual({ ...say, by });
     }
+    const under = { ...say, by: { who: "coordinator", label: "decided without you", word: "#4211 goes first" } };
+    expect(sayMsgOf(under)).toEqual(under);
     for (const bad of [
       null,
       ...[null, "08:58", { ...wake, at: "08:58" }, { ...wake, more: undefined }].map((w) => ({
@@ -164,6 +192,7 @@ describe("protocol edge parsers", () => {
       { type: "say", text: "Hi" },
       { ...say, by: { who: "you", label: "brief" } },
       { ...say, by: { who: "moonvane" } },
+      { ...under, by: { ...under.by, word: 1 } },
     ]) {
       expect(sayMsgOf(bad)).toBeNull();
     }
