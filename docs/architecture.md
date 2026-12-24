@@ -383,7 +383,9 @@ call of `Wakes`' `#note`.
 The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, and how many more there are.
 `said.jsonl` keeps it, so the window reads when a coordinator was last woken, and by what, from the conversation, also
 after a restart. How often is `Sessions`' count of its `said` messages (`wakes`, in `open-sessions.json`), since the window
-has only the newest part of a long conversation. The end of a turn on a wake doesn't turn the Dock icon to done, unless you wrote into that turn.
+has only the newest part of a long conversation. What came of a turn for a session that waited for you, the window reads
+from the later wakes' text (`thenYou` in `src/renderer/chat/then.ts`): both sides take the words of those facts from
+`src/shared/facts.ts`. The end of a turn on a wake doesn't turn the Dock icon to done, unless you wrote into that turn.
 
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.

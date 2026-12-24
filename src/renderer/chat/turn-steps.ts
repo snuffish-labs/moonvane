@@ -41,7 +41,8 @@ export type Step =
  */
 export type Shown =
   | { kind: "text"; key: string; text: string; last: boolean }
-  | { kind: "answers"; key: string; answers: string[] }
+  /** With `at` it is your answer to a coordinator's own question, and when you gave it. */
+  | { kind: "answers"; key: string; answers: string[]; at?: number }
   | { kind: "started"; key: string; sessions: number; at: number | null; failed: boolean }
   | { kind: "report"; key: string; report: Report }
   | { kind: "note"; key: string; message: UIMessage };
@@ -138,7 +139,9 @@ function inOpen(call: ToolCall, key: string, outputs: ReadonlyMap<string, string
     return report ? [{ kind: "report", key, report }] : [];
   }
   const output = outputs.get(call.id) ?? "";
-  const answers = isOwnQuestion(call.name) ? [ownAnswerIn(output)].filter(Boolean) : answersOf(call, output);
+  const own = isOwnQuestion(call.name) ? ownAnswerIn(output) : null;
+  if (own) return [{ kind: "answers", key, answers: [own.answer], at: own.at }];
+  const answers = answersOf(call, output);
   return answers.length > 0 ? [{ kind: "answers", key, answers }] : [];
 }
 

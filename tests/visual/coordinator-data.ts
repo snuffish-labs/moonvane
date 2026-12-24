@@ -10,6 +10,7 @@ import {
 import type { UIMessage } from "@tanstack/ai";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import type { Decided } from "../../src/shared/decided.js";
+import { ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE } from "../../src/shared/facts.js";
 import { FOUND_CONFLICT } from "../../src/shared/forecast.js";
 import type { LandingRow, Why } from "../../src/shared/landing.js";
 import type { Rules } from "../../src/shared/rules.js";
@@ -367,24 +368,37 @@ function wakeAt(at: number, number: string, what: string, answer: string): Wake 
 
 const clock = (at: number) => new Date(at).toLocaleTimeString("sv-SE", { timeStyle: "short" });
 
+/** The boards draw no wake for your answer at 09:34 nor for your reply at 12:44, so a later wake tells both. */
+const ANSWERED = `09:34 [#4211 Date filter](session:9f2c41d7) ${GOT_ANSWER}: “Should the end date be included?” “Include it”`;
+const REPLIED = `12:44 [#4215 Report export](session:3b60ae15) ${GOT_MESSAGE}: “Yes, add it. Pin the version.”`;
+const ASKED = `12:40 [#4215 Report export](session:3b60ae15) ${ENDED_ASKING}: “The PDF library is not in the project. Should I add it?”.`;
+
+const after = (fact: string, wake: Wake): Wake => ({ ...wake, text: `${fact}\n${wake.text}` });
+
 /** The day's wakes until noon, as the boards of a coordinator that stopped fold them. */
 const MORNING: readonly Wake[] = [
   { ...WAKES.ended, answer: "Three sessions were working. Nothing needed you." },
   { ...WAKES.card, answer: "#4211 waited for your answer." },
   {
-    ...wakeAt(
-      clockAt(11, 48),
-      "#4220",
-      " reported that it is done",
-      "One was ready for you to review and two were working.",
+    ...after(
+      ANSWERED,
+      wakeAt(
+        clockAt(11, 48),
+        "#4220",
+        " reported that it is done",
+        "One was ready for you to review and two were working.",
+      ),
     ),
     decided: ["branch", "lockfile"],
   },
-  wakeAt(clockAt(12, 40), "#4215", " ended a turn with a question", "#4215 asked something I may not answer."),
+  {
+    ...wakeAt(clockAt(12, 40), "#4215", " ended a turn with a question", "#4215 asked something I may not answer."),
+    text: ASKED,
+  },
 ];
 
 const OVERLOADED = "API Error: 529 overloaded_error";
-const TOOK_UP = wakeAt(clockAt(13, 2), "#4215", " took up your reply", OVERLOADED);
+const TOOK_UP = { ...wakeAt(clockAt(13, 2), "#4215", " took up your reply", OVERLOADED), text: REPLIED };
 
 /** The coordinator's conversation to 13:02, when its request failed for the third time. */
 function untilItStopped(): UIMessage[] {
@@ -492,16 +506,27 @@ function untilItEnded(): UIMessage[] {
 const CONFLICT: Wake = {
   ...{ at: clockAt(13, 20), headline: FOUND_CONFLICT, more: 0 },
   text: "13:20 [#4215 Report export](session:3b60ae15) and [#4220 Dependency upgrade](session:c81d07f2) would conflict if both were merged now, in “package.json”",
-  answer: "#4215 and #4220 would conflict.",
+  answer: "",
 };
 
 /** The coordinator's conversation to then, with `later` wakes after it. */
 function withConflict(...later: Wake[]): UIMessage[] {
   const again = { at: clockAt(13, 6), error: OVERLOADED, tries: 3 };
   const by = { who: "moonvane", label: "wake", wake: wakeOf(CONFLICT), again };
-  const [found, ...rest] = conversation([CONFLICT, ...later]).slice(2);
-  if (!found) return untilItStopped();
-  return [...untilItStopped(), { ...found, metadata: { ...found.metadata, [SAID_FLAG]: by } }, ...rest];
+  const [found, answer, ...rest] = conversation([CONFLICT, ...later]).slice(2);
+  if (!found || !answer) return untilItStopped();
+  const first = { answeredAt: clockAt(13, 22), word: "0a1b2c3d", answer: "#4220 first, #4215 rebases" };
+  const parts: UIMessage["parts"] = [
+    { type: "text", content: "#4215 and #4220 would conflict. Which gives way?" },
+    ...did("ask", "mcp__moonvane-coordinator__ask_user", {}, JSON.stringify(first)),
+    { type: "text", content: "Told #4215 to rebase on #4220's branch." },
+  ];
+  return [
+    ...untilItStopped(),
+    { ...found, metadata: { ...found.metadata, [SAID_FLAG]: by } },
+    { ...answer, parts },
+    ...rest,
+  ];
 }
 
 /** What it asks you about that. */
@@ -867,16 +892,19 @@ export function decidedAlone(decided: readonly Decided[] = DECIDED): BridgeData 
   const before = briefedSessions();
   const own = "5e0a94b1";
   const done: Wake = {
-    ...wakeAt(
-      clockAt(11, 48),
-      "#4220",
-      " reported that it is done",
-      `One is ready for you to review and two are working. Nothing waits for you.
+    ...after(
+      ANSWERED,
+      wakeAt(
+        clockAt(11, 48),
+        "#4220",
+        " reported that it is done",
+        `One is ready for you to review and two are working. Nothing waits for you.
 
 - [#4220 Dependency upgrade](session:c81d07f2) is done. Tests ran after the last edit, 318 passed.
   ↑ 2 commits not pushed
 - [#4211 Date filter](session:9f2c41d7) is writing tests. You answered its question at 09:34.
 - [#4215 Report export](session:3b60ae15) builds on #4211's branch.`,
+      ),
     ),
     decided: decided.map((d) => d.id),
   };

@@ -219,6 +219,50 @@ describe("a coordinator's wake", () => {
   });
 });
 
+describe("the folded row of a coordinator's turn", () => {
+  const fact = (id: string, words: string) => ({ ...woken(0), id, parts: [text(words)] });
+  const called = (tool: string, result: object): MessagePart[] => [
+    {
+      ...{ type: "tool-call", id: tool, name: `mcp__moonvane-coordinator__${tool}`, arguments: "{}" },
+      state: "input-complete",
+    },
+    { type: "tool-result", toolCallId: tool, content: JSON.stringify(result), state: "complete" },
+  ];
+  const row = () => folds()[0]?.textContent ?? "";
+  const ASKED = `08:58 [#4211 Date filter](session:9f2c41d7) put up a question card for the person: “Include it?” Options: “Yes”.`;
+  const ANSWER = `09:01 [#4211 Date filter](session:9f2c41d7) got the person's answer to its card: “Include it?” “Yes”`;
+
+  it("says what you answered to the card it was woken for, once a wake has told", () => {
+    const asked = [fact("w1", ASKED), claude("a", text("#4211 waits for you."))];
+    chat([...asked, you("u", "Go on")]);
+    expect(row()).not.toContain("You answered");
+    cleanup();
+    chat([...asked, fact("w2", ANSWER), claude("b", text("Fine."))]);
+    expect(row()).toContain(`You answered at ${time(new Date(2026, 11, 23, 9, 1).getTime())}: Yes`);
+  });
+
+  it("says that it decided, rather than what you answered a session of it", () => {
+    chat([
+      fact("w1", ASKED),
+      claude("a", ...called("message_session", { decision: "d1", at: 1 }), text("Told it.")),
+      fact("w2", ANSWER),
+      claude("b", text("Fine.")),
+    ]);
+    expect(row()).toContain("decided once without you");
+    expect(row()).not.toContain("You answered");
+  });
+
+  it("says what it asked you itself and what you answered, also when it decided on that", () => {
+    const at = new Date(2026, 11, 23, 9, 10).getTime();
+    const ask = called("ask_user", { answeredAt: at, word: "w", answer: "#4220 first" });
+    const told = called("message_session", { decision: "d1", at });
+    const lead = text("#4215 and #4220 would conflict. Which gives way?");
+    chat([woken(0), claude("a", lead, ...ask, ...told, text("Told #4215.")), you("u", "Go on")]);
+    expect(row()).toContain(`#4215 and #4220 would conflict. You answered at ${time(at)}: #4220 first`);
+    expect(row()).not.toContain("Which gives way?");
+  });
+});
+
 describe("a coordinator's links", () => {
   it("open their session, on a row with its ring as it is now, and are plain text once it is gone", () => {
     const { onOpen, move } = chat([you("u", "How is it?", turn(NOW)), claude("a", text(REPLY))]);

@@ -14,6 +14,7 @@ import {
 } from "@moonvane/core/protocol";
 import type { UIMessage } from "@tanstack/ai";
 import { type Ask, summaryOf } from "../../shared/cards.js";
+import { ENDED_ASKING, GOT_ANSWER, GOT_MESSAGE, PUT_UP } from "../../shared/facts.js";
 import { FOUND_CONFLICT } from "../../shared/forecast.js";
 import { goesOnIn, isCommitted } from "../../shared/landing.js";
 import { shortName } from "../../shared/session-name.js";
@@ -517,7 +518,7 @@ export class Wakes {
       seen.worked = false;
       void this.#turnEnded(session, by, seen.done);
     } else if (msg.type === "sent") {
-      this.#note(session, by, "took up your reply", `got a message from the person: ${quote(msg.text)}`);
+      this.#note(session, by, "took up your reply", `${GOT_MESSAGE}: ${quote(msg.text)}`);
     } else if (msg.type === "report") this.#note(session, by, "reported", `reported: ${reportWords(msg)}`);
     else this.#heardAsk(session, by, seen, msg);
   }
@@ -527,13 +528,13 @@ export class Wakes {
     // A surface comes again each time Claude changes it.
     if (ask && !seen.open.has(ask.id)) {
       seen.open.add(ask.id);
-      const put = `put up ${KINDS[ask.kind]}`;
+      const put = `${PUT_UP} ${KINDS[ask.kind]}`;
       this.#note(session, by, put, `${put} for the person: ${askWords(ask)}`);
     }
     if (msg.type !== "card-closed" && msg.type !== "screen-closed" && msg.type !== "surface-closed") return;
     seen.open.delete(msg.id);
     const answer = answerIn(msg);
-    if (answer !== null) this.#note(session, by, "got your answer", `got the person's answer to its card: ${answer}`);
+    if (answer !== null) this.#note(session, by, "got your answer", `${GOT_ANSWER}: ${answer}`);
   }
 
   /** A fact about `session` for coordinator `by`: `what` as the window says it, `text` as the coordinator reads it. */
@@ -572,7 +573,7 @@ export class Wakes {
     const asks = !done && asked !== undefined;
     if (asks) fact.headline += " with a question";
     fact.text = [
-      asks ? `${link} ${what} with a question in its chat: ${quote(asked.question)}.` : `${link} ${what}.`,
+      asks ? `${link} ${ENDED_ASKING}: ${quote(asked.question)}.` : `${link} ${what}.`,
       ...(work === null ? [] : [work]),
       ...(task === undefined ? [] : [`Its task: ${quote(task)}.`]),
       answer,

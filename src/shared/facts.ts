@@ -1,0 +1,11 @@
+// What a coordinator's wake says of a session that waited for you and of what you then did. Main writes these after the
+// session's link, and the window finds in them what came of an older turn.
+
+/** Before what the card is: `put up a question card for the person: …`. */
+export const PUT_UP = "put up";
+/** Before what the session asked in its chat. */
+export const ENDED_ASKING = "ended a turn with a question in its chat";
+/** Before what you picked: `“Which?” “This”`, or `allowed`. */
+export const GOT_ANSWER = "got the person's answer to its card";
+/** Before what you wrote. */
+export const GOT_MESSAGE = "got a message from the person";
