@@ -101,6 +101,7 @@ import { fixMessage } from "./pulls/fix-message.js";
 import { keyOf } from "./pulls/next.js";
 import type { OwnStep } from "./pulls/own-step.js";
 import type { OpenAt } from "./pulls/PullsView.js";
+import { useRefused } from "./pulls/refused.js";
 import { samePull } from "./pulls/same-pull.js";
 import { useTogether } from "./pulls/together.js";
 import { useSyncOnline } from "./pulls/use-sync-online.js";
@@ -1735,10 +1736,11 @@ function App({ views }: { views: SessionViews }) {
   // A pull request to open, until Pull requests opens it: Needs you's in the author view on one thread, or the
   // palette's as the inbox's ↵ opens it (no thread). "list" goes back from a review to the list.
   const [openPull, setOpenPull] = useState<{ key: string; thread: number | null } | "list" | null>(null);
+  const refused = useRefused(inbox, setNotice);
   const together = useTogether({
     inbox,
     showing: openReview,
-    post,
+    post: refused.post(post),
     open: (ask) => {
       setOpenPull(ask);
       setPicked(PULLS);
@@ -2067,7 +2069,7 @@ function App({ views }: { views: SessionViews }) {
     });
   };
   const steps = useStartStep(views, showChat, setNotice);
-  const yours = yoursActions(views, sessions, showChat, setNotice);
+  const yours = refused.yours(yoursActions(views, sessions, showChat, setNotice));
   const [pullAsk, setPullAsk] = useState<PullAsk | null>(null);
   const openPullSession = (pull: InboxPull, at: OpenAt) => {
     if (pull.group !== "yours") {
@@ -2343,6 +2345,7 @@ function App({ views }: { views: SessionViews }) {
       )}
       <OwnPullOver
         {...pullCalls}
+        post={refused.post(post)}
         open={ownPull}
         views={views}
         sessions={sessions}
