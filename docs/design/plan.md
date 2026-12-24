@@ -1644,7 +1644,7 @@ says how far. In order, after DR3.
 - ✓ **SB5.** Keep focus with the user, and end a drawing that runs away, board `SB-stopped`
   ([#1486](https://github.com/snuffish-labs/moonvane/issues/1486)).
 
-- **SB6.** Let a drawing with code talk back, and teach Claude to use it
+- **SB6.** Let a drawing with code talk back, board `SB-mistake` (✓), and teach Claude to use it
   ([#1487](https://github.com/snuffish-labs/moonvane/issues/1487)).
 
 ## QT · Quote text in a session
@@ -1672,7 +1672,7 @@ on it is one lane, in order.
 - **CL1.** Measure how often a cloud session reports on its pull request, and fix the brief's words
   ([#1550](https://github.com/snuffish-labs/moonvane/issues/1550)).
 
-- **CL2.** Boards and words for cloud sessions, boards `CL-*`
+- ✓ **CL2.** Boards and words for cloud sessions, boards `CL-*`
   ([#1551](https://github.com/snuffish-labs/moonvane/issues/1551)).
 
 - **CL3.** Run in cloud on New session opens claude.ai, boards `CL-new` and `CL-cant`
