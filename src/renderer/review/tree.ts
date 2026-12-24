@@ -47,11 +47,10 @@ export type Row = { id: string; depth: number } & (
 );
 export type Holder = Exclude<Row, { kind: "file" }>;
 
-/** The files shown under a row, however deep. */
-function shownIn(row: Holder): FileDiff[] {
-  const inside = (folder: Folder): FileDiff[] => folder.inside.flatMap((e) => ("inside" in e ? inside(e) : [e]));
-  return row.kind === "folder" ? inside(row.folder) : row.files;
-}
+/** The files in a folder, however deep. */
+const inFolder = (folder: Folder): FileDiff[] =>
+  folder.inside.flatMap((entry) => ("inside" in entry ? inFolder(entry) : [entry]));
+const inRow = (row: Holder) => (row.kind === "folder" ? inFolder(row.folder) : row.files);
 
 const GENERATED = "generated files";
 
@@ -87,29 +86,38 @@ export function turnAll(
 /**
  * The list's rows from its top: the folders and files, then the generated ones under a row of their own. In Claude's
  * suggested order (`chapters`, none when its read has none) its chapters come first, and the files are in the order
- * they are given. What a folded row holds is left out; without `folds` every row is open.
+ * they are given. What a folded row holds is left out; without `folds` every row is open. The files `hides` says yes to
+ * have no row, nor has what holds only those; the other rows stay as they are, so what you folded stays folded.
  */
-export function rowsOf(files: FileDiff[], chapters: readonly ListChapter[] | null, folds: Folds | null): Row[] {
+export function rowsOf(
+  files: FileDiff[],
+  chapters: readonly ListChapter[] | null,
+  folds: Folds | null,
+  hides: (f: FileDiff) => boolean = () => false,
+): Row[] {
   const rows: Row[] = [];
+  const someLeft = (held: FileDiff[]) => held.some((f) => !hides(f));
   const turned = (id: string) => folds?.turned.has(id) === true;
   const add = (folder: Folder, within: string, depth: number) => {
     for (const entry of folder.inside) {
       const id = `${within}${entry.path}`;
       if (!("inside" in entry)) {
-        rows.push({ kind: "file", id, depth, file: entry });
+        if (!hides(entry)) rows.push({ kind: "file", id, depth, file: entry });
         continue;
       }
+      if (!someLeft(inFolder(entry))) continue;
       const open = !turned(id);
       rows.push({ kind: "folder", id, depth, folder: entry, open });
       if (open) add(entry, within, depth + 1);
     }
   };
   const toRead = files.filter((f) => !isGenerated(f));
-  const holds = (chapters ?? []).flatMap((chapter, at) => {
+  const every = (chapters ?? []).flatMap((chapter, at) => {
     const paths = new Set(chapter.paths);
     const inside = toRead.filter((f) => paths.has(f.path));
     return inside.length === 0 ? [] : [{ at, chapter, files: inside }];
   });
+  const holds = every.filter((c) => someLeft(c.files));
   const current = folds?.at === null ? null : (holds.find((c) => c.at === folds?.at) ?? holds[0]);
   for (const c of holds) {
     const id = `chapter ${c.at}`;
@@ -117,24 +125,24 @@ export function rowsOf(files: FileDiff[], chapters: readonly ListChapter[] | nul
     rows.push({ kind: "chapter", id, depth: 0, ...c, open });
     if (open) add(folderTree(c.files, true), `${id}: `, 1);
   }
-  const inChapters = new Set(holds.flatMap((c) => c.files));
+  const inChapters = new Set(every.flatMap((c) => c.files));
   const loose = toRead.filter((f) => !inChapters.has(f));
   add(folderTree(loose, chapters !== null), "", 0);
   const generated = files.filter(isGenerated);
-  if (generated.length > 0) {
+  if (someLeft(generated)) {
     const open = folds === null || turned(GENERATED);
-    rows.push({ kind: "generated", id: GENERATED, depth: 0, files: generated, open });
+    rows.push({ kind: "generated", id: GENERATED, depth: 0, files: generated.filter((f) => !hides(f)), open });
     if (open) add(folderTree(generated, false), `${GENERATED}: `, 1);
   }
   return rows;
 }
 
-/** What each row holds of all the `files`, also of those a filter or Hide viewed keeps out of the list. */
+/** What each row holds of all the `files`, also of those a filter keeps out of the list. */
 export function filesUnder(files: FileDiff[], chapters: readonly ListChapter[] | null): (row: Holder) => FileDiff[] {
   const held = new Map(
-    rowsOf(files, chapters, null).flatMap((row) => (row.kind === "file" ? [] : [[row.id, shownIn(row)] as const])),
+    rowsOf(files, chapters, null).flatMap((row) => (row.kind === "file" ? [] : [[row.id, inRow(row)] as const])),
   );
-  return (row) => held.get(row.id) ?? shownIn(row);
+  return (row) => held.get(row.id) ?? inRow(row);
 }
 
 /**

@@ -81,9 +81,9 @@ export function FileList(props: Props) {
   const [hideViewed, setHideViewed] = useState(false);
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
   const { note, copy, open } = useNote();
-  const shown = files.filter((f) => fuzzyMatches(query, f.path) && !(hideViewed && isViewed(f)));
+  const shown = files.filter((f) => fuzzyMatches(query, f.path));
   // While it filters every row is open, so a match shows wherever it is.
-  const rows = rowsOf(shown, null, query === "" ? { turned, at: 0 } : null);
+  const rows = rowsOf(shown, null, query === "" ? { turned, at: 0 } : null, hideViewed ? isViewed : undefined);
   return (
     <nav className="kd-review-files" aria-label="Changed files">
       <div className="kd-review-files-head">
@@ -129,7 +129,7 @@ export function FileList(props: Props) {
             </ContextMenu>
           )}
         />
-        {shown.length === 0 && <p className="kd-review-note">No file matches.</p>}
+        {rows.length === 0 && <p className="kd-review-note">No file matches.</p>}
       </div>
       {note}
       <ListFoot

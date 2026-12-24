@@ -209,8 +209,17 @@ describe("the foot of the list", () => {
     fireEvent.keyDown(box("All viewed in src/"), { key: "v" });
     expect(list.getByText("1 of 5 viewed")).toBeTruthy();
 
+    // The folder goes with the last file in it, and the focus is on the next file, not one past it.
+    press("Viewed src/api/refund.ts");
+    expect(list.queryByRole("button", { name: "api" })).toBeNull();
+    expect(document.activeElement).toBe(box("Viewed src/web/cart.ts"));
+
     fireEvent.click(list.getByRole("button", { name: "src" }));
     expect(list.getByRole("button", { name: /^src/ }).textContent).toBe("src+17−7");
+    // Only web is left in it, and it is still the row you folded.
+    fireEvent.click(list.getByRole("button", { name: "Hide viewed" }));
+    fireEvent.click(list.getByRole("button", { name: "Hide viewed" }));
+    expect(list.getByRole("button", { name: /^src/, expanded: false }).textContent).toBe("src+17−7");
     press("All viewed in src/");
     expect(document.activeElement).toBe(box("Viewed README.md"));
     press("Viewed README.md");

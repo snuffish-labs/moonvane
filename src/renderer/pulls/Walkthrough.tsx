@@ -54,8 +54,7 @@ export function Walkthrough(props: Props) {
   const { pull, files, chapters, onFolders, turned, onTurn, at, onAt, isViewed, isChanged, onToggle } = props;
   const { suggested, comments, split, onSplit, narrowed, onPick, ask } = props;
   const read = pull.firstRead?.state === "read" ? pull.firstRead.read : null;
-  const shown = hideViewed ? files.filter((f) => !isViewed(f)) : files;
-  const rows = rowsOf(shown, chapters, { turned, at });
+  const rows = rowsOf(files, chapters, { turned, at }, hideViewed ? isViewed : undefined);
   return (
     <nav className="kd-review-files kd-pull-walk" aria-label="Changed files">
       <div className="kd-review-files-head">
@@ -112,7 +111,7 @@ export function Walkthrough(props: Props) {
           comments={comments}
           why={new Map(read?.order.map((o) => [o.path, o.why]))}
         />
-        {files.length > 0 && shown.length === 0 && <p className="kd-review-note">Every file is viewed.</p>}
+        {files.length > 0 && rows.length === 0 && <p className="kd-review-note">Every file is viewed.</p>}
       </div>
       <ListFoot hideViewed={hideViewed} onHideViewed={onHideViewed} onFoldAll={onFoldAll} />
       <div className="kd-pull-walk-foot">
