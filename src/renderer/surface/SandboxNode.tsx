@@ -4,19 +4,23 @@
 import figtree400 from "@fontsource/figtree/files/figtree-latin-400-normal.woff2?url";
 import figtree600 from "@fontsource/figtree/files/figtree-latin-600-normal.woff2?url";
 import mono400 from "@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2?url";
-import { DRAWING_COLOURS, type DslNode, type EvalScope } from "@moonvane/dsl";
+import { DRAWING_COLOURS, type DslNode, type EvalScope, type JsonObject, type JsonValue } from "@moonvane/dsl";
 import { RotateCcw } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { DrawingEnd } from "../../main/app/drawing-guard.js";
 import { Button } from "../../ui/components/Button.js";
 import { bridge } from "../bridge.js";
 import { REDUCED } from "./DrawingNode.js";
 import { bodyOf, strOf } from "./data-primitives.js";
+import { useTransientPending } from "./primitives.js";
 import { Problem } from "./States.js";
 
 const LEAST_HEIGHT = 80;
 /** A taller page scrolls inside its frame, so a drawing that grows for ever doesn't take the stage with it. */
 const MOST_HEIGHT = 900;
+/** An action tells Claude what the user chose, not all that the drawing holds. */
+const MOST_PAYLOAD = 2000;
+const ACTION_NAME = /^[a-z][\w-]{0,40}$/i;
 
 /** How MoonVane looks where the drawing stands: each role token's colour now, and what the user asked for. */
 type Look = { colours: Record<string, string>; scheme: "light" | "dark"; reducedMotion: boolean };
@@ -35,8 +39,25 @@ function lookOf(place: Element): Look {
 }
 
 /** Runs in the frame, before anything of Claude's. */
-function insideFrame(first: Look, mostHeight: number): void {
-  const moonvane = { reducedMotion: first.reducedMotion };
+function insideFrame(first: Look, mostHeight: number, mostPayload: number, actionName: string): void {
+  const heard: ((data: unknown) => void)[] = [];
+  let data: unknown;
+  const moonvane = {
+    reducedMotion: first.reducedMotion,
+    onData(fn: (data: unknown) => void) {
+      heard.push(fn);
+      if (data !== undefined) fn(data);
+    },
+    emit(name: string, payload?: unknown) {
+      const said = JSON.stringify(payload) ?? "";
+      if (!new RegExp(actionName, "i").test(name))
+        throw new Error("moonvane.emit needs a name of letters, digits, - and _");
+      if (said.length > mostPayload) throw new Error(`moonvane.emit sends at most ${mostPayload} characters`);
+      if (!navigator.userActivation.isActive)
+        throw new Error("moonvane.emit works only when the user pressed something");
+      parent.postMessage({ emit: name, payload: said }, "*");
+    },
+  };
   Object.assign(window, { moonvane });
   const wear = ({ colours, scheme, reducedMotion }: Look) => {
     const { style } = document.documentElement;
@@ -47,9 +68,20 @@ function insideFrame(first: Look, mostHeight: number): void {
   wear(first);
   addEventListener("message", (e) => {
     if (e.source !== parent) return;
+    if ("data" in e.data) {
+      data = e.data.data;
+      for (const fn of heard) fn(data);
+      return;
+    }
     wear(e.data);
     dispatchEvent(new Event("moonvane-look"));
   });
+  const wrong = (error: unknown, line = 0) => parent.postMessage({ wrong: String(error), line }, "*");
+  addEventListener("error", (e) => {
+    // Chromium's note that it draws a change of size one frame later, which is no mistake of the page's.
+    if (!e.message.startsWith("ResizeObserver loop")) wrong(e.message.replace(/^Uncaught /, ""), e.lineno);
+  });
+  addEventListener("unhandledrejection", (e) => wrong(e.reason));
   addEventListener(
     "keydown",
     (e) => {
@@ -62,6 +94,7 @@ function insideFrame(first: Look, mostHeight: number): void {
     const link = e.target instanceof Element ? e.target.closest("a") : null;
     if (link && !link.getAttribute("href")?.startsWith("#")) e.preventDefault();
   });
+  parent.postMessage({ ready: true }, "*");
   addEventListener("DOMContentLoaded", () => {
     const root = document.documentElement;
     // Until it is too tall, the page has no scrollbar: one that shows while the frame grows makes the page narrower,
@@ -88,14 +121,52 @@ const FIRST_STYLE = [
   "body{margin:0;font:13px/1.5 var(--font-ui);color:var(--fg)}",
 ].join("\n");
 
+const HEAD = `<!doctype html><meta charset="utf-8"><style>${FIRST_STYLE}</style><script>(${insideFrame})`;
+
 const addressOf = (id: string, body: string, look: Look): string => {
-  const page = `<!doctype html><meta charset="utf-8"><style>${FIRST_STYLE}</style><script>(${insideFrame})(${JSON.stringify(look)},${MOST_HEIGHT})</script><body>${body}`;
+  const page = `${HEAD}(${JSON.stringify(look)},${MOST_HEIGHT},${MOST_PAYLOAD},${JSON.stringify(ACTION_NAME.source)})</script><body>${body}`;
   return `drawing://${id}/?page=${encodeURIComponent(page)}`;
 };
+
+/** What a page says to MoonVane. Anything else it sends is dropped. */
+type Said =
+  | { is: "ready" | "leave" }
+  | { is: "height"; height: number }
+  | { is: "action"; name: string; payload: JsonValue | undefined }
+  | { is: "wrong"; text: string };
+
+function actionOf(name: unknown, payload: unknown): Said | null {
+  if (typeof name !== "string" || !ACTION_NAME.test(name)) return null;
+  if (typeof payload !== "string" || payload.length > MOST_PAYLOAD) return null;
+  try {
+    return { is: "action", name, payload: payload === "" ? undefined : JSON.parse(payload) };
+  } catch {
+    // Not JSON, so not from the `emit` MoonVane gave it.
+    return null;
+  }
+}
+
+function wrongOf(message: unknown, line: unknown): Said | null {
+  if (typeof message !== "string") return null;
+  // Counted from the first line of what Claude wrote.
+  const at = Number(line) - (HEAD.split("\n").length - 1);
+  return { is: "wrong", text: `${message.slice(0, 300)}${at > 0 ? ` (line ${at})` : ""}` };
+}
+
+function readSaid(data: unknown): Said | null {
+  if (typeof data !== "object" || data === null) return null;
+  const said = data as Record<string, unknown>;
+  if (said.ready) return { is: "ready" };
+  if (said.leave) return { is: "leave" };
+  if (Number.isFinite(said.height)) return { is: "height", height: Number(said.height) };
+  return "emit" in said ? actionOf(said.emit, said.payload) : wrongOf(said.wrong, said.line);
+}
 
 type SandboxProps = {
   node: DslNode;
   scope: EvalScope;
+  /** Tells Claude, as an `emit(...)` on a button does; none where nobody listens, such as in History. */
+  onAction: ((name: string, payload: JsonValue | undefined) => void) | undefined;
   attrs: Record<string, string | undefined>;
   streaming: boolean;
   pin: ReactNode;
@@ -107,22 +178,42 @@ export function SandboxNode(props: SandboxProps) {
   return <CodeDrawing key={body} {...props} body={body} />;
 }
 
+/** A press counts for a few seconds in the page, and each action is a message to Claude. */
+const BETWEEN_ACTIONS_MS = 1000;
+
 const WHY: Record<DrawingEnd, string> = {
   memory: "it used more than 400 MB of memory.",
   busy: "it kept the processor busy for 10 seconds.",
   crashed: "it crashed.",
 };
 
-/** A page while it runs, and once it ended without being asked to, why and a way to run it again. */
-function CodeDrawing({ node, scope, attrs, streaming, pin, body }: SandboxProps & { body: string }) {
+const titleOf = (ended: DrawingEnd | undefined): string => {
+  if (!ended) return "This drawing has a mistake:";
+  return ended === "crashed" ? "This drawing ended:" : "MoonVane stopped this drawing:";
+};
+
+/** A page while it runs, what went wrong in it, and once it ended by itself a way to run it again. */
+function CodeDrawing({ node, scope, onAction, attrs, streaming, pin, body }: SandboxProps & { body: string }) {
   const label = strOf(node.props.label, scope) ?? "Drawing";
   const [ended, setEnded] = useState<DrawingEnd>();
+  const [wrong, setWrong] = useState<string>();
+  const [sent, send] = useTransientPending(BETWEEN_ACTIONS_MS);
+  const problem = ended ? WHY[ended] : wrong;
+  const act = (name: string, payload: JsonValue | undefined) => {
+    if (sent || !onAction) return;
+    send();
+    onAction(name, payload);
+  };
+  const startAgain = () => {
+    setEnded(undefined);
+    setWrong(undefined);
+  };
   return (
     <figure className="kd-surf-drawing" aria-label={label} {...attrs}>
       <figcaption className="kd-surf-flow-head">
         <span className="kd-surf-flow-title">{label}</span>
         {ended && (
-          <Button variant="quiet" onClick={() => setEnded(undefined)}>
+          <Button variant="quiet" onClick={startAgain}>
             <RotateCcw className="kd-surf-icon" aria-hidden="true" />
             Start again
           </Button>
@@ -131,19 +222,49 @@ function CodeDrawing({ node, scope, attrs, streaming, pin, body }: SandboxProps 
       </figcaption>
       {streaming ? (
         <div className="kd-surf-muted">Drawing…</div>
-      ) : ended ? (
-        <Problem title={ended === "crashed" ? "This drawing ended:" : "MoonVane stopped this drawing:"}>
-          {WHY[ended]}
+      ) : ended ? null : (
+        <CodeFrame
+          label={label}
+          body={body}
+          data={scope.data}
+          onEnd={setEnded}
+          onAction={act}
+          onWrong={(text) => setWrong((first) => first ?? text)}
+        />
+      )}
+      {problem && (
+        <Problem
+          title={titleOf(ended)}
+          action={
+            onAction && (
+              <Button variant="quiet" onClick={() => act("fix-drawing", { drawing: label, problem })}>
+                Ask Claude to fix it
+              </Button>
+            )
+          }
+        >
+          {problem}
         </Problem>
-      ) : (
-        <CodeFrame label={label} body={body} onEnd={setEnded} />
       )}
     </figure>
   );
 }
 
+type CodeFrameProps = {
+  label: string;
+  body: string;
+  data: JsonObject;
+  onEnd: (why: DrawingEnd) => void;
+  onAction: (name: string, payload: JsonValue | undefined) => void;
+  onWrong: (text: string) => void;
+};
+
+// The frame's origin is opaque, so no other target reaches it; the frame's own page is all it can hold.
+const post = (frame: HTMLIFrameElement | null, message: { data: JsonObject } | Look) =>
+  frame?.contentWindow?.postMessage(message, "*");
+
 /** One page in its frame. The page is made once: a new look reaches it as a message, so it keeps what it is doing. */
-function CodeFrame({ label, body, onEnd }: { label: string; body: string; onEnd: (why: DrawingEnd) => void }) {
+function CodeFrame({ label, body, data, onEnd, onAction, onWrong }: CodeFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const place = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(LEAST_HEIGHT);
@@ -155,25 +276,32 @@ function CodeFrame({ label, body, onEnd }: { label: string; body: string; onEnd:
     if (place.current) setSrc(addressOf(id, body, lookOf(place.current)));
   }, [id, body]);
 
+  const hears = useEffectEvent((said: Said) => {
+    if (said.is === "ready") post(frame.current, { data });
+    if (said.is === "leave") frame.current?.blur();
+    if (said.is === "height") setHeight(Math.min(MOST_HEIGHT, Math.max(LEAST_HEIGHT, Math.ceil(said.height))));
+    if (said.is === "wrong") onWrong(said.text);
+    // Only the user speaks to Claude: a page they are in, right after a press or a key there.
+    const pressed = document.activeElement === frame.current && navigator.userActivation.isActive;
+    if (said.is === "action" && pressed) onAction(said.name, said.payload);
+  });
   useEffect(() => {
     const onMessage = (e: MessageEvent<unknown>) => {
       if (e.source === null || e.source !== frame.current?.contentWindow) return;
-      const said = e.data;
-      if (typeof said !== "object" || said === null) return;
-      if ("leave" in said) frame.current?.blur();
-      if (!("height" in said) || !Number.isFinite(said.height)) return;
-      setHeight(Math.min(MOST_HEIGHT, Math.max(LEAST_HEIGHT, Math.ceil(Number(said.height)))));
+      const said = readSaid(e.data);
+      if (said) hears(said);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
+  useEffect(() => post(frame.current, { data }), [data]);
+
   useEffect(() => bridge().onDrawingEnded((host, why) => host === id && onEnd(why)), [id, onEnd]);
 
   useEffect(() => {
     const send = () => {
-      // The frame's origin is opaque, so no other target reaches it; the frame's own page is all it can hold.
-      if (place.current) frame.current?.contentWindow?.postMessage(lookOf(place.current), "*");
+      if (place.current) post(frame.current, lookOf(place.current));
     };
     const asked = [matchMedia("(prefers-color-scheme: dark)"), matchMedia(REDUCED)];
     for (const query of asked) query.addEventListener("change", send);

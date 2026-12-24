@@ -1210,6 +1210,7 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
     <SandboxNode
       node={node}
       scope={scopeOf(ctx)}
+      onAction={ctx.readOnly || ctx.preview ? undefined : ctx.onAgentAction}
       attrs={nodeAttrs(node, ctx)}
       streaming={ctx.streaming ?? false}
       pin={<CommentPin nodeId={node.id} ctx={ctx} />}
