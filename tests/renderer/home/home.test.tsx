@@ -133,7 +133,7 @@ describe("home", () => {
       ["This foldera session in ~/Projects/kladler1", "true"],
       ["Coordinatea coordinator splits up the work2", null],
       ["New worktreea folder and a branch of its own3", null],
-      ["Run in cloudon claude.ai, from GitHub4", null],
+      ["Run in cloudon claude.ai4", null],
       ["Run as phases…one session per phase of a planP", null],
     ]);
     fireEvent.click(ways[1] as HTMLElement);
@@ -316,6 +316,31 @@ describe("home", () => {
     expect(onStart).not.toHaveBeenCalled();
   });
 
+  it("sends a folder on Azure DevOps to the cloud too, with the token of the environment", async () => {
+    const readFolder = async () => ({
+      ...folderWith("Old work"),
+      cloud: { repository: "dev.azure.com/contoso/shop/shop-web", from: { branch: "main", ahead: 1 } },
+    });
+    const { onOpenCloud } = await home({ readFolder });
+    write("Add a CSV export");
+    const menu = await where();
+    expect(within(menu).getByRole("menuitem", { name: /^Run in cloud/ }).textContent).toBe(
+      "Run in cloudon claude.ai, from Azure DevOps4",
+    );
+    await act(async () => void fireEvent.keyDown(menu, { key: "4" }));
+    expect(document.querySelector(".kd-sky-path")?.textContent).toBe(
+      "dev.azure.com/contoso/shop/shop-web at main · runs on claude.ai",
+    );
+    await waitFor(() =>
+      expect([...document.querySelectorAll(".kd-home-note p")].map((p) => p.textContent)).toEqual([
+        "Opens claude.ai with this task filled in, and you press send there. Claude clones main from Azure DevOps with the token in your cloud environment.",
+        "1 commit and 2 uncommitted files here aren’t in main on Azure DevOps, so the cloud session won’t have them.",
+      ]),
+    );
+    fireEvent.click(button(/^Open on claude\.ai/));
+    await waitFor(() => expect(onOpenCloud).toHaveBeenCalledExactlyOnceWith(KLADLER, "Add a CSV export"));
+  });
+
   it("says nothing is left behind when all of the folder is on GitHub, and that it can't tell without a default branch", async () => {
     const readFolder = async (cwd: string) => ({
       ...folderWith("Old work"),
@@ -340,7 +365,7 @@ describe("home", () => {
   });
 
   it("keeps Run in cloud from being picked where claude.ai can't clone the folder, and says why in its row", async () => {
-    const refused = "claude.ai clones only from GitHub, and its origin is dev.azure.com/contoso/shop/_git/shop-api.";
+    const refused = "A cloud session clones from GitHub or Azure DevOps, and its origin is gitlab.com/acme/shop-api.";
     const readFolder = async (cwd: string) => ({
       ...folderWith("Old work"),
       cloud: cwd === DOTFILES ? { refused } : { repository: "acme/shop-web", from: null },

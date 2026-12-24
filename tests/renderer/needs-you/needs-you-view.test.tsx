@@ -653,6 +653,24 @@ describe("a cloud session that asks you (plan CL7)", () => {
     expect(onOpenCloud).toHaveBeenCalledTimes(2);
   });
 
+  it("says that the question is in a commit, where no pull request has it", async () => {
+    const pushed = { sha: "3f9c2a1", subject: "Include archived reports?", at: NOW - 60_000, ahead: null };
+    const inCommit = { what: "asks" as const, text: "Include archived reports?" };
+    const queue = cloudEntries([
+      {
+        ...{ id: "cloud-csv", name: "CSV export", task: "Add a CSV export.", openedAt: NOW - 3_600_000 },
+        ...{ repository: "dev.azure.com/contoso/shop/shop-web", folder: "/work/shop-web", from: "main" },
+        ...{ branch: "claude/csv-export", pushed: { ...pushed, said: inCommit }, pull: null, home: null },
+      },
+    ]);
+    render(<Queue queue={queue} />);
+    expect(await screen.findByRole("heading", { name: "Include archived reports?" })).toBeTruthy();
+    expect(screen.getByText("Cloud · asks in its newest commit")).toBeTruthy();
+    expect(
+      screen.getByText("Claude’s newest commit · dev.azure.com/contoso/shop/shop-web @ claude/csv-export"),
+    ).toBeTruthy();
+  });
+
   it("is what the Cloud chip shows, and something that needs you with no card", async () => {
     render(<Queue queue={[question, ...asks]} />);
     fireEvent.click(screen.getByRole("radio", { name: "Cloud 1" }));

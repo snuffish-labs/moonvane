@@ -69,7 +69,8 @@ would be a second source for the same row, and GitHub stays the one it falls bac
 - A session that failed, or that you never sent, looks like one with no news.
 - Questions and answers are in two places: you read the question in Needs you and answer it on claude.ai.
 - On a public repository Claude's comments are public, so the brief tells it to keep private details out of them.
-- Only repositories on GitHub can go to the cloud. For one in Azure DevOps, Run in cloud is disabled and says why.
+- Only repositories on GitHub can go to the cloud. [1639](1639-a-cloud-session-on-azure-devops-reports-in-its-commits.md)
+  adds those on Azure DevOps.
 - Commits you haven't pushed aren't in the cloud. The window has to say so before you start.
 - The link takes no branch, so a cloud session starts from the repository's default branch on GitHub, whatever branch
   the folder is on. The window names that branch and counts the commits and files here that it lacks. MoonVane leaves

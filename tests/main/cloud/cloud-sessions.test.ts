@@ -83,7 +83,8 @@ describe("the saved cloud sessions", () => {
     expect(sessions.list()).toEqual([{ ...one, ...read }]);
 
     const ahead = { commits: 2, added: 111, removed: 9 };
-    const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead };
+    const inCommit = { what: "done" as const, text: "The CSV writer is in." };
+    const pushed = { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead, said: inCommit };
     await sessions.saw(one.id, { pushed, pull: { pull: null } });
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sessions: [{ ...one, pushed }] });
     sessions.failed(one.id, "git ls-remote failed");
@@ -206,6 +207,21 @@ describe("the link of a saved cloud session", () => {
     );
     expect(prompt).toContain('Start the comment with the line "MoonVane: asks you"');
     expect(prompt).toContain('Start the comment with the line "MoonVane: done"');
+  });
+
+  it("tells how to clone from Azure DevOps with the environment's token, and to report in commits", async () => {
+    const { sessions } = store();
+    const start = { repository: "dev.azure.com/contoso/my shop/shop-web", folder: "/work/shop-web", from: "main" };
+    const link = new URL(cloudSessionLink(await sessions.add(start, TASK, [])));
+    expect(link.searchParams.has("repositories")).toBe(false);
+    const prompt = link.searchParams.get("prompt") ?? "";
+    expect(prompt.startsWith(`${TASK}\n\nWhere the code is.`)).toBe(true);
+    expect(prompt).toContain(
+      "Clone https://dev.azure.com/contoso/my%20shop/_git/shop-web first, and work on the branch claude/add-a-csv-export-to, made from main.",
+    );
+    expect(prompt).toContain("its REST API at https://dev.azure.com/contoso/my%20shop/_apis with the same token");
+    expect(prompt).toContain('with "MoonVane: asks you" as a line of its own after it');
+    expect(prompt).toContain('then the line "MoonVane: done"');
   });
 
   it("is claude.ai's own list once the session pushed, where the task isn't sent again", async () => {

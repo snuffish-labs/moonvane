@@ -1537,6 +1537,31 @@ const csvHome: BridgeData = {
   said: { ...csvDone.said, "2": csvDone.said?.["1"] ?? [] },
 };
 
+/** The CSV session on Azure DevOps when its newest commit says that it is done, on board CL-azure-done. */
+const csvOnAzure: BridgeData = {
+  ...csvDone,
+  cloud: [
+    cloudRow("csv", "CSV export for reports", clockAt(9, 2), {
+      repository: "dev.azure.com/contoso/shop/shop-web",
+      pushed: {
+        ...pushedAt(clockAt(9, 31), 3, { added: 184, removed: 12 }),
+        ...{ sha: "9a40c57", subject: "The report list has a CSV export, with tests." },
+        said: { what: "done", text: "The report list has a CSV export, with tests." },
+      },
+      readAt: clockAt(9, 34),
+    }),
+  ],
+  cloudWork: {
+    "cloud-csv": {
+      files: CSV_FILES,
+      commits: [
+        ...CSV_COMMITS.slice(0, 2),
+        { sha: "9a40c57", subject: "The report list has a CSV export, with tests." },
+      ],
+    },
+  },
+};
+
 /** Each board the main window can show today, the keys that open its view, and the data it is drawn with. */
 /** Opens History with a list that throws, so it can't be drawn. */
 const failHistory = async (p: Page) => {
@@ -1594,6 +1619,29 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
     },
   },
   {
+    board: "CL-azure",
+    keys: ["Meta+n"],
+    open: async (p) => {
+      await p.keyboard.press("Meta+o");
+      await p.getByRole("menuitem", { name: /^shop-web/ }).click();
+      await p.getByRole("textbox", { name: "Message Claude" }).fill("Add a CSV export to the report list.");
+      await p.getByRole("button", { name: /^Where it runs/ }).click();
+      await p.getByRole("menuitem", { name: /^Run in cloud/ }).waitFor();
+      await p.keyboard.press("4");
+      await p.getByRole("button", { name: /^Open on claude\.ai/ }).waitFor();
+      await p.getByText(/^Opens claude\.ai with this task filled in/).waitFor();
+      await p.mouse.move(0, 0);
+      await p.getByRole("button", { name: /^Continue / }).waitFor();
+    },
+    data: {
+      ...beforeCoordinator,
+      folder: {
+        ...cloudFolder,
+        cloud: { repository: "dev.azure.com/contoso/shop/shop-web", from: { branch: "main", ahead: 2 } },
+      },
+    },
+  },
+  {
     board: "CL-cant",
     keys: ["Meta+n"],
     open: async (p) => {
@@ -1609,7 +1657,7 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       folder: {
         ...cloudFolder,
         cloud: {
-          refused: "claude.ai clones only from GitHub, and its origin is dev.azure.com/contoso/shop/_git/shop-api.",
+          refused: "A cloud session clones from GitHub or Azure DevOps, and its origin is gitlab.com/acme/shop-api.",
         },
       },
     },
@@ -1664,6 +1712,16 @@ const BOARDS: { board: string; keys: string[]; open: (page: Page) => Promise<voi
       await p.mouse.move(0, 0);
     },
     data: csvDone,
+  },
+  {
+    board: "CL-azure-done",
+    keys: ["Meta+1"],
+    open: async (p) => {
+      await p.getByRole("heading", { name: "The report list has a CSV export, with tests." }).waitFor();
+      await p.getByRole("heading", { name: "Pushed 3 commits" }).waitFor();
+      await p.mouse.move(0, 0);
+    },
+    data: csvOnAzure,
   },
   {
     board: "CL-home",

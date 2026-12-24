@@ -36,7 +36,7 @@ export type PushEntry = { card: { id: string; kind: "push" }; since: number | nu
 export type CommentsEntry = { card: { id: string; kind: "comments" }; since: number | null; comments: NewComments };
 type NewComments = readonly [NewComment, ...NewComment[]];
 
-/** A cloud session that asks you on its pull request (plan CL7), until a newer comment or a push there. */
+/** A cloud session that asks you (plan CL7), until a newer comment or a push. */
 export type CloudEntry = { card: { id: string; kind: "cloud" }; since: number; cloud: CloudAsk };
 
 /** A question Claude asked in a session's chat (plan AW2), until that session gets a message. */
@@ -305,23 +305,28 @@ export const buildWords = ({ cause, pipeline }: ExplainedBuild): string =>
   cause?.state === "read" ? `The build failed: ${cause.cause.title}` : `The build failed: ${pipeline}`;
 
 /**
- * What Claude's newest comment on a cloud session's pull request says, for as long as it is the pull request's last
- * news: a push after it means the work went on. The push's time is its newest commit's, the only one GitHub's branch
- * gives: when MoonVane first saw the commit says nothing, since one read often sees the push and the comment together.
+ * What Claude last said of a cloud session: its newest comment on the pull request, for as long as that is the last
+ * news, else its newest commit's message, where that says something (plan CA2). A push after a comment means the work
+ * went on. The push's time is its newest commit's, the only one the branch gives: when MoonVane first saw the commit
+ * says nothing, since one read often sees the push and the comment together.
  */
-export function cloudSaid(s: Pick<CloudSession, "pushed" | "pull">): Said | null {
-  const said = s.pull?.said;
-  return said && s.pushed && said.at >= s.pushed.at ? said : null;
+export function cloudSaid({ pushed, pull }: Pick<CloudSession, "pushed" | "pull">): CloudSaid | null {
+  if (!pushed) return null;
+  const said = pull?.said;
+  if (said && said.at >= pushed.at) return { ...said, pull };
+  return pushed.said ? { ...pushed.said, at: pushed.at, pull: null } : null;
 }
 
+/** What Claude said, when, and the pull request it is a comment on; null for a commit's message. */
+export type CloudSaid = Said & { pull: Pull | null };
+
 /**
- * A cloud session's question from its pull request (decision 1546), answered on claude.ai: the session by its row's
- * id and name, where it works, how many commits it has pushed if GitHub said, and Claude's comment.
+ * A cloud session's question from its pull request or its newest commit (decision 1546), answered on claude.ai: the
+ * session by its row's id and name, where it works, how many commits it has pushed if git said, and Claude's words.
  */
 export type CloudAsk = Pick<CloudSession, "id" | "name" | "repository" | "branch"> & {
   commits: number | null;
-  pull: Pull;
-  said: Said;
+  said: CloudSaid;
 };
 
 /** What Claude asks, in a line: the comment's first paragraph, or that it waits when it wrote the line alone. */
@@ -331,8 +336,8 @@ export const cloudQuestion = (ask: CloudAsk) => ask.said.text.split(/\n\s*\n/)[0
 export const cloudEntries = (sessions: readonly CloudSession[]): CloudEntry[] =>
   sessions.flatMap(({ id, name, repository, branch, pushed, pull }) => {
     const said = cloudSaid({ pushed, pull });
-    if (said?.what !== "asks" || !pull) return [];
-    const cloud = { id, name, repository, branch, commits: pushed?.ahead?.commits ?? null, pull, said };
+    if (said?.what !== "asks") return [];
+    const cloud = { id, name, repository, branch, commits: pushed?.ahead?.commits ?? null, said };
     return [{ card: { id: `cloud:${id}/${said.at}`, kind: "cloud" }, since: said.at, cloud }];
   });
 

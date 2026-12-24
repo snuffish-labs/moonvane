@@ -7,6 +7,7 @@ import type { Unread } from "../../main/cloud/cloud-pull.js";
 import type { CloudRow } from "../../main/cloud/cloud-sessions.js";
 import type { CloudWork } from "../../main/cloud/cloud-watch.js";
 import { cloudSaid } from "../../shared/cards.js";
+import { cloudHost } from "../../shared/cloud-host.js";
 import { Button } from "../../ui/components/Button.js";
 import type { RingState } from "../../ui/components/StatusRing.js";
 import { LineCounts, Mark } from "../chat/Receipt.js";
@@ -152,29 +153,31 @@ function WorkRead({ work }: { work: ReturnType<typeof useWork> }) {
 }
 
 /**
- * What stands large over the branch: Claude's comment while it asks you or says it is done, its first paragraph as the
+ * What stands large over the branch: Claude's words while it asks you or says it is done, their first paragraph as the
  * headline, else the newest commit.
  */
 function headlineOf(session: CloudRow & { pushed: NonNullable<CloudRow["pushed"]> }, now: number) {
-  const { pushed, pull } = session;
+  const { pushed } = session;
   const said = cloudSaid(session);
   const [first = "", ...rest] = said ? said.text.split(/\n\s*\n/) : [];
-  if (!said || !pull || first === "")
+  if (!said || first === "")
     return { title: pushed.subject, from: `Its newest commit, pushed at ${clockTime(pushed.at, now)}.`, more: "" };
   return {
     title: first,
-    from: `Claude’s comment on ${pull.draft ? "draft " : ""}pull request ${pull.number}, ${clockTime(said.at, now)}.`,
+    from: said.pull
+      ? `Claude’s comment on ${said.pull.draft ? "draft " : ""}pull request ${said.pull.number}, ${clockTime(said.at, now)}.`
+      : `From Claude’s newest commit, pushed at ${clockTime(said.at, now)}.`,
     more: rest.join("\n\n"),
   };
 }
 
-/** Why GitHub couldn't be read, in the band an error of a turn has. */
-function NotRead({ why, onCheck }: { why: string; onCheck: () => void }) {
+/** Why the branch couldn't be read, in the band an error of a turn has. */
+function NotRead({ why, host, onCheck }: { why: string; host: string; onCheck: () => void }) {
   return (
     <div className="kd-ended-error">
       <h4 className="kd-ended-title">MoonVane can’t read the branch.</h4>
       <p className="kd-ended-text">{why}</p>
-      <p>So this row shows what GitHub had when MoonVane last read it.</p>
+      <p>So this row shows what {host} had when MoonVane last read it.</p>
       <Button variant="secondary" onClick={onCheck}>
         Check again
       </Button>
@@ -205,9 +208,10 @@ function PullNotRead({ unread, onCheck }: { unread: Unread; onCheck: () => void 
   );
 }
 
-/** The band over what GitHub had: the branch that couldn't be read, else the pull request that couldn't. */
+/** The band over what was last read: the branch that couldn't be read, else the pull request that couldn't. */
 function bandOf({ session, onCheck }: CloudViewProps) {
-  if (session.failed !== null) return <NotRead why={session.failed} onCheck={onCheck} />;
+  if (session.failed !== null)
+    return <NotRead why={session.failed} host={cloudHost(session.repository)} onCheck={onCheck} />;
   return session.unread && <PullNotRead unread={session.unread} onCheck={onCheck} />;
 }
 
@@ -242,10 +246,11 @@ function DoneCaption({ session, now, onReview, onShowLocal }: CloudViewProps) {
   );
 }
 
-/** Claude's side of the turn: what GitHub has of the branch. */
-function OnGitHub(props: CloudViewProps) {
+/** Claude's side of the turn: what the repository has of the branch. */
+function OnHost(props: CloudViewProps) {
   const { session, now, onOpen, onRemove } = props;
   const { pushed, pull, readAt } = session;
+  const host = cloudHost(session.repository);
   const band = bandOf(props);
   const work = useWork(props);
   if (pushed) {
@@ -253,7 +258,7 @@ function OnGitHub(props: CloudViewProps) {
     const said = cloudSaid(session)?.what;
     return (
       <div className="kd-turn-claude">
-        <h3 className="kd-sr-only">GitHub</h3>
+        <h3 className="kd-sr-only">{host}</h3>
         <div className="kd-result">
           <h4>{title}</h4>
         </div>
@@ -264,7 +269,7 @@ function OnGitHub(props: CloudViewProps) {
         {/* Done is its last word, so whether it works now is no question. */}
         {readAt !== null && said !== "done" && (
           <p className="kd-under-caption">
-            Read from GitHub at {clockTime(readAt, now)}. MoonVane can’t see whether it is working now.
+            Read from {host} at {clockTime(readAt, now)}. MoonVane can’t see whether it is working now.
           </p>
         )}
         <div className="kd-under-actions">
@@ -295,9 +300,9 @@ function OnGitHub(props: CloudViewProps) {
   }
   return (
     <div className="kd-turn-claude">
-      <h3 className="kd-sr-only">GitHub</h3>
+      <h3 className="kd-sr-only">{host}</h3>
       <div className="kd-result">
-        <h4>Nothing on GitHub yet.</h4>
+        <h4>Nothing on {host} yet.</h4>
       </div>
       <div className="kd-reply">
         <div className="kd-msg kd-read">
@@ -324,11 +329,11 @@ function OnGitHub(props: CloudViewProps) {
 
 /** The state under your task: what GitHub last showed, and when. */
 function stateOf(session: CloudRow, now: number): { ring: RingState; title: string; detail: string } {
-  const { pushed, pull } = session;
+  const { pushed } = session;
   if (!pushed) return { ring: "idle", title: "Opened on claude.ai", detail: openedWords(session.openedAt, now) };
   const said = cloudSaid(session);
-  if (said && pull) {
-    const detail = `its comment at ${clockTime(said.at, now)}`;
+  if (said) {
+    const detail = `its ${said.pull ? "comment" : "commit"} at ${clockTime(said.at, now)}`;
     return said.what === "asks"
       ? { ring: "waiting", title: "Asks you", detail }
       : { ring: "done", title: "Done", detail };
@@ -383,7 +388,7 @@ export function CloudView(props: CloudViewProps) {
                           <TurnState {...stateOf(session, now)} />
                         </div>
                       </div>
-                      <OnGitHub {...props} />
+                      <OnHost {...props} />
                     </div>
                     {/* As under a chat's last turn: your side's column runs on to the foot. */}
                     <div className="kd-turn kd-turn-tail">
@@ -393,7 +398,8 @@ export function CloudView(props: CloudViewProps) {
                   </div>
                   <div className="kd-composer">
                     <p className="kd-under-caption kd-cloud-foot">
-                      You write to this session on claude.ai. MoonVane shows what it puts on GitHub.
+                      You write to this session on claude.ai. MoonVane shows what it puts on{" "}
+                      {cloudHost(session.repository)}.
                     </p>
                   </div>
                 </div>

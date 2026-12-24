@@ -1,8 +1,9 @@
-// What GitHub has of each cloud session's branch (decision 1546), read with git and the sign-in the folder's clone
+// What origin, on GitHub or Azure DevOps, has of each cloud session's branch (decision 1546), read with git and the sign-in the folder's clone
 // has, on a timer while a cloud session has a row. No Electron import, so tests read a real remote in a temp folder.
 
 import { diffTrees, type FileDiff, git, withGenerated } from "@moonvane/core/diff";
-import { readPull } from "./cloud-pull.js";
+import { cloudHost } from "../../shared/cloud-host.js";
+import { readPull, saidInCommit } from "./cloud-pull.js";
 import type { CloudSession, Pushed, Seen } from "./cloud-sessions.js";
 
 /** How long after one look at GitHub the next starts. */
@@ -22,7 +23,7 @@ async function gitOnline(folder: string, args: string[]): Promise<string> {
     return await git(folder, args, QUIET, undefined, "utf8", stop.signal);
   } catch (err) {
     if (!stop.signal.aborted) throw err;
-    throw new Error(`git ${args[0]} got no answer from GitHub in ${GITHUB_WAIT_MS / 1000} seconds`);
+    throw new Error(`git ${args[0]} got no answer from origin in ${GITHUB_WAIT_MS / 1000} seconds`);
   } finally {
     clearTimeout(timer);
   }
@@ -45,11 +46,13 @@ export async function readPushed(
   const refs = there.map((ref) => `+${ref}:${ref.replace("refs/heads/", "refs/remotes/origin/")}`);
   await gitOnline(folder, ["fetch", "--quiet", "--no-tags", "origin", ...refs]);
   const [tip, ahead] = await Promise.all([
-    git(folder, ["log", "-1", "--format=%ct%n%s", sha]),
+    git(folder, ["log", "-1", "--format=%ct%n%s%n%B", sha]),
     from ? aheadOf(folder, `origin/${from}`, sha) : null,
   ]);
-  const [seconds = "", subject = ""] = tip.trim().split("\n");
-  return { sha, subject, at: Number(seconds) * 1000, ahead };
+  const [seconds = "", subject = "", ...message] = tip.trim().split("\n");
+  // A branch pushed before its first commit has the start branch's newest one, which may be another session's last word.
+  const said = ahead?.commits === 0 ? null : saidInCommit(message.join("\n"));
+  return { sha, subject, at: Number(seconds) * 1000, ahead, ...(said && { said }) };
 }
 
 /** The commits of `sha` that `from` lacks, and the lines they add and remove since the two parted. */
@@ -110,10 +113,10 @@ export async function readDiff(session: Pick<CloudSession, "folder" | "from" | "
   return withGenerated(folder, await diffTrees(folder, base, pushed.sha));
 }
 
-/** Everything GitHub has of a session: its branch, and once that is pushed, its pull request. */
+/** Everything origin has of a session: its branch, and once that is pushed, its pull request on GitHub. */
 export async function readGitHub(session: CloudSession, pull = readPull): Promise<Seen> {
   const pushed = await readPushed(session);
-  return { pushed, pull: pushed ? await pull(session) : { pull: null } };
+  return { pushed, pull: pushed && cloudHost(session.repository) === "GitHub" ? await pull(session) : { pull: null } };
 }
 
 type CloudWatchDeps = {

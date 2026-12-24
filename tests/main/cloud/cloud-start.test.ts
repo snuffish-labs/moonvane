@@ -38,6 +38,10 @@ describe("readCloudStart", () => {
     ["https://someone@github.com/acme/shop-web", "acme/shop-web"],
     ["git@github.com:acme/shop-web.git", "acme/shop-web"],
     ["ssh://git@github.com/acme/shop.web.git", "acme/shop.web"],
+    ["https://dev.azure.com/contoso/My%20Shop/_git/shop-api", "dev.azure.com/contoso/my shop/shop-api"],
+    ["https://user:secret@dev.azure.com/contoso/shop/_git/shop-api", "dev.azure.com/contoso/shop/shop-api"],
+    ["https://contoso.visualstudio.com/shop/_git/shop-api", "dev.azure.com/contoso/shop/shop-api"],
+    ["git@ssh.dev.azure.com:v3/contoso/shop/shop-api", "dev.azure.com/contoso/shop/shop-api"],
   ])("names the repository of %s", async (address, name) => {
     expect(await readCloudStart(repository(address))).toEqual({ repository: name, from: null });
   });
@@ -57,14 +61,13 @@ describe("readCloudStart", () => {
   });
 
   it.each([
-    ["https://dev.azure.com/contoso/shop/_git/shop-api", "dev.azure.com/contoso/shop/_git/shop-api"],
-    ["https://user:secret@dev.azure.com/contoso/shop/_git/shop-api", "dev.azure.com/contoso/shop/_git/shop-api"],
+    ["https://user:secret@gitlab.com/acme/shop-web.git", "gitlab.com/acme/shop-web"],
     ["git@gitlab.com:acme/shop-web.git", "gitlab.com/acme/shop-web"],
     ["https://github.com/acme", "github.com/acme"],
     ["../elsewhere", "a folder on this computer"],
   ])("refuses the origin %s, and names it without a password", async (address, named) => {
     expect(await readCloudStart(repository(address))).toEqual({
-      refused: `claude.ai clones only from GitHub, and its origin is ${named}.`,
+      refused: `A cloud session clones from GitHub or Azure DevOps, and its origin is ${named}.`,
     });
   });
 
@@ -72,12 +75,12 @@ describe("readCloudStart", () => {
     const work = repository("https://github.com/acme/shop-web.git");
     git(work, "remote", "remove", "origin");
     expect(await readCloudStart(work)).toEqual({
-      refused: "claude.ai clones from GitHub, and this folder has no origin.",
+      refused: "A cloud session clones from GitHub or Azure DevOps, and this folder has no origin.",
     });
     const plain = join(root, "plain");
     mkdirSync(plain);
     expect(await readCloudStart(plain)).toEqual({
-      refused: "claude.ai clones from GitHub, and this folder isn't a git repository.",
+      refused: "A cloud session clones from GitHub or Azure DevOps, and this folder isn't a git repository.",
     });
   });
 
@@ -111,6 +114,11 @@ describe("cloudLink", () => {
     expect(link.searchParams.get("prompt")).toBe(task);
     expect(link.searchParams.get("repositories")).toBe("acme/shop-web");
     expect([...link.searchParams.keys()]).toEqual(["prompt", "repositories"]);
+  });
+
+  it("names no repository for one on Azure DevOps, which the link can't take", () => {
+    const link = new URL(cloudLink("dev.azure.com/contoso/shop/shop-api", "Look"));
+    expect([...link.searchParams.keys()]).toEqual(["prompt"]);
   });
 
   it("refuses a task too long for an address, and says how long", () => {

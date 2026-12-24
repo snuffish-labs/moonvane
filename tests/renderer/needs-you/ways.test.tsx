@@ -67,8 +67,8 @@ const cloud: Entry = {
   ...{ card: { id: "cl", kind: "cloud" }, since: NOW },
   cloud: {
     ...{ id: "cloud-csv", name: "CSV export", repository: "acme/shop-web", branch: "claude/csv-export" },
-    ...{ commits: null, said },
-    pull: { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said },
+    commits: null,
+    said: { ...said, pull: { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said } },
   },
 };
 const asked = askedEntry({ sessionId: "b", question: "Which column first?", at: NOW });
