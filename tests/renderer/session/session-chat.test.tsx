@@ -1,0 +1,140 @@
+// @vitest-environment jsdom
+import { type Card, EMPTY_USAGE, TURN_FLAG, type TurnInfo } from "@moonvane/core/protocol";
+import type { UIMessage } from "@tanstack/ai";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SessionInfo } from "../../../src/main/sessions/sessions.js";
+import { clockTime } from "../../../src/renderer/clock.js";
+import { SessionChat, type StoppableViews } from "../../../src/renderer/session/SessionChat.js";
+import type { SessionSnapshot } from "../../../src/renderer/session/session-views.js";
+import type { ChatSlotProps } from "../../../src/renderer/session/types.js";
+import "../../helpers/setup-ui-sdk.js";
+
+afterEach(cleanup);
+
+const AT = new Date(2026, 11, 23, 13, 45).getTime();
+const you = (id: string, metadata: object): UIMessage => ({
+  ...{ id, role: "user", parts: [{ type: "text", content: "Rebase it" }] },
+  metadata,
+});
+const claude: UIMessage = { id: "a", role: "assistant", parts: [{ type: "text", content: "On it." }] };
+const approval: Card = { id: "c", kind: "approval", tool: "Edit", detail: "src/app.ts", rule: null };
+const gone: Partial<SessionInfo> = {
+  ...{ state: "stopped", stoppedAt: AT, exitCode: 137, error: "claude exited with code 137", turns: 14 },
+};
+
+function chat(info: Partial<SessionInfo>, turn: TurnInfo, more: Partial<ChatSlotProps> = {}) {
+  let sessions: SessionSnapshot[] = [];
+  const list = (next: Partial<SessionInfo>) => {
+    sessions = [
+      {
+        info: { id: "1", cwd: "/work/shop-web", state: "running", startedAt: AT, ...next },
+        ...{ connected: false, unreachable: false, ring: "idle", status: "Stopped", since: AT, usage: EMPTY_USAGE },
+        ...{ approval: null, card: null, proposes: null, settings: null, starting: false, reviewIn: null },
+      },
+    ];
+  };
+  list(info);
+  let changed: () => void = () => undefined;
+  const startAgain = vi.fn<StoppableViews["startAgain"]>(async () => undefined);
+  const on = { setDraft: vi.fn(), send: vi.fn(), removeAttachment: vi.fn() };
+  render(
+    <SessionChat
+      {...{ messages: [you("u", { [TURN_FLAG]: turn }), claude], busy: false, working: false, errors: [], queued: [] }}
+      {...{ sendQueuedNow: vi.fn(), deleteQueued: vi.fn(), live: false, loaded: true, visible: true, stopped: false }}
+      {...{ draft: "Go on", rewind: undefined, commands: [], history: [], attachments: [], focusSignal: 0, cards: [] }}
+      {...{ stop: vi.fn(), attach: vi.fn(), replaceAttachment: vi.fn(), answer: vi.fn(), ...on }}
+      subagents={{ list: [], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c }}
+      {...more}
+      id="1"
+      views={{
+        subscribe: (fn) => {
+          changed = fn;
+          return () => undefined;
+        },
+        getSnapshot: () => sessions,
+        startAgain,
+      }}
+      empty={{ cwd: "/work/shop-web", read: vi.fn(), onReview: vi.fn(), onContinue: vi.fn() }}
+      handoff={undefined}
+      onReview={vi.fn()}
+      onOpenHandoff={vi.fn()}
+      askPhase={vi.fn()}
+      onWriteHandoff={vi.fn()}
+      onItsOwn={false}
+      onStop={vi.fn()}
+      watchPhases={() => () => undefined}
+      watchWaits={() => () => undefined}
+      follow={{ watch: () => () => undefined, link: vi.fn(), move: vi.fn(), answer: vi.fn() }}
+    />,
+  );
+  const now = (next: Partial<SessionInfo>) =>
+    act(() => {
+      list(next);
+      changed();
+    });
+  return { ...on, startAgain, now };
+}
+
+const band = () => [...document.querySelectorAll(".kd-ended-error :is(h4, p)")].map((el) => el.textContent);
+const state = () => document.querySelector(".kd-turn-state")?.textContent;
+const box = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+
+describe("the chat of a session that stopped", () => {
+  it("says why and what it left on top of the turn it cut short, with no card of its process, and starts it again", async () => {
+    const left = { workLeft: { commits: 0, files: 3 }, branch: { name: "lanes/4215-report-export", pushed: false } };
+    const { startAgain } = chat({ ...gone, ...left }, { startedAt: AT - 60_000 }, { cards: [approval] });
+    expect(band()).toEqual([
+      "The session's process ended.",
+      "claude exited with code 137",
+      "Your files are as Claude left them: 3 files not committed in lanes/4215-report-export.",
+    ]);
+    expect(state()).toBe(`Ended with an error${clockTime(AT, Date.now())}, after 14 turns`);
+    expect(document.querySelector(".kd-turn[data-turn='u'] .kd-ended-error")).toBeTruthy();
+    expect(screen.queryByText(/waiting for you/)).toBeNull();
+    fireEvent.keyDown(window, { key: "r" });
+    await waitFor(() => expect(startAgain).toHaveBeenCalledExactlyOnceWith("1", undefined));
+  });
+
+  it("leaves a turn that was done as it is, with the band after it, and takes the band away once it runs", () => {
+    const { now } = chat({}, { startedAt: AT - 60_000, endedAt: AT, end: "done" });
+    expect(band()).toEqual([]);
+    now(gone);
+    expect(band()[2]).toBe("Your files are as Claude left them.");
+    expect(state()).toMatch(/^Done/);
+    expect(document.querySelector(".kd-turn-tail .kd-ended-error")).toBeTruthy();
+    now({ state: "starting" });
+    expect(band()).toEqual([]);
+  });
+
+  it.each<[string, Partial<SessionInfo>, string]>([
+    ["it never ran again", { exitCode: undefined, error: "No branch" } as never, "The session didn't start."],
+    ["you stopped it", { exitCode: 0, error: undefined } as never, "You stopped the session."],
+  ])("says so when %s", (_, more, title) => {
+    chat({ ...gone, ...more }, { startedAt: AT, endedAt: AT, end: "done" });
+    expect(band()[0]).toBe(title);
+  });
+
+  it("takes a message, which starts it again and stays yours when that fails", async () => {
+    const image = { id: "i", mimeType: "image/png" as const, data: "AAAA" };
+    const slot = { attachments: [image] as ChatSlotProps["attachments"] };
+    const { startAgain, setDraft, removeAttachment, send } = chat(gone, { startedAt: AT }, slot);
+    expect(box().disabled).toBe(false);
+    startAgain.mockRejectedValueOnce(
+      new Error("Error invoking remote method 'session:restart': Error: Session 1 was archived"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+    // So nothing is sent twice, or written over when the start fails.
+    expect(box().disabled).toBe(true);
+    expect((await screen.findByRole("alert")).textContent).toBe("Session 1 was archived");
+    expect(box().disabled).toBe(false);
+    expect(setDraft.mock.calls).toEqual([[""], ["Go on"]]);
+    expect(removeAttachment).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+    await waitFor(() => expect(removeAttachment).toHaveBeenCalledExactlyOnceWith("i"));
+    const images = [{ mimeType: "image/png", data: "AAAA" }];
+    expect(startAgain).toHaveBeenLastCalledWith("1", { text: "Go on", images });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+  });
+});

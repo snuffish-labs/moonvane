@@ -249,6 +249,10 @@ only, since any other session just goes on with your next message; a coordinator
 - Only you start a session again. No tool of a coordinator's starts, restarts or stops one, and main refuses any other
   call a coordinator's host makes.
 
+In the window, `useStopped` (`src/renderer/session/SessionChat.tsx`) puts what main says of the end into any session's chat,
+a coordinator's too: a turn that still ran is cut there, no card waits, and Start it again and the message box both call
+`SessionViews.startAgain`, which restarts the process and sends what you wrote.
+
 **A coordinator's links.** Session ids start again at 1 each launch, so a coordinator never gets one. `Sessions.linkOf`
 gives a session eight random hex digits the first time a coordinator is told of it, and `open-sessions.json` keeps them.
 The tools, the wakes and the links in the coordinator's answers name a session by them, and the window finds it by
@@ -258,7 +262,7 @@ list with lines that begin with one into rows with the sessions' rings. Any othe
 **A coordinator's chat between turns.** `CoordinatorChat.tsx` follows Needs you's queue for the cards of the coordinator's
 sessions and gives the chat two things: how its newest turn stands while none runs (`rest`), and what MoonVane draws under
 that turn (`under`). The latter is `UnderTurn.tsx`, the one place for anything of MoonVane's under a coordinator's turn. From
-the top: what the turn did, a notice, then the actions for what waits, or else the caption.
+the top: what the turn did, a notice, then the actions for what waits and for a session that stopped, or else the caption.
 
 **What MoonVane says.** `Sessions.say` posts a `say` with the text and who it is by, and `SessionHub.say` starts a turn on
 it as the user's own message would, but tells main of no `sent`

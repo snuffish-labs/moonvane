@@ -63,9 +63,11 @@ const asks = (sessionId: string, since = NOW - 2 * MINUTE): Waiting => ({ sessio
 
 function chat(
   messages: UIMessage[],
-  more: { sessions?: SessionSnapshot[]; busy?: boolean; waiting?: Waiting[]; stopped?: boolean } = {},
+  more: { sessions?: SessionSnapshot[]; busy?: boolean; waiting?: Waiting[]; self?: Partial<SessionInfo> } = {},
 ) {
-  let sessions: readonly SessionSnapshot[] = [co, ...(more.sessions ?? [filter(), upgrade])];
+  const self = { ...co, info: { ...co.info, ...more.self } };
+  const startAgain = vi.fn<(id: string) => Promise<void>>(async () => undefined);
+  let sessions: readonly SessionSnapshot[] = [self, ...(more.sessions ?? [filter(), upgrade])];
   const changed = new Set<() => void>();
   let queue: (waiting: readonly Waiting[]) => void = () => undefined;
   const on = { onOpen: vi.fn(), onNeedsYou: vi.fn() };
@@ -75,7 +77,7 @@ function chat(
     ...{ draft: "", rewind: undefined, commands: [], history: [], attachments: [], focusSignal: 0, cards: [] },
     ...{ setDraft: vi.fn(), send: vi.fn(), stop: vi.fn(), attach: vi.fn(), removeAttachment: vi.fn() },
     ...{ replaceAttachment: vi.fn(), answer: vi.fn() },
-    stopped: more.stopped ?? false,
+    stopped: false,
     subagents: { list: [], stop: vi.fn(), note: vi.fn(), noteSent: null, overlay: (c) => c },
   };
   render(
@@ -88,6 +90,7 @@ function chat(
           return () => changed.delete(fn);
         },
         getSnapshot: () => sessions,
+        startAgain,
       }}
       id="co"
       watchQueue={(fn) => {
@@ -110,9 +113,10 @@ function chat(
   );
   return {
     ...on,
+    startAgain,
     move: (next: SessionSnapshot[]) =>
       act(() => {
-        sessions = [co, ...next];
+        sessions = [self, ...next];
         for (const fn of changed) fn();
       }),
     wait: (waiting: Waiting[]) => act(() => queue(waiting)),
@@ -212,7 +216,9 @@ describe("a coordinator between two turns", () => {
   });
 
   it("isn't asleep once its process has stopped, since nothing wakes it then", () => {
-    chat([woken(0), claude("a", text("Fine."))], { stopped: true });
+    chat([woken(0), claude("a", text("Fine."))], {
+      self: { state: "stopped", stoppedAt: NOW, exitCode: 137, error: "Killed" },
+    });
     expect(state()).toMatch(/^Done/);
     expect(screen.queryByText("Asleep")).toBeNull();
   });
@@ -239,6 +245,109 @@ describe("a coordinator between two turns", () => {
     const screenCard: Waiting["card"] = { ...{ id: "s", kind: "screen", screen: "s", title: "Dates" } } as never;
     chat([woken(0), claude("a", text("Fine."))], { waiting: [{ ...asks("1"), card: screenCard }] });
     expect(state()).toContain("on #4211's screen");
+  });
+});
+
+describe("a coordinator that stopped", () => {
+  const ERROR = "API Error: 529 overloaded_error";
+  const broke: TurnInfo = { startedAt: WOKEN, endedAt: NOW, end: "error", error: ERROR, tries: 3 };
+  const failed = { error: ERROR, stoppedAt: NOW };
+  const band = () => document.querySelector(".kd-ended-error");
+  const words = () => [...(band()?.querySelectorAll("h4, p") ?? [])].map((el) => el.textContent);
+
+  it("says why, what goes on without it, and starts again by its button and R", () => {
+    const { startAgain } = chat([woken(0, broke), claude("a", text(ERROR))], { self: failed });
+    expect(words()).toEqual([
+      "The coordinator stopped. The request failed three times.",
+      ERROR,
+      "Your two sessions keep running, and nothing is watching them. Cards still reach Needs you. Nothing is decided without you while it is stopped.",
+    ]);
+    expect(state()).toBe(`Ended with an error${time(NOW)}`);
+    expect(screen.getAllByText(ERROR)).toHaveLength(1);
+    expect(screen.queryByText(/^Last woken/)).toBeNull();
+    fireEvent.click(within(band() as HTMLElement).getByRole("button", { name: /^Start it again/ }));
+    fireEvent.keyDown(window, { key: "r" });
+    expect(startAgain.mock.calls.map(([id]) => id)).toEqual(["co", "co"]);
+    // In the message box R is a letter.
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "r" });
+    fireEvent.keyDown(window, { key: "r", metaKey: true });
+    expect(startAgain).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [1, "Your session keeps running, and nothing is watching it. Cards still reach Needs you. "],
+    [0, ""],
+  ])("counts the sessions that go on: %i", (count, first) => {
+    const stopped = snap("2", { startedBy: "co", state: "stopped", stoppedAt: NOW }, { status: "Stopped" });
+    const sessions = [...(count > 0 ? [filter()] : []), stopped];
+    chat([woken(0, broke), claude("a", text(ERROR))], { self: failed, sessions });
+    expect(words()[2]).toBe(`${first}Nothing is decided without you while it is stopped.`);
+  });
+
+  it("says that its process ended, after a turn that was done, and still leads to a card that waits", () => {
+    const self = { state: "stopped" as const, stoppedAt: NOW, exitCode: 137, error: "Killed" };
+    chat([woken(0), claude("a", text("Fine."))], { self, waiting: [asks("1")] });
+    expect(words().slice(0, 2)).toEqual(["The coordinator stopped. Its process ended.", "Killed"]);
+    expect(state()).toMatch(/^Done/);
+    expect(screen.getByRole("button", { name: /Answer in Needs you/ })).toBeTruthy();
+  });
+
+  it("says that Claude rejected its token, which its turn has no error for, not that its process ended", () => {
+    const refused = "OAuth token has expired";
+    const self = { error: refused, stoppedAt: NOW };
+    chat([woken(0, { startedAt: WOKEN, endedAt: NOW, end: "error" }), claude("a", text("Fine."))], { self });
+    expect(words().slice(0, 2)).toEqual(["The coordinator stopped. Claude rejected its token.", refused]);
+  });
+});
+
+describe("a coordinator whose session stopped", () => {
+  const stopped = (id: string, stoppedAt: number, title: string) =>
+    snap(
+      id,
+      { startedBy: "co", title, state: "stopped", stoppedAt, error: "Killed", exitCode: 137 },
+      { status: "Stopped" },
+    );
+  const both = [stopped("2", NOW, "#4220 Dependency upgrade"), stopped("1", NOW - MINUTE, "#4215 Report export")];
+
+  it("waits for you to start the first that stopped, by its button and R, or to open it, by its button and ↵", () => {
+    const { startAgain, onOpen, move } = chat([woken(0), claude("a", text("Fine."))], { sessions: both });
+    expect(state()).toBe("Waiting for youno rule lets me restart a session");
+    const start = screen.getByRole("button", { name: /^Start it again/ });
+    expect(start.getAttribute("data-variant")).toBe("primary");
+    fireEvent.click(start);
+    fireEvent.keyDown(window, { key: "R" });
+    expect(startAgain.mock.calls.map(([id]) => id)).toEqual(["1", "1"]);
+    const open = screen.getByRole("button", { name: /^Open #4215/ });
+    fireEvent.click(open);
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onOpen.mock.calls).toEqual([["1"], ["1"]]);
+    // On a button ↵ presses that button, and nothing else.
+    fireEvent.keyDown(start, { key: "Enter" });
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    move([filter(), upgrade]);
+    expect(state()).toContain("Asleep");
+    expect(screen.queryByRole("button", { name: /^Start it again/ })).toBeNull();
+  });
+
+  it("puts a card that waits first", () => {
+    chat([woken(0), claude("a", text("Fine."))], {
+      ...{ sessions: [filter(), stopped("2", NOW, "#4215 Report export")], waiting: [asks("1")] },
+    });
+    expect(state()).toContain("on #4211's card");
+    const variants = ["Answer in Needs you", "Start it again", "Open #4215"].map((name) =>
+      screen.getByRole("button", { name: new RegExp(`^${name}`) }).getAttribute("data-variant"),
+    );
+    expect(variants).toEqual(["primary", "secondary", "secondary"]);
+  });
+
+  it("says why it couldn't be started", async () => {
+    const { startAgain, move } = chat([woken(0), claude("a", text("Fine."))], { sessions: both });
+    startAgain.mockRejectedValueOnce(new Error("Session 1 is still starting"));
+    fireEvent.keyDown(window, { key: "r" });
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't start it again: Session 1 is still starting");
+    // You started it in its own view.
+    move([upgrade, snap("1", { startedBy: "co", title: "#4215 Report export" })]);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

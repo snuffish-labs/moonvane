@@ -319,8 +319,8 @@ function EmptySession() {
   );
 }
 
-function GalleryComposer(props: { start: string; stopped?: boolean; queued?: { id: string; text: string }[] }) {
-  const { start, stopped = false, queued = [] } = props;
+function GalleryComposer(props: { start: string; queued?: { id: string; text: string }[] }) {
+  const { start, queued = [] } = props;
   const [value, setValue] = useState(start);
   const [problem, setProblem] = useState("");
   const images = useAttachments(setProblem);
@@ -334,9 +334,8 @@ function GalleryComposer(props: { start: string; stopped?: boolean; queued?: { i
           setValue("");
         }}
         onEscape={() => false}
-        disabled={stopped}
+        disabled={false}
         oneLine={false}
-        stopped={stopped}
         errors={problem ? [problem] : []}
         queued={queued}
         onSendNow={() => undefined}
@@ -1350,7 +1349,6 @@ function Theme({ mode }: { mode: "mocha" | "latte" }) {
         <GalleryComposer start="" />
         <GalleryComposer start="! npm run lint" />
         <GalleryComposer start="" queued={[{ id: "q1", text: "Also keep the old route working" }]} />
-        <GalleryComposer start="" stopped />
       </div>
       <h2 className="gallery-caps">CLAUDE'S TURN</h2>
       <div className="gallery-chat">

@@ -118,6 +118,8 @@ and `⌘K` and `:` expose active-surface commands (`:stage`, `:surface-next`, `:
 | ⌘. | Stop Claude |
 | E | Edit the briefs a coordinator proposes |
 | ⌘↵ | Start the sessions a coordinator proposes |
+| R | Start a session that stopped again |
+| ↵ | Open the session that stopped, under a coordinator's turn |
 
 ## Screen
 

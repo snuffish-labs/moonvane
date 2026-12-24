@@ -39,7 +39,7 @@ const loginHello = {
     ...{ model: "claude-opus-5-5", context: null, costUsd: 0, turns: 1, lastTurnMs: null },
     tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     rateLimits: [
-      { window: "five_hour", utilization: 12, resetsAt: (now + DAY / 12) / 1000, status: "allowed" },
+      { window: "five_hour", utilization: 12, resetsAt: (now + DAY / 4) / 1000, status: "allowed" },
       { window: "seven_day", utilization: 31, resetsAt: (now + 4 * DAY) / 1000, status: "allowed" },
     ],
   },
@@ -340,3 +340,196 @@ export function sessionAsks(): BridgeData {
     },
   };
 }
+
+type Wake = (typeof WAKES)["card"];
+
+/** A wake by one fact about a session, by its number, and what the coordinator answered. */
+function wakeAt(at: number, number: string, what: string, answer: string): Wake {
+  const member = members.find((m) => m.title.startsWith(number));
+  const link = `[${member?.title}](session:${member?.link})`;
+  return { at, headline: `${number}${what}`, more: 0, text: `${clock(at)} ${link}${what}.`, answer };
+}
+
+const clock = (at: number) => new Date(at).toLocaleTimeString("sv-SE", { timeStyle: "short" });
+
+/** The day's wakes until noon, as the boards of a coordinator that stopped fold them. */
+const MORNING: readonly Wake[] = [
+  { ...WAKES.ended, answer: "Three sessions were working. Nothing needed you." },
+  { ...WAKES.card, answer: "#4211 waited for your answer." },
+  wakeAt(
+    clockAt(11, 48),
+    "#4220",
+    " reported that it is done",
+    "One was ready for you to review and two were working.",
+  ),
+  wakeAt(clockAt(12, 40), "#4215", " ended a turn with a question", "#4215 asked something I may not answer."),
+];
+
+const OVERLOADED = "API Error: 529 overloaded_error";
+const TOOK_UP = wakeAt(clockAt(13, 2), "#4215", " took up your reply", OVERLOADED);
+
+/** The coordinator's conversation to 13:02, when its request failed for the third time. */
+function untilItStopped(): UIMessage[] {
+  const messages = conversation([...MORNING, TOOK_UP]);
+  const [wake, answer] = messages.slice(-2);
+  if (!wake || !answer) return messages;
+  const at = TOOK_UP.at;
+  const turn: TurnInfo = { startedAt: at, endedAt: at, end: "error", error: OVERLOADED, tries: 3 };
+  return [...messages.slice(0, -2), { ...wake, metadata: { ...wake.metadata, [TURN_FLAG]: turn } }, answer];
+}
+
+/** #4220 as it stands once its work is done. */
+const upgradeDone: Partial<SessionInfo> = {
+  ...{ done: true, checked: { tests: "passed", count: 318 }, workLeft: { commits: 2, files: 0 }, turns: 5 },
+  sinceLooked: { added: 12, removed: 9, turns: 5, at: now },
+};
+
+/** `before` with each session's info changed by id. */
+const changed = (before: BridgeData, by: Record<string, Partial<SessionInfo>>): SessionInfo[] =>
+  before.sessions.map((s) => ({ ...s, ...by[s.id] }));
+
+/** What a session that waits for a message says on connecting, after `messages`. */
+const restingHello = (id: string, percent: number, messages: UIMessage[] = []) => ({
+  ...loginHello,
+  ...{ threadId: id, context: { cwd: WEB, forkOf: null, sessionId: null }, messages },
+  usage: usedFiveHours(percent),
+});
+
+/** The coordinator's request failed at 13:02, and its sessions go on without it (board CO-stopped). #4215 starts to work once the page has it say so. */
+export function coordinatorStopped(): BridgeData {
+  const before = briefedSessions();
+  return {
+    ...before,
+    sessions: changed(before, {
+      "2": { tokens: 46_000, wakes: 15, error: OVERLOADED, stoppedAt: TOOK_UP.at },
+      "3": { task: "Writing tests", turns: 6, sinceLooked: { added: 84, removed: 31, turns: 3, at: now } },
+      "4": { task: "Adding the PDF library", turns: 11, sinceLooked: { added: 164, removed: 14, turns: 8, at: now } },
+      "5": upgradeDone,
+    }),
+    said: {
+      ...before.said,
+      "2": [{ ...loginHello, ...coordinatorHello(58), messages: untilItStopped() }],
+      "4": [restingHello("4", 58)],
+      "5": [restingHello("5", 58)],
+    },
+  };
+}
+
+const EDITED = ["package.json", "export.ts", "pdf.ts", "toolbar.tsx", "list.tsx", "pages.ts", "export.test.ts"];
+
+/** #4215's conversation to 13:45, when its Claude Code ended after 14 turns. */
+function untilItEnded(): UIMessage[] {
+  const done = (at: number, minutes: number): TurnInfo => ({
+    startedAt: at - minutes * MINUTE,
+    endedAt: at,
+    end: "done",
+  });
+  const call = (id: string, name: string, input: object): UIMessage["parts"] => [
+    { ...{ type: "tool-call", id, name, arguments: "", input }, state: "input-complete" },
+    { type: "tool-result", toolCallId: id, content: "", state: "complete" },
+  ];
+  /** An answer after as many steps, `edits` of them edits of files. */
+  const answer = (id: string, text: string, steps: number, edits: number): UIMessage => ({
+    ...{ id, role: "assistant" },
+    parts: [
+      ...EDITED.slice(0, edits).flatMap((f) =>
+        call(`${id}-${f}`, "Edit", { file_path: f, old_string: "", new_string: "a" }),
+      ),
+      ...Array.from({ length: steps - edits }, (_, i) =>
+        call(`${id}-${i}`, "Read", { file_path: `list-${i}.ts` }),
+      ).flat(),
+      { type: "text", content: text },
+    ],
+  });
+  const lines = (count: number, word: string) => Array.from({ length: count }, (_, i) => `${word} ${i}`).join("\n");
+  const last: TurnInfo = { startedAt: clockAt(13, 22), endedAt: clockAt(13, 45), end: "error" };
+  return [
+    asked("brief", members[1]?.brief ?? "", done(clockAt(8, 41), 125), BRIEF),
+    answer("placed", "The export button goes in the list's toolbar.", 6, 3),
+    asked(
+      ...(["decided", "Build on #4211's branch, lanes/4211-date-filter. You both change the report list."] as const),
+      ...([done(clockAt(10, 50), 110), { who: "coordinator", label: "decided without you" }] as const),
+    ),
+    answer("asked", "The PDF library is not in the project. Should I add it?", 8, 0),
+    asked("yes", "Yes, add it. Pin the version.", done(clockAt(12, 44), 38)),
+    answer("pinned", "The PDF library is added and pinned.", 5, 5),
+    asked("rebase", "Rebase on lanes/4220-upgrade before you go on. #4220 goes first.", last, {
+      ...{ who: "coordinator", label: "your answer at 13:22" },
+    }),
+    {
+      ...{ id: "rebasing", role: "assistant" },
+      parts: [
+        ...EDITED.flatMap((file_path, i) =>
+          call(`edit-${file_path}`, "Edit", {
+            ...{ file_path, old_string: lines(2, "old"), new_string: lines(i === 0 ? 26 : 23, "new") },
+          }),
+        ),
+        ...call("install", "Bash", { command: "npm install" }),
+      ],
+    },
+  ];
+}
+
+/** #4215's process ended at 13:45, which woke the coordinator (boards CO-session-stopped and CO-session-ended). */
+export function sessionStopped(): BridgeData {
+  const before = briefedSessions();
+  const stopped = wakeAt(
+    clockAt(13, 45),
+    "#4215",
+    "'s process ended",
+    `#4215 stopped with an error. The other two are done.
+
+- [#4215 Report export](session:3b60ae15) stopped: the session's process ended.
+  14 turns in · its work is in lanes/4215-report-export · 3 files not committed
+- [#4211 Date filter](session:9f2c41d7) is done. Tests ran after the last edit, 321 passed.
+  ↑ 3 commits not pushed`,
+  );
+  const conflict: Wake = {
+    ...{ at: clockAt(13, 20), headline: "the merge forecast found a conflict", more: 0 },
+    ...{ text: "13:20 #4215 and #4220 would conflict in package.json.", answer: "#4215 and #4220 would conflict." },
+  };
+  const again = { at: clockAt(13, 6), error: OVERLOADED, tries: 3 };
+  const later = conversation([conflict, stopped]).slice(2);
+  return {
+    ...before,
+    sessions: changed(before, {
+      "2": { tokens: 57_000, wakes: 19 },
+      "3": {
+        ...{ done: true, checked: { tests: "passed", count: 321 }, workLeft: { commits: 3, files: 0 }, turns: 9 },
+        sinceLooked: { added: 96, removed: 31, turns: 6, at: now },
+      },
+      "4": {
+        ...{ error: "claude exited with code 137", stoppedAt: stopped.at, turns: 14 },
+        workLeft: { commits: 0, files: 3 },
+      },
+      "5": upgradeDone,
+    }),
+    said: {
+      ...before.said,
+      "2": [
+        {
+          ...{ ...loginHello, ...coordinatorHello(71) },
+          messages: [
+            ...untilItStopped(),
+            ...later.map((m, i) =>
+              i === 0
+                ? {
+                    ...m,
+                    metadata: {
+                      ...m.metadata,
+                      [SAID_FLAG]: { who: "moonvane", label: "wake", wake: wakeOf(conflict), again },
+                    },
+                  }
+                : m,
+            ),
+          ],
+        },
+      ],
+      "3": [restingHello("3", 71)],
+      "4": [{ ...restingHello("4", 71, untilItEnded()), stopped: true }],
+      "5": [restingHello("5", 71)],
+    },
+  };
+}
+
+const wakeOf = ({ at, headline, more }: Wake) => ({ at, headline, more });

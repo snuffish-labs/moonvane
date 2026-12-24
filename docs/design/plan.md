@@ -1434,7 +1434,7 @@ to a session only under a word of yours. The boards are `CO-*` in [`boards`](boa
 - **CO10.** Limits MoonVane holds for it, boards `CO-limit` and `CO-limit-raised`
   ([#1344](https://github.com/snuffish-labs/moonvane/issues/1344)).
 
-- **CO11.** When the coordinator or a session stops, boards `CO-stopped`, `CO-session-stopped` and `CO-session-ended`
+- ✓ **CO11.** When the coordinator or a session stops, boards `CO-stopped`, `CO-session-stopped` and `CO-session-ended`
   ([#1345](https://github.com/snuffish-labs/moonvane/issues/1345)).
 
 - **CO12.** After MoonVane was quit, board `CO-back`

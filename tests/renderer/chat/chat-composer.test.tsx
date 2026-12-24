@@ -17,10 +17,9 @@ interface BoxProps {
   history?: string[];
   start?: string;
   focus?: number;
-  stopped?: boolean;
   queued?: { id: string; text: string }[];
 }
-function Box({ history = [], start = "", focus = 0, stopped = false, queued = [] }: BoxProps) {
+function Box({ history = [], start = "", focus = 0, queued = [] }: BoxProps) {
   const [value, setValue] = useState(start);
   const images = useAttachments(problem);
   return (
@@ -34,8 +33,7 @@ function Box({ history = [], start = "", focus = 0, stopped = false, queued = []
       onChange={setValue}
       onSend={sent}
       onEscape={escaped}
-      disabled={stopped}
-      stopped={stopped}
+      disabled={false}
       oneLine={false}
       errors={[]}
       queued={queued}
@@ -182,17 +180,6 @@ describe("Composer", () => {
     expect(deleted.mock.calls).toEqual([["q2"]]);
     expect(sentNow).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(box());
-  });
-
-  it("says when the session has stopped, and still shows a draft", () => {
-    const { unmount } = render(<Box stopped />);
-    expect(screen.getByText("This session has stopped. Resume it to write.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Send/ })).toBeNull();
-    unmount();
-    render(<Box stopped start="draft" />);
-    expect(screen.getByText("This session has stopped. Resume it to write.")).toBeTruthy();
-    expect(box().value).toBe("draft");
-    expect(box().disabled).toBe(true);
   });
   // The slash menu's keys need a real browser: tests/visual/gallery.visual.test.ts types in the gallery's box.
 });

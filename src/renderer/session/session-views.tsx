@@ -17,13 +17,13 @@ type Session = SessionClient;
 
 interface ViewBundle {
   mountSessionView: typeof import("./mount-session-view.js").mountSessionView;
-  ChatColumn: typeof import("../chat/ChatColumn.js").ChatColumn;
+  SessionChat: typeof import("./SessionChat.js").SessionChat;
   Starting: typeof import("../window/Starting.js").Starting;
   CoordinatorChat: typeof import("../coordinator/CoordinatorChat.js").CoordinatorChat;
   CoordinatorOverview: typeof import("../coordinator/Overview.js").CoordinatorOverview;
 }
 
-type First = { text: string; images: ImageInput[] };
+export type First = { text: string; images: ImageInput[] };
 
 /** Sends a session's first message, or runs it when it is a `!` line; `behind` another, it waits for that one's turn. */
 function sendFirstTo(session: Session, { text, images }: First, behind: boolean): void {
@@ -298,6 +298,12 @@ export class SessionViews {
     else await this.sendFirst(id, text);
   }
 
+  /** Starts session `id` again, which stopped, and sends it `first` once it runs. Rejects with why it couldn't. */
+  async startAgain(id: string, first?: First): Promise<void> {
+    await bridge().restart(id);
+    if (first) await this.sendFirst(id, first.text, first.images);
+  }
+
   private sendFirsts(): void {
     // The session says its turn runs only later, so a second message is told to wait for it.
     const begun = new Set<string>();
@@ -354,13 +360,13 @@ export class SessionViews {
     this.loading = true;
     void Promise.all([
       import("./mount-session-view.js"),
-      import("../chat/ChatColumn.js"),
+      import("./SessionChat.js"),
       import("../window/Starting.js"),
       import("../coordinator/CoordinatorChat.js"),
       import("../coordinator/Overview.js"),
     ]).then(
-      ([{ mountSessionView }, { ChatColumn }, { Starting }, { CoordinatorChat }, { CoordinatorOverview }]) => {
-        this.bundle = { mountSessionView, ChatColumn, Starting, CoordinatorChat, CoordinatorOverview };
+      ([{ mountSessionView }, { SessionChat }, { Starting }, { CoordinatorChat }, { CoordinatorOverview }]) => {
+        this.bundle = { mountSessionView, SessionChat, Starting, CoordinatorChat, CoordinatorOverview };
         this.loading = false;
         this.place();
       },
@@ -424,7 +430,7 @@ export class SessionViews {
   }
 
   private mount(view: View, host: HTMLElement, bundle: ViewBundle): void {
-    const { mountSessionView, ChatColumn, Starting, CoordinatorChat, CoordinatorOverview } = bundle;
+    const { mountSessionView, SessionChat, Starting, CoordinatorChat, CoordinatorOverview } = bundle;
     const el = this.box(view, host);
     const id = view.snap.info.id;
     // One function for the view's life, so the card subscribes once, not on every render of the chat.
@@ -501,7 +507,7 @@ export class SessionViews {
               onNeedsYou={() => show(NEEDS_YOU)}
             />
           ) : (
-            <ChatColumn {...props} />
+            <SessionChat {...props} views={this} id={id} />
           );
         },
         // The name as it is now: a task Claude Code names later changes it.
