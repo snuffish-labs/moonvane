@@ -1472,6 +1472,7 @@ export class AzureDevOps {
   async post(key: PullKey, review: ReturnType<typeof postOf>): Promise<PostOutcome> {
     this.current(key);
     const { pull, auth } = await this.signed(key);
+    await this.stillYou(pull, auth);
     const { settles, vote } = review;
     const comments = await withLineEnds(pull, review.comments, auth, this.deps.fetch, await this.blobs());
     try {
@@ -1499,6 +1500,7 @@ export class AzureDevOps {
   async reply(key: PullKey, reply: PostReply): Promise<void> {
     this.current(key);
     const { pull, auth } = await this.yours(key);
+    await this.stillYou(pull, auth);
     try {
       await postReply(pull, reply, auth, this.deps.fetch);
     } catch (err) {
@@ -1515,6 +1517,7 @@ export class AzureDevOps {
   async reReview(key: PullKey, text: string): Promise<void> {
     this.current(key);
     const { pull, auth } = await this.yours(key);
+    await this.stillYou(pull, auth);
     await postReReview(
       pull,
       pull.reviewers.map((r) => r.id),
@@ -1535,6 +1538,7 @@ export class AzureDevOps {
     this.merging.add(at);
     try {
       const { pull, auth } = await this.yours(key);
+      await this.stillYou(pull, auth);
       const state = await mergePull(pull, ask, auth, this.deps.fetch);
       this.deps.log.info(`azure devops: ${state} ${pull.organization} !${pull.id} at ${ask.head}`);
       return state;
@@ -1721,6 +1725,7 @@ export class AzureDevOps {
   async push(key: PullKey): Promise<void> {
     this.current(key);
     const { pull, auth } = await this.yours(key);
+    await this.stillYou(pull, auth);
     await pushFix(this.clones, pull, auth);
     this.deps.log.info(`azure devops: pushed the fixes to ${pull.source} on ${pull.organization} !${pull.id}`);
     void this.sync.sync("sync");
@@ -2002,6 +2007,18 @@ export class AzureDevOps {
     this.pull(key);
     const auth = await this.auth();
     return { pull: this.pull(key), auth };
+  }
+
+  /**
+   * Before each write to a pull request: throws unless `auth`, which the write goes out with, is still the person's it
+   * was read for. `az login` in a terminal changes who that is between two syncs.
+   */
+  private async stillYou(pull: InboxPull, auth: string): Promise<void> {
+    if ((await yourId(pull.organization, auth, this.deps.fetch, new Map())) === pull.me) return;
+    void this.sync.sync("sync");
+    throw new Error(
+      "Azure DevOps is signed in as someone else since your pull requests were read, so nothing was sent. MoonVane is reading them again.",
+    );
   }
 
   private async auth(): Promise<string> {

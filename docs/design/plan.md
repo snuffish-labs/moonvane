@@ -1539,7 +1539,7 @@ what waits on you (NL) and what the window shows (RO). The choices, the lanes an
 issue, [#1489](https://github.com/snuffish-labs/moonvane/issues/1489). WH and FB can start at once, DF after FB, NL
 once the coordinator's open PRs are on `main`, and RO after NL.
 
-- **WH1.** A review goes out only as the person whose pull requests are shown
+- ✓ **WH1.** A review goes out only as the person whose pull requests are shown
   ([#1490](https://github.com/snuffish-labs/moonvane/issues/1490)).
 
 - **WH2.** Every read of code by Claude keeps the same rules

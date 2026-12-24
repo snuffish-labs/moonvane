@@ -801,7 +801,9 @@ environment variables or arguments.
 Azure DevOps lives in its own package and process ([decision 0007](decisions/0007-features-are-packages.md)). Its code
 is in `packages/azure-devops`: main imports the package (`@moonvane/azure-devops`), and the window imports only
 `@moonvane/azure-devops/protocol` (types and browser-safe read helpers). Main, through its `AzureDevOps`, is the only process that writes to
-Azure DevOps, and only through the package's `post.ts` and the push in its `pull-clones.ts`.
+Azure DevOps, and only through the package's `post.ts` and the push in its `pull-clones.ts`. Before
+each write to a pull request or a work item it asks Azure DevOps who the sign-in is, and sends nothing when that isn't
+the signed-in person it was read for: `az login` in a terminal changes that without MoonVane being told.
 
 Main holds one `AzureDevOps` (`azure-devops.ts`), which owns the sign-in, the sync process, the inbox, the
 operations on one pull request in it, Claude's reads of them and new comments on your own pull requests. Each
