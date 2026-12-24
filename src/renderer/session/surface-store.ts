@@ -334,7 +334,7 @@ function extractFinalInputDsl(
  * Consumes AG-UI `StreamChunk`s directly (surface CUSTOM events, STATE_DELTA, and streaming TOOL_CALL_ARGS).
  */
 export class SurfaceStore {
-  /** What the user wrote on each open surface and hasn't sent, by its id: the stage shows one surface at a time. */
+  /** What the user wrote, picked and set on each open surface and hasn't sent, by its id: the stage shows one surface at a time. */
   readonly drafts = new Map<string, KeptDraft>();
   private snap: SurfaceStoreSnapshot = buildSnapshot(
     [],

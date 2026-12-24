@@ -193,6 +193,6 @@ export {
   type SurfaceRecordStatus,
   summarizeSurfaceHistory,
 } from "./surfaces/history-store.js";
-export { SURFACE_PROMPT } from "./surfaces/prompt.js";
+export { CODE_DRAWING_PROMPT, SURFACE_PROMPT } from "./surfaces/prompt.js";
 export { type LaunchSpec, type NextSession, nextSession, type SwitchFacts, type SwitchTarget } from "./switch.js";
 export { Transcript } from "./transcript.js";

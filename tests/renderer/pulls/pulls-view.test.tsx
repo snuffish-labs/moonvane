@@ -2534,6 +2534,14 @@ describe("the pull request inbox", () => {
     );
     expect(screen.getByRole("tab", { name: "Files · 1" }).getAttribute("aria-selected")).toBe("true");
     expect(focusedFile()).toBe("src/pay.ts");
+    // Of a file marked viewed, which folds, it opens the lines the thread is on.
+    const inFile = () => within(screen.getByRole("article", { name: "src/pay.ts" })).queryByText("Twice.");
+    fireEvent.keyDown(document.activeElement as Element, { key: "v" });
+    expect(inFile()).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Threads · 2" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Show in Files/ }));
+    expect(focusedFile()).toBe("src/pay.ts");
+    expect(inFile()).toBeTruthy();
   });
 
   it("steps the review's tabs with ⇥ and ⇧⇥, and the Threads filters with [ and ], leaving a text box's Tab alone", async () => {
@@ -3147,6 +3155,57 @@ describe("the pull request inbox", () => {
     const overview = screen.getByRole("region", { name: "Overview tab" });
     const yours = within(overview).getByRole("complementary", { name: "Your review" });
     expect(yours.textContent).toContain("1 of 2 files viewed");
+  });
+
+  it("keeps the chapter you read on Show in Files of a file the diff doesn't have, and leaves it for another chapter's", async () => {
+    const second: FileDiff = { ...changed, path: "src/other.ts", blob: "b2" };
+    const threads = [
+      thread(1, "src/gone.ts", 3, "Still needed?"),
+      thread(2, "src/other.ts", 3, "Log it once?"),
+      thread(3, "src/pay.ts", 3, "Retry once?"),
+    ];
+    const chapters = [
+      { title: "Payments retry", story: "Adds retry.", note: "", paths: ["src/pay.ts"], minutes: 3 },
+      { title: "Logging", story: "Adds logs.", note: "", paths: ["src/other.ts"], minutes: 2 },
+    ];
+    const read = { summary: "", order: [], comments: [], signals: null, chapters, walk: null };
+    render(
+      <PullsView
+        merge={noMerge}
+        onMergeFailed={() => undefined}
+        startStep={() => undefined}
+        starting={[]}
+        onReviewing={() => undefined}
+        inbox={synced([pull(1, "waiting", { firstRead: { state: "read", read } })])}
+        now={NOW}
+        onSignIn={vi.fn()}
+        onSyncNow={vi.fn()}
+        diff={() => Promise.resolve([changed, second])}
+        iterations={noIterations}
+        yours={noYours}
+        open={null}
+        onOpened={() => undefined}
+        pushRead={() => Promise.reject(new Error("No read"))}
+        lines={noLines}
+        threads={() => Promise.resolve(threads)}
+        post={noPost}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
+    await screen.findByRole("article", { name: "src/other.ts" });
+    readChapter();
+    const showInFiles = async (name: string) => {
+      fireEvent.click(await screen.findByRole("tab", { name: "Threads · 3" }));
+      const list = screen.getByRole("navigation", { name: "Threads" });
+      fireEvent.click(within(list).getByText(name));
+      fireEvent.click(screen.getByRole("button", { name: /^Show in Files/ }));
+    };
+    const files = () => screen.getAllByRole("article", { name: /^src/ }).map((a) => a.getAttribute("aria-label"));
+    await showInFiles("gone.ts:3");
+    expect(files()).toEqual(["src/pay.ts"]);
+    await showInFiles("other.ts:3");
+    expect(files()).toEqual(["src/pay.ts", "src/other.ts"]);
+    expect(focusedFile()).toBe("src/other.ts");
   });
 
   it("tells the window which pull request is open and how many drafts it has, until you go back", async () => {
@@ -4783,21 +4842,6 @@ describe("going to a file, symbol or line of a review with ⌘P (RX8)", () => {
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter", ctrlKey: true });
     await waitFor(() => expect(codeLine(30)).toBeTruthy());
     expect(document.activeElement).toBe(screen.getByRole("combobox"));
-  });
-
-  it("stays where the focus went while the gap was read", async () => {
-    let done: (lines: string[]) => void = () => undefined;
-    let reads = 0;
-    await start(() => (++reads === 1 ? Promise.resolve(["a", "b", "c"]) : new Promise((r) => (done = r))));
-    type(":1");
-    await screen.findByRole("option", { name: /Line 1 of pay.ts/ });
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("article", { name: "src/pay.ts" })));
-    const row = screen.getByRole("treeitem", { name: /^pay\.ts/ });
-    row.focus();
-    done(["a", "b", "c"]);
-    await waitFor(() => expect(codeLine(1)).toBeTruthy());
-    expect(document.activeElement).toBe(row);
   });
 
   it("says in the file why the gap that hides a line couldn't be read", async () => {

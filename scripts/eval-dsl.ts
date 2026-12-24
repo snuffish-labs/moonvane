@@ -1,7 +1,13 @@
 // Offline DSL authoring regression corpus and opt-in live Claude authoring eval harness (`npm run eval:dsl`).
 
 import { execFileSync } from "node:child_process";
-import { formatLiveAction, formatSurfaceDiagnostics, promptWithSubscription, SURFACE_PROMPT } from "@moonvane/core";
+import {
+  CODE_DRAWING_PROMPT,
+  formatLiveAction,
+  formatSurfaceDiagnostics,
+  promptWithSubscription,
+  SURFACE_PROMPT,
+} from "@moonvane/core";
 import {
   applySurfacePatch,
   type DslNode,
@@ -57,6 +63,8 @@ export type AnswerTask = {
   prompt: string;
   /** Primitives that show this answer; any one passes. Empty when the answer belongs in the chat alone. */
   shownWith: readonly string[];
+  /** Asked in a session where drawings with code are on. */
+  code?: true;
   goldenAnswer: string;
 };
 
@@ -448,6 +456,44 @@ export const LIVE_ACTION_TASKS: readonly LiveActionTask[] = [
 ];
 
 export const ANSWER_TASKS: readonly AnswerTask[] = [
+  {
+    id: "answer-computes",
+    prompt:
+      "Give me something to play with: a ball thrown at 20 m/s. I want a slider for the launch angle and to see the path, the highest point and how far it lands.",
+    shownWith: ["sandbox"],
+    code: true,
+    goldenAnswer: `45° throws it the farthest, 41 metres.
+\`\`\`kdl
+surface "throw" title="A ball thrown at 20 m/s" slot=stage wait=false {
+  sandbox label="Its path" """
+<label>Angle <input id="angle" type="range" min="5" max="85" value="45"></label> <output id="far"></output>
+<script>
+  const draw = () => { far.value = Math.round(40.8 * Math.sin(angle.value * Math.PI / 90)) + " m"; };
+  angle.oninput = draw;
+  draw();
+</script>
+"""
+}
+\`\`\``,
+  },
+  {
+    id: "answer-picture-not-code",
+    prompt: "How does a heap keep its smallest item on top?",
+    shownWith: ["drawing", "diagram"],
+    code: true,
+    goldenAnswer: `No parent is larger than its children, so the smallest has to be on top.
+\`\`\`kdl
+surface "heap" title="How a heap is ordered" slot=stage wait=false {
+  drawing label="Smallest on top" alt="2 on top, with 5 and 4 under it" """
+<svg viewBox="0 0 480 140" font-size="14" text-anchor="middle" stroke="line-control">
+  <path d="M240 40 L160 100 M240 40 L320 100"/>
+  <g fill="surface-high"><circle cx="240" cy="40" r="18"/><circle cx="160" cy="100" r="18"/><circle cx="320" cy="100" r="18"/></g>
+  <g stroke="none"><text x="240" y="45">2</text><text x="160" y="105">5</text><text x="320" y="105">4</text></g>
+</svg>
+"""
+}
+\`\`\``,
+  },
   {
     id: "answer-pull-request-list",
     prompt: `List my active pull requests. You ran the command and got:
@@ -881,7 +927,7 @@ export function runOfflineEval(): OfflineEvalReport {
 
 const SYSTEM_INSTRUCTIONS = `${SURFACE_PROMPT}\n\nRespond with only valid \`\`\`kdl blocks: a single surface block (and a second patch block if requested), or a single patch block when answering a \`surface-event\`.`;
 
-const ANSWER_INSTRUCTIONS = `${SURFACE_PROMPT}\n\nThis session has no tools. Where you would call \`surface_open\`, write its \`dsl\` in a \`\`\`kdl block and its \`data\` in a \`\`\`json block. All other text is what the user reads in the chat.`;
+const NO_TOOLS = `This session has no tools. Where you would call \`surface_open\`, write its \`dsl\` in a \`\`\`kdl block and its \`data\` in a \`\`\`json block. All other text is what the user reads in the chat.`;
 
 type LiveProvider = "api" | "sdk" | "cli";
 
@@ -1053,7 +1099,8 @@ async function runSingleLiveAction(task: LiveActionTask, opts: LiveRunOpts): Pro
 }
 
 async function runSingleLiveAnswer(task: AnswerTask, opts: LiveRunOpts): Promise<AnswerScore> {
-  const raw = await generateLiveResponse(task.prompt, opts.provider, opts.model, opts.apiKey, ANSWER_INSTRUCTIONS);
+  const system = [SURFACE_PROMPT, ...(task.code ? [CODE_DRAWING_PROMPT] : []), NO_TOOLS].join("\n\n");
+  const raw = await generateLiveResponse(task.prompt, opts.provider, opts.model, opts.apiKey, system);
   const score = scoreAnswerCandidate(task, raw);
   if (!score.passed) printFailedCandidate(task.id, raw, opts);
   return score;

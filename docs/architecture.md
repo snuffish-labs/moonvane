@@ -78,6 +78,8 @@ from `main/`. `tests/build/import-boundary.test.ts` fails on anything else.
 
 - **Review.** `src/main/sessions/review.ts`; core's `diff.ts`. What Claude changed, from git snapshots. [Review](#review)
 
+- **Diffs.** `src/renderer/review/Diffs.tsx` (`useDiffs`, `Diffs`). The files of a session's or a pull request's review one under another, with their lines, notes and drafts and the ruler at their edge. It knows the file in view, goes to a file or one of its lines, moves by file and hunk, says which file V marks and takes the focus back; the review around it keeps its keys, header, file list and panels. [Review](#review)
+
 - **Plan runs and handoffs.** `src/main/plans/plans.ts` (`Plans`), `src/main/plans/handoffs.ts`, `src/main/plans/phase-checks.ts`, `src/main/plans/drafts.ts` (`PlanDrafts`), `src/main/plans/saved-plans.ts` (`SavedPlans`); core's `plan.ts`, `plan-draft.ts`, `handoff.ts`, `read-only.ts`. Draft a plan from a goal, run a plan one phase per session, watch plan files, check each ended phase, write and start handoffs, and list past runs. [Plans and handoffs](#plans-and-handoffs)
 
 - **History.** `src/main/sessions/sessions.ts` (`reopen`, `continueFrom`), `src/renderer/history`; core's `history.ts`. List, search, reopen and archive past sessions. [History](#history)
@@ -505,9 +507,9 @@ In the window, `useStopped` (`src/renderer/session/SessionChat.tsx`) puts what m
 a coordinator's too: a turn that still ran is cut there, no card waits, and Start it again and the message box both call
 `SessionViews.startAgain`, which restarts the process and sends what you wrote.
 
-**A coordinator's links.** Session ids start again at 1 each launch, so a coordinator never gets one. `Sessions.linkOf`
-gives a session eight random hex digits the first time a coordinator is told of it, and `open-sessions.json` keeps them.
-The tools, the wakes and the links in the coordinator's answers name a session by them, and the window finds it by
+**A session's link.** Session ids start again at 1 each launch, so a coordinator never gets one. `Sessions` gives each
+session eight random hex digits as it is first listed, its link, and `open-sessions.json` keeps them. The tools,
+the wakes and the links in the coordinator's answers name a session by them, and the window finds it by
 `SessionInfo.link`. In a coordinator's chat `session-links.ts` (`src/renderer/chat/`) turns such a link into a button, and a
 list with lines that begin with one into rows with the sessions' rings. Any other chat drops the address.
 
@@ -825,6 +827,10 @@ longer matches. A folder outside git fails only the diff, with git's own message
 (`diff.ts`), so the Azure DevOps package can diff a pull request with them too, and they run in the main process
 ([decision 0027](decisions/0027-azure-devops-class-and-core-helpers.md)).
 
+Your drafts and the files you marked viewed stay in the page's `localStorage`, under the session's link
+(`src/renderer/review/session-kept.ts`): the drafts as `kladler.reviewDrafts`, and the marks of the 50 sessions you
+marked files in last as `moonvane.reviewViewed`, each file with the blob you saw.
+
 ## Plans and handoffs
 
 The background is in [decision 0017](decisions/0017-handoffs-between-phases.md); how to use it is in the guide pages
@@ -841,7 +847,8 @@ refuses a read-only or stopped one, and the window sends the message there, wher
 works. The session host tells main each message that goes to Claude (`sent`); a `phase_done` before the phase's own is
 about earlier work, so it doesn't end the phase. If you delete that message from the queue (`plan:unqueued`), the session keeps the phase and
 your next message counts as its own.
-Main refuses a phase that another open session still works on, naming it. A session can run
+Main refuses a phase that another session still works on, naming it, also when a new session would run it; one that
+stopped doesn't count. Of two sessions on one phase, the last to start on it has it, and only that one can end it. A session can run
 several phases; its last one is what it comes back to and what a handoff goes on from.
 `Plans` keeps which session runs which phase in `plans.json`, so a resumed session finds its run after a launch. It
 watches each active plan file's folder, since editors often save by replacing the file, and pushes the phases to the
