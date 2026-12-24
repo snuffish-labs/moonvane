@@ -984,14 +984,14 @@ class's changes (`onChange`) by pushing the inbox to the window and, when the ne
 window, the badge, the Dock icon and the menu bar and alerting for each comment a sync added; when Settings ›
 Accounts' code reading changes, it calls `readSettingsChanged()`.
 
-What was read for the signed-in person is one object, `SignedIn` (`signed-in.ts`): so far their pull requests, with
-the new comments on them and what Claude said of them, and the work items they opened, with their summaries, searches
-and people's pictures. Someone else, or the same person signing in anew, gets a new one, and the old one is dropped
-whole, so a read still on its way then lands where nothing looks. The same person's next sign-in takes over the items
-they opened and where those types can go, and nothing else. Before each change goes out, Azure DevOps is asked whose
-the sign-in is. When it is someone else's by now, nothing is sent and everything is read anew. For a work item their
-object is dropped at once, and for a pull request once that read says who it is, as its review shows why until then.
-First reads, viewed marks and which comments were seen are the computer's, not the sign-in's, and stay.
+Everything read for the signed-in person is one object, `SignedIn` (`signed-in.ts`): the four lists, the sprint, the
+items they opened, and what Claude said of any of it. Someone else, or the same person signing in anew, gets a new
+one, and the old one is dropped whole, so a read still on its way then lands where nothing looks. The same person's
+next sign-in takes over their work items, the sprint, the items they opened and where those types can go, and nothing
+else. Before each change goes out, Azure DevOps is asked whose the sign-in is. When it is someone else's by now,
+nothing is sent and everything is read anew. For a work item their object is dropped at once, and for a pull request
+once that read says who it is, as its review shows why until then. First reads, viewed marks and which
+comments were seen are the computer's, not the sign-in's, and stay.
 
 **Sign-in.** Settings › Accounts signs in with a personal access token for one organization or the Azure CLI (`az account
 get-access-token`, asked again for each use; `az` is also looked for in Homebrew's folders, since a Dock launch has no

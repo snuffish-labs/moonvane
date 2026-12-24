@@ -8,7 +8,7 @@ import type { KnownToItems, WorkItemDetails, WorkItemKey } from "./item.js";
 import type { Summary } from "./item-words.js";
 import type { KnownItem } from "./known-items.js";
 import type { TypeStates } from "./moves.js";
-import type { Inbox, NewComment } from "./protocol.js";
+import type { Builds, DevOpsSyncNote, Discussions, Inbox, KnownSprint, NewComment, Work } from "./protocol.js";
 import type { ViewedFile } from "./viewed.js";
 import type { WorkCopy } from "./work-copy.js";
 
@@ -16,11 +16,17 @@ import type { WorkCopy } from "./work-copy.js";
 export type Held =
   Exclude<Inbox, { state: "synced" }> | (Omit<Extract<Inbox, { state: "synced" }>, "pulls"> & { pulls: GroupedPull[] });
 
+/** What a list says beside a read that went well. */
+export const NO_TROUBLE = { error: null, signInRefused: false, offline: false, next: null } as const;
+
+/** What each list says until there is one. */
+export type Unread = { state: "signed-out" } | { state: "syncing" };
+
 /** What an opened item is kept by. */
 export const itemAt = ({ organization, id }: WorkItemKey) => `${organization}/${id}`;
 
 /** What one sign-in of a person hands to their next, and what the profile's copy keeps of it. */
-type HandedOn = Pick<WorkCopy, "opened" | "types">;
+type HandedOn = Pick<WorkCopy, "sprint" | "opened" | "types"> & { work: Work };
 
 export class SignedIn {
   /**
@@ -32,6 +38,20 @@ export class SignedIn {
   /** Where the types of those items can go, by `typeKey`, and which were read with this sign-in. */
   readonly types = new Map<string, TypeStates>();
   readonly typesRead = new Set<string>();
+  /** Their open work items (plan DO2). */
+  work: Work;
+  /** Why this launch had no copy of them to show, said beside a read that fails before any good one. */
+  copyLost: string | null = null;
+  /** The current sprint of the team followed last, as last read (plan DO5). */
+  sprint: KnownSprint | null = null;
+  /** The discussions that concern them (plan DO8). */
+  discussions: Discussions;
+  /** The failed builds on their own branches (plan DO17). */
+  builds: Builds;
+  /** Their pull requests. */
+  inbox: Held;
+  /** How the last sync of those went, for Settings › Accounts; null until the first one ends. */
+  lastSync: DevOpsSyncNote | null = null;
   /** What reads of items share. */
   readonly known: KnownToItems = { states: new Map(), you: new Map() };
   /** The last summary of each item's discussion, by `itemAt`, and what it was of. */
@@ -56,7 +76,10 @@ export class SignedIn {
   readonly readFrom = new Set<string>();
   /** The organizations the last sync reached, also after the sign-in ran out; null until the first one knows. */
   reached: string[] | null = null;
-  /** The last sync's Authorization header, for pictures: the Azure CLI takes a second to make one, too long for each. */
+  /**
+   * The last sync's Authorization header, for pictures: the Azure CLI takes a second to make one, too long for each.
+   * Null until a sync has said that it is them.
+   */
   auth: string | null = null;
   /** The search on its way, which the next one ends. */
   private searching: AbortController | null = null;
@@ -65,8 +88,13 @@ export class SignedIn {
   /** `id` is their account's; null until Azure DevOps has said whose the sign-in is. */
   constructor(
     public id: string | null,
-    public inbox: Held,
-  ) {}
+    unread: Unread,
+  ) {
+    this.work = unread;
+    this.discussions = unread;
+    this.builds = unread;
+    this.inbox = unread;
+  }
 
   /** Whether someone else is signed in by now, or they are anew. */
   get isOver(): boolean {
@@ -174,11 +202,13 @@ export class SignedIn {
     const opened = [...this.opened.values()]
       .filter(({ theirs }) => theirs)
       .map(({ at, item, check }) => ({ at, item, ...(check && { check }) }));
-    return { opened, types: Object.fromEntries(this.types) };
+    return { work: this.work, sprint: this.sprint, opened, types: Object.fromEntries(this.types) };
   }
 
   /** Takes what the last launch kept of them, or their sign-in before this one had. What was read since is newer. */
-  takeOver({ opened, types }: HandedOn): void {
+  takeOver({ work, sprint, opened, types }: HandedOn): void {
+    if (work.state === "synced") this.work = { ...work, ...NO_TROUBLE };
+    this.sprint ??= sprint;
     const since = [...this.opened];
     this.opened.clear();
     for (const known of opened) this.opened.set(itemAt(known.item), { ...known, read: 0, theirs: true });

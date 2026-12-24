@@ -70,12 +70,15 @@ it("says what it lacks: items, and pull requests that aren't read, or not since 
     "Some items of shop are left out: No state.",
   ]);
   expect(gapsIn([], { state: "syncing" }, { state: "syncing" })).toEqual([
+    "Your open work items are left out: they aren't read yet.",
     "Your pull requests are left out: they aren't read yet.",
   ]);
-  expect(gapsIn([], { state: "syncing" }, { state: "failed", error: "No right." })).toEqual([
+  const failed = { state: "failed", error: "Down." } as Work;
+  expect(gapsIn([], failed, { state: "failed", error: "No right." })).toEqual([
+    "Your open work items are left out: Down.",
     "Your pull requests are left out: No right.",
   ]);
-  expect(gapsIn([], { state: "syncing" }, { ...inbox, error: "Offline." })).toEqual([
+  expect(gapsIn([], { ...work, failures: [] } as Work, { ...inbox, error: "Offline." })).toEqual([
     "Your pull requests are from an earlier read: Offline.",
   ]);
 });
