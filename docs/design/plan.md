@@ -1675,10 +1675,10 @@ on it is one lane, in order.
 - ✓ **CL2.** Boards and words for cloud sessions, boards `CL-*`
   ([#1551](https://github.com/snuffish-labs/moonvane/issues/1551)).
 
-- **CL3.** Run in cloud on New session opens claude.ai, boards `CL-new` and `CL-cant`
+- ✓ **CL3.** Run in cloud on New session opens claude.ai, boards `CL-new` and `CL-cant`
   ([#1552](https://github.com/snuffish-labs/moonvane/issues/1552)).
 
-- **CL4.** The cloud row, saved before claude.ai opens, board `CL-rows`
+- ✓ **CL4.** The cloud row, saved before claude.ai opens, board `CL-rows`
   ([#1553](https://github.com/snuffish-labs/moonvane/issues/1553)).
 
 - **CL5.** The row follows its branch: Pushed, and since when
