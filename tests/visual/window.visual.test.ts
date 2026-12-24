@@ -854,7 +854,7 @@ describe("sessions whose work would conflict", () => {
     await page.screenshot({ path: resolve(shots, `window-would-conflict-${mode}.png`) });
     // On the rail nothing stands under a row: the row keeps its rule and its height, and says the line itself.
     await page.setViewportSize({ width: 900, height: 900 });
-    expect(await line("Needs you groups").isVisible()).toBe(false);
+    await expect.poll(() => line("Needs you groups").isVisible()).toBe(false);
     expect(await words("Needs you groups").textContent()).toBe(
       "Would conflict with Sidebar counts · needs-you.ts and 2 more",
     );
