@@ -14,18 +14,10 @@ import { closerLook, riskOf } from "./found.js";
 import type { NextStep } from "./NextStep.js";
 import { keyOf, type NextPull, shortName } from "./next.js";
 import { VOTES, VoteMark } from "./PullList.js";
+import { hasNews, opensAuthorView } from "./place.js";
 import { StepStory } from "./Steps.js";
 
 const mac = navigator.userAgent.includes("Macintosh");
-
-/**
- * Whether ↵ opens your own pull request's author view: unless its threads were read and none is left to work through
- * (issue 586), when ↵ starts the review a teammate's pull request gets.
- */
-export const opensAuthorView = (pull: InboxPull) => pull.group === "yours" && pull.toWorkThrough !== 0;
-
-/** Whether its author has pushed since your review, so ↵ shows only that. */
-export const hasNews = (pull: InboxPull) => pull.group === "updated";
 
 /** What ↵ does, in words. */
 function opens({ pull, group }: NextPull): string {

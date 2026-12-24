@@ -3,14 +3,14 @@ import { EventEmitter } from "node:events";
 import { connectTab, SessionHub, type SessionHubOptions } from "@moonvane/core";
 import type { ProposalCard, SubagentInfo } from "@moonvane/core/protocol";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatColumn, type WatchWaits } from "../../../src/renderer/chat/ChatColumn.js";
-import { mountSessionView } from "../../../src/renderer/session/mount-session-view.js";
+import { SessionView } from "../../../src/renderer/session/SessionView.js";
 import { SessionClient, type SessionSocket } from "../../../src/renderer/session/session-client.js";
 import { dispatchSurfaceCommand } from "../../../src/renderer/session/surface-commands.js";
 import { SURFACE_EVENTS } from "../../../src/renderer/session/surface-store.js";
-import type { ChatSlot, ChatSlotProps, SessionViewHandle, StartingSlot } from "../../../src/renderer/session/types.js";
+import type { ChatSlot, ChatSlotProps, StartingSlot } from "../../../src/renderer/session/types.js";
 import { Starting } from "../../../src/renderer/window/Starting.js";
 import { NOTES } from "../../../src/shared/copied.js";
 import "../../helpers/setup-ui-sdk.js";
@@ -47,23 +47,20 @@ const chat: ChatSlot = (props) => (
 );
 const starting: StartingSlot = (props) => <Starting {...props} name="Session" retry={() => Promise.resolve()} />;
 
-let view: { handle: SessionViewHandle; client: SessionClient; el: HTMLElement } | null = null;
+let client: SessionClient | null = null;
 
 afterEach(() => {
-  act(() => view?.handle.unmount());
-  view?.client.close();
-  view?.el.remove();
-  view = null;
   cleanup();
+  client?.close();
+  client = null;
   localStorage.clear();
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
 
 /** A real client on a real hub, as the window's MessagePort joins them; only the agent and the shell are fakes. */
 async function mount(
   options: Partial<SessionHubOptions> = {},
-  onReview?: (path?: string) => void,
+  onReview: (path?: string) => void = () => undefined,
   slot: ChatSlot = chat,
 ) {
   const hub = new SessionHub({ context: { cwd: "/tmp/project", sessionId: null, forkOf: null }, ...options });
@@ -93,8 +90,9 @@ async function mount(
     onclose: null,
     onerror: null,
   };
-  const client = new SessionClient(() => socket);
-  client.open();
+  const own = new SessionClient(() => socket);
+  client = own;
+  own.open();
   socket.onopen?.();
   connectTab(hub, {
     postMessage: (data) => socket.onmessage?.({ data }),
@@ -102,11 +100,15 @@ async function mount(
     start: () => undefined,
   });
 
-  const el = document.body.appendChild(document.createElement("div"));
-  el.dataset.session = "s1";
-  const handle = await act(async () => mountSessionView(el, client, slot, starting, onReview));
-  view = { handle, client, el };
-  return { hub, agent, sent, handle };
+  const draw = (visible: boolean) => (
+    <div data-session="s1">
+      <SessionView {...{ sessionId: "s1", client: own, chat: slot, starting, visible, onReview }} />
+    </div>
+  );
+  const { rerender } = render(draw(true));
+  // What the hub says on connecting comes a moment later.
+  await act(async () => undefined);
+  return { hub, agent, sent, show: (visible: boolean) => rerender(draw(visible)) };
 }
 
 const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message Claude" });
@@ -152,23 +154,7 @@ const PROPOSAL: ProposalCard = {
   ],
 };
 
-it("says so in the session's own place when its view can't be drawn", async () => {
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
-  const viewFailed = vi.fn(async () => "a1b2c3");
-  vi.stubGlobal("moonvane", { viewFailed });
-  let fails = true;
-  await mount({}, undefined, (slot) => {
-    if (fails) throw new Error("no such turn");
-    return chat(slot);
-  });
-  expect(screen.getByRole("alert").textContent).toContain("This session couldn't be shown");
-  expect(viewFailed).toHaveBeenCalledExactlyOnceWith("This session", expect.stringContaining("no such turn"));
-  fails = false;
-  click("Show it again");
-  expect(box()).toBeTruthy();
-});
-
-describe("the mounted session view's message box", () => {
+describe("a session view's message box", () => {
   it("keeps your draft on a rewind to what the coordinator said, whose words would go out as yours", async () => {
     const { hub, sent } = await mount();
     act(() => hub.say({ text: "Read @~/notes.md", by: { who: "coordinator", label: "brief" } }));
@@ -423,33 +409,33 @@ describe("the mounted session view's message box", () => {
   });
 });
 
-describe("the mounted session view's keys", () => {
+describe("a session view's keys", () => {
   it("focus the message box with ⌘L, only while the view is shown", async () => {
-    const { handle } = await mount();
+    const { show } = await mount();
     box().blur();
-    act(() => handle.show(false));
+    show(false);
     chord(window, "l");
     expect(document.activeElement).not.toBe(box());
-    act(() => handle.show(true));
+    show(true);
     chord(window, "l");
     expect(document.activeElement).toBe(box());
   });
 
   it("interrupt with ⌘. only while Claude works and the view is shown", async () => {
-    const { hub, agent, sent, handle } = await mount();
+    const { hub, agent, sent, show } = await mount();
     chord(window, ".");
     act(() => hub.setBusy(true));
-    act(() => handle.show(false));
+    show(false);
     chord(window, ".");
     expect(sent).toEqual([]);
-    act(() => handle.show(true));
+    show(true);
     chord(window, ".");
     expect(sent).toEqual([{ type: "interrupt" }]);
     expect(agent.interrupt).toHaveBeenCalledOnce();
   });
 });
 
-describe("the mounted session view's subagents and cards", () => {
+describe("a session view's subagents and cards", () => {
   /** Claude's call that asks the agent, and the agent at work. */
   const start = (hub: SessionHub) => {
     const of = { toolCallId: "call1", toolCallName: "Agent", timestamp: 0 };
@@ -541,7 +527,7 @@ describe("the mounted session view's subagents and cards", () => {
   });
 });
 
-describe("the mounted session view's stage", () => {
+describe("a session view's stage", () => {
   const open = (hub: SessionHub, id: string, wait: boolean, slot = "stage", body = 'text "Body"') => {
     const { surface } = parseAndValidateSurface(`surface "${id}" title="${id}" slot=${slot} wait=${wait} { ${body} }`);
     if (!surface) throw new Error("Invalid test DSL");

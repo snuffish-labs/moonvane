@@ -4,17 +4,18 @@ import type { Inbox, InboxPull, Work } from "@moonvane/azure-devops/protocol";
 import { TURN_FLAG } from "@moonvane/core/protocol";
 import "../helpers/setup-ui-sdk.js";
 import { extractSurfaceSummary, parseAndValidateSurface } from "@moonvane/dsl";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { CloudSession } from "../../src/main/cloud/cloud-sessions.js";
+import type { PhaseNext } from "../../src/main/plans/handoffs.js";
 import type { WorksIn } from "../../src/main/sessions/session-folder.js";
 import type { SessionInfo } from "../../src/main/sessions/sessions.js";
 import { draftsKey, readDrafts, writeDrafts } from "../../src/renderer/pulls/drafts.js";
 import { SURFACE_EVENTS } from "../../src/renderer/session/surface-store.js";
 import type { Waiting } from "../../src/shared/cards.js";
 import type { Decided, DecidedBy } from "../../src/shared/decided.js";
-import type { MoonVaneBridge } from "../../src/shared/ipc.js";
+import type { MoonVaneBridge, PastDecision } from "../../src/shared/ipc.js";
 import type { Workspace } from "../../src/shared/workspaces.js";
 import { type BridgeData, installBridge, withEntries } from "../visual/bridge.js";
 import { TASK } from "./devops/work-item-details.js";
@@ -34,6 +35,9 @@ vi.mock("react-dom/client", async (original) => {
     },
   };
 });
+
+// Each test loads the window anew, and its views as they first show, which takes a busy machine more than a second.
+configure({ asyncUtilTimeout: 4000 });
 
 afterEach(() => {
   act(() => {
@@ -131,6 +135,11 @@ const status = () => document.querySelector(".kd-window-status")?.textContent;
 const says = (text: string) => waitFor(() => expect(status()).toBe(text));
 const click = (name: string | RegExp, within_: HTMLElement = document.body) =>
   act(async () => void fireEvent.click(within(within_).getByRole("button", { name })));
+/** Clicks a button in a session's view, which is loaded first: that takes a busy machine a while. */
+const clickLate = async (name: string | RegExp) => {
+  const button = await screen.findByRole("button", { name }, { timeout: 5000 });
+  await act(async () => void fireEvent.click(button));
+};
 const press = (key: string, more: object = {}) =>
   act(async () => void fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more }));
 const sidebar = () => screen.getByRole("navigation", { name: "Sessions" });
@@ -158,6 +167,14 @@ async function queueIn(w: Awaited<ReturnType<typeof open>>) {
   await act(async () => void fireEvent.keyDown(box, { key: "Enter" }));
   await screen.findByRole("list", { name: "Queued messages" });
 }
+/** Has Claude open the surface `id` on session `session`'s stage. */
+async function openSurface(w: Awaited<ReturnType<typeof open>>, session: string, id: string, body = 'text "Body"') {
+  const { surface } = parseAndValidateSurface(`surface "${id}" title="The ${id}" slot=stage { ${body} }`);
+  if (!surface) throw new Error("Invalid test DSL");
+  const summary = extractSurfaceSummary(surface);
+  const value = { id, rev: 1, surface, summary, data: {}, asker: { kind: "main" }, openedAt: 1 };
+  await w.say(session, { type: "agui", chunk: { type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value } });
+}
 const two = [info("a"), info("b")];
 const { organization, project, id, type, title: name, sprint, url } = TASK;
 const at = "2026-01-20T09:12:00Z";
@@ -173,6 +190,21 @@ const withTask: Work = {
   signInRefused: false,
   offline: false,
   next: null,
+};
+/** A pull request waiting for your review, or yours, with one thread open on it. */
+const pullOf = (group: InboxPull["group"]): InboxPull => ({
+  ...{ organization: "contoso", project: "web", projectId: "p", repository: "shop", repositoryId: "r", id: 7 },
+  ...{ title: "Retry the payment", author: { id: "anna", name: "Anna Lind" }, created: at, draft: false },
+  ...{ source: "feature/retry", target: "main", head: "abc", conflicts: false, reviewers: [], tags: [] },
+  ...{ stats: { files: 1, added: 1, removed: 0 }, comments: { open: 1, yours: { answered: 0, all: 0 } } },
+  about: { description: "", workItems: [], titlesError: null },
+  checks: { build: "none", policies: { passed: 0, required: 0 }, list: [] },
+  ...{ url: "https://dev.azure.com/contoso/web/_git/shop/pullrequest/7", me: "me", askedAs: "me", firstRead: null },
+  ...{ group, toWorkThrough: group === "yours" ? 1 : null },
+});
+const question = {
+  ...{ id: 1, status: "active" as const, path: null, line: null, removed: false, iteration: null },
+  comments: [{ id: 1, author: "Jonas B", text: "Why retry?", published: at }],
 };
 const refused = () => Promise.reject(new Error("main said no"));
 
@@ -637,24 +669,10 @@ describe("starting a session", () => {
 });
 
 describe("what Azure DevOps refused of a pull request", () => {
-  const pull = (group: InboxPull["group"]): InboxPull => ({
-    ...{ organization: "contoso", project: "web", projectId: "p", repository: "shop", repositoryId: "r", id: 7 },
-    ...{ title: "Retry the payment", author: { id: "anna", name: "Anna Lind" }, created: at, draft: false },
-    ...{ source: "feature/retry", target: "main", head: "abc", conflicts: false, reviewers: [], tags: [] },
-    ...{ stats: { files: 1, added: 1, removed: 0 }, comments: { open: 1, yours: { answered: 0, all: 0 } } },
-    about: { description: "", workItems: [], titlesError: null },
-    checks: { build: "none", policies: { passed: 0, required: 0 }, list: [] },
-    ...{ url: "https://dev.azure.com/contoso/web/_git/shop/pullrequest/7", me: "me", askedAs: "me", firstRead: null },
-    ...{ group, toWorkThrough: group === "yours" ? 1 : null },
-  });
-  const question = {
-    ...{ id: 1, status: "active" as const, path: null, line: null, removed: false, iteration: null },
-    comments: [{ id: 1, author: "Jonas B", text: "Why retry?", published: at }],
-  };
   /** Opens the pull request in Pull requests, as one whose code Claude may not read; `anew` empties the inbox. */
   const openPull = async (group: InboxPull["group"], calls: Changes["pulls"]) => {
     let push: (inbox: Inbox) => void = () => undefined;
-    const inbox: Inbox = { state: "synced", at, pulls: [pull(group)], failures: [], error: null };
+    const inbox: Inbox = { state: "synced", at, pulls: [pullOf(group)], failures: [], error: null };
     const onChange = (fn: (inbox: Inbox) => void) => {
       push = fn;
       fn(inbox);
@@ -745,6 +763,126 @@ describe("what Azure DevOps refused of a pull request", () => {
     fireEvent.click(within(sidebar()).getByText("New session"));
     await refuse();
     await says("Your review of !7: main said no");
+  });
+});
+
+describe("going from one view to another", () => {
+  const show = (name: string | RegExp) => click(name, sidebar());
+  const inbox = (group: InboxPull["group"]): Inbox => ({
+    ...{ state: "synced", at, pulls: [pullOf(group)], failures: [], error: null },
+  });
+  /** Claude may read no code there, so there is no session for a pull request. */
+  const noSession = { review: async () => null, own: async () => null };
+  /** Runs what the palette finds for `words`. */
+  const run = async (words: string) => {
+    await press("k", { ctrlKey: true });
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: words } });
+    await act(async () => void fireEvent.click(await screen.findByRole("option", { name: new RegExp(words) })));
+  };
+
+  it("shows a session in its workspace too, and says when that couldn't be", async () => {
+    const activate = vi.fn(async (_id: string) => undefined);
+    await open({ sessions: two }, { workspaces: { activate } });
+    // Main may not know that the first is the one that shows.
+    await act(async () => void fireEvent.click(row("Session a")));
+    await act(async () => void fireEvent.click(row("Session b")));
+    // Its Review tab is no other place in the workspace.
+    await press("R", { ctrlKey: true, shiftKey: true });
+    await press("R", { ctrlKey: true, shiftKey: true });
+    await show(/^Pull requests/);
+    await act(async () => void fireEvent.click(row("Session b")));
+    expect(activate.mock.calls).toEqual([["a"], ["b"], ["b"]]);
+    activate.mockRejectedValueOnce(new Error("No session a in a workspace"));
+    await act(async () => void fireEvent.click(row("Session a")));
+    await says("Couldn't show the session in its workspace: No session a in a workspace");
+  });
+
+  it("finds the review you left in Pull requests again, and not one a sync has dropped", async () => {
+    let push: (inbox: Inbox) => void = () => undefined;
+    const onChange = (fn: (inbox: Inbox) => void) => {
+      push = fn;
+      fn(inbox("waiting"));
+      return () => undefined;
+    };
+    await open({ sessions: two }, { pulls: { ...noSession, onChange } });
+    await show(/^Pull requests/);
+    await clickLate(/^Start review/);
+    const review = () => screen.findByRole("region", { name: "Review !7" });
+    await review();
+    await act(async () => void fireEvent.click(row("Session b")));
+    expect(screen.queryByRole("region", { name: "Review !7" })).toBeNull();
+    await show(/^Pull requests/);
+    await review();
+    await act(async () => void fireEvent.click(row("Session b")));
+    await act(async () => push({ ...inbox("waiting"), pulls: [] } as Inbox));
+    await act(async () => push(inbox("waiting")));
+    await show(/^Pull requests/);
+    await screen.findByRole("button", { name: /^Start review/ });
+  });
+
+  it("finds History as you left it, until you pick a decision in the palette", async () => {
+    const past = { sessionId: "p", title: "Cart totals", cwd: "/work/a", lastModified: 1, gitBranch: null };
+    const decision: PastDecision = {
+      ...{ sessionId: "p", id: "limiter", topic: "Rate limiter", date: "2026-01-20", at: 2, status: "active" },
+      ...{ picked: ["Token bucket"], recommendation: null, options: [], comments: [], note: "", dsl: "", data: {} },
+      surface: {
+        ...{ kind: "surface", id: "s", args: [], props: {}, children: [] },
+        span: { line: 1, col: 1, endLine: 1, endCol: 1 },
+      },
+    };
+    const history = {
+      list: async () => [{ ...past, screens: 0, decisions: 1, repository: "/work/a" }],
+      decisions: async () => [decision],
+    };
+    await open({ sessions: two }, { history });
+    await press("y", { ctrlKey: true });
+    const search = () => screen.findByRole<HTMLInputElement>("searchbox");
+    fireEvent.change(await search(), { target: { value: "cart" } });
+    await act(async () => void fireEvent.click(row("Session b")));
+    await press("y", { ctrlKey: true });
+    expect((await search()).value).toBe("cart");
+    await run("Rate limiter");
+    expect((await search()).value).toBe("");
+    screen.getByRole("radio", { name: "Decisions", checked: true });
+    expect(front()).toBeUndefined();
+  });
+
+  it("opens a pull request from the palette in its session, or in Pull requests where it can have none", async () => {
+    const review = vi.fn(async (): Promise<string | null> => "b");
+    const onChange = (fn: (inbox: Inbox) => void) => {
+      fn(inbox("waiting"));
+      return () => undefined;
+    };
+    await open({ sessions: two }, { pulls: { review, onChange } });
+    await run("Retry the payment");
+    await waitFor(() => expect(front()).toBe("Session b"));
+    await show(/^Pull requests/);
+    await screen.findByRole("button", { name: /^Start review/ });
+    review.mockResolvedValue(null);
+    await run("Retry the payment");
+    await screen.findByRole("region", { name: "Review !7" });
+  });
+
+  it("opens your own pull request in Pull requests at the thread a card in Needs you is about", async () => {
+    const thread = (id: number, text: string) => ({
+      ...question,
+      ...{ id, comments: [{ id: 1, author: "Jonas B", text, published: at }] },
+    });
+    const comment = {
+      ...{ organization: "contoso", repositoryId: "r", pull: 7, title: "Retry the payment", thread: 2, comment: 1 },
+      ...{ author: "Jonas B", text: "Cap it?", path: null, line: null, published: at },
+    };
+    const onChange = (fn: (inbox: Inbox) => void) => {
+      fn(inbox("yours"));
+      return () => undefined;
+    };
+    const threads = async () => [thread(1, "Why retry?"), thread(2, "Cap it?")];
+    await open({ sessions: two, comments: [comment] }, { pulls: { ...noSession, threads, onChange } });
+    await show(/^Needs you/);
+    await clickLate(/^Open/);
+    const view = await screen.findByRole("region", { name: "Your PR !7" });
+    const current = await within(view).findByText("Cap it?");
+    expect(current.closest("[aria-current]")?.getAttribute("aria-current")).toBe("true");
   });
 });
 
@@ -982,6 +1120,15 @@ describe("a card in Needs you", () => {
     expect(document.activeElement?.closest<HTMLElement>("[data-session]")?.dataset.session).toBe("a");
   });
 
+  it("has Answer put the caret in the message box of a session you hadn't opened yet", async () => {
+    await open({ sessions: [info("b"), info("a", { asked: { question: "Which one?", at: Date.now() } })] });
+    await press("0", { ctrlKey: true });
+    expect(document.querySelector('[data-session="a"]')).toBeNull();
+    await clickLate(/^Answer/);
+    await waitFor(() => expect(document.activeElement?.classList.contains("kd-composer-box")).toBe(true));
+    expect(document.activeElement?.closest<HTMLElement>("[data-session]")?.dataset.session).toBe("a");
+  });
+
   it("goes to what a coordinator decided with Look, and counts it nowhere", async () => {
     const jump = vi.fn<Parameters<MoonVaneBridge["needsYou"]["onJump"]>[0]>();
     const onJump: MoonVaneBridge["needsYou"]["onJump"] = (fn) => {
@@ -1031,10 +1178,11 @@ describe("a card in Needs you", () => {
         ]),
       },
     ];
+    afterEach(() => vi.restoreAllMocks());
     /** Looks at what the coordinator decided in `messages`; resolves with the turns that then stand, and where it went. */
     async function look(messages: object[], decided: Decided[]) {
       const went: (string | undefined)[] = [];
-      const scrolls = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
         if (this.hasAttribute("data-decided")) went.push(this.closest<HTMLElement>("[data-turn]")?.dataset.turn);
       });
       let tell: (by: DecidedBy) => void = () => undefined;
@@ -1054,11 +1202,11 @@ describe("a card in Needs you", () => {
       await w.say("b", { ...hello, messages });
       await waitFor(() => expect(document.querySelectorAll('[data-session="b"] .kd-fold')).toHaveLength(2));
       // What it decided can be read after the conversation.
-      await act(async () => tell({ [LINK]: decided }));
+      const decide = (now: Decided[]) => act(async () => tell({ [LINK]: now }));
+      await decide(decided);
       await waitFor(() => expect(went).toHaveLength(1));
-      scrolls.mockRestore();
       const stand = [...document.querySelectorAll<HTMLElement>('[data-session="b"] [data-turn]')];
-      return { went, stand: stand.map((t) => t.dataset.turn) };
+      return { went, stand: stand.map((t) => t.dataset.turn), decide };
     }
 
     it("opens the folded turn it decided in", async () => {
@@ -1071,6 +1219,13 @@ describe("a card in Needs you", () => {
       const { went, stand } = await look([...turn(1, "d1"), ...turn(2), ...turn(3, "d3")], [made("d1"), made("d3")]);
       expect(went).toEqual(["u3"]);
       expect(stand).toEqual(["u3"]);
+    });
+
+    it("goes there once, and not to what is decided while you read it", async () => {
+      const { went, decide } = await look([...turn(1, "d1"), ...turn(2, "d2"), ...turn(3)], [made("d1")]);
+      await decide([made("d1"), made("d2")]);
+      await act(() => new Promise((done) => setTimeout(done, 50)));
+      expect(went).toEqual(["u1"]);
     });
 
     it("passes by a turn whose decisions you took back", async () => {
@@ -1420,7 +1575,165 @@ describe("the session menu", () => {
   });
 });
 
+describe("the sessions' views", () => {
+  /** The views in the page, in their order there. */
+  const views = () => [...document.querySelectorAll<HTMLElement>("[data-session]")];
+  const viewOf = (id: string) => views().find((v) => v.dataset.session === id) as HTMLElement;
+  const boxIn = (id: string) =>
+    waitFor(() => {
+      const box = viewOf(id)?.querySelector("textarea");
+      if (!box) throw new Error(`${id} has no message box yet`);
+      return box;
+    });
+  const pick = (name: string) => act(async () => void fireEvent.click(row(name)));
+
+  it("stay where they are in the page once shown, with their scroll and a half-written message", async () => {
+    const w = await open({ sessions: [...two, info("c")] });
+    fireEvent.change(await boxIn("a"), { target: { value: "half a mess" } });
+    const chat = viewOf("a").querySelector(".kd-chat") as HTMLElement;
+    chat.scrollTop = 40;
+    expect(views()).toHaveLength(1);
+    await pick("Session c");
+    const c = await boxIn("c");
+    await pick("Session b");
+    await boxIn("b");
+    const was = views();
+    expect(was.map((v) => [v.dataset.session, v.hidden])).toEqual([
+      ["a", true],
+      ["c", true],
+      ["b", false],
+    ]);
+    // Neither the rows' own order nor the shown one moves them.
+    await w.list([info("b"), info("c"), info("a")]);
+    await pick("Session a");
+    expect(views()).toEqual(was);
+    expect(viewOf("a").querySelector(".kd-chat")).toBe(chat);
+    expect(chat.scrollTop).toBe(40);
+    expect((await boxIn("a")).value).toBe("half a mess");
+    await w.list([info("b"), info("c")]);
+    expect(views()).toEqual([was[1], was[2]]);
+    expect(await boxIn("c")).toBe(c);
+  });
+
+  it("show a queued session's brief, and once it has started, its chat in the folder it got", async () => {
+    const start = vi.fn(async () => "b");
+    const queued = info("a", { state: "queued", cwd: "/work/shop-web", brief: "Fix build 1223.4" });
+    const w = await open({ sessions: [queued, info("b")] }, { start });
+    const waits = await screen.findByRole("region", { name: "Queued session" });
+    expect(waits.textContent).toContain("Fix build 1223.4");
+    await w.list(two);
+    await boxIn("a");
+    expect(waits.isConnected).toBe(false);
+    await openSurface(w, "a", "pick");
+    await clickLate("Open in a new session");
+    expect(start).toHaveBeenCalledExactlyOnceWith("/work/a");
+  });
+
+  it("are drawn again for news of their own session, and not for another's or the window's", async () => {
+    const w = await open({ sessions: two });
+    await w.list([info("a"), info("b")]);
+    await boxIn("a");
+    await pick("Session b");
+    await boxIn("b");
+    const { SessionViews } = await import("../../src/renderer/session/session-views.js");
+    // Each draw of a chat asks this of its session.
+    const drawn = vi.spyOn(SessionViews.prototype, "isOnItsOwn");
+    onTestFinished(() => drawn.mockRestore());
+    const draws = (id: string) => drawn.mock.calls.filter(([of]) => of === id).length;
+    // Main sends the whole list each time, as a copy.
+    await w.list([info("a", { title: "Fix the cart", turns: 1 }), info("b")]);
+    await waitFor(() => expect(draws("a")).toBeGreaterThan(0));
+    await press("k", { ctrlKey: true });
+    await screen.findByRole("combobox");
+    expect(draws("b")).toBe(0);
+    await openSurface(w, "b", "pick");
+    await waitFor(() => expect(draws("b")).toBeGreaterThan(0));
+  });
+
+  it("leave the others standing when one can't be drawn, which says so in its place until it is drawn again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let broken = true;
+    const onPhaseDone = (id: string) => {
+      if (id === "b" && broken) throw new Error("no such phase");
+      return () => undefined;
+    };
+    await open({ sessions: two }, { plan: { onPhaseDone }, viewFailed: async () => "a1b2c3" });
+    fireEvent.change(await boxIn("a"), { target: { value: "half a mess" } });
+    await pick("Session b");
+    expect((await screen.findByRole("alert")).textContent).toContain("This session couldn't be shown");
+    await pick("Session a");
+    expect((await boxIn("a")).value).toBe("half a mess");
+    broken = false;
+    await pick("Session b");
+    await click("Show it again");
+    expect(await boxIn("b")).toBeTruthy();
+  });
+});
+
 describe("what a session's chat asks of the window", () => {
+  const approval = { id: "k", kind: "approval", tool: "Edit", detail: "src/cart.ts", rule: null };
+
+  it("opens Review on this turn from an approval, and at a file from a mockup", async () => {
+    const diff = vi.fn(async () => []);
+    const changed = async () => [{ file: "/work/a/src/Head.tsx", path: "src/Head.tsx" }];
+    const w = await open({ sessions: two }, { review: { diff, changed } });
+    await w.say("a", { type: "card", card: approval });
+    await clickLate("Review this turn");
+    await waitFor(() => expect(diff).toHaveBeenLastCalledWith("a", "turn"));
+    await press("R", { ctrlKey: true, shiftKey: true });
+    await openSurface(w, "a", "mock", 'frame source="./src/Head.tsx:12" { text "3" }');
+    const changes = await screen.findByRole("button", { name: "Review changes to ./src/Head.tsx" });
+    diff.mockClear();
+    await act(async () => void fireEvent.click(changes));
+    await waitFor(() => expect(diff).toHaveBeenCalled());
+    expect(document.querySelector(".kd-window-review:not([hidden])")).not.toBeNull();
+  });
+
+  it("goes on with a past session from an empty one, and says there why it couldn't", async () => {
+    const reopen = vi.fn(refused);
+    const last = { sessionId: "past", title: "Old work", at: 1, result: null, end: null } as never;
+    const folder = { branch: "main", uncommitted: 0, files: [], earlier: 1, last };
+    await open({ sessions: two, folder }, { history: { reopen } });
+    await clickLate("Continue Old work");
+    await screen.findByText(/main said no/);
+    reopen.mockImplementation((async () => "b") as never);
+    await click("Continue Old work");
+    expect(reopen).toHaveBeenLastCalledWith("past");
+    expect(front()).toBe("Session b");
+  });
+
+  it("writes the handoff from the Phase done card, for the card's own session", async () => {
+    const write = vi.fn(() => new Promise<never>(() => undefined));
+    const done = { phase: 1, name: "Map the cart", plan: null, file: "docs/plan.md", ticked: true, tests: null };
+    const phasesDone = { a: { ...done, uncommitted: 0, pull: null, tokens: null } };
+    await open({ sessions: two, phasesDone }, { handoff: { write } });
+    await clickLate(/^Write the handoff/);
+    expect(write).toHaveBeenCalledExactlyOnceWith("a");
+  });
+
+  it("stops the phase that a phase's end started on its own", async () => {
+    let next: (step: PhaseNext) => void = () => undefined;
+    const stop = vi.fn(async () => undefined);
+    const handoff = { file: "/work/a/docs/handoffs/phase-1.md", phase: 1, tokens: 520, from: "p", at: 1 };
+    const plan = { stop, onPhaseNext: (fn: typeof next) => ((next = fn), () => undefined) };
+    await open({ sessions: [info("a"), info("b", { handoff })] }, { plan });
+    await act(async () => next({ from: "a", step: "started", id: "b", message: "Phase 2" }));
+    expect(front()).toBe("Session b");
+    await clickLate("Stop");
+    expect(stop).toHaveBeenCalledExactlyOnceWith("b");
+    await says("Stopped the next phase. Its handoff stays in /work/a/docs/handoffs/phase-1.md.");
+  });
+
+  it("opens a surface again in a new session in the same folder", async () => {
+    const start = vi.fn(async () => "b");
+    const w = await open({ sessions: two }, { start });
+    await openSurface(w, "a", "pick");
+    await clickLate("Open in a new session");
+    expect(start).toHaveBeenCalledExactlyOnceWith("/work/a");
+    await waitFor(() => expect(front()).toBe("Session b"));
+    await waitFor(() => expect(w.heard.at(-1)?.[1].text).toContain('surface "pick"'));
+  });
+
   it("opens Review on the files not committed", async () => {
     const diff = vi.fn(async () => []);
     const folder = { branch: "main", uncommitted: 1, files: ["cart.ts"], earlier: 0, last: null };
@@ -1462,15 +1775,22 @@ describe("what a session's chat asks of the window", () => {
 });
 
 describe("the palette", () => {
+  it("opens a card in Needs you, also when the chip picked there hides it", async () => {
+    const card = { id: "q1", kind: "approval", tool: "Bash", detail: "npm test", rule: null } as const;
+    await open({ sessions: two, waiting: [{ sessionId: "b", since: 1, card }] });
+    await press("0", { ctrlKey: true });
+    fireEvent.click(await screen.findByRole("radio", { name: /^Questions/ }));
+    expect(screen.queryByText("npm test")).toBeNull();
+    await press("k", { ctrlKey: true });
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "Approve Bash" } });
+    await act(async () => void fireEvent.click(await screen.findByRole("option", { name: /Approve Bash/ })));
+    expect(await screen.findByText("npm test")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /^All/ }).getAttribute("aria-checked")).toBe("true");
+  });
+
   it("shows an open surface in its own session, on the stage", async () => {
     const w = await open({ sessions: two });
-    for (const id of ["first", "second"]) {
-      const { surface } = parseAndValidateSurface(`surface "${id}" title="The ${id}" slot=stage { text "Body" }`);
-      if (!surface) throw new Error("Invalid test DSL");
-      const summary = extractSurfaceSummary(surface);
-      const value = { id, rev: 1, surface, summary, data: {}, asker: { kind: "main" }, openedAt: 1 };
-      await w.say("b", { type: "agui", chunk: { type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value } });
-    }
+    for (const id of ["first", "second"]) await openSurface(w, "b", id);
     await press("k", { ctrlKey: true });
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "The first" } });
     await act(async () => void fireEvent.click(await screen.findByRole("option", { name: /The first/ })));
@@ -1510,6 +1830,9 @@ describe("panes side by side", () => {
     if (!el) throw new Error(`No view of ${id}`);
     return el.hidden ? null : ["x", "y", "w", "h"].map((k) => el.style.getPropertyValue(`--pane-${k}`)).join(" ");
   };
+  /** The sessions beside the shown one, which take no keys. */
+  const quiet = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-session][data-quiet]")].map((v) => v.dataset.session);
   const both = ["Session a pane", "Session b pane"];
 
   it("maximizes a pane from its button and puts the layout back as it was, with what was typed in the hidden pane", async () => {
@@ -1518,13 +1841,16 @@ describe("panes side by side", () => {
     const box = () => document.querySelector<HTMLTextAreaElement>('[data-session="a"] textarea') as HTMLTextAreaElement;
     await waitFor(() => expect(box()).not.toBeNull());
     fireEvent.change(box(), { target: { value: "half a mess" } });
+    expect(quiet()).toEqual(["b"]);
     await click("Maximize the Session b pane");
+    expect(quiet()).toEqual([]);
     expect(drawn()).toEqual(["Session b pane"]);
     expect([viewOf("a"), viewOf("b")]).toEqual([null, "0 0 1 1"]);
     expect(screen.queryByRole("separator", { name: /Resize panes/ })).toBeNull();
     await click("Restore the Session b pane");
     expect(drawn()).toEqual(both);
     expect([viewOf("a"), viewOf("b")]).toEqual(["0 0 0.3 1", "0.3 0 0.7 1"]);
+    expect(quiet()).toEqual(["a"]);
     expect(box().value).toBe("half a mess");
   });
 

@@ -59,7 +59,7 @@ function show(
       coordinator: { mode: null, model: null, ...itself },
     },
     ...{ connected: true, unreachable: false, ring: "idle", status: "Idle", since: NOW, usage: EMPTY_USAGE },
-    ...{ approval: null, card: null, proposes: null, starting: false, reviewIn: null },
+    ...{ approval: null, card: null, proposes: null, starting: false },
     settings: { model: "opus", effort: "high", mode: "default", models: [], readOnly: false },
   };
   render(<RulesPage {...{ coordinator, source, drafts, at, limits }} now={NOW} />);

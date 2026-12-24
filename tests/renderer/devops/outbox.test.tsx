@@ -6,8 +6,7 @@ import { type ComponentProps, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import "../../helpers/setup-ui-sdk.js";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
-import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
-import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
+import { DEVOPS_START, type DevOpsAt } from "../../../src/renderer/devops/place.js";
 import { details, html } from "./work-item-details.js";
 
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
@@ -32,17 +31,15 @@ function View({
   ...given
 }: { opened: boolean } & Pick<ComponentProps<typeof DevOpsView>, "work" | "items" | "outbox" | "onError">) {
   const page = [{ organization: "shop", id: 9012, title: "Retry card payments" }];
-  const [open, setOpen] = useState<readonly OpenItem[]>(opened ? page : []);
-  const [at, setAt] = useState(DEVOPS_START);
+  const [at, setAt] = useState<DevOpsAt>({ ...DEVOPS_START, open: opened ? page : [] });
   return (
     <DevOpsView
       {...given}
-      {...{ open, at }}
+      at={at}
       discussions={{ state: "syncing" }}
       onSetAside={vi.fn()}
       keeping={{ onKept: () => () => {}, keep: vi.fn() }}
       now={NOW}
-      onOpen={setOpen}
       onAt={setAt}
       search={{ find: never, more: never }}
       sprint={{

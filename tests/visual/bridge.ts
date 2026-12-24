@@ -219,7 +219,6 @@ export function installBridge(data: BridgeData): void {
     if (type === "keydown") (window as unknown as { hearsKeys: boolean }).hearsKeys = true;
   };
   (window as unknown as { moves: unknown[] }).moves = [];
-  (window as unknown as { seen: string[] }).seen = [];
   (window as unknown as { looked: (string | null)[] }).looked = [];
   // What the window said to each session, by its id.
   (window as unknown as { heard: unknown[] }).heard = [];
@@ -276,7 +275,6 @@ export function installBridge(data: BridgeData): void {
       return null;
     },
     markDone: refused,
-    seePush: async (id) => void (window as unknown as { seen: string[] }).seen.push(id),
     look: async (id) => void (window as unknown as { looked: (string | null)[] }).looked.push(id),
     limits: (fn) => {
       fn(data.limits ?? { sessions: 3, turns: 40, dollars: 30, spentUp: {}, share: 80, raisedAt: null, window: null });

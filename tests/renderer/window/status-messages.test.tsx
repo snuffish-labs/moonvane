@@ -15,6 +15,7 @@ import { Window as Bare } from "../../../src/renderer/window/Window.js";
 import { DEFAULT_KEY_MAP } from "../../../src/shared/key-map.js";
 import { DEFAULT_SETTINGS, vimOf } from "../../../src/shared/settings.js";
 import "../../helpers/setup-ui-sdk.js";
+import { routeTo } from "../../helpers/routes.js";
 import { rowActions } from "../../helpers/row-actions.js";
 
 afterEach(cleanup);
@@ -44,10 +45,7 @@ function win(messages: readonly StatusMessage[] = said) {
       workStatus=""
       workCrumb={null}
       pullsStatus={null}
-      review={null}
-      pullView={null}
-      onPullView={vi.fn()}
-      onReview={vi.fn()}
+      go={vi.fn()}
       onNext={vi.fn()}
       onNew={vi.fn()}
       onShortcuts={vi.fn()}
@@ -58,11 +56,11 @@ function win(messages: readonly StatusMessage[] = said) {
       onHandOff={vi.fn()}
       onPanes={vi.fn()}
       rowActions={rowActions()}
-      selected={null}
+      route={routeTo({ view: "home" })}
       meters={null}
       setup={null}
       banner={null}
-      onSelect={vi.fn()}
+      onPick={vi.fn()}
       onTheme={vi.fn()}
       onSettings={vi.fn()}
       onFeedback={vi.fn()}
@@ -160,7 +158,7 @@ describe("the status bar's earlier messages", () => {
       session: null,
       sessionName: () => "",
       openCard: vi.fn(),
-      select: vi.fn(),
+      go: vi.fn(),
       maximize: vi.fn(),
       reopen: vi.fn(),
       openDecision: vi.fn(),

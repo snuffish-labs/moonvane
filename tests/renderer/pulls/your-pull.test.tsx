@@ -13,10 +13,10 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { fixMessage } from "../../../src/renderer/pulls/fix-message.js";
-import { PullsView } from "../../../src/renderer/pulls/PullsView.js";
 import { reReviewDraft } from "../../../src/renderer/pulls/re-review.js";
 import type { YoursActions } from "../../../src/renderer/pulls/YourPull.js";
 import type { RingState } from "../../../src/ui/components/StatusRing.js";
+import { PullsView } from "../../helpers/pulls-view.js";
 
 afterEach(() => {
   cleanup();
@@ -129,8 +129,6 @@ const view = (
       onMergeFailed={() => undefined}
       startStep={() => undefined}
       starting={[]}
-      open={null}
-      onOpened={() => undefined}
       yours={{
         fix: nope,
         reply: nope,
@@ -148,20 +146,6 @@ const view = (
       {...over}
     />
   );
-};
-
-/** The inbox where `startReview` shows a pull request's session; `show` asks for one, as Needs you and the palette do. */
-const inSession = (startReview: ComponentProps<typeof PullsView>["startReview"] & object) => {
-  const draw = (asked: ComponentProps<typeof PullsView>["open"]) =>
-    view(
-      synced([pull()]),
-      async () => THREADS,
-      {},
-      async () => [CHANGED],
-      { startReview, open: asked },
-    );
-  const { rerender } = render(draw(null));
-  return { show: (asked: ComponentProps<typeof PullsView>["open"]) => rerender(draw(asked)) };
 };
 
 const open = (
@@ -323,26 +307,14 @@ describe("Your PR (plan M6, YP1)", () => {
 });
 
 describe("its session (RS5)", () => {
-  it("opens there: Work through comments as its author, Start review as a reviewer, Needs you on the thread", async () => {
-    const startReview = vi.fn(async () => true);
-    const { show } = inSession(startReview);
+  it("opens there: Work through comments as its author, Start review as a reviewer", () => {
+    const onOpen = vi.fn();
+    const none = async () => [];
+    render(view(synced([pull()]), none, {}, none, { onOpen }));
     fireEvent.click(screen.getByRole("button", { name: /^Work through comments/ }));
-    expect(startReview).toHaveBeenLastCalledWith(pull(), { asReviewer: false, thread: null });
+    expect(onOpen).toHaveBeenLastCalledWith(pull(), { asReviewer: false, thread: null });
     fireEvent.click(screen.getByRole("button", { name: /^Start review/ }));
-    expect(startReview).toHaveBeenLastCalledWith(pull(), { asReviewer: true, thread: null });
-    show({ key: "contoso/1507", thread: 5 });
-    expect(startReview).toHaveBeenLastCalledWith(pull(), { asReviewer: false, thread: 5 });
-    show({ key: "contoso/1507", thread: null });
-    expect(startReview).toHaveBeenLastCalledWith(pull(), { asReviewer: false, thread: null });
-    await act(async () => undefined);
-    expect(screen.queryByRole("region", { name: "Your PR !1507" })).toBeNull();
-  });
-
-  it("opens in the inbox's place, on the thread asked for, when it can have no session", async () => {
-    const { show } = inSession(async () => false);
-    show({ key: "contoso/1507", thread: 5 });
-    const card = await screen.findByRole("listitem", { name: "Anna L on README.md" });
-    expect(card.getAttribute("aria-current")).toBe("true");
+    expect(onOpen).toHaveBeenLastCalledWith(pull(), { asReviewer: true, thread: null });
   });
 
   it("offers the fix again once the session it went to is gone", async () => {
@@ -711,8 +683,7 @@ describe("opening your own pull request sees its comments (plan M6, YP8)", () =>
         onMergeFailed={() => undefined}
         startStep={() => undefined}
         starting={[]}
-        open={{ key: "contoso/2102", thread: 2 }}
-        onOpened={() => undefined}
+        at={{ open: { key: "contoso/2102", asReviewer: false, thread: 2 } }}
         yours={{
           fix: () => Promise.reject(new Error("no")),
           reply: () => Promise.reject(new Error("no")),

@@ -756,9 +756,6 @@ export function DevOpsView(
     onError: (message: string) => void;
     items: ItemsBridge;
     claude: WithClaude;
-    /** The item whose page shows in place of the list, last, after those it was opened from. */
-    open: readonly OpenItem[];
-    onOpen: (open: readonly OpenItem[]) => void;
     at: DevOpsAt;
     onAt: (change: (was: DevOpsAt) => DevOpsAt) => void;
   },
@@ -774,14 +771,13 @@ export function DevOpsView(
     onWords,
     onError,
     items,
-    open,
-    onOpen,
     at,
     onAt,
     onSetAside,
     builds,
   } = props;
-  const { tab, thread } = at;
+  const { tab, thread, open } = at;
+  const onOpen = (open: readonly OpenItem[]) => onAt((was) => ({ ...was, open }));
   const setTab = useCallback((to: DevOpsTab) => onAt((was) => ({ ...was, tab: to })), [onAt]);
   const [picked, onPick] = useState<string | null>(null);
   const onPickThread = useCallback((key: string) => onAt((was) => ({ ...was, thread: key })), [onAt]);

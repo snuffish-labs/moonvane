@@ -1861,9 +1861,10 @@ describe("a review session", () => {
     const card = page.getByRole("region", { name: "Your reviews" });
     await card.getByText("Pushed by Anna L.").waitFor();
     await page.screenshot({ path: resolve(shots, `review-push-needs-you-${theme}.png`) });
-    expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
+    const looked = () => page.evaluate(() => (window as unknown as { looked: (string | null)[] }).looked);
+    expect(await looked()).not.toContain("2");
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => (window as unknown as { seen: string[] }).seen.includes("2"));
+    await expect.poll(looked).toContain("2");
     await page.close();
     expect(errors).toEqual([]);
   });
@@ -2335,12 +2336,13 @@ describe("a past decision picked in the palette", () => {
     await preview.getByText("About Uploads v2").waitFor();
     await expect.poll(focused).toBe("Uploads v2");
 
-    // History opened by its own key later starts on All again.
+    // Its own key later finds History as you left it.
     await page.keyboard.press("Meta+0");
     await page.getByRole("heading", { name: "Needs you" }).waitFor();
     await page.keyboard.press("Meta+y");
-    await page.getByRole("radio", { name: "All" }).waitFor();
-    expect(await page.getByRole("radio", { name: "All" }).isChecked()).toBe(true);
+    await preview.getByText("About Uploads v2").waitFor();
+    await expect.poll(focused).toBe("Uploads v2");
+    expect(await page.getByRole("radio", { name: "Decisions" }).isChecked()).toBe(true);
     await page.close();
     expect(errors).toEqual([]);
   });

@@ -17,7 +17,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DevOpsView } from "../../../src/renderer/devops/DevOpsView.js";
-import type { OpenItem } from "../../../src/renderer/devops/item/WorkItemPage.js";
 import { DEVOPS_START } from "../../../src/renderer/devops/place.js";
 import { dayOf, threadWords } from "../../../src/renderer/devops/threads/words.js";
 import "../../helpers/setup-ui-sdk.js";
@@ -109,7 +108,6 @@ function View(props: {
 }) {
   const { discussions, onReadNow, onSetAside = () => {}, item = never, comment = never, onSignIn = vi.fn() } = props;
   const { known = async () => null, draft = never, sumUp = never } = props;
-  const [open, setOpen] = useState<readonly OpenItem[]>([]);
   const [at, setAt] = useState(DEVOPS_START);
   const items = {
     known,
@@ -133,10 +131,9 @@ function View(props: {
   };
   return (
     <DevOpsView
-      {...{ discussions, open, at, items, onReadNow, onSetAside }}
+      {...{ discussions, at, items, onReadNow, onSetAside }}
       work={none}
       now={NOW}
-      onOpen={setOpen}
       onAt={setAt}
       search={{ find: never, more: never }}
       outbox={NOTHING_WAITS}

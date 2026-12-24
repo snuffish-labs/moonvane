@@ -2,6 +2,7 @@
 import type { Inbox, InboxPull, PostOutcome } from "@moonvane/azure-devops/protocol";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { keyOf } from "../../../src/renderer/pulls/next.js";
 import { useTogether } from "../../../src/renderer/pulls/together.js";
 
 afterEach(cleanup);
@@ -20,7 +21,7 @@ function run() {
     inbox,
     showing: showing === null ? null : { id: showing },
     post,
-    open: (ask: { key: string } | "list") => opened.push(ask === "list" ? ask : ask.key),
+    open: (next: InboxPull | null) => opened.push(next ? keyOf(next) : "list"),
     onNotice: says,
   });
   const hook = renderHook((id: number | null) => useTogether(props(id)), { initialProps: null as number | null });

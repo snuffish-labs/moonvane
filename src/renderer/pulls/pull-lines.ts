@@ -90,8 +90,8 @@ function canDo(at: Line | undefined, opened: string | null, room: Room): { l: Ac
   return { l: room.wide ? null : "open", h: fold };
 }
 
-/** `row`: the pull request to pick and open as the view opens, by key. */
-export function usePullLines(all: NextPull[], row: string | null) {
+/** `picked`: the line picked last, by key. A pull request picked before the view opened opens with it. */
+export function usePullLines(all: NextPull[], picked: string | null, setPicked: (key: string | null) => void) {
   const [view, setView] = useState(readView);
   const [viewOpen, setViewOpen] = useState(false);
   const entries = inView(all, view);
@@ -108,7 +108,6 @@ export function usePullLines(all: NextPull[], row: string | null) {
   // What is found shows wherever it stands, so no group is folded meanwhile.
   const mixed = view.group !== "next";
   const room = { only: shown !== "everything" || finding || mixed, wide, mixed };
-  const [picked, setPicked] = useState(row);
   const [folded, setFolds] = useState<Folds>({});
   // A group that holds the picked pull request stays open, also when a sync moves it there or makes the list long.
   const folds = { ...unfolded(entries, picked), ...folded };
@@ -117,7 +116,9 @@ export function usePullLines(all: NextPull[], row: string | null) {
   const at = rows.find((l) => l.key === picked) ?? rows[0];
   // Something is open until you close it, so what to do next is said at once: what you opened, else the first line. Where
   // nothing needs you, none is.
-  const [chosen, setChosen] = useState<string | null | undefined>(row ?? undefined);
+  const [chosen, setChosen] = useState<string | null | undefined>(
+    all.some((e) => keyOf(e.pull) === picked) ? picked : undefined,
+  );
   // Among what was found nothing is open until you open it, and clearing it brings the list back as it was.
   const [foundOpen, setFoundOpen] = useState<string | null>(null);
   const setOpened = finding ? setFoundOpen : setChosen;

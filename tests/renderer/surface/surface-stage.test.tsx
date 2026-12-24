@@ -7,7 +7,7 @@ import "../../helpers/setup-ui-sdk.js";
 import { ChatColumn } from "../../../src/renderer/chat/ChatColumn.js";
 import { parseSurfaceChatMessage } from "../../../src/renderer/chat/UserMessage.js";
 import { dispatchHostAction } from "../../../src/renderer/session/host-actions.js";
-import { mountSessionView } from "../../../src/renderer/session/mount-session-view.js";
+import { SessionView } from "../../../src/renderer/session/SessionView.js";
 import { InlineSurfaceList, SurfaceStage } from "../../../src/renderer/session/SurfaceStage.js";
 import { SessionClient, type SessionSocket } from "../../../src/renderer/session/session-client.js";
 import { dispatchSurfaceCommand } from "../../../src/renderer/session/surface-commands.js";
@@ -599,13 +599,14 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
       chunk: { type: "CUSTOM", name: SURFACE_EVENTS.OPEN, value: inlineItem, timestamp: 1 },
     });
 
-    const el = document.body.appendChild(document.createElement("div"));
-    el.dataset.session = "s1";
-    const view = await act(async () =>
-      mountSessionView(
-        el,
-        client,
-        (props) => (
+    render(
+      <SessionView
+        sessionId="s1"
+        client={client}
+        visible
+        onReview={() => undefined}
+        starting={() => null}
+        chat={(props) => (
           <ChatColumn
             empty={{ cwd: "/r", read: () => new Promise(() => {}), onReview: vi.fn(), onContinue: vi.fn() }}
             {...props}
@@ -621,14 +622,9 @@ describe("SurfaceStage, InlineSurfaceList, and the session view", () => {
             onItsOwn={false}
             onStop={() => undefined}
           />
-        ),
-        () => null,
-      ),
+        )}
+      />,
     );
-    onTestFinished(() => {
-      act(() => view.unmount());
-      el.remove();
-    });
 
     fireEvent.click(screen.getByRole("button", { name: "Run tests" }));
     expect(sent.map((s) => JSON.parse(s))).toContainEqual({

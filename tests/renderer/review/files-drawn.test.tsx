@@ -5,9 +5,9 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gutterOf } from "../../helpers/code-lines.js";
 import "../../helpers/setup-ui-sdk.js";
-import { PullsView } from "../../../src/renderer/pulls/PullsView.js";
 import { BinaryDiff } from "../../../src/renderer/review/ImageDiff.js";
 import { ReviewView } from "../../../src/renderer/review/ReviewView.js";
+import { PullsView } from "../../helpers/pulls-view.js";
 import { orchard } from "../../visual/file-tree-data.js";
 
 // The real one, which every file's diff draws once each time it is drawn itself.
@@ -49,8 +49,8 @@ function openPull() {
       inbox={{ state: "synced", at: "2026-12-23T12:00:00Z", pulls: [pull], failures: [], error: null }}
       now={Date.parse("2026-12-23T12:00:00Z")}
       {...{ merge: refused, startStep: () => undefined, starting: [], post: refused, pushRead: refused }}
-      {...{ onMergeFailed: () => undefined, onReviewing: () => undefined, onOpened: () => undefined }}
-      {...{ onSignIn: () => undefined, onSyncNow: () => undefined, open: null }}
+      {...{ onMergeFailed: () => undefined, onReviewing: () => undefined }}
+      {...{ onSignIn: () => undefined, onSyncNow: () => undefined }}
       {...{ iterations: nothing, lines: nothing, diff, threads: () => Promise.resolve([thread]) }}
       yours={{
         ...yours,

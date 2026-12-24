@@ -15,7 +15,7 @@ import type {
 } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { type CSSProperties, type RefObject, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type RefObject, useEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Divider } from "../../ui/components/Divider.js";
 import { EmptyState } from "../../ui/components/EmptyState.js";
@@ -23,7 +23,6 @@ import { Kbd } from "../../ui/components/Kbd.js";
 import type { MenuAction } from "../../ui/components/Menu.js";
 import { typing } from "../keys.js";
 import { shareOfParent, usePanelSize } from "../panel-size.js";
-import type { Asked, Part } from "./asked.js";
 import type { Reviewing } from "./count.js";
 import { findLead } from "./find.js";
 import { leadOf } from "./lead.js";
@@ -31,9 +30,10 @@ import { MergeDialog, type MergePull } from "./MergeDialog.js";
 import { type NextStep, StepInRow } from "./NextStep.js";
 import { byNext, keyOf, type NextPull } from "./next.js";
 import { type OwnStep, STEPS, stepOf } from "./own-step.js";
-import { hasNews, opensAuthorView, PullBody, PullPanel, type ReadsPull } from "./PullDetail.js";
+import { PullBody, PullPanel, type ReadsPull } from "./PullDetail.js";
 import { PullList } from "./PullList.js";
 import { PullReview } from "./PullReview.js";
+import { asEnter, hasNews, type OpenAt, opensAuthorView, type PullsAt } from "./place.js";
 import { type PullLines, TABS, usePullLines } from "./pull-lines.js";
 import { mergeOf, sentKey } from "./ready.js";
 import { SyncState } from "./SyncState.js";
@@ -96,12 +96,6 @@ function rowMenu(
 function readerOf(pull: InboxPull, yours: YoursActions): YoursActions["read"] | undefined {
   return pull.group === "yours" ? yours.read : undefined;
 }
-
-/**
- * How a pull request opens: read as a reviewer does, or worked through as its author, on one thread or the first.
- * `part`: what of one you have reviewed; absent to leave it as it was.
- */
-export type OpenAt = { asReviewer: boolean; thread: number | null; part?: Part };
 
 /** Where the pull requests come from: "contoso/web" when they share one project, else how many projects. */
 export function sourceOf(pulls: InboxPull[]): string | null {
@@ -455,10 +449,9 @@ export function PullsView({
   startStep,
   starting,
   yours,
-  startReview,
-  row = null,
-  open: request,
-  onOpened,
+  at,
+  onAt,
+  onOpen,
   onReviewing,
   onTogether,
   wrap = false,
@@ -485,21 +478,10 @@ export function PullsView({
   threads: (pull: Pick<InboxPull, "organization" | "repositoryId" | "id">) => Promise<PullThread[]>;
   /** What the author view of your own pull request does (plan M6). */
   yours: YoursActions;
-  /**
-   * Shows a pull request's session, starting it if it has none: a teammate's review (RS2), or your own at `at` (RS5).
-   * False when Claude may not read its code, or the session couldn't start: the pull request opens in this view, as it
-   * does without this.
-   */
-  startReview?: (pull: InboxPull, at: OpenAt) => Promise<boolean>;
-  /** The row to pick as the view opens, by key: the pull request whose review Esc came back from. */
-  row?: string | null;
-  /**
-   * "list" to go back to the list, or a pull request to open from elsewhere, by key: Needs you's (YP8) in the author
-   * view on one thread, the palette's (no thread) as ↵ on its row opens it. Null when none is asked.
-   */
-  open: { key: string; thread: number | null } | "list" | null;
-  /** The asked pull request is open (or gone), so the request can be dropped. */
-  onOpened: () => void;
+  at: PullsAt;
+  onAt: (change: (was: PullsAt) => PullsAt) => void;
+  /** Opens a pull request in its session (RS2, RS5), or here where it has none. */
+  onOpen: (pull: InboxPull, at: OpenAt) => void;
   /** The teammate's pull request open in the review, for the window's breadcrumb and status bar. */
   onReviewing: (r: Reviewing | null) => void;
   /** Reviews these one after another, each once the one before has your vote; without it the first one opens. */
@@ -520,56 +502,17 @@ export function PullsView({
   /** Settings › Vim's Wrap at the ends, for the review's motions. */
   wrap?: boolean;
 }) {
-  // The pull request whose changes are open, by key, so a sync's new copy of it keeps the review open.
-  const [reviewing, setReviewing] = useState<string | null>(null);
-  // Your own pull request opens in the author view, unless you chose to read it as a reviewer does.
-  const [asReviewer, setAsReviewer] = useState(false);
-  const [part, setPart] = useState<Asked | null>(null);
   const entries = inbox.state === "synced" ? byNext(inbox.pulls, now) : [];
-  const inList = usePullLines(entries, row);
-  const reviewed = entries.find((e) => keyOf(e.pull) === reviewing)?.pull;
-  const show = (p: InboxPull, at: OpenAt) => {
-    inList.pick(keyOf(p));
-    const here = () => {
-      setReviewing(keyOf(p));
-      setAsReviewer(at.asReviewer);
-      setStartAt(at.thread);
-      setPart(at.part ? { part: at.part } : null);
-    };
-    if (!startReview) return here();
-    void startReview(p, at).then((inSession) => inSession || here());
-  };
-  const review = (p: InboxPull) =>
-    show(p, { asReviewer: !opensAuthorView(p), thread: null, ...(hasNews(p) && { part: "new" }) });
-  // Needs you or the palette asked for a pull request: open it, once. Needs you's opens the author view on its thread;
-  // the palette's opens as ↵ on its row does.
-  const [startAt, setStartAt] = useState<number | null>(null);
-  const asked = useRef({ show, review, pick: inList.pick });
-  asked.current = { show, review, pick: inList.pick };
-  useEffect(() => {
-    if (request === null) return;
-    if (request === "list") {
-      setReviewing(null);
-      return onOpened();
-    }
-    const p = inbox.state === "synced" ? inbox.pulls.find((x) => keyOf(x) === request.key) : undefined;
-    if (p && request.thread === null) asked.current.review(p);
-    else if (p) asked.current.show(p, { asReviewer: false, thread: request.thread });
-    else {
-      // Not synced yet: it opens here once a sync brings it.
-      asked.current.pick(request.key);
-      setReviewing(request.key);
-      setAsReviewer(false);
-      setStartAt(request.thread);
-      setPart(null);
-    }
-    onOpened();
-  }, [request, onOpened, inbox]);
-  // A sync that drops the pull request (merged, abandoned) ends its review for good: the inbox shows again.
-  useEffect(() => {
-    if (reviewing !== null && !reviewed) setReviewing(null);
-  }, [reviewing, reviewed]);
-  if (reviewed?.group === "yours" && !asReviewer)
+  const inList = usePullLines(entries, at.row, (row) => onAt((was) => (was.row === row ? was : { ...was, row })));
+  // By its key, so a sync's new copy of the open one keeps its review open.
+  const { open } = at;
+  const reviewed = entries.find((e) => keyOf(e.pull) === open?.key)?.pull;
+  // One object for each time it was opened, since a new one asks again.
+  const asked = useMemo(() => (open?.part ? { part: open.part } : null), [open]);
+  const onBack = () => onAt((was) => ({ ...was, open: null }));
+  const review = (p: InboxPull) => onOpen(p, asEnter(p));
+  // Your own pull request opens in the author view, unless you chose to read it as a reviewer does.
+  if (open && reviewed?.group === "yours" && !open.asReviewer)
     return (
       <YourPull
         pull={reviewed}
@@ -577,17 +520,14 @@ export function PullsView({
         actions={yours}
         diff={diff}
         lines={lines}
-        start={startAt}
-        onBack={() => {
-          setReviewing(null);
-          setStartAt(null);
-        }}
+        start={open.thread}
+        onBack={onBack}
       />
     );
   if (reviewed)
     return (
       <PullReview
-        key={reviewing}
+        key={keyOf(reviewed)}
         pull={reviewed}
         now={now}
         syncedAt={inbox.state === "synced" ? inbox.at : ""}
@@ -600,9 +540,9 @@ export function PullsView({
         threads={threads}
         post={post}
         onReviewing={onReviewing}
-        asked={part}
+        asked={asked}
         readYours={readerOf(reviewed, yours)}
-        onBack={() => setReviewing(null)}
+        onBack={onBack}
         wrap={wrap}
       />
     );
@@ -614,9 +554,9 @@ export function PullsView({
       onSignIn={onSignIn}
       onSyncNow={onSyncNow}
       onReview={review}
-      onWhole={(p) => show(p, { asReviewer: true, thread: null, part: "whole" })}
+      onWhole={(p) => onOpen(p, { asReviewer: true, thread: null, part: "whole" })}
       onTogether={onTogether ?? (([first]) => first && review(first))}
-      onSelfReview={(p) => show(p, { asReviewer: true, thread: null })}
+      onSelfReview={(p) => onOpen(p, { asReviewer: true, thread: null })}
       readAgain={readAgain}
       merge={merge}
       onMergeFailed={onMergeFailed}

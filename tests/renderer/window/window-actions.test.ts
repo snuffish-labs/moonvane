@@ -13,7 +13,8 @@ import {
   viewName,
   warnsOfWaiting,
 } from "../../../src/renderer/window/actions.js";
-import { DEVOPS, HISTORY, NEEDS_YOU, PULLS } from "../../../src/renderer/window/Window.js";
+import type { Route } from "../../../src/renderer/window/route.js";
+import { onSession, routeTo } from "../../helpers/routes.js";
 
 const session: SessionInfo = {
   id: "1",
@@ -279,37 +280,32 @@ describe("backToCli", () => {
 });
 
 describe("scopeOf", () => {
-  it.each([
-    [NEEDS_YOU, null, false, false, "Needs you"],
-    [DEVOPS, null, false, false, "DevOps"],
-    [PULLS, null, false, true, "PR review"],
-    [PULLS, null, false, false, "PRs"],
-    [null, null, false, false, "Everywhere"],
-    ["1", "1", false, false, "Session"],
-    ["1", "1", true, false, "Screen"],
-    // A review session.
-    ["1", "1", false, true, "PR review"],
-  ])("selected %s, session %s, reviewing %s, pull %s gives %s", (selected, shown, reviewing, pull, scope) => {
-    expect(scopeOf(selected, shown, reviewing, pull)).toBe(scope);
+  it.each<[string, Route, boolean, string]>([
+    ["Needs you", routeTo({ view: "needs-you" }), false, "Needs you"],
+    ["DevOps", routeTo({ view: "devops" }), false, "DevOps"],
+    ["a pull request's review", routeTo({ view: "pulls" }), true, "PR review"],
+    ["Pull requests", routeTo({ view: "pulls" }), false, "PRs"],
+    ["home", routeTo({ view: "home" }), false, "Everywhere"],
+    ["a session", onSession("1"), false, "Session"],
+    ["its Review tab", onSession("1", "review"), false, "Screen"],
+    ["a review session", onSession("1"), true, "PR review"],
+  ])("puts the keys of %s first", (_, route, pull, scope) => {
+    expect(scopeOf(route, pull)).toBe(scope);
   });
 });
 
 describe("viewName", () => {
-  it.each<[string | null, SessionInfo | undefined, "Session" | "Review" | "Pull request", string]>([
-    [null, undefined, "Session", "Home"],
-    [NEEDS_YOU, undefined, "Session", "Needs you"],
-    [PULLS, undefined, "Session", "Pull requests"],
-    [DEVOPS, undefined, "Session", "DevOps"],
-    [HISTORY, undefined, "Session", "History"],
-    ["1", session, "Session", "Session · Payments"],
-    ["1", session, "Review", "Review · Payments"],
-    ["1", session, "Pull request", "Pull request · Payments"],
-    ["7", undefined, "Session", "Session · 7"],
-  ])("names %s for feedback", (selected, shown, tab, name) => {
-    expect(viewName(selected, shown, tab, "Conversation")).toBe(name);
-  });
-
-  it("names a coordinator's page for feedback", () => {
-    expect(viewName("1", session, "Session", "Rules")).toBe("Rules · Payments");
+  it.each<[Route, SessionInfo | undefined, string]>([
+    [routeTo({ view: "home" }), undefined, "Home"],
+    [routeTo({ view: "needs-you" }), undefined, "Needs you"],
+    [routeTo({ view: "pulls" }), undefined, "Pull requests"],
+    [routeTo({ view: "devops" }), undefined, "DevOps"],
+    [routeTo({ view: "history" }), undefined, "History"],
+    [onSession("1"), session, "Session · Payments"],
+    [onSession("1", "review"), session, "Review · Payments"],
+    [onSession("1", "pull"), session, "Pull request · Payments"],
+    [routeTo({ view: "session", id: "1", page: { tab: "Rules" } }), session, "Rules · Payments"],
+  ])("names where you are for feedback", (route, shown, name) => {
+    expect(viewName(route, shown)).toBe(name);
   });
 });
