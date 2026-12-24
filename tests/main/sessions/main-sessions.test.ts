@@ -767,7 +767,8 @@ describe("serveSessions IPC handlers", () => {
     const pushed = { sha: "3f9c2a1", subject: "Translate the texts", at: 900, ahead: null };
     await h.cloudSessions.saw(lost.id, { pushed, pull: { pull: null } });
     const told = (await h.invoke("cloud:home", lost.id)) as CloudHome;
-    expect(told.brief).toMatch(/\n\nMoonVane couldn't list what it pushed: git diff/);
+    // Two git commands read it at once, and either may be the first to fail.
+    expect(told.brief).toMatch(/\n\nMoonVane couldn't list what it pushed: git (diff|log) failed/);
     expect(h.sessions.start).toHaveBeenCalledTimes(2);
   });
 

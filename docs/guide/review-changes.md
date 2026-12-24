@@ -113,7 +113,7 @@ git's index, and fails if the file no longer matches the hunk.
 
 ## Review a cloud session
 
-A [cloud session](start-a-session.md#run-it-in-the-cloud) that has pushed has **Review** in its view, and ⇧⌘R opens it
+A [cloud session](run-work-in-the-cloud.md) that has pushed has **Review** in its view, and ⇧⌘R opens it
 too. It shows what the session's branch changed since it left the branch it started from, as GitHub had it when
 MoonVane last read it. The file list, the viewed marks, **Unified** and **Split**, and J, K, [, ], V and ⌘P work as
 above.

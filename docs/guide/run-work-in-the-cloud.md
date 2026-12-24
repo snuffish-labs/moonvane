@@ -1,0 +1,104 @@
+# Run work in the cloud
+
+A cloud session is Claude Code running on claude.ai, on a clone of the repository from GitHub, so the work goes on with
+this computer closed. It runs on your claude.ai plan. MoonVane fills in the task, keeps a row for the session and shows
+what it puts on GitHub. You write to it on claude.ai.
+
+You need a folder whose `origin` is on GitHub and a claude.ai account that can reach that repository. To see when Claude
+asks you something or is done, you also need GitHub's CLI, `gh`, signed in.
+
+## Send the work
+
+1. On home, pick the folder and type the task.
+2. Press **This folder** in the message box and choose **Run in cloud** (4). The button now says **Run in cloud**, the
+   line under the question says the repository and the branch the session starts from, and the mode and model are
+   gone: claude.ai has its own.
+3. Read the lines under the buttons. A cloud session starts from the repository's default branch on GitHub, so
+   commits and files that aren't there yet are counted in a second line. Push them first if the task needs them.
+4. Press **Open on claude.ai** (↵). Your browser opens claude.ai with the task and the repository filled in. After
+   your words, the task asks Claude to work on a branch MoonVane named, to open a draft pull request with its first
+   push, and to comment there when it waits for you or is done.
+5. Press send there.
+
+![Home with Run in cloud picked: the path line says github.com/acme/shop-web at main and that it runs on claude.ai, Send says Open on claude.ai, and the lines under the buttons say that you press send on claude.ai and that two commits here aren't on GitHub](images/cloud-new.png#gh-dark-mode-only)
+![Home with Run in cloud picked: the path line says github.com/acme/shop-web at main and that it runs on claude.ai, Send says Open on claude.ai, and the lines under the buttons say that you press send on claude.ai and that two commits here aren't on GitHub](images/cloud-new-latte.png#gh-light-mode-only)
+
+## Read its row
+
+MoonVane keeps a row for the session at the top of `WORKSPACES`, named after the task's first line. Its last line starts
+with `cloud`, then the repository and the branch Claude is asked to push to.
+
+![The sidebar with five cloud sessions first: one opened on claude.ai, one that asks you, two that pushed and one that is done, each with cloud, the repository and its branch on its last line. The one opened on claude.ai is shown: "Nothing on GitHub yet."](images/cloud-rows.png#gh-dark-mode-only)
+![The sidebar with five cloud sessions first: one opened on claude.ai, one that asks you, two that pushed and one that is done, each with cloud, the repository and its branch on its last line. The one opened on claude.ai is shown: "Nothing on GitHub yet."](images/cloud-rows-latte.png#gh-light-mode-only)
+
+| The row says | What it means |
+| --- | --- |
+| **Opened on claude.ai** and how long ago | MoonVane opened claude.ai with the task, and nothing is on GitHub yet. |
+| **Pushed**, how many commits and how long ago | Claude pushed to the branch. |
+| **Pushed · no news since** a time | The last push is more than an hour old. |
+| **Asks you**, with the waiting ring | Claude's newest comment on its pull request says it waits for you. |
+| **Done** and the pull request, with the done ring | Its comment says it is done. A line under it has the lines and commits it pushed. |
+| **Pushed · gh is missing**, or isn't signed in | MoonVane can't read the pull request, so the row stops at Pushed. [Fix it](when-something-goes-wrong.md#a-cloud-sessions-row-says-gh-is-missing). |
+| **Can't read GitHub** | Git couldn't read the branch. The row's view has git's reason and **Check again**. |
+| **Brought home** and a time, on a line of its own | You [brought the work home](#bring-it-home) then. |
+
+MoonVane reads GitHub every minute, with git in the folder you started from and with `gh`, so it can't see whether the
+session is working now. Only comments by whoever opened the pull request count, and a push after the comment puts the
+row back at **Pushed**.
+
+**Remove the row**, in the row's right-click menu, takes the row away and leaves the session and its branch alone.
+
+## See what it did
+
+Press the row. Its view says where the session runs and the task you gave it. Beside that stands the newest commit, or
+what Claude last said on the pull request, and under it the files and the commits on the branch.
+
+![A cloud session that is done: the task at the left with Done under it, Claude's last word large at the right, six changed files and three pushed commits, and the buttons Review, Bring home and Open pull request 482](images/cloud-done.png#gh-dark-mode-only)
+![A cloud session that is done: the task at the left with Done under it, Claude's last word large at the right, six changed files and three pushed commits, and the buttons Review, Bring home and Open pull request 482](images/cloud-done-latte.png#gh-light-mode-only)
+
+- **Open on claude.ai** opens the task again while nothing is pushed, in case you never sent it. From the first push on
+  it opens claude.ai's list of sessions.
+- **Review** (⇧⌘R) shows what the branch changed. [Review a cloud session](review-changes.md#review-a-cloud-session) says
+  what it can do.
+- **Open pull request** opens the pull request on GitHub.
+
+## Answer when it asks
+
+A session that asks you is also a card in Needs you, under the **Cloud** chip, with Claude's comment. Press **Open on
+claude.ai** (↵) and answer there. [Questions from cloud sessions](answer-from-needs-you.md#questions-from-cloud-sessions)
+has the rest.
+
+![Needs you with one card from a cloud session: Claude's question from its pull request, where it comes from, "You answer on claude.ai." and the button Open on claude.ai](images/cloud-asks.png#gh-dark-mode-only)
+![Needs you with one card from a cloud session: Claude's question from its pull request, where it comes from, "You answer on claude.ai." and the button Open on claude.ai](images/cloud-asks-latte.png#gh-light-mode-only)
+
+## Bring it home
+
+A cloud session that is **Done** has **Bring home** beside Review. It takes the work to this computer, to go on with it
+in a session here:
+
+1. Press **Bring home**. MoonVane makes a [worktree](work-in-a-new-worktree.md) on the session's branch, as GitHub has
+   it, and starts a session in it with the cloud session's name.
+2. Read what the session answers. Its first message tells it the task, the commits, the pull request and what Claude
+   last said, and asks where the work stands. It changes nothing until you ask.
+
+![A cloud session that was brought home: its row says Brought home and 09:40, the session that goes on with it is a row of its own, and the view has Show the local session where Bring home was](images/cloud-home.png#gh-dark-mode-only)
+![A cloud session that was brought home: its row says Brought home and 09:40, the session that goes on with it is a row of its own, and the view has Show the local session where Bring home was](images/cloud-home-latte.png#gh-light-mode-only)
+
+The cloud session's row stays, and says **Brought home** and when. Its view has **Show the local session** in place of
+Bring home while that session is open. Once you archive that session, **Bring home** starts another in the same
+worktree, with what GitHub has since and with what you did there. The branch in the worktree follows GitHub's, so
+`git pull` there gets what the cloud session pushes later, and a push from here goes to the same pull request.
+
+If you already have a branch of that name, MoonVane moves it forward to GitHub's. When yours has commits GitHub lacks
+and GitHub's has commits yours lacks, Bring home says so and makes nothing: merge or rename yours first.
+
+## What it can't do
+
+- **Other hosts than GitHub.** claude.ai clones only from GitHub. In a folder that isn't a git repository, or whose
+  `origin` is elsewhere, **Run in cloud** can't be picked, and its row in the menu says why.
+- **Work that isn't on GitHub yet.** The session starts from the default branch on GitHub. Commits you haven't pushed
+  and files you haven't committed aren't in it.
+- **Everything you can send a session here.** A `!` command, pasted images and a task too long for a link don't go to
+  a cloud session. MoonVane says so and keeps what you wrote.
+- **The conversation.** MoonVane shows what the session puts on GitHub, not its chat. You answer it, approve what it
+  asks and pick its environment and model on claude.ai.

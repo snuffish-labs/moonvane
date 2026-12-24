@@ -1696,7 +1696,7 @@ on it is one lane, in order.
 - ✓ **CL9.** Bring home: a worktree on the branch and a local session in it, boards `CL-done` and `CL-home`
   ([#1558](https://github.com/snuffish-labs/moonvane/issues/1558)).
 
-- **CL10.** Picture cloud sessions in the guide ([#1559](https://github.com/snuffish-labs/moonvane/issues/1559)).
+- ✓ **CL10.** Picture cloud sessions in the guide ([#1559](https://github.com/snuffish-labs/moonvane/issues/1559)).
 
 ## WT · Sessions in their own worktree
 

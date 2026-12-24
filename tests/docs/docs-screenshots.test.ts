@@ -8,6 +8,11 @@ import { copyShots } from "../../scripts/docs-screenshots.ts";
 const PICTURES = [
   ["home", "compare/build/New-session"],
   ["worktree", "compare/build/WT-on"],
+  ["cloud-new", "compare/build/CL-new"],
+  ["cloud-rows", "compare/build/CL-rows"],
+  ["cloud-done", "compare/build/CL-done"],
+  ["cloud-asks", "compare/build/CL-asks"],
+  ["cloud-home", "compare/build/CL-home"],
   ["needs-you", "compare/build/C-queue"],
   ["needs-you-asked", "compare/build/AW-asked"],
   ["chat", "compare/build/CT-open"],

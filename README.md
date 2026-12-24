@@ -25,6 +25,9 @@ you: many sessions in view at once, one place to answer them all, and a diff to 
   and the next phase starts fresh from it instead of from a compacted context.
 - **A coordinator.** Hand it a piece of work and it proposes sessions, each in a worktree of its own. It watches the ones
   you start, settles only what you already said, and works out an order to push their work in. The push is yours.
+- **Cloud sessions.** Send a task to claude.ai from home and close the lid. The session's row says what it pushed, when
+  it asks you and when it is done, from what GitHub shows. Review its branch here, or bring it home to a worktree and
+  go on with it in a local session.
 - **Teammates' pull requests.** Sign in to Azure DevOps and the inbox lists the pull requests that wait on you.
   Claude reads each one first: a summary, chapters, the order to read the files in and suggested comments. Only you
   post.
