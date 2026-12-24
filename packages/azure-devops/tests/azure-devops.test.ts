@@ -1605,6 +1605,40 @@ describe("new reviewer comments on your own pull requests", () => {
     expect(t.d.comments()).toEqual([commentOf(2, 2)]);
   });
 
+  it("keeps the comments you see while a sync reads them out of the new ones, but not one written after", async () => {
+    let comments = 1;
+    let hold: Promise<void> | null = null;
+    const base = readsFetch(() => [thread(comments)]);
+    let reading = false;
+    const holds = (async (url: string | URL | Request, init?: RequestInit) => {
+      const answer = await base(url, init);
+      const held = String(url).includes("/threads?") && hold;
+      if (held) {
+        // The sync's read only: opening the pull request reads its threads meanwhile.
+        hold = null;
+        reading = true;
+        await held;
+      }
+      return answer;
+    }) as typeof fetch;
+    const t = await syncedWith([yourPull(1)], holds);
+    await vi.waitFor(() => expect(t.states.some(([, added]) => added !== null)).toBe(true));
+    comments = 2;
+    let go: () => void = () => undefined;
+    hold = new Promise((resolve) => {
+      go = resolve;
+    });
+    const added = syncYours(t, [1]);
+    await vi.waitFor(() => expect(reading).toBe(true));
+    await t.d.seen(keyOf(1));
+    go();
+    await added;
+    await vi.waitFor(() => expect(t.states.filter(([, news]) => news !== null)).toHaveLength(3));
+    expect(t.d.comments()).toEqual([]);
+    comments = 3;
+    expect(await syncYours(t, [1])).toEqual([commentOf(1, 3)]);
+  });
+
   it("counts your own pull requests' threads to work through, and has no count while they can't be read (#586)", async () => {
     let open = [thread(1)];
     let down = false;
