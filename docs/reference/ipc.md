@@ -66,6 +66,7 @@ sending to the page, which listens with `on`.
 | `cloud:pull` | ask | `cloud.pull(id)` | Opens the cloud session's pull request on GitHub in the browser. Refuses before it has one, and an address that isn't on `github.com`. |
 | `cloud:diff` | ask | `cloud.diff(id)` | What Review shows of a cloud session: its branch against where it left the branch it started from, read from the folder's clone. Refuses before the first push and where the start branch isn't known. |
 | `cloud:lines` | ask | `cloud.lines(id, blob)` | A file's lines in the cloud session's repository by blob id, for the unchanged lines between hunks. |
+| `cloud:home` | ask | `cloud.home(id)` | Bring home: makes a worktree in the profile on the cloud session's branch, starts a session in it and saves on the row where and when. Answers with that session's id and the brief to send it first; with the session that is open there already and no brief when asked again. Refuses while the folder doesn't have GitHub's branch, and when your branch of that name and GitHub's each have commits the other lacks. |
 | `cloud:image` | ask | `cloud.image(id, blob)` | A changed picture's bytes in base64, by its blob id now or before. |
 | `folders:recent` | ask | `recentFolders()` | Folders Claude Code worked in, newest first. |
 | `folders:dropped` | tell | `pathOf(file)` | The folder the user dropped, as the preload hands the page its path, so main knows it. |

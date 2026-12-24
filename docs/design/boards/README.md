@@ -74,6 +74,10 @@ waits in the status bar, which no card in Needs you does.
 `CL-review` is Review of a cloud session as Snuffish picked it from three drawings on 2026-12-24
 ([#1557](https://github.com/snuffish-labs/moonvane/issues/1557)): the branch read here, with no comments. It is taken
 from the build.
+`CL-home` is a cloud session that was brought home, as Snuffish picked it from three drawings on 2026-12-24
+([#1558](https://github.com/snuffish-labs/moonvane/issues/1558)): a line in the cloud row, and the local session a row
+of its own. It is taken from the build, where that row stands with the sessions on this computer; the drawing they
+picked from had it right under the cloud row.
 
 The `WT-*` boards are drawn by hand over the built window on 2026-12-24, in both themes
 ([#1592](https://github.com/snuffish-labs/moonvane/issues/1592)): `WT-session` is a session in a worktree, at 1440×900,

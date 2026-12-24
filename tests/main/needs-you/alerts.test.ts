@@ -656,7 +656,7 @@ const SAID = { what: "asks" as const, text: "Should the export include\narchived
 /** A cloud session that pushed at 900 and asked on its pull request at 950. */
 const cloudRow = (id: string, name: string) => ({
   ...{ id, name, task: name, repository: "acme/shop-web", folder: "/work/shop-web", branch: `claude/${id}` },
-  ...{ from: "main", openedAt: 1 },
+  ...{ from: "main", openedAt: 1, home: null },
   pull: { number: 482, url: "https://github.com/acme/shop-web/pull/482", draft: true, said: SAID },
   pushed: { sha: "3f9c2a1", subject: "Add the CSV writer", at: 900, ahead: null },
 });

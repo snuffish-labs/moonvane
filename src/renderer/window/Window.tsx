@@ -90,6 +90,8 @@ export interface SessionEntry {
   cloud?: true;
   /** What a cloud session that is done pushed, for a line under its status. */
   pushed?: Ahead;
+  /** When a cloud session was brought home, for a line under that. */
+  home?: string;
   /** On a plan's row (plan HO3a): its earlier phases' sessions, which have no row of their own. */
   earlierPhases?: readonly SessionEntry[];
 }

@@ -1693,7 +1693,7 @@ on it is one lane, in order.
 - ✓ **CL8.** The open cloud session, and Review of its branch, boards `CL-open` and `CL-done`
   ([#1557](https://github.com/snuffish-labs/moonvane/issues/1557)).
 
-- **CL9.** Bring home: a worktree on the branch and a local session in it
+- ✓ **CL9.** Bring home: a worktree on the branch and a local session in it, boards `CL-done` and `CL-home`
   ([#1558](https://github.com/snuffish-labs/moonvane/issues/1558)).
 
 - **CL10.** Picture cloud sessions in the guide ([#1559](https://github.com/snuffish-labs/moonvane/issues/1559)).
