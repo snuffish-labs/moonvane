@@ -110,6 +110,7 @@ import { Forecasts } from "./sessions/forecast.js";
 import { Looked } from "./sessions/looked.js";
 import { serveSessions } from "./sessions/main-sessions.js";
 import { hasStart, Reviews } from "./sessions/review.js";
+import { SessionNames } from "./sessions/session-names.js";
 import { KILL_MS, SessionPool } from "./sessions/session-pool.js";
 import { type ReviewPull, Sessions } from "./sessions/sessions.js";
 import { spendFile } from "./sessions/spend.js";
@@ -482,15 +483,7 @@ function fromHost(all: Sessions, id: string, msg: HostMsg): void {
   // The popover reads the same file, so a failure here shows there.
   if (msg.type === "spent") spend.add(msg.usd, Date.now()).catch((err: unknown) => log.error("adding spend", err));
   if (msg.type === "session" && msg.id !== null) void needsYou.sessionLearned(id, msg.id);
-  if (msg.type === "session" || msg.type === "spent") {
-    const claude = all.claudeSession(id);
-    if (claude) {
-      const n = (describeGen.get(id) ?? 0) + 1;
-      describeGen.set(id, n);
-      // Two reads (or a read from before a restart) can overlap: only the newest names the row.
-      describeSession(all, id, claude, () => describeGen.get(id) === n);
-    }
-  }
+  sessionNames.heard(id, msg);
 }
 
 function sessionsFor(host: string, extra: string[]): Sessions {
@@ -548,8 +541,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
       forked(id, child) {
         // Any lingering cards from a replaced run leave before the new host posts its list.
         needsYou.onSessionEnded(id);
-        // Any in-flight title read from an earlier run of this session id is now stale.
-        describeGen.set(id, (describeGen.get(id) ?? 0) + 1);
+        sessionNames.started(id);
         const sessionLog = sessionLogOf(id);
         log.info(`session ${id} started (pid ${child.pid}), logging to ${sessionLog.path}`);
         sessionLog.info(`started (pid ${child.pid})`);
@@ -582,7 +574,7 @@ function sessionsFor(host: string, extra: string[]): Sessions {
         const activeIds = new Set(list.map((s) => s.id));
         for (const s of list) if (hasStart(s)) void reviews.track(s.id, s.cwd);
         reviews.prune(activeIds);
-        for (const id of describeGen.keys()) if (!activeIds.has(id)) describeGen.delete(id);
+        sessionNames.prune(activeIds);
         for (const id of sessionLogs.keys()) if (!activeIds.has(id)) dropSessionLog(id);
         alerts.onSessionsChanged(list);
         coordinators.follow(list);
@@ -614,8 +606,15 @@ function sessionsFor(host: string, extra: string[]): Sessions {
 }
 
 let panel: BrowserWindow | null = null;
-/** Generation per session for transcript title reads, so a restart or newer read drops older results. */
-const describeGen = new Map<string, number>();
+const sessionNames = new SessionNames({
+  claudeSession: (id) => sessions?.claudeSession(id) ?? null,
+  read: async (id, claude) => {
+    const cwd = sessions?.list().find((s) => s.id === id)?.cwd;
+    return cwd ? sessionTitle(claude, cwd) : null;
+  },
+  note: (id, task) => sessions?.describe(id, task),
+  failed: (id, err) => log.error(`reading what session ${id} is about`, err),
+});
 
 /** Names the Spark to macOS. Any UUID will do, but it must stay the same. */
 const TRAY_ID = "6f0b8a52-3c1d-4e7a-9b64-2d5e8c7f1a90";
@@ -1092,16 +1091,6 @@ const settingsStore = new MainSettings({
 
 const openSettings = (find?: string): void => windows.openSettings(find);
 const fromSettings = (e: IpcMainInvokeEvent): boolean => windows.fromSettings(e);
-
-/** Names session `id`'s sidebar row after what its Claude Code session `claude` is about, read from its transcript. */
-function describeSession(all: Sessions, id: string, claude: string, latest: () => boolean): void {
-  const cwd = all.list().find((s) => s.id === id)?.cwd;
-  if (!cwd) return;
-  sessionTitle(claude, cwd).then(
-    (task) => task && latest() && all.describe(id, task),
-    (err: unknown) => log.error(`reading what session ${id} is about`, err),
-  );
-}
 
 /** The Azure DevOps sign-in (plan M3, R1), kept in the profile with its token encrypted by the OS keychain. */
 const devOpsSignIn = () => signInFile(join(app.getPath("userData"), "devops.json"), safeStorage);

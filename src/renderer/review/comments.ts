@@ -19,6 +19,13 @@ export const wholeLines = <T extends Spot>({ part: _, ...lines }: T): Omit<T, "p
  */
 export type DraftComment = Spot & { text: string; before?: string[] };
 
+/** How many comments are on each file, by its path; one on the whole pull request is on none. */
+export function commentsByFile(comments: readonly { path: string | null }[]): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const { path } of comments) if (path) counts.set(path, (counts.get(path) ?? 0) + 1);
+  return counts;
+}
+
 /** The line a comment shows under, as Azure DevOps shows a thread: the last one it covers. */
 export const lastLine = (at: { line: number; end?: number }): number => at.end ?? at.line;
 

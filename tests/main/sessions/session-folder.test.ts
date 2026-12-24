@@ -143,6 +143,7 @@ describe("worksIn", () => {
 
   it("says why when git can't be read", async () => {
     writeFileSync(join(root, ".git"), "gitdir: /nowhere");
-    await expect(worksIn(root)).rejects.toThrow(/not a git repository/);
+    // What git calls it differs between versions.
+    await expect(worksIn(root)).rejects.toThrow(/^git (branch|remote) failed in .+: fatal: .+/);
   });
 });

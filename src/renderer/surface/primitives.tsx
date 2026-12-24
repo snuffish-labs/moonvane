@@ -1214,15 +1214,27 @@ const NODE_RENDERERS: Record<string, NodeComponent> = {
   when: WhenNode,
   each: EachNode,
   table: ({ node, ctx }) => <TableNode node={node} ctx={ctx} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
-  diagram: ({ node, ctx }) => (
-    <DiagramNode
-      node={node}
-      scope={scopeOf(ctx)}
-      attrs={nodeAttrs(node, ctx)}
-      streaming={ctx.streaming ?? false}
-      pin={<CommentPin nodeId={node.id} ctx={ctx} />}
-    />
-  ),
+  diagram: ({ node, ctx }) => {
+    const scope = scopeOf(ctx);
+    const bind = node.props.bind;
+    const pick =
+      bind?.kind === "var" && bind.root === "ui"
+        ? {
+            picked: resolvedStrOf(bind, scope),
+            onPick: (id: string) => ctx.state.setUiKey(bind.path, id),
+          }
+        : undefined;
+    return (
+      <DiagramNode
+        node={node}
+        scope={scope}
+        attrs={nodeAttrs(node, ctx)}
+        streaming={ctx.streaming ?? false}
+        pin={<CommentPin nodeId={node.id} ctx={ctx} />}
+        pick={pick}
+      />
+    );
+  },
   chart: ({ node, ctx }) => <ChartNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
   sparkline: ({ node, ctx }) => <SparklineNode node={node} scope={scopeOf(ctx)} attrs={nodeAttrs(node, ctx)} />,
   disclosure: DisclosureNode,

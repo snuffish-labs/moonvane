@@ -154,7 +154,7 @@ export const PRIMITIVE_SPECS: Record<string, PrimitiveSpec> = {
       open: { type: "any" },
     },
   },
-  diagram: { props: { value: { type: "any" }, label: { type: "string" } }, leaf: true },
+  diagram: { props: { value: { type: "any" }, label: { type: "string" }, bind: { type: "var" } }, leaf: true },
   chart: {
     props: {
       kind: { type: "string", enum: ["bar", "line", "area"] },

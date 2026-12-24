@@ -467,6 +467,7 @@ export class SessionViews {
           const props: ChatColumnProps = {
             ...slot,
             onReview: () => review("turn"),
+            onReviewPlan: () => review("branch"),
             empty,
             placeholder: view.snap.info.coordinator && "Write to the coordinator",
             handoff: view.snap.info.handoff,

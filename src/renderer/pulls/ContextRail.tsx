@@ -31,6 +31,8 @@ export function useRail(files: FileDiff[], room: { narrow: boolean; cramped: boo
     whole: inView.whole,
     onRead: inView.onRead,
     onScroll: inView.onScroll,
+    onShown: inView.onShown,
+    restart: inView.restart,
     onFocus: inView.onFocus,
   };
 }
