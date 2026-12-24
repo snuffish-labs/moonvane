@@ -214,7 +214,8 @@ arrow keys. A double-click puts it back. The lists on Threads and Iterations and
 ## Settle threads
 
 On the Threads tab, [ and ] step through **Open**, **Resolved** and **All**, and J and K pick a thread. Here R replies and X resolves the thread. **Won't fix** closes it
-without a change. These wait as drafts with your comments.
+without a change. These wait as drafts with your comments. **Show in Files** (↵) goes to the thread's file, which opens
+even when you have viewed it.
 
 When the author pushed since your review, Claude reads the push and says, for each open thread, whether it answers
 it. **Turn into a reply** makes Claude's reply your draft.

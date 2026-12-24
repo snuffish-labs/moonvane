@@ -25,6 +25,7 @@ export async function open(kind: "session" | "pull", { generated }: { generated?
       <ReviewView
         {...{ diff, lines: nothing, revert: refused, open: refused, reviewed: refused, send: () => undefined }}
         sessionId="mark"
+        link="mark-link"
       />,
     );
   } else {

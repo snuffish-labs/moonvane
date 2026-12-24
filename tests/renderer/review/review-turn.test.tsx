@@ -28,6 +28,7 @@ function view(ask: ReviewAsk | null, onAskShown = vi.fn(), approvalWaiting: stri
   return (
     <ReviewView
       sessionId="1"
+      link="1-link"
       diff={diff}
       reviewed={() => Promise.resolve()}
       send={() => {}}
@@ -45,6 +46,7 @@ describe("the Review tab once a review is sent", () => {
   const review = (more: Partial<ComponentProps<typeof ReviewView>> = {}) => (
     <ReviewView
       sessionId="1"
+      link="1-link"
       diff={diff}
       reviewed={() => Promise.resolve()}
       send={() => {}}

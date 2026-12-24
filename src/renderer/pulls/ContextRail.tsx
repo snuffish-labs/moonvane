@@ -2,7 +2,6 @@ import type { InboxPull, PullThread } from "@moonvane/azure-devops/protocol";
 import type { FileDiff } from "@moonvane/core";
 import { type ReactNode, useEffect, useState } from "react";
 import { Spark } from "../../ui/components/Spark.js";
-import { useFileInView } from "../review/in-view.js";
 import { ageOf } from "../window/sessions.js";
 import { readChecks, writeChecks } from "./drafts.js";
 import { usedIn } from "./used-in.js";
@@ -10,22 +9,16 @@ import { usedIn } from "./used-in.js";
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /** The rail's state (board V-PR, plan RX11): whether ⌘\ hid it, and the file it follows, the one in view. */
-export function useRail(files: FileDiff[], room: { narrow: boolean; cramped: boolean }) {
+export function useRail(current: FileDiff | undefined, room: { narrow: boolean; cramped: boolean }) {
   // Until ⌘\ says which, it hides where the tree and the rail would leave the diffs too little room.
   const [picked, setPicked] = useState<boolean | null>(null);
   const hidden = picked ?? room.cramped;
-  const inView = useFileInView(files);
   return {
     toggle: () => setPicked(!hidden),
     /** The file in view, whether the rail shows or not. */
-    current: inView.file,
+    current,
     /** The file it follows; none while it is hidden or the review is narrow. */
-    file: hidden || room.narrow ? undefined : inView.file,
-    whole: inView.whole,
-    onRead: inView.onRead,
-    onScroll: inView.onScroll,
-    onShown: inView.onShown,
-    onFocus: inView.onFocus,
+    file: hidden || room.narrow ? undefined : current,
   };
 }
 
