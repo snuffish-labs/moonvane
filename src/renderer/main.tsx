@@ -81,6 +81,7 @@ import { useOpenItems } from "./devops/open-items.js";
 import { DEVOPS_START, threadKey } from "./devops/place.js";
 import type { ItemDraft } from "./devops/start/item-draft.js";
 import { messageWith } from "./devops/start/message.js";
+import { ErrorBoundary } from "./ErrorBoundary.js";
 import { drawMarks } from "./feedback/draw.js";
 import type { Next } from "./handoff/StartsWith.js";
 import { FolderDrop } from "./home/FolderDrop.js";
@@ -852,7 +853,13 @@ function PlanSide(props: {
   starting: boolean;
 }) {
   const { plan, open, context, ...rest } = props;
-  return plan && open ? <PlanPane plan={plan} tokens={context?.tokens ?? null} {...rest} /> : null;
+  if (!plan || !open) return null;
+  return (
+    // Maximized, it hides the chat, and the Restore that brings the chat back goes with it.
+    <ErrorBoundary key={plan.path} view="The plan" onFail={() => rest.maximized && rest.onMaximize()}>
+      <PlanPane plan={plan} tokens={context?.tokens ?? null} {...rest} />
+    </ErrorBoundary>
+  );
 }
 
 /**
@@ -1570,24 +1577,26 @@ function OwnPullOver({
   };
   return (
     <div key={open.session} ref={box} className="kd-window-review" hidden={!open.over}>
-      <Suspense fallback={null}>
-        <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
-          <OwnPull
-            {...rest}
-            id={open.session}
-            pull={info.own}
-            shown={open.over}
-            asReviewer={open.asReviewer}
-            thread={open.thread}
-            times={open.times}
-            claude={views.client(open.session)}
-            stopped={info.state === "stopped" ? (info.error ?? "") : null}
-            ended={info.ended}
-            unpushed={info.unpushed ?? null}
-            onStart={start}
-          />
-        </ReadAvatar>
-      </Suspense>
+      <ErrorBoundary view="Your pull request">
+        <Suspense fallback={null}>
+          <ReadAvatar value={{ read: bridge().pulls.avatar, inbox: rest.inbox }}>
+            <OwnPull
+              {...rest}
+              id={open.session}
+              pull={info.own}
+              shown={open.over}
+              asReviewer={open.asReviewer}
+              thread={open.thread}
+              times={open.times}
+              claude={views.client(open.session)}
+              stopped={info.state === "stopped" ? (info.error ?? "") : null}
+              ended={info.ended}
+              unpushed={info.unpushed ?? null}
+              onStart={start}
+            />
+          </ReadAvatar>
+        </Suspense>
+      </ErrorBoundary>
     </div>
   );
 }
@@ -2173,146 +2182,155 @@ function App({ views }: { views: SessionViews }) {
       }
     >
       {selected === PULLS && (
-        <Suspense fallback={null}>
-          <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
-            <PullsView
-              inbox={inbox}
-              now={now}
-              onSignIn={openSettings}
-              onSyncNow={syncPulls}
-              {...calls}
-              merge={merge}
-              onMergeFailed={setNotice}
-              startReview={openPullSession}
-              {...steps}
-              row={pullRow}
-              open={openPull}
-              onOpened={() => setOpenPull(null)}
-              onReviewing={setPullOpen}
-              onTogether={together.start}
-              wrap={vim.listWrap}
-              yours={yours}
-            />
-          </ReadAvatar>
-        </Suspense>
+        <ErrorBoundary view="Pull requests">
+          <Suspense fallback={null}>
+            <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
+              <PullsView
+                inbox={inbox}
+                now={now}
+                onSignIn={openSettings}
+                onSyncNow={syncPulls}
+                {...calls}
+                merge={merge}
+                onMergeFailed={setNotice}
+                startReview={openPullSession}
+                {...steps}
+                row={pullRow}
+                open={openPull}
+                onOpened={() => setOpenPull(null)}
+                onReviewing={setPullOpen}
+                onTogether={together.start}
+                wrap={vim.listWrap}
+                yours={yours}
+              />
+            </ReadAvatar>
+          </Suspense>
+        </ErrorBoundary>
       )}
       {selected === DEVOPS && (
-        <Suspense fallback={null}>
-          <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
-            <DevOpsView
-              work={work}
-              discussions={discussions}
-              onSetAside={setAside}
-              now={now}
-              onStandUp={bridge().work.standUp}
-              keeping={bridge().work}
-              builds={builds}
-              onFix={startFix}
-              sprint={bridge().sprint}
-              search={bridge().search}
-              outbox={bridge().outbox}
-              onWords={setTabWords}
-              onError={setNotice}
-              items={bridge().items}
-              claude={{ sessions: allSessions(entries), onStart: startItem, onSession: setPicked }}
-              open={workOpen}
-              onOpen={setWorkOpen}
-              at={workAt}
-              onAt={setWorkAt}
-              onSignIn={openSettings}
-              onReadNow={() =>
-                void (workAt.tab === "threads" ? bridge().discussions : bridge().work)
-                  .readNow()
-                  .catch((err: unknown) => setNotice(`Couldn't read from Azure DevOps: ${errorText(err)}`))
-              }
-            />
-          </ReadAvatar>
-        </Suspense>
+        <ErrorBoundary view="DevOps">
+          <Suspense fallback={null}>
+            <ReadAvatar value={{ read: bridge().pulls.avatar, inbox }}>
+              <DevOpsView
+                work={work}
+                discussions={discussions}
+                onSetAside={setAside}
+                now={now}
+                onStandUp={bridge().work.standUp}
+                keeping={bridge().work}
+                builds={builds}
+                onFix={startFix}
+                sprint={bridge().sprint}
+                search={bridge().search}
+                outbox={bridge().outbox}
+                onWords={setTabWords}
+                onError={setNotice}
+                items={bridge().items}
+                claude={{ sessions: allSessions(entries), onStart: startItem, onSession: setPicked }}
+                open={workOpen}
+                onOpen={setWorkOpen}
+                at={workAt}
+                onAt={setWorkAt}
+                onSignIn={openSettings}
+                onReadNow={() =>
+                  void (workAt.tab === "threads" ? bridge().discussions : bridge().work)
+                    .readNow()
+                    .catch((err: unknown) => setNotice(`Couldn't read from Azure DevOps: ${errorText(err)}`))
+                }
+              />
+            </ReadAvatar>
+          </Suspense>
+        </ErrorBoundary>
       )}
       {selected === HISTORY && (
-        <Suspense fallback={null}>
-          <HistoryView
-            key={openDecision.ask}
-            decision={openDecision.decision}
-            onOpened={decisionOpened}
-            history={bridge().history}
-            handoff={bridge().handoff}
-            mac={mac}
-            now={now}
-            project={last.folder}
-            synced={inbox.state === "synced" && !inbox.kept}
-            last={last.running}
-            start={(cwd) => bridge().start(cwd)}
-            onReopened={(id, message) => (message ? started(id, message) : setPicked(id))}
-          />
-        </Suspense>
+        <ErrorBoundary key={openDecision.ask} view="History">
+          <Suspense fallback={null}>
+            <HistoryView
+              decision={openDecision.decision}
+              onOpened={decisionOpened}
+              history={bridge().history}
+              handoff={bridge().handoff}
+              mac={mac}
+              now={now}
+              project={last.folder}
+              synced={inbox.state === "synced" && !inbox.kept}
+              last={last.running}
+              start={(cwd) => bridge().start(cwd)}
+              onReopened={(id, message) => (message ? started(id, message) : setPicked(id))}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
       {selected === NEEDS_YOU && (
-        <NeedsYou
-          pushes={pushes}
-          mentions={mentions}
-          builds={builds}
-          asked={asked}
-          onAnswerInChat={answerInChat}
-          decided={sessions.flatMap(({ info }) => (info.decided ? [{ sessionId: info.id, ...info.decided }] : []))}
-          onLook={lookAtDecided}
-          buildsTrouble={buildsTrouble(buildsRead)}
-          onFix={(build, step) => startFix(build, step, null)}
-          onNotNow={(d) => setAside(d, true)}
-          onOpenItem={(d) => {
-            setWorkAt((was) => ({ ...was, tab: "threads", thread: threadKey(d) }));
-            setWorkOpen([{ organization: d.organization, id: d.id, title: d.title }]);
-            setPicked(DEVOPS);
-          }}
-          comments={comments}
-          onOpenComment={(c) => {
-            setOpenPull({ key: `${c.organization}/${c.pull}`, thread: c.thread });
-            setPicked(PULLS);
-          }}
-          earlier={earlier}
-          onReopen={reopen}
-          queue={queue.waiting}
-          sending={queue.sending}
-          order={queue.order}
-          said={outbox.said}
-          open={openCard}
-          onOpen={setOpenCard}
-          answer={outbox.put}
-          undo={(id) => {
-            const item = queue.sending.find((w) => w.card.id === id);
-            void outbox.undo(id).then((back) => back && item && reveal(item.card));
-          }}
-          covered={overlay !== null}
-          filter={filter}
-          onFilter={setFilter}
-          sessionName={sessionName}
-          onShowSession={setPicked}
-          onHandOff={(id) => handOff.start(id)}
-          onNewSession={() => openHome()}
-          mac={mac}
-          now={now}
-        />
+        <ErrorBoundary view="Needs you">
+          <NeedsYou
+            pushes={pushes}
+            mentions={mentions}
+            builds={builds}
+            asked={asked}
+            onAnswerInChat={answerInChat}
+            decided={sessions.flatMap(({ info }) => (info.decided ? [{ sessionId: info.id, ...info.decided }] : []))}
+            onLook={lookAtDecided}
+            buildsTrouble={buildsTrouble(buildsRead)}
+            onFix={(build, step) => startFix(build, step, null)}
+            onNotNow={(d) => setAside(d, true)}
+            onOpenItem={(d) => {
+              setWorkAt((was) => ({ ...was, tab: "threads", thread: threadKey(d) }));
+              setWorkOpen([{ organization: d.organization, id: d.id, title: d.title }]);
+              setPicked(DEVOPS);
+            }}
+            comments={comments}
+            onOpenComment={(c) => {
+              setOpenPull({ key: `${c.organization}/${c.pull}`, thread: c.thread });
+              setPicked(PULLS);
+            }}
+            earlier={earlier}
+            onReopen={reopen}
+            queue={queue.waiting}
+            sending={queue.sending}
+            order={queue.order}
+            said={outbox.said}
+            open={openCard}
+            onOpen={setOpenCard}
+            answer={outbox.put}
+            undo={(id) => {
+              const item = queue.sending.find((w) => w.card.id === id);
+              void outbox.undo(id).then((back) => back && item && reveal(item.card));
+            }}
+            covered={overlay !== null}
+            filter={filter}
+            onFilter={setFilter}
+            sessionName={sessionName}
+            onShowSession={setPicked}
+            onHandOff={(id) => handOff.start(id)}
+            onNewSession={() => openHome()}
+            mac={mac}
+            now={now}
+          />
+        </ErrorBoundary>
       )}
       {session !== null && (reviewing || reviewOpened === session) && (
         <div key={session} className="kd-window-review" hidden={!reviewing}>
-          <Suspense fallback={null}>
-            <ReadImage value={(blob) => reviewImage(session, blob)}>
-              <ReviewView
-                sessionId={session}
-                diff={reviewDiff}
-                reviewed={reviewSent}
-                send={(text) => views.send(session, text)}
-                lines={reviewLines}
-                revert={reviewRevert}
-                open={reviewOpen}
-                ask={askOf(askReview, session)}
-                onAskShown={askShown}
-                approvalWaiting={shown?.approval ?? null}
-                shown={reviewing}
-                workLeft={shown?.info.workLeft}
-              />
-            </ReadImage>
-          </Suspense>
+          <ErrorBoundary view="Review">
+            <Suspense fallback={null}>
+              <ReadImage value={(blob) => reviewImage(session, blob)}>
+                <ReviewView
+                  sessionId={session}
+                  diff={reviewDiff}
+                  reviewed={reviewSent}
+                  send={(text) => views.send(session, text)}
+                  lines={reviewLines}
+                  revert={reviewRevert}
+                  open={reviewOpen}
+                  ask={askOf(askReview, session)}
+                  onAskShown={askShown}
+                  approvalWaiting={shown?.approval ?? null}
+                  shown={reviewing}
+                  workLeft={shown?.info.workLeft}
+                />
+              </ReadImage>
+            </Suspense>
+          </ErrorBoundary>
         </div>
       )}
       <OwnPullOver
@@ -2331,23 +2349,25 @@ function App({ views }: { views: SessionViews }) {
         wrap={vim.listWrap}
       />
       {selected === null && (
-        <HomeView
-          draft={homeDraft}
-          lastFolder={last.folder}
-          covered={overlay !== null}
-          newPlan={newPlan}
-          onNewPlan={(at, first, goal) => setNewPlan({ at, first, goal, item: homeDraft.from?.item ?? undefined })}
-          now={now}
-          onStarted={started}
-          onReview={(id) => {
-            setPicked(id);
-            setReviewing(true);
-            setAskReview({ id, ask: "uncommitted" });
-          }}
-          onContinue={continuePast}
-          onResume={() => setPicked(HISTORY)}
-          onError={setNotice}
-        />
+        <ErrorBoundary view="Home">
+          <HomeView
+            draft={homeDraft}
+            lastFolder={last.folder}
+            covered={overlay !== null}
+            newPlan={newPlan}
+            onNewPlan={(at, first, goal) => setNewPlan({ at, first, goal, item: homeDraft.from?.item ?? undefined })}
+            now={now}
+            onStarted={started}
+            onReview={(id) => {
+              setPicked(id);
+              setReviewing(true);
+              setAskReview({ id, ask: "uncommitted" });
+            }}
+            onContinue={continuePast}
+            onResume={() => setPicked(HISTORY)}
+            onError={setNotice}
+          />
+        </ErrorBoundary>
       )}
       <NewPlan
         from={newPlan}
@@ -2433,13 +2453,15 @@ function App({ views }: { views: SessionViews }) {
           tab={pages.tab}
           onTab={pages.show}
         />
-        <CoordinatorPage
-          coordinator={shown}
-          drafts={views.ruleDrafts}
-          limits={views.limits}
-          {...{ sessions, pages, now }}
-          onOpen={setPicked}
-        />
+        <ErrorBoundary view={pages.tab} key={`${session} ${pages.tab}`}>
+          <CoordinatorPage
+            coordinator={shown}
+            drafts={views.ruleDrafts}
+            limits={views.limits}
+            {...{ sessions, pages, now }}
+            onOpen={setPicked}
+          />
+        </ErrorBoundary>
         <div className="kd-window-body" hidden={pages.onPage}>
           <StageArea
             host={host}
@@ -2507,8 +2529,10 @@ bridge().sessions((list) => views.sync(list));
 createRoot(root).render(
   <StrictMode>
     {/* Every pull request's diff reads its pictures from the blobs kept for pull requests; a session's review sets its own. */}
-    <ReadImage value={bridge().pulls.image}>
-      <App views={views} />
-    </ReadImage>
+    <ErrorBoundary view="MoonVane">
+      <ReadImage value={bridge().pulls.image}>
+        <App views={views} />
+      </ReadImage>
+    </ErrorBoundary>
   </StrictMode>,
 );

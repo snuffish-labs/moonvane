@@ -133,6 +133,20 @@ beforeEach(() => {
 });
 
 describe("SessionViews", () => {
+  it("brings the open views along when the window is drawn anew, as after an error in it", async () => {
+    const views = new SessionViews();
+    views.sync([info("1", "running")]);
+    const before = document.createElement("main");
+    views.attach(before);
+    views.show("1");
+    await flush();
+    const [box] = before.children;
+    expect(box).toBeDefined();
+    const after = document.createElement("main");
+    views.attach(after);
+    expect([...after.children]).toEqual([box]);
+  });
+
   it("mounts a session's view the first time it is shown, then keeps it hidden behind the shown one", async () => {
     const views = new SessionViews();
     views.sync([info("1", "running"), info("2", "running"), info("3", "running")]);

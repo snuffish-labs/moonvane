@@ -199,9 +199,11 @@ export class SessionViews {
     this.emit();
   }
 
-  /** Where the views go: the window's main area. */
+  /** Where the views go: the window's main area. A window drawn anew has another one, and the open views move there. */
   attach(host: HTMLElement): void {
     this.stage = host;
+    for (const { mounted } of this.views.values())
+      if (mounted && mounted.el.parentElement !== host) host.append(mounted.el);
     this.place();
   }
 

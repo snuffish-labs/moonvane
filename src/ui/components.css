@@ -1230,3 +1230,35 @@ button.kd-session-clash:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: calc(-1 * var(--focus-width));
 }
+
+/* In place of a view that couldn't be drawn (ErrorBoundary). */
+.kd-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  height: 100%;
+  padding: var(--space-6);
+  overflow: auto;
+  background: var(--surface);
+  color: var(--fg);
+}
+.kd-failed-title {
+  margin: 0;
+  font: 600 var(--text-xl) / var(--leading-xl) var(--font-ui);
+}
+.kd-failed-title > span {
+  color: var(--error);
+}
+.kd-failed > p {
+  max-width: var(--chat-text);
+  margin: 0;
+  color: var(--fg-2);
+  font: 400 var(--text-base) / var(--leading-base) var(--font-ui);
+}
+.kd-failed > .kd-failed-text {
+  color: var(--fg);
+  font: 400 var(--text-sm) / var(--leading-sm) var(--font-mono);
+  overflow-wrap: anywhere;
+}

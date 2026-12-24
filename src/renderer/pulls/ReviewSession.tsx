@@ -3,6 +3,7 @@ import { type ComponentProps, type ReactNode, useCallback, useEffect, useReducer
 import { createPortal } from "react-dom";
 import type { ReviewPull } from "../../main/sessions/sessions.js";
 import { Button } from "../../ui/components/Button.js";
+import { ErrorBoundary } from "../ErrorBoundary.js";
 import type { Reviewing } from "./count.js";
 import { onDrafts } from "./drafts.js";
 import { endWords, unsentOf } from "./ended.js";
@@ -182,31 +183,33 @@ export function ReviewSession({
   const read = usePull(inbox, pull, why);
   const back = () => onBack(pull);
   return createPortal(
-    read ? (
-      <div className="kd-pull-session">
-        {stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
-        {why !== null && <Banner title="This review may be out of date.">{why}</Banner>}
-        <PullReview
-          {...calls}
-          pull={read.pull}
-          syncedAt={read.at}
-          active={shown}
-          stopped={stopped !== null}
-          onReviewing={reviewing}
-          readYours={undefined}
+    <ErrorBoundary view={`Review of !${pull.id}`}>
+      {read ? (
+        <div className="kd-pull-session">
+          {stopped !== null && <NotRunning why={stopped} onStart={() => onStart(read.pull)} />}
+          {why !== null && <Banner title="This review may be out of date.">{why}</Banner>}
+          <PullReview
+            {...calls}
+            pull={read.pull}
+            syncedAt={read.at}
+            active={shown}
+            stopped={stopped !== null}
+            onReviewing={reviewing}
+            readYours={undefined}
+            onBack={back}
+          />
+        </div>
+      ) : (
+        <NoReview
+          pull={pull}
+          why={why ?? GONE}
+          ended={ended}
+          shown={shown}
+          onDiscard={() => onDiscard(id)}
           onBack={back}
         />
-      </div>
-    ) : (
-      <NoReview
-        pull={pull}
-        why={why ?? GONE}
-        ended={ended}
-        shown={shown}
-        onDiscard={() => onDiscard(id)}
-        onBack={back}
-      />
-    ),
+      )}
+    </ErrorBoundary>,
     el,
   );
 }

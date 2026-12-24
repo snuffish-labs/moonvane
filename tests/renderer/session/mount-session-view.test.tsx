@@ -57,6 +57,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 /** A real client on a real hub, as the window's MessagePort joins them; only the agent and the shell are fakes. */
@@ -142,6 +143,22 @@ const PROPOSAL: ProposalCard = {
   ...{ id: "p", kind: "proposal", folder: "/work/shop-web", mode: null, model: null },
   sessions: [{ name: "#4211 Date filter", brief: "Fix it.", branch: "lanes/4211", owns: "reports/filters" }],
 };
+
+it("says so in the session's own place when its view can't be drawn", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const viewFailed = vi.fn(async () => "a1b2c3");
+  vi.stubGlobal("moonvane", { viewFailed });
+  let fails = true;
+  await mount({}, undefined, (slot) => {
+    if (fails) throw new Error("no such turn");
+    return chat(slot);
+  });
+  expect(screen.getByRole("alert").textContent).toContain("no such turn");
+  expect(viewFailed).toHaveBeenCalledExactlyOnceWith("This session", expect.stringContaining("no such turn"));
+  fails = false;
+  click("Show it again");
+  expect(box()).toBeTruthy();
+});
 
 describe("the mounted session view's message box", () => {
   it("keeps your draft on a rewind to what the coordinator said, whose words would go out as yours", async () => {

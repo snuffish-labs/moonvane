@@ -1,5 +1,5 @@
 // MoonVane's minimal sandboxed preload for the menu-bar answer panel (panel.html).
-// Exposes only sessions list, Needs you queue/answer/open, and the PR comments, discussions and failed builds subscriptions.
+// Exposes only sessions list, Needs you queue/answer/open, the PR comments, discussions and failed builds subscriptions, and `viewFailed`.
 
 import electron = require("electron");
 
@@ -62,7 +62,7 @@ function subscribe(
   };
 }
 
-type PanelBridge = Pick<MoonVaneBridge, "sessions"> & {
+type PanelBridge = Pick<MoonVaneBridge, "sessions" | "viewFailed"> & {
   needsYou: Pick<NeedsYouBridge, "onQueue" | "answer" | "open">;
   pulls: Pick<PullsBridge, "onComments">;
   discussions: Pick<DiscussionsBridge, "onChange">;
@@ -93,5 +93,6 @@ const bridge: PanelBridge = {
   builds: {
     onChange: (fn, onError) => subscribe("builds:changed", "builds:get", fn, onError),
   },
+  viewFailed: (view, text) => ipcRenderer.invoke("view:failed", view, text),
 };
 electron.contextBridge.exposeInMainWorld("moonvane", bridge);

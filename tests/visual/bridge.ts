@@ -435,6 +435,7 @@ export function installBridge(data: BridgeData): void {
       },
       dismiss: async () => {},
     },
+    viewFailed: async () => "a1b2c3",
     settings: {
       onChange: off,
       onFind: off,

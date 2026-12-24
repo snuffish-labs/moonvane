@@ -245,6 +245,7 @@ sending to the page, which listens with `on`.
 | `errors:get` | ask | `errors.onChange(fn)` | Active runtime errors buffered in main, once, as `fn` subscribes. |
 | `errors:changed` | push | `errors.onChange(fn)` | The active runtime errors again after one arrives or is dismissed. |
 | `errors:dismiss` | ask | `errors.dismiss(id)` | Dismisses one runtime error banner by id. |
+| `view:failed` | ask | `viewFailed(view, text)` | Puts a view that couldn't be drawn in main's log, with its error, and resolves with the id it has there. The window, Settings and the answer panel may ask it. |
 | `settings:open` | ask | `openSettings(find)` | Opens the Settings window, searching for a row when given one, or on the section a find names (the shortcuts sheet's Keyboard settings button sends "Keyboard"). |
 | `theme:toggle` | ask | `toggleTheme()` | Flips the theme to the one not showing and saves it. |
 | `window:control` | ask | `controlWindow(action)` | Closes, minimises or toggles maximise on the main window, for platforms where MoonVane draws the traffic lights. |

@@ -12,6 +12,7 @@ import { splitNotes } from "../chat/notes.js";
 import { saidBy } from "../chat/said.js";
 import { type SurfaceLinks, SurfaceLinksContext } from "../chat/surface-links.js";
 import { parseSurfaceChatMessage } from "../chat/UserMessage.js";
+import { ErrorBoundary } from "../ErrorBoundary.js";
 import { type PanelRange, shareOfParent, usePanelSize, useWidth } from "../panel-size.js";
 import { type SurfaceWorkers, SurfaceWorkersContext } from "../surface/SectionWorker.js";
 import { SourceReviewContext } from "../surface/source-review-context.js";
@@ -432,17 +433,19 @@ export function mountSessionView(
   const render = () =>
     root.render(
       <StrictMode>
-        <MountedSession
-          sessionId={sessionId}
-          client={client}
-          chat={chat}
-          starting={starting}
-          visible={visible}
-          onReview={onReview}
-          cwd={cwd}
-          onReopenSurface={onReopenSurface}
-          stage={stage}
-        />
+        <ErrorBoundary view="This session">
+          <MountedSession
+            sessionId={sessionId}
+            client={client}
+            chat={chat}
+            starting={starting}
+            visible={visible}
+            onReview={onReview}
+            cwd={cwd}
+            onReopenSurface={onReopenSurface}
+            stage={stage}
+          />
+        </ErrorBoundary>
       </StrictMode>,
     );
 

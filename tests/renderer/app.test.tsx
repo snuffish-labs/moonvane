@@ -919,6 +919,52 @@ describe("a card in Needs you", () => {
   });
 });
 
+describe("a view that can't be drawn", () => {
+  /** What fails here fails as an effect of History's runs, which React treats as it does a component that throws. */
+  const broken = () => {
+    const main = { fails: true, told: vi.fn(async (_view: string, _text: string) => "a1b2c3") };
+    const list = () => {
+      if (main.fails) throw new Error("the list has no end");
+      return Promise.resolve([]);
+    };
+    return { main, changes: { history: { list }, viewFailed: main.told } };
+  };
+
+  it("says so in its place while the sidebar still answers, and shows again once the cause is gone", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { main, changes } = broken();
+    const w = await open({ sessions: [] }, changes);
+    await w.list(two);
+    await click(/^History/, sidebar());
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("History couldn't be shown");
+    expect(alert.textContent).toContain("the list has no end");
+    // Main has it in its log, under the id the page shows.
+    expect(main.told).toHaveBeenCalledWith("History", expect.stringContaining("the list has no end"));
+    await waitFor(() => expect(alert.textContent).toContain("a1b2c3"));
+
+    fireEvent.click(row("Session b"));
+    await waitFor(() => expect(front()).toBe("Session b"));
+    expect(screen.queryByText("History couldn't be shown")).toBeNull();
+
+    await click(/^History/, sidebar());
+    main.fails = false;
+    await click("Show it again");
+    expect(await screen.findByRole("searchbox")).toBeTruthy();
+    expect(screen.queryByText("History couldn't be shown")).toBeNull();
+  });
+
+  it("says why when main couldn't log it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { main, changes } = broken();
+    main.told.mockRejectedValue(new Error("disk full"));
+    const w = await open({ sessions: [] }, changes);
+    await w.list(two);
+    await click(/^History/, sidebar());
+    expect((await screen.findByText(/couldn't be written to MoonVane's log/)).textContent).toContain("disk full");
+  });
+});
+
 describe("a row's menu", () => {
   it("acts on its own session, not on the one shown", async () => {
     const start = vi.fn(async () => "a");
@@ -1276,6 +1322,23 @@ describe("panes side by side", () => {
 
     await click("Maximize");
     await act(async () => void fireEvent.click(row("Session a")));
+    expect(covered()).toBe(false);
+  });
+
+  it("gives the chat back when the maximized plan can't be drawn", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let fails = false;
+    const file = () => {
+      if (fails) throw new Error("the plan has no file");
+      return plan.file;
+    };
+    const failing = Object.defineProperty({ ...plan, title: "Session b" }, "file", { get: file });
+    await open({ sessions: two, plans: { b: failing } }, { viewFailed: async () => "a1b2c3" });
+    await act(async () => void fireEvent.click(row("Session b")));
+    await waitFor(() => expect(planPane()).not.toBeNull());
+    fails = true;
+    await click("Maximize");
+    expect((await screen.findByRole("alert")).textContent).toContain("The plan couldn't be shown");
     expect(covered()).toBe(false);
   });
 

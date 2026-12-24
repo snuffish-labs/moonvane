@@ -9,6 +9,7 @@ import "../../ui/spark.css";
 import "./settings.css";
 import type { Project, SettingsSnapshot } from "../../shared/ipc.js";
 import { bridge } from "../bridge.js";
+import { ErrorBoundary } from "../ErrorBoundary.js";
 import { Accounts } from "./Accounts.js";
 import { SettingsView } from "./SettingsView.js";
 
@@ -57,6 +58,8 @@ const root = document.getElementById("root");
 if (!root) throw new Error("The Settings page has no #root");
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary view="Settings">
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );

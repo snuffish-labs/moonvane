@@ -328,6 +328,13 @@ The page in place of the conversation and the overview (board `CO-landing`), lai
 - The picked row, the one focused or moved last, has its tile on `--pick-surface` and its number in `--pick`. A click on a number picks its row.
 - Under the card, on its left edge: what the button will do or has done, as the page's text; Push in this order (primary, `⌘↵`), Move down (`J`) and Move up (`K`), both secondary, `--space-2` apart; and a line in `--text-sm` `--fg-2` under them.
 
+### A view that couldn't be shown
+
+In place of a view that failed to draw (`src/renderer/ErrorBoundary.tsx`): the main window's pages, a session, Settings or the menu-bar panel. No board draws it.
+
+- It fills the view's place on `--surface`, inset `--space-6`, everything at the left, `--space-3` apart.
+- The title, `✗` in `--error` and "History couldn't be shown" in `--text-xl` weight 600; the error's own text in mono `--text-sm`; where the log has it in `--text-base` `--fg-2`; then Show it again (secondary).
+
 ### Status pill
 
 - Height 20px, `--radius-full`, padding 0 `--space-2` 0 5px, gap 5px, mono `--text-xs` weight 600.

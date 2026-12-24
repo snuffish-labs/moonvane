@@ -1,5 +1,5 @@
 // MoonVane's minimal sandboxed preload for the Settings window (settings.html).
-// Exposes only `window.moonvane.settings`, with no session, review, pulls, workspaces, or feedback surface.
+// Exposes only `window.moonvane.settings` and `viewFailed`, with no session, review, pulls, workspaces, or feedback surface.
 
 import electron = require("electron");
 
@@ -29,7 +29,7 @@ function subscribe<T>(pushChannel: string, getChannel: string, fn: (value: T) =>
   };
 }
 
-const bridge: Pick<MoonVaneBridge, "settings"> = {
+const bridge: Pick<MoonVaneBridge, "settings" | "viewFailed"> = {
   settings: {
     onChange: (fn) => subscribe("settings:changed", "settings:get", fn),
     onFind(fn) {
@@ -79,5 +79,6 @@ const bridge: Pick<MoonVaneBridge, "settings"> = {
       teams: () => ipcRenderer.invoke("devops:teams"),
     },
   },
+  viewFailed: (view, text) => ipcRenderer.invoke("view:failed", view, text),
 };
 electron.contextBridge.exposeInMainWorld("moonvane", bridge);

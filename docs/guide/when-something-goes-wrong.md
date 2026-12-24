@@ -88,9 +88,21 @@ again** (R), or write a message: both start it again in the same conversation.
 The Review tab and handoffs read the folder with git. Run `git init` in the folder, or start the session in the
 repository's root.
 
+## A view couldn't be shown
+
+A fault in MoonVane stopped that view from being drawn. In its place you see what failed, with the error's own text.
+The sidebar, your sessions and the other views go on.
+
+1. Press **Show it again**.
+2. If it fails again, open another view, or start MoonVane again.
+3. [Send feedback](#send-feedback) with the id it shows, which is in the [logs](#find-the-logs).
+
+When it says **MoonVane couldn't be shown**, the fault was outside any one view and took the whole window. Your
+sessions still run, and **Show it again** brings the window back.
+
 ## Find the logs
 
-An error dialog shows a six-character id. The same id is in the logs, with the error's full stack.
+An error MoonVane shows has a six-character id. The same id is in the logs, with the error's full stack.
 
 1. Choose Help › Reveal logs, or Settings › Advanced › **Reveal logs**.
 2. Open `main.log` for MoonVane itself, or `session-<id>.log` for one session's output.
