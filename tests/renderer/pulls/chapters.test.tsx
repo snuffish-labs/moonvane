@@ -205,6 +205,36 @@ describe("the keys to the chapters", () => {
     expect(document.activeElement?.textContent).toContain("Harvests book");
   });
 
+  it("passes a chapter by that Hide viewed leaves out, as the list does", async () => {
+    await open();
+    pick("Room.cs");
+    press("v");
+    pick("RoomList.cs");
+    press("v");
+    fireEvent.click(list().getByRole("button", { name: "Hide viewed" }));
+    expect(opened()).toEqual(["2 · Harvests book4 min"]);
+    expect(says()).toBe("Chapter 2 of 44 min");
+    press("[", "[");
+    expect(says()).toBe("Chapter 2 of 44 min");
+  });
+
+  it("goes to the open chapter's row while a filter has them all open", async () => {
+    await open();
+    press("]", "]");
+    fireEvent.change(list().getByRole("searchbox"), { target: { value: "s" } });
+    press("C");
+    expect(document.activeElement?.textContent).toContain("Harvests book");
+  });
+
+  it("leaves the focus in the list alone when ]] opens nothing", async () => {
+    await open();
+    folders();
+    const row = list().getByText("RoomList.cs").closest("button") as HTMLElement;
+    row.focus();
+    press("]", "]");
+    expect(document.activeElement).toBe(row);
+  });
+
   it("reads the next chapter with ]] while one is read, and says where the chapters are in Folders", async () => {
     const { landed } = await open();
     read();

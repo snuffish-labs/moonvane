@@ -23,10 +23,18 @@ function placeIn(diffs: Element | null | undefined): { file: Element; top: numbe
   return file ? { file, top: file.getBoundingClientRect().top } : null;
 }
 
+/** The first file while it is in sight, which is the one being read at the top of the diffs. */
+function firstIn(diffs: Element | null | undefined): { file: Element; top: number } | null {
+  const file = diffs?.querySelector(".kd-review-file");
+  if (!diffs || !file) return null;
+  const { top } = file.getBoundingClientRect();
+  return top < diffs.getBoundingClientRect().bottom ? { file, top } : null;
+}
+
 /**
  * The order of the files `listed` in Files, which every open review shares. `suggested` is the chapters of Claude's first
  * read, none when it has none; without a read there is no order to suggest, and the files go by folder. `narrowed` is the
- * chapter `listed` is narrowed to; call `keepPlace` before it changes. The rows you folded or opened, and Hide viewed,
+ * chapter `listed` is narrowed to; call `keepPlace` before it changes. The rows you folded or opened
  * are kept while the review is open.
  */
 export function useFileOrder(
@@ -55,7 +63,6 @@ export function useFileOrder(
   const folders = chapters === null;
   const files = useMemo(() => inListOrder(listed, chapters), [listed, chapters]);
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set());
-  const [hideViewed, setHideViewed] = useState(false);
   // The diffs change with the list: the file being read goes back to where it was on the screen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `folders` and `narrowed` are what moved the files.
   useLayoutEffect(() => {
@@ -73,14 +80,14 @@ export function useFileOrder(
     files,
     /** The chapters the list goes by; null when it goes by folder. */
     chapters,
-    onFolders: keep,
+    // The other order alone moves the files, so only then is there a place to keep.
+    onFolders: (to: boolean) => to !== folders && keep(to),
     keepPlace: () => {
-      reading.current = placeIn(root.current?.querySelector(".kd-review-diffs"));
+      const diffs = root.current?.querySelector(".kd-review-diffs");
+      reading.current = placeIn(diffs) ?? firstIn(diffs);
     },
     turned,
     onTurn: (id: string) => setTurned(turn(turned, id)),
     onFoldAll: (fold: boolean) => setTurned(turnAll(turned, fold, listed, chapters)),
-    hideViewed,
-    onHideViewed: () => setHideViewed(!hideViewed),
   };
 }

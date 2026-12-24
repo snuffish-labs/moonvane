@@ -1,41 +1,40 @@
 import { type KeyboardEvent, type RefObject, useEffect, useState } from "react";
 import { typing } from "../keys.js";
 
-/** The open chapter's row in the list. */
-const OPEN_CHAPTER = '.kd-tree-row[data-kind="chapter"] button[aria-expanded="true"]';
-
 /** Where a key takes the list: to its filter, or to the open chapter, with the focus or only into sight. */
 type Goal = "filter" | "chapter" | "sight";
 
-function reach(review: HTMLElement | null, goal: Goal): void {
-  const chapter = review?.querySelector<HTMLElement>(OPEN_CHAPTER);
-  if (goal === "sight") {
-    chapter?.scrollIntoView?.({ block: "nearest" });
+function reach(review: HTMLElement | null, goal: Goal, open: number): void {
+  const filter = review?.querySelector<HTMLElement>(".kd-review-filter input");
+  if (goal === "filter") {
+    filter?.focus();
     return;
   }
-  const filter = review?.querySelector<HTMLElement>(".kd-review-filter input");
-  // A read without chapters, or a filter that keeps none of their files, leaves the list's first row.
-  const row = chapter ?? review?.querySelector<HTMLElement>(".kd-tree-row button");
-  (goal === "chapter" ? (row ?? filter) : filter)?.focus();
+  const chapter = review?.querySelector<HTMLElement>(`.kd-tree-row[data-chapter="${open}"] button`);
+  if (goal === "sight") chapter?.scrollIntoView?.({ block: "nearest" });
+  // A read without chapters, or a filter that keeps none of this one's files, leaves the list's first row.
+  else (chapter ?? review?.querySelector<HTMLElement>(".kd-tree-row button") ?? filter)?.focus();
 }
 
 /**
- * The keys that go to the file list, in Files: `/` to its filter, and ⇧C to Claude's chapters with the focus on the open
- * one. `showList` brings the list back from where it was hidden, and `suggest` puts it under the chapters; null while
- * there is no first read to order it by. ⌘P, a session's key for the filter, is the palette here.
+ * The keys that go to the file list, in Files: `/` to its filter, and ⇧C to Claude's chapters with the focus on the
+ * open one, by index `open`. `showList` brings the list back from where it was hidden, and `suggest` puts it under the
+ * chapters; null while there is no first read to order it by. ⌘P, a session's key for the filter, is the palette here.
  */
 export function useListKeys(
   root: RefObject<HTMLElement | null>,
   onFiles: boolean,
   showList: () => void,
   suggest: (() => void) | null,
+  open: number,
 ) {
   const [goal, setGoal] = useState<Goal | null>(null);
   useEffect(() => {
     if (goal === null) return;
-    reach(root.current, goal);
+    // Once the list is drawn: another order can put another file in view, whose chapter opens.
+    reach(root.current, goal, open);
     setGoal(null);
-  }, [root, goal]);
+  }, [root, goal, open]);
   // With ⇧ or ⌥ as / is typed on some layouts; a sheet over the review keeps its keys.
   const here = (e: KeyboardEvent) =>
     onFiles &&

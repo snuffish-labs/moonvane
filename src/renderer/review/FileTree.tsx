@@ -173,6 +173,8 @@ export function FileTree(props: Props) {
           key={row.id}
           className="kd-tree-row"
           data-kind={row.kind}
+          // ⇧C, ]] and [[ go to it.
+          data-chapter={row.kind === "chapter" ? row.at : undefined}
           data-here={i === at || undefined}
           // On the row, so V finds the file from its viewed box as well as from its name.
           data-path={row.kind === "file" ? row.file.path : undefined}

@@ -12,53 +12,64 @@ const checksOf = (note: string) =>
     .map((s) => s.replace(/^[-*•]\s+/, "").trim())
     .filter((s) => s.length > 0);
 
-const inChapter = (chapter: Chapter, files: FileDiff[]) =>
-  files.filter((f) => chapter.paths.includes(f.path) && !isGenerated(f));
+/** A chapter's files to read, which the generated ones aren't (decision 0037). */
+function inChapter(chapter: Chapter, files: FileDiff[]) {
+  const paths = new Set(chapter.paths);
+  return files.filter((f) => paths.has(f.path) && !isGenerated(f));
+}
 
 /**
  * A review's chapters (plan M3 CH2, FT9): the open one, and the one Read this chapter narrowed the files to. `listed` is
- * the files Files shows. `onNarrow` is told before they become others, and `refocus` takes the focus of a button that
+ * the files Files shows, of which the list leaves out the ones you viewed (`isSeen`) with Hide viewed. `onNarrow` is told before they become others, and `refocus` takes the focus of a button that
  * goes with them.
  */
 export function useChapters(
   chapters: Chapter[] | null,
   files: FileDiff[],
+  isSeen: (f: FileDiff) => boolean,
   { onNarrow, refocus }: { onNarrow: () => void; refocus: () => void },
 ) {
+  const [hideViewed, setHideViewed] = useState(false);
   const [picked, setPicked] = useState(0);
   const [folded, setFolded] = useState(false);
   const [only, setOnly] = useState<number | null>(null);
-  // The list has no row for a chapter without files in the pushes shown, so it is never the open one.
-  const held = (chapters ?? []).flatMap((c, i) => (inChapter(c, files).length > 0 ? [i] : []));
-  const at = held.includes(picked) ? picked : (held[0] ?? 0);
+  const holding = (counts: (f: FileDiff) => boolean) =>
+    (chapters ?? []).flatMap((c, i) => (inChapter(c, files).some(counts) ? [i] : []));
+  const readable = holding(() => true);
   // A push can take the chapter you read away, or its files: then every file is back.
-  const reading = only !== null && held.includes(only) ? chapters?.[only] : undefined;
-  const listed = reading ? files.filter((f) => reading.paths.includes(f.path)) : files;
+  const reading = only !== null && readable.includes(only) ? only : null;
+  // The list has no row for a chapter with no file to show, so it is never the open one: `rowsOf` opens the first then.
+  const inList = holding((f) => !(hideViewed && isSeen(f)));
+  const at = reading ?? (inList.includes(picked) ? picked : (inList[0] ?? 0));
+  const chapter = reading === null ? undefined : chapters?.[reading];
+  const listed = chapter ? files.filter((f) => chapter.paths.includes(f.path)) : files;
   /** Opens a chapter, or folds the open one with null: going to one opens it again. */
   const setAt = (i: number | null) => {
     if (i !== null) setPicked(i);
     setFolded(i === null);
   };
   const narrow = (i: number | null) => {
-    onNarrow();
+    if (i !== reading) onNarrow();
     if (i !== null) setAt(i);
     setOnly(i);
   };
   return {
     at,
-    openAt: folded || held.length === 0 ? null : at,
+    openAt: folded || inList.length === 0 ? null : at,
     setAt,
     /**
      * ]] and [[ (decision 0040): opens the next or previous chapter, stopping at the ends, and reads it while one is
-     * read. By folder (`inList` false) the list has none to open. What it answers is for the status bar.
+     * read. By folder the list has none to open otherwise. `onOpen` is told when it opened one; what it answers is for the status bar.
      */
-    step: (by: 1 | -1, inList: boolean): string => {
-      if (held.length === 0) return "No chapters";
-      if (!inList) return "The chapters are in Suggested";
-      const next = held[held.indexOf(at) + by];
+    step: (by: 1 | -1, folders: boolean, onOpen: () => void): string => {
+      const among = reading === null ? inList : readable;
+      if (among.length === 0) return "No chapters";
+      if (folders && reading === null) return "The chapters are in Suggested";
+      const next = among[among.indexOf(at) + by];
       if (next === undefined) return `No ${by === 1 ? "next" : "previous"} chapter`;
-      if (reading) narrow(next);
-      else setAt(next);
+      if (reading === null) setAt(next);
+      else narrow(next);
+      onOpen();
       return `chapter ${next + 1} of ${chapters?.length}`;
     },
     /** Read this chapter: only its files; null brings all of them back. */
@@ -68,11 +79,13 @@ export function useChapters(
       if (!listed.some((f) => f.path === path)) setOnly(null);
     },
     listed,
-    reading: reading ? only : null,
+    reading,
+    hideViewed,
+    onHideViewed: () => setHideViewed(!hideViewed),
     /** What the list says over it while one chapter is read. */
-    chapter: reading
+    chapter: chapter
       ? {
-          label: `Chapter ${(only ?? 0) + 1}: ${reading.title}`,
+          label: `Chapter ${at + 1}: ${chapter.title}`,
           onAll: () => {
             narrow(null);
             refocus();

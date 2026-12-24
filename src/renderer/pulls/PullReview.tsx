@@ -555,7 +555,10 @@ export function PullReview({
     [loaded, pull.firstRead],
   );
   const chapters = pull.firstRead?.state === "read" ? pull.firstRead.read.chapters : null;
-  const reading = useChapters(chapters, files, { onNarrow: () => order.keepPlace(), refocus: () => focusReview() });
+  const reading = useChapters(chapters, files, (f) => isViewed(viewed, f), {
+    onNarrow: () => order.keepPlace(),
+    refocus: () => focusReview(),
+  });
   const order = useFileOrder(root, reading.listed, suggestedOf(pull), reading.reading);
   const listed = order.files;
   const filter = useFileFilter(listed);
@@ -572,10 +575,7 @@ export function PullReview({
     diff: diffKey,
     onFiles: tab === "files",
     wrap,
-    onChapter: (by) => {
-      listKeys.toChapter();
-      return reading.step(by, order.chapters !== null);
-    },
+    onChapter: (by) => reading.step(by, order.chapters === null, listKeys.toChapter),
     onDefinition: peek.lookUp,
     onLanded: setLanded,
   });
@@ -758,6 +758,7 @@ export function PullReview({
       narrow.setWalkOpen(narrow.narrow);
     },
     suggestedOf(pull) && suggest,
+    reading.at,
   );
   // V: as in a session's review, the file the focus is in, else the first one not viewed yet. Escape: the inbox.
   const withMod = [
@@ -879,8 +880,8 @@ export function PullReview({
       turned={order.turned}
       onTurn={order.onTurn}
       onFoldAll={order.onFoldAll}
-      hideViewed={order.hideViewed}
-      onHideViewed={order.onHideViewed}
+      hideViewed={reading.hideViewed}
+      onHideViewed={reading.onHideViewed}
       at={reading.openAt}
       onAt={reading.setAt}
       isViewed={(f) => isViewed(viewed, f)}

@@ -72,4 +72,19 @@ it("keeps the place in a file of the chapter you read alone, and starts one with
   expect(diffs.scrollTop).toBe(1200);
   read(["docs/c.md"]);
   expect(diffs.scrollTop).toBe(0);
+  // At the chapter's top, All files stays with its first file.
+  read(null);
+  expect(diffs.scrollTop).toBe(2000);
+});
+
+it("doesn't come back to where you pressed Suggested when it was picked already", () => {
+  const { diffs, order, read } = review(1200);
+  act(() => order().onFolders(false));
+  diffs.scrollTop = 2500;
+  read(["src/b.ts", "docs/c.md"]);
+  expect(diffs.scrollTop).toBe(1500);
+  read(null);
+  act(() => order().onFolders(true));
+  // By folder docs/c.md is the first file.
+  expect(diffs.scrollTop).toBe(500);
 });
