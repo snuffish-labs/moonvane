@@ -1618,7 +1618,7 @@ tracking issue [#1477](https://github.com/snuffish-labs/moonvane/issues/1477). O
 - ✓ **DR2.** Drawings that move, follow the surface's state and can be pressed, boards `DR-moves` and `DR-pressed`
   ([#1479](https://github.com/snuffish-labs/moonvane/issues/1479)).
 
-- **DR3.** Teach Claude to draw, and check it with real sessions
+- ✓ **DR3.** Teach Claude to draw, and check it with real sessions
   ([#1480](https://github.com/snuffish-labs/moonvane/issues/1480)).
 
 ## SB · Drawings with code

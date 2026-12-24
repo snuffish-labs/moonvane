@@ -263,6 +263,26 @@ option "b" title="B"
     expect(onAction).toHaveBeenCalledWith("moved", "12", { shelf: "12", size: 5 });
   });
 
+  it("takes a comment beside its buttons", () => {
+    const onReply = vi.fn();
+    const asks = `surface "s" title="S" wait=true {\nstate { shelf="12" size=5 }\ndrawing id="hall" alt="Shelves" """\n${SHELVES}\n"""\n}`;
+    render(<SurfaceRenderer dsl={asks} onReply={onReply} />);
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    fireEvent.click(screen.getByRole("button", { name: "Comment on hall" }));
+    fireEvent.change(screen.getByLabelText("Comment note for hall"), { target: { value: "Add shelf 13" } });
+    fireEvent.click(screen.getByRole("button", { name: /Send/ }));
+    expect(onReply.mock.calls[0]?.[0].comments).toEqual([{ target: "hall", note: "Add shelf 13" }]);
+  });
+
+  it("still follows its buttons in a finished session, and tells Claude nothing", () => {
+    const onAction = vi.fn();
+    render(<SurfaceRenderer dsl={written} onAction={onAction} readOnly />);
+    fireEvent.click(screen.getByRole("button", { name: "Shelf 11" }));
+    expect(screen.getByRole("group", { name: "Shelves" }).textContent).toContain("On shelf 11");
+    fireEvent.click(screen.getByRole("button", { name: "Move it" }));
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
   it("has no buttons when it comes from `$data`, which others can write", () => {
     render(<SurfaceRenderer dsl={shelves('drawing value=$data.p alt="Shelves"')} data={{ p: SHELVES }} />);
     expect(screen.getByRole("img", { name: "Shelves" })).not.toBeNull();
