@@ -54,4 +54,4 @@ for a push, so its sessions would never all be done, and the moment to look at t
 - With many sessions that all conflict, git compares each such session with every other. The 60 seconds bound that.
 - A fact not told before a quit is gone, as with every wake, so a coordinator whose sessions were all done by then isn't told
   after a launch. Its own turn and its row still say so, since the window works that out itself.
-- The page pushes nothing yet. Pushing in this order, and the pull requests, are the next parts of CO14.
+- Pushing in this order is [0088](0088-moonvane-pushes-on-your-press.md).

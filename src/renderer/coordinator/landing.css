@@ -13,3 +13,8 @@
 [aria-current] .kd-landing-place {
   color: var(--pick);
 }
+
+/* What git said, in its own lines. */
+.kd-landing-said {
+  white-space: pre-line;
+}
