@@ -45,6 +45,10 @@ Nothing has started yet:
 Beside the conversation, the **Overview** lists its sessions by what they need, with a line on each. Click one to open it.
 MoonVane builds the overview itself, so it costs no tokens.
 
+You can leave it alone from here. When something happens in its sessions, MoonVane wakes it a minute later, and it says how
+they all stand. Press what woke it, at the left, to read all it was told, and a session's name in its answer to open that
+session. When one of them has a card for you, press **Answer in Needs you** (⌘0) under its answer.
+
 To turn a proposal down, press **Esc** to stop the coordinator, or write what you want instead, which stops it too. When something is in the
 way, such as a branch that already exists, nothing starts and the card says why.
 

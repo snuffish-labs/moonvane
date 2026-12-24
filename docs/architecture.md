@@ -185,7 +185,7 @@ one whose host failed gets its brief when it is restarted, or on the next launch
 paragraph to the system prompt: a coordinator may write to the session, and isn't the person it works for.
 
 **A coordinator's view.** `src/renderer/coordinator/` draws the strip (`WorksIn.tsx`) and the overview (`Overview.tsx`,
-its words in `overview-words.ts`). The strip asks main for the branch and the kind of `origin` (`worksIn` in
+its words in `overview-words.ts`), and wraps the chat (`CoordinatorChat.tsx`). The strip asks main for the branch and the kind of `origin` (`worksIn` in
 `session-folder.ts`, over `session:works-in`). The overview reads only what `SessionViews` holds of every session, so it
 starts no turn: `SessionViews` hands it to `mountSessionView` as the stage's content, in place of `SurfaceStage`. For its counts
 `Sessions` adds up each session's `turn` messages (`turns`) and the tokens of its `spent` ones (`tokens`), and keeps when
@@ -216,7 +216,7 @@ Needs you, and each process that ended, and holds a fact for:
 
 An approval's fact carries the tool's name and nothing of what it would run, and your answer to one only "allowed" or
 "denied". The facts go 60 s after the first, in one `say` by `moonvane`, one line per fact with the time first and the
-session as a `session:<id>` link. They wait longer while the coordinator isn't running, its turn runs, its last wake
+session as a `session:<link>` link. They wait longer while the coordinator isn't running, its turn runs, its last wake
 hasn't had its turn or a card of its own waits, so at most one wake is on its way. The host posts `said` when Claude gets
 it; when the process ends before that, the facts are held again. A wake lists at most 50 facts. Beyond that its last line
 counts the turn ends a later one of the same session replaced, then the oldest other facts. Facts live in memory, so a
@@ -224,11 +224,23 @@ quit drops those not told. A new kind of fact is one more
 call of `Wakes`' `#note`.
 
 The wake's `SaidBy` has `wake`: its first fact as the window says it, when that happened, and how many more there are.
-`said.jsonl` keeps it, so the window reads when a coordinator was last woken, by what and how often from the conversation,
-also after a restart. The end of a turn on a wake doesn't turn the Dock icon to done, unless you wrote into that turn.
+`said.jsonl` keeps it, so the window reads when a coordinator was last woken, and by what, from the conversation, also
+after a restart. How often is `Sessions`' count of its `said` messages (`wakes`, in `open-sessions.json`), since the window
+has only the newest part of a long conversation. The end of a turn on a wake doesn't turn the Dock icon to done, unless you wrote into that turn.
 
 `Sessions` starts no other kind of session in a teammate's worktree. Each start, restart, launch, reopen and handoff goes
 through its `spawn`, which refuses one that isn't read-only in a folder `AzureDevOps.isTeammates` knows, and says why.
+
+**A coordinator's links.** Session ids start again at 1 each launch, so a coordinator never gets one. `Sessions.linkOf`
+gives a session eight random hex digits the first time a coordinator is told of it, and `open-sessions.json` keeps them.
+The tools, the wakes and the links in the coordinator's answers name a session by them, and the window finds it by
+`SessionInfo.link`. In a coordinator's chat `session-links.ts` (`src/renderer/chat/`) turns such a link into a button, and a
+list with lines that begin with one into rows with the sessions' rings. Any other chat drops the address.
+
+**A coordinator's chat between turns.** `CoordinatorChat.tsx` follows Needs you's queue for the cards of the coordinator's
+sessions and gives the chat two things: how its newest turn stands while none runs (`rest`), and what MoonVane draws under
+that turn (`under`). The latter is `UnderTurn.tsx`, the one place for anything of MoonVane's under a coordinator's turn. From
+the top: what the turn did, a notice, then the actions for what waits, or else the caption.
 
 **What MoonVane says.** `Sessions.say` posts a `say` with the text and who it is by, and `SessionHub.say` starts a turn on
 it as the user's own message would, but tells main of no `sent`

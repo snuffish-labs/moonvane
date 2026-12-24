@@ -31,9 +31,9 @@ const lane = (id: string, info: Partial<SessionInfo>, more: Partial<SessionSnaps
   snap(id, { startedBy: "co", begunAt: NOW, ...info }, more);
 
 /** Draws the overview of the coordinator `co` among `sessions`. */
-function show(sessions: readonly SessionSnapshot[], co: Partial<SessionSnapshot> = {}, tokens = 0) {
+function show(sessions: readonly SessionSnapshot[], co: Partial<SessionSnapshot> = {}, tokens = 0, wakes = 0) {
   vi.useFakeTimers({ now: NOW });
-  const all = [snap("co", { coordinator: { mode: null, model: null }, tokens }, co), ...sessions];
+  const all = [snap("co", { coordinator: { mode: null, model: null }, tokens, wakes }, co), ...sessions];
   const onOpen = vi.fn();
   const views = { subscribe: () => () => undefined, getSnapshot: () => all };
   render(<CoordinatorOverview views={views} id="co" tools={null} onOpen={onOpen} />);
@@ -164,6 +164,19 @@ describe("CoordinatorOverview", () => {
     show([lane("1", {}, { usage: { ...EMPTY_USAGE, rateLimits: [limit] } })]);
     const used = screen.getByRole("progressbar", { name: "5-hour window, percent" });
     expect(used.getAttribute("aria-valuetext")).toBe("14 of 100");
+  });
+
+  it("says how often MoonVane woke the coordinator, once it has", () => {
+    show([lane("1", {})], {}, 5100);
+    expect(line("Coordinator")).toBe("5k tokens");
+    for (const [wakes, words] of [
+      [1, "1 wake"],
+      [2, "2 wakes"],
+    ] as const) {
+      cleanup();
+      show([lane("1", {})], {}, 5100, wakes);
+      expect(line("Coordinator")).toBe(`5k tokens · ${words}`);
+    }
   });
 
   it("names the last card after the day its first session started, which a restart doesn't move", () => {

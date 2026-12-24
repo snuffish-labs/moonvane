@@ -3,7 +3,6 @@ import type { UIMessage } from "@tanstack/ai";
 import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "../../ui/components/Button.js";
 import { Spark } from "../../ui/components/Spark.js";
-import { StatusRing } from "../../ui/components/StatusRing.js";
 import { AgentsContext } from "./agents.js";
 import { ClaudeTurn } from "./ClaudeTurn.js";
 import { EndedEarly, endedEarly } from "./EndedEarly.js";
@@ -17,6 +16,7 @@ import { useBecomesSpark } from "./moon.js";
 import { useTurnEnd } from "./motion.js";
 import { ProposedSessions } from "./Proposal.js";
 import { saidBy } from "./said.js";
+import { TurnState, type TurnWords } from "./TurnState.js";
 import {
   elapsed,
   groupTurns,
@@ -93,37 +93,26 @@ function Working({ since, onStop }: { since: number; onStop: () => void }) {
 
 /** Under your words while Claude waits for you: since when, and what for. */
 function WaitsForYou({ since, what }: { since: number | undefined; what: string }) {
-  return (
-    <div className="kd-turn-state">
-      <StatusRing state="waiting" size={16} />
-      <span className="kd-turn-state-text">
-        <strong>Waiting for you</strong>
-        <span className="kd-turn-time">{[useWaited(since), what].filter(Boolean).join(", ")}</span>
-      </span>
-    </div>
-  );
+  const detail = [useWaited(since), what].filter(Boolean).join(", ");
+  return <TurnState ring="waiting" title="Waiting for you" detail={detail} />;
 }
 
-/** Under your words once the turn is over: how it ended, when and after how long. */
-function Ending({ info }: { info: TurnInfo }) {
+/**
+ * Under your words once the turn is over: how it ended, when and after how long. `rest` says it in other words where the
+ * turn is done and the newest.
+ */
+function Ending({ info, rest }: { info: TurnInfo; rest: ChatLogProps["rest"] }) {
   const ending = turnEnding(info, Date.now());
   const line = useTurnEnd(ending !== null);
   if (!ending) return null;
-  return (
-    <div ref={line} className="kd-turn-state">
-      <StatusRing state={ending.end === "stopped" ? "idle" : ending.end} size={16} />
-      <span className="kd-turn-state-text">
-        <strong>{ending.title}</strong>
-        <span className="kd-turn-time">{ending.detail}</span>
-      </span>
-    </div>
-  );
+  const words = ending.end === "done" && info.endedAt !== undefined && rest?.(info.endedAt);
+  return <TurnState line={line} {...(words || { ...ending, ring: ending.end === "stopped" ? "idle" : ending.end })} />;
 }
 
 /** A turn's key: your message's, else what stands before your first one. */
 const idOf = (t: Turn) => t.user?.id ?? "before";
 
-interface ChatLogProps {
+export interface ChatLogProps {
   messages: readonly UIMessage[];
   /** A turn is running. */
   busy: boolean;
@@ -142,6 +131,10 @@ interface ChatLogProps {
   cards: ReactNode;
   /** The turn in which you ask an earlier phase's session, after the newest. */
   asked?: ReactNode;
+  /** How the newest turn stands once it is done and none runs, given when it ended; without it, how it ended. */
+  rest?: ((endedAt: number) => TurnWords) | undefined;
+  /** What MoonVane draws under the newest turn, on Claude's side, while none runs. */
+  under?: ReactNode;
 }
 
 /**
@@ -213,6 +206,17 @@ export function ChatLog(props: ChatLogProps) {
     );
   };
 
+  // The newest turn once none runs.
+  const settled = busy ? undefined : newest;
+  /** How the turn goes, under your words. */
+  const state = (t: Turn) => (
+    <>
+      {working && t === live && <Working since={t.info?.startedAt ?? busySince} onStop={props.onStop} />}
+      {props.waiting && t === live && <WaitsForYou {...props.waiting} />}
+      {t.info && <Ending info={t.info} rest={t === settled ? props.rest : undefined} />}
+    </>
+  );
+
   const refOf = (t: Turn) => (t === newest ? place.newest : undefined);
   const row = (t: Turn) => {
     const isRunning = working && t === live;
@@ -223,9 +227,7 @@ export function ChatLog(props: ChatLogProps) {
         <div className="kd-turn-mine" data-said={t.user && saidBy(t.user)?.who}>
           <div className="kd-turn-stick">
             {words(t)}
-            {isRunning && <Working since={t.info?.startedAt ?? busySince} onStop={props.onStop} />}
-            {props.waiting && t === live && <WaitsForYou {...props.waiting} />}
-            {t.info && <Ending info={t.info} />}
+            {state(t)}
           </div>
         </div>
         <div className="kd-turn-claude">
@@ -243,6 +245,7 @@ export function ChatLog(props: ChatLogProps) {
             />
           )}
           {props.waiting?.proposal && t === live && <ProposedSessions card={props.waiting.proposal} />}
+          {t === settled && props.under}
         </div>
       </div>
     );
