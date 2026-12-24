@@ -315,9 +315,10 @@ The page behind the Notes tab (board `CO-notes`), laid out as [its Rules](#a-coo
 The page in place of the conversation and the overview (board `CO-landing`), laid out as [Rules](#a-coordinators-rules).
 
 - One card, "Order", with a surface list's row per session, all of it a button. The 28px icon tile holds its number, mono `--text-sm` weight 600 `--fg-2`. Beside it the name in weight 600 over why it stands there in `--text-sm` `--fg-2`.
-- Badges at the row's right: `ready` in `ok`, `not done`, `not committed` and `couldn't be read` in `warn`, `stopped`, `would conflict with 2`, `no branch` and `no worktree` in `danger`, `nothing to push` plain. A row has two when both hold.
+- Badges at the row's right: `ready` and `pushed` in `ok`, `not done`, `not committed` and `couldn't be read` in `warn`, `stopped`, `would conflict with 2`, `no branch`, `not its branch`, `no worktree` and `not pushed` in `danger`, `nothing to push` and `pushing` plain. A row has two when both hold.
+- Under a row whose push failed, the surfaces' failure block (`Problem`) with git's own words, each of its lines on one of its own.
 - The picked row, the one focused or moved last, has its tile on `--pick-surface` and its number in `--pick`. A click on a number picks its row.
-- Move down (`J`) and Move up (`K`), both secondary and `--space-2` apart, stand under the card on its left edge, with a line in `--text-sm` `--fg-2` under them.
+- Under the card, on its left edge: what the button will do or has done, as the page's text; Push in this order (primary, `⌘↵`), Move down (`J`) and Move up (`K`), both secondary, `--space-2` apart; and a line in `--text-sm` `--fg-2` under them.
 
 ### Status pill
 
