@@ -1899,6 +1899,14 @@ function App({ views }: { views: SessionViews }) {
     const main = document.querySelector("main");
     if (main) focusMessageBoxOf(main, id);
   };
+  // The review went to the session, so what it does with it is in the chat.
+  const reviewSent = (id: string) => {
+    answerInChat(id);
+    return reviewed(id).catch((err: unknown) => {
+      setNotice(`Since my review didn't move: ${errorText(err)}`);
+      throw err;
+    });
+  };
   const steps = useStartStep(views, showChat, setNotice);
   const yours = yoursActions(views, sessions, showChat, setNotice);
   const [pullAsk, setPullAsk] = useState<PullAsk | null>(null);
@@ -2154,14 +2162,16 @@ function App({ views }: { views: SessionViews }) {
               <ReviewView
                 sessionId={session}
                 diff={reviewDiff}
-                reviewed={reviewed}
+                reviewed={reviewSent}
                 send={(text) => views.send(session, text)}
                 lines={reviewLines}
                 revert={reviewRevert}
                 open={reviewOpen}
                 ask={askOf(askReview, session)}
                 onAskShown={askShown}
-                approvalWaiting={sessions.find((s) => s.info.id === session)?.approval ?? null}
+                approvalWaiting={shown?.approval ?? null}
+                shown={reviewing}
+                workLeft={shown?.info.workLeft}
               />
             </ReadImage>
           </Suspense>
